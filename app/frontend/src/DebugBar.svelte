@@ -2,6 +2,7 @@
   import Button from './Button.svelte'
   import Icon from './Icon.svelte'
   import { isEnter } from './lib/enterkey'
+  import { ui } from './lib/ui.svelte'
   // The open flow's breakpoints, and while a debug session is paused, a bar to continue, step or stop it and to change
   // a variable the next part starts with. Breakpoints belong to the open flow, not to the file.
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -13,6 +14,13 @@
   let name = $state('')
   let text = $state('')
   let editing = $state<Record<string, string>>({})
+  let editingOut = $state<Record<string, string>>({})
+
+  // A finished step's output is read by the steps after the pause; a change here is what they read.
+  function setOutput(step: string, key: string, value: string) {
+    FlowService.SetDebugOutput(node, step, key, value)
+    delete editingOut[`${step}.${key}`]
+  }
 
   function setVar(n: string, value: string) {
     if (!n) return
@@ -32,7 +40,7 @@
       <Button small variant="go" onclick={() => FlowService.Continue(node)} title="Run to the next breakpoint, or to the end">Continue</Button>
       <Button small onclick={() => FlowService.Step(node)} title="Run this step, then pause before the next">Step</Button>
       <Button small onclick={() => FlowService.StopDebugging(node)}>Stop</Button>
-      <span class="hint">Change a variable, then continue: the next steps start with it.</span>
+      <span class="hint">Change a variable or a step's output, then continue: the next steps start with it.</span>
     </div>
     <div class="vars">
       {#each debug.vars as v (v.name)}
@@ -53,12 +61,32 @@
         <Button small disabled={!name} onclick={() => setVar(name, text)}>Set</Button>
       </span>
     </div>
+    {#if debug.outputs.length}
+      <div class="vars" aria-label="Outputs of the finished steps">
+        {#each debug.outputs as o (o.step)}
+          {#each o.values as v (v.name)}
+            {@const k = `${o.step}.${v.name}`}
+            <label class="var">
+              <code>{k}</code>
+              <input
+                value={editingOut[k] ?? v.value}
+                spellcheck="false"
+                aria-label={`Output ${v.name} of ${o.step}`}
+                oninput={(e) => (editingOut[k] = e.currentTarget.value)}
+                onkeydown={(e) => isEnter(e) && setOutput(o.step, v.name, editingOut[k] ?? v.value)}
+                onblur={() => editingOut[k] !== undefined && editingOut[k] !== v.value && setOutput(o.step, v.name, editingOut[k])}
+              />
+            </label>
+          {/each}
+        {/each}
+      </div>
+    {/if}
   </div>
 {:else if debug.breaks.length}
   <div class="strip" role="region" aria-label="Breakpoints">
     <span>{debug.breaks.length} breakpoint{debug.breaks.length > 1 ? 's' : ''}:</span>
     {#each debug.breaks as id (id)}
-      <button class="chip" title="Remove this breakpoint" onclick={() => FlowService.ToggleBreak(node, id)}>{id} <Icon name="close" size={10} /></button>
+      <button class="chip" title="Remove this breakpoint" onclick={() => FlowService.ToggleBreak(node, id).catch(ui.fail)}>{id} <Icon name="close" size={10} /></button>
     {/each}
     <span class="hint">Choose Debug in the Run menu to pause before each.</span>
   </div>

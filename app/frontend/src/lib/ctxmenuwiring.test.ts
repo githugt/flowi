@@ -4,6 +4,7 @@ import json from '../JsonNode.svelte?raw'
 import canvas from '../Canvas.svelte?raw'
 import flow from '../FlowEditor.svelte?raw'
 import inspector from '../Inspector.svelte?raw'
+import sidepanel from '../SidePanel.svelte?raw'
 import chip from '../SkipChip.svelte?raw'
 import runs from '../RunsTab.svelte?raw'
 
@@ -27,12 +28,16 @@ describe('context menus of tabs and JSON rows', () => {
     expect(canvas).toContain('if (e.button === 2) return')
     expect(flow).toContain('oncontext={stepMenu}')
     expect(flow).toContain("'Open request' : 'Open flow'")
-    expect(flow).toMatch(/if \(editing\) \{\s*items\.push\(\{ label: 'Skip this step'[\s\S]*?Pause before this step/)
+    expect(flow).toMatch(/if \(editing\) \{\s*items\.push\(\{ label: SKIP_LABEL/)
+    // A breakpoint is kept with the open flow, not in the file, so the pause item is offered without Edit.
+    expect(flow).toMatch(/items\.push\(\{ label: 'Pause before this step'[\s\S]*?if \(editing\) items\.push\(\{ label: 'Paste'/)
     expect(flow).toContain("label: 'Delete…'")
   })
   // Before: a skip was offered without Edit and was dropped when the flow was closed; now it is saved with the flow, so it is an edit.
+  // The step's settings are not shown at all outside Edit (SidePanel leaves the tab out), so the button is plain there.
   it('Given a skip is saved with the flow Then only Edit offers to change it', () => {
-    expect(inspector).toMatch(/\{#if editing\}\s*<button class="skip"/)
+    expect(inspector).toMatch(/<button class="skip"[^>]*title=\{SKIP_TITLE\}/)
+    expect(sidepanel).toContain('settingsTabs(editing)')
     expect(chip).toContain('{#if editing}<Button small')
     expect(flow).toContain('<SkipChip {view} {editing} />')
   })

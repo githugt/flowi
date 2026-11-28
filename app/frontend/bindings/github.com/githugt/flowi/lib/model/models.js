@@ -806,6 +806,16 @@ export class GraphQL {
              */
             this["Variables"] = "";
         }
+        if (!("ConnectionParams" in $$source)) {
+            /**
+             * ConnectionParams, for a subscription, is a JSON object as text that goes in the payload of connection_init, where
+             * Apollo, Hasura and Yoga read the token from. It is templated like Variables. It means nothing for a query or a
+             * mutation.
+             * @member
+             * @type {string}
+             */
+            this["ConnectionParams"] = "";
+        }
         if (!("Operation" in $$source)) {
             /**
              * Operation names the operation to run when the document holds more than one. Empty: the only one.
@@ -833,10 +843,10 @@ export class GraphQL {
      * @returns {GraphQL}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType3;
+        const $$createField4_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Receive" in $$parsedSource) {
-            $$parsedSource["Receive"] = $$createField3_0($$parsedSource["Receive"]);
+            $$parsedSource["Receive"] = $$createField4_0($$parsedSource["Receive"]);
         }
         return new GraphQL(/** @type {Partial<GraphQL>} */($$parsedSource));
     }
@@ -1512,7 +1522,7 @@ export class RequestCall {
         if (!("Open" in $$source)) {
             /**
              * Open names a connection this step opens and leaves open for later steps
-             * (an async request that can be kept open: WebSocket, MQTT 5, NATS); ""
+             * (an async request that can be kept open: WebSocket, SSE, MQTT 5, NATS); ""
              * for none. The step's own send and receive run on it.
              * @member
              * @type {string}

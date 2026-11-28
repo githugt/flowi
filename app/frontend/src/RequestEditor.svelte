@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { settleEdits } from './lib/settleedits'
   import { modalOpen } from './lib/modal'
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { nodeUi, setNodeUi } from './lib/nodeui'
+  import { bodyWrap, setBodyWrap } from './lib/bodywrap.svelte'
   import { headerWord, sectionTitle } from './lib/sectiontitle'
   import { isLetter } from './lib/keymatch'
   import Select from './Select.svelte'
@@ -35,6 +37,8 @@
   import KVRows from './KVRows.svelte'
   import ConnectionTest from './ConnectionTest.svelte'
   import ResponsePane from './ResponsePane.svelte'
+  import LivePanel from './LivePanel.svelte'
+  import { canKeepOpen, liveHolds } from './lib/keptopen'
   import Splitter from './Splitter.svelte'
   let leftWidth = $state(520)
   import FileBanner from './FileBanner.svelte'
@@ -60,6 +64,8 @@
   import { hookBadge } from './lib/hookmode'
   import { onEvent } from './lib/events'
   import { isSendKey } from './lib/sendkey'
+  import { editorKeyAction } from './lib/editorkeys'
+  import { tabKeyTarget } from './lib/tabkeys'
   import Icon from './Icon.svelte'
   import MethodPicker from './MethodPicker.svelte'
   import CodeArea from './CodeArea.svelte'
@@ -74,7 +80,7 @@
   import AuthFields from './AuthFields.svelte'
   import { authSummary } from './lib/authsummary'
   import type { DropOption } from './lib/types'
-  import { WorkspaceService, ManagerService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { ManagerService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { KeptSpec, SpecOrigin } from './lib/types'
   import OverlayDialog from './OverlayDialog.svelte'
   import RequestTypeBar from './RequestTypeBar.svelte'
@@ -130,6 +136,9 @@
   // order. The others are under More, at the end of the row. The open section always has a tab.
   const ordered = $derived([...mainOf.filter((s) => sections.includes(s)), ...sections.filter((s) => !mainOf.includes(s))])
   let navWidth = $state(0)
+  // The window is narrow when it holds fewer than about 50 characters: a big text size narrows it as much as a small window does.
+  let reqWidth = $state(0)
+  const stacked = $derived(reqWidth > 0 && reqWidth < 50 * (app.settings?.appearance.fontSize || 13))
   let moreWidth = $state(0)
   const fitting = $derived(tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length))
   const mainSecs = $derived.by(() => {
@@ -225,7 +234,7 @@
 
   const bodyKinds = ['none', 'text', 'form', 'file', 'graphql']
   const formats = ['json', 'xml', 'yaml', 'raw']
-  const authKinds: [string, string][] = [['none', 'None'], ['bearer', 'Bearer token'], ['basic', 'Basic'], ['other', 'Other']]
+  const authKinds: [string, string][] = [['none', 'None'], ['bearer', 'Bearer token'], ['other', 'Other header']]
   const bodyText = $derived(v.Body.JSON || v.Body.Text)
   // raw has no colouring of its own; its {{templates}} are still marked.
   // A body typed as XML is checked as it is written: the first problem and its line, or a quiet word that it reads.
@@ -256,7 +265,7 @@
   }
   const bodyKindOptions: DropOption[] = [['none', 'None'], ['text', 'Text'], ['form', 'Form'], ['file', 'File'], ['graphql', 'GraphQL']].map(([value, label]) => ({ value, label }))
   const formatOptions: DropOption[] = formats.map((f) => ({ value: f, label: f.toUpperCase() }))
-  const authOptions = $derived<DropOption[]>([...authKinds.map(([value, label]) => ({ value, label })), { value: 'use', label: 'Named authentication' }, ...view.auth.schemes.map((s) => ({ value: s.id, label: s.label }))])
+  const authOptions = $derived<DropOption[]>([...authKinds.map(([value, label]) => ({ value, label })), ...(view.auth.kind === 'basic' ? [{ value: 'basic', label: 'Basic (Authorization header)' }] : []), { value: 'use', label: 'Named authentication' }, ...view.auth.schemes.map((s) => ({ value: s.id, label: s.label }))])
   // The collection's named authentications, and the one in use even when it is gone, so the picker can say so.
   const namedOptions = $derived<DropOption[]>([...(view.auth.useMissing ? [{ value: view.auth.use, label: view.auth.use + ' (missing)' }] : []), ...view.auth.named.map((a) => ({ value: a.id, label: a.label }))])
   // Keeps the request's own scheme and values as a named authentication of its collection, and uses it from here.
@@ -269,6 +278,23 @@
     })
   }
   const openAuths = () => app.openScreen('screen:auths', 'Authentications')
+  // An Authorization: Basic header holds the base64 of "user:password". It is split into the Basic scheme's two boxes
+  // when it reads as that (not a template), so the password can become a {{secret.name}}.
+  function basicLogin(value: string): { user: string; password: string } | null {
+    if (!value || value.includes('{{')) return null
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(value.trim()), (c) => c.charCodeAt(0)))
+      const at = text.indexOf(':')
+      return at < 0 ? null : { user: text.slice(0, at), password: text.slice(at + 1) }
+    } catch {
+      return null
+    }
+  }
+  async function useBasicLogin(login: { user: string; password: string }) {
+    await RequestService.SetAuthScheme(node, 'basic')
+    await RequestService.SetAuthParam(node, 'username', login.user)
+    await RequestService.SetAuthParam(node, 'password', login.password)
+  }
   const isScheme = $derived(view.auth.kind.startsWith('scheme:'))
   function pickAuth(k: string) {
     if (k === 'use') {
@@ -370,7 +396,8 @@
     askBreaking()
   }
   // Save (the button, ⌘S): with a flowi overlay open, the edit belongs to the overlay.
-  function save() {
+  async function save() {
+    await settleEdits() // Ctrl+S in a field that writes when it is left saves what is typed in it
     if (view.flowiOverlay && view.dirty && !view.inScratch) saveOverlayOpen = true
     else saveVersion()
   }
@@ -409,6 +436,14 @@
       fail(e)
     }
   }
+  // The panel of the kept-open connection takes the place of the response while there is one to show.
+  let liveOn = $state(false)
+  const live = $derived(app.lives[node])
+  const liveShown = $derived(liveOn || liveHolds(live))
+  function connectLive() {
+    liveOn = true
+    RequestService.LiveConnect(node)
+  }
   const sendItems = $derived.by<MenuItem[]>(() => {
     const out: MenuItem[] = []
     const modes = view.async?.modes ?? []
@@ -419,6 +454,10 @@
     // Only an HTTP request has the replay bar: on any other kind the item toggled a tick and showed nothing.
     const blocked = view.inScratch || view.dirty
     if (view.kind === 'http') out.push({ label: 'Replay saved responses…', checked: replayOpen, onselect: () => (replayOpen = !replayOpen), separated: true })
+    // A socket, an event stream or a broker session can stay open: the panel shows what comes and sends what is typed.
+    if (view.kind === 'async' && view.async && canKeepOpen(view.async.block.Protocol)) {
+      out.push({ label: 'Connect and keep open', title: 'Open the connection and keep it: read what arrives, send what you type, and disconnect when done', onselect: connectLive, separated: true })
+    }
     out.push({
       label: 'Run a matrix…',
       disabled: blocked,
@@ -450,7 +489,6 @@
       separated: true,
       onselect: () => ui.confirm('Delete version?', `Version ${view.selected} is removed from the request file. This cannot be undone.`, () => deleteVersion(), 'Delete'),
     })
-    if (!view.inScratch) out.push({ label: 'Delete this request…', danger: true, onselect: () => ui.confirm('Delete request', `Delete ${view.name}?`, () => WorkspaceService.Do('delete', [node], '', ''), 'Delete') })
     return out
   })
 
@@ -458,6 +496,12 @@
     return { Name: '', From: 'body', Path: '', Header: '', Cookie: '', Regex: '' }
   }
   const selector = (e: Extraction) => ({ body: e.Path, header: e.Header, cookie: e.Cookie, status: '' })[e.From as 'body'] ?? ''
+  // What the path box expects, by where the value is read from: a JSON path, an XML path when the response is XML.
+  function selectorHint(from: string, bodyKind: string): string {
+    if (from === 'header') return 'Header-Name'
+    if (from === 'cookie') return 'cookie name'
+    return bodyKind === 'xml' ? '/root/item/@id' : '$.path.to.value'
+  }
   function setSelector(rows: Extraction[], i: number, text: string) {
     const e = rows[i]
     if (e.From === 'body') e.Path = text
@@ -514,7 +558,19 @@
     pending = true
     void Promise.resolve(RequestService.Send(node, hooks)).finally(() => (pending = false))
   }
-  function send() {
+  // A send is not started while one runs (the button is Cancel then) or while the keys' own send is settling. Before:
+  // Enter in the address bar and Ctrl+Enter started a second send of the same request, and the first could no longer
+  // be cancelled.
+  let settling = false
+  async function send() {
+    if (view.sending || pending || settling) return
+    settling = true
+    try {
+      await settleEdits() // what is typed in a field that writes when it is left goes first
+    } finally {
+      settling = false
+    }
+    if (view.sending || pending) return
     const env = app.tree?.selected ?? ''
     const shape = { kind: view.kind, method: view.current.Method, writes: !!view.dataset?.block.Writes, graphql: view.graphql?.kind }
     if (sendNeedsConfirm(env, app.tree?.protected ?? [], shape)) {
@@ -533,9 +589,38 @@
     if (app.active === node) send()
   })
 
+  let headerEl = $state<HTMLElement>()
+  let rightEl = $state<HTMLElement>()
+  // The section tabs take the arrow keys: one stop for the row, the arrows move between the tabs.
+  function sectionKeys(e: KeyboardEvent) {
+    const at = mainSecs.findIndex((s) => s === (e.target as HTMLElement).dataset.sec)
+    const to = tabKeyTarget(e.key, at, mainSecs.length)
+    if (to === null) return
+    e.preventDefault()
+    chosen = mainSecs[to]
+    void tick().then(() => (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-sec="${CSS.escape(mainSecs[to])}"]`)?.focus())
+  }
+  function editorKey(e: KeyboardEvent): boolean {
+    const action = editorKeyAction(e)
+    if (!action) return false
+    if (action === 'address') {
+      headerEl?.querySelector<HTMLElement>('.url input, .url2 input')?.focus()
+    } else if (action === 'pane') {
+      // F6 goes to the response, and from there back to the address.
+      if (rightEl?.contains(document.activeElement)) headerEl?.querySelector<HTMLElement>('.url input, .url2 input')?.focus()
+      else rightEl?.querySelector<HTMLElement>('section')?.focus()
+    } else {
+      const sec = ordered[Number(action.slice('section-'.length)) - 1]
+      if (!sec) return false
+      chosen = sec
+    }
+    e.preventDefault()
+    return true
+  }
   function onkeydown(e: KeyboardEvent) {
     // A dialog is open: the keys belong to it. Before, Ctrl+Enter here still sent the request behind the dialog.
     if (modalOpen()) return
+    if (editorKey(e)) return
     if ((e.metaKey || e.ctrlKey) && isLetter(e, 's')) {
       e.preventDefault()
       save()
@@ -560,8 +645,8 @@
 
 <svelte:window {onkeydown} />
 
-<div class="req">
-  <header {onpaste}>
+<div class="req" bind:clientWidth={reqWidth}>
+  <header {onpaste} bind:this={headerEl}>
     <!-- The method and the address are one field: one outline and one focus ring around both. -->
     <div class="addr">
     {#if view.kind === 'http'}
@@ -694,15 +779,15 @@
   {#if matrixOpen}<RequestMatrix {node} onclose={() => (matrixOpen = false)} />{/if}
   {#if view.kind === 'http'}<ReplayBar path={view.replayPath} method={v.Method || 'GET'} open={replayOpen} onclose={() => (replayOpen = false)} />{/if}
 
-  <div class="panels">
+  <div class="panels" class:stacked>
     <div class="left" style:width={`${leftWidth}px`}>
       {#if true}
         <div class="secnav" bind:clientWidth={navWidth}>
           <!-- Only the tabs scroll: a scrolling box would clip the More menu as well. -->
-          <div class="sectabs" role="tablist" aria-label="Request sections" tabindex="-1">
+          <div class="sectabs" role="tablist" aria-label="Request sections" tabindex="-1" onkeydown={sectionKeys}>
           {#each mainSecs as sec}
             <!-- Icons keep six tabs and More in a narrow pane; the open tab also shows its name, the others say it on hover. -->
-            <button role="tab" aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} onclick={() => (chosen = sec)}>
+            <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} onclick={() => (chosen = sec)}>
               <Icon name={iconOf(sec)} size={15} />{#if section === sec}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
             </button>
           {/each}
@@ -718,6 +803,7 @@
             <Dropdown title="Body type" options={bodyKindOptions} value={view.bodyKind} onpick={(k) => RequestService.SetBodyKind(node, k)} />
             {#if view.bodyKind === 'text'}
               <Dropdown title="Format" options={formatOptions} value={view.bodyFormat} onpick={(f) => RequestService.SetBodyFormat(node, f)} />
+              <Toggle checked={bodyWrap.on} onchange={setBodyWrap} title="Wrap long lines in the body box instead of scrolling sideways">Wrap</Toggle>
             {/if}
             {#if view.bodyKind === 'text' && view.bodyFormat === 'json'}
               {#if view.jsonrpc}
@@ -763,12 +849,16 @@
             {@const bodyFrom = origin?.fields.find((f) => f.section === 'body')}
             {#if bodyFrom}<p class="muted overlaynote">The example comes from the overlay <code>{bodyFrom.file}</code>.</p>{/if}
             {#if view.bodyKind === 'text'}
-              <CodeArea value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => RequestService.SetBodyText(node, t)}
+              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => RequestService.SetBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on}
+                suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>}
                 empty={{ icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
-              {#if xmlProblem}<p class="xmlnote bad" role="status">Not well-formed XML: line {xmlProblem.line}, column {xmlProblem.column}: {xmlProblem.message}</p>
-              {:else if view.bodyFormat === 'xml' && bodyText.trim()}<p class="xmlnote" role="status">Well-formed XML</p>{/if}
-              {#if jsonBad}<p class="xmlnote bad" role="status">Not valid JSON: line {jsonBad.line}, column {jsonBad.column}: {jsonBad.message}</p>
-              {:else if view.bodyFormat === 'json' && bodyText.trim()}<p class="xmlnote" role="status">Valid JSON <Button type="button" variant="ghost" small onclick={beautifyBody}>Beautify</Button></p>{/if}
+              <!-- Always in the page, so a change in the text is announced (a region that appears with its text is not). -->
+              <div class="statuslines" role="status">
+              {#if xmlProblem}<p class="xmlnote bad">Not well-formed XML: line {xmlProblem.line}, column {xmlProblem.column}: {xmlProblem.message}</p>
+              {:else if view.bodyFormat === 'xml' && bodyText.trim()}<p class="xmlnote">Well-formed XML</p>{/if}
+              {#if jsonBad}<p class="xmlnote bad">Not valid JSON: line {jsonBad.line}, column {jsonBad.column}: {jsonBad.message}</p>
+              {:else if view.bodyFormat === 'json' && bodyText.trim()}<p class="xmlnote">Valid JSON <Button type="button" variant="ghost" small onclick={beautifyBody}>Beautify</Button></p>{/if}
+              </div>
             {:else if view.bodyKind === 'form' && !view.multipart}
               <KVRows spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
                 empty={{ icon: 'list', title: 'No form fields', hint: 'Each field is sent as name=value.', add: 'Add field' }} />
@@ -783,8 +873,8 @@
             {/if}
           {:else if section === 'Auth'}
             {#if view.auth.kind === 'none'}
-              <EmptyState icon="auth" title="No auth" hint={'Pick a type above. Keep credentials out of the file: use {{secret.name}}.'} compact>
-                <Button onclick={() => pickAuth('bearer')}>Bearer token</Button><Button onclick={() => pickAuth('basic')}>Basic</Button>
+              <EmptyState icon="auth" title={view.auth.default ? 'No auth of its own' : 'No auth'} hint={view.auth.defaultNote || 'Pick a type above. Keep credentials out of the file: use {{secret.name}}.'} compact>
+                <Button onclick={() => pickAuth('bearer')}>Bearer token</Button><Button onclick={() => pickAuth('scheme:basic')}>Basic</Button>
               </EmptyState>
             {:else if view.auth.kind === 'use'}
               <div class="pickrow"><Dropdown title="Named authentication" options={namedOptions} value={view.auth.use} onpick={(n) => RequestService.SetAuthUse(node, n)} /><Button onclick={openAuths}>Edit authentications…</Button></div>
@@ -800,8 +890,15 @@
                   onclick={keepAuth}>Save as a named authentication…</Button>
               </div>
             {:else}
-              <Field label={view.auth.kind === 'bearer' ? 'Token' : view.auth.kind === 'basic' ? 'Base64 credentials or a template' : 'Authorization header value'}><TextInput mono value={view.auth.value} ontext={(t) => RequestService.SetAuth(node, view.auth.kind, t)} /></Field>
+              <Field label={view.auth.kind === 'bearer' ? 'Token' : view.auth.kind === 'basic' ? 'Base64 credentials or a template' : 'Authorization header value'}><TextInput mono secret value={view.auth.value} ontext={(t) => RequestService.SetAuth(node, view.auth.kind, t)} /></Field>
               <p class="muted">Keep credentials out of the file: use {'{{secret.name}}'}.</p>
+              {#if view.auth.kind === 'basic'}
+                {@const login = basicLogin(view.auth.value)}
+                <div class="keepauth">
+                  <Button disabled={!login} title={login ? 'Write the user name and the password in their own boxes, so the password can be a {{secret.name}}.' : 'The value is a template or not base64 of user:password, so it cannot be split.'}
+                    onclick={() => login && useBasicLogin(login)}>Use user name and password boxes</Button>
+                </div>
+              {/if}
             {/if}
             {#if authSummary(view.auth.kind, view.auth.value, view.auth.fields)}
               <p class="sends">When sent, it {authSummary(view.auth.kind, view.auth.value, view.auth.fields).replace(/`([^`]+)`/g, '“$1”')}.</p>
@@ -819,7 +916,11 @@
                   {#each ['body', 'header', 'cookie', 'status'] as f}<option value={f}>{f}</option>{/each}
                 </Select>
                 {#if e.From !== 'status'}
-                  <input class="v" placeholder={e.From === 'body' ? '$.path.to.value' : 'name'} value={selector(e)} oninput={(ev) => setSelector(extract, i, ev.currentTarget.value)} spellcheck="false" />
+                  <input class="v" aria-label={e.From === 'body' ? 'Path' : e.From === 'header' ? 'Header name' : 'Cookie name'} placeholder={selectorHint(e.From, view.response?.bodyKind ?? '')} value={selector(e)} oninput={(ev) => setSelector(extract, i, ev.currentTarget.value)} spellcheck="false" />
+                {/if}
+                <!-- The engine reads a regex over the body text or a header; it wins over the path. Before: a hand-written regex was in the file but not in the row. -->
+                {#if e.From === 'body' || e.From === 'header'}
+                  <input class="rx" aria-label="Regex" placeholder="regex (optional)" title={e.From === 'body' ? 'A regular expression over the body text; the first group (or the whole match) is kept. When it is set the path is not used.' : 'A regular expression over the header value; the first group (or the whole match) is kept.'} value={e.Regex} oninput={(ev) => { e.Regex = ev.currentTarget.value; RequestService.SetExtract(node, extract) }} spellcheck="false" />
                 {/if}
                 {#if extractChip(e.Name, view.response)}{@const chip = extractChip(e.Name, view.response)!}
                   <span class="xchip {chip.state}" title={chip.state === 'ok' ? 'What the last send took' : 'The last send found nothing at this path'}>{chip.text}</span>
@@ -886,16 +987,24 @@
       {/if}
     </div>
     <Splitter name="request-left" side="left" min={300} max={1000} bind:width={leftWidth} />
-    <div class="right"><ResponsePane {view} onchecks={() => (chosen = 'Assert')} /></div>
+    <div class="right" bind:this={rightEl}>
+      {#if liveShown}
+        <LivePanel live={live ?? { node, state: 'idle', error: '', target: '', canSend: false, prefill: '', dropped: 0, messages: [] }} {node} onback={() => (RequestService.LiveClear(node), (liveOn = false))} />
+      {:else}
+        <ResponsePane {view} onchecks={() => (chosen = 'Assert')} />
+      {/if}
+    </div>
   </div>
 </div>
 
 <style>
+  .statuslines:not(:has(.xmlnote)) { height: 0; overflow: hidden; } /* empty but in the page, so it can announce */
   .xmlnote { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
   .xmlnote.bad { color: var(--warn); }
   .req { position: absolute; inset: 0; display: flex; flex-direction: column; }
-  header { display: flex; gap: 8px; padding: 12px 16px 4px; align-items: center; }
-  .addr { flex: 1; min-width: 0; display: flex; align-items: center; height: var(--addr-h); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out); }
+  /* The save buttons go under the address when there is no room beside it (a big text size or zoom). */
+  header { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 4px; align-items: center; }
+  .addr { flex: 1 1 320px; min-width: 0; display: flex; align-items: center; height: var(--addr-h); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out); }
   .addr:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint-accent); }
   /* The fields inside draw no edge of their own: the bar does. */
   .addr :global(input), .addr :global(.field), .addr :global(.box) { background: none; border: 0; box-shadow: none; min-height: 0; }
@@ -938,6 +1047,12 @@
   .overlaynote { margin: 0 0 6px; font-size: var(--fs-xs); }
   .err { color: var(--fail); background: color-mix(in srgb, var(--fail) 12%, transparent); }
   .panels { flex: 1; min-height: 0; display: flex; }
+  /* In a narrow window (a big text size or a high zoom) the request and the response stand one above the other, each the
+     height of the area, instead of the request running off to the right where Send cannot be reached. */
+  .panels.stacked { flex-direction: column; overflow-y: auto; }
+  .panels.stacked > .left { width: auto !important; height: 100%; flex: none; border-right: 0; border-bottom: 1px solid var(--line); }
+  .panels.stacked > .right { height: 100%; flex: none; }
+  .panels.stacked > :global(.split) { display: none; }
   .left { flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   .right { flex: 1; min-height: 0; min-width: 0; }
   .secnav { display: flex; align-items: flex-end; height: var(--tabbar-h); box-sizing: border-box; padding: 0 8px; border-bottom: 1px solid var(--line); flex: none; }

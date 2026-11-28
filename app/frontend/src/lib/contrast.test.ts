@@ -118,3 +118,67 @@ describe('status and syntax colours', () => {
     expect(lowOn(colours, { bg: '#ffffff', panel: '#f7f8fa' })).toEqual([])
   })
 })
+
+describe('every theme on every surface', () => {
+  // Before: the checks above stopped at --bg and --panel, so muted text on the raised surfaces (menus, the open tab,
+  // buttons) was 4.29:1 in the light theme, 4.09 in Solarized dark and 3.96 in Nord, and Nord's --ok and --data 3.7.
+  const hex6 = (body: string) => Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2]]))
+  const mix = (a: string, b: string, pctA: number) => {
+    const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16)
+    return '#' + [0, 1, 2].map((i) => Math.round((ch(a, i) * pctA + ch(b, i) * (100 - pctA)) / 100).toString(16).padStart(2, '0')).join('')
+  }
+  const lightThemes = new Set(['light', 'flowi-light', 'solarized-light', 'anuppuccin-light'])
+  const block = (marker: string) => {
+    const at = sheet.indexOf(marker)
+    return sheet.slice(at, sheet.indexOf('}', at))
+  }
+  const dark = { ...hex6(block(':root {\n  /* The flowi mark')), ...hex6(block(':root {\n  --ok:')) }
+  const lightStatus = hex6(block(":root[data-mode='light'] {\n  --ok"))
+  const names = ['ok', 'warn', 'dirty', 'info', 'literal', 'pending', 'data']
+
+  function themes(): Record<string, Record<string, string>> {
+    const out: Record<string, Record<string, string>> = {}
+    for (const m of sheet.matchAll(/^((?:\[data-theme='[^']+'\](?:, )?)+) \{([^}]*)\}/gm)) {
+      for (const n of m[1].matchAll(/data-theme='([^']+)'/g)) {
+        const light = lightThemes.has(n[1])
+        const base = light ? { ...dark, ...hex6(block(':root {\n  --bg: #ffffff')), ...lightStatus } : dark
+        out[n[1]] = { ...base, ...hex6(m[2]) }
+      }
+    }
+    return out
+  }
+
+  function surfaces(t: Record<string, string>, name: string): Record<string, string> {
+    const raised = mix(t.panel, t.text, 93)
+    const chrome = lightThemes.has(name) ? (name === 'light' || name === 'flowi-light' ? t.chrome : mix(t.bg, t.text, 92)) : name === 'dark' || name === 'classic' || name === 'flowi-dark' ? t.chrome : name === 'high-contrast' ? '#000000' : mix(t.bg, '#000000', 62)
+    // --raised-3 (a hovered button) is a passing state and is left out.
+    return { bg: t.bg, panel: t.panel, raised, sunk: mix(chrome, t.bg, 55) }
+  }
+
+  it('keeps muted text at 4.5:1 on every surface of every theme', () => {
+    const low: string[] = []
+    for (const [name, t] of Object.entries(themes())) {
+      for (const [surface, bg] of Object.entries(surfaces(t, name))) {
+        const c = contrastRatio(t.muted, bg)
+        if (c < 4.5) low.push(`${name}: muted ${t.muted} on ${surface} ${bg} is ${c.toFixed(2)}:1`)
+      }
+    }
+
+    expect(low).toEqual([])
+  })
+
+  it('keeps the status colours at 4.5:1 on the background, panel and raised surface of every theme', () => {
+    const low: string[] = []
+    for (const [name, t] of Object.entries(themes())) {
+      const on = surfaces(t, name)
+      for (const n of names) {
+        for (const surface of ['bg', 'panel', 'raised']) {
+          const c = contrastRatio(t[n], on[surface])
+          if (c < 4.5) low.push(`${name}: ${n} ${t[n]} on ${surface} ${on[surface]} is ${c.toFixed(2)}:1`)
+        }
+      }
+    }
+
+    expect(low).toEqual([])
+  })
+})

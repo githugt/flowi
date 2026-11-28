@@ -51,3 +51,36 @@ export function withRouteByStatus(steps: StepChoice[], after: string): StepChoic
   }
   return [...steps.slice(0, at + 1), shortcut, ...steps.slice(at + 1)]
 }
+
+interface LoopUnit {
+  id: string
+  nodes: string[]
+  types: string[]
+  parent?: string
+}
+
+const LOOPS = ['batch', 'run_till']
+
+/** Whether a step sits in the body of a loop: some container above it is a loop. */
+export function inLoopBody(units: LoopUnit[], step: string): boolean {
+  let u = units.find((x) => x.nodes.includes(step))
+  for (let guard = 0; u?.parent && guard < 50; guard++) {
+    const parent = units.find((x) => x.id === u!.parent)
+    if (parent?.types.some((t) => LOOPS.includes(t))) return true
+    u = parent
+  }
+  return false
+}
+
+/**
+ * The list without Loop control when the new step would not be inside a loop: it goes on with the next item or leaves the
+ * loop, and outside one it does nothing but fail the flow's check. `into` is a container the step is added into (that
+ * container counts when it is itself a loop); `at` is the step the new one goes beside or after.
+ * Before: the popup offered Loop control everywhere.
+ */
+export function withoutStrayLoopControl(steps: StepChoice[], units: LoopUnit[], where: { into?: string; at?: string }): StepChoice[] {
+  const inside = where.into
+    ? units.some((u) => u.nodes.includes(where.into!) && u.types.some((t) => LOOPS.includes(t))) || inLoopBody(units, where.into)
+    : !!where.at && inLoopBody(units, where.at)
+  return inside ? steps : steps.filter((s) => s.type !== 'loop_control')
+}

@@ -12,11 +12,14 @@
   import { firstFailed } from './lib/retry'
   import { app } from './lib/app.svelte'
   import { runNeedsConfirm, writesQuestion, writesUnknownQuestion } from './lib/protect'
-  import { inputsToSend, lastInputs, rememberInputs } from './lib/runinputs'
+  import { inputsToSend, lastInputs, missingInputs, rememberedFor, rememberInputs, requiredKeys } from './lib/runinputs'
   import { runCommand } from './lib/cliline'
   import { copy } from './lib/clip'
+  import { codeEdits } from './lib/codeedits.svelte'
 
-  let { view }: { view: FlowView } = $props()
+  // `disabled` is set while a saved run is drawn on the canvas: it is a record, so there is nothing to run until the
+  // canvas is back to the live state.
+  let { view, disabled = false }: { view: FlowView; disabled?: boolean } = $props()
   const node = $derived(view.node)
   let open = $state(false)
   let menuAt = $state<MenuAt>({ x: 0, y: 0 })
@@ -37,20 +40,36 @@
     await launch('from', false)
   }
 
-  const inputs = $derived(view.form.flow.inputs)
-  const needsInputs = $derived(inputs.some((i) => i.value === ''))
+  /** Runs a part of the flow around step (the card's menu): it becomes the selected step first. */
+  export async function runPart(step: string, scope: 'only' | 'until' | 'from') {
+    if (view.run.running) return
+    if (view.selected !== step) await FlowService.Select(node, step)
+    await launch(scope, false)
+  }
 
+  const inputs = $derived(view.form.flow.inputs)
+  const required = $derived(requiredKeys(inputs))
+  // The dialog marks the inputs that must be given, and Run waits until each has a value or is marked empty.
+  // Before: a blank required input was dropped, the run was refused, and a small red line appeared beside the button.
+  const missing = $derived(missingInputs(required, values, empty))
+
+  // Run asks only when an input has to be given and nothing was given for it before: the values last typed for this
+  // flow are used again, and "Run with inputs…" always opens the dialog to change them.
   async function launch(scope: string, force: boolean) {
     open = false
     error = ''
-    if (inputs.length && (force || needsInputs)) {
-      const kept = lastInputs(node, inputs.map((i) => i.key))
+    // Code typed in the Code view runs only once applied; with problems in it the run does not start on the old flow.
+    // Before: Run ran the flow as it was before the typing.
+    if (!(await codeEdits.settle(node))) return ui.toast('Fix the problems in the code first: Run would otherwise run the flow as it was before you typed.')
+    const kept = lastInputs(node, inputs.map((i) => i.key))
+    const again = rememberedFor(required, kept)
+    if (inputs.length && (force || missingInputs(required, again.values, again.empty).length)) {
       values = { ...kept.values }
       empty = kept.empty
       asking = { scope }
       return
     }
-    await go(scope, {})
+    await go(scope, inputsToSend(again.values, again.empty))
   }
 
   // Skipped steps whose values a later step needs are listed before the run starts, not found out halfway.
@@ -78,6 +97,25 @@
       ui.confirm('Run with skipped steps?', broken.map((p) => p.text).join('\n\n'), () => start(scope, given), 'Run anyway')
       return
     }
+    await partCheck(scope, given)
+  }
+
+  // A part run reads the other steps' results from the last run: what it would read that nothing has made is listed
+  // first. A failed check never stops the run.
+  // Before: a step run alone in a flow that had not run failed halfway with a template error.
+  async function partCheck(scope: string, given: Record<string, string>) {
+    if (scope === 'only' || scope === 'until' || scope === 'from') {
+      let lines: string[] = []
+      try {
+        lines = (await FlowService.PartProblems(node, scope)) ?? []
+      } catch {
+        // the run itself reports what is wrong
+      }
+      if (lines.length) {
+        ui.confirm('Some results are missing', lines.join('\n\n'), () => preflight(scope, given), 'Run anyway')
+        return
+      }
+    }
     await preflight(scope, given)
   }
 
@@ -97,22 +135,27 @@
     await start(scope, given)
   }
 
-  async function start(scope: string, given: Record<string, string>) {
-    const filled = inputsToSend(given, empty)
+  async function start(scope: string, filled: Record<string, string>) {
     try {
       if (scope === 'all') await FlowService.Run(node, filled)
       else if (scope === 'debug') await FlowService.Debug(node, filled)
-      else await FlowService.RunPart(node, scope, filled)
+      else {
+        // Which saved run the steps left out are read from, when this window has no results of its own.
+        const note = await FlowService.PartSeedNote(node, scope).catch(() => '')
+        await FlowService.RunPart(node, scope, filled)
+        if (note) ui.toast(note)
+      }
     } catch (e) {
       error = errorText(e)
     }
   }
 
   async function submit() {
+    if (missing.length) return // Enter in a box must not get past the disabled button
     const scope = asking!.scope
     asking = null
     rememberInputs(node, values, empty)
-    await go(scope, values)
+    await go(scope, inputsToSend(values, empty))
   }
 
   /** Puts the cursor in the first box when the dialog opens. */
@@ -154,9 +197,9 @@
     <!-- Before: Cancel looked the same until the engine's grace period ended, so the click seemed to do nothing. -->
     <Button variant="primary" disabled={cancelling} onclick={() => { cancelling = true; FlowService.Cancel(node) }}>{cancelling ? 'Cancelling…' : 'Cancel'}</Button>
   {:else}
-    {#if failed}<button class="retry" title={`Run again from ${failed}, the step that failed`} onclick={retry}>Retry from {failed}</button>{/if}
-    <button class="primary main" onclick={() => launch('all', false)}>Run</button>
-    <button class="more" aria-label="More ways to run" aria-haspopup="menu" aria-expanded={open} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); open = !open }}><Icon name="chevd" size={14} /></button>
+    {#if failed && !disabled}<button class="retry" title={`Run again from ${failed}, the step that failed`} onclick={retry}>Retry from {failed}</button>{/if}
+    <button class="primary main" {disabled} title={disabled ? 'A saved run is shown: go back to live to run' : undefined} onclick={() => launch('all', false)}>Run</button>
+    <button class="more" {disabled} aria-label="More ways to run" aria-haspopup="menu" aria-expanded={open} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); open = !open }}><Icon name="chevd" size={14} /></button>
   {/if}
   {#if open}<Menu at={menuAt} minWidth={230} label="More ways to run" items={menuItems} onclose={() => (open = false)} />{/if}
 </div>
@@ -166,8 +209,8 @@
   <Modal title="Run flow" width={360} onclose={() => (asking = null)} onsubmit={() => submit()}>
       {#each inputs as i (i.key)}
         <div class="inrow">
-          <label for={`in-${i.key}`}>{i.key}</label>
-          <input id={`in-${i.key}`} placeholder={i.value} bind:value={values[i.key]} disabled={empty.includes(i.key)} spellcheck="false" use:focusFirst={i.key === inputs[0]?.key} />
+          <label for={`in-${i.key}`}>{i.key}{#if required.includes(i.key)} <span class="req" class:todo={missing.includes(i.key)}>required</span>{/if}</label>
+          <input id={`in-${i.key}`} placeholder={i.value} aria-required={required.includes(i.key)} aria-invalid={missing.includes(i.key)} bind:value={values[i.key]} disabled={empty.includes(i.key)} spellcheck="false" use:focusFirst={i.key === inputs[0]?.key} />
           <div class="emptybox" title="Send this input as the empty text, not its default">
             <Checkbox checked={empty.includes(i.key)} onchange={(v) => (empty = v ? [...empty, i.key] : empty.filter((k) => k !== i.key))}>∅ send empty</Checkbox>
           </div>
@@ -175,7 +218,7 @@
       {/each}
     {#snippet actions()}
       <Button type="button" onclick={() => (asking = null)}>Cancel</Button>
-      <Button variant="primary" type="submit">Run</Button>
+      <Button variant="primary" type="submit" disabled={missing.length > 0} title={missing.length ? `Give ${missing.join(', ')} a value, or send it empty` : ''}>Run</Button>
     {/snippet}
   </Modal>
 {/if}
@@ -205,7 +248,9 @@
   .err { color: var(--fail); font-size: var(--fs-sm); }
   .inrow { display: flex; flex-direction: column; gap: 3px; }
   .emptybox { display: flex; align-items: center; gap: 4px; }
-  .inrow label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); }
+  .inrow label { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: var(--fs-xs); }
+  .req { font-size: var(--fs-xs); color: var(--muted); }
+  .req.todo { color: var(--fail); }
   .inrow input {
     background: var(--bg);
     color: var(--text);

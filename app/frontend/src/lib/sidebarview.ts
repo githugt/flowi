@@ -28,8 +28,11 @@ const GROUP_OF: Record<'requests' | 'flows', string> = { requests: 'requests', f
 /**
  * The rows of a section. For Requests and Flows these are the collections (the starred ones first, in the order they
  * were starred, then the others as the tree has them, with drafts last: they come and go), each standing for the
- * children of its own group. A collection with nothing for the section is left out of Flows; Requests keeps an empty
- * one, so a new collection can be seen, unless `keepEmpty` is false (a search is showing hits only).
+ * children of its own group. A collection with nothing for the section keeps its row, so a new collection can be seen
+ * and its first request, flow or folder made from its menu, unless `keepEmpty` is false (a search is showing hits
+ * only). A collection whose folder is missing has no Flows.
+ *
+ * Before: a collection with no flows had no row in Flows, so its first flow or Flows folder could not be made there.
  */
 export function sectionRoots(roots: TreeNode[], section: SectionId, favourites: string[], keepEmpty = true): RowNode[] {
   if (section === 'environments') return roots.filter((r) => r.kind === 'environments').flatMap((r) => r.children ?? [])
@@ -39,7 +42,7 @@ export function sectionRoots(roots: TreeNode[], section: SectionId, favourites: 
       if (c.kind === 'missing') return section === 'requests' && keepEmpty ? [c] : []
       const group = (c.children ?? []).find((k) => k.kind === GROUP_OF[section])
       const kids = group?.children ?? []
-      if (!kids.length && (section === 'flows' || !keepEmpty)) return []
+      if (!kids.length && !keepEmpty) return []
       return [{ ...c, children: kids, groupId: group?.id, section }]
     })
   const rank = (c: TreeNode): number => {

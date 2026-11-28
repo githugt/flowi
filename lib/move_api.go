@@ -19,7 +19,7 @@ import (
 // MoveRequest moves request t to path (slash-separated, without suffix) in
 // collection to, which may be its own collection (a rename). The request
 // keeps its id, versions and dirty edit. A destination that exists, or a bad
-// path, is FLW-WRITE-002 and nothing moves; an unknown collection is
+// path, is FLW-WRITE-006 and nothing moves; an unknown collection is
 // FLW-WS-005. Flows that refer to the request by path or collection are not
 // rewritten (a request leaving its collection breaks them; Validate says so).
 func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
@@ -33,10 +33,10 @@ func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (Requ
 	}
 	path, name := pathForName(path) // a rename may be typed as a name, like a new request
 	if detail := requestPathProblem(path); detail != "" {
-		return RequestTarget{}, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": path, "detail": detail})
+		return RequestTarget{}, diagErr(diag.CodeWriteMovePath, map[string]string{"path": path, "detail": detail})
 	}
 	file := filepath.Join(dest.Root, "requests", filepath.FromSlash(path)+".req.yaml")
-	if err := requireFree(file, path); err != nil {
+	if err := requireFree(diag.CodeWriteMovePath, file, path); err != nil {
 		return RequestTarget{}, err
 	}
 	moved := renamedRequest(r, path, file)
@@ -69,12 +69,12 @@ func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (Requ
 	return RequestTarget{Collection: to, Request: r.ID}, nil
 }
 
-// requireFree refuses a destination file that exists.
-func requireFree(file, path string) error {
+// requireFree refuses a destination file that exists, with code (create, or move and rename).
+func requireFree(code diag.Code, file, path string) error {
 	_, err := os.Stat(file)
 	switch {
 	case err == nil:
-		return diagErr(diag.CodeWriteRequestPath, map[string]string{"path": path, "detail": "it already exists"})
+		return diagErr(code, map[string]string{"path": path, "detail": "it already exists"})
 	case !errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("checking %s: %w", file, err)
 	}
@@ -93,14 +93,14 @@ func renamedRequest(r model.Request, path, file string) model.Request {
 }
 
 // folderDir resolves folder path under tree ("requests" or "flows") of
-// collection to its directory. A bad tree or path is FLW-WRITE-002.
-func (w *Workspace) folderDir(collection model.ID, tree, path string) (model.Collection, string, error) {
+// collection to its directory. A bad tree or path is code (FLW-WRITE-006 for a move, FLW-WRITE-007 otherwise).
+func (w *Workspace) folderDir(code diag.Code, collection model.ID, tree, path string) (model.Collection, string, error) {
 	c, ok := w.loadedCollection(collection)
 	if !ok {
 		return model.Collection{}, "", diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
 	}
 	fail := func(detail string) error {
-		return diagErr(diag.CodeWriteRequestPath, map[string]string{"path": path, "detail": detail})
+		return diagErr(code, map[string]string{"path": path, "detail": detail})
 	}
 	if tree != "requests" && tree != "flows" {
 		return c, "", fail("folders go under requests or flows")
@@ -115,27 +115,27 @@ func (w *Workspace) folderDir(collection model.ID, tree, path string) (model.Col
 // "flows") of collection, with everything in it: requests keep their ids,
 // versions and dirty edits, since a request's path is its place on disk. A
 // destination that exists, a move into the folder itself, or a bad path is
-// FLW-WRITE-002 and nothing moves. Flows that refer to the requests by path
+// FLW-WRITE-006 and nothing moves. Flows that refer to the requests by path
 // are not rewritten (Validate says so).
 func (w *Workspace) MoveFolder(collection model.ID, tree, from, to string) error {
-	c, src, err := w.folderDir(collection, tree, from)
+	c, src, err := w.folderDir(diag.CodeWriteMovePath, collection, tree, from)
 	if err != nil {
 		return err
 	}
-	_, dst, err := w.folderDir(collection, tree, to)
+	_, dst, err := w.folderDir(diag.CodeWriteMovePath, collection, tree, to)
 	if err != nil {
 		return err
 	}
 	fail := func(detail string) error {
-		return diagErr(diag.CodeWriteRequestPath, map[string]string{"path": to, "detail": detail})
+		return diagErr(diag.CodeWriteMovePath, map[string]string{"path": to, "detail": detail})
 	}
 	if to == from || strings.HasPrefix(to, from+"/") {
 		return fail("a folder cannot be moved into itself")
 	}
 	if info, err := os.Stat(src); err != nil || !info.IsDir() {
-		return diagErr(diag.CodeWriteRequestPath, map[string]string{"path": from, "detail": "there is no such folder"})
+		return diagErr(diag.CodeWriteMovePath, map[string]string{"path": from, "detail": "there is no such folder"})
 	}
-	if err := requireFree(dst, to); err != nil {
+	if err := requireFree(diag.CodeWriteMovePath, dst, to); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { //nolint:gosec // collection directories are normally world-readable
@@ -151,7 +151,7 @@ func (w *Workspace) MoveFolder(collection model.ID, tree, from, to string) error
 // DeleteFolder removes the folder path under tree of collection and
 // everything in it. Callers ask first when it holds anything.
 func (w *Workspace) DeleteFolder(collection model.ID, tree, path string) error {
-	c, dir, err := w.folderDir(collection, tree, path)
+	c, dir, err := w.folderDir(diag.CodeWriteFolderPath, collection, tree, path)
 	if err != nil {
 		return err
 	}
@@ -160,4 +160,60 @@ func (w *Workspace) DeleteFolder(collection model.ID, tree, path string) error {
 	}
 	_, err = w.Reload(Change{Root: c.Root, File: c.Root, Op: store.ChangeRescan})
 	return err
+}
+
+// MoveFlow moves flow t to path (slash-separated, without suffix) in its own collection: a rename when only the last
+// part changes, a move into another folder otherwise. The flow keeps its id, so its saved runs, schedules and the
+// steps of other flows that call it stay; its canvas layout moves with it. A name that was only the old file name
+// follows the new one. A destination that exists, or a bad path, is FLW-WRITE-006 and nothing moves; an unknown flow
+// is FLW-FLOW-002.
+// Before: a mistyped flow could only be fixed with Duplicate then Delete, which loses its saved runs.
+func (w *Workspace) MoveFlow(t FlowTarget, path string) (FlowTarget, error) {
+	c, f, err := w.flowFor(t)
+	if err != nil {
+		return FlowTarget{}, err
+	}
+	path, name := pathForName(path) // a rename may be typed as a name, like a new request
+	if detail := requestPathProblem(path); detail != "" {
+		return FlowTarget{}, diagErr(diag.CodeWriteMovePath, map[string]string{"path": path, "detail": detail})
+	}
+	file := filepath.Join(c.Root, "flows", filepath.FromSlash(path)+flowSuffix)
+	if file == f.File {
+		return t, nil
+	}
+	if err := requireFree(diag.CodeWriteMovePath, file, path); err != nil {
+		return FlowTarget{}, err
+	}
+	moved := f
+	if f.Name == "" || f.Name == filepath.Base(f.Path) {
+		moved.Name = filepath.Base(path)
+	}
+	if name != filepath.Base(path) {
+		moved.Name = name // typed with spaces: the name keeps them, the file does not
+	}
+	moved.Path, moved.File = path, file
+	data, err := w.store.EncodeFlow(c, moved)
+	if err != nil {
+		return FlowTarget{}, fmt.Errorf("encoding %s: %w", file, err)
+	}
+	changes := []store.FileChange{{File: file, New: data}}
+	if layout, err := os.ReadFile(layoutFile(f.File)); err == nil {
+		changes = append(changes, store.FileChange{File: layoutFile(file), New: layout})
+	}
+	if err := store.Apply(changes); err != nil {
+		return FlowTarget{}, err
+	}
+	if err := os.Remove(layoutFile(f.File)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return FlowTarget{}, fmt.Errorf("removing the old %s: %w", layoutFile(f.File), err)
+	}
+	if err := os.Remove(f.File); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return FlowTarget{}, fmt.Errorf("removing the old %s: %w", f.File, err)
+	}
+	if err := w.reloadFile(t.Collection, f.File); err != nil {
+		return FlowTarget{}, err
+	}
+	if err := w.reloadFile(t.Collection, file); err != nil {
+		return FlowTarget{}, err
+	}
+	return t, nil
 }

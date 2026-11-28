@@ -36,7 +36,7 @@ func (w *Workspace) DuplicateRequestTo(t RequestTarget, to model.ID, path string
 		return RequestTarget{}, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": path, "detail": detail})
 	}
 	file := filepath.Join(dest.Root, "requests", filepath.FromSlash(path)+".req.yaml")
-	if err := requireFree(file, path); err != nil {
+	if err := requireFree(diag.CodeWriteRequestPath, file, path); err != nil {
 		return RequestTarget{}, err
 	}
 	copied := renamedRequest(r, path, file)
@@ -75,7 +75,7 @@ func (w *Workspace) DuplicateFlow(t FlowTarget, path string) (FlowTarget, error)
 		return FlowTarget{}, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": path, "detail": detail})
 	}
 	file := filepath.Join(c.Root, "flows", filepath.FromSlash(path)+flowSuffix)
-	if err := requireFree(file, path); err != nil {
+	if err := requireFree(diag.CodeWriteRequestPath, file, path); err != nil {
 		return FlowTarget{}, err
 	}
 	copied := f

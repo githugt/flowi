@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/githugt/flowi/lib/engine"
 )
 
 func TestRequestActivity_Given_a_request_made_here_Then_it_says_created(t *testing.T) {
@@ -118,4 +120,67 @@ func TestFlowActivity_Given_a_flow_run_Then_the_run_is_counted(t *testing.T) {
 	if a.Origin != OriginCreated {
 		t.Fatalf("origin %+v", a)
 	}
+}
+
+func TestRunFlow_Given_a_run_made_for_a_purpose_Then_it_is_labelled_and_not_counted(t *testing.T) {
+	// Before: a run of one step, a debug segment, a matrix cell or an access check was saved and counted exactly like
+	// the flow passing or failing, so it fed "last passed" and the run count.
+	tests := []struct {
+		name    string
+		purpose string
+		partial bool
+		counted bool
+	}{
+		{name: "the flow itself", counted: true},
+		{name: "one part of it", purpose: engine.PurposeStep, partial: true},
+		{name: "a debug segment", purpose: engine.PurposeDebug, partial: true},
+		{name: "a matrix cell", purpose: engine.PurposeMatrix},
+		{name: "an access check", purpose: engine.PurposeAccess},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := demoWorkspace(t)
+			target, err := w.FindFlow("onboarding-check", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts := RunOptions{Env: "local", Seed: 7, Purpose: tt.purpose}
+			if tt.partial {
+				opts.Only = []string{firstNodeOf(t, w, target)}
+			}
+
+			run, err := w.RunFlow(context.Background(), target, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := drainRun(run)
+
+			saved := w.FlowRuns(target, 0)
+			if len(saved) != 1 || saved[0].Partial != tt.partial || saved[0].Purpose != tt.purpose || saved[0].Counted() != tt.counted {
+				t.Fatalf("saved %+v, want partial %v purpose %q counted %v", saved, tt.partial, tt.purpose, tt.counted)
+			}
+			if engine.Counted(res.Report) != tt.counted {
+				t.Fatalf("report partial %v purpose %q", res.Report.Partial, res.Report.Purpose)
+			}
+			time.Sleep(50 * time.Millisecond) // the activity is noted by a hook as the run ends
+			a, _ := w.FlowActivity(target)
+			if tt.counted && a.Runs != 1 || !tt.counted && a.Runs != 0 {
+				t.Fatalf("activity %+v, counted %v", a, tt.counted)
+			}
+		})
+	}
+}
+
+// firstNodeOf is the id of the first top-level step of the flow.
+func firstNodeOf(t *testing.T, w *Workspace, target FlowTarget) string {
+	t.Helper()
+	for _, c := range w.Collections() {
+		for _, f := range c.Flows {
+			if f.ID == target.Flow && len(f.Nodes) > 0 {
+				return f.Nodes[0].ID
+			}
+		}
+	}
+	t.Fatal("the flow has no steps")
+	return ""
 }

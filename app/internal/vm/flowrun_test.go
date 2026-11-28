@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 
@@ -233,5 +234,69 @@ func TestFlowRun_should_bracket_a_step_with_its_first_start_and_last_finish(t *t
 	d, _ := r.Detail("create")
 	if !r.Began().Equal(at) || !d.Began.Equal(at.Add(10*time.Millisecond)) || !d.Ended.Equal(at.Add(120*time.Millisecond)) {
 		t.Fatalf("run began %v, step %v to %v", r.Began(), d.Began, d.Ended)
+	}
+}
+
+func TestFlowRun_Given_log_digest_and_warning_events_Then_they_reach_the_run_log(t *testing.T) {
+	// Before: an Output step printed nowhere, a check set to warn passed with no sign, and the Run log stayed empty
+	// after a flow run although its text says runs are logged there.
+	events := []engine.Event{
+		engine.NodeStarted{Path: "a", Node: "a"},
+		engine.Log{Path: "a", Node: "a", Message: "created user 42"},
+		engine.Digest{Path: "a", Node: "a", Format: "text", Text: "2 passed\n1 slow\n"},
+		engine.Warning{Diag: diag.New(diag.CodeRunDeprecated, diag.Location{}, map[string]string{"request": "auth/login", "notice": "ends on 2027-01-01"})},
+		engine.Log{Path: "sub/a", Node: "inner", Message: "inside the subflow"},
+		engine.NodeFinished{Path: "a", Node: "a", Status: engine.StatusPassed},
+	}
+	r, _, w, _ := runFixture(t, events)
+	log := vm.NewRunLog()
+	r.LogTo(log, "f:C1:F1")
+
+	r.Run("staging", nil)
+	w.Wait()
+
+	var messages []string
+	for _, sec := range log.Sections() {
+		for _, e := range sec.Entries {
+			messages = append(messages, e.Message)
+		}
+	}
+	joined := strings.Join(messages, "\n")
+	for _, want := range []string{"created user 42", "2 passed", "1 slow", "⚠ " + string(diag.CodeRunDeprecated), "inside the subflow"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the log lacks %q:\n%s", want, joined)
+		}
+	}
+	if r.Warnings() != 1 {
+		t.Errorf("warnings %d, want 1", r.Warnings())
+	}
+	if last := messages[len(messages)-1]; !strings.HasSuffix(last, "1 warning") {
+		t.Errorf("the run's last line %q should end with the warning count", last)
+	}
+}
+
+func TestFlowRun_Given_a_log_line_of_a_step_Then_the_line_can_open_that_step_but_a_subflows_cannot(t *testing.T) {
+	events := []engine.Event{
+		engine.Log{Path: "a", Node: "a", Message: "own"},
+		engine.Log{Path: "sub/a", Node: "inner", Message: "nested"},
+	}
+	r, _, w, _ := runFixture(t, events)
+	log := vm.NewRunLog()
+	r.LogTo(log, "f:C1:F1")
+
+	r.Run("staging", nil)
+	w.Wait()
+
+	refs := map[string]vm.LogRef{}
+	for _, sec := range log.Sections() {
+		for _, e := range sec.Entries {
+			refs[e.Message] = e.Ref
+		}
+	}
+	if got := refs["own"]; got != (vm.LogRef{Flow: "f:C1:F1", Step: "a"}) {
+		t.Errorf("own step: %+v", got)
+	}
+	if got := refs["nested"]; got != (vm.LogRef{Step: "inner"}) {
+		t.Errorf("a step of the subflow: %+v", got)
 	}
 }

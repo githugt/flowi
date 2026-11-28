@@ -5,6 +5,11 @@
   import { onDestroy, untrack } from 'svelte'
   import Button from './Button.svelte'
   import Select from './Select.svelte'
+  import Modal from './Modal.svelte'
+  import SpecUpdateDialog from './SpecUpdateDialog.svelte'
+  import Field from './Field.svelte'
+  import TextInput from './TextInput.svelte'
+  import AreaField from './AreaField.svelte'
   import SearchField from './SearchField.svelte'
   import Segmented from './Segmented.svelte'
   import StatusIcon from './StatusIcon.svelte'
@@ -16,13 +21,13 @@
   import Tabs, { type TabItem } from './Tabs.svelte'
   import { app } from './lib/app.svelte'
   import { agoText } from './lib/ago'
-  import { type Drift, type Endpoint, GROUPINGS, type GroupBy, type Impact, driftText, endpointMatches, impactText, groupCount, groupEndpoints, headline, levelChoices, levelShown, ofTotal, pageCollection, runTone, type SpecRule, unlistedProblems } from './lib/collectionpage'
+  import { type Drift, type Endpoint, GROUPINGS, type GroupBy, type Impact, driftText, endpointMatches, impactText, groupCount, groupEndpoints, headline, levelChoices, levelShown, ofTotal, pageCollection, runTone, type SpecRule, unlistedNotes, unlistedProblems } from './lib/collectionpage'
   import { plural } from './lib/plural'
   import { debounced } from './lib/debounce'
   import { errorText } from './lib/errors'
   import { latest } from './lib/latest'
-  import { nodeById } from './lib/treewalk'
-  import type { KV } from './lib/types'
+  import { environmentNode, nodeById } from './lib/treewalk'
+  import type { KeptSpec, KV } from './lib/types'
   import { ui } from './lib/ui.svelte'
   import { CollectionService, ManagerService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
 
@@ -60,6 +65,16 @@
   const id = $derived(pageCollection(node))
 
   let page = $state<Page | null>(null)
+  // Every finding about the descriptions, once "Show all" asked for them: the page lists the first few only.
+  let allSpec = $state<Page['state']['spec'] | null>(null)
+  const specListed = $derived(allSpec ?? page?.state.spec ?? [])
+  async function showAllSpec() {
+    try {
+      allSpec = (await CollectionService.SpecFindingsAll(id)) as unknown as Page['state']['spec']
+    } catch (e) {
+      error = errorText(e)
+    }
+  }
   let error = $state('')
   let tab = $state('about')
   let variables = $state<KV[]>([])
@@ -84,6 +99,7 @@
       if (!current()) return
       page = got
       rules = got2
+      allSpec = null // a reload brings the page's own list; "Show all" asks again
       if (vars) variables = vars
     } catch (e) {
       if (current()) error = errorText(e)
@@ -91,6 +107,14 @@
   }
   $effect(() => {
     if (id) void reload(true)
+  })
+  // The kept descriptions can be updated from here: the page lists them, so the action is beside them.
+  let kept = $state<KeptSpec[]>([])
+  let updating = $state<KeptSpec | null>(null)
+  $effect(() => {
+    if (!id) return
+    void page // read again after a reload: an update changes what is kept
+    ManagerService.KeptSpecs(id).then((k) => (kept = k as unknown as KeptSpec[]), () => (kept = []))
   })
   // The workspace tree changes when a file does: read the page again so it does not show what is gone.
   $effect(() => {
@@ -188,28 +212,66 @@
     ui.confirm('Run every flow?', 'Each flow of this collection runs for real with the selected environment, and sends its requests.', () => void checkDrift(''), 'Run and compare')
   const canCopy = $derived(page?.setup.own.some((e) => !e.have) ?? false)
   const now = () => new Date()
+  const firstEnvironment = (name: string) => environmentNode(app.tree?.roots, name)
+
+  // The name and the description are written to flowi.yaml from here (a hand edit of the file was the only way).
+  let editing = $state<{ name: string; description: string; error: string } | null>(null)
+  function editDetails() {
+    if (page) editing = { name: page.about.name, description: page.about.description, error: '' }
+  }
+  async function saveDetails(drop = false) {
+    if (!editing) return
+    const { name, description } = editing
+    try {
+      if (await ManagerService.SetDetails(id, name, description, drop)) {
+        ui.confirm('Comments will be lost', 'The collection file has comments; saving rewrites it without them. Save anyway?', () => void saveDetails(true), 'Save')
+        return
+      }
+      editing = null
+      await reload()
+    } catch (e) {
+      if (editing) editing.error = errorText(e)
+    }
+  }
 </script>
 
+{#if updating}<SpecUpdateDialog collection={id} spec={updating} onclose={() => (updating = null)} />{/if}
 <ScreenPage width={900}>
   {#if error}
     <p class="err" role="alert">{error}</p>
   {:else if !page}
     <p class="muted" role="status" aria-busy="true">Reading the collection…</p>
   {:else}
-    <h2>{page.about.name}</h2>
+    <h2>{page.about.name}<Button small variant="ghost" title="Change the name and the description of the collection" onclick={editDetails}>Edit details…</Button></h2>
+    {#if editing}
+      <Modal title="Name and description" width={460} onclose={() => (editing = null)}>
+        <Field label="Name"><TextInput bind:value={editing.name} label="Collection name" onenter={() => void saveDetails()} /></Field>
+        <AreaField label="Description" mono={false} rows={5} value={editing.description} oninput={(t) => editing && (editing.description = t)} />
+        {#if editing.error}<p class="err" role="alert">{editing.error}</p>{/if}
+        {#snippet actions()}
+          <Button variant="ghost" onclick={() => (editing = null)}>Cancel</Button>
+          <Button variant="primary" disabled={!editing?.name.trim()} onclick={() => void saveDetails()}>Save</Button>
+        {/snippet}
+      </Modal>
+    {/if}
     {#if head}<p class="headline"><Status tone={head.tone}>{head.text}</Status></p>{/if}
     <Tabs items={tabs} active={tab} onpick={(t) => (tab = t)} label="Collection" />
 
     {#if tab === 'about'}
       <section>
-        {#if page.about.description}<p>{page.about.description}</p>{:else}<p class="muted">This collection has no description. Say what it is for in its file, <code>flowi.yaml</code>.</p>{/if}
+        {#if page.about.description}<p>{page.about.description}</p>{:else}<p class="muted">This collection has no description. Say what it is for with Edit details….</p>{/if}
         <dl class="counts">
           {#each page.about.counts as c (c.label)}<div><dt>{c.label}</dt><dd>{c.count}</dd></div>{/each}
         </dl>
         <h3>API descriptions</h3>
         {#if page.about.specs.length}
           <p class="muted">Kept from the import, so an update can be compared with them.</p>
-          <ul>{#each page.about.specs as s (s)}<li><code>{s}</code></li>{/each}</ul>
+          <ul class="rows">
+            {#each page.about.specs as s (s)}
+              {@const k = kept.find((x) => x.name === s || x.spec === s)}
+              <li><code>{s}</code>{#if k}<Button small onclick={() => (updating = k)}>Update from spec…</Button>{/if}</li>
+            {/each}
+          </ul>
         {:else}
           <p class="muted">The collection kept no description of the API, so its requests and flows are its operations.</p>
         {/if}
@@ -326,7 +388,7 @@
         {:else}
           {#if page.state.specTotal === 0}<p class="muted">No problems, only suggestions.</p>{/if}
           <ul class="rows">
-            {#each page.state.spec as f (f.path + f.message)}
+            {#each specListed as f (f.path + f.message)}
               <li>
                 <Status tone={f.severity === 'error' ? 'bad' : f.severity === 'note' ? 'info' : 'warn'}>{f.severity}</Status>
                 <span>{f.message}</span>
@@ -335,11 +397,14 @@
               </li>
             {/each}
           </ul>
-          {#if unlistedProblems(page.state.spec, page.state.specTotal) > 0}<p class="muted">{unlistedProblems(page.state.spec, page.state.specTotal)} more are in the Problems panel.</p>{/if}
+          {#if unlistedProblems(specListed, page.state.specTotal) > 0 || unlistedNotes(specListed, page.state.specNotes) > 0}
+            <p class="muted">{unlistedProblems(specListed, page.state.specTotal) + unlistedNotes(specListed, page.state.specNotes)} more findings are not listed (the problems among them are in the Problems panel; notes show only on this page).
+              <Button variant="link" small onclick={showAllSpec}>Show all {page.state.specTotal + page.state.specNotes}</Button></p>
+          {/if}
         {/if}
         <details class="rules">
           <summary>Rules ({rules.filter((r) => r.chosen).length} chosen)</summary>
-          <p class="muted">How seriously each rule is taken for this collection. A choice is saved in <code>descriptions/lint.yaml</code>, which can be shared through git.</p>
+          <p class="muted">How seriously each rule is taken for this collection. Warning and Error reach the Problems panel and <code>flowi validate</code>; Note is listed on this page only; Off hides it. A choice is saved in <code>descriptions/lint.yaml</code>, which can be shared through git.</p>
           {#each rules as r (r.name)}
             <div class="rule">
               <span class="what"><code>{r.name}</code><span class="muted">{r.about}</span></span>
@@ -356,15 +421,15 @@
       </section>
     {:else if tab === 'uses'}
       <section>
-        {@render named('Authentications', page.uses.auths, 'This collection has no named authentication.')}
-        {@render named('Blueprints', page.uses.blueprints, 'This collection has no blueprint.')}
+        {@render named('Authentications', page.uses.auths, 'This collection has no named authentication.', 'screen:auths', 'Authentications')}
+        {@render named('Blueprints', page.uses.blueprints, 'This collection has no blueprint.', 'screen:blueprints', 'Blueprints')}
         <p class="muted">A blueprint is a flow template or a set of hooks. Make a flow one from its ⋯ menu with "Save as blueprint…", or start a hook blueprint on the Blueprints screen.</p>
-        <Button small onclick={() => app.openScreen('screen:blueprints', 'Blueprints')}>Open Blueprints</Button>
-        {@render named('Overlays', page.uses.overlays, 'This collection has no overlay.')}
+                {@render named('Overlays', page.uses.overlays, 'This collection has no overlay.')}
         <h3>Secrets</h3>
         {#if page.uses.secrets.length}
           <p class="muted">Written as <code>{'{{secret.name}}'}</code> in this collection. Their values are in the vault, not here.</p>
           <ul class="rows">{#each page.uses.secrets as s (s.name)}<li><code>{s.name}</code><span class="muted">{s.where}</span></li>{/each}</ul>
+          <Button small onclick={() => app.openScreen('screen:secrets', 'Secrets')}>Open Secrets</Button>
         {:else}
           <p class="muted">This collection reads no secret. One is written as <code>{'{{secret.name}}'}</code>.</p>
         {/if}
@@ -381,7 +446,16 @@
         {/each}
         <h3>Environments</h3>
         {#if page.setup.environments.length}
-          <ul class="rows">{#each page.setup.environments as e (e.name)}<li>{e.name}<span class="muted">{e.overrides ? `overrides ${e.overrides} of the variables` : 'overrides none'}</span></li>{/each}</ul>
+          <ul class="rows">
+            {#each page.setup.environments as e (e.name)}
+              {@const row = firstEnvironment(e.name)}
+              <li>
+                {#if row}<Button variant="link" onclick={() => void app.open(row)}>{e.name}</Button>{:else}{e.name}{/if}
+                <span class="muted">{e.overrides ? `overrides ${e.overrides} of the variables` : 'overrides none'}</span>
+                {#if app.tree?.selected === e.name}<Status tone="ok" plain>in use</Status>{:else}<Button small onclick={() => void app.selectEnvironment(e.name)}>Use</Button>{/if}
+              </li>
+            {/each}
+          </ul>
         {:else}
           <p class="muted">The workspace has no environment yet.</p>
         {/if}
@@ -409,9 +483,10 @@
   </dd>
 {/snippet}
 
-{#snippet named(title: string, names: string[], none: string)}
+{#snippet named(title: string, names: string[], none: string, screen = '', screenTitle = '')}
   <h3>{title}</h3>
   {#if names.length}<ul>{#each names as n (n)}<li>{n}</li>{/each}</ul>{:else}<p class="muted">{none}</p>{/if}
+  {#if screen}<Button small onclick={() => app.openScreen(screen, screenTitle)}>Open {screenTitle}</Button>{/if}
 {/snippet}
 
 <style>

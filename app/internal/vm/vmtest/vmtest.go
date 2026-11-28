@@ -21,6 +21,7 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/flowioverlay"
+	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/grpcx"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
@@ -168,6 +169,10 @@ type Backend struct {
 
 	GRPCMethodList  []grpcx.Method      // what GRPCMethods returns
 	GRPCMethodsErr  error               // GRPCMethods fails with it
+	SchemaOf        graphqlx.Schema     // what GraphQLSchema returns
+	SchemaErr       error               // GraphQLSchema fails with it
+	KeptConn        *engine.Kept        // what OpenConnection returns
+	KeptErr         error               // OpenConnection fails with it
 	GeneratedGRPC   flowi.GeneratedGRPC // what GenerateGRPCRequests returns
 	ConnectionProbe engine.Probe        // what TestConnection returns
 	ConnectionErr   error               // TestConnection fails with it
@@ -181,16 +186,17 @@ type Backend struct {
 	Kept         map[model.ID]model.Flow // KeepFlowEdits stores here, by flow
 	ParsedFlow   *model.Flow             // ParseFlowSource returns this flow (else the stored flow, unchanged)
 	// SourcedFlow is the flow FlowSource was last asked to write: what a copy put on the clipboard.
-	SourcedFlow  model.Flow
-	SourceDiags  diag.List                                 // ParseFlowSource reports these
-	EnvImpacts   map[string]flowi.EnvImpact                // EnvironmentImpact answers with this, by environment file
-	SpecFindings diag.List                                 // LintSpecs answers with this
-	CallersOf    map[flowi.RequestTarget][]analysis.Caller // Callers answers with this, by request
-	DraftDiags   diag.List                                 // CheckFlowDraft reports these
-	SecretErr    error                                     // SetSecret and UnsetSecret fail with it
-	SecretValues map[string]string                         // RevealSecret answers from these, by "env/name"; others are FLW-SEC-001
-	CookieJar    []flowi.CookieInfo                        // Cookies lists these; DeleteCookie removes from them
-	CookiesErr   error                                     // Cookies fails with it
+	SourcedFlow   model.Flow
+	SourceDiags   diag.List                                 // ParseFlowSource reports these
+	EnvImpacts    map[string]flowi.EnvImpact                // EnvironmentImpact answers with this, by environment file
+	SpecFindings  diag.List                                 // LintSpecs answers with this
+	CallersOf     map[flowi.RequestTarget][]analysis.Caller // Callers answers with this, by request
+	FlowCallersOf map[flowi.FlowTarget][]analysis.Caller    // FlowCallers answers with this, by flow
+	DraftDiags    diag.List                                 // CheckFlowDraft reports these
+	SecretErr     error                                     // SetSecret and UnsetSecret fail with it
+	SecretValues  map[string]string                         // RevealSecret answers from these, by "env/name"; others are FLW-SEC-001
+	CookieJar     []flowi.CookieInfo                        // Cookies lists these; DeleteCookie removes from them
+	CookiesErr    error                                     // Cookies fails with it
 	// FailDeleteAt makes the nth (1-based) Delete* call fail with it, the others succeed.
 	FailDeleteAt int
 	// OnDelete, when set, runs inside every Delete* call (before it changes anything).
@@ -567,6 +573,42 @@ func (f *Backend) DuplicateFlow(t flowi.FlowTarget, path string) (flowi.FlowTarg
 	return flowi.FlowTarget{Collection: t.Collection, Flow: copyID}, nil
 }
 
+// MoveFlow gives the flow its new path in the fake's collection; it keeps its id.
+func (f *Backend) MoveFlow(t flowi.FlowTarget, path string) (flowi.FlowTarget, error) {
+	f.record("MoveFlow " + path)
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if f.NewErr != nil {
+		return flowi.FlowTarget{}, f.NewErr
+	}
+	for ci := range f.Cols {
+		if f.Cols[ci].Manifest.ID != t.Collection {
+			continue
+		}
+		flows := slices.Clone(f.Cols[ci].Flows)
+		for i := range flows {
+			if flows[i].ID == t.Flow {
+				flows[i].Path = path
+			}
+		}
+		f.Cols[ci].Flows = flows
+	}
+	return t, nil
+}
+
+// SetCollectionDetails sets the name and description of the fake's collection.
+func (f *Backend) SetCollectionDetails(collection model.ID, name, description string, _ flowi.SaveOptions) error {
+	f.record("SetCollectionDetails " + name)
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	for ci := range f.Cols {
+		if f.Cols[ci].Manifest.ID == collection {
+			f.Cols[ci].Manifest.Name, f.Cols[ci].Manifest.Description = name, description
+		}
+	}
+	return nil
+}
+
 // DeleteFlow removes the flow from the fake's collection.
 func (f *Backend) DeleteFlow(t flowi.FlowTarget) error {
 	f.record("DeleteFlow " + string(t.Flow))
@@ -725,10 +767,17 @@ func (f *Backend) MoveFolder(_ model.ID, tree, from, to string) error {
 	return f.NewErr
 }
 
-// DeleteFolder records the call.
-func (f *Backend) DeleteFolder(_ model.ID, tree, path string) error {
-	f.record("DeleteFolder " + tree + "/" + path)
-	return f.NewErr
+// DeleteFolderToTrash records the call and keeps a trash item for the folder, as the real backend does.
+func (f *Backend) DeleteFolderToTrash(c model.ID, tree, path string) (flowi.TrashedItem, error) {
+	f.record("DeleteFolderToTrash " + tree + "/" + path)
+	if f.NewErr != nil {
+		return flowi.TrashedItem{}, f.NewErr
+	}
+	item := flowi.TrashedItem{ID: "trash-folder-" + tree + "-" + path, Kind: flowi.TrashFolder, Name: path, Path: path, Tree: tree, Collection: c}
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Trash = append(f.Trash, item)
+	return item, nil
 }
 
 // Schemas is what ListSchemas, SchemaFor and DeleteSchema work on, by part.
@@ -1078,6 +1127,18 @@ func (f *Backend) GRPCMethods(_ context.Context, _ flowi.RequestTarget, _ model.
 		return nil, f.GRPCMethodsErr
 	}
 	return f.GRPCMethodList, nil
+}
+
+// OpenConnection returns KeptConn, or KeptErr when it is set.
+func (f *Backend) OpenConnection(_ context.Context, _ flowi.RequestTarget, _ model.RequestVersion, _ flowi.SendOptions) (*engine.Kept, error) {
+	f.record("OpenConnection")
+	return f.KeptConn, f.KeptErr
+}
+
+// GraphQLSchema returns SchemaOf, or SchemaErr when it is set.
+func (f *Backend) GraphQLSchema(_ context.Context, _ flowi.RequestTarget, _ model.RequestVersion, _ flowi.SendOptions) (graphqlx.Schema, error) {
+	f.record("GraphQLSchema")
+	return f.SchemaOf, f.SchemaErr
 }
 
 // TestConnection records the call and returns ConnectionProbe, or ConnectionErr when it is set.
@@ -1470,6 +1531,20 @@ func (f *Backend) Callers(ts []flowi.RequestTarget) map[flowi.RequestTarget][]an
 	out := map[flowi.RequestTarget][]analysis.Caller{}
 	for _, t := range ts {
 		if c := f.CallersOf[t]; len(c) > 0 {
+			out[t] = c
+		}
+	}
+	return out
+}
+
+// FlowCallers answers with what FlowCallersOf holds for each requested flow.
+func (f *Backend) FlowCallers(ts []flowi.FlowTarget) map[flowi.FlowTarget][]analysis.Caller {
+	f.record("FlowCallers")
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	out := map[flowi.FlowTarget][]analysis.Caller{}
+	for _, t := range ts {
+		if c := f.FlowCallersOf[t]; len(c) > 0 {
 			out[t] = c
 		}
 	}
@@ -2121,9 +2196,16 @@ func (f *Backend) SaveDraft(id model.ID, dir string) error {
 	return nil
 }
 
-func (f *Backend) DiscardDraft(id model.ID) error {
-	f.record("DiscardDraft " + string(id))
-	return f.NewErr
+func (f *Backend) TrashDraft(id model.ID) (flowi.TrashedItem, error) {
+	f.record("TrashDraft " + string(id))
+	if f.NewErr != nil {
+		return flowi.TrashedItem{}, f.NewErr
+	}
+	item := flowi.TrashedItem{ID: "trash-draft-" + string(id), Kind: flowi.TrashCollection, Name: string(id), Path: string(id), Collection: id, DraftDir: string(id)}
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Trash = append(f.Trash, item)
+	return item, nil
 }
 
 func (f *Backend) FlowLayout(t flowi.FlowTarget) (model.Layout, diag.List, error) {

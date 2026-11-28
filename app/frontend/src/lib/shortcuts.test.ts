@@ -31,6 +31,15 @@ describe('shortcutSheet', () => {
     expect(text).toContain('Ctrl+Enter   Send the request')
     expect(text).toContain('Drag from a port to a step')
   })
+  it('lists the sidebar keys: moving, marking, renaming, reordering and the row menu', () => {
+    const text = shortcutSheet(false)
+
+    expect(text).toContain('in the sidebar: move through the rows and section headings')
+    expect(text).toContain('Space, Shift+Up, Shift+Down on a sidebar row')
+    expect(text).toContain('F2, Delete on a sidebar row')
+    expect(text).toContain('Alt+Up, Alt+Down on a sidebar row')
+    expect(text).toContain('Menu key, Shift+F10 on a sidebar row')
+  })
   it('writes Cmd keys on a Mac', () => {
     expect(shortcutSheet(true)).toContain('⌘K   Jump to…')
     expect(shortcutSheet(true)).toContain('⇧⌘N   New flow')

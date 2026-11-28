@@ -26,6 +26,11 @@ type AuthView struct {
 	Named []Choice `json:"named"`
 	// UseMissing says the collection has no authentication called Use: the request cannot be sent until one is picked.
 	UseMissing bool `json:"useMissing"`
+	// Default is the collection's (or folder's) default authentication, when the version has no auth of its own: the
+	// request is sent with it, so the tab says so. DefaultNote says in a sentence whether it is used and, when it is
+	// not, why. Both are "" when no default applies.
+	Default     string `json:"default"`
+	DefaultNote string `json:"defaultNote"`
 }
 
 // AuthFieldView is one parameter of an auth block's scheme.
@@ -39,7 +44,7 @@ type AuthFieldView struct {
 // authSchemeLabels names each scheme of an auth block as the forms show it.
 func authSchemeLabels() map[string]string {
 	return map[string]string{
-		model.AuthAPIKey: "API key", model.AuthDigest: "Digest", model.AuthOAuth2: "OAuth 2.0", model.AuthOAuth1: "OAuth 1.0a",
+		model.AuthAPIKey: "API key", model.AuthBasic: "Basic (user name and password)", model.AuthDigest: "Digest", model.AuthOAuth2: "OAuth 2.0", model.AuthOAuth1: "OAuth 1.0a",
 		model.AuthAWSSigV4: "AWS Signature v4", model.AuthJWT: "JWT bearer", model.AuthHawk: "Hawk", model.AuthMutualTLS: "Client certificate (mTLS)", model.AuthNTLM: "Windows (NTLM)",
 		model.AuthHTTPSig: "HTTP message signature (RFC 9421)", model.AuthDPoP: "DPoP proof (RFC 9449)",
 	}
@@ -58,13 +63,49 @@ func authSchemeChoices(allowed []string) []Choice {
 	return out
 }
 
-// allowedAuthTypes are the schemes the request can use when its protocol restricts them, nil when it does not (HTTP
-// and gRPC show every scheme).
+// allowedAuthTypes are the schemes the request can use when it is a connection (a message request or a GraphQL
+// subscription), nil when it does not (HTTP and gRPC show every scheme).
 func allowedAuthTypes(r *vm.Request) []string {
-	if !r.IsAsync() {
+	allowed, limited := model.AuthTypeLimit(r.Current())
+	if !limited {
 		return nil
 	}
-	return model.AsyncAuthTypes(r.Async().Protocol)
+	return allowed
+}
+
+// defaultAuthNote says what the default authentication called name means for r: that it is sent with it, that it is
+// missing, or that r cannot use it and sends without.
+func defaultAuthNote(r *vm.Request, named []vm.NamedAuth, name string) string {
+	labels := authSchemeLabels()
+	var found *vm.NamedAuth
+	for i := range named {
+		if named[i].Collection == r.Target().Collection && named[i].Name == name {
+			found = &named[i]
+		}
+	}
+	if found == nil {
+		return fmt.Sprintf("The default authentication %q is not defined in this collection, so the request cannot be sent until it is added or this request has an authentication of its own.", name)
+	}
+	label := labels[found.Auth.Type]
+	allowed, limited := model.AuthTypeLimit(r.Current())
+	if limited && !slices.Contains(allowed, found.Auth.Type) {
+		what := "GraphQL subscription"
+		switch {
+		case r.IsAsync():
+			what = r.Async().Protocol + " request"
+		case r.IsGRPC():
+			what = "gRPC call"
+		}
+		if len(allowed) == 0 {
+			return fmt.Sprintf("The default authentication %q (%s) is not used: a %s sets its credentials in its connection settings. The request is sent without it.", name, label, what)
+		}
+		names := make([]string, len(allowed))
+		for i, t := range allowed {
+			names[i] = labels[t]
+		}
+		return fmt.Sprintf("The default authentication %q (%s) is not used: a %s can use %s. The request is sent without it; give it an authentication of its own to sign in.", name, label, what, strings.Join(names, ", "))
+	}
+	return fmt.Sprintf("Sent with the default authentication %q (%s). Pick a type above to give this request its own.", name, label)
 }
 
 func authKinds() map[string]vm.AuthKind {
@@ -78,6 +119,11 @@ func authViewOf(r *vm.Request, named []vm.NamedAuth) AuthView {
 	v := AuthView{Kind: "none", Fields: []AuthFieldView{}, Schemes: authSchemeChoices(allowed), Named: []Choice{}}
 	labels := authSchemeLabels()
 	use := r.AuthUse()
+	if r.Current().Auth == nil {
+		if name := r.DefaultAuthName(); name != "" {
+			v.Default, v.DefaultNote = name, defaultAuthNote(r, named, name)
+		}
+	}
 	found := false
 	for _, a := range named {
 		if a.Collection != r.Target().Collection {

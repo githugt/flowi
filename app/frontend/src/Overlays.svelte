@@ -24,6 +24,7 @@
   import BlueprintDialog from './BlueprintDialog.svelte'
   import MoveDialog from './MoveDialog.svelte'
   import LabelsDialog from './LabelsDialog.svelte'
+  import LabelsManyDialog from './LabelsManyDialog.svelte'
   import PlaceDialog from './PlaceDialog.svelte'
   import SignInDialog from './SignInDialog.svelte'
   import Dropdown from './Dropdown.svelte'
@@ -68,7 +69,7 @@
 {/if}
 
 {#if ui.dialog}
-  <Modal title={ui.dialog.title} width={400} onclose={() => ui.dismiss()} onsubmit={() => accept()}>
+  <Modal title={ui.dialog.title} width={400} alert={destructive} describedby={ui.dialog.kind === 'prompt' ? undefined : 'dialog-text'} onclose={() => ui.dismiss()} onsubmit={() => accept()}>
     {#if ui.dialog.kind === 'prompt'}
       <Field label={ui.dialog.label}>
         <TextInput bind:el={input} bind:value={text} type={ui.dialog.secret ? 'password' : 'text'} />
@@ -84,11 +85,11 @@
       {/if}
       {#if ui.dialog.protocols}
         <Field label={ui.dialog.protocolsLabel ?? 'Protocol'}>
-          <Dropdown pill options={ui.dialog.protocols.map((p) => ({ value: p.id, label: p.label, tone: protocolVerb(p.id) }))} value={protocol} onpick={(p) => (protocol = p)} />
+          <Dropdown pill title="Protocol" options={ui.dialog.protocols.map((p) => ({ value: p.id, label: p.label, tone: protocolVerb(p.id) }))} value={protocol} onpick={(p) => (protocol = p)} />
         </Field>
       {/if}
     {:else}
-      <p class="dtext">{ui.dialog.text}</p>
+      <p class="dtext" id="dialog-text">{ui.dialog.text}</p>
       {#if ui.dialog.kind === 'confirm' && ui.dialog.error}<p class="failed" role="alert">{ui.dialog.error}</p>{/if}
     {/if}
     {#snippet actions()}
@@ -106,6 +107,7 @@
 <BlueprintDialog />
 <MoveDialog />
 <LabelsDialog />
+<LabelsManyDialog />
 <PlaceDialog />
 <SignInDialog />
 
@@ -116,5 +118,5 @@
   /* Positioned by the code above so the menu stays inside the window; Menu draws it. */
   .failed { margin: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--fail) 10%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
   .warning { margin: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
-  .dtext { margin: 0; line-height: 1.45; white-space: pre-line; }
+  .dtext { margin: 0; line-height: 1.45; white-space: pre-line; max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }
 </style>

@@ -89,6 +89,41 @@ func TestFlowRunDetail_should_return_each_nodes_outputs_and_the_final_variables(
 	}
 }
 
+func TestFlowRunDetail_should_record_what_each_step_did_including_steps_inside_a_batch(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, err := w.FindFlow("user-creation", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := os.Create(filepath.Join(dir, "01B.json"))
+	_ = report.WriteJSON(f, report.Run{ID: "01B", Kind: "flow", Status: "failed", Nodes: []report.Node{{ID: "each", Type: "batch", Status: "failed", Lanes: []report.Lane{{Label: "1", Nodes: []report.Node{
+		{ID: "create", Type: "request", Status: "failed", Outputs: map[string]any{"status": 500},
+			Checks:      []report.Check{{Line: "status == 201", Verdict: "failed", Note: "was 500"}},
+			Diagnostics: []report.Diagnostic{{Code: "FLW-RUN-001", Message: "the server said no"}}},
+	}}}}}})
+	_ = f.Close()
+
+	// Act
+	got, err := w.FlowRunDetail(target, "01B")
+
+	// Assert
+	step := got.Steps["create"]
+	if err != nil || step.Status != "failed" || step.Outputs["status"] != float64(500) {
+		t.Fatalf("steps %+v err %v", got.Steps, err)
+	}
+	if len(step.Checks) != 1 || step.Checks[0].Note != "was 500" || len(step.Problems) != 1 || step.Problems[0] != "the server said no" {
+		t.Errorf("step %+v: its checks and problems were not read", step)
+	}
+	if _, ok := got.Steps["each"]; !ok {
+		t.Errorf("steps %+v: the batch itself is missing", got.Steps)
+	}
+}
+
 func TestFlowRunDetail_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refuses_it(t *testing.T) {
 	w := demoWorkspace(t)
 	target, _ := w.FindFlow("user-creation", "")

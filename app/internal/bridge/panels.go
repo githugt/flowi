@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -18,7 +19,9 @@ type LogLine struct {
 	Level   string `json:"level"` // INFO, WARN, ERROR
 	Step    string `json:"step"`
 	Message string `json:"message"`
-	Tone    string `json:"tone"` // none, pending, success, redirect, client, server, cancelled
+	Tone    string `json:"tone"`             // none, pending, success, redirect, client, server, cancelled
+	Flow    string `json:"flow,omitempty"`   // the flow's tree node, when the line is about one of its steps
+	StepID  string `json:"stepId,omitempty"` // that step's id, to select it when the line is clicked
 }
 
 // LogSection is the lines of one send.
@@ -42,6 +45,8 @@ type HistoryItem struct {
 	Title string `json:"title"`
 	At    string `json:"at"`
 	Node  string `json:"node"` // the request it belongs to
+	// Detail is how long it took and how big it was ("340 ms · 1.2 kB"), "" when the record does not say.
+	Detail string `json:"detail"`
 }
 
 // Panels is the state of the footer panels: run log, problems, history.
@@ -115,7 +120,7 @@ func (s *PanelsService) state() Panels {
 			if !e.At.IsZero() {
 				at = e.At.Format(time.TimeOnly)
 			}
-			out.Lines = append(out.Lines, LogLine{At: at, Level: e.Level, Step: e.Step, Message: e.Message, Tone: toneNames()[e.Tone]})
+			out.Lines = append(out.Lines, LogLine{At: at, Level: e.Level, Step: e.Step, Message: e.Message, Tone: toneNames()[e.Tone], Flow: e.Ref.Flow, StepID: e.Ref.Step})
 		}
 		p.Log = append(p.Log, out)
 	}
@@ -125,9 +130,25 @@ func (s *PanelsService) state() Panels {
 	p.Summary = s.app.problems.Summary()
 	p.Opening = openingNotice(s.app.openProblems)
 	for _, ex := range s.app.history.Items() {
-		p.History = append(p.History, HistoryItem{ID: ex.ID, Title: ex.Title, At: ex.At.Format(time.TimeOnly), Node: requestNode(ex.Target)})
+		p.History = append(p.History, HistoryItem{ID: ex.ID, Title: ex.Title, At: ex.At.Format(time.TimeOnly), Node: requestNode(ex.Target), Detail: historyDetail(ex)})
 	}
 	return p
+}
+
+// historyDetail is the time a send took and the size of its body, for the history row.
+func historyDetail(ex vm.Exchange) string {
+	rec := ex.Result.Record
+	if rec == nil {
+		return ""
+	}
+	var parts []string
+	if took := vm.TookText(rec.Timings.Total); took != "" {
+		parts = append(parts, took)
+	}
+	if size := sizeOf(rec); size != "" {
+		parts = append(parts, size)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // openingNotice tells how many problems opening the workspace found.

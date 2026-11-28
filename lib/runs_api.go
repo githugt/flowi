@@ -17,16 +17,24 @@ import (
 // RunSummary is one saved run of a flow, as much as a history list and a
 // comparison need: the report's header and each top-level node's outcome.
 type RunSummary struct {
-	File     string // the report file
-	ID       string
-	Env      string
-	Trigger  string // what started the run, "" for a report that does not say
+	File    string // the report file
+	ID      string
+	Env     string
+	Trigger string // what started the run, "" for a report that does not say
+	// Partial says only some of the steps ran or some were left out for this run; Purpose says the run was made for
+	// something else (engine.Purpose*). Neither is a run of the flow itself: see Counted.
+	Partial  bool
+	Purpose  string
 	Status   string
 	Seed     uint64
 	Started  time.Time
 	Duration time.Duration
 	Nodes    []RunNodeSummary
 }
+
+// Counted says the run is a run of the flow itself: not a part of it, a debug segment, a matrix cell or an access or
+// drift check. Only those count for the trend, the last run that passed and the run count.
+func (s RunSummary) Counted() bool { return !s.Partial && s.Purpose == "" }
 
 // RunNodeSummary is a top-level node's outcome in a saved run.
 type RunNodeSummary struct {
@@ -82,6 +90,8 @@ func readRunSummary(file string) (RunSummary, bool) {
 		ID         string    `json:"id"`
 		Env        string    `json:"env"`
 		Trigger    string    `json:"trigger"`
+		Partial    bool      `json:"partial"`
+		Purpose    string    `json:"purpose"`
 		Status     string    `json:"status"`
 		Seed       uint64    `json:"seed"`
 		Started    time.Time `json:"started"`
@@ -97,7 +107,7 @@ func readRunSummary(file string) (RunSummary, bool) {
 	if json.Unmarshal(data, &raw) != nil || raw.ID == "" {
 		return RunSummary{}, false
 	}
-	s := RunSummary{File: file, ID: raw.ID, Env: raw.Env, Trigger: raw.Trigger, Status: raw.Status, Seed: raw.Seed, Started: raw.Started,
+	s := RunSummary{File: file, ID: raw.ID, Env: raw.Env, Trigger: raw.Trigger, Partial: raw.Partial, Purpose: raw.Purpose, Status: raw.Status, Seed: raw.Seed, Started: raw.Started,
 		Duration: time.Duration(raw.DurationMS) * time.Millisecond}
 	for _, n := range raw.Nodes {
 		s.Nodes = append(s.Nodes, RunNodeSummary{ID: n.ID, Name: n.Name, Type: n.Type, Status: n.Status,
@@ -112,6 +122,19 @@ type RunDetail struct {
 	ID      string
 	Outputs map[string]map[string]any // by node id
 	Vars    map[string]any
+	// Steps is what the run recorded at every step, steps inside batches, branches and conditions included, by step
+	// id: for showing a saved run on the canvas. A step that ran more than once has its last instance's record.
+	Steps map[string]RunStepDetail
+}
+
+// RunStepDetail is what a saved run recorded at one step.
+type RunStepDetail struct {
+	Status  string
+	Reason  string // why the step was skipped on purpose, when the person chose it
+	Outputs map[string]any
+	Checks  []report.Check
+	// Problems are the diagnostics the step raised, one line each.
+	Problems []string
 }
 
 // FlowRunDetail reads the saved run id of flow t. The id is a report's file
@@ -130,10 +153,24 @@ func (w *Workspace) FlowRunDetail(t FlowTarget, id string) (RunDetail, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return RunDetail{}, fmt.Errorf("reading run %s: %w", id, err)
 	}
-	out := RunDetail{ID: raw.ID, Outputs: map[string]map[string]any{}, Vars: raw.Vars}
+	out := RunDetail{ID: raw.ID, Outputs: map[string]map[string]any{}, Vars: raw.Vars, Steps: map[string]RunStepDetail{}}
 	for _, n := range raw.Nodes {
 		out.Outputs[n.ID] = n.Outputs
 	}
+	var walk func(nodes []report.Node)
+	walk = func(nodes []report.Node) {
+		for _, n := range nodes {
+			d := RunStepDetail{Status: n.Status, Reason: n.Reason, Outputs: n.Outputs, Checks: n.Checks}
+			for _, dg := range n.Diagnostics {
+				d.Problems = append(d.Problems, dg.Message)
+			}
+			out.Steps[n.ID] = d
+			for _, lane := range n.Lanes {
+				walk(lane.Nodes)
+			}
+		}
+	}
+	walk(raw.Nodes)
 	return out, nil
 }
 

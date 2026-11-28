@@ -10,6 +10,7 @@
   // asked only for a path, inside the request's own collection.
   import { WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from './lib/ui.svelte'
+  import { app } from './lib/app.svelte'
   import { moveRequests } from './lib/move'
   import type { MoveTarget } from './lib/types'
 
@@ -19,11 +20,13 @@
   let filter = $state<HTMLInputElement>()
 
   const ids = $derived(ui.moving)
+  const flows = $derived(!!ids?.length && ids.every((id) => app.find(id)?.kind === 'flow'))
   $effect(() => {
     if (!ids) return
     query = ''
     chosen = ''
-    WorkspaceService.MoveTargets().then((t) => (targets = t as unknown as MoveTarget[]))
+    // A flow stays in its collection (its steps refer to requests there): it is offered that collection and its flow folders.
+    ;(flows ? WorkspaceService.FlowPlaces(ids[0]) : WorkspaceService.MoveTargets()).then((t) => (targets = t as unknown as MoveTarget[]))
     queueMicrotask(() => filter?.focus())
   })
 
@@ -31,7 +34,7 @@
     const q = query.trim()
     return q ? targets.filter((t) => contains(t.label, q)) : targets
   })
-  const title = $derived(ids && ids.length > 1 ? `Move ${ids.length} requests` : 'Move request')
+  const title = $derived(flows ? (ids!.length > 1 ? `Move ${ids!.length} flows` : 'Move flow') : ids && ids.length > 1 ? `Move ${ids.length} requests` : 'Move request')
 
   function close() {
     ui.moving = null
@@ -55,7 +58,7 @@
 
 {#if ids}
   <Modal {title} onclose={close} onkeydown={keys}>
-      <p class="muted">To a collection, or a folder of its requests. Each request keeps its name.</p>
+      <p class="muted">{flows ? 'To its collection, or a folder of the flows. A flow stays in its collection: its steps refer to requests there.' : 'To a collection, or a folder of its requests. Each request keeps its name.'}</p>
       <SearchField bind:el={filter} bind:value={query} label="Filter places" />
       <div class="list" role="listbox" aria-label="Places">
         {#each shown as t (t.row)}

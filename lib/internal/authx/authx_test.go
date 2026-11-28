@@ -60,6 +60,8 @@ func TestNew_should_refuse_unknown_types_unknown_params_and_missing_ones(t *test
 		"unknown param": auth("apikey", "name", "k", "value", "v", "colour", "red"),
 		"missing":       auth("apikey", "name", "k"),
 		"bad in":        auth("apikey", "name", "k", "value", "v", "in", "body"),
+		"basic colon":   auth("basic", "username", "a:b", "password", "p"),
+		"basic no user": auth("basic", "password", "p"),
 		"bad alg":       auth("jwt", "algorithm", "none", "secret", "s"),
 		"code grant":    auth("oauth2", "grant", "authorization_code", "token_url", "http://t", "client_id", "c"),
 	}
@@ -93,6 +95,20 @@ func TestAPIKey_should_go_in_the_header_the_query_or_a_cookie(t *testing.T) {
 		t.Errorf("url %s", query.URL)
 	}
 	if len(applied) != 1 || !applied[0].Secret || applied[0].Where != "query" {
+		t.Errorf("applied %+v", applied)
+	}
+}
+
+func TestBasic_should_send_the_base64_of_user_and_password_and_mask_it(t *testing.T) {
+	// Before: Basic was a header whose value was the base64 of both, written by hand, which could not hold a secret.
+	r := request("GET", "http://h/p")
+
+	applied := mustApply(t, auth("basic", "username", "Aladdin", "password", "open sesame"), Env{}, r)
+
+	if got := r.Header.Get("Authorization"); got != "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==" {
+		t.Errorf("Authorization %q", got)
+	}
+	if len(applied) != 1 || !applied[0].Secret || applied[0].Name != "Authorization" {
 		t.Errorf("applied %+v", applied)
 	}
 }

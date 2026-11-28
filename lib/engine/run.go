@@ -48,6 +48,9 @@ type RunInput struct {
 	Overlay string
 	// Trigger says what started the run ("app", "cli", "trigger" for the HTTP trigger server); "" when not said.
 	Trigger string
+	// Purpose says the run was made for something other than to run the flow (one of the Purpose constants), so its
+	// report is kept apart from the flow's own runs in counts, trends and "last passed". "" is a run of the flow.
+	Purpose string
 	// PriorVars are the flow's variables as an earlier run ended (masked),
 	// for the chosen nodes' templates to read as vars.<name>: a node left out
 	// of a partial run may have set them.
@@ -119,6 +122,19 @@ func newFlowRunner(d Deps, in RunInput, events chan<- Event) *runner {
 	return r
 }
 
+// What a run can be made for besides running the flow (RunInput.Purpose).
+const (
+	PurposeStep   = "step"   // a part of the flow: only this step, until it, or from it
+	PurposeDebug  = "debug"  // a segment of a debug session
+	PurposeMatrix = "matrix" // one cell of a matrix check
+	PurposeAccess = "access" // one attempt of an access check
+	PurposeDrift  = "drift"  // the run a drift check made
+)
+
+// Counted says whether a report is a run of the flow itself, the kind that counts for its trend, its "last passed" and its
+// run count.
+func Counted(r report.Run) bool { return !r.Partial && r.Purpose == "" }
+
 // runFlow is the whole run: start, the flow's nodes, finish.
 func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	r.ctx = ctx
@@ -126,7 +142,7 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	defer r.pool.Close()     // the HTTP connections too; after an abort a late request finds the pool closed and fails
 	start := r.deps.Clock()
 	cfg := newConfig(r.deps.Lookup.Settings(in.Collection.Manifest.ID, flowFolder(in.Flow), nil))
-	r.emit(RunStarted{RunID: r.runID, Kind: "flow", FlowID: string(in.Flow.ID), FlowPath: in.Flow.Path, Env: in.Env, Overlay: in.Overlay, Trigger: in.Trigger, Seed: r.seed, At: start})
+	r.emit(RunStarted{RunID: r.runID, Kind: "flow", FlowID: string(in.Flow.ID), FlowPath: in.Flow.Path, Env: in.Env, Overlay: in.Overlay, Trigger: in.Trigger, Purpose: in.Purpose, Partial: in.Only != nil || len(in.Skip) > 0, Seed: r.seed, At: start})
 	done := make(chan listOutcome, 1)
 	// The flow goroutine is owned by the run: it ends when the flow's
 	// nodes and background calls have ended, which cancellation makes

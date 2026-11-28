@@ -136,3 +136,28 @@ func TestProblems_Given_an_error_in_a_flow_file_Then_the_row_opens_the_flow(t *t
 		t.Fatalf("node %q, where %q", got.Node, got.Where)
 	}
 }
+
+// Before: a note was drawn as a warning, in the panel and on the hover card.
+func TestProblems_Given_a_note_Then_it_keeps_its_severity_and_is_counted_as_a_note(t *testing.T) {
+	// Arrange
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}
+	w := vmtest.SyncWorker()
+	ws := vm.NewWorkspace(b, w)
+	p := vm.NewProblems(b, w, ws)
+	note := diag.New(diag.CodeLintWhitespace, diag.Location{File: "/c/environments/staging.yaml"}, map[string]string{"field": "base_url"})
+	note.Severity = diag.SeverityNote
+	warning := diag.New(diag.CodeLintWhitespace, diag.Location{File: "/c/environments/staging.yaml"}, map[string]string{"field": "token"})
+	warning.Severity = diag.SeverityWarning
+
+	// Act
+	p.SetRun(flowi.RequestTarget{Collection: "C1", Request: "R1"}, diag.List{note, warning})
+	got := []string{p.Items()[0].Severity, p.Items()[1].Severity}
+
+	// Assert
+	if got[0] != "note" || got[1] != "warning" {
+		t.Errorf("severities %v, want [note warning]", got)
+	}
+	if p.Summary() != "0 errors, 1 warning, 1 note" {
+		t.Errorf("summary %q", p.Summary())
+	}
+}

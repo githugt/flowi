@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
@@ -128,5 +129,86 @@ func TestRequestService_Given_a_ws_request_with_auth_When_moved_to_mqtt_Then_the
 	// Assert
 	if got.Auth.Kind != "none" {
 		t.Fatalf("auth %+v", got.Auth)
+	}
+}
+
+// Before: a GraphQL subscription ignored its auth block, and the Auth tab offered every scheme.
+func TestRequestService_Given_a_graphql_subscription_When_the_auth_tab_is_read_Then_only_what_a_handshake_can_use_is_offered(t *testing.T) {
+	// Arrange
+	c := vmtest.SampleCollection()
+	c.Auths = []model.NamedAuth{
+		{Meta: model.Meta{ID: "A1", Name: "stream-key"}, Auth: model.Auth{Type: model.AuthAPIKey}},
+		{Meta: model.Meta{ID: "A2", Name: "office"}, Auth: model.Auth{Type: model.AuthDigest}},
+	}
+	c.Requests = append(c.Requests, model.Request{Meta: model.Meta{ID: "R9", Name: "Ticks"}, Path: "ticks", File: "/c/requests/ticks.req.yaml", Default: "1",
+		Versions: []model.RequestVersion{{Label: "1", Method: "POST", URL: "https://h/graphql", Body: model.Body{GraphQL: &model.GraphQL{Query: "subscription S { a }"}}}}})
+	pub := &published{}
+	app := bridge.NewApp(&vmtest.Backend{Cols: []model.Collection{c}}, bridge.NewInlineActor(), pub.emit)
+	app.Start(t.Context())
+	var node string
+	for _, n := range app.Workspace().Tree().Roots[0].Children[0].Children {
+		if n.Label == "Ticks" {
+			node = n.ID
+		}
+	}
+	if _, err := app.Requests().Open(node); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	app.Requests().SetAuthUse(node, "stream-key")
+	got := pub.last["request"].(bridge.RequestView).Auth
+
+	// Assert
+	want := []string{"scheme:apikey", "scheme:oauth2", "scheme:jwt", "scheme:mtls"}
+	if !slices.Equal(ids(got.Schemes), want) || !slices.Equal(ids(got.Named), []string{"stream-key"}) {
+		t.Fatalf("schemes %v, named %v", ids(got.Schemes), ids(got.Named))
+	}
+}
+
+// Before: the Auth tab said "No auth" while the collection's default was being sent, and said nothing when the
+// default was dropped for a request that cannot use it.
+func TestRequestService_Given_a_collection_default_When_the_auth_tab_is_read_Then_it_says_whether_the_default_is_sent(t *testing.T) {
+	tests := []struct {
+		name    string
+		version model.RequestVersion
+		def     string
+		want    string
+	}{
+		{"an http request is sent with it", model.RequestVersion{Label: "1", Method: "GET", URL: "https://h/x"}, "stream-key", "Sent with the default authentication \"stream-key\" (API key)"},
+		{"a grpc call cannot use digest", model.RequestVersion{Label: "1", GRPC: &model.GRPC{Server: "grpc://h"}}, "office", "not used: a gRPC call can use Client certificate (mTLS)"},
+		{"a websocket cannot use digest", model.RequestVersion{Label: "1", Async: &model.Async{Protocol: "ws", Server: "wss://h/x", Receive: &model.AsyncReceive{}}}, "office", "not used: a ws request can use API key"},
+		{"a queue takes none", model.RequestVersion{Label: "1", Async: &model.Async{Protocol: "mqtt", Server: "mqtt://h", Receive: &model.AsyncReceive{}}}, "stream-key", "sets its credentials in its connection settings"},
+		{"a missing default is said", model.RequestVersion{Label: "1", Method: "GET", URL: "https://h/x"}, "gone", "is not defined in this collection"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := vmtest.SampleCollection()
+			c.Manifest.Settings = model.Settings{"auth.default": tt.def}
+			c.Auths = []model.NamedAuth{
+				{Meta: model.Meta{ID: "A1", Name: "stream-key"}, Auth: model.Auth{Type: model.AuthAPIKey}},
+				{Meta: model.Meta{ID: "A2", Name: "office"}, Auth: model.Auth{Type: model.AuthDigest}},
+			}
+			c.Requests = append(c.Requests, model.Request{Meta: model.Meta{ID: "R9", Name: "Probe"}, Path: "probe", File: "/c/requests/probe.req.yaml", Default: "1", Versions: []model.RequestVersion{tt.version}})
+			pub := &published{}
+			app := bridge.NewApp(&vmtest.Backend{Cols: []model.Collection{c}}, bridge.NewInlineActor(), pub.emit)
+			app.Start(t.Context())
+			var node string
+			for _, n := range app.Workspace().Tree().Roots[0].Children[0].Children {
+				if n.Label == "Probe" {
+					node = n.ID
+				}
+			}
+			view, err := app.Requests().Open(node)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := view.Auth
+
+			if got.Default != tt.def || !strings.Contains(got.DefaultNote, tt.want) {
+				t.Fatalf("default %q, note %q, want it to say %q", got.Default, got.DefaultNote, tt.want)
+			}
+		})
 	}
 }

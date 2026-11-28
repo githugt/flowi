@@ -55,7 +55,7 @@ type RequestCall struct {
 	// version, "" for none.
 	Overlay string
 	// Open names a connection this step opens and leaves open for later steps
-	// (an async request that can be kept open: WebSocket, MQTT 5, NATS); ""
+	// (an async request that can be kept open: WebSocket, SSE, MQTT 5, NATS); ""
 	// for none. The step's own send and receive run on it.
 	Open string
 	// Over names a connection an earlier step opened: this step sends and
@@ -184,6 +184,22 @@ type Node struct {
 	// variable or request field instead.
 	Values []SetValue
 	Params []Field
+}
+
+// SkippedSteps counts the steps of the list, at any depth, that carry the skip mark: the ones every run of the flow
+// leaves out (see Node.Skipped), a step inside a skipped container not counted twice.
+func SkippedSteps(list []Node) int {
+	n := 0
+	for _, node := range list {
+		if node.Skipped {
+			n++
+			continue
+		}
+		for _, child := range node.Children() {
+			n += SkippedSteps(child)
+		}
+	}
+	return n
 }
 
 // Children returns the node's non-empty nested node lists in a fixed

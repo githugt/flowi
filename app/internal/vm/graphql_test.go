@@ -199,3 +199,75 @@ func TestRequestVM_SetGraphQLReceive_Given_another_body_Then_nothing_changes(t *
 		t.Fatalf("graphql %v dirty %v", r.IsGraphQL(), r.Dirty())
 	}
 }
+
+func TestRequestVM_SetBodyKind_Given_a_json_query_body_When_graphql_is_picked_Then_it_becomes_the_operation(t *testing.T) {
+	// Before: picking GraphQL erased a {"query": …} JSON body, and the request stayed GET.
+	r, _ := newRequestVM(t, sampleBackend())
+	r.Edit(func(v *model.RequestVersion) {
+		v.Method, v.Body = "GET", model.Body{JSON: `{"query": "query Q { a }", "operationName": "Q", "variables": {"n": 1}}`}
+	})
+
+	r.SetBodyKind(vm.BodyGraphQL)
+
+	got := r.GraphQL()
+	if got.Query != "query Q { a }" || got.Operation != "Q" || got.Variables != `{"n": 1}` || r.Current().Method != "POST" {
+		t.Fatalf("graphql %+v, method %q", got, r.Current().Method)
+	}
+}
+
+func TestRequestVM_SetBodyKind_Given_a_graphql_body_When_text_is_picked_Then_the_operation_stays_as_the_json_it_is_sent_as(t *testing.T) {
+	// Before: picking Text erased the query and the variables.
+	b := sampleBackend()
+	b.Cols[0].Requests[0].Versions[0].Body = model.Body{GraphQL: &model.GraphQL{Query: "{ a }", Variables: `{"n": 1}`}}
+	r, _ := newRequestVM(t, b)
+
+	r.SetBodyKind(vm.BodyText)
+
+	text := r.Current().Body.JSON + r.Current().Body.Text
+	if r.IsGraphQL() || !strings.Contains(text, `"query": "{ a }"`) || !strings.Contains(text, `"n": 1`) {
+		t.Fatalf("graphql %v, text %q", r.IsGraphQL(), text)
+	}
+}
+
+func TestRequestVM_SetBodyKind_Given_a_graphql_body_When_graphql_is_picked_again_Then_nothing_changes(t *testing.T) {
+	b := sampleBackend()
+	b.Cols[0].Requests[0].Versions[0].Body = model.Body{GraphQL: &model.GraphQL{Query: "subscription S { a }", ConnectionParams: `{"t": 1}`, Receive: &model.AsyncReceive{Count: 3}}}
+	r, _ := newRequestVM(t, b)
+
+	r.SetBodyKind(vm.BodyGraphQL)
+
+	if got := r.GraphQL(); got.ConnectionParams != `{"t": 1}` || got.Receive == nil || r.Dirty() {
+		t.Fatalf("graphql %+v dirty %v", got, r.Dirty())
+	}
+}
+
+func TestRequestVM_SetGraphQL_Given_connection_params_Then_they_are_kept_for_a_subscription(t *testing.T) {
+	b := sampleBackend()
+	b.Cols[0].Requests[0].Versions[0].Body = model.Body{GraphQL: &model.GraphQL{Query: "subscription S { a }"}}
+	r, _ := newRequestVM(t, b)
+
+	r.SetGraphQL(vm.GraphQLConnectionParams, `{"authToken": "{{secret.t}}"}`)
+
+	if got := r.GraphQL().ConnectionParams; got != `{"authToken": "{{secret.t}}"}` {
+		t.Fatalf("connection params %q", got)
+	}
+}
+
+func TestRequestVM_SetGraphQL_Given_a_subscription_with_settings_When_it_becomes_a_query_Then_they_go(t *testing.T) {
+	// Before: a receive left on a query hid its own fields, blocked the Problems and could not be cleared.
+	b := sampleBackend()
+	b.Cols[0].Requests[0].Versions[0].Body = model.Body{GraphQL: &model.GraphQL{Query: "subscription S { a }", ConnectionParams: `{"t": 1}`, Receive: &model.AsyncReceive{Count: 3}}}
+	r, _ := newRequestVM(t, b)
+
+	r.SetGraphQL(vm.GraphQLQuery, "subscription S { a")
+	half := r.GraphQL()
+	r.SetGraphQL(vm.GraphQLQuery, "query Q { a }")
+	got := r.GraphQL()
+
+	if half.Receive == nil || half.ConnectionParams == "" {
+		t.Errorf("a half typed query lost the settings: %+v", half)
+	}
+	if got.Receive != nil || got.ConnectionParams != "" {
+		t.Errorf("a query kept them: %+v", got)
+	}
+}

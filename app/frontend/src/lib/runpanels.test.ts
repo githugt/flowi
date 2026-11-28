@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { LIVE, closeRunPanel, runPanelsOf, toggleRunPanel } from './runpanels.svelte'
+import { LIVE, backToLive, closeRunPanel, runPanelsOf, shownRunOf, toggleRunPanel, toggleShownRun } from './runpanels.svelte'
+import editor from '../FlowEditor.svelte?raw'
+import dock from '../OutputDock.svelte?raw'
+import runs from '../RunsTab.svelte?raw'
+import runMenu from '../RunMenu.svelte?raw'
 
 describe('which run the steps and timeline panels show', () => {
   // Before: Steps and Timeline were toolbar toggles that could only show the last run.
@@ -26,5 +30,38 @@ describe('which run the steps and timeline panels show', () => {
 
     expect(runPanelsOf('flow-c')).toEqual({ steps: null, timeline: 'RUN1' })
     expect(runPanelsOf('flow-d')).toEqual({ steps: null, timeline: null })
+  })
+})
+
+describe('the run drawn on the canvas', () => {
+  // Before: a reopened flow had no colours or boxes even with 50 saved runs.
+  it('Given the canvas is live When a saved run is shown Then it is that run until the same one is chosen again or Back to live', () => {
+    const live = shownRunOf('flow-e')
+    toggleShownRun('flow-e', 'RUN1')
+    const first = shownRunOf('flow-e')
+    toggleShownRun('flow-e', 'RUN2')
+    const second = shownRunOf('flow-e')
+    toggleShownRun('flow-e', 'RUN2')
+    const off = shownRunOf('flow-e')
+    toggleShownRun('flow-e', 'RUN1')
+    backToLive('flow-e')
+
+    expect([live, first, second, off, shownRunOf('flow-e')]).toEqual([null, 'RUN1', 'RUN2', null, null])
+  })
+
+  it('Given two flows When one shows a run Then the other stays live', () => {
+    toggleShownRun('flow-f', 'RUN1')
+
+    expect(shownRunOf('flow-g')).toBeNull()
+  })
+
+  it('Given the wiring Then the canvas takes the run, the box asks for its record, the Runs tab offers it and Run waits', () => {
+    expect(editor).toContain('        {statuses}\n        {results}')
+    expect(editor).toContain('saved={shown}')
+    expect(editor).toContain('Back to live')
+    expect(editor).toContain('disabled={!!shown}')
+    expect(dock).toContain('SavedStepData')
+    expect(runs).toContain('Show on canvas')
+    expect(runMenu).toContain('{disabled}')
   })
 })

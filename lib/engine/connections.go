@@ -97,7 +97,7 @@ func (x *execution) runAsync(ctx context.Context, tr transport.Transport, b buil
 func (x *execution) runOpen(ctx context.Context, tr transport.Transport, b builtAsync, name string) (transport.Result, error) {
 	opener, ok := tr.(transport.Opener)
 	if !ok {
-		return transport.Result{}, connectionError{fmt.Sprintf("a %s request cannot be kept open between steps (WebSocket, MQTT 5 and core NATS can): send and receive in one step", b.protocol)}
+		return transport.Result{}, connectionError{fmt.Sprintf("a %s request cannot be kept open between steps (WebSocket, Server-Sent Events, MQTT 5 and core NATS can): send and receive in one step", b.protocol)}
 	}
 	// Before: the name was checked after connecting, so a taken name still cost a
 	// connection, and a step that failed after opening kept its name for good.

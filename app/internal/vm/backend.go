@@ -13,6 +13,7 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/flowioverlay"
+	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/grpcx"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
@@ -55,6 +56,10 @@ type Backend interface {
 	GenerateGRPCRequests(collection model.ID, base model.GRPC, methods []grpcx.Method) (flowi.GeneratedGRPC, error)
 	// GRPCMethods lists the methods of the schema the gRPC version v would use.
 	GRPCMethods(ctx context.Context, t flowi.RequestTarget, v model.RequestVersion, o flowi.SendOptions) ([]grpcx.Method, error)
+	// GraphQLSchema asks the server of the GraphQL version v for its schema (introspection).
+	GraphQLSchema(ctx context.Context, t flowi.RequestTarget, v model.RequestVersion, o flowi.SendOptions) (graphqlx.Schema, error)
+	// OpenConnection connects the message version v and keeps the connection open for the caller to drive and close.
+	OpenConnection(ctx context.Context, t flowi.RequestTarget, v model.RequestVersion, o flowi.SendOptions) (*engine.Kept, error)
 	// TestConnection connects and signs in as the message or database version v would, sending and reading nothing.
 	TestConnection(ctx context.Context, t flowi.RequestTarget, v model.RequestVersion, o flowi.SendOptions) (engine.Probe, error)
 	// NewFolder creates a folder under tree ("requests" or "flows").
@@ -69,7 +74,8 @@ type Backend interface {
 	// SaveStatuses replaces the statuses a collection adds to the defaults.
 	SaveStatuses(collection model.ID, statuses []model.Status, dropComments bool) error
 	MoveFolder(collection model.ID, tree, from, to string) error
-	DeleteFolder(collection model.ID, tree, path string) error
+	// DeleteFolderToTrash takes a folder of requests or of flows, with everything in it, into the trash as one item.
+	DeleteFolderToTrash(collection model.ID, tree, path string) (flowi.TrashedItem, error)
 	SeedRequestHooks(t flowi.RequestTarget) error
 	MoveRequest(t flowi.RequestTarget, to model.ID, path string) (flowi.RequestTarget, error)
 	DuplicateRequest(t flowi.RequestTarget, path string) (flowi.RequestTarget, error)
@@ -81,6 +87,10 @@ type Backend interface {
 	DeleteRequestToTrash(t flowi.RequestTarget) (flowi.TrashedItem, error)
 	DeleteFlowToTrash(t flowi.FlowTarget) (flowi.TrashedItem, error)
 	DuplicateFlow(t flowi.FlowTarget, path string) (flowi.FlowTarget, error)
+	// MoveFlow renames a flow or moves it to another folder of its collection, keeping its id and its saved runs.
+	MoveFlow(t flowi.FlowTarget, path string) (flowi.FlowTarget, error)
+	// SetCollectionDetails writes the name and the description of a collection.
+	SetCollectionDetails(collection model.ID, name, description string, o flowi.SaveOptions) error
 	DeleteFlow(t flowi.FlowTarget) error
 	// DeleteEnvironment removes the file and the secret values it declared from the vault.
 	DeleteEnvironment(file string) error
@@ -175,6 +185,8 @@ type Backend interface {
 	LintSpecs(collection model.ID) (diag.List, error)
 	// Callers lists the flow steps that run each request: what deleting it would leave pointing at nothing.
 	Callers(ts []flowi.RequestTarget) map[flowi.RequestTarget][]analysis.Caller
+	// FlowCallers lists what runs each flow, a subflow step or a hook: what deleting it would leave failing.
+	FlowCallers(ts []flowi.FlowTarget) map[flowi.FlowTarget][]analysis.Caller
 	// ImpactOfDraft is Impact for the request as it would be once the edited copy is saved.
 	ImpactOfDraft(t flowi.RequestTarget, draft model.Request) (analysis.Report, diag.List, error)
 
@@ -235,7 +247,8 @@ type Backend interface {
 	NewScratchRequest() (flowi.RequestTarget, error)
 	IsDraft(id model.ID) bool
 	SaveDraft(id model.ID, dir string) error
-	DiscardDraft(id model.ID) error
+	// TrashDraft takes a draft collection and its data into the trash; RestoreFromTrash mounts it again.
+	TrashDraft(id model.ID) (flowi.TrashedItem, error)
 	PreviewImportSource(src flowi.ImportSource, collection model.ID) (flowi.ImportPlan, error)
 	// ApplyImportReport writes a plan and says what it did with each file (written, replaced, kept).
 	ApplyImportReport(p flowi.ImportPlan, o flowi.ApplyOptions) (flowi.ImportReport, error)

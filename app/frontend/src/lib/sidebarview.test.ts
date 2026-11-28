@@ -34,8 +34,17 @@ describe('sectionRoots', () => {
     expect(requests[0].groupId).toBe('c:shop/requests')
   })
 
-  it('leaves out of Flows the collections that have no flow', () => {
-    expect(labels(sectionRoots(roots, 'flows', []))).toEqual(['Shop', 'Drafts'])
+  // Before: a collection with no flows had no row in Flows, so its first Flows folder or flow could not be made there.
+  it('keeps in Flows the collections that have no flow, so a flow or a folder can be made in them', () => {
+    const flows = sectionRoots(roots, 'flows', [])
+
+    expect(labels(flows)).toEqual(['Shop', 'Billing', 'New one', 'Drafts'])
+    expect(flows[1].groupId).toBe('c:bill/flows')
+    expect(menuRowOf(flows[1])).toBe('c:bill/flows')
+  })
+
+  it('leaves them out again while a search shows hits only', () => {
+    expect(labels(sectionRoots(roots, 'flows', [], false))).toEqual(['Shop', 'Drafts'])
   })
 
   it('lists the environments themselves, with no Environments row', () => {

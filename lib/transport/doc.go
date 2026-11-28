@@ -6,5 +6,5 @@
 // Transport; transport/all wires them together.
 //
 // Connections are one-shot unless the transport also implements Opener: then
-// a flow can keep a Session open across steps (WebSocket, MQTT 5, core NATS).
+// a flow can keep a Session open across steps (WebSocket, Server-Sent Events, MQTT 5, core NATS).
 package transport

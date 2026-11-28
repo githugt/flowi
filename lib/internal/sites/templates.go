@@ -65,6 +65,9 @@ func VersionTemplates(file string, v model.RequestVersion) []Site {
 	sites = append(sites, keyValueSites(file, yamlpath.Key(body, "form"), "form field ", v.Body.Form)...)
 	if g := v.Body.GraphQL; g != nil { // the query is never templated: only the variables are
 		sites = append(sites, Site{File: file, Path: yamlpath.Key(yamlpath.Key(body, "graphql"), "variables"), Field: "graphql variables", Src: g.Variables})
+		if g.ConnectionParams != "" {
+			sites = append(sites, Site{File: file, Path: yamlpath.Key(yamlpath.Key(body, "graphql"), "connection_params"), Field: "graphql connection params", Src: g.ConnectionParams})
+		}
 	}
 	for i, check := range v.Assert {
 		sites = append(sites, Site{File: file, Path: yamlpath.Index(yamlpath.Key(base, "assert"), i), Field: "assert", Src: check, Expression: true})

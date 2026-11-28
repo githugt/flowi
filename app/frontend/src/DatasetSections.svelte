@@ -49,6 +49,7 @@
 {#if section === 'Query'}
   {#if isFile}{#key block.Driver + '|' + block.Server}<DataTableChips {node} query={block.Query} setQuery={(t) => put((b) => (b.Query = t))} />{/key}{/if}
   <CodeArea
+    name="Query"
     value={block.Query}
     lang="sql"
     oninput={(t) => put((b) => (b.Query = t))}
@@ -95,7 +96,7 @@
     <p class="muted note" role="note">{credentialsBlocked(block.Server)}</p>
   {:else}
     <Field label="User"><TextInput mono value={creds.user} placeholder="reader" ontext={(t) => setCreds(t, creds.password)} /></Field>
-    <Field label="Password"><TextInput mono value={creds.password} placeholder={'{{secret.db_password}}'} ontext={(t) => setCreds(creds.user, t)} /></Field>
+    <Field label="Password"><TextInput mono secret value={creds.password} placeholder={'{{secret.db_password}}'} ontext={(t) => setCreds(creds.user, t)} /></Field>
   {/if}
   <p class="muted note">
     The login is part of the connection URL in the server field: these two boxes write it there. Keep the password out of the file: write

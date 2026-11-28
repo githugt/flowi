@@ -135,7 +135,7 @@ func TestManagerVM_drafts_rows_and_actions(t *testing.T) {
 	if !rowByID(m.Rows(), "C2").Draft || rowByID(m.Rows(), "C1").Draft {
 		t.Fatalf("rows %+v", m.Rows())
 	}
-	for _, call := range []string{"NewDraft Try", "SaveDraft C2 /keep", "DiscardDraft C2"} {
+	for _, call := range []string{"NewDraft Try", "SaveDraft C2 /keep", "TrashDraft C2"} {
 		if !b.Called(call) {
 			t.Fatalf("missing %q in %v", call, b.CallLog())
 		}

@@ -158,14 +158,36 @@ func withNamedAuth(c model.Collection, v model.RequestVersion) (model.RequestVer
 }
 
 // withoutUnusableDefault drops an auth block a request inherited from auth.default when its protocol cannot use that
-// scheme. A collection-wide default is written for HTTP requests; a WebSocket or SSE request in the same collection
-// uses it when it can and goes without when it cannot, where a request's own auth block that it cannot use is a
-// validation error. Message requests of other protocols never read the auth block.
-func withoutUnusableDefault(v model.RequestVersion) model.RequestVersion {
-	if v.Async != nil && v.Auth != nil && !slices.Contains(model.AsyncAuthTypes(v.Async.Protocol), v.Auth.Type) {
-		v.Auth = nil
+// scheme. A collection-wide default is written for HTTP requests; a WebSocket or SSE request, or a GraphQL
+// subscription, in the same collection uses it when it can and goes without when it cannot, where a request's own auth
+// block that it cannot use is a validation error. Message requests of other protocols never read the auth block (dropped
+// without a note). note
+// is a warning saying so, nil when the default was kept or there was none.
+//
+// Before: the default was dropped without a word, so a request that was meant to be signed in went out as it was.
+func withoutUnusableDefault(v model.RequestVersion) (model.RequestVersion, *diag.Diagnostic) {
+	allowed, limited := model.AuthTypeLimit(v)
+	if !limited || v.Auth == nil || slices.Contains(allowed, v.Auth.Type) {
+		return v, nil
 	}
-	return v
+	if len(allowed) == 0 { // a protocol with no auth block: the default was never meant for it
+		v.Auth = nil
+		return v, nil
+	}
+	scheme := v.Auth.Type
+	if v.Auth.Use != "" {
+		scheme = v.Auth.Use
+	}
+	what := "subscription"
+	switch {
+	case v.Async != nil:
+		what = v.Async.Protocol + " request"
+	case v.GRPC != nil:
+		what = "gRPC call"
+	}
+	note := diag.New(diag.CodeAuthDefaultUnused, diag.Location{}, map[string]string{"scheme": scheme, "what": what, "allowed": strings.Join(allowed, ", ")})
+	v.Auth = nil
+	return v, &note
 }
 
 func loadClientCert(a model.Auth, root string) (tls.Certificate, error) {

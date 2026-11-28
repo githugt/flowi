@@ -4,6 +4,7 @@ import { Events } from '@wailsio/runtime'
 import { noServices, type ServiceState } from './services'
 import { onEvent } from './events'
 import { forgetNodeUi } from './nodeui'
+import { forgetKeptEditors } from './keptEditors'
 import { ui } from './ui.svelte'
 import { latest } from './latest'
 import { errorText } from './errors'
@@ -12,11 +13,12 @@ import { moved } from './reorder'
 import { screens } from './screens'
 import type { PastedKind } from './paste'
 import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, SessionService, SettingsService, SystemService, TrashService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
-import type { EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
+import type { EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from './theme'
 import { rememberTheme } from './themecache'
 import { rememberClosed, takeReopen, type ClosedTab } from './closedtabs'
 import { settle } from './settle'
+import { codeEdits } from './codeedits.svelte'
 import { checkNewPassphrase, newPassphraseProblem } from './passphrase'
 import { inkForChosenAccent } from './contrast'
 import { ClosedSet } from './closedset'
@@ -53,6 +55,8 @@ class AppState {
   /** The latest runs of each flow as a line, and the slow-step note: from the same event as history. */
   trends = $state<Record<string, { trend: string; slowNote: string }>>({})
   requests = $state<Record<string, RequestView>>({})
+  /** The connection each message request keeps open, by tree node (the "live" event). */
+  lives = $state<Record<string, LiveView>>({})
   envs = $state<Record<string, EnvView>>({})
   /** What is unresolved in each environment, by tree row ("e:" + file); the sidebar's Environments show it. */
   envIssues = $state<Record<string, number>>({})
@@ -191,6 +195,10 @@ class AppState {
       const v = data as RequestView
       if (this.#closed.accepts(v.node)) this.requests[v.node] = v
     })
+    onEvent('live', (data) => {
+      const v = data as LiveView
+      this.lives[v.node] = v
+    })
     onEvent('hooks', (data) => {
       const v = data as HooksView
       this.hooks[v.request] = v
@@ -270,7 +278,8 @@ class AppState {
       if (running) return
       running = true
       try {
-        await TrashService.Sweep(this.tabRows)
+        const moved = Number(await TrashService.Sweep(this.tabRows))
+        if (moved > 0) this.toastSwept(moved)
       } catch {
         // housekeeping in the background: nothing to tell the person, the next pass tries again
       } finally {
@@ -279,6 +288,13 @@ class AppState {
     }
     void sweep()
     setInterval(sweep, 30 * 60 * 1000)
+  }
+
+  /** One toast for what a pass moved, so drafts are not gone from the sidebar without a word. */
+  private toastSwept(moved: number) {
+    ui.toast(`${moved} unused ${moved === 1 ? 'draft was' : 'drafts were'} moved to the Trash`, 'info', {
+      action: { label: 'Open Trash', run: () => this.openScreen('screen:trash', 'Trash') },
+    })
   }
 
   /** What a menu item (or its shortcut) does. */
@@ -435,7 +451,7 @@ class AppState {
   }
 
   isDirty(id: string): boolean {
-    return !!(this.flows[id]?.dirty || this.requests[id]?.dirty || this.envs[id]?.dirty || (id.startsWith('hooks:') && this.hooks[id.slice(6)]?.dirty))
+    return !!(this.flows[id]?.dirty || codeEdits.has(id) || this.requests[id]?.dirty || this.envs[id]?.dirty || (id.startsWith('hooks:') && this.hooks[id.slice(6)]?.dirty))
   }
 
   /** Closes the tabs of these rows, for an action that moves or deletes their files. */
@@ -543,8 +559,10 @@ class AppState {
 
   /** Saves the document of a tab. */
   async save(node: string) {
-    if (this.flows[node]) await FlowService.Save(node)
-    else if (this.requests[node]) await RequestService.Save(node)
+    if (this.flows[node]) {
+      if (!(await codeEdits.settle(node))) return // typed code with problems stays for the person to fix
+      await FlowService.Save(node)
+    } else if (this.requests[node]) await RequestService.Save(node)
     else if (this.envs[node]) await EnvironmentService.Save(node)
     else if (node.startsWith('hooks:')) await HooksService.Save(node.slice(6))
   }
@@ -568,6 +586,7 @@ class AppState {
     this.tabs.splice(i, 1)
     this.#closed.close(node)
     forgetNodeUi(node)
+    forgetKeptEditors(node + ':')
     if (node.startsWith('hooks:')) {
       const request = node.slice('hooks:'.length)
       const h = this.hooks[request]

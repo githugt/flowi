@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/grpcx"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/settings"
@@ -298,6 +300,66 @@ func (w *Workspace) GRPCMethods(ctx context.Context, t RequestTarget, v model.Re
 		return nil, &diag.ListError{List: diags}
 	}
 	return grpcx.Methods(ctx, call)
+}
+
+// GraphQLSchema asks the server of the GraphQL version v of request t for its schema (introspection), to complete the
+// names in the query box. The request goes out as a send would send it, with the introspection query in place of v's
+// document, as a POST; nothing is recorded or run as a hook. v replaces the saved version of the same label (the
+// screen's edit). The vault is unlocked first when the request reads a secret. A version that is not a GraphQL call
+// is refused.
+func (w *Workspace) GraphQLSchema(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (graphqlx.Schema, error) {
+	c, r, err := w.requestFor(t)
+	if err != nil {
+		return graphqlx.Schema{}, err
+	}
+	if err := w.unlockFor(c, o.Env); err != nil {
+		return graphqlx.Schema{}, err
+	}
+	if v.Body.GraphQL == nil {
+		return graphqlx.Schema{}, errors.New("only a GraphQL request has a schema to ask for")
+	}
+	asked := v
+	asked.Method = http.MethodPost
+	asked.Assert = nil
+	asked.Body.GraphQL = &model.GraphQL{Query: graphqlx.IntrospectionQuery}
+	r.Versions = slices.Clone(r.Versions)
+	if i := slices.IndexFunc(r.Versions, func(x model.RequestVersion) bool { return x.Label == v.Label }); i >= 0 {
+		r.Versions[i] = asked
+	} else {
+		r.Versions = append(r.Versions, asked)
+	}
+	o.Version, o.UseEdit = v.Label, false
+	in, err := sendInput(c, r, o)
+	if err != nil {
+		return graphqlx.Schema{}, err
+	}
+	return engine.IntrospectGraphQL(ctx, w.engineDeps(), in)
+}
+
+// OpenConnection connects the message request t as its version v says (the screen's edit replaces the saved version of
+// the same label) and keeps the connection open for the caller to send over and read from; the caller closes it.
+// The vault is unlocked first when the request reads a secret. A request that is not a message request, or whose
+// protocol cannot be kept open, is refused.
+func (w *Workspace) OpenConnection(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (*engine.Kept, error) {
+	c, r, err := w.requestFor(t)
+	if err != nil {
+		return nil, err
+	}
+	if err := w.unlockFor(c, o.Env); err != nil {
+		return nil, err
+	}
+	r.Versions = slices.Clone(r.Versions)
+	if i := slices.IndexFunc(r.Versions, func(x model.RequestVersion) bool { return x.Label == v.Label }); i >= 0 {
+		r.Versions[i] = v
+	} else {
+		r.Versions = append(r.Versions, v)
+	}
+	o.Version, o.UseEdit = v.Label, false
+	in, err := sendInput(c, r, o)
+	if err != nil {
+		return nil, err
+	}
+	return engine.OpenKept(ctx, w.engineDeps(), in)
 }
 
 func (w *Workspace) requestFor(t RequestTarget) (model.Collection, model.Request, error) {

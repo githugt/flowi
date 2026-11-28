@@ -188,6 +188,7 @@ export interface Card {
   skipped?: boolean // this run leaves the step out
   skipNote?: string // on a step that reads from a skipped one: why it has no value
   break?: boolean // a debug session pauses before this step
+  paused?: boolean // a debug session is waiting before this step now
 }
 
 /** What a value wire can say (see FlowService.WireChoices). */
@@ -382,6 +383,7 @@ export interface DebugView {
   breaks: string[]
   paused: string
   vars: { name: string; value: string }[]
+  outputs: { step: string; values: { name: string; value: string }[] }[] // what the finished steps left; each value can be changed while paused
 }
 
 export interface PaletteEntry {
@@ -575,7 +577,7 @@ export interface RequestVersion {
   URL: string
   Query: KV[] | null
   Headers: KV[] | null
-  Body: { JSON: string; Text: string; File: string; Form: KV[] | null; Multipart: unknown[] | null; GraphQL?: { Query: string; Variables: string; Operation: string; Receive?: { Count: number; Timeout: number; Match: string } | null } | null }
+  Body: { JSON: string; Text: string; File: string; Form: KV[] | null; Multipart: unknown[] | null; GraphQL?: { Query: string; Variables: string; Operation: string; ConnectionParams?: string; Receive?: { Count: number; Timeout: number; Match: string } | null } | null }
   Extract: Extraction[] | null
   Assert: string[] | null
   /** The status the request is meant to answer with ("401", "4xx", "200, 404"); empty: any 2xx passes. */
@@ -721,7 +723,7 @@ export interface RequestView {
   jsonrpc?: { method: string; id: string }
   multipart: boolean
   /** kind is none, bearer, basic, other, "scheme:<type>" for an auth block, or "use" for a named authentication (use is its name). */
-  auth: { kind: string; value: string; fields: AuthField[]; schemes: { id: string; label: string }[]; use: string; named: { id: string; label: string }[]; useMissing: boolean }
+  auth: { kind: string; value: string; fields: AuthField[]; schemes: { id: string; label: string }[]; use: string; named: { id: string; label: string }[]; useMissing: boolean; default: string; defaultNote: string }
   sending: boolean
   sendError?: string
   response?: ResponseView
@@ -734,6 +736,8 @@ export interface RequestView {
   connection?: ConnectionInfo
   pipeline: { kind: string; title: string; detail: string; method?: string; tip?: string; state: string; reason?: string; ms: number }[]
   showingHistory: boolean
+  /** This request's sends of the session, newest first, for the response picker. */
+  exchanges: { id: number; label: string; current: boolean }[]
   inScratch: boolean
   live: { direction: string; at: string; body: string; key?: string; kind?: string; type?: string; partition?: number; offset?: number; sequence?: number; headers?: Pair[]; size?: number; hex?: string }[]
   snippet: { format: string; formats: string[]; exclude: boolean; secrets?: boolean; text: string; error?: string }
@@ -802,13 +806,17 @@ export interface LogLine {
   step: string
   message: string
   tone: string
+  /** The flow's tree node when the line is about one of its steps (an Output step's text, a digest). */
+  flow?: string
+  /** That step's id: clicking the line selects it on the flow's canvas. */
+  stepId?: string
 }
 
 export interface Panels {
   log: { title: string; lines: LogLine[] }[]
   problems: { severity: string; code: string; message: string; where: string; node?: string }[]
   summary: string
-  history: { id: number; title: string; at: string; node: string }[]
+  history: { id: number; title: string; at: string; node: string; detail?: string }[]
   /** What opening the workspace found ("" when nothing); its rows are among problems. */
   opening: string
 }
@@ -923,6 +931,8 @@ export interface ScheduleView {
   onFailure: string
   onSuccess: string
   flowLabel: string
+  /** The steps of that flow marked Skip: every run of it, this schedule's included, leaves them out. */
+  skips: number
   /** The cron in words, "" when it is not a common pattern. */
   when: string
   /** When it fires next (RFC 3339); "" when disabled. */
@@ -967,7 +977,7 @@ export interface ReplayerView {
 }
 
 export interface TrashView {
-  items: { id: string; kind: 'request' | 'flow'; name: string; path: string; at: string; deleted: boolean }[]
+  items: { id: string; kind: 'request' | 'flow' | 'folder' | 'collection'; name: string; path: string; at: string; deleted: boolean; from: string; lands: string; landsNote: string }[]
   after: string
   error?: string
 }
@@ -1449,4 +1459,74 @@ export interface HoverCardView {
   facts: { label: string; value: string }[]
   problems: { severity: string; code?: string; message: string; hint?: string }[]
   moreProblems?: number
+}
+
+/** A GraphQL server's schema as the query box completes from it (RequestService.IntrospectGraphQL). */
+export interface GraphQLSchemaView {
+  query: string
+  mutation: string
+  subscription: string
+  types: Record<string, GQLTypeView>
+  directives: GQLDirective[]
+}
+
+export interface GQLDirective {
+  name: string
+  description?: string
+  args: GQLArg[]
+}
+
+export interface GQLTypeView {
+  kind: string
+  description?: string
+  fields: GQLField[]
+  values: GQLEnumItem[]
+}
+
+export interface GQLField {
+  name: string
+  description?: string
+  /** As written: [Order!]! */
+  type: string
+  /** The named type at its core: Order. */
+  of: string
+  args: GQLArg[]
+}
+
+export interface GQLArg {
+  name: string
+  description?: string
+  type: string
+}
+
+export interface GQLEnumItem {
+  name: string
+  description?: string
+}
+
+/** A message of a connection kept open from a request's screen. */
+export interface LiveMessageView {
+  seq: number
+  direction: string
+  at: string
+  type: string
+  body: string
+  binary: boolean
+  size: number
+  cut: boolean
+}
+
+/** The connection a message request keeps open (RequestService.LiveState and the "live" event). */
+export interface LiveView {
+  node: string
+  /** idle, connecting, open or ended. */
+  state: string
+  error: string
+  target: string
+  canSend: boolean
+  /** The message the request itself would send: the composer starts with it. */
+  prefill: string
+  /** Older messages no longer held. */
+  dropped: number
+  messages: LiveMessageView[]
 }

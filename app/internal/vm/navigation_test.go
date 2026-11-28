@@ -36,7 +36,7 @@ func TestMenuFor_should_offer_what_a_single_row_can_do(t *testing.T) {
 		want []vm.Action
 	}{
 		"request":     {"r:C1:R1", []vm.Action{vm.ActOpen, vm.ActDuplicate, vm.ActRename, vm.ActDelete}},
-		"flow":        {"f:C1:F1", []vm.Action{vm.ActOpen, vm.ActDuplicate, vm.ActCopyMermaid, vm.ActDelete}},
+		"flow":        {"f:C1:F1", []vm.Action{vm.ActOpen, vm.ActDuplicate, vm.ActRename, vm.ActCopyMermaid, vm.ActDelete}},
 		"environment": {"e:/c/environments/local.yaml", []vm.Action{vm.ActOpen, vm.ActDelete}},
 		"collection":  {"c:C1", []vm.Action{vm.ActNewRequest, vm.ActNewAsyncRequest, vm.ActNewGraphQLRequest, vm.ActNewGRPCRequest, vm.ActNewDatasetRequest, vm.ActNewDataFileRequest, vm.ActNewFlow, vm.ActNewFolder, vm.ActFlowFromRequests}},
 		"folder":      {"c:C1/requests/auth", []vm.Action{vm.ActNewRequest, vm.ActNewAsyncRequest, vm.ActNewGraphQLRequest, vm.ActNewGRPCRequest, vm.ActNewDatasetRequest, vm.ActNewDataFileRequest, vm.ActNewFolder, vm.ActFlowFromRequests, vm.ActRename, vm.ActDelete}},
@@ -202,6 +202,19 @@ func TestWorkspaceVM_DuplicateFlow_should_copy_then_open_the_copy(t *testing.T) 
 
 	if opened != "f:C1:F1-copy" || ws.Node(opened).Kind != vm.NodeFlow {
 		t.Fatalf("opened %q", opened)
+	}
+}
+
+func TestWorkspaceVM_MoveFlow_should_rename_the_flow_keeping_its_row_then_open_it(t *testing.T) {
+	// Before: a mistyped flow could only be fixed with Duplicate then Delete, which loses its runs.
+	ws, b, w := shopWorkspace(t)
+	var opened string
+
+	ws.MoveFlow(flowi.FlowTarget{Collection: "C1", Flow: "F1"}, "journeys/signup", func(id string) { opened = id }, nil)
+	w.Wait()
+
+	if opened != "f:C1:F1" || !b.Called("MoveFlow journeys/signup") {
+		t.Fatalf("opened %q calls %v", opened, b.CallLog())
 	}
 }
 

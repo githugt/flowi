@@ -1,5 +1,5 @@
 // The small UI state of an open editor that should survive switching to another tab and back: the section chosen,
-// the hook mode of the next send, the replay bar. A tab switch remounts the editor, so the state is kept here by node.
+// the hook mode of the next send, the replay bar, and what the response pane was showing. A tab switch remounts the editor, so the state is kept here by node.
 // Before: each of these went back to its first value on every switch, and "Run no hooks" was silently forgotten.
 
 export interface NodeUi {
@@ -11,10 +11,18 @@ export interface NodeUi {
   hooks: string
   /** The replay bar is open. */
   replay: boolean
+  /** The response pane: the tab, how the body is shown, the search, the picked node and how far it is scrolled. */
+  respTab: string
+  respFormat: string
+  respQuery: string
+  respPicked: string
+  respScroll: number
+  /** The tree's folds: which response they are for, Expand all or Collapse all, and the branches changed by hand. */
+  respFold: { at: string; all: boolean | null; open: Record<string, boolean> } | null
 }
 
 const state = new Map<string, NodeUi>()
-const fresh = (): NodeUi => ({ section: '', stepSection: '', hooks: 'all', replay: false })
+const fresh = (): NodeUi => ({ section: '', stepSection: '', hooks: 'all', replay: false, respTab: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null })
 
 /** The state of a node: a copy, so a caller changes it only through setNodeUi. */
 export function nodeUi(node: string): NodeUi {

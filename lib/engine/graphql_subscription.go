@@ -7,10 +7,10 @@ import (
 	"slices"
 
 	"github.com/githugt/flowi/lib/diag"
-	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/transport"
+	"github.com/githugt/flowi/lib/transport/graphqlws"
 )
 
 // graphQLExchange runs a request with a GraphQL body: a query or a mutation is an HTTP request, a subscription is a
@@ -51,14 +51,7 @@ func (e graphQLExchange) probe(ctx context.Context) Probe {
 
 // isSubscription says whether the operation the version runs is a subscription. A document that cannot be read is
 // not: it goes to the server as a query, which answers with what is wrong.
-func isSubscription(v model.RequestVersion) bool {
-	g := v.Body.GraphQL
-	if g == nil {
-		return false
-	}
-	op, err := graphqlx.Select(g.Query, g.Operation)
-	return err == nil && op.Kind == graphqlx.Subscription
-}
+func isSubscription(v model.RequestVersion) bool { return v.IsSubscription() }
 
 // sendSubscription is everything after the pre-hooks for a subscription: render, subscribe, record the events,
 // then extract, assert, post-hooks and save, as for a message request.
@@ -67,6 +60,9 @@ func (x *execution) sendSubscription(ctx context.Context, post []HookRef) {
 	diags = append(diags, x.r.secrets.problems(x.env, b.missing)...)
 	if diags.HasErrors() {
 		x.fail(StatusError, diags)
+		return
+	}
+	if !x.authenticateAsync(ctx, &b) {
 		return
 	}
 	x.finishAsync(ctx, post, b)
@@ -109,6 +105,14 @@ func buildSubscription(in buildInput) (builtAsync, diag.List) {
 	}
 	_, shownBody := b.inMemory(text, "application/json")
 	op := transport.Operation{Server: server, Send: &transport.Message{Body: []byte(text)}, Binding: map[string]string{}}
+	params, ok := b.connectionParams()
+	if !ok {
+		return out, b.diags
+	}
+	if params != "" {
+		op.Binding[graphqlws.ConnectionParams] = params
+		out.shownParams = maskIf(b.tainted["graphql connection params"], params)
+	}
 	names := make([]string, 0, len(header))
 	for name := range header {
 		names = append(names, name)
@@ -121,13 +125,14 @@ func buildSubscription(in buildInput) (builtAsync, diag.List) {
 	}
 	op.Receive = &transport.Receive{Count: out.receive.Count, Timeout: out.receive.Timeout, MaxBytes: asyncMaxBytes}
 	out.op = op
+	out.auth = b.auth()
 	out.sent = SentRequest{Method: subscriptionVerb, URL: shownURL, Header: shown, Body: shownBody}
 	out.missing = b.missingSecrets
 	return out, b.diags
 }
 
 // subscriptionVerb is what a subscription shows where an HTTP request shows its method.
-const subscriptionVerb = "GQL"
+const subscriptionVerb = model.GraphQLSubscriptionVerb
 
 func subscriptionView(b builtAsync) map[string]any {
 	headers := map[string]any{}
@@ -154,4 +159,16 @@ func (x *execution) checkSubscriptionErrors() {
 		}
 	}
 	x.reportGraphQLErrors(events, "")
+}
+
+// warnSubscriptionEnded adds a warning when the server ended a subscription with fewer events than the step asked
+// for: the step passes (it got something), but a count of 5 that the server stops at 1 is probably not what was meant.
+func (x *execution) warnSubscriptionEnded(res transport.Result, rc model.AsyncReceive) {
+	if !res.Ended || !isSubscription(x.version) || len(res.Received) >= rc.Count {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.diags = append(x.diags, diag.New(diag.CodeGraphQLEndedEarly, diag.Location{}, map[string]string{
+		"got": itoa(len(res.Received)), "want": itoa(rc.Count)}))
 }

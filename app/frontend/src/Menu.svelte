@@ -115,7 +115,9 @@
   .menu { position: fixed; z-index: calc(var(--z-menu) + 1); width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto; display: flex; flex-direction: column; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); --wails-draggable: no-drag; }
   button { display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; text-align: left; padding: 5px 10px; white-space: nowrap; }
   .tick { flex: none; width: 1em; color: var(--accent); }
-  button:hover:not(:disabled), button:focus-visible { background: var(--tint-sel); outline: none; }
+  /* The tint alone is 1.25-1.6:1 against the menu in every theme; the window's focus ring (app.css, kept in forced-colours
+     mode) is what shows where the focus is, and fits in the menu's 4px padding. Before: `outline: none` removed both. */
+  button:hover:not(:disabled), button:focus-visible { background: var(--tint-sel); }
   button:disabled { opacity: var(--op-disabled); }
   button.on { color: var(--accent); }
   button.danger { color: var(--fail); }

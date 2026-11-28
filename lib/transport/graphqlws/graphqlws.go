@@ -5,7 +5,7 @@
 // A run connects, sends connection_init, waits for connection_ack, subscribes with the operation in Send.Body (the
 // {"query", "operationName", "variables"} object), and keeps the payload of each "next" message until the receive
 // is satisfied. A server's "error" message fails the run; its "complete" message or a normal close ends the stream
-// early without failing it. The older subscriptions-transport-ws protocol (start/data) is a different protocol and
+// early: that fails the run when no event came, and otherwise leaves the events kept with Result.Ended set. The older subscriptions-transport-ws protocol (start/data) is a different protocol and
 // is not spoken.
 package graphqlws
 
@@ -58,6 +58,10 @@ type frame struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
+// ConnectionParams is the binding that carries the payload of connection_init: a JSON object as text. Servers such as
+// Apollo, Hasura and Yoga read the token from it; without it the payload is empty.
+const ConnectionParams = "connection_params"
+
 // Run connects, subscribes and collects. The ctx bounds the whole run, handshake included.
 //
 // Goroutine ownership: Run starts one reader goroutine after the handshake; Run stops it and waits for it before
@@ -72,7 +76,7 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 		return transport.Result{}, err
 	}
 	defer func() { _ = conn.CloseNow() }() // already closed after a normal close; this frees an abandoned connection
-	if err := handshake(ctx, conn); err != nil {
+	if err := handshake(ctx, conn, op.Binding[ConnectionParams]); err != nil {
 		return transport.Result{}, err
 	}
 	res := transport.Result{Connect: op.Now().Sub(started)}
@@ -91,7 +95,13 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 	}
 	res.Received, err = transport.Wait(ctx, receive, rd.messages, rd.failed)
 	if errors.Is(err, errComplete) {
-		err = nil // a finished stream is a result, whatever count was asked for
+		err = nil // a finished stream is a result, whatever count was asked for ...
+		res.Ended = true
+		if len(res.Received) == 0 {
+			// ... unless it never said anything: a server answers a subscription it will not serve (no sign-in, no right to it)
+			// by completing it at once, and a step that got nothing must not pass.
+			err = &ServerError{Detail: "the server ended the subscription before sending any event (a server often does this when the subscription is not authorised or not valid)"}
+		}
 	}
 	if err == nil {
 		_ = write(ctx, conn, frame{ID: subscriptionID, Type: "complete"}) // a polite end; the messages are already collected
@@ -108,7 +118,7 @@ func (Transport) Probe(ctx context.Context, op transport.Operation) error {
 		return err
 	}
 	defer func() { _ = conn.CloseNow() }()
-	if err := handshake(ctx, conn); err != nil {
+	if err := handshake(ctx, conn, op.Binding[ConnectionParams]); err != nil {
 		return err
 	}
 	_ = conn.Close(websocket.StatusNormalClosure, "")
@@ -187,11 +197,15 @@ func write(ctx context.Context, conn *websocket.Conn, f frame) error {
 	return nil
 }
 
-// handshake sends connection_init and waits for connection_ack, answering pings meanwhile.
-func handshake(ctx context.Context, conn *websocket.Conn) error {
+// handshake sends connection_init (with params as its payload, when there are some) and waits for connection_ack, answering pings meanwhile.
+func handshake(ctx context.Context, conn *websocket.Conn, params string) error {
 	ctx, cancel := context.WithTimeoutCause(ctx, ackTimeout, errNoAck)
 	defer cancel()
-	if err := write(ctx, conn, frame{Type: "connection_init"}); err != nil {
+	init := frame{Type: "connection_init"}
+	if strings.TrimSpace(params) != "" {
+		init.Payload = json.RawMessage(params)
+	}
+	if err := write(ctx, conn, init); err != nil {
 		return err
 	}
 	for {

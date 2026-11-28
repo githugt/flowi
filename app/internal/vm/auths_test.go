@@ -49,3 +49,39 @@ func TestOrderedAuthParams_Given_values_in_any_order_When_ordered_Then_scheme_pa
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestRequest_DefaultAuthName_Given_layers_Then_the_closest_one_wins_and_an_empty_one_switches_it_off(t *testing.T) {
+	// Before: the Auth tab said "No auth" for a request that was sent with the collection's default.
+	b := sampleBackend()
+	c := b.Cols[0]
+	c.Manifest.Settings = model.Settings{"auth.default": "team-key"}
+	c.Folders = []model.Folder{{Dir: "requests/auth", Settings: model.Settings{"auth.default": "login-key"}}, {Dir: "requests/other", Settings: model.Settings{"auth.default": ""}}}
+	b.Cols[0] = c
+	login := vm.NewRequest(b, vmtest.SyncWorker(), c, c.Requests[0])  // auth/login
+	health := vm.NewRequest(b, vmtest.SyncWorker(), c, c.Requests[2]) // health, in no folder
+
+	own := login.DefaultAuthName()
+	login.Edit(func(v *model.RequestVersion) { v.Settings = model.Settings{"auth.default": "own-key"} })
+	byRequest := login.DefaultAuthName()
+	root := health.DefaultAuthName()
+
+	if own != "login-key" || byRequest != "own-key" || root != "team-key" {
+		t.Fatalf("folder %q, request %q, collection %q", own, byRequest, root)
+	}
+}
+
+func TestRequest_DefaultAuthName_Given_only_a_user_setting_Then_it_is_the_default_and_the_collection_still_wins(t *testing.T) {
+	// Before: a default set in the user or workspace settings showed as "No auth".
+	b := sampleBackend()
+	b.Values = map[string]any{"auth.default": "user-key"}
+	c := b.Cols[0]
+	health := vm.NewRequest(b, vmtest.SyncWorker(), c, c.Requests[2])
+	fromUser := health.DefaultAuthName()
+	c.Manifest.Settings = model.Settings{"auth.default": "team-key"}
+	b.Cols[0] = c
+	withCollection := vm.NewRequest(b, vmtest.SyncWorker(), c, c.Requests[2]).DefaultAuthName()
+
+	if fromUser != "user-key" || withCollection != "team-key" {
+		t.Fatalf("user %q, collection %q", fromUser, withCollection)
+	}
+}

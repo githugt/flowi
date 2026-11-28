@@ -136,8 +136,10 @@ func (m *Manager) SaveDraft(id model.ID, dir string) {
 	m.act(func() error { return m.b.SaveDraft(id, dir) })
 }
 
-// Discard deletes draft id and its files.
-func (m *Manager) Discard(id model.ID) { m.act(func() error { return m.b.DiscardDraft(id) }) }
+// Discard takes draft id and its data to the trash, where Restore brings it back.
+func (m *Manager) Discard(id model.ID) {
+	m.act(func() error { _, err := m.b.TrashDraft(id); return err })
+}
 
 // SaveDraftOr is SaveDraft for callers outside the manager screen: fail gets
 // the error, which the screen (usually closed) would otherwise keep to itself.
@@ -147,7 +149,7 @@ func (m *Manager) SaveDraftOr(id model.ID, dir string, fail func(error)) {
 
 // DiscardOr is Discard with the error handed to fail.
 func (m *Manager) DiscardOr(id model.ID, fail func(error)) {
-	m.actOr(func() error { return m.b.DiscardDraft(id) }, fail)
+	m.actOr(func() error { _, err := m.b.TrashDraft(id); return err }, fail)
 }
 
 // act runs an action, then reloads the manager and the workspace tree.

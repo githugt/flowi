@@ -12,6 +12,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/serve/runs"
 )
 
 func codesOfErr(err error) []diag.Code {
@@ -189,6 +190,51 @@ func TestRunFlow_onboarding_check_should_pass_and_save_report(t *testing.T) {
 	if _, err := os.Stat(res.ReportFile); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestStartRun_Given_a_request_from_a_schedule_Then_the_saved_run_names_the_schedule(t *testing.T) {
+	// Before: every run of `flowi serve` was saved as started by "trigger", so a scheduled run looked like an HTTP call.
+	tests := []struct{ name, source, want string }{
+		{name: "schedule", source: "schedule:nightly", want: "schedule:nightly"},
+		{name: "named_token", source: "trigger:ci", want: "trigger:ci"},
+		{name: "unsaid", source: "", want: "trigger"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := demoWorkspace(t)
+
+			h, err := w.startRun(context.Background(), runs.Request{Flow: "onboarding-check", Env: "local", Seed: 7, Source: tt.source})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := h.Wait()
+
+			if out.EngineRunID == "" {
+				t.Fatalf("outcome %+v", out)
+			}
+			got := savedRunTrigger(t, w, out.EngineRunID)
+			if got != tt.want {
+				t.Fatalf("trigger %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// savedRunTrigger reads the Trigger of the saved report of a run.
+func savedRunTrigger(t *testing.T, w *Workspace, runID string) string {
+	t.Helper()
+	target, err := w.FindFlow("onboarding-check", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := w.FlowRuns(target, 0)
+	for _, s := range list {
+		if s.ID == runID {
+			return s.Trigger
+		}
+	}
+	t.Fatalf("run %s not among %d saved runs", runID, len(list))
+	return ""
 }
 
 // reloadAll rescans every mounted collection.
