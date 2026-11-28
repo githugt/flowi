@@ -67,6 +67,9 @@ type root struct {
 	nodes []model.Node
 	flow  *model.Flow // nil for inline hook steps
 	hook  string      // label of the inline hook step
+	// hookPhase and hookOf say it in parts, for a message to a person: "post" and "request auth/login".
+	hookPhase string
+	hookOf    string
 }
 
 // key identifies a root: a node list is at one place in one file.

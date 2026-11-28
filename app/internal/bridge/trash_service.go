@@ -3,6 +3,8 @@
 package bridge
 
 import (
+	"cmp"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -16,12 +18,18 @@ import (
 // TrashItemView is a request or flow in the trash.
 type TrashItemView struct {
 	ID   string `json:"id"`
-	Kind string `json:"kind"` // request or flow
+	Kind string `json:"kind"` // request, flow, folder or collection
 	Name string `json:"name"`
-	Path string `json:"path"` // where it was in the Drafts
+	Path string `json:"path"` // where it was in its collection, or in the Drafts
 	At   string `json:"at"`   // when it was moved, local time
 	// Deleted: it was deleted from a collection (Restore puts it back there), not swept from the Drafts.
 	Deleted bool `json:"deleted"`
+	// From is the collection a deleted item came from, "" for one swept from the Drafts. Lands is where Restore puts
+	// it, and LandsNote says why when that is not From ("Shop is not open any more, so it goes to the Drafts").
+	// Before: a row said what it was and when, not where it came from or where it would come back.
+	From      string `json:"from"`
+	Lands     string `json:"lands"`
+	LandsNote string `json:"landsNote"`
 }
 
 // TrashView is the trash screen.
@@ -44,10 +52,35 @@ func (s *TrashService) view(problem string) TrashView {
 	if err != nil && v.Error == "" {
 		v.Error = vm.ErrorText(err)
 	}
+	mounted := map[model.ID]string{}
+	for _, c := range s.app.backend.Collections() {
+		mounted[c.Manifest.ID] = c.Manifest.Name
+	}
 	for _, it := range list {
-		v.Items = append(v.Items, TrashItemView{ID: it.ID, Kind: it.Kind, Name: it.Name, Path: it.Path, At: it.TrashedAt.Local().Format("2006-01-02 15:04"), Deleted: it.Collection != ""})
+		v.Items = append(v.Items, trashRow(it, mounted))
 	}
 	return v
+}
+
+// trashRow is how the trash screen shows item it: where it came from and where Restore will put it, given the names of
+// the collections that are open now.
+func trashRow(it flowi.TrashedItem, mounted map[model.ID]string) TrashItemView {
+	row := TrashItemView{ID: it.ID, Kind: it.Kind, Name: it.Name, Path: it.Path, At: it.TrashedAt.Local().Format("2006-01-02 15:04"), Deleted: it.Collection != ""}
+	if it.Kind == flowi.TrashCollection {
+		row.Lands = "Collections, as a draft"
+		return row
+	}
+	row.From = it.CollectionName
+	if open, ok := mounted[it.Collection]; ok {
+		row.From = cmp.Or(row.From, open)
+		row.Lands = open
+		return row
+	}
+	row.Lands = "Drafts"
+	if it.Collection != "" {
+		row.LandsNote = fmt.Sprintf("%s is not open any more, so Restore puts it in the Drafts.", cmp.Or(row.From, "Its collection"))
+	}
+	return row
 }
 
 // after is how long a draft may sit unused: ui.drafts_trash_after.

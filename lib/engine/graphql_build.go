@@ -59,6 +59,31 @@ func (b *builder) graphQLRequest() (graphQLPayload, bool) {
 	return p, true
 }
 
+// connectionParams renders the connection params of a subscription, the payload of connection_init: a JSON object,
+// templated like the variables. "" when there are none. ok is false when a diagnostic was added.
+func (b *builder) connectionParams() (string, bool) {
+	g := *b.in.version.Body.GraphQL
+	if strings.TrimSpace(g.ConnectionParams) == "" {
+		return "", true
+	}
+	r, err := template.RenderJSON(g.ConnectionParams, b.scope("graphql connection params"))
+	if err != nil {
+		if b.in.verbatim {
+			return g.ConnectionParams, true
+		}
+		b.templateError("graphql connection params", err)
+		return "", false
+	}
+	b.tainted["graphql connection params"] = r.Tainted
+	b.derived(r)
+	text := r.Value.(string)
+	if err := checkVariables(text); err != nil && !b.in.verbatim {
+		b.add(diag.CodeGraphQLRequest, map[string]string{"detail": "the connection params of " + b.in.label + strings.TrimPrefix(err.Error(), "are")})
+		return "", false
+	}
+	return text, true
+}
+
 // checkVariables says why text is not a JSON object, which is all variables may be.
 func checkVariables(text string) error {
 	var v map[string]json.RawMessage

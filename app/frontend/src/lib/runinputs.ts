@@ -34,3 +34,25 @@ export function inputsToSend(values: Record<string, string>, empty: string[]): R
   for (const k of empty) out[k] = ''
   return out
 }
+
+/** The inputs a run cannot start without: the ones the flow gives no default. */
+export function requiredKeys(inputs: { key: string; value: string }[]): string[] {
+  return inputs.filter((i) => i.value === '').map((i) => i.key)
+}
+
+/** The required inputs that have nothing to send yet: a blank box that is not marked empty. */
+export function missingInputs(required: string[], values: Record<string, string>, empty: string[]): string[] {
+  return required.filter((k) => !(values[k] ?? '') && !empty.includes(k))
+}
+
+/**
+ * What a plain Run sends without asking: the values last given for the required inputs, and which of them were sent
+ * empty. Nothing is returned for an input that has none, so the caller can see that the dialog is still needed.
+ * Before: any input without a default made the dialog open on every Run, however often the same values were typed.
+ */
+export function rememberedFor(required: string[], kept: LastInputs): LastInputs {
+  return {
+    values: Object.fromEntries(Object.entries(kept.values).filter(([k, v]) => required.includes(k) && v !== '')),
+    empty: kept.empty.filter((k) => required.includes(k)),
+  }
+}

@@ -221,21 +221,31 @@ func (r *Request) SetParts(parts []MultipartPart) {
 }
 
 // SetBodyKind picks the body kind. Typed text is kept when moving to text;
-// the other kinds start empty (a body has at most one).
+// the other kinds start empty (a body has at most one), except that a GraphQL body and a JSON {"query": …} body
+// become each other, so neither is lost by trying the other.
 func (r *Request) SetBodyKind(k BodyKind) {
 	r.chosenKind = k
 	r.editBody(func(v *model.RequestVersion) {
+		if k == BodyGraphQL && v.Body.GraphQL != nil {
+			return // already one: converting it again would lose what only a GraphQL body has
+		}
 		text := v.Body.JSON + v.Body.Text
+		if g := v.Body.GraphQL; g != nil && !g.IsZero() {
+			text = graphQLPayloadJSON(*g) // the operation travels as the JSON it is sent as
+		}
 		v.Body = model.Body{}
 		if k == BodyText {
 			setText(&v.Body, text, r.BodyFormat())
 			return
 		}
 		if k == BodyGraphQL {
-			v.Body.GraphQL = &model.GraphQL{}
-			if v.Method == "" {
-				v.Method = "POST"
+			g := model.GraphQL{}
+			if from, ok := graphQLOfJSON(text); ok {
+				g = from // a {"query": …} body becomes the operation
 			}
+			v.Body.GraphQL = &g
+			// A GraphQL operation is posted: a GET (what a new request has) would carry it in the URL and a PUT is refused.
+			v.Method = "POST"
 		}
 		// Only text bodies use the picker's Content-Type: a form or file
 		// keeps the engine's own (and multipart needs its boundary).

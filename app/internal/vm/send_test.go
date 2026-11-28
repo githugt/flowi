@@ -74,6 +74,52 @@ func TestSendVM_should_send_with_options_and_record_history(t *testing.T) {
 	}
 }
 
+func TestSendVM_Given_a_send_still_running_Then_a_second_send_of_the_same_request_is_ignored(t *testing.T) {
+	// Before: Enter in the address bar started a second send, replaced the cancel of the first, and the POST went twice.
+	f := newSendFixture(t)
+	askedAgain := false
+	f.send.OnChange(func() { // the send has just started: the test worker runs it inline, so this is "while it runs"
+		if f.send.Running() && !askedAgain {
+			askedAgain = true
+			f.send.Send(f.req, vm.SendOptions{})
+		}
+	})
+
+	f.send.Send(f.req, vm.SendOptions{})
+	f.w.Wait()
+
+	if got := len(f.b.SendOpts); got != 1 {
+		t.Fatalf("sent %d times, want once", got)
+	}
+	if f.send.Err() != "" || f.send.Running() {
+		t.Fatalf("err %q running %v", f.send.Err(), f.send.Running())
+	}
+}
+
+func TestSendVM_Given_a_send_still_running_Then_another_request_is_refused_with_a_reason(t *testing.T) {
+	f := newSendFixture(t)
+	other := vm.NewRequest(f.b, f.w, f.b.Cols[0], f.b.Cols[0].Requests[1])
+	var refusal string
+	asked := false
+	f.send.OnChange(func() {
+		if f.send.Running() && !asked {
+			asked = true
+			f.send.Send(other, vm.SendOptions{})
+			refusal = f.send.ErrFor(other.Target())
+		}
+	})
+
+	f.send.Send(f.req, vm.SendOptions{})
+	f.w.Wait()
+
+	if got := len(f.b.SendOpts); got != 1 {
+		t.Fatalf("sent %d times, want once", got)
+	}
+	if !strings.Contains(refusal, "still sending") {
+		t.Fatalf("refusal %q", refusal)
+	}
+}
+
 func TestSendVM_Given_bad_seed_Then_error_and_no_send(t *testing.T) {
 	f := newSendFixture(t)
 

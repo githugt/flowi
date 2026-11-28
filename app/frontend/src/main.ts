@@ -6,6 +6,7 @@ import { SystemService } from '../bindings/github.com/githugt/flowi/app/internal
 import { ui } from './lib/ui.svelte'
 import { dropPointerFocusOnBlur } from './lib/focusring'
 import { installDropGuard } from './lib/dropguard'
+import { watchEdits } from './lib/settleedits'
 import { busy } from './lib/busy.svelte'
 import { keepsNativeMenu } from './lib/nativemenu'
 
@@ -31,6 +32,9 @@ window.addEventListener('contextmenu', (e) => {
 
 // A clicked control does not come back from Alt+Tab wearing a focus ring.
 dropPointerFocusOnBlur()
+
+// What is typed in a field that writes when it is left is written before a shortcut acts on it (Ctrl+Enter, Ctrl+S).
+watchEdits()
 
 // A stray file dropped on the window does not take the webview away from the app.
 installDropGuard(window)

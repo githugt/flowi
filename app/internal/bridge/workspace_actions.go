@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -81,8 +82,11 @@ func (s *WorkspaceService) entry(item vm.MenuItem, ids []string) MenuEntry {
 	case vm.ActRename:
 		// Rename asks for a name only; Move to… changes the folder or collection.
 		title := "Rename request"
-		if n.Kind == vm.NodeFolder {
+		switch n.Kind {
+		case vm.NodeFolder:
 			title = "Rename folder"
+		case vm.NodeFlow:
+			title = "Rename flow"
 		}
 		e.Prompt = &Prompt{Title: title, Label: "Name", Initial: path.Base(n.Path)}
 		e.Guard = "dirty"
@@ -98,7 +102,10 @@ func (s *WorkspaceService) entry(item vm.MenuItem, ids []string) MenuEntry {
 	case vm.ActNewDataFileRequest:
 		e.Prompt = &Prompt{Title: strings.TrimSuffix(e.Label, "…"), Label: nameLabel(where), Protocols: dataFilePromptChoices()}
 	case vm.ActNewFolder:
-		e.Prompt = &Prompt{Title: "New folder", Label: nameLabel(where)}
+		// The same name can exist among the requests and among the flows, so the prompt and the entry say which.
+		kind := folderKind(n)
+		e.Label = "New " + kind + " folder…"
+		e.Prompt = &Prompt{Title: "New " + kind + " folder", Label: nameLabel(where)}
 	case vm.ActNewEnvironment:
 		e.Prompt = &Prompt{Title: "New environment", Label: "Name"}
 	}
@@ -173,6 +180,15 @@ func folderPrefix(n vm.TreeNode) (prefix, where string) {
 	return "", ""
 }
 
+// folderKind is "request" or "flow": which tree a New folder on row n makes its folder in (the requests, unless the row
+// is in the flows).
+func folderKind(n vm.TreeNode) string {
+	if n.Tree == "flows" {
+		return "flow"
+	}
+	return "request"
+}
+
 func nameLabel(where string) string {
 	if where == "" {
 		return "Name"
@@ -197,7 +213,7 @@ func (s *WorkspaceService) deleteQuestion(n vm.TreeNode, ids []string) DeleteQue
 		if len(what) == 0 {
 			return DeleteQuestion{} // an empty folder just goes
 		}
-		text := fmt.Sprintf("Delete the folder %s and everything in it (%s)? This cannot be undone.", ws.Display(n.ID), strings.Join(what, ", "))
+		text := fmt.Sprintf("Delete the folder %s and everything in it (%s)? It goes to the Trash as one item, and Undo brings it back.", ws.Display(n.ID), strings.Join(what, ", "))
 		return withUses(DeleteQuestion{Text: text}, uses, "")
 	}
 	var envs, effects []string
@@ -217,12 +233,15 @@ func (s *WorkspaceService) deleteQuestion(n vm.TreeNode, ids []string) DeleteQue
 	return withUses(DeleteQuestion{Text: leafDeleteQuestion(envs, others, effects)}, uses, " Undo brings the request back.")
 }
 
-// usesOfDeleted lists the flow steps, outside everything being deleted, that run a request among rows ids (or inside
-// a folder among them). Steps in a flow that goes with them are not a problem: they go too.
+// usesOfDeleted lists the places, outside everything being deleted, that run a request or a flow among rows ids (or
+// inside a folder among them): flow steps, hook steps and subflow steps. Steps in a flow that goes with them are not a
+// problem: they go too.
 func (s *WorkspaceService) usesOfDeleted(ids []string) []deleteUse {
 	ws := s.app.workspace
 	names := map[flowi.RequestTarget]string{}
+	flowNames := map[flowi.FlowTarget]string{}
 	var targets []flowi.RequestTarget
+	var flowTargets []flowi.FlowTarget
 	going := map[string]bool{}
 	var visit func(id string)
 	visit = func(id string) {
@@ -233,6 +252,9 @@ func (s *WorkspaceService) usesOfDeleted(ids []string) []deleteUse {
 			targets = append(targets, t)
 			going[n.File] = true
 		case vm.NodeFlow:
+			t := flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}
+			flowNames[t] = cmp.Or(n.Label, n.Path)
+			flowTargets = append(flowTargets, t)
 			going[n.File] = true
 		default:
 			for _, child := range ws.Children(id) {
@@ -243,20 +265,75 @@ func (s *WorkspaceService) usesOfDeleted(ids []string) []deleteUse {
 	for _, id := range ids {
 		visit(id)
 	}
-	if len(targets) == 0 {
-		return nil
-	}
+	return placesRunning(s.app.backend, targets, names, flowTargets, flowNames, func(c analysis.Caller) bool { return going[c.File] })
+}
+
+// placesRunning is what runs the requests and flows named, except the places skip says go too.
+func placesRunning(b vm.Backend, targets []flowi.RequestTarget, names map[flowi.RequestTarget]string, flowTargets []flowi.FlowTarget, flowNames map[flowi.FlowTarget]string, skip func(analysis.Caller) bool) []deleteUse {
 	var out []deleteUse
-	callers := s.app.backend.Callers(targets)
-	for _, t := range targets {
-		for _, c := range callers[t] {
-			if going[c.File] {
-				continue
+	if len(targets) > 0 {
+		callers := b.Callers(targets)
+		for _, t := range targets {
+			for _, c := range callers[t] {
+				if !skip(c) {
+					out = append(out, deleteUse{Request: names[t], Where: callerPlace(c)})
+				}
 			}
-			out = append(out, deleteUse{Request: names[t], Where: callerPlace(c)})
+		}
+	}
+	if len(flowTargets) > 0 {
+		callers := b.FlowCallers(flowTargets)
+		for _, t := range flowTargets {
+			for _, c := range callers[t] {
+				if !skip(c) {
+					out = append(out, deleteUse{Request: flowNames[t], Where: callerPlace(c), Flow: true})
+				}
+			}
 		}
 	}
 	return out
+}
+
+// DeleteQuestion is what the window asks before deleting rows from somewhere other than the tree's menu, such as the
+// request editor: the same question, with the same warning about what runs them. Text is empty when the delete just
+// goes (it can be undone), though an editor may still want to say what it is about to do.
+func (s *WorkspaceService) DeleteQuestion(ids []string) DeleteQuestion {
+	var q DeleteQuestion
+	s.app.actor.Do(func() {
+		if len(ids) > 0 {
+			q = s.deleteQuestion(s.app.workspace.Node(ids[0]), ids)
+		}
+	})
+	return q
+}
+
+// MoveQuestion is what the window asks before moving request rows into row (a collection or a request folder): a
+// request that leaves its collection is left unfound by the flow steps that run it, so they are named and the button says
+// "Move anyway". Text is empty when nothing is left pointing at nothing, which is every move inside one collection.
+//
+// Before: MoveInto asked nothing, and the flows then showed "unknown request".
+func (s *WorkspaceService) MoveQuestion(ids []string, row string) DeleteQuestion {
+	var q DeleteQuestion
+	s.app.actor.Do(func() {
+		ws := s.app.workspace
+		collection, _, ok := moveDestination(ws, row)
+		if !ok {
+			return
+		}
+		names := map[flowi.RequestTarget]string{}
+		var targets []flowi.RequestTarget
+		for _, id := range ids {
+			n := ws.Node(id)
+			if n.Kind != vm.NodeRequest || n.Collection == collection {
+				continue
+			}
+			t := flowi.RequestTarget{Collection: n.Collection, Request: n.Request}
+			names[t] = cmp.Or(n.Label, n.Path)
+			targets = append(targets, t)
+		}
+		q = withMoveUses(placesRunning(s.app.backend, targets, names, nil, nil, func(analysis.Caller) bool { return false }))
+	})
+	return q
 }
 
 // Inside lists the request rows at or below a row: the tabs an action on it
@@ -301,20 +378,24 @@ func (s *WorkspaceService) do(action string, ids []string, text, protocol string
 		if to == n.Path {
 			return
 		}
-		if n.Kind == vm.NodeFolder {
+		switch n.Kind {
+		case vm.NodeFolder:
 			ws.RenameFolder(n, to, fail)
-		} else {
+		case vm.NodeFlow:
+			ws.MoveFlow(flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}, to, open, fail)
+		default:
 			ws.MoveRequest(flowi.RequestTarget{Collection: n.Collection, Request: n.Request}, n.Collection, to, open, fail)
 		}
 	case "delete":
+		kept := func(items []flowi.TrashedItem) {
+			if d := deletedNotice(items); len(d.IDs) > 0 {
+				emit("deleted", d)
+			}
+		}
 		if n.Kind == vm.NodeFolder {
-			ws.DeleteFolder(n, fail)
+			ws.DeleteFolder(n, kept, fail)
 		} else {
-			ws.Delete(ids, func([]string) {}, func(items []flowi.TrashedItem) {
-				if d := deletedNotice(items); len(d.IDs) > 0 {
-					emit("deleted", d)
-				}
-			}, fail)
+			ws.Delete(ids, func([]string) {}, kept, fail)
 		}
 	case "mermaid":
 		ws.FlowMermaid(flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}, func(chart string) { emit("clipboard", chart) }, fail)

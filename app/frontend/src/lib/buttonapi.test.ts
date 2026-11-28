@@ -9,7 +9,10 @@ describe('button API', () => {
     expect(button).toContain('loading?: boolean')
     expect(button).toContain('pressed?: boolean')
     expect(button).toContain('aria-busy={loading || undefined}')
-    expect(button).toContain('disabled={rest.disabled || loading}')
+    // Before: loading set `disabled`, which drops the keyboard focus; it is aria-disabled with a click guard now.
+    expect(button).toContain('aria-disabled={loading || undefined}')
+    expect(button).toContain('if (loading) {')
+    expect(button).not.toContain('disabled={rest.disabled || loading}')
     expect(button).toContain('class="spin"')
     expect(button).toContain('aria-pressed={pressed}')
   })

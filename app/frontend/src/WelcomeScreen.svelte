@@ -7,6 +7,7 @@
   import { app } from './lib/app.svelte'
   import { live } from './lib/live'
   import { promptNewEnvironment } from './lib/menus'
+  import { tryExample } from './lib/example'
   import type { TreeNode } from './lib/types'
   import Markdown from './Markdown.svelte'
   import Icon from './Icon.svelte'
@@ -59,6 +60,7 @@
           <span class="detail">{s.detail}</span>
         </div>
         {#if i === 0}
+          {#if !s.done}<Button title="A small collection with a demo server of its own: its flows run at once" onclick={() => void tryExample()}>Try the example</Button>{/if}
           <Button variant={s.done ? 'secondary' : 'primary'} onclick={() => app.openScreen('screen:manager', 'Collections')}>{s.done ? 'Collections' : 'Open…'}</Button>
         {:else if i === 1 && !s.done}
           {#if environments.length}

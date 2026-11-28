@@ -57,6 +57,7 @@ func (b *reportBuilder) add(ev Event) {
 		b.run.ID, b.run.Kind, b.run.FlowID, b.run.FlowPath, b.run.Env, b.run.Seed, b.run.Started = e.RunID, e.Kind, e.FlowID, e.FlowPath, e.Env, e.Seed, e.At
 		b.run.Overlay = e.Overlay
 		b.run.Trigger = e.Trigger
+		b.run.Purpose, b.run.Partial = e.Purpose, e.Partial
 		b.run.Status = "running"
 	case NodeStarted:
 		b.nodeStarted(e)

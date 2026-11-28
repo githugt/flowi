@@ -8,6 +8,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/transport/graphqlws"
 	"github.com/githugt/flowi/lib/vault"
 )
 
@@ -27,6 +28,8 @@ type PreviewRequest struct {
 	Body     string
 	File     string
 	Parts    []PreviewPart
+	// ConnectionParams is the payload a GraphQL subscription connects with (a JSON object), "" for any other request.
+	ConnectionParams string
 }
 
 // Preview is a request rendered without sending: no hooks run. Masked
@@ -156,13 +159,14 @@ func previewBuiltAsync(b builtAsync, diags diag.List, includeSecrets bool) Previ
 	if b.sent.Body != nil {
 		masked.BodyKind, masked.Body = "text", b.sent.Body.Text
 	}
+	masked.ConnectionParams = b.shownParams
 	out := Preview{Masked: masked, Diags: diags}
 	if includeSecrets {
 		target := model.TargetURL(b.protocol, b.op.Server, b.op.Channel)
 		if b.protocol == model.ProtocolGraphQLWS {
 			target = b.op.Server
 		}
-		exact := PreviewRequest{Method: b.sent.Method, URL: target, Headers: b.sent.Header}
+		exact := PreviewRequest{Method: b.sent.Method, URL: target, Headers: b.sent.Header, ConnectionParams: b.op.Binding[graphqlws.ConnectionParams]}
 		if b.op.Send != nil {
 			exact.BodyKind, exact.Body = "text", string(b.op.Send.Body)
 		}

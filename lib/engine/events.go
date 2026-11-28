@@ -36,6 +36,8 @@ type RunStarted struct {
 	FlowPath, Env string
 	Overlay       string // the run-level flowi overlay, if any
 	Trigger       string // what started the run, if said
+	Purpose       string // why the run was made when it was not a run of the flow (see Purpose*), "" otherwise
+	Partial       bool   // only some of the flow's steps ran (Only), or some were left out for this run (Skip)
 	Seed          uint64
 	At            time.Time
 }

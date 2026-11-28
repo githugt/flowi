@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte'
   import type { Face, Unit } from './lib/types'
   import { verbKey } from './lib/verbs'
+  import { SKIP_TITLE } from './lib/skipwords'
   import { CARD, COLOUR_NAMES, categoryToken, colourToken, portToken, rowIcon, typeIcon } from './lib/card'
   import { clipWidth } from './lib/measure'
   import { PORT_HIT, startsLink } from './lib/porthit'
@@ -23,6 +24,7 @@
     colour,
     skipped = false,
     breakpoint = false,
+    paused = false,
     note = '',
     toolbar = false,
     ontool,
@@ -49,6 +51,7 @@
     result?: string
     colour?: string // a colour the person gave the step
     skipped?: boolean // this run leaves the step out: the header is hatched
+    paused?: boolean // a debug session waits before this step: it is outlined and says so
     note?: string // why the step has no value (it reads from a skipped one)
     toolbar?: boolean // the step is the one selected, in Edit: its toolbar floats above it
     breakpoint?: boolean // a debug session pauses before this step: a red dot in the header
@@ -95,7 +98,7 @@
     { id: 'colour', icon: 'palette', label: 'Colour' },
     { id: 'arrows', icon: 'elbow', label: 'Arrows' },
     { id: 'add', icon: 'plus', label: 'Add a step after this one' },
-    { id: 'skip', icon: 'skip', label: 'Skip this step in the next runs' },
+    { id: 'skip', icon: 'skip', label: SKIP_TITLE },
     { id: 'break', icon: 'breakpoint', label: 'Pause before this step when debugging' },
     { id: 'duplicate', icon: 'copy', label: 'Duplicate this step' },
     { id: 'delete', icon: 'trash', label: 'Delete this step' },
@@ -117,7 +120,7 @@
   }
 </script>
 
-<g class="stepcard {status}" class:selected class:skipped role="group" aria-label={`${title}, ${type}`}>
+<g class="stepcard {status}" class:selected class:skipped class:paused role="group" aria-label={`${title}, ${type}`}>
   <!-- A ring outside the card marks the selected one, so a card that failed keeps its red edge and still reads as chosen. -->
   {#if selected}<rect class="selring" x="-4" y="-4" width={w + 8} height={h + 8} rx="18" />{/if}
   <rect class="body" width={w} height={h} rx="14" />
@@ -258,7 +261,8 @@
     </g>
   {/if}
   {#if breakpoint}<circle class="bpdot" cx="-5" cy={CARD.header / 2} r="6"><title>A debug run pauses before this step</title></circle>{/if}
-  {#if skipped}<text class="skiptag" x={w - 36} y="28" text-anchor="end">Skipped</text>{/if}
+  {#if paused}<text class="skiptag pausedtag" x={w - 36} y="28" text-anchor="end">Paused here</text>
+  {:else if skipped}<text class="skiptag" x={w - 36} y="28" text-anchor="end">Skipped</text>{/if}
 
   {#if result}<text class="result {status}" x={w - 12} y={h - 9} text-anchor="end">{result}</text>{/if}
 </g>
@@ -284,6 +288,8 @@
   .state circle.ring { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: 22 22; stroke-linecap: round; }
   .hatch { fill: url(#skiphatch); pointer-events: none; }
   .skipped .body { stroke-dasharray: 5 4; }
+  .paused .body { stroke: var(--warn); stroke-width: 2.4; }
+  .pausedtag { fill: var(--warn); }
   /* Forced colours drop the shadows and the status tints: the edges are drawn in the system's own colours. */
   @media (forced-colors: active) {
     .body { stroke: CanvasText; filter: none; }

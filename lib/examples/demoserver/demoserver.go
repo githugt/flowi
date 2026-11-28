@@ -295,6 +295,10 @@ func graphQL(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{"errors": []any{map[string]any{"message": `Cannot query field "broken" on type "Query".`}}})
 		return
 	}
+	if strings.Contains(req.Query, "__schema") {
+		reply(map[string]any{"data": map[string]any{"__schema": demoSchema()}})
+		return
+	}
 	var vars any
 	if len(req.Variables) > 0 {
 		_ = json.Unmarshal(req.Variables, &vars) // variables that are not JSON echo as null
@@ -355,4 +359,39 @@ func graphQLSubscription(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	write(map[string]any{"id": f.ID, "type": "complete"})
+}
+
+// demoSchema is what the /graphql endpoint answers to an introspection query: a root with the echo it answers every
+// operation with, and orders to have a list and an argument in it.
+func demoSchema() map[string]any {
+	named := func(kind, name string) map[string]any {
+		return map[string]any{"kind": kind, "name": name, "ofType": nil}
+	}
+	wrap := func(kind string, of map[string]any) map[string]any {
+		return map[string]any{"kind": kind, "name": nil, "ofType": of}
+	}
+	field := func(name string, typ map[string]any, args ...any) map[string]any {
+		if args == nil {
+			args = []any{}
+		}
+		return map[string]any{"name": name, "description": "", "args": args, "type": typ}
+	}
+	str := named("SCALAR", "String")
+	return map[string]any{
+		"queryType": map[string]any{"name": "Query"}, "mutationType": nil, "subscriptionType": nil,
+		"directives": []any{
+			map[string]any{"name": "include", "description": "Include the field only if the argument is true.", "args": []any{map[string]any{"name": "if", "description": "", "type": wrap("NON_NULL", named("SCALAR", "Boolean"))}}},
+			map[string]any{"name": "skip", "description": "Leave the field out if the argument is true.", "args": []any{map[string]any{"name": "if", "description": "", "type": wrap("NON_NULL", named("SCALAR", "Boolean"))}}},
+		},
+		"types": []any{
+			map[string]any{"kind": "OBJECT", "name": "Query", "description": "The root of every query.", "fields": []any{
+				field("echo", named("OBJECT", "Echo")),
+				field("orders", wrap("NON_NULL", wrap("LIST", wrap("NON_NULL", named("OBJECT", "Order")))),
+					map[string]any{"name": "first", "description": "", "type": named("SCALAR", "Int")}),
+			}},
+			map[string]any{"kind": "OBJECT", "name": "Echo", "fields": []any{field("query", str), field("operationName", str), field("variables", named("SCALAR", "JSON"))}},
+			map[string]any{"kind": "OBJECT", "name": "Order", "fields": []any{field("id", wrap("NON_NULL", named("SCALAR", "ID"))), field("total", named("SCALAR", "Float"))}},
+			map[string]any{"kind": "SCALAR", "name": "String"},
+		},
+	}
 }

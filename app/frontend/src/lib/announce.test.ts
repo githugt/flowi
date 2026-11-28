@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sendAnnouncement } from './announce'
+import { moveAnnouncement, sendAnnouncement } from './announce'
 
 describe('sendAnnouncement', () => {
   it('says Sending while a send runs', () => expect(sendAnnouncement(true, undefined, '')).toBe('Sending'))
@@ -13,4 +13,13 @@ describe('sendAnnouncement', () => {
     expect(sendAnnouncement(false, undefined, 'connection refused')).toBe('Send failed. connection refused')
   })
   it('says nothing before any send', () => expect(sendAnnouncement(false, undefined, '')).toBe(''))
+})
+
+describe('moveAnnouncement', () => {
+  it('Test_Given_a_row_moved_Then_it_says_the_place_it_has_now', () => {
+    // Arrange / Act
+    const said = moveAnnouncement('Orders', 2, 5)
+    // Assert
+    expect(said).toBe('Orders: place 2 of 5')
+  })
 })

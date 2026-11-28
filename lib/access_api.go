@@ -89,7 +89,7 @@ func (w *Workspace) CheckAccess(ctx context.Context, t FlowTarget, o AccessOptio
 	if len(steps) == 0 {
 		return AccessReport{}, errors.New("no step reads what an earlier step made, so there is nothing to try as another user: name the steps to try")
 	}
-	runOpts := RunOptions{Env: o.Env, Inputs: o.Inputs, Seed: o.Seed, Overlay: o.Owner}
+	runOpts := RunOptions{Env: o.Env, Inputs: o.Inputs, Seed: o.Seed, Overlay: o.Owner, Purpose: engine.PurposeAccess}
 	owner, err := w.runQuietly(ctx, t, runOpts)
 	if err != nil {
 		return AccessReport{}, err
@@ -161,7 +161,7 @@ func (w *Workspace) tryStep(ctx context.Context, t FlowTarget, base RunOptions, 
 	step := AccessStep{ID: id, Owner: statusOf(owner.Report.Nodes, id)}
 	for _, identity := range others {
 		opts := base
-		opts.Overlay, opts.Only = identity, []string{id}
+		opts.Overlay, opts.Only, opts.Purpose = identity, []string{id}, engine.PurposeAccess
 		opts.Prior, opts.PriorVars = outputsOf(owner.Report.Nodes, id), owner.Report.Vars
 		opts.Seed = owner.Seed
 		res, err := w.runQuietly(ctx, t, opts)

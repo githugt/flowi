@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inputsToSend, lastInputs, rememberInputs } from './runinputs'
+import { inputsToSend, lastInputs, missingInputs, rememberedFor, rememberInputs, requiredKeys } from './runinputs'
 
 describe('inputsToSend', () => {
   it('leaves out a blank box so the default applies', () => {
@@ -30,5 +30,41 @@ describe('lastInputs', () => {
     v.a = '2'
 
     expect(lastInputs('f:copy', ['a']).values.a).toBe('1')
+  })
+})
+
+describe('requiredKeys', () => {
+  it('names the inputs that have no default', () => {
+    expect(requiredKeys([{ key: 'email', value: '' }, { key: 'plan', value: 'free' }])).toEqual(['email'])
+  })
+})
+
+describe('missingInputs', () => {
+  it('lists a required input that is blank and not marked empty', () => {
+    // Before: a blank required input was dropped and the run refused with a small red line beside the button.
+    expect(missingInputs(['a', 'b', 'c'], { a: 'x', b: '' }, ['c'])).toEqual(['b'])
+  })
+  it('lists nothing when every required input has a value or is sent empty', () => {
+    expect(missingInputs(['a', 'b'], { a: 'x' }, ['b'])).toEqual([])
+  })
+})
+
+describe('rememberedFor', () => {
+  it('keeps the remembered values of required inputs only', () => {
+    const kept = { values: { email: 'a@b', plan: 'pro', blank: '' }, empty: ['name', 'plan'] }
+
+    expect(rememberedFor(['email', 'name', 'blank'], kept)).toEqual({ values: { email: 'a@b' }, empty: ['name'] })
+  })
+  it('lets a plain Run skip the dialog once every required input was given before', () => {
+    // Before: any input without a default opened the dialog on every Run.
+    const again = rememberedFor(['email'], { values: { email: 'a@b' }, empty: [] })
+
+    expect(missingInputs(['email'], again.values, again.empty)).toEqual([])
+    expect(inputsToSend(again.values, again.empty)).toEqual({ email: 'a@b' })
+  })
+  it('still needs the dialog for an input nothing was given for', () => {
+    const again = rememberedFor(['email', 'code'], { values: { email: 'a@b' }, empty: [] })
+
+    expect(missingInputs(['email', 'code'], again.values, again.empty)).toEqual(['code'])
   })
 })

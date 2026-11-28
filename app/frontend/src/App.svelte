@@ -19,7 +19,7 @@
   import Verb from './Verb.svelte'
   import Icon from './Icon.svelte'
   import { ui, type MenuItem } from './lib/ui.svelte'
-  import { newMenu, promptNewEnvironment } from './lib/menus'
+  import { newMenu, promptNewEnvironment, rowDeleter } from './lib/menus'
   import EnvOffers from './EnvOffers.svelte'
 
   let sidebarWidth = $state(260)
@@ -234,8 +234,10 @@
   let dragged = false // the click that ends a drag is not a click on the tab
 
   // Right-click on a tab: close it, the others or those to its right (a tab with unsaved edits stays), show its folder.
-  function tabMenu(e: MouseEvent, node: string) {
+  async function tabMenu(e: MouseEvent, node: string) {
     e.preventDefault()
+    const { clientX: x, clientY: y } = e
+    const deleter = hasFolder(node) ? await rowDeleter(node).catch(() => null) : null
     const nodes = app.tabs.map((t) => t.node)
     const bulk = async (mode: CloseMode) => {
       const plan = closePlan(nodes, node, mode, (id) => app.isDirty(id))
@@ -243,11 +245,12 @@
       const note = closeNotice(plan.close.length, plan.keep.length)
       if (note) ui.toast(note)
     }
-    ui.openMenu(e.clientX, e.clientY, [
+    ui.openMenu(x, y, [
       { label: 'Close', run: () => app.requestClose(node) },
       { label: 'Close others', disabled: nodes.length < 2, run: () => bulk('others') },
       { label: 'Close to the right', disabled: nodes.indexOf(node) >= nodes.length - 1, run: () => bulk('right') },
       ...(hasFolder(node) ? [{ separator: true, label: '', run: () => {} }, { label: 'Show folder', run: () => void WorkspaceService.RevealLocation(node).catch(ui.fail) }] : []),
+      ...(deleter ? [{ separator: true, label: '', run: () => {} }, deleter] : []),
     ])
   }
 

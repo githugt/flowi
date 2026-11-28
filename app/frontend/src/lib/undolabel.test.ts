@@ -19,6 +19,6 @@ describe('undo and redo labels', () => {
     expect(withShortcut('Undo', 'Ctrl+Z', true)).toBe('Undo (⌘Z)')
     expect(withShortcut('Redo', 'Ctrl+Shift+Z', true)).toBe('Redo (⇧⌘Z)')
     expect(editor).toContain('<IconButton icon="undo"')
-    expect(editor).toContain("variant={view.dirty ? 'primary' : 'secondary'}")
+    expect(editor).toContain("variant={unsaved ? 'primary' : 'secondary'}")
   })
 })

@@ -57,3 +57,32 @@ func (s *ManagerService) SetVariables(collection string, rows []model.KeyValue, 
 	}
 	return false, nil
 }
+
+// SetDetails writes the name and the description of a collection to its flowi.yaml. needsConfirm is true when the file
+// has comments that writing would drop: ask, then call again with dropComments.
+// Before: the name and the description needed a hand edit of flowi.yaml.
+func (s *ManagerService) SetDetails(collection, name, description string, dropComments bool) (needsConfirm bool, err error) {
+	s.app.actor.Do(func() {
+		err = s.app.backend.SetCollectionDetails(model.ID(collection), name, description, flowi.SaveOptions{DropComments: dropComments})
+	})
+	if vm.IsDropsComments(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, errors.New(vm.ErrorText(err))
+	}
+	return false, nil
+}
+
+// RenameCollection changes the name of a collection and keeps its description. See SetDetails for needsConfirm.
+func (s *ManagerService) RenameCollection(collection, name string, dropComments bool) (needsConfirm bool, err error) {
+	var description string
+	s.app.actor.Do(func() {
+		for _, c := range s.app.backend.Collections() {
+			if c.Manifest.ID == model.ID(collection) {
+				description = c.Manifest.Description
+			}
+		}
+	})
+	return s.SetDetails(collection, name, description, dropComments)
+}

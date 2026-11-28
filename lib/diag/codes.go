@@ -93,6 +93,7 @@ const (
 
 	CodeGraphQLRequest      Code = "FLW-GQL-001"
 	CodeGraphQLSubscription Code = "FLW-GQL-002"
+	CodeGraphQLEndedEarly   Code = "FLW-GQL-003"
 
 	CodeOutcome Code = "FLW-OUT-001"
 
@@ -115,6 +116,9 @@ const (
 	CodeAuthUnknown  Code = "FLW-AUTH-002"
 	CodeAuthNotFound Code = "FLW-AUTH-003"
 	CodeAuthToken    Code = "FLW-AUTH-004" //nolint:gosec // an error code, not a credential
+	// CodeAuthDefaultUnused is a note: the default authentication of a collection or folder is of a scheme the request
+	// cannot use, so it goes without.
+	CodeAuthDefaultUnused Code = "FLW-AUTH-005"
 
 	CodeOverlayInvalid    Code = "FLW-OVL-001"
 	CodeOverlayNotFound   Code = "FLW-OVL-002"
@@ -127,6 +131,8 @@ const (
 	CodeWriteEditNone      Code = "FLW-WRITE-003"
 	CodeWriteEditLabel     Code = "FLW-WRITE-004"
 	CodeWriteChangedOnDisk Code = "FLW-WRITE-005"
+	CodeWriteMovePath      Code = "FLW-WRITE-006"
+	CodeWriteFolderPath    Code = "FLW-WRITE-007"
 
 	CodeContractBroken  Code = "FLW-CONTRACT-001"
 	CodeContractInput   Code = "FLW-CONTRACT-002"
@@ -282,8 +288,8 @@ func codeTable() map[Code]codeInfo {
 		CodeVersionPinnedAbsent:  {e, `pinned version "{label}" does not exist on request {request}`},
 		CodeVersionNone:          {e, "request has no versions"},
 
-		CodeRefUnknownRequest: {e, "unknown request {ref} — hint: the request was deleted or its id changed: pick another one in the step"},
-		CodeRefUnknownFlow:    {e, "unknown flow {ref} — hint: the flow was deleted or its id changed: pick another one"},
+		CodeRefUnknownRequest: {e, "unknown request {ref} — hint: the request was moved to the Trash (restore it from there), deleted for good, or its id changed: pick another one in the step"},
+		CodeRefUnknownFlow:    {e, "unknown flow {ref} — hint: the flow was moved to the Trash (restore it from there), deleted for good, or its id changed: pick another one"},
 		CodeRefUndeclared:     {e, `collection "{collection}" is not declared in depends_on — hint: add it to depends_on in the collection file`},
 		CodeRefNotMounted:     {e, `collection "{collection}" is not mounted` + hintMarker + `clone {repo} and run "flowi workspace mount"`},
 		CodeRefStalePath:      {w, `path hint "{got}" is out of date, should be "{want}" (run "flowi fmt")`},
@@ -307,9 +313,9 @@ func codeTable() map[Code]codeInfo {
 		CodeImportExists:    {e, "{count} of the files to import already exist ({files})" + hintMarker + "overwrite them, or skip them to add only the new files"},
 		CodeImportSyntax:    {e, "{format} syntax error: {detail}"},
 		CodeImportSkipped:   {e, "{item} was skipped: {detail}"},
-		CodeImportSensitive: {w, "{where} looked like a credential and was replaced by {placeholder}" + hintMarker + "set the value with flowi secret set"},
-		CodeImportNoOpID:    {w, "the operation {operation} has no operationId, so it is named {name} and an Arazzo step cannot refer to it" + hintMarker + "give it an operationId with an overlay (flowi import --overlay), or in the spec"},
-		CodeImportRenamed:   {w, "a different request is already at {path}, so the imported one is named {name}" + hintMarker + "rename or move one of them, or import into another folder (--into)"},
+		CodeImportSensitive: {w, "{where} looked like a credential and was replaced by {placeholder}" + hintMarker + "set the value as a secret of the environment (in the terminal: flowi secret set)"},
+		CodeImportNoOpID:    {w, "the operation {operation} has no operationId, so it is named {name} and an Arazzo step cannot refer to it" + hintMarker + "give it an operationId in the spec, or with an overlay (in the terminal: flowi import --overlay)"},
+		CodeImportRenamed:   {w, "a different request is already at {path}, so the imported one is named {name}" + hintMarker + "rename or move one of them, or import into another folder (in the terminal: --into)"},
 		CodeImportKeptEdit:  {w, "{what} was changed both by you and by the spec; your edit was kept" + hintMarker + "compare it with the spec, and save it to the spec overlay if the spec should say so too"},
 
 		CodeMermaidPlaceholder: {w, `"{label}" does not resolve and became a placeholder note: {detail}`},
@@ -345,6 +351,8 @@ func codeTable() map[Code]codeInfo {
 		CodeGraphQLRequest:      {e, "{detail}" + hintMarker + "a GraphQL body is a query document (sent as written), optional variables (a JSON object) and an operation name; a mutation or subscription needs POST"},
 		CodeGraphQLSubscription: {e, "the subscription failed: {detail}" + hintMarker + "a subscription runs over a WebSocket speaking graphql-transport-ws (not the older subscriptions-transport-ws); check the URL, the headers that sign in, and that the server supports subscriptions"},
 
+		CodeGraphQLEndedEarly: {w, "the server ended the subscription after {got} of {want} events" + hintMarker + "the step passed with the events it got; set the receive count to what the server sends, or check that the subscription is the one you meant"},
+
 		CodeExportLossy:       {w, `node "{node}" ({type}) has no Arazzo equivalent and was left out`},
 		CodeServeSchedule:     {e, `schedule "{name}": {detail}`},
 		CodeServeToken:        {e, "trigger token: {detail} — hint: flowi serve tokens ls lists the tokens; flowi serve tokens new <name> makes one"},
@@ -355,6 +363,7 @@ func codeTable() map[Code]codeInfo {
 		CodeAuthUnknown:       {e, `auth uses "{name}", but the collection has no authentication with that name` + hintMarker + "add auths/{name}.auth.yaml, or pick another one"},
 		CodeAuthNotFound:      {e, `no authentication named "{name}"`},
 		CodeAuthToken:         {e, `{detail}` + hintMarker + "run `flowi auth tokens` to see the saved tokens and their ids"},
+		CodeAuthDefaultUnused: {w, `the default authentication ({scheme}) is not used by this {what}` + hintMarker + "a {what} signs in with {allowed}: give it an authentication of its own, or choose one of those as the default"},
 		CodeOverlayInvalid:    {e, "flowi overlay is not valid: {detail}"},
 		CodeOverlayNotFound:   {e, `no flowi overlay named "{name}"` + hintMarker + "list them with: flowi overlay ls"},
 		CodeOverlayNotFitting: {w, `flowi overlay "{overlay}": {detail} was left out: {reason}`},
@@ -373,6 +382,9 @@ func codeTable() map[Code]codeInfo {
 		CodeWriteRequestPath:   {e, `cannot create request "{path}": {detail}`},
 		CodeWriteEditNone:      {e, "request {request} has no edit to {action}" + hintMarker + "make an edit first"},
 		CodeWriteEditLabel:     {e, `cannot save the edit as version "{label}": {detail}` + hintMarker + "choose a version label that does not exist yet"},
+		// Before: a failed move or rename said "cannot create request … it already exists", because it reused the create code.
+		CodeWriteMovePath:      {e, `cannot move or rename to "{path}": {detail}` + hintMarker + "choose a name that is not used yet, without .. or a leading slash"},
+		CodeWriteFolderPath:    {e, `cannot use the folder "{path}": {detail}` + hintMarker + "check the folder is still there, under requests or flows"},
 		CodeWriteChangedOnDisk: {e, "{file} changed on disk since it was opened, so saving would overwrite that change" + hintMarker + "load the file again, or save with the overwrite option to keep your version"},
 
 		CodeContractBroken:  {w, "{reader} reads {read} from {request} version {version}, which {source} does not contain"},

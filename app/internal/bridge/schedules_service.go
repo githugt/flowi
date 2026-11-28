@@ -24,6 +24,7 @@ type ScheduleView struct {
 	OnFailure  string `json:"onFailure"` // where `flowi serve` tells when a run fails: an http(s) webhook or env:NAME; "" tells nobody
 	OnSuccess  string `json:"onSuccess"` // the same for a run that passes
 	FlowLabel  string `json:"flowLabel"` // the flow it runs, as "Collection › path", "" when none matches
+	Skips      int    `json:"skips"`     // the steps of that flow left out of every run (saved with the flow), so also out of this schedule's
 	When       string `json:"when"`      // the cron in words ("Every day at 03:00"), "" when it is not a common pattern
 	NextAt     string `json:"nextAt"`    // when it fires next, RFC 3339; "" when disabled or invalid
 	Fires      []int  `json:"fires"`     // minutes from now of each firing in the next 24 hours
@@ -195,7 +196,7 @@ func (s *SchedulesService) view() SchedulesView {
 			sv.NextAt, sv.Fires = next.Format(time.RFC3339), fires
 		}
 		if i := s.vm.MatchFlow(x); i >= 0 {
-			sv.FlowLabel = flows[i].Label()
+			sv.FlowLabel, sv.Skips = flows[i].Label(), flows[i].Skipped
 		}
 		v.Schedules = append(v.Schedules, sv)
 	}

@@ -58,8 +58,15 @@ func graphQLDiags(file, base string, v model.RequestVersion) diag.List {
 			problem(yamlpath.Key(recv, "timeout"), "timeout must not be negative")
 		}
 	}
-	if opKind == graphqlx.Subscription && v.Auth != nil {
-		problem(yamlpath.Key(base, "auth"), "a subscription cannot use an auth block yet: put the credential in a header (it is sent with the WebSocket handshake)")
+	if cp := g.ConnectionParams; cp != "" {
+		switch cpath := yamlpath.Key(path, "connection_params"); {
+		case opKind != "" && opKind != graphqlx.Subscription:
+			problem(cpath, "connection_params is sent when a subscription connects; a "+string(opKind)+" has no connection to send it on")
+		default:
+			if detail := variablesProblem(cp); detail != "" {
+				problem(cpath, strings.Replace(detail, "the variables", "the connection params", 1))
+			}
+		}
 	}
 	if strings.Contains(g.Query, "{{") {
 		problem(yamlpath.Key(path, "query"), "the query contains {{ : a GraphQL document is sent as written, so put the value in variables and refer to it as $name")
@@ -71,8 +78,9 @@ func graphQLDiags(file, base string, v model.RequestVersion) diag.List {
 	switch method {
 	case "", http.MethodPost:
 	case http.MethodGet:
-		if opKind == graphqlx.Mutation || opKind == graphqlx.Subscription {
-			problem(yamlpath.Key(base, "method"), "a "+string(opKind)+" cannot be sent with GET: use POST")
+		// A subscription is not an HTTP request at all (it opens a WebSocket), so its method says nothing.
+		if opKind == graphqlx.Mutation {
+			problem(yamlpath.Key(base, "method"), "a mutation cannot be sent with GET: use POST")
 		}
 	default:
 		problem(yamlpath.Key(base, "method"), "a GraphQL operation is sent with POST (or GET for a query), not "+method)

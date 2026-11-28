@@ -67,18 +67,32 @@ export function SetSpecRule(collection, rule, level) {
 }
 
 /**
+ * SpecFindingsAll lists every finding about the kept descriptions, not only the first maxSpecFindings the page shows:
+ * the page's "Show all" asks for it. Notes are only on this page, so without it the ones past the cap could not be read.
+ * @param {string} collection
+ * @returns {$CancellablePromise<$models.PageFinding[]>}
+ */
+export function SpecFindingsAll(collection) {
+    return $Call.ByID(3786189509, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType3($result);
+    }));
+}
+
+/**
  * SpecRules lists the spec linter's rules with the level this collection gives each.
  * @param {string} collection
  * @returns {$CancellablePromise<$models.PageRule[]>}
  */
 export function SpecRules(collection) {
     return $Call.ByID(3796917371, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType5($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.DriftRun.createFrom;
 const $$createType1 = $models.CollectionPage.createFrom;
-const $$createType2 = $models.PageRule.createFrom;
+const $$createType2 = $models.PageFinding.createFrom;
 const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $models.PageRule.createFrom;
+const $$createType5 = $Create.Array($$createType4);

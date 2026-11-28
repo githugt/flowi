@@ -17,7 +17,7 @@
 
 <div class="bar">
   <div class="type">
-    <Dropdown {options} value={view.type} icon onpick={(id) => RequestService.SwitchType(node, id)} title="Type of request (the protocol, database or file format is chosen in the address row): switching keeps the checks, headers and documentation and what fits the new type; Discard undoes it." />
+    <Dropdown {options} value={view.type} icon onpick={(id) => RequestService.SwitchType(node, id)} title="Type of request" hint="Type of request (the protocol, database or file format is chosen in the address row): switching keeps the checks, headers and documentation and what fits the new type; Discard undoes it." />
   </div>
   <div class="name"><TextInput label="Name of the request" placeholder="Name (optional)" value={view.name} ontext={(t) => RequestService.SetName(node, t)} title="A name for this request. It is kept in the request file when you save." /></div>
   <VersionPicker {view} {node} {onmanage} {onnew} />
@@ -34,7 +34,8 @@
   .bar :global(input) { color: var(--text); }
   .bar :global(input:hover) { border-color: var(--line); }
   .bar :global(input:focus) { border-color: var(--accent); background: var(--panel); }
-  .bar :global(input::placeholder) { color: var(--muted); opacity: 0.7; }
+  /* The placeholder keeps the muted colour at full strength: at 0.7 it was ~2.9:1. */
+  .bar :global(input::placeholder) { color: var(--muted); opacity: 1; }
   .type :global(.btn svg:first-child) { color: var(--accent); }
   .acts { display: flex; align-items: center; gap: 4px; flex: none; }
   .acts :global(.send) { align-items: center; }

@@ -6,6 +6,7 @@ package model
 // (beyond a plain Authorization header, which the Auth tab also writes).
 const (
 	AuthAPIKey    = "apikey"
+	AuthBasic     = "basic" // a user name and a password, sent as an Authorization: Basic header
 	AuthDigest    = "digest"
 	AuthOAuth2    = "oauth2"
 	AuthOAuth1    = "oauth1"
@@ -51,7 +52,7 @@ func (c Collection) NamedAuth(name string) (NamedAuth, bool) {
 
 // AuthTypes lists the schemes in documentation order.
 func AuthTypes() []string {
-	return []string{AuthAPIKey, AuthDigest, AuthOAuth2, AuthOAuth1, AuthAWSSigV4, AuthJWT, AuthHawk, AuthMutualTLS, AuthNTLM, AuthHTTPSig, AuthDPoP}
+	return []string{AuthAPIKey, AuthBasic, AuthDigest, AuthOAuth2, AuthOAuth1, AuthAWSSigV4, AuthJWT, AuthHawk, AuthMutualTLS, AuthNTLM, AuthHTTPSig, AuthDPoP}
 }
 
 // AsyncAuthTypes are the schemes of the auth block a message request of protocol p can use: the ones that add a
@@ -61,10 +62,27 @@ func AuthTypes() []string {
 // protocol takes its credentials in its bindings (nil).
 func AsyncAuthTypes(p string) []string {
 	switch p {
-	case ProtocolWS, ProtocolSSE:
+	case ProtocolWS, ProtocolSSE, ProtocolGraphQLWS: // a subscription is a WebSocket
 		return []string{AuthAPIKey, AuthOAuth2, AuthJWT, AuthMutualTLS}
 	}
 	return nil
+}
+
+// AuthTypeLimit says which schemes the auth block of v can have when its credentials go in the connection: a message
+// request of a protocol that takes an auth block (AsyncAuthTypes; none for the others), and a GraphQL subscription,
+// which opens a WebSocket. limited is false for every other request, which can use any scheme.
+//
+// Before: a subscription offered every scheme and used none of them.
+func AuthTypeLimit(v RequestVersion) (allowed []string, limited bool) {
+	switch {
+	case v.Async != nil:
+		return AsyncAuthTypes(v.Async.Protocol), true
+	case v.IsSubscription():
+		return AsyncAuthTypes(ProtocolGraphQLWS), true
+	case v.GRPC != nil:
+		return []string{AuthMutualTLS}, true // a call sets its credentials in its metadata; only the client certificate is an auth block
+	}
+	return nil, false
 }
 
 // AuthParams lists the parameter names a scheme understands, in the order a
@@ -73,7 +91,7 @@ func AuthParams(authType string) []string {
 	switch authType {
 	case AuthAPIKey:
 		return []string{"name", "value", "in"}
-	case AuthDigest:
+	case AuthBasic, AuthDigest:
 		return []string{"username", "password"}
 	case AuthOAuth2:
 		return []string{"grant", "token_url", "client_id", "client_secret", "scope", "audience", "username", "password", "refresh_token", "client_auth", "prefix", "authorization_url", "device_url", "redirect_port", "pkce", "authorization_details"}
@@ -103,7 +121,7 @@ func AuthSecretParams(authType string) []string {
 	switch authType {
 	case AuthAPIKey:
 		return []string{"value"}
-	case AuthDigest:
+	case AuthBasic, AuthDigest:
 		return []string{"password"}
 	case AuthOAuth2:
 		return []string{"client_secret", "password", "refresh_token"}

@@ -17,6 +17,7 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/flowioverlay"
+	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/grpcx"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
@@ -140,6 +141,16 @@ func (b *Workspace) DeleteFlowToTrash(t flowi.FlowTarget) (flowi.TrashedItem, er
 	return b.ws.DeleteFlowToTrash(t)
 }
 
+func (b *Workspace) MoveFlow(t flowi.FlowTarget, path string) (flowi.FlowTarget, error) {
+	b.guard.Check("MoveFlow")
+	return b.ws.MoveFlow(t, path)
+}
+
+func (b *Workspace) SetCollectionDetails(collection model.ID, name, description string, o flowi.SaveOptions) error {
+	b.guard.Check("SetCollectionDetails")
+	return b.ws.SetCollectionDetails(collection, name, description, o)
+}
+
 func (b *Workspace) DuplicateFlow(t flowi.FlowTarget, path string) (flowi.FlowTarget, error) {
 	b.guard.Check("DuplicateFlow")
 	return b.ws.DuplicateFlow(t, path)
@@ -210,6 +221,18 @@ func (b *Workspace) GenerateGRPCRequests(collection model.ID, base model.GRPC, m
 func (b *Workspace) GRPCMethods(ctx context.Context, t flowi.RequestTarget, v model.RequestVersion, o flowi.SendOptions) ([]grpcx.Method, error) {
 	b.guard.Check("GRPCMethods")
 	return b.ws.GRPCMethods(ctx, t, v, o)
+}
+
+// GraphQLSchema asks the server of a GraphQL version for its schema.
+func (b *Workspace) GraphQLSchema(ctx context.Context, t flowi.RequestTarget, v model.RequestVersion, o flowi.SendOptions) (graphqlx.Schema, error) {
+	b.guard.Check("GraphQLSchema")
+	return b.ws.GraphQLSchema(ctx, t, v, o)
+}
+
+// OpenConnection connects a message version and keeps it open.
+func (b *Workspace) OpenConnection(ctx context.Context, t flowi.RequestTarget, v model.RequestVersion, o flowi.SendOptions) (*engine.Kept, error) {
+	b.guard.Check("OpenConnection")
+	return b.ws.OpenConnection(ctx, t, v, o)
 }
 
 // TestConnection tests the connection of a version of any kind of request.
@@ -493,6 +516,11 @@ func (b *Workspace) Callers(ts []flowi.RequestTarget) map[flowi.RequestTarget][]
 	return b.ws.Callers(ts)
 }
 
+func (b *Workspace) FlowCallers(ts []flowi.FlowTarget) map[flowi.FlowTarget][]analysis.Caller {
+	b.guard.Check("FlowCallers")
+	return b.ws.FlowCallers(ts)
+}
+
 func (b *Workspace) ImpactOfDraft(t flowi.RequestTarget, draft model.Request) (analysis.Report, diag.List, error) {
 	b.guard.Check("ImpactOfDraft")
 	return b.ws.ImpactOfDraft(t, draft)
@@ -671,9 +699,9 @@ func (b *Workspace) SaveDraft(id model.ID, dir string) error {
 	return b.ws.SaveDraft(id, dir)
 }
 
-func (b *Workspace) DiscardDraft(id model.ID) error {
-	b.guard.Check("DiscardDraft")
-	return b.ws.DiscardDraft(id)
+func (b *Workspace) TrashDraft(id model.ID) (flowi.TrashedItem, error) {
+	b.guard.Check("TrashDraft")
+	return b.ws.TrashDraft(id)
 }
 
 func (b *Workspace) PreviewImportSource(src flowi.ImportSource, collection model.ID) (flowi.ImportPlan, error) {
@@ -846,9 +874,9 @@ func (b *Workspace) MoveFolder(collection model.ID, tree, from, to string) error
 	return b.ws.MoveFolder(collection, tree, from, to)
 }
 
-func (b *Workspace) DeleteFolder(collection model.ID, tree, path string) error {
-	b.guard.Check("DeleteFolder")
-	return b.ws.DeleteFolder(collection, tree, path)
+func (b *Workspace) DeleteFolderToTrash(collection model.ID, tree, path string) (flowi.TrashedItem, error) {
+	b.guard.Check("DeleteFolderToTrash")
+	return b.ws.DeleteFolderToTrash(collection, tree, path)
 }
 
 func (b *Workspace) ListSchemas(t flowi.RequestTarget, version string) []flowi.SchemaPart {

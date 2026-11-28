@@ -28,9 +28,11 @@
   import { typeLabel } from './lib/card'
   import { lostText, modesOf } from './lib/modes'
   import { subflowNotes } from './lib/subflownotes'
+  import { SKIP_TITLE } from './lib/skipwords'
 
-  // editing: the flow editor is in Edit, where steps can be deleted.
-  let { view, editing = true, onaddinside }: { view: FlowView; editing?: boolean; onaddinside?: (lane: number, e: MouseEvent) => void } = $props()
+  // The panel is only shown in Edit (SidePanel leaves the Settings tab out otherwise), so every field here can be changed.
+  // Before: with Edit off the fields stayed on screen, a few greyed out and the rest still changing the step.
+  let { view, onaddinside }: { view: FlowView; onaddinside?: (lane: number, e: MouseEvent) => void } = $props()
   const node = $derived(view.node)
   const step = $derived(view.form.step)
 
@@ -108,19 +110,11 @@
     <div class="pin">
     <div class="head">
       <h3><span class="kind">{typeLabel(step.type)}</span><span class="stepname">{step.id}</span></h3>
-      <!-- A skip is saved in the flow, so only Edit changes it; without Edit the mark is shown, not offered. -->
-      {#if editing}
-        <button class="skip" class:on={view.skips.steps.includes(step.id)} aria-pressed={view.skips.steps.includes(step.id)} title="Leave this step out of every run of the flow (saved with the flow)" onclick={() => FlowService.ToggleSkip(node, step.id).catch(ui.fail)}>{view.skips.steps.includes(step.id) ? 'Skipped' : 'Skip'}</button>
-      {:else if view.skips.steps.includes(step.id)}
-        <span class="skip on" title="This step is left out of every run of the flow">Skipped</span>
-      {/if}
-      {#if editing}
-        <Button variant="ghost" small danger title="Delete this step" onclick={() => confirmDeleteSteps(node, view.selection.length ? view.selection : [step.id])}>Delete…</Button>
-      {/if}
+      <button class="skip" class:on={view.skips.steps.includes(step.id)} aria-pressed={view.skips.steps.includes(step.id)} title={SKIP_TITLE} onclick={() => FlowService.ToggleSkip(node, step.id).catch(ui.fail)}>{view.skips.steps.includes(step.id) ? 'Skipped' : 'Skip'}</button>
+      <Button variant="ghost" small danger title="Delete this step" onclick={() => confirmDeleteSteps(node, view.selection.length ? view.selection : [step.id])}>Delete…</Button>
     </div>
     {#if modes.length > 1}
-      <!-- Changing it converts the step, which is an edit: without Edit the choice is shown and cannot be changed. -->
-      <span class="mode"><Select label="How this step does its job" disabled={!editing} title={editing ? '' : 'Turn on Edit to change how this step does its job'} value={step.type} onchange={(e) => changeMode(e.currentTarget.value)}>
+      <span class="mode"><Select label="How this step does its job" value={step.type} onchange={(e) => changeMode(e.currentTarget.value)}>
         {#each modes as m (m.node)}<option value={m.node}>{m.label}</option>{/each}
       </Select></span>
     {/if}
@@ -235,9 +229,9 @@
             {#each ['all', 'none', 'skip-pre', 'skip-post'] as m}<option value={m}>{m}</option>{/each}
           </Select>
         </Field>
-        <h4>Connection<Hint>Keep a connection open for later steps, or send over one an earlier step opened. For WebSocket, MQTT 5 and NATS requests.</Hint></h4>
+        <h4>Connection<Hint>Keep a connection open for later steps, or send over one an earlier step opened. For WebSocket, SSE, MQTT 5 and NATS requests.</Hint></h4>
         {#if asyncRequest || showConnection}
-          <Field label="Open connection"><TextInput value={step.call.open ?? ''} ontext={(v) => text('open', v)} placeholder="name (WebSocket, MQTT 5, NATS)" /></Field>
+          <Field label="Open connection"><TextInput value={step.call.open ?? ''} ontext={(v) => text('open', v)} placeholder="name (WebSocket, SSE, MQTT 5, NATS)" /></Field>
           <Field label="Run over connection"><TextInput list="flow-connections" value={step.call.over ?? ''} ontext={(v) => text('over', v)} placeholder="a name opened by an earlier step" /></Field>
           <datalist id="flow-connections">{#each step.call.connections ?? [] as c}<option value={c}></option>{/each}</datalist>
           {#if step.call.over && !(step.call.connections ?? []).includes(step.call.over)}

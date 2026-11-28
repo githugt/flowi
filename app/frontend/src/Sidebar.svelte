@@ -6,8 +6,13 @@
   import { isMac } from './lib/commands'
   import { isEnter } from './lib/enterkey'
   import { tick } from 'svelte'
+  import { clamp } from './lib/clamp'
+  import { markableRows, rangeBetween, tabStop, treeKeyAction } from './lib/treekeys'
   import { app } from './lib/app.svelte'
   import { ui } from './lib/ui.svelte'
+  import { rowMenu } from './lib/menus'
+  import { hasCollections, tryExample } from './lib/example'
+  import { railTools } from './lib/railtools'
   import { errorText } from './lib/errors'
   import { WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import TreeItem from './TreeItem.svelte'
@@ -114,17 +119,34 @@
     e.preventDefault()
   }
 
+  const rowsOf = (s: { id: string; roots: Parameters<typeof leavesOf>[0] }) => (listed || s.id === 'environments' ? leavesOf(s.roots) : s.roots)
   let typing = { buffer: '', at: -Infinity }
   // Arrow keys walk the visible rows; right and left open and close a group.
+  // The section headings are in the arrow order with the rows; Right and Left on one unfold and fold it, as on a group.
+  const stopsOf = (tree: HTMLElement) => [...tree.querySelectorAll<HTMLButtonElement>('[data-tree-stop]')]
   function treeKeys(e: KeyboardEvent) {
-    const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('.row')]
+    const rows = stopsOf(e.currentTarget as HTMLElement)
     const i = rows.indexOf(document.activeElement as HTMLButtonElement)
     if (i < 0) return
-    const open = rows[i].closest('[role="treeitem"]')?.getAttribute('aria-expanded')
+    const open = rows[i].getAttribute('aria-expanded')
+    // Shift+Arrow moves and marks the rows it passes; the row keeps the mark that Space gave it.
+    const action = treeKeyAction(e)
+    if (action === 'mark-up' || action === 'mark-down') {
+      const to = rows[clamp(i + (action === 'mark-up' ? -1 : 1), 0, rows.length - 1)]
+      const id = to.dataset.treeRow
+      if (id && to.hasAttribute('data-markable')) {
+        app.markAnchor = app.markAnchor || (rows[i].dataset.treeRow ?? '')
+        app.marked = rangeBetween(markableRows(), app.markAnchor, id)
+      }
+      to.focus()
+      e.preventDefault()
+      return
+    }
+    if (e.altKey || e.shiftKey) return
     // Home, End and the start of a name; the buffer of typed letters empties after a short pause.
     const ch = typedChar(e)
     if (ch) typing = typeAhead(typing, ch, e.timeStamp)
-    const jump = e.key === 'Home' || e.key === 'End' || ch ? rowFor(rows.map((r) => r.querySelector('.label')?.textContent ?? ''), i, e.key, ch ? typing.buffer : '') : -1
+    const jump = e.key === 'Home' || e.key === 'End' || ch ? rowFor(rows.map((r) => (r.querySelector('.label') ?? r.querySelector('.title'))?.textContent ?? ''), i, e.key, ch ? typing.buffer : '') : -1
     if (jump >= 0) rows[jump].focus()
     else if (e.key === 'Home' || e.key === 'End' || ch) return
     else if (e.key === 'ArrowDown') rows[Math.min(i + 1, rows.length - 1)].focus()
@@ -136,13 +158,35 @@
     e.preventDefault()
   }
 
+  // One row of the tree is a tab stop, the one the focus was last on (else the open row, else the first): Tab goes
+  // through the tree in one press and the arrows do the walking. Before: every row was a tab stop.
+  let treeEl = $state<HTMLElement>()
+  let lastStop = ''
+  function syncStops() {
+    if (!treeEl) return
+    const stops = stopsOf(treeEl)
+    const id = (s: HTMLElement) => s.dataset.treeRow ?? 'h:' + (s.querySelector('.title')?.textContent ?? '')
+    const at = tabStop(stops.map(id), lastStop, app.active)
+    stops.forEach((s, n) => s.tabIndex = n === at ? 0 : -1)
+  }
+  $effect(() => {
+    if (!treeEl) return
+    void app.active
+    syncStops()
+    const watch = new MutationObserver(syncStops)
+    watch.observe(treeEl, { childList: true, subtree: true })
+    return () => watch.disconnect()
+  })
+  function treeFocus(e: FocusEvent) {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tree-stop]')
+    if (!t) return
+    lastStop = t.dataset.treeRow ?? 'h:' + (t.querySelector('.title')?.textContent ?? '')
+    syncStops()
+  }
+
   // Nine icons did not fit the narrowest sidebar and pushed Settings past its edge, out of reach. The tools used most
   // stay as icons, Settings stays last, and the rest are named in a menu, where there is room for the words too.
-  const railScreens = screens.filter((s) => s.rail)
-  const pinned = ['screen:import', 'screen:manager', 'screen:secrets', 'screen:replayer', 'screen:checks']
-  const tools = railScreens.filter((s) => pinned.includes(s.id))
-  const more = railScreens.filter((s) => !pinned.includes(s.id) && s.id !== 'screen:settings')
-  const settings = railScreens.find((s) => s.id === 'screen:settings')
+  const { pinned: tools, more, settings } = railTools()
   let moreOpen = $state(false)
   let moreAt = $state<MenuAt>({ x: 0, y: 0 })
   const moreActive = $derived(more.some((s) => s.id === app.active))
@@ -156,6 +200,22 @@
     return out
   })
   const onlyRequests = $derived(app.marked.every((id) => requestRows.has(id)))
+  // What the Go menu offers for the whole set (Delete 3…, New flow from 3 requests) goes on the bar too, and tags and
+  // status for the rows that can have them. Before: the bar offered only Move to….
+  let setItems = $state<{ label: string; run: () => void }[]>([])
+  $effect(() => {
+    const ids = [...app.marked]
+    if (ids.length < 2) {
+      setItems = []
+      return
+    }
+    let stale = false
+    void rowMenu(ids[0]).then((items) => {
+      if (!stale) setItems = items.filter((i) => /^(Delete|New flow from)/.test(i.label)).map((i) => ({ label: i.label, run: () => void i.run() }))
+    })
+    return () => (stale = true)
+  })
+  const taggable = $derived(app.marked.every((id) => ['request', 'flow', 'folder'].includes(app.find(id)?.kind ?? '')))
 
   // The workspace's name was a label that did nothing; it opens what can be done to the workspace itself.
   let wsOpen = $state(false)
@@ -206,25 +266,35 @@
     </span>
     {#if filterOpen}<SidebarFilter bind:query {choices} x={filterAt.x} y={filterAt.y} onclose={() => (filterOpen = false)} />{/if}
   </div>
-  <div class="tree" role="tree" tabindex="-1" onkeydown={treeKeys} onscrollcapture={() => hover.leave()}>
+  <div class="tree" role="tree" aria-label="Requests, flows and environments" aria-multiselectable="true" tabindex="-1" bind:this={treeEl} onfocusin={treeFocus} onkeydown={treeKeys} onscrollcapture={() => hover.leave()}>
     {#if recentTab}
       <div class="scroll">
       <div class="recenthead">
         <span>Recently opened</span>
         {#if app.sidebar.recent.length}<Button variant="link" onclick={clearRecent}>Clear</Button>{/if}
       </div>
-      {#each recent as node (node.id)}
-        <TreeItem {node} depth={0} flat query={filterQuery} />
+      {#each recent as node, i (node.id)}
+        <TreeItem {node} depth={0} flat query={filterQuery} pos={i + 1} size={recent.length} />
       {/each}
       {#if !app.sidebar.recent.length}<p class="empty">Requests and flows you open show up here.</p>{/if}
       </div>
     {:else}
+      {#if !hasCollections(app.tree?.roots) && !searching}
+        <!-- A first run has nothing to open: the sidebar says what to do instead of three empty sections. -->
+        <div class="firstrun">
+          <EmptyState icon="folder" title="No collection yet" hint="Try the example, make a collection or open an API." compact>
+            <Button small variant="primary" onclick={() => void tryExample()}>Try the example</Button>
+            <Button small onclick={() => app.openScreen('screen:manager', 'Collections')}>New collection…</Button>
+            <Button small onclick={() => app.openScreen('screen:import', 'Import')}>Import…</Button>
+          </EmptyState>
+        </div>
+      {/if}
       {#each shown as s, at (s.id)}
         <SidebarSection name={s.id} title={s.title} count={s.count} open={s.open} index={at} total={shown.length}>
-          {#each listed || s.id === 'environments' ? leavesOf(s.roots) : s.roots as node, i (node.id)}
-            <TreeItem {node} depth={0} section={s.id} flat={listed} tint={!listed && app.rainbow.length ? app.rainbow[i % app.rainbow.length] : ''} query={filterQuery} />
+          {#each rowsOf(s) as node, i (node.id)}
+            <TreeItem {node} depth={0} section={s.id} flat={listed} pos={i + 1} size={rowsOf(s).length} tint={!listed && app.rainbow.length ? app.rainbow[i % app.rainbow.length] : ''} query={filterQuery} />
           {/each}
-          {#if !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}</p>{/if}
+          {#if !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'} <Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
         </SidebarSection>
       {/each}
     {/if}
@@ -238,6 +308,8 @@
       {#if onlyRequests}
         <button onclick={() => (ui.moving = [...app.marked])}>Move to…</button>
       {/if}
+      {#if taggable}<Button small onclick={() => (ui.labellingMany = [...app.marked])}>Tags and status…</Button>{/if}
+      {#each setItems as it (it.label)}<Button small onclick={it.run}>{it.label}</Button>{/each}
       <button title="Clear the selection (Esc)" onclick={() => (app.marked = [])}>Clear</button>
     </div>
   {/if}
@@ -292,6 +364,7 @@
   .filterbtn.on::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); pointer-events: none; }
   .recenthead { display: flex; align-items: center; justify-content: space-between; height: var(--row-h-lg); padding: 0 8px; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
   .recenthead :global(.link) { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: var(--fs-sm); }
+  .firstrun { margin: 8px; }
   .empty { margin: 2px 8px 6px 26px; color: var(--muted); font-size: var(--fs-sm); }
   .jump > :global(:first-child) { flex: 1; min-width: 0; }
   /* The tools sit in a strip at the foot, out of the way of the tree; their menu opens upward. */

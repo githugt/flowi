@@ -17,6 +17,7 @@
   import Menu, { type MenuItem } from './Menu.svelte'
   import Select from './Select.svelte'
   import { ui } from './lib/ui.svelte'
+  import { app } from './lib/app.svelte'
   import { errorText } from './lib/errors'
   import { replaceShareText, sharedNotice } from './lib/envshare'
   import { moved } from './lib/reorder'
@@ -134,6 +135,11 @@
   <header style:border-left={envSwatch(view.colour) ? `4px solid ${envSwatch(view.colour)}` : undefined}>
     <strong>{view.name}</strong>
     {#if view.dirty}<span class="dirty">unsaved</span>{/if}
+    {#if app.tree?.selected === view.name}
+      <span class="inuse" title="Requests and flows run with this environment">In use</span>
+    {:else}
+      <Button small title="Run requests and flows with this environment" onclick={() => void app.selectEnvironment(view.name)}>Use this environment</Button>
+    {/if}
     <span class="spacer"></span>
     <label class="base" title="Variables of the base apply unless this environment sets the same name. Secrets are not inherited.">
       <span>Builds on</span>
@@ -222,6 +228,7 @@
   .base { display: flex; align-items: center; gap: 6px; margin-right: 12px; font-size: var(--fs-sm); color: var(--muted); }
   .colours { margin-right: 8px; }
   header { height: var(--head-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+  .inuse { color: var(--ok); font-size: var(--fs-xs); font-weight: 600; }
   .dirty { color: var(--accent); font-size: var(--fs-xs); }
   .spacer { flex: 1; }
   .body { padding: 12px 16px; overflow: auto; display: flex; flex-direction: column; gap: 6px; max-width: 900px; }

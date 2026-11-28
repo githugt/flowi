@@ -7,8 +7,18 @@ import { app } from './app.svelte'
 import { ui } from './ui.svelte'
 import { tabsAffected } from './menus'
 
-/** Moves the request rows into a collection or request-folder row. */
+/**
+ * Moves the request rows into a collection or request-folder row. A request that leaves its collection is left unfound
+ * by the flow steps that run it, so they are named first and the move waits for "Move anyway".
+ * Before: nothing was asked and the flows then showed "unknown request".
+ */
 export async function moveRequests(ids: string[], into: string) {
+  const q = (await WorkspaceService.MoveQuestion(ids, into)) as unknown as { text: string; title: string; action: string }
+  if (q.text) ui.confirm(q.title || 'Move', q.text, () => void moveNow(ids, into), q.action || 'Move')
+  else await moveNow(ids, into)
+}
+
+async function moveNow(ids: string[], into: string) {
   const tabs = await tabsAffected(ids)
   if (!(await RequestService.Keep(tabs))) {
     ui.toast('A request has changes only Save can keep (a new version or default). Save it, then move it.', 'error')

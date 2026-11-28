@@ -14,12 +14,32 @@ type DebugView struct {
 	Breaks []string   `json:"breaks"` // steps a session pauses before, in flow order
 	Paused string     `json:"paused"` // the step a session waits before, "" when none
 	Vars   []VarValue `json:"vars"`   // what the next part starts with; empty unless paused
+	// Outputs are the values the finished steps left, which the steps after the pause read; each can be changed. Empty
+	// unless paused. Before: SetDebugOutput worked but nothing in the window offered it.
+	Outputs []StepOutputs `json:"outputs"`
+}
+
+// StepOutputs are the outputs of one finished step.
+type StepOutputs struct {
+	Step   string     `json:"step"`
+	Values []VarValue `json:"values"`
 }
 
 // debugOf is the open flow's debug state.
 func debugOf(o *openFlow) DebugView {
-	v := DebugView{Breaks: o.run.Breaks(), Paused: o.run.Paused(), Vars: []VarValue{}}
+	v := DebugView{Breaks: o.run.Breaks(), Paused: o.run.Paused(), Vars: []VarValue{}, Outputs: []StepOutputs{}}
 	if v.Paused != "" {
+		for _, n := range o.doc.Draft().Nodes {
+			d, ok := o.run.Detail(n.ID)
+			if !ok || len(d.Outputs) == 0 {
+				continue
+			}
+			so := StepOutputs{Step: n.ID, Values: []VarValue{}}
+			for _, key := range slices.Sorted(maps.Keys(d.Outputs)) {
+				so.Values = append(so.Values, VarValue{Name: key, Value: oneLine(d.Outputs[key], varValueWidth)})
+			}
+			v.Outputs = append(v.Outputs, so)
+		}
 		vars := o.run.Vars()
 		for _, name := range slices.Sorted(maps.Keys(vars)) {
 			v.Vars = append(v.Vars, VarValue{Name: name, Value: oneLine(vars[name], varValueWidth)})
@@ -29,12 +49,16 @@ func debugOf(o *openFlow) DebugView {
 }
 
 // ToggleBreak sets or clears a breakpoint before a step. The list is kept with the open flow, not in the file.
-func (s *FlowService) ToggleBreak(node, step string) {
-	_ = s.edit(node, func(o *openFlow) error {
+// A step that cannot have one (inside a loop, a branch or a condition) is refused with the reason, which the window
+// shows.
+func (s *FlowService) ToggleBreak(node, step string) error {
+	return s.edit(node, func(o *openFlow) error {
 		if _, ok := o.doc.Node(step); !ok {
 			return fmt.Errorf("no step %s", step)
 		}
-		o.run.ToggleBreak(step)
+		if err := o.run.ToggleBreak(step); err != nil {
+			return err
+		}
 		s.app.emit("flow", s.view(node, o))
 		return nil
 	})

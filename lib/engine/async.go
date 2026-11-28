@@ -32,6 +32,8 @@ type builtAsync struct {
 	protocol string
 	receive  model.AsyncReceive // what the request waits for, defaults filled in
 	match    string             // a GraphQL subscription's filter (a message request's is read from its version)
+	// shownParams are a subscription's connection params as shown: masked when they read a secret.
+	shownParams string
 	// auth is the version's auth block with its parameters rendered; only WebSocket and SSE requests carry one
 	// (model.AsyncAuthTypes), the other protocols take their credentials in their bindings.
 	auth *model.Auth
@@ -97,6 +99,7 @@ func (x *execution) finishAsync(ctx context.Context, post []HookRef, b builtAsyn
 	x.extractOutputs()
 	x.checkAssertions()
 	x.checkSubscriptionErrors()
+	x.warnSubscriptionEnded(res, b.receive)
 	x.runPhase(ctx, post, nodes.PhasePost)
 	if ctx.Err() == nil {
 		x.save()

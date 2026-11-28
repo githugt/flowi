@@ -3,8 +3,12 @@
 package bridge
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 
+	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -145,8 +149,53 @@ func (s *ManagerService) SaveDraft(id, dir string) error {
 	return s.settle(func(done func(error)) { s.vm.SaveDraftThen(model.ID(id), dir, done) })
 }
 
-// Discard deletes a draft collection and its files.
+// Discard takes a draft collection and its data to the trash; Restore there brings it back.
 func (s *ManagerService) Discard(id string) { s.app.actor.Do(func() { s.vm.Discard(model.ID(id)) }) }
+
+// DiscardQuestion is what the window asks before discarding draft id: what is in it, and which flow steps and hooks of
+// other collections run its requests or its flows, which would be left failing. The button says "Delete anyway" when
+// there are some.
+//
+// Before: the question said "everything in it" and nothing of the flows elsewhere that ran its requests.
+func (s *ManagerService) DiscardQuestion(id string) DeleteQuestion {
+	var q DeleteQuestion
+	s.app.actor.Do(func() {
+		for _, c := range s.app.backend.Collections() {
+			if c.Manifest.ID != model.ID(id) {
+				continue
+			}
+			names := map[flowi.RequestTarget]string{}
+			flowNames := map[flowi.FlowTarget]string{}
+			var targets []flowi.RequestTarget
+			var flowTargets []flowi.FlowTarget
+			for _, r := range c.Requests {
+				t := flowi.RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
+				names[t], targets = cmp.Or(r.Name, r.Path), append(targets, t)
+			}
+			for _, f := range c.Flows {
+				t := flowi.FlowTarget{Collection: c.Manifest.ID, Flow: f.ID}
+				flowNames[t], flowTargets = cmp.Or(f.Name, f.Path), append(flowTargets, t)
+			}
+			q = DeleteQuestion{Text: discardText(c.Manifest.Name, len(c.Requests), len(c.Flows))}
+			uses := placesRunning(s.app.backend, targets, names, flowTargets, flowNames, func(cl analysis.Caller) bool { return cl.CollectionID == c.Manifest.ID })
+			q = withUses(q, uses, "")
+			return
+		}
+	})
+	return q
+}
+
+// discardText is the plain question for discarding a draft collection.
+func discardText(name string, requests, flows int) string {
+	count := func(n int, word string) string {
+		if n == 1 {
+			return "1 " + word
+		}
+		return fmt.Sprintf("%d %ss", n, word)
+	}
+	what := count(requests, "request") + ", " + count(flows, "flow")
+	return fmt.Sprintf("Delete the draft collection %s and everything in it (%s)? It goes to the Trash with its history and saved responses, and Restore brings it back.", name, what)
+}
 
 func (s *ManagerService) view() ManagerView {
 	v := ManagerView{Collections: []CollectionView{}, Error: s.vm.Err()}

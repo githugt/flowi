@@ -91,8 +91,12 @@ func authProblems(v model.RequestVersion) []string {
 	if !slices.Contains(model.AuthTypes(), a.Type) {
 		return []string{fmt.Sprintf("type %q is not one of %s", a.Type, strings.Join(model.AuthTypes(), ", "))}
 	}
-	if allowed := asyncAuthTypes(v); allowed != nil && !slices.Contains(allowed, a.Type) {
-		return []string{fmt.Sprintf("a %s request can use %s in its auth block, not %q: a signature or a challenge needs a plain HTTP request", v.Async.Protocol, strings.Join(allowed, ", "), a.Type)}
+	if allowed, limited := model.AuthTypeLimit(v); limited && !slices.Contains(allowed, a.Type) {
+		what := "GraphQL subscription"
+		if v.Async != nil {
+			what = v.Async.Protocol + " request"
+		}
+		return []string{fmt.Sprintf("a %s can use %s in its auth block, not %q: a signature or a challenge needs a plain HTTP request", what, strings.Join(allowed, ", "), a.Type)}
 	}
 	known := model.AuthParams(a.Type)
 	for _, kv := range a.Params {
@@ -101,12 +105,4 @@ func authProblems(v model.RequestVersion) []string {
 		}
 	}
 	return out
-}
-
-// asyncAuthTypes are the schemes the auth block of v can have when v is a message request; nil for any other request.
-func asyncAuthTypes(v model.RequestVersion) []string {
-	if v.Async == nil {
-		return nil
-	}
-	return model.AsyncAuthTypes(v.Async.Protocol)
 }

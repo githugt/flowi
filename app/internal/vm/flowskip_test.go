@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/report"
@@ -153,5 +155,82 @@ func TestToggleSkip_Given_a_step_that_is_not_in_the_flow_Then_it_says_so(t *test
 	// Assert
 	if err == nil || len(r.Skipped()) != 0 {
 		t.Fatalf("err %v skipped %v", err, r.Skipped())
+	}
+}
+
+func TestPartProblems_Given_no_earlier_run_Then_a_step_run_alone_is_warned_about_what_it_reads(t *testing.T) {
+	// Arrange
+	r, _, _ := skipFixture(t, nil)
+
+	// Act
+	only := r.PartProblems("b", vm.ScopeOnly)
+	from := r.PartProblems("a", vm.ScopeFrom)
+
+	// Assert
+	if len(only) != 1 || !strings.Contains(only[0], "b reads vars.x, and a has no result yet") {
+		t.Errorf("run alone: %q should name the reader and the step with no result", only)
+	}
+	if len(from) != 0 {
+		t.Errorf("run from the start: %q should have nothing missing", from)
+	}
+}
+
+func TestPartProblems_Given_the_earlier_step_has_a_result_Then_there_is_nothing_to_warn_about(t *testing.T) {
+	// Arrange
+	events := []engine.Event{
+		engine.NodeFinished{Path: "a", Node: "a", Status: engine.StatusPassed, Outputs: map[string]any{"x": "1"}},
+		engine.RunFinished{Status: engine.StatusPassed},
+	}
+	r, _, w := skipFixture(t, events)
+	r.Run("staging", nil)
+	w.Wait()
+
+	// Act
+	got := r.PartProblems("b", vm.ScopeOnly)
+
+	// Assert
+	if len(got) != 0 {
+		t.Errorf("problems %q after a run that gave a its outputs", got)
+	}
+}
+
+// Before: a part run of a flow that had not run in this window had nothing to read, and failed halfway.
+func TestFlowRun_RunPart_Given_no_run_in_this_window_Then_the_saved_run_gives_the_earlier_results(t *testing.T) {
+	// Arrange
+	r, b, w := skipFixture(t, nil)
+	b.RunList = []flowi.RunSummary{{ID: "run1", Status: "passed", Started: time.Date(2026, 1, 2, 14, 3, 0, 0, time.UTC)}}
+	b.RunDetails = map[string]flowi.RunDetail{"run1": {ID: "run1", Outputs: map[string]map[string]any{"a": {"x": "1"}}, Vars: map[string]any{"x": "1"}}}
+
+	// Act
+	problems := r.PartProblems("b", vm.ScopeOnly)
+	note := r.PartSeedNote("b", vm.ScopeOnly)
+	ok := r.RunPart("staging", nil, "b", vm.ScopeOnly)
+	w.Wait()
+
+	// Assert
+	if len(problems) != 0 {
+		t.Errorf("problems %q: the saved run has a's result", problems)
+	}
+	if !strings.Contains(note, "saved run at") {
+		t.Errorf("note %q should name the saved run", note)
+	}
+	got := b.LastRunOptions
+	if !ok || got.Prior["a"]["x"] != "1" || got.PriorVars["x"] != "1" {
+		t.Errorf("options %+v: the saved results did not seed the run", got)
+	}
+}
+
+func TestFlowRun_RunPart_Given_only_a_part_run_saved_Then_it_does_not_stand_in(t *testing.T) {
+	// Arrange
+	r, b, _ := skipFixture(t, nil)
+	b.RunList = []flowi.RunSummary{{ID: "run1", Status: "passed", Partial: true}}
+	b.RunDetails = map[string]flowi.RunDetail{"run1": {ID: "run1", Outputs: map[string]map[string]any{"a": {"x": "1"}}}}
+
+	// Act
+	problems := r.PartProblems("b", vm.ScopeOnly)
+
+	// Assert
+	if len(problems) != 1 {
+		t.Errorf("problems %q: a part run is not a run of the flow", problems)
 	}
 }

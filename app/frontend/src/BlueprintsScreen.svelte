@@ -129,7 +129,7 @@
           <div class="params">{#each b.params as p}<span class="tag" title={p.description || undefined}>{p.name}<span class="muted">: {p.type}</span></span>{/each}</div>
         {/if}
         {#if editing?.key === b.key}
-          <div class="editor"><CodeEditor value={editing.text} onchange={(t) => editing && (editing.text = t)} /></div>
+          <div class="editor"><CodeEditor label="Blueprint text" value={editing.text} onchange={(t) => editing && (editing.text = t)} /></div>
           {#if editing.problems}<pre class="problems">{editing.problems}</pre>{/if}
           <div class="actions">
             <span class="muted">Give it <code>params</code> and it becomes a flow template; <code>phase: pre</code> makes its steps pre-request hooks.</span>

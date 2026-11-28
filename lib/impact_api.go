@@ -51,6 +51,25 @@ func (w *Workspace) Callers(ts []RequestTarget) map[RequestTarget][]analysis.Cal
 	return out
 }
 
+// FlowCallers lists, for each flow in ts, what runs it: the subflow steps and the hook steps of every mounted
+// collection. A flow nothing runs has no entry. It is what a delete of the flow would leave failing with FLW-REF-002.
+func (w *Workspace) FlowCallers(ts []FlowTarget) map[FlowTarget][]analysis.Caller {
+	targets := make([]analysis.FlowTarget, len(ts))
+	for i, t := range ts {
+		targets[i] = analysis.FlowTarget{Collection: t.Collection, Flow: t.Flow}
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	found := analysis.FlowCallers(w.collections, targets)
+	out := make(map[FlowTarget][]analysis.Caller, len(found))
+	for _, t := range ts {
+		if cs := found[analysis.FlowTarget{Collection: t.Collection, Flow: t.Flow}]; len(cs) > 0 {
+			out[t] = cs
+		}
+	}
+	return out
+}
+
 // ImpactOfDraft is Impact for request t as it would be once draft, an edited copy of it, is saved: nothing is
 // written. Compare it with Impact to see what the edit would break for the request's consumers (a removed extraction
 // a flow reads, say).

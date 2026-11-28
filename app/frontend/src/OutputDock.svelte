@@ -12,20 +12,22 @@
   import MessageFeed from './MessageFeed.svelte'
   import ResultGrid from './ResultGrid.svelte'
 
-  let { view, step, pinned = false, onpin }: { view: FlowView; step: string; pinned?: boolean; onpin: () => void } = $props()
+  // `saved` is the id of the saved run the canvas shows: the box then tells what that run recorded at the step.
+  let { view, step, pinned = false, onpin, saved = null }: { view: FlowView; step: string; pinned?: boolean; onpin: () => void; saved?: string | null } = $props()
 
   let data = $state<NodeData | null>(null)
   let format = $state('json')
   let chosen = $state<DockTab | ''>('')
   // Refetch when the step's status or the run state changes: the status is the cheap signal that the data changed.
-  const stamp = $derived(`${step}|${view.run.statuses[step] ?? ''}|${view.run.running}|${format}`)
+  const stamp = $derived(`${step}|${saved ?? ''}|${view.run.statuses[step] ?? ''}|${view.run.running}|${format}`)
   // A late answer for a step that is no longer the one shown must not replace the data of the new one.
   let latest = 0
   let problem = $state('')
   $effect(() => {
     void stamp
     const mine = ++latest
-    FlowService.NodeData(view.node, step, format).then(
+    const asked = saved ? FlowService.SavedStepData(view.node, saved, step) : FlowService.NodeData(view.node, step, format)
+    asked.then(
       (d) => {
         if (mine !== latest) return
         problem = ''
@@ -79,7 +81,7 @@
   <!-- A pinned box stays while a run starts, instead of vanishing until the step has finished. -->
   <div class="dock" role="region" aria-label={`What ${step} did`}>
     <div class="tabs"><span class="grow"></span><button class="pin" class:on={pinned} aria-pressed={pinned} title={pinned ? "Unpin: close this when another step is selected" : "Pin: keep this open"} onclick={onpin}>{pinned ? "Pinned" : "Pin"}</button></div>
-    <div class="body"><EmptyState icon="clock" title={view.run.running ? `${step} is running…` : `${step} has not run yet`} compact /></div>
+    <div class="body"><EmptyState icon="clock" title={saved ? `${step} did not run in this run` : view.run.running ? `${step} is running…` : `${step} has not run yet`} compact /></div>
   </div>
 {/if}
 

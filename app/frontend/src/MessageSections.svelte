@@ -18,6 +18,7 @@
   import { mergeBinding, optionNames } from './lib/binding'
   import { streamNote } from './lib/streamkind'
   import { parseCount } from './lib/count'
+  import { sensitiveName } from './lib/sensitive'
 
   let { view, section }: { view: RequestView; section: string } = $props()
   const node = $derived(view.node)
@@ -117,7 +118,7 @@
     {/if}
     <Button disabled={a ? !isJSON : false} onclick={prettify}>Prettify</Button>
   </div>
-  <CodeArea value={msgText} lang={isJSON ? 'json' : 'text'} oninput={(t) => setMessage(t)} empty={{ icon: 'body', title: 'No message', hint: 'Click to write the message to send.' }} />
+  <CodeArea name="Message" value={msgText} lang={isJSON ? 'json' : 'text'} oninput={(t) => setMessage(t)} empty={{ icon: 'body', title: 'No message', hint: 'Click to write the message to send.' }} />
 {:else if section === 'Receive' && !receive}
   <EmptyState icon="stream" title={note.title} hint={note.hint} compact>
     {#if note.reads}<Button onclick={() => setReceiveOn(true)}>Wait for messages</Button>{/if}
@@ -153,7 +154,7 @@
     <EmptyState icon="auth" title="The provider's own credentials" hint="Found the provider's usual way (its environment variables, profile or signed-in session). Pick “Credentials written here” above to set them for this request." compact />
   {:else}
     {#each credentialNames as name}
-      <Field label={name}><TextInput mono placeholder={'{{secret.' + name + '}}'} value={credentials.find((c) => c.Key === name)?.Value ?? ''} ontext={(t) => setCredential(name, t)} /></Field>
+      <Field label={name}><TextInput mono secret={sensitiveName(name)} placeholder={'{{secret.' + name + '}}'} value={credentials.find((c) => c.Key === name)?.Value ?? ''} ontext={(t) => setCredential(name, t)} /></Field>
     {/each}
     <p class="muted">Keep credentials out of the file: use <code>{'{{secret.name}}'}</code>.</p>
   {/if}

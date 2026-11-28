@@ -3,10 +3,13 @@
 package bridge_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/app/internal/bridge"
+	"github.com/githugt/flowi/app/internal/vm/vmtest"
+	"github.com/githugt/flowi/lib/graphqlx"
 )
 
 // Before: a request could not change type, and its name could not be written on its screen.
@@ -98,5 +101,81 @@ func TestRequestService_SetBodyKind_Given_graphql_Then_the_view_has_the_operatio
 	}
 	if got.GraphQL == nil || got.GraphQL.Kind != "query" || got.GraphQL.Problem != "" || got.Current.Body.GraphQL == nil || got.Current.Body.GraphQL.Variables != `{"id": 1}` || !got.Dirty {
 		t.Fatalf("view after typing: %+v current %+v", got.GraphQL, got.Current.Body)
+	}
+}
+
+// Before: the query box knew nothing of the server's types, so a field name had to be typed from memory.
+func TestRequestService_IntrospectGraphQL_Given_a_graphql_request_Then_the_servers_types_come_back_and_a_plain_request_is_refused(t *testing.T) {
+	// Arrange
+	reqs, v, _, _, b := openLoginOptions(t)
+	b.SchemaOf = graphqlx.Schema{Query: "Query", Types: map[string]graphqlx.Type{
+		"Query": {Kind: "OBJECT", Fields: []graphqlx.Field{{Name: "orders", Type: "[Order!]!", Of: "Order", Args: []graphqlx.Arg{{Name: "first", Type: "Int"}}}}},
+	}}
+	_, plain := reqs.IntrospectGraphQL(v.Node)
+	reqs.SetBodyKind(v.Node, "graphql")
+
+	// Act
+	got, err := reqs.IntrospectGraphQL(v.Node)
+	b.SchemaErr = errors.New("introspection is turned off")
+	_, failed := reqs.IntrospectGraphQL(v.Node)
+
+	// Assert
+	if plain == nil {
+		t.Error("a request with no GraphQL body was asked for its schema")
+	}
+	f := got.Types["Query"].Fields
+	if err != nil || got.Query != "Query" || len(f) != 1 || f[0].Of != "Order" || f[0].Args[0].Name != "first" || !b.Called("GraphQLSchema") {
+		t.Errorf("schema %+v err %v calls %v", got, err, b.CallLog())
+	}
+	if failed == nil || !strings.Contains(failed.Error(), "turned off") {
+		t.Errorf("failed %v", failed)
+	}
+}
+
+// Before: a WebSocket request sent one message, waited for a count and closed: nothing could be typed to a live socket.
+func TestRequestService_Live_Given_a_request_Then_it_connects_sends_over_the_connection_and_disconnects(t *testing.T) {
+	// Arrange
+	reqs, v, pub, _, b := openLoginOptions(t)
+	sess := vmtest.NewSession()
+	b.KeptConn = sess.Kept("ws", "wss://chat.example/live", true)
+
+	// Act
+	idle := reqs.LiveState(v.Node)
+	reqs.LiveConnect(v.Node)
+	open := reqs.LiveState(v.Node)
+	sendErr := reqs.LiveSend(v.Node, "hello")
+	afterSend := pub.last["live"].(bridge.LiveView)
+	reqs.LiveDisconnect(v.Node)
+	closed := reqs.LiveState(v.Node)
+	missing := reqs.LiveSend("r:none", "x")
+
+	// Assert
+	if idle.State != "idle" || idle.Messages == nil {
+		t.Errorf("before connecting: %+v", idle)
+	}
+	if open.State != "open" || open.Target != "wss://chat.example/live" || !open.CanSend {
+		t.Errorf("open: %+v", open)
+	}
+	if sendErr != nil || len(afterSend.Messages) != 1 || afterSend.Messages[0].Direction != "sent" || afterSend.Messages[0].Body != "hello" {
+		t.Errorf("after send: %+v err %v", afterSend, sendErr)
+	}
+	if closed.State != "idle" || !sess.Closed() || len(closed.Messages) != 1 {
+		t.Errorf("closed: %+v closed %v", closed, sess.Closed())
+	}
+	if missing == nil {
+		t.Error("a send for a request that is not open was accepted")
+	}
+}
+
+func TestRequestService_Close_Given_a_connection_is_open_Then_closing_the_request_closes_it(t *testing.T) {
+	reqs, v, _, _, b := openLoginOptions(t)
+	sess := vmtest.NewSession()
+	b.KeptConn = sess.Kept("ws", "wss://chat.example/live", true)
+	reqs.LiveConnect(v.Node)
+
+	reqs.Close(v.Node)
+
+	if !sess.Closed() {
+		t.Error("the connection stayed open after its tab closed")
 	}
 }

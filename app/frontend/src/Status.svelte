@@ -5,7 +5,8 @@
   // that goes with the colour, so a status never rests on hue alone. A pill (the default) has a tinted background;
   // plain is the dot and the words in the surrounding text.
   // Before: the response pane and the traffic log used a global pill class, and three screens drew their own dot and
-  // coloured word.
+  // coloured word. Each tone has its own mark (✓ ok, ▲ warn, ✕ bad, ● info and neutral), so the chips of a column differ
+  // by shape and not only by hue.
   let {
     tone = '',
     plain = false,
@@ -30,7 +31,12 @@
   .bad { background: var(--fail-t); color: var(--fail); }
   .info { background: var(--info-t); color: var(--info); }
   .ok::before, .warn::before, .bad::before, .info::before { background: currentColor; }
+  .ok::before, .warn::before, .bad::before { width: auto; height: auto; border-radius: 0; background: none; font-size: 0.85em; line-height: 1; }
+  .ok::before { content: '✓'; }
+  .warn::before { content: '▲'; }
+  .bad::before { content: '✕'; }
   .plain { padding: 0; background: none; font-weight: inherit; font-size: inherit; line-height: inherit; color: inherit; }
   .plain::before { width: 8px; height: 8px; }
+  .plain.ok::before, .plain.warn::before, .plain.bad::before { width: auto; height: auto; }
   .block { display: flex; width: 100%; box-sizing: border-box; justify-content: center; }
 </style>

@@ -103,7 +103,7 @@
       {/if}
       {#if d.protocols}
         <Field label={`${d.protocolsLabel ?? 'Protocol'}`}>
-          <Dropdown pill options={d.protocols.map((p) => ({ value: p.id, label: p.label, tone: protocolVerb(p.id) }))} value={protocol} onpick={(p) => (protocol = p)} />
+          <Dropdown pill title="Protocol" options={d.protocols.map((p) => ({ value: p.id, label: p.label, tone: protocolVerb(p.id) }))} value={protocol} onpick={(p) => (protocol = p)} />
         </Field>
       {/if}
       <div class="where">

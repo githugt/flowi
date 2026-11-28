@@ -19,7 +19,7 @@
 
 {#if skips.steps.length}
   <span>
-    <button class="chip" class:bad={errors > 0} aria-haspopup="dialog" aria-expanded={open} title="Steps the flow leaves out of its runs" onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); at = { x: r.left, y: r.bottom }; open = !open }}>
+    <button class="chip" class:bad={errors > 0} aria-haspopup="dialog" aria-expanded={open} title="Steps marked Skip: every run of the flow leaves them out, schedules, the CLI and CI included" onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); at = { x: r.left, y: r.bottom }; open = !open }}>
       {skips.steps.length} skipped{errors ? ` · ${plural(errors, 'problem')}` : ''}
     </button>
     {#if open}

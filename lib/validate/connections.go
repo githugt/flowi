@@ -32,7 +32,7 @@ func checkConnections(ix *index, c model.Collection) diag.List {
 			fail("close", "close ends the connection that over names; this step has no over")
 		}
 		if !requestIsAsync(ix, c, call) {
-			fail(connectionKey(call), "only an async request (WebSocket, MQTT 5 or NATS) can be kept open between steps")
+			fail(connectionKey(call), "only an async request (WebSocket, SSE, MQTT 5 or NATS) can be kept open between steps")
 		}
 		if call.Over != "" && !opened[n.File][call.Over] {
 			out = append(out, diag.New(diag.CodeAsyncConnName, at("over"), map[string]string{"name": call.Over}))

@@ -4,6 +4,7 @@ package flowi
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -267,5 +268,136 @@ func TestDeleteRequestToTrash_Given_an_unknown_request_Then_nothing_is_trashed(t
 	}
 	if trash, _ := w.ListTrash(); len(trash) != 0 {
 		t.Fatalf("trash %+v", trash)
+	}
+}
+
+// Before: a folder was removed for good, the one delete in the tree that had no Trash and no Undo.
+func TestDeleteFolderToTrash_should_keep_the_whole_folder_and_bring_it_back(t *testing.T) {
+	w := demoWorkspace(t)
+	c := w.Collections()[0]
+	login := loginTarget(t, w)
+	source := requestOf(t, w, login)
+	folder := filepath.Dir(source.File)
+	if err := os.WriteFile(filepath.Join(folder, "_folder.yaml"), []byte("name: Auth\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	item, err := w.DeleteFolderToTrash(c.Manifest.ID, "requests", "auth")
+
+	_, statErr := os.Stat(folder)
+	_, found := w.FindRequest("auth/login", "")
+	if err != nil || !os.IsNotExist(statErr) || found == nil || item.Kind != TrashFolder || item.Tree != "requests" || item.Path != "auth" || item.CollectionName != c.Manifest.Name {
+		t.Fatalf("err %v stat %v found %v item %+v", err, statErr, found, item)
+	}
+	path, err := w.RestoreFromTrash(item.ID)
+	_, backErr := os.Stat(source.File)
+	_, folderFile := os.Stat(filepath.Join(folder, "_folder.yaml"))
+	if err != nil || path != "auth" || backErr != nil || folderFile != nil {
+		t.Fatalf("restored as %q, %v; request %v, _folder.yaml %v", path, err, backErr, folderFile)
+	}
+	if trash, _ := w.ListTrash(); len(trash) != 0 {
+		t.Fatalf("still in the trash: %+v", trash)
+	}
+}
+
+func TestDeleteFolderToTrash_Given_a_folder_made_again_Then_the_restored_one_takes_a_free_name(t *testing.T) {
+	w := demoWorkspace(t)
+	c := w.Collections()[0]
+	item, err := w.DeleteFolderToTrash(c.Manifest.ID, "requests", "auth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.NewFolder(c.Manifest.ID, "requests", "auth"); err != nil {
+		t.Fatal(err)
+	}
+
+	path, err := w.RestoreFromTrash(item.ID)
+
+	if err != nil || path != "auth-restored" {
+		t.Fatalf("restored as %q, %v", path, err)
+	}
+}
+
+func TestDeleteFolderToTrash_Given_a_bad_path_or_a_missing_folder_Then_nothing_is_trashed(t *testing.T) {
+	w := demoWorkspace(t)
+	c := w.Collections()[0]
+
+	_, bad := w.DeleteFolderToTrash(c.Manifest.ID, "requests", "../x")
+	_, missing := w.DeleteFolderToTrash(c.Manifest.ID, "requests", "nowhere")
+
+	trash, _ := w.ListTrash()
+	if bad == nil || missing == nil || len(trash) != 0 {
+		t.Fatalf("bad %v missing %v trash %+v", bad, missing, trash)
+	}
+}
+
+func TestRestoreFromTrash_Given_a_tampered_folder_item_Then_refuses(t *testing.T) {
+	w := demoWorkspace(t)
+	c := w.Collections()[0]
+	item, err := w.DeleteFolderToTrash(c.Manifest.ID, "requests", "auth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item.Tree = "../.."
+	data, _ := json.Marshal(item)
+	if err := os.WriteFile(filepath.Join(w.trashDir(), item.ID, "item.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = w.RestoreFromTrash(item.ID)
+
+	if err == nil {
+		t.Fatal("restored an item whose tree points outside the collection")
+	}
+}
+
+// Before: discarding a draft collection deleted it and its data on the spot.
+func TestTrashDraft_should_keep_the_collection_and_its_data_and_mount_it_again_on_restore(t *testing.T) {
+	w := demoWorkspace(t)
+	draft, err := w.NewDraft("Sketch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.NewRequest(draft.ID, "ping"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(w.DataDir(draft.ID), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(w.DataDir(draft.ID), "history.txt")
+	if err := os.WriteFile(marker, []byte("sent"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(w.draftsDir(), string(draft.ID))
+
+	item, err := w.TrashDraft(draft.ID)
+
+	if err != nil || item.Kind != TrashCollection || item.Name != "Sketch" || w.IsDraft(draft.ID) || dirExists(root) || dirExists(w.DataDir(draft.ID)) {
+		t.Fatalf("err %v item %+v", err, item)
+	}
+	name, err := w.RestoreFromTrash(item.ID)
+	data, readErr := os.ReadFile(marker)
+	if err != nil || name != "Sketch" || !w.IsDraft(draft.ID) || readErr != nil || string(data) != "sent" {
+		t.Fatalf("restored %q, %v; draft %v; data %q, %v", name, err, w.IsDraft(draft.ID), data, readErr)
+	}
+	kept := 0
+	for _, c := range w.Collections() {
+		if c.Manifest.ID == draft.ID {
+			kept = len(c.Requests)
+		}
+	}
+	if kept != 1 {
+		t.Fatalf("the restored draft holds %d requests, want its one", kept)
+	}
+}
+
+func TestTrashDraft_Given_a_collection_in_a_folder_of_the_users_Then_refuses_and_touches_nothing(t *testing.T) {
+	w := demoWorkspace(t)
+	c := w.Collections()[0]
+
+	_, err := w.TrashDraft(c.Manifest.ID)
+
+	if !errors.Is(err, ErrNotDraft) || !dirExists(c.Root) {
+		t.Fatalf("err %v", err)
 	}
 }

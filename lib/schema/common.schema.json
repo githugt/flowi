@@ -833,6 +833,7 @@
         "type": {
           "enum": [
             "apikey",
+            "basic",
             "digest",
             "oauth2",
             "oauth1",

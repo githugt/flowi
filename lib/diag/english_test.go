@@ -54,3 +54,27 @@ func TestEnglish_should_render_M2_secret_hint_with_command(t *testing.T) {
 		t.Fatalf("hint %q", hint)
 	}
 }
+
+func TestEnglish_Given_a_failed_move_Then_it_does_not_say_create_and_the_hints_have_a_window_form(t *testing.T) {
+	// Before: a failed move read "cannot create request … it already exists", an import hint told window users to run
+	// `flowi secret set`, and the missing-request hint did not mention the Trash.
+	tests := map[string]struct {
+		code Code
+		args map[string]string
+		want string
+	}{
+		"move":         {CodeWriteMovePath, map[string]string{"path": "a/b", "detail": "it already exists"}, `cannot move or rename to "a/b": it already exists`},
+		"missing":      {CodeRefUnknownRequest, map[string]string{"ref": "x"}, "Trash"},
+		"import hint":  {CodeImportSensitive, map[string]string{"where": "w", "placeholder": "p"}, "secret of the environment"},
+		"renamed hint": {CodeImportRenamed, map[string]string{"path": "p", "name": "n"}, "another folder"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			msg, hint := English().Message(New(tt.code, Location{}, tt.args))
+
+			if !strings.Contains(msg+" "+hint, tt.want) {
+				t.Fatalf("message %q hint %q lack %q", msg, hint, tt.want)
+			}
+		})
+	}
+}

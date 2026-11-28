@@ -11,12 +11,24 @@ export interface Debounced<A extends unknown[]> {
   cancel(): void
 }
 
+// Every call that is waiting, so an action that needs the edits written (Send, Save) can run them first.
+// Before: Ctrl+S and Ctrl+Enter used whatever had been written, and an edit still waiting for its pause was left out.
+const waitingNow = new Set<() => void>()
+
+/** Runs every call that is waiting for its quiet period, now; says how many there were. */
+export function flushAllDebounced(): number {
+  const list = [...waitingNow]
+  for (const run of list) run()
+  return list.length
+}
+
 export function debounced<A extends unknown[]>(fn: (...args: A) => void, ms: number): Debounced<A> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let waiting: A | undefined
   const run = () => {
     clearTimeout(timer)
     timer = undefined
+    waitingNow.delete(run)
     const args = waiting
     waiting = undefined
     if (args) fn(...args)
@@ -25,12 +37,14 @@ export function debounced<A extends unknown[]>(fn: (...args: A) => void, ms: num
     waiting = args
     clearTimeout(timer)
     timer = setTimeout(run, ms)
+    waitingNow.add(run)
   }) as Debounced<A>
   call.flush = run
   call.cancel = () => {
     clearTimeout(timer)
     timer = undefined
     waiting = undefined
+    waitingNow.delete(run)
   }
   return call
 }

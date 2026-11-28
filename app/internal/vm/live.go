@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package vm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/transport"
+)
+
+// LiveState is where a kept-open connection stands.
+type LiveState string
+
+// The states of a kept-open connection.
+const (
+	LiveIdle       LiveState = "idle"       // never connected from this screen, or disconnected by the person
+	LiveConnecting LiveState = "connecting" // the handshake is under way
+	LiveOpen       LiveState = "open"
+	LiveEnded      LiveState = "ended" // the server closed it, or the connection was lost: Error says which
+)
+
+const (
+	// liveKeep is how many messages the screen holds: the newest, the older ones are counted and dropped.
+	liveKeep = 1000
+	// liveBodyMax is how much of one message's body the list holds.
+	liveBodyMax = 16 << 10
+	// liveFlush is how long the messages that arrive in a burst are gathered before the screen is told.
+	liveFlush = 80 * time.Millisecond
+	// liveSendLimit is how long a send may take: a peer that stopped reading must not hold the window.
+	liveSendLimit = 15 * time.Second
+	// liveWait is how long one wait for a message lasts before it asks again: the connection has no end of its own.
+	liveWait = time.Hour
+)
+
+// LiveMessage is one message of a kept-open connection, sent or received.
+type LiveMessage struct {
+	Seq       int
+	Direction string // sent or received
+	At        time.Time
+	Type      string // the protocol's name for it: text or binary frame, an SSE event name
+	Body      string // the text, or a note of how big a binary message was; cut at liveBodyMax
+	Binary    bool
+	Size      int
+	Cut       bool // the body was longer than the list holds
+}
+
+// Live is a connection the person keeps open from a message request's screen: they send over it and read what comes
+// as long as they like, then disconnect. It is the opposite of a send, which sends once and waits for a count.
+//
+// Goroutine ownership: Connect starts one reader goroutine per connection; it ends when Disconnect cancels its context
+// or the connection ends. It never waits for the UI goroutine while the UI goroutine waits for it. Everything else runs on the UI goroutine.
+type Live struct {
+	b        Backend
+	w        *Worker
+	state    LiveState
+	err      string
+	target   string
+	canSend  bool
+	prefill  string
+	messages []LiveMessage
+	dropped  int
+	seq      int
+	kept     *engine.Kept
+	cancel   context.CancelFunc
+	onChange []func()
+
+	mu         sync.Mutex // guards incoming and flushing: the reader goroutine adds, the UI goroutine takes
+	incoming   []LiveMessage
+	flushing   bool
+	generation int // which connection the reader belongs to: a late message of an earlier one is dropped
+}
+
+// NewLive returns the live connection of a request, not yet connected.
+func NewLive(b Backend, w *Worker) *Live { return &Live{b: b, w: w, state: LiveIdle} }
+
+// OnChange registers f to run when anything about the connection changes.
+func (l *Live) OnChange(f func()) { l.onChange = append(l.onChange, f) }
+
+func (l *Live) changed() {
+	for _, f := range l.onChange {
+		f()
+	}
+}
+
+// State says where the connection stands.
+func (l *Live) State() LiveState { return l.state }
+
+// Error is why the connection ended or could not be made, "" when nothing went wrong.
+func (l *Live) Error() string { return l.err }
+
+// Target is where it is connected, with secrets masked.
+func (l *Live) Target() string { return l.target }
+
+// CanSend says whether the connection sends at all (an event stream only receives).
+func (l *Live) CanSend() bool { return l.canSend }
+
+// Prefill is the message the request itself would send: the composer starts with it.
+func (l *Live) Prefill() string { return l.prefill }
+
+// Messages are the messages held, oldest first, and Dropped how many older ones were let go.
+func (l *Live) Messages() []LiveMessage { return l.messages }
+
+// Dropped is how many of the oldest messages are no longer held.
+func (l *Live) Dropped() int { return l.dropped }
+
+// Connect opens the connection of the request req as its selected version, as edited, in the selected environment
+// says, and starts reading what arrives. It does nothing while a connection is open or being made.
+func (l *Live) Connect(req *Request, env string) {
+	if l.state == LiveConnecting || l.state == LiveOpen {
+		return
+	}
+	version, target := req.Current(), req.Target()
+	l.state, l.err, l.messages, l.dropped, l.seq, l.prefill = LiveConnecting, "", nil, 0, 0, ""
+	l.generation++
+	gen := l.generation
+	l.changed()
+	ctx, cancel := context.WithCancel(context.Background())
+	l.cancel = cancel
+	type outcome struct {
+		kept *engine.Kept
+		err  error
+	}
+	Run(l.w, func() outcome {
+		kept, err := l.b.OpenConnection(ctx, target, version, flowi.SendOptions{Env: env, Version: version.Label})
+		return outcome{kept, err}
+	}, func(o outcome) {
+		if gen != l.generation || l.state != LiveConnecting { // disconnected while connecting
+			if o.kept != nil {
+				_ = o.kept.Close() // nobody wants this one any more
+			}
+			return
+		}
+		if o.err != nil {
+			l.state, l.err = LiveEnded, o.err.Error()
+			l.changed()
+			return
+		}
+		l.kept, l.state, l.target, l.canSend, l.prefill = o.kept, LiveOpen, o.kept.Target, o.kept.CanSend, o.kept.Prefill
+		go l.read(ctx, o.kept, gen)
+		l.changed()
+	})
+}
+
+// read takes what arrives from the connection and hands it to the screen, until the connection ends.
+func (l *Live) read(ctx context.Context, kept *engine.Kept, gen int) {
+	for {
+		got, err := kept.Session.Receive(ctx, transport.Receive{Count: 1, Timeout: liveWait})
+		for _, m := range got {
+			l.add(gen, kept, m)
+		}
+		if errors.Is(err, transport.ErrTimeout) {
+			continue
+		}
+		if err != nil {
+			if ctx.Err() == nil {
+				msg := kept.Mask(err.Error())
+				l.w.Post(func() { l.ended(gen, msg) })
+			}
+			return
+		}
+	}
+}
+
+// add queues a message from the reader goroutine and schedules the flush that tells the screen.
+func (l *Live) add(gen int, kept *engine.Kept, m transport.Message) {
+	lm := liveMessageOf(m, kept)
+	l.mu.Lock()
+	l.incoming = append(l.incoming, lm)
+	first := !l.flushing
+	l.flushing = true
+	l.mu.Unlock()
+	if first {
+		time.AfterFunc(liveFlush, func() { l.w.Post(func() { l.flush(gen) }) })
+	}
+}
+
+// flush moves the messages that arrived to the held list.
+func (l *Live) flush(gen int) {
+	l.mu.Lock()
+	got := l.incoming
+	l.incoming, l.flushing = nil, false
+	l.mu.Unlock()
+	if gen != l.generation || len(got) == 0 {
+		return
+	}
+	for _, m := range got {
+		l.append(m)
+	}
+	l.changed()
+}
+
+func (l *Live) append(m LiveMessage) {
+	l.seq++
+	m.Seq = l.seq
+	l.messages = append(l.messages, m)
+	if over := len(l.messages) - liveKeep; over > 0 {
+		l.messages = append([]LiveMessage(nil), l.messages[over:]...)
+		l.dropped += over
+	}
+}
+
+// ended notes that the connection ended by itself: the server closed it, or it was lost.
+func (l *Live) ended(gen int, why string) {
+	if gen != l.generation || l.state != LiveOpen {
+		return
+	}
+	l.flush(gen) // what arrived before the end is shown before it
+	l.state, l.err = LiveEnded, why
+	l.closeKept()
+	l.changed()
+}
+
+func (l *Live) closeKept() {
+	if l.cancel != nil {
+		l.cancel()
+	}
+	if l.kept != nil {
+		_ = l.kept.Close() // the connection is going away; a goodbye that failed changes nothing
+		l.kept = nil
+	}
+}
+
+// Send sends text over the connection and adds it to the list as sent. It says why when it cannot.
+func (l *Live) Send(text string) error {
+	if l.state != LiveOpen || l.kept == nil {
+		return errors.New("not connected")
+	}
+	if !l.canSend {
+		return errors.New("this connection only receives")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), liveSendLimit)
+	defer cancel()
+	sent, err := l.kept.Session.Send(ctx, transport.Message{Body: []byte(text)})
+	if err != nil {
+		return errors.New(l.kept.Mask(err.Error()))
+	}
+	l.append(liveMessageOf(sent, l.kept))
+	l.changed()
+	return nil
+}
+
+// Disconnect closes the connection, whatever it is doing, and keeps the messages for reading.
+func (l *Live) Disconnect() {
+	if l.state != LiveOpen && l.state != LiveConnecting {
+		return
+	}
+	l.generation++ // a message or an end that is already on its way belongs to this connection, which is over
+	l.flushPending()
+	l.state, l.err = LiveIdle, ""
+	l.closeKept()
+	l.changed()
+}
+
+// flushPending keeps the messages that had arrived but not been listed, so a disconnect does not lose the last ones.
+func (l *Live) flushPending() {
+	l.mu.Lock()
+	got := l.incoming
+	l.incoming, l.flushing = nil, false
+	l.mu.Unlock()
+	for _, m := range got {
+		l.append(m)
+	}
+}
+
+// Clear empties the list, keeping an open connection. A connection that had ended is let go as well, so the screen can
+// go back to what it showed before.
+func (l *Live) Clear() {
+	l.messages, l.dropped = nil, 0
+	if l.state == LiveEnded {
+		l.state, l.err = LiveIdle, ""
+	}
+	l.changed()
+}
+
+// liveMessageOf lists a message: text as it is, binary as a note of its size, long ones cut.
+func liveMessageOf(m transport.Message, kept *engine.Kept) LiveMessage {
+	lm := LiveMessage{Direction: m.Direction, At: m.At, Type: m.Type, Size: len(m.Body)}
+	body := m.Body
+	if len(body) > liveBodyMax {
+		body, lm.Cut = body[:liveBodyMax], true
+		for len(body) > 0 && !utf8.Valid(body) { // do not cut a character in two
+			body = body[:len(body)-1]
+		}
+	}
+	if !utf8.Valid(body) {
+		lm.Binary, lm.Body = true, fmt.Sprintf("%d bytes of binary data", len(m.Body))
+		return lm
+	}
+	lm.Body = kept.Mask(strings.ToValidUTF8(string(body), ""))
+	return lm
+}

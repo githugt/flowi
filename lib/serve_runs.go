@@ -23,7 +23,12 @@ func (w *Workspace) startRun(ctx context.Context, r runs.Request) (runs.Handle, 
 	if err != nil {
 		return nil, asStartError(err)
 	}
-	run, err := w.RunFlow(ctx, target, RunOptions{Env: r.Env, PreferVersion: r.PreferVersion, Inputs: r.Inputs, Seed: r.Seed, Trigger: "trigger"})
+	// Before: the trigger was always "trigger", so a run a schedule started was listed as one a caller had asked for.
+	trigger := r.Source
+	if trigger == "" {
+		trigger = "trigger"
+	}
+	run, err := w.RunFlow(ctx, target, RunOptions{Env: r.Env, PreferVersion: r.PreferVersion, Inputs: r.Inputs, Seed: r.Seed, Trigger: trigger})
 	if err != nil {
 		return nil, asStartError(err)
 	}

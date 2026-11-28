@@ -4,6 +4,7 @@ package vm
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,12 +64,23 @@ type FlowRun struct {
 	onStatus []func(node, status string)
 	onChange []func()
 	onPrompt []func(engine.AuthPrompted)
+	log      *RunLog   // where a run's messages go; nil keeps them out of the log
+	logNode  string    // the flow's tree node, so a log line can take the person to its step
+	own      ownership // which steps are this flow's own, for the lines that can open one
+	warnings int       // the warnings of the last run
 }
 
 // NewFlowRun returns the run view-model of doc.
 func NewFlowRun(b Backend, w *Worker, doc *FlowDoc) *FlowRun {
 	return &FlowRun{b: b, w: w, doc: doc, details: map[string]*NodeDetail{}, hooks: map[string]map[string]string{}}
 }
+
+// LogTo makes a run write its messages to log (an Output step's text, a digest, a warning), each about a step of the flow
+// that tree node names. Before: a flow run wrote nothing to the Run log, so an Output step printed nowhere.
+func (r *FlowRun) LogTo(log *RunLog, node string) { r.log, r.logNode = log, node }
+
+// Warnings is how many warnings the last run gave, counting those a passing step carried.
+func (r *FlowRun) Warnings() int { return r.warnings }
 
 // OnStatus registers f to run when a node's shown status changes.
 func (r *FlowRun) OnStatus(f func(node, status string)) { r.onStatus = append(r.onStatus, f) }
@@ -133,8 +145,12 @@ func (r *FlowRun) Detail(node string) (NodeDetail, bool) {
 
 // Run runs the flow with env and inputs: the saved one, or the draft when it has unsaved edits (they are tried
 // without being saved).
+//
+// A run that is not the debug session's own ends the session: Run pressed while paused used to start a whole run and
+// then pause again at the next breakpoint, with the session's parts out of step with the results.
 func (r *FlowRun) Run(env string, inputs map[string]string) {
-	r.start(env, inputs, nil)
+	r.dbg, r.paused = nil, ""
+	r.start(env, inputs, nil, "")
 }
 
 // RunPart runs the part of the flow that scope names around node. The steps
@@ -146,13 +162,17 @@ func (r *FlowRun) RunPart(env string, inputs map[string]string, node string, sco
 	if !ok {
 		return false
 	}
-	r.start(env, inputs, only)
+	r.dbg, r.paused = nil, "" // a part run by hand ends a debug session, as Run does
+	r.start(env, inputs, only, engine.PurposeStep)
 	return true
 }
 
 // start runs the flow, all of it when only is nil.
-func (r *FlowRun) start(env string, inputs map[string]string, only []string) {
-	opts := flowi.RunOptions{Env: env, Inputs: inputs, Only: only, Trigger: "app"}
+//
+// purpose says why a part of it runs (engine.Purpose*): such a run is saved, but kept out of the flow's trend and
+// "last passed". Before: a run of one step, and each segment of a debug session, were saved as runs of the flow.
+func (r *FlowRun) start(env string, inputs map[string]string, only []string, purpose string) {
+	opts := flowi.RunOptions{Env: env, Inputs: inputs, Only: only, Trigger: "app", Purpose: purpose}
 	if r.doc.Dirty() {
 		draft := r.doc.Draft() // try the edits without saving them
 		opts.Draft = &draft
@@ -162,17 +182,22 @@ func (r *FlowRun) start(env string, inputs map[string]string, only []string) {
 	}
 	r.applySkips(&opts) // before the results are cleared: a hold reads the last run's
 	if only != nil {
-		opts.Prior, opts.PriorVars = r.priorOutputsWith(opts.Prior, only), r.vars
+		opts.Prior, opts.PriorVars = r.priorOutputsWith(opts.Prior, only), r.priorVars()
 		r.clearNodes(only)
 	} else {
 		r.ClearResults()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.running, r.cancel, r.err = true, cancel, ""
+	r.warnings = 0
 	r.began = time.Time{}
 	clear(r.starts)
 	r.changed()
 	target, own := r.doc.Target(), ownNodes(r.doc.Draft())
+	r.own = own
+	if r.log != nil {
+		r.log.Begin("run " + r.doc.SavedPath())
+	}
 	Run(r.w, func() runOutcome { return r.execute(ctx, target, opts, own) }, func(o runOutcome) {
 		cancel()
 		r.finish(o)
@@ -186,10 +211,22 @@ func (r *FlowRun) priorOutputsWith(held map[string]map[string]any, only []string
 	if prior == nil {
 		prior = map[string]map[string]any{}
 	}
+	var saved *savedSeed // read when a step has no result from this window, and then once
 	for _, n := range r.doc.Draft().Nodes {
-		d, ran := r.details[n.ID]
-		if ran && d.Outputs != nil && !slices.Contains(only, n.ID) {
+		if slices.Contains(only, n.ID) {
+			continue
+		}
+		if d, ran := r.details[n.ID]; ran && d.Outputs != nil {
 			prior[n.ID] = d.Outputs
+			continue
+		}
+		// The window has no result for it: the latest saved run of the flow gives one.
+		// Before: a part run of a reopened flow had nothing to read, and failed halfway.
+		if saved == nil {
+			saved = r.savedSeed()
+		}
+		if out, ok := saved.detail.Outputs[n.ID]; ok && out != nil {
+			prior[n.ID] = out
 		}
 	}
 	return prior
@@ -277,8 +314,27 @@ func (r *FlowRun) finish(o runOutcome) {
 			r.err = ErrorText(o.result.Diags.Err())
 		}
 	}
+	r.logEnd(o)
 	r.debugAfter(o)
 	r.changed()
+}
+
+// logEnd closes the run's section in the log with how it ended: "passed", "failed: …", and the warnings it gave.
+func (r *FlowRun) logEnd(o runOutcome) {
+	if r.log == nil {
+		return
+	}
+	line := string(o.result.Status)
+	switch {
+	case o.err != nil:
+		line = "error: " + ErrorText(o.err)
+	case line == "":
+		line = "finished"
+	}
+	if r.warnings > 0 {
+		line += fmt.Sprintf(" · %d %s", r.warnings, map[bool]string{true: "warning", false: "warnings"}[r.warnings == 1])
+	}
+	r.log.Add(line)
 }
 
 // statusRank orders statuses; a node shows its worst instance.
@@ -320,6 +376,17 @@ func (r *FlowRun) apply(events []engine.Event) {
 			for _, f := range r.onPrompt {
 				f(ev)
 			}
+		case engine.Log:
+			r.logLine(ev.Message, ev.Node)
+		case engine.Digest:
+			for line := range strings.SplitSeq(strings.TrimRight(ev.Text, "\n"), "\n") {
+				r.logLine(line, ev.Node)
+			}
+		case engine.Warning:
+			r.warnings++
+			if r.log != nil {
+				r.log.Add("⚠ " + string(ev.Diag.Code) + ": " + diag.Text(ev.Diag))
+			}
 		case engine.HookFinished:
 			hooked = true
 			node := nodeOfPath(ev.Path)
@@ -350,6 +417,18 @@ func (r *FlowRun) apply(events []engine.Event) {
 			r.setStatus(ev.Node, status)
 		}
 	}
+}
+
+// logLine writes a message of a step to the run log, with the step to open when it is clicked.
+func (r *FlowRun) logLine(text, step string) {
+	if r.log == nil {
+		return
+	}
+	ref := LogRef{Step: step}
+	if r.own.nodes[step] {
+		ref.Flow = r.logNode // a step of a subflow is named in the line but cannot be opened from here
+	}
+	r.log.AddFor(text, ref)
 }
 
 func (r *FlowRun) detail(node string) *NodeDetail {
@@ -419,6 +498,8 @@ func (o ownership) concerns(e engine.Event) bool {
 		node, path, depth = ev.Node, ev.Path, ev.Depth
 	case engine.HookFinished:
 		node, path, depth = nodeOfPath(ev.Path), ev.Path, ev.Depth // path is the request node's own
+	case engine.Log, engine.Digest, engine.Warning:
+		return true // what a step says, or a run warns, is shown wherever in the run it came from (a subflow's too)
 	case engine.RunStarted:
 		return true // the clock the steps' start times count from
 	case engine.AuthPrompted:

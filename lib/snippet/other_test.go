@@ -154,3 +154,38 @@ func TestLabel_should_name_the_other_tools(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerate_Given_a_graphql_subscription_Then_websocat_speaks_the_protocol_and_no_http_tool_is_offered(t *testing.T) {
+	// Before: the Code tab gave "curl -X GQL …" for a subscription, which no server answers.
+	r := engine.PreviewRequest{
+		Method: "GQL", URL: "https://api.test/graphql", Headers: []engine.Header{{Name: "X-Key", Value: "k"}},
+		BodyKind: "text", Body: "{\n  \"query\": \"subscription S { a }\"\n}", ConnectionParams: `{ "token": "t" }`,
+	}
+
+	formats := FormatsFor(r)
+	got, err := Generate(Websocat, r)
+	_, curlErr := Generate(Curl, r)
+
+	if len(formats) != 1 || formats[0] != Websocat {
+		t.Fatalf("formats %v", formats)
+	}
+	want := "{ printf '%s\\n' '{\"type\":\"connection_init\",\"payload\":{\"token\":\"t\"}}'; sleep 1; " +
+		"printf '%s\\n' '{\"id\":\"1\",\"type\":\"subscribe\",\"payload\":{\"query\":\"subscription S { a }\"}}'; sleep 30; } | websocat \\\n" +
+		"  --protocol graphql-transport-ws \\\n  -H 'X-Key: k' \\\n  'wss://api.test/graphql'"
+	if err != nil || got != want {
+		t.Errorf("err %v\ngot  %q\nwant %q", err, got, want)
+	}
+	if curlErr == nil || !strings.Contains(curlErr.Error(), "websocat") {
+		t.Errorf("curl said %v", curlErr)
+	}
+}
+
+func TestGenerate_Given_a_subscription_without_connection_params_Then_connection_init_has_no_payload(t *testing.T) {
+	r := engine.PreviewRequest{Method: "GQL", URL: "wss://h/g", BodyKind: "text", Body: `{"query":"subscription { a }"}`}
+
+	got, err := Generate(Websocat, r)
+
+	if err != nil || !strings.Contains(got, `'{"type":"connection_init"}'`) {
+		t.Fatalf("err %v, got %q", err, got)
+	}
+}

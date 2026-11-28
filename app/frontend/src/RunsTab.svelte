@@ -12,7 +12,7 @@
   import { lastGreenIndex } from './lib/lastgreen'
   import { plural } from './lib/plural'
   import { ui } from './lib/ui.svelte'
-  import { runPanelsOf, toggleRunPanel } from './lib/runpanels.svelte'
+  import { runPanelsOf, shownRunOf, toggleRunPanel, toggleShownRun } from './lib/runpanels.svelte'
 
   let { view }: { view: FlowView } = $props()
   const runs = $derived(app.history[view.node] ?? [])
@@ -27,6 +27,7 @@
   // The run the last click chose: its buttons (steps, timeline, trace) show under it.
   let picked = $state('')
   const panels = $derived(runPanelsOf(view.node))
+  const shown = $derived(shownRunOf(view.node))
 
   // Where each run's trace is in the person's tracing tool (the otel.trace_url setting), when one is set.
   let traces = $state<Record<string, string>>({})
@@ -84,6 +85,7 @@
     e.preventDefault()
     picked = id
     ui.openMenu(e.clientX, e.clientY, [
+      { label: 'Show on canvas', checked: shown === id, run: () => toggleShownRun(view.node, id) },
       { label: 'Steps', checked: panels.steps === id, run: () => toggleRunPanel(view.node, 'steps', id) },
       { label: 'Timeline', checked: panels.timeline === id, run: () => toggleRunPanel(view.node, 'timeline', id) },
       { label: '', separator: true, run: () => {} },
@@ -134,8 +136,9 @@
         <span class="dot {r.status}" role="img" aria-label={r.status} title={r.status}>{statusMark(r.status)}</span>{r.label}{i === 0 ? ' (latest)' : ''}
       </button>
     </div>
-    {#if picked === r.id || panels.steps === r.id || panels.timeline === r.id}
+    {#if picked === r.id || panels.steps === r.id || panels.timeline === r.id || shown === r.id}
       <div class="acts">
+        <Button small variant="ghost" pressed={shown === r.id} title="Draw this run on the canvas: each card takes the colour and the box of what the run did there" onclick={() => toggleShownRun(view.node, r.id)}>Show on canvas</Button>
         <Button small variant="ghost" pressed={panels.steps === r.id} title="List this run's steps: status, result and duration" onclick={() => toggleRunPanel(view.node, 'steps', r.id)}>Steps</Button>
         <Button small variant="ghost" pressed={panels.timeline === r.id} title="Show this run as a timeline: when each step started and how long it took" onclick={() => toggleRunPanel(view.node, 'timeline', r.id)}>Timeline</Button>
         {#if traces[r.id]}<Button small variant="ghost" title="Open this run's trace in your tracing tool" onclick={() => openExternal(traces[r.id])}>Open trace</Button>{/if}
