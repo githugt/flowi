@@ -283,7 +283,7 @@ func (s schemaChecker) Check(c model.Collection, r model.Request, version string
 	}
 	for _, ch := range changes {
 		out = append(out, diag.New(diag.CodeSchemaUpdated, diag.Location{}, map[string]string{
-			"what": partName(ch.Part), "request": r.Path, "path": ch.Change.Path, "detail": ch.Change.Detail,
+			"what": partName(ch.Part), "request": r.Label(), "path": ch.Change.Path, "detail": ch.Change.Detail,
 		}))
 	}
 	return out

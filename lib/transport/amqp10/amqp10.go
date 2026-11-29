@@ -187,7 +187,10 @@ func (r *run) send(ctx context.Context) (*transport.Message, error) {
 // stop ends the goroutine and waits for it.
 func (r *run) consume(ctx context.Context) (in chan transport.Message, failed chan error, stop func(), err error) {
 	rc := r.op.Receive.Normalized()
-	credit := int32(min(max(rc.Count, 1), maxCredit)) //nolint:gosec // bounded by maxCredit
+	credit := int32(maxCredit) // listening for a time (ReceiveAll) takes as many as the credit allows
+	if rc.Count > 0 {
+		credit = int32(min(rc.Count, maxCredit)) //nolint:gosec // bounded by maxCredit
+	}
 	recv, err := r.sess.NewReceiver(ctx, r.t.address, &amqp.ReceiverOptions{Credit: credit})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("attaching to %s: %s", r.t.address, r.t.redact(err.Error()))

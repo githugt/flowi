@@ -3,12 +3,14 @@
 package bridge
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -37,6 +39,18 @@ type ProblemRow struct {
 	Message  string `json:"message"`
 	Where    string `json:"where"`
 	Node     string `json:"node,omitempty"` // the row to open on click
+	// Ignore says what the problem can be ignored by; absent for one that cannot be ignored (an error, or what a send
+	// reported).
+	Ignore *ProblemIgnore `json:"ignore,omitempty"`
+}
+
+// ProblemIgnore is what a problem can be ignored by: its file, its whole collection, or its host.
+type ProblemIgnore struct {
+	Collection string `json:"collection"`
+	Name       string `json:"name"` // the collection's name
+	File       string `json:"file"` // relative to the collection
+	Kind       string `json:"kind"` // request, flow, description or file
+	Host       string `json:"host,omitempty"`
 }
 
 // HistoryItem is an exchange of this session.
@@ -92,6 +106,19 @@ func (s *PanelsService) State() Panels {
 // RefreshProblems validates the workspace again.
 func (s *PanelsService) RefreshProblems() { s.app.actor.Do(s.app.problems.Refresh) }
 
+// IgnoreProblem stops a collection telling about a problem: every problem with code in the collection, or only in file
+// (relative to the collection), or only about host. The workspace is read again so the lists follow at once.
+func (s *PanelsService) IgnoreProblem(collection, code, file, host string) error {
+	if err := s.app.backend.IgnoreProblem(model.ID(collection), flowi.IgnoreRule{Code: diag.Code(code), File: file, Host: host}); err != nil {
+		return errors.New(vm.ErrorText(err))
+	}
+	s.app.actor.Do(func() {
+		s.app.problems.DropRun(model.ID(collection), flowi.IgnoreRule{Code: diag.Code(code), File: file, Host: host})
+		s.app.workspace.Load()
+	})
+	return nil
+}
+
 // ClearLog empties the run log.
 func (s *PanelsService) ClearLog() { s.app.actor.Do(s.app.log.Clear) }
 
@@ -125,7 +152,11 @@ func (s *PanelsService) state() Panels {
 		p.Log = append(p.Log, out)
 	}
 	for _, it := range s.app.problems.Items() {
-		p.Problems = append(p.Problems, ProblemRow{Severity: it.Severity, Code: it.Code, Message: it.Message, Where: it.Where, Node: it.Node})
+		row := ProblemRow{Severity: it.Severity, Code: it.Code, Message: it.Message, Where: it.Where, Node: it.Node}
+		if t := it.Ignore; t != nil {
+			row.Ignore = &ProblemIgnore{Collection: t.Collection, Name: t.Name, File: t.File, Kind: t.Kind, Host: t.Host}
+		}
+		p.Problems = append(p.Problems, row)
 	}
 	p.Summary = s.app.problems.Summary()
 	p.Opening = openingNotice(s.app.openProblems)

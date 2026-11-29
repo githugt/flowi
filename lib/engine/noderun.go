@@ -104,7 +104,7 @@ func (r *runner) execNode(ctx context.Context, f *frame, n model.Node, path stri
 	}
 	runner, ok := r.nodeRunner(n.Type)
 	if !ok {
-		return nodeResult{status: StatusFailed, diags: diag.List{diag.New(diag.CodeRunNodeType, diag.Location{}, map[string]string{"type": string(n.Type), "node": n.ID})}}
+		return nodeResult{status: StatusFailed, diags: diag.List{diag.New(diag.CodeRunNodeType, diag.Location{}, map[string]string{"type": string(n.Type), "node": n.Label()})}}
 	}
 	maxTries := 1
 	if n.Type.CanRetry() {
@@ -115,7 +115,7 @@ func (r *runner) execNode(ctx context.Context, f *frame, n model.Node, path stri
 		res.tries = try
 		if try >= maxTries || !retryAfter(res.status) || ctx.Err() != nil {
 			if res.status == StatusPassed && try > 1 {
-				r.warn(diag.New(diag.CodeRunFlaky, diag.Location{}, map[string]string{"node": n.ID, "try": strconv.Itoa(try), "tries": strconv.Itoa(maxTries)}))
+				r.warn(diag.New(diag.CodeRunFlaky, diag.Location{}, map[string]string{"node": n.Label(), "try": strconv.Itoa(try), "tries": strconv.Itoa(maxTries)}))
 			}
 			return res
 		}
@@ -174,7 +174,7 @@ func classify(runCtx, nodeCtx context.Context, n model.Node, out nodes.Outcome) 
 		status = StatusCancelled
 	case errors.Is(context.Cause(nodeCtx), errNodeTimeout):
 		status = StatusFailed
-		diags = append(diags, diag.New(diag.CodeRunNodeTimeout, diag.Location{}, map[string]string{"node": n.ID, "timeout": n.Timeout.String()}))
+		diags = append(diags, diag.New(diag.CodeRunNodeTimeout, diag.Location{}, map[string]string{"node": n.Label(), "timeout": n.Timeout.String()}))
 	case status == StatusFailed && hasTransportError(diags):
 		status = StatusError
 	}

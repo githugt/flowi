@@ -101,7 +101,7 @@ func (x *execution) reportGraphQLErrors(responses []any, requestBody string) {
 		detail += fmt.Sprintf("; and %d more", len(msgs)-len(shown))
 	}
 	count := fmt.Sprintf("%d error(s)", len(msgs))
-	args := map[string]string{"request": x.c.request.Path, "count": count, "detail": x.r.secrets.String(detail)}
+	args := map[string]string{"request": x.c.request.Label(), "count": count, "detail": x.r.secrets.String(detail)}
 	if mode == "fail" {
 		x.fail(StatusFailed, diag.List{diag.New(diag.CodeRunGraphQLError, diag.Location{}, args)})
 		return

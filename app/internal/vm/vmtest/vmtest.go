@@ -51,10 +51,11 @@ type Backend struct {
 	MissingIDs        []model.ID
 	Paths             map[model.ID]string
 	Diags             diag.List
-	Values            map[string]any // user settings layer
-	ResetErr          error          // ResetUserSetting fails with it
-	SetErr            error          // SetUserSetting fails with it
-	Session           string         // SessionDir
+	Ignored           []flowi.IgnoreRule // what IgnoreProblem was told; Validate leaves those problems out
+	Values            map[string]any     // user settings layer
+	ResetErr          error              // ResetUserSetting fails with it
+	SetErr            error              // SetUserSetting fails with it
+	Session           string             // SessionDir
 	SecretList        []flowi.SecretInfo
 	Vault             flowi.VaultState // what VaultState answers
 	VaultIdledOut     bool             // AutoLockVault locks an unlocked vault
@@ -259,8 +260,28 @@ func (f *Backend) MountedPaths() map[model.ID]string {
 func (f *Backend) Validate() diag.List {
 	f.record("Validate")
 	f.Mu.Lock()
+	diags := f.Diags
+	f.Mu.Unlock()
+	return f.WithoutIgnored(diags)
+}
+
+// WithoutIgnored is l without the problems IgnoreProblem was told to leave out, as the real workspace does.
+func (f *Backend) WithoutIgnored(l diag.List) diag.List {
+	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	return f.Diags
+	if len(f.Ignored) == 0 {
+		return l
+	}
+	return slices.DeleteFunc(slices.Clone(l), func(d diag.Diagnostic) bool {
+		for _, c := range f.Cols {
+			for _, r := range f.Ignored {
+				if c.Root != "" && strings.HasPrefix(d.File, c.Root) && r.Matches(c.Root, d) {
+					return true
+				}
+			}
+		}
+		return false
+	})
 }
 
 func (f *Backend) Settings(model.ID) settings.Resolved {
@@ -1730,6 +1751,34 @@ func (f *Backend) SpecLintRules(collection model.ID) ([]flowi.SpecRule, error) {
 
 func (f *Backend) SetSpecLintRule(collection model.ID, rule, level string) error {
 	f.record("SetSpecLintRule " + string(collection) + " " + rule + " " + level)
+	return f.Check.Err
+}
+
+func (f *Backend) IgnoredProblems(collection model.ID) ([]flowi.IgnoreRule, error) {
+	f.record("IgnoredProblems " + string(collection))
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return slices.Clone(f.Ignored), f.Check.Err
+}
+
+func (f *Backend) IgnoreProblem(collection model.ID, rule flowi.IgnoreRule) error {
+	f.record("IgnoreProblem " + string(collection) + " " + string(rule.Code) + " " + rule.File + " " + rule.Host)
+	if f.Check.Err != nil {
+		return f.Check.Err
+	}
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if !slices.Contains(f.Ignored, rule) {
+		f.Ignored = append(f.Ignored, rule)
+	}
+	return nil
+}
+
+func (f *Backend) StopIgnoringProblem(collection model.ID, rule flowi.IgnoreRule) error {
+	f.record("StopIgnoringProblem " + string(collection) + " " + string(rule.Code) + " " + rule.File + " " + rule.Host)
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Ignored = slices.DeleteFunc(f.Ignored, func(r flowi.IgnoreRule) bool { return r == rule })
 	return f.Check.Err
 }
 

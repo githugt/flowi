@@ -37,7 +37,7 @@ func onErrorProblems(l sites.NodeList, i int, n model.Node) diag.List {
 	}
 	j := slices.IndexFunc(l.Value, func(s model.Node) bool { return s.ID == target })
 	if j <= i {
-		return diag.List{diag.New(diag.CodeNodeGoto, at, map[string]string{"node": n.ID, "target": target})}
+		return diag.List{diag.New(diag.CodeNodeGoto, at, map[string]string{"node": n.Label(), "target": model.NodeLabel(l.Value, target)})}
 	}
 	return nil
 }

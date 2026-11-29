@@ -7,6 +7,7 @@
   import Select from './Select.svelte'
   import Modal from './Modal.svelte'
   import SpecUpdateDialog from './SpecUpdateDialog.svelte'
+  import SpecTextDialog from './SpecTextDialog.svelte'
   import Field from './Field.svelte'
   import TextInput from './TextInput.svelte'
   import AreaField from './AreaField.svelte'
@@ -23,6 +24,7 @@
   import { agoText } from './lib/ago'
   import { type Drift, type Endpoint, GROUPINGS, type GroupBy, type Impact, driftText, endpointMatches, impactText, groupCount, groupEndpoints, headline, levelChoices, levelShown, ofTotal, pageCollection, runTone, type SpecRule, unlistedNotes, unlistedProblems } from './lib/collectionpage'
   import { plural } from './lib/plural'
+  import { ignoredText } from './lib/problemignore'
   import { debounced } from './lib/debounce'
   import { errorText } from './lib/errors'
   import { latest } from './lib/latest'
@@ -80,6 +82,8 @@
   let variables = $state<KV[]>([])
   let variableError = $state('')
   let rules = $state<SpecRule[]>([])
+  // The problems this collection chose not to be told about (ignored-problems.yaml): listed so a choice can be taken back.
+  let ignored = $state<{ code: string; file: string; host: string }[]>([])
   let groupBy = $state<GroupBy>('path')
   let filter = $state('')
   const shown = $derived((page?.endpoints ?? []).filter((e) => endpointMatches(e, filter)))
@@ -96,9 +100,11 @@
       const got = (await CollectionService.Page(id)) as unknown as Page
       const vars = withVariables ? ((await ManagerService.Variables(id)) as unknown as KV[]) : null
       const got2 = (await CollectionService.SpecRules(id)) as unknown as SpecRule[]
+      const got3 = (await CollectionService.IgnoredProblems(id)) as unknown as typeof ignored
       if (!current()) return
       page = got
       rules = got2
+      ignored = got3
       allSpec = null // a reload brings the page's own list; "Show all" asks again
       if (vars) variables = vars
     } catch (e) {
@@ -108,9 +114,13 @@
   $effect(() => {
     if (id) void reload(true)
   })
+  function stopIgnoring(r: { code: string; file: string; host: string }) {
+    CollectionService.StopIgnoring(id, r.code, r.file, r.host).then(() => reload(), ui.fail)
+  }
   // The kept descriptions can be updated from here: the page lists them, so the action is beside them.
   let kept = $state<KeptSpec[]>([])
   let updating = $state<KeptSpec | null>(null)
+  let texting = $state<KeptSpec | null>(null)
   $effect(() => {
     if (!id) return
     void page // read again after a reload: an update changes what is kept
@@ -236,6 +246,7 @@
 </script>
 
 {#if updating}<SpecUpdateDialog collection={id} spec={updating} onclose={() => (updating = null)} />{/if}
+{#if texting}<SpecTextDialog collection={id} spec={texting} onclose={() => (texting = null)} onsaved={() => void reload()} />{/if}
 <ScreenPage width={900}>
   {#if error}
     <p class="err" role="alert">{error}</p>
@@ -269,7 +280,7 @@
           <ul class="rows">
             {#each page.about.specs as s (s)}
               {@const k = kept.find((x) => x.name === s || x.spec === s)}
-              <li><code>{s}</code>{#if k}<Button small onclick={() => (updating = k)}>Update from spec…</Button>{/if}</li>
+              <li><code>{s}</code>{#if k}<span class="acts"><Button small title="Change the API's title and description and each operation's summary and description, in an overlay beside the description" onclick={() => (texting = k)}>Edit texts…</Button><Button small onclick={() => (updating = k)}>Update from spec…</Button></span>{/if}</li>
             {/each}
           </ul>
         {:else}
@@ -414,6 +425,18 @@
             </div>
           {/each}
         </details>
+        {#if ignored.length}
+          <details class="rules">
+            <summary>Ignored problems ({ignored.length})</summary>
+            <p class="muted">Problems this collection is not told about. They are listed in <code>ignored-problems.yaml</code>, which can be shared through git. Right-click a problem in the Problems panel to ignore one.</p>
+            {#each ignored as r (r.code + '\n' + r.file + '\n' + r.host)}
+              <div class="rule">
+                <span class="what"><code>{ignoredText(r)}</code></span>
+                <Button small variant="ghost" onclick={() => stopIgnoring(r)}>Stop ignoring</Button>
+              </div>
+            {/each}
+          </details>
+        {/if}
         {#if page.state.broken.length}
           <h3>Files that cannot be read</h3>
           <ul>{#each page.state.broken as b (b)}<li><code>{b}</code></li>{/each}</ul>
@@ -503,6 +526,7 @@
   .rows { list-style: none; padding: 0; margin: 6px 0; }
   .rows li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
   .rows li .muted { margin: 0; }
+  .rows li .acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
   .group { margin: 18px 0 6px; font-size: var(--fs-md, 1em); }
   .group .muted { margin-left: 6px; font-weight: 400; }

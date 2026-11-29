@@ -31,7 +31,7 @@ func runStop(_ context.Context, n model.Node, s *State) Outcome {
 	}
 	s.Runtime.StopRun()
 	if stringParam(n, "status") == "failed" {
-		return failed(n, diag.CodeRunStopped, map[string]string{"node": n.ID, "message": optionalReason(message)})
+		return failed(n, diag.CodeRunStopped, map[string]string{"node": n.Label(), "message": optionalReason(message)})
 	}
 	s.Emit.Log(n.ID, "stopped"+optionalReason(message))
 	return Outcome{Outputs: map[string]any{"message": message}}

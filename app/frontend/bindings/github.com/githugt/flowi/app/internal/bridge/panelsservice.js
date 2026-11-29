@@ -62,6 +62,19 @@ export function Details(node) {
 }
 
 /**
+ * IgnoreProblem stops a collection telling about a problem: every problem with code in the collection, or only in file
+ * (relative to the collection), or only about host. The workspace is read again so the lists follow at once.
+ * @param {string} collection
+ * @param {string} code
+ * @param {string} file
+ * @param {string} host
+ * @returns {$CancellablePromise<void>}
+ */
+export function IgnoreProblem(collection, code, file, host) {
+    return $Call.ByID(37623765, collection, code, file, host);
+}
+
+/**
  * RefreshProblems validates the workspace again.
  * @returns {$CancellablePromise<void>}
  */

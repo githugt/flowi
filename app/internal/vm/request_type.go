@@ -220,7 +220,7 @@ func carryOf(v model.RequestVersion) carry {
 		if len(a.Binding) > 0 {
 			c.lost = append(c.lost, "the protocol's options")
 		}
-		if a.Receive != nil && (a.Receive.Count > 0 || a.Receive.Timeout > 0 || a.Receive.Match != "") {
+		if a.Receive != nil && (a.Receive.Count != 0 || a.Receive.Timeout > 0 || a.Receive.Match != "") {
 			c.lost = append(c.lost, "what it waits for")
 		}
 	case v.SQL() != nil:

@@ -72,6 +72,9 @@ func receiveSummary(_ model.Node, f Facts, _ kindRule) string {
 		return ""
 	}
 	parts := []string{count(f.ReceiveCount, "message", "messages"), f.ReceiveWait}
+	if f.ReceiveCount < 0 { // keeps what arrives until the wait is over
+		parts[0] = "all messages"
+	}
 	return join(append(parts, f.ReceiveExtras...)...)
 }
 

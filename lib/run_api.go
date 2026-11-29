@@ -218,12 +218,12 @@ func checkInputs(f model.Flow, given map[string]string) error {
 	var problems diag.List
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		if !slices.ContainsFunc(f.Inputs, func(in model.Input) bool { return in.Name == name }) {
-			problems = append(problems, diag.New(diag.CodeRunInputUnknown, diag.Location{}, map[string]string{"name": name, "flow": f.Path}))
+			problems = append(problems, diag.New(diag.CodeRunInputUnknown, diag.Location{}, map[string]string{"name": name, "flow": f.Label()}))
 		}
 	}
 	for _, in := range f.Inputs {
 		if _, ok := given[in.Name]; !ok && in.Default == "" {
-			problems = append(problems, diag.New(diag.CodeRunInputMissing, diag.Location{}, map[string]string{"name": in.Name, "flow": f.Path}))
+			problems = append(problems, diag.New(diag.CodeRunInputMissing, diag.Location{}, map[string]string{"name": in.Name, "flow": f.Label()}))
 		}
 	}
 	return problems.Err()
@@ -241,7 +241,8 @@ func (w *Workspace) CheckSkips(t FlowTarget, skip []string) (diag.List, error) {
 	}
 	var out diag.List
 	for _, r := range analysis.SkipReaders(f, skip) {
-		d := diag.New(diag.CodeRunSkipRead, diag.Location{File: f.File}, map[string]string{"reader": r.Reader, "reads": r.Reads, "skipped": r.Skipped})
+		reader, skipped := r.Named()
+		d := diag.New(diag.CodeRunSkipRead, diag.Location{File: f.File}, map[string]string{"reader": reader, "reads": r.Reads, "skipped": skipped})
 		if !r.Required {
 			d.Severity = diag.SeverityWarning
 		}
