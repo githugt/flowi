@@ -92,7 +92,11 @@ class UIState {
   moving = $state<string[] | null>(null)
   /** The Tags and status dialog: the tree row of the request, flow or folder. */
   labelling = $state<string | null>(null)
+  /** The Tags and status dialog for a set of marked rows: their tree rows. */
+  labellingMany = $state<string[] | null>(null)
   toasts = $state<Toast[]>([])
+  /** What is spoken to a screen reader without being shown (a row moved with the keyboard); see Toasts. */
+  said = $state('')
   /** A request is waiting for the person to sign in (an OAuth 2.0 grant that needs a browser or a device code). */
   signIn = $state<{ kind: 'open' | 'device'; url: string; code?: string; expires?: string } | null>(null)
   private next = 1

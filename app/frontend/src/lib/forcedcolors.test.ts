@@ -10,10 +10,25 @@ describe('app.css', () => {
     const block = /@media \(forced-colors: active\) \{([^@]*)\}/.exec(css)?.[1] ?? ''
 
     expect(block).toContain(':focus-visible')
+    // Before: scoped `outline: none` rules on menus, tree rows and fields cancelled the ring in this mode.
+    expect(block).toMatch(/:focus-visible \{[^}]*Highlight !important/)
     expect(block).toMatch(/button[^{]*\{[^}]*border/)
   })
   it('drops the dialog blur for reduced transparency', () => {
     expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\)[^}]*backdrop-filter: none/)
+  })
+})
+
+describe('focus rings', () => {
+  const sources = import.meta.glob('../{Menu,TreeItem,MenuBar,Dropdown}.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+  it('should never be turned off by a rule that leaves no outline', () => {
+    const withoutRing = Object.entries(sources).filter(([, src]) => /:focus-visible[^{]*\{[^}]*outline: none/.test(src)).map(([name]) => name)
+
+    expect(withoutRing).toEqual([])
+  })
+  it('should keep a transparent outline on fields, which forced colours draws', () => {
+    expect(css).toMatch(/input:focus-visible[^{]*\{[^}]*outline: 2px solid transparent/)
   })
 })
 

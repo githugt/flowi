@@ -8,6 +8,9 @@ describe('authSummary', () => {
     expect(authSummary('scheme:apikey', '', [f('name', 'X-Key'), f('in', 'header')])).toBe('adds the header `X-Key`')
     expect(authSummary('scheme:apikey', '', [f('name', 'k'), f('in', 'query')])).toBe('adds the query parameter `k`')
   })
+  it('says the Basic scheme builds the header from two boxes', () => {
+    expect(authSummary('scheme:basic', '', [f('username', 'ada'), f('password', '')])).toContain('Authorization: Basic')
+  })
   it('says what SigV4 signs for', () => {
     expect(authSummary('scheme:aws_sigv4', '', [f('region', 'eu-west-1'), f('service', 's3')])).toContain('eu-west-1 / s3')
   })

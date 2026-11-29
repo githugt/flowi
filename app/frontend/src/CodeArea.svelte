@@ -1,6 +1,7 @@
 <script lang="ts">
   // A coloured code box for a body or a message: AreaField's place and props, with the code editor
   // inside. Bodies were plain text areas, so JSON and its {{templates}} showed uncoloured.
+  import type { ComponentProps } from 'svelte'
   import CodeEditor from './CodeEditor.svelte'
   import EmptyState from './EmptyState.svelte'
   import type { CodeLang } from './lib/highlight'
@@ -10,16 +11,30 @@
     oninput,
     lang = 'json',
     label = '',
+    name = '',
     minHeight = 140,
     empty,
+    keep = '',
+    wrap = false,
+    suggest,
+    completer,
+    spans,
   }: {
     value: string
     oninput: (text: string) => void
     lang?: CodeLang
     label?: string
+    /** The spoken name when there is no visible label. */
+    name?: string
     minHeight?: number
     /** Drawn inside the box while it is empty and not focused; a click goes through to the editor. */
     empty?: { icon: string; title: string; hint: string }
+    /** Passed to the editor: where its undo history is kept across a tab switch, whether long lines wrap, and the template completion and marks. */
+    keep?: string
+    wrap?: boolean
+    suggest?: ComponentProps<typeof CodeEditor>['suggest']
+    completer?: ComponentProps<typeof CodeEditor>['completer']
+    spans?: ComponentProps<typeof CodeEditor>['spans']
   } = $props()
 
   let focused = $state(false)
@@ -36,7 +51,7 @@
     onfocusout={() => (focused = false)}
     role="presentation"
   >
-    <CodeEditor bind:this={editor} {value} {lang} holdWhileFocused onchange={oninput} />
+    <CodeEditor bind:this={editor} label={label || name} {value} {lang} {keep} {wrap} {suggest} {completer} {spans} holdWhileFocused onchange={oninput} />
     {#if empty && !value && !focused}
       <button class="inside" type="button" tabindex="-1" aria-label={empty.title} onclick={() => editor?.focus()}>
         <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} compact />

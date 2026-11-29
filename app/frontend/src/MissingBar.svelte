@@ -1,6 +1,7 @@
 <script lang="ts">
   import Banner from './Banner.svelte'
   import Button from './Button.svelte'
+  import Dropdown from './Dropdown.svelte'
   // Says before a send what it would lack: variables the selected environment
   // does not define. A send still goes (the person may mean it); this only warns.
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -31,6 +32,7 @@
     return () => (app.envWanted = false)
   })
 
+  const envNames = $derived(app.tree?.environments ?? [])
   const addable = $derived(missing.vars.filter((v) => v.name))
   const label = (v: { expr: string; name: string; secret: boolean }) => (v.name ? v.name : v.expr) + (v.secret ? ' (secret)' : '')
 </script>
@@ -50,6 +52,11 @@
         <Button small onclick={() => app.addEnvironmentRows(missing.environment, addable)}>Set in {missing.environment}…</Button>
       {:else if !missing.environment && !app.tree?.environments.length}
         <Button small onclick={promptNewEnvironment}>New environment…</Button>
+      {:else if !missing.environment && envNames.length <= 2}
+        <!-- Before: the banner said an environment was needed and left the person to find where to pick one. -->
+        {#each envNames as name (name)}<Button small onclick={() => void app.selectEnvironment(name)}>Use {name}</Button>{/each}
+      {:else if !missing.environment}
+        <Dropdown title="Use an environment" label="Use…" options={envNames.map((n) => ({ value: n, label: n }))} value="" onpick={(n) => void app.selectEnvironment(n)} />
       {/if}
     {/snippet}
   </Banner>

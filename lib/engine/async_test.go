@@ -23,6 +23,7 @@ type scripted struct {
 	incoming []string
 	err      error
 	block    bool // wait for the context to end
+	ended    bool // the server finished the stream itself, whatever was asked for
 }
 
 func (s *scripted) Run(ctx context.Context, op transport.Operation) (transport.Result, error) {
@@ -60,6 +61,7 @@ func (s *scripted) Run(ctx context.Context, op transport.Operation) (transport.R
 			}
 		}
 	}
+	res.Ended = s.ended
 	return res, s.err
 }
 

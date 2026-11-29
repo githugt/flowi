@@ -3,6 +3,11 @@
 package vm
 
 import (
+	"fmt"
+	"slices"
+
+	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -113,4 +118,109 @@ func nodeIDsWithin(list []model.Node, id string) []string {
 		out = append(out, inner)
 	}
 	return out
+}
+
+// PartProblems lists, one plain sentence each, what a partial run around node would read that nothing has made yet: a
+// step left out of the run that has no result from an earlier run, and a step in the run that needs it. A read with a
+// default is no problem. The sentences are a warning; the run may still go ahead.
+// Before: a step run on its own in a flow that had never run failed with a template error about a missing value.
+func (r *FlowRun) PartProblems(node string, scope RunScope) []string {
+	draft := r.doc.Draft()
+	only, ok := PartialNodes(draft.Nodes, node, scope)
+	if !ok {
+		return []string{}
+	}
+	var missing []string
+	var saved *savedSeed
+	for _, n := range draft.Nodes {
+		if d, ran := r.details[n.ID]; slices.Contains(only, n.ID) || n.Skipped || (ran && d.Outputs != nil) {
+			continue
+		}
+		// A saved run of the flow can stand in for a result this window has not made.
+		if saved == nil {
+			saved = r.savedSeed()
+		}
+		if out, ok := saved.detail.Outputs[n.ID]; !ok || out == nil {
+			missing = append(missing, n.ID)
+		}
+	}
+	out := []string{}
+	for _, s := range analysis.SkipReaders(draft, missing) {
+		if !s.Required || !slices.Contains(only, topLevelOf(draft, s.Reader)) {
+			continue
+		}
+		out = append(out, fmt.Sprintf("%s reads %s, and %s has no result yet: run the flow from the start once, or run anyway to see it fail.", s.Reader, s.Reads, s.Skipped))
+	}
+	return out
+}
+
+// topLevelOf is the id of the top-level node that is, or holds, id.
+func topLevelOf(f model.Flow, id string) string {
+	if i := topLevelIndex(f.Nodes, id); i >= 0 {
+		return f.Nodes[i].ID
+	}
+	return ""
+}
+
+// savedSeed is the latest saved run of the flow itself (not a part of it or a check): what a part run reads for the
+// steps this window has no result for, as a run of the flow in the command line would have left them.
+type savedSeed struct {
+	detail flowi.RunDetail
+	run    flowi.RunSummary
+	found  bool
+}
+
+// savedSeed reads it; found is false when the flow has no saved run, and detail is then empty (never nil maps).
+func (r *FlowRun) savedSeed() *savedSeed {
+	none := &savedSeed{detail: flowi.RunDetail{Outputs: map[string]map[string]any{}}}
+	target := r.doc.Target()
+	for _, run := range r.b.FlowRuns(target, 0) {
+		if !run.Counted() {
+			continue
+		}
+		d, err := r.b.FlowRunDetail(target, run.ID)
+		if err != nil {
+			return none
+		}
+		if d.Outputs == nil {
+			d.Outputs = map[string]map[string]any{}
+		}
+		return &savedSeed{detail: d, run: run, found: true}
+	}
+	return none
+}
+
+// priorVars are the variables a part run starts with: the ones the last run in this window ended with, else the saved
+// run's.
+func (r *FlowRun) priorVars() map[string]any {
+	if len(r.vars) > 0 {
+		return r.vars
+	}
+	if s := r.savedSeed(); s.found {
+		return s.detail.Vars
+	}
+	return r.vars
+}
+
+// PartSeedNote says, when a part run around node would read results from the saved run of the flow because this window
+// has none, which run that is ("Steps before this one use the results of the saved run at 14:03."); "" when it would not.
+func (r *FlowRun) PartSeedNote(node string, scope RunScope) string {
+	draft := r.doc.Draft()
+	only, ok := PartialNodes(draft.Nodes, node, scope)
+	if !ok {
+		return ""
+	}
+	var s *savedSeed
+	for _, n := range draft.Nodes {
+		if d, ran := r.details[n.ID]; slices.Contains(only, n.ID) || (ran && d.Outputs != nil) {
+			continue
+		}
+		if s == nil {
+			s = r.savedSeed()
+		}
+		if out, ok := s.detail.Outputs[n.ID]; ok && out != nil {
+			return "The steps left out use the results of the saved run at " + s.run.Started.Local().Format("15:04:05") + "."
+		}
+	}
+	return ""
 }

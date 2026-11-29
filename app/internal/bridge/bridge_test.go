@@ -1124,6 +1124,36 @@ func TestRequestService_ComparePrevious_should_list_what_changed_since_the_earli
 	}
 }
 
+// Before: only the send just before could be compared; a picked one could not.
+func TestRequestService_CompareWith_should_compare_the_shown_response_with_a_picked_send(t *testing.T) {
+	// Arrange
+	reqs, v, pub, b := openLogin(t)
+	reqs.Send(v.Node, "")
+	b.NextSend = &vmtest.Sending{Result: engine.SendResult{Status: engine.StatusFailed, Seed: 8,
+		Record: &engine.Record{Status: 404, Version: "1", RequestPath: "auth/login", Body: engine.Body{JSON: map[string]any{"ok": false}}}}}
+	reqs.Send(v.Node, "")
+	exchanges := pub.last["request"].(bridge.RequestView).Exchanges
+	var first int
+	for _, e := range exchanges {
+		if !e.Current {
+			first = e.ID
+		}
+	}
+
+	// Act
+	got, err := reqs.CompareWith(v.Node, first)
+	_, self := reqs.CompareWith(v.Node, exchanges[0].ID)
+	_, unknown := reqs.CompareWith(v.Node, 9999)
+
+	// Assert
+	if err != nil || got.OldStatus != 200 || got.NewStatus != 404 {
+		t.Errorf("err %v diff %+v: the picked older send is the before", err, got)
+	}
+	if self == nil || unknown == nil {
+		t.Errorf("comparing with itself or with an unknown send gave no error: %v, %v", self, unknown)
+	}
+}
+
 func countCalls(b *vmtest.Backend, call string) int {
 	n := 0
 	for _, c := range b.CallLog() {
@@ -1223,6 +1253,25 @@ func TestRequestService_ShowExchange_should_show_an_earlier_send_until_ShowLates
 
 	if !shown.ShowingHistory || !strings.HasPrefix(shown.Response.Title, "History · ") || latest.ShowingHistory {
 		t.Fatalf("shown %+v, latest %+v", shown.ShowingHistory, latest.ShowingHistory)
+	}
+}
+
+// Before: the response pane could only step back to "an earlier response" through the footer's history; the request
+// itself listed nothing, so there was nothing to pick from beside its response.
+func TestRequestService_Exchanges_should_list_this_requests_sends_newest_first_and_mark_the_one_shown(t *testing.T) {
+	reqs, v, pub, _ := openLogin(t)
+	reqs.Send(v.Node, "")
+	reqs.Send(v.Node, "")
+
+	latest := pub.last["request"].(bridge.RequestView).Exchanges
+	reqs.ShowExchange(v.Node, latest[1].ID)
+	older := pub.last["request"].(bridge.RequestView).Exchanges
+
+	if len(latest) != 2 || !latest[0].Current || latest[1].Current || latest[0].ID <= latest[1].ID {
+		t.Fatalf("latest %+v", latest)
+	}
+	if older[0].Current || !older[1].Current {
+		t.Fatalf("after picking the older one: %+v", older)
 	}
 }
 

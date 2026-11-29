@@ -3,6 +3,8 @@
 package snippet
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -64,6 +66,7 @@ func FormatsFor(r engine.PreviewRequest) []Format {
 func messageTool() map[string]Format {
 	return map[string]Format{
 		model.ProtocolMQTT: Mosquitto, model.ProtocolKafka: Kcat, model.ProtocolNATS: NatsCLI, model.ProtocolRedis: RedisCLI, model.ProtocolWS: Websocat,
+		model.ProtocolGraphQLWS: Websocat,
 	}
 }
 
@@ -74,6 +77,8 @@ func kindOf(r engine.PreviewRequest) string {
 		return "grpc"
 	case r.Method == "SQL":
 		return "sql"
+	case r.Method == model.GraphQLSubscriptionVerb:
+		return model.ProtocolGraphQLWS // a subscription is a WebSocket stream, not an HTTP request
 	}
 	return model.ProtocolOfVerb(r.Method)
 }
@@ -241,6 +246,9 @@ func redisCLI(r engine.PreviewRequest, t target) string {
 }
 
 func websocat(r engine.PreviewRequest) string {
+	if r.Method == model.GraphQLSubscriptionVerb {
+		return websocatSubscription(r)
+	}
 	if hasBody(r) {
 		return printfPipe(r.Body) + "websocat -n1 " + shellQuote(r.URL)
 	}
@@ -294,4 +302,50 @@ func sqlCommand(f Format, r engine.PreviewRequest, t target) string {
 		}
 	}
 	return strings.Join([]string{"sqlite3 " + shellQuote(strings.TrimPrefix(file, "file:")), shellQuote(r.Body)}, shellContinuation)
+}
+
+// websocatSubscription speaks graphql-transport-ws by hand: connection_init, then (once the server has had a moment
+// to acknowledge it) the subscribe message, and the connection stays open to read the events until it is stopped.
+// Before: the Code tab gave "curl -X GQL", which no server answers.
+func websocatSubscription(r engine.PreviewRequest) string {
+	init := `{"type":"connection_init"}`
+	if p := compactJSON(r.ConnectionParams); p != "" {
+		init = `{"type":"connection_init","payload":` + p + `}`
+	}
+	payload := compactJSON(r.Body)
+	if payload == "" {
+		payload = "{}"
+	}
+	subscribe := `{"id":"1","type":"subscribe","payload":` + payload + `}`
+	args := []string{"websocat", "--protocol graphql-transport-ws"}
+	for _, h := range r.Headers {
+		args = append(args, "-H "+shellQuote(h.Name+": "+h.Value))
+	}
+	args = append(args, shellQuote(webSocketURL(r.URL)))
+	feed := "{ printf '%s\\n' " + shellQuote(init) + "; sleep 1; printf '%s\\n' " + shellQuote(subscribe) + "; sleep 30; }"
+	return feed + " | " + strings.Join(args, shellContinuation)
+}
+
+// compactJSON is text on one line; "" when it is empty. Text that is not JSON (a masked value) stays as a JSON string.
+func compactJSON(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	var b bytes.Buffer
+	if json.Compact(&b, []byte(text)) == nil {
+		return b.String()
+	}
+	quoted, _ := json.Marshal(text)
+	return string(quoted)
+}
+
+// webSocketURL is addr with the WebSocket scheme: a subscription's address may be written as http or https.
+func webSocketURL(addr string) string {
+	switch {
+	case strings.HasPrefix(addr, "https://"):
+		return "wss://" + strings.TrimPrefix(addr, "https://")
+	case strings.HasPrefix(addr, "http://"):
+		return "ws://" + strings.TrimPrefix(addr, "http://")
+	}
+	return addr
 }

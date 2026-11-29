@@ -14,6 +14,9 @@
   import { errorText } from './lib/errors'
   import { app } from './lib/app.svelte'
   import { reported } from './lib/reported'
+  import { tryExample } from './lib/example'
+  import Modal from './Modal.svelte'
+  import EmptyState from './EmptyState.svelte'
   import { dependentsOf, tabsIn, unmountNote } from './lib/unmount'
   import { collectionRoot } from './lib/treewalk'
   import Hint from './Hint.svelte'
@@ -39,12 +42,23 @@
       busy = ''
     }
   }
-  // The example's environment holds the address of the demo server the app started for it (lib/example_api.go).
-  const EXAMPLE_ENVIRONMENT = 'demo'
-  async function tryExample() {
+  async function openTheExample() {
     busy = 'example'
     try {
-      if (await reported(ManagerService.OpenExample(), ui.toast, 'Example opened')) await app.selectEnvironment(EXAMPLE_ENVIRONMENT)
+      await tryExample()
+    } finally {
+      busy = ''
+    }
+  }
+  // New collection is a small dialog opened from the top of the page, not the last block of a long one.
+  let creating = $state(false)
+  async function createCollection() {
+    busy = 'new'
+    try {
+      if (await reported(ManagerService.NewCollection(newName, newLocation), ui.toast, 'Created')) {
+        newName = newLocation = ''
+        creating = false
+      }
     } finally {
       busy = ''
     }
@@ -99,6 +113,13 @@
   }
   onDestroy(() => Object.values(saves).forEach((d) => d.flush()))
 
+  // The question names what runs the draft's requests and flows from other collections, as the tree's Delete does.
+  // Before: the same fixed question for every collection, whatever used it.
+  async function discard(id: string) {
+    const q = (await ManagerService.DiscardQuestion(id)) as unknown as { text: string; title: string; action: string }
+    ui.confirm(q.title || 'Delete collection', q.text, () => ManagerService.Discard(id), q.action || 'Delete')
+  }
+
   // The specs each collection keeps (imported OpenAPI documents), for Update from spec.
   let specs = $state<Record<string, KeptSpec[]>>({})
   let updating = $state<{ collection: string; spec: KeptSpec } | null>(null)
@@ -115,7 +136,13 @@
 {#if updating}<SpecUpdateDialog collection={updating.collection} spec={updating.spec} onclose={() => (updating = null)} />{/if}
 <ScreenPage>
   {#if view.error}<p class="err">{view.error}</p>{/if}
-  <h3>Collections</h3>
+  <h3>Collections <Button small onclick={() => (creating = true)}>New collection…</Button></h3>
+  {#if view.collections.length === 0}
+    <EmptyState icon="folder" title="No collections yet" hint="Try the example, make a collection, or mount a folder that has a flowi.yaml.">
+      <Button variant="primary" loading={busy === 'example'} onclick={openTheExample}>Try the example</Button>
+      <Button onclick={() => (creating = true)}>New collection…</Button>
+    </EmptyState>
+  {/if}
   {#each view.collections as c (c.id)}
     <div class="card">
       <div class="top">
@@ -125,7 +152,7 @@
         <span class="spacer"></span>
         {#if !c.draft && !c.missing}<Button onclick={() => app.openScreen(pageNode(c.id), c.name || c.id)}>Overview</Button>{/if}
         {#if c.draft}
-          <Button onclick={() => ui.confirm('Delete collection', 'Delete this collection and everything in it? This cannot be undone.', () => ManagerService.Discard(c.id))}>Delete…</Button>
+          <Button onclick={() => discard(c.id)}>Delete…</Button>
         {:else}
           <Button onclick={() => ui.confirm(`Unmount ${c.name || c.id}?`, unmountNote(c.name || c.id, tabsIn(collectionRoot(app.tree?.roots, c.id), app.tabs), dependentsOf(c.name, view.collections)), () => ManagerService.Unmount(c.id), 'Unmount')}>Unmount…</Button>
         {/if}
@@ -173,7 +200,7 @@
 
   <h3>Try the example</h3>
   <p class="muted">A small collection with a demo server of its own, started inside Flowi on a free port and gone when you quit. It opens with the <b>demo</b> environment chosen, so its flows (log in, create a user, check it) run at once with nothing to set up.</p>
-  <div class="line"><Button variant="primary" loading={busy === 'example'} onclick={tryExample}>Open the example</Button></div>
+  <div class="line"><Button variant="primary" loading={busy === 'example'} onclick={openTheExample}>Open the example</Button></div>
 
   <h3>Mount an existing collection</h3>
   <div class="line">
@@ -195,13 +222,17 @@
     <Button disabled={!bundleFile || busy === 'bundle'} onclick={() => attempt('bundle', ManagerService.OpenBundle(bundleFile), 'Opened', () => (bundleFile = ''))}>Open</Button>
   </div>
 
-  <h3>New collection</h3>
-  <label class="f"><span>Name</span><TextInput bind:value={newName} label="Name" /></label>
-  <div class="line">
-    <PathField bind:value={newLocation} label="Folder (empty: Flowi’s own folder)" />
-    <Button disabled={!newName || busy === 'new'} onclick={() => attempt('new', ManagerService.NewCollection(newName, newLocation), 'Created', () => ((newName = ''), (newLocation = '')))}>Create</Button>
-  </div>
 </ScreenPage>
+{#if creating}
+  <Modal title="New collection" width={460} onclose={() => (creating = false)}>
+    <label class="f"><span>Name</span><TextInput bind:value={newName} label="Name" onenter={() => void createCollection()} /></label>
+    <PathField bind:value={newLocation} label="Folder (empty: Flowi’s own folder)" />
+    {#snippet actions()}
+      <Button variant="ghost" onclick={() => (creating = false)}>Cancel</Button>
+      <Button variant="primary" disabled={!newName || busy === 'new'} onclick={() => void createCollection()}>Create</Button>
+    {/snippet}
+  </Modal>
+{/if}
 
 <style>
   .advice { margin: 6px 0; padding: 8px 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-md); background: var(--warn-t); font-size: var(--fs-sm); }

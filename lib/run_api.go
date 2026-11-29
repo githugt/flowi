@@ -45,6 +45,9 @@ type RunOptions struct {
 	// Overlay is a flowi overlay (or a stack, "vip+slow") laid over every request step that names none of its
 	// own. An unknown name is FLW-OVL-002 and nothing runs.
 	Overlay string
+	// Purpose says the run is made for something other than running the flow (an engine.Purpose* value): its report
+	// is saved, but it is kept out of the flow's trend, "last passed" and run count.
+	Purpose string
 	// SkipSchemas stops the run from checking and learning response schemas, so it leaves the stored ones exactly
 	// as they are (a drift check compares against them).
 	SkipSchemas bool
@@ -166,7 +169,7 @@ func (w *Workspace) RunFlow(ctx context.Context, t FlowTarget, o RunOptions) (*e
 	if err := w.unlockWith(c, o.Env, environ); err != nil {
 		return nil, err
 	}
-	in := engine.RunInput{Collection: c, Flow: f, Env: o.Env, PreferVersion: o.PreferVersion, Inputs: o.Inputs, Seed: o.Seed, Grace: o.Grace, Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars, Skip: o.Skip, Overlay: o.Overlay, Trigger: o.Trigger}
+	in := engine.RunInput{Collection: c, Flow: f, Env: o.Env, PreferVersion: o.PreferVersion, Inputs: o.Inputs, Seed: o.Seed, Grace: o.Grace, Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars, Skip: o.Skip, Overlay: o.Overlay, Trigger: o.Trigger, Purpose: o.Purpose}
 	deps := w.engineDeps()
 	deps.Transport, deps.Environ = o.Transport, environ
 	if o.SkipSchemas {

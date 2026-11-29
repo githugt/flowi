@@ -4,11 +4,13 @@ package vm
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/model"
 )
 
 // A debug session runs a flow in parts. It stops before each step that has a breakpoint, and the person may read
@@ -25,10 +27,15 @@ type debugSession struct {
 	seed    uint64 // the seed the first part picked; the later parts repeat it, so generated values agree
 }
 
-// ToggleBreak sets or clears a breakpoint before step. A step that is not a top-level step of the flow is ignored.
-func (r *FlowRun) ToggleBreak(step string) {
+// ToggleBreak sets or clears a breakpoint before step. Only a top-level step can have one: for a step inside a loop,
+// a branch or a condition it says so, and names the step that holds it, which can have one.
+// Before: a breakpoint on such a step was dropped without a word, and the run never paused.
+func (r *FlowRun) ToggleBreak(step string) error {
 	if !slices.Contains(r.stepIDs(), step) {
-		return
+		if holder := topLevelHolder(r.doc.Draft().Nodes, step); holder != "" {
+			return fmt.Errorf("a breakpoint pauses the flow between its own steps, and %s is inside %s: put it on %s to pause before the whole step", step, holder, holder)
+		}
+		return fmt.Errorf("there is no step %s", step)
 	}
 	if i := slices.Index(r.breaks, step); i >= 0 {
 		r.breaks = slices.Delete(r.breaks, i, i+1)
@@ -36,6 +43,17 @@ func (r *FlowRun) ToggleBreak(step string) {
 		r.breaks = append(r.breaks, step)
 	}
 	r.changed()
+	return nil
+}
+
+// topLevelHolder is the top-level step that has id somewhere inside it, "" when there is none.
+func topLevelHolder(nodes []model.Node, id string) string {
+	for _, n := range nodes {
+		if slices.Contains(nodeIDsWithin(nodes, n.ID), id) && n.ID != id {
+			return n.ID
+		}
+	}
+	return ""
 }
 
 // Breaks lists the steps with a breakpoint, in flow order. A step deleted since is not listed.
@@ -136,7 +154,7 @@ func (r *FlowRun) runPart(from int, single, withFirst bool) {
 		r.changed()
 		return
 	}
-	r.start(r.dbg.env, r.dbg.inputs, slices.Clone(ids[from:end]))
+	r.start(r.dbg.env, r.dbg.inputs, slices.Clone(ids[from:end]), engine.PurposeDebug)
 }
 
 // debugAfter is called when a part ends: it pauses before the next breakpoint when the part passed, and ends the

@@ -16,6 +16,7 @@ type FlowOption struct {
 	CollectionID model.ID
 	ID           model.ID
 	Path         string
+	Skipped      int // the steps the flow leaves out of every run
 }
 
 // Label is how the flow is listed.
@@ -71,7 +72,7 @@ func (s *Schedules) Flows() []FlowOption {
 	var out []FlowOption
 	for _, c := range s.ws.Collections() {
 		for _, f := range c.Flows {
-			out = append(out, FlowOption{Collection: c.Manifest.Name, CollectionID: c.Manifest.ID, ID: f.ID, Path: f.Path})
+			out = append(out, FlowOption{Collection: c.Manifest.Name, CollectionID: c.Manifest.ID, ID: f.ID, Path: f.Path, Skipped: model.SkippedSteps(f.Nodes)})
 		}
 	}
 	return out

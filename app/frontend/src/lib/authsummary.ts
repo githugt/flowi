@@ -14,6 +14,8 @@ export function authSummary(kind: string, value: string, fields: AuthField[]): s
       const where = p('in') || 'header'
       return where === 'query' ? `adds the query parameter ${q(name)}` : where === 'cookie' ? `adds the cookie ${q(name)}` : `adds the header ${q(name)}`
     }
+    case 'basic':
+      return 'adds the header ' + q('Authorization: Basic …') + ' made of the user name and the password'
     case 'digest':
       return 'answers the server\'s Digest challenge: the request is sent twice, the second time with an ' + q('Authorization: Digest …') + ' header'
     case 'oauth2':

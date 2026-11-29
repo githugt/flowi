@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/bugreport"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
@@ -87,6 +88,7 @@ type RequestView struct {
 	Pipeline       []PipelineRowView    `json:"pipeline"`
 	Live           []MessageView        `json:"live"`           // messages received so far by a running request
 	ShowingHistory bool                 `json:"showingHistory"` // the response is an earlier exchange, not the latest send
+	Exchanges      []ExchangeChoice     `json:"exchanges"`      // this request's sends of the session, newest first, for the response picker
 	InScratch      bool                 `json:"inScratch"`      // a try-out request in the Scratch draft: saving it asks where to keep it
 	Async          *AsyncInfo           `json:"async,omitempty"`
 	GRPC           *GRPCInfo            `json:"grpc,omitempty"`
@@ -106,11 +108,47 @@ type RequestView struct {
 	FlowiOverlayMarks []FlowiOverlayMark `json:"flowiOverlayMarks"` // the header and query rows the chosen overlays set
 }
 
+// ExchangeChoice is one send of the request in the response picker.
+type ExchangeChoice struct {
+	ID      int    `json:"id"`
+	Label   string `json:"label"`   // "14:02:11 · 200 · 340 ms · 1.2 KB"
+	Current bool   `json:"current"` // the one the pane shows
+}
+
+// maxExchangeChoices is how many sends the picker lists: the newest.
+const maxExchangeChoices = 30
+
+// exchangesOf lists the sends of t in the history, newest first, marking the one shown (o.shown, else the latest).
+func exchangesOf(items []vm.Exchange, t flowi.RequestTarget, shown *vm.Exchange) []ExchangeChoice {
+	out := []ExchangeChoice{}
+	for _, ex := range items {
+		if ex.Target != t {
+			continue
+		}
+		label := ex.At.Local().Format(time.TimeOnly) + " · " + string(ex.Result.Status)
+		if rec := ex.Result.Record; rec != nil {
+			label = ex.At.Local().Format(time.TimeOnly) + " · " + codeOf(rec, string(ex.Result.Status))
+			if took := vm.TookText(rec.Timings.Total); took != "" {
+				label += " · " + took
+			}
+			if size := sizeOf(rec); size != "" {
+				label += " · " + size
+			}
+		}
+		out = append(out, ExchangeChoice{ID: ex.ID, Label: label, Current: (shown == nil && len(out) == 0) || (shown != nil && shown.ID == ex.ID)})
+		if len(out) == maxExchangeChoices {
+			break
+		}
+	}
+	return out
+}
+
 type openRequest struct {
 	req    *vm.Request
 	snip   *vm.Snippet
 	format vm.ViewFormat
 	shown  *vm.Exchange // an exchange of the history the user opened, instead of the latest send
+	live   *vm.Live     // the connection kept open from the screen of a message request
 }
 
 // RequestService is the set of requests open in the window.
@@ -146,7 +184,8 @@ func (s *RequestService) open(node string) (RequestView, error) {
 	}
 	req := vm.NewRequest(s.app.backend, s.app.worker, c, c.Requests[i])
 	req.SetScheduler(s.app.scheduler)
-	o := &openRequest{req: req, format: vm.ViewJSON, snip: vm.NewSnippet(s.app.backend, s.app.worker, s.app.workspace, req, s.snippetExcludesSecrets())}
+	o := &openRequest{req: req, format: vm.ViewJSON, snip: vm.NewSnippet(s.app.backend, s.app.worker, s.app.workspace, req, s.snippetExcludesSecrets()), live: vm.NewLive(s.app.backend, s.app.worker)}
+	o.live.OnChange(func() { s.app.emit("live", liveViewOf(node, o.live)) })
 	req.OnChange(func() {
 		s.app.workspace.SetLabel(node, shownLabel(s.app.workspace, node, req))
 		s.app.emit("request", s.view(node, o))
@@ -168,6 +207,7 @@ func (s *RequestService) open(node string) (RequestView, error) {
 func (s *RequestService) Close(node string) {
 	s.app.actor.Do(func() {
 		if o, ok := s.reqs[node]; ok {
+			o.live.Disconnect() // a connection kept open does not outlive the tab that shows it
 			o.req.Abandon()
 			o.snip.Close()
 			delete(s.reqs, node)
@@ -294,6 +334,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	if ex, ok := s.app.send.LastFor(t); ok {
 		last = &ex
 	}
+	v.Exchanges = exchangesOf(s.app.history.Items(), t, o.shown)
 	hasPost := slices.ContainsFunc(v.Pipeline, func(p PipelineRowView) bool { return p.Kind == "section" && strings.EqualFold(p.Title, postHooksTitle) })
 	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(s.app.backend, t.Collection, r.Current()), last, hasPost)...)
 	switch ex, ok := s.app.send.LastFor(t); {
@@ -447,6 +488,17 @@ func changeViews(cs []respdiff.Change) []ChangeView {
 // ComparePrevious compares the response the request shows with the one sent before it (the same request and
 // version, from this session's history): the status, the headers, and the body by JSON path or by line.
 func (s *RequestService) ComparePrevious(node string) (ResponseDiffView, error) {
+	return s.compare(node, 0)
+}
+
+// CompareWith compares the response the request shows with another send of the same request and version, by its id
+// in the response picker (the older one is the "before", whichever way round they are).
+func (s *RequestService) CompareWith(node string, id int) (ResponseDiffView, error) {
+	return s.compare(node, id)
+}
+
+// compare diffs the shown response with the send before it (with == 0) or with the send called with.
+func (s *RequestService) compare(node string, with int) (ResponseDiffView, error) {
 	type result struct {
 		view ResponseDiffView
 		err  error
@@ -458,26 +510,40 @@ func (s *RequestService) ComparePrevious(node string) (ResponseDiffView, error) 
 			ch <- result{err: errors.New("send the request first")}
 			return
 		}
-		var prev *vm.Exchange
+		var other *vm.Exchange
 		for _, ex := range s.app.history.Items() {
-			if ex.Target != shown.Target || ex.Version != shown.Version || ex.Result.Record == nil || (shown.ID != 0 && ex.ID >= shown.ID) {
+			if ex.Target != shown.Target || ex.Version != shown.Version || ex.Result.Record == nil {
 				continue
 			}
-			if prev == nil || ex.ID > prev.ID {
+			if with != 0 {
+				if ex.ID == with && ex.ID != shown.ID {
+					p := ex
+					other = &p
+				}
+				continue
+			}
+			if shown.ID != 0 && ex.ID >= shown.ID {
+				continue
+			}
+			if other == nil || ex.ID > other.ID {
 				p := ex
-				prev = &p
+				other = &p
 			}
 		}
-		if prev == nil {
+		if other == nil {
 			ch <- result{err: errors.New("there is no earlier response of this request to compare with")}
 			return
 		}
-		d := respdiff.Compare(*prev.Result.Record, *shown.Result.Record, respdiff.Options{})
+		older, newer := *other, shown
+		if newer.ID != 0 && older.ID > newer.ID {
+			older, newer = newer, older
+		}
+		d := respdiff.Compare(*older.Result.Record, *newer.Result.Record, respdiff.Options{})
 		label := func(ex vm.Exchange) string {
 			return ex.At.Format("15:04:05") + " · " + strconv.Itoa(ex.Result.Record.Status)
 		}
 		ch <- result{view: ResponseDiffView{
-			Older: label(*prev), Newer: label(shown), Same: d.Same(), OldStatus: d.OldStatus, NewStatus: d.NewStatus,
+			Older: label(older), Newer: label(newer), Same: d.Same(), OldStatus: d.OldStatus, NewStatus: d.NewStatus,
 			Headers: changeViews(d.Headers), Body: changeViews(d.Body), BodyMode: d.BodyMode, Truncated: d.Truncated, Hidden: d.Hidden, Volatile: d.Volatile,
 		}}
 	})

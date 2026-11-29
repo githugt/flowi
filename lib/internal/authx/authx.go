@@ -114,6 +114,8 @@ func New(a model.Auth, env Env) (Signer, error) {
 	switch a.Type {
 	case model.AuthAPIKey:
 		return newAPIKey(p)
+	case model.AuthBasic:
+		return newBasic(p)
 	case model.AuthDigest:
 		return newDigest(p, env)
 	case model.AuthOAuth2:

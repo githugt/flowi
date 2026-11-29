@@ -4,6 +4,7 @@ package vm_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/engine"
@@ -25,7 +26,7 @@ func onlyOf(b *vmtest.Backend, call int) []string { return b.RunOptionsLog[call]
 func TestDebug_Given_a_breakpoint_Then_the_run_goes_up_to_it_and_pauses_before_it(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
-	r.ToggleBreak("b")
+	_ = r.ToggleBreak("b")
 
 	// Act
 	r.Debug("staging", nil)
@@ -40,7 +41,7 @@ func TestDebug_Given_a_breakpoint_Then_the_run_goes_up_to_it_and_pauses_before_i
 func TestDebug_Given_a_pause_When_continued_Then_the_rest_runs_from_the_paused_step_and_the_session_ends(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
-	r.ToggleBreak("b")
+	_ = r.ToggleBreak("b")
 	r.Debug("staging", nil)
 	w.Wait()
 
@@ -60,8 +61,8 @@ func TestDebug_Given_a_pause_When_continued_Then_the_rest_runs_from_the_paused_s
 func TestDebug_Given_two_breakpoints_Then_each_segment_stops_at_the_next(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
-	r.ToggleBreak("a")
-	r.ToggleBreak("p")
+	_ = r.ToggleBreak("a")
+	_ = r.ToggleBreak("p")
 
 	// Act
 	r.Debug("staging", nil)
@@ -86,7 +87,7 @@ func TestDebug_Given_two_breakpoints_Then_each_segment_stops_at_the_next(t *test
 func TestStep_Given_a_pause_Then_one_step_runs_and_it_pauses_before_the_next(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
-	r.ToggleBreak("a")
+	_ = r.ToggleBreak("a")
 	r.Debug("staging", nil)
 	w.Wait()
 
@@ -118,7 +119,7 @@ func TestDebug_Given_a_segment_that_fails_Then_it_does_not_pause_for_the_next_br
 	// Arrange
 	r, b, w := debugFixture(t)
 	b.NextRun.Result = engine.RunResult{Status: engine.StatusFailed}
-	r.ToggleBreak("b")
+	_ = r.ToggleBreak("b")
 
 	// Act
 	r.Debug("staging", nil)
@@ -133,7 +134,7 @@ func TestDebug_Given_a_segment_that_fails_Then_it_does_not_pause_for_the_next_br
 func TestSetVar_Given_a_pause_When_a_variable_is_changed_Then_the_next_part_runs_with_the_new_value(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
-	r.ToggleBreak("b")
+	_ = r.ToggleBreak("b")
 	r.Debug("staging", nil)
 	w.Wait()
 
@@ -153,7 +154,7 @@ func TestSetVar_Given_a_pause_When_a_variable_is_changed_Then_the_next_part_runs
 func TestSetOutput_Given_a_pause_When_a_steps_output_is_changed_Then_later_steps_read_the_new_value(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
-	r.ToggleBreak("b")
+	_ = r.ToggleBreak("b")
 	r.Debug("staging", nil)
 	w.Wait()
 
@@ -171,7 +172,7 @@ func TestSetOutput_Given_a_pause_When_a_steps_output_is_changed_Then_later_steps
 func TestStopDebugging_Given_a_pause_Then_the_session_ends_and_continue_does_nothing(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
-	r.ToggleBreak("b")
+	_ = r.ToggleBreak("b")
 	r.Debug("staging", nil)
 	w.Wait()
 
@@ -191,11 +192,11 @@ func TestToggleBreak_Given_steps_Then_they_are_listed_in_flow_order_and_a_second
 	r, _, _ := debugFixture(t)
 
 	// Act
-	r.ToggleBreak("p")
-	r.ToggleBreak("a")
-	r.ToggleBreak("ghost")
+	_ = r.ToggleBreak("p")
+	_ = r.ToggleBreak("a")
+	_ = r.ToggleBreak("ghost")
 	order := r.Breaks()
-	r.ToggleBreak("p")
+	_ = r.ToggleBreak("p")
 
 	// Assert
 	if !slices.Equal(order, []string{"a", "p"}) || !slices.Equal(r.Breaks(), []string{"a"}) {
@@ -205,12 +206,65 @@ func TestToggleBreak_Given_steps_Then_they_are_listed_in_flow_order_and_a_second
 
 var _ = report.Run{}
 
+func TestToggleBreak_Given_a_step_inside_another_Then_it_is_refused_naming_the_step_that_holds_it(t *testing.T) {
+	// Before: a breakpoint on a step inside a loop or a branch was dropped without a word, and the run never paused.
+	r, _, _ := debugFixture(t)
+
+	err := r.ToggleBreak("x")
+
+	if err == nil || !strings.Contains(err.Error(), "x is inside p") || !strings.Contains(err.Error(), "put it on p") {
+		t.Fatalf("err %v", err)
+	}
+	if len(r.Breaks()) != 0 {
+		t.Fatalf("breaks %v", r.Breaks())
+	}
+	if err := r.ToggleBreak("ghost"); err == nil || !strings.Contains(err.Error(), "no step ghost") {
+		t.Fatalf("an unknown step: %v", err)
+	}
+}
+
+func TestRun_Given_a_session_paused_When_run_is_pressed_Then_the_session_ends_and_the_whole_flow_runs_once(t *testing.T) {
+	// Before: Run during a pause started a whole run and the session then paused again at the next breakpoint, its
+	// parts out of step with the results.
+	r, b, w := debugFixture(t)
+	_ = r.ToggleBreak("b")
+	_ = r.ToggleBreak("p")
+	r.Debug("staging", nil)
+	w.Wait()
+
+	r.Run("staging", nil)
+	w.Wait()
+
+	if r.Paused() != "" || len(b.RunOptionsLog) != 2 || b.RunOptionsLog[1].Only != nil {
+		t.Fatalf("paused %q, runs %d, last only %v", r.Paused(), len(b.RunOptionsLog), b.RunOptionsLog[len(b.RunOptionsLog)-1].Only)
+	}
+	r.Continue() // there is no session left to continue
+	w.Wait()
+	if len(b.RunOptionsLog) != 2 {
+		t.Fatalf("Continue ran after the session ended: %d runs", len(b.RunOptionsLog))
+	}
+}
+
+func TestRunPart_Given_a_session_paused_Then_running_a_part_by_hand_ends_it(t *testing.T) {
+	r, _, w := debugFixture(t)
+	_ = r.ToggleBreak("b")
+	r.Debug("staging", nil)
+	w.Wait()
+
+	ok := r.RunPart("staging", nil, "a", vm.ScopeOnly)
+	w.Wait()
+
+	if !ok || r.Paused() != "" {
+		t.Fatalf("ok %v paused %q", ok, r.Paused())
+	}
+}
+
 func TestDebug_Given_several_parts_Then_they_all_use_the_seed_of_the_first_so_generated_values_agree(t *testing.T) {
 	// Arrange
 	r, b, w := debugFixture(t)
 	b.NextRun.Result.Seed = 777
-	r.ToggleBreak("b")
-	r.ToggleBreak("p")
+	_ = r.ToggleBreak("b")
+	_ = r.ToggleBreak("p")
 
 	// Act
 	r.Debug("staging", nil)

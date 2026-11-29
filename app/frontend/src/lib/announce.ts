@@ -8,3 +8,8 @@ export function sendAnnouncement(sending: boolean, response: { title: string; to
   const took = response.took ? `, ${response.took}` : ''
   return `${response.title}${took}${response.passed ? '' : '. Checks failed'}`
 }
+
+/** What a screen reader hears after a row moved with Alt+Up or Alt+Down: where it went, "Orders: place 2 of 5". */
+export function moveAnnouncement(name: string, place: number, of: number): string {
+  return `${name}: place ${place} of ${of}`
+}

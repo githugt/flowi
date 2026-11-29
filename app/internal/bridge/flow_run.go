@@ -239,6 +239,36 @@ func (s *FlowService) RunPart(node, scope string, inputs map[string]string) erro
 	})
 }
 
+// PartProblems says what a partial run around the selected step would read that nothing has made yet: one plain
+// sentence each, none when the run can go ahead as it is.
+func (s *FlowService) PartProblems(node, scope string) ([]string, error) {
+	var lines []string
+	err := s.edit(node, func(o *openFlow) error {
+		sc, ok := map[string]vm.RunScope{"only": vm.ScopeOnly, "until": vm.ScopeUntil, "from": vm.ScopeFrom}[scope]
+		if !ok {
+			return fmt.Errorf("unknown scope %q", scope)
+		}
+		lines = o.run.PartProblems(o.selected, sc)
+		return nil
+	})
+	return append([]string{}, lines...), err
+}
+
+// PartSeedNote says when a part run around the selected step reads the results of the flow's latest saved run,
+// because this window has none ("The steps left out use the results of the saved run at 14:03."); "" when it does not.
+func (s *FlowService) PartSeedNote(node, scope string) (string, error) {
+	var note string
+	err := s.edit(node, func(o *openFlow) error {
+		sc, ok := map[string]vm.RunScope{"only": vm.ScopeOnly, "until": vm.ScopeUntil, "from": vm.ScopeFrom}[scope]
+		if !ok {
+			return fmt.Errorf("unknown scope %q", scope)
+		}
+		note = o.run.PartSeedNote(o.selected, sc)
+		return nil
+	})
+	return note, err
+}
+
 // Cancel stops a run in progress.
 func (s *FlowService) Cancel(node string) {
 	_ = s.edit(node, func(o *openFlow) error { o.run.Cancel(); return nil })
@@ -396,7 +426,7 @@ func runViewOf(o *openFlow) RunView {
 		}
 	}
 	if r := o.run.Result(); r.RunID != "" && v.Error == "" && !v.Running {
-		v.Summary = runSummary(string(r.Status), r.Seed, v.Statuses)
+		v.Summary = runSummary(string(r.Status), r.Seed, v.Statuses, o.run.Warnings())
 		if r.Seed != 0 {
 			v.Seed = strconv.FormatUint(r.Seed, 10)
 		}
@@ -406,7 +436,7 @@ func runViewOf(o *openFlow) RunView {
 
 // runSummary is the line after a run: how it ended, how many steps passed, failed or were left out, and the seed.
 // Before: only "passed · seed 7", so a failed run did not say how much of it had failed.
-func runSummary(status string, seed uint64, steps map[string]string) string {
+func runSummary(status string, seed uint64, steps map[string]string, warnings int) string {
 	var passed, failed, left int
 	for _, st := range steps {
 		switch st {
@@ -427,6 +457,10 @@ func runSummary(status string, seed uint64, steps map[string]string) string {
 	}
 	if left > 0 {
 		counts = append(counts, fmt.Sprintf("%d not run", left))
+	}
+	// Before: a check set to warn passed with no sign, so a run with warnings looked the same as one without.
+	if warnings > 0 {
+		counts = append(counts, fmt.Sprintf("%d %s", warnings, map[bool]string{true: "warning", false: "warnings"}[warnings == 1]))
 	}
 	if len(counts) == 0 {
 		return fmt.Sprintf("%s · seed %d", status, seed)

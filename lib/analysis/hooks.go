@@ -77,7 +77,7 @@ func (s hookScope) inlineRoots(c model.Collection) []root {
 		for i, step := range s.steps(phase) {
 			if len(step.Inline) > 0 {
 				out = append(out, root{c: c, file: s.file, path: yamlpath.Key(s.stepPath(phase, i), "inline"),
-					nodes: step.Inline, hook: s.stepLabel(phase, i, step)})
+					nodes: step.Inline, hook: s.stepLabel(phase, i, step), hookPhase: phase, hookOf: s.label})
 			}
 		}
 	}

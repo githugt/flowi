@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
+	"github.com/githugt/flowi/lib/model"
 )
 
 func TestDeletedNotice_should_name_one_item_and_count_several(t *testing.T) {
@@ -160,10 +162,10 @@ func deleteEntry(t *testing.T, app *App, ids ...string) MenuEntry {
 
 func TestUsesText_Given_steps_Then_names_each_place_and_what_happens(t *testing.T) {
 	// Before: deleting a request that flows ran said nothing, and each of them showed "unknown request id" afterwards.
-	none := usesText(nil)
-	one := usesText([]deleteUse{{Request: "Login", Where: "Shop › signup, step login"}})
-	many := usesText([]deleteUse{{"Login", "Shop › a, step x"}, {"Login", "Shop › b, step y"}})
-	mixed := usesText([]deleteUse{{"Login", "Shop › a, step x"}, {"Verify", "Shop › a, step z"}})
+	none := usesText(nil, false)
+	one := usesText([]deleteUse{{Request: "Login", Where: "Shop › signup, step login"}}, false)
+	many := usesText([]deleteUse{{"Login", "Shop › a, step x", false}, {"Login", "Shop › b, step y", false}}, false)
+	mixed := usesText([]deleteUse{{"Login", "Shop › a, step x", false}, {"Verify", "Shop › a, step z", false}}, false)
 
 	if none != "" {
 		t.Errorf("nothing uses it: %q", none)
@@ -187,7 +189,7 @@ func TestUsesText_Given_more_steps_than_it_lists_Then_counts_the_rest(t *testing
 		uses = append(uses, deleteUse{Request: "Login", Where: fmt.Sprintf("Shop › flow%d, step s", i)})
 	}
 
-	got := usesText(uses)
+	got := usesText(uses, false)
 
 	if !strings.Contains(got, "and 3 more") || strings.Contains(got, fmt.Sprintf("flow%d,", maxUsesListed)) {
 		t.Errorf("got %q", got)
@@ -263,4 +265,192 @@ func firstRow(t *testing.T, app *App, kind string) string {
 	}
 	t.Fatalf("no %s row", kind)
 	return ""
+}
+
+func TestDelete_menu_Given_a_hook_and_a_subflow_step_run_the_flow_Then_the_question_names_both_in_words(t *testing.T) {
+	// Before: deleting a flow that another flow calls or a hook runs gave no warning, and each of them then failed with
+	// FLW-REF-002.
+	app, _, b := twoCollections(t)
+	flow := firstRow(t, app, "flow")
+	n := app.workspace.Node(flow)
+	b.FlowCallersOf = map[flowi.FlowTarget][]analysis.Caller{
+		{Collection: n.Collection, Flow: n.Flow}: {
+			{Collection: "Shop", File: "/s/flows/checkout.arazzo.yaml", Flow: "checkout", FlowName: "Happy checkout", Node: "t", StepName: "Get token"},
+			{Collection: "Shop", File: "/s/collection.yaml", HookPhase: "post", HookOf: "request auth/login", Hook: "post · request auth/login · flow x"},
+		},
+	}
+
+	e := deleteEntry(t, app, flow)
+
+	for _, want := range []string{" is used by 2 steps:", "• Shop › Happy checkout, step Get token", "• Shop › post-hook of request auth/login", "pick another flow"} {
+		if !strings.Contains(e.Confirm, want) {
+			t.Errorf("%q is missing %q", e.Confirm, want)
+		}
+	}
+	if e.ConfirmTitle != "Delete a flow in use" || e.ConfirmAction != "Delete anyway" {
+		t.Errorf("title %q, button %q", e.ConfirmTitle, e.ConfirmAction)
+	}
+}
+
+func TestDelete_menu_Given_the_only_caller_of_a_flow_goes_with_it_Then_nothing_is_asked(t *testing.T) {
+	app, _, b := twoCollections(t)
+	flow := firstRow(t, app, "flow")
+	n := app.workspace.Node(flow)
+	b.FlowCallersOf = map[flowi.FlowTarget][]analysis.Caller{
+		{Collection: n.Collection, Flow: n.Flow}: {{Collection: "Shop", File: n.File, Flow: "itself", Node: "again"}},
+	}
+
+	e := deleteEntry(t, app, flow)
+
+	if e.Confirm != "" {
+		t.Errorf("%q", e.Confirm)
+	}
+}
+
+func TestCallerPlace_Given_names_Then_the_names_are_used_and_else_the_path_and_the_id(t *testing.T) {
+	named := callerPlace(analysis.Caller{Collection: "Shop", Flow: "checkout/happy", FlowName: "Happy checkout", Node: "n3", StepName: "Get token"})
+	plain := callerPlace(analysis.Caller{Collection: "Shop", Flow: "checkout/happy", Node: "n3"})
+	inline := callerPlace(analysis.Caller{Collection: "Shop", Node: "again", HookPhase: "pre", HookOf: "collection Shop", Hook: "pre · collection Shop · inline #0"})
+
+	if named != "Shop › Happy checkout, step Get token" || plain != "Shop › checkout/happy, step n3" || inline != "Shop › pre-hook of collection Shop, step again" {
+		t.Errorf("%q | %q | %q", named, plain, inline)
+	}
+}
+
+func TestMoveQuestion_Given_a_request_that_flows_run_moves_to_another_collection_Then_the_steps_are_named_and_the_button_says_anyway(t *testing.T) {
+	// Before: MoveInto asked nothing, and the flows then showed "unknown request".
+	app, _, b := twoCollections(t)
+	login := rowOf(t, app, "request", "Login")
+	n := app.workspace.Node(login)
+	b.CallersOf = map[flowi.RequestTarget][]analysis.Caller{
+		{Collection: n.Collection, Request: n.Request}: {{Collection: "Shop", File: "/s/flows/signup.arazzo.yaml", Flow: "signup", Node: "login"}},
+	}
+	billing := rowOf(t, app, "collection", "Billing")
+
+	q := app.Workspace().MoveQuestion([]string{login}, billing)
+
+	for _, want := range []string{"Login is used by 1 step", "Shop › signup, step login", "from its new collection"} {
+		if !strings.Contains(q.Text, want) {
+			t.Errorf("%q is missing %q", q.Text, want)
+		}
+	}
+	if q.Action != "Move anyway" || q.Title != "Move a request in use" {
+		t.Errorf("title %q, button %q", q.Title, q.Action)
+	}
+}
+
+func TestMoveQuestion_Given_a_move_inside_one_collection_Then_nothing_is_asked(t *testing.T) {
+	app, _, b := twoCollections(t)
+	login := rowOf(t, app, "request", "Login")
+	n := app.workspace.Node(login)
+	b.CallersOf = map[flowi.RequestTarget][]analysis.Caller{
+		{Collection: n.Collection, Request: n.Request}: {{Collection: "Shop", Flow: "signup", Node: "login"}},
+	}
+	same := rowOf(t, app, "collection", "Shop")
+
+	q := app.Workspace().MoveQuestion([]string{login}, same)
+
+	if q != (DeleteQuestion{}) {
+		t.Errorf("the id keeps the flow pointing at it: %+v", q)
+	}
+}
+
+func TestDeleteQuestion_Given_a_request_in_use_Then_the_editor_gets_the_same_question_as_the_tree(t *testing.T) {
+	// Before: the editor's "Delete this request…" asked a bare "Delete X?" and skipped the warning.
+	app, _, b := twoCollections(t)
+	login := rowOf(t, app, "request", "Login")
+	n := app.workspace.Node(login)
+	b.CallersOf = map[flowi.RequestTarget][]analysis.Caller{
+		{Collection: n.Collection, Request: n.Request}: {{Collection: "Shop", File: "/s/flows/signup.arazzo.yaml", Flow: "signup", Node: "login"}},
+	}
+
+	q := app.Workspace().DeleteQuestion([]string{login})
+
+	menu := deleteEntry(t, app, login)
+	if q.Text != menu.Confirm || q.Title != menu.ConfirmTitle || q.Action != "Delete anyway" {
+		t.Errorf("editor %+v, menu %q %q %q", q, menu.Confirm, menu.ConfirmTitle, menu.ConfirmAction)
+	}
+}
+
+func TestDelete_Given_a_folder_Then_it_goes_to_the_trash_and_Undo_brings_it_back(t *testing.T) {
+	// Before: a folder was removed for good, with "This cannot be undone" and no Undo.
+	app, pub, b := twoCollections(t)
+	folder := rowOf(t, app, "folder", "invoices")
+	menu := deleteEntry(t, app, folder)
+
+	app.Workspace().Do("delete", []string{folder}, "", "")
+
+	d, ok := pub.last["deleted"].(Deleted)
+	if !ok || len(d.IDs) != 1 || !b.Called("DeleteFolderToTrash requests/invoices") {
+		t.Fatalf("told %+v; calls %v", pub.last["deleted"], b.Calls)
+	}
+	if !strings.Contains(menu.Confirm, "Trash") || strings.Contains(menu.Confirm, "cannot be undone") {
+		t.Errorf("the question must not say it is permanent: %q", menu.Confirm)
+	}
+}
+
+func TestTrashView_Given_items_Then_each_row_says_where_it_came_from_and_where_Restore_puts_it(t *testing.T) {
+	// Before: a row said what it was and when, not which collection it came from or where it would land.
+	mounted := map[model.ID]string{"C1": "Shop"}
+	at := time.Now()
+
+	here := trashRow(flowi.TrashedItem{ID: "1", Kind: flowi.TrashRequest, Name: "Login", Collection: "C1", CollectionName: "Shop", TrashedAt: at}, mounted)
+	gone := trashRow(flowi.TrashedItem{ID: "2", Kind: flowi.TrashFlow, Name: "Signup", Collection: "C9", CollectionName: "Old API", TrashedAt: at}, mounted)
+	swept := trashRow(flowi.TrashedItem{ID: "3", Kind: flowi.TrashRequest, Name: "untitled", TrashedAt: at}, mounted)
+	draft := trashRow(flowi.TrashedItem{ID: "4", Kind: flowi.TrashCollection, Name: "Sketch", Collection: "C5", TrashedAt: at}, mounted)
+
+	if here.From != "Shop" || here.Lands != "Shop" || here.LandsNote != "" {
+		t.Errorf("here %+v", here)
+	}
+	if gone.From != "Old API" || gone.Lands != "Drafts" || !strings.Contains(gone.LandsNote, "Old API is not open any more") {
+		t.Errorf("gone %+v", gone)
+	}
+	if swept.From != "" || swept.Lands != "Drafts" || swept.LandsNote != "" {
+		t.Errorf("swept %+v", swept)
+	}
+	if draft.Lands != "Collections, as a draft" {
+		t.Errorf("draft %+v", draft)
+	}
+}
+
+func TestDeletedNotice_Given_a_collection_Then_the_toast_says_where_it_was_deleted_from(t *testing.T) {
+	one := deletedNotice([]flowi.TrashedItem{{ID: "t1", Name: "Login", CollectionName: "Shop"}})
+	same := deletedNotice([]flowi.TrashedItem{{ID: "t1", CollectionName: "Shop"}, {ID: "t2", CollectionName: "Shop"}})
+	mixed := deletedNotice([]flowi.TrashedItem{{ID: "t1", CollectionName: "Shop"}, {ID: "t2", CollectionName: "Billing"}})
+
+	if one.Text != "Deleted Login from Shop" || same.Text != "Deleted 2 items from Shop" || mixed.Text != "Deleted 2 items" {
+		t.Errorf("%q | %q | %q", one.Text, same.Text, mixed.Text)
+	}
+}
+
+func TestDiscardQuestion_Given_flows_in_another_collection_run_its_requests_Then_the_question_names_them(t *testing.T) {
+	// Before: discarding a collection said "everything in it" and nothing of the flows elsewhere that ran its requests.
+	app, _, b := twoCollections(t)
+	b.CallersOf = map[flowi.RequestTarget][]analysis.Caller{
+		{Collection: "C2", Request: "R7"}: {
+			{Collection: "Shop", CollectionID: "C1", File: "/s/flows/nightly.arazzo.yaml", Flow: "nightly", FlowName: "Nightly", Node: "list", StepName: "List invoices"},
+			{Collection: "Billing", CollectionID: "C2", File: "/b/flows/own.arazzo.yaml", Flow: "own", Node: "x"}, // goes with it
+		},
+	}
+
+	q := app.Manager().DiscardQuestion("C2")
+
+	for _, want := range []string{"draft collection Billing", "Trash", "List is used by 1 step", "Shop › Nightly, step List invoices"} {
+		if !strings.Contains(q.Text, want) {
+			t.Errorf("%q is missing %q", q.Text, want)
+		}
+	}
+	if strings.Contains(q.Text, "own") || q.Action != "Delete anyway" {
+		t.Errorf("a step in the collection itself is not left behind: %q, button %q", q.Text, q.Action)
+	}
+}
+
+func TestDiscardQuestion_Given_nothing_runs_it_Then_it_is_the_plain_question(t *testing.T) {
+	app, _, _ := twoCollections(t)
+
+	q := app.Manager().DiscardQuestion("C2")
+
+	if !strings.Contains(q.Text, "1 request, 0 flows") || q.Action != "" {
+		t.Errorf("%+v", q)
+	}
 }

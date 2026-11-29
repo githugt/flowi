@@ -260,7 +260,7 @@ func (m *mapping) graphQL() *model.GraphQL {
 	if !ok {
 		return nil
 	}
-	g := &model.GraphQL{Query: gm.str("query"), Variables: gm.str("variables"), Operation: gm.str("operation")}
+	g := &model.GraphQL{Query: gm.str("query"), Variables: gm.str("variables"), Operation: gm.str("operation"), ConnectionParams: gm.str("connection_params")}
 	if rm, ok := gm.child("receive"); ok {
 		g.Receive = &model.AsyncReceive{Count: int(rm.integer("count")), Timeout: rm.duration("timeout"), Match: rm.str("match")}
 		rm.closeStrict()
@@ -455,6 +455,7 @@ func encodeBody(b model.Body) yaml.MapSlice {
 		gm.put("query", g.Query)
 		gm.put("variables", g.Variables)
 		gm.put("operation", g.Operation)
+		gm.put("connection_params", g.ConnectionParams)
 		if g.Receive != nil {
 			var r omap
 			if g.Receive.Count != 0 {

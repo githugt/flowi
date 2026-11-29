@@ -51,7 +51,15 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		if err := readEvents(ctx, resp, op, messages); err != nil && ctx.Err() == nil {
+		push := func(m transport.Message) bool {
+			select {
+			case messages <- m:
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		}
+		if err := readEvents(resp, op, push); err != nil && ctx.Err() == nil {
 			failed <- err
 		}
 	}()
@@ -86,8 +94,8 @@ func open(ctx context.Context, op transport.Operation) (*http.Response, error) {
 	return resp, nil
 }
 
-// readEvents parses the stream and sends each dispatched event to out.
-func readEvents(ctx context.Context, resp *http.Response, op transport.Operation, out chan<- transport.Message) error {
+// readEvents parses the stream and hands each dispatched event to push, which says false when the reader should stop.
+func readEvents(resp *http.Response, op transport.Operation, push func(transport.Message) bool) error {
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
 	var data []string
@@ -104,12 +112,7 @@ func readEvents(ctx context.Context, resp *http.Response, op transport.Operation
 		if event != "" {
 			m.Headers = append(m.Headers, transport.Header{Name: "event", Value: event})
 		}
-		select {
-		case out <- m:
-			return true
-		case <-ctx.Done():
-			return false
-		}
+		return push(m)
 	}
 	for sc.Scan() {
 		line := sc.Text()

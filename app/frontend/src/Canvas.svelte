@@ -784,6 +784,17 @@
   let pulse = $state('')
   let pulseTimer: ReturnType<typeof setTimeout> | undefined
 
+  /** Pans to the step only when it is out of sight (or cut by the edge), so a view that already shows it is left alone. */
+  export function ensureVisible(step: string) {
+    const u = units.find((x) => x.nodes.includes(step))
+    if (!u || !svg) return
+    const r = svg.getBoundingClientRect()
+    const left = u.x * view.k + view.x
+    const top = u.y * view.k + view.y
+    const inside = left >= 0 && top >= 0 && left + u.w * view.k <= r.width && top + u.h * view.k <= r.height
+    if (!inside) reveal(step)
+  }
+
   /** Pans so the unit holding step is in the middle (zooming in when the view is far out) and pulses it. */
   export function reveal(step: string) {
     const u = units.find((x) => x.nodes.includes(step))
@@ -1062,7 +1073,7 @@
       <g class="unit {u.kind} {status}" class:selected={selectedUnits.has(u.id)} class:pulse={pulse === u.id} class:dragging={moving?.id === u.id} class:blocked={!!link && blocked[u.id] !== undefined}
         transform={`translate(${p.x} ${p.y})`} onpointerdown={(e) => onunit(e, u)} oncontextmenu={(e) => { const c = toCanvas(e.clientX, e.clientY); if (!oncontext || !c) return; e.preventDefault(); oncontext(stepAt(u, c.x, c.y), e) }} ondblclick={() => (u.kind === 'strip' && (u.nodes.length > 1 || u.collapsed) ? oncollapse(u.id, !u.collapsed) : onopen && (u.kind === 'request' || u.kind === 'card') && onopen(u.nodes[u.core ?? 0]))} role="button" tabindex="-1">
         {#if u.card && card?.face}
-          <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} skipped={card.skipped} breakpoint={card.break} note={card.skipNote} colour={card.color || undefined}
+          <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} skipped={card.skipped} breakpoint={card.break} paused={card.paused} note={card.skipNote} colour={card.color || undefined}
             toolbar={!!ontoolbar && editable && selection.length === 1 && selectedUnits.has(u.id) && !moving && !link}
             ontool={(tool, e) => ontoolbar?.(tool, u.nodes[u.core ?? 0], e)} oncolour={(c) => oncolour?.(u.nodes[u.core ?? 0], c)} arrowStyle={card.arrowStyle} onarrows={(style) => onarrows?.(u.nodes[u.core ?? 0], style)}
             onopen={onopen && (u.types[0] === 'request' || u.types[0] === 'subflow') ? () => onopen(u.nodes[u.core ?? 0]) : undefined} openLabel={u.types[0] === 'subflow' ? 'Open flow' : 'Open request'}

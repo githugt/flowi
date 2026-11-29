@@ -4,7 +4,7 @@
   import { anchorAt, type MenuAt } from './lib/menuanchor'
   import Modal from './Modal.svelte'
   // The tools of the open flow beyond Run: a matrix of runs, the access check, the drift check, and the sequence diagram
-  // of the last run. Each opens a dialog; the checks run the saved flow, so an unsaved flow is refused with a message.
+  // of the last run. Each opens a dialog; the checks run the saved flow, so they are off (with the reason) while the flow is unsaved.
   import Button from './Button.svelte'
   import Hint from './Hint.svelte'
   import { copy as copyText } from './lib/clip'
@@ -13,7 +13,12 @@
   import { verdictText } from './lib/accessverdict'
   import { checkedText, choicesOf, isStale } from './lib/accessage'
   import { errorText } from './lib/errors'
-  import { matrixNote } from './lib/matrixlimit'
+  import { matrixCells, matrixNote } from './lib/matrixlimit'
+  import CheckHeader from './CheckHeader.svelte'
+  import { app } from './lib/app.svelte'
+  import { ui } from './lib/ui.svelte'
+  import { checkEnvs, checkUnknownQuestion, checkWritesQuestion, protectedAmong } from './lib/checkgate'
+  import { inputsToSend, lastInputs, missingInputs, rememberInputs, requiredKeys } from './lib/runinputs'
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import MatrixResult from './MatrixResult.svelte'
   import MatrixRunning from './MatrixRunning.svelte'
@@ -29,18 +34,28 @@
   type Tool = '' | 'matrix' | 'access' | 'drift' | 'sequence'
   let menu = $state(false)
   let menuAt = $state<MenuAt>({ x: 0, y: 0 })
-  const menuItems: MenuItem[] = [
-    { label: 'Run a matrix…', onselect: () => open('matrix') },
-    { label: 'Check access…', onselect: () => open('access') },
-    { label: 'Check drift…', onselect: () => open('drift') },
+  // The checks run the file on disk, so they wait for a save; the sequence diagram is drawn from the last run and does
+  // not. Before: all four opened a dialog that then said "save the flow first".
+  const SAVE_FIRST = 'Save the flow first: this runs the saved file'
+  const menuItems = $derived<MenuItem[]>([
+    { label: 'Run a matrix…', onselect: () => open('matrix'), disabled: view.dirty, title: view.dirty ? SAVE_FIRST : undefined },
+    { label: 'Check access…', onselect: () => open('access'), disabled: view.dirty, title: view.dirty ? SAVE_FIRST : undefined },
+    { label: 'Check drift…', onselect: () => open('drift'), disabled: view.dirty, title: view.dirty ? SAVE_FIRST : undefined },
     { label: 'Sequence diagram of the last run…', onselect: () => open('sequence'), separated: true },
-  ]
+  ])
   let tool = $state<Tool>('')
   const TITLES: Record<string, string> = { matrix: 'Run a matrix', access: 'Check access', drift: 'Check drift', sequence: 'Sequence diagram of the last run' }
   const toolTitle = $derived(TITLES[tool ?? ''] ?? 'Flow checks')
   let choices = $state<ChecksChoices>({ envs: [], overlays: [], inputs: [], steps: [] })
   let busy = $state(false)
   let error = $state('')
+
+  // The values the checks run the flow with, kept for the flow (the Run dialog's are the same): a check is a run.
+  let values = $state<Record<string, string>>({})
+  let empty = $state<string[]>([])
+  const flowInputs = $derived(view.form.flow.inputs)
+  const selectedEnv = $derived(app.tree?.selected ?? '')
+  const protectedEnvs = $derived(app.tree?.protected ?? [])
 
   // matrix
   let byEnv = $state<string[]>([])
@@ -79,8 +94,11 @@
     error = ''
     tool = t
     matrix = access = sequence = null // a drift check stays, so closing the dialog does not lose it
+    const kept = lastInputs(node, flowInputs.map((i) => i.key))
+    values = { ...kept.values }
+    empty = kept.empty
     try {
-      choices = (await FlowService.CheckChoices(node)) as unknown as ChecksChoices
+      if (t !== 'sequence') choices = (await FlowService.CheckChoices(node)) as unknown as ChecksChoices
       if (t === 'access') await restoreAccess()
       if (t === 'sequence') await draw()
     } catch (e) {
@@ -116,9 +134,43 @@
   })
   const note = $derived(matrixNote(dims, 'run'))
 
-  const runMatrix = () => run(() => FlowService.RunMatrix(node, dims, {}), (v) => (matrix = v as unknown as MatrixView))
-  const runAccess = () => run(() => FlowService.CheckAccess(node, owner, others, stepsChosen, {}), (v) => (access = v as unknown as AccessView))
-  const runDrift = () => run(() => FlowService.CheckDrift(node, '', failNew ? ['new', 'missing', 'changed'] : ['missing', 'changed']), (v) => (drift = v as unknown as DriftView))
+  // A required input must have a value (or be sent empty) before a check runs, as for Run; the one a matrix varies
+  // is given by the matrix itself.
+  const required = $derived(requiredKeys(flowInputs.filter((i) => i.key !== (tool === 'matrix' ? inputName : ''))))
+  const needsValues = $derived(missingInputs(required, values, empty).length > 0)
+  const given = () => {
+    rememberInputs(node, values, empty)
+    return inputsToSend(values, empty)
+  }
+
+  // A check is a run of the flow, so a protected environment asks first: the steps that change data, and how many times
+  // the check runs them. Before: the three checks went out with no question, up to 100 runs of a write in a matrix.
+  async function guarded(envs: string[], times: string, go: () => void) {
+    const protectedHere = protectedAmong(envs, protectedEnvs)
+    if (!protectedHere.length) return go()
+    let text = ''
+    try {
+      const lines = (await FlowService.Writes(node)) ?? []
+      if (lines.length) text = checkWritesQuestion(protectedHere, lines, times)
+    } catch {
+      text = checkUnknownQuestion(protectedHere)
+    }
+    if (text) ui.confirm(`Run in ${protectedHere.join(', ')}?`, text, go, 'Run')
+    else go()
+  }
+
+  const runMatrix = () =>
+    guarded(checkEnvs(byEnv, selectedEnv), `${matrixCells(dims)} ${matrixCells(dims) === 1 ? 'time' : 'times'}`, () =>
+      run(() => FlowService.RunMatrix(node, dims, given()), (v) => (matrix = v as unknown as MatrixView)),
+    )
+  const runAccess = () =>
+    guarded([selectedEnv], 'once as the owner, then again for each step tried as each other identity', () =>
+      run(() => FlowService.CheckAccess(node, owner, others, stepsChosen, given()), (v) => (access = v as unknown as AccessView)),
+    )
+  const runDrift = () =>
+    guarded([selectedEnv], 'once', () =>
+      run(() => FlowService.CheckDrift(node, '', failNew ? ['new', 'missing', 'changed'] : ['missing', 'changed'], given()), (v) => (drift = v as unknown as DriftView)),
+    )
   const accept = (requests: string[]) => run(() => FlowService.AcceptDrift(node, requests), (v) => (drift = v as unknown as DriftView))
   const draw = () => run(() => FlowService.Sequence(node, quiet), (v) => (sequence = v as unknown as SequenceView))
 
@@ -145,6 +197,7 @@
     {#snippet badge()}{#if tool === 'drift'}<Hint>{glossary.drift}</Hint>{/if}{/snippet}
     {#if tool === 'matrix'}
       <p class="note">Runs the saved flow once for every combination you pick, one after the other, and shows a grid of passes and failures. Pick at least one thing to vary.</p>
+      <CheckHeader envs={checkEnvs(byEnv, selectedEnv)} selected={selectedEnv} picked={byEnv.length > 0} {protectedEnvs} inputs={flowInputs} skip={inputName ? [inputName] : []} bind:values bind:empty />
       <div class="group"><strong>Environments</strong>
         {#each choices.envs as e}<span class="opt"><Checkbox checked={byEnv.includes(e)} onchange={() => (byEnv = toggle(byEnv, e))}>{e}</Checkbox></span>{/each}
         {#if !choices.envs.length}<span class="muted">none yet</span>{/if}
@@ -165,7 +218,7 @@
         {:else}
           <span class={note.over ? 'bad' : 'muted'} role={note.over ? 'alert' : undefined}>{note.text}</span>
         {/if}
-        <Button variant="primary" disabled={busy || !dims.length || note.over} onclick={runMatrix}>{busy ? 'Running…' : 'Run'}</Button>
+        <Button variant="primary" disabled={busy || !dims.length || note.over || needsValues} title={needsValues ? 'Give the required inputs a value, or send them empty' : ''} onclick={runMatrix}>{busy ? 'Running…' : 'Run'}</Button>
         <Button onclick={close}>Close</Button>
       </div>
       {#if matrix}<MatrixResult {matrix} />
@@ -173,6 +226,7 @@
 
     {:else if tool === 'access'}
       <p class="note">Runs the flow as the <strong>owner</strong>, then tries its steps as every other identity, standing on what the owner made. A step another identity can reach is a broken access rule. An identity is a flowi overlay that makes the request that user's (it sets the Authorization header, a cookie or an API key).</p>
+      <CheckHeader envs={[selectedEnv]} selected={selectedEnv} {protectedEnvs} inputs={flowInputs} bind:values bind:empty />
       <div class="group"><strong>Owner</strong>
         <Select bind:value={owner}><option value="">choose…</option>{#each choices.overlays as o}<option value={o}>{o}</option>{/each}</Select>
       </div>
@@ -184,7 +238,7 @@
         {#each choices.steps as s}<span class="opt"><Checkbox checked={stepsChosen.includes(s)} onchange={() => (stepsChosen = toggle(stepsChosen, s))}>{s}</Checkbox></span>{/each}
       </div>
       <div class="actions">
-        <Button variant="primary" disabled={busy || !owner || !others.length} onclick={runAccess}>{busy ? 'Running…' : 'Check'}</Button>
+        <Button variant="primary" disabled={busy || !owner || !others.length || needsValues} title={needsValues ? 'Give the required inputs a value, or send them empty' : ''} onclick={runAccess}>{busy ? 'Running…' : 'Check'}</Button>
         <Button onclick={close}>Close</Button>
       </div>
       {#if access}
@@ -203,9 +257,10 @@
 
     {:else if tool === 'drift'}
       <p class="note">Runs the flow without learning and compares every response with the schema stored for it: fields the schema does not know (<strong>new</strong>), required fields that are gone (<strong>missing</strong>) and fields of another type (<strong>changed</strong>). The stored schemas are not touched until you press Accept on a request, so the next check measures against the same baseline.</p>
+      <CheckHeader envs={[selectedEnv]} selected={selectedEnv} {protectedEnvs} inputs={flowInputs} bind:values bind:empty />
       <span class="opt"><Checkbox bind:checked={failNew}>A new field also fails the check (missing and changed always do)</Checkbox></span>
       <div class="actions">
-        <Button variant="primary" disabled={busy} onclick={runDrift}>{busy ? 'Running…' : 'Run and compare'}</Button>
+        <Button variant="primary" disabled={busy || needsValues} title={needsValues ? 'Give the required inputs a value, or send them empty' : ''} onclick={runDrift}>{busy ? 'Running…' : 'Run and compare'}</Button>
         <Button onclick={close}>Close</Button>
       </div>
       {#if drift}

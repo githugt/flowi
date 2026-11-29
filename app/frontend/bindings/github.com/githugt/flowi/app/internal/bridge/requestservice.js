@@ -115,6 +115,19 @@ export function ComparePrevious(node) {
 }
 
 /**
+ * CompareWith compares the response the request shows with another send of the same request and version, by its id
+ * in the response picker (the older one is the "before", whichever way round they are).
+ * @param {string} node
+ * @param {number} id
+ * @returns {$CancellablePromise<$models.ResponseDiffView>}
+ */
+export function CompareWith(node, id) {
+    return $Call.ByID(1378332101, node, id).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType3($result);
+    }));
+}
+
+/**
  * Cookies lists the cookies of the request's collection.
  * @param {string} node
  * @returns {$CancellablePromise<$models.CookiesView>}
@@ -354,6 +367,19 @@ export function GenerateRequests(node) {
 }
 
 /**
+ * IntrospectGraphQL asks the server of the GraphQL request for its schema, with the request's address,
+ * authentication and environment, so the query box can complete type, field and argument names. Nothing is saved
+ * or recorded. It waits for the server, so it must not run inside the actor.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.GraphQLSchemaView>}
+ */
+export function IntrospectGraphQL(node) {
+    return $Call.ByID(3280713318, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType12($result);
+    }));
+}
+
+/**
  * Keep stores the unsaved edits of the open requests among nodes in their
  * edit slots, as the autosave would. Moving a request takes its edit slot
  * along, but closing its tab first dropped what the autosave had not stored
@@ -365,6 +391,55 @@ export function GenerateRequests(node) {
  */
 export function Keep(nodes) {
     return $Call.ByID(2665751983, nodes);
+}
+
+/**
+ * LiveClear empties the message list of the connection, keeping the connection.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function LiveClear(node) {
+    return $Call.ByID(1359095485, node);
+}
+
+/**
+ * LiveConnect opens the connection of the request as its screen shows it (the selected version, as edited, in the
+ * selected environment) and keeps it open; the "live" event follows it. Nothing is sent or saved.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function LiveConnect(node) {
+    return $Call.ByID(1301562534, node);
+}
+
+/**
+ * LiveDisconnect closes the kept-open connection of the request; the messages stay to be read.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function LiveDisconnect(node) {
+    return $Call.ByID(260973770, node);
+}
+
+/**
+ * LiveSend sends text, as written, over the kept-open connection and lists it as sent.
+ * @param {string} node
+ * @param {string} text
+ * @returns {$CancellablePromise<void>}
+ */
+export function LiveSend(node, text) {
+    return $Call.ByID(974140222, node, text);
+}
+
+/**
+ * LiveState is the kept-open connection of the request now.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.LiveView>}
+ */
+export function LiveState(node) {
+    return $Call.ByID(3948806757, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType13($result);
+    }));
 }
 
 /**
@@ -394,7 +469,7 @@ export function MakeJSONRPC(node) {
  */
 export function MatrixChoices(node) {
     return $Call.ByID(1769827061, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType12($result);
+        return $$createType14($result);
     }));
 }
 
@@ -408,7 +483,7 @@ export function MatrixChoices(node) {
  */
 export function Missing(node) {
     return $Call.ByID(3886754734, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType15($result);
     }));
 }
 
@@ -430,7 +505,7 @@ export function NewVersion(node, label) {
  */
 export function Open(node) {
     return $Call.ByID(4108184050, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
+        return $$createType16($result);
     }));
 }
 
@@ -557,7 +632,7 @@ export function PrettyJSON(text) {
  */
 export function PreviewOverlay(node) {
     return $Call.ByID(538770798, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType17($result);
     }));
 }
 
@@ -580,7 +655,7 @@ export function Revert(node) {
  */
 export function RunMatrix(node, dims) {
     return $Call.ByID(4177743998, node, dims).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType16($result);
+        return $$createType18($result);
     }));
 }
 
@@ -698,7 +773,7 @@ export function SaveToOverlay(node, chosen) {
  */
 export function Schemas(node) {
     return $Call.ByID(208416882, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType20($result);
     }));
 }
 
@@ -1113,7 +1188,7 @@ export function SetVersionDetails(node, name, docs) {
  */
 export function Settings(node) {
     return $Call.ByID(2559697551, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType19($result);
+        return $$createType21($result);
     }));
 }
 
@@ -1157,7 +1232,7 @@ export function ShowStored(node, version, name) {
  */
 export function SpecOrigin(node) {
     return $Call.ByID(255391863, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType20($result);
+        return $$createType22($result);
     }));
 }
 
@@ -1169,7 +1244,7 @@ export function SpecOrigin(node) {
  */
 export function StoredResponses(node) {
     return $Call.ByID(137001887, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType24($result);
     }));
 }
 
@@ -1184,7 +1259,7 @@ export function StoredResponses(node) {
  */
 export function Suggest(node, text, caret) {
     return $Call.ByID(3675986336, node, text, caret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType23($result);
+        return $$createType25($result);
     }));
 }
 
@@ -1227,7 +1302,7 @@ export function SwitchType(node, id) {
  */
 export function TemplateSpans(node, text) {
     return $Call.ByID(5657029, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1250,7 +1325,7 @@ export function TestConnection(node) {
  */
 export function URLSpans(node, text) {
     return $Call.ByID(4003298604, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1261,7 +1336,7 @@ export function URLSpans(node, text) {
  */
 export function UsedBy(node) {
     return $Call.ByID(3438422550, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType26($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1274,7 +1349,7 @@ export function UsedBy(node) {
  */
 export function VariableHint(expr) {
     return $Call.ByID(1651662155, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1291,19 +1366,21 @@ const $$createType8 = $models.SuggestionView.createFrom;
 const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = $models.FlowiOverlayDiffView.createFrom;
 const $$createType11 = $models.GeneratedView.createFrom;
-const $$createType12 = $models.RequestMatrixChoices.createFrom;
-const $$createType13 = $models.MissingView.createFrom;
-const $$createType14 = $models.RequestView.createFrom;
-const $$createType15 = $models.OverlayPreviewView.createFrom;
-const $$createType16 = $models.MatrixView.createFrom;
-const $$createType17 = $models.SchemaView.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = $models.RequestSettingsView.createFrom;
-const $$createType20 = $models.SpecOriginView.createFrom;
-const $$createType21 = $models.StoredView.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = $models.SuggestView.createFrom;
-const $$createType24 = $models.SpanView.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = $models.UsedByView.createFrom;
-const $$createType27 = $models.VariableHintView.createFrom;
+const $$createType12 = $models.GraphQLSchemaView.createFrom;
+const $$createType13 = $models.LiveView.createFrom;
+const $$createType14 = $models.RequestMatrixChoices.createFrom;
+const $$createType15 = $models.MissingView.createFrom;
+const $$createType16 = $models.RequestView.createFrom;
+const $$createType17 = $models.OverlayPreviewView.createFrom;
+const $$createType18 = $models.MatrixView.createFrom;
+const $$createType19 = $models.SchemaView.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = $models.RequestSettingsView.createFrom;
+const $$createType22 = $models.SpecOriginView.createFrom;
+const $$createType23 = $models.StoredView.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = $models.SuggestView.createFrom;
+const $$createType26 = $models.SpanView.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = $models.UsedByView.createFrom;
+const $$createType29 = $models.VariableHintView.createFrom;

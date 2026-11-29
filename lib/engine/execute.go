@@ -153,7 +153,10 @@ func (r *runner) prepare(c call) (*execution, diag.List) {
 		return nil, diags
 	}
 	if inherited {
-		v = withoutUnusableDefault(v)
+		var note *diag.Diagnostic
+		if v, note = withoutUnusableDefault(v); note != nil {
+			overlayNotes = append(overlayNotes, *note)
+		}
 	}
 	env, diags := selectEnvironment(c.collection, r.env, cfg.defaultEnv)
 	if diags.HasErrors() {

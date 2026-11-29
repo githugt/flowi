@@ -247,8 +247,12 @@ func (s *CollectionService) Page(collection string) (CollectionPage, error) {
 		in.Coverage = cov
 	}
 	for _, f := range found.Flows {
-		if runs := s.app.backend.FlowRuns(flowi.FlowTarget{Collection: id, Flow: f.ID}, 1); len(runs) > 0 {
-			in.LastRun[f.ID] = &runs[0]
+		// The newest run of the flow itself: a run of one step or a check made for something else is not its state.
+		for _, run := range s.app.backend.FlowRuns(flowi.FlowTarget{Collection: id, Flow: f.ID}, 0) {
+			if run.Counted() {
+				in.LastRun[f.ID] = &run
+				break
+			}
 		}
 	}
 	if found, err := s.app.backend.LintSpecs(id); err == nil {
@@ -263,6 +267,24 @@ func (s *CollectionService) Page(collection string) (CollectionPage, error) {
 		in.Mounted[c.Manifest.ID] = true
 	}
 	return emptyCollections(pageOf(in)), nil
+}
+
+// SpecFindingsAll lists every finding about the kept descriptions, not only the first maxSpecFindings the page shows:
+// the page's "Show all" asks for it. Notes are only on this page, so without it the ones past the cap could not be read.
+func (s *CollectionService) SpecFindingsAll(collection string) ([]PageFinding, error) {
+	id := model.ID(collection)
+	for _, c := range s.app.backend.Collections() {
+		if c.Manifest.ID != id {
+			continue
+		}
+		found, err := s.app.backend.LintSpecs(id)
+		if err != nil {
+			return nil, err
+		}
+		list, _, _, _ := specFindingsUpTo(pageInput{Collection: c, SpecFindings: found}, 0)
+		return list, nil
+	}
+	return nil, fmt.Errorf("collection %q is not in the workspace", collection)
 }
 
 // pageOf builds the page from what was read.
@@ -362,6 +384,11 @@ func pageStateOf(in pageInput) PageState {
 //
 // Before: a missing tag was a warning here and in the Problems panel; it is a note now, listed on this page only.
 func specFindings(in pageInput) (list []PageFinding, total, errs, notes int) {
+	return specFindingsUpTo(in, maxSpecFindings)
+}
+
+// specFindingsUpTo is specFindings listing at most limit of them (all when limit is 0); the counts are of all.
+func specFindingsUpTo(in pageInput, limit int) (list []PageFinding, total, errs, notes int) {
 	var mine diag.List
 	for _, d := range in.SpecFindings {
 		if !flowi.IsSpecDiagnostic(d) {
@@ -384,7 +411,7 @@ func specFindings(in pageInput) (list []PageFinding, total, errs, notes int) {
 		default:
 			total++
 		}
-		if i >= maxSpecFindings {
+		if limit > 0 && i >= limit {
 			continue
 		}
 		msg, hint := diag.English().Message(d)

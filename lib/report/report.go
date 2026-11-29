@@ -15,8 +15,15 @@ type Run struct {
 	Env        string `json:"env,omitempty"`
 	// Overlay is the run-level flowi overlay the run was started with, if any.
 	Overlay string `json:"overlay,omitempty"`
-	// Trigger is what started the run: "app", "cli" or "trigger" (the HTTP trigger server); empty when not said.
-	Trigger  string        `json:"trigger,omitempty"`
+	// Trigger is what started the run: "app", "cli", "trigger" or "trigger:<token name>" (the HTTP trigger server),
+	// or "schedule:<name>" (a schedule of `flowi serve`); empty when not said.
+	Trigger string `json:"trigger,omitempty"`
+	// Partial says only some of the flow's steps ran, or some were left out for this run. A partial run is not the flow
+	// passing or failing, so it stays out of trends, "last passed" and run counts.
+	Partial bool `json:"partial,omitempty"`
+	// Purpose says why a run was made when it was not to run the flow: "step" (a part of the flow), "debug", "matrix",
+	// "access" or "drift". "" is a run of the flow itself.
+	Purpose  string        `json:"purpose,omitempty"`
 	Status   string        `json:"status"`
 	Seed     uint64        `json:"seed"`
 	Started  time.Time     `json:"started,omitzero"`

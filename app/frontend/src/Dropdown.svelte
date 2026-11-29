@@ -17,7 +17,8 @@
     icon = false,
     width,
     title,
-  }: { options: Option[]; value: string; onpick: (v: string) => void; label?: string; pill?: boolean; icon?: boolean; width?: string; title?: string } = $props()
+    hint,
+  }: { options: Option[]; value: string; onpick: (v: string) => void; label?: string; pill?: boolean; icon?: boolean; width?: string; title?: string; /** A longer explanation, shown as the tooltip; the title stays the short spoken name. */ hint?: string } = $props()
 
   let open = $state(false)
   let button = $state<HTMLButtonElement>()
@@ -26,6 +27,10 @@
   let at = $state<MenuAt>({ x: 0, y: 0 })
   let minW = $state(0)
   const current = $derived(options.find((o) => o.value === value))
+  // The button is named by what it is for and what it shows ("Method: GET"), not by the option alone. The tooltip is on
+  // the button itself, where a screen reader finds it; it was on the wrapper around it.
+  // Before: a Dropdown with only a title was announced by its chosen option alone ("GET, button"), or not at all.
+  const spoken = $derived(title ? (current?.label ?? label ? `${title}: ${current?.label ?? label}` : title) : undefined)
   // A separator option is a rule above the option after it.
   const items = $derived.by<MenuItem[]>(() => {
     const out: MenuItem[] = []
@@ -52,8 +57,8 @@
 
 <svelte:window onresize={() => (open = false)} />
 
-<div class="dd" style:width {title}>
-  <button type="button" class="btn" class:pill aria-haspopup="menu" aria-expanded={open} bind:this={button} onclick={toggle}>
+<div class="dd" style:width>
+  <button type="button" class="btn" class:pill aria-label={spoken} title={hint ?? title} aria-haspopup="menu" aria-expanded={open} bind:this={button} onclick={toggle}>
     {#if icon && current?.icon}<Icon name={current.icon} size={14} />{/if}
     <!-- The button shows the bare verb (AMQP), which fits its pill; the menu names it in full (AMQP (RabbitMQ)). -->
     {#if current?.tone}<Verb verb={current.tone} {pill} />{:else}<span class="t">{current?.label ?? label}</span>{/if}

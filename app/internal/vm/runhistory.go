@@ -4,6 +4,7 @@ package vm
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -46,6 +47,29 @@ func (h *RunHistory) Steps(id string, done func(flowi.RunSteps, error)) {
 	Run(h.w, func() result {
 		r, err := h.b.FlowRunSteps(h.target, id)
 		return result{r, err}
+	}, func(r result) { done(r.r, r.err) })
+}
+
+// SavedRun is a saved run read both ways: step by step (statuses, counts, times) and in detail (what each step
+// output, its checks and problems).
+type SavedRun struct {
+	Steps  flowi.RunSteps
+	Detail flowi.RunDetail
+}
+
+// Read reads the saved run id both ways, off the UI goroutine, for showing it on the canvas.
+func (h *RunHistory) Read(id string, done func(SavedRun, error)) {
+	type result struct {
+		r   SavedRun
+		err error
+	}
+	Run(h.w, func() result {
+		steps, err := h.b.FlowRunSteps(h.target, id)
+		if err != nil {
+			return result{err: err}
+		}
+		detail, err := h.b.FlowRunDetail(h.target, id)
+		return result{SavedRun{steps, detail}, err}
 	}, func(r result) { done(r.r, r.err) })
 }
 
@@ -126,14 +150,59 @@ func RunLabel(s flowi.RunSummary) string {
 	if n := len(s.Nodes); n > 0 {
 		label += fmt.Sprintf(" · %d %s", n, map[bool]string{true: "step", false: "steps"}[n == 1])
 	}
+	// Before: a run that left steps out (marked Skip in the flow) looked like one that ran them all.
+	if n := skippedNodes(s.Nodes); n > 0 {
+		label += fmt.Sprintf(" · %d skipped", n)
+	}
 	if s.Env != "" {
 		label += " · " + s.Env
 	}
+	// Before: a run of one step or a check looked like a run of the flow, though it is kept out of its trend.
+	if w := purposeWords(s); w != "" {
+		label += " · " + w
+	}
 	// Before: the list did not say who started a run, so a failure from the schedule looked like one of your own.
 	if s.Trigger != "" {
-		label += " · by " + s.Trigger
+		label += " · by " + triggerWords(s.Trigger)
 	}
 	return label
+}
+
+// purposeWords says what a run that is not a run of the flow itself was for; "" for a run of the flow.
+func purposeWords(s flowi.RunSummary) string {
+	switch s.Purpose {
+	case "step":
+		return "one part of the flow"
+	case "debug":
+		return "debug segment"
+	case "matrix":
+		return "matrix cell"
+	case "access":
+		return "access check"
+	case "drift":
+		return "drift check"
+	}
+	if s.Partial {
+		return "part of the flow"
+	}
+	return ""
+}
+
+// skippedNodes counts the steps of a run that did not run.
+func skippedNodes(nodes []flowi.RunNodeSummary) int {
+	n := 0
+	for _, node := range nodes {
+		if node.Status == "skipped" {
+			n++
+		}
+	}
+	return n
+}
+
+// triggerWords says who started a run in words: "schedule:nightly" is "schedule nightly" and "trigger:ci" is
+// "trigger ci".
+func triggerWords(t string) string {
+	return strings.Replace(t, ":", " ", 1)
 }
 
 // DiffRow is one node in the comparison of two runs: what it did in each and

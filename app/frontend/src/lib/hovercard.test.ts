@@ -94,3 +94,50 @@ describe('hover card', () => {
     expect(hover.card).toBeNull()
   })
 })
+
+describe('hover card for assistive technology and for the pointer', () => {
+  // Before: nothing pointed to the card, and it vanished as the pointer moved toward it.
+  it('is the description of its row while it shows, and not after', async () => {
+    const { hover, HOVER_DELAY_MS } = await freshHover()
+    fake.answer('WorkspaceService.Hover', (id: string) => card(id))
+    const el = row()
+
+    hover.enter(el, 'r:A')
+    await vi.advanceTimersByTimeAsync(HOVER_DELAY_MS)
+    const shown = el.getAttribute('aria-describedby')
+    hover.leave()
+
+    expect(shown).toBe('hovercard')
+    expect(el.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('stays a moment after the pointer leaves the row, so the pointer can reach it', async () => {
+    const { hover, HOVER_DELAY_MS } = await freshHover()
+    const { GRACE_MS } = await import('./hovercard.svelte')
+    fake.answer('WorkspaceService.Hover', (id: string) => card(id))
+    hover.enter(row(), 'r:A')
+    await vi.advanceTimersByTimeAsync(HOVER_DELAY_MS)
+
+    hover.leaveSoon()
+    await vi.advanceTimersByTimeAsync(GRACE_MS - 1)
+    const during = hover.card?.title
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(during).toBe('r:A')
+    expect(hover.card).toBeNull()
+  })
+
+  it('stays while the pointer is on the card', async () => {
+    const { hover, HOVER_DELAY_MS } = await freshHover()
+    const { GRACE_MS } = await import('./hovercard.svelte')
+    fake.answer('WorkspaceService.Hover', (id: string) => card(id))
+    hover.enter(row(), 'r:A')
+    await vi.advanceTimersByTimeAsync(HOVER_DELAY_MS)
+
+    hover.leaveSoon()
+    hover.hold()
+    await vi.advanceTimersByTimeAsync(GRACE_MS * 3)
+
+    expect(hover.card?.title).toBe('r:A')
+  })
+})

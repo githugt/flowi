@@ -255,14 +255,15 @@ export function CheckChoices(node) {
 
 /**
  * CheckDrift runs the flow without learning and compares each response with its stored schema. failOn lists the
- * kinds that fail the check: new, missing, changed.
+ * kinds that fail the check: new, missing, changed. inputs are values for the flow's inputs, as a run takes them.
  * @param {string} node
  * @param {string} env
  * @param {string[]} failOn
+ * @param {{ [_ in string]?: string }} inputs
  * @returns {$CancellablePromise<$models.DriftView>}
  */
-export function CheckDrift(node, env, failOn) {
-    return $Call.ByID(3150678320, node, env, failOn).then(/** @type {($result: any) => any} */(($result) => {
+export function CheckDrift(node, env, failOn, inputs) {
+    return $Call.ByID(3150678320, node, env, failOn, inputs).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
     }));
 }
@@ -678,6 +679,30 @@ export function Open(node) {
 }
 
 /**
+ * PartProblems says what a partial run around the selected step would read that nothing has made yet: one plain
+ * sentence each, none when the run can go ahead as it is.
+ * @param {string} node
+ * @param {string} scope
+ * @returns {$CancellablePromise<string[]>}
+ */
+export function PartProblems(node, scope) {
+    return $Call.ByID(2724917894, node, scope).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
+    }));
+}
+
+/**
+ * PartSeedNote says when a part run around the selected step reads the results of the flow's latest saved run,
+ * because this window has none ("The steps left out use the results of the saved run at 14:03."); "" when it does not.
+ * @param {string} node
+ * @param {string} scope
+ * @returns {$CancellablePromise<string>}
+ */
+export function PartSeedNote(node, scope) {
+    return $Call.ByID(3763785555, node, scope);
+}
+
+/**
  * PasteSteps adds the steps in text, as CopySteps or CopyStepsPortable made it, after the last selected step (at the
  * end when none is selected), and selects them. Each request or flow a step calls is looked up in this flow's
  * collection, by id and then by path. It is one undoable edit. Text that is not steps changes nothing and fails.
@@ -837,7 +862,8 @@ export function Run(node, inputs) {
 
 /**
  * RunMatrix runs the saved flow once for every combination of the dimensions' values and returns the grid. inputs are
- * values for the flow's inputs that stay the same in every cell. Progress arrives as the "matrix" event, and
+ * values for the flow's inputs that stay the same in every cell. A cell with no environment dimension runs in the
+ * environment chosen in the top bar. Before: it ran in the default one, whatever was chosen. Progress arrives as the "matrix" event, and
  * CancelMatrix stops it with the cells that ran so far returned (Cancelled set).
  * @param {string} node
  * @param {$models.MatrixDimView[]} dims
@@ -933,6 +959,21 @@ export function SaveStandaloneArazzo(node) {
  */
 export function SaveStepOutcomesToRequest(node, step) {
     return $Call.ByID(53765189, node, step);
+}
+
+/**
+ * SavedStepData is what the saved run id recorded at a step, for the box under the step's card while the run is shown
+ * on the canvas. A report holds the step's outputs, checks and problems but not its request and response, so only
+ * those tabs are offered.
+ * @param {string} node
+ * @param {string} id
+ * @param {string} step
+ * @returns {$CancellablePromise<$models.NodeData>}
+ */
+export function SavedStepData(node, id, step) {
+    return $Call.ByID(2080850896, node, id, step).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType13($result);
+    }));
 }
 
 /**
@@ -1297,6 +1338,8 @@ export function TargetOf(node, step) {
 
 /**
  * ToggleBreak sets or clears a breakpoint before a step. The list is kept with the open flow, not in the file.
+ * A step that cannot have one (inside a loop, a branch or a condition) is refused with the reason, which the window
+ * shows.
  * @param {string} node
  * @param {string} step
  * @returns {$CancellablePromise<void>}

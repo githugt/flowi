@@ -12,4 +12,13 @@ describe('the draft sweep', () => {
     expect(body).toContain('await TrashService.Sweep(this.tabRows)')
     expect(body).toMatch(/catch \{[^}]*\}\s*finally \{\s*running = false/)
   })
+
+  it('should say once what a pass moved, with a way to the Trash', async () => {
+    // Before: the count the sweep returned was thrown away, so drafts left the sidebar without a word.
+    const src = (await import('./app.svelte?raw')).default as string
+
+    expect(src).toContain('const moved = Number(await TrashService.Sweep(this.tabRows))')
+    expect(src).toContain('if (moved > 0) this.toastSwept(moved)')
+    expect(src).toMatch(/label: 'Open Trash', run: \(\) => this\.openScreen\('screen:trash', 'Trash'\)/)
+  })
 })

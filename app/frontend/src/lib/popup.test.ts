@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterSteps, groupSteps, stepAt, nextIndex, withRouteByStatus } from './popup'
+import { filterSteps, groupSteps, stepAt, nextIndex, withRouteByStatus, withoutStrayLoopControl } from './popup'
 import type { StepChoice } from './types'
 
 const steps: StepChoice[] = [
@@ -63,5 +63,33 @@ describe('withRouteByStatus', () => {
   })
   it('is found by searching for status', () => {
     expect(filterSteps(withRouteByStatus(steps, 'login'), 'status').map((s) => s.name)).toEqual(['Route', 'Route by status'])
+  })
+})
+
+describe('withoutStrayLoopControl', () => {
+  const steps = [
+    { group: 'Branch', name: 'Loop', description: '', type: 'batch' },
+    { group: 'Branch', name: 'Loop control', description: '', type: 'loop_control' },
+  ] as Parameters<typeof withoutStrayLoopControl>[0]
+  const units = [
+    { id: 'u1', nodes: ['top'], types: ['request'] },
+    { id: 'u2', nodes: ['loop'], types: ['batch'] },
+    { id: 'u3', nodes: ['inner'], types: ['request'], parent: 'u2' },
+    { id: 'u4', nodes: ['group'], types: ['parallel'] },
+    { id: 'u5', nodes: ['beside'], types: ['request'], parent: 'u4' },
+  ]
+  const has = (list: typeof steps) => list.some((s) => s.type === 'loop_control')
+
+  it.each([
+    { name: 'beside a top-level step', where: { at: 'top' }, want: false },
+    { name: 'beside a step in a loop', where: { at: 'inner' }, want: true },
+    { name: 'into a loop', where: { into: 'loop' }, want: true },
+    { name: 'into a group that is no loop', where: { into: 'group' }, want: false },
+    { name: 'beside a step in a group', where: { at: 'beside' }, want: false },
+    { name: 'at the end of the flow', where: {}, want: false },
+  ])('should offer Loop control $want $name', ({ where, want }) => {
+    const got = withoutStrayLoopControl(steps, units, where)
+
+    expect(has(got)).toBe(want)
   })
 })

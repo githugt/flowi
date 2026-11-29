@@ -208,3 +208,40 @@ func TestLint_Given_a_credential_is_typed_into_an_auth_block_Then_FLW_LINT_004_w
 		})
 	}
 }
+
+// subscriptionWith is a collection with one GraphQL subscription and the auth block given.
+func subscriptionWith(f *fixture, auth *model.Auth) model.Collection {
+	c := f.collection("c")
+	c.Requests = append(c.Requests, model.Request{
+		Meta: model.Meta{ID: f.ids.New(), Name: "r"}, Path: "r", File: c.Root + "/requests/r.req.yaml",
+		Versions: []model.RequestVersion{{Label: "1", URL: "https://h/graphql", Method: "POST", Auth: auth,
+			Body: model.Body{GraphQL: &model.GraphQL{Query: "subscription { tick }"}}}},
+	})
+	return c
+}
+
+func TestCheckAuth_Given_a_subscription_has_a_scheme_a_websocket_cannot_use_When_validated_Then_FLW_AUTH_001_says_which_it_can(t *testing.T) {
+	// Before: a subscription ignored its auth block, so nothing was said about one it could not use either.
+	f := newFixture(t)
+	c := subscriptionWith(f, &model.Auth{Type: model.AuthDigest})
+
+	diags := Validate(Target{Collections: []model.Collection{c}})
+
+	d := only(t, diags, diag.CodeAuthInvalid)
+	if d.Args["detail"] == "" || d.Path != "$.versions.1.auth" {
+		t.Errorf("%+v", d)
+	}
+}
+
+func TestCheckAuth_Given_a_subscription_has_an_apikey_block_When_validated_Then_no_diagnostic(t *testing.T) {
+	f := newFixture(t)
+	c := subscriptionWith(f, apiKeyAuth("{{secret.key}}"))
+
+	diags := Validate(Target{Collections: []model.Collection{c}})
+
+	for _, d := range diags {
+		if d.Code == diag.CodeAuthInvalid {
+			t.Fatalf("diags %v", diags)
+		}
+	}
+}

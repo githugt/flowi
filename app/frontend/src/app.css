@@ -29,7 +29,7 @@
     --chrome: #f1f2f5;
     --line: rgb(0 0 0 / 0.1);
     --text: #1b1d22;
-    --muted: #666d7a;
+    --muted: #616874;
     --accent: #4a63e0;
     --on-accent: #ffffff;
     --fail: #c62f2f; /* the dark theme's red gave 3.7:1 on white */
@@ -48,7 +48,8 @@
    controls whose edge was only a tint, the focus ring is the system's highlight, and blur and shadow give way to plain edges.
    Before: neither was handled, so a control could lose its edge and a dialog sat on a blur the person had asked not to see. */
 @media (forced-colors: active) {
-  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  /* !important: a component's own `outline: none` (a menu item, a tree row, a field with a halo) is scoped and would win. */
+  :focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px; }
   button, input, select, textarea { border: 1px solid ButtonText; }
   .toast, .dialog { border: 2px solid CanvasText; box-shadow: none; }
 }
@@ -80,13 +81,13 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 :root {
   --fs-xs: calc(var(--font-size, 13px) - 2px); --fs-sm: calc(var(--font-size, 13px) - 1px); --fs-md: var(--font-size, 13px); --fs-lg: calc(var(--font-size, 13px) + 2px); --fs-xl: calc(var(--font-size, 13px) + 7px);
   /* The section tab bars of the request and response panes, which sit side by side and line up. */
-  --tabbar-h: 38px;
+  --tabbar-h: max(38px, calc(var(--font-size, 13px) * 2.9));
   /* The bar over an editor (name, actions), the address bar and the field in it. */
-  --head-h: 40px; --addr-h: 38px; --addr-h-sm: 32px;
+  --head-h: max(40px, calc(var(--font-size, 13px) * 3.1)); --addr-h: max(38px, calc(var(--font-size, 13px) * 2.9)); --addr-h-sm: max(32px, calc(var(--font-size, 13px) * 2.5));
   /* One height for buttons, fields and selects, and a smaller one for dense rows. */
-  --ctl-h: 28px; --ctl-h-sm: 24px;
+  --ctl-h: max(28px, calc(var(--font-size, 13px) * 2.15)); --ctl-h-sm: max(24px, calc(var(--font-size, 13px) * 1.85));
   /* Tree rows, and the taller rows of lists and tables. appearance.density 'compact' shrinks all of these. */
-  --row-h: 26px; --row-h-lg: 30px;
+  --row-h: max(26px, calc(var(--font-size, 13px) * 2)); --row-h-lg: max(30px, calc(var(--font-size, 13px) * 2.3));
   --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-xl: 14px; --r-pill: 999px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -180,9 +181,9 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 [data-send='cyan'] { --send-a: #0f8fb0; --send-b: #3a62d6; }
 /* An outline: the accent on its own tint, with a soft glow. */
 [data-send='outline'] { --send-fill: var(--tint-accent); --on-send: var(--accent); --send-glow: color-mix(in srgb, var(--accent) 35%, transparent); --send-edge: inset 0 0 0 1px var(--accent); }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --ok: #187a50; --warn: #a16207; --dirty: #a8540a; --info: #0e7490; --literal: #8b3fa0; --pending: #8a6d00; --data: #6d28d9; } }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) { --ok: #156b46; --warn: #895306; --dirty: #944a09; --info: #0c6780; --literal: #8a3e9e; --pending: #745c00; --data: #6d28d9; } }
 :root[data-mode='light'] {
-  --ok: #187a50; --warn: #a16207; --dirty: #a8540a; --info: #0e7490; --literal: #8b3fa0; --pending: #8a6d00; --data: #6d28d9;
+  --ok: #156b46; --warn: #895306; --dirty: #944a09; --info: #0c6780; --literal: #8a3e9e; --pending: #745c00; --data: #6d28d9;
 }
 :root[data-theme='high-contrast'], :root[data-theme='high-contrast'][data-send] { --on-accent: #000; --act-send: var(--accent); --act-receive: var(--accent); --act-both: var(--accent); --on-act: #000; --send-fill: var(--accent); --on-send: #000; --send-glow: transparent; --send-edge: inset 0 0 0 1px var(--text); }
 
@@ -210,7 +211,7 @@ html, body, #app { height: 100%; margin: 0; }
 /* A click is not a keyboard visit: the browser's own ring (orange in some engines) would draw over a selected card. */
 :focus:not(:focus-visible) { outline: none; }
 /* A field shows a ring, not an outline: a hairline of the accent and a soft halo, kept inside the field's own corners. */
-input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--tint-accent); }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--tint-accent); }
 /* The native menu of a select (WebKit) takes the option's own font and fell back to a serif; name the stack outright. */
 option, optgroup { font-family: var(--font, -apple-system), BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-weight: 400; }
 body {
@@ -237,7 +238,10 @@ body {
 .shell-tag { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
 
 /* appearance.density: compact trades room for how much fits on screen; type sizes stay as they are. */
-:root[data-density='compact'] { --ctl-h: 24px; --ctl-h-sm: 20px; --row-h: 22px; --row-h-lg: 26px; --tabbar-h: 34px; --head-h: 34px; --addr-h: 32px; --addr-h-sm: 28px; }
+:root[data-density='compact'] {
+  --ctl-h: max(24px, calc(var(--font-size, 13px) * 1.85)); --ctl-h-sm: max(20px, calc(var(--font-size, 13px) * 1.55)); --row-h: max(22px, calc(var(--font-size, 13px) * 1.7)); --row-h-lg: max(26px, calc(var(--font-size, 13px) * 2));
+  --tabbar-h: max(34px, calc(var(--font-size, 13px) * 2.6)); --head-h: max(34px, calc(var(--font-size, 13px) * 2.6)); --addr-h: max(32px, calc(var(--font-size, 13px) * 2.5)); --addr-h-sm: max(28px, calc(var(--font-size, 13px) * 2.15));
+}
 
 /* Themes: appearance.theme sets data-theme on the root; "system" sets none and follows the OS. Not tied to :root, so a
    swatch in Settings (any element with data-theme) previews its theme. */
@@ -246,7 +250,7 @@ body {
   --request: #1f3a5f; --strip: #3a2f5f; --action: #2f4a3a; --container: #4a3a2a; color-scheme: dark;
 }
 [data-theme='light'], [data-theme='flowi-light'] {
-  --bg: #ffffff; --panel: #f7f8fa; --chrome: #f1f2f5; --line: rgb(0 0 0 / 0.1); --text: #1b1d22; --muted: #666d7a; --accent: #4a63e0; --on-accent: #ffffff; --fail: #c62f2f;
+  --bg: #ffffff; --panel: #f7f8fa; --chrome: #f1f2f5; --line: rgb(0 0 0 / 0.1); --text: #1b1d22; --muted: #616874; --accent: #4a63e0; --on-accent: #ffffff; --fail: #c62f2f;
   --request: #dbe8fb; --strip: #e6defa; --action: #dcf0e3; --container: #f6e8d6; color-scheme: light;
 }
 [data-theme='high-contrast'] {
@@ -254,15 +258,18 @@ body {
   --request: #00264d; --strip: #2a0050; --action: #003d1a; --container: #4d2600; --fail: #ff5555; color-scheme: dark;
 }
 [data-theme='solarized-light'] {
-  --bg: #fdf6e3; --panel: #eee8d5; --line: #d3cbb7; --text: #073642; --muted: #4f656c; --accent: #1b64a0; --fail: #b02424; --on-accent: #ffffff;
+  --bg: #fdf6e3; --panel: #eee8d5; --line: #d3cbb7; --text: #073642; --muted: #4d6269; --accent: #1b64a0; --fail: #b02424; --on-accent: #ffffff;
   --request: #d5e6ee; --strip: #e4def0; --action: #dde8cf; --container: #f0e1c8; color-scheme: light;
 }
 [data-theme='solarized-dark'] {
-  --bg: #002b36; --panel: #073642; --line: #17505e; --text: #eee8d5; --muted: #93a1a1; --fail: #ff7b72; --accent: #2aa1f0; --on-accent: #10131a;
+  --bg: #002b36; --panel: #073642; --line: #17505e; --text: #eee8d5; --muted: #9fabab; --fail: #ff7b72; --accent: #2aa1f0; --on-accent: #10131a;
+  /* The status colours, lightened to 4.5:1 on the raised surface of this theme (contrast.test.ts checks every theme and surface). */
+  --ok: #61b993; --literal: #cd97c9; --data: #b299fb;
   --request: #0e4a63; --strip: #3a3a6e; --action: #1c5440; --container: #5a4424; color-scheme: dark;
 }
 [data-theme='nord'] {
-  --bg: #2e3440; --panel: #3b4252; --line: #4c566a; --text: #eceff4; --muted: #aab3c4; --fail: #ff9a92; --accent: #88c0d0; --on-accent: #10131a;
+  --bg: #2e3440; --panel: #3b4252; --line: #4c566a; --text: #eceff4; --muted: #b9c1cf; --fail: #ff9a92; --accent: #88c0d0; --on-accent: #10131a;
+  --ok: #92ceb4; --warn: #e7ba69; --dirty: #f3b47b; --info: #8dc7f4; --literal: #dcb5d9; --data: #c8b7fc;
   --request: #3d5a78; --strip: #5b4d7a; --action: #3f6350; --container: #6a5640; color-scheme: dark;
 }
 [data-theme='anuppuccin-dark'] {

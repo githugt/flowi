@@ -34,6 +34,26 @@ func (s *WorkspaceService) PlaceTargets(tree string) []MoveTargetView {
 	return out
 }
 
+// FlowPlaces lists where the flows of row can go: its own collection and the folders of its flows. A flow stays in its
+// collection (its steps refer to requests there), so no other collection is offered.
+// Before: a flow could only be moved by dragging.
+func (s *WorkspaceService) FlowPlaces(row string) []MoveTargetView {
+	out := []MoveTargetView{}
+	s.app.actor.Do(func() {
+		ws := s.app.workspace
+		own := ws.Node(row).Collection
+		for _, id := range ws.Children("") {
+			n := ws.Node(id)
+			if n.Kind != vm.NodeCollection || n.Collection != own {
+				continue
+			}
+			out = append(out, MoveTargetView{Row: id, Label: ws.Display(id), Draft: n.Draft})
+			out = append(out, treeFolders(ws, id, ws.Display(id), 1, "flows")...)
+		}
+	})
+	return out
+}
+
 // NewAt creates a request (kind request, async, grpc or dataset) or a flow at the place row stands for
 // (a collection or a folder; "" is Scratch) and asks the window to open it. text is a name or a
 // path below the place; blank makes the next "untitled". protocol is for async, and the database for a dataset query.

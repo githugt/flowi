@@ -74,7 +74,7 @@ func (ws *Workspace) menuForOne(n TreeNode) []MenuItem {
 	case NodeRequest:
 		return items(ActOpen, ActDuplicate, ActRename, ActDelete)
 	case NodeFlow:
-		return items(ActOpen, ActDuplicate, ActCopyMermaid, ActDelete)
+		return items(ActOpen, ActDuplicate, ActRename, ActCopyMermaid, ActDelete)
 	case NodeEnvironment:
 		return items(ActOpen, ActDelete)
 	case NodeFlowsGroup:
@@ -172,12 +172,21 @@ func (ws *Workspace) ContentsOf(id string) (requests, flows int) {
 	return requests, flows
 }
 
-// DeleteFolder removes folder row n and everything in it, then shows the
-// tree without it.
-func (ws *Workspace) DeleteFolder(n TreeNode, fail func(error)) {
+// DeleteFolder takes folder row n and everything in it to the trash as one item, then shows the tree without it. kept
+// (when not nil) gets the item, so the window can offer Undo.
+//
+// Before: the folder was removed for good, the one delete with no Trash and no Undo.
+func (ws *Workspace) DeleteFolder(n TreeNode, kept func([]flowi.TrashedItem), fail func(error)) {
+	var item flowi.TrashedItem
 	ws.create(func() (string, error) {
-		return "", ws.b.DeleteFolder(n.Collection, n.Tree, n.Path)
-	}, nil, fail)
+		var err error
+		item, err = ws.b.DeleteFolderToTrash(n.Collection, n.Tree, n.Path)
+		return "", err
+	}, func(string) {
+		if kept != nil {
+			kept([]flowi.TrashedItem{item})
+		}
+	}, fail)
 }
 
 // RenameFolder moves folder row n to the path to (its new place under the
@@ -337,6 +346,14 @@ func (ws *Workspace) DuplicateFlow(t flowi.FlowTarget, path string, open func(no
 	ws.create(func() (string, error) {
 		copied, err := ws.b.DuplicateFlow(t, path)
 		return "f:" + string(copied.Collection) + ":" + string(copied.Flow), err
+	}, open, fail)
+}
+
+// MoveFlow renames flow t, or moves it to another folder of its collection (path), then calls open with its tree row.
+func (ws *Workspace) MoveFlow(t flowi.FlowTarget, path string, open func(nodeID string), fail func(error)) {
+	ws.create(func() (string, error) {
+		moved, err := ws.b.MoveFlow(t, path)
+		return "f:" + string(moved.Collection) + ":" + string(moved.Flow), err
 	}, open, fail)
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Drift, type Endpoint, type Impact, collectionOfRow, driftText, impactText, endpointMatches, groupCount, groupEndpoints, headline, levelChoices, levelShown, pageCollection, pageNode, runTone, unlistedProblems } from './collectionpage'
+import { type Drift, type Endpoint, type Impact, collectionOfRow, driftText, impactText, endpointMatches, groupCount, groupEndpoints, headline, levelChoices, levelShown, pageCollection, pageNode, runTone, unlistedNotes, unlistedProblems } from './collectionpage'
 
 const state = (o: Partial<Parameters<typeof headline>[0]> = {}) => ({ operationsUsed: 0, operationsTotal: 0, failing: 0, neverRan: 0, broken: [], specTotal: 0, specErrors: 0, impactBroken: 0, driftMoved: 0, ...o })
 
@@ -37,10 +37,10 @@ describe('headline', () => {
 
 describe('headline and the API description', () => {
   it('counts rule errors as bad and the other findings as notes', () => {
-    expect(headline(state({ specTotal: 5, specErrors: 2 }))).toEqual({ text: '2 rule errors in the API description · 3 notes on the API description', tone: 'bad' })
+    expect(headline(state({ specTotal: 5, specErrors: 2 }))).toEqual({ text: '2 rule errors in the API description · 3 warnings on the API description', tone: 'bad' })
   })
   it('only warns for notes', () => {
-    expect(headline(state({ specTotal: 1 }))).toEqual({ text: '1 note on the API description', tone: 'warn' })
+    expect(headline(state({ specTotal: 1 }))).toEqual({ text: '1 warning on the API description', tone: 'warn' })
   })
 })
 
@@ -146,5 +146,27 @@ describe('unlistedProblems', () => {
 
     expect(unlistedProblems(listed, 5)).toBe(4)
     expect(unlistedProblems([], 0)).toBe(0)
+  })
+})
+
+describe('headline and notes', () => {
+  it('should count suggestions without calling them a problem', () => {
+    const got = headline(state({ specNotes: 3 }))
+
+    expect(got).toEqual({ text: 'Nothing needs a look. 3 suggestions on the API description.', tone: 'ok' })
+  })
+
+  it('should leave suggestions out of a line that already lists problems', () => {
+    const got = headline(state({ failing: 1, specNotes: 3 }))
+
+    expect(got.text).toBe('1 flow failing')
+  })
+})
+
+describe('unlistedNotes', () => {
+  it('should be the notes the cap left out', () => {
+    const listed = [{ severity: 'error' }, { severity: 'note' }, { severity: 'note' }]
+
+    expect(unlistedNotes(listed, 5)).toBe(3)
   })
 })

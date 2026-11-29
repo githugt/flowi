@@ -150,6 +150,23 @@ func TestRun_should_answer_a_ping_with_a_pong(t *testing.T) {
 	}
 }
 
+func TestRun_should_fail_when_the_server_completes_before_any_event(t *testing.T) {
+	// Before: a server that answered an unauthorised subscription with "complete" gave a passing step with no events.
+	server := serve(t, protocol(), func(t *testing.T, p peer) {
+		p.ack(t)
+		p.read(t)
+		p.send(t, `{"id":"1","type":"complete"}`)
+		p.hold()
+	})
+
+	_, err := graphqlws.New().Run(t.Context(), subscribeOp(server, 5))
+
+	var se *graphqlws.ServerError
+	if !errors.As(err, &se) || !strings.Contains(se.Detail, "before sending any event") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestRun_should_end_without_failing_when_the_server_completes_early(t *testing.T) {
 	server := serve(t, protocol(), func(t *testing.T, p peer) {
 		p.ack(t)
@@ -164,8 +181,8 @@ func TestRun_should_end_without_failing_when_the_server_completes_early(t *testi
 	if err != nil {
 		t.Fatalf("a finished stream failed the run: %v", err)
 	}
-	if len(res.Received) != 1 {
-		t.Errorf("received %v", bodies(res.Received))
+	if len(res.Received) != 1 || !res.Ended {
+		t.Errorf("received %v, ended %v", bodies(res.Received), res.Ended)
 	}
 }
 
@@ -271,5 +288,46 @@ func TestProbe_should_connect_and_get_the_connection_acknowledged(t *testing.T) 
 
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRun_should_send_the_connection_params_as_the_payload_of_connection_init(t *testing.T) {
+	// Before: connection_init always went out with no payload, so a server that reads the token from it refused the connection.
+	var init map[string]any
+	server := serve(t, protocol(), func(t *testing.T, p peer) {
+		init = p.read(t)
+		p.send(t, `{"type":"connection_ack"}`)
+		p.read(t)
+		p.send(t, `{"id":"1","type":"next","payload":{"data":{}}}`)
+		p.hold()
+	})
+	op := subscribeOp(server, 1)
+	op.Binding = map[string]string{graphqlws.ConnectionParams: `{"authToken":"t0k3n"}`}
+
+	_, err := graphqlws.New().Run(t.Context(), op)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := init["payload"].(map[string]any)
+	if init["type"] != "connection_init" || payload["authToken"] != "t0k3n" {
+		t.Errorf("connection_init %v", init)
+	}
+}
+
+func TestRun_Given_no_connection_params_Then_connection_init_has_no_payload(t *testing.T) {
+	var init map[string]any
+	server := serve(t, protocol(), func(t *testing.T, p peer) {
+		init = p.read(t)
+		p.send(t, `{"type":"connection_ack"}`)
+		p.read(t)
+		p.send(t, `{"id":"1","type":"next","payload":{"data":{}}}`)
+		p.hold()
+	})
+
+	_, err := graphqlws.New().Run(t.Context(), subscribeOp(server, 1))
+
+	if _, has := init["payload"]; err != nil || has {
+		t.Errorf("connection_init %v, err %v", init, err)
 	}
 }

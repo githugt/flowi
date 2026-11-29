@@ -76,10 +76,10 @@ func TestWorkspaceVM_DeleteFolder_Given_the_same_name_in_both_trees_Then_only_th
 	b := &vmtest.Backend{Cols: []model.Collection{col}}
 	ws, w := loadedWorkspace(t, b)
 
-	ws.DeleteFolder(ws.Node("c:C1/flows/billing"), nil)
+	ws.DeleteFolder(ws.Node("c:C1/flows/billing"), nil, nil)
 	w.Wait()
 
-	if !b.Called("DeleteFolder flows/billing") || b.Called("DeleteFolder requests/billing") {
+	if !b.Called("DeleteFolderToTrash flows/billing") || b.Called("DeleteFolderToTrash requests/billing") {
 		t.Fatalf("calls %v", b.CallLog())
 	}
 }

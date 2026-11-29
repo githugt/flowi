@@ -180,3 +180,21 @@ func TestImportService_SetTarget_Given_a_row_that_is_not_a_place_Then_it_is_igno
 		t.Fatalf("folder %q", got.Folder)
 	}
 }
+
+// Before: a flow could only be moved by dragging it.
+func TestWorkspaceService_FlowPlaces_Then_only_the_flows_own_collection_and_its_flow_folders(t *testing.T) {
+	// Arrange
+	app, _, _ := twoCollections(t)
+	shop := rowOf(t, app, "collection", "Shop")
+	app.Workspace().NewPlaceFolder(shop, "flows", "journeys")
+	flow := rowOf(t, app, "flow", "signup")
+
+	// Act
+	got := labelsOf(app.Workspace().FlowPlaces(flow))
+
+	// Assert
+	want := []string{"Shop", "Shop / journeys"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("places %v, want %v: another collection would break the flow's steps", got, want)
+	}
+}

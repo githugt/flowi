@@ -230,8 +230,9 @@ func (h *History) Restore(stored []StoredExchange) {
 func (l *RunLog) Restore(lines []string) {
 	l.lines = slices.Concat(lines, l.lines)
 	l.at = slices.Concat(make([]time.Time, len(lines)), l.at)
+	l.refs = slices.Concat(make([]LogRef, len(lines)), l.refs)
 	if over := len(l.lines) - maxLogLines; over > 0 {
-		l.lines, l.at = l.lines[over:], l.at[over:]
+		l.lines, l.at, l.refs = l.lines[over:], l.at[over:], l.refs[over:]
 	}
 	for _, f := range l.onChange {
 		f()

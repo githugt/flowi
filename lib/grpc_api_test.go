@@ -180,3 +180,51 @@ func TestGenerateGRPCRequests_should_skip_a_request_that_already_exists_instead_
 		t.Fatalf("created %d skipped %v err %v", len(again.Created), again.Skipped, err)
 	}
 }
+
+// Before: the query box knew nothing of the server's types, so a field name had to be typed from memory.
+func TestGraphQLSchema_Given_a_graphql_request_Then_it_asks_the_server_with_the_introspection_query_and_keeps_the_request_as_it_was(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, err := w.NewGraphQLRequest(w.Collections()[0].Manifest.ID, "shop/orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, r, _ := w.requestFor(target)
+	v := r.Versions[0]
+	v.Method = "GET" // the screen's edit: a GET could not carry a query this long, so the introspection goes as a POST
+	v.URL = "{{env.base_url}}/graphql"
+	v.Body.GraphQL = &model.GraphQL{Query: "{ orders { id } }"}
+
+	// Act
+	schema, err := w.GraphQLSchema(t.Context(), target, v, SendOptions{Env: "local"})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	orders := schema.Types["Query"].Fields
+	if schema.Query != "Query" || len(orders) != 2 || orders[1].Name != "orders" || orders[1].Type != "[Order!]!" || orders[1].Args[0].Name != "first" {
+		t.Errorf("schema %+v", schema)
+	}
+	if len(schema.Directives) != 2 || schema.Directives[0].Name != "include" {
+		t.Errorf("directives %+v", schema.Directives)
+	}
+	if _, kept, _ := w.requestFor(target); kept.Versions[0].Body.GraphQL.Query != StarterGraphQLQuery {
+		t.Errorf("the saved request's query changed to %q", kept.Versions[0].Body.GraphQL.Query)
+	}
+}
+
+func TestGraphQLSchema_Given_a_request_that_is_not_graphql_Then_it_is_refused(t *testing.T) {
+	w := demoWorkspace(t)
+	target, err := w.NewRequest(w.Collections()[0].Manifest.ID, "plain/http")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, r, _ := w.requestFor(target)
+
+	_, err = w.GraphQLSchema(t.Context(), target, r.Versions[0], SendOptions{})
+
+	if err == nil || !strings.Contains(err.Error(), "GraphQL") {
+		t.Fatalf("err %v", err)
+	}
+}

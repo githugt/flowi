@@ -126,33 +126,48 @@ func placeDestination(ws *vm.Workspace, row, tree string) (collection model.ID, 
 	return "", "", false
 }
 
-// MoveInto moves requests into a collection or request folder (a row of the
-// tree), each keeping its name. A request already there stays; one whose
-// name is taken there is reported and stays. A single moved request opens
-// again at its new place.
+// MoveInto moves requests into a collection or request folder, and flows into a folder of the flows of their own
+// collection (a row of the tree), each keeping its name. A request or flow already there stays; one whose name is taken
+// there is reported and stays. A single moved row opens again at its new place.
+// Before: a flow could not be moved at all.
 func (s *WorkspaceService) MoveInto(ids []string, row string) {
 	s.app.actor.Do(func() {
 		ws, emit := s.app.workspace, s.app.emit
-		collection, folder, ok := moveDestination(ws, row)
-		if !ok {
-			emit("notice", Notice{Level: "error", Text: "Requests can be moved into a collection or a request folder."})
-			return
-		}
 		fail := func(err error) { emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)}) }
 		var open func(string)
 		if len(ids) == 1 {
 			open = func(node string) { emit("open", node) }
 		}
+		collection, folder, reqOK := moveDestination(ws, row)
+		flowCollection, flowFolder, flowOK := placeDestination(ws, row, "flows")
 		for _, id := range ids {
 			n := ws.Node(id)
-			if n.Kind != vm.NodeRequest {
-				continue
+			switch n.Kind {
+			case vm.NodeRequest:
+				if !reqOK {
+					emit("notice", Notice{Level: "error", Text: "Requests can be moved into a collection or a request folder."})
+					return
+				}
+				to := path.Join(folder, path.Base(n.Path))
+				if n.Collection == collection && to == n.Path {
+					continue
+				}
+				ws.MoveRequest(flowi.RequestTarget{Collection: n.Collection, Request: n.Request}, collection, to, open, fail)
+			case vm.NodeFlow:
+				switch {
+				case !flowOK:
+					emit("notice", Notice{Level: "error", Text: "Flows can be moved into a folder of the flows."})
+					return
+				case flowCollection != n.Collection:
+					emit("notice", Notice{Level: "error", Text: "A flow stays in its collection: its steps refer to requests there."})
+					return
+				}
+				to := path.Join(flowFolder, path.Base(n.Path))
+				if to == n.Path {
+					continue
+				}
+				ws.MoveFlow(flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}, to, open, fail)
 			}
-			to := path.Join(folder, path.Base(n.Path))
-			if n.Collection == collection && to == n.Path {
-				continue
-			}
-			ws.MoveRequest(flowi.RequestTarget{Collection: n.Collection, Request: n.Request}, collection, to, open, fail)
 		}
 	})
 }

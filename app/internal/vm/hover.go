@@ -18,7 +18,7 @@ type HoverFact struct {
 
 // HoverProblem is a validation problem of the item, with the code to look it up by and what to do about it.
 type HoverProblem struct {
-	Severity string // error | warning
+	Severity string // error | warning | note
 	Code     string
 	Message  string
 	Hint     string

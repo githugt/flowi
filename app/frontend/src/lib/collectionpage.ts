@@ -20,6 +20,8 @@ export interface PageState {
   broken: string[]
   specTotal: number
   specErrors: number
+  /** Suggestions (notes) of the rules: not problems, so they never make the page look bad. */
+  specNotes?: number
   impactBroken: number
   driftMoved: number
 }
@@ -43,9 +45,12 @@ export function headline(s: PageState): Headline {
   if (uncalled > 0) bits.push(`${plural(uncalled, 'operation')} no flow calls`)
   if (s.impactBroken > 0) bits.push(`${plural(s.impactBroken, 'operation')} that something reads wrongly`)
   if (s.driftMoved > 0) bits.push(`${plural(s.driftMoved, 'operation')} whose responses moved`)
+  // Before: a warning was worded "note", and a real note was not counted: the line read "Nothing needs a look" over a
+  // page that listed suggestions.
   const warned = s.specTotal - s.specErrors
-  if (warned > 0) bits.push(`${plural(warned, 'note')} on the API description`)
-  if (bits.length === 0) return { text: 'Nothing needs a look.', tone: 'ok' }
+  if (warned > 0) bits.push(`${plural(warned, 'warning')} on the API description`)
+  const notes = s.specNotes ?? 0
+  if (bits.length === 0) return { text: notes > 0 ? `Nothing needs a look. ${plural(notes, 'suggestion')} on the API description.` : 'Nothing needs a look.', tone: 'ok' }
   return { text: bits.join(' · '), tone: s.failing > 0 || s.broken.length > 0 || s.specErrors > 0 || s.impactBroken > 0 ? 'bad' : 'warn' }
 }
 
@@ -83,6 +88,9 @@ export function levelChoices(rule: SpecRule): { value: string; label: string }[]
 /** How many problems the page does not list because of its cap: the Problems panel has them. Notes are not problems, and
  *  only the page lists them. */
 export const unlistedProblems = (listed: { severity: string }[], problems: number): number => problems - listed.filter((f) => f.severity !== 'note').length
+
+/** How many notes the page does not list because of its cap. They are only on this page, so nothing else has them. */
+export const unlistedNotes = (listed: { severity: string }[], notes: number): number => notes - listed.filter((f) => f.severity === 'note').length
 
 /** The value a rule's select shows: '' when the collection chose nothing. */
 export const levelShown = (rule: SpecRule): string => (rule.chosen ? rule.level : '')

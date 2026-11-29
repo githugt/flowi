@@ -14,7 +14,7 @@ import (
 
 // Problem is one row of the Problems panel.
 type Problem struct {
-	Severity string // error | warning
+	Severity string // error | warning | note
 	Code     string
 	Message  string // with its hint
 	Brief    string // the message alone
@@ -70,8 +70,12 @@ func (p *Problems) problemOf(d diag.Diagnostic) Problem {
 		where += fmt.Sprintf(":%d:%d", d.Pos.Line, d.Pos.Column)
 	}
 	sev := "warning"
-	if d.Severity == diag.SeverityError {
+	switch d.Severity {
+	case diag.SeverityError:
 		sev = "error"
+	case diag.SeverityNote:
+		sev = "note" // Before: a note was drawn as a warning
+	case diag.SeverityWarning:
 	}
 	return Problem{Severity: sev, Code: string(d.Code), Message: msg, Brief: brief, Hint: hint, File: d.File, Where: where, Node: p.nodeFor(d.File)}
 }
@@ -187,17 +191,24 @@ func (p *Problems) ForFile(file string) []Problem {
 	return out
 }
 
-// Summary counts errors and warnings: "2 errors, 1 warning".
+// Summary counts errors and warnings: "2 errors, 1 warning", with ", 1 note" after them when there are notes.
 func (p *Problems) Summary() string {
-	var errs, warns int
+	var errs, warns, notes int
 	for _, it := range p.Items() {
-		if it.Severity == "error" {
+		switch it.Severity {
+		case "error":
 			errs++
-		} else {
+		case "note":
+			notes++
+		default:
 			warns++
 		}
 	}
-	return plural(errs, "error") + ", " + plural(warns, "warning")
+	out := plural(errs, "error") + ", " + plural(warns, "warning")
+	if notes > 0 {
+		out += ", " + plural(notes, "note")
+	}
+	return out
 }
 
 func plural(n int, word string) string {

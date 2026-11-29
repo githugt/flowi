@@ -23,3 +23,19 @@ func (b *Backend) Callers(ts []flowi.RequestTarget) map[flowi.RequestTarget][]an
 	}
 	return out
 }
+
+// FlowCallers is Callers for flows: the subflow steps and hooks of the made-up collections that run each flow.
+func (b *Backend) FlowCallers(ts []flowi.FlowTarget) map[flowi.FlowTarget][]analysis.Caller {
+	targets := make([]analysis.FlowTarget, len(ts))
+	for i, t := range ts {
+		targets[i] = analysis.FlowTarget{Collection: t.Collection, Flow: t.Flow}
+	}
+	found := analysis.FlowCallers(b.Cols, targets)
+	out := map[flowi.FlowTarget][]analysis.Caller{}
+	for _, t := range ts {
+		if c := found[analysis.FlowTarget{Collection: t.Collection, Flow: t.Flow}]; len(c) > 0 {
+			out[t] = c
+		}
+	}
+	return out
+}

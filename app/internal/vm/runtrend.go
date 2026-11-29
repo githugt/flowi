@@ -35,7 +35,11 @@ type RunTrend struct {
 }
 
 // RunTrendOf looks at the latest TrendRuns of runs (newest first, as RunHistory keeps them).
+//
+// Only runs of the flow itself count (flowi.RunSummary.Counted): a run of one step, a debug segment, a matrix cell or an
+// access check says nothing about whether the flow passes, and would pull its median time down.
 func RunTrendOf(runs []flowi.RunSummary) RunTrend {
+	runs = slices.DeleteFunc(slices.Clone(runs), func(s flowi.RunSummary) bool { return !s.Counted() })
 	if len(runs) > TrendRuns {
 		runs = runs[:TrendRuns]
 	}
