@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/model"
 )
 
 // Format is a snippet language.
@@ -58,6 +59,9 @@ func Label(f Format) string {
 func Generate(f Format, r engine.PreviewRequest) (string, error) {
 	if text, ok, err := generateOther(f, r); ok {
 		return text, err
+	}
+	if r.Method == model.GraphQLSubscriptionVerb {
+		return "", fmt.Errorf("%s cannot say this request: it is a GraphQL subscription, a WebSocket stream (websocat can)", Label(f))
 	}
 	switch f {
 	case Curl:

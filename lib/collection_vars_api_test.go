@@ -39,3 +39,23 @@ func TestSetCollectionVariables_should_refuse_a_name_that_cannot_be_read_in_a_te
 		}
 	}
 }
+
+func TestSetCollectionDetails_should_write_the_name_and_description_and_refuse_an_empty_name(t *testing.T) {
+	// Before: the name and the description of a collection needed a hand edit of flowi.yaml.
+	w := demoWorkspace(t)
+	target, _ := overlayLoginTarget(t, w)
+
+	err := w.SetCollectionDetails(target.Collection, "  Pet store v2 ", "What the shop calls.\n", SaveOptions{DropComments: true})
+	empty := w.SetCollectionDetails(target.Collection, "   ", "x", SaveOptions{DropComments: true})
+	twoLines := w.SetCollectionDetails(target.Collection, "a\nb", "x", SaveOptions{DropComments: true})
+
+	var c model.Collection
+	for _, got := range w.Collections() {
+		if got.Manifest.ID == target.Collection {
+			c = got
+		}
+	}
+	if err != nil || c.Manifest.Name != "Pet store v2" || c.Manifest.Description != "What the shop calls." || empty == nil || twoLines == nil {
+		t.Fatalf("err %v, name %q, description %q, empty %v, two lines %v", err, c.Manifest.Name, c.Manifest.Description, empty, twoLines)
+	}
+}

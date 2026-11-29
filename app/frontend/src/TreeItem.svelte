@@ -2,6 +2,9 @@
   import { rowTitle } from './lib/rowtitle'
   import { clamp } from './lib/clamp'
   import { menuItemForKey } from './lib/typeahead'
+  import { moveAnnouncement } from './lib/announce'
+  import { markableRows, rangeBetween, stepTarget, treeKeyAction } from './lib/treekeys'
+  import { tick } from 'svelte'
   import { app } from './lib/app.svelte'
   import type { TreeNode } from './lib/types'
   import TreeItem from './TreeItem.svelte'
@@ -23,7 +26,7 @@
   // query: the "Jump to…" text; while there is one, groups show open so every hit is visible, and rows keep their order.
   // section: the part of the sidebar the row is in; a collection is in two (Requests and Flows), so its fold is kept
   // for each. flat: the list view, a row with its place under its name, and no folding.
-  let { node, depth, parent, tint = '', query = '', section = '', flat = false }: { node: RowNode; depth: number; parent?: RowNode; tint?: string; query?: string; section?: SectionId | ''; flat?: boolean } = $props()
+  let { node, depth, parent, tint = '', query = '', section = '', flat = false, pos = 0, size = 0 }: { node: RowNode; depth: number; parent?: RowNode; tint?: string; query?: string; section?: SectionId | ''; flat?: boolean; /** Its place among the rows beside it, and how many there are (1-based): what a screen reader says as "3 of 9". */ pos?: number; size?: number } = $props()
   // Each level indents by this much; the guide line under a group sits at the middle of its chevron.
   const INDENT = 12
   const foldKey = $derived(node.kind === 'collection' && section ? `${section}|${node.id}` : node.id)
@@ -44,14 +47,9 @@
   // Requests, flows and environments are marked for actions on several at once. Cmd/Ctrl-click marks or
   // unmarks a row, and Shift-click marks the rows from the last one clicked. The first Cmd-click used to
   // mark only itself, leaving out the row that was open, so two clicks seemed to select one row.
-  const markableRows = () => [...document.querySelectorAll<HTMLElement>('[data-tree-row][data-markable]')].map((r) => r.dataset.treeRow!)
 
   function rangeTo(id: string): string[] {
-    const rows = markableRows()
-    const from = rows.indexOf(app.markAnchor || app.active)
-    const to = rows.indexOf(id)
-    if (from < 0 || to < 0) return [id]
-    return rows.slice(Math.min(from, to), Math.max(from, to) + 1)
+    return rangeBetween(markableRows(), app.markAnchor || app.active, id)
   }
 
   function click(e: MouseEvent) {
@@ -83,9 +81,11 @@
   // A press only becomes a drag after a few pixels; the click that ends a drag is not a click.
   // A filtered parent lists only some of its children, so the order it would save would be wrong.
   const reorderable = $derived(!query && !flat && !!parent && !!node.name && ['request', 'flow', 'folder'].includes(node.kind) && ['requests', 'flows', 'folder', 'collection'].includes(parent.kind))
-  const movable = $derived(node.kind === 'request')
-  // Rows requests can be dropped into.
-  const container = $derived(!flat && ((node.kind === 'collection' && section !== 'flows') || (node.kind === 'folder' && node.tree === 'requests')))
+  const movable = $derived(node.kind === 'request' || node.kind === 'flow')
+  // Rows requests can be dropped into ('requests'), and the rows flows can be dropped into ('flows': a folder of the flows, or
+  // the collection in the Flows section; a flow stays in its collection). Before: a flow could not be moved.
+  const dropKind = $derived(flat ? '' : node.kind === 'collection' ? (section === 'flows' ? 'flows' : 'requests') : node.kind === 'folder' ? (node.tree ?? '') : '')
+  const wants = $derived(node.kind === 'flow' ? 'flows' : 'requests')
   let drag = $state<{ startY: number; active: boolean; over: string; after: boolean; into: string } | null>(null)
   let justDragged = false
 
@@ -110,7 +110,7 @@
       drag.over = sibling.id
       drag.after = e.clientY > r.top + r.height / 2
       app.treeDrop = { id: sibling.id, after: drag.after }
-    } else if (movable && row.dataset.drop !== undefined) {
+    } else if (movable && row.dataset.drop === wants) {
       drag.into = row.dataset.treeRow!
       app.treeDrop = { id: drag.into, after: false, into: true }
     }
@@ -124,40 +124,93 @@
     justDragged = true
     if (d.into) return void moveRequests(movingWith(node.id), d.into)
     if (!d.over || !parent) return
-    const names = (parent.children ?? []).map((c) => c.name ?? '').filter(Boolean)
+    const names = siblingNames()
     const from = names.indexOf(node.name!)
     const target = names.indexOf((parent.children ?? []).find((c) => c.id === d.over)?.name ?? '')
     if (from < 0 || target < 0) return
     // Dropped after the row under it: its place, unless the dragged row was above it (the list shifts up).
-    const to = d.after ? (from < target ? target : target + 1) : from < target ? target - 1 : target
+    reorderTo(names, from, d.after ? (from < target ? target : target + 1) : from < target ? target - 1 : target)
+  }
+
+  const siblingNames = () => (parent?.children ?? []).map((c) => c.name ?? '').filter(Boolean)
+  function reorderTo(names: string[], from: number, to: number) {
+    if (!parent) return
     const next = moved(names, from, clamp(to, 0, names.length - 1))
     // A collection in a section stands for the group of its children (Requests or Flows): that is what is reordered.
     if (next.join('/') !== names.join('/')) WorkspaceService.Reorder(parent.groupId ?? parent.id, next, false)
   }
 
+  let row = $state<HTMLButtonElement>()
+  // Alt+Up and Alt+Down move the row one place among its siblings, as a drag does; the focus stays on it.
+  async function moveBy(up: boolean) {
+    const names = siblingNames()
+    const from = names.indexOf(node.name ?? '')
+    const to = stepTarget(from, names.length, up)
+    if (!reorderable || to < 0) return
+    reorderTo(names, from, to)
+    // The row is redrawn in its new place, and a screen reader is not told where that is.
+    // Before: Alt+Up and Alt+Down said nothing.
+    ui.said = moveAnnouncement(node.name ?? '', to + 1, names.length)
+    await tick()
+    row?.focus()
+  }
+
+  // A row's menu from the keyboard opens beside the row, not at the corner of the window.
+  async function openMenuAtRow() {
+    if (node.kind === 'broken' || !row) return
+    const r = row.getBoundingClientRect()
+    ui.openMenu(r.left + Math.min(r.width / 2, 120), r.bottom, await rowMenu(node.id, menuRowOf(node)))
+  }
+
   // F2 renames and Delete deletes the row in focus, through the same menu entries (and questions) as the right-click.
+  // Space marks the row (Enter opens it), Shift+Arrow marks the rows it passes, Alt+Arrow moves it, and the Menu key or
+  // Shift+F10 opens its menu. The tree moves the focus itself (Sidebar); the mark follows it here.
   async function keys(e: KeyboardEvent) {
+    const action = treeKeyAction(e)
+    if (action === 'menu') {
+      e.preventDefault()
+      return void openMenuAtRow()
+    }
+    if (action === 'move-up' || action === 'move-down') {
+      e.preventDefault()
+      return void moveBy(action === 'move-up')
+    }
+    if (action === 'mark' && markable) {
+      e.preventDefault()
+      app.markAnchor = app.markAnchor || node.id
+      app.marked = marked ? app.marked.filter((m) => m !== node.id) : [...app.marked, node.id]
+      return
+    }
     if (node.kind === 'broken') return
     if (e.key !== 'F2' && e.key !== 'Delete') return
     e.preventDefault()
     menuItemForKey(await rowMenu(node.id, menuRowOf(node)), e.key)?.run()
   }
+  // Space clicks a button when it is let go; a marking Space must not also open the row.
+  function keyup(e: KeyboardEvent) {
+    if (markable && treeKeyAction(e) === 'mark') e.preventDefault()
+    if (e.key === 'ContextMenu') e.preventDefault()
+  }
 
   async function contextmenu(e: MouseEvent) {
     e.preventDefault()
     if (node.kind === 'broken') return
+    // The Menu key sends this event with no pointer position (the window's corner): open beside the row instead.
+    if (e.clientX === 0 && e.clientY === 0) return void openMenuAtRow()
     ui.openMenu(e.clientX, e.clientY, await rowMenu(node.id, menuRowOf(node)))
   }
 </script>
 
-<div role="treeitem" aria-selected={active} aria-expanded={branch ? shown : undefined} class:leaf={!branch} class:flat>
-  <button class="row" class:active class:marked class:broken={node.kind === 'broken'} class:coll={node.kind === 'collection'} class:flat class:dragging={drag?.active}
+<div class="item" role="none" class:leaf={!branch} class:flat>
+  <!-- The row is the tree item, so a screen reader hears its name, level, place and state, not "button".
+       Marked rows are aria-selected; the open one is the current item. One row in the tree is a tab stop (Sidebar). -->
+  <button bind:this={row} class="row" role="treeitem" aria-level={depth + 1} aria-setsize={size || undefined} aria-posinset={pos || undefined} aria-selected={marked} aria-current={active ? 'true' : undefined} aria-expanded={branch ? shown : undefined} data-tree-stop tabindex="-1" class:active class:marked class:broken={node.kind === 'broken'} class:coll={node.kind === 'collection'} class:flat class:dragging={drag?.active}
     class:dropBefore={app.treeDrop?.id === node.id && !app.treeDrop.into && !app.treeDrop.after}
     class:dropAfter={app.treeDrop?.id === node.id && !app.treeDrop.into && app.treeDrop.after}
-    class:dropInto={container && app.treeDrop?.id === node.id && app.treeDrop.into}
-    data-tree-row={node.id} style:--tint={tint || undefined} data-markable={markable ? '' : undefined} data-drop={container ? '' : undefined} style:padding-left={flat ? undefined : `${8 + depth * INDENT}px`}
-    onclick={click} onkeydown={keys} oncontextmenu={contextmenu} onpointerdown={(e) => { hover.leave(); down(e) }} onpointermove={move} onpointerup={up} onpointercancel={up}
-    onpointerenter={(e) => hover.enter(e.currentTarget, node.id)} onpointerleave={() => hover.leave()} onfocus={(e) => hover.enter(e.currentTarget, node.id)} onblur={() => hover.leave()}>
+    class:dropInto={!!dropKind && app.treeDrop?.id === node.id && app.treeDrop.into}
+    data-tree-row={node.id} style:--tint={tint || undefined} data-markable={markable ? '' : undefined} data-drop={dropKind || undefined} style:padding-left={flat ? undefined : `${8 + depth * INDENT}px`}
+    onclick={click} onkeydown={keys} onkeyup={keyup} oncontextmenu={contextmenu} onpointerdown={(e) => { hover.leave(); down(e) }} onpointermove={move} onpointerup={up} onpointercancel={up}
+    onpointerenter={(e) => hover.enter(e.currentTarget, node.id)} onpointerleave={() => hover.leaveSoon()} onfocus={(e) => hover.enter(e.currentTarget, node.id)} onblur={() => hover.leave()}>
     {#if !flat}<span class="twist" class:open={shown} aria-hidden="true">{#if branch}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>{/if}</span>{/if}
     {#if isFolder}<span class="folder" aria-hidden="true"><Icon name="folder" size={14} /></span>
     {:else if node.kind === 'collection' && node.scratch}<span class="folder" aria-hidden="true"><Icon name="note" size={14} /></span>
@@ -178,8 +231,8 @@
   {/if}
   {#if branch && shown}
     <div class="kids" role="group" style:--guide={`${8 + depth * INDENT + 6}px`}>
-      {#each node.children ?? [] as child (child.id)}
-        <TreeItem node={child} depth={depth + 1} parent={node} {query} {section} />
+      {#each node.children ?? [] as child, i (child.id)}
+        <TreeItem node={child} depth={depth + 1} parent={node} {query} {section} pos={i + 1} size={(node.children ?? []).length} />
       {/each}
     </div>
   {/if}
@@ -188,7 +241,7 @@
 <style>
   /* A row far off screen is not laid out or painted: a collection of thousands of requests stays quick to scroll. */
   .leaf { content-visibility: auto; contain-intrinsic-size: auto var(--row-h); }
-  [role='treeitem'] { position: relative; }
+  .item { position: relative; }
   .leaf.flat { contain-intrinsic-size: auto var(--row-h-lg); }
   /* A collection row tinted by the custom palette's rainbow (the colour is the palette's; the text stays the theme's). */
   .row[style*="--tint"] { background: color-mix(in srgb, var(--tint) 22%, transparent); }
@@ -213,10 +266,11 @@
   .row.dropAfter { box-shadow: inset 0 -2px 0 var(--accent); }
   .row.dropInto { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .row:hover { background: var(--tint-hover); }
-  .row.marked { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+  /* A mark is a tint and a ring, so it does not rest on the colour alone. */
+  .row.marked { background: color-mix(in srgb, var(--accent) 32%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
   .row.active { background: var(--tint-sel); }
-  /* The 2px bar marks keyboard focus only; the open row is shown by its fill. */
-  .row:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--accent); }
+  /* The ring and the bar mark keyboard focus only; the open row is shown by its fill. */
+  .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: inset 3px 0 0 var(--accent); }
   /* A collection reads a little stronger than the folders and requests under it. Only folders have the folder icon, so a
      folder is not taken for a collection; Drafts, the one special collection, has a note. */
   .coll { font-weight: 600; }
@@ -229,7 +283,7 @@
   /* The star sits over the end of a collection's row: faint until the row is pointed at, then solid, and it stays when on. */
   .starslot { flex: none; width: 24px; }
   .star { position: absolute; right: 2px; top: calc((var(--row-h) - 24px) / 2); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
-  [role='treeitem']:hover > .star, .star:focus-within, .star.on { opacity: 1; }
+  .item:hover > .star, .star:focus-within, .star.on { opacity: 1; }
   .star.on { color: var(--warn); }
   .star.on :global(.iconbtn) { color: var(--warn); }
   .twist { flex: none; width: 12px; height: 12px; color: var(--muted); display: grid; place-items: center; transition: transform var(--t-fast) var(--ease-out); }

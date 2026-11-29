@@ -17,10 +17,10 @@
   onMount(() => live<TrashView>('trash', () => TrashService.State(), (v) => (view = v)))
 
   async function restore(id: string) {
-    const deleted = view.items.find((it) => it.id === id)?.deleted
+    const it = view.items.find((x) => x.id === id)
     try {
       const path = await TrashService.Restore(id)
-      ui.toast(deleted ? `Put back as ${path}` : `Put back in the Drafts as ${path}`)
+      ui.toast(it?.kind === 'collection' ? `Put back the draft collection ${path}` : `Put back in ${it?.lands || 'the Drafts'} as ${path}`)
     } catch (e) {
       ui.toast(errorText(e), 'error')
     }
@@ -57,7 +57,7 @@
 <ScreenPage>
   <p class="note">
     {#if view.after}A request or flow in Drafts that was not changed for {view.after} and is not open in a tab is moved here. The time is the setting <code>ui.drafts_trash_after</code>.{:else}Nothing is moved here by itself: the setting <code>ui.drafts_trash_after</code> is 0s.{/if}
-    A request or flow you delete from the tree is moved here too, and goes back to its collection. What is here stays until you delete it.
+    A request, a flow, a folder or a draft collection you delete is moved here too, and goes back to where it was. What is here stays until you delete it.
   </p>
   <div class="bar"><strong>{view.items.length} {view.items.length === 1 ? 'item' : 'items'}</strong><span class="spacer"></span><Button small disabled={!view.items.length} onclick={restoreAll}>Put all back</Button> <Button small disabled={!view.items.length} onclick={empty}>Empty the trash…</Button></div>
   {#if view.error}<p class="err">{view.error}</p>{/if}
@@ -66,9 +66,11 @@
       <span class="kind">{it.kind}</span>
       <strong>{it.name || it.path}</strong>
       <span class="muted">{it.path}</span>
+      {#if it.from}<span class="muted" title="The collection it was deleted from">from {it.from}</span>{/if}
+      {#if it.landsNote}<span class="landsnote">{it.landsNote}</span>{/if}
       <span class="muted at" title={it.at}>moved {agoText(it.at, new Date())}</span>
       <span class="spacer"></span>
-      <Button small onclick={() => restore(it.id)}>Put back</Button>
+      <Button small title={it.landsNote || `Puts it back in ${it.lands}`} onclick={() => restore(it.id)}>Put back</Button>
       <Button small variant="danger" onclick={() => remove(it.id, it.name || it.path)}>Delete…</Button>
     </div>
   {:else}
@@ -84,5 +86,6 @@
   .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
   .kind { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
   .at { white-space: nowrap; }
+  .landsnote { color: var(--warn); font-size: var(--fs-xs); }
   code { font: var(--fs-xs) var(--mono); }
 </style>

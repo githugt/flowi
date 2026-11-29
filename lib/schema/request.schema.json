@@ -390,6 +390,10 @@
               "type": "string",
               "description": "The operation to run when the document has several."
             },
+            "connection_params": {
+              "type": "string",
+              "description": "A subscription only: a JSON object as text, sent as the payload of connection_init (where Apollo, Hasura and Yoga read a token from); templated."
+            },
             "receive": {
               "$ref": "#/$defs/receive"
             }

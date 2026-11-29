@@ -6,9 +6,10 @@ import { jsonLanguage } from '@codemirror/lang-json'
 import { yamlLanguage } from '@codemirror/lang-yaml'
 import { xmlLanguage } from './xmllang'
 import { sqlLanguage } from './sqllang'
+import { graphqlLanguage } from './graphqllang'
 
 /** curl is a shell command line, http a .http file's request: both are coloured by the small readers below. */
-export type CodeLang = 'json' | 'yaml' | 'xml' | 'sql' | 'text' | 'curl' | 'http'
+export type CodeLang = 'json' | 'yaml' | 'xml' | 'sql' | 'graphql' | 'text' | 'curl' | 'http'
 
 export interface Segment {
   text: string
@@ -25,7 +26,7 @@ export function guessLang(text: string): CodeLang {
   return start === '<' ? 'xml' : 'text'
 }
 
-const parsers = { json: jsonLanguage.parser, yaml: yamlLanguage.parser, xml: xmlLanguage.parser, sql: sqlLanguage.parser }
+const parsers = { json: jsonLanguage.parser, yaml: yamlLanguage.parser, xml: xmlLanguage.parser, sql: sqlLanguage.parser, graphql: graphqlLanguage.parser }
 
 type Mark = (from: number, to: number, cls: string) => void
 

@@ -2,7 +2,7 @@ import { clamp as hold } from './clamp'
 
 /** Window zoom: Ctrl or Cmd with + (or =), - and 0. */
 export const ZOOM_MIN = 0.7
-export const ZOOM_MAX = 1.6
+export const ZOOM_MAX = 2
 const STEP = 0.1
 const KEY = 'flowi.zoom'
 

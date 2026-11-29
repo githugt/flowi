@@ -11,6 +11,7 @@ import (
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/report"
 	"github.com/githugt/flowi/lib/schemainfer"
@@ -163,7 +164,8 @@ func (s *FlowService) CheckChoices(node string) (ChecksChoices, error) {
 }
 
 // RunMatrix runs the saved flow once for every combination of the dimensions' values and returns the grid. inputs are
-// values for the flow's inputs that stay the same in every cell. Progress arrives as the "matrix" event, and
+// values for the flow's inputs that stay the same in every cell. A cell with no environment dimension runs in the
+// environment chosen in the top bar. Before: it ran in the default one, whatever was chosen. Progress arrives as the "matrix" event, and
 // CancelMatrix stops it with the cells that ran so far returned (Cancelled set).
 func (s *FlowService) RunMatrix(node string, dims []MatrixDimView, inputs map[string]string) (MatrixView, error) {
 	t, _, err := s.flowTarget(node)
@@ -175,7 +177,7 @@ func (s *FlowService) RunMatrix(node string, dims []MatrixDimView, inputs map[st
 		return MatrixView{}, err
 	}
 	defer finish()
-	cells, err := vm.RunMatrixProgress(ctx, s.app.backend, t, flowi.RunOptions{Inputs: inputs}, matrixDims(dims), s.app.matrices.progress(s.app.emit, node))
+	cells, err := vm.RunMatrixProgress(ctx, s.app.backend, t, flowi.RunOptions{Env: s.app.workspace.SelectedEnv(), Inputs: inputs, Purpose: engine.PurposeMatrix}, matrixDims(dims), s.app.matrices.progress(s.app.emit, node))
 	return matrixResult(dims, cells, err)
 }
 
@@ -231,8 +233,8 @@ func accessViewOf(rep flowi.AccessReport, at time.Time) AccessView {
 }
 
 // CheckDrift runs the flow without learning and compares each response with its stored schema. failOn lists the
-// kinds that fail the check: new, missing, changed.
-func (s *FlowService) CheckDrift(node, env string, failOn []string) (DriftView, error) {
+// kinds that fail the check: new, missing, changed. inputs are values for the flow's inputs, as a run takes them.
+func (s *FlowService) CheckDrift(node, env string, failOn []string, inputs map[string]string) (DriftView, error) {
 	for _, k := range failOn {
 		if !slices.Contains([]string{"new", "missing", "changed"}, k) {
 			return DriftView{}, fmt.Errorf("fail on new, missing or changed, not %q", k)
@@ -245,7 +247,7 @@ func (s *FlowService) CheckDrift(node, env string, failOn []string) (DriftView, 
 	if env == "" {
 		env = s.app.workspace.SelectedEnv()
 	}
-	rep, err := s.app.backend.CheckDrift(context.Background(), t, flowi.DriftOptions{Env: env})
+	rep, err := s.app.backend.CheckDrift(context.Background(), t, flowi.DriftOptions{Env: env, Inputs: inputs})
 	if err != nil {
 		return DriftView{}, err
 	}

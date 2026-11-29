@@ -2,7 +2,7 @@
   import IconButton from './IconButton.svelte'
   import EmptyState from './EmptyState.svelte'
   import { bandColour } from './lib/envcolours'
-  import { PanelsService, RequestService, SettingsService, WelcomeService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { FlowService, PanelsService, RequestService, SettingsService, WelcomeService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from './lib/app.svelte'
   import { ui } from './lib/ui.svelte'
   import type { LocationView } from './lib/types'
@@ -13,6 +13,7 @@
   import Button from './Button.svelte'
   import Splitter from './Splitter.svelte'
   import Tabs, { type TabItem } from './Tabs.svelte'
+  import Severity from './Severity.svelte'
   import { runChip } from './lib/runstate'
 
   let appVersion = $state('')
@@ -93,6 +94,15 @@
     if (n) app.open(n)
   }
 
+  // A line a flow's step wrote opens the flow and selects the step.
+  // Before: a flow's messages did not reach the log at all, and a line could not take the person to where it came from.
+  async function showStep(flow: string, step: string) {
+    const n = app.find(flow)
+    if (!n) return
+    await app.open(n)
+    FlowService.Select(flow, step)
+  }
+
   // An exchange of the history opens its request, showing that response.
   async function openExchange(id: number, node: string) {
     const n = app.find(node)
@@ -148,7 +158,7 @@
           <details open>
             <summary>{sec.title || 'Earlier'}</summary>
             {#each sec.lines as l}
-              <div class="line {l.tone}"><span class="t">{l.at}</span><span class="lvl {l.level}">{l.level}</span><span class="st" title={l.step}>{l.step}</span><span>{l.message}</span></div>
+              <div class="line {l.tone}"><span class="t">{l.at}</span><span class="lvl {l.level}">{l.level}</span>{#if l.flow && l.stepId}<span class="st"><Button variant="link" small title={`Show the step ${l.step} in its flow`} onclick={() => showStep(l.flow!, l.stepId!)}>{l.step}</Button></span>{:else}<span class="st" title={l.step}>{l.step}</span>{/if}<span>{l.message}</span></div>
             {/each}
           </details>
         {/each}
@@ -157,7 +167,7 @@
         {#if !items}<EmptyState icon="checks" title="No problems" compact />{/if}
         {#each app.panels.problems as p}
           <button class="prob" onclick={() => openNode(p.node)} disabled={!p.node}>
-            <span class="sev {p.severity}">{p.severity === 'error' ? '●' : '▲'}</span>
+            <Severity severity={p.severity} />
             <span class="code">{p.code}</span>
             <span class="msg">{p.message}</span>
             <span class="where">{p.where}</span>
@@ -167,7 +177,7 @@
         {#if !app.panels.history.length}<p class="muted">Responses of this session appear here.</p>{/if}
         {#each app.panels.history as h}
           <div class="hrow">
-            <button class="prob" onclick={() => openExchange(h.id, h.node)}><span class="where">{h.at}</span><span class="msg">{h.title}</span></button>
+            <button class="prob" onclick={() => openExchange(h.id, h.node)}><span class="where">{h.at}</span><span class="msg">{h.title}</span>{#if h.detail}<span class="where">{h.detail}</span>{/if}</button>
             <IconButton icon="close" size={12} danger label="Delete this response" hint="Delete this response from the history" onclick={() => ui.confirm('Delete response', `Forget "${h.title}" from this session's history?`, () => PanelsService.DeleteHistory(h.id))} />
           </div>
         {/each}
@@ -211,8 +221,6 @@
   .prob { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 3px 0; }
   .prob:enabled:hover { background: var(--tint-hover); }
   .hrow { display: flex; align-items: center; }
-  .sev.error { color: var(--fail); }
-  .sev.warning { color: var(--warn); }
   .code { color: var(--muted); }
   .msg { flex: 1; }
   .where { color: var(--muted); }

@@ -44,12 +44,27 @@ export function ApplySpecUpdate(collection, name, source) {
 }
 
 /**
- * Discard deletes a draft collection and its files.
+ * Discard takes a draft collection and its data to the trash; Restore there brings it back.
  * @param {string} id
  * @returns {$CancellablePromise<void>}
  */
 export function Discard(id) {
     return $Call.ByID(3966267894, id);
+}
+
+/**
+ * DiscardQuestion is what the window asks before discarding draft id: what is in it, and which flow steps and hooks of
+ * other collections run its requests or its flows, which would be left failing. The button says "Delete anyway" when
+ * there are some.
+ * 
+ * Before: the question said "everything in it" and nothing of the flows elsewhere that ran its requests.
+ * @param {string} id
+ * @returns {$CancellablePromise<$models.DeleteQuestion>}
+ */
+export function DiscardQuestion(id) {
+    return $Call.ByID(2496116326, id).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
 }
 
 /**
@@ -59,7 +74,7 @@ export function Discard(id) {
  */
 export function KeptSpecs(collection) {
     return $Call.ByID(3833515372, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType2($result);
     }));
 }
 
@@ -123,7 +138,7 @@ export function OpenExample() {
  */
 export function PreviewSpecUpdate(collection, name, source) {
     return $Call.ByID(150442378, collection, name, source).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
@@ -138,6 +153,17 @@ export function Relocate(id, dir) {
 }
 
 /**
+ * RenameCollection changes the name of a collection and keeps its description. See SetDetails for needsConfirm.
+ * @param {string} collection
+ * @param {string} name
+ * @param {boolean} dropComments
+ * @returns {$CancellablePromise<boolean>}
+ */
+export function RenameCollection(collection, name, dropComments) {
+    return $Call.ByID(3346411086, collection, name, dropComments);
+}
+
+/**
  * RepoAdvice says what to do about the generated files of a collection kept in a git repository (empty when
  * nothing needs doing, or the collection is not in a repository).
  * @param {string} id
@@ -145,7 +171,7 @@ export function Relocate(id, dir) {
  */
 export function RepoAdvice(id) {
     return $Call.ByID(2692214068, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -157,6 +183,20 @@ export function RepoAdvice(id) {
  */
 export function SaveDraft(id, dir) {
     return $Call.ByID(2543830456, id, dir);
+}
+
+/**
+ * SetDetails writes the name and the description of a collection to its flowi.yaml. needsConfirm is true when the file
+ * has comments that writing would drop: ask, then call again with dropComments.
+ * Before: the name and the description needed a hand edit of flowi.yaml.
+ * @param {string} collection
+ * @param {string} name
+ * @param {string} description
+ * @param {boolean} dropComments
+ * @returns {$CancellablePromise<boolean>}
+ */
+export function SetDetails(collection, name, description, dropComments) {
+    return $Call.ByID(2896245914, collection, name, description, dropComments);
 }
 
 /**
@@ -177,7 +217,7 @@ export function SetVariables(collection, rows, dropComments) {
  */
 export function State() {
     return $Call.ByID(3250375241).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType5($result);
     }));
 }
 
@@ -197,15 +237,16 @@ export function Unmount(id) {
  */
 export function Variables(collection) {
     return $Call.ByID(501735277, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType7($result);
     }));
 }
 
 // Private type creation functions
-const $$createType0 = $models.KeptSpecView.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $models.SpecUpdateView.createFrom;
-const $$createType3 = $Create.Array($Create.Any);
-const $$createType4 = $models.ManagerView.createFrom;
-const $$createType5 = model$0.KeyValue.createFrom;
-const $$createType6 = $Create.Array($$createType5);
+const $$createType0 = $models.DeleteQuestion.createFrom;
+const $$createType1 = $models.KeptSpecView.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $models.SpecUpdateView.createFrom;
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = $models.ManagerView.createFrom;
+const $$createType6 = model$0.KeyValue.createFrom;
+const $$createType7 = $Create.Array($$createType6);

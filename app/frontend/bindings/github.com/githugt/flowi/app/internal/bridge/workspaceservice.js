@@ -38,6 +38,19 @@ export function ClearRecent() {
 }
 
 /**
+ * DeleteQuestion is what the window asks before deleting rows from somewhere other than the tree's menu, such as the
+ * request editor: the same question, with the same warning about what runs them. Text is empty when the delete just
+ * goes (it can be undone), though an editor may still want to say what it is about to do.
+ * @param {string[]} ids
+ * @returns {$CancellablePromise<$models.DeleteQuestion>}
+ */
+export function DeleteQuestion(ids) {
+    return $Call.ByID(1900846217, ids).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * Do runs a menu action on rows. text is what its prompt asked (a path or
  * name) and protocol the async protocol. Results come back as events:
  * "open" with a row to open, "notice" with a problem, "clipboard" with text
@@ -59,7 +72,20 @@ export function Do(action, ids, text, protocol) {
  */
 export function EnvironmentOffers() {
     return $Call.ByID(247439884).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType2($result);
+    }));
+}
+
+/**
+ * FlowPlaces lists where the flows of row can go: its own collection and the folders of its flows. A flow stays in its
+ * collection (its steps refer to requests there), so no other collection is offered.
+ * Before: a flow could only be moved by dragging.
+ * @param {string} row
+ * @returns {$CancellablePromise<$models.MoveTargetView[]>}
+ */
+export function FlowPlaces(row) {
+    return $Call.ByID(1180469098, row).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType4($result);
     }));
 }
 
@@ -71,7 +97,7 @@ export function EnvironmentOffers() {
  */
 export function Hover(node) {
     return $Call.ByID(3544155848, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType5($result);
     }));
 }
 
@@ -85,7 +111,7 @@ export function Hover(node) {
  */
 export function ImportEnvironments(collection) {
     return $Call.ByID(58660773, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType6($result);
     }));
 }
 
@@ -97,7 +123,7 @@ export function ImportEnvironments(collection) {
  */
 export function Inside(id) {
     return $Call.ByID(3621508002, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType6($result);
     }));
 }
 
@@ -108,7 +134,7 @@ export function Inside(id) {
  */
 export function Labels(node) {
     return $Call.ByID(2880758765, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType7($result);
     }));
 }
 
@@ -120,7 +146,7 @@ export function Labels(node) {
  */
 export function Location(node) {
     return $Call.ByID(3823764941, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType8($result);
     }));
 }
 
@@ -131,15 +157,15 @@ export function Location(node) {
  */
 export function Menu(ids) {
     return $Call.ByID(347913881, ids).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType10($result);
     }));
 }
 
 /**
- * MoveInto moves requests into a collection or request folder (a row of the
- * tree), each keeping its name. A request already there stays; one whose
- * name is taken there is reported and stays. A single moved request opens
- * again at its new place.
+ * MoveInto moves requests into a collection or request folder, and flows into a folder of the flows of their own
+ * collection (a row of the tree), each keeping its name. A request or flow already there stays; one whose name is taken
+ * there is reported and stays. A single moved row opens again at its new place.
+ * Before: a flow could not be moved at all.
  * @param {string[]} ids
  * @param {string} row
  * @returns {$CancellablePromise<void>}
@@ -149,13 +175,29 @@ export function MoveInto(ids, row) {
 }
 
 /**
+ * MoveQuestion is what the window asks before moving request rows into row (a collection or a request folder): a
+ * request that leaves its collection is left unfound by the flow steps that run it, so they are named and the button says
+ * "Move anyway". Text is empty when nothing is left pointing at nothing, which is every move inside one collection.
+ * 
+ * Before: MoveInto asked nothing, and the flows then showed "unknown request".
+ * @param {string[]} ids
+ * @param {string} row
+ * @returns {$CancellablePromise<$models.DeleteQuestion>}
+ */
+export function MoveQuestion(ids, row) {
+    return $Call.ByID(2169000679, ids, row).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * MoveTargets lists where requests can go: every collection, its request
  * folders under it, in tree order.
  * @returns {$CancellablePromise<$models.MoveTargetView[]>}
  */
 export function MoveTargets() {
     return $Call.ByID(3646977023).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType4($result);
     }));
 }
 
@@ -174,9 +216,9 @@ export function NewAt(kind, row, text, protocol) {
 }
 
 /**
- * NewIn creates a request, async request, gRPC request, dataset query or flow at path in a
+ * NewIn creates a request, async request, GraphQL request, gRPC request, dataset query or flow at path in a
  * collection (by its tree row), then asks the window to open it. kind is
- * request, async, grpc, dataset or flow; protocol is for async, and the database for a dataset query.
+ * request, async, graphql, grpc, dataset or flow; protocol is for async, and the database for a dataset query.
  * @param {string} kind
  * @param {string} collectionRow
  * @param {string} path
@@ -238,6 +280,16 @@ export function NoteOpened(node) {
 }
 
 /**
+ * PathOf is where tree row `node` lives on disk, for "Copy path": the file of a request, flow or environment, the
+ * folder of a folder or a collection. "" for a row with no place of its own (a group, a draft in Scratch, a screen).
+ * @param {string} node
+ * @returns {$CancellablePromise<string>}
+ */
+export function PathOf(node) {
+    return $Call.ByID(1769090464, node);
+}
+
+/**
  * PlaceTargets lists where something of tree ("requests" or "flows") can go: every collection
  * and the folders of that tree below it, in tree order.
  * @param {string} tree
@@ -245,7 +297,7 @@ export function NoteOpened(node) {
  */
 export function PlaceTargets(tree) {
     return $Call.ByID(2138337117, tree).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType4($result);
     }));
 }
 
@@ -280,6 +332,16 @@ export function Reorder(parent, names, dropComments) {
  */
 export function RevealLocation(node) {
     return $Call.ByID(1525907260, node);
+}
+
+/**
+ * RevealNode shows the folder that holds tree row `node` in the file manager (the folder itself for a folder or a
+ * collection). Before, only the collection's folder could be shown, and only from the footer and the tab menu.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function RevealNode(node) {
+    return $Call.ByID(410876331, node);
 }
 
 /**
@@ -319,7 +381,7 @@ export function SetLabels(node, tags, status, dropComments) {
  */
 export function Sidebar() {
     return $Call.ByID(2228153562).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType10($result);
+        return $$createType11($result);
     }));
 }
 
@@ -338,20 +400,21 @@ export function ToggleFavourite(node) {
  */
 export function Tree() {
     return $Call.ByID(1035379242).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType11($result);
+        return $$createType12($result);
     }));
 }
 
 // Private type creation functions
-const $$createType0 = $models.EnvOffer.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $models.HoverView.createFrom;
-const $$createType3 = $Create.Array($Create.Any);
-const $$createType4 = $models.LabelsView.createFrom;
-const $$createType5 = $models.LocationView.createFrom;
-const $$createType6 = $models.MenuEntry.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $models.MoveTargetView.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = $models.SidebarView.createFrom;
-const $$createType11 = $models.Tree.createFrom;
+const $$createType0 = $models.DeleteQuestion.createFrom;
+const $$createType1 = $models.EnvOffer.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $models.MoveTargetView.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $models.HoverView.createFrom;
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = $models.LabelsView.createFrom;
+const $$createType8 = $models.LocationView.createFrom;
+const $$createType9 = $models.MenuEntry.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = $models.SidebarView.createFrom;
+const $$createType12 = $models.Tree.createFrom;

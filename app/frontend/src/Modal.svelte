@@ -27,6 +27,7 @@
     scroll = false,
     layer = 'modal',
     alert = false,
+    describedby,
     placement = 'center',
     bare = false,
     guard = true,
@@ -44,6 +45,8 @@
     scroll?: boolean
     layer?: 'modal' | 'above' | 'top'
     alert?: boolean
+    /** The id of the text that says what the dialog is about: a screen reader reads it after the name. */
+    describedby?: string
     placement?: 'center' | 'top'
     bare?: boolean
     guard?: boolean
@@ -66,7 +69,7 @@
 </script>
 
 <div class="scrim {layer}" class:high={placement === 'top'} role="presentation" use:modal use:scrimClose={{ onclose: () => onclose?.(), guard }}>
-  <svelte:element this={onsubmit ? 'form' : 'div'} class="dialog" class:scroll class:bare role={alert ? 'alertdialog' : 'dialog'} aria-label={label ?? title} tabindex="-1" style:width={typeof width === 'number' ? `${width}px` : width} style:max-height={maxHeight}
+  <svelte:element this={onsubmit ? 'form' : 'div'} class="dialog" class:scroll class:bare role={alert ? 'alertdialog' : 'dialog'} aria-label={label ?? title} aria-describedby={describedby} tabindex="-1" style:width={typeof width === 'number' ? `${width}px` : width} style:max-height={maxHeight}
     onpointerdown={(e: PointerEvent) => e.stopPropagation()} onkeydown={keys} onsubmit={onsubmit ? submit : undefined}>
     {#if !bare}<h3>{title}{#if badge}{@render badge()}{/if}</h3>{/if}
     {@render children()}

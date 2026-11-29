@@ -155,7 +155,7 @@ func JoinURL(server, channel string) string {
 // protocols that connect to a path: the server and channel joined. For SSE the
 // channel names the event to keep, not a path, so the server alone is the URL.
 func TargetURL(protocol, server, channel string) string {
-	if protocol == ProtocolSSE {
+	if protocol == ProtocolSSE || protocol == ProtocolGraphQLWS { // the address is complete, with its path
 		return server
 	}
 	return JoinURL(server, channel)

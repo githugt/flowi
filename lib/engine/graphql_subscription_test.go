@@ -130,6 +130,33 @@ func TestSend_Given_a_subscription_the_server_refuses_Then_the_diagnostic_carrie
 	}
 }
 
+func TestSend_Given_a_subscription_the_server_ends_after_fewer_events_than_asked_Then_the_step_passes_with_a_warning(t *testing.T) {
+	// Before: a count of 5 that the server stopped at 1 gave a plain green step.
+	tr := &scripted{incoming: []string{`{"data":{"tick":1}}`}, ended: true}
+
+	res := sendSubscriptionWith(t, tr, subscription(model.GraphQL{Receive: &model.AsyncReceive{Count: 5}}, nil), nil)
+
+	var found diag.Diagnostic
+	for _, d := range res.Diags {
+		if d.Code == diag.CodeGraphQLEndedEarly {
+			found = d
+		}
+	}
+	if res.Status != StatusPassed || found.Args["got"] != "1" || found.Args["want"] != "5" {
+		t.Fatalf("status %s diags %v", res.Status, res.Diags)
+	}
+}
+
+func TestSend_Given_a_subscription_the_server_ends_with_all_the_events_asked_for_Then_there_is_no_warning(t *testing.T) {
+	tr := &scripted{incoming: []string{`{"data":{"tick":1}}`, `{"data":{"tick":2}}`}, ended: true}
+
+	res := sendSubscriptionWith(t, tr, subscription(model.GraphQL{Receive: &model.AsyncReceive{Count: 2}}, nil), nil)
+
+	if res.Status != StatusPassed || hasCode(res.Diags, diag.CodeGraphQLEndedEarly) {
+		t.Fatalf("status %s diags %v", res.Status, res.Diags)
+	}
+}
+
 func TestSend_Given_a_subscription_with_a_template_in_the_query_Then_it_is_refused(t *testing.T) {
 	tr := &scripted{}
 
@@ -212,5 +239,102 @@ func TestSend_Given_a_subscription_and_a_real_server_Then_the_events_come_over_t
 	echo, _ := first["echo"].(map[string]any)
 	if echo["operationName"] != nil && echo["operationName"] != "" || first["authorization"] != "token-1" || !strings.Contains(echo["query"].(string), "subscription Ticks") {
 		t.Errorf("first event %v", first)
+	}
+}
+
+// Before: a subscription never read its auth block, so a collection's default (or one set by hand) signed no one in.
+func TestSend_Given_a_subscription_with_an_apikey_auth_Then_the_handshake_carries_it_masked_in_the_record(t *testing.T) {
+	tr := &scripted{incoming: []string{`{"data":{"tick":1}}`}}
+	v := withAuth(subscription(model.GraphQL{}, nil), "apikey", "name", "X-Key", "value", "{{secret.password}}")
+
+	res := sendSubscriptionWith(t, tr, v, nil)
+
+	if res.Status != StatusPassed {
+		t.Fatalf("status %s diags %v", res.Status, res.Diags)
+	}
+	if got := connectionHeader(tr.got, "X-Key"); got != secretV {
+		t.Errorf("the transport got %q, want the real key", got)
+	}
+	if shown := recordedHeader(res.Record, "X-Key"); shown == "" || shown == secretV {
+		t.Errorf("the record should list the header masked, got %q", shown)
+	}
+}
+
+func TestSend_Given_auth_default_on_the_collection_Then_a_subscription_uses_one_it_can_and_says_when_it_cannot(t *testing.T) {
+	byName := func(auth model.Auth) func(*model.Collection) {
+		return func(c *model.Collection) {
+			c.Auths = []model.NamedAuth{{Meta: model.Meta{Name: "house"}, Auth: auth}}
+			c.Manifest.Settings = model.Settings{"auth.default": "house"}
+		}
+	}
+	send := func(auth model.Auth) (SendResult, *scripted) {
+		tr := &scripted{incoming: []string{`{"data":{"tick":1}}`}}
+		f := newFixture(t)
+		f.transports = transport.Registry{model.ProtocolGraphQLWS: tr}
+		f.update(byName(auth))
+		res, _ := f.send(f.input(f.addRequest("gql/ticks", subscription(model.GraphQL{}, nil))))
+		return res, tr
+	}
+	key := model.Auth{Type: model.AuthAPIKey, Params: []model.KeyValue{{Key: "name", Value: "X-Key"}, {Key: "value", Value: "{{secret.password}}"}}}
+	digest := model.Auth{Type: model.AuthDigest, Params: []model.KeyValue{{Key: "username", Value: "u"}, {Key: "password", Value: "{{secret.password}}"}}}
+
+	usable, usableTr := send(key)
+	// Before: a default written for HTTP (digest) was dropped without a word, and the request went out unsigned.
+	unusable, unusableTr := send(digest)
+
+	if usable.Status != StatusPassed || connectionHeader(usableTr.got, "X-Key") != secretV || hasCode(usable.Diags, diag.CodeAuthDefaultUnused) {
+		t.Errorf("usable default: status %s diags %v headers %+v", usable.Status, usable.Diags, usableTr.got.Headers)
+	}
+	if unusable.Status != StatusPassed || len(unusableTr.got.Headers) != 0 || !hasCode(unusable.Diags, diag.CodeAuthDefaultUnused) {
+		t.Errorf("unusable default: status %s diags %v headers %+v", unusable.Status, unusable.Diags, unusableTr.got.Headers)
+	}
+}
+
+// Before: connection_init went out with an empty payload, so servers that read the token from it refused the connection.
+func TestSend_Given_connection_params_Then_they_are_rendered_like_variables_and_kept_out_of_the_record(t *testing.T) {
+	tr := &scripted{incoming: []string{`{"data":{"tick":1}}`}}
+	v := subscription(model.GraphQL{ConnectionParams: `{"Authorization": "Bearer {{secret.password}}", "tenant": "{{from}}"}`}, nil)
+
+	res := sendSubscriptionWith(t, tr, v, func(in *SendInput) { in.With = map[string]string{"from": "acme"} })
+
+	if res.Status != StatusPassed {
+		t.Fatalf("status %s diags %v", res.Status, res.Diags)
+	}
+	var params map[string]string
+	if err := json.Unmarshal([]byte(tr.got.Binding[graphqlws.ConnectionParams]), &params); err != nil || params["Authorization"] != "Bearer "+secretV || params["tenant"] != "acme" {
+		t.Errorf("connection params %q (%v)", tr.got.Binding[graphqlws.ConnectionParams], err)
+	}
+	data, _ := json.Marshal(res)
+	if strings.Contains(string(data), secretV) {
+		t.Errorf("the result shows the secret: %s", data)
+	}
+}
+
+func TestSend_Given_connection_params_that_are_not_a_JSON_object_Then_nothing_is_sent_and_it_says_so(t *testing.T) {
+	tr := &scripted{}
+
+	res := sendSubscriptionWith(t, tr, subscription(model.GraphQL{ConnectionParams: `["token"]`}, nil), nil)
+
+	if res.Status != StatusError || !hasCode(res.Diags, diag.CodeGraphQLRequest) || tr.got.Server != "" {
+		t.Fatalf("status %s diags %v got %+v", res.Status, res.Diags, tr.got)
+	}
+	if text := res.Diags[0].Args["detail"]; !strings.Contains(text, "connection params") || !strings.Contains(text, "JSON object") {
+		t.Errorf("message %q", text)
+	}
+}
+
+func TestPreview_Given_connection_params_Then_they_are_masked_unless_the_values_are_asked_for(t *testing.T) {
+	// Before: the preview had nowhere to say what the connection is opened with, so the Code tab could not either.
+	f := newFixture(t)
+	r := f.addRequest("gql/ticks", subscription(model.GraphQL{ConnectionParams: `{"Authorization": "Bearer {{secret.password}}"}`}, nil))
+
+	p := PreviewSend(f.deps(), f.input(r), false)
+	exact := PreviewSend(f.deps(), f.input(r), true)
+
+	if strings.Contains(p.Masked.ConnectionParams, secretV) || p.Masked.ConnectionParams == "" {
+		t.Errorf("masked params %q", p.Masked.ConnectionParams)
+	}
+	if exact.Real == nil || !strings.Contains(exact.Real.ConnectionParams, secretV) {
+		t.Errorf("exact params %+v", exact.Real)
 	}
 }

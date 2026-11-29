@@ -54,12 +54,18 @@ type Ref struct {
 }
 
 // Label says which request or flow r points at for a person reading a message: the path the file remembers, which is
-// what the sidebar shows, then the id ("auth/login" (id 01J…)); just the id when the file has no path hint.
+// what the sidebar shows, then the id ("auth/login" (id 01J…)); just the id when the file has no path hint. A
+// reference into a dependency says so ("auth/login" (id 01J…) in dependency "shared"), so the person looks in the
+// right collection. Before: the dependency was dropped and the search went to the wrong collection.
 func (r Ref) Label() string {
-	if r.Path == "" {
-		return "id " + string(r.ID)
+	what := "id " + string(r.ID)
+	if r.Path != "" {
+		what = fmt.Sprintf("%q (id %s)", r.Path, r.ID)
 	}
-	return fmt.Sprintf("%q (id %s)", r.Path, r.ID)
+	if r.Collection != "" {
+		what += fmt.Sprintf(" in dependency %q", r.Collection)
+	}
+	return what
 }
 
 // HookStep is one pre or post hook: a reusable flow or inline nodes.

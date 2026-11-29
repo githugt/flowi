@@ -5,6 +5,7 @@ package flowi
 import (
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
@@ -58,4 +59,27 @@ func checkVariableNames(vars []model.KeyValue) error {
 		seen[kv.Key] = true
 	}
 	return nil
+}
+
+// SetCollectionDetails sets the name and the description of a collection, written to its flowi.yaml. The name may not be
+// empty or span lines. Collections that depend on this one keep their own label for it, so a new name breaks no
+// reference. Before: the name and the description could only be changed with a hand edit of flowi.yaml.
+func (w *Workspace) SetCollectionDetails(collection model.ID, name, description string, o SaveOptions) error {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.ContainsAny(name, "\r\n") {
+		return fmt.Errorf("a collection needs a name on one line")
+	}
+	w.mu.RLock()
+	c, ok := w.collection(collection)
+	w.mu.RUnlock()
+	if !ok {
+		return diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
+	}
+	man := c.Manifest
+	man.Name, man.Description = name, strings.TrimSpace(description)
+	data, err := w.store.EncodeManifest(man)
+	if err != nil {
+		return fmt.Errorf("encoding %s: %w", man.File, err)
+	}
+	return w.writeAndReload(collection, man.File, data, o)
 }

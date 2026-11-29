@@ -46,10 +46,12 @@ func TestGraphQL_should_report_what_is_wrong_with_a_body(t *testing.T) {
 			g.Query, g.Receive = "subscription S { a }", &model.AsyncReceive{Count: -1}
 		}), want: diag.CodeGraphQLRequest, path: "$.versions.1.body.graphql.receive.count"},
 		{name: "receive_on_a_query", v: with(func(_ *model.RequestVersion, g *model.GraphQL) { g.Receive = &model.AsyncReceive{Count: 2} }), want: diag.CodeGraphQLRequest, path: "$.versions.1.body.graphql.receive"},
+		// Before: a subscription with an auth block was a problem, since it was ignored; now the handshake is signed with it.
 		{name: "subscription_with_auth", v: with(func(v *model.RequestVersion, g *model.GraphQL) {
 			g.Query, v.Auth = "subscription S { a }", &model.Auth{Type: model.AuthAPIKey, Params: []model.KeyValue{{Key: "name", Value: "X-Key"}, {Key: "value", Value: "{{secret.key}}"}}}
-		}), want: diag.CodeGraphQLRequest, path: "$.versions.1.auth"},
-		{name: "subscription_with_get", v: with(func(v *model.RequestVersion, g *model.GraphQL) { v.Method, g.Query = "GET", "subscription S { a }" }), want: diag.CodeGraphQLRequest, path: "$.versions.1.method"},
+		})},
+		// Before: a subscription on GET was a problem, though it opens a WebSocket and the method is never used.
+		{name: "subscription_with_get", v: with(func(v *model.RequestVersion, g *model.GraphQL) { v.Method, g.Query = "GET", "subscription S { a }" })},
 		{name: "mutation_with_get", v: with(func(v *model.RequestVersion, g *model.GraphQL) { v.Method, g.Query = "GET", "mutation M { m }" }), want: diag.CodeGraphQLRequest, path: "$.versions.1.method"},
 		{name: "put", v: with(func(v *model.RequestVersion, _ *model.GraphQL) { v.Method = "PUT" }), want: diag.CodeGraphQLRequest, path: "$.versions.1.method"},
 		{name: "also_grpc", v: with(func(v *model.RequestVersion, _ *model.GraphQL) { v.GRPC = &model.GRPC{} }), want: diag.CodeGraphQLRequest, path: "$.versions.1.body.graphql"},

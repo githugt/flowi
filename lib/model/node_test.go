@@ -38,3 +38,26 @@ func TestNodeTypes_should_list_18_types_in_spec_order(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestSkippedSteps_Given_marks_at_several_depths_Then_each_marked_step_counts_once(t *testing.T) {
+	// Before: nothing counted the steps a flow leaves out, so a schedule row could not say its runs skip any.
+	tests := map[string]struct {
+		nodes []Node
+		want  int
+	}{
+		"none":      {[]Node{{ID: "a"}, {ID: "b"}}, 0},
+		"top level": {[]Node{{ID: "a", Skipped: true}, {ID: "b"}}, 1},
+		"nested":    {[]Node{{ID: "a", Body: []Node{{ID: "b", Skipped: true}, {ID: "c", Skipped: true}}}}, 2},
+		"container": {[]Node{{ID: "a", Skipped: true, Body: []Node{{ID: "b", Skipped: true}}}}, 1},
+		"in a lane": {[]Node{{ID: "a", Then: []Node{{ID: "b", Skipped: true}}}}, 1},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := SkippedSteps(tt.nodes)
+
+			if got != tt.want {
+				t.Fatalf("got %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

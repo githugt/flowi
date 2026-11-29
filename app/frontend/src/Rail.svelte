@@ -5,7 +5,9 @@
   // of it). "Pin open" puts the sidebar back for this kind of tab.
   import { tick } from 'svelte'
   import { app } from './lib/app.svelte'
-  import { screens } from './lib/screens'
+  import { HOVER_OPEN_MS, railTools } from './lib/railtools'
+  import Menu, { type MenuItem } from './Menu.svelte'
+  import { anchorAt, type MenuAt } from './lib/menuanchor'
   import Icon from './Icon.svelte'
   import Logo from './Logo.svelte'
   import MainMenuButton from './MainMenuButton.svelte'
@@ -17,21 +19,41 @@
   let peek = $state(false)
   let shown = $state<RailGroup | ''>('')
   let closing: ReturnType<typeof setTimeout> | undefined
-  const tools = screens.filter((s) => s.rail)
+  const { pinned: tools, more, settings } = railTools()
+  let moreOpen = $state(false)
+  let moreAt = $state<MenuAt>({ x: 0, y: 0 })
+  const moreItems = $derived<MenuItem[]>(more.map((t) => ({ label: t.title, icon: t.icon, active: app.active === t.id, onselect: () => app.openScreen(t.id, t.title) })))
+  // The pinned tools, then ⋯ for the rest, then Settings: one list, so each is drawn the same way.
+  const railButtons = [...tools, { id: 'more', title: 'More tools', icon: 'more', rail: true, menu: '' }, ...(settings ? [settings] : [])]
+  function toggleMore(button: HTMLElement) {
+    moreAt = anchorAt(button.getBoundingClientRect(), { above: true, gap: -2 })
+    moreOpen = !moreOpen
+  }
+  const moreActive = $derived(more.some((s) => s.id === app.active))
   const groups = [
-    { icon: 'folder', title: 'Collections', id: 'collections' as RailGroup },
+    { icon: 'tree', title: 'Collections', id: 'collections' as RailGroup },
     { icon: 'variables', title: 'Environments', id: 'environments' as RailGroup },
-    { icon: 'blueprint', title: 'Flows', id: 'flows' as RailGroup },
+    { icon: 'flow', title: 'Flows', id: 'flows' as RailGroup },
   ]
 
+  // Resting the pointer on the rail opens the tree after a moment, so crossing it on the way elsewhere does not; a click
+  // (or the keyboard) opens it at once. Before: the tree opened the instant the pointer touched the rail.
+  let opening: ReturnType<typeof setTimeout> | undefined
   function enter(group: RailGroup | '' = '') {
     clearTimeout(closing)
     peek = true
     if (group) shown = group
   }
+  function hover(group: RailGroup | '' = '') {
+    clearTimeout(closing)
+    if (peek) return void (group && (shown = group))
+    clearTimeout(opening)
+    opening = setTimeout(() => enter(group), HOVER_OPEN_MS)
+  }
   // The Jump to field has the focus: the panel stays when the pointer leaves, and goes with a click elsewhere or Escape.
   const typing = () => !!wrap?.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement
   function leave(e: PointerEvent) {
+    clearTimeout(opening)
     // A held button means a drag from the tree is under way: the tree stays until it is dropped.
     if (e.buttons || typing()) return
     clearTimeout(closing)
@@ -55,7 +77,22 @@
   }
   function escaped(e: KeyboardEvent) {
     // The Jump to field takes the first Escape to clear itself (and says so by cancelling the event).
-    if (peek && e.key === 'Escape' && !e.defaultPrevented) peek = false
+    if (peek && e.key === 'Escape' && !e.defaultPrevented) {
+      peek = false
+      // The focus goes back to the icon that opened the panel, not to the page.
+      if (wrap?.contains(document.activeElement)) opener?.focus()
+    }
+  }
+
+  // A click (Enter or Space on the icon too) opens the panel and moves the focus into its tree, which comes after every
+  // tool button in the tab order. Focusing an icon no longer opens it: tabbing past the rail must not open the tree.
+  // Before: focus opened the panel, aria-expanded was the same on all three icons, and Tab went through the tools first.
+  let opener: HTMLElement | undefined
+  async function openGroup(g: RailGroup, button: HTMLElement) {
+    opener = button
+    enter(g)
+    await tick()
+    wrap?.querySelector<HTMLElement>('.peek [data-tree-stop][tabindex="0"]')?.focus()
   }
 
   // Cmd/Ctrl+K while the sidebar is folded shows the panel with its Jump to field focused, without pinning it.
@@ -81,21 +118,23 @@
 
 <svelte:window onpointerup={dropped} onpointerdown={pressedOutside} onkeydown={escaped} />
 
-<div class="wrap" bind:this={wrap} onpointerenter={() => enter()} onpointerleave={leave} role="presentation">
+<div class="wrap" bind:this={wrap} onpointerenter={() => hover()} onpointerleave={leave} role="presentation">
   <nav class="rail" aria-label="Sidebar">
     <div class="spacer"><MainMenuButton /></div>
     <button class="homebtn" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
     <button class="expand" title="Show the sidebar" aria-label="Show the sidebar" onclick={onexpand}><Icon name="list" /></button>
     {#each groups as g}
-      <button title={`${g.title}: show the tree`} aria-label={g.title} aria-haspopup="tree" aria-expanded={peek} onpointerenter={() => enter(g.id)} onclick={() => enter(g.id)} onfocus={() => enter(g.id)}><Icon name={g.icon} /></button>
+      <button title={`${g.title}: show the tree`} aria-label={g.title} aria-haspopup="tree" aria-expanded={peek && shown === g.id} aria-controls="rail-panel" onpointerenter={() => hover(g.id)} onclick={(e) => void openGroup(g.id, e.currentTarget)}><Icon name={g.icon} /></button>
     {/each}
     <span class="grow"></span>
-    {#each tools as t}
-      <button title={t.title} aria-label={t.title} class:on={app.active === t.id} onclick={() => app.openScreen(t.id, t.title)}><Icon name={t.icon} /></button>
+    {#each railButtons as t (t.id)}
+      {@const isMore = t.id === 'more'}
+      <button title={t.title} aria-label={t.title} aria-haspopup={isMore ? 'menu' : undefined} aria-expanded={isMore ? moreOpen : undefined} class:on={isMore ? moreActive || moreOpen : app.active === t.id} onclick={(e) => (isMore ? toggleMore(e.currentTarget) : app.openScreen(t.id, t.title))}>{#if isMore}⋯{:else}<Icon name={t.icon} />{/if}</button>
     {/each}
+    {#if moreOpen}<Menu at={moreAt} label="More tools" items={moreItems} onclose={() => (moreOpen = false)} />{/if}
   </nav>
   {#if peek}
-    <div class="peek" role="presentation" onclick={opened}>
+    <div class="peek" id="rail-panel" role="presentation" onclick={opened}>
       <Sidebar {width} peek group={shown} onpin={onpin} />
     </div>
   {/if}

@@ -47,7 +47,7 @@ func TestMoveRequest_should_rename_within_a_collection(t *testing.T) {
 	}
 }
 
-func TestMoveRequest_Given_an_existing_destination_or_bad_path_Then_FLW_WRITE_002_and_nothing_moves(t *testing.T) {
+func TestMoveRequest_Given_an_existing_destination_or_bad_path_Then_FLW_WRITE_006_and_nothing_moves(t *testing.T) {
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
@@ -64,7 +64,7 @@ func TestMoveRequest_Given_an_existing_destination_or_bad_path_Then_FLW_WRITE_00
 	_, bad := w.MoveRequest(target, target.Collection, "../escape")
 
 	_, stillThere, err := w.requestFor(target)
-	if !slices.Equal(codesOfErr(exists), []diag.Code{diag.CodeWriteRequestPath}) || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteRequestPath}) || err != nil || stillThere.File != source.File {
+	if !slices.Equal(codesOfErr(exists), []diag.Code{diag.CodeWriteMovePath}) || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteMovePath}) || err != nil || stillThere.File != source.File {
 		t.Fatalf("exists %v bad %v err %v", exists, bad, err)
 	}
 }
@@ -76,5 +76,62 @@ func TestMoveRequest_Given_an_unknown_collection_Then_FLW_WS_005(t *testing.T) {
 
 	if !slices.Equal(codesOfErr(err), []diag.Code{diag.CodeWSUnknownCollection}) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestMoveFlow_should_rename_and_move_a_flow_keeping_its_id_and_layout(t *testing.T) {
+	// Before: a mistyped flow could only be fixed with Duplicate then Delete, which loses its saved runs.
+	w := demoWorkspace(t)
+	target, source := userCreation(t, w)
+	layout := layoutFile(source.File)
+	if err := os.WriteFile(layout, []byte("nodes: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	moved, err := w.MoveFlow(target, "journeys/signup")
+
+	_, after, findErr := w.flowFor(moved)
+	_, oldLayout := os.Stat(layout)
+	_, newLayout := os.Stat(layoutFile(after.File))
+	if err != nil || findErr != nil || after.ID != source.ID || after.Path != "journeys/signup" || filepath.Base(after.File) != "signup.arazzo.yaml" || len(after.Nodes) != len(source.Nodes) {
+		t.Fatalf("err %v find %v flow %+v", err, findErr, after)
+	}
+	if !os.IsNotExist(oldLayout) || newLayout != nil {
+		t.Fatalf("old layout %v, new layout %v", oldLayout, newLayout)
+	}
+}
+
+func TestMoveFlow_Given_a_taken_or_bad_path_Then_FLW_WRITE_006_and_nothing_moves(t *testing.T) {
+	w := demoWorkspace(t)
+	target, source := userCreation(t, w)
+	c := w.Collections()[0]
+	taken := ""
+	for _, f := range c.Flows {
+		if f.ID != source.ID {
+			taken = f.Path
+			break
+		}
+	}
+	if taken == "" {
+		t.Skip("the demo has one flow")
+	}
+
+	_, exists := w.MoveFlow(target, taken)
+	_, bad := w.MoveFlow(target, "../escape")
+
+	_, still, err := w.flowFor(target)
+	if !slices.Equal(codesOfErr(exists), []diag.Code{diag.CodeWriteMovePath}) || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteMovePath}) || err != nil || still.File != source.File {
+		t.Fatalf("exists %v bad %v err %v", exists, bad, err)
+	}
+}
+
+func TestMoveFlow_Given_the_same_path_Then_nothing_changes(t *testing.T) {
+	w := demoWorkspace(t)
+	target, source := userCreation(t, w)
+
+	got, err := w.MoveFlow(target, source.Path)
+
+	if err != nil || got != target {
+		t.Fatalf("got %+v err %v", got, err)
 	}
 }

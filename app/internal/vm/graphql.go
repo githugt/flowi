@@ -33,6 +33,8 @@ const (
 	GraphQLQuery     GraphQLField = "query"
 	GraphQLVariables GraphQLField = "variables"
 	GraphQLOperation GraphQLField = "operation"
+	// GraphQLConnectionParams is the payload of a subscription's connection_init message.
+	GraphQLConnectionParams GraphQLField = "connection_params"
 )
 
 // SetGraphQL changes one part of the selected version's GraphQL body; it does nothing for another body kind.
@@ -49,9 +51,24 @@ func (r *Request) SetGraphQL(field GraphQLField, text string) {
 			g.Variables = text
 		case GraphQLOperation:
 			g.Operation = strings.TrimSpace(text)
+		case GraphQLConnectionParams:
+			g.ConnectionParams = text
 		}
+		dropStreamSettings(&g)
 		v.Body.GraphQL = &g
 	})
+}
+
+// dropStreamSettings forgets what only a subscription uses (what it waits for, the connection params) once the
+// operation that will run is a query or a mutation. A query that cannot be read yet (half typed) keeps them.
+// Before: the settings stayed on a query, where the editor hides their fields, and the request was flagged with no
+// way to clear it.
+func dropStreamSettings(g *model.GraphQL) {
+	op, err := graphqlx.Select(g.Query, g.Operation)
+	if err != nil || op.Kind == graphqlx.Subscription {
+		return
+	}
+	g.Receive, g.ConnectionParams = nil, ""
 }
 
 // SetGraphQLReceive sets what a subscription waits for: how many events, for how long, which ones count. nil goes

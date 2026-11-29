@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest'
+// @ts-ignore
+import dropdown from '../Dropdown.svelte?raw'
+// @ts-ignore
+import codeEditor from '../CodeEditor.svelte?raw'
+// @ts-ignore
+import codeArea from '../CodeArea.svelte?raw'
+// @ts-ignore
+import treeItem from '../TreeItem.svelte?raw'
+// @ts-ignore
+import sidebar from '../Sidebar.svelte?raw'
+// @ts-ignore
+import section from '../SidebarSection.svelte?raw'
+// @ts-ignore
+import rail from '../Rail.svelte?raw'
+// @ts-ignore
+import modal from '../Modal.svelte?raw'
+// @ts-ignore
+import overlays from '../Overlays.svelte?raw'
+// @ts-ignore
+import footer from '../Footer.svelte?raw'
+// @ts-ignore
+import hoverCard from '../HoverCard.svelte?raw'
+// @ts-ignore
+import status from '../Status.svelte?raw'
+// @ts-ignore
+import graphql from '../GraphQLBody.svelte?raw'
+// @ts-ignore
+import typeBar from '../RequestTypeBar.svelte?raw'
+import { ZOOM_MAX } from './zoom'
+
+// The test runner leaves a ?raw CSS import empty, so the file is read from disk (the project has no Node typings).
+// @ts-ignore
+const { readFileSync } = (await import('node:fs')) as { readFileSync: (url: URL, enc: string) => string }
+const sheet = readFileSync(new URL('../app.css', import.meta.url), 'utf8')
+
+// The accessibility and design-system items of v0.9-changes 7.6 that are markup and styles.
+
+describe('Dropdown (item 56)', () => {
+  it('names its button, with the chosen option, and puts the tooltip on the button', () => {
+    expect(dropdown).toContain('aria-label={spoken}')
+    expect(dropdown).toContain('title={hint ?? title}')
+    expect(dropdown).not.toMatch(/<div class="dd"[^>]*\{title\}/)
+  })
+})
+
+describe('code editors (item 57)', () => {
+  it('have an accessible name through contentAttributes', () => {
+    expect(codeEditor).toContain('EditorView.contentAttributes.of')
+    expect(codeEditor).toContain("'aria-label': l")
+    expect(codeArea).toContain('label={label || name}')
+  })
+})
+
+describe('the sidebar tree (items 54, 55, 60)', () => {
+  it('has the row itself as the treeitem, with level, place and the mark as aria-selected', () => {
+    expect(treeItem).toMatch(/<button[^>]*role="treeitem"[^>]*aria-level=\{depth \+ 1\}/)
+    expect(treeItem).toContain('aria-posinset={pos || undefined}')
+    expect(treeItem).toContain('aria-selected={marked}')
+    expect(treeItem).toContain('aria-expanded={branch ? shown : undefined}')
+    expect(treeItem).toContain('<div class="item" role="none"')
+  })
+  it('has one tab stop that follows the focus, and the headings in the arrow order', () => {
+    expect(treeItem).toContain('data-tree-stop tabindex="-1"')
+    expect(section).toContain('data-tree-stop tabindex={-1}')
+    expect(sidebar).toContain('tabStop(')
+    expect(sidebar).toContain("querySelectorAll<HTMLButtonElement>('[data-tree-stop]')")
+    expect(sidebar).toContain('aria-multiselectable="true"')
+  })
+  it('marks with Space and Shift+Arrow, moves with Alt+Arrow and opens the menu from the keyboard', () => {
+    expect(treeItem).toContain("action === 'mark'")
+    expect(treeItem).toContain('moveBy(')
+    expect(treeItem).toContain('openMenuAtRow')
+    expect(sidebar).toContain("'mark-up'")
+  })
+  it('shows a mark that is more than a tint', () => {
+    expect(treeItem).toMatch(/\.row\.marked \{[^}]*box-shadow/)
+  })
+})
+
+describe('the folded rail (item 59)', () => {
+  it('opens on click, not on focus, moves the focus into the panel and says which group is open', () => {
+    expect(rail).not.toContain('onfocus={() => enter(g.id)}')
+    expect(rail).toContain('openGroup(g.id')
+    expect(rail).toContain('aria-expanded={peek && shown === g.id}')
+    expect(rail).toContain('aria-controls="rail-panel"')
+    expect(rail).toContain('id="rail-panel"')
+  })
+})
+
+describe('the hover card (item 61)', () => {
+  it('can be reached by the pointer and is the description of its row', () => {
+    expect(hoverCard).not.toContain('pointer-events: none')
+    expect(hoverCard).toContain('onpointerenter={() => hover.hold()}')
+    expect(hoverCard).toContain('<Severity severity={p.severity} />')
+  })
+})
+
+describe('destructive confirm dialogs (item 62)', () => {
+  it('are alert dialogs with a description, and a long text scrolls', () => {
+    expect(modal).toContain('aria-describedby={describedby}')
+    expect(overlays).toContain('alert={destructive}')
+    expect(overlays).toContain('id="dialog-text"')
+    expect(overlays).toMatch(/\.dtext \{[^}]*overflow-y: auto/)
+  })
+})
+
+describe('sizes that follow the font (item 64)', () => {
+  it('derive the control and row heights from the font size, and allow zoom to 200%', () => {
+    expect(sheet).toMatch(/--ctl-h: max\(28px, calc\(var\(--font-size, 13px\) \* 2\.15\)\)/)
+    expect(sheet).toMatch(/--row-h: max\(26px, calc\(var\(--font-size, 13px\) \* 2\)\)/)
+    expect(sheet).toMatch(/--tabbar-h: max\(38px/)
+    expect(section).toContain('bind:offsetHeight={headH}')
+    expect(ZOOM_MAX).toBe(2)
+  })
+})
+
+describe('problem severity (item 66)', () => {
+  it('is drawn by one component in the Problems panel and on the hover card', () => {
+    expect(footer).toContain('<Severity severity={p.severity} />')
+    expect(hoverCard).toContain("import Severity from './Severity.svelte'")
+  })
+})
+
+describe('GraphQL and type-bar leftovers (item 67)', () => {
+  it('marks Events and Timeout on the field and announces through a region that is always there', () => {
+    expect(graphql).toContain('<TextInput error={countError}')
+    expect(graphql).toContain("error={timeoutBad ? ")
+    expect(graphql).toContain('<div class="notes" role="status">')
+  })
+  it('keeps the name placeholder at full strength and gives each status tone its own mark', () => {
+    expect(typeBar).toMatch(/input::placeholder\) \{ color: var\(--muted\); opacity: 1; \}/)
+    expect(status).toContain("content: '✓'")
+    expect(status).toContain("content: '▲'")
+    expect(status).toContain("content: '✕'")
+  })
+})

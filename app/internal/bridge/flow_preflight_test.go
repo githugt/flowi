@@ -4,7 +4,9 @@ package bridge_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/githugt/flowi/app/internal/bridge"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
@@ -66,5 +68,71 @@ func TestFlowServiceWrites_should_name_the_steps_that_change_data_and_be_empty_n
 
 	if err != nil || errNone != nil || !slices.Equal(lines, []string{"login: POST (auth/login)"}) || none == nil || len(none) != 0 || !b.Called("FlowWrites") {
 		t.Fatalf("lines %q %v, none %#v %v", lines, err, none, errNone)
+	}
+}
+
+// Before: a step run alone in a flow that had never run failed halfway with a template error.
+func TestFlowServicePartProblems_Given_a_step_reads_one_that_has_not_run_Then_it_is_named_before_the_run(t *testing.T) {
+	// Arrange
+	c := vmtest.SampleCollection()
+	c.Flows = []model.Flow{{Meta: model.Meta{ID: "F1", Name: "Signup"}, Path: "signup", File: "/c/flows/signup.arazzo.yaml", Nodes: []model.Node{
+		{ID: "a", Type: "log"},
+		{ID: "b", Type: "log", Params: []model.Field{{Key: "value", Value: "{{nodes.a.status}}"}}},
+	}}}
+	b := &vmtest.Backend{Cols: []model.Collection{c}}
+	b.Values = map[string]any{"defaults.environment": "staging"}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+	flow, _ := findNode(app.Workspace().Tree().Roots, "flow")
+	v, err := app.Flows().Open(flow.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Flows().Select(v.Node, "b")
+
+	// Act
+	only, onlyErr := app.Flows().PartProblems(v.Node, "only")
+	bad, badErr := app.Flows().PartProblems(v.Node, "sideways")
+
+	// Assert
+	if onlyErr != nil || len(only) != 1 || !strings.Contains(only[0], "b reads nodes.a.status") {
+		t.Errorf("only: %q err %v", only, onlyErr)
+	}
+	if badErr == nil {
+		t.Errorf("an unknown scope gave %q and no error", bad)
+	}
+}
+
+// Before: a part run of a flow with no run in the window read the saved run without saying so.
+func TestFlowServicePartSeedNote_Given_only_a_saved_run_has_the_earlier_results_Then_it_names_that_run(t *testing.T) {
+	// Arrange
+	c := vmtest.SampleCollection()
+	c.Flows = []model.Flow{{Meta: model.Meta{ID: "F1", Name: "Signup"}, Path: "signup", File: "/c/flows/signup.arazzo.yaml", Nodes: []model.Node{
+		{ID: "a", Type: "log"},
+		{ID: "b", Type: "log", Params: []model.Field{{Key: "value", Value: "{{nodes.a.status}}"}}},
+	}}}
+	b := &vmtest.Backend{Cols: []model.Collection{c}}
+	b.Values = map[string]any{"defaults.environment": "staging"}
+	b.RunList = []flowi.RunSummary{{ID: "run1", Status: "passed", Started: time.Date(2026, 1, 2, 14, 3, 0, 0, time.UTC)}}
+	b.RunDetails = map[string]flowi.RunDetail{"run1": {ID: "run1", Outputs: map[string]map[string]any{"a": {"status": "ok"}}}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+	flow, _ := findNode(app.Workspace().Tree().Roots, "flow")
+	v, err := app.Flows().Open(flow.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Flows().Select(v.Node, "b")
+
+	// Act
+	note, noteErr := app.Flows().PartSeedNote(v.Node, "only")
+	_, badErr := app.Flows().PartSeedNote(v.Node, "sideways")
+
+	// Assert
+	if noteErr != nil || !strings.Contains(note, "saved run at") {
+		t.Errorf("note %q err %v", note, noteErr)
+	}
+	if badErr == nil {
+		t.Error("an unknown scope gave no error")
 	}
 }

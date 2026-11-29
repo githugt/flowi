@@ -11,6 +11,7 @@
   import { stepAtLine } from './lib/codeStep'
   import { stepNotes } from './lib/stepnotes'
   import CodeEditor from './CodeEditor.svelte'
+  import { codeEdits } from './lib/codeedits.svelte'
 
   // editable follows the flow editor's Edit: the code could be changed while the canvas could not.
   let { view, editable = true }: { view: FlowView; editable?: boolean } = $props()
@@ -66,6 +67,14 @@
       file = s.file
       comments = s.comments ?? {}
     })
+  })
+
+  // Typed text that is not applied is told to the rest of the window: Save, Run and closing the tab need it applied, and a
+  // tab holding it is unsaved. Before: all three looked only at the flow, which did not have the text yet.
+  $effect(() => {
+    const node = view.node
+    codeEdits.set(node, edited ? settle : null)
+    return () => codeEdits.set(node, null)
   })
 
   /** Applies typed text. True when there is nothing left to apply. */
@@ -146,6 +155,7 @@
     {#if tab === 'flow'}
       <CodeEditor
         bind:this={editor}
+        label="Flow code"
         value={text}
         readonly={!editable}
         notes={stepNoteList}
@@ -168,10 +178,10 @@
           </details>
         {/if}
         <p class="muted">Copy <code>descriptions/requests.openapi.yaml</code> (and <code>requests.asyncapi.yaml</code> when the flow has message steps) beside this file, as <code>./requests.openapi.yaml</code>, for the operations to resolve.</p>
-        <div class="grow"><CodeEditor value={standalone.text} readonly /></div>
+        <div class="grow"><CodeEditor label="Standalone Arazzo" value={standalone.text} readonly /></div>
       {/if}
     {:else}
-      <CodeEditor value={file} readonly />
+      <CodeEditor label="Flow file" value={file} readonly />
     {/if}
   </div>
 </div>

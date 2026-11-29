@@ -136,6 +136,29 @@ func TestFlowChecks_Matrix_Then_a_cell_for_each_combination_comes_back_with_its_
 	}
 }
 
+func TestFlowChecks_Matrix_Given_no_environment_dimension_Then_every_cell_runs_in_the_chosen_environment(t *testing.T) {
+	// Before: a matrix over overlays only ran in the default environment, whatever the top bar had chosen.
+	app, b := checksApp(t)
+	flow, _ := findNode(app.Workspace().Tree().Roots, "flow")
+	v, err := app.Flows().Open(flow.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Workspace().SelectEnvironment("staging")
+	b.NextRun = &vmtest.Running{Result: engine.RunResult{Status: engine.StatusPassed}}
+
+	_, err = app.Flows().RunMatrix(v.Node, []bridge.MatrixDimView{{Name: "overlay", Values: []string{"a", "b"}}}, map[string]string{"email": "x@y.z"})
+
+	if err != nil || len(b.RunOptionsLog) != 2 {
+		t.Fatalf("runs %d err %v", len(b.RunOptionsLog), err)
+	}
+	for i, o := range b.RunOptionsLog {
+		if o.Env != "staging" || o.Inputs["email"] != "x@y.z" || o.Purpose != engine.PurposeMatrix {
+			t.Errorf("cell %d ran with %+v", i, o)
+		}
+	}
+}
+
 func TestFlowChecks_Matrix_Given_a_bad_matrix_Then_it_is_refused_before_anything_runs(t *testing.T) {
 	flows, v, b := openChecksFlow(t)
 
@@ -187,7 +210,7 @@ func TestFlowChecks_Drift_Then_every_difference_is_listed_with_whether_it_fails_
 	}}
 
 	// Act
-	got, err := flows.CheckDrift(v.Node, "local", []string{"missing", "changed"})
+	got, err := flows.CheckDrift(v.Node, "local", []string{"missing", "changed"}, nil)
 
 	// Assert
 	if err != nil || !got.Failing || len(got.Requests) != 2 || !got.Requests[1].NoSchema {
@@ -202,7 +225,7 @@ func TestFlowChecks_Drift_Then_every_difference_is_listed_with_whether_it_fails_
 func TestFlowChecks_Drift_Given_a_bad_fail_on_Then_it_names_the_value(t *testing.T) {
 	flows, v, _ := openChecksFlow(t)
 
-	_, err := flows.CheckDrift(v.Node, "local", []string{"everything"})
+	_, err := flows.CheckDrift(v.Node, "local", []string{"everything"}, nil)
 
 	if err == nil || !strings.Contains(err.Error(), "everything") {
 		t.Fatalf("err %v", err)
@@ -348,7 +371,7 @@ func TestFlowChecks_AcceptDrift_Given_one_request_Then_only_it_is_accepted_and_t
 	flows, v, b := openChecksFlow(t)
 	driftBackend(b)
 	b.Check.Accepted = []flowi.SchemaChange{{}}
-	if _, err := flows.CheckDrift(v.Node, "local", []string{"missing", "changed"}); err != nil {
+	if _, err := flows.CheckDrift(v.Node, "local", []string{"missing", "changed"}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -373,7 +396,7 @@ func TestFlowChecks_AcceptDrift_Given_none_listed_Then_all_are_accepted_and_noth
 	// Arrange
 	flows, v, b := openChecksFlow(t)
 	driftBackend(b)
-	if _, err := flows.CheckDrift(v.Node, "local", nil); err != nil {
+	if _, err := flows.CheckDrift(v.Node, "local", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -405,7 +428,7 @@ func TestFlowChecks_Drift_Then_the_view_has_the_command_that_runs_the_same_check
 	driftBackend(b)
 
 	// Act
-	got, err := flows.CheckDrift(v.Node, "local", []string{"missing", "changed"})
+	got, err := flows.CheckDrift(v.Node, "local", []string{"missing", "changed"}, nil)
 
 	// Assert
 	if err != nil || !strings.HasPrefix(got.CI, "flowi drift pair ") || !strings.Contains(got.CI, "--env local") || !strings.HasSuffix(got.CI, "--fail-on missing,changed") {

@@ -127,11 +127,66 @@ func TestRunLabel_Given_a_run_with_steps_Then_the_label_counts_them(t *testing.T
 	}
 }
 
+func TestRunLabel_Given_a_run_that_left_steps_out_Then_the_label_counts_them(t *testing.T) {
+	// Before: a run with two steps skipped looked like one that ran everything.
+	s := flowi.RunSummary{Status: "passed", Duration: time.Second, Nodes: []flowi.RunNodeSummary{node("a", "passed", 0), node("b", "skipped", 0), node("c", "skipped", 0)}}
+
+	if got := vm.RunLabel(s); got != "passed · 1s · 3 steps · 2 skipped" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestRunLabel_Given_a_run_made_for_something_else_Then_the_label_says_what(t *testing.T) {
+	// Before: a run of one step or a matrix cell was listed like a run of the flow, though it does not count for it.
+	tests := map[string]struct {
+		s    flowi.RunSummary
+		want string
+	}{
+		"one part": {flowi.RunSummary{Status: "passed", Duration: time.Second, Partial: true, Purpose: "step"}, "passed · 1s · one part of the flow"},
+		"a cell":   {flowi.RunSummary{Status: "failed", Duration: time.Second, Purpose: "matrix"}, "failed · 1s · matrix cell"},
+		"partial":  {flowi.RunSummary{Status: "passed", Duration: time.Second, Partial: true}, "passed · 1s · part of the flow"},
+		"the flow": {flowi.RunSummary{Status: "passed", Duration: time.Second}, "passed · 1s"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := vm.RunLabel(tt.s); got != tt.want {
+				t.Fatalf("%q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunTrendOf_Given_runs_made_for_something_else_Then_they_are_left_out(t *testing.T) {
+	// Before: each matrix cell and each run of one step was in the strip and lowered the median time.
+	runs := []flowi.RunSummary{
+		{Status: "failed", Duration: time.Second, Purpose: "matrix"},
+		{Status: "passed", Duration: 10 * time.Millisecond, Partial: true, Purpose: "step"},
+		{Status: "passed", Duration: 3 * time.Second},
+		{Status: "passed", Duration: 2 * time.Second},
+		{Status: "passed", Duration: time.Second},
+	}
+
+	got := vm.RunTrendOf(runs)
+
+	if got.Strip != "✓✓✓" || got.Median != 2*time.Second || got.Flips != 0 {
+		t.Fatalf("strip %q median %v flips %d", got.Strip, got.Median, got.Flips)
+	}
+}
+
 func TestRunLabel_Given_a_run_with_a_trigger_Then_the_label_says_who_started_it(t *testing.T) {
 	// Before: the list did not say who started a run, so a failure from the HTTP trigger looked like one of your own.
 	s := flowi.RunSummary{Status: "passed", Duration: time.Second, Trigger: "trigger"}
 
 	if got := vm.RunLabel(s); got != "passed · 1s · by trigger" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestRunLabel_Given_a_run_started_by_a_schedule_Then_the_label_names_the_schedule(t *testing.T) {
+	// Before: a scheduled run was recorded as "trigger", so the list could not tell it from a call to the HTTP trigger.
+	s := flowi.RunSummary{Status: "failed", Duration: time.Second, Trigger: "schedule:nightly"}
+
+	if got := vm.RunLabel(s); got != "failed · 1s · by schedule nightly" {
 		t.Fatalf("%q", got)
 	}
 }

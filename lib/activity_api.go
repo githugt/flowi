@@ -182,7 +182,9 @@ func (w *Workspace) onSend(t RequestTarget, file string) func(engine.SendResult)
 // onRun is the engine hook that notes the end of a flow run in the flow's activity.
 func (w *Workspace) onRun(t FlowTarget, file string) func(engine.RunResult) {
 	return func(res engine.RunResult) {
-		if res.Status != "" {
+		// Before: a run of one step, a debug segment, a matrix cell or an access check was counted like the flow passing or
+		// failing, and a correct 403 in an access check recorded a failure.
+		if res.Status != "" && engine.Counted(res.Report) {
 			w.noteRun(t.Collection, activityFlow, t.Flow, res.Status, file)
 		}
 	}

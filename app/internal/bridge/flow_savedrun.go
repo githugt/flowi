@@ -3,12 +3,15 @@
 package bridge
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+
+	"github.com/githugt/flowi/app/internal/vm"
 )
 
 // SavedRunView is a saved run laid out the way the live run is, so the Steps list and the Timeline show either one:
@@ -37,6 +40,58 @@ func (s *FlowService) RunSteps(node, id string) (SavedRunView, error) {
 		return SavedRunView{}, r.err
 	}
 	return savedRunViewOf(r.steps), nil
+}
+
+// SavedStepData is what the saved run id recorded at a step, for the box under the step's card while the run is shown
+// on the canvas. A report holds the step's outputs, checks and problems but not its request and response, so only
+// those tabs are offered.
+func (s *FlowService) SavedStepData(node, id, step string) (NodeData, error) {
+	type result struct {
+		run vm.SavedRun
+		err error
+	}
+	done := make(chan result, 1)
+	if err := s.edit(node, func(o *openFlow) error {
+		o.history.Read(id, func(r vm.SavedRun, err error) { done <- result{r, err} })
+		return nil
+	}); err != nil {
+		return NodeData{}, err
+	}
+	r := <-done
+	if r.err != nil {
+		return NodeData{}, r.err
+	}
+	return savedStepDataOf(r.run, step), nil
+}
+
+// savedStepDataOf lays one step of a saved run out as the box under a card shows a live one. A step the run did not
+// reach has no status, so the box says it did not run.
+func savedStepDataOf(run vm.SavedRun, id string) NodeData {
+	data := NodeData{Step: id, Kind: "step", Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Messages: []StepMessage{}}
+	for _, st := range run.Steps.Steps {
+		if st.ID == id {
+			data.Instances = st.Instances
+			data.Duration = (st.End - st.Start).Round(time.Millisecond).String()
+		}
+	}
+	d, ok := run.Detail.Steps[id]
+	if !ok {
+		return data
+	}
+	data.Status = d.Status
+	if len(d.Outputs) > 0 {
+		if pretty, err := json.MarshalIndent(d.Outputs, "", "  "); err == nil {
+			data.Output = append(data.Output, PartView{Heading: "Outputs", Kind: "code", Code: string(pretty), Lang: vm.LangJSON})
+		}
+	}
+	if d.Reason != "" {
+		data.Output = append(data.Output, PartView{Heading: "Skipped", Kind: "lines", Lines: []string{d.Reason}})
+	}
+	for _, c := range d.Checks {
+		data.Tests = append(data.Tests, TestView{Name: c.Line, Detail: c.Note, Passed: c.Verdict == "passed"})
+	}
+	data.Diags = append(data.Diags, d.Problems...)
+	return data
 }
 
 // savedRunViewOf lays the steps of a saved run out for the Steps list and the Timeline. A step with no start time

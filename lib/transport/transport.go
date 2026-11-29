@@ -78,8 +78,11 @@ type Operation struct {
 type Result struct {
 	Sent     *Message
 	Received []Message
-	Connect  time.Duration
-	Total    time.Duration
+	// Ended is set when the server finished the stream itself (a "complete" message, a normal close) before the receive
+	// was satisfied, so Received holds fewer messages than were asked for.
+	Ended   bool
+	Connect time.Duration
+	Total   time.Duration
 }
 
 // Transport runs operations for one protocol. Run must return promptly when

@@ -206,6 +206,25 @@ func TestPageOf_Given_more_spec_findings_than_the_page_lists_When_built_Then_the
 	}
 }
 
+// Before: findings past the cap of 40 were counted and never listed, notes among them.
+func TestSpecFindingsUpTo_Given_no_limit_Then_every_finding_is_listed_with_the_same_counts(t *testing.T) {
+	// Arrange
+	in := pageFixture()
+	in.Collection.Root = "/work/pets"
+	for i := 0; i < maxSpecFindings+5; i++ {
+		in.SpecFindings = append(in.SpecFindings, diag.Diagnostic{Code: diag.CodeSpecTags, Severity: diag.SeverityWarning, Location: diag.Location{File: "/work/pets/descriptions/a.openapi.yaml"}, Args: map[string]string{"spec": "a", "where": "GET /"}})
+	}
+
+	// Act
+	all, total, _, _ := specFindingsUpTo(in, 0)
+	capped, cappedTotal, _, _ := specFindingsUpTo(in, maxSpecFindings)
+
+	// Assert
+	if len(all) != maxSpecFindings+5 || len(capped) != maxSpecFindings || total != cappedTotal {
+		t.Fatalf("all %d, capped %d, totals %d and %d", len(all), len(capped), total, cappedTotal)
+	}
+}
+
 func TestPageOf_Given_requests_When_built_Then_endpoints_carry_verb_url_path_tags_status_and_coverage(t *testing.T) {
 	in := pageFixture()
 	in.Collection.Manifest.Statuses = nil

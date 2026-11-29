@@ -2,7 +2,8 @@
   import Select from './Select.svelte'
   import Status from './Status.svelte'
   let showHops = $state(false)
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
+  import { nodeUi, setNodeUi } from './lib/nodeui'
   import { errorText } from './lib/errors'
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { RequestView } from './lib/types'
@@ -12,7 +13,9 @@
   import Problem from './Problem.svelte'
   import EmptyState from './EmptyState.svelte'
   import JsonNode from './JsonNode.svelte'
-  import { matchPaths, stepMatch, MATCH_LIMIT } from './lib/jsonpath'
+  import { childPath, matchPaths, stepMatch, MATCH_LIMIT } from './lib/jsonpath'
+  import { isFindKey } from './lib/editorkeys'
+  import { describeValue, valueAt, visiblePaths } from './lib/jsonvalue'
   import XmlNode from './XmlNode.svelte'
   import { multiStatus, parseXml, pathsOf } from './lib/xml'
   import MessageFeed from './MessageFeed.svelte'
@@ -20,6 +23,9 @@
   import { statusPill } from './lib/statustone'
   import ResultGrid from './ResultGrid.svelte'
   import Button from './Button.svelte'
+  import Dropdown from './Dropdown.svelte'
+  import Menu, { type MenuItem } from './Menu.svelte'
+  import { anchorAt, type MenuAt } from './lib/menuanchor'
   import Tabs, { type TabItem } from './Tabs.svelte'
   import { checkTally } from './lib/checks'
   import { bodyTextOf, tableToCsv } from './lib/bodycopy'
@@ -34,12 +40,15 @@
   import BodyMedia from './BodyMedia.svelte'
 
   let { view, onchecks }: { view: RequestView; /** Opens the request's Assert section. */ onchecks?: () => void } = $props()
-  let tab = $state<'received' | 'sent' | 'timing' | 'messages' | 'pipeline'>('received')
+  // What the pane was showing when the tab was left (lib/nodeui): switching to another tab and back remounts it.
+  // Before: the response tab, the body format, the search, the picked node and the scroll all started over.
+  const kept = untrack(() => nodeUi(view.node))
+  let tab = $state<'received' | 'sent' | 'timing' | 'messages' | 'pipeline'>((kept.respTab || 'received') as 'received')
   const r = $derived(view.response)
   const tally = $derived(checkTally(r ?? undefined))
   const announced = $derived(sendAnnouncement(view.sending, r, view.sendError ?? ''))
   // How the body is shown. Until one is picked, a dataset's rows are read as a table and any other response as a tree.
-  let chosenFormat = $state('')
+  let chosenFormat = $state(kept.respFormat)
   // Rows need a result: a query that failed has none, so it falls back to the tree.
   const shape = $derived(pickShape(chosenFormat, { isDataset: view.kind === 'dataset', hasTable: !!r?.table, bodyKind: r?.bodyKind ?? '', hasHtml: !!r?.bodyHtml }))
   function pickFormat(f: string) {
@@ -103,14 +112,45 @@
     if (!next.delete(key)) next.add(key)
     foldedCards = next
   }
-  let query = $state('')
-  let picked = $state('')
+  let query = $state(kept.respQuery)
+  let picked = $state(kept.respPicked)
+  $effect(() => setNodeUi(view.node, { respTab: tab, respFormat: chosenFormat, respQuery: query, respPicked: picked }))
   // Expand all and Collapse all remount the tree with every node open or shut; `epoch` is the key that does it.
-  let fold = $state<{ epoch: number; all: boolean | null }>({ epoch: 0, all: null })
+  // The folds are kept with the rest (lib/nodeui) for the response they were made on, and come back with it.
+  // Before: a tab switch folded every branch back to the first two levels.
+  const keptFold = kept.respFold && kept.respFold.at === (untrack(() => r?.at) ?? '') ? kept.respFold : null
+  let fold = $state<{ epoch: number; all: boolean | null }>({ epoch: 0, all: keptFold?.all ?? null })
+  let folds = $state<Record<string, boolean>>({ ...(keptFold?.open ?? {}) })
+  const saveFolds = () => setNodeUi(view.node, { respFold: { at: r?.at ?? '', all: fold.all, open: { ...$state.snapshot(folds) } } })
+  const onfold = (path: string, open: boolean) => {
+    folds[path] = open
+    saveFolds()
+  }
+  function foldAll(all: boolean) {
+    folds = {}
+    fold = { epoch: fold.epoch + 1, all }
+    saveFolds()
+  }
   let hitAt = $state(-1)
   let bodyEl = $state<HTMLElement>()
+  // The tree is scrolled back to where it was left, once, when it first draws.
+  let scrolledBack = false
   $effect(() => {
-    query // a new search starts again from the first match
+    if (!bodyEl || scrolledBack) return
+    scrolledBack = true
+    const to = kept.respScroll
+    if (to > 0) void tick().then(() => bodyEl && (bodyEl.scrollTop = to))
+  })
+  // The search is applied a moment after the last key, so typing in a big body does not scan it per letter.
+  let appliedQuery = $state(kept.respQuery)
+  $effect(() => {
+    const q = query
+    if (q === appliedQuery) return
+    const t = setTimeout(() => (appliedQuery = q), q ? 200 : 0)
+    return () => clearTimeout(t)
+  })
+  $effect(() => {
+    appliedQuery // a new search starts again from the first match
     hitAt = -1
   })
   function goHit(back: boolean) {
@@ -121,7 +161,13 @@
     row?.scrollIntoView({ block: 'nearest' })
   }
   const tree = $derived(shape === 'tree' && r?.bodyJson !== undefined && r?.bodyJson !== null)
-  const hits = $derived(tree && query ? matchPaths(r?.bodyJson, query) : [])
+  const hits = $derived(tree && appliedQuery ? matchPaths(r?.bodyJson, appliedQuery) : [])
+  // The rows a search keeps, worked out once for the tree instead of by every row.
+  const visible = $derived(tree && appliedQuery ? visiblePaths(r?.bodyJson, appliedQuery, childPath) : null)
+  // The picked value in full, with a JSON string laid out and a JWT read open.
+  const pickedValue = $derived(tree && picked ? valueAt(r?.bodyJson, picked) : undefined)
+  const valueView = $derived(pickedValue === undefined ? null : describeValue(pickedValue))
+  const panelWanted = $derived(!!valueView && (valueView.long || !!valueView.pretty || !!valueView.jwt))
   // An XML answer (WebDAV's 207 Multi-Status among them) is read in the window; a body that is not well-formed stays text.
   const xml = $derived(r?.bodyXml ? parseXml(r.bodyXml) : null)
   const xmlRoot = $derived(xml && 'root' in xml ? xml.root : null)
@@ -148,6 +194,50 @@
     messages: 'Send to see the messages sent and received.',
   }
 
+  // The arrow keys move through the tree's rows: Up and Down, Home and End, Right opens a row (or goes into it), Left
+  // shuts it (or goes to the row that holds it). Before: the rows were buttons with no order of their own.
+  function treeKey(e: KeyboardEvent) {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')
+    if (!row || !bodyEl || e.altKey || e.ctrlKey || e.metaKey) return
+    const rows = [...bodyEl.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+    const i = rows.indexOf(row)
+    const go = (j: number) => {
+      const to = rows[Math.max(0, Math.min(rows.length - 1, j))]
+      to?.focus()
+      to?.scrollIntoView({ block: 'nearest' })
+      e.preventDefault()
+    }
+    const open = row.getAttribute('aria-expanded')
+    const twist = () => {
+      row.querySelector<HTMLButtonElement>('.twist')?.click()
+      e.preventDefault()
+    }
+    switch (e.key) {
+      case 'ArrowDown': return go(i + 1)
+      case 'ArrowUp': return go(i - 1)
+      case 'Home': return go(0)
+      case 'End': return go(rows.length - 1)
+      case 'ArrowRight':
+        if (open === 'false') return twist()
+        if (open === 'true') return go(i + 1)
+        return
+      case 'ArrowLeft': {
+        if (open === 'true') return twist()
+        const depth = Number(row.dataset.depth)
+        for (let j = i - 1; j >= 0; j--) if (Number(rows[j].dataset.depth) < depth) return go(j)
+      }
+    }
+  }
+  // Ctrl+F in the response goes to its search box (it is the body's search, not the page's).
+  let paneEl = $state<HTMLElement>()
+  function findKey(e: KeyboardEvent) {
+    if (!isFindKey(e) || !paneEl?.contains(document.activeElement)) return
+    const box = paneEl.querySelector<HTMLInputElement>('input[type="search"]')
+    if (!box) return
+    e.preventDefault()
+    box.focus()
+    box.select()
+  }
   function copyPath() {
     void copy(picked, picked)
   }
@@ -180,9 +270,9 @@
     void [view.node, r?.at]
     compared = null
   })
-  async function comparePrevious() {
+  async function comparePrevious(id = 0) {
     try {
-      compared = (await RequestService.ComparePrevious(view.node)) as unknown as ResponseDiff
+      compared = (await (id ? RequestService.CompareWith(view.node, id) : RequestService.ComparePrevious(view.node))) as unknown as ResponseDiff
     } catch (e) {
       ui.toast(errorText(e), 'error')
     }
@@ -207,6 +297,35 @@
       ui.toast(errorText(e), 'error')
     }
   }
+
+  // The response picker: this request's sends of the session, with arrows to step through them.
+  // Before: an earlier response could only be found through the footer's history.
+  const exchanges = $derived(view.exchanges ?? [])
+  const exchangeAt = $derived(exchanges.findIndex((e) => e.current))
+  const MAX_COMPARE = 5
+  const exchangeOptions = $derived(exchanges.map((e) => ({ value: String(e.id), label: e.label })))
+  function showExchange(i: number) {
+    const e = exchanges[i]
+    if (!e) return
+    if (i === 0) void RequestService.ShowLatest(view.node)
+    else void RequestService.ShowExchange(view.node, e.id)
+  }
+
+  // The actions on the response, in one menu: the header keeps what is read at a glance.
+  let actionsAt = $state<MenuAt | null>(null)
+  const actionItems = $derived.by<MenuItem[]>(() => {
+    if (!r) return []
+    const items: MenuItem[] = [
+      { label: 'Pin as example…', onselect: pin },
+      { label: 'Save body…', onselect: saveBody },
+      { label: 'Compare with previous', title: 'How this response differs from the one sent before it: status, headers and body', onselect: () => comparePrevious() },
+      // Any other of the picker's sends, not only the one before: the label is the one the picker shows.
+      ...exchanges.filter((e) => !e.current).slice(0, MAX_COMPARE).map((e) => ({ label: `Compare with ${e.label}`, title: 'How this response differs from that one', onselect: () => comparePrevious(e.id) })),
+      { label: 'Copy for a bug report', title: 'The request and this response as Markdown, with credentials masked', onselect: copyReport },
+    ]
+    if (r.table) items.push({ label: 'Copy as CSV', onselect: copyCsv })
+    return items
+  })
 
   async function pin() {
     ui.prompt({
@@ -234,6 +353,19 @@
     })
   }
 </script>
+
+{#snippet formatPicker()}
+  <Select size="sm" tone="raised" value={shape} onchange={(e) => pickFormat(e.currentTarget.value)} label="Body format">
+    {#if r?.table}<option value="rows">Rows</option>{/if}
+    {#if r?.bodyHtml}<option value="preview">Preview</option>{/if}
+    {#if mediaKinds.includes(r?.bodyKind ?? '')}<option value="media">{r?.bodyKind === 'image' ? 'Image' : 'Binary'}</option>{/if}
+    <option value="tree">Tree</option>
+    {#if entries}<option value="status">Multi-status</option>{/if}
+    <option value="json">JSON</option>
+    <option value="text">Text</option>
+    <option value="raw">Raw</option>
+  </Select>
+{/snippet}
 
 {#snippet timeline(rows: typeof view.pipeline)}
   <div class="cards" bind:this={cardsEl} style:--flow-top={`${flow.top}px`} style:--flow-h={`${flow.height}px`} style:--flow-x={`${flow.x}px`}>
@@ -276,7 +408,9 @@
   </div>
 {/snippet}
 
-<section aria-busy={view.sending}>
+<svelte:window onkeydown={findKey} />
+
+<section aria-busy={view.sending} tabindex="-1" bind:this={paneEl}>
   <div class="sr" role="status" aria-live="polite">{announced}</div>
   <div class="bar">
     <Tabs label="Response" bare items={tabs} active={tab} onpick={(id) => (tab = id as typeof tab)}>
@@ -318,15 +452,20 @@
   {:else if !r}
     <EmptyState icon="notsent" title="Not sent" hint={emptyHint[tab] ?? emptyHint.received} />
   {:else}
+    <!-- A send that did not produce a response says so above the one from before, which is dimmed and dated.
+         Before: the old response and its green pill stayed as they were, and the reason was a small muted line
+         that was not shown at all when the old response had notes of its own. -->
+    {#if view.sendError}
+      <div class="refused" role="alert">
+        <p class="err sel"><strong>The last send failed.</strong> <Problem text={view.sendError} /></p>
+        <p class="muted">Below is the previous response{r.at ? `, from ${r.at}` : ''}.</p>
+      </div>
+    {/if}
+    <div class="prev" class:stale={!!view.sendError}>
     {#if r.diags.length}
       <details class="note" open={r.diags.length < 4}>
         <summary>{r.diags.length} {r.diags.length === 1 ? 'note' : 'notes'} on this response</summary>
         {#each r.diags as d}<p class="diag"><Problem text={d} /></p>{/each}
-      </details>
-    {:else if view.sendError}
-      <details class="note" open>
-        <summary>Notes from the send</summary>
-        <p class="err sel"><Problem text={view.sendError} /></p>
       </details>
     {/if}
     {#if r.bodyNote}
@@ -336,6 +475,13 @@
       <p class="hist">An earlier response. <Button small onclick={() => RequestService.ShowLatest(view.node)}>Back to the latest</Button></p>
     {/if}
     <header>
+      {#if exchanges.length > 1}
+        <span class="picker" role="group" aria-label="Responses of this request">
+          <Button small variant="ghost" aria-label="Older response" title="Older response" disabled={exchangeAt < 0 || exchangeAt >= exchanges.length - 1} onclick={() => showExchange(exchangeAt + 1)}>←</Button>
+          <Dropdown title="Pick one of the last sends of this request" options={exchangeOptions} value={String(exchanges[Math.max(exchangeAt, 0)]?.id)} onpick={(id) => showExchange(exchanges.findIndex((e) => String(e.id) === id))} />
+          <Button small variant="ghost" aria-label="Newer response" title="Newer response" disabled={exchangeAt <= 0} onclick={() => showExchange(exchangeAt - 1)}>→</Button>
+        </span>
+      {/if}
       <span class="title" class:ok={r.passed} class:bad={!r.passed}>{r.title}</span>
       {#if r.took}<span class="meta {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
       {#if r.size}<span class="meta" title="Size of the response body">{r.size}</span>{/if}
@@ -350,22 +496,9 @@
       <span class="muted">{r.at}</span>
       {#if tab === 'received'}
         <span class="grow"></span>
-        <Button small onclick={pin}>Pin as example…</Button>
         <Button small variant="ghost" onclick={copyBody}>Copy body</Button>
-        <Button small variant="ghost" title="The request and this response as Markdown, with credentials masked" onclick={copyReport}>Copy for a bug report</Button>
-        <Button small variant="ghost" title="How this response differs from the one sent before it: status, headers and body" onclick={comparePrevious}>Compare with previous</Button>
-        {#if r.table}<Button small variant="ghost" onclick={copyCsv}>Copy as CSV</Button>{/if}
-        <Button small onclick={saveBody}>Save body…</Button>
-        <Select size="sm" tone="raised" value={shape} onchange={(e) => pickFormat(e.currentTarget.value)} label="Body format">
-          {#if r.table}<option value="rows">Rows</option>{/if}
-          {#if r.bodyHtml}<option value="preview">Preview</option>{/if}
-          {#if mediaKinds.includes(r.bodyKind)}<option value="media">{r.bodyKind === 'image' ? 'Image' : 'Binary'}</option>{/if}
-          <option value="tree">Tree</option>
-          {#if entries}<option value="status">Multi-status</option>{/if}
-          <option value="json">JSON</option>
-          <option value="text">Text</option>
-          <option value="raw">Raw</option>
-        </Select>
+        <Button small aria-haspopup="menu" aria-expanded={!!actionsAt} onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}>Actions <Icon name="chevd" size={12} /></Button>
+        {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
       {/if}
     </header>
     {#if compared}
@@ -388,6 +521,7 @@
       </section>
     {/if}
     {#if showHops && r.hops.length}<ol class="hops" aria-label="Redirects">{#each r.hops as h (h)}<li>{h}</li>{/each}</ol>{/if}
+    {#if tab === 'received' && !tree && !xmlTree}<div class="bodybar">{@render formatPicker()}</div>{/if}
     {#if tab === 'timing' && !r.phases.length}
       <EmptyState icon="clock" title="No timings" hint="This send did not record where its time went." />
     {:else if tab === 'messages' && !r.messages.length}
@@ -417,28 +551,47 @@
       <div class="body"><BodyMedia {r} onsave={saveBody} /></div>
     {:else if tab === 'received' && tree}
       <div class="treebar">
+        {@render formatPicker()}
         <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
         {#if query}
           <span class="muted hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
           <Button small variant="ghost" disabled={!hits.length} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
           <Button small variant="ghost" disabled={!hits.length} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
         {:else}
-          <Button small variant="ghost" onclick={() => (fold = { epoch: fold.epoch + 1, all: true })}>Expand all</Button>
-          <Button small variant="ghost" onclick={() => (fold = { epoch: fold.epoch + 1, all: false })}>Collapse all</Button>
+          <Button small variant="ghost" onclick={() => foldAll(true)}>Expand all</Button>
+          <Button small variant="ghost" onclick={() => foldAll(false)}>Collapse all</Button>
         {/if}
         {#if picked}
           <code class="path">{picked}</code>
           <Button small onclick={copyPath}>Copy path</Button>
+          {#if pickedValue !== undefined}<Button small onclick={() => void copy(describeValue(pickedValue).text, 'the value')}>Copy value</Button>{/if}
           <Button small onclick={extract}>Extract as variable…</Button>
         {/if}
       </div>
-      <div class="body mono" bind:this={bodyEl}>
+      <div class="body mono" role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
         {#key fold.epoch}
-          <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} {query} onpick={(p) => (picked = p)} all={fold.all} />
+          <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} {visible} onpick={(p) => (picked = p)} all={fold.all} {folds} {onfold} />
         {/key}
       </div>
+      {#if valueView && panelWanted}
+        <section class="valuepanel" aria-label="The picked value">
+          <header>
+            <code class="path">{picked}</code>
+            <Button small variant="ghost" onclick={() => void copy(valueView.text, 'the value')}>Copy value</Button>
+            {#if valueView.pretty}<Button small variant="ghost" onclick={() => void copy(valueView.pretty, 'the value, laid out')}>Copy laid out</Button>{/if}
+          </header>
+          {#if valueView.jwt}
+            <p class="muted">A JSON Web Token, read open. Its signature is not checked here.</p>
+            <pre class="vtext">{JSON.stringify(valueView.jwt.header, null, 2)}</pre>
+            <pre class="vtext">{JSON.stringify(valueView.jwt.payload, null, 2)}</pre>
+          {:else}
+            <pre class="vtext">{valueView.pretty || valueView.text}</pre>
+          {/if}
+        </section>
+      {/if}
     {:else if tab === 'received' && xmlTree && xmlRoot}
       <div class="treebar">
+        {@render formatPicker()}
         <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" />
         {#if picked}
           <code class="path">{picked}</code>
@@ -466,6 +619,7 @@
         <Parts parts={tab === 'received' ? received : r.sent} />
       </div>
     {/if}
+    </div>
   {/if}
 </section>
 
@@ -475,6 +629,11 @@
   section { position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 12px; gap: 8px; }
   header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .grow { flex: 1; }
+  .valuepanel { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--line); padding-top: 6px; }
+  .valuepanel header { display: flex; align-items: center; gap: 6px; }
+  .vtext { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
+  .picker { display: inline-flex; align-items: center; gap: 2px; }
+  .bodybar { flex: none; display: flex; align-items: center; gap: 6px; }
   .preview { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); color-scheme: light; background: Canvas; }
   /* Time and size beside the title, as quiet chips: the figures people look for first. */
   .tally.ok { color: var(--ok); }
@@ -488,6 +647,11 @@
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   .hops { margin: 0 0 var(--sp-2); padding-left: var(--sp-6); color: var(--muted); font: var(--fs-sm) var(--mono); }
   .err { color: var(--fail); margin: 0; }
+  .refused { flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--fail-t); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); -webkit-user-select: text; user-select: text; }
+  .refused .err { white-space: pre-wrap; }
+  /* Without a failed send the wrapper takes no part in the layout; with one it keeps the pane's column and fades. */
+  .prev { display: contents; }
+  .prev.stale { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; opacity: 0.55; }
   .sel, .diag { -webkit-user-select: text; user-select: text; }
   .facts { flex: none; max-height: 30%; overflow: auto; }
   .note { font-size: var(--fs-sm); max-height: 30%; overflow: auto; }

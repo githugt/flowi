@@ -3,6 +3,8 @@
   // outside changes to value replace it. It is coloured from the app's theme tokens (tok-* classes,
   // see lib/highlight.ts), not One Dark, so it follows the chosen theme like the rest of the window.
   import { alreadyShown } from './lib/codeecho'
+  import { keptEditors } from './lib/keptEditors'
+  import { historyField } from '@codemirror/commands'
   import { clamp } from './lib/clamp'
   import { EditorView, basicSetup } from 'codemirror'
   import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state'
@@ -13,7 +15,10 @@
   import { json } from '@codemirror/lang-json'
   import { xmlLanguage } from './lib/xmllang'
   import { sqlLanguage } from './lib/sqllang'
+  import { graphqlLanguage } from './lib/graphqllang'
   import { onMount } from 'svelte'
+  import { type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+  import { inTemplate } from './lib/exprcomplete'
   import { templatePattern, type CodeLang } from './lib/highlight'
   import type { StepNote } from './lib/stepnotes'
 
@@ -25,6 +30,12 @@
     onchange,
     oncursor,
     notes = [],
+    keep = '',
+    wrap = false,
+    suggest,
+    completer,
+    spans,
+    label = '',
   }: {
     value: string
     readonly?: boolean
@@ -36,6 +47,18 @@
     oncursor?: (line: number) => void
     /** Lines of text drawn above some lines, read-only and not part of the text (the code view's comment on each step). */
     notes?: StepNote[]
+    /** A key under which the undo history, caret and scroll are kept when the editor goes away and found when it comes back. */
+    keep?: string
+    /** Long lines wrap instead of scrolling sideways. */
+    wrap?: boolean
+    /** What a {{template}} open before the caret can be completed with (RequestService.Suggest). */
+    suggest?: (text: string, caret: number) => Promise<{ from: number; to: number; items: { insert: string; detail: string }[] }>
+    /** What the language itself can complete at the caret (a GraphQL query from its schema); the template completion goes first. */
+    completer?: (text: string, caret: number) => { from: number; to: number; items: { insert: string; detail: string; info?: string }[] } | null
+    /** Colours the template names (RequestService.TemplateSpans); the ones that name nothing known are underlined. */
+    spans?: (text: string) => Promise<{ text: string; part: string }[]>
+    /** What a screen reader calls the editor: "Query", "Flow code". It was announced as "edit text" with no name. */
+    label?: string
   } = $props()
 
   let host: HTMLDivElement
@@ -43,9 +66,12 @@
   const language = new Compartment()
   // Read-only can change while the editor is open (a flow's code view follows Edit).
   const access = new Compartment()
+  const wrapping = new Compartment()
+  const naming = new Compartment()
+  const nameFor = (l: string) => EditorView.contentAttributes.of(l ? { 'aria-label': l, 'aria-multiline': 'true' } : { 'aria-multiline': 'true' })
   // Read-only text stays focusable, so its caret can be placed (the flow's code view selects the step under it) and its text copied.
   const accessFor = (ro: boolean) => [EditorState.readOnly.of(ro)]
-  const languageFor = (l: CodeLang) => (l === 'yaml' ? yaml() : l === 'json' ? json() : l === 'xml' ? xmlLanguage : l === 'sql' ? sqlLanguage : [])
+  const languageFor = (l: CodeLang) => (l === 'yaml' ? yaml() : l === 'json' ? json() : l === 'xml' ? xmlLanguage : l === 'sql' ? sqlLanguage : l === 'graphql' ? graphqlLanguage : [])
 
   // {{templates}} are Flowi's own, so they are marked in every language.
   const templates = new MatchDecorator({ regexp: new RegExp(templatePattern.source, 'g'), decoration: Decoration.mark({ class: 'tok-template' }) })
@@ -61,6 +87,52 @@
     },
     { decorations: (p) => p.decorations },
   )
+
+  // Template names that name nothing known (a variable that is not defined, a typo) are underlined. Go colours the
+  // names, so the text is sent to it a moment after the last edit and the marks are put where its answer says.
+  const setUnknown = StateEffect.define<{ from: number; to: number }[]>()
+  const unknownMark = Decoration.mark({ class: 'tok-unknown', attributes: { title: 'Not defined: set it in the environment or a variable' } })
+  const unknownField = StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(deco, tr) {
+      deco = deco.map(tr.changes)
+      for (const e of tr.effects) if (e.is(setUnknown)) deco = Decoration.set(e.value.map((r) => unknownMark.range(r.from, r.to)), true)
+      return deco
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  })
+  let unknownTimer: ReturnType<typeof setTimeout> | undefined
+  function refreshUnknown() {
+    clearTimeout(unknownTimer)
+    if (!spans) return
+    unknownTimer = setTimeout(async () => {
+      if (!view || !spans) return
+      const text = view.state.doc.toString()
+      const parts = await spans(text).catch(() => [])
+      if (!view || view.state.doc.toString() !== text) return // the text moved on: a later answer will mark it
+      const marks: { from: number; to: number }[] = []
+      let at = 0
+      for (const sp of parts) {
+        if (sp.part === 'unknown-variable') marks.push({ from: at, to: at + sp.text.length })
+        at += sp.text.length
+      }
+      view.dispatch({ effects: setUnknown.of(marks) })
+    }, 250)
+  }
+
+  // Inside an unclosed {{ the template completion answers (Go knows the variables, secrets and extracted names).
+  async function complete(ctx: CompletionContext): Promise<CompletionResult | null> {
+    const text = ctx.state.doc.toString()
+    if (!inTemplate(text, ctx.pos) || !suggest) {
+      // Not in a template: the language's own names. An empty word completes only when asked for (Ctrl+Space).
+      const own = completer?.(text, ctx.pos)
+      if (!own || (own.from === ctx.pos && !ctx.explicit)) return null
+      return { from: own.from, to: own.to, filter: false, options: own.items.map((i) => ({ label: i.insert, detail: i.detail, info: i.info })) }
+    }
+    const found = await suggest(text, ctx.pos)
+    if (!found?.items?.length) return null
+    return { from: found.from, to: found.to, filter: false, options: found.items.map((i) => ({ label: i.insert, detail: i.detail })) }
+  }
 
   // Notes sit between lines as widgets: they are not in the document, so they are not saved, copied or edited.
   class NoteWidget extends WidgetType {
@@ -107,6 +179,7 @@
   })
 
   const theme = EditorView.theme({
+    '.tok-unknown': { textDecoration: 'underline wavy var(--warn)' },
     '.cm-stepnote': { color: 'var(--muted)', fontStyle: 'italic', padding: '1px 0', userSelect: 'none', cursor: 'default' },
     '&': { height: '100%', backgroundColor: 'var(--bg)', color: 'var(--text)' },
     '&.cm-focused': { outline: 'none' },
@@ -125,34 +198,58 @@
   })
 
   onMount(() => {
-    view = new EditorView({
-      parent: host,
-      state: EditorState.create({
-        doc: value,
-        extensions: [
-          basicSetup,
-          // Mod-Enter sends the request (the page handles it). The stock keymap would insert a blank line with it.
-          Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => true }])),
-          // The stock keymap folds on Ctrl-Shift-[ and ] and selects syntax on Mod-I: the window's own shortcuts. Taking them
-          // here (and doing nothing) leaves the page its say. Before: they folded code or moved the selection instead.
-          Prec.highest(keymap.of(['Ctrl-Shift-[', 'Ctrl-Shift-]', 'Mod-i'].map((key) => ({ key, run: () => true })))),
-          language.of(languageFor(lang)),
-          syntaxHighlighting(classHighlighter),
-          templateMarks,
-          noteField,
-          theme,
-          access.of(accessFor(readonly)),
-          EditorView.updateListener.of((u) => {
-            if (u.docChanged) {
-              lastSeen = u.state.doc.toString()
-              onchange?.(lastSeen)
-            }
-            if (u.selectionSet && u.transactions.some((tr) => tr.isUserEvent('select') || tr.isUserEvent('input'))) oncursor?.(u.state.doc.lineAt(u.state.selection.main.head).number)
-          }),
-        ],
-      }),
-    })
-    return () => view?.destroy()
+    const config = {
+      extensions: [
+        basicSetup,
+        // Mod-Enter sends the request (the page handles it). The stock keymap would insert a blank line with it.
+        Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => true }])),
+        // The stock keymap folds on Ctrl-Shift-[ and ] and selects syntax on Mod-I: the window's own shortcuts. Taking them
+        // here (and doing nothing) leaves the page its say. Before: they folded code or moved the selection instead.
+        Prec.highest(keymap.of(['Ctrl-Shift-[', 'Ctrl-Shift-]', 'Mod-i'].map((key) => ({ key, run: () => true })))),
+        language.of(languageFor(lang)),
+        syntaxHighlighting(classHighlighter),
+        templateMarks,
+        unknownField,
+        EditorState.languageData.of(() => [{ autocomplete: complete }]),
+        noteField,
+        theme,
+        wrapping.of(wrap ? EditorView.lineWrapping : []),
+        naming.of(nameFor(label)),
+        access.of(accessFor(readonly)),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) {
+            lastSeen = u.state.doc.toString()
+            onchange?.(lastSeen)
+            refreshUnknown()
+          }
+          if (u.selectionSet && u.transactions.some((tr) => tr.isUserEvent('select') || tr.isUserEvent('input'))) oncursor?.(u.state.doc.lineAt(u.state.selection.main.head).number)
+        }),
+      ],
+    }
+    const left = keep ? keptEditors.get(keep) : undefined
+    let state: EditorState | undefined
+    if (left && left.doc === value) {
+      try {
+        state = EditorState.fromJSON({ doc: value, selection: left.selection, history: left.history }, config, { history: historyField })
+      } catch {
+        state = undefined
+      }
+    }
+    view = new EditorView({ parent: host, state: state ?? EditorState.create({ doc: value, ...config }) })
+    if (state && left) requestAnimationFrame(() => view && (view.scrollDOM.scrollTop = left.scroll))
+    refreshUnknown()
+    return () => {
+      clearTimeout(unknownTimer)
+      if (keep && view) {
+        keptEditors.set(keep, {
+          doc: view.state.doc.toString(),
+          history: view.state.toJSON({ history: historyField }).history,
+          selection: view.state.selection.toJSON(),
+          scroll: view.scrollDOM.scrollTop,
+        })
+      }
+      view?.destroy()
+    }
   })
 
   // The text the editor last reported or was set to: the echo of it from the parent is skipped without a comparison.
@@ -162,6 +259,12 @@
   })
   $effect(() => {
     view?.dispatch({ effects: access.reconfigure(accessFor(readonly)) })
+  })
+  $effect(() => {
+    view?.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) })
+  })
+  $effect(() => {
+    view?.dispatch({ effects: naming.reconfigure(nameFor(label)) })
   })
   // Set after the text, in the same tick, so the lines the notes name are the ones in the editor.
   $effect(() => {

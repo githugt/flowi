@@ -25,11 +25,14 @@
     writeFold(store(), `sidebar:${name}`, shown)
   }
   const body = $derived(`sidebar-${name}`)
+  // The offset of each pinned heading is the heading's real height, not a guess from a token: with a large font the
+  // heading is taller than the row it was sized from, and the pinned ones would overlap.
+  let headH = $state(0)
 </script>
 
 <section class="section" class:open={shown}>
-  <div class="head" style:--i={index} style:--after={total - 1 - index}>
-    <Button variant="ghost" small aria-expanded={shown} aria-controls={body} onclick={toggle}>
+  <div class="head" bind:offsetHeight={headH} style:--i={index} style:--after={total - 1 - index} style:--hh={headH ? `${headH}px` : undefined}>
+    <Button variant="ghost" small aria-expanded={shown} aria-controls={body} data-tree-stop tabindex={-1} onclick={toggle}>
       <span class="twist" class:open={shown} aria-hidden="true"><Icon name="chevr" size={12} /></span>
       <span class="title">{title}</span>
       {#if count !== undefined}<span class="n" aria-label="{count} rows">{count}</span>{/if}
@@ -42,8 +45,8 @@
   /* The section has no box: its heading and rows are children of the scrolling list, so the heading can stay pinned to
      its edges for the whole list (a sticky element cannot leave its parent). */
   .section { display: contents; }
-  .head { --h: calc(var(--row-h-lg) + 1px); position: sticky; top: calc(var(--i) * var(--h)); bottom: calc(var(--after) * var(--h)); z-index: var(--z-handle); background: var(--panel); border-top: 1px solid var(--line); }
-  .section:first-child > .head { border-top: 0; }
+  .head { --h: var(--hh, calc(var(--row-h-lg) + 1px)); position: sticky; top: calc(var(--i) * var(--h)); bottom: calc(var(--after) * var(--h)); z-index: var(--z-handle); background: var(--panel); border-top: 1px solid var(--line); }
+  .section:first-child > .head { border-top-color: transparent; } /* the same height as the others, so one measure serves all */
   .head :global(.ghost) { display: flex; align-items: center; width: 100%; justify-content: flex-start; gap: 6px; min-height: var(--row-h-lg); padding: 0 8px; border-radius: 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
   .twist { display: inline-flex; transition: transform var(--t-fast) var(--ease-out); }
   .twist.open { transform: rotate(90deg); }

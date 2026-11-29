@@ -178,6 +178,15 @@ type savedLookup struct {
 // Send stores req's edit (or saves it, when the changes do not fit the
 // edit slot), then sends its selected version.
 func (s *Send) Send(req *Request, o SendOptions) {
+	// Before: a second send (Enter in the address bar while one ran) started anyway and replaced the way to cancel
+	// the first, which could then no longer be stopped; a POST could go out twice.
+	if s.running {
+		if s.target != req.Target() {
+			s.errFor, s.err = req.Target(), "Another request is still sending: wait for it, or cancel it, before sending this one."
+			s.changed()
+		}
+		return
+	}
 	opts, err := s.options(req, o)
 	s.errFor = req.Target()
 	if err != nil {
@@ -374,7 +383,14 @@ func indent(depth int) string {
 type RunLog struct {
 	lines    []string
 	at       []time.Time // when each line was added; zero for a line restored from an earlier session
+	refs     []LogRef    // the flow step each line is about, if any; the same length as lines
 	onChange []func()
+}
+
+// LogRef says which step of which flow a log line is about, so the panel can take the person there.
+type LogRef struct {
+	Flow string // the flow's tree node
+	Step string // the step's id in that flow
 }
 
 // maxLogLines bounds the run log; older lines are dropped.
@@ -390,11 +406,15 @@ func (l *RunLog) OnChange(f func()) { l.onChange = append(l.onChange, f) }
 func (l *RunLog) Begin(title string) { l.Add("── " + time.Now().Format("15:04:05") + " " + title) }
 
 // Add appends a line.
-func (l *RunLog) Add(line string) {
+func (l *RunLog) Add(line string) { l.AddFor(line, LogRef{}) }
+
+// AddFor appends a line about a step of a flow.
+func (l *RunLog) AddFor(line string, ref LogRef) {
 	l.lines = append(l.lines, line)
 	l.at = append(l.at, time.Now())
+	l.refs = append(l.refs, ref)
 	if over := len(l.lines) - maxLogLines; over > 0 {
-		l.lines, l.at = l.lines[over:], l.at[over:]
+		l.lines, l.at, l.refs = l.lines[over:], l.at[over:], l.refs[over:]
 	}
 	for _, f := range l.onChange {
 		f()
@@ -403,7 +423,7 @@ func (l *RunLog) Add(line string) {
 
 // Clear empties the log.
 func (l *RunLog) Clear() {
-	l.lines, l.at = nil, nil
+	l.lines, l.at, l.refs = nil, nil, nil
 	for _, f := range l.onChange {
 		f()
 	}
@@ -423,9 +443,10 @@ type LogSection struct {
 type LogEntry struct {
 	At      time.Time // zero when the line came from an earlier session
 	Level   string    // INFO, WARN or ERROR
-	Step    string    // Request, Response, or "-"
+	Step    string    // Request, Response, the step a flow's message came from, or "-"
 	Message string
 	Tone    Tone
+	Ref     LogRef // the step the line is about; empty for most lines
 }
 
 // entryOf splits a line into its columns.
@@ -461,7 +482,11 @@ func (l *RunLog) Sections() []LogSection {
 		}
 		last := &out[len(out)-1]
 		last.Lines = append(last.Lines, line)
-		last.Entries = append(last.Entries, entryOf(line, l.at[i]))
+		e := entryOf(line, l.at[i])
+		if ref := l.refs[i]; ref.Step != "" {
+			e.Ref, e.Step = ref, ref.Step
+		}
+		last.Entries = append(last.Entries, e)
 	}
 	return out
 }

@@ -210,7 +210,8 @@ func TestMoveFolder_should_move_the_folder_with_its_requests_and_keep_their_ids(
 		t.Fatalf("err %v find %v moved %+v want id %s", err, found, moved, login)
 	}
 	for _, e := range []error{again, intoItself} {
-		if !slices.Equal(codesOfErr(e), []diag.Code{diag.CodeWriteRequestPath}) {
+		// Before: a failed move said "cannot create request", the code of a create.
+		if !slices.Equal(codesOfErr(e), []diag.Code{diag.CodeWriteMovePath}) {
 			t.Fatalf("got %v", e)
 		}
 	}
@@ -224,7 +225,7 @@ func TestDeleteFolder_should_remove_the_folder_and_everything_in_it(t *testing.T
 
 	_, found := w.FindRequest("auth/login", "")
 	bad := w.DeleteFolder(c.Manifest.ID, "requests", "../x")
-	if err != nil || found == nil || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteRequestPath}) {
+	if err != nil || found == nil || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteFolderPath}) {
 		t.Fatalf("err %v find %v bad %v", err, found, bad)
 	}
 }

@@ -1,6 +1,8 @@
 <script lang="ts">
   import Banner from './Banner.svelte'
   import { modalOpen } from './lib/modal'
+  import { SKIP_LABEL } from './lib/skipwords'
+  import { codeEdits } from './lib/codeedits.svelte'
   import IconButton from './IconButton.svelte'
   import { withShortcut } from './lib/shortcuttip'
   import { isMac } from './lib/commands'
@@ -15,10 +17,11 @@
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { DiskDiff } from './lib/diskdiff'
   import type { FlowView, SavedRunView, Slot, StepChoice, WireChoices } from './lib/types'
-  import { LIVE, closeRunPanel, runPanelsOf, toggleRunPanel } from './lib/runpanels.svelte'
+  import { LIVE, backToLive, closeRunPanel, runPanelsOf, shownRunOf, toggleRunPanel } from './lib/runpanels.svelte'
   import Canvas, { type DragInfo } from './Canvas.svelte'
   import { copy, paste } from './lib/clip'
   import { pasteNote } from './lib/pastenote'
+  import { addedSteps, followRun, runningStep, setFollowRun } from './lib/canvasfollow.svelte'
   import { clipAction } from './lib/flowkeys'
   import SidePanel from './SidePanel.svelte'
   import RunMenu from './RunMenu.svelte'
@@ -39,7 +42,7 @@
   import VarsBar from './VarsBar.svelte'
   import StepPopup from './StepPopup.svelte'
   import IOEditor from './IOEditor.svelte'
-  import { withRouteByStatus } from './lib/popup'
+  import { withRouteByStatus, withoutStrayLoopControl } from './lib/popup'
   import CaseEditor from './CaseEditor.svelte'
   import RowEditor from './RowEditor.svelte'
   import WirePanel from './WirePanel.svelte'
@@ -77,10 +80,19 @@
     }
   })
   const editing = $derived(embedded || editMode)
+  // Typed code in the Code view that is not applied yet counts: Save applies it first.
+  const unsaved = $derived(view.dirty || codeEdits.has(node))
 
   // Steps the last run failed at; the chip in the header points at them, and a run that ends in a failure shows the first.
+  let savedRuns = $state<Record<string, SavedRunView>>({})
+  // While a saved run is drawn on the canvas, the colours, the results and the failure chip are that run's.
+  const shown = $derived(shownRunOf(node))
+  const shownRun = $derived(shown ? savedRuns[shown] : undefined)
+  const statuses = $derived(shown ? (shownRun?.statuses ?? {}) : view.run.statuses)
+  const results = $derived(shown ? (shownRun?.results ?? {}) : view.run.results)
+  const through = $derived(shown ? [] : view.run.through)
   const failedSteps = $derived(
-    Object.entries(view.run.statuses)
+    Object.entries(statuses)
       .filter(([, s]) => ['failed', 'error', 'aborted'].includes(s))
       .map(([id]) => id),
   )
@@ -90,10 +102,9 @@
   // Each is opened from the More menu (the run just made) or from the Runs tab (any saved run), and shows that run.
   const panels = $derived(runPanelsOf(node))
   const canShowTimeline = $derived(!view.run.running && (view.run.timeline?.length ?? 0) > 1)
-  let savedRuns = $state<Record<string, SavedRunView>>({})
   const asked = new Set<string>()
   $effect(() => {
-    for (const id of [panels.steps, panels.timeline]) {
+    for (const id of [panels.steps, panels.timeline, shown]) {
       if (!id || id === LIVE || asked.has(id)) continue
       asked.add(id)
       FlowService.RunSteps(node, id)
@@ -101,6 +112,7 @@
         .catch((e) => {
           asked.delete(id)
           for (const p of ['steps', 'timeline'] as const) if (panels[p] === id) closeRunPanel(node, p)
+          if (shown === id) backToLive(node)
           ui.fail(e)
         })
     }
@@ -113,6 +125,12 @@
       const id = untrack(() => runPanelsOf(node)[p])
       if (id && id !== LIVE && !list.some((r) => r.id === id)) closeRunPanel(node, p)
     }
+    const on = untrack(() => shownRunOf(node))
+    if (on && !list.some((r) => r.id === on)) backToLive(node)
+  })
+  // A new run begins: the canvas goes live again, so the run being made is the one on it.
+  $effect(() => {
+    if (view.run.running && untrack(() => shownRunOf(node))) backToLive(node)
   })
   const runLabel = (id: string | null) => (id && id !== LIVE ? (app.history[node] ?? []).find((r) => r.id === id)?.label ?? '' : '')
   function showStep(id: string) {
@@ -128,6 +146,27 @@
     mode = 'canvas'
     canvas?.reveal(id)
   }
+  // The canvas goes to a step that was just added, pasted or duplicated, and with "Follow the run" to the step a run is at,
+  // so neither lands out of sight. A step already on screen leaves the view where it is.
+  let knownSteps: Set<string> | null = null
+  $effect(() => {
+    const ids = view.diagram.units.flatMap((u) => u.nodes)
+    const fresh = addedSteps(knownSteps, ids)
+    knownSteps = new Set(ids)
+    const last = fresh[fresh.length - 1]
+    if (last && mode === 'canvas') void tick().then(() => canvas?.reveal(last))
+  })
+  $effect(() => {
+    const at = followRun.on && view.run.running ? runningStep(view.run.statuses) : ''
+    if (at && mode === 'canvas') canvas?.ensureVisible(at)
+  })
+  // A step picked in the Code view or the side panel is brought into view.
+  let lastSelected = ''
+  $effect(() => {
+    const id = view.selected
+    if (id && id !== lastSelected && mode === 'canvas') untrack(() => canvas?.ensureVisible(id))
+    lastSelected = id
+  })
   let wasRunning = false
   $effect(() => {
     const running = view.run.running
@@ -147,6 +186,7 @@
       { label: 'Steps of the last run', checked: panels.steps === LIVE, run: () => toggleRunPanel(node, 'steps', LIVE) },
       { label: 'Timeline of the last run', checked: panels.timeline === LIVE, disabled: !canShowTimeline && panels.timeline !== LIVE, run: () => toggleRunPanel(node, 'timeline', LIVE) },
       { separator: true, label: '', run: () => {} },
+      { label: 'Follow the run', checked: followRun.on, run: () => setFollowRun(!followRun.on) },
       { label: 'Fit to window', run: () => canvas?.fit() },
       {
         label: relayoutLabel(view.selection.length),
@@ -215,7 +255,7 @@
       void clipKey(clip)
     } else if (mod && isLetter(e, 's') && !embedded) {
       e.preventDefault()
-      FlowService.Save(node)
+      void app.save(node)
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && view.selection.length && !typing) {
       // It deleted only in Edit, and silently did nothing otherwise; now it asks, or says why it cannot.
       e.preventDefault()
@@ -345,16 +385,27 @@
   function onTool(tool: 'add' | 'skip' | 'break' | 'duplicate' | 'delete', step: string, e: MouseEvent) {
     if (tool === 'add') openPopup(e.clientX, e.clientY, { step, before: false })
     else if (tool === 'skip') toggleSkip(step)
-    else if (tool === 'break') FlowService.ToggleBreak(node, step)
+    else if (tool === 'break') toggleBreak(step)
     else if (tool === 'duplicate') FlowService.Duplicate(node, step)
     else confirmDeleteSteps(node, [step])
   }
+  // A breakpoint is kept with the open flow, not in the file, so it is not an edit. A step that cannot have one (inside a
+  // loop or a branch) is refused with the reason, which is shown.
+  function toggleBreak(step: string) {
+    FlowService.ToggleBreak(node, step).catch(ui.fail)
+  }
+  // When a session pauses, the canvas shows the step it waits before, whatever was looked at last.
+  $effect(() => {
+    const at = view.debug.paused
+    if (at) untrack(() => showStep(at))
+  })
   // A skip is saved with the flow, so it is an edit: it is offered only in Edit.
   function toggleSkip(step: string) {
     FlowService.ToggleSkip(node, step).catch(ui.fail)
   }
   // Right-click on a card: what the toolbar and the side panel offer for it, in one place. Opening the request works on a
   // flow that is not being edited, since it does not change the flow; the rest are edits.
+  let runner = $state<ReturnType<typeof RunMenu> | undefined>()
   function stepMenu(step: string, e: MouseEvent) {
     const u = view.diagram.units.find((x) => x.nodes.includes(step))
     const type = u?.types[u.nodes.indexOf(step)]
@@ -367,11 +418,21 @@
     const what = copied.length === 1 ? 'the step' : 'the steps'
     items.push({ label: copied.length === 1 ? 'Copy' : `Copy ${copied.length} steps`, run: async () => void copy(await FlowService.CopySteps(node, copied), what) })
     items.push({ label: 'Copy as portable', run: async () => void copy(await FlowService.CopyStepsPortable(node, copied), `${what} as portable`) })
+    // Pausing before a step changes nothing in the file, so it works without Edit.
+    items.push({ label: 'Pause before this step', checked: view.debug.breaks.includes(step), run: () => toggleBreak(step) })
+    // Running part of the flow reads the others' results from the last run, so it needs no Edit.
+    if (runner && !view.run.running && !shown) {
+      const go = (scope: 'only' | 'until' | 'from') => () => void runner?.runPart(step, scope)
+      items.push({ label: '', separator: true, run: () => {} })
+      items.push({ label: 'Run from here', run: go('from') })
+      items.push({ label: 'Run until here', run: go('until') })
+      items.push({ label: 'Run only this step', run: go('only') })
+      items.push({ label: '', separator: true, run: () => {} })
+    }
     if (editing) items.push({ label: 'Paste', run: () => void clipKey('paste') })
     if (editing) items.push({ label: '', separator: true, run: () => {} })
     if (editing) {
-      items.push({ label: 'Skip this step', checked: skipped, run: () => toggleSkip(step) })
-      items.push({ label: 'Pause before this step', checked: view.debug.breaks.includes(step), run: () => void FlowService.ToggleBreak(node, step) })
+      items.push({ label: SKIP_LABEL, checked: skipped, run: () => toggleSkip(step) })
       items.push({ label: '', separator: true, run: () => {} })
       items.push({ label: 'Add a step after', run: () => openPopup(e.clientX, e.clientY, { step, before: false }) })
       items.push({ label: 'Duplicate', run: () => void FlowService.Duplicate(node, step) })
@@ -390,7 +451,12 @@
     return type && ['request', 'fetch', 'webhook'].includes(type) ? after : ''
   })
   // The popup's list: the kinds, and after Route the shortcut that routes by the status of the step before.
-  const popupSteps = $derived(withRouteByStatus(view.steps, routeAfter))
+  const popupSteps = $derived(
+    withoutStrayLoopControl(withRouteByStatus(view.steps, routeAfter), view.diagram.units, {
+      into: popup?.into?.step,
+      at: popup?.near ? (popup.near.step) : popup?.on ? popup.on.step : view.selected,
+    }),
+  )
   function addPicked(s: StepChoice) {
     const near = popup?.near
     const on = popup?.on
@@ -406,7 +472,7 @@
 </script>
 
 {#snippet outputDock(step: string, pinned: boolean, pin: () => void)}
-  <OutputDock {view} {step} {pinned} onpin={pin} />
+  <OutputDock {view} {step} {pinned} onpin={pin} saved={shown} />
 {/snippet}
 
 {#snippet rowPanel(row: string, close: () => void)}
@@ -430,7 +496,7 @@
     {#if !embedded}
       <span class="live" role="status" aria-live="polite">{#if view.run.running}<span class="status">Running…</span>
       {:else if view.run.summary && !view.run.error}<span class="status">{view.run.summary}</span>{/if}</span>
-      <RunMenu {view} />
+      <RunMenu bind:this={runner} {view} disabled={!!shown} />
       <FlowTools {view} />
     {/if}
     {#if editing}
@@ -441,7 +507,7 @@
     {#if !embedded}
       <Toggle framed checked={editMode} onchange={toggleEdit} title={editMode ? 'Editing: switch off for more room for the graph' : 'Switch on to add, move and link steps'}>Edit</Toggle>
     {/if}
-    {#if !embedded}<Button variant={view.dirty ? 'primary' : 'secondary'} disabled={!view.dirty} onclick={() => FlowService.Save(node)}>Save</Button>{/if}
+    {#if !embedded}<Button variant={unsaved ? 'primary' : 'secondary'} disabled={!unsaved} onclick={() => app.save(node)}>Save</Button>{/if}
     {#if !embedded}<IconButton icon="more" label="More" onpointerdown={(e) => e.stopPropagation()} onclick={moreMenu} />{/if}
   </header>
   <DebugBar {view} />
@@ -449,8 +515,17 @@
   {#if !embedded && panels.steps && panels.steps !== LIVE && savedRuns[panels.steps]}<StepsPanel {view} run={savedRuns[panels.steps]} label={runLabel(panels.steps)} onselect={showStep} />{/if}
   {#if !embedded && panels.timeline === LIVE && canShowTimeline}<RunTimeline bars={view.run.timeline} onselect={showStep} />{/if}
   {#if !embedded && panels.timeline && panels.timeline !== LIVE && savedRuns[panels.timeline]}<RunTimeline bars={savedRuns[panels.timeline].timeline} label={runLabel(panels.timeline)} onselect={showStep} />{/if}
+  {#if !embedded && shown}
+    <!-- Before: a reopened flow had no colours or boxes, and a saved run could only be read as a list. -->
+    <Banner tone="info" icon="◷">
+      <strong>Showing {runLabel(shown) || 'a saved run'}.</strong> The cards and boxes are what that run did; nothing here runs.
+      {#snippet actions()}
+        <Button small onclick={() => backToLive(node)}>Back to live</Button>
+      {/snippet}
+    </Banner>
+  {/if}
   <!-- A run's error gets its own line: in the header it was cut to a few words. -->
-  {#if !embedded && view.run.error && !view.run.running && dismissedError !== view.run.error}
+  {#if !embedded && !shown && view.run.error && !view.run.running && dismissedError !== view.run.error}
     <Banner tone="fail">
       <strong>Run failed.</strong> <Problem text={view.run.error ?? ""} />
       {#snippet actions()}
@@ -472,9 +547,9 @@
         cards={view.cards}
         data={view.data}
         selection={view.selection}
-        statuses={view.run.statuses}
-        results={view.run.results}
-        through={view.run.through}
+        {statuses}
+        {results}
+        {through}
         {slot}
         editable={editing}
         onselect={(step, additive) => (additive ? FlowService.ToggleSelect(node, step) : FlowService.Select(node, step))}

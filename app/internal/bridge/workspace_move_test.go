@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
@@ -219,5 +220,60 @@ func TestRequestService_Keep_should_store_open_edits_before_a_move(t *testing.T)
 				t.Fatalf("kept %v (stored %v), want %v (stored %v)", got, b.Called("StoreEdit"), tt.want, tt.wantStore)
 			}
 		})
+	}
+}
+
+func TestWorkspaceService_MoveInto_Given_a_flow_Then_it_stays_in_its_collection_and_a_request_folder_is_no_place(t *testing.T) {
+	// Before: a flow could not be moved at all.
+	tests := []struct {
+		name      string
+		into      [2]string
+		wantError string
+	}{
+		{name: "into another collection", into: [2]string{"collection", "Billing"}, wantError: "stays in its collection"},
+		{name: "into a request folder", into: [2]string{"folder", "auth"}, wantError: "folder of the flows"},
+		{name: "to where it is", into: [2]string{"collection", "Shop"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app, pub, b := twoCollections(t)
+			flow := rowOf(t, app, "flow", "signup")
+			into := rowOf(t, app, tt.into[0], tt.into[1])
+
+			app.Workspace().MoveInto([]string{flow}, into)
+
+			n, noticed := pub.last["notice"].(Notice)
+			if noticed != (tt.wantError != "") || (noticed && !strings.Contains(n.Text, tt.wantError)) || b.Called("MoveFlow") {
+				t.Fatalf("notice %+v, want %q; calls %v", pub.last["notice"], tt.wantError, b.CallLog())
+			}
+		})
+	}
+}
+
+func TestManagerService_SetDetails_should_write_through_to_the_collection_and_say_what_is_wrong(t *testing.T) {
+	// Before: the name and the description of a collection needed a hand edit of flowi.yaml.
+	app, _, b := twoCollections(t)
+
+	need, err := app.Manager().SetDetails("C2", "Invoices", "What we bill.", false)
+
+	if need || err != nil || !b.Called("SetCollectionDetails Invoices") {
+		t.Fatalf("need %v err %v calls %v", need, err, b.CallLog())
+	}
+}
+
+func TestManagerService_RenameCollection_should_keep_the_description(t *testing.T) {
+	app, _, b := twoCollections(t)
+	_, _ = app.Manager().SetDetails("C2", "Billing", "What we bill.", false)
+
+	need, err := app.Manager().RenameCollection("C2", "Invoices", false)
+
+	var description string
+	for _, c := range b.Cols {
+		if c.Manifest.ID == "C2" {
+			description = c.Manifest.Description
+		}
+	}
+	if need || err != nil || description != "What we bill." || !b.Called("SetCollectionDetails Invoices") {
+		t.Fatalf("need %v err %v description %q calls %v", need, err, description, b.CallLog())
 	}
 }

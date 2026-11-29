@@ -1,5 +1,5 @@
 // The tree's context menu: the entries come from Go; this runs them, asking first where they say to.
-import { BlueprintsService, FlowService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import { BlueprintsService, FlowService, ManagerService, SystemService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
 import { app } from './app.svelte'
 import { ui, type MenuItem } from './ui.svelte'
 import type { MenuEntry } from './types'
@@ -7,6 +7,10 @@ import { addToFlowTargets, requestOfRow } from './addtoflow'
 import { errorText } from './errors'
 import { plural } from './plural'
 import { collectionOfRow, pageNode } from './collectionpage'
+import { rowExtras } from './rowextras'
+import { dependentsOf, tabsIn, unmountNote } from './unmount'
+import { collectionRoot } from './treewalk'
+import { copy } from './clip'
 
 const needsTabsClosed = ['rename', 'delete', 'discardDraft']
 
@@ -33,7 +37,69 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
     const adds = addToFlowTargets(ids[0], app.tabs).map((t) => ({ label: `Add to flow “${t.label}”`, run: () => addToFlow(t.node, req.id) }))
     items.splice(at >= 0 ? at : items.length, 0, ...adds)
   }
+  items.push(...extraItems(ids))
   return items
+}
+
+/** Entries the window adds to a row's menu itself: use an environment, relocate or unmount a missing collection, find the row on disk. */
+function extraItems(ids: string[]): MenuItem[] {
+  const id = ids[0]
+  const row = app.find(id)
+  const extras = rowExtras(row, app.tree?.selected ?? '', ids.length > 1)
+  const out: MenuItem[] = []
+  const rule = { separator: true, label: '', run: () => {} }
+  for (const kind of extras) {
+    if (kind === 'move-to') out.push({ label: 'Move to…', run: () => (ui.moving = [id]) })
+    else if (kind === 'rename-collection') out.push({ label: 'Rename collection…', run: () => renameCollection(id, row?.label ?? '') })
+    else if (kind === 'use-environment') out.unshift({ label: 'Use this environment', run: () => void app.selectEnvironment(row?.label ?? '') })
+    else if (kind === 'relocate') out.push({ label: 'Relocate…', run: () => void relocateMissing(id.replace(/^m:/, ''), row?.label.replace(/ \(missing\)$/, '') ?? '') })
+    else if (kind === 'unmount') out.push({ label: 'Unmount…', run: () => void unmountMissing(id.replace(/^m:/, ''), row?.label.replace(/ \(missing\)$/, '') ?? '') })
+    else if (kind === 'show-in-folder') out.push({ label: 'Show in folder', run: () => void WorkspaceService.RevealNode(id).catch(ui.fail) })
+    else if (kind === 'copy-path') out.push({ label: 'Copy path', run: () => void WorkspaceService.PathOf(id).then((p) => copy(p, 'the path')) })
+  }
+  const at = out.findIndex((i) => i.label === 'Show in folder')
+  if (at > 0) out.splice(at, 0, rule)
+  return out
+}
+
+function renameCollection(rowId: string, label: string) {
+  const id = rowId.replace(/^c:/, '')
+  const go = async (name: string, drop = false): Promise<void> => {
+    if (await ManagerService.RenameCollection(id, name, drop)) {
+      ui.confirm('Comments will be lost', 'The collection file has comments; saving rewrites it without them. Save anyway?', () => void go(name, true), 'Save')
+    }
+  }
+  ui.prompt({ title: 'Rename collection', label: 'Name', initial: label, done: (name) => go(name).catch(ui.fail) })
+}
+
+// Relocate… asks for the folder the collection moved to and points it there. Before: it only opened the Collections screen.
+async function relocateMissing(collection: string, name: string) {
+  try {
+    const dir = await SystemService.PickFolder(`Where did ${name || collection} go?`)
+    if (!dir) return
+    await ManagerService.Relocate(collection, dir)
+    ui.toast(`${name || collection} is now at ${dir}`)
+  } catch (e) {
+    ui.toast(errorText(e), 'error')
+  }
+}
+
+async function unmountMissing(collection: string, name: string) {
+  const view = (await ManagerService.State()) as unknown as { collections: { name: string; deps: { name: string }[] }[] }
+  const open = tabsIn(collectionRoot(app.tree?.roots, collection), app.tabs)
+  ui.confirm(`Unmount ${name || collection}?`, unmountNote(name || collection, open, dependentsOf(name, view.collections)), () => ManagerService.Unmount(collection), 'Unmount')
+}
+
+/**
+ * The Delete entry of a row's tree menu, for a place that is not the tree (a tab's menu): it asks the same question, with
+ * the warning about what runs it, and closes the tabs the same way. null when the row cannot be deleted.
+ *
+ * Before: the request editor had its own "Delete this request…" that asked a bare "Delete X?" and skipped the warning.
+ */
+export async function rowDeleter(id: string): Promise<{ label: string; run: () => void } | null> {
+  const entries = (await WorkspaceService.Menu([id])) as unknown as MenuEntry[]
+  const e = entries.find((x) => x.action === 'delete')
+  return e ? { label: e.label, run: () => void run(e, [id]) } : null
 }
 
 async function addToFlow(flow: string, request: string) {

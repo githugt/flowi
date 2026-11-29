@@ -1,12 +1,14 @@
 <script lang="ts">
   // The card of the row the pointer rests on (lib/hovercard): what it is and where it lives, what it talks to, what it
   // says about itself, its status and tags, and what is wrong with it, with the code and what to do. It sits beside the
-  // sidebar, level with the row, kept inside the window. Not clickable: the pointer passes through it, so it never
-  // covers the next row.
+  // sidebar, level with the row, kept inside the window. It stays while the pointer moves from the row onto it (and
+  // while it is on it), goes with Escape, and is the row's description for a screen reader. It stands beside the sidebar,
+  // so it never covers the next row.
+  // Before: the pointer passed through it, it vanished as the pointer moved toward it, and nothing pointed to it.
   import { portal } from './lib/portal'
-  import { hover } from './lib/hovercard.svelte'
+  import { CARD_ID, hover } from './lib/hovercard.svelte'
   import Verb from './Verb.svelte'
-  import Icon from './Icon.svelte'
+  import Severity from './Severity.svelte'
 
   const WIDTH = 320
   const EDGE = 8
@@ -19,7 +21,7 @@
 <svelte:window onkeydowncapture={(e) => { if (e.key === 'Escape' && hover.card) hover.leave() }} onblur={() => hover.leave()} />
 
 {#if card}
-  <div class="card" use:portal role="tooltip" bind:offsetHeight={drawn} style:left="{left}px" style:top="{top}px" style:width="{WIDTH}px">
+  <div class="card" id={CARD_ID} use:portal role="tooltip" onpointerenter={() => hover.hold()} onpointerleave={() => hover.leave()} bind:offsetHeight={drawn} style:left="{left}px" style:top="{top}px" style:width="{WIDTH}px">
     <div class="head">
       {#if card.verb}<Verb verb={card.verb} short compact />{/if}
       <strong class="title">{card.title}</strong>
@@ -38,7 +40,7 @@
       <ul class="problems" aria-label="Problems">
         {#each card.problems as p, i (i)}
           <li class={p.severity}>
-            <span class="mark"><Icon name="alert" size={13} /></span>
+            <span class="mark"><Severity severity={p.severity} /></span>
             <span class="what">{p.message}{#if p.code}<span class="meta"><code>{p.code}</code></span>{/if}{#if p.hint}<span class="hint">{p.hint}</span>{/if}</span>
           </li>
         {/each}
@@ -50,7 +52,7 @@
 
 <style>
   .card {
-    position: fixed; z-index: var(--z-top); box-sizing: border-box; max-height: calc(100vh - 16px); overflow: hidden; pointer-events: none;
+    position: fixed; z-index: var(--z-top); box-sizing: border-box; max-height: calc(100vh - 16px); overflow: hidden;
     display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
     background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
     font-size: var(--fs-sm); line-height: 1.4;
@@ -67,9 +69,7 @@
   dd { margin: 0; overflow-wrap: anywhere; }
   .problems { list-style: none; margin: 2px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
   .problems li { display: flex; gap: 6px; align-items: flex-start; }
-  .problems .mark { flex: none; display: inline-flex; margin-top: 2px; }
-  .problems .error .mark { color: var(--fail); }
-  .problems .warning .mark { color: var(--warn); }
+  .problems .mark { flex: none; display: inline-flex; margin-top: 1px; font-size: var(--fs-xs); }
   .what { min-width: 0; }
   .meta { display: block; color: var(--muted); }
   .hint { display: block; color: var(--muted); font-size: var(--fs-xs); }

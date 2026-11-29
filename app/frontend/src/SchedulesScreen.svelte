@@ -13,6 +13,7 @@
   import { scheduleStatus } from './lib/schedulerow'
   import Icon from './Icon.svelte'
   import { copy } from './lib/clip'
+  import { plural } from './lib/plural'
   import { triggerCurl } from './lib/triggercurl'
   import type { CronPreview, ScheduleView, SchedulesView } from './lib/types'
   import { cronPreviewLine } from './lib/cronpreview'
@@ -56,7 +57,7 @@
     return fires.map((m) => ((m - elapsed) / SPAN_MINUTES) * 100).filter((p) => p >= 0 && p <= 100)
   }
 
-  const blank = (): ScheduleView => ({ name: '', flow: '', collection: '', cron: '@daily', env: '', inputs: '', tz: '', disabled: false, onFailure: '', onSuccess: '', flowLabel: '', when: '', nextAt: '', fires: [] })
+  const blank = (): ScheduleView => ({ name: '', flow: '', collection: '', cron: '@daily', env: '', inputs: '', tz: '', disabled: false, onFailure: '', onSuccess: '', flowLabel: '', skips: 0, when: '', nextAt: '', fires: [] })
   const edit = (s: ScheduleView) => ((editing = { old: s.name, s: { ...s } }), (problem = ''))
 
   // Picking a flow stores its id and the collection that makes it unambiguous.
@@ -121,7 +122,7 @@
         <div class="what">
           <strong>{s.name}</strong>
           <div class="when">{s.when || s.cron}{#if s.when}<code>{s.cron}</code>{/if}{#if s.tz}<code>{s.tz}</code>{/if}</div>
-          <div class="muted">{s.flowLabel || s.flow}{#if s.env}{' · env '}<b>{s.env}</b>{/if}</div>
+          <div class="muted">{s.flowLabel || s.flow}{#if s.env}{' · env '}<b>{s.env}</b>{/if}{#if s.skips}{' · '}<span class="skips" title="These steps are marked Skip in the flow, so every run of it leaves them out: schedules, the CLI and CI">skips {plural(s.skips, 'step')}</span>{/if}</div>
         </div>
         <span class="next" class:dim={!status.firing}>
           <i style:background={status.firing ? hues[view.schedules.indexOf(s) % hues.length] : undefined}></i>{status.text}

@@ -5,6 +5,7 @@ package vm_test
 import (
 	"testing"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -65,10 +66,24 @@ func TestWorkspaceVM_DeleteFolder_and_ContentsOf_should_delete_and_count(t *test
 	auth := ws.Node("c:C1/requests/auth")
 	requests, flows := ws.ContentsOf(auth.ID)
 
-	ws.DeleteFolder(auth, nil)
+	ws.DeleteFolder(auth, nil, nil)
 	w.Wait()
 
-	if requests != 2 || flows != 0 || !b.Called("DeleteFolder requests/auth") {
+	if requests != 2 || flows != 0 || !b.Called("DeleteFolderToTrash requests/auth") {
 		t.Fatalf("contents %d %d calls %v", requests, flows, b.CallLog())
+	}
+}
+
+func TestWorkspaceVM_DeleteFolder_Then_the_folder_is_kept_in_the_trash_and_the_window_is_told(t *testing.T) {
+	// Before: the folder was removed for good, so there was nothing to offer Undo for.
+	ws, b, w := dropFixture(t)
+	auth := ws.Node("c:C1/requests/auth")
+	var kept []flowi.TrashedItem
+
+	ws.DeleteFolder(auth, func(items []flowi.TrashedItem) { kept = items }, nil)
+	w.Wait()
+
+	if len(kept) != 1 || kept[0].Kind != flowi.TrashFolder || kept[0].Path != "auth" || len(b.Trash) != 1 {
+		t.Fatalf("kept %+v, trash %+v", kept, b.Trash)
 	}
 }

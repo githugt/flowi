@@ -3,11 +3,13 @@
 package vm
 
 import (
+	"path"
 	"slices"
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/settings"
 )
 
 // NamedAuth is an authentication a collection keeps under a name, with the
@@ -129,4 +131,52 @@ func OrderedAuthParams(scheme string, values map[string]string) []model.KeyValue
 		out = append(out, model.KeyValue{Key: name, Value: values[name]})
 	}
 	return out
+}
+
+const authDefaultKey = "auth.default"
+
+// DefaultAuthName is the named authentication the selected version is sent with when it has no auth of its own:
+// auth.default of the request's own settings, else of the innermost folder that sets it, else of the collection ("" for none,
+// and when a closer layer sets it empty to switch it off), else of the workspace or user settings.
+// Before: the Auth tab said "No auth" for a request that was sent with the collection's default.
+func (r *Request) DefaultAuthName() string {
+	if len(r.draft.Versions) == 0 {
+		return ""
+	}
+	if name, set := authSettingText(r.Current().Settings, authDefaultKey); set {
+		return name
+	}
+	dir := path.Join("requests", path.Dir(r.draft.Path))
+	for d := dir; d != "." && d != "/" && d != ""; d = path.Dir(d) {
+		for _, f := range r.coll.Folders {
+			if f.Dir != d {
+				continue
+			}
+			if name, set := authSettingText(f.Settings, authDefaultKey); set {
+				return name
+			}
+		}
+	}
+	if name, set := authSettingText(r.coll.Manifest.Settings, authDefaultKey); set {
+		return name
+	}
+	// Then the workspace and the user settings: the closer of them that sets it.
+	// Before: only the collection's was read, so a default set in the workspace or the user file showed as "No auth".
+	for _, v := range r.b.Settings(r.target.Collection).Explain(authDefaultKey) {
+		if v.Layer != settings.LayerWorkspace && v.Layer != settings.LayerUser {
+			continue
+		}
+		text, _ := v.Value.(string)
+		return strings.TrimSpace(text)
+	}
+	return ""
+}
+
+func authSettingText(s model.Settings, key string) (string, bool) {
+	v, set := s[key]
+	if !set {
+		return "", false
+	}
+	text, _ := v.(string)
+	return strings.TrimSpace(text), true
 }

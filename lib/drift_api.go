@@ -54,7 +54,7 @@ func (w *Workspace) CheckDrift(ctx context.Context, t FlowTarget, o DriftOptions
 	if err != nil {
 		return DriftReport{}, err
 	}
-	res, err := w.runQuietly(ctx, t, RunOptions{Env: o.Env, Inputs: o.Inputs, Seed: o.Seed, SkipSchemas: true})
+	res, err := w.runQuietly(ctx, t, RunOptions{Env: o.Env, Inputs: o.Inputs, Seed: o.Seed, SkipSchemas: true, Purpose: engine.PurposeDrift})
 	if err != nil {
 		return DriftReport{}, err
 	}

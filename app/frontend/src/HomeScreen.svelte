@@ -10,6 +10,7 @@
   import { app } from './lib/app.svelte'
   import { live } from './lib/live'
   import { promptNewEnvironment } from './lib/menus'
+  import { tryExample } from './lib/example'
   import { screens } from './lib/screens'
   import { breakdownText, hiddenCount, visibleIdeas, type Home } from './lib/home'
   import type { TreeNode } from './lib/types'
@@ -115,8 +116,8 @@
     {#if home.collections === 0}
       <div class="empty">
         <strong>Nothing is set up yet.</strong>
-        <span>Open a collection or import an API to get going.</span>
-        <div class="row"><Button variant="primary" onclick={() => open('screen:manager')}>Collections</Button><Button onclick={() => open('screen:import')}>Import an API</Button></div>
+        <span>Try the example, open a collection or import an API to get going.</span>
+        <div class="row"><Button variant="primary" onclick={() => void tryExample()}>Try the example</Button><Button onclick={() => open('screen:manager')}>Collections</Button><Button onclick={() => open('screen:import')}>Import an API</Button></div>
       </div>
     {:else}
       <h3><span>Your setup</span></h3>
