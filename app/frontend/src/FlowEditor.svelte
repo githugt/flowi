@@ -227,7 +227,7 @@
         const text = await paste()
         if (text === null) return ui.toast('Could not read the clipboard here.')
         const pasted = await FlowService.PasteSteps(node, text)
-        ui.toast(pasteNote(pasted.ids.length, pasted.unmatched))
+        ui.toast(pasteNote(pasted.ids.length, pasted.unmatched, pasted.byName))
       }
     } catch (e) {
       ui.toast(errorText(e))

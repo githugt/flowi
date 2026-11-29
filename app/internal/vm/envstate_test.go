@@ -19,7 +19,7 @@ func TestEnvironmentStates_Given_an_unset_secret_and_a_missing_base_When_listed_
 	}
 	infos := []flowi.SecretInfo{{Environment: "staging", Name: "key", Set: true}}
 
-	got := vm.EnvironmentStates(envs, infos, "local", true)
+	got := vm.EnvironmentStates(envs, infos, "local", true, nil)
 
 	if !got[0].Active || got[1].Active || len(got[0].Issues) != 0 {
 		t.Fatalf("local: %+v", got[0])
@@ -32,9 +32,43 @@ func TestEnvironmentStates_Given_an_unset_secret_and_a_missing_base_When_listed_
 func TestEnvironmentStates_Given_secrets_that_could_not_be_read_When_listed_Then_they_are_not_judged(t *testing.T) {
 	envs := []model.Environment{{Meta: model.Meta{Name: "a"}, File: "/e/a.yaml", Vars: []model.EnvVar{{Name: "t", Secret: true}}}}
 
-	got := vm.EnvironmentStates(envs, nil, "", false)
+	got := vm.EnvironmentStates(envs, nil, "", false, nil)
 
 	if len(got[0].Issues) != 0 {
 		t.Fatalf("%+v", got[0])
+	}
+}
+
+// Before: "N unresolved" counted secrets without a value and a broken base, not a variable that requests use and no
+// environment defines.
+func TestEnvironmentStates_Given_names_requests_use_When_an_environment_lacks_some_Then_it_says_which_and_a_base_counts(t *testing.T) {
+	envs := []model.Environment{
+		{Meta: model.Meta{Name: "base"}, File: "/e/base.yaml", Vars: []model.EnvVar{{Name: "host"}}},
+		{Meta: model.Meta{Name: "dev"}, File: "/e/dev.yaml", Extends: "base", Vars: []model.EnvVar{{Name: "port"}, {Name: "key", Secret: true}}},
+		{Meta: model.Meta{Name: "bare"}, File: "/e/bare.yaml"},
+	}
+	used := []string{"env.host", "env.port", "secret.key"}
+
+	got := vm.EnvironmentStates(envs, nil, "", false, used)
+
+	if len(got[1].Issues) != 0 {
+		t.Fatalf("dev defines its own and its base's names: %+v", got[1])
+	}
+	if len(got[0].Issues) != 1 || got[0].Issues[0].Brief != "Requests and flows use env.port, secret.key, which it does not define." {
+		t.Fatalf("base: %+v", got[0])
+	}
+	if len(got[2].Issues) != 1 || got[2].Issues[0].Hint == "" {
+		t.Fatalf("bare: %+v", got[2])
+	}
+}
+
+func TestEnvironmentStates_Given_many_missing_names_Then_the_issue_names_four_and_counts_the_rest(t *testing.T) {
+	envs := []model.Environment{{Meta: model.Meta{Name: "bare"}, File: "/e/bare.yaml"}}
+
+	got := vm.EnvironmentStates(envs, nil, "", false, []string{"env.a", "env.b", "env.c", "env.d", "env.e", "env.f"})
+
+	want := "Requests and flows use 6 names it does not define: env.a, env.b, env.c, env.d and 2 more."
+	if len(got[0].Issues) != 1 || got[0].Issues[0].Brief != want {
+		t.Fatalf("%+v", got[0].Issues)
 	}
 }

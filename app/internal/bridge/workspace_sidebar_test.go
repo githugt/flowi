@@ -144,3 +144,24 @@ func TestEnvironmentService_States_should_mark_the_selected_environment_and_an_u
 		t.Fatalf("states %+v", states)
 	}
 }
+
+// Before: an environment that lacked a variable the requests use showed no sign of it in the sidebar.
+func TestEnvironmentService_States_should_name_what_requests_use_and_an_environment_lacks(t *testing.T) {
+	col := vmtest.SampleCollection()
+	col.Environments = append(slices.Clone(col.Environments), model.Environment{Meta: model.Meta{Name: "bare"}, File: "/e/bare.env.yaml"})
+	b := &vmtest.Backend{Cols: []model.Collection{col}, Session: t.TempDir()}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+
+	var bare *bridge.EnvStateView
+	states := app.Environments().States()
+	for i := range states {
+		if states[i].Name == "bare" {
+			bare = &states[i]
+		}
+	}
+
+	if bare == nil || len(bare.Issues) != 1 || !strings.Contains(bare.Issues[0].Brief, "env.base_url") {
+		t.Fatalf("states %+v", states)
+	}
+}

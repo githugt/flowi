@@ -4,6 +4,7 @@ package vm
 
 import (
 	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -385,7 +386,7 @@ func (ws *Workspace) FlowFromRequests(collection model.ID, path string, requestN
 				FillStepText(col, &nodes[j]) // what each step is for, so the flow reads without opening every request
 			}
 		}
-		f := model.Flow{Meta: model.Meta{Name: name}, Nodes: nodes}
+		f := model.Flow{Meta: model.Meta{Name: name, Description: chainSummary(nodes)}, Nodes: nodes}
 		if err := ws.b.SaveFlow(t, f, false, ""); err != nil {
 			// Do not leave the empty flow behind; the save error is the one to show.
 			_ = ws.b.DeleteFlow(t)
@@ -393,6 +394,32 @@ func (ws *Workspace) FlowFromRequests(collection model.ID, path string, requestN
 		}
 		return "f:" + string(t.Collection) + ":" + string(t.Flow), nil
 	}, open, fail)
+}
+
+// chainSummary is the flow's own description for a flow made from requests: "Calls Login, Verify and Health in order."
+// A step is named by its name, else by the path of its request. Long chains name the first four and count the rest.
+//
+// Before: the steps were filled in, but the flow itself had no description, so its Code tab and its Arazzo summary were blank.
+func chainSummary(nodes []model.Node) string {
+	var names []string
+	for _, n := range nodes {
+		switch {
+		case n.Name != "":
+			names = append(names, n.Name)
+		case n.Request != nil && n.Request.Request.Path != "":
+			names = append(names, n.Request.Request.Path)
+		}
+	}
+	const shown = 4
+	switch {
+	case len(names) == 0:
+		return ""
+	case len(names) == 1:
+		return "Calls " + names[0] + "."
+	case len(names) <= shown:
+		return "Calls " + strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " in order."
+	}
+	return fmt.Sprintf("Calls %s and %d more in order.", strings.Join(names[:shown], ", "), len(names)-shown)
 }
 
 var errNoRequests = errors.New("there are no requests to make a flow from")

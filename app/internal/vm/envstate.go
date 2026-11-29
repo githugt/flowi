@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
@@ -29,11 +30,12 @@ type EnvState struct {
 // EnvironmentStates says, for each environment, whether it is the selected one and what is unresolved: a secret that
 // holds no value (neither in the vault nor from the process environment) and a base it builds on that does not exist
 // or that loops back. infos says which secrets hold a value; pass nil when that could not be read, and secrets are
-// then not judged.
+// then not judged. used is the env.x and secret.x names the workspace's requests and flows use; the ones an environment
+// (with the ones it builds on) does not define are listed in one more issue.
 //
 // Before: the sidebar listed environments by name only; a secret nobody had filled in showed up when a request using
-// it was sent.
-func EnvironmentStates(envs []model.Environment, infos []flowi.SecretInfo, selected string, secretsKnown bool) []EnvState {
+// it was sent, and a variable that requests use but no environment defined was not counted at all.
+func EnvironmentStates(envs []model.Environment, infos []flowi.SecretInfo, selected string, secretsKnown bool, used []string) []EnvState {
 	out := make([]EnvState, 0, len(envs))
 	for _, e := range envs {
 		st := EnvState{File: e.File, Name: e.Name, Active: e.Name == selected}
@@ -51,9 +53,53 @@ func EnvironmentStates(envs []model.Environment, infos []flowi.SecretInfo, selec
 				st.Issues = append(st.Issues, baseIssue(e, err))
 			}
 		}
+		if lost := undefinedIn(envs, e, used); len(lost) > 0 {
+			st.Issues = append(st.Issues, EnvIssue{
+				Brief: undefinedBrief(lost),
+				Hint:  "Open the environment and use \"Fill in the missing\" to add them, or fix the names where they are used.",
+			})
+		}
 		out = append(out, st)
 	}
 	return out
+}
+
+// undefinedIn is the names of used that neither e nor the environments it builds on define.
+func undefinedIn(envs []model.Environment, e model.Environment, used []string) []string {
+	if len(used) == 0 {
+		return nil
+	}
+	chain, err := model.EnvironmentChain(envs, e.Name)
+	if err != nil {
+		chain = []model.Environment{e} // a broken chain is reported on its own
+	}
+	var vars, secrets []string
+	for _, c := range chain {
+		for _, v := range c.Vars {
+			if v.Secret {
+				secrets = append(secrets, v.Name)
+			} else {
+				vars = append(vars, v.Name)
+			}
+		}
+	}
+	known := NewNameChecker(vars, secrets)
+	var out []string
+	for _, u := range used {
+		if !known(u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// undefinedBrief names the first few missing names and counts the rest.
+func undefinedBrief(lost []string) string {
+	const shown = 4
+	if len(lost) <= shown {
+		return fmt.Sprintf("Requests and flows use %s, which it does not define.", strings.Join(lost, ", "))
+	}
+	return fmt.Sprintf("Requests and flows use %d names it does not define: %s and %d more.", len(lost), strings.Join(lost[:shown], ", "), len(lost)-shown)
 }
 
 func baseIssue(e model.Environment, err error) EnvIssue {

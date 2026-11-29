@@ -27,11 +27,12 @@
   const items = $derived(app.paletteOpen ? itemCommands(app.tree?.roots ?? [], tabIds, (n) => void app.open(n)) : [])
   const commandsOnly = $derived(query.trimStart().startsWith('>'))
   const text = $derived(commandsOnly ? query.trimStart().slice(1) : query)
+  const problemRows = $derived(new Set(app.panels.problems.flatMap((p) => (p.node ? [p.node] : []))))
   const shown = $derived(
     commandsOnly
-      ? filterCommands(commands, text)
+      ? filterCommands(commands, text, { problems: problemRows })
       : text.trim()
-        ? [...filterCommands(items, text), ...filterCommands(commands, text)]
+        ? [...filterCommands(items, text, { problems: problemRows }), ...filterCommands(commands, text, { problems: problemRows })]
         : [...items.filter((c) => tabIds.includes(c.id.slice(5))).slice(0, 5), ...commands],
   )
 
@@ -68,7 +69,7 @@
 
 {#if app.paletteOpen}
   <Modal title="Command palette" bare placement="top" guard={false} width="min(520px, calc(100vw - 32px))" maxHeight="none" onclose={close}>
-    <SearchField bind:value={query} bind:el={field} placeholder="Type a command, request, flow or environment… (> for commands only; tag:x or status:y to filter)" label="Command or item" onkeydown={keys} />
+    <SearchField bind:value={query} bind:el={field} placeholder="Type a command, request, flow or environment… (> for commands only; tag:x, status:y, type:grpc, in:collection or has:problems to filter)" label="Command or item" onkeydown={keys} />
     <div class="list" role="listbox" bind:this={list}>
       {#each shown as c, i (c.id)}
         <button class="row" class:on={i === index} role="option" aria-selected={i === index} onpointermove={() => (index = i)} onclick={() => runAt(i)}>
