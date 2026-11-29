@@ -54,6 +54,8 @@ type Pasted struct {
 	// Unmatched are the paths (or ids, for a call that has no path) the pasted steps call that this collection does
 	// not have. The steps are there all the same, still pointing at them, for the person to pick others.
 	Unmatched []string `json:"unmatched"`
+	// ByName are the calls found by the step's name alone, because neither its id nor its path was here: "Login → auth/login".
+	ByName []string `json:"byName"`
 }
 
 // PasteSteps adds the steps in text, as CopySteps or CopyStepsPortable made it, after the last selected step (at the
@@ -63,12 +65,13 @@ func (s *FlowService) PasteSteps(node, text string) (Pasted, error) {
 	type result struct {
 		ids       []string
 		unmatched []string
+		byName    []string
 		err       error
 	}
 	ch := make(chan result, 1)
 	err := s.edit(node, func(o *openFlow) error {
 		o.doc.PasteText(text, o.selected,
-			func(ids, unmatched []string) { ch <- result{ids: ids, unmatched: unmatched} },
+			func(ids, unmatched, byName []string) { ch <- result{ids: ids, unmatched: unmatched, byName: byName} },
 			func(err error) { ch <- result{err: err} },
 		)
 		return nil
@@ -85,5 +88,5 @@ func (s *FlowService) PasteSteps(node, text string) (Pasted, error) {
 		s.app.emit("flow", s.view(node, o))
 		return nil
 	})
-	return Pasted{IDs: nonNil(r.ids), Unmatched: nonNil(r.unmatched)}, nil
+	return Pasted{IDs: nonNil(r.ids), Unmatched: nonNil(r.unmatched), ByName: nonNil(r.byName)}, nil
 }

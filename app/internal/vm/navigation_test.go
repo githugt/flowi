@@ -273,6 +273,18 @@ func TestWorkspaceVM_FlowFromRequests_should_chain_in_tree_order_not_mark_order(
 	}
 }
 
+// Before: the steps were filled in but the flow itself had no description.
+func TestWorkspaceVM_FlowFromRequests_Then_the_flow_describes_the_chain_it_calls(t *testing.T) {
+	ws, b, w := shopWorkspace(t)
+
+	ws.FlowFromRequests("C1", "j/x", []string{"r:C1:R1", "r:C1:R2", "r:C1:R3"}, nil, nil)
+	w.Wait()
+
+	if got := b.SavedFlows[0].Description; got != "Calls Login, Verify and Health in order." {
+		t.Fatalf("description %q", got)
+	}
+}
+
 func TestWorkspaceVM_FlowFromRequests_Given_a_failed_save_Then_removes_the_empty_flow_and_reports(t *testing.T) {
 	ws, b, w := shopWorkspace(t)
 	b.SaveErr = errBoom

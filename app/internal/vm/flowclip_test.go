@@ -9,6 +9,9 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
+
+	"github.com/githugt/flowi/app/internal/vm"
+	"github.com/githugt/flowi/app/internal/vm/vmtest"
 )
 
 func TestTopSteps_Then_they_are_the_flows_own_list_in_order(t *testing.T) {
@@ -144,7 +147,7 @@ func TestPasteText_Given_steps_text_When_pasted_Then_they_are_added_and_their_id
 	var got []string
 	var failed error
 
-	d.PasteText("anything", "a", func(ids, _ []string) { got = ids }, func(err error) { failed = err })
+	d.PasteText("anything", "a", func(ids, _, _ []string) { got = ids }, func(err error) { failed = err })
 
 	if failed != nil || len(got) != 1 || got[0] == "a" {
 		t.Fatalf("ids %v, err %v", got, failed)
@@ -160,10 +163,10 @@ func TestPasteText_Given_text_with_errors_or_no_steps_Then_the_flow_is_unchanged
 	b.SourceDiags = diag.List{{Severity: diag.SeverityError, Code: "FLOW001"}}
 	var broken error
 
-	d.PasteText("https://example.com", "", func([]string, []string) { t.Fatal("pasted a url") }, func(err error) { broken = err })
+	d.PasteText("https://example.com", "", func(_, _, _ []string) { t.Fatal("pasted a url") }, func(err error) { broken = err })
 	b.SourceDiags = nil
 	var empty error
-	d.PasteText("", "", func([]string, []string) { t.Fatal("pasted nothing") }, func(err error) { empty = err })
+	d.PasteText("", "", func(_, _, _ []string) { t.Fatal("pasted nothing") }, func(err error) { empty = err })
 
 	if broken == nil || empty == nil || !slices.Equal(ids(d.Draft().Nodes), before) {
 		t.Fatalf("errors %v %v, flow %v", broken, empty, ids(d.Draft().Nodes))
@@ -212,7 +215,7 @@ func TestPasteText_Given_requests_by_path_Then_each_is_found_by_id_then_by_path_
 	var unmatched []string
 	var pasted []string
 
-	d.PasteText("steps", "", func(ids, none []string) { pasted, unmatched = ids, none }, func(err error) { t.Fatal(err) })
+	d.PasteText("steps", "", func(ids, none, _ []string) { pasted, unmatched = ids, none }, func(err error) { t.Fatal(err) })
 
 	refs := map[string]model.Ref{}
 	for _, n := range d.Draft().Nodes {
@@ -237,5 +240,49 @@ func TestPasteText_Given_requests_by_path_Then_each_is_found_by_id_then_by_path_
 	}
 	if !slices.Equal(unmatched, []string{"orders/create"}) {
 		t.Errorf("unmatched %v: a call into a dependency is not this collection's to resolve", unmatched)
+	}
+}
+
+// Before: a request that was renamed or moved was reported as missing even when this collection had one of that name.
+func TestPasteText_Given_a_call_with_no_id_or_path_match_Then_the_step_name_finds_the_only_request_of_that_name(t *testing.T) {
+	d, b, _ := newFlowDoc(t)
+	call := func(id, name, path string) model.Node {
+		return model.Node{ID: id, Name: name, Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "gone", Path: path}}}
+	}
+	b.ParsedFlow = &model.Flow{Nodes: []model.Node{call("s1", "verify", "moved/elsewhere"), call("s2", "Unknown name", "x/y"), call("s3", "", "z")}}
+	var pasted, unmatched, byName []string
+
+	d.PasteText("steps", "", func(ids, none, named []string) { pasted, unmatched, byName = ids, none, named }, func(err error) { t.Fatal(err) })
+
+	got := map[string]model.Ref{}
+	for _, n := range d.Draft().Nodes {
+		if n.Request != nil && slices.Contains(pasted, n.ID) {
+			got[n.Name] = n.Request.Request
+		}
+	}
+	if r := got["verify"]; r.ID != "R2" || r.Path != "auth/verify" {
+		t.Errorf("found by name (case aside): %+v", r)
+	}
+	if !slices.Equal(byName, []string{"verify → auth/verify"}) {
+		t.Errorf("byName %v", byName)
+	}
+	if !slices.Equal(unmatched, []string{"x/y", "z"}) {
+		t.Errorf("a name nobody has, and a step with no name, stay unmatched: %v", unmatched)
+	}
+}
+
+func TestPasteText_Given_two_requests_with_the_step_name_Then_it_does_not_guess(t *testing.T) {
+	b, f := flowFixture()
+	b.Cols[0].Requests = append(slices.Clone(b.Cols[0].Requests), model.Request{Meta: model.Meta{ID: "R9", Name: "Verify"}, Path: "other/verify"})
+	w := vmtest.SyncWorker()
+	d := vm.NewFlowDoc(b, w, b.Cols[0], f)
+	w.Wait()
+	b.ParsedFlow = &model.Flow{Nodes: []model.Node{{ID: "s1", Name: "Verify", Type: "request", Request: &model.RequestCall{Request: model.Ref{Path: "moved"}}}}}
+	var unmatched, byName []string
+
+	d.PasteText("steps", "", func(_, none, named []string) { unmatched, byName = none, named }, func(err error) { t.Fatal(err) })
+
+	if len(byName) != 0 || !slices.Equal(unmatched, []string{"moved"}) {
+		t.Fatalf("byName %v, unmatched %v", byName, unmatched)
 	}
 }

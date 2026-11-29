@@ -192,8 +192,12 @@ func flowPaths(c model.Collection) map[model.ID]string {
 // resolveCalls points each request and flow that list (and what is inside it) calls at this collection's own: by id
 // when the collection has it, else by its path. A call it finds nothing for is left as written, so the person can see
 // what it was and pick another; its path (or id, when it has no path) is returned, once each, in the order met.
-// Calls into a dependency are not touched.
-func resolveCalls(c model.Collection, list []model.Node) (unmatched []string) {
+// When neither id nor path finds a call, the step's own name is tried against the names of this collection's requests
+// (or flows): exactly one with that name (case aside) is taken, and "Login → auth/login" says so in byName. Two with
+// the same name are not guessed between. Calls into a dependency are not touched.
+//
+// Before: a request that was renamed or moved was reported as missing, even when this collection had one of that name.
+func resolveCalls(c model.Collection, list []model.Node) (unmatched, byName []string) {
 	requests, flows := requestPaths(c), flowPaths(c)
 	byPath := func(paths map[model.ID]string) map[string]model.ID {
 		out := map[string]model.ID{}
@@ -203,7 +207,24 @@ func resolveCalls(c model.Collection, list []model.Node) (unmatched []string) {
 		return out
 	}
 	requestIDs, flowIDs := byPath(requests), byPath(flows)
-	resolve := func(ref model.Ref, paths map[model.ID]string, ids map[string]model.ID) model.Ref {
+	named := func(metas []model.Meta) map[string][]model.ID {
+		out := map[string][]model.ID{}
+		for _, m := range metas {
+			if k := strings.ToLower(strings.TrimSpace(m.Name)); k != "" {
+				out[k] = append(out[k], m.ID)
+			}
+		}
+		return out
+	}
+	var requestMetas, flowMetas []model.Meta
+	for _, r := range c.Requests {
+		requestMetas = append(requestMetas, r.Meta)
+	}
+	for _, f := range c.Flows {
+		flowMetas = append(flowMetas, f.Meta)
+	}
+	requestNames, flowNames := named(requestMetas), named(flowMetas)
+	resolve := func(ref model.Ref, step string, paths map[model.ID]string, ids map[string]model.ID, names map[string][]model.ID) model.Ref {
 		if ref.Collection != "" || ref.Param != "" {
 			return ref
 		}
@@ -213,6 +234,11 @@ func resolveCalls(c model.Collection, list []model.Node) (unmatched []string) {
 		}
 		if id, ok := ids[ref.Path]; ok && ref.Path != "" {
 			ref.ID = id
+			return ref
+		}
+		if found := names[strings.ToLower(strings.TrimSpace(step))]; step != "" && len(found) == 1 {
+			ref.ID, ref.Path = found[0], paths[found[0]]
+			byName = append(byName, step+" → "+ref.Path)
 			return ref
 		}
 		if name := firstText(ref.Path, string(ref.ID)); name != "" && !slices.Contains(unmatched, name) {
@@ -226,12 +252,12 @@ func resolveCalls(c model.Collection, list []model.Node) (unmatched []string) {
 			n := &list[i]
 			if n.Request != nil {
 				call := *n.Request
-				call.Request = resolve(call.Request, requests, requestIDs)
+				call.Request = resolve(call.Request, n.Name, requests, requestIDs, requestNames)
 				n.Request = &call
 			}
 			if n.Subflow != nil {
 				call := *n.Subflow
-				call.Flow = resolve(call.Flow, flows, flowIDs)
+				call.Flow = resolve(call.Flow, n.Name, flows, flowIDs, flowNames)
 				n.Subflow = &call
 			}
 			for _, child := range listsOf(n) {
@@ -240,15 +266,15 @@ func resolveCalls(c model.Collection, list []model.Node) (unmatched []string) {
 		}
 	}
 	walk(list)
-	return unmatched
+	return unmatched, byName
 }
 
 // PasteText reads text as copied steps and puts them in after step `after` (the end when it is empty or not found).
 // Text that is not steps, or has problems, changes nothing and fails with the first problem, since a paste of
 // something else (a URL, a word) is a slip, not an edit. done gets the ids the new top-level steps were given, and
 // the requests and flows this collection has no match for (by id, then by path): those steps are pasted all the same,
-// still pointing at what they were copied with.
-func (d *FlowDoc) PasteText(text, after string, done func(ids []string, unmatched []string), fail func(error)) {
+// still pointing at what they were copied with. byName lists the calls found by the step's name alone.
+func (d *FlowDoc) PasteText(text, after string, done func(ids, unmatched, byName []string), fail func(error)) {
 	t := d.target
 	type result struct {
 		flow  model.Flow
@@ -268,13 +294,13 @@ func (d *FlowDoc) PasteText(text, after string, done func(ids []string, unmatche
 		case len(r.flow.Nodes) == 0:
 			fail(errors.New("the clipboard holds no steps"))
 		default:
-			unmatched := resolveCalls(d.coll, r.flow.Nodes)
+			unmatched, byName := resolveCalls(d.coll, r.flow.Nodes)
 			ids, err := d.PasteSteps(r.flow.Nodes, after)
 			if err != nil {
 				fail(err)
 				return
 			}
-			done(ids, unmatched)
+			done(ids, unmatched, byName)
 		}
 	})
 }
