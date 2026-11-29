@@ -231,7 +231,7 @@ func buildGRPC(in buildInput) (builtGRPC, diag.List) {
 	call.Receive = &transport.Receive{MaxBytes: asyncMaxBytes}
 	if g.Receive != nil {
 		rc := normalizedReceive(g.Receive)
-		call.Receive = &transport.Receive{Count: rc.Count, Timeout: rc.Timeout, MaxBytes: asyncMaxBytes}
+		call.Receive = &transport.Receive{Count: max(rc.Count, 0), Timeout: rc.Timeout, MaxBytes: asyncMaxBytes}
 	}
 	out := builtGRPC{call: call, method: method, missing: b.missingSecrets, auth: b.auth()}
 	out.sent = SentRequest{Method: model.ProtocolVerbGRPC, URL: shownGRPCTarget(b, server, method), Header: shownMeta, Body: shownBody}

@@ -626,12 +626,14 @@
   .live { display: contents; }
   .failed { border-radius: var(--r-pill); padding: 1px 10px; font: inherit; font-size: var(--fs-xs); background: transparent; border: 1px solid var(--fail); color: var(--fail); white-space: nowrap; }
   .editor { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  /* The bar wraps onto a second row in a narrow window (a big text size or a high zoom), so Run and Save stay reachable. */
   header {
-    height: var(--head-h);
+    min-height: var(--head-h);
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
     padding: 0 12px;
     border-bottom: 1px solid var(--line);
   }

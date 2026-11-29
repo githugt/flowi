@@ -50,7 +50,7 @@ func nodeParamProblems(n sites.Located[model.Node], spec nodes.Spec) diag.List {
 }
 
 func paramDiag(n model.Node, field, detail string, at diag.Location, sev diag.Severity) diag.Diagnostic {
-	d := diag.New(diag.CodeNodeParam, at, map[string]string{"node": n.ID, "field": field, "detail": detail})
+	d := diag.New(diag.CodeNodeParam, at, map[string]string{"node": n.Label(), "field": field, "detail": detail})
 	d.Severity = sev
 	return d
 }

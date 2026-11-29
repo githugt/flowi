@@ -37,7 +37,16 @@ func (w *Workspace) validateStructure() diag.List {
 // the contract phase: what decides whether a send or run may start.
 // Callers hold mu.
 func (w *Workspace) structuralDiags() diag.List {
-	return slices.Concat(w.loadDiags, validate.Validate(validate.Target{Collections: w.collections, AllowDatasetWrites: w.allowDatasetWrites(), DatasetReadOnly: w.datasetReadOnly()}), w.scheduleDiags())
+	return slices.Concat(w.loadDiags, validate.Validate(validate.Target{Collections: w.collections, AllowDatasetWrites: w.allowDatasetWrites(), DatasetReadOnly: w.datasetReadOnly()}), w.scheduleDiags(), w.allDraftDiags())
+}
+
+// allDraftDiags are the unreadable working copies of every collection. Callers hold mu.
+func (w *Workspace) allDraftDiags() diag.List {
+	var out diag.List
+	for _, c := range w.collections {
+		out = append(out, w.draftDiags(c)...)
+	}
+	return out
 }
 
 // ValidateDir validates the collection in dir, mounted or not, with the
@@ -56,6 +65,7 @@ func (w *Workspace) ValidateDir(dir string) (diag.List, error) {
 	target := withCollection(w.collections, c)
 	all := slices.Concat(loadDiags, validate.Validate(validate.Target{Collections: target, AllowDatasetWrites: w.allowDatasetWrites(), DatasetReadOnly: w.datasetReadOnly()}), w.contractWarnings(target))
 	inDir := slices.DeleteFunc(all, func(d diag.Diagnostic) bool { return !within(c.Root, d.File) })
+	inDir = dropIgnored(inDir, []string{c.Root}) // c may not be mounted, so positioned does not know its choices
 	return w.positioned(inDir), nil
 }
 
@@ -72,7 +82,11 @@ func within(root, file string) bool {
 }
 
 // positioned fills in positions from YAML paths and sorts. Callers hold mu.
+//
+// What a collection chose not to be told about (see IgnoredProblemsFile) is left out here, so every list of problems
+// agrees: the Problems panel, a validation, and the findings about a description.
 func (w *Workspace) positioned(l diag.List) diag.List {
+	l = dropIgnored(l, w.ignoreRoots())
 	out := make(diag.List, 0, len(l))
 	for _, d := range l {
 		d = w.store.Locate(d)

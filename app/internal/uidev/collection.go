@@ -81,11 +81,13 @@ func madeUpFindings() []specFinding {
 // Validate is the fixture's problems with the made-up description findings added, at the levels the Rules editor chose.
 // A note is no problem, so it is left out here, as in the real workspace.
 func (b *Backend) Validate() diag.List {
-	return append(slices.Clone(b.Backend.Validate()), b.specFindings(false)...)
+	return b.WithoutIgnored(append(slices.Clone(b.Backend.Validate()), b.specFindings(false)...))
 }
 
 // LintSpecs is the made-up findings at the levels the Rules editor chose, notes included.
-func (b *Backend) LintSpecs(model.ID) (diag.List, error) { return b.specFindings(true), nil }
+func (b *Backend) LintSpecs(model.ID) (diag.List, error) {
+	return b.WithoutIgnored(b.specFindings(true)), nil
+}
 
 // specFindings turns the made-up findings into diagnostics at the level chosen for each rule, or its default.
 func (b *Backend) specFindings(withNotes bool) diag.List {

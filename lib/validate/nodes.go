@@ -96,7 +96,7 @@ func checkSiblingNeeds(l sites.NodeList) diag.List {
 					continue
 				}
 				path := yamlpath.Index(yamlpath.Key(yamlpath.Index(l.Path, i), arrows.key), k)
-				out = append(out, diag.New(diag.CodeNodeNeedsSibling, diag.Location{File: l.File, Path: path}, map[string]string{"target": target}))
+				out = append(out, diag.New(diag.CodeNodeNeedsSibling, diag.Location{File: l.File, Path: path}, map[string]string{"target": model.NodeLabel(l.Value, target)}))
 			}
 		}
 	}

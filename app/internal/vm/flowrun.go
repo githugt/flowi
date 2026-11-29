@@ -68,6 +68,12 @@ type FlowRun struct {
 	logNode  string    // the flow's tree node, so a log line can take the person to its step
 	own      ownership // which steps are this flow's own, for the lines that can open one
 	warnings int       // the warnings of the last run
+	// reported is what the last run warned about, as the engine said it, for the Problems panel; ignored says which
+	// warnings the collection chose not to be told about (read when the run starts), and onWarnings hears the rest.
+	reported   diag.List
+	ignored    func(diag.Diagnostic) bool
+	ignoreFor  func(flowi.FlowTarget) func(diag.Diagnostic) bool
+	onWarnings []func(flowi.FlowTarget, diag.List)
 }
 
 // NewFlowRun returns the run view-model of doc.
@@ -78,6 +84,17 @@ func NewFlowRun(b Backend, w *Worker, doc *FlowDoc) *FlowRun {
 // LogTo makes a run write its messages to log (an Output step's text, a digest, a warning), each about a step of the flow
 // that tree node names. Before: a flow run wrote nothing to the Run log, so an Output step printed nowhere.
 func (r *FlowRun) LogTo(log *RunLog, node string) { r.log, r.logNode = log, node }
+
+// IgnoreWith makes a run leave out the warnings that ignored (asked once, when the run starts, for the flow it runs)
+// says the collection chose not to be told about: they reach neither the log, nor the count, nor the Problems panel.
+func (r *FlowRun) IgnoreWith(ignored func(flowi.FlowTarget) func(diag.Diagnostic) bool) {
+	r.ignoreFor = ignored
+}
+
+// OnWarnings registers f to run when a run ends, with what it warned about; an empty list says it warned about nothing.
+func (r *FlowRun) OnWarnings(f func(flowi.FlowTarget, diag.List)) {
+	r.onWarnings = append(r.onWarnings, f)
+}
 
 // Warnings is how many warnings the last run gave, counting those a passing step carried.
 func (r *FlowRun) Warnings() int { return r.warnings }
@@ -189,7 +206,10 @@ func (r *FlowRun) start(env string, inputs map[string]string, only []string, pur
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.running, r.cancel, r.err = true, cancel, ""
-	r.warnings = 0
+	r.warnings, r.reported, r.ignored = 0, nil, nil
+	if r.ignoreFor != nil {
+		r.ignored = r.ignoreFor(r.doc.Target())
+	}
 	r.began = time.Time{}
 	clear(r.starts)
 	r.changed()
@@ -315,6 +335,9 @@ func (r *FlowRun) finish(o runOutcome) {
 		}
 	}
 	r.logEnd(o)
+	for _, f := range r.onWarnings {
+		f(r.doc.Target(), r.reported)
+	}
 	r.debugAfter(o)
 	r.changed()
 }
@@ -383,7 +406,11 @@ func (r *FlowRun) apply(events []engine.Event) {
 				r.logLine(line, ev.Node)
 			}
 		case engine.Warning:
+			if r.ignored != nil && r.ignored(ev.Diag) {
+				continue
+			}
 			r.warnings++
+			r.reported = append(r.reported, ev.Diag)
 			if r.log != nil {
 				r.log.Add("⚠ " + string(ev.Diag.Code) + ": " + diag.Text(ev.Diag))
 			}

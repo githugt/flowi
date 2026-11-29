@@ -191,7 +191,7 @@ func (ex *exporter) skip(n model.Node, st *workflowState) {
 		return
 	}
 	st.skipped = append(st.skipped, n.ID)
-	ex.diags = append(ex.diags, diag.New(diag.CodeExportLossy, diag.Location{}, map[string]string{"node": n.ID, "type": string(n.Type)}))
+	ex.diags = append(ex.diags, diag.New(diag.CodeExportLossy, diag.Location{}, map[string]string{"node": n.Label(), "type": string(n.Type)}))
 }
 
 func (ex *exporter) lossyValue(what, node, value string) {

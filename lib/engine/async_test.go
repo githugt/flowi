@@ -461,3 +461,18 @@ func TestRecordMessage_should_keep_the_type_the_protocol_named(t *testing.T) {
 		t.Fatalf("type %q", got.Type)
 	}
 }
+
+func TestSend_Async_Given_a_receive_of_all_Then_the_transport_is_asked_to_listen_for_the_whole_time(t *testing.T) {
+	// Before: a count of zero or less became 1, so a request could not listen for a while.
+	tr := &scripted{incoming: []string{`{"id":1}`, `{"id":2}`}}
+	v := asyncVersion(model.Async{Receive: &model.AsyncReceive{Count: transport.ReceiveAll, Timeout: 5 * time.Second}})
+
+	res, _ := sendAsync(t, tr, v, nil)
+
+	if res.Status != StatusPassed || tr.got.Receive == nil || tr.got.Receive.Count != transport.ReceiveAll {
+		t.Fatalf("status %s receive %+v", res.Status, tr.got.Receive)
+	}
+	if res.Record == nil || len(res.Record.Messages) != 2 {
+		t.Fatalf("record %+v", res.Record)
+	}
+}

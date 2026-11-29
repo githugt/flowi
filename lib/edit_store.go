@@ -11,7 +11,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -24,6 +26,10 @@ import (
 // directory, and the next write of the request file leaves it out.
 
 const editsDirName = "edits"
+
+// staleEditAge is how long the working copy of a request that no longer exists is kept: a deleted request can be
+// brought back with its draft (Undo), and a request on another branch has none loaded, so an old one is let go.
+const staleEditAge = 30 * 24 * time.Hour
 
 func (w *Workspace) editsDir(collection model.ID) string {
 	return filepath.Join(w.DataDir(collection), editsDirName)
@@ -46,6 +52,7 @@ func (w *Workspace) withEdits(c model.Collection) model.Collection {
 				have[name] = true
 			}
 		}
+		pruneEdits(dir, entries, c.Requests)
 	}
 	reqs := slices.Clone(c.Requests)
 	for i, r := range reqs {
@@ -58,6 +65,42 @@ func (w *Workspace) withEdits(c model.Collection) model.Collection {
 	}
 	c.Requests = reqs
 	return c
+}
+
+// pruneEdits removes the working copies in dir whose request is not in requests and that nobody wrote to for
+// staleEditAge. Best effort: a file that cannot be removed stays for the next load.
+func pruneEdits(dir string, entries []os.DirEntry, requests []model.Request) {
+	known := make(map[string]bool, len(requests))
+	for _, r := range requests {
+		known[string(r.ID)] = true
+	}
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".yaml")
+		if !ok || e.IsDir() || known[name] {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > staleEditAge {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+// draftDiags are the working copies of c's requests that cannot be read: the person loses the draft (the saved request
+// is not touched), and is told, since it was silent before. The next autosave of the request replaces the file.
+func (w *Workspace) draftDiags(c model.Collection) diag.List {
+	var out diag.List
+	for _, r := range c.Requests {
+		file := w.editFile(c.Manifest.ID, r.ID)
+		data, err := os.ReadFile(file)
+		if err != nil {
+			continue // none kept, the normal case
+		}
+		if v, _, _, diags := w.store.DecodeEdit(file, data); v == nil || diags.HasErrors() {
+			out = append(out, diag.New(diag.CodeFileUnreadable, diag.Location{File: file},
+				map[string]string{"name": filepath.Base(file), "detail": "the unsaved changes of " + r.Path + " cannot be read, so the request shows its saved version"}))
+		}
+	}
+	return out
 }
 
 // readEdit is r with the kept working copy, or r with none when the file does not read.

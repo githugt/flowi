@@ -37,7 +37,7 @@ func checkValues(n sites.Located[model.Node]) diag.List {
 		at := yamlpath.Index(yamlpath.Key(n.Path, "values"), i)
 		problem := func(key, detail string) {
 			loc := diag.Location{File: n.File, Path: yamlpath.Key(at, key)}
-			out = append(out, diag.New(diag.CodeNodeParam, loc, map[string]string{"field": "value " + v.Name, "node": n.Value.ID, "detail": detail}))
+			out = append(out, diag.New(diag.CodeNodeParam, loc, map[string]string{"field": "value " + v.Name, "node": n.Value.Label(), "detail": detail}))
 		}
 		switch {
 		case v.Name == "":

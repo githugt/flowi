@@ -38,13 +38,13 @@ func subflowInputProblems(n sites.Located[model.Node], fl model.Flow) diag.List 
 		given[kv.Key] = true
 		if !slices.ContainsFunc(fl.Inputs, func(in model.Input) bool { return in.Name == kv.Key }) {
 			at := diag.Location{File: n.File, Path: yamlpath.Key(yamlpath.Key(n.Path, "with"), kv.Key)}
-			out = append(out, diag.New(diag.CodeNodeSubflowInput, at, map[string]string{"node": n.Value.ID, "detail": "no input", "name": kv.Key, "flow": fl.Path}))
+			out = append(out, diag.New(diag.CodeNodeSubflowInput, at, map[string]string{"node": n.Value.Label(), "detail": "no input", "name": kv.Key, "flow": fl.Label()}))
 		}
 	}
 	for _, in := range fl.Inputs {
 		if in.Default == "" && !given[in.Name] {
 			at := diag.Location{File: n.File, Path: n.Path}
-			out = append(out, diag.New(diag.CodeNodeSubflowInput, at, map[string]string{"node": n.Value.ID, "detail": "missing input", "name": in.Name, "flow": fl.Path}))
+			out = append(out, diag.New(diag.CodeNodeSubflowInput, at, map[string]string{"node": n.Value.Label(), "detail": "missing input", "name": in.Name, "flow": fl.Label()}))
 		}
 	}
 	return out

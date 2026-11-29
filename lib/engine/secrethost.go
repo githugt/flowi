@@ -50,7 +50,7 @@ func (x *execution) checkSecretDestination(host string, texts ...string) bool {
 		return true
 	}
 	d := diag.New(diag.CodeSecretHost, diag.Location{}, map[string]string{
-		"host": strings.Join(untrusted, ", "), "env": x.envLabel(), "request": x.c.request.Path,
+		"host": strings.Join(untrusted, ", "), "env": x.envLabel(), "request": x.c.request.Label(),
 	})
 	if x.cfg.secretHosts != hostCheckBlock {
 		d.Severity = diag.SeverityWarning

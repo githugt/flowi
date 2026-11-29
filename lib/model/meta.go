@@ -68,6 +68,58 @@ func (r Ref) Label() string {
 	return what
 }
 
+// Label names the request in a message the way the sidebar does, by its name, with the path its file has after it so a
+// person using the command line (or looking in the folder) can find it too: "Consume ticks (Messaging/kafkaReceiveTicks)".
+// A request without a name is its path; one named as its path is that once.
+func (r Request) Label() string { return nameWithPath(r.Name, r.Path) }
+
+// Label names the flow in a message: its name, then its path. See Request.Label.
+func (f Flow) Label() string { return nameWithPath(f.Name, f.Path) }
+
+// Label names the step in a message: the name it shows on the canvas, then its id, which is what expressions and needs
+// write ("Log in (login)"). A step with no name is its id.
+func (n Node) Label() string {
+	if n.Name == "" || n.Name == n.ID {
+		return n.ID
+	}
+	return n.Name + " (" + n.ID + ")"
+}
+
+// NodeLabel names the step with this id, looked for in list and in the lists nested in it, the way Node.Label does; an id
+// that is not found (or a list that is not known) is the id itself. A message about a second step ("waits for X") goes
+// through here, since all the code has of it is the id.
+func NodeLabel(list []Node, id string) string {
+	if n, ok := FindNode(list, id); ok {
+		return n.Label()
+	}
+	return id
+}
+
+// FindNode looks for the step with this id in list and in the lists nested in it.
+func FindNode(list []Node, id string) (Node, bool) {
+	for _, n := range list {
+		if n.ID == id {
+			return n, true
+		}
+		for _, child := range n.Children() {
+			if found, ok := FindNode(child, id); ok {
+				return found, true
+			}
+		}
+	}
+	return Node{}, false
+}
+
+func nameWithPath(name, path string) string {
+	switch {
+	case name == "":
+		return path
+	case path == "" || path == name:
+		return name
+	}
+	return name + " (" + path + ")"
+}
+
 // HookStep is one pre or post hook: a reusable flow or inline nodes.
 // Exactly one of Flow and Inline is set.
 type HookStep struct {

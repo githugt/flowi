@@ -182,12 +182,12 @@ func (w *Workspace) FlowCompatibility(t FlowTarget) diag.List {
 	var out diag.List
 	for _, step := range arazzo.CustomSteps(f, arazzo.NewResolver(c)) {
 		d := diag.New(diag.CodeArazzoCustom, diag.Location{File: f.File, Path: fmt.Sprintf("$.nodes[%d]", step.Index)},
-			map[string]string{"step": step.Node, "flow": f.Path, "type": step.Type})
+			map[string]string{"step": step.Node, "flow": f.Label(), "type": step.Type})
 		out = append(out, d)
 	}
 	for _, l := range arazzo.Limits(f, arazzo.NewResolver(c)) {
 		out = append(out, diag.New(diag.CodeArazzoLimit, diag.Location{File: f.File, Path: nodePath(f, l.Node)},
-			map[string]string{"step": l.Node, "flow": f.Path, "what": l.What}))
+			map[string]string{"step": l.Node, "flow": f.Label(), "what": l.What}))
 	}
 	w.mu.RLock()
 	defer w.mu.RUnlock()

@@ -37,7 +37,8 @@ type Message struct {
 	Sequence  uint64 // JetStream stream sequence
 }
 
-// Receive says what to wait for. Zero Count means 1, zero Timeout 30s.
+// Receive says what to wait for. Zero Count means 1, zero Timeout 30s. A negative Count (ReceiveAll) keeps every
+// message that arrives until the timeout, which then ends the receive without an error: "listen for this long".
 type Receive struct {
 	Count   int
 	Timeout time.Duration
@@ -128,6 +129,9 @@ func (r Registry) Lookup(protocol string) (Transport, bool) {
 	return t, ok
 }
 
+// ReceiveAll is the Count of a receive that keeps every message until its timeout.
+const ReceiveAll = -1
+
 // Defaults for a receive with no count or timeout.
 const (
 	DefaultCount   = 1
@@ -136,7 +140,7 @@ const (
 
 // Normalized returns r with its defaults filled in.
 func (r Receive) Normalized() Receive {
-	if r.Count <= 0 {
+	if r.Count == 0 {
 		r.Count = DefaultCount
 	}
 	if r.Timeout <= 0 {
@@ -197,9 +201,13 @@ func collect(ctx context.Context, r Receive, next func(context.Context) (Message
 	defer cancel()
 	var kept []Message
 	var size int64
-	for len(kept) < r.Count {
+	all := r.Count < 0
+	for all || len(kept) < r.Count {
 		m, err := next(ctx)
 		if err != nil {
+			if all && errors.Is(err, ErrTimeout) {
+				return kept, nil // listening for the whole time: the time passing is how it ends
+			}
 			return kept, err
 		}
 		ok, err := matches(r, m)

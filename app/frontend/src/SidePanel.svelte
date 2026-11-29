@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import type { FlowView } from './lib/types'
   import Inspector from './Inspector.svelte'
   import DataTab from './DataTab.svelte'
@@ -12,25 +11,19 @@
   let chosen = $state<'settings' | 'data' | 'runs'>('settings')
   let width = $state(320)
 
-  // The settings are the fields of the selected step, and they change it. Outside Edit they are not shown at all
-  // (Data and Runs stay: they only read), and turning Edit on brings the settings back to the front.
-  // Before: with Edit off the fields stayed on screen, a few greyed out while the rest still changed the step.
-  const tabs = $derived(settingsTabs(editing))
-  const tab = $derived(tabs.some((t) => t.id === chosen) ? chosen : tabs[0].id)
-  let wasEditing = untrack(() => editing)
-  $effect(() => {
-    if (editing && !wasEditing) chosen = 'settings'
-    wasEditing = editing
-  })
+  // The settings are the fields of the selected step. Outside Edit they are still shown, so a step can be read, but
+  // every field is disabled (the Inspector's readonly), so nothing can change it.
+  // Before: they were left out outside Edit, and before that a few were greyed out while the rest still changed the step.
+  const tabs = settingsTabs()
 </script>
 
 <Splitter name="flow-side" side="right" min={240} max={640} bind:width />
 <aside style:width={`${width}px`}>
-  <div class="bar"><Tabs label="Inspector" fill items={tabs} active={tab} onpick={(id) => (chosen = id as typeof chosen)} /></div>
+  <div class="bar"><Tabs label="Inspector" fill items={tabs} active={chosen} onpick={(id) => (chosen = id as typeof chosen)} /></div>
   <div class="body">
-    {#if tab === 'settings'}
-      <Inspector {view} {onaddinside} />
-    {:else if tab === 'data'}
+    {#if chosen === 'settings'}
+      <Inspector {view} {onaddinside} readonly={!editing} />
+    {:else if chosen === 'data'}
       <div class="pad"><DataTab {view} /></div>
     {:else}
       <div class="pad"><RunsTab {view} /></div>
@@ -39,7 +32,8 @@
 </aside>
 
 <style>
-  aside { flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); min-height: 0; }
+  /* Never more than half the editor, so the canvas keeps room in a narrow window (a big text size or a high zoom). */
+  aside { flex: none; max-width: 50%; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); min-height: 0; }
   .bar { flex: none; padding: 0 8px; }
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
   .pad { padding: 12px; }

@@ -67,7 +67,7 @@ func CommandNames() []string {
 	return []string{
 		"send", "run", "ls", "validate", "fmt", "serve", "import", "export", "new", "config", "secret", "env",
 		"workspace", "init", "schedule", "auth", "news", "changelog", "telemetry", "version", "impact", "diff", "migrate", "cookies",
-		"blueprint", "overlay", "access", "coverage", "drift", "schema", "merge-driver", "other",
+		"blueprint", "overlay", "ignore", "access", "coverage", "drift", "schema", "merge-driver", "other",
 	}
 }
 

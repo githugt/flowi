@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/nethost"
 	"github.com/githugt/flowi/lib/internal/yamldoc"
 	"github.com/githugt/flowi/lib/internal/yamlpath"
 )
@@ -250,7 +251,25 @@ type operation struct {
 	at     string // the YAML path of the operation
 }
 
+// where names the operation for a message the way a request made from it is named in the left panel: by its summary,
+// else its operationId, with the method and path after it so it can be found in the file. Without either it is the
+// method and path alone.
+//
+// Before: a finding said "GET /events" for an operation the request list called "Listen to the event stream".
 func (o operation) where() string {
+	at := o.locator()
+	name := text(o.op["summary"])
+	if name == "" {
+		name = text(o.op["operationId"])
+	}
+	if name == "" || name == at {
+		return at
+	}
+	return name + " (" + at + ")"
+}
+
+// locator is where the operation is in the API: "GET /pets", "PUBLISH orders/created", or a method's name.
+func (o operation) locator() string {
 	if o.method == "" {
 		return o.path
 	}
@@ -456,7 +475,7 @@ func plainURL(url string) bool {
 	lower := strings.ToLower(url)
 	for _, scheme := range []string{"http://", "ws://"} {
 		if strings.HasPrefix(lower, scheme) {
-			return !isLocalHost(lower[len(scheme):])
+			return !isLocalHost(url[len(scheme):])
 		}
 	}
 	return false
@@ -500,12 +519,9 @@ func asyncServers(d *document) []finding {
 		server, _ := servers[name].(map[string]any)
 		protocol := strings.ToLower(text(server["protocol"]))
 		address := firstText(text(server["url"]), text(server["host"]))
-		host := address
-		if _, rest, ok := strings.Cut(address, "://"); ok {
-			host = rest
-		}
-		if plainProtocol(protocol) && !isLocalHost(host) {
-			out = append(out, finding{path: yamlpath.Key("$.servers", name), args: map[string]string{"server": firstText(address, name) + " (" + protocol + ")"}})
+		if plainProtocol(protocol) && !isLocalHost(address) {
+			// The address is named without a user:password@ in front of the host: a password is no part of a finding.
+			out = append(out, finding{path: yamlpath.Key("$.servers", name), args: map[string]string{"server": firstText(nethost.Redacted(address), name) + " (" + protocol + ")"}})
 		}
 	}
 	return out
@@ -520,17 +536,9 @@ func firstText(vals ...string) string {
 	return ""
 }
 
-// isLocalHost is true for an address (host, port and path, with no scheme) that does not leave the machine, where plain http is the usual choice.
-func isLocalHost(hostAndPath string) bool {
-	host, _, _ := strings.Cut(hostAndPath, "/")
-	host = strings.TrimPrefix(host, "[")
-	for _, local := range []string{"localhost", "127.0.0.1", "::1"} {
-		if host == local || strings.HasPrefix(host, local+":") || strings.HasPrefix(host, local+"]") {
-			return true
-		}
-	}
-	return strings.HasSuffix(strings.SplitN(host, ":", 2)[0], ".localhost")
-}
+// isLocalHost is true for an address (host, port and path, with or without a scheme or a user:password@) that stays on
+// this machine or a private network, where plain http is the usual choice.
+func isLocalHost(address string) bool { return nethost.Private(nethost.Authority(address)) }
 
 // componentKinds are the parts of a description's components that are referred to with $ref. Security schemes are
 // named in security requirements instead, so they are not here.

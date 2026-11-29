@@ -36,7 +36,7 @@ func runDigest(ctx context.Context, n model.Node, s *State) Outcome {
 	of, format := orDefault(stringParam(n, "of"), "run"), orDefault(stringParam(n, "format"), "markdown")
 	r, ok := s.Runtime.Report(of)
 	if !ok {
-		return failed(n, diag.CodeRunDigestTarget, map[string]string{"of": of})
+		return failed(n, diag.CodeRunDigestTarget, map[string]string{"of": stepName(s, of)})
 	}
 	text, err := formatReport(r, format)
 	if err != nil {

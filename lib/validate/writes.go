@@ -65,7 +65,7 @@ func branchClashes(l sites.NodeList, i int, n model.Node) diag.List {
 
 func clashDiag(l sites.NodeList, at int, a, b, target string) diag.Diagnostic {
 	loc := diag.Location{File: l.File, Path: yamlpath.Index(l.Path, at)}
-	return diag.New(diag.CodeNodeWriteClash, loc, map[string]string{"a": a, "b": b, "target": target})
+	return diag.New(diag.CodeNodeWriteClash, loc, map[string]string{"a": model.NodeLabel(l.Value[at:at+1], a), "b": model.NodeLabel(l.Value[at:at+1], b), "target": target})
 }
 
 // sharedTarget returns the first target (in name order) both write.

@@ -51,7 +51,7 @@
       {#each asked as i (i.key)}
         <div class="in">
           <label for={`chk-${i.key}`}>{i.key}{#if required.includes(i.key)} <span class="req" class:todo={missing.includes(i.key)}>required</span>{/if}</label>
-          <TextInput id={`chk-${i.key}`} bind:value={values[i.key]} placeholder={i.value || 'a value'} disabled={empty.includes(i.key)} label={i.key} />
+          <TextInput id={`chk-${i.key}`} bind:value={() => values[i.key] ?? '', (v) => (values[i.key] = v)} placeholder={i.value || 'a value'} disabled={empty.includes(i.key)} label={i.key} />
           <Checkbox checked={empty.includes(i.key)} onchange={(v) => (empty = v ? [...empty, i.key] : empty.filter((k) => k !== i.key))}>∅ send empty</Checkbox>
         </div>
       {/each}

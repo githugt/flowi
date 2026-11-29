@@ -5,10 +5,12 @@ package flowi
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
@@ -279,5 +281,50 @@ func TestEdit_Given_the_kept_file_is_unreadable_Then_the_request_loads_without_a
 	got := requestOf(t, w, target)
 	if err != nil || got.Edit != nil || len(got.Versions) == 0 {
 		t.Fatalf("err %v request %+v", err, got)
+	}
+}
+
+func TestEdit_Given_the_request_is_gone_Then_only_an_old_working_copy_is_pruned(t *testing.T) {
+	w := demoWorkspace(t)
+	target := loginTarget(t, w)
+	r := requestOf(t, w, target)
+	_ = w.StoreEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
+	dir := w.editsDir(target.Collection)
+	old, fresh := filepath.Join(dir, "R-old.yaml"), filepath.Join(dir, "R-fresh.yaml")
+	for _, f := range []string{old, fresh} {
+		if err := os.WriteFile(f, []byte("edit:\n  url: http://x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	longAgo := time.Now().Add(-staleEditAge - time.Hour)
+	if err := os.Chtimes(old, longAgo, longAgo); err != nil {
+		t.Fatal(err)
+	}
+	root := w.collections[0].Root
+
+	_, err := w.Reload(Change{Root: root, File: root, Op: ChangeRescan})
+
+	_, oldErr := os.Stat(old)
+	_, freshErr := os.Stat(fresh)
+	_, keptErr := os.Stat(w.editFile(target.Collection, target.Request))
+	if err != nil || !os.IsNotExist(oldErr) || freshErr != nil || keptErr != nil {
+		t.Fatalf("err %v: old %v, fresh %v, the live request's %v", err, oldErr, freshErr, keptErr)
+	}
+}
+
+// Before: a working copy that could not be read was dropped without a word.
+func TestValidate_Given_a_working_copy_cannot_be_read_Then_it_says_so(t *testing.T) {
+	w := demoWorkspace(t)
+	target := loginTarget(t, w)
+	r := requestOf(t, w, target)
+	_ = w.StoreEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
+	if err := os.WriteFile(w.editFile(target.Collection, target.Request), []byte("edit: [broken\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got := w.Validate()
+
+	if !hasCode(got, diag.CodeFileUnreadable) {
+		t.Fatalf("diagnostics %v", got)
 	}
 }

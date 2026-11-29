@@ -81,7 +81,7 @@ func missingInputs(ix *index, n sites.Located[model.Node], c model.Collection, r
 		if f.has(nd) {
 			continue
 		}
-		out = append(out, Read{Kind: ReadInput, Expr: nd.expr, Target: nd.name, Reader: n.Value.ID, File: n.File, Path: n.Path,
+		out = append(out, Read{Kind: ReadInput, Expr: nd.expr, Target: nd.name, Reader: n.Value.ID, ReaderName: n.Value.Label(), File: n.File, Path: n.Path,
 			Status: Broken, Reason: "nothing here fills it"})
 	}
 	return out

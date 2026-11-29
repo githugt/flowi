@@ -289,7 +289,7 @@ func normalizedReceive(r *model.AsyncReceive) model.AsyncReceive {
 	if r != nil {
 		rc = *r
 	}
-	if rc.Count <= 0 {
+	if rc.Count == 0 {
 		rc.Count = transport.DefaultCount
 	}
 	if rc.Timeout <= 0 {

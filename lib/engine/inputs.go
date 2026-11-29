@@ -33,7 +33,7 @@ func (r *runner) resolveInputs(fl model.Flow, given map[string]any, sc template.
 	var diags diag.List
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		if !slices.ContainsFunc(fl.Inputs, func(in model.Input) bool { return in.Name == name }) {
-			diags = append(diags, diag.New(diag.CodeRunInputUnknown, diag.Location{}, map[string]string{"name": name, "flow": fl.Path}))
+			diags = append(diags, diag.New(diag.CodeRunInputUnknown, diag.Location{}, map[string]string{"name": name, "flow": fl.Label()}))
 		}
 	}
 	out := map[string]any{}
@@ -43,7 +43,7 @@ func (r *runner) resolveInputs(fl model.Flow, given map[string]any, sc template.
 			continue
 		}
 		if in.Default == "" {
-			diags = append(diags, diag.New(diag.CodeRunInputMissing, diag.Location{}, map[string]string{"name": in.Name, "flow": fl.Path}))
+			diags = append(diags, diag.New(diag.CodeRunInputMissing, diag.Location{}, map[string]string{"name": in.Name, "flow": fl.Label()}))
 			continue
 		}
 		v, err := r.evalTemplate(in.Default, sc)

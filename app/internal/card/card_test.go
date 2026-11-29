@@ -97,6 +97,15 @@ func TestSummarize_Given_each_request_kind_Then_badge_subline_and_rows_follow_th
 			more:    []string{"hooks"},
 		},
 		{
+			name:    "websocket_listening_for_a_time",
+			node:    request("", "", false),
+			facts:   card.Facts{Kind: "ws", Receives: true, Target: "ws://host/path", ReceiveCount: -1, ReceiveWait: "10s"},
+			badge:   "LISTEN",
+			subline: "ws://host/path",
+			rows:    []string{"receive: all messages · 10s"},
+			more:    []string{"inputs", "send", "connection", "hooks"},
+		},
+		{
 			name:    "websocket_uses_then_closes",
 			node:    request("", "chat", true),
 			facts:   card.Facts{Kind: "ws", Sends: true, Target: "ws://host/path", Body: "1 message"},

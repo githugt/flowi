@@ -312,6 +312,15 @@ func (s *Send) finish(t flowi.RequestTarget, opts flowi.SendOptions, checks, ext
 	s.changed()
 }
 
+// AddRecord adds the record of a connection kept open, which ended, to the history and shows it as request t's
+// response, as a send's result would be.
+func (s *Send) AddRecord(t flowi.RequestTarget, version string, rec *engine.Record) {
+	ex := s.history.Add(t, version, engine.SendResult{Status: engine.StatusPassed, Record: rec}, nil)
+	s.last = &ex
+	s.shown[t] = &ex
+	s.changed()
+}
+
 // Cancel stops the running send.
 func (s *Send) Cancel() {
 	if s.cancel != nil {

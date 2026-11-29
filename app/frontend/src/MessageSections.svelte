@@ -17,7 +17,7 @@
   import { parseDuration, showDuration } from './lib/duration'
   import { mergeBinding, optionNames } from './lib/binding'
   import { streamNote } from './lib/streamkind'
-  import { parseCount } from './lib/count'
+  import { parseReceiveCount, showReceiveCount } from './lib/count'
   import { sensitiveName } from './lib/sensitive'
 
   let { view, section }: { view: RequestView; section: string } = $props()
@@ -126,8 +126,8 @@
 {:else if section === 'Receive'}
   <Toggle checked={receive !== null} onchange={setReceiveOn}>Wait for messages</Toggle>
   {#if receive}
-    <Field label="Messages (empty: 1)"><TextInput value={receive.Count ? String(receive.Count) : ''} ontext={(t) => {
-        const n = parseCount(t)
+    <Field label="Messages (empty: 1, all: listen until the timeout)"><TextInput value={showReceiveCount(receive.Count)} ontext={(t) => {
+        const n = parseReceiveCount(t)
         countError = n.error
         if (!n.error) putReceive((r) => (r.Count = n.value))
       }} /></Field>
@@ -139,7 +139,7 @@
       }} /></Field>
     {#if timeoutBad}<p class="err">Write the timeout as a duration like 500ms, 30s or 2m.</p>{/if}
     <TemplateField label="Only if" help="message.filter" placeholder={'body.type == "order"'} value={receive.Match} oninput={(t) => putReceive((r) => (r.Match = t))} vocabulary={requestVocabulary('message.filter', node, view.response, view.kind)} />
-    <p class="muted">Stops after this many messages, or fails when the timeout passes. Only messages the filter accepts count.</p>
+    <p class="muted">{receive.Count < 0 ? 'Keeps every message that arrives until the timeout passes, then ends.' : 'Stops after this many messages, or fails when the timeout passes.'} Only messages the filter accepts count.</p>
   {/if}
 {:else if section === 'Credentials' && a}
   {#if a.cloud}

@@ -265,7 +265,7 @@ func optionalLabel(s string) *version.Label {
 func versionDiag(r model.Request, pinned string, err error) diag.Diagnostic {
 	switch {
 	case errors.Is(err, version.ErrPinnedMissing):
-		return diag.New(diag.CodeVersionPinnedAbsent, diag.Location{File: r.File}, map[string]string{"label": pinned, "request": r.Path})
+		return diag.New(diag.CodeVersionPinnedAbsent, diag.Location{File: r.File}, map[string]string{"label": pinned, "request": r.Label()})
 	case errors.Is(err, version.ErrDefaultMissing):
 		return diag.New(diag.CodeVersionDefaultAbsent, diag.Location{File: r.File}, map[string]string{"label": r.Default})
 	}

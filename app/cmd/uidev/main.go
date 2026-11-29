@@ -44,7 +44,7 @@ func run(dist string, port int) error {
 	emit := func(name string, data any) { wails.Event.Emit(name, data) }
 	backend := uidev.New()
 	defer func() { _ = backend.Close() }() // the import sandbox's folder in the temp directory
-	app := bridge.NewApp(backend, bridge.NewActor(ctx), emit, bridge.WithCollectionVariables(backend))
+	app := bridge.NewApp(backend, bridge.NewActor(ctx), emit, bridge.WithCollectionVariables(backend), bridge.WithSpecOverlays(uidev.NewSpecs()))
 	wails = application.New(application.Options{
 		Name:        "Flowi UI development",
 		Description: "Flowi front end over a made-up workspace",

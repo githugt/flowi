@@ -116,7 +116,7 @@ func (x *execution) warnIfDeprecated() {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	x.diags = append(x.diags, diag.New(diag.CodeRunDeprecated, diag.Location{}, map[string]string{
-		"request": x.c.request.Path, "notice": notice.Describe(x.r.deps.Clock()),
+		"request": x.c.request.Label(), "notice": notice.Describe(x.r.deps.Clock()),
 	}))
 }
 
