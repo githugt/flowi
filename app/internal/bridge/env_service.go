@@ -157,9 +157,13 @@ func (s *EnvironmentService) States() []EnvStateView {
 	envs := s.app.backend.Environments()
 	infos, err := s.app.backend.Secrets()
 	var selected string
-	s.app.actor.Do(func() { selected = s.app.workspace.SelectedEnv() })
+	var used []string
+	s.app.actor.Do(func() {
+		selected = s.app.workspace.SelectedEnv()
+		used = namesInUse(s.app.workspace.Collections())
+	})
 	out := []EnvStateView{}
-	for _, st := range vm.EnvironmentStates(envs, infos, selected, err == nil) {
+	for _, st := range vm.EnvironmentStates(envs, infos, selected, err == nil, used) {
 		v := EnvStateView{File: st.File, Name: st.Name, Active: st.Active, Issues: []EnvIssueView{}}
 		for _, i := range st.Issues {
 			v.Issues = append(v.Issues, EnvIssueView{Brief: i.Brief, Hint: i.Hint})

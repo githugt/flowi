@@ -10466,6 +10466,14 @@ export class Pasted {
              */
             this["unmatched"] = [];
         }
+        if (!("byName" in $$source)) {
+            /**
+             * ByName are the calls found by the step's name alone, because neither its id nor its path was here: "Login → auth/login".
+             * @member
+             * @type {string[]}
+             */
+            this["byName"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -10478,12 +10486,16 @@ export class Pasted {
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType8;
         const $$createField1_0 = $$createType8;
+        const $$createField2_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ids" in $$parsedSource) {
             $$parsedSource["ids"] = $$createField0_0($$parsedSource["ids"]);
         }
         if ("unmatched" in $$parsedSource) {
             $$parsedSource["unmatched"] = $$createField1_0($$parsedSource["unmatched"]);
+        }
+        if ("byName" in $$parsedSource) {
+            $$parsedSource["byName"] = $$createField2_0($$parsedSource["byName"]);
         }
         return new Pasted(/** @type {Partial<Pasted>} */($$parsedSource));
     }

@@ -4,7 +4,7 @@ import { collectionOfRow } from './collectionpage'
 import { screens } from './screens'
 import { fold } from './fold'
 import { SIDEBAR_MODES } from './sidebar'
-import { hasLabelTerms, labelText, labelsMatch, parseQuery } from './devstatus'
+import { hasLabelTerms, labelText, labelsMatch, parseQuery, type FilterContext } from './devstatus'
 import type { StatusMark, TreeNode } from './types'
 
 export interface Command {
@@ -19,17 +19,23 @@ export interface Command {
   /** A request or flow: its development status and tags (its folders' included), which a search reads too. */
   status?: StatusMark
   tags?: string[]
+  /** The kind of request (http, grpc, message, db, file) or flow, for `type:`. */
+  type?: string
+  /** "Collection / folder", for `in:`. */
+  where?: string
+  /** The tree row, for `has:problems`. */
+  node?: string
 }
 
 /**
  * The words of the query must all appear in the title, where it lives, or the item's status and tags; titles that start
  * with the query come first. `tag:smoke` (or `#smoke`) and `status:review` ask for those, so only items can answer them.
  */
-export function filterCommands(commands: Command[], query: string): Command[] {
+export function filterCommands(commands: Command[], query: string, ctx: FilterContext = {}): Command[] {
   const q = parseQuery(query)
   const words = q.words
   if (!words.length && !hasLabelTerms(q)) return commands
-  const matching = commands.filter((c) => (!hasLabelTerms(q) || labelsMatch(c, q)) && words.every((w) => fold(`${c.title} ${c.detail ?? ''} ${labelText(c)}`).includes(w)))
+  const matching = commands.filter((c) => (!hasLabelTerms(q) || labelsMatch({ ...c, id: c.node }, q, ctx)) && words.every((w) => fold(`${c.title} ${c.detail ?? ''} ${labelText(c)}`).includes(w)))
   const first = words[0] ?? ''
   const starts = (c: Command) => !!first && fold(c.title).startsWith(first)
   return [...matching.filter(starts), ...matching.filter((c) => !starts(c))]
@@ -134,6 +140,9 @@ export function itemCommands(roots: TreeNode[], openTabs: string[], open: (n: Tr
       detail: where,
       status: node.status,
       tags: node.tags,
+      type: node.type,
+      where: where.replaceAll(' › ', ' / '),
+      node: node.id,
       run: () => open(node),
     }))
 }

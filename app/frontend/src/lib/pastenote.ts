@@ -4,9 +4,10 @@
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
-export function pasteNote(steps: number, unmatched: string[]): string {
+export function pasteNote(steps: number, unmatched: string[], byName: string[] = []): string {
   const done = `Pasted ${steps} ${plural(steps, 'step', 'steps')}`
-  if (unmatched.length === 0) return done
+  const found = byName.length === 0 ? '' : ` ${byName.length > 3 ? `${byName.slice(0, 3).join(', ')} and ${byName.length - 3} more were` : `${byName.join(', ')} ${byName.length === 1 ? 'was' : 'were'}`} found by name.`
+  if (unmatched.length === 0) return done + (found ? '.' + found : '')
   const shown = unmatched.length > 3 ? `${unmatched.slice(0, 3).join(', ')} and ${unmatched.length - 3} more` : unmatched.join(', ')
-  return `${done}. This collection has no ${shown}: choose ${plural(unmatched.length, 'another request or flow', 'other requests or flows')} for ${plural(unmatched.length, 'that step', 'those steps')}.`
+  return `${done}.${found} This collection has no ${shown}: choose ${plural(unmatched.length, 'another request or flow', 'other requests or flows')} for ${plural(unmatched.length, 'that step', 'those steps')}.`
 }

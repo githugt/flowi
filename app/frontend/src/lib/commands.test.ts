@@ -152,6 +152,39 @@ describe('itemCommands', () => {
 })
 
 // Before: the collection page opened only from the sidebar row's menu.
+describe('the type:, in: and has: terms of the sidebar, in the palette', () => {
+  // Before: the palette read tag: and status: only, so `type:grpc` found nothing and `in:shop` was a plain word.
+  const tree = [
+    {
+      id: 'c:shop', label: 'Shop', kind: 'collection', children: [
+        { id: 'f:shop:pets', label: 'Pets', kind: 'folder', children: [{ id: 'r:shop:get', label: 'Get pet', kind: 'request', method: 'GET', type: 'http' }] },
+        { id: 'r:shop:ship', label: 'Ship', kind: 'request', type: 'grpc' },
+      ],
+    },
+    { id: 'c:bank', label: 'Bank', kind: 'collection', children: [{ id: 'r:bank:pay', label: 'Pay', kind: 'request', type: 'http' }] },
+  ] as never
+  const found = (query: string, problems: string[] = []) =>
+    filterCommands([...itemCommands(tree, [], () => {}), ...commandList(() => {}, ctxOf())], query, { problems: new Set(problems) }).map((c) => c.id)
+  const ctxOf = () => ({ environments: [], selected: '', themes: [], theme: '', canSend: false, selectEnvironment: () => {}, setTheme: () => {} }) as PaletteContext
+
+  it('Given type:grpc Then only the gRPC requests answer, and no command', () => {
+    expect(found('type:grpc')).toEqual(['item:r:shop:ship'])
+  })
+
+  it('Given in:shop or in:pets Then the items under that collection or folder answer', () => {
+    expect(found('in:shop')).toEqual(['item:r:shop:get', 'item:r:shop:ship'])
+    expect(found('in:pets')).toEqual(['item:r:shop:get'])
+  })
+
+  it('Given has:problems Then only the rows the Problems panel lists answer', () => {
+    expect(found('has:problems', ['r:bank:pay'])).toEqual(['item:r:bank:pay'])
+  })
+
+  it('Given terms and a word Then both must hold', () => {
+    expect(found('type:http pay')).toEqual(['item:r:bank:pay'])
+  })
+})
+
 describe('overviewCommands', () => {
   it('Given collections When built Then each has an overview command that opens its page by id', () => {
     const roots = [
