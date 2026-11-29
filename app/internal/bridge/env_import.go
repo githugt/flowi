@@ -181,6 +181,18 @@ func (s *EnvironmentService) Unset(node string) []MissingVar {
 	return out
 }
 
+// namesInUse is the env.x and secret.x names the workspace's requests and flows use, each once. A bare name is left
+// out: it is mostly a request's or flow's input, not the environment's.
+func namesInUse(cols []model.Collection) []string {
+	var out []string
+	for _, m := range missingVars(workspaceTexts(cols), func(string) bool { return false }) {
+		if strings.HasPrefix(m.Expr, "env.") || strings.HasPrefix(m.Expr, "secret.") {
+			out = append(out, m.Expr)
+		}
+	}
+	return out
+}
+
 // workspaceTexts is every templated text of every request version and flow step.
 func workspaceTexts(cols []model.Collection) []string {
 	var texts []string

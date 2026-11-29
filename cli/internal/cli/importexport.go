@@ -295,23 +295,31 @@ func writePlan(out io.Writer, output string, p flowi.ImportPlan) error {
 		_, err = fmt.Fprintln(out, string(data))
 		return err
 	}
-	requests, flows := 0, 0
+	requests, flows, files, removed := 0, 0, 0, 0
 	for _, f := range p.Files {
 		mark, note := "+", ""
 		switch {
 		case f.Remove:
 			mark, note = "-", " (removed)"
+			removed++
 		case f.Exists:
 			mark, note = "~", " (exists)"
 		}
 		if _, err := fmt.Fprintf(out, "  %s %s%s\n", mark, f.Rel, note); err != nil {
 			return err
 		}
-		requests += boolInt(strings.HasSuffix(f.Rel, ".req.yaml"))
-		flows += boolInt(strings.HasSuffix(f.Rel, ".arazzo.yaml"))
+		if !f.Remove { // a file that is removed is not one the import writes
+			files++
+			requests += boolInt(strings.HasSuffix(f.Rel, ".req.yaml"))
+			flows += boolInt(strings.HasSuffix(f.Rel, ".arazzo.yaml"))
+		}
 	}
-	_, err := fmt.Fprintf(out, "%s, %s, %s (dry run: nothing written)\n",
-		plural(requests, "request"), plural(flows, "flow"), plural(len(p.Files), "file"))
+	gone := ""
+	if removed > 0 {
+		gone = ", " + plural(removed, "file") + " removed"
+	}
+	_, err := fmt.Fprintf(out, "%s, %s, %s%s (dry run: nothing written)\n",
+		plural(requests, "request"), plural(flows, "flow"), plural(files, "file"), gone)
 	return err
 }
 

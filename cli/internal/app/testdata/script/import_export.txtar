@@ -26,6 +26,8 @@ stdout '^Imported 0 files into pets$'
 cp no-name.json pets/requests/pets/getPet.schemas/1-299.json
 exec flowi import openapi pets.yaml --collection pets --dry-run
 stdout '^  - requests/pets/getPet.schemas/1-299.json \(removed\)$'
+# The summary counts what is written, and names the removed file apart.
+stdout ', 1 file removed \(dry run: nothing written\)$'
 exec flowi import openapi pets.yaml --collection pets --force
 stdout '^Imported [0-9]+ files into pets$'
 ! exists pets/requests/pets/getPet.schemas/1-299.json

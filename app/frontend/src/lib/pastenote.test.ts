@@ -12,4 +12,9 @@ describe('pasteNote', () => {
   it('lists a few and counts the rest', () => {
     expect(pasteNote(5, ['a', 'b', 'c', 'd', 'e'])).toBe('Pasted 5 steps. This collection has no a, b, c and 2 more: choose other requests or flows for those steps.')
   })
+  // Before: a request that was renamed or moved counted as missing.
+  it('says which calls were found by their name alone', () => {
+    expect(pasteNote(2, [], ['Login → auth/login'])).toBe('Pasted 2 steps. Login → auth/login was found by name.')
+    expect(pasteNote(2, ['x'], ['A → a', 'B → b'])).toBe('Pasted 2 steps. A → a, B → b were found by name. This collection has no x: choose another request or flow for that step.')
+  })
 })
