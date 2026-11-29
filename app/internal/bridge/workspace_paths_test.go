@@ -7,6 +7,9 @@ import (
 	"testing"
 )
 
+// The fixture's fake backend gives Unix-style paths ("/c/requests/..."), which are not absolute on Windows, so the test
+// looks at what the path names, not at the host's idea of an absolute path.
+
 func TestWorkspaceService_PathOf_Given_rows_Then_the_file_or_folder_each_lives_in(t *testing.T) {
 	// Before: only the collection's folder could be shown, and no row could copy its path.
 	app, _ := fixture(t)
@@ -18,7 +21,7 @@ func TestWorkspaceService_PathOf_Given_rows_Then_the_file_or_folder_each_lives_i
 	collPath := app.Workspace().PathOf(coll.ID)
 	none := app.Workspace().PathOf("screen:welcome")
 
-	if !filepath.IsAbs(got) || filepath.Ext(got) == "" || collPath == "" || none != "" {
+	if filepath.Base(got) != "login.req.yaml" || collPath == "" || none != "" {
 		t.Fatalf("request %q, collection %q, a screen %q", got, collPath, none)
 	}
 }
