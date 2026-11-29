@@ -17,6 +17,11 @@ updates:
     directory: /app/frontend
     schedule:
       interval: weekly
+    ignore:
+      # svelte-check supports TypeScript 7 only beside TypeScript 6 and with an experimental flag. Take TypeScript 7 when
+      # svelte-check checks with it directly.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
