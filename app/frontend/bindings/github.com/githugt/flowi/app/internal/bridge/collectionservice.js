@@ -32,13 +32,24 @@ export function CheckDrift(collection, flow) {
 }
 
 /**
+ * IgnoredProblems lists what the collection chose not to be told about, for its page.
+ * @param {string} collection
+ * @returns {$CancellablePromise<$models.IgnoredProblemView[]>}
+ */
+export function IgnoredProblems(collection) {
+    return $Call.ByID(70113719, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * Page gathers the page of a collection. A part that cannot be read is left empty; the rest still shows.
  * @param {string} collection
  * @returns {$CancellablePromise<$models.CollectionPage>}
  */
 export function Page(collection) {
     return $Call.ByID(3565427192, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType3($result);
     }));
 }
 
@@ -67,6 +78,21 @@ export function SetSpecRule(collection, rule, level) {
 }
 
 /**
+ * SetSpecText saves a text of the kept description name to its edits overlay (the text as it was written in the
+ * description removes the edit). The description itself and the collection's requests are not changed: the requests
+ * follow at the next Update from spec. The workspace is read again so the findings follow at once.
+ * @param {string} collection
+ * @param {string} name
+ * @param {string} item
+ * @param {string} field
+ * @param {string} value
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetSpecText(collection, name, item, field, value) {
+    return $Call.ByID(36014089, collection, name, item, field, value);
+}
+
+/**
  * SpecFindingsAll lists every finding about the kept descriptions, not only the first maxSpecFindings the page shows:
  * the page's "Show all" asks for it. Notes are only on this page, so without it the ones past the cap could not be read.
  * @param {string} collection
@@ -74,7 +100,7 @@ export function SetSpecRule(collection, rule, level) {
  */
 export function SpecFindingsAll(collection) {
     return $Call.ByID(3786189509, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType5($result);
     }));
 }
 
@@ -85,14 +111,42 @@ export function SpecFindingsAll(collection) {
  */
 export function SpecRules(collection) {
     return $Call.ByID(3796917371, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType7($result);
     }));
+}
+
+/**
+ * SpecTexts lists the texts of the kept description name that the page can edit.
+ * @param {string} collection
+ * @param {string} name
+ * @returns {$CancellablePromise<$models.SpecTextView[]>}
+ */
+export function SpecTexts(collection, name) {
+    return $Call.ByID(1608355920, collection, name).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
+    }));
+}
+
+/**
+ * StopIgnoring makes the collection tell about a problem again. The workspace is read again so the lists follow at once.
+ * @param {string} collection
+ * @param {string} code
+ * @param {string} file
+ * @param {string} host
+ * @returns {$CancellablePromise<void>}
+ */
+export function StopIgnoring(collection, code, file, host) {
+    return $Call.ByID(873360050, collection, code, file, host);
 }
 
 // Private type creation functions
 const $$createType0 = $models.DriftRun.createFrom;
-const $$createType1 = $models.CollectionPage.createFrom;
-const $$createType2 = $models.PageFinding.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $models.PageRule.createFrom;
+const $$createType1 = $models.IgnoredProblemView.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $models.CollectionPage.createFrom;
+const $$createType4 = $models.PageFinding.createFrom;
 const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $models.PageRule.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $models.SpecTextView.createFrom;
+const $$createType9 = $Create.Array($$createType8);

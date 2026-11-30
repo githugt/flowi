@@ -67,6 +67,7 @@ func NewRootCommand(i do.Injector) *cobra.Command {
 		newNewCommand(i),
 		newBlueprintCommand(i),
 		newOverlayCommand(i),
+		newIgnoreCommand(i),
 		newNewsCommand(i),
 		newChangelogCommand(g),
 		newSchemaCommand(),

@@ -9,7 +9,7 @@
   import Field from './Field.svelte'
   import TextInput from './TextInput.svelte'
   import TemplateField from './TemplateField.svelte'
-  import { parseCount } from './lib/count'
+  import { parseReceiveCount, showReceiveCount } from './lib/count'
   import { completeGraphQL } from './lib/graphqlcomplete'
   import { introspect, schemaState, typeCount } from './lib/graphqlschema.svelte'
   import { prettifyGraphQL } from './lib/graphqlfmt'
@@ -92,8 +92,8 @@
     </div>
     <div class="stream">
       <div class="row">
-        <Field label="Events (empty: 1)"><TextInput error={countError} value={receive.Count ? String(receive.Count) : ''} ontext={(t) => {
-            const n = parseCount(t)
+        <Field label="Events (empty: 1, all: listen until the timeout)"><TextInput error={countError} value={showReceiveCount(receive.Count)} ontext={(t) => {
+            const n = parseReceiveCount(t)
             countError = n.error
             if (!n.error) putReceive((r) => (r.Count = n.value))
           }} /></Field>

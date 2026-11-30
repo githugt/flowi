@@ -231,7 +231,7 @@ func (w *refWalk) contract(at diag.Location, path []string, reader string) (diag
 	if !ok || slices.ContainsFunc(v.Extract, func(e model.Extraction) bool { return e.Name == path[2] }) {
 		return diag.Diagnostic{}, false
 	}
-	d := diag.New(diag.CodeNodeContract, at, map[string]string{"node": reader, "name": path[2], "request": req.Path, "version": v.Label})
+	d := diag.New(diag.CodeNodeContract, at, map[string]string{"node": w.nodeLabel(reader), "name": path[2], "request": req.Label(), "version": v.Label})
 	d.Severity = diag.SeverityWarning
 	return d, true
 }
@@ -251,4 +251,12 @@ func (ix *index) flowsUsedAsHooks() map[entityKey]bool {
 		}
 	}
 	return out
+}
+
+// nodeLabel names the node with this id as a message names a step: by its name, with its id after it.
+func (w *refWalk) nodeLabel(id string) string {
+	if info, ok := w.nodes[id]; ok {
+		return info.node.Label()
+	}
+	return id
 }

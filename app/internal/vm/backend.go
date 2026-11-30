@@ -232,6 +232,11 @@ type Backend interface {
 	// SpecLintRules lists the spec linter's rules with the level the collection set; SetSpecLintRule changes one ("" for the default).
 	SpecLintRules(collection model.ID) ([]flowi.SpecRule, error)
 	SetSpecLintRule(collection model.ID, rule, level string) error
+	// IgnoredProblems lists what the collection chose not to be told about; IgnoreProblem adds a choice and
+	// StopIgnoringProblem takes one back.
+	IgnoredProblems(collection model.ID) ([]flowi.IgnoreRule, error)
+	IgnoreProblem(collection model.ID, rule flowi.IgnoreRule) error
+	StopIgnoringProblem(collection model.ID, rule flowi.IgnoreRule) error
 	CheckAccess(ctx context.Context, t flowi.FlowTarget, o flowi.AccessOptions) (flowi.AccessReport, error)
 	// LastAccess is the access check last run for the flow, kept in the data folder, if there is one.
 	LastAccess(t flowi.FlowTarget) (flowi.SavedAccess, bool)

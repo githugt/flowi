@@ -3,6 +3,7 @@
 package transport_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -82,5 +83,38 @@ func TestWait_should_stop_at_the_message_the_keeper_refuses_and_return_what_it_h
 	// Assert
 	if !errors.Is(err, stop) || len(got) != 2 || len(seen) != 2 {
 		t.Fatalf("err %v kept %d seen %v (the refused message is kept, the later one is not read)", err, len(got), seen)
+	}
+}
+
+func TestWait_Given_ReceiveAll_Then_the_timeout_ends_it_without_an_error(t *testing.T) {
+	// Before: a receive could only wait for a number of messages, and a timeout before that number was a failure.
+	r := transport.Receive{Count: transport.ReceiveAll, Timeout: 50 * time.Millisecond}
+
+	got, err := transport.Wait(t.Context(), r, feed("a", "b", "c"), nil)
+
+	if err != nil || len(got) != 3 {
+		t.Fatalf("err %v kept %d", err, len(got))
+	}
+}
+
+func TestWait_Given_ReceiveAll_Then_a_cancelled_run_is_still_an_error(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	r := transport.Receive{Count: transport.ReceiveAll, Timeout: time.Second}
+
+	_, err := transport.Wait(ctx, r, feed(), nil)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestWait_Given_ReceiveAll_Then_the_size_limit_still_stops_it(t *testing.T) {
+	r := transport.Receive{Count: transport.ReceiveAll, Timeout: time.Second, MaxBytes: 5}
+
+	got, err := transport.Wait(t.Context(), r, feed("abc", "def", "ghi"), nil)
+
+	if !errors.Is(err, transport.ErrTooLarge) || len(got) != 2 {
+		t.Fatalf("err %v kept %d", err, len(got))
 	}
 }

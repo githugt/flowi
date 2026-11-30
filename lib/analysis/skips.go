@@ -18,6 +18,22 @@ type SkipReader struct {
 	Reader   string
 	Reads    string
 	Required bool
+	// SkippedName and ReaderName are the two steps as a message names them (name, then id); empty when the report was
+	// not made from a flow.
+	SkippedName string
+	ReaderName  string
+}
+
+// Named gives the two steps as a message names them: their name and id, or just the id when no name is known.
+func (s SkipReader) Named() (reader, skipped string) {
+	return cmpOr(s.ReaderName, s.Reader), cmpOr(s.SkippedName, s.Skipped)
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // SkipReaders lists, in flow order, every step that reads the output of a
@@ -33,6 +49,15 @@ func SkipReaders(f model.Flow, skip []string) []SkipReader {
 			continue
 		}
 		out = append(out, readersIn(f.File, n, flat[:i], skipped)...)
+	}
+	for i := range out {
+		// Only a step with a name has one to give: the others stay as their id says.
+		if l := model.NodeLabel(f.Nodes, out[i].Reader); l != out[i].Reader {
+			out[i].ReaderName = l
+		}
+		if l := model.NodeLabel(f.Nodes, out[i].Skipped); l != out[i].Skipped {
+			out[i].SkippedName = l
+		}
 	}
 	return out
 }

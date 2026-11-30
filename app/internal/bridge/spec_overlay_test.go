@@ -25,6 +25,9 @@ type fakeSpecs struct {
 	applied   [][]int // chosen changes, per ApplySpecOverlay
 	imported  []flowi.ImportPlan
 	saw       model.RequestVersion // the version PreviewSpecOverlay was given
+	texts     []flowi.SpecText
+	textsErr  error
+	texted    [][5]string // SetSpecText's arguments
 }
 
 func (f *fakeSpecs) SpecOrigin(flowi.RequestTarget, string) (flowi.SpecOrigin, error) {
@@ -52,6 +55,15 @@ func (f *fakeSpecs) PreviewSpecUpdate(model.ID, string, []byte) (flowi.ImportPla
 func (f *fakeSpecs) ApplyImport(p flowi.ImportPlan, _ flowi.ApplyOptions) error {
 	f.imported = append(f.imported, p)
 	return nil
+}
+
+func (f *fakeSpecs) SpecTexts(model.ID, string) ([]flowi.SpecText, error) {
+	return f.texts, f.textsErr
+}
+
+func (f *fakeSpecs) SetSpecText(_ model.ID, name, item, field, value string) error {
+	f.texted = append(f.texted, [5]string{"", name, item, field, value})
+	return f.textsErr
 }
 
 func TestRequestService_SpecOrigin_should_list_the_fields_overlays_set(t *testing.T) {

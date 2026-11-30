@@ -594,6 +594,21 @@ func (b *Workspace) SetSpecLintRule(collection model.ID, rule, level string) err
 	return b.ws.SetSpecLintRule(collection, rule, level)
 }
 
+func (b *Workspace) IgnoredProblems(collection model.ID) ([]flowi.IgnoreRule, error) {
+	b.guard.Check("IgnoredProblems")
+	return b.ws.IgnoredProblems(collection)
+}
+
+func (b *Workspace) IgnoreProblem(collection model.ID, rule flowi.IgnoreRule) error {
+	b.guard.Check("IgnoreProblem")
+	return b.ws.IgnoreProblem(collection, rule)
+}
+
+func (b *Workspace) StopIgnoringProblem(collection model.ID, rule flowi.IgnoreRule) error {
+	b.guard.Check("StopIgnoringProblem")
+	return b.ws.StopIgnoringProblem(collection, rule)
+}
+
 func (b *Workspace) SpecNames(collection model.ID) []string {
 	b.guard.Check("SpecNames")
 	specs, err := b.ws.KeptSpecs(collection)

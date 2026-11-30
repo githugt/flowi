@@ -34,10 +34,12 @@ describe('context menus of tabs and JSON rows', () => {
     expect(flow).toContain("label: 'Delete…'")
   })
   // Before: a skip was offered without Edit and was dropped when the flow was closed; now it is saved with the flow, so it is an edit.
-  // The step's settings are not shown at all outside Edit (SidePanel leaves the tab out), so the button is plain there.
+  // Outside Edit the step's settings are shown but disabled (the Inspector's fieldsets), so the button cannot change it there.
   it('Given a skip is saved with the flow Then only Edit offers to change it', () => {
     expect(inspector).toMatch(/<button class="skip"[^>]*title=\{SKIP_TITLE\}/)
-    expect(sidepanel).toContain('settingsTabs(editing)')
+    expect(sidepanel).toContain('readonly={!editing}')
+    expect(inspector).toMatch(/<fieldset class="bar" disabled=\{readonly\}>/)
+    expect(inspector.match(/<fieldset class="pane" disabled=\{readonly\}>/g)).toHaveLength(2)
     expect(chip).toContain('{#if editing}<Button small')
     expect(flow).toContain('<SkipChip {view} {editing} />')
   })

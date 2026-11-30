@@ -247,9 +247,12 @@ func (m specMatch) editActions() []overlayAction {
 }
 
 // otherActions are the edits overlay's actions that are not about the
-// operation at target: saving replaces those that are.
+// operation at target: saving replaces those that are. The texts a person edited on the collection page
+// (SetSpecText) stay: a request does not hold them.
 func (m specMatch) otherActions(target string) []overlayAction {
-	return slices.DeleteFunc(slices.Clone(m.editActions()), func(a overlayAction) bool { return strings.HasPrefix(a.Target, target) })
+	return slices.DeleteFunc(slices.Clone(m.editActions()), func(a overlayAction) bool {
+		return strings.HasPrefix(a.Target, target) && !isTextEdit(a)
+	})
 }
 
 // overlaid is the spec with its kept overlays and then the given edits.

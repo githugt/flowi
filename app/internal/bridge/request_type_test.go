@@ -167,6 +167,25 @@ func TestRequestService_Live_Given_a_request_Then_it_connects_sends_over_the_con
 	}
 }
 
+// Before: the messages of a connection kept open were gone when it closed.
+func TestRequestService_Live_Given_messages_were_exchanged_Then_the_closed_connection_is_in_the_response_history(t *testing.T) {
+	// Arrange
+	reqs, v, _, app, b := openLoginOptions(t)
+	sess := vmtest.NewSession()
+	b.KeptConn = sess.Kept("ws", "wss://chat.example/live", true)
+	reqs.LiveConnect(v.Node)
+	_ = reqs.LiveSend(v.Node, "hello")
+
+	// Act
+	reqs.LiveDisconnect(v.Node)
+
+	// Assert
+	history := app.Panels().State().History
+	if len(history) != 1 || history[0].Node != v.Node {
+		t.Fatalf("history %+v", history)
+	}
+}
+
 func TestRequestService_Close_Given_a_connection_is_open_Then_closing_the_request_closes_it(t *testing.T) {
 	reqs, v, _, _, b := openLoginOptions(t)
 	sess := vmtest.NewSession()

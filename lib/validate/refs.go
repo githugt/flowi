@@ -106,7 +106,7 @@ func (ix *index) checkRef(from model.Collection, site refSite) diag.List {
 	out := stalePath(site, r.Path, at("path"))
 	if site.pinned != "" && !hasVersion(r, site.pinned) {
 		loc := diag.Location{File: site.file, Path: site.pinnedPath}
-		out = append(out, diag.New(diag.CodeVersionPinnedAbsent, loc, map[string]string{"label": site.pinned, "request": r.Path}))
+		out = append(out, diag.New(diag.CodeVersionPinnedAbsent, loc, map[string]string{"label": site.pinned, "request": r.Label()}))
 	}
 	return out
 }

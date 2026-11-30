@@ -109,7 +109,7 @@ func driftDiags(f model.Flow, fileWorkflow map[string]any, file string) diag.Lis
 	if want == "" || want == stepsDigest(fileWorkflow["steps"]) {
 		return nil
 	}
-	return diag.List{diag.New(diag.CodeArazzoDrift, diag.Location{File: file, Path: "$.workflows[0].steps"}, map[string]string{"flow": f.Path})}
+	return diag.List{diag.New(diag.CodeArazzoDrift, diag.Location{File: file, Path: "$.workflows[0].steps"}, map[string]string{"flow": f.Label()})}
 }
 
 // stepsDigest is a hash of the standard steps in canonical form (parsed and

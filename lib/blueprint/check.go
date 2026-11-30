@@ -89,9 +89,9 @@ func (c *checker) checkRef(n model.Node, param string, want model.ParamType) {
 	p, ok := c.declared[param]
 	switch {
 	case !ok:
-		c.add(diag.CodeBlueprintRef, map[string]string{"node": n.ID, "param": param, "detail": "it is not declared under params"})
+		c.add(diag.CodeBlueprintRef, map[string]string{"node": n.Label(), "param": param, "detail": "it is not declared under params"})
 	case p.Type != want:
-		c.add(diag.CodeBlueprintRef, map[string]string{"node": n.ID, "param": param, "detail": fmt.Sprintf("this reference needs a %s parameter, and it is %s", want, p.Type)})
+		c.add(diag.CodeBlueprintRef, map[string]string{"node": n.Label(), "param": param, "detail": fmt.Sprintf("this reference needs a %s parameter, and it is %s", want, p.Type)})
 	}
 }
 

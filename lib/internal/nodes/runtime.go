@@ -75,6 +75,9 @@ type Check struct {
 // scheduler, the network, the clock or the workspace. Nodes describe the
 // work; they never start goroutines or open connections themselves.
 type Runtime interface {
+	// StepLabel names the step with this id as a message names a step (its name, then its id); the id when the flow
+	// does not have it.
+	StepLabel(id string) string
 	// Lanes runs node lists (parallel branches, batch or run_till
 	// iterations) under the run's concurrency and branch-error policies.
 	// Results are in lane order.
@@ -127,7 +130,7 @@ type FuzzSubject struct {
 // schema. Found is false when no schema is kept (or the step has no response).
 type SchemaCheck struct {
 	Found      bool
-	Request    string // the request's path, for messages
+	Request    string // the request as a message names it (its name and path)
 	Status     int
 	Violations []SchemaViolation
 }

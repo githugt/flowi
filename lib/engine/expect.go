@@ -39,7 +39,7 @@ func (x *execution) checkExpect() {
 	got := itoa(x.record.Status)
 	x.recordCheck(CheckEval{Line: line, Verdict: CheckFailed, Note: "got " + got})
 	x.fail(StatusFailed, diag.List{diag.New(diag.CodeRunExpectFailed, diag.Location{File: x.c.request.File},
-		map[string]string{"request": x.c.request.Path, "expected": e.String(), "status": got})})
+		map[string]string{"request": x.c.request.Label(), "expected": e.String(), "status": got})})
 }
 
 // withoutStatusHook drops the seeded "fail unless 2xx" node from the post hooks of a request that says what it

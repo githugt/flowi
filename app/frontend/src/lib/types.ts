@@ -812,9 +812,28 @@ export interface LogLine {
   stepId?: string
 }
 
+/** What a problem can be ignored by: its file, its host, its whole collection. */
+export interface ProblemIgnore {
+  collection: string
+  name: string
+  file: string
+  kind: 'request' | 'flow' | 'description' | 'file'
+  host?: string
+}
+
+export interface ProblemRow {
+  severity: string
+  code: string
+  message: string
+  where: string
+  node?: string
+  /** Absent for a problem that cannot be ignored: an error, or what a send reported. */
+  ignore?: ProblemIgnore
+}
+
 export interface Panels {
   log: { title: string; lines: LogLine[] }[]
-  problems: { severity: string; code: string; message: string; where: string; node?: string }[]
+  problems: ProblemRow[]
   summary: string
   history: { id: number; title: string; at: string; node: string; detail?: string }[]
   /** What opening the workspace found ("" when nothing); its rows are among problems. */
@@ -1241,6 +1260,22 @@ export interface KeptSpec {
   name: string
   spec: string
   overlays: string[]
+}
+
+/** One text of the API or of an operation of a kept description. */
+export interface SpecTextField {
+  name: string
+  value: string
+  original: string
+  edited: boolean
+}
+
+/** The editable texts of the API ("info") or of one operation ("METHOD /path"). */
+export interface SpecText {
+  item: string
+  label: string
+  operationId: string
+  fields: SpecTextField[]
 }
 
 /** The preview of Update from spec. */

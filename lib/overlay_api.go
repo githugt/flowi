@@ -91,7 +91,7 @@ func (w *Workspace) DiffForOverlay(t RequestTarget, base string, edited model.Re
 func versionOf(r model.Request, label string) (model.RequestVersion, error) {
 	i := slices.IndexFunc(r.Versions, func(v model.RequestVersion) bool { return v.Label == label })
 	if i < 0 {
-		return model.RequestVersion{}, diagErr(diag.CodeVersionPinnedAbsent, map[string]string{"label": label, "request": r.Path})
+		return model.RequestVersion{}, diagErr(diag.CodeVersionPinnedAbsent, map[string]string{"label": label, "request": r.Label()})
 	}
 	return r.Versions[i], nil
 }

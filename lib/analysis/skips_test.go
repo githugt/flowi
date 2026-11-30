@@ -80,3 +80,22 @@ func TestSkipReaders_Given_a_step_the_flow_marks_skipped_Then_its_readers_are_li
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestSkipReaders_Given_named_steps_Then_a_message_names_both_by_name_and_id(t *testing.T) {
+	f := skipFlow("{{nodes.login.status}}")
+	f.Nodes[0].Name = "Log in"
+	f.Nodes[2].Name = "Show it"
+
+	got := SkipReaders(f, []string{"login"})
+
+	var use SkipReader
+	for _, r := range got {
+		if r.Reader == "use" {
+			use = r
+		}
+	}
+	reader, skipped := use.Named()
+	if reader != "Show it (use)" || skipped != "Log in (login)" {
+		t.Fatalf("reader %q, skipped %q", reader, skipped)
+	}
+}

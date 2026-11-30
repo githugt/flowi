@@ -204,7 +204,7 @@ func TestWarnings_should_point_at_the_reading_template(t *testing.T) {
 		t.Fatalf("got %v, want a token warning at signup $.nodes[1].value and a tenant input warning in legacy", got)
 	}
 	msg, _ := diag.English().Message(*after)
-	if want := `node "after" reads nodes.login.token ($.token) from auth/login version 2, which example v2-200.json does not contain`; msg != want {
+	if want := `node "after" reads nodes.login.token ($.token) from Login (auth/login) version 2, which example v2-200.json does not contain`; msg != want {
 		t.Fatalf("message %q, want %q", msg, want)
 	}
 }

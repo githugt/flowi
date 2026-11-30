@@ -80,7 +80,7 @@ func afterOutcomeDiags(l sites.NodeList, i, k int, entry string, siblings map[st
 	case !ok || step == "" || !model.ValidOutcomeName(outcome):
 		return diag.List{diag.New(diag.CodeOutcome, diag.Location{File: l.File, Path: path}, map[string]string{"detail": "after_outcome entries are written step:outcome, for example login:not-found (got \"" + entry + "\")"})}
 	case !siblings[step]:
-		return diag.List{diag.New(diag.CodeNodeNeedsSibling, diag.Location{File: l.File, Path: path}, map[string]string{"target": step})}
+		return diag.List{diag.New(diag.CodeNodeNeedsSibling, diag.Location{File: l.File, Path: path}, map[string]string{"target": model.NodeLabel(l.Value, step)})}
 	}
 	return nil
 }

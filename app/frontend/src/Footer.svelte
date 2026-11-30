@@ -2,10 +2,12 @@
   import IconButton from './IconButton.svelte'
   import EmptyState from './EmptyState.svelte'
   import { bandColour } from './lib/envcolours'
-  import { FlowService, PanelsService, RequestService, SettingsService, WelcomeService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { CollectionService, FlowService, PanelsService, RequestService, SettingsService, WelcomeService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from './lib/app.svelte'
   import { ui } from './lib/ui.svelte'
-  import type { LocationView } from './lib/types'
+  import type { LocationView, ProblemRow } from './lib/types'
+  import { copy } from './lib/clip'
+  import { ignoreChoices, type IgnoreChoice } from './lib/problemignore'
   import { footerLabel } from './lib/footer'
   import { serviceChips } from './lib/services'
   import { errorText } from './lib/errors'
@@ -103,6 +105,29 @@
     FlowService.Select(flow, step)
   }
 
+  // A problem's menu (a right click on its row, or its Ignore… button): copy it, open it, and stop being told about it for
+  // its file, its host or its whole collection. The choice is kept in the collection (ignored-problems.yaml), so a colleague
+  // who pulls it is not told either; the toast takes it back.
+  function ignoreProblem(p: ProblemRow, c: IgnoreChoice) {
+    const t = p.ignore
+    if (!t) return
+    PanelsService.IgnoreProblem(t.collection, p.code, c.file, c.host).then(
+      () => ui.toast(`Ignoring ${p.code} ${c.scope}`, 'info', { action: { label: 'Undo', run: () => void CollectionService.StopIgnoring(t.collection, p.code, c.file, c.host).catch(ui.fail) } }),
+      ui.fail,
+    )
+  }
+  function problemMenu(p: ProblemRow, x: number, y: number) {
+    const selected = window.getSelection()?.toString().trim() ?? ''
+    const rule = { separator: true, label: '', run: () => {} }
+    const items = [
+      ...(selected ? [{ label: 'Copy selected text', run: () => void copy(selected, 'the selected text') }] : []),
+      { label: 'Copy problem', run: () => void copy(`${p.code} ${p.message} (${p.where})`, 'the problem') },
+      ...(p.node ? [{ label: 'Open where the problem is', run: () => openNode(p.node) }] : []),
+      ...(p.ignore ? [rule, ...ignoreChoices(p.code, p.ignore).map((c) => ({ label: c.label, run: () => ignoreProblem(p, c) }))] : []),
+    ]
+    ui.openMenu(x, y, items)
+  }
+
   // An exchange of the history opens its request, showing that response.
   async function openExchange(id: number, node: string) {
     const n = app.find(node)
@@ -166,12 +191,17 @@
         {#if app.panels.opening && items}<p class="opening" role="status">{app.panels.opening} Fix the files below; Refresh checks them again.</p>{/if}
         {#if !items}<EmptyState icon="checks" title="No problems" compact />{/if}
         {#each app.panels.problems as p}
-          <button class="prob" onclick={() => openNode(p.node)} disabled={!p.node}>
+          <!-- A row is text, so it can be selected and copied; a click that selected nothing opens the problem, and the
+               Open button does the same for the keyboard.
+               Before: the row was one button, whose text cannot be selected. -->
+          <div class="prob" class:go={!!p.node} role="presentation" onclick={() => !window.getSelection()?.toString() && openNode(p.node)} oncontextmenu={(e) => { e.preventDefault(); problemMenu(p, e.clientX, e.clientY) }}>
             <Severity severity={p.severity} />
             <span class="code">{p.code}</span>
             <span class="msg">{p.message}</span>
             <span class="where">{p.where}</span>
-          </button>
+            {#if p.node}<Button small variant="ghost" title="Open where the problem is" onclick={(e) => { e.stopPropagation(); openNode(p.node) }}>Open</Button>{/if}
+            {#if p.ignore}<Button small variant="ghost" title="Stop being told about this problem: in its file, for its host, or in the whole collection (also on a right click)" onclick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); problemMenu(p, r.left, r.bottom) }}>Ignore…</Button>{/if}
+          </div>
         {/each}
       {:else}
         {#if !app.panels.history.length}<p class="muted">Responses of this session appear here.</p>{/if}
@@ -219,7 +249,9 @@
   .pending { color: var(--pending); }
   .cancelled { color: var(--muted); }
   .prob { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 3px 0; }
-  .prob:enabled:hover { background: var(--tint-hover); }
+  .prob:enabled:hover, .prob.go:hover { background: var(--tint-hover); }
+  .prob.go { cursor: pointer; }
+  div.prob { align-items: baseline; -webkit-user-select: text; user-select: text; }
   .hrow { display: flex; align-items: center; }
   .code { color: var(--muted); }
   .msg { flex: 1; }
