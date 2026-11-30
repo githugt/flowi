@@ -24,6 +24,10 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      # The macOS the app is built for (as in app/build/darwin/Taskfile.yml); without it the linker warns that Go's
+      # objects are newer than the default target. Other systems ignore it.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     defaults:
       run:
         working-directory: app

@@ -7,6 +7,11 @@ set positional-arguments
 # (golang/go#67799). The warning is harmless; this silences it.
 ldflags := if os() == "macos" { "-ldflags=-extldflags=-Wl,-no_warn_duplicate_libraries" } else { "" }
 
+# The oldest macOS the app is built for, the same as build/darwin/Taskfile.yml and the Info.plist. Go's own objects need
+# macOS 13, and cgo objects take the SDK's version (26) when nothing says otherwise, while the linker defaults to 11:
+# "object file was built for newer 'macOS' version than being linked". The compiler and the linker both read this.
+export MACOSX_DEPLOYMENT_TARGET := "13.0"
+
 # Build the frontend, then start the app.
 run *args: frontend
     go run {{ldflags}} . "$@"
