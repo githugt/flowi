@@ -139,7 +139,7 @@ func asyncConfigured(a model.Async, s Section) bool {
 	case SectionMessage:
 		return a.Send != nil && (bodyHasContent(a.Send.Body) || len(a.Send.Headers) > 0)
 	case SectionReceive:
-		return a.Receive != nil && (a.Receive.Count > 0 || a.Receive.Timeout > 0 || a.Receive.Match != "")
+		return a.Receive != nil && (a.Receive.Count != 0 || a.Receive.Timeout > 0 || a.Receive.Match != "")
 	case SectionBinding:
 		return len(optionsOf(a)) > 0
 	case SectionCredentials:

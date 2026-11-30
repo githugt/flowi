@@ -23,7 +23,7 @@ func checkAttach(ix *index) diag.List {
 			for i, n := range l.Value {
 				if detail := attachProblem(l.Value, i); detail != "" {
 					at := diag.Location{File: l.File, Path: yamlpath.Key(yamlpath.Index(l.Path, i), "attach")}
-					out = append(out, diag.New(diag.CodeNodeAttach, at, map[string]string{"node": n.ID, "target": cmp.Or(n.Attach, "nothing"), "detail": detail}))
+					out = append(out, diag.New(diag.CodeNodeAttach, at, map[string]string{"node": n.Label(), "target": cmp.Or(model.NodeLabel(l.Value, n.Attach), "nothing"), "detail": detail}))
 				}
 			}
 		}

@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/engine"
+
 	"github.com/githugt/flowi/app/internal/vm"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
 )
@@ -204,4 +207,57 @@ func TestLive_Given_a_message_longer_than_the_list_holds_Then_it_is_cut_and_says
 		t.Errorf("cut %v body %d size %d", m.Cut, len(m.Body), m.Size)
 	}
 	l.Disconnect()
+}
+
+// Before: the messages of a connection kept open were gone when it closed.
+func TestLive_Given_a_connection_that_carried_messages_Then_its_record_is_handed_on_when_it_ends(t *testing.T) {
+	// Arrange
+	l, req, sess, _, p := liveFixture(t)
+	var got []*engine.Record
+	var outcomes []string
+	l.OnRecord(func(_ flowi.RequestTarget, version string, rec *engine.Record, err error) {
+		if rec != nil && err == nil {
+			got = append(got, rec)
+			outcomes = append(outcomes, rec.Outcome+" "+version)
+		}
+	})
+	l.Connect(req, "staging")
+	p.until(t, func() bool { return l.State() == vm.LiveOpen })
+	sess.Push("welcome")
+	p.until(t, func() bool { return len(l.Messages()) == 1 })
+	_ = l.Send("hello")
+
+	// Act
+	l.Disconnect()
+	p.until(t, func() bool { return len(got) == 1 })
+
+	// Assert
+	if len(got[0].Messages) != 2 || got[0].Messages[0].Body.Text != "welcome" || got[0].Messages[1].Direction != "sent" || got[0].Kind != engine.KindAsync {
+		t.Fatalf("record %+v", got[0])
+	}
+	if !strings.HasPrefix(outcomes[0], "ok ") {
+		t.Errorf("a connection the person closed is ok: %v", outcomes)
+	}
+}
+
+func TestLive_Given_a_connection_that_carried_nothing_Then_no_record_is_made(t *testing.T) {
+	l, req, _, _, p := liveFixture(t)
+	called := false
+	l.OnRecord(func(flowi.RequestTarget, string, *engine.Record, error) { called = true })
+	l.Connect(req, "")
+	p.until(t, func() bool { return l.State() == vm.LiveOpen })
+
+	l.Disconnect()
+	for settled := false; !settled; { // the record is made on the worker, then reported on the UI goroutine
+		select {
+		case f := <-p.posted:
+			f()
+		case <-time.After(200 * time.Millisecond):
+			settled = true
+		}
+	}
+
+	if called {
+		t.Error("an empty connection was recorded")
+	}
 }

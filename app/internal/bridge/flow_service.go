@@ -135,6 +135,8 @@ func (s *FlowService) open(node string) (FlowView, error) {
 		})
 		o.run.OnPrompt(s.app.promptPerson)
 		o.run.LogTo(s.app.log, node)
+		o.run.IgnoreWith(s.app.problems.IgnoredFor)
+		o.run.OnWarnings(s.app.problems.SetFlowRun)
 		o.run.OnStatus(func(string, string) {
 			if open() {
 				s.app.emit("flowrun", FlowRunEvent{Node: node, Run: runViewOf(o)})

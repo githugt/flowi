@@ -407,8 +407,11 @@
       "description": "What to wait for after sending.",
       "properties": {
         "count": {
-          "type": "integer",
-          "minimum": 0
+          "description": "How many messages to wait for, or all to keep every message that arrives until the timeout.",
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "const": "all" }
+          ]
         },
         "timeout": {
           "type": "string",

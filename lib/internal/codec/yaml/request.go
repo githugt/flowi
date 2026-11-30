@@ -142,7 +142,7 @@ func (m *mapping) async() *model.Async {
 		sm.closeStrict()
 	}
 	if rm, ok := am.child("receive"); ok {
-		a.Receive = &model.AsyncReceive{Count: int(rm.integer("count")), Timeout: rm.duration("timeout"), Match: rm.str("match")}
+		a.Receive = &model.AsyncReceive{Count: rm.receiveCount(), Timeout: rm.duration("timeout"), Match: rm.str("match")}
 		rm.closeStrict()
 	}
 	am.closeStrict()
@@ -157,7 +157,7 @@ func (m *mapping) grpc() *model.GRPC {
 	}
 	g := &model.GRPC{Server: gm.str("server"), Method: gm.str("method"), Body: gm.body(), Proto: gm.strings("proto"), Import: gm.strings("import"), Web: gm.boolean("web")}
 	if rm, ok := gm.child("receive"); ok {
-		g.Receive = &model.AsyncReceive{Count: int(rm.integer("count")), Timeout: rm.duration("timeout"), Match: rm.str("match")}
+		g.Receive = &model.AsyncReceive{Count: rm.receiveCount(), Timeout: rm.duration("timeout"), Match: rm.str("match")}
 		rm.closeStrict()
 	}
 	gm.closeStrict()
@@ -262,7 +262,7 @@ func (m *mapping) graphQL() *model.GraphQL {
 	}
 	g := &model.GraphQL{Query: gm.str("query"), Variables: gm.str("variables"), Operation: gm.str("operation"), ConnectionParams: gm.str("connection_params")}
 	if rm, ok := gm.child("receive"); ok {
-		g.Receive = &model.AsyncReceive{Count: int(rm.integer("count")), Timeout: rm.duration("timeout"), Match: rm.str("match")}
+		g.Receive = &model.AsyncReceive{Count: rm.receiveCount(), Timeout: rm.duration("timeout"), Match: rm.str("match")}
 		rm.closeStrict()
 	}
 	gm.closeStrict()
@@ -459,7 +459,7 @@ func encodeBody(b model.Body) yaml.MapSlice {
 		if g.Receive != nil {
 			var r omap
 			if g.Receive.Count != 0 {
-				r.put("count", g.Receive.Count)
+				r.put("count", countYAML(g.Receive.Count))
 			}
 			if g.Receive.Timeout != 0 {
 				r.put("timeout", g.Receive.Timeout.String())
@@ -580,7 +580,7 @@ func encodeAsync(a *model.Async) yaml.MapSlice {
 	if a.Receive != nil {
 		var r omap
 		if a.Receive.Count != 0 {
-			r.put("count", a.Receive.Count)
+			r.put("count", countYAML(a.Receive.Count))
 		}
 		if a.Receive.Timeout != 0 {
 			r.put("timeout", a.Receive.Timeout.String())
@@ -604,7 +604,7 @@ func encodeGRPC(g *model.GRPC) yaml.MapSlice {
 	if g.Receive != nil {
 		var r omap
 		if g.Receive.Count != 0 {
-			r.put("count", g.Receive.Count)
+			r.put("count", countYAML(g.Receive.Count))
 		}
 		if g.Receive.Timeout != 0 {
 			r.put("timeout", g.Receive.Timeout.String())
@@ -666,4 +666,12 @@ func encodeAuth(a model.Auth) yaml.MapSlice {
 		out = append(out, yaml.MapItem{Key: kv.Key, Value: kv.Value})
 	}
 	return out
+}
+
+// countYAML is how a receive's count is written: the number, or all for a receive that keeps every message.
+func countYAML(n int) any {
+	if n < 0 {
+		return receiveAllWord
+	}
+	return n
 }

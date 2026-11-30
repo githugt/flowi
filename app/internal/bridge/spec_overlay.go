@@ -32,6 +32,8 @@ type SpecOverlays interface {
 	KeptSpecs(collection model.ID) ([]flowi.KeptSpec, error)
 	PreviewSpecUpdate(collection model.ID, name string, data []byte) (flowi.ImportPlan, error)
 	ApplyImport(p flowi.ImportPlan, o flowi.ApplyOptions) error
+	SpecTexts(collection model.ID, name string) ([]flowi.SpecText, error)
+	SetSpecText(collection model.ID, name, item, field, value string) error
 }
 
 // WithSpecOverlays lets the window save edits to spec overlays and update

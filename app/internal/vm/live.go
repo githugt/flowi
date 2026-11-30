@@ -71,6 +71,9 @@ type Live struct {
 	kept     *engine.Kept
 	cancel   context.CancelFunc
 	onChange []func()
+	onRecord []func(t flowi.RequestTarget, version string, rec *engine.Record, err error)
+	at       flowi.RequestTarget // the request the connection was made from, and its version's label
+	label    string
 
 	mu         sync.Mutex // guards incoming and flushing: the reader goroutine adds, the UI goroutine takes
 	incoming   []LiveMessage
@@ -83,6 +86,12 @@ func NewLive(b Backend, w *Worker) *Live { return &Live{b: b, w: w, state: LiveI
 
 // OnChange registers f to run when anything about the connection changes.
 func (l *Live) OnChange(f func()) { l.onChange = append(l.onChange, f) }
+
+// OnRecord registers f to run when a connection that carried messages has ended and its record was made: the request's
+// latest saved response. err is why the record could not be saved, when it could not.
+func (l *Live) OnRecord(f func(t flowi.RequestTarget, version string, rec *engine.Record, err error)) {
+	l.onRecord = append(l.onRecord, f)
+}
 
 func (l *Live) changed() {
 	for _, f := range l.onChange {
@@ -118,6 +127,7 @@ func (l *Live) Connect(req *Request, env string) {
 		return
 	}
 	version, target := req.Current(), req.Target()
+	l.at, l.label = target, version.Label
 	l.state, l.err, l.messages, l.dropped, l.seq, l.prefill = LiveConnecting, "", nil, 0, 0, ""
 	l.generation++
 	gen := l.generation
@@ -171,6 +181,7 @@ func (l *Live) read(ctx context.Context, kept *engine.Kept, gen int) {
 
 // add queues a message from the reader goroutine and schedules the flush that tells the screen.
 func (l *Live) add(gen int, kept *engine.Kept, m transport.Message) {
+	kept.Note(m)
 	lm := liveMessageOf(m, kept)
 	l.mu.Lock()
 	l.incoming = append(l.incoming, lm)
@@ -214,6 +225,7 @@ func (l *Live) ended(gen int, why string) {
 	}
 	l.flush(gen) // what arrived before the end is shown before it
 	l.state, l.err = LiveEnded, why
+	l.record(errors.New(why))
 	l.closeKept()
 	l.changed()
 }
@@ -242,6 +254,7 @@ func (l *Live) Send(text string) error {
 	if err != nil {
 		return errors.New(l.kept.Mask(err.Error()))
 	}
+	l.kept.Note(sent)
 	l.append(liveMessageOf(sent, l.kept))
 	l.changed()
 	return nil
@@ -255,8 +268,33 @@ func (l *Live) Disconnect() {
 	l.generation++ // a message or an end that is already on its way belongs to this connection, which is over
 	l.flushPending()
 	l.state, l.err = LiveIdle, ""
+	l.record(nil)
 	l.closeKept()
 	l.changed()
+}
+
+// record has what the connection carried made the request's latest saved response, and tells whoever listens. cause is
+// why it ended, nil when the person closed it. The connection is closed by the caller.
+func (l *Live) record(cause error) {
+	kept, at, label := l.kept, l.at, l.label
+	if kept == nil || len(l.onRecord) == 0 {
+		return
+	}
+	type outcome struct {
+		rec *engine.Record
+		err error
+	}
+	Run(l.w, func() outcome {
+		rec, err := kept.Finish(cause)
+		return outcome{rec, err}
+	}, func(o outcome) {
+		if o.rec == nil && o.err == nil {
+			return
+		}
+		for _, f := range l.onRecord {
+			f(at, label, o.rec, o.err)
+		}
+	})
 }
 
 // flushPending keeps the messages that had arrived but not been listed, so a disconnect does not lose the last ones.

@@ -19,3 +19,19 @@ export function parseCount(text: string): CountResult {
   if (/^\d+[.,]\d+$/.test(folded)) return { value: 0, error: 'Write a whole number.' }
   return { value: 0, error: 'Write a whole number, for example 1000.' }
 }
+
+/** A receive's count: a whole number, or "all" (-1) to keep every message that arrives until the timeout. */
+export const RECEIVE_ALL = -1
+
+/** Reads the count of a receive; "all" is RECEIVE_ALL. */
+export function parseReceiveCount(text: string): CountResult {
+  if (/^\s*all\s*$/i.test(text)) return { value: RECEIVE_ALL, error: '' }
+  const got = parseCount(text)
+  return got.error ? { value: 0, error: 'Write a whole number, or all.' } : got
+}
+
+/** The text of a receive's count: empty for the default, "all" for RECEIVE_ALL. */
+export function showReceiveCount(count: number): string {
+  if (count < 0) return 'all'
+  return count ? String(count) : ''
+}

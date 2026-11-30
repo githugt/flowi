@@ -30,9 +30,10 @@
   import { subflowNotes } from './lib/subflownotes'
   import { SKIP_TITLE } from './lib/skipwords'
 
-  // The panel is only shown in Edit (SidePanel leaves the Settings tab out otherwise), so every field here can be changed.
-  // Before: with Edit off the fields stayed on screen, a few greyed out and the rest still changing the step.
-  let { view, onaddinside }: { view: FlowView; onaddinside?: (lane: number, e: MouseEvent) => void } = $props()
+  // With readonly (the flow is not being edited) the fields are shown but disabled: the heading's buttons and the
+  // fields of the section are inside a disabled fieldset, while the section strip stays usable to look through them.
+  // Before: with Edit off the panel was left out, and before that a few fields were greyed out while the rest still changed the step.
+  let { view, onaddinside, readonly = false }: { view: FlowView; onaddinside?: (lane: number, e: MouseEvent) => void; readonly?: boolean } = $props()
   const node = $derived(view.node)
   const step = $derived(view.form.step)
 
@@ -100,6 +101,10 @@
   }
 </script>
 
+{#snippet openLink(id: string, kind: string)}
+  <Button variant="link" onclick={() => openStepTarget(node, id)}>Open {kind === 'request' ? 'request' : 'flow'} ↗</Button>
+{/snippet}
+
 {#snippet errors()}
   {#if error}<p class="err">{error}</p>{/if}
   {#if view.error}<p class="err">{view.error}</p>{/if}
@@ -108,6 +113,7 @@
 <div class="inspector">
   {#if step}
     <div class="pin">
+    <fieldset class="bar" disabled={readonly}>
     <div class="head">
       <h3><span class="kind">{typeLabel(step.type)}</span><span class="stepname">{step.id}</span></h3>
       <button class="skip" class:on={view.skips.steps.includes(step.id)} aria-pressed={view.skips.steps.includes(step.id)} title={SKIP_TITLE} onclick={() => FlowService.ToggleSkip(node, step.id).catch(ui.fail)}>{view.skips.steps.includes(step.id) ? 'Skipped' : 'Skip'}</button>
@@ -118,9 +124,10 @@
         {#each modes as m (m.node)}<option value={m.node}>{m.label}</option>{/each}
       </Select></span>
     {/if}
+    </fieldset>
       <Tabs label="Step settings" size="sm" wrap items={sections} active={section} onpick={(id) => (chosen = id)} />
     </div>
-    <div class="pane">
+    <fieldset class="pane" disabled={readonly}>
       {#if section === 'main'}
       <p class="summary">{step.summary}</p>
       {#if step.call}
@@ -130,7 +137,7 @@
           {#each step.call.choices as c}<option value={c.id}>{c.label}</option>{/each}
         </Select>
       </Field>
-      {#if step.call.ref}<span class="open-target"><Button variant="link" onclick={() => openStepTarget(node, step.id)}>Open {step.call.kind === 'request' ? 'request' : 'flow'} ↗</Button></span>{/if}
+      {#if step.call.ref && !readonly}<span class="open-target">{@render openLink(step.id, step.call.kind)}</span>{/if}
       <span class="label">With</span>
       <PairsEditor rows={step.call.with} onchange={pairs('with')} valueLabel="value (template)" />
       {#if step.call.kind === 'subflow'}
@@ -256,14 +263,14 @@
       <h4>Order<Hint>A step runs after the one before it in its list; that needs nothing extra. Add a wait only when it must also wait for another step.</Hint></h4>
       <p class="hint">
         {#if step.previous}
-          Runs after <Button variant="link" onclick={() => FlowService.Select(node, step.previous)}>{step.previous}</Button>.
+          Runs after {#if readonly}{step.previous}{:else}<Button variant="link" onclick={() => FlowService.Select(node, step.previous)}>{step.previous}</Button>{/if}.
         {:else}
           The first step of its list.
         {/if}
       </p>
       {#each step.needs as id}
         <div class="line">
-          <button class="lane named" onclick={() => FlowService.Select(node, id)}>also waits for {id}</button>
+          {#if readonly}<span class="lane named">also waits for {id}</span>{:else}<button class="lane named" onclick={() => FlowService.Select(node, id)}>also waits for {id}</button>{/if}
           <IconButton icon="close" size={12} label="Stop waiting for {id}" onclick={() => FlowService.RemoveNeed(node, id)} />
         </div>
       {/each}
@@ -299,9 +306,21 @@
         <Field label="Description"><TextInput value={step.description} ontext={(v) => text('description', v)} /></Field>
       {/if}
       {@render errors()}
-    </div>
+    </fieldset>
+    <!-- Looking is allowed while the flow is not being edited, and so is going to what a step points at: these are not
+         edits, and a disabled fieldset would disable them, so they are drawn outside it.
+         Before: "Open request" and the links to the neighbouring steps were greyed out with the fields. -->
+    {#if readonly}
+      <div class="nav">
+        {#if section === 'main' && step.call?.ref}<span class="open-target">{@render openLink(step.id, step.call.kind)}</span>{/if}
+        {#if section === 'run'}
+          {#if step.previous}<Button variant="link" onclick={() => FlowService.Select(node, step.previous)}>Go to {step.previous} ↗</Button>{/if}
+          {#each step.needs as id (id)}<Button variant="link" onclick={() => FlowService.Select(node, id)}>Go to {id} ↗</Button>{/each}
+        {/if}
+      </div>
+    {/if}
   {:else}
-    <div class="pane">
+    <fieldset class="pane" disabled={readonly}>
       <h3>Flow</h3>
       <Field label="Name"><TextInput value={flow.name} ontext={(v) => text('flowName', v)} /></Field>
       <Field label="Description"><TextInput value={flow.description} ontext={(v) => text('flowDescription', v)} /></Field>
@@ -321,16 +340,21 @@
         </Field>
       </FoldSection>
       {@render errors()}
-    </div>
+    </fieldset>
   {/if}
 </div>
 
 <style>
   .open-target { align-self: flex-start; font-size: var(--fs-sm); }
+  .nav { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 16px 16px; font-size: var(--fs-sm); }
+  .nav:empty { display: none; }
   .inspector { display: flex; flex-direction: column; }
   /* The step's name and the section strip stay in view while the section under them scrolls. */
   .pin { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 0; background: var(--bg); }
-  .pane { padding: 12px 16px 20px; display: flex; flex-direction: column; gap: 10px; }
+  /* The two fieldsets only carry disabled: they look like the boxes they replace. */
+  fieldset { min-width: 0; margin: 0; border: 0; display: flex; flex-direction: column; }
+  .bar { padding: 0; gap: 8px; }
+  .pane { padding: 12px 16px 20px; gap: 10px; }
   h3 { margin: 0; font-size: var(--fs-md); }
   /* The step's kind as a pill, its name beside it, and the two things done to it, kept quiet, at the right. */
   .head { display: flex; align-items: center; gap: 8px; min-width: 0; }

@@ -298,6 +298,30 @@ func TestDecodeRequest_should_read_and_round_trip_an_async_version(t *testing.T)
 	}
 }
 
+func TestDecodeRequest_should_read_and_write_a_receive_count_of_all(t *testing.T) {
+	// Before: count took a whole number only, so a request could not say "keep everything until the timeout".
+	c := newCodec()
+	src := strings.Replace(asyncRequest, "count: 2", "count: all", 1)
+
+	r, diags := c.DecodeRequest("r.req.yaml", "r", []byte(src))
+	requireNoDiagnostics(t, diags)
+	out, err := c.EncodeRequest(r)
+
+	if err != nil || r.Versions[0].Async.Receive.Count != -1 || string(out) != src {
+		t.Fatalf("count %d err %v\n%s", r.Versions[0].Async.Receive.Count, err, out)
+	}
+}
+
+func TestDecodeRequest_Given_a_count_that_is_neither_a_number_nor_all_Then_it_is_reported(t *testing.T) {
+	src := strings.Replace(asyncRequest, "count: 2", "count: some", 1)
+
+	_, diags := newCodec().DecodeRequest("r.req.yaml", "r", []byte(src))
+
+	if len(diags) == 0 {
+		t.Fatal("no diagnostic")
+	}
+}
+
 const grpcRequest = requestHeader + `versions:
   "1":
     headers:

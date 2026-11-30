@@ -4,12 +4,14 @@ package vm
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/model"
 )
 
 // Problem is one row of the Problems panel.
@@ -22,6 +24,18 @@ type Problem struct {
 	File     string
 	Where    string // file name with line and column
 	Node     string // tree node to open on click; "" when the file has no screen
+	// Ignore says how the problem can be ignored: nil for a problem that cannot (an error, or one that belongs to no
+	// file of a collection, such as what a send reported).
+	Ignore *IgnoreTarget
+}
+
+// IgnoreTarget is what a problem can be ignored by: in its file, in its whole collection, or for its host.
+type IgnoreTarget struct {
+	Collection string // the collection's id
+	Name       string // and its name
+	File       string // relative to the collection, written with /
+	Kind       string // what the file is: request, flow, description or file
+	Host       string // the host the problem is about; "" when it is not about one
 }
 
 // Problems is the Problems panel: workspace validation, refreshed after
@@ -30,15 +44,16 @@ type Problems struct {
 	b        Backend
 	w        *Worker
 	ws       *Workspace
-	items    []Problem                         // validation problems
-	run      map[flowi.RequestTarget][]Problem // what each request's last send reported
+	items    []Problem            // validation problems
+	run      map[runKey][]Problem // what each request's last send and each flow's last run reported
+	runDiags map[runKey]diag.List // the same, as the engine reported it, to take one out when it is ignored
 	onChange []func()
 }
 
 // NewProblems returns the panel's view-model; it refreshes whenever ws
 // changes.
 func NewProblems(b Backend, w *Worker, ws *Workspace) *Problems {
-	p := &Problems{b: b, w: w, ws: ws, run: map[flowi.RequestTarget][]Problem{}}
+	p := &Problems{b: b, w: w, ws: ws, run: map[runKey][]Problem{}, runDiags: map[runKey]diag.List{}}
 	ws.OnChange(p.Refresh)
 	return p
 }
@@ -77,7 +92,33 @@ func (p *Problems) problemOf(d diag.Diagnostic) Problem {
 		sev = "note" // Before: a note was drawn as a warning
 	case diag.SeverityWarning:
 	}
-	return Problem{Severity: sev, Code: string(d.Code), Message: msg, Brief: brief, Hint: hint, File: d.File, Where: where, Node: p.nodeFor(d.File)}
+	return Problem{Severity: sev, Code: string(d.Code), Message: msg, Brief: brief, Hint: hint, File: d.File, Where: where, Node: p.nodeFor(d.File), Ignore: p.ignoreOf(d)}
+}
+
+// ignoreOf says what d can be ignored by, when it can: a warning in a file of a collection. An error stops a send, so it
+// is never offered for ignoring.
+func (p *Problems) ignoreOf(d diag.Diagnostic) *IgnoreTarget {
+	if d.Severity == diag.SeverityError {
+		return nil
+	}
+	for _, c := range p.ws.Collections() {
+		rel, err := filepath.Rel(c.Root, d.File)
+		if c.Root == "" || err != nil || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		rel = filepath.ToSlash(rel)
+		kind := "file"
+		switch {
+		case slices.ContainsFunc(c.Requests, func(r model.Request) bool { return r.File == d.File }):
+			kind = "request"
+		case slices.ContainsFunc(c.Flows, func(f model.Flow) bool { return f.File == d.File }):
+			kind = "flow"
+		case strings.HasPrefix(rel, "descriptions/") || strings.HasPrefix(rel, "protos/"):
+			kind = "description"
+		}
+		return &IgnoreTarget{Collection: string(c.Manifest.ID), Name: c.Manifest.Name, File: rel, Kind: kind, Host: flowi.ProblemHost(d)}
+	}
+	return nil
 }
 
 // placeOf names a file the way a person finds it: the collection, then the path inside it. Before, only the base
@@ -117,55 +158,170 @@ func (p *Problems) nodeFor(file string) string {
 	return ""
 }
 
+// runKey says what a run problem came from: the last send of a request, or the last run of a flow.
+type runKey struct {
+	flow       bool
+	collection model.ID
+	id         model.ID
+}
+
+func requestKey(t flowi.RequestTarget) runKey {
+	return runKey{collection: t.Collection, id: t.Request}
+}
+
+func flowKey(t flowi.FlowTarget) runKey {
+	return runKey{flow: true, collection: t.Collection, id: t.Flow}
+}
+
 // SetRun records what the last send of request t reported (assertion
 // failures, missing variables, …), replacing its earlier report; an empty
 // list clears it, as a passing send does. They are listed after the
 // validation problems.
-func (p *Problems) SetRun(t flowi.RequestTarget, l diag.List) {
-	if len(l) == 0 {
-		delete(p.run, t)
-	} else {
-		items := make([]Problem, len(l))
-		for i, d := range l {
-			items[i] = p.problemOf(d)
-			items[i].Where = lastSendText
-			items[i].Node = "r:" + string(t.Collection) + ":" + string(t.Request)
+//
+// A warning is placed in the request's file, so it can be ignored like a problem found in the files: for that request,
+// for its host, or for the whole collection. What the collection already chose to ignore is left out.
+func (p *Problems) SetRun(t flowi.RequestTarget, l diag.List) { p.setReported(requestKey(t), l) }
+
+// SetFlowRun does the same for the last run of flow t: its warnings (a flaky step, a handled failure, a check that only
+// warns) are listed after the validation problems and placed in the flow's file.
+func (p *Problems) SetFlowRun(t flowi.FlowTarget, l diag.List) { p.setReported(flowKey(t), l) }
+
+// IgnoredFor returns what a run of flow t asks before it reports a warning: whether the collection chose not to be told
+// about it. The rules are read once, when the run starts.
+func (p *Problems) IgnoredFor(t flowi.FlowTarget) func(diag.Diagnostic) bool {
+	k := flowKey(t)
+	root, file, _ := p.place(k)
+	rules, _ := p.b.IgnoredProblems(t.Collection)
+	if root == "" || len(rules) == 0 {
+		return func(diag.Diagnostic) bool { return false }
+	}
+	return func(d diag.Diagnostic) bool {
+		d.File = file
+		return slices.ContainsFunc(rules, func(r flowi.IgnoreRule) bool { return r.Matches(root, d) })
+	}
+}
+
+func (p *Problems) setReported(k runKey, l diag.List) {
+	root, file, _ := p.place(k)
+	var kept diag.List
+	var rules []flowi.IgnoreRule
+	if root != "" {
+		rules, _ = p.b.IgnoredProblems(k.collection)
+	}
+	for _, d := range l {
+		if d.Severity != diag.SeverityError && d.File == "" {
+			d.File = file
 		}
-		p.run[t] = items
+		if d.File != "" && slices.ContainsFunc(rules, func(r flowi.IgnoreRule) bool { return r.Matches(root, d) }) {
+			continue
+		}
+		kept = append(kept, d)
+	}
+	p.setRun(k, kept)
+}
+
+// setRun lists diags as what the last send or run of k reported; none clears it.
+func (p *Problems) setRun(k runKey, diags diag.List) {
+	if len(diags) == 0 {
+		delete(p.run, k)
+		delete(p.runDiags, k)
+	} else {
+		_, _, node := p.place(k)
+		items := make([]Problem, len(diags))
+		for i, d := range diags {
+			items[i] = p.problemOf(d)
+			items[i].Where = lastRunTextOf(k)
+			items[i].Node = node
+		}
+		p.run[k] = items
+		p.runDiags[k] = diags
 	}
 	for _, f := range p.onChange {
 		f()
 	}
 }
 
-// ClearRun forgets what the sends reported. The validation problems stay: they
+// DropRun takes out of what the sends and runs reported the problems a collection has just chosen to ignore.
+func (p *Problems) DropRun(collection model.ID, rule flowi.IgnoreRule) {
+	for k, diags := range maps.Clone(p.runDiags) { // a copy: setRun changes the map
+		if k.collection != collection {
+			continue
+		}
+		root, _, _ := p.place(k)
+		p.setRun(k, slices.DeleteFunc(slices.Clone(diags), func(d diag.Diagnostic) bool { return d.File != "" && rule.Matches(root, d) }))
+	}
+}
+
+// place is the root of the collection of k, the file of its request or flow and the tree node that shows it; empty
+// when they are not known.
+func (p *Problems) place(k runKey) (root, file, node string) {
+	for _, c := range p.ws.Collections() {
+		if c.Manifest.ID != k.collection {
+			continue
+		}
+		if k.flow {
+			for _, f := range c.Flows {
+				if f.ID == k.id {
+					return c.Root, f.File, "f:" + string(k.collection) + ":" + string(k.id)
+				}
+			}
+		} else {
+			for _, r := range c.Requests {
+				if r.ID == k.id {
+					return c.Root, r.File, "r:" + string(k.collection) + ":" + string(k.id)
+				}
+			}
+		}
+		return c.Root, "", ""
+	}
+	return "", "", ""
+}
+
+// ClearRun forgets what the sends and runs reported. The validation problems stay: they
 // are the files' own and go when the files are fixed.
 func (p *Problems) ClearRun() {
-	p.run = map[flowi.RequestTarget][]Problem{}
+	p.run = map[runKey][]Problem{}
+	p.runDiags = map[runKey]diag.List{}
 	for _, f := range p.onChange {
 		f()
 	}
 }
 
-// lastSendText is the "where" of a problem reported by a send.
-const lastSendText = "last send"
+// lastSendText and lastRunText are the "where" of a problem reported by a send, and by a flow run.
+const (
+	lastSendText = "last send"
+	lastRunText  = "last run"
+)
+
+func lastRunTextOf(k runKey) string {
+	if k.flow {
+		return lastRunText
+	}
+	return lastSendText
+}
 
 // Items are the problems: validation first (errors first as validate sorts
 // them), then what the last sends reported.
 func (p *Problems) Items() []Problem {
 	out := slices.Clone(p.items)
-	targets := make([]flowi.RequestTarget, 0, len(p.run))
-	for t := range p.run {
-		targets = append(targets, t)
+	targets := make([]runKey, 0, len(p.run))
+	for k := range p.run {
+		targets = append(targets, k)
 	}
-	slices.SortFunc(targets, func(a, b flowi.RequestTarget) int {
-		if a.Collection != b.Collection {
-			return compareIDs(string(a.Collection), string(b.Collection))
+	slices.SortFunc(targets, func(a, b runKey) int {
+		if a.collection != b.collection {
+			return compareIDs(string(a.collection), string(b.collection))
 		}
-		return compareIDs(string(a.Request), string(b.Request))
+		if a.flow != b.flow {
+			if a.flow {
+				return 1 // requests first, then flows
+			}
+			return -1
+		}
+		return compareIDs(string(a.id), string(b.id))
 	})
-	for _, t := range targets {
-		out = append(out, p.run[t]...)
+	for _, k := range targets {
+		out = append(out, p.run[k]...)
 	}
 	return out
 }

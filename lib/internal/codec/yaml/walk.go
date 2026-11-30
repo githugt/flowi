@@ -3,6 +3,7 @@
 package yamlcodec
 
 import (
+	"strings"
 	"time"
 
 	"github.com/goccy/go-yaml/ast"
@@ -205,6 +206,33 @@ func (m *mapping) integer(key string) int64 {
 		}
 	}
 	m.d.typeError(e.path, n, key, "a whole number")
+	return 0
+}
+
+// receiveAllWord is what a receive's count says to keep every message until the timeout.
+const receiveAllWord = "all"
+
+// receiveCount reads the count of a receive: a whole number, or all (model.AsyncReceive: -1).
+func (m *mapping) receiveCount() int {
+	e, ok := m.take("count")
+	if !ok {
+		return 0
+	}
+	n, ok := m.d.unwrap(e.value, e.path, "count")
+	if !ok {
+		return 0
+	}
+	switch v := n.(type) {
+	case *ast.IntegerNode:
+		if i, ok := normaliseInt(v.Value).(int64); ok {
+			return int(i)
+		}
+	case *ast.StringNode:
+		if strings.EqualFold(strings.TrimSpace(v.Value), receiveAllWord) {
+			return -1
+		}
+	}
+	m.d.typeError(e.path, n, "count", "a whole number or all")
 	return 0
 }
 

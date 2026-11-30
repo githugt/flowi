@@ -51,6 +51,8 @@ type fakeRuntime struct {
 	requestFor func(RequestCall) Outcome // when set, answers each request
 }
 
+func (f *fakeRuntime) StepLabel(id string) string { return id }
+
 func (f *fakeRuntime) CheckSchema(step string) SchemaCheck { return f.schemaOut[step] }
 
 func newFakeRuntime() *fakeRuntime {

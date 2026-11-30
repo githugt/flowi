@@ -3,6 +3,7 @@
 package flowi
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -88,5 +89,68 @@ func TestOpenConnection_Given_a_request_that_is_not_a_message_request_or_cannot_
 	}
 	if queueErr == nil {
 		t.Error("a queue service was opened as a connection")
+	}
+}
+
+// Before: a connection kept open left nothing behind: its messages were gone when it closed.
+func TestKeptFinish_Given_messages_were_sent_and_received_Then_they_are_the_latest_saved_response(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, err := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "chat/live", model.ProtocolWS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, r, _ := w.requestFor(target)
+	v := r.Versions[0]
+	v.Async.Server = echoServer(t)
+	kept, err := w.OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kept.Close()
+	sent, _ := kept.Session.Send(t.Context(), transport.Message{Body: []byte("one")})
+	kept.Note(sent)
+	got, _ := kept.Session.Receive(t.Context(), transport.Receive{Count: 1, Timeout: 5 * time.Second})
+	kept.Note(got[0])
+
+	// Act
+	rec, err := kept.Finish(nil)
+
+	// Assert
+	if err != nil || rec == nil || len(rec.Messages) != 2 || rec.Messages[0].Direction != "sent" || rec.Messages[1].Body.Text != "echo: one" || rec.Outcome != "ok" {
+		t.Fatalf("record %+v err %v", rec, err)
+	}
+	saved, ok := w.LastResponse(target, v.Label)
+	if !ok || len(saved.Messages) != 2 {
+		t.Fatalf("saved %+v ok %v", saved, ok)
+	}
+	if again, _ := kept.Finish(nil); again != nil {
+		t.Error("a second Finish recorded the connection again")
+	}
+}
+
+func TestKeptFinish_Given_no_message_Then_nothing_is_recorded_and_a_lost_connection_is_an_error_outcome(t *testing.T) {
+	w := demoWorkspace(t)
+	target, _ := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "chat/quiet", model.ProtocolWS)
+	_, r, _ := w.requestFor(target)
+	v := r.Versions[0]
+	v.Async.Server = echoServer(t)
+	kept, err := w.OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kept.Close()
+
+	rec, err := kept.Finish(nil)
+
+	if rec != nil || err != nil {
+		t.Fatalf("record %+v err %v", rec, err)
+	}
+	kept2, _ := w.OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
+	defer kept2.Close()
+	kept2.Note(transport.Message{Direction: "received", Body: []byte("x")})
+	lost, _ := kept2.Finish(errors.New("connection lost"))
+	if lost == nil || lost.Outcome != "error" {
+		t.Fatalf("record %+v", lost)
 	}
 }

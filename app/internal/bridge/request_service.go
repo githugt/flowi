@@ -186,6 +186,14 @@ func (s *RequestService) open(node string) (RequestView, error) {
 	req.SetScheduler(s.app.scheduler)
 	o := &openRequest{req: req, format: vm.ViewJSON, snip: vm.NewSnippet(s.app.backend, s.app.worker, s.app.workspace, req, s.snippetExcludesSecrets()), live: vm.NewLive(s.app.backend, s.app.worker)}
 	o.live.OnChange(func() { s.app.emit("live", liveViewOf(node, o.live)) })
+	o.live.OnRecord(func(t flowi.RequestTarget, version string, rec *engine.Record, err error) {
+		if err != nil {
+			s.app.emit("notice", Notice{Level: "error", Text: "The messages of the connection could not be saved: " + vm.ErrorText(err)})
+		}
+		if rec != nil {
+			s.app.send.AddRecord(t, version, rec)
+		}
+	})
 	req.OnChange(func() {
 		s.app.workspace.SetLabel(node, shownLabel(s.app.workspace, node, req))
 		s.app.emit("request", s.view(node, o))

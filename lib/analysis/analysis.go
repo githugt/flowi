@@ -33,12 +33,14 @@ type VersionUsage struct {
 
 // Report is the impact of one request: its versions and their consumers.
 type Report struct {
-	Collection   string         `json:"collection"`
-	CollectionID model.ID       `json:"collection_id"`
-	Request      string         `json:"request"` // path, e.g. auth/login
-	RequestID    model.ID       `json:"request_id"`
-	Versions     []VersionUsage `json:"versions"`
-	Status       Status         `json:"status"` // the worst version's
+	Collection   string   `json:"collection"`
+	CollectionID model.ID `json:"collection_id"`
+	Request      string   `json:"request"` // path, e.g. auth/login
+	// Label names the request in a message: its name, then its path.
+	Label     string         `json:"label"`
+	RequestID model.ID       `json:"request_id"`
+	Versions  []VersionUsage `json:"versions"`
+	Status    Status         `json:"status"` // the worst version's
 }
 
 // Impact reports who uses request t, across every collection in cs, and
@@ -98,7 +100,7 @@ func hasConsumers(r Report) bool {
 }
 
 func reportOf(ix *index, c model.Collection, r model.Request, versions []model.RequestVersion, src Contracts) (Report, diag.List) {
-	rep := Report{Collection: c.Manifest.Name, CollectionID: c.Manifest.ID, Request: r.Path, RequestID: r.ID, Status: Compatible}
+	rep := Report{Collection: c.Manifest.Name, CollectionID: c.Manifest.ID, Request: r.Path, Label: r.Label(), RequestID: r.ID, Status: Compatible}
 	var diags diag.List
 	for _, v := range versions {
 		u, d := usageOf(ix, c, r, v, src)
@@ -136,6 +138,14 @@ func Warnings(reports []Report) diag.List {
 	return unique(out)
 }
 
+// named is how a message names the request: its label, or its path for a report that has none.
+func (r Report) named() string {
+	if r.Label != "" {
+		return r.Label
+	}
+	return r.Request
+}
+
 func consumerWarnings(rep Report, u VersionUsage, c Consumer) diag.List {
 	var out diag.List
 	for _, r := range c.Reads {
@@ -144,11 +154,11 @@ func consumerWarnings(rep Report, u VersionUsage, c Consumer) diag.List {
 		}
 		at := diag.Location{File: r.File, Path: r.Path}
 		if r.Kind == ReadInput {
-			out = append(out, diag.New(diag.CodeContractInput, at, map[string]string{"node": r.Reader, "name": r.Target, "request": rep.Request, "version": u.Version}))
+			out = append(out, diag.New(diag.CodeContractInput, at, map[string]string{"node": cmpOr(r.ReaderName, r.Reader), "name": r.Target, "request": rep.named(), "version": u.Version}))
 			continue
 		}
 		out = append(out, diag.New(diag.CodeContractBroken, at, map[string]string{
-			"reader": readerName(c, r), "read": r.Expr + " (" + r.Target + ")", "request": rep.Request, "version": u.Version,
+			"reader": readerName(c, r), "read": r.Expr + " (" + r.Target + ")", "request": rep.named(), "version": u.Version,
 			"source": strings.TrimPrefix(r.Reason, "not in "),
 		}))
 	}
@@ -159,7 +169,7 @@ func consumerWarnings(rep Report, u VersionUsage, c Consumer) diag.List {
 func readerName(c Consumer, r Read) string {
 	switch {
 	case r.Reader != "":
-		return `node "` + r.Reader + `"`
+		return `node "` + cmpOr(r.ReaderName, r.Reader) + `"`
 	case c.Kind == KindRequest:
 		return "the request"
 	case c.Flow != "":

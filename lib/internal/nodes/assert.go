@@ -35,7 +35,7 @@ func assertSpec() Spec {
 func runAssert(_ context.Context, n model.Node, s *State) Outcome {
 	check, step, problemStep := stringParam(n, "check"), stringParam(n, "schema"), stringParam(n, "problem")
 	if check == "" && step == "" && problemStep == "" {
-		return Outcome{Diags: diag.List{diag.New(diag.CodeRunAssertFailed, diag.Location{}, map[string]string{"check": "(nothing to check: give check, schema or problem)", "message": "", "node": n.ID})}}
+		return Outcome{Diags: diag.List{diag.New(diag.CodeRunAssertFailed, diag.Location{}, map[string]string{"check": "(nothing to check: give check, schema or problem)", "message": "", "node": n.Label()})}}
 	}
 	warn := stringParam(n, "on_fail") == "warn"
 	if check != "" {
@@ -66,7 +66,7 @@ func runCheck(n model.Node, s *State, check string, warn bool) diag.List {
 	if saw := Saw(check, s.Scope()); saw != "" {
 		message = strings.TrimSpace(message + " " + saw)
 	}
-	return Failed(n.ID, check, message, warn, s.Emit)
+	return Failed(n.Label(), check, message, warn, s.Emit)
 }
 
 // maxSaw is how many values of a failed check are shown, and sawWidth how long each one may be.
@@ -139,7 +139,7 @@ func runSchemaCheck(n model.Node, s *State, step string, warn bool) diag.List {
 		res = s.Runtime.CheckSchema(step)
 	}
 	if !res.Found {
-		return diag.List{diag.New(diag.CodeRunAssertNoSchema, diag.Location{}, map[string]string{"node": n.ID, "step": step})}
+		return diag.List{diag.New(diag.CodeRunAssertNoSchema, diag.Location{}, map[string]string{"node": n.Label(), "step": stepName(s, step)})}
 	}
 	var out diag.List
 	for _, v := range res.Violations[:min(len(res.Violations), maxSchemaDiags)] {
@@ -160,7 +160,7 @@ func runSchemaCheck(n model.Node, s *State, step string, warn bool) diag.List {
 func runProblemCheck(n model.Node, s *State, step string, warn bool) diag.List {
 	status, contentType, body, ok := receivedBy(s, step)
 	if !ok {
-		return diag.List{diag.New(diag.CodeRunNoResponse, diag.Location{}, map[string]string{"node": n.ID, "step": step})}
+		return diag.List{diag.New(diag.CodeRunNoResponse, diag.Location{}, map[string]string{"node": n.Label(), "step": stepName(s, step)})}
 	}
 	violations := problem.Check(status, contentType, body)
 	if len(violations) == 0 {
@@ -170,7 +170,7 @@ func runProblemCheck(n model.Node, s *State, step string, warn bool) diag.List {
 	for _, v := range violations[:min(len(violations), maxSchemaDiags)] {
 		said = append(said, v.Path+" "+v.Message)
 	}
-	d := diag.New(diag.CodeRunNotProblem, diag.Location{}, map[string]string{"node": n.ID, "step": step, "problems": strings.Join(said, "; ")})
+	d := diag.New(diag.CodeRunNotProblem, diag.Location{}, map[string]string{"node": n.Label(), "step": stepName(s, step), "problems": strings.Join(said, "; ")})
 	if warn {
 		d.Severity = diag.SeverityWarning
 		s.Emit.Warn(d)
@@ -215,4 +215,12 @@ func Failed(node, check, message string, warn bool, emit Emitter) diag.List {
 		return nil
 	}
 	return diag.List{diag.New(diag.CodeRunAssertFailed, diag.Location{}, args)}
+}
+
+// stepName is the step with this id as a message names it, when the run can say.
+func stepName(s *State, id string) string {
+	if s == nil || s.Runtime == nil {
+		return id
+	}
+	return s.Runtime.StepLabel(id)
 }

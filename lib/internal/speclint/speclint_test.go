@@ -391,3 +391,60 @@ func TestParseConfig_Given_note_When_read_Then_it_is_a_level(t *testing.T) {
 		t.Fatalf("cfg %v problems %v", cfg, problems)
 	}
 }
+
+func TestLint_Given_an_operation_with_a_summary_Then_findings_name_it_as_the_request_is_named(t *testing.T) {
+	spec := `
+openapi: 3.0.3
+info: {title: Events, version: "1", description: Events}
+paths:
+  /events:
+    get:
+      operationId: streamEvents
+      summary: Listen to the event stream
+      responses: {"200": {description: ok}}
+  /plain:
+    get:
+      operationId: plainGet
+      responses: {"200": {description: ok}}
+  /bare:
+    get:
+      responses: {"200": {description: ok}}
+`
+
+	got := lint(t, spec, Config{"operation-security": LevelWarning, "operation-id": LevelWarning, "operation-description": LevelWarning})
+
+	wheres := map[string]bool{}
+	for _, d := range got {
+		wheres[d.Args["where"]] = true
+	}
+	// Before: every finding said "GET /events", though the request list says "Listen to the event stream".
+	for _, want := range []string{"Listen to the event stream (GET /events)", "plainGet (GET /plain)", "GET /bare"} {
+		if !wheres[want] {
+			t.Errorf("no finding about %q in %v", want, wheres)
+		}
+	}
+}
+
+func TestLint_Given_an_AsyncAPI_server_with_credentials_Then_a_local_one_is_not_flagged_and_a_remote_one_hides_them(t *testing.T) {
+	spec := `
+asyncapi: 3.0.0
+info: {title: Queue, version: "1", description: Queue}
+servers:
+  local: {host: "flowi:flowi@localhost:5673", protocol: amqp}
+  compose: {host: "broker:5672", protocol: amqp}
+  prod: {host: "app:s3cret@mq.example.test:5672", protocol: amqp}
+`
+
+	got := lint(t, spec, nil)
+
+	var servers []string
+	for _, d := range got {
+		if d.Code == diag.CodeSpecPlaintext {
+			servers = append(servers, d.Args["server"])
+		}
+	}
+	// Before: the local server was reported, and the remote one was named with its password.
+	if len(servers) != 1 || servers[0] != "mq.example.test:5672 (amqp)" {
+		t.Fatalf("servers = %v", servers)
+	}
+}

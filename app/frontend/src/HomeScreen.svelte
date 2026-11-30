@@ -171,12 +171,12 @@
   .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; border: 1px dashed var(--line); border-radius: var(--r-xl); color: var(--muted); }
   .empty strong { color: var(--text); }
   .row { display: flex; gap: 8px; margin-top: 6px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-6); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(150px, calc(var(--font-size, 13px) * 7)), 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-6); }
   .tile { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-xl); font: inherit; }
   button.tile:hover { background: var(--raised-3); }
   .tile strong { font-size: var(--fs-xl); font-weight: 650; line-height: 1.1; }
   .tile strong.zero { color: var(--muted); }
-  .tile span { color: var(--muted); font-size: var(--fs-sm); }
+  .tile span { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .tile em { font-style: normal; color: var(--muted); font-size: var(--fs-xs); }
   .ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-6); }
   .idea { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 34px 14px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); }

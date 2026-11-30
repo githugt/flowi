@@ -147,7 +147,7 @@
             <!-- The stored value takes the box's place while it is shown; read only, so it cannot be mistaken for a new value. -->
             <TextInput readonly mono value={shown.value} label="Stored value of {s.name}" />
           {:else}
-            <TextInput type="password" label="Value of {s.name}" placeholder={s.state === 'stored' ? 'type to replace' : 'value'} bind:value={values[key(s)]} disabled={s.state === 'overridden'} /><HiddenChars value={values[key(s)] ?? ''} onclean={(t) => (values[key(s)] = t)} />
+            <TextInput type="password" label="Value of {s.name}" placeholder={s.state === 'stored' ? 'type to replace' : 'value'} bind:value={() => values[key(s)] ?? '', (v) => (values[key(s)] = v)} disabled={s.state === 'overridden'} /><HiddenChars value={values[key(s)] ?? ''} onclean={(t) => (values[key(s)] = t)} />
           {/if}
         </span>
         <Button type="submit" disabled={!values[key(s)] || shown?.id === key(s)}>Store</Button>

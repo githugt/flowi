@@ -161,3 +161,116 @@ func TestProblems_Given_a_note_Then_it_keeps_its_severity_and_is_counted_as_a_no
 		t.Errorf("summary %q", p.Summary())
 	}
 }
+
+func TestProblems_Given_a_warning_in_a_collection_file_Then_it_says_what_it_can_be_ignored_by(t *testing.T) {
+	// Arrange
+	c := vmtest.SampleCollection()
+	c.Flows = []model.Flow{{Meta: model.Meta{ID: "F1", Name: "Checkout"}, Path: "checkout", File: "/c/flows/checkout.flow.yaml"}}
+	warn := func(code diag.Code, file string, args map[string]string) diag.Diagnostic {
+		d := diag.New(code, diag.Location{File: file}, args)
+		d.Severity = diag.SeverityWarning
+		return d
+	}
+	b := &vmtest.Backend{Cols: []model.Collection{c}, Diags: diag.List{
+		warn(diag.CodeLintPlainKey, "/c/requests/auth/login.req.yaml", map[string]string{"host": "api.example.test"}),
+		warn(diag.CodeSpecSecurity, "/c/descriptions/shop.openapi.yaml", map[string]string{"where": "GET /x", "spec": "shop"}),
+		warn(diag.CodeLintWhitespace, "/c/flows/checkout.flow.yaml", map[string]string{"field": "x"}),
+		diag.New(diag.CodeYAMLSyntax, diag.Location{File: "/c/flowi.yaml"}, map[string]string{"detail": "bad"}),
+		warn(diag.CodeLintWhitespace, "/elsewhere/x.yaml", map[string]string{"field": "x"}),
+	}}
+	w := vmtest.SyncWorker()
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	w.Wait()
+	p := vm.NewProblems(b, w, ws)
+
+	// Act
+	p.Refresh()
+	w.Wait()
+
+	// Assert
+	items := p.Items()
+	if got := items[0].Ignore; got == nil || got.Collection != "C1" || got.File != "requests/auth/login.req.yaml" || got.Kind != "request" || got.Host != "api.example.test" {
+		t.Errorf("request warning: %+v", got)
+	}
+	if got := items[1].Ignore; got == nil || got.Kind != "description" || got.Host != "" {
+		t.Errorf("description warning: %+v", got)
+	}
+	if got := items[2].Ignore; got == nil || got.Kind != "flow" {
+		t.Errorf("flow warning: %+v", got)
+	}
+	if items[3].Ignore != nil || items[4].Ignore != nil {
+		t.Errorf("an error, and a file outside every collection, cannot be ignored: %+v %+v", items[3].Ignore, items[4].Ignore)
+	}
+}
+
+func TestProblems_Given_a_warning_from_a_send_Then_it_can_be_ignored_and_stays_out_afterwards(t *testing.T) {
+	// Arrange
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}
+	w := vmtest.SyncWorker()
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	w.Wait()
+	p := vm.NewProblems(b, w, ws)
+	target := flowi.RequestTarget{Collection: "C1", Request: "R1"}
+	deprecated := diag.New(diag.CodeRunDeprecated, diag.Location{}, map[string]string{"request": "Login", "notice": "gone on 1 May"})
+	deprecated.Severity = diag.SeverityWarning
+	failed := diag.New(diag.CodeRunExpectFailed, diag.Location{}, map[string]string{"request": "Login", "expected": "200", "status": "500"})
+
+	// Act
+	p.SetRun(target, diag.List{deprecated, failed})
+
+	// Assert: the warning says what it can be ignored by, the error does not
+	items := p.Items()
+	if len(items) != 2 || items[0].Ignore == nil || items[0].Ignore.Kind != "request" || items[0].Ignore.File != "requests/auth/login.req.yaml" || items[1].Ignore != nil {
+		t.Fatalf("items %+v", items)
+	}
+
+	// Act: ignoring it takes it out now, and a later send does not bring it back
+	rule := flowi.IgnoreRule{Code: diag.CodeRunDeprecated}
+	_ = b.IgnoreProblem("C1", rule)
+	p.DropRun("C1", rule)
+	p.SetRun(target, diag.List{deprecated, failed})
+
+	// Assert
+	if items := p.Items(); len(items) != 1 || items[0].Code != string(diag.CodeRunExpectFailed) {
+		t.Fatalf("after ignoring: %+v", items)
+	}
+}
+
+func TestProblems_Given_a_warning_from_a_flow_run_Then_it_is_listed_ignorable_and_stays_out_once_ignored(t *testing.T) {
+	// Before: a flow run's warnings went to the Run log and a count only, so they could not be ignored.
+	warned := engine.Warning{Diag: diag.New(diag.CodeRunFlaky, diag.Location{}, map[string]string{"node": "Login (x)", "try": "2", "tries": "3"})}
+	events := []engine.Event{warned, engine.RunFinished{Status: engine.StatusPassed}}
+	r, b, w, _ := runFixture(t, events)
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	w.Wait()
+	p := vm.NewProblems(b, w, ws)
+	r.OnWarnings(p.SetFlowRun)
+	r.IgnoreWith(p.IgnoredFor)
+
+	// Act
+	r.Run("staging", nil)
+	w.Wait()
+
+	// Assert: listed on the flow, with what it can be ignored by
+	items := p.Items()
+	if len(items) != 1 || items[0].Where != "last run" || items[0].Node != "f:C1:F1" || items[0].Ignore == nil || items[0].Ignore.Kind != "flow" || items[0].Ignore.File != "flows/signup.arazzo.yaml" {
+		t.Fatalf("items %+v", items)
+	}
+
+	// Act: ignored in the whole collection, it goes now and a later run does not bring it back, in the log or the count
+	rule := flowi.IgnoreRule{Code: diag.CodeRunFlaky}
+	_ = b.IgnoreProblem("C1", rule)
+	p.DropRun("C1", rule)
+	afterDrop := len(p.Items())
+	b.NextRun = &vmtest.Running{EventList: events, Result: engine.RunResult{Status: engine.StatusPassed}}
+	r.Run("staging", nil)
+	w.Wait()
+
+	// Assert
+	if afterDrop != 0 || len(p.Items()) != 0 || r.Warnings() != 0 {
+		t.Fatalf("after ignoring: dropped %d, then %v, warnings %d", afterDrop, p.Items(), r.Warnings())
+	}
+}

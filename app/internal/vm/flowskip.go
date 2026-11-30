@@ -79,7 +79,8 @@ func (r *FlowRun) SkipProblems() []SkipProblem {
 }
 
 func skipText(s analysis.SkipReader) string {
-	d := diag.New(diag.CodeRunSkipRead, diag.Location{}, map[string]string{"reader": s.Reader, "reads": s.Reads, "skipped": s.Skipped})
+	reader, skipped := s.Named()
+	d := diag.New(diag.CodeRunSkipRead, diag.Location{}, map[string]string{"reader": reader, "reads": s.Reads, "skipped": skipped})
 	msg, hint := diag.English().Message(d)
 	if hint == "" {
 		return msg

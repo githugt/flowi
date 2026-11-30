@@ -31,10 +31,12 @@ type Read struct {
 	Target string `json:"target"`           // what is checked: $.data.token, a header, cookie or input name
 	Via    string `json:"via,omitempty"`    // the extract name a node read goes through
 	Reader string `json:"reader,omitempty"` // the node whose template reads it; empty for flow-level templates
-	File   string `json:"file"`
-	Path   string `json:"path"` // YAML path of the reading template
-	Status Status `json:"status"`
-	Reason string `json:"reason,omitempty"`
+	// ReaderName is that node as a message names it: its name, then its id.
+	ReaderName string `json:"reader_name,omitempty"`
+	File       string `json:"file"`
+	Path       string `json:"path"` // YAML path of the reading template
+	Status     Status `json:"status"`
+	Reason     string `json:"reason,omitempty"`
 
 	steps []string // body path steps, for ReadBody
 }

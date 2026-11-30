@@ -23,7 +23,7 @@ func (w *Workspace) Impact(t RequestTarget, version string) (analysis.Report, di
 	}
 	if version != "" && !slices.ContainsFunc(r.Versions, func(v model.RequestVersion) bool { return v.Label == version }) {
 		return analysis.Report{}, nil, diag.List{diag.New(diag.CodeVersionPinnedAbsent, diag.Location{File: r.File},
-			map[string]string{"label": version, "request": r.Path})}.Err()
+			map[string]string{"label": version, "request": r.Label()})}.Err()
 	}
 	w.mu.RLock()
 	defer w.mu.RUnlock()

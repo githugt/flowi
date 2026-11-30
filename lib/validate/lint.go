@@ -12,6 +12,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/credname"
+	"github.com/githugt/flowi/lib/internal/nethost"
 	"github.com/githugt/flowi/lib/internal/yamlpath"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -284,14 +285,7 @@ func hostPart(raw string) string {
 }
 
 // isPrivateHost is a name or address that stays on this machine or a private network.
-func isPrivateHost(h string) bool {
-	h = strings.ToLower(h)
-	if h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || !strings.Contains(h, ".") {
-		return true
-	}
-	ip := net.ParseIP(h)
-	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified())
-}
+func isPrivateHost(h string) bool { return nethost.Private(h) }
 
 // plainGRPC warns for a gRPC call that goes without TLS to a host that is not on this machine or a private network.
 // A scheme of grpc:// is plaintext by choice, and so is a bare address of a local host; a server written with a

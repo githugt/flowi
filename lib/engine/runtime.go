@@ -171,6 +171,14 @@ func (rt *nodeRuntime) Report(of string) (report.Run, bool) {
 // CheckSchema checks what request step `step` received against the response
 // schema kept for its request. It finds nothing (Found false) when the step
 // is not a request step of this flow, has not run, or no schema is kept.
+// StepLabel names a step of the flow being run as a message does.
+func (rt *nodeRuntime) StepLabel(id string) string {
+	if rt.f == nil || rt.f.fs == nil || rt.f.fs.flow == nil {
+		return id
+	}
+	return model.NodeLabel(rt.f.fs.flow.Nodes, id)
+}
+
 func (rt *nodeRuntime) CheckSchema(step string) nodes.SchemaCheck {
 	matcher, ok := rt.r.deps.Schemas.(SchemaMatcher)
 	flow := rt.f.fs.flow
@@ -197,7 +205,7 @@ func (rt *nodeRuntime) CheckSchema(step string) nodes.SchemaCheck {
 	}
 	version := chosen.Label
 	violations, found := matcher.Match(coll, req, version, status, got["body"])
-	out := nodes.SchemaCheck{Found: found, Request: req.Path, Status: status}
+	out := nodes.SchemaCheck{Found: found, Request: req.Label(), Status: status}
 	for _, v := range violations {
 		out.Violations = append(out.Violations, nodes.SchemaViolation{Path: v.Path, Message: v.Message})
 	}

@@ -28,7 +28,7 @@ func loopControlProblems(l sites.NodeList, inLoop bool) diag.List {
 	for i, n := range l.Value {
 		at := yamlpath.Index(l.Path, i)
 		if n.Type == "loop_control" && !inLoop {
-			out = append(out, diag.New(diag.CodeNodeLoopControl, diag.Location{File: l.File, Path: at}, map[string]string{"node": n.ID}))
+			out = append(out, diag.New(diag.CodeNodeLoopControl, diag.Location{File: l.File, Path: at}, map[string]string{"node": n.Label()}))
 		}
 		for _, child := range sites.ChildLists(n, at) {
 			// a loop's body starts a loop; every other list (then, else, cases, branches) keeps the one around it

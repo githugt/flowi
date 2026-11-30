@@ -412,7 +412,7 @@ func codeTable() map[Code]codeInfo {
 		CodeLintPlainKey:   {w, "{field} sends a credential over {scheme} to {host}, which is not encrypted" + hintMarker + "use https (or wss), unless this host is on a network you trust"},
 		CodeLintLiteralKey: {w, "{field} holds a credential typed in directly" + hintMarker + "keep it as a secret and write {{secret.name}} here, so it does not reach git"},
 
-		CodeSpecInfo:       {w, "{spec} does not say what the API is for" + hintMarker + "write info.description in the description, or add it in an overlay"},
+		CodeSpecInfo:       {w, "The API in {spec} does not say what it is for" + hintMarker + "write info.description in the description, or add it in an overlay"},
 		CodeSpecSummary:    {w, "{where} in {spec} has no summary or description" + hintMarker + "say what it does: summary for a line, description for the detail"},
 		CodeSpecOperation:  {w, "{where} in {spec} has no operationId" + hintMarker + "give it one: Arazzo steps and generated clients refer to an operation by it"},
 		CodeSpecTags:       {w, "{where} in {spec} has no tag" + hintMarker + "tag it, so it is grouped with the others in a folder and in docs"},

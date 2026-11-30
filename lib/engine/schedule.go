@@ -247,12 +247,12 @@ func (lr *listRun) finish(c completion) {
 	lr.r.inflight.remove(lr.f.path(n.ID))
 	switch {
 	case c.res.handled:
-		lr.r.warn(diag.New(diag.CodeRunHandled, diag.Location{}, map[string]string{"node": n.ID, "on_error": n.OnError}))
+		lr.r.warn(diag.New(diag.CodeRunHandled, diag.Location{}, map[string]string{"node": n.Label(), "on_error": n.OnError}))
 		lr.jump(c.i, n.OnError)
 	case c.res.status == StatusCancelled && lr.ctx.Err() != nil:
 		lr.interrupted = true
 	case lr.isFailure(c.res) && lr.failureTaken(c.i, c.res):
-		lr.r.warn(diag.New(diag.CodeRunHandled, diag.Location{}, map[string]string{"node": n.ID, "on_error": "an arrow for its outcome"}))
+		lr.r.warn(diag.New(diag.CodeRunHandled, diag.Location{}, map[string]string{"node": n.Label(), "on_error": "an arrow for its outcome"}))
 	case lr.unhandledFailure(c.res):
 		lr.failed = append(lr.failed, c.res)
 		lr.applyPolicy()
