@@ -22,15 +22,23 @@ type probe struct {
 	inflight int
 	peak     int
 	behave   map[string]func(ctx context.Context, s *nodes.State) nodes.Outcome
+	// afterEnd runs, by node path, once the node's end is recorded. A test sets it before the run: closing a channel
+	// from the behaviour instead lets a waiting node record its end before this one's.
+	afterEnd map[string]func()
 }
 
 func newProbe() *probe {
-	return &probe{starts: map[string]int{}, ends: map[string]int{}, behave: map[string]func(context.Context, *nodes.State) nodes.Outcome{}}
+	return &probe{starts: map[string]int{}, ends: map[string]int{}, afterEnd: map[string]func(){}, behave: map[string]func(context.Context, *nodes.State) nodes.Outcome{}}
 }
 
 func (p *probe) run(ctx context.Context, n model.Node, s *nodes.State) nodes.Outcome {
 	p.mark(s.Path, true)
-	defer p.mark(s.Path, false)
+	defer func() {
+		p.mark(s.Path, false)
+		if f := p.afterEnd[s.Path]; f != nil {
+			f()
+		}
+	}()
 	if b, ok := p.behave[n.ID]; ok {
 		return b(ctx, s)
 	}
