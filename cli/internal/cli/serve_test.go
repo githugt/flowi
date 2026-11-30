@@ -3,10 +3,12 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/serve/replay"
 )
 
 func TestServeFlags_Given_fault_flags_Then_they_reach_the_serve_options(t *testing.T) {
@@ -73,5 +75,23 @@ func TestServeFlags_Given_tls_flags_Then_they_reach_the_serve_options(t *testing
 
 	if got.TLSCert != "c.pem" || got.TLSKey != "k.pem" || !got.InsecureListen {
 		t.Fatalf("options %+v", got)
+	}
+}
+
+func TestPrintTraffic_Given_calls_logged_before_it_started_Then_they_print_once_and_the_newer_ones_follow(t *testing.T) {
+	// Before: only calls that came after the subscription were printed, so a call made as soon as the listener opened
+	// was missing from the output (seen on macOS in CI: POST /v1/login absent from what `flowi serve` printed).
+	history := []replay.Entry{{Seq: 1, Method: "POST", Path: "/v1/login", Status: 200, Match: replay.MatchOK}, {Seq: 2, Method: "POST", Path: "/v2/login", Status: 200, Match: replay.MatchOK}}
+	live := make(chan replay.Entry, 3)
+	live <- replay.Entry{Seq: 2, Method: "POST", Path: "/v2/login", Status: 200, Match: replay.MatchOK} // also in the history
+	live <- replay.Entry{Seq: 3, Method: "GET", Path: "/nowhere", Status: 404, Match: replay.MatchNone}
+	close(live)
+	var out strings.Builder
+
+	printTraffic(&out, history, live)
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 || !strings.Contains(lines[0], "POST /v1/login") || !strings.Contains(lines[1], "POST /v2/login") || !strings.Contains(lines[2], "GET /nowhere") {
+		t.Fatalf("printed %q", lines)
 	}
 }

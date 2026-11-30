@@ -292,6 +292,47 @@ func TestRun_should_resume_a_named_consumer_after_the_last_acked_message(t *test
 	}
 }
 
+func TestRun_Given_a_named_consumer_When_the_run_ends_Then_no_message_is_left_in_flight(t *testing.T) {
+	// Before: the message the consumer was already holding was given back (Nak) from a goroutine that nothing waited
+	// for, while Run closed the connection. When the close won, the Nak was lost, the message stayed in flight until
+	// the ack wait passed, and the next run of the named consumer skipped it (first [m1] second [m3]); seen on macOS.
+	url := startServer(t, nil)
+	js := makeStream(t, url, "ORDERS", "orders.>")
+	for i := 1; i <= 3; i++ {
+		if _, err := js.Publish(t.Context(), "orders.placed", []byte(fmt.Sprint("m", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	op := transport.Operation{
+		Server: url, Channel: "orders.placed", Binding: map[string]string{"stream": "ORDERS", "consumer": "c1", "deliver": "all"},
+		Receive: &transport.Receive{Timeout: 5 * time.Second},
+	}
+
+	_, err := nats.New().Run(t.Context(), op)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	cons, cerr := js.Consumer(t.Context(), "ORDERS", "c1")
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		info, ierr := cons.Info(t.Context())
+		if ierr != nil {
+			t.Fatal(ierr)
+		}
+		if info.NumAckPending == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d messages are still in flight after the run ended", info.NumAckPending)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestRun_should_get_a_stream_reply_but_not_its_own_message(t *testing.T) {
 	url := startServer(t, nil)
 	js := makeStream(t, url, "RPC", "rpc.>")
