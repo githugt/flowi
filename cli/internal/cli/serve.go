@@ -134,11 +134,29 @@ func runServe(cmd *cobra.Command, i do.Injector, f serveFlags) error {
 	}
 	out := cmd.OutOrStdout()
 	printServing(out, srv, s.Workspace)
+	printed := make(chan struct{})
 	if !f.quiet && srv.ReplayAddr() != "" {
-		go printTraffic(out, srv.Traffic().Subscribe(cmd.Context()))
+		// Subscribe first, then read what was already logged: a call that came between the listener opening
+		// and this point is printed, and one that came in between is not printed twice (printTraffic skips it).
+		live := srv.Traffic().Subscribe(cmd.Context())
+		go func() {
+			defer close(printed)
+			printTraffic(out, srv.Traffic().Entries(), live)
+		}()
+	} else {
+		close(printed)
 	}
-	return finishServe(cmd, srv.Wait())
+	err = srv.Wait()
+	// The last calls before Ctrl-C are still in the channel: let them print before "Stopped." and the exit.
+	select {
+	case <-printed:
+	case <-time.After(trafficFlushWait):
+	}
+	return finishServe(cmd, err)
 }
+
+// trafficFlushWait is how long the end of serve waits for the traffic lines still to be printed.
+const trafficFlushWait = time.Second
 
 // asServeError makes unusable options a usage error (exit 2).
 func asServeError(err error) error {
@@ -185,19 +203,31 @@ func printServing(w io.Writer, srv *flowi.Server, ws *flowi.Workspace) {
 	fmt.Fprintf(w, "Serving %d collection(s). Press Ctrl-C to stop.\n", len(ws.Collections()))
 }
 
-// printTraffic prints each replayed call until the channel closes.
-func printTraffic(w io.Writer, entries <-chan replay.Entry) {
-	for e := range entries {
-		what := e.Request
-		if what == "" {
-			what = "-"
-		}
-		extra := e.Match
-		if e.Example != "" {
-			extra += " " + e.Example
-		}
-		fmt.Fprintf(w, "%s  %s %s -> %d  %s  [%s]\n", e.At.Format("15:04:05"), e.Method, e.Path, e.Status, what, extra)
+// printTraffic prints the calls already logged, then each call that comes until the channel closes. A call is
+// printed once: live entries no newer than the history are skipped.
+func printTraffic(w io.Writer, history []replay.Entry, live <-chan replay.Entry) {
+	last := 0
+	for _, e := range history {
+		printEntry(w, e)
+		last = max(last, e.Seq)
 	}
+	for e := range live {
+		if e.Seq > last {
+			printEntry(w, e)
+		}
+	}
+}
+
+func printEntry(w io.Writer, e replay.Entry) {
+	what := e.Request
+	if what == "" {
+		what = "-"
+	}
+	extra := e.Match
+	if e.Example != "" {
+		extra += " " + e.Example
+	}
+	fmt.Fprintf(w, "%s  %s %s -> %d  %s  [%s]\n", e.At.Format("15:04:05"), e.Method, e.Path, e.Status, what, extra)
 }
 
 func newServeTokenCommand(i do.Injector) *cobra.Command {
