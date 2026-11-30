@@ -19,15 +19,15 @@ func TestLanes_should_bound_concurrency_and_keep_result_order(t *testing.T) {
 	f := newFixture(t)
 	p := newProbe()
 	secondDone := make(chan struct{})
+	// Before: iteration 1 closed this from its behaviour, which returns before the probe records its end, so iteration 0
+	// could record its end first and the check below failed now and then (seen on ubuntu in CI).
+	p.afterEnd["users[1]/work"] = func() { close(secondDone) }
 	p.behave["work"] = func(ctx context.Context, s *nodes.State) nodes.Outcome {
-		if s.Path == "users[0]/work" { // finishes only after iteration 1: out of order
+		if s.Path == "users[0]/work" { // finishes only after iteration 1 has ended: out of order
 			select {
 			case <-secondDone:
 			case <-ctx.Done():
 			}
-		}
-		if s.Path == "users[1]/work" {
-			defer close(secondDone)
 		}
 		item, _ := s.Scope().Values["item"].(int)
 		s.Vars.Set("mine", item*10)
