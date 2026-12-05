@@ -55,6 +55,7 @@ func checks() []check {
 		checkLint,
 		checkHeaderNames,
 		checkMethods,
+		checkKeeps,
 		checkAsync,
 		checkDataset,
 		checkGraphQL,

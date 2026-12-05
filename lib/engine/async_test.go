@@ -24,10 +24,22 @@ type scripted struct {
 	err      error
 	block    bool // wait for the context to end
 	ended    bool // the server finished the stream itself, whatever was asked for
+	// listens: an untimed receive keeps the incoming messages and ends when the context does, as transport.Wait does.
+	listens     bool
+	hadDeadline bool // the context the transport ran with had a deadline
 }
 
 func (s *scripted) Run(ctx context.Context, op transport.Operation) (transport.Result, error) {
 	s.got = op
+	_, s.hadDeadline = ctx.Deadline()
+	if s.listens && op.Receive != nil && op.Receive.Untimed() {
+		res := transport.Result{}
+		for _, body := range s.incoming {
+			res.Received = append(res.Received, transport.Message{Direction: "received", Body: []byte(body)})
+		}
+		<-ctx.Done()
+		return res, nil
+	}
 	if s.block {
 		<-ctx.Done()
 		return transport.Result{}, context.Cause(ctx)
@@ -474,5 +486,39 @@ func TestSend_Async_Given_a_receive_of_all_Then_the_transport_is_asked_to_listen
 	}
 	if res.Record == nil || len(res.Record.Messages) != 2 {
 		t.Fatalf("record %+v", res.Record)
+	}
+}
+
+// Before: a receive always had a timeout, so there was no way to listen until the send was stopped, and a stop
+// threw away the messages that had arrived.
+func TestSend_Async_Given_a_receive_with_no_timeout_When_stopped_Then_it_keeps_the_messages_and_passes(t *testing.T) {
+	tr := &scripted{listens: true, incoming: []string{`{"id":1}`, `{"id":2}`}}
+	f := newFixture(t)
+	f.transports = transport.Registry{"mqtt": tr}
+	r := f.addRequest("orders/placed", asyncVersion(model.Async{Receive: &model.AsyncReceive{Count: -1, NoTimeout: true}}))
+	ctx, cancel := context.WithCancel(context.Background())
+	s := StartSend(ctx, f.deps(), f.input(r))
+
+	time.AfterFunc(50*time.Millisecond, cancel) // the person presses Stop
+	for range s.Events() {
+	}
+	res := s.Wait()
+
+	if res.Status != StatusPassed || res.Record == nil || len(res.Record.Messages) != 2 {
+		t.Fatalf("status %s record %+v diags %v", res.Status, res.Record, res.Diags)
+	}
+	if tr.hadDeadline || !tr.got.Receive.NoTimeout {
+		t.Fatalf("an untimed receive ran with a deadline (%v) or without the flag: %+v", tr.hadDeadline, tr.got.Receive)
+	}
+}
+
+func TestSend_Async_Given_a_receive_with_a_timeout_Then_the_transport_runs_under_a_deadline(t *testing.T) {
+	tr := &scripted{incoming: []string{`{"id":1}`}}
+	v := asyncVersion(model.Async{Receive: &model.AsyncReceive{Count: -1, Timeout: time.Second}})
+
+	sendAsync(t, tr, v, nil)
+
+	if !tr.hadDeadline || tr.got.Receive.NoTimeout {
+		t.Fatalf("deadline %v receive %+v", tr.hadDeadline, tr.got.Receive)
 	}
 }

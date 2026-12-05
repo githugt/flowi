@@ -19,10 +19,14 @@ export interface NodeUi {
   respScroll: number
   /** The tree's folds: which response they are for, Expand all or Collapse all, and the branches changed by hand. */
   respFold: { at: string; all: boolean | null; open: Record<string, boolean> } | null
+  /** The send the response is compared with, picked from the sends of the request (its id; 0 for the nearest good one). */
+  respBaseline: number
+  /** The response tree shows only what changed since the last good response. */
+  respOnlyChanges: boolean
 }
 
 const state = new Map<string, NodeUi>()
-const fresh = (): NodeUi => ({ section: '', stepSection: '', hooks: 'all', replay: false, respTab: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null })
+const fresh = (): NodeUi => ({ section: '', stepSection: '', hooks: 'all', replay: false, respTab: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null, respOnlyChanges: false, respBaseline: 0 })
 
 /** The state of a node: a copy, so a caller changes it only through setNodeUi. */
 export function nodeUi(node: string): NodeUi {

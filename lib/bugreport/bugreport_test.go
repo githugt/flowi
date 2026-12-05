@@ -104,3 +104,52 @@ func TestBuild_should_keep_a_template_reference_in_a_credential_field(t *testing
 		t.Fatalf("%v\n%s", rep.Masked, rep.Markdown)
 	}
 }
+
+func TestBuild_Given_a_reason_When_the_send_failed_Then_it_is_listed_and_masked_before_the_curl_line(t *testing.T) {
+	rec := sample()
+
+	rep := bugreport.Build(rec, bugreport.Options{Why: []string{"The server did not accept the credentials", "The response body says bad " + vault.Mask}})
+
+	if !strings.Contains(rep.Markdown, "**Why it failed**\n\n- The server did not accept the credentials\n") {
+		t.Errorf("no reason:\n%s", rep.Markdown)
+	}
+	if strings.Contains(rep.Markdown, vault.Mask) {
+		t.Errorf("a secret leaked:\n%s", rep.Markdown)
+	}
+	why, curl := strings.Index(rep.Markdown, "**Why it failed**"), strings.Index(rep.Markdown, "**cURL**")
+	if why < 0 || curl < 0 || why > curl {
+		t.Errorf("the reason should come before the curl line:\n%s", rep.Markdown)
+	}
+}
+
+func TestBuild_Given_a_reason_with_a_flowi_secret_Then_the_secret_is_masked(t *testing.T) {
+	rec := sample()
+
+	rep := bugreport.Build(rec, bugreport.Options{Why: []string{"The server said token " + vault.Mask}})
+
+	if strings.Contains(rep.Markdown, vault.Mask) || !strings.Contains(rep.Markdown, "The server said token <secret>") {
+		t.Errorf("the reason leaked a secret:\n%s", rep.Markdown)
+	}
+}
+
+func TestBuild_Given_no_reason_Then_there_is_no_why_section(t *testing.T) {
+	rep := bugreport.Build(sample(), bugreport.Options{})
+
+	if strings.Contains(rep.Markdown, "Why it failed") {
+		t.Errorf("a reason appeared from nowhere:\n%s", rep.Markdown)
+	}
+}
+
+func TestBuild_Given_a_send_with_no_response_Then_the_error_of_the_last_attempt_is_shown(t *testing.T) {
+	// Before: a timeout or a TLS failure was reported as "no response" with no word of why.
+	rec := engine.Record{
+		Request:  engine.SentRequest{Method: "GET", URL: "https://api.test/slow"},
+		Attempts: []engine.AttemptRecord{{Error: "timed out after 30s"}},
+	}
+
+	rep := bugreport.Build(rec, bugreport.Options{})
+
+	if !strings.Contains(rep.Markdown, "→ no response") || !strings.Contains(rep.Markdown, "**Error**\n\n```\ntimed out after 30s\n```") {
+		t.Errorf("the error is missing:\n%s", rep.Markdown)
+	}
+}

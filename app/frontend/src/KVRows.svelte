@@ -33,6 +33,7 @@
     valuesOf = bindingValues,
     spans,
     suggest,
+    cardNode = '',
   }: {
     rows: KV[] | null
     onchange: (rows: Row[]) => void
@@ -52,6 +53,8 @@
     /** With these, values are drawn and completed as templates: {{…}} is coloured, an unknown name is marked, and typing {{ offers names. */
     spans?: (text: string) => Promise<any>
     suggest?: (text: string, caret: number) => Promise<any>
+    /** The request being edited: with it, a {{variable}} in a value opens its card (Ctrl- or Cmd-click, or Alt+Enter with the caret in it). */
+    cardNode?: string
   } = $props()
   const uid = $props.id()
 
@@ -153,7 +156,7 @@
       {/if}
       <input class="k" placeholder={keyLabel} bind:value={row.Key} oninput={commit} spellcheck="false" list={suggestKeys.length ? `${uid}-k` : undefined} />
       {#if spans && suggest}
-        <span class="cell" class:sensitive={sensitiveValue(row.Key, row.Value)}><TemplateField aria={`${valueLabel} of ${row.Key || 'this row'}`} value={row.Value} placeholder={valueLabel} {spans} {suggest} oninput={(t) => { row.Value = t; commit() }} /></span>
+        <span class="cell" class:sensitive={sensitiveValue(row.Key, row.Value)}><TemplateField {cardNode} aria={`${valueLabel} of ${row.Key || 'this row'}`} value={row.Value} placeholder={valueLabel} {spans} {suggest} oninput={(t) => { row.Value = t; commit() }} /></span>
       {:else}
       <span class="cell" class:sensitive={sensitiveValue(row.Key, row.Value)}><input class="v" placeholder={valueLabel} bind:value={row.Value} oninput={commit} spellcheck="false" list={suggestKeys.length && valuesOf(row.Key).length ? `${uid}-v${i}` : undefined} />
         {#if suggestKeys.length && valuesOf(row.Key).length}<datalist id={`${uid}-v${i}`}>{#each valuesOf(row.Key) as v}<option value={v}></option>{/each}</datalist>{/if}<HiddenChars value={row.Value} onclean={(t) => { row.Value = t; commit() }} /></span>

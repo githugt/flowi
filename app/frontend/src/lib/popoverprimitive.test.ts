@@ -15,7 +15,7 @@ describe('Popover', () => {
   it('keeps itself inside the window and takes its layers from the z-index tokens', () => {
     expect(popover).toContain('window.innerWidth - width')
     expect(popover).toContain('window.innerHeight - (drawn || height)')
-    expect(popover).toContain('var(--z-menu)')
+    expect(popover).toContain('var(--z-popup)')
   })
 
   // Before: it was placed by the `height` it was told, so a taller one ran off the foot of the window, and a hint opened

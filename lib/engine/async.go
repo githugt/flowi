@@ -83,8 +83,13 @@ func (x *execution) finishAsync(ctx context.Context, post []HookRef, b builtAsyn
 	}
 	res, err := x.runAsync(ctx, tr, b)
 	if ctx.Err() != nil {
-		x.fail(StatusCancelled, nil)
-		return
+		// A receive with no timeout ends by being stopped, and keeps what arrived; the steps after it still run.
+		if b.op.Receive == nil || !b.op.Receive.Untimed() || err != nil {
+			x.fail(StatusCancelled, nil)
+			return
+		}
+		x.r.listened.Store(true)
+		ctx = context.WithoutCancel(ctx)
 	}
 	x.record = x.newAsyncRecord(b, res, err)
 	x.emitAsyncReceived(res, err)
@@ -129,6 +134,9 @@ func (x *execution) emitAsyncReceived(res transport.Result, err error) {
 func (x *execution) runTransport(ctx context.Context, tr transport.Transport, b builtAsync) (transport.Result, error) {
 	budget := x.cfg.timeout
 	if rc := b.op.Receive; rc != nil {
+		if rc.Untimed() {
+			return tr.Run(ctx, b.op) // only stopping the send ends it
+		}
 		budget += rc.Normalized().Timeout
 	}
 	if budget > 0 {
@@ -229,7 +237,7 @@ func buildAsync(in buildInput) (builtAsync, diag.List) {
 	out.receive = normalizedReceive(a.Receive)
 	if a.Receive != nil {
 		rc := out.receive
-		op.Receive = &transport.Receive{Count: rc.Count, Timeout: rc.Timeout, MaxBytes: asyncMaxBytes}
+		op.Receive = &transport.Receive{Count: rc.Count, Timeout: rc.Timeout, NoTimeout: rc.NoTimeout, MaxBytes: asyncMaxBytes}
 	}
 	out.op = op
 	out.sent = SentRequest{

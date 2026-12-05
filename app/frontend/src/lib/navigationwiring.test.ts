@@ -45,7 +45,7 @@ describe('using an environment', () => {
 
 describe('the collection page', () => {
   it('should lead somewhere from its rows', () => {
-    expect(collection).toContain('Update from spec…')
+    expect(collection).toContain('Edit wording…')
     expect(collection).toContain("app.selectEnvironment(e.name)")
     expect(collection).toContain('Edit details…')
   })

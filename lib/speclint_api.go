@@ -30,6 +30,10 @@ const SpecLintFile = "lint.yaml"
 // SpecLintRules are the names of the rules a SpecLintFile can set.
 func SpecLintRules() []string { return speclint.RuleNames() }
 
+// SpecRuleOf names the rule that reports a finding with code, and what that rule asks for in a line. A finding of an
+// operation also carries its locator ("GET /pets") in Args["locator"], so it can be matched to a request.
+func SpecRuleOf(code diag.Code) (name, about string) { return speclint.RuleOf(code) }
+
 // SpecRule is one rule of the spec linter as a collection has it set.
 type SpecRule struct {
 	Name    string

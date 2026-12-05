@@ -68,6 +68,10 @@ func (rt *nodeRuntime) runLane(ctx context.Context, l nodes.Lane, laneJars bool,
 	if left != nil {
 		turn = &loopTurn{parent: rt.f.loop, left: left}
 		child.loop = turn
+		// Before: a connection a turn opened outlived it, so the next turn failed with "already open" under the
+		// same name and the first one stayed open until the run ended.
+		child.turn = &turnConns{}
+		defer child.turn.closeAll(&rt.r.conns)
 	}
 	res := rt.r.runList(ctx, child, l.Nodes)
 	out := nodes.LaneResult{Status: nodes.Status(res.status), Diags: res.diags, Left: turn != nil && turn.leftIn.Load()}

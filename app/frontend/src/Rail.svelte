@@ -5,6 +5,7 @@
   // of it). "Pin open" puts the sidebar back for this kind of tab.
   import { tick } from 'svelte'
   import { app } from './lib/app.svelte'
+  import { isMac } from './lib/commands'
   import { HOVER_OPEN_MS, railTools } from './lib/railtools'
   import Menu, { type MenuItem } from './Menu.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
@@ -13,6 +14,8 @@
   import MainMenuButton from './MainMenuButton.svelte'
   import Sidebar from './Sidebar.svelte'
   import type { RailGroup } from './lib/railgroups'
+  import { ui } from './lib/ui.svelte'
+  import IconButton from './IconButton.svelte'
 
   let { width, onexpand, onpin }: { width: number; onexpand: () => void; onpin: () => void } = $props()
 
@@ -123,8 +126,12 @@
     <div class="spacer"><MainMenuButton /></div>
     <button class="homebtn" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
     <button class="expand" title="Show the sidebar" aria-label="Show the sidebar" onclick={onexpand}><Icon name="list" /></button>
+    <IconButton icon="search" size={16} label="Search" hint={`Search · ${isMac() ? '⌘K' : 'Ctrl+K'}`} onclick={() => app.onMenu('jump')} />
     {#each groups as g}
       <button title={`${g.title}: show the tree`} aria-label={g.title} aria-haspopup="tree" aria-expanded={peek && shown === g.id} aria-controls="rail-panel" onpointerenter={() => hover(g.id)} onclick={(e) => void openGroup(g.id, e.currentTarget)}><Icon name={g.icon} /></button>
+      {#if g.id === 'collections'}
+        <IconButton icon="plus" size={14} label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
+      {/if}
     {/each}
     <span class="grow"></span>
     {#each railButtons as t (t.id)}

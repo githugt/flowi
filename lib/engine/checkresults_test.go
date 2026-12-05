@@ -66,3 +66,51 @@ type reportNodeChecks struct {
 	first, second string
 	n             int
 }
+
+// Before: body and headers were documented as names a check can read (and the editor wrote body.name == "x" from the
+// last response), but only response.body and response.headers resolved: "undefined body.name".
+func TestSend_Given_a_check_reads_body_and_headers_Then_they_resolve_like_response_body_and_headers(t *testing.T) {
+	f := newFixture(t)
+	r := f.addRequest("probe", model.RequestVersion{Method: "GET", URL: "{{env.base_url}}/echo/x",
+		Assert: []string{"body.path == '/echo/x'", "body.path == response.body.path", "headers != empty", "body.nope == 1"}})
+
+	res, _ := f.send(f.input(r))
+
+	var got []string
+	for _, c := range res.Checks {
+		got = append(got, c.Line+" -> "+c.Verdict)
+	}
+	want := []string{"body.path == '/echo/x' -> passed", "body.path == response.body.path -> passed", "headers != empty -> passed", "body.nope == 1 -> error"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// Before: the request body could only be searched as text, so request.body.content == "v2" was undefined.
+func TestSend_Given_a_json_request_body_Then_a_check_reads_it_as_request_json(t *testing.T) {
+	f := newFixture(t)
+	r := f.addRequest("probe", model.RequestVersion{Method: "POST", URL: "{{env.base_url}}/echo/x",
+		Body: model.Body{JSON: `{"content":"v2","n":3,"tags":["a"]}`},
+		Assert: []string{`request.json.content == "v2"`, `request.json.n == 3`, `request.json.tags[0] == "a"`,
+			`request.body contains "v2"`, `request.json.nope == 1`}})
+
+	res, _ := f.send(f.input(r))
+
+	var got []string
+	for _, c := range res.Checks {
+		got = append(got, c.Line+" -> "+c.Verdict)
+	}
+	want := []string{`request.json.content == "v2" -> passed`, `request.json.n == 3 -> passed`, `request.json.tags[0] == "a" -> passed`,
+		`request.body contains "v2" -> passed`, `request.json.nope == 1 -> error`}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestParsedJSON_should_accept_only_one_json_object_or_array(t *testing.T) {
+	for text, want := range map[string]bool{`{"a":1}`: true, ` [1,2] `: true, `plain`: false, `{"a":1} x`: false, `{broken`: false, ``: false, `12`: false} {
+		if _, ok := parsedJSON(text); ok != want {
+			t.Errorf("%q: got %v want %v", text, ok, want)
+		}
+	}
+}

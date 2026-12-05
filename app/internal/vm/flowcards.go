@@ -209,6 +209,9 @@ func asyncFacts(v model.RequestVersion) card.Facts {
 	}
 	if a.Receive != nil {
 		f.ReceiveCount, f.ReceiveWait = a.Receive.Count, durationText(a.Receive.Timeout)
+		if a.Receive.NoTimeout {
+			f.ReceiveWait = "until stopped"
+		}
 		f.ReceiveExtras = receiveExtras(a)
 	}
 	_, f.Auth = withoutAuthorization(v.Headers)

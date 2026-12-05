@@ -2,11 +2,15 @@
   import { isEnter } from './lib/enterkey'
   import ExprHelp from './ExprHelp.svelte'
   import HiddenChars from './HiddenChars.svelte'
+  import VariableCard from './VariableCard.svelte'
+  import { isShowVariableKey, NO_VARIABLE_HERE, variableAt } from './lib/variableat'
+  import { ui } from './lib/ui.svelte'
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from './lib/app.svelte'
   import { canSet, chipAt, exprOfChip, type ChipBox } from './lib/chiphint'
   import type { VariableHint } from './lib/types'
-  import { inTemplate, suggestFor, type Item } from './lib/exprcomplete'
+  import { CHECK_SUGGEST, DEFAULT_SUGGEST, inTemplate, pickOf, suggestFor, type Item } from './lib/exprcomplete'
+  import { menuPlace, type Box } from './lib/menuplace'
   // A single-line input for text with {{templates}}: it colours the text when
   // Go can (spans), and offers what a template can be completed with.
   // The input keeps what the user types while Go round-trips the edit.
@@ -14,11 +18,14 @@
     text: string
     part: string
     pair: number
+    note?: string
+    /** For a variable: where its value comes from (env, secret, generator, value, missing), which tints the chip. */
+    source?: string
   }
   interface Suggest {
     from: number
     to: number
-    items: { insert: string; detail: string }[]
+    items: { insert: string; detail: string; apply?: string }[]
   }
 
   let {
@@ -34,6 +41,7 @@
     vocabulary,
     plain = false,
     aria = '',
+    cardNode = '',
   }: {
     value: string
     oninput?: (text: string) => void
@@ -50,6 +58,8 @@
     plain?: boolean
     /** The accessible name when there is no visible label. */
     aria?: string
+    /** The request being edited. With it a {{variable}} opens its card (VariableCard): on Ctrl- or Cmd-click, and on Alt+Enter with the caret in it. */
+    cardNode?: string
   } = $props()
 
   let local = $state('')
@@ -60,10 +70,12 @@
     if (!focused) local = value
   })
 
-  // Coloured spans, trusted only while they are for the text shown.
+  // Coloured spans, trusted only while they are for the text shown. `again` asks for them anew (a value was set from a card).
   let coloured = $state<{ text: string; spans: Span[] } | null>(null)
   let token = 0
+  let again = $state(0)
   $effect(() => {
+    void again
     const text = local
     if (!spans || !text) {
       coloured = null
@@ -87,7 +99,7 @@
     if (!hl) return []
     return [...hl.querySelectorAll<HTMLElement>('.p-variable, .p-unknown-variable')].map((el) => {
       const r = el.getBoundingClientRect()
-      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, text: el.textContent ?? '', unknown: el.classList.contains('p-unknown-variable') }
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, text: el.textContent ?? '', unknown: el.classList.contains('p-unknown-variable'), note: el.dataset.note ?? '' }
     })
   }
   async function overChip(e: MouseEvent) {
@@ -100,7 +112,8 @@
       tip = null
       return
     }
-    const hint = (await RequestService.VariableHint(exprOfChip(chip.text))) as unknown as VariableHint
+    // The request knows this name itself (its own default, or a value another send keeps): the environment cannot say.
+    const hint = chip.note ? { text: chip.note, known: true, environment: '', name: '', secret: false } : ((await RequestService.VariableHint(exprOfChip(chip.text))) as unknown as VariableHint)
     if (mine !== hovered) return
     tip = { hint, left: Math.max(0, chip.left - (wrap?.getBoundingClientRect().left ?? 0)) }
   }
@@ -108,6 +121,26 @@
     tipKey = ''
     hovered++
     tip = null
+  }
+  // ---- the card of a variable: Ctrl- or Cmd-click on its chip, or Alt+Enter with the caret in it. The chips are not
+  // controls, so the caret stands for one; the card returns focus to this field when it closes.
+  let card = $state<{ expr: string; at: { x: number; y: number } } | null>(null)
+  function showVariable() {
+    const found = variableAt(local, input?.selectionStart ?? 0)
+    if (!found) return void ui.toast(NO_VARIABLE_HERE)
+    const text = local.slice(found.from, found.to)
+    const chip = chipsDrawn().find((c) => c.text === text)
+    const box = wrap?.getBoundingClientRect()
+    card = { expr: found.expr, at: { x: chip?.left ?? box?.left ?? 0, y: chip?.bottom ?? box?.bottom ?? 0 } }
+  }
+  function clickField(e: MouseEvent) {
+    const chip = cardNode && (e.ctrlKey || e.metaKey) && inSync ? chipAt(chipsDrawn(), e.clientX, e.clientY) : undefined
+    if (chip) {
+      card = { expr: exprOfChip(chip.text), at: { x: chip.left, y: chip.bottom } }
+      return
+    }
+    setFromChip()
+    ask()
   }
   function setFromChip() {
     if (tip && canSet(tip.hint)) void app.addEnvironmentRows(tip.hint.environment, [{ name: tip.hint.name, secret: tip.hint.secret }])
@@ -123,9 +156,19 @@
     const mine = ++asked
     const caret = input.selectionStart ?? local.length
     const found = await suggestions(caret)
-    if (mine !== asked) return
+    // A late answer must not reopen the list of a field the person has left.
+    if (mine !== asked || document.activeElement !== input) return
     open = found && found.items.length ? found : null
     choice = 0
+    placeMenu()
+  }
+
+  // Before: the list was absolute inside the field, so a field in a panel that scrolls (the card's value popup on
+  // the canvas) clipped it and showed no suggestions at all. It is fixed to the window instead, under the field, or
+  // above it when there is no room below.
+  let menuBox = $state<Box>({ left: 0, width: 0 })
+  function placeMenu() {
+    if (wrap) menuBox = menuPlace(wrap.getBoundingClientRect(), window.innerHeight)
   }
 
   // Inside {{ }} the template completion answers; elsewhere a field that reads a bare expression
@@ -135,29 +178,35 @@
     if (suggest && inTemplate(local, caret)) return { ...(await suggest(local, caret)), bare: false }
     if (!vocabulary) return null
     words ??= await vocabulary().catch(() => [])
-    const s = suggestFor(local, caret, words)
+    // A field with no template completion of its own (a check) completes between braces too, as {{name}} is an expression there.
+    const s = suggestFor(local, caret, words, suggest ? DEFAULT_SUGGEST : CHECK_SUGGEST)
     return s && { ...s, bare: true }
   }
 
   function apply(i: number) {
     if (!open) return
     const s = open
-    const insert = s.items[i].insert
+    const item = s.items[i]
     const rest = local.slice(s.to)
-    const closing = s.bare || rest.startsWith('}}') ? '' : '}}'
-    const next = local.slice(0, s.from) + insert + closing + rest
-    const caret = s.from + insert.length + (s.bare ? 0 : 2)
+    // A word completed between braces in a field with no template completion (a check) closes them, like the others.
+    const pick = pickOf(item, rest, s.bare && !inTemplate(local, s.from))
+    const next = local.slice(0, s.from) + pick.text + rest
     local = next
     oninput?.(next)
     open = null
     queueMicrotask(() => {
-      input?.setSelectionRange(caret, caret)
+      input?.setSelectionRange(s.from + pick.select[0], s.from + pick.select[1])
       // "body." and "len(" are the start of a longer word: keep offering what follows.
-      if (s.bare && /[.(]$/.test(insert)) ask()
+      if ((s.bare && /[.(]$/.test(item.insert)) || item.insert.endsWith('.')) ask()
     })
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (cardNode && isShowVariableKey(e)) {
+      e.preventDefault()
+      showVariable()
+      return
+    }
     if (open) {
       if (e.key === 'ArrowDown') (e.preventDefault(), (choice = (choice + 1) % open.items.length))
       else if (e.key === 'ArrowUp') (e.preventDefault(), (choice = (choice - 1 + open.items.length) % open.items.length))
@@ -178,7 +227,7 @@
   {#if label}<span class="label">{label}{#if help}<ExprHelp context={help} />{/if}</span>{/if}
   <div class="wrap" bind:this={wrap}>
     {#if inSync}
-      <div class="hl" bind:this={hl} class:mono aria-hidden="true" style:transform={`translateX(${-scroll}px)`}>{#each coloured!.spans as s}<span class="p-{s.part}" style:color={colour(s)}>{s.text}</span>{/each}</div>
+      <div class="hl" bind:this={hl} class:mono aria-hidden="true" style:transform={`translateX(${-scroll}px)`}>{#each coloured!.spans as s}<span class="p-{s.part}{s.source ? ` v-${s.source}` : ''}" style:color={colour(s)} data-note={s.note || undefined}>{s.text}</span>{/each}</div>
     {/if}
     <input
       bind:this={input}
@@ -200,17 +249,17 @@
       }}
       onscroll={(e) => (scroll = e.currentTarget.scrollLeft)}
       onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && ask()}
-      onclick={() => (setFromChip(), ask())}
+      onclick={clickField}
       onmousemove={overChip}
       onmouseleave={leaveChip}
       {onkeydown}
     />
     {#if tip}
-      <div class="tip" role="tooltip" class:unset={!tip.hint.known} style:left={`${tip.left}px`}>{tip.hint.text}</div>
+      <div class="tip" role="tooltip" class:unset={!tip.hint.known} style:left={`${tip.left}px`}>{tip.hint.text}{#if cardNode} <span class="more">Alt+Enter for details</span>{/if}</div>
     {/if}
     <HiddenChars value={local} onclean={(t) => { local = t; oninput?.(t) }} />
     {#if open}
-      <ul class="menu" role="listbox">
+      <ul class="menu" role="listbox" style:left={`${menuBox.left}px`} style:width={`${menuBox.width}px`} style:top={menuBox.top === undefined ? 'auto' : `${menuBox.top}px`} style:bottom={menuBox.bottom === undefined ? 'auto' : `${menuBox.bottom}px`}>
         {#each open.items as it, i}
           <li role="option" aria-selected={i === choice} class:on={i === choice}>
             <button type="button" onpointerdown={(e) => (e.preventDefault(), apply(i))}>
@@ -222,6 +271,7 @@
     {/if}
   </div>
 </label>
+{#if card}<VariableCard expr={card.expr} node={cardNode} at={card.at} onclose={() => (card = null)} onchanged={() => again++} />{/if}
 
 <style>
   .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -268,13 +318,19 @@
   .p-port { color: var(--warn); }
   /* A template value reads as a chip: its text on a tint of its own colour. */
   .p-variable { color: var(--literal); background: color-mix(in srgb, var(--literal) 16%, transparent); border-radius: var(--r-sm); }
+  /* A chip is tinted by where its value comes from, as the code editor's are: environment and plain values, a secret, a generator. */
+  .p-variable.v-env, .p-variable.v-value { color: var(--info); background: var(--info-t); }
+  .p-variable.v-secret { color: var(--data); background: var(--data-t); }
+  .p-variable.v-generator { color: var(--literal); }
   .p-unknown-variable { color: var(--fail); text-decoration: underline wavy; }
+  .p-unknown-variable.v-missing { background: var(--fail-t); border-radius: var(--r-sm); }
   .p-fragment { color: var(--muted); }
   .setchip { cursor: pointer; }
   .tip { position: absolute; top: 100%; margin-top: 2px; max-width: min(520px, 90vw); padding: 4px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--fs-xs); overflow-wrap: anywhere; pointer-events: none; }
   .tip.unset { border-color: var(--fail); }
+  .tip .more { color: var(--muted); }
   .menu, .tip { z-index: 30; }
-  .menu { position: absolute; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); max-height: 220px; overflow: auto; }
+  .menu { position: fixed; box-sizing: border-box; margin: 0; padding: 4px; list-style: none; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); max-height: 220px; overflow: auto; }
   .menu li.on button { background: var(--tint-sel); }
   .menu button { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 3px 8px; border-radius: var(--r-sm); }
   .menu code { font-family: var(--mono); font-size: var(--fs-sm); }

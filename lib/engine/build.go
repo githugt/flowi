@@ -47,6 +47,8 @@ type buildInput struct {
 	// (an unknown variable or generator) instead of reporting an error: for
 	// previews, which show what is known and leave the rest as written.
 	verbatim bool
+	// pieces records the URL as pieces (built.urlPieces): the text and what each placeholder gave, for previews.
+	pieces bool
 	// defaults are headers added when the request does not name them (even
 	// with an empty value, which is how a request opts out of one).
 	defaults []model.KeyValue
@@ -97,6 +99,8 @@ type built struct {
 	parts []httpx.Part
 	// auth is the version's auth block with its parameters rendered, nil when it has none.
 	auth *model.Auth
+	// urlPieces is the URL with its query as pieces, when the input asked for them (buildInput.pieces).
+	urlPieces []template.Piece
 }
 
 // build renders a request version. Diagnostics are user errors (undefined
@@ -119,7 +123,7 @@ func build(in buildInput) (built, diag.List) {
 	}
 	req := httpx.Request{Method: method, URL: requestURL, Header: header, Body: body}
 	sent := SentRequest{Method: method, URL: shownURL, Header: shown, Body: sentBody}
-	return built{request: req, sent: sent, tainted: b.tainted, bodyText: b.bodyText, missingSecrets: b.missingSecrets, parts: b.parts, auth: b.auth()}, b.diags
+	return built{request: req, sent: sent, tainted: b.tainted, bodyText: b.bodyText, missingSecrets: b.missingSecrets, parts: b.parts, auth: b.auth(), urlPieces: b.urlPieces}, b.diags
 }
 
 // auth renders the parameters of the version's auth block (credentials come
@@ -145,6 +149,7 @@ type builder struct {
 	bodyText       string
 	missingSecrets []string
 	parts          []httpx.Part
+	urlPieces      []template.Piece
 }
 
 func (b *builder) derived(r template.Result) {
@@ -202,6 +207,11 @@ func (b *builder) text(desc, key, src string) (string, bool) {
 func (b *builder) url() (string, string) {
 	base, _ := b.text("URL", "url", b.in.version.URL)
 	var sendable, shown []string
+	var basePieces []template.Piece
+	var pairPieces [][]template.Piece
+	if b.in.pieces {
+		basePieces = b.piecesOf("URL", b.in.version.URL, nil)
+	}
 	for _, q := range b.in.version.Query {
 		if q.Disabled {
 			continue
@@ -221,10 +231,19 @@ func (b *builder) url() (string, string) {
 		pair := url.QueryEscape(q.Key) + "="
 		sendable = append(sendable, pair+url.QueryEscape(value))
 		shown = append(shown, pair+maskIf(b.tainted[key], url.QueryEscape(value)))
+		if b.in.pieces {
+			pairPieces = append(pairPieces, append([]template.Piece{{Text: pair}}, b.piecesOf(b.queryDesc(q.Key), q.Value, url.QueryEscape)...))
+		}
 	}
 	for _, pair := range b.graphQLQuery() {
 		sendable = append(sendable, pair)
 		shown = append(shown, maskGraphQLPair(pair, b.tainted["graphql variables"]))
+		if b.in.pieces {
+			pairPieces = append(pairPieces, []template.Piece{{Text: maskGraphQLPair(pair, b.tainted["graphql variables"])}})
+		}
+	}
+	if b.in.pieces {
+		b.urlPieces = joinPieces(base, basePieces, pairPieces)
 	}
 	if b.tainted["url"] {
 		return joinQuery(base, sendable), vault.Mask
@@ -241,6 +260,43 @@ func maskGraphQLPair(pair string, tainted bool) string {
 }
 
 func (b *builder) queryDesc(k string) string { return "query parameter " + k }
+
+// piecesOf renders one field's template piece by piece, as a preview shows it: a piece that reads a secret is the mask,
+// never its value, and escape (the query's encoding) is applied to every other piece. A template that does
+// not parse stays as written.
+func (b *builder) piecesOf(desc, src string, escape func(string) string) []template.Piece {
+	tpl, err := template.Parse(src)
+	if err != nil {
+		return []template.Piece{{Text: src}}
+	}
+	pieces := tpl.Pieces(b.scope(desc))
+	for i, p := range pieces {
+		switch {
+		case p.Secret:
+			pieces[i].Text = vault.Mask
+		case escape != nil:
+			pieces[i].Text = escape(p.Text)
+		}
+	}
+	return pieces
+}
+
+// joinPieces is joinQuery for pieces: the query pairs follow the URL, after "?" or, when the URL has a query already, "&".
+func joinPieces(base string, head []template.Piece, pairs [][]template.Piece) []template.Piece {
+	out := slices.Clone(head)
+	for i, pair := range pairs {
+		sep := "&"
+		if i == 0 {
+			sep = "?"
+			if strings.Contains(base, "?") {
+				sep = "&"
+			}
+		}
+		out = append(out, template.Piece{Text: sep})
+		out = append(out, pair...)
+	}
+	return out
+}
 
 func joinQuery(base string, pairs []string) string {
 	if len(pairs) == 0 {

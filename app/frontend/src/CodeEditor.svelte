@@ -18,9 +18,11 @@
   import { graphqlLanguage } from './lib/graphqllang'
   import { onMount } from 'svelte'
   import { type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
-  import { inTemplate } from './lib/exprcomplete'
+  import { inTemplate, pickOf } from './lib/exprcomplete'
   import { templatePattern, type CodeLang } from './lib/highlight'
   import type { StepNote } from './lib/stepnotes'
+  import { NO_VARIABLE_HERE, variableAt } from './lib/variableat'
+  import { ui } from './lib/ui.svelte'
 
   let {
     value,
@@ -30,11 +32,14 @@
     onchange,
     oncursor,
     notes = [],
+    marks = [],
+    markFocus = -1,
     keep = '',
     wrap = false,
     suggest,
     completer,
     spans,
+    onvariable,
     label = '',
   }: {
     value: string
@@ -47,16 +52,22 @@
     oncursor?: (line: number) => void
     /** Lines of text drawn above some lines, read-only and not part of the text (the code view's comment on each step). */
     notes?: StepNote[]
+    /** Lines the server's answer names as wrong (the "Why it failed" card), each with its message drawn after the line. They follow the text as it is edited. */
+    marks?: { line: number; text: string; index: number }[]
+    /** The `index` of the mark to light up and scroll into view (the card's row under the pointer); -1 for none. */
+    markFocus?: number
     /** A key under which the undo history, caret and scroll are kept when the editor goes away and found when it comes back. */
     keep?: string
     /** Long lines wrap instead of scrolling sideways. */
     wrap?: boolean
     /** What a {{template}} open before the caret can be completed with (RequestService.Suggest). */
-    suggest?: (text: string, caret: number) => Promise<{ from: number; to: number; items: { insert: string; detail: string }[] }>
+    suggest?: (text: string, caret: number) => Promise<{ from: number; to: number; items: { insert: string; detail: string; apply?: string }[] }>
     /** What the language itself can complete at the caret (a GraphQL query from its schema); the template completion goes first. */
     completer?: (text: string, caret: number) => { from: number; to: number; items: { insert: string; detail: string; info?: string }[] } | null
     /** Colours the template names (RequestService.TemplateSpans); the ones that name nothing known are underlined. */
-    spans?: (text: string) => Promise<{ text: string; part: string }[]>
+    spans?: (text: string) => Promise<{ text: string; part: string; source?: string }[]>
+    /** Called when a {{variable}} is Ctrl- or Cmd-clicked, or Alt+Enter is pressed with the caret in one, with the expression between its braces and where it is on the screen. A plain click only places the caret. */
+    onvariable?: (expr: string, at: { x: number; y: number }) => void
     /** What a screen reader calls the editor: "Query", "Flow code". It was announced as "edit text" with no name. */
     label?: string
   } = $props()
@@ -101,6 +112,22 @@
     },
     provide: (f) => EditorView.decorations.from(f),
   })
+  // Each variable is tinted by where its value comes from (environment, secret, generator, nothing), from what Go says
+  // of it. These are marks over the text, never widgets: the caret, a selection and a paste see the same plain text.
+  const setSources = StateEffect.define<{ from: number; to: number; source: string; expr: string }[]>()
+  const sourceField = StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(deco, tr) {
+      deco = deco.map(tr.changes)
+      for (const e of tr.effects) {
+        if (e.is(setSources)) deco = Decoration.set(e.value.map((r) => Decoration.mark({ class: `tok-var-${r.source}`, attributes: { 'data-var': r.expr } }).range(r.from, r.to)), true)
+      }
+      return deco
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  })
+  const SOURCES = ['env', 'secret', 'generator', 'value', 'missing']
+  const exprOf = (text: string) => text.replace(/^\{\{/, '').replace(/\}\}$/, '').trim()
   let unknownTimer: ReturnType<typeof setTimeout> | undefined
   function refreshUnknown() {
     clearTimeout(unknownTimer)
@@ -111,12 +138,14 @@
       const parts = await spans(text).catch(() => [])
       if (!view || view.state.doc.toString() !== text) return // the text moved on: a later answer will mark it
       const marks: { from: number; to: number }[] = []
+      const sources: { from: number; to: number; source: string; expr: string }[] = []
       let at = 0
       for (const sp of parts) {
         if (sp.part === 'unknown-variable') marks.push({ from: at, to: at + sp.text.length })
+        if (sp.source && SOURCES.includes(sp.source)) sources.push({ from: at, to: at + sp.text.length, source: sp.source, expr: exprOf(sp.text) })
         at += sp.text.length
       }
-      view.dispatch({ effects: setUnknown.of(marks) })
+      view.dispatch({ effects: [setUnknown.of(marks), setSources.of(sources)] })
     }, 250)
   }
 
@@ -131,7 +160,20 @@
     }
     const found = await suggest(text, ctx.pos)
     if (!found?.items?.length) return null
-    return { from: found.from, to: found.to, filter: false, options: found.items.map((i) => ({ label: i.insert, detail: i.detail })) }
+    // Picking one closes the {{ and, for a function with arguments, selects them (see pickOf).
+    return {
+      from: found.from,
+      to: found.to,
+      filter: false,
+      options: found.items.map((i) => ({
+        label: i.insert,
+        detail: i.detail,
+        apply: (view: EditorView, _completion: unknown, from: number, to: number) => {
+          const pick = pickOf(i, view.state.doc.sliceString(to), false)
+          view.dispatch({ changes: { from, to, insert: pick.text }, selection: { anchor: from + pick.select[0], head: from + pick.select[1] }, userEvent: 'input.complete' })
+        },
+      })),
+    }
   }
 
   // Notes sit between lines as widgets: they are not in the document, so they are not saved, copied or edited.
@@ -178,8 +220,67 @@
     provide: (f) => EditorView.decorations.from(f),
   })
 
+  // Lines the server rejected: a tint on the line and its message after the text. Not in the document, so not saved or
+  // copied; they ride along as the text is edited, and the next send's answer replaces them.
+  class MarkTag extends WidgetType {
+    text: string
+    constructor(text: string) {
+      super()
+      this.text = text
+    }
+    eq(other: MarkTag) {
+      return other.text === this.text
+    }
+    toDOM() {
+      const el = document.createElement('span')
+      el.className = 'cm-fieldtag'
+      el.textContent = this.text
+      el.setAttribute('aria-hidden', 'true') // the card beside the editor says the same in text
+      return el
+    }
+    ignoreEvent() {
+      return true
+    }
+  }
+  const setMarks = StateEffect.define<{ list: { line: number; text: string; index: number }[]; focus: number }>()
+  const markField = StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(deco, tr) {
+      deco = deco.map(tr.changes)
+      for (const e of tr.effects) {
+        if (!e.is(setMarks)) continue
+        const doc = tr.state.doc
+        const ranges = e.value.list
+          .filter((m) => m.line >= 1 && m.line <= doc.lines)
+          .flatMap((m) => {
+            const line = doc.line(m.line)
+            const cls = m.index === e.value.focus ? 'cm-fielderr cm-fielderr-focus' : 'cm-fielderr'
+            return [Decoration.line({ class: cls }).range(line.from), Decoration.widget({ widget: new MarkTag(m.text), side: 1 }).range(line.to)]
+          })
+        deco = Decoration.set(ranges, true)
+      }
+      return deco
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  })
+
   const theme = EditorView.theme({
+    '.cm-fielderr': { position: 'relative', backgroundColor: 'var(--fail-t)', transition: 'background-color var(--t-base) var(--ease-out)' },
+    '.cm-fielderr-focus': { backgroundColor: 'color-mix(in srgb, var(--fail) 24%, transparent)' },
+    // The bar at the line's edge grows from the top when the line is picked (the mockup's "Why it failed" pin).
+    '.cm-fielderr-focus::before': { content: '""', position: 'absolute', left: '0', top: '0', bottom: '0', width: '3px', background: 'var(--fail)', animation: 'fielderr-bar var(--t-slow) var(--ease-out)' },
+    '.cm-fieldtag': { display: 'inline-block', marginLeft: '10px', padding: '0 7px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--fail-t)', color: 'var(--fail)', font: '600 var(--fs-xs)/1.5 var(--font, system-ui)', userSelect: 'none', cursor: 'default', animation: 'fielderr-tag var(--t-slow) var(--ease-pop)' },
     '.tok-unknown': { textDecoration: 'underline wavy var(--warn)' },
+    // A {{variable}} is the mockup's chip: the text colour on a tint of what it is (an environment value, a secret, a
+    // generator), a radius of 5 px, and an accent edge under the pointer; one with no value is red, dashed.
+    '.tok-var-env, .tok-var-env *, .tok-var-value, .tok-var-value *, .tok-var-secret, .tok-var-secret *, .tok-var-generator, .tok-var-generator *': { color: 'var(--text)' },
+    '.tok-var-env, .tok-var-value, .tok-var-secret, .tok-var-generator, .tok-var-missing': { borderRadius: '5px', boxShadow: 'inset 0 0 0 1px transparent', transition: 'box-shadow var(--t-fast) var(--ease-out)' },
+    '.tok-var-env:hover, .tok-var-value:hover, .tok-var-secret:hover, .tok-var-generator:hover': { boxShadow: 'inset 0 0 0 1px var(--accent)' },
+    '.tok-var-env, .tok-var-value': { backgroundColor: 'var(--tint-accent)' },
+    '.tok-var-secret': { backgroundColor: 'var(--data-t)' },
+    '.tok-var-generator': { backgroundColor: 'color-mix(in srgb, var(--literal) 16%, transparent)' },
+    '.tok-var-missing, .tok-var-missing *': { color: 'var(--fail)' },
+    '.tok-var-missing': { backgroundColor: 'var(--fail-t)', outline: '1px dashed color-mix(in srgb, var(--fail) 70%, transparent)', outlineOffset: '-1px' },
     '.cm-stepnote': { color: 'var(--muted)', fontStyle: 'italic', padding: '1px 0', userSelect: 'none', cursor: 'default' },
     '&': { height: '100%', backgroundColor: 'var(--bg)', color: 'var(--text)' },
     '&.cm-focused': { outline: 'none' },
@@ -197,12 +298,28 @@
     '.cm-tooltip': { backgroundColor: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--text)' },
   })
 
+  // Alt+Enter with the caret in a {{variable}} opens its card: the keyboard's way to what Ctrl- or Cmd-click does.
+  // Without an `onvariable` the key is left alone; outside a variable it says so rather than doing nothing.
+  function showVariable(v: EditorView): boolean {
+    if (!onvariable) return false
+    const head = v.state.selection.main.head
+    const found = variableAt(v.state.doc.toString(), head)
+    if (!found) {
+      ui.toast(NO_VARIABLE_HERE)
+      return true
+    }
+    const at = v.coordsAtPos(found.from) ?? v.coordsAtPos(head) ?? v.dom.getBoundingClientRect()
+    onvariable(found.expr, { x: at.left, y: at.bottom })
+    return true
+  }
+
   onMount(() => {
     const config = {
       extensions: [
         basicSetup,
         // Mod-Enter sends the request (the page handles it). The stock keymap would insert a blank line with it.
         Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => true }])),
+        Prec.highest(keymap.of([{ key: 'Alt-Enter', run: showVariable }])),
         // The stock keymap folds on Ctrl-Shift-[ and ] and selects syntax on Mod-I: the window's own shortcuts. Taking them
         // here (and doing nothing) leaves the page its say. Before: they folded code or moved the selection instead.
         Prec.highest(keymap.of(['Ctrl-Shift-[', 'Ctrl-Shift-]', 'Mod-i'].map((key) => ({ key, run: () => true })))),
@@ -210,8 +327,20 @@
         syntaxHighlighting(classHighlighter),
         templateMarks,
         unknownField,
+        sourceField,
+        // Ctrl or Cmd and a click on a variable opens its card. Nothing else is taken: a plain click, a drag and a paste are the editor's own.
+        EditorView.domEventHandlers({
+          click(e) {
+            const el = (e.target as HTMLElement | null)?.closest?.('[data-var]')
+            if (!el || !(e.ctrlKey || e.metaKey) || !onvariable) return false
+            const r = el.getBoundingClientRect()
+            onvariable(el.getAttribute('data-var') ?? '', { x: r.left, y: r.bottom })
+            return true
+          },
+        }),
         EditorState.languageData.of(() => [{ autocomplete: complete }]),
         noteField,
+        markField,
         theme,
         wrapping.of(wrap ? EditorView.lineWrapping : []),
         naming.of(nameFor(label)),
@@ -270,6 +399,20 @@
   $effect(() => {
     const list = notes
     queueMicrotask(() => view?.dispatch({ effects: setNotes.of(list) }))
+  })
+
+  // The marks go on after the text, in the same tick, like the notes; the focused one is scrolled into view once.
+  let focusedBefore = -1
+  $effect(() => {
+    const list = marks
+    const focus = markFocus
+    queueMicrotask(() => {
+      if (!view) return
+      view.dispatch({ effects: setMarks.of({ list, focus }) })
+      const at = focus !== focusedBefore ? list.find((m) => m.index === focus) : undefined
+      focusedBefore = focus
+      if (at && at.line >= 1 && at.line <= view.state.doc.lines) view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(at.line).from, { y: 'nearest' }) })
+    })
   })
 
   // Outside changes replace the text; the editor's own changes already match.

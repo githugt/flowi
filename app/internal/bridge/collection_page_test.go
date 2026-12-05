@@ -27,16 +27,12 @@ func pageFixture() pageInput {
 	}
 	return pageInput{
 		Collection: c,
-		Specs:      []string{"pets"},
+		Specs:      []string{"descriptions/pets.openapi.yaml"},
 		Coverage: analysis.Coverage{Operations: []analysis.OperationCoverage{
 			{Collection: "C1", Request: "pets/list", Used: []string{"checkout"}, Statuses: []analysis.StatusSeen{{Status: 200, Seen: true}, {Status: 404}}},
 			{Collection: "C1", Request: "pets/add", Statuses: []analysis.StatusSeen{{Status: 201}}, Unread: []string{"$.id"}},
 		}},
 		LastRun: map[model.ID]*flowi.RunSummary{"f1": {Status: "failed", Env: "staging", Started: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)}},
-		Secrets: map[string][]flowi.SecretUse{
-			"api_key": {{Kind: "request", Collection: "C1"}, {Kind: "request", Collection: "C1"}, {Kind: "flow", Collection: "C1"}, {Kind: "request", Collection: "OTHER"}},
-			"theirs":  {{Kind: "request", Collection: "OTHER"}},
-		},
 		Workspace: []model.Environment{
 			{Meta: model.Meta{Name: "staging"}, Vars: []model.EnvVar{{Name: "base_url", Value: "https://staging.pets.test"}, {Name: "token", Value: "s3cret", Secret: true}, {Name: "other"}}},
 			{Meta: model.Meta{Name: "local"}},
@@ -46,7 +42,7 @@ func pageFixture() pageInput {
 	}
 }
 
-func TestPageOf_Given_a_collection_When_built_Then_about_counts_and_dependencies(t *testing.T) {
+func TestPageOf_Given_a_collection_When_built_Then_about_and_counts(t *testing.T) {
 	in := pageFixture()
 
 	page := pageOf(in)
@@ -57,30 +53,8 @@ func TestPageOf_Given_a_collection_When_built_Then_about_counts_and_dependencies
 	if got := page.About.Counts[0]; got.Label != "Requests" || got.Count != 2 {
 		t.Fatalf("first count = %+v", got)
 	}
-	if got := page.About.Counts[2]; got.Label != "Operations" || got.Count != 2 {
+	if got := page.About.Counts[2]; got.Label != "Documented operations" || got.Count != 2 {
 		t.Fatalf("operations count = %+v", got)
-	}
-	if len(page.About.DependsOn) != 2 || !page.About.DependsOn[0].Mounted || page.About.DependsOn[1].Mounted {
-		t.Fatalf("dependsOn = %+v", page.About.DependsOn)
-	}
-}
-
-func TestPageOf_Given_operations_When_built_Then_uncalled_ones_come_first_with_their_row(t *testing.T) {
-	in := pageFixture()
-
-	st := pageOf(in).State
-
-	if len(st.Operations) != 2 || st.Operations[0].Request != "pets/add" {
-		t.Fatalf("operations = %+v", st.Operations)
-	}
-	if st.Operations[0].Node != "r:C1:r2" || st.Operations[0].Unread != 1 {
-		t.Fatalf("first operation = %+v", st.Operations[0])
-	}
-	if st.Operations[1].StatusesSeen != 1 || st.Operations[1].Statuses != 2 {
-		t.Fatalf("second operation = %+v", st.Operations[1])
-	}
-	if st.OperationsUsed != 1 || st.OperationsTotal != 2 {
-		t.Fatalf("totals = %d of %d", st.OperationsUsed, st.OperationsTotal)
 	}
 }
 
@@ -103,16 +77,14 @@ func TestPageOf_Given_flows_When_built_Then_failing_and_never_run_are_counted(t 
 	}
 }
 
-func TestPageOf_Given_secrets_of_two_collections_When_built_Then_only_its_own_are_listed(t *testing.T) {
+// Before: the Uses page listed the secrets too; they are on the Variables tab now, with the variables they sit among.
+func TestPageOf_When_built_Then_Uses_lists_the_authentications_blueprints_and_overlays(t *testing.T) {
 	in := pageFixture()
 
 	uses := pageOf(in).Uses
 
-	if len(uses.Secrets) != 1 || uses.Secrets[0].Name != "api_key" || uses.Secrets[0].Count != 3 || uses.Secrets[0].Where != "2 requests, 1 flow" {
-		t.Fatalf("secrets = %+v", uses.Secrets)
-	}
-	if len(uses.Auths) != 1 || uses.Auths[0] != "bearer" {
-		t.Fatalf("auths = %v", uses.Auths)
+	if len(uses.Auths) != 1 || uses.Auths[0].Name != "bearer" {
+		t.Fatalf("auths = %+v", uses.Auths)
 	}
 }
 
@@ -142,12 +114,12 @@ func TestPageOf_Given_an_empty_collection_When_built_Then_lists_are_empty_not_ni
 
 	page := emptyCollections(pageOf(in))
 
-	if page.State.Operations == nil || page.State.Flows == nil || page.Uses.Secrets == nil || page.Setup.Variables == nil || page.About.Specs == nil {
+	if page.State.Problems == nil || page.State.NotExercised == nil || page.State.Flows == nil || page.Setup.Variables == nil || page.About.Documents == nil {
 		t.Fatalf("a list is nil: %+v", page)
 	}
 }
 
-func TestPageOf_Given_spec_findings_When_built_Then_only_this_collections_are_listed_errors_first(t *testing.T) {
+func TestPageOf_Given_spec_findings_When_built_Then_only_this_collections_are_grouped_errors_first(t *testing.T) {
 	in := pageFixture()
 	in.Collection.Root = "/work/pets"
 	at := func(file string, code diag.Code, sev diag.Severity) diag.Diagnostic {
@@ -163,10 +135,10 @@ func TestPageOf_Given_spec_findings_When_built_Then_only_this_collections_are_li
 	st := pageOf(in).State
 
 	if st.SpecTotal != 2 || st.SpecErrors != 1 || len(st.Spec) != 2 {
-		t.Fatalf("total %d errors %d list %+v", st.SpecTotal, st.SpecErrors, st.Spec)
+		t.Fatalf("total %d errors %d groups %+v", st.SpecTotal, st.SpecErrors, st.Spec)
 	}
-	if st.Spec[0].Severity != "error" || st.Spec[0].Message == "" || st.Spec[0].Hint == "" || st.Spec[0].Path != "$.info" {
-		t.Fatalf("first = %+v", st.Spec[0])
+	if g := st.Spec[0]; g.Severity != "error" || g.Rule != "operation-description" || g.About == "" || g.Hint == "" || g.Count != 1 || g.Places[0].Path != "$.info" || g.Places[0].File != "descriptions/pets.openapi.yaml" {
+		t.Fatalf("first = %+v", g)
 	}
 }
 
@@ -185,43 +157,69 @@ func TestPageOf_Given_notes_among_the_findings_When_built_Then_they_come_last_an
 	st := pageOf(in).State
 
 	if st.SpecTotal != 1 || st.SpecNotes != 1 || st.SpecErrors != 0 || len(st.Spec) != 2 {
-		t.Fatalf("total %d notes %d errors %d list %+v", st.SpecTotal, st.SpecNotes, st.SpecErrors, st.Spec)
+		t.Fatalf("total %d notes %d errors %d groups %+v", st.SpecTotal, st.SpecNotes, st.SpecErrors, st.Spec)
 	}
 	if st.Spec[0].Severity != "warning" || st.Spec[1].Severity != "note" {
 		t.Errorf("order %q then %q, want the warning first and the note last", st.Spec[0].Severity, st.Spec[1].Severity)
 	}
 }
 
-func TestPageOf_Given_more_spec_findings_than_the_page_lists_When_built_Then_the_rest_are_counted(t *testing.T) {
-	in := pageFixture()
-	in.Collection.Root = "/work/pets"
-	for i := 0; i < maxSpecFindings+5; i++ {
-		in.SpecFindings = append(in.SpecFindings, diag.Diagnostic{Code: diag.CodeSpecTags, Severity: diag.SeverityWarning, Location: diag.Location{File: "/work/pets/descriptions/a.openapi.yaml"}, Args: map[string]string{"spec": "a", "where": "GET /"}})
-	}
-
-	st := pageOf(in).State
-
-	if len(st.Spec) != maxSpecFindings || st.SpecTotal != maxSpecFindings+5 {
-		t.Fatalf("listed %d of %d", len(st.Spec), st.SpecTotal)
-	}
-}
-
-// Before: findings past the cap of 40 were counted and never listed, notes among them.
-func TestSpecFindingsUpTo_Given_no_limit_Then_every_finding_is_listed_with_the_same_counts(t *testing.T) {
+// Before: thirty operations with no tag were thirty rows saying the same sentence, and the ones past the cap of 40 were
+// never listed.
+func TestSpecFindingsOf_Given_many_findings_of_one_rule_When_grouped_Then_the_rule_is_said_once_and_every_place_is_listed(t *testing.T) {
 	// Arrange
 	in := pageFixture()
 	in.Collection.Root = "/work/pets"
-	for i := 0; i < maxSpecFindings+5; i++ {
-		in.SpecFindings = append(in.SpecFindings, diag.Diagnostic{Code: diag.CodeSpecTags, Severity: diag.SeverityWarning, Location: diag.Location{File: "/work/pets/descriptions/a.openapi.yaml"}, Args: map[string]string{"spec": "a", "where": "GET /"}})
+	for i := 0; i < 45; i++ {
+		in.SpecFindings = append(in.SpecFindings, diag.Diagnostic{Code: diag.CodeSpecTags, Severity: diag.SeverityNote, Location: diag.Location{File: "/work/pets/descriptions/a.openapi.yaml", Pos: diag.Position{Line: i + 1}}, Args: map[string]string{"spec": "a", "where": "GET /p" + string(rune('a'+i%26))}})
 	}
 
 	// Act
-	all, total, _, _ := specFindingsUpTo(in, 0)
-	capped, cappedTotal, _, _ := specFindingsUpTo(in, maxSpecFindings)
+	groups, total, _, notes := specFindingsOf(in, nil)
 
 	// Assert
-	if len(all) != maxSpecFindings+5 || len(capped) != maxSpecFindings || total != cappedTotal {
-		t.Fatalf("all %d, capped %d, totals %d and %d", len(all), len(capped), total, cappedTotal)
+	if len(groups) != 1 || groups[0].Count != 45 || len(groups[0].Places) != 45 || total != 0 || notes != 45 {
+		t.Fatalf("groups %d, count %d, places %d, total %d, notes %d", len(groups), groups[0].Count, len(groups[0].Places), total, notes)
+	}
+	if g := groups[0]; g.Rule != "operation-tags" || g.About != "Every operation has a tag." || g.Places[2].Line != 3 {
+		t.Fatalf("group = %+v", g)
+	}
+}
+
+func TestSpecFindingsOf_Given_an_operation_finding_When_a_request_is_made_from_it_Then_the_place_opens_that_request(t *testing.T) {
+	// Arrange
+	in := pageFixture()
+	in.Collection.Root = "/work/pets"
+	finding := func(locator string) diag.Diagnostic {
+		return diag.Diagnostic{Code: diag.CodeSpecTags, Severity: diag.SeverityNote, Location: diag.Location{File: "/work/pets/descriptions/a.openapi.yaml"}, Args: map[string]string{"spec": "a", "where": "List pets (" + locator + ")", "locator": locator}}
+	}
+	in.SpecFindings = diag.List{finding("GET /pets/{petId}"), finding("GET /owners"), finding("PUBLISH pets/created")}
+	endpoints := []PageEndpoint{
+		{Node: "r:C1:r1", Verb: "GET", Where: "/v1/pets/{{petId}}"},
+		{Node: "r:C1:r2", Verb: "POST", Where: "/v1/owners"},
+		{Node: "r:C1:r3", Verb: "MQTT", Where: "pets/created"},
+	}
+
+	// Act
+	groups, _, _, _ := specFindingsOf(in, endpoints)
+
+	// Assert
+	nodes := []string{groups[0].Places[0].Node, groups[0].Places[1].Node, groups[0].Places[2].Node}
+	if nodes[0] != "r:C1:r1" || nodes[1] != "" || nodes[2] != "r:C1:r3" {
+		t.Fatalf("nodes = %v, want the GET found through its base path and parameter, the owners one left open (it is a POST) and the channel found", nodes)
+	}
+}
+
+func TestNodeOfLocator_Given_two_requests_that_both_fit_When_matched_Then_none_is_chosen(t *testing.T) {
+	// Arrange
+	endpoints := []PageEndpoint{{Node: "a", Verb: "GET", Where: "/pets"}, {Node: "b", Verb: "GET", Where: "/v2/pets"}}
+
+	// Act
+	got := nodeOfLocator(endpoints, "GET /pets")
+
+	// Assert
+	if got != "" {
+		t.Fatalf("node = %q", got)
 	}
 }
 
@@ -289,13 +287,13 @@ func TestPageOf_Given_broken_readers_and_drift_When_built_Then_the_state_counts_
 	if page.State.ImpactBroken != 1 || page.State.DriftMoved != 1 {
 		t.Fatalf("state %+v, want one broken and one drifted (the deleted flow's check does not count)", page.State)
 	}
-	var list PageOperation
-	for _, o := range page.State.Operations {
-		if o.Request == "pets/list" {
-			list = o
+	var list PageEndpoint
+	for _, e := range page.Endpoints {
+		if e.Path == "pets/list" {
+			list = e
 		}
 	}
 	if list.Impact.Broken != 1 || list.Impact.Notes[0] != "checkout · list: the request is gone" || list.Drift.Missing != 1 || list.Drift.At != "2026-11-24 09:30" {
-		t.Fatalf("operation %+v", list)
+		t.Fatalf("endpoint %+v", list)
 	}
 }

@@ -245,15 +245,27 @@
     {#if wsOpen}
       <Menu at={wsAt} minWidth={200} label="Workspace" items={wsItems} onclose={() => (wsOpen = false)} />
     {/if}
+    <!-- The way into Find anything, beside the workspace: a small magnifier, the key on hover. Floating from the folded rail, the rail has its own. -->
+    {#if !peek}
+      <span class="searchbtn"><IconButton icon="search" size={14} label="Search" hint="Search · {isMac() ? '⌘K' : 'Ctrl+K'}" onclick={() => app.onMenu('jump')} /></span>
+    {/if}
     {#if peek}
       <button class="pin" title="Keep the sidebar open for this kind of tab" onclick={(e) => { e.stopPropagation(); onpin?.() }}>Pin open</button>
     {:else if onfold}
       <button class="pin" title="Fold the sidebar to a rail" aria-label="Fold the sidebar" onclick={onfold}>«</button>
     {/if}
   </div>
+  <!-- Home by its name, always at the top: its logo in the tab bar is easy to take for decoration. Floating from the folded
+       rail, the rail's own Home button is beside it. -->
+  {#if !peek}
+    <div class="homerow" class:on={app.active === 'screen:home'}>
+      <Button variant="ghost" small title="Home: what needs you, and what ran while you were away" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')}><Icon name="home" size={14} /><span>Home</span></Button>
+    </div>
+  {/if}
   {#if whole}
     <Tabs size="sm" label="Sidebar" active={tab} onpick={pickTab} items={[{ id: 'all', label: 'All' }, { id: 'recent', label: 'Recent' }]}>
       <span class="views" role="group" aria-label="Show as">
+        <IconButton icon="plus" size={14} label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
         <span class:on={view === 'tree'}><IconButton icon="tree" size={14} label="Tree view" hint="Show as a tree" aria-pressed={view === 'tree'} onclick={() => pickView('tree')} /></span>
         <span class:on={view === 'list'}><IconButton icon="list" size={14} label="List view" hint="Show as a list, with where each one lives" aria-pressed={view === 'list'} onclick={() => pickView('list')} /></span>
       </span>
@@ -284,7 +296,7 @@
         <div class="firstrun">
           <EmptyState icon="folder" title="No collection yet" hint="Try the example, make a collection or open an API." compact>
             <Button small variant="primary" onclick={() => void tryExample()}>Try the example</Button>
-            <Button small onclick={() => app.openScreen('screen:manager', 'Collections')}>New collection…</Button>
+            <Button small onclick={() => (ui.newCollection = true)}>New collection…</Button>
             <Button small onclick={() => app.openScreen('screen:import', 'Import')}>Import…</Button>
           </EmptyState>
         </div>
@@ -350,8 +362,12 @@
   .avatar { flex: none; width: 22px; height: 22px; border-radius: var(--r-md); display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--data)); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 700; }
   .wsname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .caret { display: inline-flex; color: var(--muted); }
+  .searchbtn { --wails-draggable: no-drag; flex: none; display: inline-flex; }
   .pin { --wails-draggable: no-drag; margin-left: auto; white-space: nowrap; flex: none; background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 1px 8px; }
   .pin:hover { color: var(--text); border-color: var(--accent); }
+  .homerow { margin: 0 8px; }
+  .homerow :global(button) { width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+  .homerow.on :global(button) { background: var(--tint-sel); color: var(--text); }
   .jump { margin: 6px 8px; display: flex; align-items: center; gap: 2px; }
   :global(aside > .tabs) { margin: 0 8px; }
   .views { display: inline-flex; gap: 1px; }

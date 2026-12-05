@@ -5,7 +5,9 @@ package flowi
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/githugt/flowi/lib/analysis"
@@ -57,6 +59,9 @@ func (w *Workspace) CompletionsIn(collection model.ID, f model.Flow, nodePath st
 	w.mu.RUnlock()
 	b := completionSet{}
 	b.addFlow(c, f)
+	for _, k := range w.withHeld(analysis.KeptNames(cs, collection, ""), RequestTarget{Collection: collection}) {
+		b.addKept(k)
+	}
 	readable := readableBefore(chain)
 	for name := range sites.WrittenVars(readable) {
 		b.add("vars."+name, "variable")
@@ -319,3 +324,17 @@ func bodyFieldTexts(prefix string, v any, depth int) []string {
 	}
 	return out
 }
+
+// addKept offers a name that an extract or set step keeps: bare when it can be written bare, and as saved.<name>.
+func (b completionSet) addKept(k analysis.Kept) {
+	detail := "kept by " + k.Source + " (" + k.Scope + ")"
+	if keptIdent.MatchString(k.Name) {
+		b.add(k.Name, detail)
+		b.add("saved."+k.Name, detail)
+		return
+	}
+	b.add("saved["+strconv.Quote(k.Name)+"]", detail)
+}
+
+// keptIdent is a name that can follow a dot or stand bare in a template.
+var keptIdent = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]*$`)

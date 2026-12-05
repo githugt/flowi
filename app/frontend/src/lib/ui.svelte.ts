@@ -44,6 +44,8 @@ export interface ConfirmDialog {
   title: string
   text: string
   action: string
+  /** Draw the action as dangerous and focus Cancel, whatever the action is called ("Send and change data"). */
+  danger?: boolean
   /** What the last try said when it failed. */
   error?: string
   /** A promise it returns that rejects brings the dialog back with the error. */
@@ -86,8 +88,12 @@ class UIState {
   dialog = $state<PromptDialog | ConfirmDialog | UnsavedDialog | null>(null)
   /** The "New flow from blueprint" dialog: where it was asked from, and a blueprint to start with. */
   blueprint = $state<{ collection: string; folder: string; blueprint?: string } | null>(null)
+  /** The "Build a flow that reaches this" dialog: the request to reach (its collection and id) and its name for the title. */
+  chain = $state<{ collection: string; request: string; label: string } | null>(null)
   /** The place chooser (New request, Save…, Import). */
   place = $state<PlaceDialog | null>(null)
+  /** The New collection dialog: open while true. */
+  newCollection = $state(false)
   /** The Move dialog: the request rows to move. */
   moving = $state<string[] | null>(null)
   /** The Tags and status dialog: the tree row of the request, flow or folder. */
@@ -113,8 +119,8 @@ class UIState {
     this.show({ kind: 'prompt', ...d })
   }
 
-  confirm(title: string, text: string, done: () => void, action = 'Delete') {
-    this.show({ kind: 'confirm', title, text, action, done })
+  confirm(title: string, text: string, done: () => void, action = 'Delete', danger = false) {
+    this.show({ kind: 'confirm', title, text, action, danger, done })
   }
 
   /** Save, discard or cancel: for closing something with unsaved edits. */
@@ -172,15 +178,19 @@ class UIState {
   private timers = new Map<number, ReturnType<typeof setTimeout>>()
   private lives = new Map<number, number>()
 
-  /** `action` adds a button (Undo); `life` keeps the toast that many milliseconds instead of the usual time. */
-  toast(text: string, level = 'info', options: { action?: ToastAction; life?: number } = {}) {
+  /**
+   * `action` adds a button (Undo); `life` keeps the toast that many milliseconds instead of the usual time.
+   * An arrow, so that it can be handed on as `ui.toast` (to `reported`) and still be the store's: as a method it lost
+   * `this` there, and the toast of every saved or failed action of those screens was "this.toasts is undefined".
+   */
+  toast = (text: string, level = 'info', options: { action?: ToastAction; life?: number } = {}) => {
     const added = addToast(this.toasts, text, level, this.next, options.action)
     if (!added.reused) this.next++
-    this.toasts = added.list
+    const life = options.life ?? toastLife(text, level)
+    this.toasts = added.list.map((t) => (t.id === added.id ? { ...t, life } : t))
     for (const gone of added.dropped) this.forget(gone)
     // The same message again shows the toast once more for its whole time.
     this.pause(added.id)
-    const life = options.life ?? toastLife(text, level)
     this.lives.set(added.id, life)
     this.timers.set(added.id, setTimeout(() => this.dismissToast(added.id), life))
   }

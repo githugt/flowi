@@ -59,24 +59,30 @@ type Send struct {
 	ws       *Workspace
 	log      *RunLog
 	history  *History
-	running  bool
-	target   flowi.RequestTarget // what is sending, while running
-	cancel   context.CancelFunc
+	flights  map[flowi.RequestTarget]*flight // the sends in progress: one per request, any number of requests at once
 	last     *Exchange
 	shown    map[flowi.RequestTarget]*Exchange // the response each request shows: its latest send, or the one saved on disk
-	trace    *Trace                            // the events of the latest send
+	trace    *Trace                            // the events of the latest send started
 	traceFor flowi.RequestTarget               // the request trace belongs to
-	err      string
-	errFor   flowi.RequestTarget // the request err belongs to
+	err      string                            // the latest send problem, of any request
+	errFor   flowi.RequestTarget               // the request err belongs to
+	errs     map[flowi.RequestTarget]string    // the problem each request shows
+	refused  map[flowi.RequestTarget]bool      // the problem is of a send that produced no exchange: the response shown is an older one
 	onChange []func()
 	onResult []func(flowi.RequestTarget, diag.List)
 	onPrompt []func(engine.AuthPrompted)
 }
 
+// flight is one send in progress: how to stop it, and what its events said so far.
+type flight struct {
+	cancel context.CancelFunc
+	trace  *Trace
+}
+
 // NewSend returns the send view-model. Sends use ws's selected
 // environment, log their events to log and add results to history.
 func NewSend(b Backend, w *Worker, ws *Workspace, log *RunLog, history *History) *Send {
-	return &Send{b: b, w: w, ws: ws, log: log, history: history, shown: map[flowi.RequestTarget]*Exchange{}}
+	return &Send{b: b, w: w, ws: ws, log: log, history: history, shown: map[flowi.RequestTarget]*Exchange{}, flights: map[flowi.RequestTarget]*flight{}, errs: map[flowi.RequestTarget]string{}, refused: map[flowi.RequestTarget]bool{}}
 }
 
 // OnChange registers f to run after a send starts or ends.
@@ -105,33 +111,49 @@ func (s *Send) changed() {
 }
 
 // Running reports a send in progress (of any request).
-func (s *Send) Running() bool { return s.running }
+func (s *Send) Running() bool { return len(s.flights) > 0 }
 
 // RunningFor reports a send in progress of request t: the other tabs
 // show their own state, not this one's.
-func (s *Send) RunningFor(t flowi.RequestTarget) bool { return s.running && s.target == t }
+func (s *Send) RunningFor(t flowi.RequestTarget) bool { return s.flights[t] != nil }
 
-// Involved lists the requests whose view depends on the send state now: the one sending, the one the trace and the
+// Involved lists the requests whose view depends on the send state now: the ones sending, the one the trace and the
 // one the problem belong to. A request not listed looks the same whatever the send does.
 func (s *Send) Involved() []flowi.RequestTarget {
 	var out []flowi.RequestTarget
-	for _, t := range []flowi.RequestTarget{s.target, s.traceFor, s.errFor} {
+	add := func(t flowi.RequestTarget) {
 		if t != (flowi.RequestTarget{}) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}
+	for t := range s.flights {
+		add(t)
+	}
+	add(s.traceFor)
+	add(s.errFor)
 	return out
 }
 
-// Err is the last send problem, or "".
+// Err is the latest send problem, of any request, or "".
 func (s *Send) Err() string { return s.err }
 
-// ErrFor is the last send problem when it belongs to request t.
-func (s *Send) ErrFor(t flowi.RequestTarget) string {
-	if s.errFor != t {
-		return ""
+// ErrFor is the send problem request t shows, or "".
+func (s *Send) ErrFor(t flowi.RequestTarget) string { return s.errs[t] }
+
+// RefusedFor reports that the problem request t shows is of a send that produced no response of its own (it was
+// refused before going out, or the backend failed): the response on screen is then an older one. A problem that came
+// with its exchange (a transport failure, a hook that failed) is about the response on screen.
+func (s *Send) RefusedFor(t flowi.RequestTarget) bool { return s.errs[t] != "" && s.refused[t] }
+
+// setErr makes msg the problem request t shows.
+func (s *Send) setErr(t flowi.RequestTarget, msg string) {
+	s.err, s.errFor = msg, t
+	delete(s.refused, t)
+	if msg == "" {
+		delete(s.errs, t)
+		return
 	}
-	return s.err
+	s.errs[t] = msg
 }
 
 // Last is the latest finished exchange.
@@ -178,23 +200,21 @@ type savedLookup struct {
 // Send stores req's edit (or saves it, when the changes do not fit the
 // edit slot), then sends its selected version.
 func (s *Send) Send(req *Request, o SendOptions) {
-	// Before: a second send (Enter in the address bar while one ran) started anyway and replaced the way to cancel
-	// the first, which could then no longer be stopped; a POST could go out twice.
-	if s.running {
-		if s.target != req.Target() {
-			s.errFor, s.err = req.Target(), "Another request is still sending: wait for it, or cancel it, before sending this one."
-			s.changed()
-		}
+	// A second send of the same request (Enter in the address bar while it ran) does nothing: it replaced the way to
+	// cancel the first, which could then no longer be stopped, and a POST could go out twice. Sends of different requests
+	// run side by side: before, a request that waited for messages kept every other tab from sending, so the request
+	// that makes the event it waits for could not be sent, and nothing could be tried while a slow one ran.
+	if s.RunningFor(req.Target()) {
 		return
 	}
 	opts, err := s.options(req, o)
-	s.errFor = req.Target()
 	if err != nil {
-		s.err = err.Error()
+		s.setErr(req.Target(), err.Error())
+		s.refused[req.Target()] = true
 		s.changed()
 		return
 	}
-	s.err = ""
+	s.setErr(req.Target(), "")
 	trace := newTraceFor(req)
 	overlay := req.OverlayName()
 	checks := slices.Clone(req.Current().Assert) // what this send will judge, whatever is typed while it runs
@@ -248,13 +268,13 @@ func HookControlOf(mode string) model.HookControl {
 // arrive, the result to history.
 func (s *Send) start(t flowi.RequestTarget, opts flowi.SendOptions, trace *Trace, checks, extracts []string) {
 	ctx, cancel := context.WithCancel(context.Background())
-	s.running, s.target, s.cancel = true, t, cancel
+	s.flights[t] = &flight{cancel: cancel, trace: trace}
 	s.trace, s.traceFor = trace, t
 	s.changed()
 	s.log.Begin(fmt.Sprintf("send %s", opts.Version))
-	Run(s.w, func() sendOutcome { return s.run(ctx, t, opts) }, func(o sendOutcome) {
+	Run(s.w, func() sendOutcome { return s.run(ctx, t, opts, trace) }, func(o sendOutcome) {
 		cancel()
-		s.finish(t, opts, checks, extracts, o)
+		s.finish(t, opts, checks, extracts, trace, o)
 	})
 }
 
@@ -264,12 +284,11 @@ type sendOutcome struct {
 }
 
 // run blocks until the send ends; it runs off the UI goroutine.
-func (s *Send) run(ctx context.Context, t flowi.RequestTarget, opts flowi.SendOptions) sendOutcome {
+func (s *Send) run(ctx context.Context, t flowi.RequestTarget, opts flowi.SendOptions, trace *Trace) sendOutcome {
 	sending, err := s.b.Send(ctx, t, opts)
 	if err != nil {
 		return sendOutcome{err: err}
 	}
-	trace := s.trace // this send's, even if another starts before the events are drained
 	for e := range sending.Events() {
 		if line := EventLine(e); line != "" {
 			s.w.Post(func() { s.log.Add(line) })
@@ -285,18 +304,23 @@ func (s *Send) run(ctx context.Context, t flowi.RequestTarget, opts flowi.SendOp
 // TraceFor is what the events of the latest send of t said about each step of
 // its pipeline, or nil if t was not the latest request sent.
 func (s *Send) TraceFor(t flowi.RequestTarget) *Trace {
+	if f := s.flights[t]; f != nil {
+		return f.trace
+	}
 	if s.trace == nil || s.traceFor != t {
 		return nil
 	}
 	return s.trace
 }
 
-func (s *Send) finish(t flowi.RequestTarget, opts flowi.SendOptions, checks, extracts []string, o sendOutcome) {
-	s.running, s.cancel = false, nil
-	s.trace.Finish()
+func (s *Send) finish(t flowi.RequestTarget, opts flowi.SendOptions, checks, extracts []string, trace *Trace, o sendOutcome) {
+	delete(s.flights, t)
+	trace.Finish()
 	if o.err != nil {
-		s.err = ErrorText(o.err)
-		s.log.Add("✗ " + s.err)
+		msg := ErrorText(o.err)
+		s.setErr(t, msg)
+		s.refused[t] = true
+		s.log.Add("✗ " + msg)
 		s.changed()
 		return
 	}
@@ -304,7 +328,7 @@ func (s *Send) finish(t flowi.RequestTarget, opts flowi.SendOptions, checks, ext
 	s.last = &ex
 	s.shown[t] = &ex
 	if len(o.result.Diags) > 0 {
-		s.err = diagsText(o.result.Diags)
+		s.setErr(t, diagsText(o.result.Diags))
 	}
 	for _, f := range s.onResult {
 		f(t, o.result.Diags)
@@ -321,10 +345,17 @@ func (s *Send) AddRecord(t flowi.RequestTarget, version string, rec *engine.Reco
 	s.changed()
 }
 
-// Cancel stops the running send.
+// Cancel stops every running send.
 func (s *Send) Cancel() {
-	if s.cancel != nil {
-		s.cancel()
+	for _, f := range s.flights {
+		f.cancel()
+	}
+}
+
+// CancelFor stops the running send of request t, and no other.
+func (s *Send) CancelFor(t flowi.RequestTarget) {
+	if f := s.flights[t]; f != nil {
+		f.cancel()
 	}
 }
 
@@ -356,6 +387,8 @@ func EventLine(e engine.Event) string {
 			return fmt.Sprintf("%s← %s (%s)", indent(ev.Depth), ev.Outcome, ev.Duration.Round(time.Millisecond))
 		}
 		return fmt.Sprintf("%s← %d (%s)", indent(ev.Depth), ev.Status, ev.Duration.Round(time.Millisecond))
+	case engine.RequestPhase:
+		return "" // the send line shows it; the log would fill with a line per stage
 	case engine.MessageReceived:
 		return fmt.Sprintf("%s← message %d", indent(ev.Depth), ev.Seq)
 	case engine.HookStarted:

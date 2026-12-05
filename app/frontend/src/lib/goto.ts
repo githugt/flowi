@@ -1,0 +1,87 @@
+// "Go to" in Find anything: the window's own screens and panels as results, so typing "trash", "home", "settings" or
+// "replayer" finds them and Enter opens them, and an empty box lists the main ones. They are not in Go's index (that holds
+// what the workspace contains); they come from the list of screens (lib/screens), with the words people use for them.
+// Before: Find anything searched the workspace only. Home, Settings, the Replayer, the Trash and the rest could be reached
+// from the sidebar's tools or the `>` command list, but not by the box people open to find things.
+import { collectionOfRow, pageNode } from './collectionpage'
+import { screens } from './screens'
+import type { FindEntry, FindGroup } from './find'
+import type { TreeNode } from './types'
+
+interface Words {
+  /** What it is, shown quietly under the name. */
+  detail: string
+  /** Other names for it: a query that matches one of them finds it. */
+  also: string
+  /** Listed when the box is empty. */
+  featured?: boolean
+}
+
+/** The screens the window opens as tabs, in the order an empty box lists them (the featured ones first). */
+const WORDS: Record<string, Words> = {
+  'screen:home': { detail: 'What needs you, and what ran since you were last here', also: 'start page overview dashboard report needs you since last visit', featured: true },
+  'screen:schedules': { detail: 'Flows that run on a timer, and how their last runs went', also: 'cron timer recurring jobs runner', featured: true },
+  'screen:replayer': { detail: 'Answers calls with saved responses, and the traffic log', also: 'traffic log mock server proxy replay recorded calls', featured: true },
+  'screen:trash': { detail: 'Deleted requests, flows and drafts, to bring back', also: 'deleted removed bin restore recover undelete', featured: true },
+  'screen:envmanage': { detail: 'Add, rename, colour and delete environments', also: 'environments variables staging production', featured: true },
+  'screen:secrets': { detail: 'Passwords and keys kept in the vault', also: 'vault passwords keys tokens credentials', featured: true },
+  'screen:settings': { detail: 'Appearance, defaults and behaviour', also: 'preferences options theme font appearance configuration', featured: true },
+  'screen:manager': { detail: 'Open, add and remove collections', also: 'collections folders workspace projects' },
+  'screen:import': { detail: 'Bring in OpenAPI, Postman, HAR, curl and more', also: 'openapi swagger postman bruno insomnia har curl spec' },
+  'screen:envcompare': { detail: 'See what differs between two environments', also: 'environments diff difference compare variables' },
+  'screen:checks': { detail: 'The assertions that decide whether a run passed', also: 'assertions tests coverage' },
+  'screen:tracing': { detail: 'Follow a call through your services', also: 'trace opentelemetry otel spans' },
+  'screen:auths': { detail: 'Saved ways to sign in', also: 'authentication auth oauth bearer basic token login' },
+  'screen:blueprints': { detail: 'Starting points for new requests and flows', also: 'templates blueprint starter' },
+  'screen:welcome': { detail: 'The first steps, and what Flowi does', also: 'getting started tutorial first steps' },
+  'screen:about': { detail: 'The version and the licences', also: 'version licence license credits' },
+  'screen:telemetry': { detail: 'What usage reporting sends, and the switch', also: 'usage analytics privacy reporting' },
+}
+
+/** The order of the featured ones in the empty box; Activity (a panel, not a screen) comes second. */
+const LEAD = ['screen:home', 'action:activity', 'screen:schedules', 'screen:replayer', 'screen:trash', 'screen:envmanage', 'screen:secrets', 'action:review-changes', 'screen:settings']
+
+const entry = (id: string, title: string, detail: string, also: string, icon: string, target: Pick<FindEntry, 'screen' | 'screenLabel' | 'action'>): FindEntry => ({
+  id: `goto:${id}`,
+  kind: 'goto',
+  title,
+  detail,
+  icon,
+  fields: also ? [{ label: 'Also called', text: also }] : [],
+  ...target,
+})
+
+/**
+ * Every screen and panel the window can go to, as entries of the Find box. A collection adds its overview page. "Review
+ * changes" is the window's own `review-changes` action (it asks which collection when there are several), the one the command
+ * list has, so the two stay one thing.
+ */
+export function gotoEntries(roots: TreeNode[] = []): FindEntry[] {
+  const own = screens.map((s) => {
+    const w = WORDS[s.id]
+    return entry(s.id, s.title, w?.detail ?? '', w?.also ?? '', s.icon, { screen: s.id, screenLabel: s.title })
+  })
+  const panels = [
+    entry('action:activity', 'Activity', 'What is running now, and what just finished', 'running live streams connections flows sends stop pause', 'bolt', { action: 'activity' }),
+    entry('action:show-run-inspector', 'Run inspector', 'What the last run of the open flow did, step by step, against the last run that passed', 'run inspector flow run steps failed diff compare green last run debug', 'search', { action: 'show-run-inspector' }),
+    entry('action:show-results', 'Results', 'What the open request\'s checks, extractions and outcomes do with its response', 'results checks extract extraction outcomes assert routes response', 'checks', { action: 'show-results' }),
+    entry('action:review-changes', 'Review changes', 'What differs from the last commit, and what it affects', 'git diff uncommitted changed changes review commit', 'save', { action: 'review-changes' }),
+    entry('action:shortcuts', 'Keyboard shortcuts', 'The keys for the window, the tabs and the canvas', 'keys hotkeys help cheat sheet', 'search', { action: 'shortcuts' }),
+  ]
+  const collections = roots
+    .filter((n) => n.kind === 'collection')
+    .flatMap((n) => {
+      const id = collectionOfRow(n)
+      return [entry(`overview:${id}`, `Overview of ${n.label}`, 'Health, documents and what runs where', 'collection page', 'list', { screen: pageNode(id), screenLabel: n.label })]
+    })
+  return [...own, ...panels, ...collections]
+}
+
+/** What the empty box lists under "Go to": the main places, in a fixed order, each once. */
+export function goToGroup(entries: FindEntry[]): FindGroup[] {
+  const all = entries.filter((e) => e.kind === 'goto')
+  const lead = LEAD.flatMap((id) => all.find((e) => e.id === `goto:${id}`) ?? [])
+  const rest = all.filter((e) => e.screen && WORDS[e.screen]?.featured && !lead.includes(e))
+  const hits = [...lead, ...rest].map((entry) => ({ entry, score: 0, title: [] as [number, number][] }))
+  return hits.length ? [{ kind: 'goto', title: 'Go to', hits, more: 0 }] : []
+}

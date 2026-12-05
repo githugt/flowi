@@ -92,6 +92,7 @@ func (l *fakeLookup) Settings(collection model.ID, folder string, version model.
 // fixture is a collection, a test API and a vault.
 type fixture struct {
 	t       *testing.T
+	saved   *Saved // nil: each send has its own, as in a program that keeps nothing
 	srv     *httptest.Server
 	hits    atomic.Int32
 	lookup  *fakeLookup
@@ -347,6 +348,7 @@ func (f *fixture) deps() Deps {
 		DataDir: func(id model.ID) string { return filepath.Join(f.dataDir, string(id)) },
 		Clock:   time.Now, Transports: f.transports, GRPC: f.grpc, Dataset: f.dataset,
 		NewID: func() string { return fmt.Sprintf("01JC%022d", f.seq.Add(1)) },
+		Saved: f.saved,
 	}
 }
 

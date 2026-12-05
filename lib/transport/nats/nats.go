@@ -71,28 +71,49 @@ func connectOptions(op transport.Operation) []natsgo.Option {
 
 // runCore subscribes (to reply_to when set, else the channel), publishes,
 // and collects. NoEcho keeps the connection's own message from coming back.
+//
+// A send that also receives is a request: with no reply_to it makes an inbox of its own, puts it on the message as
+// the reply address (what a responder answers to) and listens on it as well as on the channel. Before: no reply
+// address went out, so a service that answers its requester had nowhere to answer and the receive timed out.
 func runCore(ctx context.Context, nc *natsgo.Conn, op transport.Operation, res *transport.Result) error {
+	replyTo := op.Binding["reply_to"]
+	subjects := []string{cmpOr(replyTo, op.Channel)}
+	if replyTo == "" && op.Send != nil && op.Receive != nil {
+		replyTo = nc.NewRespInbox()
+		subjects = []string{replyTo, op.Channel}
+	}
 	var in chan transport.Message
+	failed := make(chan error, 1)
 	if op.Receive != nil {
 		in = make(chan transport.Message)
-		subject := cmpOr(op.Binding["reply_to"], op.Channel)
-		handler := func(m *natsgo.Msg) { deliver(ctx, in, coreMessage(m, op.Now())) }
-		var err error
-		if q := op.Binding["queue_group"]; q != "" {
-			_, err = nc.QueueSubscribe(subject, q, handler)
-		} else {
-			_, err = nc.Subscribe(subject, handler)
+		handler := func(m *natsgo.Msg) {
+			if noResponders(m) { // the server says nothing is listening where the request went
+				select {
+				case failed <- fmt.Errorf("%w on %s", ErrNoResponders, op.Channel):
+				default:
+				}
+				return
+			}
+			deliver(ctx, in, coreMessage(m, op.Now()))
 		}
-		if err != nil {
-			return fmt.Errorf("subscribing to %s: %w", subject, err)
+		for _, subject := range subjects {
+			var err error
+			if q := op.Binding["queue_group"]; q != "" {
+				_, err = nc.QueueSubscribe(subject, q, handler)
+			} else {
+				_, err = nc.Subscribe(subject, handler)
+			}
+			if err != nil {
+				return fmt.Errorf("subscribing to %s: %w", subject, err)
+			}
 		}
 		if err := nc.FlushTimeout(connectTimeout); err != nil {
-			return fmt.Errorf("subscribing to %s: %w", subject, err)
+			return fmt.Errorf("subscribing to %s: %w", subjects[0], err)
 		}
 	}
 	if op.Send != nil {
 		msg := outgoing(op)
-		msg.Reply = op.Binding["reply_to"]
+		msg.Reply = replyTo
 		if err := nc.PublishMsg(msg); err != nil {
 			return fmt.Errorf("publishing to %s: %w", op.Channel, err)
 		}
@@ -105,8 +126,16 @@ func runCore(ctx context.Context, nc *natsgo.Conn, op transport.Operation, res *
 		return nil
 	}
 	var err error
-	res.Received, err = transport.Wait(ctx, *op.Receive, in, nil)
+	res.Received, err = transport.Wait(ctx, *op.Receive, in, failed)
 	return err
+}
+
+// ErrNoResponders is the answer of a server to a request sent where nothing is subscribed: no service is up to answer.
+var ErrNoResponders = errors.New("no service is listening")
+
+// noResponders reports whether m is the server's empty "503 no responders" status message.
+func noResponders(m *natsgo.Msg) bool {
+	return len(m.Data) == 0 && m.Header.Get("Status") == "503"
 }
 
 func outgoing(op transport.Operation) *natsgo.Msg {

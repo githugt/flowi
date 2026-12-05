@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"github.com/githugt/flowi/lib/diag"
-	"github.com/githugt/flowi/lib/internal/names"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 	"github.com/githugt/flowi/lib/vault"
@@ -148,8 +147,8 @@ func (w *Workspace) environmentChanges(envs []model.Environment, files []string,
 // no variables, and loads it; it returns the file. The name must be a plain
 // name; a bad name or an existing file is FLW-WRITE-002.
 func (w *Workspace) NewEnvironment(name string) (string, error) {
-	if !names.Valid(name) {
-		return "", diagErr(diag.CodeWriteRequestPath, map[string]string{"path": "environments/" + name, "detail": "the name must use letters, digits, '.', '_' or '-' and not start with '.'"})
+	if !w.validName("", name) {
+		return "", w.nameRefusal("", "environments/"+name)
 	}
 	file := filepath.Join(workspace.EnvironmentsDir(w.opts.Paths, w.opts.Name), name+".yaml")
 	if _, err := os.Stat(file); err == nil {
@@ -209,8 +208,8 @@ func (w *Workspace) ShareEnvironment(collection model.ID, name string, overwrite
 		return "", false, nil, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
 	case i < 0:
 		return "", false, nil, diagErr(diag.CodeRequestEnvUnknown, map[string]string{"env": name})
-	case !names.Valid(name):
-		return "", false, nil, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": "environments/" + name, "detail": "the name must use letters, digits, '.', '_' or '-' and not start with '.'"})
+	case !w.validName(collection, name):
+		return "", false, nil, w.nameRefusal(collection, "environments/"+name)
 	}
 	file = filepath.Join(c.Root, "environments", name+".yaml")
 	old, err := os.ReadFile(file)

@@ -42,9 +42,16 @@ func TestGraphQL_should_report_what_is_wrong_with_a_body(t *testing.T) {
 		{name: "subscription_with_receive", v: with(func(_ *model.RequestVersion, g *model.GraphQL) {
 			g.Query, g.Receive = "subscription S { a }", &model.AsyncReceive{Count: 3, Timeout: 5_000_000_000}
 		})},
-		{name: "subscription_with_negative_count", v: with(func(_ *model.RequestVersion, g *model.GraphQL) {
+		// Before: a negative count ("all", which the editor offers) was rejected.
+		{name: "subscription_listening_for_all", v: with(func(_ *model.RequestVersion, g *model.GraphQL) {
 			g.Query, g.Receive = "subscription S { a }", &model.AsyncReceive{Count: -1}
-		}), want: diag.CodeGraphQLRequest, path: "$.versions.1.body.graphql.receive.count"},
+		})},
+		{name: "subscription_listening_with_no_timeout", v: with(func(_ *model.RequestVersion, g *model.GraphQL) {
+			g.Query, g.Receive = "subscription S { a }", &model.AsyncReceive{Count: -1, NoTimeout: true}
+		})},
+		{name: "subscription_no_timeout_needs_all", v: with(func(_ *model.RequestVersion, g *model.GraphQL) {
+			g.Query, g.Receive = "subscription S { a }", &model.AsyncReceive{Count: 2, NoTimeout: true}
+		}), want: diag.CodeGraphQLRequest, path: "$.versions.1.body.graphql.receive.no_timeout"},
 		{name: "receive_on_a_query", v: with(func(_ *model.RequestVersion, g *model.GraphQL) { g.Receive = &model.AsyncReceive{Count: 2} }), want: diag.CodeGraphQLRequest, path: "$.versions.1.body.graphql.receive"},
 		// Before: a subscription with an auth block was a problem, since it was ignored; now the handshake is signed with it.
 		{name: "subscription_with_auth", v: with(func(v *model.RequestVersion, g *model.GraphQL) {

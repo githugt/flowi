@@ -22,7 +22,7 @@ type StepEntry struct {
 	Mode        string
 }
 
-// StepCatalog lists the twelve things a person can add, in five groups. The
+// StepCatalog lists the thirteen things a person can add, in five groups. The
 // file format still has more node types (fetch, webhook, run_till, save and
 // digest); the popup offers them as modes of these.
 //
@@ -40,6 +40,7 @@ func StepCatalog() []StepEntry {
 		{Group: "Order", Name: "Group", Description: "Run steps together and wait for all of them", Type: "parallel"},
 		{Group: "Order", Name: "Wait", Description: "Pause for a fixed or random time", Type: "delay"},
 		{Group: "Finish", Name: "Output", Description: "Write a value to the run log, a file or a webhook", Type: "log"},
+		{Group: "Finish", Name: "Close connections", Description: "Close connections kept open between steps now, instead of when the run ends", Type: "close"},
 		{Group: "Finish", Name: "Stop", Description: "End the run here, as passed or as failed", Type: "stop"},
 		{Group: "Finish", Name: "Note", Description: "Leave a comment for whoever reads the flow; it runs nothing", Type: "note"},
 	}
@@ -125,7 +126,7 @@ func requestLosses(c *model.RequestCall, target model.NodeType) []string {
 	lost := []string{"request"}
 	for name, set := range map[string]bool{
 		"version": c.Version != "", "overlay": c.Overlay != "", "with": len(c.With) > 0,
-		"connection": c.Open != "" || c.Over != "" || c.Close, "hooks": c.Hooks.Mode != "" || len(c.Hooks.Skip) > 0,
+		"connection": c.Open != "" || c.Listen || c.Over != "" || c.Close, "hooks": c.Hooks.Mode != "" || len(c.Hooks.Skip) > 0,
 		"headers": len(c.Headers) > 0 && !acceptsParam(target, "headers"),
 	} {
 		if set {

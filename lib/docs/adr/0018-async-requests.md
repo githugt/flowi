@@ -28,6 +28,17 @@ request without disturbing the first.
   run unchanged through a synthesized response; expressions see `messages`, `all_messages`, `body`,
   `headers`, `received`, `outcome`. (`count` is a built-in function of the expression language,
   hence `received`.) A timeout keeps the partial messages and is `FLW-ASYNC-005`.
+- **A receive says how long and how many.** `count` is a number (default 1) or `all` (a negative count
+  in the model): keep every message until the timeout, which then ends the receive without an error.
+  `timeout` defaults to 30s. `no_timeout: true`, only with `count: all` and no `timeout`, listens until
+  the send is stopped; the stop ends the receive without an error and the messages that arrived are
+  kept, and the steps after it still run. `FLW-ASYNC-002` reports any other combination. gRPC takes
+  neither `all` nor `no_timeout`.
+- **A core NATS send that also receives is a request.** With no `reply_to` binding it makes an inbox of its
+  own, sends it as the message's reply address and listens on it and on the channel, as `nats request`
+  does. A subject nobody listens on fails at once with "no service is listening" instead of waiting for
+  the timeout. `reply_to` still overrides the inbox, and a kept-open connection still listens on `reply_to`
+  or the channel only.
 - **Schemas reuse the HTTP machinery**: the sent payload learns `<version>-request.json`, received
   messages `<version>-message.json` (`FLW-SCHEMA-004` for a mismatch).
 - **A second generated, committed description**, `descriptions/requests.asyncapi.yaml`
@@ -47,5 +58,6 @@ request without disturbing the first.
 - WebSocket, SSE, MQTT, NATS (with JetStream) and Kafka are tested in the normal suite against
   in-process brokers. AMQP has no embeddable broker: it is covered by unit tests of its mapping
   and by `just test-integration` (podman compose, else docker compose) against RabbitMQ.
-- Not done, by decision: MQTT 3.1.1, AMQP 1.0, connections kept open between steps (see
-  `docs/design/backlog.md`).
+- Not done when this was written, and since done: MQTT 3.1.1, AMQP 1.0, and connections kept open between steps (a
+  request step's `open`, `over` and `close`, with sessions that hold what arrives between steps). Those are described
+  in 0026, which also adds `listen`, the `close` node and the release of connections at the end of an iteration.

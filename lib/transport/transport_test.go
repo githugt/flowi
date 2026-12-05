@@ -118,3 +118,41 @@ func TestWait_Given_ReceiveAll_Then_the_size_limit_still_stops_it(t *testing.T) 
 		t.Fatalf("err %v kept %d", err, len(got))
 	}
 }
+
+// Before: every receive ended at its timeout, so nothing could listen until it was stopped.
+func TestWait_Given_ReceiveAll_with_no_timeout_Then_only_stopping_it_ends_it_and_it_keeps_the_messages(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	r := transport.Receive{Count: transport.ReceiveAll, NoTimeout: true, Timeout: 20 * time.Millisecond} // the timeout is not read
+	type outcome struct {
+		kept []transport.Message
+		err  error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		kept, err := transport.Wait(ctx, r, feed("a", "b", "c"), nil)
+		done <- outcome{kept, err}
+	}()
+
+	select {
+	case o := <-done:
+		t.Fatalf("ended on its own after the timeout passed: %d kept, %v", len(o.kept), o.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	stop()
+	o := <-done
+
+	if o.err != nil || len(o.kept) != 3 {
+		t.Fatalf("err %v kept %d", o.err, len(o.kept))
+	}
+}
+
+func TestWait_Given_a_count_with_no_timeout_Then_the_flag_is_ignored_and_the_timeout_applies(t *testing.T) {
+	r := transport.Receive{Count: 5, NoTimeout: true, Timeout: 30 * time.Millisecond}
+
+	_, err := transport.Wait(t.Context(), r, feed("a"), nil)
+
+	if !errors.Is(err, transport.ErrTimeout) {
+		t.Fatalf("err %v", err)
+	}
+}

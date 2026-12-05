@@ -49,17 +49,21 @@ func NewJar() *Jar {
 // LoadJar reads a saved jar, dropping cookies expired at now. A missing
 // file is an empty jar.
 func LoadJar(file string, now time.Time) (*Jar, error) {
+	return LoadJarFrom(FileStore{File: file}, now)
+}
+
+// jarOf is a jar holding the cookies.
+func jarOf(saved []StoredCookie) *Jar {
 	j := NewJar()
-	saved, err := ReadStored(file, now)
-	if err != nil {
-		return nil, err
-	}
 	for _, s := range saved {
-		u, _ := url.Parse(s.URL) // ReadStored kept only entries whose URL parses
+		u, err := url.Parse(s.URL)
+		if err != nil {
+			continue // a damaged entry: skip it, keep the rest
+		}
 		c := s.Cookie
 		j.SetCookies(u, []*http.Cookie{&c})
 	}
-	return j, nil
+	return j
 }
 
 // ReadStored reads the cookies of a saved jar without building a jar,

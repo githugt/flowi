@@ -28,6 +28,37 @@ type ScheduleView struct {
 	When       string `json:"when"`      // the cron in words ("Every day at 03:00"), "" when it is not a common pattern
 	NextAt     string `json:"nextAt"`    // when it fires next, RFC 3339; "" when disabled or invalid
 	Fires      []int  `json:"fires"`     // minutes from now of each firing in the next 24 hours
+	// Node is the tree node of the flow it runs, "" when none matches. Last is how that flow's newest run went in this
+	// schedule's environment (nil when it has none), and Needs what the environment lacks for the next one.
+	Node  string       `json:"node"`
+	Last  *LastRunView `json:"last"`
+	Needs []string     `json:"needs"`
+	// NeedsEnv is the environment Needs was worked out for: the schedule's own, or the default when it names none. NeedsNote
+	// says why nothing was checked ("" when something was, or when the schedule is off).
+	NeedsEnv  string `json:"needsEnv"`
+	NeedsNote string `json:"needsNote"`
+	// History is the newest runs of the flow in this environment, oldest first, at most 14: the strip on the row.
+	History []RunMarkView `json:"history"`
+	// Running says the flow is running in this window now: its report is saved when it ends, and the row is read again then.
+	Running bool `json:"running"`
+}
+
+// RunMarkView is one run on a schedule's strip.
+type RunMarkView struct {
+	Run    string `json:"run"`
+	Status string `json:"status"` // passed, failed, error, cancelled, aborted, unfinished or running
+	At     string `json:"at"`     // when it started, local time
+}
+
+// LastRunView is how a flow's newest run went, in words the screens can show as they are.
+type LastRunView struct {
+	Status  string `json:"status"`  // passed, failed, error, cancelled, aborted, unfinished (no ending in its report) or running
+	Bad     bool   `json:"bad"`     // it went wrong: failed, error, aborted or unfinished
+	Run     string `json:"run"`     // the run's id, to open it in the run inspector
+	At      string `json:"at"`      // when it started, local time, "2026-10-22 03:00"
+	Took    string `json:"took"`    // "6 m 12 s"; "" when no time was kept
+	Trigger string `json:"trigger"` // who started it: "schedule nightly", "app", "trigger ci"; "" when the report does not say
+	Env     string `json:"env"`
 }
 
 // FlowChoice is a flow a schedule can run.
@@ -186,19 +217,51 @@ func (s *SchedulesService) await(start func(done func(error))) string {
 
 func (s *SchedulesService) view() SchedulesView {
 	v := SchedulesView{Runner: s.runnerView(), Schedules: []ScheduleView{}, Flows: []FlowChoice{}, Environments: nonNil(s.vm.Environments()), TriggerAddr: s.vm.TriggerAddr(), HasToken: s.vm.HasToken(), Error: s.vm.Err()}
-	flows := s.vm.Flows()
+	flows, standings := s.vm.Flows(), s.vm.Standings()
 	for _, f := range flows {
 		v.Flows = append(v.Flows, FlowChoice{Label: f.Label(), Collection: string(f.CollectionID), Flow: string(f.ID)})
 	}
 	for _, x := range s.vm.List() {
 		sv := ScheduleView{Name: x.Name, Flow: x.Flow, Collection: x.Collection, Cron: x.Cron, Env: x.Env, Inputs: vm.FormatInputs(x.Inputs), TZ: x.TZ, Disabled: x.Disabled, OnFailure: x.OnFailure, OnSuccess: x.OnSuccess, When: vm.DescribeCron(x.Cron), Fires: []int{}}
 		if next, fires := vm.ScheduleOutlook(x, time.Now()); !next.IsZero() {
-			sv.NextAt, sv.Fires = next.Format(time.RFC3339), fires
+			sv.NextAt = next.Format(time.RFC3339)
+			// Before: a schedule with no firing in the next 24 hours (a weekly one) sent null, and the page, which sorts
+			// the schedules by how many times each fires, failed to display at all.
+			if fires != nil {
+				sv.Fires = fires
+			}
 		}
 		if i := s.vm.MatchFlow(x); i >= 0 {
 			sv.FlowLabel, sv.Skips = flows[i].Label(), flows[i].Skipped
 		}
+		sv.Needs, sv.History = []string{}, []RunMarkView{}
+		if st, ok := standingOf(standings, x.Name); ok {
+			sv.Node, sv.Last = flowNodeOf(st.Flow, st.Found), lastRunViewOf(st.Last)
+			sv.Needs, sv.NeedsEnv, sv.NeedsNote = needWordsOf(st.Needs), st.CheckEnv, st.CheckNote
+			sv.History = runMarksOf(st.History)
+			sv.Running = s.app.flowRunning(sv.Node)
+		}
 		v.Schedules = append(v.Schedules, sv)
 	}
 	return v
+}
+
+// flowRunning says the flow of a tree node is running in this window. Call it on the actor.
+func (a *App) flowRunning(node string) bool {
+	o, ok := a.flows.docs[node]
+	return node != "" && ok && o.run.Running()
+}
+
+// runChanged is told, on the actor, that a flow in this window began or ended a run. The rows say "running" while it goes;
+// when it ends its report is on disk, so the standings are read again and every row shows the result without the screen
+// being reopened.
+//
+// Before: the rows were read when the screen opened and not again, so a run started from "Run now" finished while the row
+// still said the last night's result.
+func (s *SchedulesService) runChanged(running bool) {
+	if running {
+		s.app.emit("schedules", s.view())
+		return
+	}
+	s.vm.Load()
 }

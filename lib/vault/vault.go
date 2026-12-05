@@ -30,6 +30,15 @@ const WorkspaceScope model.ID = "workspace"
 // not secrets a user sets: Stored and Prune leave them alone, so the orphan sweep never takes them.
 const TokenScope model.ID = "oauth-tokens" //nolint:gosec // a name for a group of entries, not a credential
 
+// CookieScope is the Entry.Collection of the saved cookie jars, one entry per collection, kept here when the setting
+// cookies.storage is "encrypted". Like TokenScope they are not secrets a user sets, and Stored and Prune leave them
+// alone.
+const CookieScope model.ID = "cookie-jars"
+
+// kept reports whether the scope holds what Flowi keeps for itself, which the secret listings and the orphan sweep
+// must not touch.
+func kept(scope model.ID) bool { return scope == TokenScope || scope == CookieScope }
+
 // Options configures a vault.
 type Options struct {
 	File        string // workspaces/<name>/vault.enc
@@ -209,7 +218,7 @@ func (v *Vault) Stored() ([]Entry, error) {
 	}
 	out := make([]Entry, 0, len(c.Entries))
 	for _, s := range c.Entries {
-		if s.Collection != TokenScope {
+		if !kept(s.Collection) {
 			out = append(out, entryOf(s))
 		}
 	}
@@ -226,7 +235,7 @@ func (v *Vault) Prune(keep func(Entry) bool) ([]Entry, error) {
 		return nil, err
 	}
 	keep = func(inner func(Entry) bool) func(Entry) bool {
-		return func(e Entry) bool { return e.Collection == TokenScope || inner(e) }
+		return func(e Entry) bool { return kept(e.Collection) || inner(e) }
 	}(keep)
 	var gone []Entry
 	for _, s := range c.Entries {

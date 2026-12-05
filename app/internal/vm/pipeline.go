@@ -57,6 +57,7 @@ type Trace struct {
 	results  map[string]stepResult
 	apiURL   string
 	messages []engine.RecordMessage // the messages an async request has received so far
+	phase    string                 // where the request in flight is: dns, connect, tls, waiting or receiving; "" when not known
 	finished bool
 	warnings int
 }
@@ -83,6 +84,15 @@ func newTraceFor(req *Request) *Trace {
 // Messages are the messages an async request has received so far, while it
 // is still waiting for the rest.
 func (t *Trace) Messages() []engine.RecordMessage { return slices.Clone(t.messages) }
+
+// Phase is the stage the request being sent has reached (dns, connect, tls, waiting, receiving), as the transport
+// reported it; "" before the first report, after the answer and for a request that does not report stages.
+func (t *Trace) Phase() string {
+	if t == nil || t.finished {
+		return ""
+	}
+	return t.phase
+}
 
 // Finish says no more events are coming: steps without a result were not run.
 func (t *Trace) Finish() { t.finished = true }
@@ -118,12 +128,18 @@ func (t *Trace) Apply(e engine.Event) {
 		if ev.Depth == 0 {
 			t.apiURL = ev.URL
 			t.messages = nil
+			t.phase = ""
 			t.results["api"] = stepResult{state: StepRunning}
+		}
+	case engine.RequestPhase:
+		if ev.Depth == 0 {
+			t.phase = ev.Phase
 		}
 	case engine.ResponseReceived:
 		if ev.Depth != 0 {
 			break
 		}
+		t.phase = ""
 		if ev.Error != "" {
 			t.results["api"] = stepResult{state: StepFailed, reason: ev.Error}
 			break

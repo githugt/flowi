@@ -68,6 +68,32 @@ func (w *Workspace) CheckDrift(ctx context.Context, t FlowTarget, o DriftOptions
 	return rep, nil
 }
 
+// CheckRequestDrift sends one request for real, as a send does, and compares its response with the schema stored for
+// it, with nothing saved: no response is kept, no schema learned, so the next check measures against the same baseline.
+// It is CheckDrift for a request no flow calls. The report names the request in Flow, and RunStatus is how the send
+// ended. A response that is not JSON, or a request that is not sent over HTTP (a message, a query of data), has
+// nothing to compare, so the report has no requests. The caller asks first: this sends the request, and a request that
+// changes data changes it (see WritesOf).
+func (w *Workspace) CheckRequestDrift(ctx context.Context, t RequestTarget, o SendOptions) (DriftReport, error) {
+	c, r, err := w.requestFor(t)
+	if err != nil {
+		return DriftReport{}, err
+	}
+	o.Save = "none"
+	send, err := w.startSend(ctx, t, o, false)
+	if err != nil {
+		return DriftReport{}, err
+	}
+	for range send.Events() { // read to the end: a full buffer would stop the send
+	}
+	res := send.Wait()
+	rep := DriftReport{Flow: r.Path, RunStatus: res.Status}
+	if res.Record != nil {
+		w.addDrift(&rep, c, *res.Record)
+	}
+	return rep, nil
+}
+
 // addDrift compares one call's response with its schema and merges the result into the report.
 func (w *Workspace) addDrift(rep *DriftReport, c model.Collection, rec engine.Record) {
 	if rec.HasMessages() || rec.Status == 0 || rec.Body.JSON == nil {

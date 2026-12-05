@@ -54,6 +54,7 @@ type FlowDoc struct {
 	confirm   bool
 	err       string
 	onChange  []func()
+	afterSave []func() // asked for by SaveThen: called after the next save has been tried
 	onDrop    []func()
 }
 
@@ -1094,9 +1095,26 @@ func (d *FlowDoc) Save(dropComments bool) {
 	}, func(err error) { d.saved(draft, flowDue, layoutDue, rev, layoutRev, err) })
 }
 
+// SaveThen is Save, and calls done on the UI goroutine once the write has been tried, whether or not it worked: the
+// caller reads Dirty and Err to see which. A change from outside the flow editor (a request adding an arrow to a
+// flow) uses it to say what happened.
+func (d *FlowDoc) SaveThen(dropComments bool, done func()) {
+	d.afterSave = append(d.afterSave, done)
+	d.Save(dropComments)
+}
+
+func (d *FlowDoc) tellSaved() {
+	tell := d.afterSave
+	d.afterSave = nil
+	for _, f := range tell {
+		f()
+	}
+}
+
 // saved records a save's outcome. Edits made while it ran (a newer
 // revision) stay unsaved.
 func (d *FlowDoc) saved(draft model.Flow, flowDue, layoutDue bool, rev, layoutRev int, err error) {
+	defer d.tellSaved()
 	d.confirm, d.err = false, ""
 	switch {
 	case hasCode(err, diag.CodeWriteDropsComments):

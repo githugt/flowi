@@ -1,5 +1,6 @@
 // The window's state. Go owns the documents; this holds the latest view of
 // each one, pushed by events, plus what only the window knows (tabs).
+import { startVisitTracking, workspaceKey } from './lastvisit'
 import { Events } from '@wailsio/runtime'
 import { noServices, type ServiceState } from './services'
 import { onEvent } from './events'
@@ -11,8 +12,13 @@ import { errorText } from './errors'
 import { live } from './live'
 import { moved } from './reorder'
 import { screens } from './screens'
+import { chooseCollection, type CollectionChoice } from './reach'
+import { requestOfRow } from './addtoflow'
+import { changesNode } from './changes'
+import { needsNote, type NeedsYouItem } from './home'
+import { readDismissedNeeds } from './needsdismissed'
 import type { PastedKind } from './paste'
-import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, SessionService, SettingsService, SystemService, TrashService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
 import type { EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from './theme'
 import { rememberTheme } from './themecache'
@@ -32,6 +38,9 @@ import { shortcutSheet } from './shortcuts'
 import { planSaveAll, saveAllMessage } from './saveall'
 import { SIDEBAR_MODES, loadMode, saveMode, type SidebarMode } from './sidebar'
 import { activeToRestore, loadActive, rememberable, saveActive } from './activetab'
+import { openFooterTab } from './footerdock.svelte'
+import { editorKind } from './footertabs'
+import { trashRules } from './trashsettings'
 
 export interface Tab {
   node: string
@@ -74,12 +83,19 @@ class AppState {
   treeDrop = $state<{ id: string; after: boolean; into?: boolean } | null>(null)
   /** Where a Shift-click range of marked rows starts: the row last clicked. */
   markAnchor = $state('')
-  /** Counts the requests to jump to a row (Cmd/Ctrl+K): the open sidebar, or the panel floating from the rail, focuses its Jump to field. */
+  /** Counts the requests to filter the tree (the "Filter the sidebar" command): the open sidebar, or the panel floating from the rail, focuses its Jump to field. */
   jumpRequests = $state(0)
   /** Bumped by the palette's Send command; the open request's editor sends when it changes. */
   sendRequests = $state(0)
+  /** The palette's "Show the code": the section the open request should show, and how many times it was asked. */
+  panelRequests = $state(0)
+  panelWanted = ''
   /** The command palette (Cmd/Ctrl+Shift+P) is open. */
   paletteOpen = $state(false)
+  /** The palette is open as "Find anything" (Cmd/Ctrl+K): the workspace's requests, flows, variables and more, grouped. */
+  findMode = $state(false)
+  /** Counts the requests to open the Activity panel (the footer chip, "Activity" in Find anything): the chip answers them. */
+  activityRequests = $state(0)
   /** Each flow tab's canvas pan and zoom, so switching tabs does not reset it. Not reactive: only the canvas reads it, on mount. */
   canvasViews: Record<string, { x: number; y: number; k: number }> = {}
   /** True once the last session's tabs are back: before that, the tab list is not worth keeping. */
@@ -261,6 +277,7 @@ class AppState {
       this.panels = panels as unknown as Panels
       this.tree = tree as unknown as Tree
       this.sidebar = sidebar as unknown as SidebarMemory
+      startVisitTracking(workspaceKey(this.tree)) // reads the moment of the last visit before it writes this one: Home says what happened since
       void this.refreshEnvIssues() // reads the vault: not waited for
       await this.restoreSession()
       this.sweepDrafts()
@@ -269,7 +286,11 @@ class AppState {
     }
   }
 
-  /** Drafts that sat unused move to the trash: once at the start, then every half hour. Open tabs are never moved. */
+  /** The trash rules' values as last seen, and the pass that applies them: set once the window has started. */
+  private trashRules = ''
+  private sweepNow: (() => Promise<void>) | null = null
+
+  /** The Drafts' rules (unused for long, too many) and the Trash's (kept too long) run once at the start, then every half hour. Open tabs are never moved. */
   private sweepDrafts() {
     // Before: the call was neither awaited nor caught (a failure was an unhandled rejection) and a slow pass could
     // overlap the next one. One pass at a time; a failed pass is tried again at the next tick.
@@ -286,23 +307,44 @@ class AppState {
         running = false
       }
     }
+    this.sweepNow = sweep
     void sweep()
     setInterval(sweep, 30 * 60 * 1000)
   }
 
   /** One toast for what a pass moved, so drafts are not gone from the sidebar without a word. */
   private toastSwept(moved: number) {
-    ui.toast(`${moved} unused ${moved === 1 ? 'draft was' : 'drafts were'} moved to the Trash`, 'info', {
+    ui.toast(`${moved} ${moved === 1 ? 'draft was' : 'drafts were'} moved to the Trash`, 'info', {
       action: { label: 'Open Trash', run: () => this.openScreen('screen:trash', 'Trash') },
     })
+  }
+
+  private toggleFind() {
+    const close = this.paletteOpen && this.findMode
+    this.findMode = !close
+    this.paletteOpen = !close
   }
 
   /** What a menu item (or its shortcut) does. */
   onMenu(action: string) {
     const screen = screens.find((s) => s.menu === action)
     if (screen) return this.openScreen(screen.id, screen.title)
-    if (action === 'jump') return void this.jumpRequests++
+    // Cmd/Ctrl+K opens the search of the whole workspace; pressed again it closes. The sidebar's field is still one
+    // command away ("Filter the sidebar"). Before: it only moved the cursor to that field.
+    if (action === 'jump') return void this.toggleFind()
+    if (action === 'filter-sidebar') return void this.jumpRequests++
+    if (action === 'activity') return void this.activityRequests++
+    // The footer's tabs that belong to an editor: the run inspector of a flow, the results of a request.
+    if (action === 'show-run-inspector') return void this.showFooterTab('inspector', 'flow', 'Open a flow first: the run inspector shows what its last run did.')
+    if (action === 'show-results') return void this.showFooterTab('results', 'request', 'Open a request first: Results show what its checks, extractions and outcomes do with its response.')
     if (action === 'send') return void this.sendRequests++
+    if (action.startsWith('panel:')) {
+      this.panelWanted = action.slice('panel:'.length)
+      return void this.panelRequests++
+    }
+    // Both name a collection from the open tab (or ask), so they work from the palette with no row to point at.
+    if (action === 'build-flow') return void this.forCollection('Build a flow in', (c) => this.buildFlowIn(c))
+    if (action === 'review-changes') return void this.forCollection('Review changes of', (c) => this.openScreen(changesNode(c.id), `Changes · ${c.label}`))
     if (action === 'save-all') return void this.saveAll()
     if (action === 'toggle-sidebar') return void this.sidebarToggles++
     if (action.startsWith('sidebar-mode:')) {
@@ -310,7 +352,12 @@ class AppState {
       if (mode === 'auto' || mode === 'open' || mode === 'manual') this.setSidebarMode(mode)
       return
     }
-    if (action === 'palette') return void (this.paletteOpen = !this.paletteOpen)
+    if (action === 'palette') {
+      // From "Find anything" the palette's own key switches to the commands; from the commands it closes.
+      if (this.paletteOpen && this.findMode) return void (this.findMode = false)
+      this.findMode = false
+      return void (this.paletteOpen = !this.paletteOpen)
+    }
     const link = helpUrl(action)
     if (link) return void openExternal(link)
     if (action === 'shortcuts') return void ui.confirm('Keyboard shortcuts', shortcutSheet(isMac()), () => {}, 'Close')
@@ -323,6 +370,27 @@ class AppState {
     if (action === 'reopen-tab') return void this.reopenClosedTab()
     if (action === 'next-tab' && this.tabs.length) this.active = this.tabs[(i + 1) % this.tabs.length].node
     if (action === 'previous-tab' && this.tabs.length) this.active = this.tabs[(i - 1 + this.tabs.length) % this.tabs.length].node
+  }
+
+  /** Opens a tab of the footer panel that belongs to the open editor, or says which editor to open first. */
+  private showFooterTab(tab: 'inspector' | 'results', kind: 'flow' | 'request', otherwise: string) {
+    if (editorKind(this.tabs.find((t) => t.node === this.active)?.kind ?? '') === kind) openFooterTab(tab)
+    else ui.toast(otherwise)
+  }
+
+  /** Runs `then` for the collection the open tab is about; with several and no tab to say, a menu asks which. */
+  private forCollection(verb: string, then: (c: CollectionChoice) => void) {
+    const answer = chooseCollection(this.active, this.tree?.roots ?? [])
+    if (answer.kind === 'use') return then(answer.collection)
+    if (answer.kind === 'none') return void ui.toast('Open or create a collection first.')
+    ui.openMenu(window.innerWidth / 2 - 100, 120, answer.from.map((c) => ({ label: `${verb} ${c.label}`, run: () => then(c) })))
+  }
+
+  /** The chain builder: for the open request when there is one, else with a picker for the request to reach. */
+  private buildFlowIn(c: CollectionChoice) {
+    const row = requestOfRow(this.active)
+    const mine = row?.collection === c.id ? row : null
+    ui.chain = { collection: c.id, request: mine?.id ?? '', label: mine ? (this.find(this.active)?.label ?? '') : '' }
   }
 
   /** Opens the tabs of the last session. */
@@ -345,6 +413,22 @@ class AppState {
       // The welcome page is for the first launch only; after that the window opens on Home.
       const first = (await SessionService.ShowWelcome()) as boolean
       this.openScreen(first ? 'screen:welcome' : 'screen:home', first ? 'Welcome' : 'Home')
+    } else void this.noteNeedsYou()
+  }
+
+  /**
+   * The window opened on the tabs of the last session, not on Home, so what Home would report (a schedule that failed in the
+   * night, a value an environment lacks) would go unseen: a notice says it, with a button that opens Home. Nothing when nothing
+   * needs the person, or when they waved it all away.
+   * Before: with tabs to restore the window never showed Home, so "Home reports back" reported to nobody.
+   */
+  private async noteNeedsYou() {
+    try {
+      const items = ((await WelcomeService.NeedsYou()) as unknown as { items?: NeedsYouItem[] } | undefined)?.items ?? []
+      const note = needsNote(items, readDismissedNeeds())
+      if (note) ui.toast(note, 'info', { action: { label: 'Open Home', run: () => this.openScreen('screen:home', 'Home') } })
+    } catch {
+      // a notice on the way in: nothing to tell the person when it cannot be read, Home asks again when it is opened
     }
   }
 
@@ -353,9 +437,17 @@ class AppState {
     return this.tabs.filter((t) => !t.node.startsWith('screen:') && !t.node.startsWith('hooks:')).map((t) => t.node)
   }
 
+  /** A change of a trash rule (here or in the Trash tab) is applied now, not at the next half hour. */
+  noteTrashRules(v: SettingsView) {
+    const rules = trashRules(v)
+    if (this.trashRules && rules !== this.trashRules) void this.sweepNow?.()
+    this.trashRules = rules
+  }
+
   /** Keeps the settings and puts the appearance on the window. */
   applySettings(v: SettingsView) {
     this.settings = v
+    this.noteTrashRules(v)
     const a = v.appearance
     const root = document.documentElement
     this.applyTheme(a)
@@ -623,6 +715,7 @@ class AppState {
       themes: themeField?.enum ?? [],
       theme: String(themeField?.value ?? ''),
       canSend: !!this.requests[this.active],
+      canInspect: !!this.flows[this.active],
       selectEnvironment: (n) => void this.selectEnvironment(n),
       setTheme: (n) => void SettingsService.Set('appearance.theme', n),
       hideSensitive: !!this.settings?.appearance.hideSensitive,

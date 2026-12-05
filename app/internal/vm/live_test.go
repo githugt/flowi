@@ -261,3 +261,48 @@ func TestLive_Given_a_connection_that_carried_nothing_Then_no_record_is_made(t *
 		t.Error("an empty connection was recorded")
 	}
 }
+
+func TestLive_Given_a_paused_list_When_messages_arrive_Then_they_wait_and_appear_on_resume(t *testing.T) {
+	// Before: a busy stream moved the list under the pointer; the only way to hold it still was to disconnect.
+	l, req, sess, _, p := liveFixture(t)
+	l.Connect(req, "staging")
+	p.until(t, func() bool { return l.State() == vm.LiveOpen })
+	sess.Push("one")
+	p.until(t, func() bool { return len(l.Messages()) == 1 })
+
+	l.Pause()
+	sess.Push("two")
+	sess.Push("three")
+	p.until(t, func() bool { return len(l.Messages()) == 3 })
+	heldShown, heldWaiting := len(l.Shown()), l.Waiting()
+	l.Resume()
+	l.Disconnect()
+
+	if heldShown != 1 || heldWaiting != 2 {
+		t.Errorf("paused: showing %d, waiting %d", heldShown, heldWaiting)
+	}
+	if len(l.Shown()) != 3 || l.Waiting() != 0 || l.Paused() {
+		t.Errorf("resumed: showing %d, waiting %d, paused %v", len(l.Shown()), l.Waiting(), l.Paused())
+	}
+}
+
+func TestLive_Given_received_and_sent_messages_When_marked_read_Then_only_later_received_ones_are_unread(t *testing.T) {
+	l, req, sess, _, p := liveFixture(t)
+	l.Connect(req, "staging")
+	p.until(t, func() bool { return l.State() == vm.LiveOpen })
+	sess.Push("a")
+	sess.Push("b")
+	p.until(t, func() bool { return len(l.Messages()) == 2 })
+	before := l.Unread()
+	l.MarkRead()
+	afterRead := l.Unread()
+	_ = l.Send("mine") // what the person sent is never unread
+	sess.Push("c")
+	p.until(t, func() bool { return len(l.Messages()) == 4 })
+	later := l.Unread()
+	l.Disconnect()
+
+	if before != 2 || afterRead != 0 || later != 1 {
+		t.Errorf("unread %d, then %d, then %d", before, afterRead, later)
+	}
+}

@@ -49,7 +49,7 @@ func outcomeDiags(file, path string, outcomes []model.Outcome) diag.List {
 		}
 		switch {
 		case !model.ValidOutcomeName(o.Name):
-			problem("name", "an outcome name is letters, digits, - and _ (got \""+o.Name+"\")")
+			problem("name", "an outcome name is any text, but not empty, not starting with -, with no space at either end and no : (got \""+o.Name+"\")")
 		case seen[o.Name]:
 			problem("name", "the outcome \""+o.Name+"\" is listed twice")
 		}

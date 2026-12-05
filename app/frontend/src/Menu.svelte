@@ -111,8 +111,8 @@
 </div>
 
 <style>
-  .layer { position: fixed; inset: 0; z-index: var(--z-menu); --wails-draggable: no-drag; }
-  .menu { position: fixed; z-index: calc(var(--z-menu) + 1); width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto; display: flex; flex-direction: column; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); --wails-draggable: no-drag; }
+  .layer { position: fixed; inset: 0; z-index: var(--z-popup); --wails-draggable: no-drag; }
+  .menu { position: fixed; z-index: calc(var(--z-popup) + 1); width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto; display: flex; flex-direction: column; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); --wails-draggable: no-drag; }
   button { display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; text-align: left; padding: 5px 10px; white-space: nowrap; }
   .tick { flex: none; width: 1em; color: var(--accent); }
   /* The tint alone is 1.25-1.6:1 against the menu in every theme; the window's focus ring (app.css, kept in forced-colours

@@ -123,7 +123,7 @@ func buildSubscription(in buildInput) (builtAsync, diag.List) {
 			op.Headers = append(op.Headers, transport.Header{Name: name, Value: v})
 		}
 	}
-	op.Receive = &transport.Receive{Count: out.receive.Count, Timeout: out.receive.Timeout, MaxBytes: asyncMaxBytes}
+	op.Receive = &transport.Receive{Count: out.receive.Count, Timeout: out.receive.Timeout, NoTimeout: out.receive.NoTimeout, MaxBytes: asyncMaxBytes}
 	out.op = op
 	out.auth = b.auth()
 	out.sent = SentRequest{Method: subscriptionVerb, URL: shownURL, Header: shown, Body: shownBody}

@@ -8,6 +8,6 @@ describe('the checks pill of the response', () => {
 
     expect(pane).toContain('checkTally(')
     expect(pane).toContain('open them')
-    expect(editor).toContain("<ResponsePane {view} onchecks={() => (chosen = 'Assert')} />")
+    expect(editor).toContain("<ResponsePane {view} onchecks={() => (chosen = 'Assert')}")
   })
 })

@@ -4,6 +4,7 @@ package uidev
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -50,9 +51,40 @@ func (b *Backend) SetCollectionVariables(id model.ID, rows []model.KeyValue, _ f
 	return nil
 }
 
-// DescriptionFiles are the descriptions the made-up collection kept.
+// madeUpDescriptions are the descriptions the made-up collection kept, with how many requests each makes: the
+// AsyncAPI one is left over from an import whose requests are gone, so the page has an orphan to show.
+var madeUpDescriptions = []string{"descriptions/shop.openapi.yaml", "descriptions/orders.asyncapi.yaml", "protos/shop.proto"}
+
+// DescriptionFiles are the descriptions the made-up collection kept, less the ones removed from the page.
 func (b *Backend) DescriptionFiles(model.ID) []string {
-	return []string{"descriptions/shop.openapi.yaml", "descriptions/orders.asyncapi.yaml", "protos/shop.proto"}
+	b.descMu.Lock()
+	defer b.descMu.Unlock()
+	var out []string
+	for _, f := range madeUpDescriptions {
+		if !b.removed[f] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// DescriptionRequests are the requests each made-up description makes.
+func (b *Backend) DescriptionRequests(model.ID) map[string]int {
+	return map[string]int{"descriptions/shop.openapi.yaml": 4, "descriptions/orders.asyncapi.yaml": 0}
+}
+
+// RemoveDescription takes a made-up description off the page, and out of what can be saved.
+func (b *Backend) RemoveDescription(_ model.ID, file string) error {
+	if !slices.Contains(madeUpDescriptions, file) {
+		return errors.New("the collection keeps no description with that file")
+	}
+	b.descMu.Lock()
+	defer b.descMu.Unlock()
+	if b.removed == nil {
+		b.removed = map[string]bool{}
+	}
+	b.removed[file] = true
+	return nil
 }
 
 // specFinding is a finding of the made-up descriptions: the rule it comes from, where, and what it says.
@@ -154,6 +186,23 @@ func (b *Backend) CheckDrift(_ context.Context, _ flowi.FlowTarget, _ flowi.Drif
 	}}, nil
 }
 
+// CheckRequestDrift answers a request sent on its own after the same pause: its response has a field its schema does not
+// know.
+func (b *Backend) CheckRequestDrift(_ context.Context, t flowi.RequestTarget, _ flowi.SendOptions) (flowi.DriftReport, error) {
+	time.Sleep(700 * time.Millisecond)
+	path := string(t.Request)
+	for _, c := range b.Collections() {
+		for _, r := range c.Requests {
+			if r.ID == t.Request {
+				path = r.Path
+			}
+		}
+	}
+	return flowi.DriftReport{Flow: path, RunStatus: engine.StatusPassed, Requests: []flowi.RequestDrift{
+		{Request: path, Version: "1", Status: 200, Differences: []schemainfer.Difference{{Path: "$.region", Kind: schemainfer.DriftNew, Detail: "a field the schema does not know"}}},
+	}}, nil
+}
+
 // madeUpCoverage is what the page's State tab lists: the requests that came from a description, with what runs saw.
 func madeUpCoverage() analysis.Coverage {
 	return analysis.Coverage{Operations: []analysis.OperationCoverage{
@@ -168,10 +217,18 @@ func madeUpCoverage() analysis.Coverage {
 func madeUpExports() ([]flowi.ExportItem, map[string]string) {
 	items := []flowi.ExportItem{
 		{ID: flowi.ExportGenerated, Label: "The requests as Flowi sends them (OpenAPI)", File: "requests.openapi.yaml"},
+		{ID: flowi.ExportGeneratedAsync, Label: "The message requests as Flowi sends them (AsyncAPI)", File: "requests.asyncapi.yaml"},
 		{ID: "kept:shop.openapi.yaml", Label: "shop as it stands, with its overlays applied", File: "shop.openapi.yaml"},
+		{ID: "kept:orders.asyncapi.yaml", Label: "orders as it stands, with its overlays applied", File: "orders.asyncapi.yaml"},
+		{ID: flowi.ExportGraphQL, Label: "The GraphQL operations of the requests", File: "operations.graphql"},
+		{ID: "proto:shop.proto", Label: "shop.proto as it is", File: "shop.proto"},
 	}
 	return items, map[string]string{
-		flowi.ExportGenerated:    "openapi: 3.0.3\ninfo: {title: Demo shop, version: '1'}\npaths: {}\n",
-		"kept:shop.openapi.yaml": "openapi: 3.0.3\ninfo: {title: Shop, version: '1'}\npaths: {}\n",
+		flowi.ExportGenerated:       "openapi: 3.0.3\ninfo: {title: Demo shop, version: '1'}\npaths: {}\n",
+		flowi.ExportGeneratedAsync:  "asyncapi: 3.0.0\ninfo: {title: Demo shop messages, version: '1'}\n",
+		"kept:shop.openapi.yaml":    "openapi: 3.0.3\ninfo: {title: Shop, version: '1'}\npaths: {}\n",
+		"kept:orders.asyncapi.yaml": "asyncapi: 3.0.0\ninfo: {title: Orders, version: '1'}\n",
+		flowi.ExportGraphQL:         "# The GraphQL operations of Demo shop\n\n# orders/list\nquery Orders { orders { id } }\n",
+		"proto:shop.proto":          "syntax = \"proto3\";\npackage shop;\n",
 	}
 }

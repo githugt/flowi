@@ -214,6 +214,8 @@ func openWorkspace(environ []string, home string, passphrase, newPassphrase func
 		UserAgent: "Flowi-UI/" + buildinfo.Version(), Version: buildinfo.Version(),
 		// The holder forwards to whichever exporter the Tracing page has switched on, if any.
 		Observe: tracer.Observe, Traceparent: tracer.Traceparent,
+		// The send line along the address bar shows where the time goes while a request is in flight.
+		Phases: true,
 	})
 	return ws, problems, err
 }

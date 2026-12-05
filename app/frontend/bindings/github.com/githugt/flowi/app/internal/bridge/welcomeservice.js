@@ -53,13 +53,39 @@ export function Home() {
 }
 
 /**
+ * NeedsYou reads what needs the person: schedules and unattended flows whose newest run went wrong or did not finish,
+ * and schedules whose environment lacks values. It reads run reports, so it runs off the actor; the page asks when it
+ * opens, and nothing runs in the background to find out sooner.
+ * @returns {$CancellablePromise<$models.NeedsYouView>}
+ */
+export function NeedsYou() {
+    return $Call.ByID(1980743575).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
+ * Since reports what the flows did after the moment sinceMs (Unix milliseconds): the runs saved since, how many failed,
+ * how many a schedule started. The window keeps the moment of the last visit per workspace; Go only counts. It reads run
+ * reports, so it runs off the actor. A moment that is zero, negative or in the future says nothing is known and reports
+ * nothing (Quiet, no chips).
+ * @param {number} sinceMs
+ * @returns {$CancellablePromise<$models.SinceView>}
+ */
+export function Since(sinceMs) {
+    return $Call.ByID(3234643483, sinceMs).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * State is the welcome screen. The announcements load in the background and
  * arrive as the "welcome" event.
  * @returns {$CancellablePromise<$models.WelcomeView>}
  */
 export function State() {
     return $Call.ByID(4294750108).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType3($result);
     }));
 }
 
@@ -69,7 +95,7 @@ export function State() {
  */
 export function Telemetry() {
     return $Call.ByID(359446174).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType4($result);
     }));
 }
 
@@ -83,5 +109,7 @@ export function TurnOffAnnouncements() {
 
 // Private type creation functions
 const $$createType0 = $models.HomeView.createFrom;
-const $$createType1 = $models.WelcomeView.createFrom;
-const $$createType2 = $models.TelemetryView.createFrom;
+const $$createType1 = $models.NeedsYouView.createFrom;
+const $$createType2 = $models.SinceView.createFrom;
+const $$createType3 = $models.WelcomeView.createFrom;
+const $$createType4 = $models.TelemetryView.createFrom;

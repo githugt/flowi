@@ -127,3 +127,24 @@ func TestRequestWrites_should_tell_a_graphql_mutation_from_a_query(t *testing.T)
 		})
 	}
 }
+
+// Before: only a flow's steps could be asked whether they write, so a request on its own had no answer.
+func TestWritesOf_should_say_how_a_version_writes_and_nothing_for_a_read(t *testing.T) {
+	cases := []struct {
+		v    model.RequestVersion
+		want string
+	}{
+		{model.RequestVersion{Method: "GET"}, ""},
+		{model.RequestVersion{}, ""}, // no method is a GET
+		{model.RequestVersion{Method: "put"}, "PUT"},
+		{model.RequestVersion{Method: "patch"}, "PATCH"},
+		{model.RequestVersion{GRPC: &model.GRPC{}}, "gRPC call"},
+	}
+	for _, c := range cases {
+		got, ok := WritesOf(c.v)
+
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%+v: got %q %v want %q", c.v, got, ok, c.want)
+		}
+	}
+}

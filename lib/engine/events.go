@@ -133,6 +133,18 @@ type RequestSent struct {
 	Depth                           int // 0 for the request being sent, >0 inside hook flows
 }
 
+// RequestPhase says an attempt of a request has reached a stage of its send: Phase is dns, connect, tls, waiting (the
+// request is written, the first byte not yet in) or receiving. It comes between RequestSent and ResponseReceived, once
+// per phase the attempt goes through, and only for a run whose Deps.Phases is set: a window shows where a slow send is
+// spending its time, and the command line leaves it out of its output. A call over a transport that is not the network
+// (a played-back recording) has none.
+type RequestPhase struct {
+	RunID, Path, RequestID string
+	Attempt                int
+	Phase                  string
+	Depth                  int
+}
+
 // ResponseReceived reports an attempt's response (Status 0 when the
 // attempt failed; Error then says why, masked).
 type ResponseReceived struct {
@@ -216,6 +228,9 @@ func (HookFinished) EventName() string { return "HookFinished" }
 
 // EventName returns "RequestSent".
 func (RequestSent) EventName() string { return "RequestSent" }
+
+// EventName returns "RequestPhase".
+func (RequestPhase) EventName() string { return "RequestPhase" }
 
 // EventName returns "ResponseReceived".
 func (ResponseReceived) EventName() string { return "ResponseReceived" }

@@ -448,3 +448,17 @@ servers:
 		t.Fatalf("servers = %v", servers)
 	}
 }
+
+func TestRuleOf_Given_a_rule_code_When_asked_Then_the_name_and_what_it_asks_for_come_back(t *testing.T) {
+	// Arrange
+	code := diag.CodeSpecTags
+
+	// Act
+	name, about := RuleOf(code)
+	none, _ := RuleOf(diag.CodeYAMLSyntax)
+
+	// Assert
+	if name != "operation-tags" || about != "Every operation has a tag." || none != "" {
+		t.Fatalf("RuleOf = %q %q, other %q", name, about, none)
+	}
+}

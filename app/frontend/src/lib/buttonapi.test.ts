@@ -17,6 +17,12 @@ describe('button API', () => {
     expect(button).toContain('aria-pressed={pressed}')
   })
 
+  // Before: `class:danger` was false for variant="danger" and switched the class off again, so a confirm that said
+  // Delete or Remove was never drawn in the danger colour.
+  it('draws variant="danger" in the danger colour, not only the danger modifier', () => {
+    expect(button).toContain("class:danger={danger || variant === 'danger'}")
+  })
+
   it('has an icon-only button whose label cannot be left out', () => {
     expect(iconButton).toContain('label: string')
     expect(iconButton).not.toContain('label?:')

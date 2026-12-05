@@ -62,7 +62,14 @@ func (w *Workspace) SeedRequestHooks(t RequestTarget) error {
 		return nil
 	}
 	r.Hooks = hooks
-	return w.SaveRequest(t, r, SaveOptions{})
+	fresh := w.requestIsFresh(t)
+	if err := w.SaveRequest(t, r, SaveOptions{}); err != nil {
+		return err
+	}
+	if fresh {
+		w.markPristine(t) // the seeded hooks are part of what a new request starts with, not work on it
+	}
+	return nil
 }
 
 // addSeedStep adds the blueprint's body as a hook step of its phase to hooks, unless the request already had hooks in

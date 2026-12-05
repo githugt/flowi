@@ -10,28 +10,66 @@ import (
 	"time"
 )
 
+// Phase is where an attempt is while it is in flight: the stage the transport has reached, reported as it is reached.
+type Phase string
+
+// The phases of an attempt, in the order they happen. A reused connection goes straight to PhaseWaiting; a plain http
+// request has no PhaseTLS; an address with no name to look up has no PhaseDNS.
+const (
+	PhaseDNS       Phase = "dns"       // looking up the host name
+	PhaseConnect   Phase = "connect"   // opening the connection
+	PhaseTLS       Phase = "tls"       // the TLS handshake
+	PhaseWaiting   Phase = "waiting"   // the request is written; waiting for the first byte of the answer
+	PhaseReceiving Phase = "receiving" // the answer has begun; reading it
+)
+
 // timing collects httptrace callbacks, which can arrive from several
 // goroutines (parallel dials), so mu guards every field.
 type timing struct {
 	now func() time.Time
 
+	// onPhase, when set, hears each phase as it begins, once each and in order: parallel dials (happy eyeballs) can
+	// call back out of order, so a phase that is not past the last one told is dropped.
+	onPhase func(Phase)
+
 	mu                               sync.Mutex
+	told                             int
 	dnsStart, connectStart, tlsStart time.Time
 	dns, connect, tls                time.Duration
 	firstByte                        time.Time
 }
 
-func newTiming(now func() time.Time) *timing { return &timing{now: now} }
+func newTiming(now func() time.Time, onPhase func(Phase)) *timing {
+	return &timing{now: now, onPhase: onPhase}
+}
+
+var phaseOrder = map[Phase]int{PhaseDNS: 1, PhaseConnect: 2, PhaseTLS: 3, PhaseWaiting: 4, PhaseReceiving: 5}
+
+// phase tells onPhase that p has begun, unless it, or a later one, was told already.
+func (t *timing) phase(p Phase) {
+	if t.onPhase == nil {
+		return
+	}
+	t.mu.Lock()
+	if phaseOrder[p] <= t.told {
+		t.mu.Unlock()
+		return
+	}
+	t.told = phaseOrder[p]
+	t.mu.Unlock()
+	t.onPhase(p) // outside the lock: the listener may take its own
+}
 
 func withTrace(ctx context.Context, t *timing) context.Context {
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		DNSStart:             func(httptrace.DNSStartInfo) { t.mark(&t.dnsStart) },
+		DNSStart:             func(httptrace.DNSStartInfo) { t.mark(&t.dnsStart); t.phase(PhaseDNS) },
 		DNSDone:              func(httptrace.DNSDoneInfo) { t.since(&t.dns, t.dnsStart) },
-		ConnectStart:         func(string, string) { t.mark(&t.connectStart) },
+		ConnectStart:         func(string, string) { t.mark(&t.connectStart); t.phase(PhaseConnect) },
 		ConnectDone:          func(string, string, error) { t.since(&t.connect, t.connectStart) },
-		TLSHandshakeStart:    func() { t.mark(&t.tlsStart) },
+		TLSHandshakeStart:    func() { t.mark(&t.tlsStart); t.phase(PhaseTLS) },
+		WroteRequest:         func(httptrace.WroteRequestInfo) { t.phase(PhaseWaiting) },
 		TLSHandshakeDone:     func(tls.ConnectionState, error) { t.since(&t.tls, t.tlsStart) },
-		GotFirstResponseByte: func() { t.mark(&t.firstByte) },
+		GotFirstResponseByte: func() { t.mark(&t.firstByte); t.phase(PhaseReceiving) },
 	})
 }
 

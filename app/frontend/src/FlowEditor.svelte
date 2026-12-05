@@ -17,7 +17,8 @@
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { DiskDiff } from './lib/diskdiff'
   import type { FlowView, SavedRunView, Slot, StepChoice, WireChoices } from './lib/types'
-  import { LIVE, backToLive, closeRunPanel, runPanelsOf, shownRunOf, toggleRunPanel } from './lib/runpanels.svelte'
+  import { LIVE, backToLive, closeRunPanel, inspectorOpen, openRunPanel, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel } from './lib/runpanels.svelte'
+  import { registerFlowActions } from './lib/flowactions'
   import Canvas, { type DragInfo } from './Canvas.svelte'
   import { copy, paste } from './lib/clip'
   import { pasteNote } from './lib/pastenote'
@@ -121,7 +122,7 @@
   $effect(() => {
     const list = app.history[node]
     if (!list) return
-    for (const p of ['steps', 'timeline'] as const) {
+    for (const p of ['steps', 'timeline', 'inspector'] as const) {
       const id = untrack(() => runPanelsOf(node)[p])
       if (id && id !== LIVE && !list.some((r) => r.id === id)) closeRunPanel(node, p)
     }
@@ -138,6 +139,11 @@
     mode = 'canvas'
     canvas?.reveal(id)
   }
+  // A click on a step selects it, for the run inspector in the footer and the side panel too, and a pick there selects it on
+  // the canvas. A click on the empty canvas or Esc never gets here: the canvas only closes the box of the step then, so the step
+  // stays selected and what shows it keeps showing it.
+  // Before: they let go of the selection, and the inspector and the side panel lost the step.
+  const selectOnCanvas = (step: string, additive: boolean) => (additive ? FlowService.ToggleSelect(node, step) : FlowService.Select(node, step))
   let dismissedError = $state('')
   function showFailure() {
     if (!failedSteps.length) return
@@ -168,11 +174,29 @@
     lastSelected = id
   })
   let wasRunning = false
+  // A re-run from a saved run: the inspector follows the run it made, as it does for the run this window made.
+  let reranFromSaved = false
+  // The inspector is in the footer, so its "Edit and re-run" reaches the run menu through here.
+  $effect(() => {
+    if (embedded) return
+    return registerFlowActions(node, {
+      rerun: (step, vars, from) => {
+        reranFromSaved = !!from
+        void runner?.runPartEdited(step, vars, from)
+      },
+    })
+  })
   $effect(() => {
     const running = view.run.running
+    if (wasRunning && !running && reranFromSaved) {
+      reranFromSaved = false
+      if (!embedded && view.run.runId) openRunPanel(node, 'inspector', LIVE)
+    }
     if (wasRunning && !running && failedSteps.length) {
       failIndex = 0
       showFailure()
+      // A run that went wrong opens the run inspector in the footer, at the first difference from the last green run.
+      if (!embedded && view.run.runId) openRunPanel(node, 'inspector', LIVE)
     }
     wasRunning = running
   })
@@ -183,6 +207,7 @@
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     ui.openMenu(r.left - 160, r.bottom + 4, [
       // The run just made: the steps as a list, and when each step ran. Any saved run is opened from the Runs tab.
+      { label: 'Inspect the last run', checked: inspectorOpen(node, LIVE), disabled: !view.run.runId && panels.inspector !== LIVE, run: () => toggleInspector(node, LIVE) },
       { label: 'Steps of the last run', checked: panels.steps === LIVE, run: () => toggleRunPanel(node, 'steps', LIVE) },
       { label: 'Timeline of the last run', checked: panels.timeline === LIVE, disabled: !canShowTimeline && panels.timeline !== LIVE, run: () => toggleRunPanel(node, 'timeline', LIVE) },
       { separator: true, label: '', run: () => {} },
@@ -530,6 +555,7 @@
       <strong>Run failed.</strong> <Problem text={view.run.error ?? ""} />
       {#snippet actions()}
         {#if failedSteps.length}<Button small onclick={showFailure}>Show step</Button>{/if}
+        {#if view.run.runId && !inspectorOpen(node, LIVE)}<Button small onclick={() => openRunPanel(node, 'inspector', LIVE)}>Inspect run</Button>{/if}
         <IconButton icon="close" size={12} label="Dismiss" onclick={() => (dismissedError = view.run.error ?? "")} />
       {/snippet}
     </Banner>
@@ -552,7 +578,7 @@
         {through}
         {slot}
         editable={editing}
-        onselect={(step, additive) => (additive ? FlowService.ToggleSelect(node, step) : FlowService.Select(node, step))}
+        onselect={selectOnCanvas}
         onconnect={(from, to) => FlowService.Connect(node, from, to).catch(ui.fail)}
         wireTargets={editing ? (from, kind) => FlowService.WireTargets(node, from, kind) : undefined}
         onfail={(step) => FlowService.RouteFailure(node, step, '').catch(ui.fail)}

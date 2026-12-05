@@ -69,3 +69,15 @@ func TestDeleteCookie_Given_a_cookie_already_gone_Then_no_error(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// seededCookies are the two cookies seedJar saves, as a list.
+func seededCookies(t *testing.T) []httpx.StoredCookie {
+	t.Helper()
+	jar := httpx.NewJar()
+	u, _ := url.Parse("https://api.example.com/login")
+	jar.SetCookies(u, []*http.Cookie{
+		{Name: "session", Value: "abc", Path: "/", HttpOnly: true},
+		{Name: "theme", Value: "dark", Path: "/", Expires: time.Now().Add(time.Hour)},
+	})
+	return jar.All()
+}

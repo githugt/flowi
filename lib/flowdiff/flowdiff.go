@@ -295,6 +295,7 @@ func requestChanges(c *collector, a, b *model.RequestCall) {
 	c.text("request version", x.Version, y.Version)
 	c.text("overlay", x.Overlay, y.Overlay)
 	c.text("open", x.Open, y.Open)
+	c.text("listen", fmt.Sprint(x.Listen), fmt.Sprint(y.Listen), "false")
 	c.text("over", x.Over, y.Over)
 	c.text("close", fmt.Sprint(x.Close), fmt.Sprint(y.Close), "false")
 	c.text("hooks", hookText(x.Hooks), hookText(y.Hooks), "all")

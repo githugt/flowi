@@ -52,6 +52,9 @@ func checkValues(n sites.Located[model.Node]) diag.List {
 }
 
 func checkSource(v model.SetValue, problem func(key, detail string)) {
+	if v.Keep != "" && v.Keep != model.KeepCollection && v.Keep != model.KeepGlobal {
+		problem("keep", `"`+v.Keep+`" is not a place a value can be kept (use collection or global, or leave it out)`)
+	}
 	if !slices.Contains(setSources(), v.From) {
 		problem("from", "unknown source "+v.From+" (use expr, literal, response or generate)")
 		return

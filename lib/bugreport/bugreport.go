@@ -30,6 +30,9 @@ type Options struct {
 	MaxBody int
 	// MaxHeaders is how many headers of each side it lists; 0 means 25.
 	MaxHeaders int
+	// Why is the reason the request failed, one line each (the title first, then the evidence), written by the app's
+	// diagnosis. It goes in the report as "Why it failed", masked like everything else; empty leaves it out.
+	Why []string
 }
 
 // Report is the Markdown and what was masked in it, one line for each kind of value: "Authorization header (request)".
@@ -68,6 +71,7 @@ func Build(rec engine.Record, o Options) Report {
 
 	fmt.Fprintf(&b.sb, "### %s %s → %s\n\n", method, url, b.outcome(rec))
 	b.facts(rec)
+	b.why()
 	reqHeaders := b.headers(rec.Request.Header, "request")
 	b.curl(method, url, reqHeaders, rec.Request.Body)
 	b.headerBlock("Request headers", reqHeaders)
@@ -77,6 +81,7 @@ func Build(rec engine.Record, o Options) Report {
 	if rec.HasMessages() {
 		b.messages(rec)
 	} else {
+		b.errorBlock(rec)
 		b.headerBlock("Response headers", b.headers(rec.Header, "response"))
 		b.bodyBlock("Response body", rec.Body, "response")
 	}
@@ -86,6 +91,28 @@ func Build(rec engine.Record, o Options) Report {
 		b.sb.WriteString("> Nothing here looked like a credential. Read the text before you share it.\n")
 	}
 	return Report{Markdown: b.sb.String(), Masked: b.masked}
+}
+
+// why lists the reason the request failed, when the caller gave one. Its lines are text from the app, so a Flowi
+// secret that reached one is masked like any other.
+func (b *builder) why() {
+	if len(b.o.Why) == 0 {
+		return
+	}
+	b.sb.WriteString("**Why it failed**\n\n")
+	for _, line := range b.o.Why {
+		b.sb.WriteString("- " + b.text(strings.TrimSpace(line)) + "\n")
+	}
+	b.sb.WriteString("\n")
+}
+
+// errorBlock says how a send that got no response ended (a timeout, a TLS failure): the error of its last attempt.
+// Before: the report said "no response" and nothing else, so the reader of a ticket could not tell why.
+func (b *builder) errorBlock(rec engine.Record) {
+	if rec.Status != 0 || len(rec.Attempts) == 0 || rec.Attempts[len(rec.Attempts)-1].Error == "" {
+		return
+	}
+	b.sb.WriteString("**Error**\n\n" + fence(b.text(rec.Attempts[len(rec.Attempts)-1].Error), "") + "\n")
 }
 
 func (b *builder) note(what string) {

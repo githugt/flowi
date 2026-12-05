@@ -23,11 +23,11 @@ export function parseCount(text: string): CountResult {
 /** A receive's count: a whole number, or "all" (-1) to keep every message that arrives until the timeout. */
 export const RECEIVE_ALL = -1
 
-/** Reads the count of a receive; "all" is RECEIVE_ALL. */
+/** Reads the count of a receive; "all" and "-1" are RECEIVE_ALL (-1 is how it is stored and written in a file). */
 export function parseReceiveCount(text: string): CountResult {
-  if (/^\s*all\s*$/i.test(text)) return { value: RECEIVE_ALL, error: '' }
+  if (/^\s*(all|-1)\s*$/i.test(text)) return { value: RECEIVE_ALL, error: '' }
   const got = parseCount(text)
-  return got.error ? { value: 0, error: 'Write a whole number, or all.' } : got
+  return got.error ? { value: 0, error: 'Write a whole number, all or -1.' } : got
 }
 
 /** The text of a receive's count: empty for the default, "all" for RECEIVE_ALL. */

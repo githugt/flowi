@@ -93,3 +93,33 @@ func TestOpen_Given_a_refused_stream_or_a_send_Then_each_says_why(t *testing.T) 
 		t.Errorf("send %v close %v", sendErr, closeErr)
 	}
 }
+
+func TestSession_Unread_should_count_the_events_no_receive_has_taken(t *testing.T) {
+	// Before: nothing said how many events a stream held when it was closed, so a flow that never read them could not be told.
+	// Arrange
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: one\n\ndata: two\n\ndata: three\n\n"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	sess, err := sse.New().Open(t.Context(), transport.Operation{Server: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	unread := sess.(transport.Unreader)
+
+	// Act
+	_, recvErr := sess.Receive(t.Context(), transport.Receive{Count: 1, Timeout: 5 * time.Second})
+	deadline := time.Now().Add(5 * time.Second)
+	for unread.Unread() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Assert
+	if recvErr != nil || unread.Unread() != 2 {
+		t.Fatalf("receive %v, unread %d, want 2", recvErr, unread.Unread())
+	}
+}

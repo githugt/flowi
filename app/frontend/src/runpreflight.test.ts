@@ -10,6 +10,6 @@ describe('the run preflight', () => {
     expect(body).toContain('await FlowService.Preflight(node)')
     expect(body).toMatch(/catch \{[^}]*\}/)
     expect(body).toContain("'Run anyway'")
-    expect(src).toContain('await preflight(scope, given)')
+    expect(src).toContain('await preflight(scope, given, edits)')
   })
 })

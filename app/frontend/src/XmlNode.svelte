@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import XmlNode from './XmlNode.svelte'
   import Icon from './Icon.svelte'
   import type { XmlElement } from './lib/xml'
@@ -10,7 +11,8 @@
     query,
     onpick,
     depth = 0,
-  }: { el: XmlElement; paths: Map<XmlElement, string>; selected: string; query: string; onpick: (path: string) => void; depth?: number } = $props()
+    actions,
+  }: { el: XmlElement; paths: Map<XmlElement, string>; selected: string; query: string; onpick: (path: string) => void; depth?: number; /** What follows the picked row, on a line of its own under it. */ actions?: Snippet } = $props()
 
   const path = $derived(paths.get(el) ?? '')
   const q = $derived(query.trim().toLowerCase())
@@ -34,9 +36,10 @@
         {#if hasChildren && !shown}<span class="count">{el.children.length} {el.children.length === 1 ? 'element' : 'elements'}</span>{/if}
       </button>
     </div>
+    {#if actions && selected === path}<div role="none" style:padding-left={`${depth * 14}px`}>{@render actions()}</div>{/if}
     {#if hasChildren && shown}
       {#each el.children as c}
-        <XmlNode el={c} {paths} {selected} {query} {onpick} depth={depth + 1} />
+        <XmlNode el={c} {paths} {selected} {query} {onpick} {actions} depth={depth + 1} />
       {/each}
     {/if}
   </div>

@@ -44,7 +44,7 @@
   li, .axis { display: grid; grid-template-columns: 140px 1fr 72px; align-items: center; gap: var(--sp-2); }
   li :global(button) { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .track { position: relative; height: 12px; background: color-mix(in srgb, var(--muted) 10%, transparent); border-radius: var(--r-sm); }
-  .bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--muted); }
+  .bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--muted); transition: background-color var(--t-base) var(--ease-out); }
   .bar.passed { background: var(--ok); }
   .bar.running { background: var(--info); }
   .bar.skipped, .bar.cancelled { background: var(--muted); opacity: 0.6; }

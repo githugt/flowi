@@ -178,3 +178,29 @@ func TestDuplicateRequest_should_keep_a_custom_name(t *testing.T) {
 		t.Fatalf("err %v name %q", err, after.Name)
 	}
 }
+
+// Before: "Login copy" was refused as a path ("each part must use letters, digits…") although the same text names a
+// new request or a rename: the copy keeps the name as typed and its file takes the file-safe form.
+func TestDuplicateRequest_Given_a_name_with_spaces_Then_the_file_is_file_safe_and_the_name_is_kept(t *testing.T) {
+	w := demoWorkspace(t)
+	target := loginTarget(t, w)
+
+	copied, err := w.DuplicateRequest(target, "auth/Login copy")
+
+	after := requestOf(t, w, copied)
+	if err != nil || after.Path != "auth/Login-copy" || after.Name != "Login copy" {
+		t.Fatalf("err %v path %q name %q", err, after.Path, after.Name)
+	}
+}
+
+func TestDuplicateFlow_Given_a_name_with_spaces_Then_the_file_is_file_safe_and_the_name_is_kept(t *testing.T) {
+	w := demoWorkspace(t)
+	target, _ := userCreation(t, w)
+
+	copied, err := w.DuplicateFlow(target, "User creation copy")
+
+	_, after, findErr := w.flowFor(copied)
+	if err != nil || findErr != nil || after.Path != "User-creation-copy" || after.Name != "User creation copy" {
+		t.Fatalf("err %v find %v path %q name %q", err, findErr, after.Path, after.Name)
+	}
+}

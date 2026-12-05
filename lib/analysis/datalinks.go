@@ -9,9 +9,9 @@ import (
 )
 
 // DataLink says that node To reads a value node From made: either its output
-// (`{{nodes.login.token}}`, Via "login.token") or a variable From wrote
-// (`{{vars.token}}`, Via "token"). Links are for drawing and explaining a
-// flow; they do not change how it runs.
+// (`{{nodes.login.body.token}}`, Via "login.body.token") or a variable From wrote
+// (`{{vars.token}}`, Via "token"). Via is the whole path that is read, so a label says which value moves, not only
+// which part of the response it sits in. Links are for drawing and explaining a flow; they do not change how it runs.
 type DataLink struct {
 	From string `json:"from"`
 	To   string `json:"to"`
@@ -55,24 +55,26 @@ func DataLinks(f model.Flow) []DataLink {
 func linkOf(path []string, reader string, earlier []model.Node, ids map[string]bool) DataLink {
 	switch {
 	case len(path) >= 2 && path[0] == "nodes" && ids[path[1]]:
-		return DataLink{From: path[1], To: reader, Via: joinFrom(path[1:], 2)}
+		return DataLink{From: path[1], To: reader, Via: viaPath(path[1:])}
 	case len(path) >= 2 && path[0] == "vars":
-		return DataLink{From: writerOf(path[1], earlier), To: reader, Via: path[1]}
+		return DataLink{From: writerOf(path[1], earlier), To: reader, Via: viaPath(path[1:])}
 	}
 	return DataLink{}
 }
 
-// joinFrom joins at most n steps of path with dots.
-func joinFrom(path []string, n int) string {
+// viaPath writes the steps of a path the way a template does: dots between names and [0] for an index, so
+// "login", "body", "items", "0", "id" is "login.body.items[0].id".
+func viaPath(path []string) string {
 	out := ""
 	for i, s := range path {
-		if i == n {
-			break
+		switch {
+		case isIndex(s):
+			out += "[" + s + "]"
+		case i > 0:
+			out += "." + s
+		default:
+			out += s
 		}
-		if i > 0 {
-			out += "."
-		}
-		out += s
 	}
 	return out
 }

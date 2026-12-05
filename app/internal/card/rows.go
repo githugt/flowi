@@ -93,7 +93,9 @@ func connectionSummary(n model.Node, _ Facts, _ kindRule) string {
 		}
 		parts = append(parts, use)
 	}
-	if c.Open != "" {
+	if c.Open != "" && c.Listen {
+		parts = append(parts, "listens on "+c.Open)
+	} else if c.Open != "" {
 		parts = append(parts, "opens "+c.Open)
 	}
 	return join(parts...)

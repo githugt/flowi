@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -334,5 +335,89 @@ func TestExportDescription_Given_a_kept_description_with_an_overlay_When_exporte
 	}
 	if _, err := w.ExportItems("nope"); err == nil {
 		t.Fatal("an unknown collection gave no error")
+	}
+}
+
+// Before: a .proto file was listed as a document but could not be saved.
+func TestExportDescription_Given_a_proto_file_When_exported_Then_it_is_saved_as_it_is_and_only_the_kept_files_can_be_named(t *testing.T) {
+	w, c := petsCollection(t)
+	root := collectionRoot(t, w, c)
+	if err := os.MkdirAll(filepath.Join(root, "protos", "pets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "protos", "pets", "pet.proto"), []byte("syntax = \"proto3\";\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := w.ExportItems(c)
+	got, gotErr := w.ExportDescription(c, "proto:pets/pet.proto")
+	_, escapeErr := w.ExportDescription(c, "proto:../flowi.yaml")
+
+	if err != nil || gotErr != nil || len(items) != 1 || items[0].ID != "proto:pets/pet.proto" || items[0].File != "pet.proto" {
+		t.Fatalf("items %+v err %v, export err %v", items, err, gotErr)
+	}
+	if string(got) != "syntax = \"proto3\";\n" {
+		t.Errorf("got %q", got)
+	}
+	if !errors.Is(escapeErr, ErrNoExport) {
+		t.Errorf("a name that is not a kept proto file: %v", escapeErr)
+	}
+}
+
+// Before: the GraphQL operations of a collection could not be handed on at all. They are in the requests already, so
+// nothing is fetched.
+func TestExportDescription_Given_graphql_requests_When_exported_Then_their_operations_are_written_under_their_requests(t *testing.T) {
+	w, c := petsCollection(t)
+	for path, query := range map[string]string{"orders/list": "query Orders { orders { id } }", "orders/pay": "mutation Pay($id: ID!) { pay(id: $id) }"} {
+		target, err := w.NewRequest(c, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := requestOf(t, w, target)
+		r.Versions = []model.RequestVersion{{Label: "1", Method: "POST", URL: "http://x/graphql", Body: model.Body{GraphQL: &model.GraphQL{Query: query}}}}
+		if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plain, err := w.NewRequest(c, "health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := requestOf(t, w, plain)
+	r.Versions = []model.RequestVersion{{Label: "1", Method: "GET", URL: "http://x/health"}}
+	if err := w.SaveRequest(plain, r, SaveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := w.ExportItems(c)
+	got, gotErr := w.ExportDescription(c, ExportGraphQL)
+
+	if err != nil || gotErr != nil {
+		t.Fatalf("items err %v, export err %v", err, gotErr)
+	}
+	if !slices.ContainsFunc(items, func(i ExportItem) bool { return i.ID == ExportGraphQL && i.File == "operations.graphql" }) {
+		t.Fatalf("items %+v", items)
+	}
+	text := string(got)
+	for _, want := range []string{"# orders/list\nquery Orders { orders { id } }", "# orders/pay\nmutation Pay($id: ID!) { pay(id: $id) }"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "health") {
+		t.Errorf("a request that is not GraphQL was written:\n%s", text)
+	}
+}
+
+func TestExportItems_Given_no_graphql_request_Then_there_is_no_operations_item(t *testing.T) {
+	w, c := petsCollection(t)
+
+	items, err := w.ExportItems(c)
+
+	if err != nil || slices.ContainsFunc(items, func(i ExportItem) bool { return i.ID == ExportGraphQL }) {
+		t.Fatalf("items %+v err %v", items, err)
+	}
+	if _, err := w.ExportDescription(c, ExportGraphQL); !errors.Is(err, ErrNoExport) {
+		t.Fatalf("err = %v", err)
 	}
 }

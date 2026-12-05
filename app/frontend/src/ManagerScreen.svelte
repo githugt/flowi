@@ -28,8 +28,6 @@
   let mountDir = $state('')
   let bundleFile = $state('')
   let arazzoRef = $state('')
-  let newName = $state('')
-  let newLocation = $state('')
   let relocate = $state<Record<string, string>>({})
   // Each action keeps what was typed until it worked, and says why when it did not. Before: the fields cleared at
   // once, and a refusal was an error line at the top of the page, far from the form.
@@ -46,19 +44,6 @@
     busy = 'example'
     try {
       await tryExample()
-    } finally {
-      busy = ''
-    }
-  }
-  // New collection is a small dialog opened from the top of the page, not the last block of a long one.
-  let creating = $state(false)
-  async function createCollection() {
-    busy = 'new'
-    try {
-      if (await reported(ManagerService.NewCollection(newName, newLocation), ui.toast, 'Created')) {
-        newName = newLocation = ''
-        creating = false
-      }
     } finally {
       busy = ''
     }
@@ -136,11 +121,11 @@
 {#if updating}<SpecUpdateDialog collection={updating.collection} spec={updating.spec} onclose={() => (updating = null)} />{/if}
 <ScreenPage>
   {#if view.error}<p class="err">{view.error}</p>{/if}
-  <h3>Collections <Button small onclick={() => (creating = true)}>New collection…</Button></h3>
+  <h3>Collections <Button small onclick={() => (ui.newCollection = true)}>New collection…</Button></h3>
   {#if view.collections.length === 0}
     <EmptyState icon="folder" title="No collections yet" hint="Try the example, make a collection, or mount a folder that has a flowi.yaml.">
       <Button variant="primary" loading={busy === 'example'} onclick={openTheExample}>Try the example</Button>
-      <Button onclick={() => (creating = true)}>New collection…</Button>
+      <Button onclick={() => (ui.newCollection = true)}>New collection…</Button>
     </EmptyState>
   {/if}
   {#each view.collections as c (c.id)}
@@ -223,17 +208,6 @@
   </div>
 
 </ScreenPage>
-{#if creating}
-  <Modal title="New collection" width={460} onclose={() => (creating = false)}>
-    <label class="f"><span>Name</span><TextInput bind:value={newName} label="Name" onenter={() => void createCollection()} /></label>
-    <PathField bind:value={newLocation} label="Folder (empty: Flowi’s own folder)" />
-    {#snippet actions()}
-      <Button variant="ghost" onclick={() => (creating = false)}>Cancel</Button>
-      <Button variant="primary" disabled={!newName || busy === 'new'} onclick={() => void createCollection()}>Create</Button>
-    {/snippet}
-  </Modal>
-{/if}
-
 <style>
   .advice { margin: 6px 0; padding: 8px 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-md); background: var(--warn-t); font-size: var(--fs-sm); }
   .advice p { margin: 4px 0 0; }
@@ -255,5 +229,4 @@
   .line :global(.f) { flex: 1; }
   .line.spec { align-items: center; font-size: var(--fs-sm); }
   .line.spec code { font-size: var(--fs-xs); }
-  .f { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); margin-bottom: 8px; }
 </style>
