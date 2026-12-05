@@ -269,7 +269,8 @@
 
 <style>
   .body { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1; filter: var(--float-node); transition: stroke var(--t-base) var(--ease-out), filter var(--t-base) var(--ease-out); }
-  .band { fill: var(--raised); pointer-events: none; }
+  /* A step that finishes recolours its band instead of switching it (the edge does the same, above). */
+  .band { fill: var(--raised); pointer-events: none; transition: fill var(--t-base) var(--ease-out); }
   .bandline { stroke: var(--line); stroke-width: 1; pointer-events: none; }
   .passed .band { fill: color-mix(in srgb, var(--ok) 11%, var(--raised)); }
   .failed .band, .error .band, .aborted .band { fill: color-mix(in srgb, var(--fail) 14%, var(--raised)); }

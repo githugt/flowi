@@ -7,6 +7,246 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * Diagnosis is what a failed response means, the evidence for it and what could be done.
+ */
+export class Diagnosis {
+    /**
+     * Creates a new Diagnosis instance.
+     * @param {Partial<Diagnosis>} [$$source = {}] - The source object to create the Diagnosis.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * bad or warn
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("title" in $$source)) {
+            /**
+             * one plain sentence
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (!("sub" in $$source)) {
+            /**
+             * what that means for the request
+             * @member
+             * @type {string}
+             */
+            this["sub"] = "";
+        }
+        if (!("evidence" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["evidence"] = [];
+        }
+        if (!("fields" in $$source)) {
+            /**
+             * Fields are the rejected fields of a validation failure, each with where it is.
+             * @member
+             * @type {FieldError[]}
+             */
+            this["fields"] = [];
+        }
+        if (!("fixes" in $$source)) {
+            /**
+             * @member
+             * @type {Fix[]}
+             */
+            this["fixes"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * RetryAt (RFC 3339) is when a rate limit ends, for a 429 that said so; empty otherwise.
+             * @member
+             * @type {string | undefined}
+             */
+            this["retryAt"] = undefined;
+        }
+        if (!("reason" in $$source)) {
+            /**
+             * Reason is the title and the evidence as plain lines, for a ticket.
+             * @member
+             * @type {string[]}
+             */
+            this["reason"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Diagnosis instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Diagnosis}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType0;
+        const $$createField5_0 = $$createType2;
+        const $$createField6_0 = $$createType4;
+        const $$createField8_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("evidence" in $$parsedSource) {
+            $$parsedSource["evidence"] = $$createField4_0($$parsedSource["evidence"]);
+        }
+        if ("fields" in $$parsedSource) {
+            $$parsedSource["fields"] = $$createField5_0($$parsedSource["fields"]);
+        }
+        if ("fixes" in $$parsedSource) {
+            $$parsedSource["fixes"] = $$createField6_0($$parsedSource["fixes"]);
+        }
+        if ("reason" in $$parsedSource) {
+            $$parsedSource["reason"] = $$createField8_0($$parsedSource["reason"]);
+        }
+        return new Diagnosis(/** @type {Partial<Diagnosis>} */($$parsedSource));
+    }
+}
+
+/**
+ * FieldError is one thing the server rejected.
+ */
+export class FieldError {
+    /**
+     * Creates a new FieldError instance.
+     * @param {Partial<FieldError>} [$$source = {}] - The source object to create the FieldError.
+     */
+    constructor($$source = {}) {
+        if (!("field" in $$source)) {
+            /**
+             * Field is the name as the server wrote it ("items[0].qty").
+             * @member
+             * @type {string}
+             */
+            this["field"] = "";
+        }
+        if (!("message" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["message"] = "";
+        }
+        if (!("where" in $$source)) {
+            /**
+             * Where is the part of the request it is in: body, query, header, path or cookie.
+             * @member
+             * @type {string}
+             */
+            this["where"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * Path is the field as keys and indexes of the body ("items", "0", "qty"); empty for the whole body or when the
+             * server's name could not be read as a path.
+             * @member
+             * @type {string[]}
+             */
+            this["path"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {Fix | null | undefined}
+             */
+            this["fix"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FieldError instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FieldError}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("path" in $$parsedSource) {
+            $$parsedSource["path"] = $$createField3_0($$parsedSource["path"]);
+        }
+        if ("fix" in $$parsedSource) {
+            $$parsedSource["fix"] = $$createField4_0($$parsedSource["fix"]);
+        }
+        return new FieldError(/** @type {Partial<FieldError>} */($$parsedSource));
+    }
+}
+
+/**
+ * Fix is one offer that changes the request or sends it again.
+ */
+export class Fix {
+    /**
+     * Creates a new Fix instance.
+     * @param {Partial<Fix>} [$$source = {}] - The source object to create the Fix.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * why it is safe or what it is based on
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["name"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["value"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Fix instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Fix}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Fix(/** @type {Partial<Fix>} */($$parsedSource));
+    }
+}
+
+/**
  * GraphQLInfo is what the editor shows about the selected GraphQL body besides its text.
  */
 export class GraphQLInfo {
@@ -66,7 +306,7 @@ export class GraphQLInfo {
      * @returns {GraphQLInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType1;
+        const $$createField0_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("operations" in $$parsedSource) {
             $$parsedSource["operations"] = $$createField0_0($$parsedSource["operations"]);
@@ -116,5 +356,11 @@ export class GraphQLOp {
 }
 
 // Private type creation functions
-const $$createType0 = GraphQLOp.createFrom;
-const $$createType1 = $Create.Array($$createType0);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = FieldError.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = Fix.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $Create.Nullable($$createType3);
+const $$createType6 = GraphQLOp.createFrom;
+const $$createType7 = $Create.Array($$createType6);

@@ -14,6 +14,8 @@ import (
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
+
+	"github.com/githugt/flowi/app/internal/vm"
 )
 
 // maxImpactNotes and maxDriftNotes bound the lines an operation lists about what reads it or what moved; the counts
@@ -49,17 +51,20 @@ type PageDrift struct {
 // Moved is the number of differences found.
 func (d PageDrift) Moved() int { return d.New + d.Missing + d.Changed }
 
-// flowDrift is what one flow's drift check saw.
+// flowDrift is what one drift check saw: a flow's, or (request set) one request sent on its own.
 type flowDrift struct {
-	at     time.Time
-	flow   model.ID
-	label  string
-	env    string
-	status string
-	seen   []flowi.RequestDrift
+	at    time.Time
+	flow  model.ID
+	label string
+	// request is the request a check of one request sent; "" for a flow's check.
+	request model.ID
+	env     string
+	status  string
+	seen    []flowi.RequestDrift
 }
 
-// driftMemory holds the newest drift check of each flow, by collection. It lives as long as the app.
+// driftMemory holds the newest drift check of each flow and of each request sent on its own, by collection. It lives as
+// long as the app.
 type driftMemory struct {
 	mu   sync.Mutex
 	runs map[string]map[model.ID]flowDrift
@@ -74,7 +79,15 @@ func (m *driftMemory) put(collection string, d flowDrift) {
 	if m.runs[collection] == nil {
 		m.runs[collection] = map[model.ID]flowDrift{}
 	}
-	m.runs[collection][d.flow] = d
+	m.runs[collection][d.key()] = d
+}
+
+// key is what a check is kept under: the flow, or the request sent on its own (ids never repeat across the two).
+func (d flowDrift) key() model.ID {
+	if d.request != "" {
+		return d.request
+	}
+	return d.flow
 }
 
 func (m *driftMemory) of(collection string) []flowDrift {
@@ -124,6 +137,66 @@ func (s *CollectionService) CheckDrift(collection, flow string) (DriftRun, error
 		run.Checked++
 	}
 	return run, nil
+}
+
+// sentAlone is how a drift check of one request names itself where the page says which checks saw a request.
+const sentAlone = "sent on its own"
+
+// DriftSent is what a drift check of one request did.
+type DriftSent struct {
+	Status   string `json:"status"`   // how the send ended; "" when nothing came back
+	Compared int    `json:"compared"` // responses compared with a stored schema; 0 when there was nothing to compare
+}
+
+// CheckRequestDrift sends one request of the collection (request is its tree row) for real, with the selected
+// environment, and keeps what moved against its stored response schema, so the page shows it. Nothing is saved: no
+// response is kept and the stored schemas are not touched. The window asks first (see DriftWrites for flows and the
+// request's Writes on the page); this does not ask again.
+func (s *CollectionService) CheckRequestDrift(collection, request string) (DriftSent, error) {
+	id := model.ID(collection)
+	c, ok := s.collectionOf(id)
+	if !ok {
+		return DriftSent{}, fmt.Errorf("collection %q is not in the workspace", collection)
+	}
+	i := slices.IndexFunc(c.Requests, func(r model.Request) bool { return request == "r:"+collection+":"+string(r.ID) })
+	if i < 0 {
+		return DriftSent{}, fmt.Errorf("no request %q in %s", request, c.Manifest.Name)
+	}
+	r := c.Requests[i]
+	env := s.app.workspace.SelectedEnv()
+	rep, err := s.app.backend.CheckRequestDrift(context.Background(), flowi.RequestTarget{Collection: id, Request: r.ID}, flowi.SendOptions{Env: env})
+	if err != nil {
+		return DriftSent{}, err
+	}
+	s.drift.put(collection, flowDrift{at: time.Now(), request: r.ID, label: sentAlone, env: env, status: string(rep.RunStatus), seen: rep.Requests})
+	return DriftSent{Status: string(rep.RunStatus), Compared: len(rep.Requests)}, nil
+}
+
+// DriftWrites says which steps a drift check of a flow would send that change data, one plain line each, none when it
+// only reads (flow is its tree row; "" is every flow). The window asks before it sends them.
+func (s *CollectionService) DriftWrites(collection, flow string) ([]string, error) {
+	id := model.ID(collection)
+	c, ok := s.collectionOf(id)
+	if !ok {
+		return nil, fmt.Errorf("collection %q is not in the workspace", collection)
+	}
+	lines := []string{}
+	for _, f := range c.Flows {
+		if flow != "" && flow != "f:"+collection+":"+string(f.ID) {
+			continue
+		}
+		writes, err := s.app.backend.FlowWrites(flowi.FlowTarget{Collection: id, Flow: f.ID}, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range vm.WriteLines(writes) {
+			if flow == "" {
+				line = pageFlowLabel(f) + " · " + line
+			}
+			lines = append(lines, line)
+		}
+	}
+	return lines, nil
 }
 
 func (s *CollectionService) collectionOf(id model.ID) (model.Collection, bool) {
@@ -191,17 +264,20 @@ func joinNonEmpty(sep string, vals ...string) string {
 	return strings.Join(parts, sep)
 }
 
-// pageDriftOf gathers, by request path, what the kept checks of the collection's flows saw. A flow that is gone, or
-// that no longer calls a request, no longer counts for it.
+// pageDriftOf gathers, by request path, what the kept checks of the collection's flows, and of requests sent on their
+// own, saw. A flow or request that is gone, or a flow that no longer calls a request, no longer counts for it.
 func pageDriftOf(c model.Collection, runs []flowDrift) map[string]PageDrift {
 	live := map[model.ID]bool{}
 	for _, f := range c.Flows {
 		live[f.ID] = true
 	}
+	for _, r := range c.Requests {
+		live[r.ID] = true
+	}
 	out := map[string]PageDrift{}
 	newest := map[string]time.Time{}
 	for _, run := range runs {
-		if !live[run.flow] {
+		if !live[run.key()] {
 			continue
 		}
 		for _, q := range run.seen {

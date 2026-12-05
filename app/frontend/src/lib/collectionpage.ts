@@ -12,9 +12,52 @@ export const pageCollection = (node: string): string => (node.startsWith(PAGE_PR
 export const collectionOfRow = (row: { id: string; kind: string } | undefined): string =>
   row?.kind === 'collection' ? row.id.replace(/^c:/, '') : ''
 
+/** One line of the Health tab: a thing and why it is listed. */
+export interface PageItem {
+  /** file, flow, contract or drift for a problem; flow or request for what is not exercised. */
+  kind: string
+  subject: string
+  /** The tree row that opens it; '' for a file. */
+  node: string
+  why: string
+  notes: string[]
+}
+
+/** One API document of a collection: imported, a .proto file, or written by Flowi from the requests. */
+export interface PageDocument {
+  name: string
+  kind: string
+  origin: 'imported' | 'protobuf' | 'generated'
+  file: string
+  covers: string
+  /** Requests an imported document makes; -1 when that is not known. */
+  requests: number
+  /** An imported document no request uses any more. */
+  orphan: boolean
+  /** What saves it as a file; '' when it cannot be saved from here. */
+  export: string
+  removable: boolean
+}
+
+/** The word a document row wears for where it came from. */
+export function documentOrigin(origin: string): string {
+  return origin === 'generated' ? 'generated' : origin === 'protobuf' ? 'kept as it is' : 'imported'
+}
+
+/** What that word means, for its tooltip. */
+export function documentOriginHint(origin: string): string {
+  if (origin === 'generated') return 'Written by Flowi from your requests and rewritten when a request changes'
+  if (origin === 'protobuf') return 'A .proto file of the collection; saved as it is'
+  return 'Kept at import, so an update can be compared with it'
+}
+
 export interface PageState {
-  operationsUsed: number
-  operationsTotal: number
+  /** Requests no flow calls (0 when the collection has no flow at all) of all of them. */
+  requestsUncalled: number
+  requestsTotal: number
+  /** What needs attention, worst first; and what nothing has put to the test, which is not a problem. */
+  problems: PageItem[]
+  notExercised: PageItem[]
   failing: number
   neverRan: number
   broken: string[]
@@ -28,30 +71,100 @@ export interface PageState {
 
 export interface Headline {
   text: string
-  /** ok: nothing to look at; bad: a flow fails or a file is unreadable; warn: something is not covered or never ran. */
+  /** ok: nothing to look at; bad: a flow fails or a file is unreadable; warn: a response moved or a document has a warning. */
   tone: 'ok' | 'warn' | 'bad'
 }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
-/** One line on how the collection stands, worst first: what to look at before anything else. */
-export function headline(s: PageState): Headline {
-  const bits: string[] = []
-  if (s.failing > 0) bits.push(`${plural(s.failing, 'flow')} failing`)
-  if (s.broken.length > 0) bits.push(`${plural(s.broken.length, 'file')} that cannot be read`)
-  if (s.specErrors > 0) bits.push(`${plural(s.specErrors, 'rule error')} in the API description`)
-  if (s.neverRan > 0) bits.push(`${plural(s.neverRan, 'flow')} never ran`)
-  const uncalled = s.operationsTotal - s.operationsUsed
-  if (uncalled > 0) bits.push(`${plural(uncalled, 'operation')} no flow calls`)
-  if (s.impactBroken > 0) bits.push(`${plural(s.impactBroken, 'operation')} that something reads wrongly`)
-  if (s.driftMoved > 0) bits.push(`${plural(s.driftMoved, 'operation')} whose responses moved`)
+/** "12 descriptions: 1 OpenAPI, 11 AsyncAPI": what a folded list of kept descriptions holds. */
+export function kindSummary(specs: { kind: string }[]): string {
+  const by = new Map<string, number>()
+  for (const s of specs) by.set(s.kind || 'Other', (by.get(s.kind || 'Other') ?? 0) + 1)
+  return `${plural(specs.length, 'description')}: ${[...by].map(([k, n]) => `${n} ${k}`).join(', ')}`
+}
+
+export interface HeadlinePart {
+  text: string
+  tone: 'bad' | 'warn'
+}
+
+/**
+ * What needs a look, worst first, each with its own tone: a failing flow is bad and a warning on the description is a
+ * warning. Before: the line was one chip painted by its worst part, so "1 flow failing · 2 warnings" was all red and
+ * the warnings looked like errors. A flow that never ran and a request no flow calls are not here: see quietParts.
+ */
+export function headlineParts(s: PageState): HeadlinePart[] {
+  const parts: HeadlinePart[] = []
+  const add = (n: number, tone: HeadlinePart['tone'], text: string) => {
+    if (n > 0) parts.push({ text, tone })
+  }
+  add(s.failing, 'bad', `${plural(s.failing, 'flow')} failing`)
+  add(s.broken.length, 'bad', `${plural(s.broken.length, 'file')} that cannot be read`)
+  add(s.specErrors, 'bad', `${plural(s.specErrors, 'rule error')} in the imported documents`)
+  add(s.impactBroken, 'bad', `${plural(s.impactBroken, 'operation')} that something reads wrongly`)
+  add(s.driftMoved, 'warn', `${plural(s.driftMoved, 'operation')} whose responses moved`)
   // Before: a warning was worded "note", and a real note was not counted: the line read "Nothing needs a look" over a
   // page that listed suggestions.
   const warned = s.specTotal - s.specErrors
-  if (warned > 0) bits.push(`${plural(warned, 'warning')} on the API description`)
+  add(warned, 'warn', `${plural(warned, 'warning')} in the imported documents`)
+  return parts
+}
+
+/**
+ * What nothing has put to the test: counted, and said apart from the problems, because it is a fact about coverage and
+ * not something wrong. Before: it stood among the warnings, so a collection with a flow that never ran looked unwell.
+ */
+export function quietParts(s: PageState): string[] {
+  const parts: string[] = []
+  if (s.neverRan > 0) parts.push(`${plural(s.neverRan, 'flow')} never ran`)
+  if (s.requestsUncalled > 0) parts.push(`${plural(s.requestsUncalled, 'request')} no flow calls`)
+  return parts
+}
+
+export interface HeadlineChip {
+  text: string
+  tone: 'ok' | 'info' | 'warn' | 'bad'
+}
+
+/**
+ * The chips of the line at the top of the page: one for each thing that needs a look, then one for the suggestions on
+ * the API description (they need nothing, so they are information), and "Nothing needs a look" when there is no
+ * problem. Before: with no problem the line was one green chip that also carried the suggestions, while with problems
+ * each was a chip of its own.
+ */
+export function headlineChips(s: PageState): HeadlineChip[] {
+  const chips: HeadlineChip[] = headlineParts(s)
+  if (chips.length === 0) chips.push({ text: 'Nothing needs a look', tone: 'ok' })
+  for (const q of quietParts(s)) chips.push({ text: q, tone: 'info' })
   const notes = s.specNotes ?? 0
-  if (bits.length === 0) return { text: notes > 0 ? `Nothing needs a look. ${plural(notes, 'suggestion')} on the API description.` : 'Nothing needs a look.', tone: 'ok' }
-  return { text: bits.join(' · '), tone: s.failing > 0 || s.broken.length > 0 || s.specErrors > 0 || s.impactBroken > 0 ? 'bad' : 'warn' }
+  if (notes > 0) chips.push({ text: `${plural(notes, 'suggestion')} in the imported documents`, tone: 'info' })
+  return chips
+}
+
+/** One line on how the collection stands, worst first: what to look at before anything else. */
+export function headline(s: PageState): Headline {
+  const parts = headlineParts(s)
+  const notes = s.specNotes ?? 0
+  if (parts.length === 0) {
+    const also = [...quietParts(s), ...(notes > 0 ? [`${plural(notes, 'suggestion')} in the imported documents`] : [])]
+    return { text: also.length ? `Nothing needs a look. ${also.join(' · ')}.` : 'Nothing needs a look.', tone: 'ok' }
+  }
+  return { text: parts.map((p) => p.text).join(' · '), tone: parts.some((p) => p.tone === 'bad') ? 'bad' : 'warn' }
+}
+
+/** The pill a problem of the Health tab wears: what kind it is, and how bad. */
+export function problemBadge(kind: string): { label: string; tone: 'bad' | 'warn' } {
+  switch (kind) {
+    case 'file':
+      return { label: 'Unreadable', tone: 'bad' }
+    case 'flow':
+      return { label: 'Failing', tone: 'bad' }
+    case 'contract':
+      return { label: 'Read wrongly', tone: 'bad' }
+    default:
+      return { label: 'Moved', tone: 'warn' }
+  }
 }
 
 /** The tone of a saved run's status in a Status pill. */
@@ -85,12 +198,21 @@ export function levelChoices(rule: SpecRule): { value: string; label: string }[]
   ]
 }
 
-/** How many problems the page does not list because of its cap: the Problems panel has them. Notes are not problems, and
- *  only the page lists them. */
-export const unlistedProblems = (listed: { severity: string }[], problems: number): number => problems - listed.filter((f) => f.severity !== 'note').length
+export interface FindingPlace { what: string; file: string; line: number; path: string; node: string }
+export interface FindingGroup { rule: string; about: string; hint: string; severity: string; count: number; places: FindingPlace[] }
 
-/** How many notes the page does not list because of its cap. They are only on this page, so nothing else has them. */
-export const unlistedNotes = (listed: { severity: string }[], notes: number): number => notes - listed.filter((f) => f.severity === 'note').length
+/** The rules "Edit wording…" puts right: it changes the API's description and each operation's summary and description. */
+const WORDING_RULES = ['info-description', 'operation-description']
+export const fixableByWording = (rule: string): boolean => WORDING_RULES.includes(rule)
+
+/** How to put a rule right, as a sentence: the hint is written as a clause after a dash. */
+export const findingHint = (hint: string): string => (hint ? hint.charAt(0).toUpperCase() + hint.slice(1) + (/[.!?]$/.test(hint) ? '' : '.') : '')
+
+/** Where in a file a finding is: "descriptions/pets.openapi.yaml:12". */
+export const placeAt = (p: FindingPlace): string => (p.line ? `${p.file}:${p.line}` : p.file)
+
+/** The tone of a finding's severity chip. */
+export const findingTone = (severity: string): 'bad' | 'info' | 'warn' => (severity === 'error' ? 'bad' : severity === 'note' ? 'info' : 'warn')
 
 /** The value a rule's select shows: '' when the collection chose nothing. */
 export const levelShown = (rule: SpecRule): string => (rule.chosen ? rule.level : '')
@@ -156,6 +278,10 @@ export interface Endpoint {
   unread: number
   impact: Impact
   drift: Drift
+  /** How sending it changes data ("POST", "GraphQL mutation"); '' when it only reads. */
+  writes: string
+  /** A drift check can send it and compare the response. */
+  checkable: boolean
 }
 
 export type GroupBy = 'path' | 'tags' | 'folder' | 'status'
@@ -203,4 +329,160 @@ export function endpointMatches(e: Endpoint, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const hay = [e.verb, e.where, e.path, e.name, e.summary, e.operation, ...e.tags].join(' ').toLowerCase()
   return words.every((w) => hay.includes(w))
+}
+
+/** Who reads a name, short: "orders/list, nightly and 2 more". The whole list is the tooltip. */
+export function usesText(uses: { name: string }[]): string {
+  const names = [...new Set(uses.map((u) => u.name))]
+  if (names.length === 0) return 'nothing'
+  if (names.length <= 2) return names.join(', ')
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+}
+
+export interface PageAuth { name: string; kind: string; requests: string[]; defaultFor: string[]; inherits: number }
+export interface PageBlueprint { name: string; params: number }
+export interface PageOverlay { name: string; requests: number; shared: number; flows: string[] }
+export interface PageDependency { name: string; repo: string; mounted: boolean; reaches: string[] }
+
+/** "a, b and c" for a few names. */
+const andList = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
+/**
+ * Where an authentication is used: the requests that name it, the places it is the default, and the requests that
+ * get it from such a default. A default set outside the collection (a setting of the person's) is not seen here,
+ * so "nothing here uses it" says so.
+ */
+export function authUseText(a: PageAuth): string {
+  const parts: string[] = []
+  if (a.requests.length) parts.push(`named by ${plural(a.requests.length, 'request')}`)
+  if (a.defaultFor.length) parts.push(`default for ${andList(a.defaultFor)}`)
+  if (a.inherits) parts.push(`${plural(a.inherits, 'more request')} ${a.inherits === 1 ? 'gets' : 'get'} it from that default`)
+  return parts.length ? parts.join(' · ') : 'nothing here uses it'
+}
+
+/** What an overlay changes and who applies it. It can also be picked when sending, so no flow applying it is not "unused". */
+export function overlayUseText(o: PageOverlay): string {
+  const parts: string[] = []
+  if (o.requests) parts.push(`changes ${plural(o.requests, 'request')} by name`)
+  if (o.shared) parts.push(`${plural(o.shared, 'change')} for every request it is used on`)
+  parts.push(o.flows.length ? `applied by ${andList(o.flows)}` : 'no flow applies it (pick it when sending)')
+  return parts.join(' · ')
+}
+
+export const blueprintText = (b: PageBlueprint): string => (b.params ? plural(b.params, 'parameter') : 'no parameters')
+
+/** Whether a dependency is open, and which flows of this collection reach into it. */
+export function dependencyText(d: PageDependency): string {
+  return d.reaches.length ? `reached by ${andList(d.reaches)}` : 'no flow reaches into it'
+}
+
+export interface PageFile { path: string; kind: string; state: 'found' | 'missing' | 'outside'; requests: string[] }
+export interface PageFiles { files: PageFile[]; unchecked: number }
+
+const FILE_KINDS: Record<string, string> = { body: 'request body', upload: 'upload', proto: '.proto file', import: '.proto import folder', data: 'data file' }
+export const fileKind = (kind: string): string => FILE_KINDS[kind] ?? kind
+
+/** What a file's state means for the requests that read it. */
+export function fileStateText(f: PageFile): string {
+  if (f.state === 'missing') return 'not there'
+  if (f.state === 'outside') return 'outside the collection, so Flowi will not read it'
+  return 'there'
+}
+
+/** One line over the whole list: how many are not there, how many outside, and the paths no one can check yet. */
+export function filesSummary(f: PageFiles): string {
+  const missing = f.files.filter((x) => x.state === 'missing').length
+  const outside = f.files.filter((x) => x.state === 'outside').length
+  const parts = [
+    missing ? `${missing} not there` : '',
+    outside ? `${outside} outside the collection` : '',
+    f.unchecked ? `${plural(f.unchecked, 'path')} built from a variable, not checked` : '',
+  ].filter(Boolean)
+  if (f.files.length === 0 && parts.length === 0) return 'No request reads a file.'
+  return parts.length ? `${plural(f.files.length, 'file')}: ${parts.join(', ')}.` : `${plural(f.files.length, 'file')}, all there.`
+}
+
+export interface PageWhere { request: string; node: string; part: string; where: string }
+export interface PageSchemas {
+  total: number; inferred: number; document: number; edited: number
+  requests: { request: string; node: string; parts: { label: string; source: string; fields: number }[] }[]
+  without: { name: string; node: string }[]
+  shapes: { name: string; fields: string[]; requests: number; where: PageWhere[] }[]
+  conflicts: { field: string; variants: { type: string; where: PageWhere[] }[] }[]
+  links: PageLinks
+}
+
+const SCHEMA_SOURCES: Record<string, string> = { inferred: 'learned from sends', openapi: 'from an API document', user: 'edited by hand' }
+export const schemaSource = (source: string): string => SCHEMA_SOURCES[source] ?? source
+
+/** One line over the stored schemas: how many, and where they came from. */
+export function schemasSummary(s: PageSchemas): string {
+  if (s.total === 0) return 'Nothing is stored yet. Flowi learns a schema from the JSON of a request and its responses when you send it.'
+  const parts = [
+    s.inferred ? `${s.inferred} ${SCHEMA_SOURCES.inferred}` : '',
+    s.document ? `${s.document} ${SCHEMA_SOURCES.openapi}` : '',
+    s.edited ? `${s.edited} ${SCHEMA_SOURCES.user}` : '',
+  ].filter(Boolean)
+  return `${plural(s.total, 'schema')}: ${parts.join(', ')}.`
+}
+
+/** Where in a request a field or shape sits, in words: "response 200, $.items[]". */
+export const whereText = (w: PageWhere): string => `${w.part}, ${w.where}`
+
+/** What a shape is made of, short: "id, name, email and 3 more". */
+export function shapeFields(fields: string[]): string {
+  if (fields.length <= 4) return fields.join(', ')
+  return `${fields.slice(0, 4).join(', ')} and ${fields.length - 4} more`
+}
+
+/** What a field is, per type: "string in 3 places, number in 1". */
+export function variantsText(variants: { type: string; where: unknown[] }[]): string {
+  return variants.map((v) => `${v.type} in ${plural(v.where.length, 'place')}`).join(', ')
+}
+
+export interface LinkSource { from: string; node: string; field: string; type: string; status: 'wired' | 'confirmed' | 'suggested' | 'rejected'; band: string; reasons: string[]; flows: string[] }
+export interface LinkInput { request: string; node: string; name: string; where: string[]; state: string; candidates: LinkSource[]; rejected: LinkSource[] }
+export interface LinkStale { request: string; input: string; from: string; field: string; rejected: boolean; why: string }
+export interface PageLinks { inputs: LinkInput[]; stale: LinkStale[] }
+
+type LinkTone = '' | 'ok' | 'info' | 'warn'
+// text is the chip on an input; count is how the summary counts it.
+const LINK_STATES: Record<string, { text: string; count: string; tone: LinkTone }> = {
+  wired: { text: 'a flow feeds it', count: 'fed by a flow', tone: 'ok' },
+  confirmed: { text: 'confirmed', count: 'confirmed', tone: 'ok' },
+  suggested: { text: 'suggested', count: 'with a suggestion', tone: 'info' },
+  ambiguous: { text: 'several fit', count: 'with several that fit', tone: 'warn' },
+  disagree: { text: 'flows disagree', count: 'where flows disagree', tone: 'warn' },
+  nothing: { text: 'nothing known', count: 'with nothing known', tone: '' },
+}
+export const linkState = (state: string): { text: string; tone: LinkTone } => ({ text: LINK_STATES[state]?.text ?? state, tone: LINK_STATES[state]?.tone ?? '' })
+
+/** One line over the inputs: how many, and how many are in each state, worst first. */
+export function linksSummary(l: PageLinks): string {
+  if (l.inputs.length === 0) return 'No request reads a value that has to come from somewhere else.'
+  const counts = new Map<string, number>()
+  for (const i of l.inputs) counts.set(i.state, (counts.get(i.state) ?? 0) + 1)
+  const parts = Object.keys(LINK_STATES)
+    .filter((k) => counts.get(k))
+    .map((k) => `${counts.get(k)} ${LINK_STATES[k].count}`)
+  return `${plural(l.inputs.length, 'input')}: ${parts.join(', ')}.`
+}
+
+/** Why a source is listed: for a suggestion how well it fits and why, for the rest what makes it a fact. */
+export function candidateWhy(c: LinkSource): string {
+  const reasons = c.reasons.join('; ')
+  if (c.status === 'suggested') return `${c.band}: ${reasons}`
+  if (c.status === 'wired' && c.flows.length) return `${plural(c.flows.length, 'flow')}: ${c.flows.join(', ')}`
+  return reasons
+}
+
+/** What the table of names adds up to: how many are read and not defined, and how many are defined and not read. */
+export function namesSummary(names: { state: string }[]): string {
+  const undefinedNames = names.filter((n) => n.state === 'undefined').length
+  const unused = names.filter((n) => n.state === 'unused').length
+  const parts = [
+    undefinedNames ? `${plural(undefinedNames, 'name')} read here but not defined` : '',
+    unused ? `${unused} defined but never read` : '',
+  ].filter(Boolean)
+  return parts.length ? parts.join('; ') + '.' : 'Every name that is read is defined.'
 }

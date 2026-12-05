@@ -3,9 +3,13 @@
 package bridge
 
 import (
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	flowi "github.com/githugt/flowi/lib"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -16,12 +20,19 @@ type SpanView struct {
 	Text string `json:"text"`
 	Part string `json:"part"`
 	Pair int    `json:"pair"` // the key=value pair it belongs to, or -1
+	// Note is what hovering a variable here says when the request itself knows the name (a default of its own, or
+	// a value another send keeps), which the selected environment cannot say; "" otherwise.
+	Note string `json:"note"`
+	// Source says where a variable's value comes from (env, secret, generator, value or missing), for tinting it; "" for any other part.
+	Source string `json:"source"`
 }
 
 // SuggestionView is one thing a template can be completed with.
 type SuggestionView struct {
 	Insert string `json:"insert"`
 	Detail string `json:"detail"`
+	// Apply is what picking it writes when that is more than Insert ("$int(min, max)"); "" means Insert.
+	Apply string `json:"apply"`
 }
 
 // SuggestView is the suggestions for the template being typed. From and To
@@ -58,11 +69,12 @@ func byteOffsetOf(text string, index int) int {
 // are defined (for the selected environment, and the request's own).
 func (s *RequestService) URLSpans(node, text string) []SpanView {
 	out := []SpanView{}
-	s.with(node, func(*openRequest) {
+	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
-		known := vm.NewNameChecker(vars, secrets)
+		names := s.ownNames(o)
+		known := knownWithOwn(vm.NewNameChecker(vars, secrets), names.all())
 		for _, sp := range vm.TokenizeURL(text, known) {
-			out = append(out, SpanView{Text: sp.Text, Part: sp.Part.String(), Pair: sp.Pair})
+			out = append(out, spanView(sp, names, vars))
 		}
 	})
 	return out
@@ -72,11 +84,12 @@ func (s *RequestService) URLSpans(node, text string) []SpanView {
 // {{variable}} marked as defined or unknown. URLSpans would colour the same text as scheme, host and path.
 func (s *RequestService) TemplateSpans(node, text string) []SpanView {
 	out := []SpanView{}
-	s.with(node, func(*openRequest) {
+	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
-		known := vm.NewNameChecker(vars, secrets)
+		names := s.ownNames(o)
+		known := knownWithOwn(vm.NewNameChecker(vars, secrets), names.all())
 		for _, sp := range vm.TemplateSpans(text, known) {
-			out = append(out, SpanView{Text: sp.Text, Part: sp.Part.String(), Pair: sp.Pair})
+			out = append(out, spanView(sp, names, vars))
 		}
 	})
 	return out
@@ -129,10 +142,12 @@ func (s *RequestService) Suggest(node, text string, caret int) SuggestView {
 				shared = append(shared, kv.Key)
 			}
 		}
-		c := vm.Suggest(text, byteOffsetOf(text, caret), vm.RequestSource(vars, secrets, own, shared), s.suggestMax())
+		src := vm.RequestSource(vars, secrets, own, shared)
+		src.Kept = keptItems(s.app.backend.KeptNames(o.req.Target()))
+		c := vm.Suggest(text, byteOffsetOf(text, caret), src, vm.WithLimit(s.suggestMax()))
 		v.From, v.To = utf16Index(text, c.From), utf16Index(text, c.To)
 		for _, it := range c.Items {
-			v.Items = append(v.Items, SuggestionView{Insert: it.Insert, Detail: it.Detail})
+			v.Items = append(v.Items, SuggestionView{Insert: it.Insert, Detail: it.Detail, Apply: it.Apply})
 		}
 	})
 	return v
@@ -154,14 +169,7 @@ func (s *RequestService) suggestMax() int {
 func (s *FlowService) Complete(node, text string, caret int) SuggestView {
 	v := SuggestView{Items: []SuggestionView{}}
 	_ = s.edit(node, func(o *openFlow) error {
-		path := ""
-		if o.selected != "" {
-			path = o.doc.NodePath(o.selected)
-		}
-		all, err := s.app.backend.Completions(o.doc.Collection().Manifest.ID, o.doc.Draft(), path)
-		if err != nil {
-			return nil // no completions is no problem for the field
-		}
+		all := s.completionsFor(node, o)
 		byteCaret := byteOffsetOf(text, caret)
 		matches, start := vm.Complete(text, byteCaret, all)
 		v.From, v.To = utf16Index(text, start), utf16Index(text, byteCaret)
@@ -184,21 +192,42 @@ func (s *SystemService) ExpressionVocabulary(context string) []SuggestionView {
 	return out
 }
 
+// completionsFor are the names the templates of the selected step of o can read: the backend's, and what a
+// post-hook reads from the request's extract: block. The extracted names come first so that a failure of the
+// backend's lookup, which the field can do without, does not take them away.
+func (s *FlowService) completionsFor(node string, o *openFlow) []flowi.Completion {
+	var all []flowi.Completion
+	for _, name := range s.app.hooks.extractedFor(node) {
+		if bareOK(name) {
+			all = append(all, flowi.Completion{Text: name, Detail: "extracted from the response"})
+		}
+		all = append(all, flowi.Completion{Text: extractedRef(name), Detail: "extracted from the response"})
+	}
+	all = append(all, keptCompletions(s.app.hooks.keptFor(node))...)
+	for _, name := range s.app.hooks.defaultsFor(node) {
+		if bareOK(name) {
+			all = append(all, flowi.Completion{Text: name, Detail: "request variable"})
+		}
+		all = append(all, flowi.Completion{Text: varsRef(name), Detail: "request variable"})
+	}
+	path := ""
+	if o.selected != "" {
+		path = o.doc.NodePath(o.selected)
+	}
+	named, err := s.app.backend.Completions(o.doc.Collection().Manifest.ID, o.doc.Draft(), path)
+	if err != nil {
+		return all // no names is no problem for the field
+	}
+	return append(all, named...)
+}
+
 // ExpressionNames lists the names an expression in the selected step can read, written out in
 // full: flow inputs, environment keys, secrets, and the outputs of earlier steps, including body
 // fields known from their pinned examples or last saved responses.
 func (s *FlowService) ExpressionNames(node string) []SuggestionView {
 	out := []SuggestionView{}
 	_ = s.edit(node, func(o *openFlow) error {
-		path := ""
-		if o.selected != "" {
-			path = o.doc.NodePath(o.selected)
-		}
-		all, err := s.app.backend.Completions(o.doc.Collection().Manifest.ID, o.doc.Draft(), path)
-		if err != nil {
-			return nil // no names is no problem for the field
-		}
-		for _, c := range all {
+		for _, c := range s.completionsFor(node, o) {
 			out = append(out, SuggestionView{Insert: c.Text, Detail: c.Detail})
 		}
 		return nil
@@ -206,8 +235,32 @@ func (s *FlowService) ExpressionNames(node string) []SuggestionView {
 	return out
 }
 
+// plainName is a name that can follow a dot in an expression.
+var plainName = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]*$`)
+
+// extractedRef writes how a post-hook reads the extracted value name: extracted.token, or extracted["example-id"]
+// when the name has a character (a hyphen reads as a minus sign) that cannot follow a dot.
+func extractedRef(name string) string {
+	if plainName.MatchString(name) {
+		return "extracted." + name
+	}
+	return "extracted[" + strconv.Quote(name) + "]"
+}
+
+// varsRef writes how a template reads the variable name from the catch-all: vars.page, or vars["my-page"] when the
+// name has a character that cannot follow a dot.
+func varsRef(name string) string {
+	if plainName.MatchString(name) {
+		return "vars." + name
+	}
+	return "vars[" + strconv.Quote(name) + "]"
+}
+
+// bareOK says name can be read bare: a name with a hyphen would read as a minus sign, so only the indexed form works.
+func bareOK(name string) bool { return plainName.MatchString(name) }
+
 // ExpressionNames lists the environment variables and the request's own variables an expression
-// can read, written out in full ("env.base_url", "var.page").
+// can read, written out in full ("env.base_url", "vars.page"), and the request's own variables as bare names.
 func (s *RequestService) ExpressionNames(node string) []SuggestionView {
 	out := []SuggestionView{}
 	s.with(node, func(o *openRequest) {
@@ -216,9 +269,16 @@ func (s *RequestService) ExpressionNames(node string) []SuggestionView {
 			out = append(out, SuggestionView{Insert: "env." + n, Detail: "environment"})
 		}
 		for _, kv := range o.req.Current().Variables {
-			if kv.Key != "" {
-				out = append(out, SuggestionView{Insert: "var." + kv.Key, Detail: "request variable"})
+			if kv.Key == "" {
+				continue
 			}
+			if bareOK(kv.Key) {
+				out = append(out, SuggestionView{Insert: kv.Key, Detail: "request variable"})
+			}
+			out = append(out, SuggestionView{Insert: varsRef(kv.Key), Detail: "request variable"})
+		}
+		for _, c := range keptCompletions(s.app.backend.KeptNames(o.req.Target())) {
+			out = append(out, SuggestionView{Insert: c.Text, Detail: c.Detail})
 		}
 		// What the request is known to return, from its schema, examples or last saved response: no
 		// send is needed to offer body.data.id.
@@ -229,4 +289,19 @@ func (s *RequestService) ExpressionNames(node string) []SuggestionView {
 		}
 	})
 	return out
+}
+
+// quote writes name as a double-quoted string for use between brackets.
+func quote(name string) string { return strconv.Quote(name) }
+
+// spanView is one span for the page: its part, and for a variable where its value comes from.
+func spanView(sp vm.URLSpan, names ownNames, envVars []string) SpanView {
+	v := SpanView{Text: sp.Text, Part: sp.Part.String(), Pair: sp.Pair, Note: names.noteFor(sp.Part.String(), sp.Text, envVars)}
+	switch sp.Part {
+	case vm.PartVariable:
+		v.Source = vm.SourceOfExpr(strings.TrimSuffix(strings.TrimPrefix(sp.Text, "{{"), "}}"), v.Note != "")
+	case vm.PartUnknownVariable:
+		v.Source = vm.SourceMissing
+	}
+	return v
 }

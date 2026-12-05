@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -134,5 +135,22 @@ func TestResponseFields_should_name_a_list_by_its_first_item(t *testing.T) {
 	want := []string{"body.items", "body.items[0]", "body.items[0].sku"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v (keys that are not plain words are left out)", got, want)
+	}
+}
+
+// Before: a flow step could not be offered a value some request extracts with keep:, so the name had to be typed.
+func TestCompletionSet_addKept_Then_a_plain_name_is_offered_bare_and_as_saved_and_an_odd_one_only_indexed(t *testing.T) {
+	set := completionSet{}
+
+	set.addKept(analysis.Kept{Name: "example_id", Scope: model.KeepCollection, Source: "create.yaml"})
+	set.addKept(analysis.Kept{Name: "example-id", Scope: model.KeepGlobal, Source: "create.yaml"})
+
+	for _, want := range []string{"example_id", "saved.example_id", `saved["example-id"]`} {
+		if _, ok := set[want]; !ok {
+			t.Errorf("missing %s in %v", want, set)
+		}
+	}
+	if _, bad := set["example-id"]; bad || set["example_id"] != "kept by create.yaml (collection)" {
+		t.Errorf("set %v", set)
 	}
 }

@@ -101,7 +101,7 @@ func TestFixture_Should_show_requests_four_environments_and_two_flows_in_the_tre
 	requests, flows := inShop(nodesOf(app, "request")), inShop(nodesOf(app, "flow"))
 	envs := app.Workspace().Tree().Environments
 
-	if requests != 5 || flows != 2 || len(envs) != 4 {
+	if requests != 6 || flows != 2 || len(envs) != 4 { // six: the shop also has a request that cancels an order, for the chain builder
 		t.Fatalf("%d requests, %d flows, environments %v", requests, flows, envs)
 	}
 }

@@ -231,6 +231,9 @@ func (f *frame) state(r *runner, n model.Node, path string) *nodes.State {
 		Phase: f.fs.phase, Path: path, Vars: f.vars, Scope: func() template.Scope { return f.scope(r) },
 		Emit: nodeEmitter{r: r, path: path, node: n.ID}, Masker: r.secrets, Secret: r.secrets.derived,
 		Runtime: &nodeRuntime{r: r, f: f, node: n, path: path},
+		Keep: func(scope, name string, v any) bool {
+			return r.deps.Saved.Keep(scope, f.fs.collection.Manifest.ID, "", name, v)
+		},
 	}
 	if jar := f.cookieJar(); jar != nil {
 		s.Cookies = jar.All()

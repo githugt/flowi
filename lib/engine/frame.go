@@ -47,6 +47,9 @@ type frame struct {
 	// loop is the turn of the nearest enclosing batch or run_till this frame sits in, for loop_control; nil
 	// outside a loop. Frames of conditions and parallels inside the body share it.
 	loop *loopTurn
+	// turn collects the connections opened in the current turn of a loop, which close when it ends. Unlike loop
+	// it passes into a subflow: what the subflow opens for its caller is still the turn's.
+	turn *turnConns
 	// activeHooks are the hook steps running above this frame (see hookKey): a request they send does not run them
 	// again.
 	activeHooks []string
@@ -121,9 +124,13 @@ func (f *frame) scope(r *runner) template.Scope {
 		return f.hookScope(r)
 	}
 	fs := f.fs
+	// Kept values sit under the variables steps have set, so a step's own variable of the same name wins.
+	saved := r.deps.Saved.View(fs.collection.Manifest.ID, "")
+	vars := maps.Clone(saved)
+	maps.Copy(vars, f.vars.Snapshot())
 	values := map[string]any{
-		"env": fs.env.values, "secret": r.secrets.namespace(fs.collection.Manifest.ID, fs.env),
-		"inputs": fs.inputs, "vars": f.vars.Snapshot(), "nodes": f.outputs.snapshot(),
+		"env": fs.env.values, "secret": r.secrets.namespace(fs.collection.Manifest.ID, fs.env), "saved": saved,
+		"inputs": fs.inputs, "vars": vars, "nodes": f.outputs.snapshot(),
 		"run": map[string]any{"id": r.runID, "iteration": fs.iteration}, "collection_var": collectionVariables(fs.collection, fs.env.values),
 	}
 	if fs.inputs == nil {
@@ -132,7 +139,7 @@ func (f *frame) scope(r *runner) template.Scope {
 	if f.hasItem {
 		values["item"], values["index"] = f.item, f.index
 	}
-	return template.Scope{Values: values, Bare: []string{"vars", "inputs", "env"}, Gen: r.gen}
+	return template.Scope{Values: values, Bare: []string{"vars", "inputs", "env", "saved"}, Gen: r.gen}
 }
 
 // outputs holds nodes.<id> for one frame layer: written once per id,
@@ -187,5 +194,18 @@ func (f *frame) hookScope(r *runner) template.Scope {
 		values["item"], values["index"] = f.item, f.index
 	}
 	sc.Values = values
+	// Before: the request's extract: values were shown in the response pane but no post-hook could read them, so a
+	// log node with {{token}} failed with FLW-TPL-001. They exist only once the response has been extracted, so
+	// pre-hooks do not get them; they are read first, as extracted.<name> or as a bare name.
+	if f.fs.phase == nodes.PhasePost {
+		if extracted := f.fs.hook.extractedValues(); len(extracted) > 0 {
+			values["extracted"] = extracted
+			sc.Bare = append([]string{"extracted"}, sc.Bare...)
+			// The catch-all includes them, above everything else, so vars.<name> and var.<name> find them too.
+			view := f.fs.hook.variableView()
+			maps.Copy(view, extracted)
+			values["vars"], values["var"] = view, view
+		}
+	}
 	return sc
 }

@@ -142,7 +142,7 @@ func (m *mapping) async() *model.Async {
 		sm.closeStrict()
 	}
 	if rm, ok := am.child("receive"); ok {
-		a.Receive = &model.AsyncReceive{Count: rm.receiveCount(), Timeout: rm.duration("timeout"), Match: rm.str("match")}
+		a.Receive = decodeReceive(rm)
 		rm.closeStrict()
 	}
 	am.closeStrict()
@@ -157,7 +157,7 @@ func (m *mapping) grpc() *model.GRPC {
 	}
 	g := &model.GRPC{Server: gm.str("server"), Method: gm.str("method"), Body: gm.body(), Proto: gm.strings("proto"), Import: gm.strings("import"), Web: gm.boolean("web")}
 	if rm, ok := gm.child("receive"); ok {
-		g.Receive = &model.AsyncReceive{Count: rm.receiveCount(), Timeout: rm.duration("timeout"), Match: rm.str("match")}
+		g.Receive = decodeReceive(rm)
 		rm.closeStrict()
 	}
 	gm.closeStrict()
@@ -262,7 +262,7 @@ func (m *mapping) graphQL() *model.GraphQL {
 	}
 	g := &model.GraphQL{Query: gm.str("query"), Variables: gm.str("variables"), Operation: gm.str("operation"), ConnectionParams: gm.str("connection_params")}
 	if rm, ok := gm.child("receive"); ok {
-		g.Receive = &model.AsyncReceive{Count: rm.receiveCount(), Timeout: rm.duration("timeout"), Match: rm.str("match")}
+		g.Receive = decodeReceive(rm)
 		rm.closeStrict()
 	}
 	gm.closeStrict()
@@ -329,7 +329,7 @@ func (m *mapping) extractions() []model.Extraction {
 		}
 		out = append(out, model.Extraction{
 			Name: e.key, From: xm.str("from"), Path: xm.str("path"),
-			Header: xm.str("header"), Cookie: xm.str("cookie"), Regex: xm.str("regex"),
+			Header: xm.str("header"), Cookie: xm.str("cookie"), Regex: xm.str("regex"), Keep: xm.str("keep"),
 		})
 		xm.closeStrict()
 	}
@@ -464,6 +464,7 @@ func encodeBody(b model.Body) yaml.MapSlice {
 			if g.Receive.Timeout != 0 {
 				r.put("timeout", g.Receive.Timeout.String())
 			}
+			r.put("no_timeout", g.Receive.NoTimeout)
 			r.put("match", g.Receive.Match)
 			gm.putAlways("receive", presentMap(r.items))
 		}
@@ -481,6 +482,7 @@ func encodeExtractions(xs []model.Extraction) yaml.MapSlice {
 		o.put("header", x.Header)
 		o.put("cookie", x.Cookie)
 		o.put("regex", x.Regex)
+		o.put("keep", x.Keep)
 		out = append(out, yaml.MapItem{Key: x.Name, Value: o.items})
 	}
 	return out
@@ -585,11 +587,17 @@ func encodeAsync(a *model.Async) yaml.MapSlice {
 		if a.Receive.Timeout != 0 {
 			r.put("timeout", a.Receive.Timeout.String())
 		}
+		r.put("no_timeout", a.Receive.NoTimeout)
 		r.put("match", a.Receive.Match)
 		o.putAlways("receive", presentMap(r.items))
 	}
 	o.put("binding", keyValues(a.Binding))
 	return presentMap(o.items)
+}
+
+// decodeReceive reads a receive mapping (async, GraphQL subscription, gRPC).
+func decodeReceive(m *mapping) *model.AsyncReceive {
+	return &model.AsyncReceive{Count: m.receiveCount(), Timeout: m.duration("timeout"), NoTimeout: m.boolean("no_timeout"), Match: m.str("match")}
 }
 
 // encodeGRPC is the grpc mapping of a version.
@@ -609,6 +617,7 @@ func encodeGRPC(g *model.GRPC) yaml.MapSlice {
 		if g.Receive.Timeout != 0 {
 			r.put("timeout", g.Receive.Timeout.String())
 		}
+		r.put("no_timeout", g.Receive.NoTimeout)
 		r.put("match", g.Receive.Match)
 		o.putAlways("receive", presentMap(r.items))
 	}

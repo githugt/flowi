@@ -22,6 +22,7 @@ const (
 	refPrefix   = "__r"
 	genFunc     = "__gen"
 	isEmptyFunc = "__isEmpty"
+	strFunc     = "__str"
 	emptyIdent  = "empty"
 	secretRoot  = "secret"
 )
@@ -30,6 +31,7 @@ const (
 type expression struct {
 	program *vm.Program
 	chains  []chain
+	src     string // the placeholder as written between the braces, trimmed; set by Parse
 }
 
 // chain is a variable reference with constant steps (a.b, a["b"], a[0]).
@@ -95,6 +97,10 @@ func Undefined(err error) []string {
 	}
 	return names
 }
+
+// compileCheck is compile for a bare expression (an assert check, a when): a placeholder inside one of its string
+// literals is replaced by its value first (see interpolate).
+func compileCheck(src string) (*expression, error) { return compile(interpolate(src)) }
 
 // compile rewrites and compiles one expression.
 func compile(src string) (*expression, error) {

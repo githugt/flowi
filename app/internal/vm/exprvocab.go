@@ -7,30 +7,30 @@ import "strings"
 // exprFunctions are the functions an expression can call, offered with their bracket open.
 func exprFunctions() []Suggestion {
 	return []Suggestion{
-		{"len(", "how many items or characters"}, {"count(", "how many items pass a test"},
-		{"map(", "work on every item of a list"}, {"filter(", "keep the items that pass a test"},
-		{"any(", "does any item pass"}, {"all(", "do all items pass"},
-		{"upper(", "upper case"}, {"lower(", "lower case"}, {"trim(", "cut spaces at both ends"},
-		{"split(", "cut text into a list"}, {"join(", "join a list into text"}, {"replace(", "replace text"},
-		{"hasPrefix(", "starts with"}, {"hasSuffix(", "ends with"},
-		{"int(", "convert to a whole number"}, {"float(", "convert to a decimal number"},
-		{"string(", "convert to text"}, {"toJSON(", "value as JSON text"}, {"fromJSON(", "JSON text as a value"},
-		{"sum(", "add up a list of numbers"}, {"mean(", "average of a list"}, {"max(", "largest number"}, {"min(", "smallest number"},
-		{"abs(", "distance from zero"}, {"round(", "nearest whole number"},
-		{"first(", "first item of a list"}, {"last(", "last item of a list"}, {"sort(", "put a list in order"}, {"uniq(", "drop repeated items"},
-		{"concat(", "join lists"}, {"keys(", "the names of a map"}, {"values(", "the values of a map"},
-		{"now(", "the current time"}, {"date(", "read a date or date-time"}, {"duration(", "read a length of time such as 90s"},
-		{"toBase64(", "encode text as Base64"}, {"fromBase64(", "decode Base64 text"},
+		{Insert: "len(", Detail: "how many items or characters"}, {Insert: "count(", Detail: "how many items pass a test"},
+		{Insert: "map(", Detail: "work on every item of a list"}, {Insert: "filter(", Detail: "keep the items that pass a test"},
+		{Insert: "any(", Detail: "does any item pass"}, {Insert: "all(", Detail: "do all items pass"},
+		{Insert: "upper(", Detail: "upper case"}, {Insert: "lower(", Detail: "lower case"}, {Insert: "trim(", Detail: "cut spaces at both ends"},
+		{Insert: "split(", Detail: "cut text into a list"}, {Insert: "join(", Detail: "join a list into text"}, {Insert: "replace(", Detail: "replace text"},
+		{Insert: "hasPrefix(", Detail: "starts with"}, {Insert: "hasSuffix(", Detail: "ends with"},
+		{Insert: "int(", Detail: "convert to a whole number"}, {Insert: "float(", Detail: "convert to a decimal number"},
+		{Insert: "string(", Detail: "convert to text"}, {Insert: "toJSON(", Detail: "value as JSON text"}, {Insert: "fromJSON(", Detail: "JSON text as a value"},
+		{Insert: "sum(", Detail: "add up a list of numbers"}, {Insert: "mean(", Detail: "average of a list"}, {Insert: "max(", Detail: "largest number"}, {Insert: "min(", Detail: "smallest number"},
+		{Insert: "abs(", Detail: "distance from zero"}, {Insert: "round(", Detail: "nearest whole number"},
+		{Insert: "first(", Detail: "first item of a list"}, {Insert: "last(", Detail: "last item of a list"}, {Insert: "sort(", Detail: "put a list in order"}, {Insert: "uniq(", Detail: "drop repeated items"},
+		{Insert: "concat(", Detail: "join lists"}, {Insert: "keys(", Detail: "the names of a map"}, {Insert: "values(", Detail: "the values of a map"},
+		{Insert: "now(", Detail: "the current time"}, {Insert: "date(", Detail: "read a date or date-time"}, {Insert: "duration(", Detail: "read a length of time such as 90s"},
+		{Insert: "toBase64(", Detail: "encode text as Base64"}, {Insert: "fromBase64(", Detail: "decode Base64 text"},
 	}
 }
 
 // exprKeywords are the words an expression reads besides names and functions.
 func exprKeywords() []Suggestion {
 	return []Suggestion{
-		{"empty", "null, an empty text, list or map"}, {"contains", "text contains text"},
-		{"matches", "text matches a pattern"}, {"startsWith", "text starts with text"}, {"endsWith", "text ends with text"},
-		{"and", "both tests are true"}, {"or", "either test is true"}, {"not", "the test is false"},
-		{"in", "is one of a list"}, {"true", ""}, {"false", ""}, {"null", ""},
+		{Insert: "empty", Detail: "null, an empty text, list or map"}, {Insert: "contains", Detail: "text contains text"},
+		{Insert: "matches", Detail: "text matches a pattern"}, {Insert: "startsWith", Detail: "text starts with text"}, {Insert: "endsWith", Detail: "text ends with text"},
+		{Insert: "and", Detail: "both tests are true"}, {Insert: "or", Detail: "either test is true"}, {Insert: "not", Detail: "the test is false"},
+		{Insert: "in", Detail: "is one of a list"}, {Insert: "true", Detail: ""}, {Insert: "false", Detail: ""}, {Insert: "null", Detail: ""},
 	}
 }
 

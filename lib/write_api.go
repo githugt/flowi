@@ -101,7 +101,7 @@ func (w *Workspace) SaveRequest(t RequestTarget, r model.Request, o SaveOptions)
 // and each segment must be a plain name; an existing file or a bad path
 // is FLW-WRITE-002.
 func (w *Workspace) NewRequest(collection model.ID, path string) (RequestTarget, error) {
-	return w.newRequestWith(collection, path, model.RequestVersion{Label: "1", Method: "GET"})
+	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", Method: "GET"})
 }
 
 // NewAsyncRequest is NewRequest for an async request of the given protocol
@@ -113,7 +113,7 @@ func (w *Workspace) NewAsyncRequest(collection model.ID, path, protocol string) 
 	if err != nil {
 		return RequestTarget{}, err
 	}
-	return w.newRequestWith(collection, path, model.RequestVersion{Label: "1", Async: a})
+	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", Async: a})
 }
 
 // StarterAsync is the async block a new request of protocol starts with: an empty server and channel, sending one
@@ -141,7 +141,7 @@ func StarterAsync(protocol string) (*model.Async, error) {
 // NewGRPCRequest is NewRequest for a gRPC request: its version "1" has an
 // empty server and method and an empty JSON message.
 func (w *Workspace) NewGRPCRequest(collection model.ID, path string) (RequestTarget, error) {
-	return w.newRequestWith(collection, path, model.RequestVersion{Label: "1", GRPC: &model.GRPC{}})
+	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", GRPC: &model.GRPC{}})
 }
 
 // StarterGraphQLQuery is the query a new GraphQL request starts with: every GraphQL server can answer it, so the first
@@ -151,7 +151,7 @@ const StarterGraphQLQuery = "query {\n  __typename\n}"
 // NewGraphQLRequest is NewRequest for a GraphQL request: its version "1" is a POST with a GraphQL body that holds a
 // query any server can answer, and an empty URL.
 func (w *Workspace) NewGraphQLRequest(collection model.ID, path string) (RequestTarget, error) {
-	return w.newRequestWith(collection, path, model.RequestVersion{Label: "1", Method: "POST", Body: model.Body{GraphQL: &model.GraphQL{Query: StarterGraphQLQuery}}})
+	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", Method: "POST", Body: model.Body{GraphQL: &model.GraphQL{Query: StarterGraphQLQuery}}})
 }
 
 // NewDatasetRequest is NewRequest for a dataset request of the given driver (any of model.DatasetDrivers): its version
@@ -162,7 +162,7 @@ func (w *Workspace) NewDatasetRequest(collection model.ID, path, driver string) 
 	if err != nil {
 		return RequestTarget{}, err
 	}
-	return w.newRequestWith(collection, path, model.RequestVersion{Label: "1", Dataset: &d})
+	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", Dataset: &d})
 }
 
 // StarterDataset is the dataset block a new request of driver starts with. An unknown driver is FLW-DATA-001.
@@ -201,7 +201,7 @@ func (w *Workspace) NewFileRequest(collection model.ID, path, format string) (Re
 	if err != nil {
 		return RequestTarget{}, err
 	}
-	return w.newRequestWith(collection, path, model.RequestVersion{Label: "1", File: &f})
+	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", File: &f})
 }
 
 // StarterFile is the data file block a new request of format starts with. An unknown format is FLW-DATA-001.
@@ -258,6 +258,16 @@ func (w *Workspace) GenerateGRPCRequests(collection model.ID, base model.GRPC, m
 // shortName is the last part of a dotted name: shop.v1.Shop is Shop.
 func shortName(full string) string {
 	return full[strings.LastIndex(full, ".")+1:]
+}
+
+// newBlankRequest is newRequestWith for a request made from a starter (an empty GET, the starter of a protocol): it
+// remembers the file as it was made, so a delete can tell it from one that was worked on (see requestIsFresh).
+func (w *Workspace) newBlankRequest(collection model.ID, path string, version model.RequestVersion) (RequestTarget, error) {
+	t, err := w.newRequestWith(collection, path, version)
+	if err == nil {
+		w.markPristine(t)
+	}
+	return t, err
 }
 
 func (w *Workspace) newRequestWith(collection model.ID, path string, version model.RequestVersion) (RequestTarget, error) {

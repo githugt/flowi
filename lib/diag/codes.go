@@ -79,6 +79,10 @@ const (
 	CodeAsyncTimeout  Code = "FLW-ASYNC-005"
 	CodeAsyncConn     Code = "FLW-ASYNC-006"
 	CodeAsyncConnName Code = "FLW-ASYNC-007"
+	// CodeAsyncUncollected: a connection closed with messages no step collected.
+	CodeAsyncUncollected Code = "FLW-ASYNC-008"
+	// CodeAsyncNotOpen: a close step names a connection that is not open.
+	CodeAsyncNotOpen Code = "FLW-ASYNC-009"
 
 	CodeGRPCRequest Code = "FLW-GRPC-001"
 	CodeGRPCMethod  Code = "FLW-GRPC-002"
@@ -133,6 +137,7 @@ const (
 	CodeWriteChangedOnDisk Code = "FLW-WRITE-005"
 	CodeWriteMovePath      Code = "FLW-WRITE-006"
 	CodeWriteFolderPath    Code = "FLW-WRITE-007"
+	CodeWriteAuthName      Code = "FLW-WRITE-008"
 
 	CodeContractBroken  Code = "FLW-CONTRACT-001"
 	CodeContractInput   Code = "FLW-CONTRACT-002"
@@ -210,6 +215,7 @@ const (
 	CodeRequestEnvGroupBase Code = "FLW-REQ-013"
 	CodeRequestEnvGroupUse  Code = "FLW-REQ-014"
 	CodeRequestEnvColour    Code = "FLW-REQ-015"
+	CodeRequestKeep         Code = "FLW-REQ-016"
 
 	CodeRunAssertFailed   Code = "FLW-RUN-001"
 	CodeRunAssertWarning  Code = "FLW-RUN-002"
@@ -329,13 +335,15 @@ func codeTable() map[Code]codeInfo {
 		CodeSchemaMessage:  {e, "a message received by {request} does not match its schema at {path}: {message}"},
 		CodeSchemaUpdated:  {w, "the schema of the {what} of {request} was updated at {path}: {detail}"},
 
-		CodeAsyncProtocol: {e, `unknown async protocol "{protocol}" (use ws, sse, mqtt, kafka, amqp or nats)`},
-		CodeAsyncAction:   {e, "async request needs a send or a receive, and receive count and timeout must be positive: {detail}"},
-		CodeAsyncBinding:  {e, `binding "{name}" is not an option of {protocol}`},
-		CodeAsyncServer:   {e, `server "{server}" does not fit protocol {protocol} (expected {schemes})`},
-		CodeAsyncTimeout:  {e, "received {got} of {want} messages before the {timeout} timeout"},
-		CodeAsyncConn:     {e, "{detail}"},
-		CodeAsyncConnName: {w, `no step of this flow opens a connection named "{name}" (a flow that calls this one may)`},
+		CodeAsyncProtocol:    {e, `unknown async protocol "{protocol}" (use ws, sse, mqtt, kafka, amqp or nats)`},
+		CodeAsyncAction:      {e, "async request needs a send or a receive, and a receive timeout cannot be negative: {detail}"},
+		CodeAsyncBinding:     {e, `binding "{name}" is not an option of {protocol}`},
+		CodeAsyncServer:      {e, `server "{server}" does not fit protocol {protocol} (expected {schemes})`},
+		CodeAsyncTimeout:     {e, "received {got} of {want} messages before the {timeout} timeout"},
+		CodeAsyncConn:        {e, "{detail}"},
+		CodeAsyncConnName:    {w, `no step of this flow opens a connection named "{name}" (a flow that calls this one may)`},
+		CodeAsyncUncollected: {w, `connection "{name}" received {count} {messages} that no step collected` + hintMarker + "add a step with over: {name} before it closes to collect them, or ignore them if they are not needed"},
+		CodeAsyncNotOpen:     {w, `no connection named "{name}" is open, so there is nothing to close` + hintMarker + "it was never opened, failed to open, or an earlier close, an iteration end or a step with close: true already closed it"},
 
 		CodeGRPCRequest: {e, "{detail}"},
 		CodeGRPCMethod:  {e, "method {method} is not available: {detail}"},
@@ -384,6 +392,7 @@ func codeTable() map[Code]codeInfo {
 		CodeWriteEditLabel:     {e, `cannot save the edit as version "{label}": {detail}` + hintMarker + "choose a version label that does not exist yet"},
 		// Before: a failed move or rename said "cannot create request … it already exists", because it reused the create code.
 		CodeWriteMovePath:      {e, `cannot move or rename to "{path}": {detail}` + hintMarker + "choose a name that is not used yet, without .. or a leading slash"},
+		CodeWriteAuthName:      {e, `cannot name the authentication "{name}": {detail}` + hintMarker + "use letters, digits, '.', '_' or '-', for example partner-api"},
 		CodeWriteFolderPath:    {e, `cannot use the folder "{path}": {detail}` + hintMarker + "check the folder is still there, under requests or flows"},
 		CodeWriteChangedOnDisk: {e, "{file} changed on disk since it was opened, so saving would overwrite that change" + hintMarker + "load the file again, or save with the overwrite option to keep your version"},
 
@@ -454,6 +463,7 @@ func codeTable() map[Code]codeInfo {
 		CodeRequestEnvShipped:   {e, `environment "{env}" comes with the collection "{collection}" and is not in the workspace yet` + hintMarker + "copy it with `flowi env import {env}`, then try again"},
 		CodeRequestEnvGroup:     {e, `environment "{env}" has groups that cannot be used: {detail}` + hintMarker + "change the `groups:` line of the environment file, or remove it to put the environment in the default group"},
 		CodeRequestEnvGroupBase: {w, `environment "{env}" is in {group} but builds on "{base}", which is in {baseGroup}` + hintMarker + "put the base in {group} as well, or Compare environments for it will show values inherited from an environment it does not list"},
+		CodeRequestKeep:         {e, `{what} "{name}": "{keep}" is not a place a value can be kept` + hintMarker + "use {allowed}, or leave it out to keep the value for this send only"},
 		CodeRequestEnvColour:    {e, `environment "{env}": "{colour}" is not a colour an environment can have` + hintMarker + "choose one of the colours the Manage environments screen offers, or none for the default"},
 		CodeRequestEnvGroupUse:  {e, `environment group "{group}": {detail}` + hintMarker + "see the groups on the Manage environments screen"},
 		CodeRequestEnvUnknown:   {e, `environment "{env}" not found` + hintMarker + "see `flowi env ls`"},

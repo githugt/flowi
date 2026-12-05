@@ -19,7 +19,7 @@ type need struct {
 // scopeRoots are the names a request template can start with that are not
 // bare inputs.
 func scopeRoots() []string {
-	return []string{"env", "secret", "with", "vars", "var", "collection_var", "inputs", "nodes", "request", "response", "status", "run", "item", "index"}
+	return []string{"env", "secret", "with", "vars", "var", "collection_var", "saved", "inputs", "nodes", "request", "response", "status", "run", "item", "index"}
 }
 
 // needs lists what version v's templates read from with, vars or a bare
@@ -59,16 +59,22 @@ func (ix *index) needsOf(c model.Collection, r model.Request, v model.RequestVer
 // vars and inputs are not among them.
 type filled struct {
 	with, vars, env map[string]bool // vars: written by pre-hooks; env: non-secret keys
+	defaults        map[string]bool // the version's own declared variables
+	kept            map[string]bool // names an extract or set step keeps (keep:) for this request to read
 }
 
+// has says whether a read finds a value. vars.<name> is the catch-all of everything but env (with values,
+// pre-hook variables and the declared defaults), and a bare name adds env, as the engine reads them.
+// Before: a declared default did not count, so {{page}} was reported as unfilled although the engine resolves it,
+// and vars.<name> looked only at pre-hook variables.
 func (f filled) has(n need) bool {
 	switch n.root {
 	case "with":
 		return f.with[n.name]
 	case "vars":
-		return f.vars[n.name]
+		return f.with[n.name] || f.vars[n.name] || f.defaults[n.name] || f.kept[n.name]
 	}
-	return f.with[n.name] || f.vars[n.name] || f.env[n.name]
+	return f.with[n.name] || f.vars[n.name] || f.defaults[n.name] || f.kept[n.name] || f.env[n.name]
 }
 
 // missingInputs are the needs of version v that node n does not fill: not
@@ -88,7 +94,13 @@ func missingInputs(ix *index, n sites.Located[model.Node], c model.Collection, r
 }
 
 func fillersOf(ix *index, n model.Node, c model.Collection, r model.Request, v model.RequestVersion) filled {
-	f := filled{with: map[string]bool{}, vars: ix.preHookVars(c, r, v), env: map[string]bool{}}
+	f := filled{with: map[string]bool{}, vars: ix.preHookVars(c, r, v), env: map[string]bool{}, defaults: map[string]bool{}, kept: map[string]bool{}}
+	for _, k := range KeptNames(ix.collections, c.Manifest.ID, r.ID) {
+		f.kept[k.Name] = true
+	}
+	for _, kv := range v.Variables {
+		f.defaults[kv.Key] = true
+	}
 	for _, kv := range n.Request.With {
 		f.with[kv.Key] = true
 	}

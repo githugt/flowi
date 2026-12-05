@@ -33,6 +33,7 @@
   import { debounced } from './lib/debounce'
   import { arrowEdges, arrowKey, arrowMarker, arrowOutcomes, outcomeOfPort, outcomesOfCard, toggled } from './lib/arrows'
   import { CARD, COLOUR_NAMES, openAfterClick, portLine, type OpenRow } from './lib/card'
+  import { boxShown, dismissedFor, selectionKey, wasClick } from './lib/stepbox'
 
   export interface CanvasView {
     x: number
@@ -453,12 +454,14 @@
     dragging: boolean
     locked?: boolean // Edit is off: dragging pans, and says so once
     told?: boolean
+    background?: boolean // the press began on the empty canvas: if it ends where it began, it is a click on it
   }
   let press: Press | null = null
 
   // The row of a card that is open, and so the card it opens under: one at a time.
   let open = $state<OpenRow | null>(null)
   function rowClicked(u: Unit, key: string) {
+    dismissedSel = ''
     onselect(u.nodes[0], false)
     if (!editable) onlocked?.()
     open = openAfterClick(open, u.id, key, !!panel)
@@ -466,11 +469,23 @@
   // Steps whose dock stays open although another step is selected.
   let pins = $state<string[]>([])
   const togglePin = (step: string) => (pins = pins.includes(step) ? pins.filter((s) => s !== step) : [...pins, step])
+  // The selection whose box was let go of (a click on the empty canvas, Esc). Only the box goes: the step stays selected, so the
+  // card stays lit and the run inspector and the side panel keep showing it. Another selection, or a click on the card again,
+  // shows the box again, and a pinned box is not touched.
+  // Before: the same click cleared the selection, so the step was lost along with the box.
+  let dismissedSel = $state('')
+  const nowKey = $derived(selectionKey(selection))
+  $effect(() => {
+    const k = nowKey
+    untrack(() => {
+      if (dismissedSel && dismissedSel !== k) dismissedSel = ''
+    })
+  })
   // The docks to show: for each card that has run and is selected or pinned (not the one a row editor is open under).
   const docked = $derived(
     !dock
       ? []
-      : units.filter((u) => u.card && !!statuses[u.nodes[0]] && (selectedUnits.has(u.id) || pins.includes(u.nodes[0])) && open?.unit !== u.id),
+      : units.filter((u) => u.card && !!statuses[u.nodes[0]] && boxShown(selectedUnits.has(u.id), pins.includes(u.nodes[0]), dismissedSel, nowKey) && open?.unit !== u.id),
   )
   const openUnit = $derived(open ? byId.get(open.unit) : undefined)
   // The panel sits right under its card, as wide as the card is (at least 300 points), and follows it as the view moves.
@@ -492,14 +507,19 @@
     else if (openSeen) open = null
   })
 
+  // A press on the empty canvas starts a pan and decides nothing yet: whether it was a click (it ended where it began) or a
+  // drag is known on release. A drag moves the view and leaves the open box and the selection alone.
   function onbackground(e: PointerEvent) {
     if (e.button === 2) return // a right click is for a menu, not a pan
+    press = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, dragging: true, background: true }
+    svg.setPointerCapture(e.pointerId)
+  }
+  // A click on the empty canvas closes what is open over it and the box of the selected step, not the selection.
+  function backgroundClicked() {
     open = null
     pickedEdge = ''
     pickedPorts = { unit: '', ports: [] }
-    if (!e.shiftKey) onselect('', false)
-    press = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, dragging: true }
-    svg.setPointerCapture(e.pointerId)
+    dismissedSel = dismissedFor(selection)
   }
 
   // The cell of node i in a request block with attached actions, as the layout put it: beside the
@@ -613,10 +633,11 @@
       oncancelPointer()
       return
     }
-    // With nothing in progress, Esc lets go of the selection (not while typing in a field, and not when something open
-    // over the card, such as an expression's help, has just taken the Esc to close itself).
-    if (ev.key === 'Escape' && !ev.defaultPrevented && !pickedE && selection.length && !(ev.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) {
-      onselect('', false)
+    // With nothing in progress, Esc closes the box of the selected step, as a click on the empty canvas does; the step stays
+    // selected (not while typing in a field, and not when something open over the card, such as an expression's help, has
+    // just taken the Esc to close itself).
+    if (ev.key === 'Escape' && !ev.defaultPrevented && !pickedE && docked.some((u) => !pins.includes(u.nodes[0])) && !(ev.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) {
+      dismissedSel = dismissedFor(selection)
       return
     }
     if (!pickedE) return
@@ -649,6 +670,7 @@
       onselect(step, true)
       return // shift-click only changes the selection
     }
+    dismissedSel = ''
     if (!selection.includes(step)) onselect(step, false)
     // A right-click selects the card and opens its menu (oncontextmenu); it neither drags it nor pans the view.
     if (e.button === 2) return
@@ -747,6 +769,7 @@
     }
     const p = press
     press = null
+    if (p?.kind === 'pan' && p.background && wasClick(p.sx, p.sy, e.clientX, e.clientY, DRAG_THRESHOLD)) backgroundClicked()
     if (p?.kind === 'unit' && p.dragging) {
       const i = info(e, p)
       if (!p.lift) holdDrop(p.unit!.id, { x: i.atX, y: i.atY })

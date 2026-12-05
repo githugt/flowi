@@ -54,6 +54,9 @@ type ResponseView struct {
 	BodyImage   string `json:"bodyImage,omitempty"` // a picture as a data address, when it is small enough to draw
 	BodyHTML    string `json:"bodyHtml,omitempty"`  // a page's source, for the sandboxed preview, when it is small enough
 	BodyHex     string `json:"bodyHex,omitempty"`   // the first bytes of a binary body as a hex dump
+	// Diagnosis says in plain words why a failed send failed, with the evidence and what could fix it; absent when the
+	// send passed or the failure is not one vm.Diagnose can explain (the window then shows the response as it is).
+	Diagnosis *vm.Diagnosis `json:"diagnosis,omitempty"`
 }
 
 // RequestView is an open request as its screen shows it.
@@ -82,6 +85,7 @@ type RequestView struct {
 	Multipart      bool                 `json:"multipart"`
 	Auth           AuthView             `json:"auth"`
 	Sending        bool                 `json:"sending"`
+	SendPhase      string               `json:"sendPhase"` // while sending: where the request is (dns, connect, tls, waiting, receiving); "" when not known
 	SendError      string               `json:"sendError,omitempty"`
 	Response       *ResponseView        `json:"response,omitempty"`
 	Snippet        SnippetView          `json:"snippet"`
@@ -112,6 +116,7 @@ type RequestView struct {
 type ExchangeChoice struct {
 	ID      int    `json:"id"`
 	Label   string `json:"label"`   // "14:02:11 · 200 · 340 ms · 1.2 KB"
+	Version string `json:"version"` // the version of the request that was sent ("" when not known): a send of another one can be a baseline too
 	Current bool   `json:"current"` // the one the pane shows
 }
 
@@ -135,7 +140,7 @@ func exchangesOf(items []vm.Exchange, t flowi.RequestTarget, shown *vm.Exchange)
 				label += " · " + size
 			}
 		}
-		out = append(out, ExchangeChoice{ID: ex.ID, Label: label, Current: (shown == nil && len(out) == 0) || (shown != nil && shown.ID == ex.ID)})
+		out = append(out, ExchangeChoice{ID: ex.ID, Label: label, Version: ex.Version, Current: (shown == nil && len(out) == 0) || (shown != nil && shown.ID == ex.ID)})
 		if len(out) == maxExchangeChoices {
 			break
 		}
@@ -298,7 +303,7 @@ func (s *RequestService) Send(node, hooks string) {
 
 // Cancel stops a send in progress.
 func (s *RequestService) Cancel(node string) {
-	s.with(node, func(*openRequest) { s.app.send.Cancel() })
+	s.with(node, func(o *openRequest) { s.app.send.CancelFor(o.req.Target()) })
 }
 
 // SetFormat chooses how response bodies are shown: json, text or raw.
@@ -327,7 +332,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 		Node: node, Name: d.Name, Path: d.Path, Kind: kind, Type: vm.TypeOf(r.Current()), Types: typeChoices(), Verb: vm.Verb(r.Current()), Versions: r.Labels(), VersionNames: versionNamesOf(d), Selected: r.SelectedLabel(), Default: d.Default,
 		BodyKind: string(r.BodyKind()), BodyFormat: string(r.BodyFormat()), Multipart: r.Multipart(), Auth: authViewOf(r, s.app.workspace.NamedAuths()),
 		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(r.Current()), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
-		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendError: s.app.send.ErrFor(t),
+		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendPhase: s.app.send.TraceFor(t).Phase(), SendError: s.app.send.ErrFor(t),
 	}
 	v.FlowiOverlay, v.FlowiOverlays, v.FlowiOverlayNotes = r.OverlayName(), flowiOverlaysOf(r), nonNil(r.OverlayNotes())
 	v.FlowiOverlayMarks = flowiOverlayMarksOf(r)
@@ -352,6 +357,10 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 		v.ShowingHistory = true
 	case ok:
 		v.Response = responseOf(ex, o.format)
+		// A send that produced no response of its own leaves an older one on screen: that one is not what failed.
+		if s.app.send.RefusedFor(t) {
+			v.Response.Diagnosis = nil
+		}
 	}
 	return v
 }
@@ -414,6 +423,9 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 		rv.Table = tableOf(rec)
 		rv.Sent = partsOf(vm.InputParts(model.Node{}, detail))
 		rv.Received = partsOf(vm.OutputParts(model.Node{}, detail, f))
+		if !rv.Passed {
+			rv.Diagnosis = diagnosisOf(ex)
+		}
 	}
 	return rv
 }
@@ -472,17 +484,21 @@ type ChangeView struct {
 
 // ResponseDiffView is how the response on screen differs from the one sent before it.
 type ResponseDiffView struct {
-	Older     string       `json:"older"` // when and what, "14:02:11 · 200"
-	Newer     string       `json:"newer"`
-	Same      bool         `json:"same"`
-	OldStatus int          `json:"oldStatus"`
-	NewStatus int          `json:"newStatus"`
-	Headers   []ChangeView `json:"headers"`
-	Body      []ChangeView `json:"body"`
-	BodyMode  string       `json:"bodyMode"` // json (by path), text (by line), binary or ""
-	Truncated int          `json:"truncated"`
-	Hidden    int          `json:"hidden"`   // credential-named values left out of the comparison
-	Volatile  int          `json:"volatile"` // headers that change on every send, skipped
+	Older string `json:"older"` // when and what, "14:02:11 · 200"
+	Newer string `json:"newer"`
+	Same  bool   `json:"same"`
+	// OlderVersion and NewerVersion are the versions of the request the two responses came from; they differ when a send
+	// of another version was picked to compare with.
+	OlderVersion string       `json:"olderVersion"`
+	NewerVersion string       `json:"newerVersion"`
+	OldStatus    int          `json:"oldStatus"`
+	NewStatus    int          `json:"newStatus"`
+	Headers      []ChangeView `json:"headers"`
+	Body         []ChangeView `json:"body"`
+	BodyMode     string       `json:"bodyMode"` // json (by path), text (by line), binary or ""
+	Truncated    int          `json:"truncated"`
+	Hidden       int          `json:"hidden"`   // credential-named values left out of the comparison
+	Volatile     int          `json:"volatile"` // headers that change on every send, skipped
 }
 
 func changeViews(cs []respdiff.Change) []ChangeView {
@@ -499,8 +515,10 @@ func (s *RequestService) ComparePrevious(node string) (ResponseDiffView, error) 
 	return s.compare(node, 0)
 }
 
-// CompareWith compares the response the request shows with another send of the same request and version, by its id
-// in the response picker (the older one is the "before", whichever way round they are).
+// CompareWith compares the response the request shows with another send of the same request, by its id in the
+// response picker (the older one is the "before", whichever way round they are). The send may be of another version of
+// the request: the person picked it, to see what a version changed in the answer. Without an id the comparison is
+// with the send before, of the same version, as it always was.
 func (s *RequestService) CompareWith(node string, id int) (ResponseDiffView, error) {
 	return s.compare(node, id)
 }
@@ -520,7 +538,7 @@ func (s *RequestService) compare(node string, with int) (ResponseDiffView, error
 		}
 		var other *vm.Exchange
 		for _, ex := range s.app.history.Items() {
-			if ex.Target != shown.Target || ex.Version != shown.Version || ex.Result.Record == nil {
+			if ex.Target != shown.Target || ex.Result.Record == nil || (with == 0 && ex.Version != shown.Version) {
 				continue
 			}
 			if with != 0 {
@@ -551,7 +569,7 @@ func (s *RequestService) compare(node string, with int) (ResponseDiffView, error
 			return ex.At.Format("15:04:05") + " · " + strconv.Itoa(ex.Result.Record.Status)
 		}
 		ch <- result{view: ResponseDiffView{
-			Older: label(older), Newer: label(newer), Same: d.Same(), OldStatus: d.OldStatus, NewStatus: d.NewStatus,
+			Older: label(older), Newer: label(newer), OlderVersion: older.Version, NewerVersion: newer.Version, Same: d.Same(), OldStatus: d.OldStatus, NewStatus: d.NewStatus,
 			Headers: changeViews(d.Headers), Body: changeViews(d.Body), BodyMode: d.BodyMode, Truncated: d.Truncated, Hidden: d.Hidden, Volatile: d.Volatile,
 		}}
 	})
@@ -579,11 +597,23 @@ func (s *RequestService) BugReport(node string) (BugReportView, error) {
 			ch <- result{err: errors.New("send the request first")}
 			return
 		}
-		rep := bugreport.Build(*ex.Result.Record, bugreport.Options{})
+		opts := bugreport.Options{}
+		if d := diagnosisOf(ex); d != nil {
+			opts.Why = d.Reason
+		}
+		rep := bugreport.Build(*ex.Result.Record, opts)
 		ch <- result{view: BugReportView{Text: rep.Markdown, Masked: append([]string{}, rep.Masked...)}}
 	})
 	r := <-ch
 	return r.view, r.err
+}
+
+// diagnosisOf is why the exchange failed, when it did and the reason is one vm.Diagnose can give.
+func diagnosisOf(ex vm.Exchange) *vm.Diagnosis {
+	if ex.Result.Record == nil || ex.Result.Status == engine.StatusPassed {
+		return nil
+	}
+	return vm.Diagnose(*ex.Result.Record, ex.Result.Diags)
 }
 
 // CheckEvalView is what one check says about the response on screen.

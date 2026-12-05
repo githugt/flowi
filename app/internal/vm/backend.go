@@ -9,6 +9,7 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/announce"
+	"github.com/githugt/flowi/lib/changes"
 	"github.com/githugt/flowi/lib/dataset"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
@@ -148,6 +149,9 @@ type Backend interface {
 	SchemaFor(t flowi.RequestTarget, version string, part flowi.SchemaPart) (schemainfer.Schema, flowi.SchemaSource, bool)
 	DeleteSchema(t flowi.RequestTarget, version string, part flowi.SchemaPart) error
 	PinExample(rec engine.Record, name string) (string, error)
+	// StoredRecords reads every response the collection's requests have stored, with the request as it was sent. The
+	// values can be secrets: they are for comparing, never for showing.
+	StoredRecords(collection model.ID) ([]engine.Record, error)
 	// ShareEnvironment writes the workspace's environment name into the collection's own environments folder; a file
 	// already there is kept unless overwrite is set (existed then says so). Notes are things to tell the person.
 	ShareEnvironment(collection model.ID, name string, overwrite bool) (file string, existed bool, notes []string, err error)
@@ -160,6 +164,10 @@ type Backend interface {
 	RestoreFromTrash(id string) (string, error)
 	DeleteFromTrash(id string) error
 	EmptyTrash() error
+	// TrashExcessDrafts moves the oldest requests and flows of Scratch to the trash while it holds more than max.
+	// PurgeTrashOlderThan removes for good what has been in the trash longer than age and returns how many went.
+	TrashExcessDrafts(max int, open func(kind string, id model.ID) bool) ([]flowi.TrashedItem, error)
+	PurgeTrashOlderThan(age time.Duration) (int, error)
 	// Overlays lists the flowi overlays of a collection; ApplyOverlay lays one over a version
 	// as a send would; DiffForOverlay and SaveAsOverlay store an edit as one; OverlayText and
 	// WriteOverlayText read and write an overlay's file for the overlay editor.
@@ -224,11 +232,22 @@ type Backend interface {
 	SpecNames(collection model.ID) []string
 	// DescriptionFiles are the API descriptions it kept and the linter reads (OpenAPI, Swagger, AsyncAPI, OpenRPC, .proto), relative to it.
 	DescriptionFiles(collection model.ID) []string
+	// DescriptionRequests says how many requests each kept OpenAPI or AsyncAPI description makes, by its file relative to
+	// the collection; a description whose count is not known has no entry. RemoveDescription deletes one with its overlays.
+	DescriptionRequests(collection model.ID) map[string]int
+	RemoveDescription(collection model.ID, file string) error
 	// ExportItems lists the API descriptions a collection can hand to others; ExportDescription returns the text of one.
 	ExportItems(collection model.ID) ([]flowi.ExportItem, error)
 	ExportDescription(collection model.ID, id string) ([]byte, error)
 	// CollectionImpact reports, for each request of the collection something uses, whether what uses it still fits its contract.
 	CollectionImpact(collection model.ID) ([]analysis.Report, error)
+	// ReviewChanges compares a collection with the last git commit: what changed in the app's terms, who uses it, what it
+	// breaks and which new text looks like a credential. changes.ErrNotRepository and changes.ErrGitUnavailable say there
+	// is nothing to review. It reads git and writes nothing.
+	ReviewChanges(ctx context.Context, collection model.ID) (changes.Report, error)
+	// MoveValueToSecret moves one flagged value of a request into the vault and makes the request read it as {{secret.name}}.
+	// It writes the request's file and the vault, and never stages or commits anything.
+	MoveValueToSecret(m flowi.MoveToSecret) (flowi.SecretMoved, error)
 	// SpecLintRules lists the spec linter's rules with the level the collection set; SetSpecLintRule changes one ("" for the default).
 	SpecLintRules(collection model.ID) ([]flowi.SpecRule, error)
 	SetSpecLintRule(collection model.ID, rule, level string) error
@@ -237,10 +256,18 @@ type Backend interface {
 	IgnoredProblems(collection model.ID) ([]flowi.IgnoreRule, error)
 	IgnoreProblem(collection model.ID, rule flowi.IgnoreRule) error
 	StopIgnoringProblem(collection model.ID, rule flowi.IgnoreRule) error
+	// LinkDecisions lists what the collection's people decided about where a request's inputs come from; DecideLink
+	// records one and ForgetLinkDecision takes it back.
+	LinkDecisions(collection model.ID) ([]flowi.LinkDecision, error)
+	DecideLink(collection model.ID, d flowi.LinkDecision) error
+	ForgetLinkDecision(collection model.ID, d flowi.LinkDecision) error
 	CheckAccess(ctx context.Context, t flowi.FlowTarget, o flowi.AccessOptions) (flowi.AccessReport, error)
 	// LastAccess is the access check last run for the flow, kept in the data folder, if there is one.
 	LastAccess(t flowi.FlowTarget) (flowi.SavedAccess, bool)
 	CheckDrift(ctx context.Context, t flowi.FlowTarget, o flowi.DriftOptions) (flowi.DriftReport, error)
+	// CheckRequestDrift sends one request for real, storing nothing, and compares its response with the stored
+	// schema: the drift check for a request no flow calls.
+	CheckRequestDrift(ctx context.Context, t flowi.RequestTarget, o flowi.SendOptions) (flowi.DriftReport, error)
 	// AcceptDrift makes the stored schemas agree with the responses a drift report saw (requests: the paths to
 	// accept, none for all) and returns what it changed in schemas that existed.
 	AcceptDrift(rep flowi.DriftReport, requests []string) ([]flowi.SchemaChange, error)
@@ -266,6 +293,7 @@ type Backend interface {
 	// SecretUses says which requests, flows and authentications write {{secret.name}}, by secret name. It reads the
 	// collections' text, so call it off the UI goroutine.
 	SecretUses() map[string][]flowi.SecretUse
+	VariableReads(collection model.ID) ([]flowi.VariableRead, error)
 	// DataFileTables lists the tables of the data files a request over files would read (blocking: it reads them).
 	DataFileTables(ctx context.Context, collection model.ID, driver, server string) ([]dataset.TableInfo, error)
 	// PreflightFlow lists what a run of the flow (the draft, when given) reads from env that env does not have.
@@ -276,7 +304,13 @@ type Backend interface {
 	ForgetAuthToken(id string) error
 	// FlowWrites lists the steps of the flow (the draft, when given) that change data, subflows included.
 	FlowWrites(t flowi.FlowTarget, draft *model.Flow) ([]flowi.FlowWrite, error)
+	// DraftFlowWrites is FlowWrites for a flow that has no file yet (the chain builder's draft).
+	DraftFlowWrites(collection model.ID, draft model.Flow) ([]flowi.FlowWrite, error)
+	// TryFlow runs a flow that has no file, for real, and leaves nothing of it behind: no flow, no saved run, no activity.
+	TryFlow(ctx context.Context, collection model.ID, draft model.Flow, o flowi.RunOptions) (Running, error)
 	NewFlow(collection model.ID, path string) (flowi.FlowTarget, error)
+	// PreviewNewFlow shows f as NewFlow and SaveFlow would write it at path, with what validation says, writing nothing.
+	PreviewNewFlow(collection model.ID, path string, f model.Flow) (flowi.FlowPreview, error)
 	NewUntitledFlow(collection model.ID) (flowi.FlowTarget, error)
 	NewFlowFromBlueprint(bp flowi.BlueprintTarget, collection model.ID, path string, values map[string]string) (flowi.FlowTarget, error)
 	CreateBlueprint(flow flowi.FlowTarget, path, name string) (flowi.BlueprintTarget, error)
@@ -294,6 +328,13 @@ type Backend interface {
 	Completions(collection model.ID, f model.Flow, nodePath string) ([]flowi.Completion, error)
 	// ResponseFields lists the body fields a request version is known to return (body.user.id).
 	ResponseFields(t flowi.RequestTarget, version string) ([]flowi.Completion, error)
+	// KeptNames lists the names other sends and runs keep for this request to read (extract and set steps with keep:).
+	KeptNames(t flowi.RequestTarget) []flowi.KeptName
+	// SavedValues lists the values kept so far that this request can read; ForgetSaved drops one and ClearSaved drops
+	// a collection's (every one when the collection is empty).
+	SavedValues(t flowi.RequestTarget) []flowi.SavedValue
+	ForgetSaved(scope string, t flowi.RequestTarget, name string) bool
+	ClearSaved(collection model.ID) int
 	RunFlow(ctx context.Context, t flowi.FlowTarget, o flowi.RunOptions) (Running, error)
 
 	ServeDefaults() flowi.ServeOptions

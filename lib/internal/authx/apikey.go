@@ -6,9 +6,11 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/internal/httpx"
+	"github.com/githugt/flowi/lib/model"
 )
 
 // apiKey sends a key in a header, the query string or a cookie.
@@ -21,11 +23,9 @@ func newAPIKey(p params) (Signer, error) {
 	if err := p.need("name", "value"); err != nil {
 		return nil, err
 	}
-	where := strings.ToLower(p.get("in", "header"))
-	switch where {
-	case "header", "query", "cookie":
-	default:
-		return nil, fmt.Errorf("apikey auth: in must be header, query or cookie, got %q", where)
+	where := strings.ToLower(p.get("in", model.APIKeyDefaultLocation))
+	if !slices.Contains(model.APIKeyLocations(), where) {
+		return nil, fmt.Errorf("apikey auth: in must be %s, got %q", strings.Join(model.APIKeyLocations(), ", "), where)
 	}
 	return apiKey{name: p.values["name"], value: p.values["value"], where: where}, nil
 }

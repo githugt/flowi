@@ -124,8 +124,8 @@ func TestCollection_SaveExport_Given_a_description_When_saved_Then_the_dialog_st
 	if data, _ := os.ReadFile(target); string(data) != "openapi: 3.0.3\n" {
 		t.Fatalf("file = %q", data)
 	}
-	if len(page.About.Exports) != 1 || page.About.Exports[0].ID != "generated" {
-		t.Fatalf("exports = %+v", page.About.Exports)
+	if len(page.About.Documents) != 1 || page.About.Documents[0].Export != "generated" || page.About.Documents[0].Origin != bridge.OriginGenerated {
+		t.Fatalf("documents = %+v", page.About.Documents)
 	}
 }
 
@@ -143,5 +143,22 @@ func TestCollection_SaveExport_Given_a_cancelled_dialog_or_an_unknown_id_Then_no
 	}
 	if _, err := app.Collection().SaveExport("C1", "kept:nope"); !errors.Is(err, flowi.ErrNoExport) {
 		t.Fatalf("unknown id: %v", err)
+	}
+}
+
+// Before: a description an import kept could not be removed from the window.
+func TestCollection_RemoveDescription_should_ask_the_backend_to_remove_the_file_and_report_a_refusal(t *testing.T) {
+	app, b := checksApp(t)
+
+	if err := app.Collection().RemoveDescription("C1", "descriptions/pets.openapi.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(b.CallLog(), "RemoveDescription C1 descriptions/pets.openapi.yaml") {
+		t.Fatalf("calls %v", b.CallLog())
+	}
+
+	b.Check.Err = errors.New("the collection keeps no description with that file")
+	if err := app.Collection().RemoveDescription("C1", "x"); err == nil {
+		t.Fatal("a refusal must come back as the error")
 	}
 }

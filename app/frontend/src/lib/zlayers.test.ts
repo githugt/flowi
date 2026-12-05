@@ -20,10 +20,19 @@ describe('layers', () => {
   it('are defined once, in rising order', () => {
     const text = css
     const value = (name: string) => Number(new RegExp(`--${name}: (\\d+)`).exec(text)?.[1])
-    const order = ['z-menu', 'z-modal', 'z-modal-above', 'z-top', 'z-drag-mark', 'z-drag'].map(value)
+    const order = ['z-menu', 'z-modal', 'z-modal-above', 'z-top', 'z-popup', 'z-tip', 'z-drag-mark', 'z-drag'].map(value)
 
     expect(order.every((n) => Number.isFinite(n))).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(new Set(order).size).toBe(order.length)
+  })
+
+  // Before: a menu opened from inside a dialog (the Protocol dropdown of New message request) was drawn under the dialog's
+  // scrim, so its items could not be clicked and it never closed.
+  it('put a menu or a popover above every dialog layer, and a tooltip above the menu', () => {
+    const value = (name: string) => Number(new RegExp(`--${name}: (\\d+)`).exec(css)?.[1])
+
+    expect(value('z-popup')).toBeGreaterThan(value('z-top'))
+    expect(value('z-tip')).toBeGreaterThan(value('z-popup'))
   })
 })

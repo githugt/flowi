@@ -13,6 +13,7 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/announce"
+	"github.com/githugt/flowi/lib/changes"
 	"github.com/githugt/flowi/lib/dataset"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
@@ -604,6 +605,21 @@ func (b *Workspace) IgnoreProblem(collection model.ID, rule flowi.IgnoreRule) er
 	return b.ws.IgnoreProblem(collection, rule)
 }
 
+func (b *Workspace) LinkDecisions(collection model.ID) ([]flowi.LinkDecision, error) {
+	b.guard.Check("LinkDecisions")
+	return b.ws.LinkDecisions(collection)
+}
+
+func (b *Workspace) DecideLink(collection model.ID, d flowi.LinkDecision) error {
+	b.guard.Check("DecideLink")
+	return b.ws.DecideLink(collection, d)
+}
+
+func (b *Workspace) ForgetLinkDecision(collection model.ID, d flowi.LinkDecision) error {
+	b.guard.Check("ForgetLinkDecision")
+	return b.ws.ForgetLinkDecision(collection, d)
+}
+
 func (b *Workspace) StopIgnoringProblem(collection model.ID, rule flowi.IgnoreRule) error {
 	b.guard.Check("StopIgnoringProblem")
 	return b.ws.StopIgnoringProblem(collection, rule)
@@ -628,6 +644,17 @@ func (b *Workspace) DescriptionFiles(collection model.ID) []string {
 	return files
 }
 
+func (b *Workspace) DescriptionRequests(collection model.ID) map[string]int {
+	b.guard.Check("DescriptionRequests")
+	counts, _ := b.ws.DescriptionRequests(collection)
+	return counts
+}
+
+func (b *Workspace) RemoveDescription(collection model.ID, file string) error {
+	b.guard.Check("RemoveDescription")
+	return b.ws.RemoveDescription(collection, file)
+}
+
 func (b *Workspace) ExportItems(collection model.ID) ([]flowi.ExportItem, error) {
 	b.guard.Check("ExportItems")
 	return b.ws.ExportItems(collection)
@@ -641,6 +668,16 @@ func (b *Workspace) ExportDescription(collection model.ID, id string) ([]byte, e
 func (b *Workspace) CollectionImpact(collection model.ID) ([]analysis.Report, error) {
 	b.guard.Check("CollectionImpact")
 	return b.ws.CollectionImpact(collection)
+}
+
+func (b *Workspace) ReviewChanges(ctx context.Context, collection model.ID) (changes.Report, error) {
+	b.guard.Check("ReviewChanges")
+	return b.ws.ReviewChanges(ctx, collection)
+}
+
+func (b *Workspace) MoveValueToSecret(m flowi.MoveToSecret) (flowi.SecretMoved, error) {
+	b.guard.Check("MoveValueToSecret")
+	return b.ws.MoveValueToSecret(m)
 }
 
 func (b *Workspace) LastAccess(t flowi.FlowTarget) (flowi.SavedAccess, bool) {
@@ -661,6 +698,11 @@ func (b *Workspace) AcceptDrift(rep flowi.DriftReport, requests []string) ([]flo
 func (b *Workspace) CheckDrift(ctx context.Context, t flowi.FlowTarget, o flowi.DriftOptions) (flowi.DriftReport, error) {
 	b.guard.Check("CheckDrift")
 	return b.ws.CheckDrift(ctx, t, o)
+}
+
+func (b *Workspace) CheckRequestDrift(ctx context.Context, t flowi.RequestTarget, o flowi.SendOptions) (flowi.DriftReport, error) {
+	b.guard.Check("CheckRequestDrift")
+	return b.ws.CheckRequestDrift(ctx, t, o)
 }
 
 // OpenBundle reads the run bundle at path and keeps it open as a collection of replays.
@@ -740,6 +782,12 @@ func (b *Workspace) FlowSum(t flowi.FlowTarget) (string, error) {
 	return b.ws.FlowSum(t)
 }
 
+// VariableReads lists what a collection's files read from the environment, its variables and the secrets.
+func (b *Workspace) VariableReads(collection model.ID) ([]flowi.VariableRead, error) {
+	b.guard.Check("VariableReads")
+	return b.ws.VariableReads(collection)
+}
+
 func (b *Workspace) SecretUses() map[string][]flowi.SecretUse {
 	b.guard.Check("SecretUses")
 	return b.ws.SecretUses()
@@ -768,6 +816,20 @@ func (b *Workspace) ForgetAuthToken(id string) error {
 func (b *Workspace) FlowWrites(t flowi.FlowTarget, draft *model.Flow) ([]flowi.FlowWrite, error) {
 	b.guard.Check("FlowWrites")
 	return b.ws.FlowWrites(t, draft)
+}
+
+func (b *Workspace) DraftFlowWrites(collection model.ID, draft model.Flow) ([]flowi.FlowWrite, error) {
+	b.guard.Check("DraftFlowWrites")
+	return b.ws.DraftFlowWrites(collection, draft)
+}
+
+func (b *Workspace) TryFlow(ctx context.Context, collection model.ID, draft model.Flow, o flowi.RunOptions) (vm.Running, error) {
+	b.guard.Check("TryFlow")
+	r, err := b.ws.TryFlow(ctx, collection, draft, o)
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 func (b *Workspace) SaveFlow(t flowi.FlowTarget, f model.Flow, dropComments bool, expect string) error {
@@ -823,6 +885,16 @@ func (b *Workspace) RestoreFromTrash(id string) (string, error) {
 func (b *Workspace) DeleteFromTrash(id string) error {
 	b.guard.Check("DeleteFromTrash")
 	return b.ws.DeleteFromTrash(id)
+}
+
+func (b *Workspace) TrashExcessDrafts(max int, open func(kind string, id model.ID) bool) ([]flowi.TrashedItem, error) {
+	b.guard.Check("TrashExcessDrafts")
+	return b.ws.TrashExcessDrafts(max, open)
+}
+
+func (b *Workspace) PurgeTrashOlderThan(age time.Duration) (int, error) {
+	b.guard.Check("PurgeTrashOlderThan")
+	return b.ws.PurgeTrashOlderThan(age)
 }
 
 func (b *Workspace) EmptyTrash() error {
@@ -894,6 +966,11 @@ func (b *Workspace) DeleteFolderToTrash(collection model.ID, tree, path string) 
 	return b.ws.DeleteFolderToTrash(collection, tree, path)
 }
 
+func (b *Workspace) StoredRecords(collection model.ID) ([]engine.Record, error) {
+	b.guard.Check("StoredRecords")
+	return b.ws.StoredRecords(collection)
+}
+
 func (b *Workspace) ListSchemas(t flowi.RequestTarget, version string) []flowi.SchemaPart {
 	b.guard.Check("ListSchemas")
 	return b.ws.ListSchemas(t, version)
@@ -929,6 +1006,11 @@ func (b *Workspace) NewFlow(collection model.ID, path string) (flowi.FlowTarget,
 	return b.ws.NewFlow(collection, path)
 }
 
+func (b *Workspace) PreviewNewFlow(collection model.ID, path string, f model.Flow) (flowi.FlowPreview, error) {
+	b.guard.Check("PreviewNewFlow")
+	return b.ws.PreviewNewFlow(collection, path, f)
+}
+
 func (b *Workspace) NewFlowFromBlueprint(bp flowi.BlueprintTarget, collection model.ID, path string, values map[string]string) (flowi.FlowTarget, error) {
 	b.guard.Check("NewFlowFromBlueprint")
 	return b.ws.NewFlowFromBlueprint(bp, collection, path, values)
@@ -962,6 +1044,26 @@ func (b *Workspace) ResponseFields(t flowi.RequestTarget, version string) ([]flo
 func (b *Workspace) Completions(collection model.ID, f model.Flow, nodePath string) ([]flowi.Completion, error) {
 	b.guard.Check("Completions")
 	return b.ws.CompletionsIn(collection, f, nodePath)
+}
+
+func (b *Workspace) KeptNames(t flowi.RequestTarget) []flowi.KeptName {
+	b.guard.Check("KeptNames")
+	return b.ws.KeptNames(t)
+}
+
+func (b *Workspace) SavedValues(t flowi.RequestTarget) []flowi.SavedValue {
+	b.guard.Check("SavedValues")
+	return b.ws.SavedValues(t)
+}
+
+func (b *Workspace) ForgetSaved(scope string, t flowi.RequestTarget, name string) bool {
+	b.guard.Check("ForgetSaved")
+	return b.ws.ForgetSaved(scope, t, name)
+}
+
+func (b *Workspace) ClearSaved(collection model.ID) int {
+	b.guard.Check("ClearSaved")
+	return b.ws.ClearSaved(collection)
 }
 
 func (b *Workspace) RunFlow(ctx context.Context, t flowi.FlowTarget, o flowi.RunOptions) (vm.Running, error) {

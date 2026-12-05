@@ -71,10 +71,12 @@ func (s *WorkspaceService) Tree() Tree {
 // LocationView says where the collection of a tree node lives: the footer
 // shows it for the tab in front.
 type LocationView struct {
-	Name    string `json:"name"`
-	Path    string `json:"path"`   // the collection's folder; shown on hover
-	Branch  string `json:"branch"` // the git branch checked out there, "" when the folder is in no repository
-	Scratch bool   `json:"scratch"`
+	Name string `json:"name"`
+	// Collection is the collection's id, for what the footer opens about it (its changes since the last commit).
+	Collection string `json:"collection"`
+	Path       string `json:"path"`   // the collection's folder; shown on hover
+	Branch     string `json:"branch"` // the git branch checked out there, "" when the folder is in no repository
+	Scratch    bool   `json:"scratch"`
 }
 
 // Location is where the collection holding tree node `node` lives; the zero
@@ -87,7 +89,7 @@ func (s *WorkspaceService) Location(node string) LocationView {
 		if !ok {
 			return
 		}
-		loc = LocationView{Name: c.Manifest.Name, Path: c.Root, Scratch: ws.InScratch(node)}
+		loc = LocationView{Name: c.Manifest.Name, Collection: string(c.Manifest.ID), Path: c.Root, Scratch: ws.InScratch(node)}
 		if !loc.Scratch {
 			loc.Branch = vm.GitBranch(c.Root) // reads two small files; the tab changes seldom
 		}

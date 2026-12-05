@@ -56,6 +56,18 @@ export function Remove(name) {
 }
 
 /**
+ * RunNow runs the schedule's flow once, now, as the Run button does and with the environment and inputs the schedule
+ * names, and returns the flow's tree node for the window to open: the run shows there as it goes. It is the run the
+ * schedule would make, started by hand; it is saved with the flow's other runs and so becomes the schedule's latest
+ * result. A flow that is already running is not started again.
+ * @param {string} name
+ * @returns {$CancellablePromise<string>}
+ */
+export function RunNow(name) {
+    return $Call.ByID(1714899106, name);
+}
+
+/**
  * Save adds a schedule (old is "") or replaces the one called old. It
  * returns the problem, "" when it was saved.
  * @param {string} old

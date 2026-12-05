@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	flowi "github.com/githugt/flowi/lib"
+
 	"github.com/githugt/flowi/app/internal/vm"
 )
 
@@ -40,6 +42,47 @@ func newHooksService(a *App) *HooksService {
 }
 
 func hookRow(request string, p vm.HookPhase) string { return "hooks:" + request + ":" + string(p) }
+
+// extractedFor lists the names the nodes of the document under row can read from the request's extract: block:
+// those of the request when row is its post-hooks, none for any other row (nothing is extracted before the
+// response, and a message hook runs once per message). Call it on the actor.
+func (s *HooksService) extractedFor(row string) []string {
+	for request, h := range s.hooks {
+		if row == hookRow(request, vm.PhasePost) {
+			return h.editor.Extracted()
+		}
+	}
+	return nil
+}
+
+// defaultsFor lists the request's own variables that the hooks of the document under row can read: every phase of
+// the request sees them. Nothing for a row that is not a hook document. Call it on the actor.
+func (s *HooksService) defaultsFor(row string) []string {
+	for request, h := range s.hooks {
+		for _, p := range vm.HookPhases() {
+			if row == hookRow(request, p) {
+				return h.editor.Defaults()
+			}
+		}
+	}
+	return nil
+}
+
+// keptFor lists the names other sends keep for the request whose hook document is under row (every phase reads
+// them). Nothing for a row that is not a hook document. Call it on the actor.
+func (s *HooksService) keptFor(row string) []flowi.KeptName {
+	for request := range s.hooks {
+		for _, p := range vm.HookPhases() {
+			if row != hookRow(request, p) {
+				continue
+			}
+			if o, ok := s.app.Requests().reqs[request]; ok {
+				return s.app.backend.KeptNames(o.req.Target())
+			}
+		}
+	}
+	return nil
+}
 
 // Open opens the hooks of an open request. Its two documents are then open
 // in the flow service under the rows in the view.

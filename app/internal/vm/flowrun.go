@@ -45,17 +45,19 @@ type NodeDetail struct {
 
 // FlowRun runs a flow from the canvas and tracks node statuses.
 type FlowRun struct {
-	b        Backend
-	w        *Worker
-	doc      *FlowDoc
-	running  bool
-	cancel   context.CancelFunc
-	details  map[string]*NodeDetail
-	starts   map[string]time.Time         // an instance's start by its path, until it finishes
-	began    time.Time                    // when the last run started, by the engine's clock; zero before a run
-	hooks    map[string]map[string]string // request node → "phase:level:index" → how that hook went
-	result   engine.RunResult
-	vars     map[string]any // the flow's variables when the last run ended (masked)
+	b       Backend
+	w       *Worker
+	doc     *FlowDoc
+	running bool
+	cancel  context.CancelFunc
+	details map[string]*NodeDetail
+	starts  map[string]time.Time         // an instance's start by its path, until it finishes
+	began   time.Time                    // when the last run started, by the engine's clock; zero before a run
+	hooks   map[string]map[string]string // request node → "phase:level:index" → how that hook went
+	result  engine.RunResult
+	vars    map[string]any // the flow's variables when the last run ended (masked)
+	// seed is a saved run a part run reads in place of this window's results, while RunPartEditedFrom starts one.
+	seed     *flowi.RunDetail
 	err      string
 	hold     bool     // skipped steps keep what the last run gave them
 	breaks   []string // steps to pause before when debugging; not saved in the file
@@ -167,7 +169,7 @@ func (r *FlowRun) Detail(node string) (NodeDetail, bool) {
 // then pause again at the next breakpoint, with the session's parts out of step with the results.
 func (r *FlowRun) Run(env string, inputs map[string]string) {
 	r.dbg, r.paused = nil, ""
-	r.start(env, inputs, nil, "")
+	r.start(env, inputs, nil, "", nil)
 }
 
 // RunPart runs the part of the flow that scope names around node. The steps
@@ -180,7 +182,21 @@ func (r *FlowRun) RunPart(env string, inputs map[string]string, node string, sco
 		return false
 	}
 	r.dbg, r.paused = nil, "" // a part run by hand ends a debug session, as Run does
-	r.start(env, inputs, only, engine.PurposeStep)
+	r.start(env, inputs, only, engine.PurposeStep, nil)
+	return true
+}
+
+// RunPartEdited is RunPart with some variables changed first: edits maps a variable's name to the text it holds for this
+// run (read as JSON, else kept as text), laid over the variables the last run ended with. The steps left out are not
+// run again, so the change reaches only the steps that run. The run is kept as a part of the flow, so a run made with
+// an edit is never taken for a green run of the flow itself.
+func (r *FlowRun) RunPartEdited(env string, inputs map[string]string, node string, scope RunScope, edits map[string]string) bool {
+	only, ok := PartialNodes(r.doc.Draft().Nodes, node, scope)
+	if !ok {
+		return false
+	}
+	r.dbg, r.paused = nil, ""
+	r.start(env, inputs, only, engine.PurposeStep, edits)
 	return true
 }
 
@@ -188,7 +204,9 @@ func (r *FlowRun) RunPart(env string, inputs map[string]string, node string, sco
 //
 // purpose says why a part of it runs (engine.Purpose*): such a run is saved, but kept out of the flow's trend and
 // "last passed". Before: a run of one step, and each segment of a debug session, were saved as runs of the flow.
-func (r *FlowRun) start(env string, inputs map[string]string, only []string, purpose string) {
+//
+// edits are variables a part run starts with a changed value (see RunPartEdited); a whole run has none.
+func (r *FlowRun) start(env string, inputs map[string]string, only []string, purpose string, edits map[string]string) {
 	opts := flowi.RunOptions{Env: env, Inputs: inputs, Only: only, Trigger: "app", Purpose: purpose}
 	if r.doc.Dirty() {
 		draft := r.doc.Draft() // try the edits without saving them
@@ -199,7 +217,7 @@ func (r *FlowRun) start(env string, inputs map[string]string, only []string, pur
 	}
 	r.applySkips(&opts) // before the results are cleared: a hold reads the last run's
 	if only != nil {
-		opts.Prior, opts.PriorVars = r.priorOutputsWith(opts.Prior, only), r.priorVars()
+		opts.Prior, opts.PriorVars = r.priorOutputsWith(opts.Prior, only), withEdits(r.priorVars(), edits)
 		r.clearNodes(only)
 	} else {
 		r.ClearResults()
@@ -236,8 +254,14 @@ func (r *FlowRun) priorOutputsWith(held map[string]map[string]any, only []string
 		if slices.Contains(only, n.ID) {
 			continue
 		}
+		if r.seed != nil {
+			if out, ok := r.seed.Outputs[n.ID]; ok && out != nil {
+				prior[n.ID] = withoutMaskedMap(out)
+				continue
+			}
+		}
 		if d, ran := r.details[n.ID]; ran && d.Outputs != nil {
-			prior[n.ID] = d.Outputs
+			prior[n.ID] = withoutMaskedMap(d.Outputs)
 			continue
 		}
 		// The window has no result for it: the latest saved run of the flow gives one.
@@ -246,7 +270,7 @@ func (r *FlowRun) priorOutputsWith(held map[string]map[string]any, only []string
 			saved = r.savedSeed()
 		}
 		if out, ok := saved.detail.Outputs[n.ID]; ok && out != nil {
-			prior[n.ID] = out
+			prior[n.ID] = withoutMaskedMap(out)
 		}
 	}
 	return prior

@@ -117,6 +117,7 @@ func newFlowRunner(d Deps, in RunInput, events chan<- Event) *runner {
 	r := newRunState(d, in.Seed, events)
 	r.kind, r.env, r.prefer, r.overlay = "flow", in.Env, in.PreferVersion, in.Overlay
 	r.builder = newReportBuilder(d.Clock, in.Flow.Name, in.Collection.Manifest.Name)
+	r.builder.vars = r.stepVars
 	r.jar = httpx.NewJar() // one in-memory jar per run (design §6.3)
 	r.pool = &httpx.Pool{}
 	return r

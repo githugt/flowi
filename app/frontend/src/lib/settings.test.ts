@@ -12,6 +12,8 @@ describe('sectionOf', () => {
     ['announcements_url', 'Privacy'],
     ['announcements_dismissed', 'Advanced'],
     ['timeout', 'Requests'],
+    ['names.spaces', 'Requests'],
+    ['cookies.storage', 'Security'],
     ['http.follow_redirects', 'Network'],
     ['serve.replay_addr', 'Replayer and server'],
     ['logging.level', 'Advanced'],
@@ -26,6 +28,14 @@ describe('labelOf', () => {
     expect(labelOf('http.follow_redirects')).toBe('Follow redirects')
     expect(labelOf('serve.replay_addr')).toBe('Replay address')
     expect(labelOf('tls.ca_files')).toBe('CA files')
+  })
+
+  it('should say what cookies.storage is in words', () => {
+    expect(labelOf('cookies.storage')).toBe('Where saved cookies are kept')
+  })
+
+  it('should say what names.spaces is in words', () => {
+    expect(labelOf('names.spaces')).toBe('Allow spaces in names')
   })
 
   it('names the Send button colour in words, not by its key', () => {

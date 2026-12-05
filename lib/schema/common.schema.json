@@ -59,7 +59,8 @@
             "digest",
             "save",
             "stop",
-            "loop_control"
+            "loop_control",
+            "close"
           ]
         },
         "name": {
@@ -143,6 +144,10 @@
         "open": {
           "type": "string",
           "description": "Opens an async connection (WebSocket, MQTT 5, core NATS) of this name and keeps it for later steps."
+        },
+        "listen": {
+          "type": "boolean",
+          "description": "With open: the step subscribes (and sends, when the request sends) and returns without waiting for messages; later steps that run over the connection collect them."
         },
         "over": {
           "type": "string",
@@ -265,7 +270,7 @@
         },
         "message": {
           "type": "string",
-          "description": "assert: shown when the check fails; stop and loop_control: why the run stops or leaves"
+          "description": "assert: shown when the check fails; stop and loop_control: why the run stops or leaves; close: what the run log says"
         },
         "status": {
           "enum": [
@@ -325,6 +330,13 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "generate: seed for this value only"
+              },
+              "keep": {
+                "enum": [
+                  "collection",
+                  "global"
+                ],
+                "description": "Also keep the value in memory for this scope, so requests read it as a plain {{name}}; left out, it lives only for this run"
               }
             }
           }
@@ -459,6 +471,39 @@
                   "leave"
                 ],
                 "description": "loop_control: next (the default) ends the current item or round and goes on with the next; leave ends the loop. Only valid inside the body of a batch or run_till"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "close"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "connections"
+            ],
+            "properties": {
+              "connections": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "close: the names of the connections to close (a list, or names separated by commas), or all for every connection still open"
               }
             }
           }

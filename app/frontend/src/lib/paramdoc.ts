@@ -14,6 +14,7 @@ const EXAMPLES: Record<string, string> = {
   'batch.times': '5',
   'batch.concurrency': '4',
   'batch.label': '{{item.email}}',
+  'close.connections': 'all, or events, chat',
 }
 
 export function paramExample(step: string, name: string): string {

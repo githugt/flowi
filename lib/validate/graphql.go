@@ -52,10 +52,9 @@ func graphQLDiags(file, base string, v model.RequestVersion) diag.List {
 		switch {
 		case opKind != "" && opKind != graphqlx.Subscription:
 			problem(recv, "receive says how many events a subscription waits for; a "+string(opKind)+" has one answer")
-		case r.Count < 0:
-			problem(yamlpath.Key(recv, "count"), "count must not be negative")
-		case r.Timeout < 0:
-			problem(yamlpath.Key(recv, "timeout"), "timeout must not be negative")
+		default:
+			// A negative count is "all", as in a message request.
+			receiveTimeoutDiags(problem, recv, r)
 		}
 	}
 	if cp := g.ConnectionParams; cp != "" {

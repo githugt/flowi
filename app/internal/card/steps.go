@@ -31,6 +31,7 @@ func stepBuilders() map[model.NodeType]stepBuilder {
 		"digest":       outputCard,
 		"stop":         stopCard,
 		"loop_control": loopControlCard,
+		"close":        closeCard,
 		"note":         noteCard,
 		"fetch":        legacyCallCard,
 		"webhook":      legacyCallCard,
@@ -327,6 +328,31 @@ func loopControlCard(n model.Node, f Facts) Card {
 		subline = "Next round"
 	}
 	c := Card{Subline: subline, Ports: []Port{{ID: "done", Label: "Done", Tone: "done"}}}
+	if msg := param(n, "message"); msg != "" {
+		c.Rows = []Row{row("message", "message", msg)}
+	}
+	return c
+}
+
+// closeCard says which connections the step closes. It ends nothing: the flow goes on after it.
+func closeCard(n model.Node, _ Facts) Card {
+	which := strings.TrimSpace(param(n, "connections"))
+	for _, p := range n.Params { // written by hand as a YAML list
+		if names, ok := p.Value.([]any); ok && p.Key == "connections" {
+			parts := make([]string, 0, len(names))
+			for _, name := range names {
+				parts = append(parts, fmt.Sprint(name))
+			}
+			which = strings.Join(parts, ", ")
+		}
+	}
+	switch which {
+	case "":
+		which = "no connection named yet"
+	case "all":
+		which = "all connections"
+	}
+	c := Card{Subline: which, Ports: donePorts()}
 	if msg := param(n, "message"); msg != "" {
 		c.Rows = []Row{row("message", "message", msg)}
 	}

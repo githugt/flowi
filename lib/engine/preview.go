@@ -8,6 +8,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/template"
 	"github.com/githugt/flowi/lib/transport/graphqlws"
 	"github.com/githugt/flowi/lib/vault"
 )
@@ -39,6 +40,13 @@ type Preview struct {
 	Masked PreviewRequest
 	Real   *PreviewRequest
 	Diags  diag.List
+	// URL is an HTTP request's address with its query as pieces: the text and what each placeholder gave, in order, so a
+	// screen can say where every part of it comes from. Pieces that read a secret hold vault.Mask, never the value.
+	// A placeholder that cannot be worked out is a piece with no text and its Undefined or Err set (the Masked URL
+	// keeps the whole template as written then). Empty for a request that is not HTTP.
+	URL []template.Piece
+	// auth is the request's auth block, rendered; PreviewSend adds what it can say without a network call.
+	auth *model.Auth
 }
 
 // errPreviewLocked stops a preview from prompting for the vault: secrets
@@ -65,15 +73,17 @@ func PreviewSend(d Deps, in SendInput, includeSecrets bool) Preview {
 	in2 := buildInput{
 		version: x.version, scope: x.scope(false), empty: x.cfg.empty, label: x.c.request.Path,
 		root: x.c.collection.Root, secretVars: x.env.secrets, envValues: x.env.values, missingSecret: x.r.secrets.isMissing(x.env.name),
-		memo: x.memo, secret: x.r.secrets.derived, verbatim: true, defaults: x.r.defaultHeaders(x.cfg),
+		memo: x.memo, secret: x.r.secrets.derived, verbatim: true, pieces: true, defaults: x.r.defaultHeaders(x.cfg),
 	}
-	return x.exchange().preview(in2, includeSecrets)
+	p := x.exchange().preview(in2, includeSecrets)
+	x.previewAuth(&p, includeSecrets)
+	return p
 }
 
 // previewHTTP is the preview of an HTTP request.
 func previewHTTP(in buildInput, includeSecrets bool) Preview {
 	b, diags := build(in)
-	out := Preview{Masked: previewOf(in.version.Body, b, false), Diags: diags}
+	out := Preview{Masked: previewOf(in.version.Body, b, false), Diags: diags, auth: b.auth, URL: b.urlPieces}
 	if includeSecrets {
 		exact := previewOf(in.version.Body, b, true)
 		out.Real = &exact
@@ -160,7 +170,7 @@ func previewBuiltAsync(b builtAsync, diags diag.List, includeSecrets bool) Previ
 		masked.BodyKind, masked.Body = "text", b.sent.Body.Text
 	}
 	masked.ConnectionParams = b.shownParams
-	out := Preview{Masked: masked, Diags: diags}
+	out := Preview{Masked: masked, Diags: diags, auth: b.auth}
 	if includeSecrets {
 		target := model.TargetURL(b.protocol, b.op.Server, b.op.Channel)
 		if b.protocol == model.ProtocolGraphQLWS {

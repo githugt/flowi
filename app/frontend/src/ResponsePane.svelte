@@ -12,6 +12,7 @@
   import { flowEnd, groupPipeline } from './lib/pipelinegroups'
   import Problem from './Problem.svelte'
   import EmptyState from './EmptyState.svelte'
+  import Skeleton from './Skeleton.svelte'
   import JsonNode from './JsonNode.svelte'
   import { childPath, matchPaths, stepMatch, MATCH_LIMIT } from './lib/jsonpath'
   import { isFindKey } from './lib/editorkeys'
@@ -23,6 +24,7 @@
   import { statusPill } from './lib/statustone'
   import ResultGrid from './ResultGrid.svelte'
   import Button from './Button.svelte'
+  import CopyButton from './CopyButton.svelte'
   import Dropdown from './Dropdown.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
@@ -33,19 +35,51 @@
   import { diffNotes, diffSummary, kindMark, type ResponseDiff } from './lib/respdiff'
   import { copy } from './lib/clip'
   import { sendAnnouncement } from './lib/announce'
+  import { SEND_FAILED, sendBanner } from './lib/whyfailed'
   import { ui } from './lib/ui.svelte'
   import { replaceExampleText } from './lib/pinexample'
   import { app } from './lib/app.svelte'
   import { mediaKinds, pickShape, shapeIsFormat } from './lib/bodyshape'
   import BodyMedia from './BodyMedia.svelte'
+  import DiagnosisCard from './DiagnosisCard.svelte'
+  import PickBar from './PickBar.svelte'
+  import Checkbox from './Checkbox.svelte'
+  import { baselineChoices, baselineName, isAnswered, isBaselineCode, pickBaseline } from './lib/baseline'
+  import { isPhase, phaseWords } from './lib/sendline'
+  import { buildMarks, changedPaths, changeSummary, moreNote } from './lib/diffmarks'
+  import { tokenMs } from './lib/motion'
+  import { readsBelow as readsInside, readsByPath } from './lib/readmarks'
+  import { resultTry } from './lib/resulttry.svelte'
+  import { resultsChip } from './lib/resultlane'
+  import { footerDock, openFooterTab, toggleFooterTab, showResultsSection } from './lib/footerdock.svelte'
+  import { diffView, setDiffView } from './lib/diffview.svelte'
+  import { ignoredFor, ignoreField, stopIgnoring, stopIgnoringAll } from './lib/ignored.svelte'
 
-  let { view, onchecks }: { view: RequestView; /** Opens the request's Assert section. */ onchecks?: () => void } = $props()
+  let {
+    view,
+    onchecks,
+    onresend,
+    onfield,
+    onshowfield,
+  }: {
+    view: RequestView
+    /** Opens the request's Assert section. */
+    onchecks?: () => void
+    /** Sends the request again, as its Send button does (the "Why it failed" card's fixes end with it). */
+    onresend?: () => void
+    /** The card's field under the pointer, by its place in the diagnosis (-1 for none): the body editor lights its line. */
+    onfield?: (index: number) => void
+    /** Shows a rejected field in the request's body. */
+    onshowfield?: (index: number) => void
+  } = $props()
   // What the pane was showing when the tab was left (lib/nodeui): switching to another tab and back remounts it.
   // Before: the response tab, the body format, the search, the picked node and the scroll all started over.
   const kept = untrack(() => nodeUi(view.node))
   let tab = $state<'received' | 'sent' | 'timing' | 'messages' | 'pipeline'>((kept.respTab || 'received') as 'received')
   const r = $derived(view.response)
   const tally = $derived(checkTally(r ?? undefined))
+  // A failed send over an older response: its reason, unless the "Why it failed" card is showing and says it already.
+  const banner = $derived(sendBanner(view.sendError, tab === 'received' && !!r?.diagnosis, r?.at))
   const announced = $derived(sendAnnouncement(view.sending, r, view.sendError ?? ''))
   // How the body is shown. Until one is picked, a dataset's rows are read as a table and any other response as a tree.
   let chosenFormat = $state(kept.respFormat)
@@ -114,6 +148,11 @@
   }
   let query = $state(kept.respQuery)
   let picked = $state(kept.respPicked)
+  // The pane's own width: what the response chrome gives way to (a narrow pane drops its secondary words). The results of the rules
+  // are in the footer (Results), and a chip in the header opens them; the body keeps all the height of the pane.
+  let paneW = $state(0)
+  const compact = $derived(paneW > 0 && paneW < 600)
+  const chip = $derived(resultsChip(resultTry(view.node)))
   $effect(() => setNodeUi(view.node, { respTab: tab, respFormat: chosenFormat, respQuery: query, respPicked: picked }))
   // Expand all and Collapse all remount the tree with every node open or shut; `epoch` is the key that does it.
   // The folds are kept with the rest (lib/nodeui) for the response they were made on, and come back with it.
@@ -174,6 +213,8 @@
   const xmlPaths = $derived(xmlRoot ? pathsOf(xmlRoot) : new Map())
   const entries = $derived(xmlRoot ? multiStatus(xmlRoot) : null)
   const xmlTree = $derived(shape === 'tree' && !!xmlRoot)
+  // The text of the XML element picked in the tree, for the result lane (an extraction takes it with the path as it is).
+  const xmlPickedText = $derived(xmlTree && picked ? [...xmlPaths].find(([, p]) => p === picked)?.[0].text : undefined)
   const statusList = $derived(shape === 'status' && !!entries)
   const rowsShown = $derived(shape === 'rows' && !!r?.table)
   const previewShown = $derived(shape === 'preview' && !!r?.bodyHtml)
@@ -230,6 +271,36 @@
   }
   // Ctrl+F in the response goes to its search box (it is the body's search, not the page's).
   let paneEl = $state<HTMLElement>()
+  // The picked value is let go with a click outside the tree and its actions, with Escape, and when another response
+  // arrives. What floats over the window (a menu, a dialog, their layers) is not outside: it works on the pick.
+  // Before: a clicked value stayed selected for ever, and the only way to drop it was to pick another.
+  const KEEPS_PICK = '.layer, .portal, .scrim, [role="menu"], [role="dialog"], [role="alertdialog"]'
+  function letGoOfPick(e: PointerEvent) {
+    const t = e.target as Element | null
+    if (!picked || !t?.isConnected || bodyEl?.contains(t) || t.closest(KEEPS_PICK) || t.closest('.treebar')) return
+    picked = ''
+  }
+  function pickKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !picked || e.defaultPrevented || document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return
+    const at = document.activeElement
+    if (at && at !== document.body && !paneEl?.contains(at)) return
+    picked = ''
+  }
+  // The actions under the picked value stay in sight.
+  $effect(() => {
+    if (!picked) return
+    void tick().then(() => bodyEl?.querySelector('[aria-label^="What to do with"]')?.scrollIntoView({ block: 'nearest' }))
+  })
+  let pickedFor = ''
+  $effect(() => {
+    const key = `${view.node}|${shownId}|${r?.at}`
+    if (pickedFor && pickedFor !== key) untrack(() => (picked = ''))
+    pickedFor = key
+  })
+  function windowKey(e: KeyboardEvent) {
+    findKey(e)
+    pickKey(e)
+  }
   function findKey(e: KeyboardEvent) {
     if (!isFindKey(e) || !paneEl?.contains(document.activeElement)) return
     const box = paneEl.querySelector<HTMLInputElement>('input[type="search"]')
@@ -238,19 +309,17 @@
     box.focus()
     box.select()
   }
-  function copyPath() {
-    void copy(picked, picked)
-  }
-
   function extract() {
+    // The path is kept here: a click in the dialog is outside the tree and clears the pick before the name is given.
+    const path = picked
     ui.prompt({
       title: 'Extract as variable',
-      label: `Variable name for ${picked}`,
+      label: `Variable name for ${path}`,
       initial: '',
       done: async (name) => {
         try {
-          await RequestService.ExtractAsVariable(view.node, name, picked)
-          ui.toast(`${name} is extracted from ${picked}; the request is saved.`)
+          await RequestService.ExtractAsVariable(view.node, name, path)
+          ui.toast(`${name} is extracted from ${path}; the request is saved.`)
         } catch (e) {
           ui.toast(errorText(e), 'error')
         }
@@ -303,6 +372,10 @@
   const exchanges = $derived(view.exchanges ?? [])
   const exchangeAt = $derived(exchanges.findIndex((e) => e.current))
   const MAX_COMPARE = 5
+  // What the "Why it failed" card did to the request before sending it again, for the line that follows a success. It
+  // shows only while the latest send is the one right after the send that was fixed: the next send after that clears it.
+  let applied = $state<{ label: string; fromId: number } | null>(null)
+  const afterFix = $derived(applied && r?.passed && !view.showingHistory && exchanges[1]?.id === applied.fromId ? applied.label : '')
   const exchangeOptions = $derived(exchanges.map((e) => ({ value: String(e.id), label: e.label })))
   function showExchange(i: number) {
     const e = exchanges[i]
@@ -311,12 +384,114 @@
     else void RequestService.ShowExchange(view.node, e.id)
   }
 
+  // Send, then see what changed: the tree marks what differs from the last good response of this request. It is the
+  // comparison "Compare with previous" makes (CompareWith), asked for on every arrival instead of from a menu. The
+  // baseline is the nearest earlier send below 400 (lib/baseline): an error never becomes it.
+  // The person can pick another send to compare with (Compare with…): it stays the baseline as new responses arrive, for
+  // as long as it is older than what is shown, and it may be a send of another version of the request.
+  let pickedBaseline = $state(kept.respBaseline)
+  $effect(() => setNodeUi(view.node, { respBaseline: pickedBaseline }))
+  const baseline = $derived(view.kind === 'http' && tree && isBaselineCode(r?.code) ? pickBaseline(exchanges, pickedBaseline || null) : null)
+  // Go sends a whole new view on every event: what the effects below wait for are these plain values, so they do not
+  // start again (and ask Go again) for an event that changed nothing they use.
+  const baselineId = $derived(baseline?.id)
+  const baselineAt = $derived(baseline ? baselineName(baseline, exchanges[Math.max(exchangeAt, 0)]?.version) : undefined)
+  // The shown send and the newest send, by id: a response's time is only to the second, and two sends can share one.
+  const shownId = $derived(exchanges[Math.max(exchangeAt, 0)]?.id)
+  const newestId = $derived(exchanges[0]?.id)
+  const sendingNow = $derived(view.sending)
+  const newestAnswered = $derived(!!exchanges[0] && isAnswered(exchanges[0].label))
+  // What an error response says instead of marks: which send the next good response will be compared with.
+  const lastGood = $derived(view.kind === 'http' && tree && r && !isBaselineCode(r.code) ? pickBaseline(exchanges) : null)
+  let diffed = $state<{ shown: number; baseline: number; diff: ResponseDiff } | null>(null)
+  $effect(() => {
+    const node = view.node
+    const shown = shownId
+    const id = baselineId
+    if (!shown || !id) return
+    let current = true
+    // A send that cannot be compared (it is gone from the history): then there are simply no marks.
+    RequestService.CompareWith(node, id).then(
+      (d) => current && (diffed = { shown, baseline: id, diff: d as unknown as ResponseDiff }),
+      () => current && (diffed = null),
+    )
+    return () => {
+      current = false
+    }
+  })
+  const ignored = $derived(ignoredFor(view.node))
+  const marks = $derived(baselineId && baselineAt && diffed?.shown === shownId && diffed.baseline === baselineId ? buildMarks(diffed.diff, baselineAt, ignored) : null)
+  let onlyChanges = $state(kept.respOnlyChanges)
+  $effect(() => setNodeUi(view.node, { respOnlyChanges: onlyChanges }))
+  // The view is the person's choice (lib/diffview, off at first): the comparison is always made, so the chip can say how
+  // many values changed, but the tree is only drawn against it, and cut to the changes, when the view is on.
+  const diffOn = $derived(diffView.on)
+  const treeMarks = $derived(diffOn ? marks : null)
+  // With no change left to show the whole body shows: an empty tree would look like a broken one.
+  const onlyShown = $derived(diffOn && onlyChanges && !!marks && marks.total > 0)
+  // The rows the tree keeps: what the search keeps and, with only changes, what changed.
+  const treeVisible = $derived.by(() => {
+    const changes = onlyShown && marks ? changedPaths(marks) : null
+    if (!changes) return visible
+    return visible ? new Set([...visible].filter((p) => changes.has(p))) : changes
+  })
+  function ignoreNow(path: string) {
+    const pattern = ignoreField(view.node, path)
+    if (pattern) ui.toast(`Ignoring ${pattern} in this request's comparisons. Undo it from "ignored" in the header.`)
+  }
+  // The baseline menu: the nearest good response, or any older answered send, those of another version of the request too.
+  let baselineMenuAt = $state<MenuAt | null>(null)
+  const baselineItems = $derived.by<MenuItem[]>(() => {
+    const shownVersion = exchanges[Math.max(exchangeAt, 0)]?.version
+    const auto = !baseline?.picked
+    return [
+      { label: 'The last good response', title: 'The nearest earlier response below 400: an error never becomes what responses are compared with', checked: auto, onselect: () => (pickedBaseline = 0) },
+      ...baselineChoices(exchanges)
+        .slice(0, 12)
+        .map((e, i) => ({
+          label: `${e.label}${e.version && shownVersion && e.version !== shownVersion ? ` · v${e.version}` : ''}`,
+          title: 'Compare every response with this one until you choose another',
+          checked: baseline?.picked === true && baseline.id === e.id,
+          separated: i === 0,
+          onselect: () => (pickedBaseline = e.id),
+        })),
+    ]
+  })
+  // What reads each value of the response (an extraction, a check, an outcome's rule), marked in the tree.
+  const readMap = $derived(tree ? readsByPath(resultTry(view.node)?.reads ?? []) : null)
+  const readCounts = $derived(readMap ? readsInside(readMap) : null)
+  let ignoredAt = $state<MenuAt | null>(null)
+  const ignoredItems = $derived<MenuItem[]>([
+    ...ignored.map((p) => ({ label: `Stop ignoring ${p}`, onselect: () => stopIgnoring(view.node, p) })),
+    { label: 'Stop ignoring all', separated: true, onselect: () => stopIgnoringAll(view.node) },
+  ])
+  // A send that finishes while this pane is open: the status pops once and the marks wash in. A response that was
+  // already there (a tab switch, the picker) arrives quietly; so does a send that was cancelled or failed.
+  let settling = $state(false)
+  let sentId: number | undefined
+  let wasSending = false
+  $effect(() => {
+    const sending = sendingNow
+    if (sending && !wasSending) sentId = untrack(() => newestId)
+    const arrived = wasSending && !sending && untrack(() => newestId) !== sentId && untrack(() => newestAnswered)
+    wasSending = sending
+    if (!arrived) return
+    settling = true
+    const t = setTimeout(() => (settling = false), tokenMs('--t-wash') + 100) // the wash of the marks runs the wash duration
+    return () => {
+      clearTimeout(t)
+      settling = false
+    }
+  })
+
   // The actions on the response, in one menu: the header keeps what is read at a glance.
   let actionsAt = $state<MenuAt | null>(null)
   const actionItems = $derived.by<MenuItem[]>(() => {
     if (!r) return []
     const items: MenuItem[] = [
-      { label: 'Pin as example…', onselect: pin },
+      ...(compact && tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
+      ...(tab === 'received' && tree ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
+      { label: 'Pin as example…', separated: tab === 'received' && (compact || tree), onselect: pin },
       { label: 'Save body…', onselect: saveBody },
       { label: 'Compare with previous', title: 'How this response differs from the one sent before it: status, headers and body', onselect: () => comparePrevious() },
       // Any other of the picker's sends, not only the one before: the label is the one the picker shows.
@@ -367,6 +542,11 @@
   </Select>
 {/snippet}
 
+<!-- The actions on the picked value, on the line under it in the tree. -->
+{#snippet pickActions()}
+  <PickBar {view} {picked} pickedValue={tree ? pickedValue : xmlTree ? xmlPickedText : undefined} onextract={extract} onignore={tree && diffOn ? ignoreNow : undefined} onadded={(section) => { showResultsSection(view.node, section); openFooterTab('results') }} />
+{/snippet}
+
 {#snippet timeline(rows: typeof view.pipeline)}
   <div class="cards" bind:this={cardsEl} style:--flow-top={`${flow.top}px`} style:--flow-h={`${flow.height}px`} style:--flow-x={`${flow.x}px`}>
     {#if flow.height > 0}<span class="flow" class:ok={flow.ran} aria-hidden="true"></span>{/if}
@@ -408,16 +588,18 @@
   </div>
 {/snippet}
 
-<svelte:window onkeydown={findKey} />
+<svelte:window onkeydown={windowKey} />
+<!-- Not a closer of anything (Menu and Popover own those): a press outside the tree lets go of the picked value. -->
+<svelte:document onpointerdown={letGoOfPick} />
 
-<section aria-busy={view.sending} tabindex="-1" bind:this={paneEl}>
+<section aria-busy={view.sending} tabindex="-1" bind:this={paneEl} bind:clientWidth={paneW}>
   <div class="sr" role="status" aria-live="polite">{announced}</div>
   <div class="bar">
     <Tabs label="Response" bare items={tabs} active={tab} onpick={(id) => (tab = id as typeof tab)}>
       {#snippet after(t)}
         <!-- Every tab is there before a send, as httpie has it: each says "Not sent" until there is something to show. -->
         {#if t.id === 'received'}
-          {#if r}{@const pill = statusPill(r.code, r.passed)}<Status tone={pill.tone}>{pill.text}</Status>{:else if view.sending}<b class="tone">…</b>{/if}
+          {#if r}{@const pill = statusPill(r.code, r.passed)}<span class="popwrap" class:pop={settling}><Status tone={pill.tone}>{pill.text}</Status></span>{:else if view.sending}<b class="tone">…</b>{/if}
         {:else if t.id === 'pipeline' && pipeTone}<b class="tone {pipeTone}">●</b>{/if}
       {/snippet}
     </Tabs>
@@ -445,23 +627,36 @@
       {/if}
     </div>
   {:else if view.sending}
-    <p class="muted">Sending…</p>
-    {#if view.live.length}<MessageFeed messages={view.live} live />{/if}
+    <!-- The stage Go reports while the request is in flight: where a slow send is spending its time. -->
+    <p class="muted" role="status">{isPhase(view.sendPhase) ? `Sending: ${phaseWords[view.sendPhase]}…` : 'Sending…'}</p>
+    <!-- The body's place is held, so the pane does not go blank and then jump when the answer arrives. -->
+    {#if view.live.length}<MessageFeed messages={view.live} live />{:else}<Skeleton rows={5} label="Waiting for the response" />{/if}
   {:else if !r && view.sendError}
-    <p class="err sel"><Problem text={view.sendError} /></p>
+    <p class="err sel"><strong>{SEND_FAILED}</strong> <Problem text={view.sendError} /></p>
   {:else if !r}
     <EmptyState icon="notsent" title="Not sent" hint={emptyHint[tab] ?? emptyHint.received} />
   {:else}
     <!-- A send that did not produce a response says so above the one from before, which is dimmed and dated.
          Before: the old response and its green pill stayed as they were, and the reason was a small muted line
          that was not shown at all when the old response had notes of its own. -->
-    {#if view.sendError}
-      <div class="refused" role="alert">
-        <p class="err sel"><strong>The last send failed.</strong> <Problem text={view.sendError} /></p>
-        <p class="muted">Below is the previous response{r.at ? `, from ${r.at}` : ''}.</p>
+    {#if banner}
+      <div class="refused" class:quiet={!banner.error} role={banner.error ? 'alert' : undefined}>
+        {#if banner.error}<p class="err sel"><strong>{banner.heading}</strong> <Problem text={banner.error} /></p>{/if}
+        <p class="muted">{banner.note}</p>
       </div>
     {/if}
+    <!-- Why a failed send failed: only for a response Flowi can explain (Go leaves the diagnosis out when the send was
+         refused and the response is an older one), and outside the dimmed wrapper, which is for that older response. -->
+    {#if tab === 'received' && r.diagnosis}
+      {#key r.at}
+        <DiagnosisCard {view} diagnosis={r.diagnosis} {onresend} {onfield} {onshowfield} onticket={view.showingHistory ? undefined : copyReport} onapplied={(label) => (applied = { label, fromId: exchanges[Math.max(exchangeAt, 0)]?.id ?? -1 })} />
+      {/key}
+    {:else if afterFix && tab === 'received'}
+      <p class="went" role="status">✓ It went through after: {afterFix}.</p>
+    {/if}
     <div class="prev" class:stale={!!view.sendError}>
+    <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
+    <div class="chrome">
     {#if r.diags.length}
       <details class="note" open={r.diags.length < 4}>
         <summary>{r.diags.length} {r.diags.length === 1 ? 'note' : 'notes'} on this response</summary>
@@ -474,7 +669,7 @@
     {#if view.showingHistory}
       <p class="hist">An earlier response. <Button small onclick={() => RequestService.ShowLatest(view.node)}>Back to the latest</Button></p>
     {/if}
-    <header>
+    <header class:picks={compact && exchanges.length > 1}>
       {#if exchanges.length > 1}
         <span class="picker" role="group" aria-label="Responses of this request">
           <Button small variant="ghost" aria-label="Older response" title="Older response" disabled={exchangeAt < 0 || exchangeAt >= exchanges.length - 1} onclick={() => showExchange(exchangeAt + 1)}>←</Button>
@@ -483,21 +678,41 @@
         </span>
       {/if}
       <span class="title" class:ok={r.passed} class:bad={!r.passed}>{r.title}</span>
-      {#if r.took}<span class="meta {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
-      {#if r.size}<span class="meta" title="Size of the response body">{r.size}</span>{/if}
-      {#if tally}
+      <!-- The picker's label already says the time, status, duration and size, so a narrow pane does not say them twice. -->
+      {#if r.took && !(compact && exchanges.length > 1)}<span class="meta {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
+      {#if r.size && !(compact && exchanges.length > 1)}<span class="meta" title="Size of the response body">{r.size}</span>{/if}
+      {#if tally && view.kind !== 'http'}
         {#if onchecks}<Button small variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><span class="tally" class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</span></Button>
         {:else}<span class="meta tally" class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</span>{/if}
       {/if}
-      {#if r.facts}
+      {#if r.facts && !compact}
         {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size={12} /></Button>
         {:else}<span class="meta" title="How the response came">{r.facts}</span>{/if}
       {/if}
-      <span class="muted">{r.at}</span>
+      {#if !compact && exchanges.length < 2}<span class="muted">{r.at}</span>{/if}
+      {#if tab === 'received' && marks}
+        <span class="chg" class:same={!marks.total && !marks.more} role="status" title={[compact ? changeSummary(marks) + '.' : '', marks.headers ? `${marks.headers} ${marks.headers === 1 ? 'header differs' : 'headers differ'} too: see Actions, Compare with previous.` : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{marks.total || marks.more ? '' : '✓ '}{compact ? changeSummary(marks).replace(/ (changes?) since .*$/, '').replace(/^Same as .*$/, 'Same') : changeSummary(marks)}</span>
+        <Button small variant="ghost" pressed={diffOn} title={diffOn ? 'Showing what changed in the body: click for the plain body' : 'Mark what changed in the body against the last good response'} onclick={() => setDiffView(!diffOn)}>{compact ? 'Changes' : 'Show changes'}</Button>
+        {#if diffOn && marks.total}<span class="opt"><Checkbox checked={onlyChanges} onchange={(on) => (onlyChanges = on)} title="Show only the values that changed">Only changes</Checkbox></span>{/if}
+      {:else if tab === 'received' && lastGood && diffOn}
+        <span class="chg note" title="An error never becomes what responses are compared with: the next good response is compared with the one from {lastGood.at}.">Last good: {lastGood.at}</span>
+      {/if}
+      {#if tab === 'received' && tree && diffOn && baselineChoices(exchanges).length}
+        <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!baselineMenuAt} title="Choose which earlier response this one is compared with" onclick={(e) => (baselineMenuAt = baselineMenuAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>Compare with… <Icon name="chevd" size={12} /></Button>
+        {#if baselineMenuAt}<Menu at={baselineMenuAt} minWidth={230} label="Compare this response with" items={baselineItems} onclose={() => (baselineMenuAt = null)} />{/if}
+      {/if}
+      {#if tab === 'received' && tree && diffOn && ignored.length}
+        <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!ignoredAt} title="Fields left out of the marks for this request" onclick={(e) => (ignoredAt = ignoredAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>{ignored.length} ignored</Button>
+        {#if ignoredAt}<Menu at={ignoredAt} minWidth={190} label="Fields left out of the marks" items={ignoredItems} onclose={() => (ignoredAt = null)} />{/if}
+      {/if}
+      <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: this opens it. -->
+      {#if tab === 'received' && view.kind === 'http'}
+        <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><span class="rchip {chip.tone}">{compact ? chip.short : chip.text}</span></Button>
+      {/if}
       {#if tab === 'received'}
         <span class="grow"></span>
-        <Button small variant="ghost" onclick={copyBody}>Copy body</Button>
-        <Button small aria-haspopup="menu" aria-expanded={!!actionsAt} onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}>Actions <Icon name="chevd" size={12} /></Button>
+        {#if !compact}<Button small variant="ghost" onclick={copyBody}>Copy body</Button>{/if}
+        <span class="acts"><Button small variant={compact ? 'ghost' : 'secondary'} aria-haspopup="menu" aria-expanded={!!actionsAt} aria-label={compact ? 'Actions on this response' : undefined} title={compact ? 'Actions on this response' : undefined} onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}>{#if compact}<Icon name="more" size={14} />{:else}Actions <Icon name="chevd" size={12} />{/if}</Button></span>
         {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
       {/if}
     </header>
@@ -522,6 +737,7 @@
     {/if}
     {#if showHops && r.hops.length}<ol class="hops" aria-label="Redirects">{#each r.hops as h (h)}<li>{h}</li>{/each}</ol>{/if}
     {#if tab === 'received' && !tree && !xmlTree}<div class="bodybar">{@render formatPicker()}</div>{/if}
+    </div>
     {#if tab === 'timing' && !r.phases.length}
       <EmptyState icon="clock" title="No timings" hint="This send did not record where its time went." />
     {:else if tab === 'messages' && !r.messages.length}
@@ -557,28 +773,20 @@
           <span class="muted hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
           <Button small variant="ghost" disabled={!hits.length} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
           <Button small variant="ghost" disabled={!hits.length} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
-        {:else}
-          <Button small variant="ghost" onclick={() => foldAll(true)}>Expand all</Button>
-          <Button small variant="ghost" onclick={() => foldAll(false)}>Collapse all</Button>
-        {/if}
-        {#if picked}
-          <code class="path">{picked}</code>
-          <Button small onclick={copyPath}>Copy path</Button>
-          {#if pickedValue !== undefined}<Button small onclick={() => void copy(describeValue(pickedValue).text, 'the value')}>Copy value</Button>{/if}
-          <Button small onclick={extract}>Extract as variable…</Button>
         {/if}
       </div>
       <div class="body mono" role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
         {#key fold.epoch}
-          <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} {visible} onpick={(p) => (picked = p)} all={fold.all} {folds} {onfold} />
+          <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
         {/key}
+        {#if treeMarks && marks && marks.total}<p class="legend">Marks: <b class="m-chg">~</b> changed · <b class="m-add">+</b> new · <b class="m-del">−</b> gone. Hover a changed value to see what it was.</p>{/if}
       </div>
       {#if valueView && panelWanted}
         <section class="valuepanel" aria-label="The picked value">
           <header>
             <code class="path">{picked}</code>
-            <Button small variant="ghost" onclick={() => void copy(valueView.text, 'the value')}>Copy value</Button>
-            {#if valueView.pretty}<Button small variant="ghost" onclick={() => void copy(valueView.pretty, 'the value, laid out')}>Copy laid out</Button>{/if}
+            <CopyButton small variant="ghost" text={valueView.text} what="the value" label="Copy value" />
+            {#if valueView.pretty}<CopyButton small variant="ghost" text={valueView.pretty} what="the value, laid out" label="Copy laid out" />{/if}
           </header>
           {#if valueView.jwt}
             <p class="muted">A JSON Web Token, read open. Its signature is not checked here.</p>
@@ -593,14 +801,9 @@
       <div class="treebar">
         {@render formatPicker()}
         <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" />
-        {#if picked}
-          <code class="path">{picked}</code>
-          <Button small onclick={copyPath}>Copy path</Button>
-          <Button small onclick={extract}>Extract as variable…</Button>
-        {/if}
       </div>
-      <div class="body mono">
-        <XmlNode el={xmlRoot} paths={xmlPaths} selected={picked} {query} onpick={(p) => (picked = p)} />
+      <div class="body mono" bind:this={bodyEl}>
+        <XmlNode el={xmlRoot} paths={xmlPaths} selected={picked} {query} onpick={(p) => (picked = p)} actions={pickActions} />
       </div>
     {:else if tab === 'received' && statusList && entries}
       <div class="body">
@@ -624,10 +827,35 @@
 </section>
 
 <style>
+  /* The status pops once when a send arrives (the reduced-motion rule in app.css makes it instant). */
+  .popwrap { display: inline-flex; }
+  .popwrap.pop { animation: statuspop var(--t-slow) var(--ease-out); }
+  @keyframes statuspop { from { transform: scale(0.82); opacity: 0; } 60% { transform: scale(1.06); } }
+  /* What changed since the last good response, in the header: the words carry the meaning, the tint only helps. */
+  .chg { padding: 1px 10px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font: 600 var(--fs-sm)/18px var(--font, system-ui); font-variant-numeric: tabular-nums; }
+  .chg.same { background: var(--ok-t); color: var(--ok); }
+  .chg.note { background: var(--tint-hover); color: var(--muted); font-weight: 500; }
+  .opt { font-size: var(--fs-sm); color: var(--muted); }
+  /* The chip that opens the results in the footer: the verdict of the rules in the response's header. */
+  .rchip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rchip.ok { background: var(--ok-t); color: var(--ok); }
+  .rchip.bad { background: var(--fail-t); color: var(--fail); }
+  .legend { margin: 10px 0 0 4px; font: var(--fs-sm) var(--font, system-ui); color: var(--muted); }
+  .legend .m-chg { color: var(--warn); }
+  .legend .m-add { color: var(--ok); }
+  .legend .m-del { color: var(--fail); }
+  .went { flex: none; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--ok-t); color: var(--ok); font-size: var(--fs-sm); }
   .note-large { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warn-t); color: var(--warn); font-size: var(--fs-sm); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  section { position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 12px; gap: 8px; }
-  header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  /* border-box: with height 100% and padding the pane was 24 px taller than the room it is in, so what sits at its bottom (the Result lane) ran over the footer. */
+  section { box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 12px; gap: 8px; }
+  header { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; }
+  /* A narrow pane with the picker: the picker and the actions share the first line, the rest follows on the second. */
+  header.picks { column-gap: 6px; }
+  header.picks > :global(*) { order: 3; }
+  header.picks > .picker { order: 0; }
+  header.picks > .grow { order: 1; }
+  header.picks > .acts { order: 2; }
   .grow { flex: 1; }
   .valuepanel { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--line); padding-top: 6px; }
   .valuepanel header { display: flex; align-items: center; gap: 6px; }
@@ -649,11 +877,19 @@
   .err { color: var(--fail); margin: 0; }
   .refused { flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--fail-t); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); -webkit-user-select: text; user-select: text; }
   .refused .err { white-space: pre-wrap; }
+  /* Only the line about the older response, under the card that gives the reason: no red box for a fact told once. */
+  .refused.quiet { background: none; border-color: transparent; padding: 0 var(--sp-1); }
   /* Without a failed send the wrapper takes no part in the layout; with one it keeps the pane's column and fades. */
   .prev { display: contents; }
   .prev.stale { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; opacity: 0.55; }
   .sel, .diag { -webkit-user-select: text; user-select: text; }
-  .facts { flex: none; max-height: 30%; overflow: auto; }
+  .facts { flex: none; max-height: 25%; overflow: auto; }
+  /* The one line "2 headers" says what the heading would, so the heading is left out here. */
+  .facts :global(h5) { display: none; }
+  .facts :global(section) { margin-bottom: 0; }
+  /* The rows above the body (notes, the header, a comparison, redirects) share 40% of the pane and scroll inside it. */
+  .chrome { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .chrome > * { flex: none; }
   .note { font-size: var(--fs-sm); max-height: 30%; overflow: auto; }
   .note summary { color: var(--muted); cursor: default; }
   .note .err { white-space: pre-wrap; }
@@ -727,7 +963,7 @@
   .switch { flex: none; display: grid; place-items: center; width: var(--ctl-h-sm, 24px); height: var(--ctl-h-sm, 24px); border: 0; border-radius: var(--r-md); background: var(--raised); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
   .switch:hover { color: var(--text); }
   .switch.paused { color: var(--warn); background: var(--warn-t); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 50%, var(--line)); }
-  .compare { margin: 4px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); font-size: var(--fs-sm); max-height: 40%; overflow: auto; }
+  .compare { margin: 4px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); font-size: var(--fs-sm); max-height: 12em; overflow: auto; }
   .cmphead { display: flex; align-items: center; gap: 10px; }
   .compare h5 { margin: 8px 0 2px; }
   .compare ul { list-style: none; margin: 0; padding: 0; }

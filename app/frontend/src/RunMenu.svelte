@@ -17,13 +17,16 @@
   import { copy } from './lib/clip'
   import { codeEdits } from './lib/codeedits.svelte'
 
+  /** A part run with variables changed: the step it runs from, and each variable's name with the text it holds for the run. */
+  type PartEdit = { step: string; vars: Record<string, string>; /** The saved run the steps left out are read from. */ run?: string }
+
   // `disabled` is set while a saved run is drawn on the canvas: it is a record, so there is nothing to run until the
   // canvas is back to the live state.
   let { view, disabled = false }: { view: FlowView; disabled?: boolean } = $props()
   const node = $derived(view.node)
   let open = $state(false)
   let menuAt = $state<MenuAt>({ x: 0, y: 0 })
-  let asking = $state<null | { scope: string }>(null)
+  let asking = $state<null | { scope: string; edits?: PartEdit }>(null)
   let values = $state<Record<string, string>>({})
   // Inputs sent as the empty text on purpose.
   let empty = $state<string[]>([])
@@ -47,6 +50,18 @@
     await launch(scope, false)
   }
 
+  /**
+   * Runs from step with some variables changed (name → the text it holds for this run), as the run inspector's "Edit and
+   * re-run" does. It goes through the same questions as any run (a protected environment, missing results, the
+   * environment's needs), and the edits are carried with it, so a question that is declined drops them. `from` is a saved
+   * run to read the earlier steps and the variables from instead of this window's last run.
+   */
+  export async function runPartEdited(step: string, vars: Record<string, string>, from?: string) {
+    if (view.run.running) return
+    if (view.selected !== step) await FlowService.Select(node, step)
+    await launch('from', false, { step, vars, run: from })
+  }
+
   const inputs = $derived(view.form.flow.inputs)
   const required = $derived(requiredKeys(inputs))
   // The dialog marks the inputs that must be given, and Run waits until each has a value or is marked empty.
@@ -55,7 +70,7 @@
 
   // Run asks only when an input has to be given and nothing was given for it before: the values last typed for this
   // flow are used again, and "Run with inputs…" always opens the dialog to change them.
-  async function launch(scope: string, force: boolean) {
+  async function launch(scope: string, force: boolean, edits?: PartEdit) {
     open = false
     error = ''
     // Code typed in the Code view runs only once applied; with problems in it the run does not start on the old flow.
@@ -66,14 +81,14 @@
     if (inputs.length && (force || missingInputs(required, again.values, again.empty).length)) {
       values = { ...kept.values }
       empty = kept.empty
-      asking = { scope }
+      asking = { scope, edits }
       return
     }
-    await go(scope, inputsToSend(again.values, again.empty))
+    await go(scope, inputsToSend(again.values, again.empty), edits)
   }
 
   // Skipped steps whose values a later step needs are listed before the run starts, not found out halfway.
-  async function go(scope: string, given: Record<string, string>) {
+  async function go(scope: string, given: Record<string, string>, edits?: PartEdit) {
     const env = app.tree?.selected ?? ''
     if (runNeedsConfirm(env, app.tree?.protected ?? [])) {
       // Asks only when the flow changes data, and names the steps; when that cannot be read it asks as before.
@@ -85,26 +100,27 @@
         text = writesUnknownQuestion(env)
       }
       if (text) {
-        ui.confirm(`Run in ${env}?`, text, () => go2(scope, given), 'Run')
+        ui.confirm(`Run in ${env}?`, text, () => go2(scope, given, edits), 'Run')
         return
       }
     }
-    await go2(scope, given)
+    await go2(scope, given, edits)
   }
-  async function go2(scope: string, given: Record<string, string>) {
+  async function go2(scope: string, given: Record<string, string>, edits?: PartEdit) {
     const broken = view.skips.problems.filter((p) => p.required)
     if (broken.length) {
-      ui.confirm('Run with skipped steps?', broken.map((p) => p.text).join('\n\n'), () => start(scope, given), 'Run anyway')
+      ui.confirm('Run with skipped steps?', broken.map((p) => p.text).join('\n\n'), () => start(scope, given, edits), 'Run anyway')
       return
     }
-    await partCheck(scope, given)
+    await partCheck(scope, given, edits)
   }
 
   // A part run reads the other steps' results from the last run: what it would read that nothing has made is listed
   // first. A failed check never stops the run.
   // Before: a step run alone in a flow that had not run failed halfway with a template error.
-  async function partCheck(scope: string, given: Record<string, string>) {
-    if (scope === 'only' || scope === 'until' || scope === 'from') {
+  async function partCheck(scope: string, given: Record<string, string>, edits?: PartEdit) {
+    // A saved run gives the results itself, so what this window has made says nothing about what the re-run reads.
+    if (!edits?.run && (scope === 'only' || scope === 'until' || scope === 'from')) {
       let lines: string[] = []
       try {
         lines = (await FlowService.PartProblems(node, scope)) ?? []
@@ -112,16 +128,16 @@
         // the run itself reports what is wrong
       }
       if (lines.length) {
-        ui.confirm('Some results are missing', lines.join('\n\n'), () => preflight(scope, given), 'Run anyway')
+        ui.confirm('Some results are missing', lines.join('\n\n'), () => preflight(scope, given, edits), 'Run anyway')
         return
       }
     }
-    await preflight(scope, given)
+    await preflight(scope, given, edits)
   }
 
   // What the environment lacks is listed before the first request goes out, not found out halfway. A failed check
   // never stops the run: it is a warning only.
-  async function preflight(scope: string, given: Record<string, string>) {
+  async function preflight(scope: string, given: Record<string, string>, edits?: PartEdit) {
     let lines: string[] = []
     try {
       lines = (await FlowService.Preflight(node)) ?? []
@@ -129,20 +145,21 @@
       // the run itself reports what is wrong
     }
     if (lines.length) {
-      ui.confirm('The environment may be missing something', lines.join('\n'), () => start(scope, given), 'Run anyway')
+      ui.confirm('The environment may be missing something', lines.join('\n'), () => start(scope, given, edits), 'Run anyway')
       return
     }
-    await start(scope, given)
+    await start(scope, given, edits)
   }
 
-  async function start(scope: string, filled: Record<string, string>) {
+  async function start(scope: string, filled: Record<string, string>, edits?: PartEdit) {
     try {
       if (scope === 'all') await FlowService.Run(node, filled)
       else if (scope === 'debug') await FlowService.Debug(node, filled)
       else {
         // Which saved run the steps left out are read from, when this window has no results of its own.
-        const note = await FlowService.PartSeedNote(node, scope).catch(() => '')
-        await FlowService.RunPart(node, scope, filled)
+        const note = edits?.run ? '' : await FlowService.PartSeedNote(node, scope).catch(() => '')
+        if (edits?.run) await FlowService.RunPartEditedFrom(node, edits.run, edits.step, filled, edits.vars)
+        else await (edits ? FlowService.RunPartEdited(node, edits.step, scope, filled, edits.vars) : FlowService.RunPart(node, scope, filled))
         if (note) ui.toast(note)
       }
     } catch (e) {
@@ -152,10 +169,10 @@
 
   async function submit() {
     if (missing.length) return // Enter in a box must not get past the disabled button
-    const scope = asking!.scope
+    const { scope, edits } = asking!
     asking = null
     rememberInputs(node, values, empty)
-    await go(scope, inputsToSend(values, empty))
+    await go(scope, inputsToSend(values, empty), edits)
   }
 
   /** Puts the cursor in the first box when the dialog opens. */

@@ -11,14 +11,14 @@ describe('modeLoss', () => {
     expect(modeLoss(block({ Send: send('{"id":1}') }), 'receive')).toBe('the message you wrote')
   })
   it('names the receive settings a switch to Send would delete', () => {
-    expect(modeLoss(block({ Receive: { Count: 3, Timeout: 0, Match: '' } }), 'send')).toContain('count, time limit and filter')
+    expect(modeLoss(block({ Receive: { Count: 3, Timeout: 0, NoTimeout: false, Match: '' } }), 'send')).toContain('count, time limit and filter')
   })
   it('says nothing when only defaults would go', () => {
     expect(modeLoss(block({ Send: send('') }), 'receive')).toBe('')
-    expect(modeLoss(block({ Receive: { Count: 0, Timeout: 0, Match: '' } }), 'send')).toBe('')
-    expect(modeLoss(block({ Receive: { Count: 1, Timeout: 0, Match: '' } }), 'send')).toBe('')
+    expect(modeLoss(block({ Receive: { Count: 0, Timeout: 0, NoTimeout: false, Match: '' } }), 'send')).toBe('')
+    expect(modeLoss(block({ Receive: { Count: 1, Timeout: 0, NoTimeout: false, Match: '' } }), 'send')).toBe('')
   })
   it('says nothing for the mode that keeps both sides', () => {
-    expect(modeLoss(block({ Send: send('x'), Receive: { Count: 5, Timeout: 9, Match: 'a' } }), 'send_receive')).toBe('')
+    expect(modeLoss(block({ Send: send('x'), Receive: { Count: 5, Timeout: 9, NoTimeout: false, Match: 'a' } }), 'send_receive')).toBe('')
   })
 })

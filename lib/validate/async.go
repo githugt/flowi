@@ -62,12 +62,9 @@ func actionDiags(at func(string) diag.Location, path string, a model.Async) diag
 	}
 	if r := a.Receive; r != nil {
 		recv := yamlpath.Key(path, "receive")
-		if r.Count < 0 {
-			problem(yamlpath.Key(recv, "count"), "count must not be negative")
-		}
-		if r.Timeout < 0 {
-			problem(yamlpath.Key(recv, "timeout"), "timeout must not be negative")
-		}
+		// A negative count is "all" (transport.ReceiveAll): keep every message until the timeout. Before: it was
+		// rejected here although the editor, the yaml codec and the transport all offer it.
+		receiveTimeoutDiags(problem, recv, r)
 	}
 	return out
 }
@@ -147,3 +144,20 @@ func bindingValue(a model.Async, name string) string {
 }
 
 func templated(s string) bool { return strings.Contains(s, "{{") }
+
+// receiveTimeoutDiags checks the timeout side of a receive that listens (a message request, a subscription).
+// problem reports one problem at a path below recv.
+func receiveTimeoutDiags(problem func(p, detail string), recv string, r *model.AsyncReceive) {
+	if r.Timeout < 0 {
+		problem(yamlpath.Key(recv, "timeout"), "timeout must not be negative")
+	}
+	if !r.NoTimeout {
+		return
+	}
+	if r.Count >= 0 {
+		problem(yamlpath.Key(recv, "no_timeout"), "no_timeout only applies to a receive that keeps every message (count: all)")
+	}
+	if r.Timeout != 0 {
+		problem(yamlpath.Key(recv, "no_timeout"), "no_timeout and timeout cannot both be set")
+	}
+}

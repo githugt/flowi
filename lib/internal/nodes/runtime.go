@@ -89,6 +89,10 @@ type Runtime interface {
 	// become FLW-RUN-016 warnings.
 	Background(node string, c HTTPCall)
 	Sleep(ctx context.Context, d time.Duration) error
+	// CloseConnections ends the connections kept open under these names (a close step) and returns the names that
+	// were not open. CloseAllConnections ends every one still open and returns how many there were.
+	CloseConnections(names []string) (notOpen []string)
+	CloseAllConnections() int
 	// StopRun ends the run: running steps finish, no step that has not
 	// started will (a stop node). Stopped reports it, for loops.
 	StopRun()
@@ -185,10 +189,12 @@ type RequestCall struct {
 	Overlay string // a flowi overlay of the request's collection, "" for none
 	// Open, Over and Close are the node's connection use (see model.RequestCall).
 	Open, Over string
-	Close      bool
-	Hooks      model.HookControl
-	With       map[string]any
-	Headers    map[string]string
+	// Listen: the opening step subscribes and returns without collecting (see model.RequestCall).
+	Listen  bool
+	Close   bool
+	Hooks   model.HookControl
+	With    map[string]any
+	Headers map[string]string
 	// Outcomes are the step's own outcomes, in place of the version's (see model.RequestCall).
 	Outcomes []model.Outcome
 	// Body, when set, is sent in place of the request's own body (a fuzz case). A string is sent as text and
@@ -229,6 +235,9 @@ type State struct {
 	// that read secret.*), so it is masked wherever it appears later. Nil
 	// means nothing is registered.
 	Secret func(v any)
+	// Keep remembers a value beyond the run (a set value's keep:) in the place scope names, and reports whether it did.
+	// Nil means nothing is kept.
+	Keep func(scope, name string, v any) bool
 	// Runtime does what nodes cannot do alone; nil only in contexts
 	// that need none of it.
 	Runtime Runtime

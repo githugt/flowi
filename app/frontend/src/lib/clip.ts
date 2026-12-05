@@ -5,12 +5,15 @@ import { ui } from './ui.svelte'
 
 /**
  * Copies text. `what` completes the toast: "the body" gives "Copied the body". `saidOnSuccess` replaces the success
- * toast with the caller's own words (a failure keeps the usual one). Returns whether it worked.
+ * toast with the caller's own words (a failure keeps the usual one). `inPlace` is for a button that shows "Copied" on
+ * itself (CopyButton): success is then only said to a screen reader, not in a toast far from the click; a failure
+ * still gets its toast. Returns whether it worked.
  */
-export async function copy(text: string, what = '', saidOnSuccess = ''): Promise<boolean> {
+export async function copy(text: string, what = '', saidOnSuccess = '', inPlace = false): Promise<boolean> {
   const result = await copyText(text, [(t) => Clipboard.SetText(t), (t) => navigator.clipboard.writeText(t)])
   const message = copyMessage(what, result)
-  ui.toast(result.ok && saidOnSuccess ? saidOnSuccess : message.text, message.level)
+  if (result.ok && inPlace) ui.said = message.text
+  else ui.toast(result.ok && saidOnSuccess ? saidOnSuccess : message.text, message.level)
   return result.ok
 }
 

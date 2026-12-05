@@ -11,6 +11,7 @@
   import type { TrashView } from './lib/types'
   import { agoText } from './lib/ago'
   import Button from './Button.svelte'
+  import TrashSettings from './TrashSettings.svelte'
 
   let view = $state<TrashView>({ items: [], after: '' })
 
@@ -56,9 +57,9 @@
 
 <ScreenPage>
   <p class="note">
-    {#if view.after}A request or flow in Drafts that was not changed for {view.after} and is not open in a tab is moved here. The time is the setting <code>ui.drafts_trash_after</code>.{:else}Nothing is moved here by itself: the setting <code>ui.drafts_trash_after</code> is 0s.{/if}
-    A request, a flow, a folder or a draft collection you delete is moved here too, and goes back to where it was. What is here stays until you delete it.
+    A request, a flow, a folder or a draft collection you delete is moved here, and Put back returns it to where it was. Drafts that the rules below move out of the Drafts come here too. What is here stays until you delete it or the time set below has passed.
   </p>
+  <TrashSettings />
   <div class="bar"><strong>{view.items.length} {view.items.length === 1 ? 'item' : 'items'}</strong><span class="spacer"></span><Button small disabled={!view.items.length} onclick={restoreAll}>Put all back</Button> <Button small disabled={!view.items.length} onclick={empty}>Empty the trash…</Button></div>
   {#if view.error}<p class="err">{view.error}</p>{/if}
   {#each view.items as it (it.id)}
@@ -87,5 +88,4 @@
   .kind { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
   .at { white-space: nowrap; }
   .landsnote { color: var(--warn); font-size: var(--fs-xs); }
-  code { font: var(--fs-xs) var(--mono); }
 </style>

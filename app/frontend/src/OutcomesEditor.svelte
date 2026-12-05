@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { outcomeNameProblem } from './lib/outcomename'
   import Checkbox from './Checkbox.svelte'
   import IconButton from './IconButton.svelte'
   import Button from './Button.svelte'
@@ -14,6 +15,7 @@
   import ExprHelp from './ExprHelp.svelte'
   import Icon from './Icon.svelte'
   import { COLOUR_NAMES, outcomeColour } from './lib/card'
+  import { outcomeChip, type ResultTry } from './lib/resultlane'
 
   interface Row {
     Name: string
@@ -30,6 +32,7 @@
     resetLabel = 'Reset to defaults',
     hideReset = false,
     footer,
+    live = null,
   }: {
     outcomes: Partial<Row>[] | null | undefined
     onchange: (rows: Row[]) => void
@@ -40,6 +43,8 @@
     hideReset?: boolean
     /** Extra actions under the list (the flow's: use the request's, save to the request). */
     footer?: Snippet
+    /** What the rules do with the response on screen (lib/resulttry), tried without sending: each row says whether its outcome holds. */
+    live?: ResultTry | null
   } = $props()
 
   const DEFAULTS: Row[] = [
@@ -96,14 +101,19 @@
   }
   // Dragging the grip moves the row live under the pointer, and the new order is written when it is let go.
   // Pointer events rather than HTML5 drag and drop, which the window's web view does not do reliably.
+  // A ghost of the row follows the pointer and the row itself stays as the slot it will land in, so it is plain that the
+  // drag took hold. Before: the row only gained a shadow, and nothing moved with the pointer.
   let dragging = $state<number | null>(null)
+  let dragAt = $state({ x: 0, y: 0 })
   function grab(e: PointerEvent, i: number) {
     if (e.button !== 0) return
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     dragging = i
+    dragAt = { x: e.clientX, y: e.clientY }
   }
   function drag(e: PointerEvent) {
     if (dragging === null || !box) return
+    dragAt = { x: e.clientX, y: e.clientY }
     const cards = [...box.querySelectorAll<HTMLElement>('.card')]
     const over = cards.findIndex((c) => e.clientY >= c.getBoundingClientRect().top && e.clientY <= c.getBoundingClientRect().bottom)
     if (over < 0 || over === dragging) return
@@ -142,7 +152,8 @@
   }
   const missing = $derived(BUILTIN.filter((b) => !local.some((r) => r.Name === b)))
   const nameProblem = (r: Row, i: number) =>
-    r.Name === '' ? 'Give it a name' : !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(r.Name) ? 'Letters, digits, - and _' : local.findIndex((x) => x.Name === r.Name) !== i ? 'Already used' : ''
+    outcomeNameProblem(r.Name) || (local.findIndex((x) => x.Name === r.Name) !== i ? 'Already used' : '')
+  const chipOf = (i: number, name: string) => outcomeChip(live, i, name)
   const colourOf = (r: Row) => outcomeColour(r.Name, r.Color)
   const tone = (r: Row) => `var(--c-${colourOf(r)})`
 </script>
@@ -157,6 +168,9 @@
     <ExprHelp context={helpContext} />
     <span class="hint">New outcomes go first, above the defaults.</span>
   </div>
+  {#if dragging !== null && local[dragging]}
+    <div class="ghost" style:left={`${dragAt.x + 12}px`} style:top={`${dragAt.y + 10}px`} style:--tone={tone(local[dragging])} aria-hidden="true">{local[dragging].Name || 'outcome'}</div>
+  {/if}
   {#each local as r, i (i)}
     {@const builtin = BUILTIN.includes(r.Name)}
     {@const problem = nameProblem(r, i)}
@@ -172,6 +186,7 @@
           <input class="name" style:width={`${Math.max(r.Name.length, 4) + 3}ch`} class:bad={!!problem} placeholder="name" bind:value={r.Name} oninput={() => !nameProblem(r, i) && commitSoon()} spellcheck="false" aria-label="Outcome name" title={problem} />
         {/if}
         <span class="grow"></span>
+        {#if chipOf(i, r.Name)}{@const chip = chipOf(i, r.Name)!}<span class="live {chip.text === 'matches' ? 'yes' : chip.text === 'rule error' ? 'bad' : ''}" role="status" title={chip.title}><span aria-hidden="true">{chip.mark}</span> {chip.text}</span>{/if}
         <IconButton icon="close" size={12} danger label={`Remove ${r.Name || 'outcome'}`} hint={local.length === 1 ? 'A request has at least one outcome' : 'Remove'} disabled={local.length === 1} onclick={() => remove(i)} />
       </div>
       {#if builtin}
@@ -210,12 +225,16 @@
   .card { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: var(--r-lg); background: var(--panel); padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
   .head { display: flex; align-items: center; gap: 8px; }
   .grow { flex: 1; }
+  .live { flex: none; padding: 1px 8px; border-radius: var(--r-pill); background: var(--tint-hover); color: var(--muted); font: 600 var(--fs-xs)/16px var(--font, system-ui); cursor: default; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
+  .live.yes { background: var(--ok-t); color: var(--ok); }
+  .live.bad { background: var(--fail-t); color: var(--fail); }
   .card.off .name, .card.off .rule, .card.off .desc, .card.off .said { opacity: 0.45; }
   .grip { all: unset; box-sizing: border-box; display: grid; place-items: center; padding: 4px 3px; border-radius: var(--r-sm); color: var(--muted); fill: currentColor; cursor: grab; touch-action: none; }
   .grip:hover { color: var(--text); background: var(--tint-hover); }
   .grip:focus-visible { outline: 2px solid var(--accent); }
-  .card.lifted { box-shadow: var(--shadow-lift); }
+  .card.lifted { opacity: 0.4; border-style: dashed; }
   .card.lifted .grip { cursor: grabbing; }
+  .ghost { position: fixed; z-index: var(--z-drag); pointer-events: none; padding: 6px 12px; white-space: nowrap; background: var(--raised); color: var(--text); border: 1px solid var(--accent); border-left: 4px solid var(--tone); border-radius: var(--r-md); box-shadow: var(--shadow-lift); }
   .more { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; color: var(--muted); font-size: var(--fs-sm); border-radius: var(--r-sm); padding: 1px 2px; }
   .more:hover { color: var(--text); }
   .more:focus-visible { outline: 2px solid var(--accent); }

@@ -32,8 +32,9 @@ func TestRequestVersion_EffectiveOutcomes(t *testing.T) {
 	}
 }
 
+// Before: a name with a space or a dot was refused, though nothing reads one apart.
 func TestValidOutcomeName(t *testing.T) {
-	for name, want := range map[string]bool{"ok": true, "not-found": true, "server_down": true, "a1": true, "": false, "has space": false, "a:b": false, "-x": false} {
+	for name, want := range map[string]bool{"ok": true, "not-found": true, "server_down": true, "a1": true, "not found": true, "v1.2 missing": true, "Ünï": true, "": false, " lead": false, "trail ": false, "a:b": false, "-x": false, "tab\there": false} {
 		if got := model.ValidOutcomeName(name); got != want {
 			t.Errorf("%q: got %v, want %v", name, got, want)
 		}

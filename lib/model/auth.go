@@ -115,6 +115,16 @@ func AuthParams(authType string) []string {
 	return nil
 }
 
+// APIKeyDefaultLocation is where an API key is sent when the block leaves "in" out.
+const APIKeyDefaultLocation = "header"
+
+// APIKeyLocations lists the values of an API key's "in" parameter: where the key is sent. The engine accepts these
+// (in any letter case) and refuses any other; a form offers them as a choice.
+//
+// Before: the engine held the list inside its own error check, so the editor showed "in" as an empty free-text box and
+// a typo was found only at the first send.
+func APIKeyLocations() []string { return []string{APIKeyDefaultLocation, "query", "cookie"} }
+
 // AuthSecretParams are the parameters of a scheme that hold credentials, which
 // a description or a snippet must not write out.
 func AuthSecretParams(authType string) []string {

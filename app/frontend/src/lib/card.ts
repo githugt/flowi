@@ -48,7 +48,7 @@ export function typeLabel(type: string): string {
   const labels: Record<string, string> = {
     request: 'Request', fetch: 'Request', webhook: 'Request', subflow: 'Flow', set: 'Set value', assert: 'Check',
     condition: 'Route', batch: 'Loop', run_till: 'Loop', parallel: 'Group', delay: 'Wait',
-    log: 'Output', save: 'Output', digest: 'Output', stop: 'Stop', loop_control: 'Loop control', note: 'Note',
+    log: 'Output', save: 'Output', digest: 'Output', stop: 'Stop', loop_control: 'Loop control', close: 'Close connections', note: 'Note',
   }
   return labels[type] ?? type
 }
@@ -58,7 +58,7 @@ export function typeIcon(type: string): string {
   const icons: Record<string, string> = {
     request: 'send', subflow: 'flow', fetch: 'globe', webhook: 'hook', set: 'variables', assert: 'assert',
     condition: 'usedby', batch: 'repeat', run_till: 'loop', parallel: 'list', delay: 'clock',
-    log: 'log', save: 'save', digest: 'chart', stop: 'stop', loop_control: 'skip-next', note: 'note',
+    log: 'log', save: 'save', digest: 'chart', stop: 'stop', loop_control: 'skip-next', close: 'close', note: 'note',
   }
   return icons[type] ?? 'list'
 }

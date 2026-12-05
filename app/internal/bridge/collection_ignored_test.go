@@ -66,3 +66,20 @@ func TestCollection_IgnoredProblems_and_StopIgnoring_Then_the_list_follows_the_b
 		t.Fatalf("left %+v", left)
 	}
 }
+
+// Before: nothing recorded where a person said an input comes from.
+func TestCollection_DecideLink_and_ForgetLinkDecision_Then_the_backend_holds_the_decision_until_it_is_taken_back(t *testing.T) {
+	// Arrange
+	app, b := checksApp(t)
+
+	// Act
+	err := app.Collection().DecideLink("C1", "orders/get", "orderId", "orders/create", "$.id", true)
+	held := len(b.Links)
+	rejected := held == 1 && b.Links[0].Rejected
+	forgetErr := app.Collection().ForgetLinkDecision("C1", "orders/get", "orderId", "orders/create", "$.id")
+
+	// Assert
+	if err != nil || forgetErr != nil || !rejected || len(b.Links) != 0 {
+		t.Fatalf("err %v forget %v held %d rejected %v left %+v", err, forgetErr, held, rejected, b.Links)
+	}
+}

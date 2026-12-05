@@ -53,7 +53,7 @@ func helpNodes() HelpItem {
 	return HelpItem{"nodes.<step>.<output>", "What an earlier step produced. A request step has status, headers and body; other steps list their outputs in the Data tab after a run.", "{{nodes.login.body.token}}"}
 }
 func helpVars() HelpItem {
-	return HelpItem{"vars.<name>", "A variable a step stored (extract, set, transform, calc, generate). Writing just {{name}} works too.", "{{vars.token}}"}
+	return HelpItem{"vars.<name>", "Everything but the environment in one place: the request's own variables, values a step passed in or stored (extract, set, transform, calc, generate), and in a post-hook what extract took. Writing just {{name}} finds these, then the environment.", "{{vars.token}}"}
 }
 func helpInputs() HelpItem {
 	return HelpItem{"inputs.<name>", "A value the flow was started with.", "{{inputs.email}}"}
@@ -143,27 +143,27 @@ func helpByContext() map[ExprContext]ExprHelp {
 			Intro: "Put an expression between {{ and }} in the URL, a header, a query value or the body.",
 			Names: []HelpItem{
 				helpEnv(), helpSecret(),
-				{"var.<name>", "A variable of this request version; an environment value of the same name wins.", "{{var.page}}"},
 				{"with.<name>", "A value the flow step passes in (its 'with' list).", "{{with.email}}"},
 				helpVars(), helpInputs(), helpNodes(), helpGenName(),
 			},
-			Examples: []string{"{{env.base_url}}/v1/users?page={{var.page}}", `{"email": "{{$email}}", "password": "{{secret.password}}"}`},
+			Examples: []string{"{{env.base_url}}/v1/users?page={{page}}", `{"email": "{{$email}}", "password": "{{secret.password}}"}`},
 		},
 		ExprRequestCheck: {
 			Title: "What you can check or read",
-			Intro: "Assert checks are tests written without braces. Extract reads a value from the response into a variable.",
+			Intro: "Assert checks are tests written without braces: name a variable as it is (body.name == example_name). Inside quotes, {{name}} is replaced by its value (\"id-{{n}}\"). Extract reads a value from the response into a variable.",
 			Names: []HelpItem{
 				{"status", "The HTTP status.", "status == 200"},
 				{"body", "The response body; a JSON body is already parsed.", "body.data.id != empty"},
 				{"headers", "Response headers; names are in lower case.", `headers["content-type"] contains "json"`},
 				{"response.*", "The same as a whole: response.status, response.headers, response.body, response.time.", "response.time < 800ms"},
-				helpEnv(), helpVars(), {"var.<name>", "A variable of this request version.", "var.page"},
+				{"request.*", "What was sent: request.method, request.url, request.headers, request.body (the text) and request.json (a JSON body, field by field).", `request.json.content == "v2"`},
+				helpEnv(), helpVars(),
 			},
 			Examples: []string{"status == 200", "body.items[0].id != empty", `headers["x-total"] == "10"`},
 		},
 		ExprMessageCheck: {
 			Title: "What you can check or read in a message request",
-			Intro: "Assert checks are tests written without braces. Hooks, extract and assert see the messages of the run once it has finished.",
+			Intro: "Assert checks are tests written without braces: name a variable as it is. Inside quotes, {{name}} is replaced by its value. Hooks, extract and assert see the messages of the run once it has finished.",
 			Names: []HelpItem{
 				{"messages", "The messages received, as a list. Each has body, headers and key.", "messages[0].body.id"},
 				{"all_messages", "Sent and received messages together.", "len(all_messages) == 2"},
@@ -176,7 +176,7 @@ func helpByContext() map[ExprContext]ExprHelp {
 		},
 		ExprDatasetCheck: {
 			Title: "What you can check or read in a dataset request",
-			Intro: "Assert checks are tests written without braces. Hooks, extract and assert see the rows of the query once it has run. A query has no HTTP status: use outcome and the rows.",
+			Intro: "Assert checks are tests written without braces: name a variable as it is. Inside quotes, {{name}} is replaced by its value. Hooks, extract and assert see the rows of the query once it has run. A query has no HTTP status: use outcome and the rows.",
 			Names: []HelpItem{
 				{"rows", "The rows, as a list. Each row is read by column name.", "rows[0].name"},
 				{"columns", "The column names, in order.", `columns[0] == "id"`},

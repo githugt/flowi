@@ -40,7 +40,7 @@ func (s *RequestService) Missing(node string) MissingView {
 			secrets = withValues(secrets, s.app.workspace.SelectedChain(), infos)
 		}
 		cur := o.req.Current()
-		known := knownWithOwn(vm.NewNameChecker(vars, secrets), keysOf(cur.Variables))
+		known := knownWithOwn(vm.NewNameChecker(vars, secrets), append(keysOf(cur.Variables), keptNamesOf(s.app.backend.KeptNames(o.req.Target()))...))
 		v.Environment = env
 		v.Vars = missingVars(templatedTexts(cur), known)
 	})
@@ -60,11 +60,21 @@ func withValues(declared []string, chain []string, infos []flowi.SecretInfo) []s
 	return out
 }
 
-// knownWithOwn also counts the request's own variables ({{name}} or {{var.name}}) as defined.
+// keptNamesOf is the names of kept values.
+func keptNamesOf(kept []flowi.KeptName) []string {
+	out := make([]string, 0, len(kept))
+	for _, k := range kept {
+		out = append(out, k.Name)
+	}
+	return out
+}
+
+// knownWithOwn also counts the request's own variables and the values other sends keep ({{name}}, {{vars.name}} or
+// {{saved.name}}) as defined.
 func knownWithOwn(known func(string) bool, own []string) func(string) bool {
 	return func(expr string) bool {
 		root, rest, _ := strings.Cut(strings.TrimSpace(expr), ".")
-		if root == "var" {
+		if root == "var" || root == "vars" || root == "saved" {
 			root, _, _ = strings.Cut(rest, ".")
 		}
 		return slices.Contains(own, root) || known(expr)

@@ -83,13 +83,31 @@ func trashRow(it flowi.TrashedItem, mounted map[model.ID]string) TrashItemView {
 	return row
 }
 
-// after is how long a draft may sit unused: ui.drafts_trash_after.
-func (s *TrashService) after() time.Duration {
-	if v, ok := s.app.backend.Settings("").Get("ui.drafts_trash_after"); ok {
+// after is how long a draft may sit unused: ui.drafts_trash_after, 0 for never.
+func (s *TrashService) after() time.Duration { return s.duration("ui.drafts_trash_after") }
+
+// purgeAfter is how long an item stays in the trash: ui.trash_purge_after, 0 for until it is deleted by hand.
+func (s *TrashService) purgeAfter() time.Duration { return s.duration("ui.trash_purge_after") }
+
+func (s *TrashService) duration(name string) time.Duration {
+	if v, ok := s.app.backend.Settings("").Get(name); ok {
 		d, _ := v.Value.(time.Duration)
 		return d
 	}
 	return 0
+}
+
+// over is the limit of the drafts: whether ui.drafts_trash_over_enabled is on, and ui.drafts_trash_over.
+func (s *TrashService) over() (on bool, limit int) {
+	r := s.app.backend.Settings("")
+	if v, ok := r.Get("ui.drafts_trash_over_enabled"); ok {
+		on, _ = v.Value.(bool)
+	}
+	if v, ok := r.Get("ui.drafts_trash_over"); ok {
+		n, _ := v.Value.(int64)
+		limit = int(n)
+	}
+	return on, limit
 }
 
 func afterText(d time.Duration) string {
@@ -104,9 +122,14 @@ func afterText(d time.Duration) string {
 	return d.String()
 }
 
-// Sweep moves the try-out requests and flows of the Drafts that were not changed for
-// ui.drafts_trash_after to the trash, except those open in a tab (open lists the tree
-// rows of the tabs). It returns how many it moved; the tree and the trash update.
+// Sweep applies the three automatic rules of the trash and returns how many drafts it moved there; the tree and the
+// trash update. open lists the tree rows of the tabs: a draft open in a tab is never moved.
+//
+//  1. ui.drafts_trash_after: drafts of Scratch not changed for that long (off when 0s).
+//  2. ui.drafts_trash_over_enabled with ui.drafts_trash_over: the oldest drafts beyond that many (off by default).
+//  3. ui.trash_purge_after: items that have been in the trash that long are deleted for good (30 days by default).
+//
+// A draft that was put back from the trash is left alone by 1 and 2 until it is changed.
 func (s *TrashService) Sweep(open []string) int {
 	inUse := map[string]bool{}
 	for _, row := range open {
@@ -115,19 +138,36 @@ func (s *TrashService) Sweep(open []string) int {
 			inUse[parts[0]+":"+parts[2]] = true
 		}
 	}
-	moved, err := s.app.backend.TrashStaleDrafts(s.after(), func(kind string, id model.ID) bool {
+	isOpen := func(kind string, id model.ID) bool {
 		prefix := map[string]string{flowi.TrashRequest: "r", flowi.TrashFlow: "f"}[kind]
 		return inUse[prefix+":"+string(id)]
-	})
-	if err != nil {
-		s.app.emit("trash", s.view(vm.ErrorText(err)))
-		return 0
 	}
-	if len(moved) > 0 {
+	moved := 0
+	var err error
+	if d := s.after(); d > 0 {
+		var items []flowi.TrashedItem
+		items, err = s.app.backend.TrashStaleDrafts(d, isOpen)
+		moved += len(items)
+	}
+	if on, limit := s.over(); on && err == nil {
+		var items []flowi.TrashedItem
+		items, err = s.app.backend.TrashExcessDrafts(limit, isOpen)
+		moved += len(items)
+	}
+	purged := 0
+	if err == nil {
+		purged, err = s.app.backend.PurgeTrashOlderThan(s.purgeAfter())
+	}
+	if moved > 0 {
 		s.app.actor.Do(s.app.workspace.Load)
+	}
+	switch {
+	case err != nil:
+		s.app.emit("trash", s.view(vm.ErrorText(err)))
+	case moved > 0 || purged > 0:
 		s.app.emit("trash", s.view(""))
 	}
-	return len(moved)
+	return moved
 }
 
 // Restore puts an item back (where a delete took it from, or into the Drafts) and returns the path it got.

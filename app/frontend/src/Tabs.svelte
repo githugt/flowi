@@ -14,6 +14,8 @@
     tone?: 'fail'
     title?: string
     disabled?: boolean
+    /** Something follows the label through `after` (a dot, a pill), so the tab is wider than its words. */
+    mark?: boolean
   }
 
   let {

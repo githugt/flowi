@@ -107,6 +107,14 @@
               },
               "regex": {
                 "type": "string"
+              },
+              "keep": {
+                "enum": [
+                  "request",
+                  "collection",
+                  "global"
+                ],
+                "description": "Also keep the value in memory for this scope, so other requests read it as a plain {{name}}; left out, it lives only for this send"
               }
             }
           }
@@ -416,6 +424,10 @@
         "timeout": {
           "type": "string",
           "description": "A duration, such as 5s."
+        },
+        "no_timeout": {
+          "type": "boolean",
+          "description": "With count: all, keep listening with no timeout until the send is stopped."
         },
         "match": {
           "type": "string",

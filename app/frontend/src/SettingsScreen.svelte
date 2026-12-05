@@ -4,6 +4,8 @@
   import { acceptsText, defaultNote } from './lib/settinghint'
   import { isEnter } from './lib/enterkey'
   import Select from './Select.svelte'
+  import TrashSettings from './TrashSettings.svelte'
+  import { TRASH_SETTINGS } from './lib/trashsettings'
   import TextInput from './TextInput.svelte'
   import Toggle from './Toggle.svelte'
   import { SettingsService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -33,6 +35,10 @@
   // A search or the Modified filter looks across all sections; otherwise a tab narrows the page.
   const searching = $derived(!!query || onlyModified)
   const isURLColour = (f: SettingView) => f.name.startsWith('appearance.url.')
+  // The four Trash rules are one control (TrashSettings, the same as on the Trash tab), shown once in the section of
+  // the first of them that the search or the Modified filter lets through, instead of four raw fields.
+  const isTrash = (f: SettingView) => (TRASH_SETTINGS as readonly string[]).includes(f.name)
+  const trashHome = $derived(fields.find(isTrash))
   // Each section's settings, URL colours kept apart at the end of Appearance.
   const bySection = $derived(
     SECTIONS.map((s) => ({ name: s, fields: fields.filter((f) => sectionOf(f.name) === s && !isURLColour(f)) })),
@@ -148,7 +154,7 @@
           <Button small title="Put every weaker choice above back to the built-in one" onclick={() => weakLines(posture(all)).forEach((p) => SettingsService.Set(p.name, p.safe))}>Reset to safe defaults</Button>
         {/if}
       {/if}
-      {#each s.fields as f (f.name)}{@render field(f)}{/each}
+      {#each s.fields as f (f.name)}{#if !isTrash(f)}{@render field(f)}{:else if f.name === trashHome?.name}<TrashSettings />{/if}{/each}
       {#if s.name === 'Appearance' && urlColours.length}
         <details class="sub">
           <summary>URL colours <Button variant="link" onclick={() => SettingsService.ResetGroup('appearance.url')}>Reset all</Button></summary>

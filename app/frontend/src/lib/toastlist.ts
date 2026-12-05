@@ -15,6 +15,8 @@ export interface Toast {
   action?: ToastAction
   /** How many times the same message arrived while this one was on screen. */
   count?: number
+  /** How long it stays in milliseconds: the draining line on the toast shows it. */
+  life?: number
 }
 
 export const MAX_TOASTS = 4

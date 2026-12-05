@@ -32,7 +32,7 @@ func kindRules() map[string]kindRule {
 		"grpc":       {rows: []string{"send", "hooks", "outcomes", "settings"}, authInSend: true, prop: "metadata", props: "metadata", sendWord: "UNARY"},
 		"dataset":    {rows: []string{"send", "hooks", "outcomes", "settings"}, prop: "param", props: "params", sendWord: "SQL"},
 		"ws":         {rows: []string{"inputs", "send", "receive", "connection", "hooks", "outcomes"}, inputs: []string{"auth", "headers"}, sendWord: "SEND", recvWord: "LISTEN"},
-		"sse":        {rows: []string{"inputs", "receive", "hooks", "outcomes", "settings"}, inputs: []string{"auth", "query", "headers"}, recvWord: "LISTEN", sendWord: "LISTEN"},
+		"sse":        {rows: []string{"inputs", "receive", "connection", "hooks", "outcomes", "settings"}, inputs: []string{"auth", "query", "headers"}, recvWord: "LISTEN", sendWord: "LISTEN"},
 		"mqtt":       {rows: []string{"send", "receive", "connection", "hooks", "outcomes", "settings"}, prop: "property", props: "properties", sendWord: "PUBLISH", recvWord: "SUBSCRIBE"},
 		"nats":       {rows: []string{"send", "receive", "connection", "hooks", "outcomes"}, prop: "header", props: "headers", sendWord: "PUBLISH", recvWord: "SUBSCRIBE"},
 		"kafka":      {rows: []string{"send", "receive", "hooks", "outcomes", "settings"}, prop: "header", props: "headers", sendWord: "PRODUCE", recvWord: "CONSUME"},

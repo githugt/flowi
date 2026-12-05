@@ -498,3 +498,67 @@ describe('quitting with unsaved work', () => {
     expect(fake.called('SystemService.Quit')).toBe(true)
   })
 })
+
+describe('Find anything and the command palette', () => {
+  it('should open Find anything with Cmd/Ctrl+K, close it with the same key, and leave the sidebar field to its own command', async () => {
+    // Before: Cmd/Ctrl+K only moved the cursor into the sidebar's filter field.
+    // Arrange
+    const { app } = await freshWindow()
+
+    // Act
+    app.onMenu('jump')
+    const opened = [app.paletteOpen, app.findMode, app.jumpRequests]
+    app.onMenu('jump')
+    const closed = [app.paletteOpen, app.findMode]
+    app.onMenu('filter-sidebar')
+
+    // Assert
+    expect(opened).toEqual([true, true, 0])
+    expect(closed).toEqual([false, false])
+    expect(app.jumpRequests).toBe(1)
+  })
+
+  it('should switch between Find anything and the commands without closing, and open the commands plain after a find was closed', async () => {
+    // Arrange
+    const { app } = await freshWindow()
+    app.onMenu('jump')
+
+    // Act
+    app.onMenu('palette')
+    const switched = [app.paletteOpen, app.findMode]
+    app.onMenu('jump')
+    const back = [app.paletteOpen, app.findMode]
+    app.paletteOpen = false // Escape
+    app.onMenu('palette')
+
+    // Assert
+    expect(switched).toEqual([true, false])
+    expect(back).toEqual([true, true])
+    expect([app.paletteOpen, app.findMode]).toEqual([true, false])
+  })
+})
+
+describe('the trash rules', () => {
+  const rules = (over: string) => ({ groups: [{ name: 'Appearance', fields: [{ name: 'ui.drafts_trash_over', kind: 'int', value: over, description: '', source: 'default', userSet: false }] }], appearance: { theme: 'dark', accent: '', sendButton: 'orange', density: '', hideSensitive: false } }) as never
+
+  it('should sweep again when a trash setting changes, not at the next half hour, and not for other changes', async () => {
+    // Before: a changed rule only applied at the next half-hourly pass.
+    const { app } = await freshWindow()
+    quietStart()
+    await app.init()
+    const start = fake.callsTo('TrashService.Sweep').length
+    await vi.advanceTimersByTimeAsync(0) // the first pass ends
+
+    app.noteTrashRules(rules('20')) // the first view only records the values
+    const afterFirst = fake.callsTo('TrashService.Sweep').length
+    app.noteTrashRules(rules('20'))
+    const afterSame = fake.callsTo('TrashService.Sweep').length
+    app.noteTrashRules(rules('5'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect([start, afterFirst, afterSame]).toEqual([1, 1, 1])
+    expect(fake.callsTo('TrashService.Sweep').length).toBe(2)
+    const src = (await import('./app.svelte?raw')).default as string
+    expect(src).toContain('this.noteTrashRules(v)') // applySettings, the one place every settings view goes through
+  })
+})
