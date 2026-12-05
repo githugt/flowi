@@ -53,14 +53,16 @@ func (b *Backend) SetCollectionVariables(id model.ID, rows []model.KeyValue, _ f
 
 // madeUpDescriptions are the descriptions the made-up collection kept, with how many requests each makes: the
 // AsyncAPI one is left over from an import whose requests are gone, so the page has an orphan to show.
-var madeUpDescriptions = []string{"descriptions/shop.openapi.yaml", "descriptions/orders.asyncapi.yaml", "protos/shop.proto"}
+func madeUpDescriptions() []string {
+	return []string{"descriptions/shop.openapi.yaml", "descriptions/orders.asyncapi.yaml", "protos/shop.proto"}
+}
 
 // DescriptionFiles are the descriptions the made-up collection kept, less the ones removed from the page.
 func (b *Backend) DescriptionFiles(model.ID) []string {
 	b.descMu.Lock()
 	defer b.descMu.Unlock()
 	var out []string
-	for _, f := range madeUpDescriptions {
+	for _, f := range madeUpDescriptions() {
 		if !b.removed[f] {
 			out = append(out, f)
 		}
@@ -75,7 +77,7 @@ func (b *Backend) DescriptionRequests(model.ID) map[string]int {
 
 // RemoveDescription takes a made-up description off the page, and out of what can be saved.
 func (b *Backend) RemoveDescription(_ model.ID, file string) error {
-	if !slices.Contains(madeUpDescriptions, file) {
+	if !slices.Contains(madeUpDescriptions(), file) {
 		return errors.New("the collection keeps no description with that file")
 	}
 	b.descMu.Lock()

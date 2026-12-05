@@ -3,6 +3,7 @@
 package flowi
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,7 +94,7 @@ func TestDecideLink_Given_an_incomplete_decision_When_made_Then_it_is_refused(t 
 	err := w.DecideLink(c, LinkDecision{Request: "pets/get", Input: "petId"})
 
 	// Assert
-	if err != ErrLinkDecisionIncomplete {
+	if !errors.Is(err, ErrLinkDecisionIncomplete) {
 		t.Fatalf("err = %v", err)
 	}
 }

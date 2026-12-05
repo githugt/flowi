@@ -56,10 +56,10 @@ func shopCollections() []model.Collection {
 	}}
 }
 
-var at = time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC)
+func at() time.Time { return time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC) }
 
 func run(id, status, trigger, env string, ago time.Duration) flowi.RunSummary {
-	return flowi.RunSummary{ID: id, Status: status, Trigger: trigger, Env: env, Started: at.Add(-ago), Duration: 6*time.Minute + 12*time.Second}
+	return flowi.RunSummary{ID: id, Status: status, Trigger: trigger, Env: env, Started: at().Add(-ago), Duration: 6*time.Minute + 12*time.Second}
 }
 
 func TestScheduleStandings_Given_a_failed_last_run_When_read_Then_the_schedule_carries_it(t *testing.T) {
@@ -153,7 +153,7 @@ func TestScheduleStandings_Given_no_environment_or_a_disabled_schedule_Then_noth
 }
 
 func TestUnattendedFailures_Given_flows_run_by_others_When_listed_Then_only_a_recent_failure_of_an_unscheduled_flow_shows(t *testing.T) {
-	now := at.Add(time.Hour)
+	now := at().Add(time.Hour)
 	b := &standingBackend{Backend: &vmtest.Backend{}, runs: map[model.ID][]flowi.RunSummary{
 		"F1": {run("A", "failed", "schedule:nightly", "staging", time.Hour)}, // scheduled: the schedule reports it
 		"F2": {run("B", "failed", "trigger:ci", "staging", 2*time.Hour)},
@@ -173,7 +173,7 @@ func TestUnattendedFailures_Given_flows_run_by_others_When_listed_Then_only_a_re
 }
 
 func TestUnattendedFailures_Given_my_own_run_or_an_old_or_passing_one_Then_it_stays_quiet(t *testing.T) {
-	now := at.Add(time.Hour)
+	now := at().Add(time.Hour)
 	cases := map[string]flowi.RunSummary{
 		"by the window":  run("A", "failed", "app", "staging", time.Hour),
 		"trigger absent": run("B", "failed", "", "staging", time.Hour),
@@ -206,8 +206,8 @@ func TestNeedsYou_Given_failures_and_missing_values_When_listed_Then_the_worst_c
 	flow := vm.FlowOption{Collection: "Shop", CollectionID: "C1", ID: "F1", Path: "soak"}
 	standings := []vm.ScheduleStanding{
 		{Name: "weekly", Env: "prod", Found: true, Flow: flow, Needs: []flowi.Need{{Kind: flowi.NeedSecretValue, Name: "token"}, {Kind: flowi.NeedVariable, Name: "region"}}},
-		{Name: "older", Found: true, Flow: flow, Last: &vm.LastRun{ID: "R1", Status: "failed", Env: "staging", Trigger: "schedule:older", At: at.Add(-5 * time.Hour), Duration: 1500 * time.Millisecond}},
-		{Name: "nightly", Found: true, Flow: flow, Last: &vm.LastRun{ID: "R7", Status: "aborted", Env: "staging", Trigger: "schedule:nightly", At: at, Duration: 6*time.Minute + 12*time.Second}},
+		{Name: "older", Found: true, Flow: flow, Last: &vm.LastRun{ID: "R1", Status: "failed", Env: "staging", Trigger: "schedule:older", At: at().Add(-5 * time.Hour), Duration: 1500 * time.Millisecond}},
+		{Name: "nightly", Found: true, Flow: flow, Last: &vm.LastRun{ID: "R7", Status: "aborted", Env: "staging", Trigger: "schedule:nightly", At: at(), Duration: 6*time.Minute + 12*time.Second}},
 		{Name: "ghost"},
 	}
 
@@ -255,7 +255,7 @@ func TestNeedsYou_Given_a_new_run_for_the_same_schedule_Then_the_item_id_changes
 }
 
 func TestNeedsYou_Given_an_unattended_failure_Then_it_names_the_flow_and_opens_its_run(t *testing.T) {
-	u := vm.UnattendedRun{Flow: vm.FlowOption{CollectionID: "C1", ID: "F2", Path: "checkout"}, Last: vm.LastRun{ID: "B", Status: "error", Trigger: "trigger:ci", Env: "staging", At: at, Duration: 800 * time.Millisecond}}
+	u := vm.UnattendedRun{Flow: vm.FlowOption{CollectionID: "C1", ID: "F2", Path: "checkout"}, Last: vm.LastRun{ID: "B", Status: "error", Trigger: "trigger:ci", Env: "staging", At: at(), Duration: 800 * time.Millisecond}}
 
 	got := vm.NeedsYou(nil, []vm.UnattendedRun{u})
 
@@ -280,7 +280,7 @@ func TestSchedules_Standings_Given_a_failed_run_of_the_flow_When_loaded_Then_the
 
 func TestScheduleStandings_Given_a_run_with_no_ending_When_it_is_old_Then_it_is_unfinished_and_bad_and_when_recent_it_is_running(t *testing.T) {
 	// Before: only "aborted" counted as not finished; a report with no status read as a word the screens had no text for.
-	now := at.Add(time.Hour)
+	now := at().Add(time.Hour)
 	old := run("OLD", "", "schedule:nightly", "staging", 10*time.Hour) // started 9 h before now
 	recent := run("NEW", "running", "schedule:nightly", "staging", 30*time.Minute)
 	schedules := []model.Schedule{{Name: "nightly", Flow: "soak", Env: "staging"}}

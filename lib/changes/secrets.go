@@ -257,7 +257,7 @@ func candidatesOf(entity any) []candidate {
 func (w *walker) walk(v any, key string, ctx place) {
 	switch x := v.(type) {
 	case map[string]any:
-		w.walkMap(x, key, ctx)
+		w.walkMap(x, ctx)
 	case []any:
 		for _, e := range x {
 			w.walk(e, key, w.versionOf(key, e, ctx))
@@ -289,7 +289,7 @@ func isRow(m map[string]any) (name, value string, ok bool) {
 	return "", "", false
 }
 
-func (w *walker) walkMap(m map[string]any, key string, ctx place) {
+func (w *walker) walkMap(m map[string]any, ctx place) {
 	if name, value, ok := isRow(m); ok {
 		w.add(name, value, true, ctx)
 		return

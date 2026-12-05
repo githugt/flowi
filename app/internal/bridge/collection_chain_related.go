@@ -43,23 +43,30 @@ type ChainRelated struct {
 	Chosen  bool   `json:"chosen"` // it is a step of the chain now
 }
 
-// verbRoles maps the verbs a request name starts with, or contains, to what it does to the thing it names.
-var verbRoles = map[string]string{
-	"create": roleCreate, "add": roleCreate, "new": roleCreate, "post": roleCreate, "register": roleCreate, "make": roleCreate,
-	"insert": roleCreate, "submit": roleCreate, "place": roleCreate, "open": roleCreate, "seed": roleCreate, "setup": roleCreate,
-	"get": roleRead, "list": roleRead, "fetch": roleRead, "read": roleRead, "show": roleRead, "find": roleRead, "search": roleRead,
-	"query": roleRead, "view": roleRead, "retrieve": roleRead, "lookup": roleRead, "browse": roleRead, "check": roleRead,
-	"update": roleUpdate, "edit": roleUpdate, "modify": roleUpdate, "patch": roleUpdate, "put": roleUpdate, "set": roleUpdate,
-	"change": roleUpdate, "replace": roleUpdate, "pay": roleUpdate, "confirm": roleUpdate, "approve": roleUpdate,
-	"delete": roleDelete, "remove": roleDelete, "destroy": roleDelete, "cancel": roleDelete, "clear": roleDelete, "drop": roleDelete,
-	"revoke": roleDelete, "purge": roleDelete,
+// verbRole says what a verb that a request name starts with, or contains, does to the thing it names.
+func verbRole(w string) (string, bool) {
+	switch w {
+	case "create", "add", "new", "post", "register", "make", "insert", "submit", "place", "open", "seed", "setup":
+		return roleCreate, true
+	case "get", "list", "fetch", "read", "show", "find", "search", "query", "view", "retrieve", "lookup", "browse", "check":
+		return roleRead, true
+	case "update", "edit", "modify", "patch", "put", "set", "change", "replace", "pay", "confirm", "approve":
+		return roleUpdate, true
+	case "delete", "remove", "destroy", "cancel", "clear", "drop", "revoke", "purge":
+		return roleDelete, true
+	}
+	return "", false
 }
 
-// fillerWords carry no resource: they join a verb to its object. Version words (v1) are dropped separately.
-var fillerWords = map[string]bool{
-	"a": true, "an": true, "the": true, "of": true, "by": true, "for": true, "to": true, "from": true, "with": true, "and": true,
-	"all": true, "one": true, "single": true, "many": true, "my": true, "id": true, "ids": true, "api": true, "rest": true,
-	"request": true, "requests": true, "call": true, "endpoint": true,
+// isFillerWord says whether a word carries no resource: fillers join a verb to its object. Version words (v1) are
+// dropped separately.
+func isFillerWord(w string) bool {
+	switch w {
+	case "a", "an", "the", "of", "by", "for", "to", "from", "with", "and", "all", "one", "single", "many", "my", "id", "ids",
+		"api", "rest", "request", "requests", "call", "endpoint":
+		return true
+	}
+	return false
 }
 
 // nameWords splits a name into lower-case words: on spaces, underscores, hyphens, dots and slashes, between a lower-case
@@ -126,7 +133,7 @@ func resourceWords(s string) []string {
 	var out []string
 	for _, w := range nameWords(s) {
 		// A letter alone is what "v2" leaves once it is split from its number.
-		if _, verb := verbRoles[w]; verb || fillerWords[w] || isVersionWord(w) || len(w) < 2 || strings.Trim(w, "0123456789") == "" {
+		if _, verb := verbRole(w); verb || isFillerWord(w) || isVersionWord(w) || len(w) < 2 || strings.Trim(w, "0123456789") == "" {
 			continue
 		}
 		if st := stemWord(w); !slices.Contains(out, st) {
@@ -156,7 +163,7 @@ func folderLabel(r model.Request) string {
 // roleOf is what a request does to its resource: the first verb in its name, else what its HTTP method does.
 func roleOf(r model.Request) string {
 	for _, w := range nameWords(requestLabel(r)) {
-		if role, ok := verbRoles[w]; ok {
+		if role, ok := verbRole(w); ok {
 			return role
 		}
 	}
@@ -210,7 +217,20 @@ func matchScore(goalName, goalFolder, candName, candFolder []string) (int, strin
 	return 0, ""
 }
 
-var roleOrder = []string{roleCreate, roleRead, roleUpdate, roleDelete}
+// roleRank is where a role comes in the order requests make sense to send: create, read, update, delete. -1 is no role.
+func roleRank(role string) int {
+	switch role {
+	case roleCreate:
+		return 0
+	case roleRead:
+		return 1
+	case roleUpdate:
+		return 2
+	case roleDelete:
+		return 3
+	}
+	return -1
+}
 
 // relatedRequests ranks the requests of the collection whose names say they are about what the goal is about, best match
 // first and, among equals, in the order they make sense to send (create, read, update). A request that removes things is
@@ -245,7 +265,7 @@ func relatedRequests(c model.Collection, goal model.Request, inChain map[string]
 		if a.Score != b.Score {
 			return b.Score - a.Score
 		}
-		if ra, rb := slices.Index(roleOrder, a.Role), slices.Index(roleOrder, b.Role); ra != rb {
+		if ra, rb := roleRank(a.Role), roleRank(b.Role); ra != rb {
 			return ra - rb
 		}
 		return strings.Compare(a.Request, b.Request)
@@ -270,7 +290,7 @@ func orderedExtras(c model.Collection, goal string, extras []string) []string {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b string) int {
-		return slices.Index(roleOrder, roleOf(byPath[a])) - slices.Index(roleOrder, roleOf(byPath[b]))
+		return roleRank(roleOf(byPath[a])) - roleRank(roleOf(byPath[b]))
 	})
 	return out
 }

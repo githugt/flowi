@@ -25,12 +25,14 @@ func keptApp(t *testing.T, kept []flowi.KeptName, saved []flowi.SavedValue) (*Ap
 	return app, req, b
 }
 
-var createExample = []flowi.KeptName{{Name: "example_id", Scope: model.KeepCollection, Source: "examples/create.yaml"}}
+func createExample() []flowi.KeptName {
+	return []flowi.KeptName{{Name: "example_id", Scope: model.KeepCollection, Source: "examples/create.yaml"}}
+}
 
 // Before: a value another request extracts was reported as "not set in env1", red in the address bar, because only
 // the environment and the request's own variables counted.
 func TestRequestService_URLSpans_Given_a_name_another_send_keeps_Then_it_is_known_and_says_where_it_comes_from(t *testing.T) {
-	app, req, _ := keptApp(t, createExample, nil)
+	app, req, _ := keptApp(t, createExample(), nil)
 
 	spans := app.Requests().URLSpans(req, "http://x/{{example_id}}")
 
@@ -46,7 +48,7 @@ func TestRequestService_URLSpans_Given_a_name_another_send_keeps_Then_it_is_know
 }
 
 func TestRequestService_URLSpans_Given_a_name_nothing_defines_Then_it_stays_unknown(t *testing.T) {
-	app, req, _ := keptApp(t, createExample, nil)
+	app, req, _ := keptApp(t, createExample(), nil)
 
 	spans := app.Requests().URLSpans(req, "http://x/{{other_id}}")
 
@@ -56,7 +58,7 @@ func TestRequestService_URLSpans_Given_a_name_nothing_defines_Then_it_stays_unkn
 }
 
 func TestRequestService_Suggest_Given_kept_names_Then_the_bare_name_and_saved_form_are_offered(t *testing.T) {
-	app, req, _ := keptApp(t, createExample, nil)
+	app, req, _ := keptApp(t, createExample(), nil)
 
 	bare := app.Requests().Suggest(req, "{{exa", len("{{exa"))
 	explicit := app.Requests().Suggest(req, "{{saved.", len("{{saved."))
@@ -70,7 +72,7 @@ func TestRequestService_Suggest_Given_kept_names_Then_the_bare_name_and_saved_fo
 }
 
 func TestRequestService_ExpressionNames_Given_kept_names_Then_they_are_offered_for_checks_and_extracts(t *testing.T) {
-	app, req, _ := keptApp(t, createExample, nil)
+	app, req, _ := keptApp(t, createExample(), nil)
 
 	names := app.Requests().ExpressionNames(req)
 
@@ -80,7 +82,7 @@ func TestRequestService_ExpressionNames_Given_kept_names_Then_they_are_offered_f
 }
 
 func TestFlowService_ExpressionNames_Given_kept_names_Then_hook_steps_are_offered_them_in_every_phase(t *testing.T) {
-	app, req, b := keptApp(t, createExample, nil)
+	app, req, b := keptApp(t, createExample(), nil)
 	_ = b
 	v, err := app.Hooks().Open(req)
 	if err != nil {

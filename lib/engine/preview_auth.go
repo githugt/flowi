@@ -16,7 +16,7 @@ import (
 // previewAuthTypes are the schemes a preview can show: they are worked out from the auth block alone, with no call to
 // a token endpoint, no prompt and no challenge from the server. The others (OAuth 2.0, Digest, NTLM and the schemes
 // that sign the finished request) are added only when the request is sent.
-var previewAuthTypes = []string{model.AuthAPIKey, model.AuthBasic, model.AuthJWT}
+func previewAuthTypes() []string { return []string{model.AuthAPIKey, model.AuthBasic, model.AuthJWT} }
 
 // previewAuth adds what the request's auth block puts on the request (a header, a query parameter or a cookie) to the
 // preview, so a code snippet carries the credential the send will. Before: a preview showed the request without it, so
@@ -27,7 +27,7 @@ var previewAuthTypes = []string{model.AuthAPIKey, model.AuthBasic, model.AuthJWT
 // encode the template text.
 func (x *execution) previewAuth(p *Preview, includeSecrets bool) {
 	a := p.auth
-	if a == nil || !slices.Contains(previewAuthTypes, a.Type) {
+	if a == nil || !slices.Contains(previewAuthTypes(), a.Type) {
 		return
 	}
 	if a.Type != model.AuthAPIKey && hasTemplate(a.Params) {

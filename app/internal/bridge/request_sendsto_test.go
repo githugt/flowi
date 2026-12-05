@@ -138,10 +138,12 @@ func TestRequestService_TemplateSpans_should_say_where_each_variable_comes_from(
 	for _, s := range spans {
 		got[s.Text] = s.Source
 	}
-	want := map[string]string{"{{env.base_url}}": "env", "{{secret.password}}": "secret", "{{$uuid-v4}}": "generator", "{{nope}}": "missing", " plain": ""}
-	for text, source := range want {
-		if got[text] != source {
-			t.Errorf("source of %q = %q, want %q (all: %v)", text, got[text], source, got)
+	want := []struct{ text, source string }{
+		{"{{env.base_url}}", "env"}, {"{{secret.password}}", "secret"}, {"{{$uuid-v4}}", "generator"}, {"{{nope}}", "missing"}, {" plain", ""},
+	}
+	for _, w := range want {
+		if got[w.text] != w.source {
+			t.Errorf("source of %q = %q, want %q (all: %v)", w.text, got[w.text], w.source, got)
 		}
 	}
 }

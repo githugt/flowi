@@ -75,15 +75,15 @@ func (w *Workspace) TrashStaleDrafts(olderThan time.Duration, open func(kind str
 }
 
 // TrashExcessDrafts moves the oldest requests and flows of the Scratch draft to the trash while Scratch holds more
-// than max of them. Oldest is the one whose file was written longest ago. One that open says is in use, or that was
-// restored from the trash and not changed since, is never moved, so Scratch may stay over max when only those are
-// left. Nothing is removed for good. A max below 1 moves nothing.
-func (w *Workspace) TrashExcessDrafts(max int, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
-	if max < 1 {
+// than limit of them. Oldest is the one whose file was written longest ago. One that open says is in use, or that was
+// restored from the trash and not changed since, is never moved, so Scratch may stay over limit when only those are
+// left. Nothing is removed for good. A limit below 1 moves nothing.
+func (w *Workspace) TrashExcessDrafts(limit int, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
+	if limit < 1 {
 		return nil, nil
 	}
 	return w.trashScratch(open, func(all, movable []draftRef) []draftRef {
-		excess := len(all) - max
+		excess := len(all) - limit
 		if excess <= 0 {
 			return nil
 		}

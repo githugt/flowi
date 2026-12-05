@@ -19,6 +19,15 @@ import (
 
 type reportNode = report.Node
 
+// isolateTempDir points os.TempDir at an empty folder of the test: TMPDIR on Linux and macOS, TMP and TEMP on Windows.
+func isolateTempDir(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, dir)
+	}
+}
+
 // filesUnder lists every file below dir, relative, sorted: what a run left in a folder.
 func filesUnder(t *testing.T, dir string) []string {
 	t.Helper()
@@ -67,7 +76,7 @@ func TestTryFlow_Given_a_draft_that_is_not_saved_When_run_Then_it_sends_for_real
 	// Before: RunFlow needed a saved flow, so trying a flow a program built meant creating it first, and the run
 	// stayed in a flow's history.
 	// Arrange
-	t.Setenv("TMPDIR", t.TempDir()) // where the run's own folder is made: it must be empty again afterwards
+	isolateTempDir(t) // where the run's own folder is made: it must be empty again afterwards
 	w := demoWorkspace(t)
 	collection, draft := tryDraft(t, w)
 	flows := len(w.Collections()[0].Flows)
@@ -158,7 +167,7 @@ func runDirs(t *testing.T, w *Workspace, collection model.ID) []string {
 
 func TestTryFlow_Given_a_run_in_progress_When_the_context_is_cancelled_Then_it_ends_cancelled_and_its_folder_is_gone(t *testing.T) {
 	// Arrange
-	t.Setenv("TMPDIR", t.TempDir())
+	isolateTempDir(t)
 	w := demoWorkspace(t)
 	collection, draft := tryDraft(t, w)
 	started := make(chan struct{}, 1)
@@ -205,7 +214,7 @@ func TestTryFlow_Given_a_run_that_cannot_start_When_asked_Then_it_is_refused_bef
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("TMPDIR", t.TempDir())
+			isolateTempDir(t)
 
 			run, err := w.TryFlow(context.Background(), tc.coll, tc.flow, tc.opts)
 

@@ -35,8 +35,14 @@ const (
 	inputNothing   = "nothing" // nothing is known to produce it
 )
 
-// genericFields are names that turn up in nearly every response, so matching one alone says little.
-var genericFields = map[string]bool{"id": true, "uuid": true, "name": true, "data": true, "value": true, "type": true, "status": true, "code": true, "key": true, "total": true, "count": true, "message": true, "result": true, "items": true}
+// isGenericField says whether a field name is one that turns up in nearly every response, so matching one alone says little.
+func isGenericField(f string) bool {
+	switch f {
+	case "id", "uuid", "name", "data", "value", "type", "status", "code", "key", "total", "count", "message", "result", "items":
+		return true
+	}
+	return false
+}
 
 // maxSuggestions is how many suggestions an input shows. More than a few is noise.
 const maxSuggestions = 3
@@ -428,13 +434,13 @@ func scoreLink(input string, target model.Request, s sourceField, source model.R
 	score := 0
 	var reasons []string
 	switch {
-	case n == f && !genericFields[f]:
+	case n == f && !isGenericField(f):
 		score, reasons = 3, []string{"the name matches: " + s.name}
 	case n == f:
 		score, reasons = 1, []string{"only a common name matches (" + s.name + ")"}
 	case (f == "id" || f == "uuid") && resource != "" && n == resource+f:
 		score, reasons = 3, []string{"its resource, " + resource + ", returns " + s.name}
-	case len(f) >= 4 && !genericFields[f] && strings.HasSuffix(n, f):
+	case len(f) >= 4 && !isGenericField(f) && strings.HasSuffix(n, f):
 		score, reasons = 2, []string{"the name ends with " + s.name}
 	}
 	if seen {

@@ -16,7 +16,7 @@ import (
 )
 
 func record(id string, status int, ago time.Duration, body string) engine.Record {
-	return engine.Record{ID: id, CollectionID: "C1", RequestID: model.ID("R-" + id[:1]), RequestPath: "orders/" + id, At: at.Add(-ago), Status: status,
+	return engine.Record{ID: id, CollectionID: "C1", RequestID: model.ID("R-" + id[:1]), RequestPath: "orders/" + id, At: at().Add(-ago), Status: status,
 		Request: engine.SentRequest{Method: "GET", URL: "https://api.test/orders"}, Body: engine.Body{Text: body}}
 }
 
@@ -36,7 +36,7 @@ func historyBackend() *standingBackend {
 
 func TestSearchHistory_Given_saved_responses_When_a_word_is_in_a_body_Then_the_response_is_found_with_a_stretch_around_it(t *testing.T) {
 	// Before: a response could not be found by what it said.
-	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Words: []string{"LEDGER"}, Response: []string{"5xx"}}, at)
+	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Words: []string{"LEDGER"}, Response: []string{"5xx"}}, at())
 
 	if len(got) != 1 || got[0].Kind != vm.HistoryResponse || got[0].Status != "503" || !got[0].Bad || got[0].Node != "r:C1:R-a" {
 		t.Fatalf("hits %+v", got)
@@ -47,8 +47,8 @@ func TestSearchHistory_Given_saved_responses_When_a_word_is_in_a_body_Then_the_r
 }
 
 func TestSearchHistory_Given_a_token_in_a_response_Then_it_is_neither_found_nor_shown(t *testing.T) {
-	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Words: []string{"abcdefghij1234"}, Response: []string{"ok"}}, at)
-	shown := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Words: []string{"token"}, Response: []string{"200"}}, at)
+	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Words: []string{"abcdefghij1234"}, Response: []string{"ok"}}, at())
+	shown := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Words: []string{"token"}, Response: []string{"200"}}, at())
 
 	if len(got) != 0 {
 		t.Errorf("a credential-looking run of characters was searchable: %+v", got)
@@ -59,8 +59,8 @@ func TestSearchHistory_Given_a_token_in_a_response_Then_it_is_neither_found_nor_
 }
 
 func TestSearchHistory_Given_response_terms_When_filtered_Then_the_status_prefix_or_class_decides(t *testing.T) {
-	prefix := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Response: []string{"404"}}, at)
-	failed := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Response: []string{"failed"}}, at)
+	prefix := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Response: []string{"404"}}, at())
+	failed := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Response: []string{"failed"}}, at())
 
 	if len(prefix) != 1 || prefix[0].Status != "404" {
 		t.Errorf("404: %+v", prefix)
@@ -71,7 +71,7 @@ func TestSearchHistory_Given_response_terms_When_filtered_Then_the_status_prefix
 }
 
 func TestSearchHistory_Given_runs_When_last_failed_Then_only_each_flows_newest_run_counts(t *testing.T) {
-	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Last: []string{"failed"}}, at)
+	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Last: []string{"failed"}}, at())
 
 	// Both responses with an error status would also be listed; the runs are what is asked about here.
 	var runs []vm.HistoryHit
@@ -86,7 +86,7 @@ func TestSearchHistory_Given_runs_When_last_failed_Then_only_each_flows_newest_r
 }
 
 func TestSearchHistory_Given_a_span_When_last_is_hours_Then_older_runs_and_responses_are_left_out(t *testing.T) {
-	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Last: []string{"2h"}}, at)
+	got := vm.SearchHistory(historyBackend(), shopCollections(), vm.HistoryQuery{Last: []string{"2h"}}, at())
 
 	ids := map[string]bool{}
 	for _, h := range got {
@@ -103,8 +103,8 @@ func TestSearchHistory_Given_no_word_and_no_term_Then_nothing_is_found_and_a_run
 	r.Nodes = []flowi.RunNodeSummary{{ID: "pay", Name: "Pay invoice", Status: "failed"}}
 	b.runs["F2"] = []flowi.RunSummary{r}
 
-	none := vm.SearchHistory(b, shopCollections(), vm.HistoryQuery{}, at)
-	byStep := vm.SearchHistory(b, shopCollections(), vm.HistoryQuery{Words: []string{"invoice"}}, at)
+	none := vm.SearchHistory(b, shopCollections(), vm.HistoryQuery{}, at())
+	byStep := vm.SearchHistory(b, shopCollections(), vm.HistoryQuery{Words: []string{"invoice"}}, at())
 
 	if len(none) != 0 {
 		t.Errorf("hits %+v", none)

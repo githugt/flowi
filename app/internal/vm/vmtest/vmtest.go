@@ -974,13 +974,13 @@ func (f *Backend) DeleteFromTrash(id string) error {
 	return nil
 }
 
-// TrashExcessDrafts records the call and moves the first StaleDrafts items beyond max, as the real backend does for
+// TrashExcessDrafts records the call and moves the first StaleDrafts items beyond limit, as the real backend does for
 // the oldest drafts: the fake's Stale list holds the drafts in Scratch, oldest first.
-func (f *Backend) TrashExcessDrafts(max int, open func(string, model.ID) bool) ([]flowi.TrashedItem, error) {
-	f.record("TrashExcessDrafts " + strconv.Itoa(max))
+func (f *Backend) TrashExcessDrafts(limit int, open func(string, model.ID) bool) ([]flowi.TrashedItem, error) {
+	f.record("TrashExcessDrafts " + strconv.Itoa(limit))
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	excess := len(f.StaleDrafts) - max
+	excess := len(f.StaleDrafts) - limit
 	var moved []flowi.TrashedItem
 	for _, item := range f.StaleDrafts {
 		if len(moved) >= excess {

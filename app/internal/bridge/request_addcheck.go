@@ -4,9 +4,10 @@ package bridge
 
 import (
 	"fmt"
-	"github.com/githugt/flowi/lib/model"
 	"slices"
 	"strings"
+
+	"github.com/githugt/flowi/lib/model"
 )
 
 // AddCheck adds line to the assert list of the request of tree node and saves the request: "Add check to list" in the

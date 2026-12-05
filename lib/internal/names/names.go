@@ -41,7 +41,7 @@ func ValidWith(name string, spaces bool) bool {
 		return false
 	}
 	for _, r := range name {
-		if !nameRune(r) && !(spaces && r == ' ') {
+		if !nameRune(r) && (!spaces || r != ' ') {
 			return false
 		}
 	}

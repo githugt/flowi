@@ -11,11 +11,9 @@ import (
 )
 
 // The credentials below are made up and assembled at run time, so no scanner takes the source for a leak.
-var (
-	fakeStripeKey = "sk_" + "test_" + strings.Repeat("a1B2", 6)
-	fakeGitHubPAT = "ghp_" + strings.Repeat("Ab3dE", 8)
-	fakeAWSKeyID  = "AKIA" + "IOSFODNN7EXAMPLE"
-)
+func fakeStripeKey() string { return "sk_" + "test_" + strings.Repeat("a1B2", 6) }
+func fakeGitHubPAT() string { return "ghp_" + strings.Repeat("Ab3dE", 8) }
+func fakeAWSKeyID() string  { return "AKIA" + "IOSFODNN7EXAMPLE" }
 
 func hasImpact(it Item, level Level, contains string) bool {
 	return slices.ContainsFunc(it.Impact, func(i Impact) bool { return i.Level == level && strings.Contains(i.Text, contains) })
@@ -170,14 +168,14 @@ func TestReview_Given_a_literal_credential_added_When_reviewed_Then_the_secrets_
 		{
 			name: "a key typed into an environment", file: stagingFile, where: "variable api_key", level: LevelHigh,
 			edit: func(t *testing.T, root string) {
-				edit(t, root, stagingFile, "  verify_wait: 2s", "  verify_wait: 2s\n  api_key: "+fakeStripeKey)
+				edit(t, root, stagingFile, "  verify_wait: 2s", "  verify_wait: 2s\n  api_key: "+fakeStripeKey())
 			},
 		},
 		{
 			name: "a bearer token in a header", file: loginFile, where: "header Authorization (version 1)", level: LevelHigh,
 			edit: func(t *testing.T, root string) {
 				edit(t, root, loginFile, "      Content-Type: application/json\n    body:\n      json: |\n        { \"email\": \"{{email}}\", \"password\": \"{{secret.password}}\" }",
-					"      Content-Type: application/json\n      Authorization: Bearer "+fakeGitHubPAT+"\n    body:\n      json: |\n        { \"email\": \"{{email}}\", \"password\": \"{{secret.password}}\" }")
+					"      Content-Type: application/json\n      Authorization: Bearer "+fakeGitHubPAT()+"\n    body:\n      json: |\n        { \"email\": \"{{email}}\", \"password\": \"{{secret.password}}\" }")
 			},
 		},
 		{
@@ -189,7 +187,7 @@ func TestReview_Given_a_literal_credential_added_When_reviewed_Then_the_secrets_
 		{
 			name: "an AWS key id in a plain variable", file: stagingFile, where: "variable aws_key", level: LevelHigh,
 			edit: func(t *testing.T, root string) {
-				edit(t, root, stagingFile, "  verify_wait: 2s", "  verify_wait: 2s\n  aws_key: "+fakeAWSKeyID)
+				edit(t, root, stagingFile, "  verify_wait: 2s", "  verify_wait: 2s\n  aws_key: "+fakeAWSKeyID())
 			},
 		},
 		{
@@ -217,7 +215,7 @@ func TestReview_Given_a_literal_credential_added_When_reviewed_Then_the_secrets_
 			if r.Count().Secrets != len(it.Secrets) || r.Count().Secrets == 0 {
 				t.Errorf("the count has the findings: %+v", r.Count())
 			}
-			assertNoValues(t, r, fakeStripeKey, fakeGitHubPAT, fakeAWSKeyID, "hunter2hunter2", "s3cretpass")
+			assertNoValues(t, r, fakeStripeKey(), fakeGitHubPAT(), fakeAWSKeyID(), "hunter2hunter2", "s3cretpass")
 		})
 	}
 }
@@ -248,7 +246,7 @@ func TestReview_Given_text_that_is_not_a_credential_When_reviewed_Then_the_secre
 func TestReview_Given_a_credential_already_committed_When_the_file_is_edited_Then_it_is_not_flagged_again(t *testing.T) {
 	// Before: only what this change adds is the commit's doing; text already in history is history.
 	root := committed(t)
-	edit(t, root, stagingFile, "  verify_wait: 2s", "  verify_wait: 2s\n  api_key: "+fakeStripeKey)
+	edit(t, root, stagingFile, "  verify_wait: 2s", "  verify_wait: 2s\n  api_key: "+fakeStripeKey())
 	git(t, root, "add", "-A")
 	git(t, root, "commit", "-q", "-m", "a key, by mistake")
 	edit(t, root, stagingFile, "verify_wait: 2s", "verify_wait: 3s")
@@ -280,7 +278,7 @@ func TestJudge(t *testing.T) {
 		flagged          bool
 		level            Level
 	}{
-		{"stripe shape", "x", fakeStripeKey, false, true, LevelHigh},
+		{"stripe shape", "x", fakeStripeKey(), false, true, LevelHigh},
 		{"private key block", "x", "-----BEGIN RSA PRIVATE KEY-----", false, true, LevelHigh},
 		{"authorization literal", "Authorization", "Basic dXNlcjpwYXNzd29yZA==", true, true, LevelHigh},
 		{"authorization template", "Authorization", "Bearer {{token}}", true, false, ""},

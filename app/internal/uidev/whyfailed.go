@@ -118,7 +118,7 @@ func (b *Backend) whyFailedAnswer(t flowi.RequestTarget) (engine.Record, engine.
 	}
 	switch t.Request {
 	case "R-why-422":
-		b.answerValidation(&rec, parsed, respond)
+		b.answerValidation(parsed, respond)
 	case "R-why-401":
 		// The token the made-up login handed out an hour ago: the request carries it already resolved.
 		rec.Request.Header = []engine.Header{{Name: "Authorization", Value: "Bearer " + oldToken(now)}}
@@ -148,7 +148,7 @@ func (b *Backend) whyFailedAnswer(t flowi.RequestTarget) (engine.Record, engine.
 	return rec, status, nil
 }
 
-func (b *Backend) answerValidation(rec *engine.Record, body any, respond func(int, any, ...engine.Header)) {
+func (b *Backend) answerValidation(body any, respond func(int, any, ...engine.Header)) {
 	errs := []any{}
 	if obj, ok := body.(map[string]any); ok {
 		if items, ok := obj["items"].([]any); ok {
