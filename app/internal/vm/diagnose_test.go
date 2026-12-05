@@ -17,16 +17,16 @@ import (
 // Retry-After header or Go's TLS text by hand. These tests pin what Diagnose may say, and that it says nothing when
 // the evidence does not support a claim.
 
-var sentAt = time.Date(2026, 12, 3, 12, 36, 0, 0, time.UTC)
+func sentAt() time.Time { return time.Date(2026, 12, 3, 12, 36, 0, 0, time.UTC) }
 
 type h = engine.Header
 
 func failed(status int, header []h, body any) engine.Record {
-	return engine.Record{At: sentAt, Status: status, Header: header, Body: engine.Body{JSON: body}, Request: engine.SentRequest{Method: "POST", URL: "https://api.example.test/orders"}}
+	return engine.Record{At: sentAt(), Status: status, Header: header, Body: engine.Body{JSON: body}, Request: engine.SentRequest{Method: "POST", URL: "https://api.example.test/orders"}}
 }
 
 func noAnswer(err string) engine.Record {
-	return engine.Record{At: sentAt, Request: engine.SentRequest{Method: "GET", URL: "https://legacy.example.test/orders"}, Attempts: []engine.AttemptRecord{{Error: err}}}
+	return engine.Record{At: sentAt(), Request: engine.SentRequest{Method: "GET", URL: "https://legacy.example.test/orders"}, Attempts: []engine.AttemptRecord{{Error: err}}}
 }
 
 // fakeJWT is a token with only an exp claim and no signature: obviously not a credential.
@@ -53,8 +53,8 @@ func TestDiagnose_Given_a_401_When_the_token_is_a_jwt_Then_exp_is_compared_with_
 		wantTitle  string
 		wantInEvid string
 	}{
-		{"expired five minutes before", sentAt.Add(-5 * time.Minute), "Your token expired 5 minutes before this was sent", "exp claim is " + sentAt.Add(-5*time.Minute).Local().Format(time.TimeOnly)},
-		{"not yet expired", sentAt.Add(time.Hour), "The server did not accept the credentials", "is not expired by its own exp claim"},
+		{"expired five minutes before", sentAt().Add(-5 * time.Minute), "Your token expired 5 minutes before this was sent", "exp claim is " + sentAt().Add(-5*time.Minute).Local().Format(time.TimeOnly)},
+		{"not yet expired", sentAt().Add(time.Hour), "The server did not accept the credentials", "is not expired by its own exp claim"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -135,7 +135,7 @@ func TestDiagnose_Given_a_401_When_the_server_describes_the_error_Then_only_what
 					t.Errorf("evidence %q lacks %q", got.Evidence, e)
 				}
 			}
-			if len(got.Fixes) != 1 || got.Fixes[0].Kind != FixFreshCredential {
+			if len(got.Fixes) != 1 || got.Fixes[0].Kind != FixRenewLogin {
 				t.Errorf("fixes = %+v, want one fresh-credential offer", got.Fixes)
 			}
 		})
@@ -554,7 +554,7 @@ func TestDiagnose_Given_a_response_that_arrived_between_two_seconds_When_it_says
 	t.Parallel()
 	// Before: the time was cut to the second, so a retry could go out up to a second before the server was ready.
 	rec := failed(429, []h{{Name: "Retry-After", Value: "6"}}, nil)
-	rec.At = sentAt.Add(400 * time.Millisecond)
+	rec.At = sentAt().Add(400 * time.Millisecond)
 
 	got := Diagnose(rec, nil)
 

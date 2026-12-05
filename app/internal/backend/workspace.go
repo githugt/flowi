@@ -887,9 +887,9 @@ func (b *Workspace) DeleteFromTrash(id string) error {
 	return b.ws.DeleteFromTrash(id)
 }
 
-func (b *Workspace) TrashExcessDrafts(max int, open func(kind string, id model.ID) bool) ([]flowi.TrashedItem, error) {
+func (b *Workspace) TrashExcessDrafts(limit int, open func(kind string, id model.ID) bool) ([]flowi.TrashedItem, error) {
 	b.guard.Check("TrashExcessDrafts")
-	return b.ws.TrashExcessDrafts(max, open)
+	return b.ws.TrashExcessDrafts(limit, open)
 }
 
 func (b *Workspace) PurgeTrashOlderThan(age time.Duration) (int, error) {

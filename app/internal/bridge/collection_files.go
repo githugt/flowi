@@ -102,7 +102,9 @@ func fileStateOf(root, path string) string {
 	if root == "" {
 		return fileFound
 	}
-	if filepath.IsAbs(path) {
+	// Before: "/etc/rows.csv" is not absolute on Windows (no drive), so it was looked for inside the folder and called
+	// missing there; a rooted path or one with a drive letter is outside on every system.
+	if filepath.IsAbs(path) || filepath.VolumeName(path) != "" || strings.HasPrefix(path, "/") || strings.HasPrefix(path, `\`) {
 		return fileOutside
 	}
 	clean := filepath.Clean(filepath.FromSlash(path))

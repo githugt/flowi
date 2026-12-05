@@ -326,14 +326,14 @@ func bodyFieldTexts(prefix string, v any, depth int) []string {
 }
 
 // addKept offers a name that an extract or set step keeps: bare when it can be written bare, and as saved.<name>.
-func (b completionSet) addKept(k analysis.Kept) {
+func (s completionSet) addKept(k analysis.Kept) {
 	detail := "kept by " + k.Source + " (" + k.Scope + ")"
 	if keptIdent.MatchString(k.Name) {
-		b.add(k.Name, detail)
-		b.add("saved."+k.Name, detail)
+		s.add(k.Name, detail)
+		s.add("saved."+k.Name, detail)
 		return
 	}
-	b.add("saved["+strconv.Quote(k.Name)+"]", detail)
+	s.add("saved["+strconv.Quote(k.Name)+"]", detail)
 }
 
 // keptIdent is a name that can follow a dot or stand bare in a template.

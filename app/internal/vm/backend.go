@@ -164,9 +164,9 @@ type Backend interface {
 	RestoreFromTrash(id string) (string, error)
 	DeleteFromTrash(id string) error
 	EmptyTrash() error
-	// TrashExcessDrafts moves the oldest requests and flows of Scratch to the trash while it holds more than max.
+	// TrashExcessDrafts moves the oldest requests and flows of Scratch to the trash while it holds more than limit.
 	// PurgeTrashOlderThan removes for good what has been in the trash longer than age and returns how many went.
-	TrashExcessDrafts(max int, open func(kind string, id model.ID) bool) ([]flowi.TrashedItem, error)
+	TrashExcessDrafts(limit int, open func(kind string, id model.ID) bool) ([]flowi.TrashedItem, error)
 	PurgeTrashOlderThan(age time.Duration) (int, error)
 	// Overlays lists the flowi overlays of a collection; ApplyOverlay lays one over a version
 	// as a send would; DiffForOverlay and SaveAsOverlay store an edit as one; OverlayText and

@@ -31,8 +31,8 @@ const (
 // git runs a git command in dir, to set a repository up. Tests never touch any repository but their own temporary one.
 func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	full := append([]string{"-C", dir, "-c", "user.email=review@example.test", "-c", "user.name=review", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)
-	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil { //nolint:gosec // test helper: fixed program, arguments from the test
+	full := append([]string{"-C", dir, "-c", "user.email=review@example.test", "-c", "user.name=review", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + t.TempDir()}, args...)
+	if out, err := exec.CommandContext(t.Context(), "git", full...).CombinedOutput(); err != nil { //nolint:gosec // test helper: fixed program, arguments from the test
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
@@ -430,7 +430,7 @@ func snapshotDir(t *testing.T, dir string) map[string]string {
 func TestReport_marshals_without_a_credential(t *testing.T) {
 	// A report goes to the screen and into pull requests: a value that looks like a credential is never in it.
 	root := committed(t)
-	edit(t, root, stagingFile, "verify_wait: 2s", "verify_wait: 2s\n  api_key: "+fakeStripeKey)
+	edit(t, root, stagingFile, "verify_wait: 2s", "verify_wait: 2s\n  api_key: "+fakeStripeKey())
 
 	r := review(t, root, options())
 
@@ -438,7 +438,7 @@ func TestReport_marshals_without_a_credential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), fakeStripeKey) || strings.Contains(string(raw), fakeStripeKey[8:]) {
+	if strings.Contains(string(raw), fakeStripeKey()) || strings.Contains(string(raw), fakeStripeKey()[8:]) {
 		t.Fatalf("the credential is in the report: %s", raw)
 	}
 }

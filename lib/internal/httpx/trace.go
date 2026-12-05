@@ -43,7 +43,22 @@ func newTiming(now func() time.Time, onPhase func(Phase)) *timing {
 	return &timing{now: now, onPhase: onPhase}
 }
 
-var phaseOrder = map[Phase]int{PhaseDNS: 1, PhaseConnect: 2, PhaseTLS: 3, PhaseWaiting: 4, PhaseReceiving: 5}
+// phaseOrder numbers the phases in the order a request goes through them.
+func phaseOrder(p Phase) int {
+	switch p {
+	case PhaseDNS:
+		return 1
+	case PhaseConnect:
+		return 2
+	case PhaseTLS:
+		return 3
+	case PhaseWaiting:
+		return 4
+	case PhaseReceiving:
+		return 5
+	}
+	return 0
+}
 
 // phase tells onPhase that p has begun, unless it, or a later one, was told already.
 func (t *timing) phase(p Phase) {
@@ -51,11 +66,11 @@ func (t *timing) phase(p Phase) {
 		return
 	}
 	t.mu.Lock()
-	if phaseOrder[p] <= t.told {
+	if phaseOrder(p) <= t.told {
 		t.mu.Unlock()
 		return
 	}
-	t.told = phaseOrder[p]
+	t.told = phaseOrder(p)
 	t.mu.Unlock()
 	t.onPhase(p) // outside the lock: the listener may take its own
 }

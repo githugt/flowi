@@ -156,13 +156,20 @@ func (s *RequestService) RouteChoices(node, outcome string) []RouteChoiceView {
 // the outcome. It is the edit dragging from the outcome's port makes, written to the flow's file at once: the flow need
 // not be open. A flow that is open with unsaved changes is refused, so they are not saved along with it; a save that
 // fails (the file changed on disk) is undone and says why. The file keeps its layout, comments and order: the arrow is
-// one more entry in the step's after_outcome (or after_failure_of) list.
+// one more entry in the step's after_outcome (or after_failure_of) list. node is the request's tab the outcome was
+// dragged from: a tab that was closed meanwhile gets no arrow.
 func (s *RequestService) RouteOutcome(node, outcome, flowNode, from, to string) error {
 	if outcome == "" {
 		return errors.New("choose the outcome to route")
 	}
 	done := make(chan error, 1) // buffered: with an inline actor the save answers before this call waits
-	s.app.actor.Do(func() { s.app.flows.addArrow(flowNode, from, to, outcome, done) })
+	s.app.actor.Do(func() {
+		if _, open := s.reqs[node]; !open {
+			done <- errors.New("the request is not open any more, so no arrow was added")
+			return
+		}
+		s.app.flows.addArrow(flowNode, from, to, outcome, done)
+	})
 	return <-done
 }
 
@@ -181,7 +188,7 @@ func (f *FlowService) addArrow(flowNode, from, to, outcome string, done chan<- e
 		done <- err
 	}
 	if o.doc.Dirty() {
-		finish(errors.New("The flow has changes that are not saved. Save or discard them in the flow, then route the outcome."))
+		finish(errors.New("the flow has changes that are not saved. Save or discard them in the flow, then route the outcome"))
 		return
 	}
 	if err := o.doc.ConnectOutcome(from, to, outcome); err != nil {
@@ -194,7 +201,7 @@ func (f *FlowService) addArrow(flowNode, from, to, outcome string, done chan<- e
 			return
 		}
 		o.doc.Undo()
-		finish(fmt.Errorf("The flow could not be saved, so no arrow was added: %s", saveFailure(o.doc)))
+		finish(fmt.Errorf("the flow could not be saved, so no arrow was added: %s", saveFailure(o.doc)))
 	})
 }
 

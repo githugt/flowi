@@ -37,11 +37,11 @@ const (
 
 // The kinds of fix. A fix is an offer: the window decides whether the machinery it needs is there.
 const (
-	FixSetHeader       = "set-header"       // Name and Value: put this header on the request
-	FixSetTimeout      = "set-timeout"      // Value: a duration for this request's timeout setting
-	FixSetValue        = "set-value"        // on a field: Value replaces the number in the request body
-	FixRetryAt         = "retry-at"         // send again when Diagnosis.RetryAt arrives
-	FixFreshCredential = "fresh-credential" // get a new credential, then send again
+	FixSetHeader  = "set-header"       // Name and Value: put this header on the request
+	FixSetTimeout = "set-timeout"      // Value: a duration for this request's timeout setting
+	FixSetValue   = "set-value"        // on a field: Value replaces the number in the request body
+	FixRetryAt    = "retry-at"         // send again when Diagnosis.RetryAt arrives
+	FixRenewLogin = "fresh-credential" // get a new credential, then send again
 )
 
 // Diagnosis is what a failed response means, the evidence for it and what could be done.
@@ -92,16 +92,16 @@ func Diagnose(rec engine.Record, diags diag.List) *Diagnosis {
 		return nil
 	}
 	var d *Diagnosis
-	switch {
-	case rec.Status == 0:
+	switch rec.Status {
+	case 0:
 		d = diagnoseNoAnswer(rec, diags)
-	case rec.Status == http.StatusUnauthorized:
+	case http.StatusUnauthorized:
 		d = diagnoseAuth(rec)
-	case rec.Status == http.StatusTooManyRequests:
+	case http.StatusTooManyRequests:
 		d = diagnoseRateLimit(rec)
-	case rec.Status == http.StatusUnsupportedMediaType:
+	case http.StatusUnsupportedMediaType:
 		d = diagnoseMediaType(rec)
-	case rec.Status == http.StatusUnprocessableEntity || rec.Status == http.StatusBadRequest:
+	case http.StatusUnprocessableEntity, http.StatusBadRequest:
 		d = diagnoseValidation(rec)
 	}
 	if d == nil {
@@ -281,7 +281,7 @@ func diagnoseAuth(rec engine.Record) *Diagnosis {
 	if !hasExp && headerValue(rec.Request.Header, "Authorization") == "" {
 		d.Evidence = append(d.Evidence, "No Authorization header was sent with this request.")
 	}
-	d.Fixes = []Fix{{Kind: FixFreshCredential, Label: "Get a fresh credential, then send again", Note: "only where the request takes its credential from a variable another request can set"}}
+	d.Fixes = []Fix{{Kind: FixRenewLogin, Label: "Get a fresh credential, then send again", Note: "only where the request takes its credential from a variable another request can set"}}
 	return d
 }
 

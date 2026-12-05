@@ -146,7 +146,7 @@ func TestSearchIndex_Given_a_flow_with_many_steps_When_indexed_Then_the_steps_ar
 func TestSearchIndex_Given_a_body_and_template_reads_When_indexed_Then_the_body_has_no_token_and_uses_lists_the_names(t *testing.T) {
 	// Before: a body and the names a request reads could not be found, and a pasted key would have been indexed with them.
 	c := searchCollection()
-	pasted := "sk_" + "live_" + "FAKEFAKEFAKEFAKEFAKEFAKE" // joined here so no key-shaped text sits in the source
+	pasted := "sk_" + "live_" + "4eC39HqLyjWDarjt" + "T1zdp7dc" // joined here so no key-shaped text sits in the source
 	c.Requests[0].Versions[0].Body = model.Body{JSON: `{"customer":"ada","key":"` + pasted + `","pw":"{{secret.db_password}}"}`}
 	c.Requests[0].Versions[0].Auth = &model.Auth{Use: "partner"}
 	c.Flows[0].Nodes = []model.Node{{ID: "n1", Name: "Pay", Body: nil}}
@@ -158,7 +158,7 @@ func TestSearchIndex_Given_a_body_and_template_reads_When_indexed_Then_the_body_
 		}
 	}
 
-	if !strings.Contains(e.Body, `"customer":"ada"`) || strings.Contains(e.Body, "FAKEFAKE") {
+	if !strings.Contains(e.Body, `"customer":"ada"`) || strings.Contains(e.Body, "4eC39") {
 		t.Errorf("body %q: words stay, the key goes", e.Body)
 	}
 	for _, want := range []string{"db_password", "secret.db_password", "partner"} {

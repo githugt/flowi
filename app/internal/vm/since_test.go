@@ -15,14 +15,14 @@ import (
 
 func TestSinceSummary_Given_runs_before_and_after_the_moment_When_counted_Then_only_the_later_ones_count(t *testing.T) {
 	// Before: nothing said what happened while the person was away.
-	now := at.Add(2 * time.Hour) // the report of E, 7 h old, has no ending: unfinished
+	now := at().Add(2 * time.Hour) // the report of E, 7 h old, has no ending: unfinished
 	part := run("P", "failed", "app", "staging", time.Hour)
 	part.Partial = true
 	b := &standingBackend{Backend: &vmtest.Backend{}, runs: map[model.ID][]flowi.RunSummary{
 		"F1": {run("A", "failed", "schedule:n", "staging", 2*time.Hour), run("B", "passed", "schedule:n", "staging", 4*time.Hour), run("C", "passed", "schedule:n", "staging", 30*time.Hour), part},
 		"F2": {run("D", "passed", "trigger:ci", "staging", 3*time.Hour), run("E", "", "app", "staging", 5*time.Hour)},
 	}}
-	since := at.Add(-6 * time.Hour)
+	since := at().Add(-6 * time.Hour)
 
 	got := vm.SinceSummary(b, shopCollections(), []model.Schedule{{Name: "n", Flow: "soak"}}, since, now)
 
@@ -39,8 +39,8 @@ func TestSinceSummary_Given_runs_before_and_after_the_moment_When_counted_Then_o
 func TestSinceSummary_Given_schedules_that_never_fired_Then_it_says_so_and_a_quiet_one_has_no_chips(t *testing.T) {
 	b := &standingBackend{Backend: &vmtest.Backend{}}
 
-	quiet := vm.SinceSummary(b, shopCollections(), nil, at.Add(-time.Hour), at)
-	silent := vm.SinceSummary(b, shopCollections(), []model.Schedule{{Name: "n", Flow: "soak"}}, at.Add(-time.Hour), at)
+	quiet := vm.SinceSummary(b, shopCollections(), nil, at().Add(-time.Hour), at())
+	silent := vm.SinceSummary(b, shopCollections(), []model.Schedule{{Name: "n", Flow: "soak"}}, at().Add(-time.Hour), at())
 
 	if !quiet.Quiet() || len(quiet.Chips()) != 0 {
 		t.Errorf("no schedules and no runs: %+v", quiet.Chips())
@@ -57,7 +57,7 @@ func TestSinceSummary_Given_a_flow_with_a_full_page_of_new_runs_Then_the_counts_
 	}
 	b := &standingBackend{Backend: &vmtest.Backend{}, runs: map[model.ID][]flowi.RunSummary{"F1": runs}}
 
-	got := vm.SinceSummary(b, shopCollections(), nil, at.Add(-48*time.Hour), at)
+	got := vm.SinceSummary(b, shopCollections(), nil, at().Add(-48*time.Hour), at())
 
 	if !got.Capped || got.Chips()[0].Text[:8] != "at least" {
 		t.Errorf("%+v %+v", got, got.Chips())

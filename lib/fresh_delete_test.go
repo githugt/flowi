@@ -50,14 +50,14 @@ func TestDeleteRequestToTrash_Given_a_request_made_from_each_starter_When_delete
 	if err != nil {
 		t.Fatal(err)
 	}
-	make := map[string]func() (RequestTarget, error){
+	starters := map[string]func() (RequestTarget, error){
 		"get":     func() (RequestTarget, error) { return w.NewRequest(m.ID, "a-get") },
 		"async":   func() (RequestTarget, error) { return w.NewAsyncRequest(m.ID, "a-ws", model.ProtocolWS) },
 		"grpc":    func() (RequestTarget, error) { return w.NewGRPCRequest(m.ID, "a-grpc") },
 		"graphql": func() (RequestTarget, error) { return w.NewGraphQLRequest(m.ID, "a-gql") },
 		"dataset": func() (RequestTarget, error) { return w.NewDatasetRequest(m.ID, "a-db", model.DriverSQLite) },
 	}
-	for name, create := range make {
+	for name, create := range starters {
 		target, err := create()
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)

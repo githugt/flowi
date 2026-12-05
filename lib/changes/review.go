@@ -222,7 +222,7 @@ func (b *builder) items() []Item {
 		k := string(e.kind) + "\x00" + e.key
 		old, had := oldBy[k]
 		matched[k] = true
-		if !b.touched(e.rel) && !(had && b.touched(old.rel)) {
+		if !b.touched(e.rel) && (!had || !b.touched(old.rel)) {
 			continue
 		}
 		if it, ok := b.itemOf(old, had, e); ok {

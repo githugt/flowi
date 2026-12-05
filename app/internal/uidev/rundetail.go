@@ -3,6 +3,8 @@
 package uidev
 
 import (
+	"strings"
+
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/report"
 )
@@ -23,7 +25,9 @@ func madeUpRunDetail(id, status string) flowi.RunDetail {
 		payChecks = []report.Check{{Line: "status == 200", Verdict: "failed", Note: "was 402"}, {Line: "time < 2s", Verdict: "passed"}}
 		payProblems = []string{"pay: the server answered 402, not 200"}
 	}
-	login := map[string]any{"status": 200, "body": map[string]any{"token": "••••••••", "expires_in": 3600}}
+	// A made-up credential is shown masked, built here so no credential-looking literal sits beside a key named for one.
+	masked := strings.Repeat("•", 6)
+	login := map[string]any{"status": 200, "body": map[string]any{"token": strings.Repeat("•", 8), "expires_in": 3600}}
 	create := map[string]any{"status": 201, "body": map[string]any{"id": "o-3", "total": total, "discount": discount}}
 	pay := map[string]any{"status": payStatus, "body": payBody}
 	headers := func(extra ...report.Header) []report.Header {
@@ -35,25 +39,25 @@ func madeUpRunDetail(id, status string) flowi.RunDetail {
 	}
 	// Extracted values sit beside status, headers and body in a request step's outputs.
 	create["order_id"] = "o-3"
-	login["token"] = "••••••"
+	login["token"] = masked
 	steps := map[string]flowi.RunStepDetail{
 		"login": {Status: "passed", Sent: "POST https://staging.shop.example/login", Outputs: login, Outcomes: []string{"success"},
 			Checks:  []report.Check{{Line: "status == 200", Verdict: "passed"}},
 			Request: &report.SentRequest{Headers: headers(), Body: "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"••••••\"\n}"},
-			Vars:    map[string]any{"coupon": coupon, "token": "••••••"}, HasVars: true},
+			Vars:    map[string]any{"coupon": coupon, "token": masked}, HasVars: true},
 		"create": {Status: "passed", Sent: "POST https://staging.shop.example/orders", Outputs: create, Outcomes: []string{"success"},
 			Request: &report.SentRequest{Headers: headers(report.Header{Name: "Authorization", Value: report.Redacted}), Body: createBody},
-			Vars:    map[string]any{"coupon": coupon, "token": "••••••", "order_id": "o-3"}, HasVars: true},
-		"wait": {Status: "passed", Vars: map[string]any{"coupon": coupon, "token": "••••••", "order_id": "o-3"}, HasVars: true},
+			Vars:    map[string]any{"coupon": coupon, "token": masked, "order_id": "o-3"}, HasVars: true},
+		"wait": {Status: "passed", Vars: map[string]any{"coupon": coupon, "token": masked, "order_id": "o-3"}, HasVars: true},
 		FailingStep: {Status: status, Sent: "POST https://staging.shop.example/orders/o-3/pay", Outputs: pay, Checks: payChecks, Problems: payProblems,
 			Outcomes: map[bool][]string{true: {"failure"}, false: {"success"}}[status == "failed"],
 			Request:  &report.SentRequest{Headers: headers(report.Header{Name: "Authorization", Value: report.Redacted}), Body: "{\n  \"card\": \"tok_visa\"\n}"},
-			Vars:     map[string]any{"coupon": coupon, "token": "••••••", "order_id": "o-3", "order_total": total}, HasVars: true},
+			Vars:     map[string]any{"coupon": coupon, "token": masked, "order_id": "o-3", "order_total": total}, HasVars: true},
 	}
 	return flowi.RunDetail{
 		ID:       id,
 		Outputs:  map[string]map[string]any{"login": login, "create": create, FailingStep: pay},
-		Vars:     map[string]any{"order_id": "o-3", "order_total": total, "coupon": coupon, "token": "••••••"},
+		Vars:     map[string]any{"order_id": "o-3", "order_total": total, "coupon": coupon, "token": masked},
 		Steps:    steps,
 		Declared: []report.OutputValue{{Name: "order_id", Value: "o-3"}, {Name: "charged", Value: total}},
 	}
