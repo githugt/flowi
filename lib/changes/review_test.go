@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,7 +32,7 @@ const (
 // git runs a git command in dir, to set a repository up. Tests never touch any repository but their own temporary one.
 func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	full := append([]string{"-C", dir, "-c", "user.email=review@example.test", "-c", "user.name=review", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + t.TempDir()}, args...)
+	full := append([]string{"-C", dir, "-c", "user.email=review@example.test", "-c", "user.name=review", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + t.TempDir(), "-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)
 	if out, err := exec.CommandContext(t.Context(), "git", full...).CombinedOutput(); err != nil { //nolint:gosec // test helper: fixed program, arguments from the test
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
@@ -414,7 +415,16 @@ func snapshotDir(t *testing.T, dir string) map[string]string {
 		if err != nil || d.IsDir() {
 			return err
 		}
+		// Before: on macOS a background `git maintenance` started by the set-up commit made and removed
+		// objects/maintenance.lock while the walk ran, so the lstat failed. A lock file is transient, not part of the
+		// repository's state, and a file that vanished between listing and stat is not a change a review made.
+		if strings.HasSuffix(p, ".lock") {
+			return nil
+		}
 		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
