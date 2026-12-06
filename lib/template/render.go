@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -84,13 +85,13 @@ func (t Template) Render(s Scope) (Result, error) {
 // Check evaluates src, a boolean expression without braces (assert checks,
 // when conditions).
 func Check(src string, s Scope) (bool, Result, error) {
-	e, err := compile(src)
+	e, err := compileCheck(src)
 	if err != nil {
 		return false, Result{}, &SyntaxError{Detail: err.Error()}
 	}
 	r, err := e.run(s)
 	if err != nil {
-		return false, r, err
+		return false, r, withTextHint(src, err)
 	}
 	ok, isBool := r.Value.(bool)
 	if !isBool {
@@ -108,6 +109,7 @@ func (e *expression) run(s Scope) (Result, error) {
 	var genErr error
 	env[genFunc] = generatorCall(s.Gen, &genErr)
 	env[isEmptyFunc] = isEmpty
+	env[strFunc] = stringify
 	v, err := expr.Run(e.program, env)
 	if genErr != nil {
 		return Result{}, genErr
@@ -259,8 +261,26 @@ func String(v any) string { return stringify(v) }
 // CheckSyntax reports whether src, a boolean expression without braces
 // (an assert check or a when condition), compiles.
 func CheckSyntax(src string) error {
-	if _, err := compile(src); err != nil {
+	if _, err := compileCheck(src); err != nil {
 		return &SyntaxError{Detail: err.Error()}
 	}
 	return nil
+}
+
+// textOperand finds what a text operator (contains, startsWith, endsWith, matches) is given when it is not a quoted
+// text: a name ({{example_id}} or example_id) that may hold a number.
+var textOperand = regexp.MustCompile(`\b(contains|startsWith|endsWith|matches)\s+(\{\{[^}]*\}\}|[A-Za-z_][A-Za-z0-9_.]*(?:\[[^\]]*\])*)`)
+
+// withTextHint adds what to write instead when a text operator was given a value that is not text. Before: the check
+// response.body contains {{example_id}} failed with expr's "interface {} is int, not string (1:15)" and no way out.
+func withTextHint(src string, err error) error {
+	if !strings.Contains(err.Error(), "interface conversion") {
+		return err
+	}
+	m := textOperand.FindStringSubmatch(src)
+	if m == nil {
+		return err
+	}
+	name := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(m[2], "{{"), "}}"))
+	return fmt.Errorf("%w. Try %s \"{{%s}}\": in quotes the value is compared as text", err, m[1], name)
 }

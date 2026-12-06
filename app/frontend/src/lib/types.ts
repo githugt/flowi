@@ -257,6 +257,10 @@ export interface Call {
   overlays?: string[]
   /** The connection this step opens and keeps, the one it runs over, and whether it closes that one. */
   open?: string
+  /** The opening step subscribes and returns; steps that run over the connection collect what arrives. */
+  listen?: boolean
+  /** The step's request receives and can be kept open, so "keep listening" is offered. */
+  canListen?: boolean
   over?: string
   /** The connection names the flow's steps open: what "run over" can name. */
   connections?: string[]
@@ -298,6 +302,8 @@ export interface ValueRow {
   cookie: string
   regex: string
   seed: string
+  /** Where else the value is remembered: "", collection or global. */
+  keep: string
 }
 
 export interface StepForm {
@@ -411,6 +417,8 @@ export interface RunView {
   summary?: string
   /** The last run's seed, as text; absent before a run. */
   seed?: string
+  /** The saved report of the run that last finished: what the run inspector reads. Absent before a run. */
+  runId?: string
   statuses: Record<string, string>
   results: Record<string, string>
   /** The steps the run skipped on purpose (by you, in the flow, or by their when): it went on past them. */
@@ -495,6 +503,8 @@ export interface HistoryRow {
   label: string
   status: string
   id: string
+  /** A run of the flow itself, not a part of it or a check: only those can be the last green run. */
+  counted: boolean
 }
 
 /** Two saved runs compared in depth: the outputs of the steps that differ, line by line, and the variables that ended differently. */
@@ -568,6 +578,8 @@ export interface Extraction {
   Header: string
   Cookie: string
   Regex: string
+  /** Where else the value is remembered for later sends: "", request, collection or global. */
+  Keep: string
 }
 
 export interface RequestVersion {
@@ -577,7 +589,7 @@ export interface RequestVersion {
   URL: string
   Query: KV[] | null
   Headers: KV[] | null
-  Body: { JSON: string; Text: string; File: string; Form: KV[] | null; Multipart: unknown[] | null; GraphQL?: { Query: string; Variables: string; Operation: string; ConnectionParams?: string; Receive?: { Count: number; Timeout: number; Match: string } | null } | null }
+  Body: { JSON: string; Text: string; File: string; Form: KV[] | null; Multipart: unknown[] | null; GraphQL?: { Query: string; Variables: string; Operation: string; ConnectionParams?: string; Receive?: { Count: number; Timeout: number; NoTimeout: boolean; Match: string } | null } | null }
   Extract: Extraction[] | null
   Assert: string[] | null
   /** The status the request is meant to answer with ("401", "4xx", "200, 404"); empty: any 2xx passes. */
@@ -630,6 +642,41 @@ export interface ResponseView {
   bodyImage?: string
   bodyHtml?: string
   bodyHex?: string
+  /** Why a failed send failed, in plain words (vm.Diagnosis); absent when it passed or the failure is not one Flowi can explain. */
+  diagnosis?: Diagnosis
+}
+
+/** One thing a failed response can be fixed with (vm.Fix): the window decides whether the machinery for it is there. */
+export interface DiagnosisFix {
+  kind: 'set-header' | 'set-timeout' | 'set-value' | 'retry-at' | 'fresh-credential'
+  label: string
+  note?: string
+  name?: string
+  value?: string
+}
+
+/** A field the server rejected (vm.FieldError). `path` is its keys and indexes in the body ("items", "0", "qty"). */
+export interface DiagnosisField {
+  field: string
+  message: string
+  where: 'body' | 'query' | 'path' | 'header' | 'cookie'
+  path: string[]
+  fix?: DiagnosisFix
+}
+
+/** What a failed response means, the evidence for it and what could be done (vm.Diagnosis). */
+export interface Diagnosis {
+  kind: 'auth' | 'validation' | 'rate-limit' | 'media-type' | 'tls' | 'timeout'
+  tone: 'bad' | 'warn'
+  title: string
+  sub: string
+  evidence: string[]
+  fields: DiagnosisField[]
+  fixes: DiagnosisFix[]
+  /** When a rate limit ends, RFC 3339; absent when the server did not say. */
+  retryAt?: string
+  /** The title and the evidence as plain lines. */
+  reason: string[]
 }
 
 /** The rows of a dataset response: a value per column (a number, text, true or false, or null). */
@@ -723,8 +770,10 @@ export interface RequestView {
   jsonrpc?: { method: string; id: string }
   multipart: boolean
   /** kind is none, bearer, basic, other, "scheme:<type>" for an auth block, or "use" for a named authentication (use is its name). */
-  auth: { kind: string; value: string; fields: AuthField[]; schemes: { id: string; label: string }[]; use: string; named: { id: string; label: string }[]; useMissing: boolean; default: string; defaultNote: string }
+  auth: { kind: string; value: string; fields: AuthField[]; schemes: { id: string; label: string }[]; use: string; named: { id: string; label: string }[]; useMissing: boolean; default: string; defaultNote: string; preview: AuthPreview }
   sending: boolean
+  /** While sending: where the request is (dns, connect, tls, waiting, receiving); "" when not known. */
+  sendPhase?: string
   sendError?: string
   response?: ResponseView
   async?: AsyncInfo
@@ -737,7 +786,7 @@ export interface RequestView {
   pipeline: { kind: string; title: string; detail: string; method?: string; tip?: string; state: string; reason?: string; ms: number }[]
   showingHistory: boolean
   /** This request's sends of the session, newest first, for the response picker. */
-  exchanges: { id: number; label: string; current: boolean }[]
+  exchanges: { id: number; label: string; version?: string; current: boolean }[]
   inScratch: boolean
   live: { direction: string; at: string; body: string; key?: string; kind?: string; type?: string; partition?: number; offset?: number; sequence?: number; headers?: Pair[]; size?: number; hex?: string }[]
   snippet: { format: string; formats: string[]; exclude: boolean; secrets?: boolean; text: string; error?: string }
@@ -958,6 +1007,45 @@ export interface ScheduleView {
   nextAt: string
   /** Minutes from the moment the view was made to each firing in the next 24 hours. */
   fires: number[]
+  /** The tree node of the flow it runs, "" when none matches. */
+  node: string
+  /** How that flow's newest run went in this schedule's environment; null when it has none. */
+  last: ScheduleLast | null
+  /** What the environment lacks for the next run, one phrase each ("region (not defined)"). */
+  needs: string[]
+  /** The environment `needs` was worked out for: the schedule's own, or the default when it names none. */
+  needsEnv: string
+  /** Why nothing was checked ("" when something was, or when the schedule is off). */
+  needsNote: string
+  /** The newest runs of the flow in this environment, oldest first, at most 14: the strip on the row. */
+  history: ScheduleMark[]
+  /** The flow is running in this window now. */
+  running: boolean
+}
+
+/** One run on a schedule's strip. */
+export interface ScheduleMark {
+  run: string
+  /** passed, failed, error, cancelled, aborted, unfinished or running. */
+  status: string
+  /** When it started, local time. */
+  at: string
+}
+
+/** How a flow's newest run went, as Go words it. */
+export interface ScheduleLast {
+  status: string
+  /** It went wrong: failed, error, aborted, or unfinished (its report records no ending). */
+  bad: boolean
+  /** The run's id, to open it in the run inspector. */
+  run: string
+  /** When it started, local time ("2026-10-22 03:00"). */
+  at: string
+  /** "6 m 12 s"; "" when no time was kept. */
+  took: string
+  /** Who started it: "schedule nightly", "app", "trigger ci"; "" when the report does not say. */
+  trigger: string
+  env: string
 }
 
 /** What the schedule editor shows under the cron line as it is typed. */
@@ -1001,6 +1089,14 @@ export interface TrashView {
   error?: string
 }
 
+/** What an authentication adds to a request, as an example (Go: bridge.AuthPreviewView). */
+export interface AuthPreview {
+  /** The lines it puts on the request: "x-api-key: {{secret.name}}". */
+  lines: string[]
+  /** What else happens: a token is fetched, the request is sent twice. */
+  note: string
+}
+
 /** One parameter of an auth scheme, as a form shows it. */
 export interface AuthField {
   name: string
@@ -1009,6 +1105,18 @@ export interface AuthField {
   secret: boolean
   /** The scheme has this parameter. */
   known: boolean
+  /** Plain words for the parameter, "" to show its name. */
+  label?: string
+  /** What it is for. */
+  help?: string
+  /** The allowed values, when they are a short fixed list. */
+  options?: string[] | null
+  /** What the engine uses when it is left empty. */
+  default?: string
+  /** What an empty value means, shown while it is empty. */
+  emptyNote?: string
+  /** A {{secret.name}} offered for an empty credential. */
+  suggest?: string
 }
 
 /** An authentication a collection keeps under a name. */
@@ -1085,7 +1193,7 @@ export interface AsyncBlock {
   Server: string
   Channel: string
   Send: { Body: { JSON: string; Text: string; File: string; Form: KV[] | null; Multipart: unknown[] | null }; Headers: KV[] | null } | null
-  Receive: { Count: number; Timeout: number; Match: string } | null
+  Receive: { Count: number; Timeout: number; NoTimeout: boolean; Match: string } | null
   Binding: KV[] | null
 }
 
@@ -1113,7 +1221,7 @@ export interface GRPCBlock {
   Body: { JSON: string; Text: string }
   Proto: string[] | null
   Import: string[] | null
-  Receive: { Count: number; Timeout: number; Match: string } | null
+  Receive: { Count: number; Timeout: number; NoTimeout: boolean; Match: string } | null
   /** Over gRPC-Web: an HTTP POST to a proxy at an http(s) address; needs .proto files. */
   Web?: boolean
 }
@@ -1207,6 +1315,8 @@ export interface LocationView {
   path: string
   branch: string
   scratch: boolean
+  /** The collection's id; '' for the Drafts and for a tab with no collection. */
+  collection: string
 }
 
 /** A response kept for a request: a saved response or a pinned example. */
@@ -1554,6 +1664,11 @@ export interface LiveMessageView {
 /** The connection a message request keeps open (RequestService.LiveState and the "live" event). */
 export interface LiveView {
   node: string
+  /** The list is held still; `waiting` messages came meanwhile and show on resume. */
+  paused?: boolean
+  waiting?: number
+  /** Received messages not seen yet: cleared while the tab is in front. */
+  unread?: number
   /** idle, connecting, open or ended. */
   state: string
   error: string

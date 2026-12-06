@@ -1,5 +1,6 @@
 <script lang="ts">
   import EmptyState from './EmptyState.svelte'
+  import { dock as rise } from './lib/motion'
   // What a step did in the last run, under its card: tabs by kind of step (Input, Output and Checks for a request,
   // Messages for a message request, Output for the rest), and a footer with how it went. Pinning keeps it open
   // while another step is selected.
@@ -44,6 +45,10 @@
   const LABELS: Record<DockTab, string> = { input: 'Input', output: 'Output', checks: 'Checks', messages: 'Messages', problems: 'Problems' }
 </script>
 
+<!-- One wrapper, so the box rises in once when it first has something to show, and not again when a running step ends and the
+     box changes from "running" to its result. -->
+{#if problem || data}
+<div class="shell" in:rise>
 {#if problem}
   <div class="dock" role="region" aria-label={`What ${step} did`}><div class="body"><p class="muted">Could not load what {step} did: {problem}</p></div></div>
 {:else if data && data.status}
@@ -83,6 +88,8 @@
     <div class="tabs"><span class="grow"></span><button class="pin" class:on={pinned} aria-pressed={pinned} title={pinned ? "Unpin: close this when another step is selected" : "Pin: keep this open"} onclick={onpin}>{pinned ? "Pinned" : "Pin"}</button></div>
     <div class="body"><EmptyState icon="clock" title={saved ? `${step} did not run in this run` : view.run.running ? `${step} is running…` : `${step} has not run yet`} compact /></div>
   </div>
+{/if}
+</div>
 {/if}
 
 <style>

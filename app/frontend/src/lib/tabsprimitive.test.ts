@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import tabs from '../Tabs.svelte?raw'
-
-const users = import.meta.glob('../{CodeView,Footer,ResponsePane}.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+import footer from '../Footer.svelte?raw'
+const users = import.meta.glob('../{CodeView,PanelTabs,ResponsePane}.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 describe('Tabs', () => {
   it('is a tablist with one tab stop, arrow keys, and a bare mode for a bar that sits in a row of its own', () => {
@@ -30,8 +30,10 @@ describe('Tabs', () => {
 
   it('keeps the bottom panel\'s trailing actions outside the tablist', () => {
     // The Refresh and Clear buttons and the version and location are not tabs: they sit beside the Tabs, not in it.
-    const footer = Object.entries(users).find(([p]) => p.endsWith('Footer.svelte'))![1]
-    expect(footer).toContain('<Tabs label="Panels" size="sm" bare')
-    expect(footer).toMatch(/\/>\s*\{#if open === 'problems'\}/)
+    // Before: the Footer drew the Tabs itself; PanelTabs draws them (and the menu of the ones that do not fit) and the Footer places it.
+    const tabs = Object.entries(users).find(([p]) => p.endsWith('PanelTabs.svelte'))![1]
+    expect(tabs).toContain('<Tabs {label} size="sm" bare')
+    expect(footer).toMatch(/<PanelTabs[\s\S]*?\/>\s*<div class="rest"/)
+    expect(footer).toMatch(/<div class="rest"[^>]*>\s*\{#if open === 'problems'\}/)
   })
 })

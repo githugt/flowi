@@ -21,6 +21,8 @@
   import { ui, type MenuItem } from './lib/ui.svelte'
   import { newMenu, promptNewEnvironment, rowDeleter } from './lib/menus'
   import EnvOffers from './EnvOffers.svelte'
+  import { room } from './lib/motion'
+  import { tabLive, tabLiveWords } from './lib/tablive'
 
   let sidebarWidth = $state(260)
 
@@ -99,6 +101,8 @@
   import EnvManageScreen from './EnvManageScreen.svelte'
   import ChecksScreen from './ChecksScreen.svelte'
   import CollectionScreen from './CollectionScreen.svelte'
+  import ChangesScreen from './ChangesScreen.svelte'
+  import { changesCollection } from './lib/changes'
   import IconButton from './IconButton.svelte'
   import { bandColour, envSwatch } from './lib/envcolours'
   import { createAltTap, isWindows } from './lib/altmenu'
@@ -326,19 +330,26 @@
       <div class="strip" role="tablist" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} onscroll={measureOverflow} onwheel={stripWheel}>
         {#each app.tabs as t (t.node)}
           {@const verb = t.kind === 'flow' ? 'FLOW' : app.requests[t.node]?.verb || app.find(t.node)?.method || ''}
+          {@const live = tabLive(t.node, app.lives, app.flows)}
           <div
             class="tab"
             class:active={t.node === app.active}
             class:dragging={tabDrag?.active && tabDrag.node === t.node}
             data-tab={t.node}
             role="presentation"
+            in:room={{ quiet: !app.restored }}
+            out:room
             onpointerdown={(e) => tabDown(e, t.node)}
             oncontextmenu={(e) => tabMenu(e, t.node)}
           >
             <button class="name" role="tab" aria-selected={t.node === app.active} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
               <span class="dirty" class:on={app.isDirty(t.node)}>●</span>
-              {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size={14} />{/if}
-              <span class="title">{app.find(t.node)?.label ?? t.label}</span>
+              <span class="lead">
+                {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size={14} />{/if}
+                <!-- A badge on the verb, so a connection opening moves nothing. Only while it is live does it pulse. -->
+                {#if live}<span class="livedot" aria-hidden="true"></span>{/if}
+              </span>
+              <span class="title">{app.find(t.node)?.label ?? t.label}</span>{#if live}<span class="sr-only">, {tabLiveWords(live)}</span>{/if}
             </button>
             <span class="x"><IconButton icon="close" size={12} label="Close {app.find(t.node)?.label ?? t.label}" onclick={() => app.requestClose(t.node)} /></span>
           </div>
@@ -414,6 +425,8 @@
         <EnvCompareScreen />
       {:else if tab && tab.node === 'screen:checks'}
         <ChecksScreen />
+      {:else if tab && changesCollection(tab.node)}
+        {#key tab.node}<ChangesScreen node={tab.node} />{/key}
       {:else if tab && pageCollection(tab.node)}
         {#key tab.node}<CollectionScreen node={tab.node} />{/key}
       {:else if tab && tab.node === 'screen:replayer'}
@@ -491,6 +504,7 @@
     border-bottom: 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     --wails-draggable: no-drag;
+    transition: background-color var(--t-fast) var(--ease-out);
   }
   .tab.dragging { opacity: 0.35; cursor: grabbing; }
   .ghost {
@@ -503,11 +517,21 @@
     position: absolute; top: 100%; right: 0; transform: translate(-4px, 4px); padding: 1px 6px; white-space: nowrap;
     font-size: var(--fs-xs); color: var(--on-accent); background: var(--accent); border-radius: var(--r-sm);
   }
+  /* A tab that is opening keeps its title at full size while its width grows, so the text does not re-flow. */
+  .tab:global([data-moving]) .name { flex-shrink: 0; }
   .tab:hover { background: var(--tint-hover); }
   .tab.active { background: var(--bg); border-color: var(--line); margin-bottom: -1px; position: relative; z-index: 2; }
   .tab button { background: none; border: 0; color: var(--text); font: inherit; }
   .tab .name { display: flex; align-items: center; gap: 6px; padding: 8px 6px 8px 8px; min-width: 0; }
   .tab:not(.active) .name { color: var(--muted); }
+  .lead { position: relative; display: inline-flex; align-items: center; }
+  /* A green dot on the corner of a tab with a live connection or a running flow. The ring around it is the tab's own
+     background, and the halo is a copy of it that grows and fades (transform and opacity only). It loops because the
+     thing it marks is still going on; under reduced motion app.css makes it run once, so a still dot is left. */
+  .livedot { --ring: var(--chrome); position: absolute; top: -3px; right: -5px; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 1.5px var(--ring); }
+  .tab.active .livedot { --ring: var(--bg); }
+  .livedot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--ok); animation: livepulse 1.8s var(--ease-out) infinite; }
+  @keyframes livepulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(3); opacity: 0; } }
   .tab .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The edited dot's room is always kept, so editing never resizes a tab. */
   .dirty { width: 8px; font-size: 8px; color: var(--dirty); visibility: hidden; }

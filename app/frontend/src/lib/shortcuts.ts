@@ -21,6 +21,7 @@ export function shortcutSheet(mac: boolean): string {
   lines.push('Ctrl+Tab, Ctrl+Shift+Tab   Next and previous tab')
   lines.push(`${mac ? '⌘' : 'Ctrl+'}L   Go to the address of the request`)
   lines.push(`${mac ? '⌥' : 'Alt+'}1 … 9   Open the first to ninth section of the request`)
+  lines.push(`${mac ? '⌥' : 'Alt+'}Enter   With the caret in a {{variable}} of the address, a header, a query value or a body: show what it is and set it (Esc closes the card)`)
   lines.push('F6   Move between the request and its response')
   lines.push(`${mac ? '⌘' : 'Ctrl+'}F   Search the response body (with the response in front)`)
   lines.push('Left and Right on the section tabs: the next and previous section')

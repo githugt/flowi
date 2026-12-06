@@ -1,0 +1,57 @@
+// What the buttons of the Home page's "Needs you" and of the Schedules rows do in the window.
+import { app } from './app.svelte'
+import { errorText } from './errors'
+import { runNeedsConfirm, writesQuestion, writesUnknownQuestion } from './protect'
+import { openRunPanel } from './runpanels.svelte'
+import { ui } from './ui.svelte'
+import { FlowService, SchedulesService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
+
+/**
+ * Opens the flow a run belongs to and puts that run in the run inspector under its canvas, read against the last run that
+ * passed. False, with a notice, when the flow is no longer in the workspace.
+ */
+export async function openRunInInspector(node: string, run: string): Promise<boolean> {
+  const n = node ? app.find(node) : undefined
+  if (!n) {
+    ui.toast('That flow is no longer in the workspace, so its run cannot be opened.')
+    return false
+  }
+  openRunPanel(n.id, 'inspector', run)
+  await app.open(n)
+  return true
+}
+
+/**
+ * Runs a schedule's flow now, in the schedule's environment and with its inputs (Go's SchedulesService.RunNow, which is
+ * the Run button's path), and opens the flow so the run shows there as it goes. A protected environment asks first, as the
+ * Run button does, and lists the steps that change data.
+ */
+export async function runScheduleNow(s: { name: string; env: string; node: string }): Promise<void> {
+  const flow = s.node ? app.find(s.node) : undefined
+  if (!flow) return void ui.toast(`The flow of ${s.name} is not in the workspace, so it cannot run.`)
+  if (runNeedsConfirm(s.env, app.tree?.protected ?? [])) {
+    // The steps that change data are read from the open flow.
+    await app.open(flow, false)
+    let text = ''
+    try {
+      const lines = (await FlowService.Writes(flow.id)) ?? []
+      if (lines.length) text = writesQuestion(s.env, lines)
+    } catch {
+      text = writesUnknownQuestion(s.env)
+    }
+    if (text) return ui.confirm(`Run ${s.name} in ${s.env}?`, text, () => void start(s.name), 'Run now')
+  }
+  await start(s.name)
+}
+
+async function start(name: string) {
+  try {
+    const node = await SchedulesService.RunNow(name)
+    const flow = app.find(node)
+    if (flow) await app.open(flow)
+  } catch (e) {
+    ui.toast(errorText(e), 'error')
+  }
+}
+
+export { keepDismissedNeeds, readDismissedNeeds } from './needsdismissed'

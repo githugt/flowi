@@ -71,6 +71,9 @@ func (s *session) Receive(ctx context.Context, r transport.Receive) ([]transport
 	return s.inbox.Wait(ctx, r)
 }
 
+// Unread is how many received messages no step has collected.
+func (s *session) Unread() int { return s.inbox.Held() }
+
 func (s *session) Close() error {
 	s.once.Do(func() {
 		s.cancel()

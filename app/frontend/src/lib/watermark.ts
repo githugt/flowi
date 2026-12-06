@@ -12,7 +12,7 @@ export function watermarkHints(mac: boolean): Hint[] {
   const shift = mac ? '⇧' : 'Shift+'
   return [
     { label: 'New request', keys: `${mod}N` },
-    { label: 'Jump to a request or flow', keys: `${mod}K` },
+    { label: 'Find anything', keys: `${mod}K` },
     { label: 'Command palette', keys: `${mod}${shift}P` },
     { label: 'Import an API', keys: `${mod}I` },
   ]

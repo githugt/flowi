@@ -18,6 +18,8 @@ import (
 // It is fed by runner.emit; mu guards everything.
 type reportBuilder struct {
 	clock func() time.Time
+	// vars gives the flow's top-level variables, masked, for the report to keep at each top-level node; nil keeps none.
+	vars func() map[string]any
 
 	mu    sync.Mutex
 	run   report.Run
@@ -67,6 +69,8 @@ func (b *reportBuilder) add(ev Event) {
 		b.hookStarted(e)
 	case HookFinished:
 		b.hookFinished(e)
+	case RecordCaptured:
+		b.recordCaptured(e)
 	case RequestSent:
 		b.requestSent(e)
 	case ResponseReceived:
@@ -104,6 +108,10 @@ func (b *reportBuilder) nodeFinished(e NodeFinished) {
 	n := &bn.node
 	n.Status, n.Handled, n.Duration, n.Outputs, n.Diagnostics = string(e.Status), e.Handled, e.Duration, e.Outputs, reportDiags(e.Diags)
 	n.Reason = e.Reason
+	n.Outcomes = slices.Clone(e.Outcomes)
+	if b.vars != nil && e.Parent == "" && e.Depth == 0 && e.Status != StatusSkipped {
+		n.Vars = b.vars()
+	}
 	for _, c := range e.Checks {
 		n.Checks = append(n.Checks, report.Check{Line: c.Line, Verdict: c.Verdict, Note: c.Note})
 	}

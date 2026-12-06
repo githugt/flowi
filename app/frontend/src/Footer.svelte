@@ -14,21 +14,59 @@
   import DetailsPane from './DetailsPane.svelte'
   import Button from './Button.svelte'
   import Splitter from './Splitter.svelte'
-  import Tabs, { type TabItem } from './Tabs.svelte'
+  import PanelTabs from './PanelTabs.svelte'
+  import RunDock from './RunDock.svelte'
+  import ResultsPanel from './ResultsPanel.svelte'
+  import type { TabItem } from './Tabs.svelte'
   import Severity from './Severity.svelte'
   import { runChip } from './lib/runstate'
+  import ActivityChip from './ActivityChip.svelte'
+  import ActivityList from './ActivityList.svelte'
+  import { createActivityHub } from './lib/activityhub.svelte'
+  import { activityItems, serviceItems } from './lib/activity'
+  import { changesChip, changesNode, type ReviewBrief } from './lib/changes'
+  import { untrack } from 'svelte'
+  import { dock } from './lib/motion'
+  import { TAB_LABEL, TAB_TIP, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from './lib/footertabs'
+  import { closeFooterPanel, footerDock, openFooterTab } from './lib/footerdock.svelte'
+  import { LIVE, runPanelsOf } from './lib/runpanels.svelte'
+  import { flowActions } from './lib/flowactions'
+  import { openStepTarget } from './lib/opentarget'
+  import { resultTry } from './lib/resulttry.svelte'
+  import { resultsChip } from './lib/resultlane'
 
   let appVersion = $state('')
   $effect(() => {
     WelcomeService.State().then((v) => (appVersion = (v as { version: string }).version)).catch(() => {})
   })
 
-  type Tab = 'details' | 'log' | 'problems' | 'history'
-  let open = $state<Tab | null>(null)
+  // The tab open is the panel's (lib/footerdock), so the Runs tab, the response's chip and the palette can ask for one. A tab that
+  // belongs to a kind of editor is drawn only while that kind is in front, and the panel remembers what each kind had open.
+  const kind = $derived(editorKind(app.tabs.find((t) => t.node === app.active)?.kind ?? ''))
+  const open = $derived(visibleTab(footerDock.open, kind))
+  let seenKind: EditorKind | null = null
+  $effect(() => {
+    const now = kind
+    if (seenKind && seenKind !== now) {
+      const next = untrack(() => switchKind({ open: footerDock.open, last: footerDock.last }, seenKind!, now))
+      footerDock.open = next.open
+      footerDock.last = next.last
+    }
+    seenKind = now
+  })
+  const flow = $derived(kind === 'flow' ? app.flows[app.active] : undefined)
+  const request = $derived(kind === 'request' ? app.requests[app.active] : undefined)
+  // The tabs of the open flow and request tell how the last run went and how the checks did, as a dot and a pill.
+  const runMark = $derived(inspectorMark(flow?.run))
+  const chip = $derived(resultsChip(request ? resultTry(request.node) : null))
+  // The panel has the room of the row less everything that follows the tabs; the tabs that do not fit go in a menu.
+  let rowW = $state(0)
+  let restW = $state(0)
+  const tabRoom = $derived(rowW > 0 ? rowW - restW - 24 : Number.POSITIVE_INFINITY)
   let logEl = $state<HTMLDivElement>()
 
   // Where the tab in front lives: its collection, the git branch there and, on hover, the folder.
-  let where = $state<LocationView>({ name: '', path: '', branch: '', scratch: false })
+  let where = $state<LocationView>({ name: '', path: '', branch: '', scratch: false, collection: '' })
   // Before: it was read only when the tab in front changed, so after `git switch` in a terminal the footer named the
   // old branch. It is read again when the window gets the focus back (the usual way back from a terminal), and
   // every 15 s while it is visible.
@@ -54,35 +92,68 @@
     }
   })
 
+  // How many items of that collection differ from the last commit: a chip beside the branch that opens the Changes
+  // screen. It shows only when something differs, and is read again whenever the location is.
+  let brief = $state<ReviewBrief | undefined>()
+  $effect(() => {
+    const c = where.collection
+    if (!c || where.scratch) {
+      brief = undefined
+      return
+    }
+    CollectionService.ChangesBrief(c).then(
+      (v) => {
+        if (c === where.collection) brief = v as unknown as ReviewBrief
+      },
+      () => (brief = undefined),
+    )
+  })
+  const changes = $derived(changesChip(brief))
+
   // The open request's version and overlays, kept up to date by the request view the window already holds.
   const verLabel = $derived(footerLabel(app.requests[app.active]?.selected ?? '', app.requests[app.active]?.flowiOverlay ?? ''))
 
   const services = $derived(serviceChips(app.services))
   // Flows and sends in progress in any open tab.
   const running = $derived(runChip(Object.values(app.flows), Object.values(app.requests)))
-  // The panel's height is the person's to set, and is kept (the handle does that).
+  // The same, named and with a way to stop each, for the open tabs and the services (the replayer, the schedules): the Activity
+  // chip beside it, which is always there. It replaces the words while something is going on.
+  const activity = $derived([...activityItems(app.tabs, app.lives, app.flows, app.requests, (t) => app.find(t.node)?.label ?? t.label, (t) => app.find(t.node)?.method), ...serviceItems(app.services)])
+  // The list's state, shared by the chip's popover and the Activity panel ("Keep open as a panel").
+  const hub = createActivityHub(() => activity)
+  $effect(() => hub.watch('panel', open === 'activity'))
+  // The panel's height is the person's to set, and is kept (the handle does that). The run inspector and Results have more to show
+  // across and down than the lists do, so they keep a height of their own and open taller.
   let height = $state(220)
+  let tallHeight = $state(320)
+  const tall = $derived(open === 'inspector' || open === 'results')
   const band = $derived(bandColour(app.tree))
   const errors = $derived(app.panels.problems.filter((p) => p.severity === 'error').length)
   const items = $derived(app.panels.problems.length)
-  const tabs = $derived<TabItem[]>([
-    { id: 'details', label: 'Details' },
-    { id: 'log', label: 'Run log' },
-    { id: 'problems', label: 'Problems', count: items || undefined, tone: errors > 0 ? 'fail' : undefined },
-    { id: 'history', label: 'Response history', count: app.panels.history.length || undefined },
-  ])
+  const tabs = $derived<TabItem[]>(
+    tabsFor(kind).map((id) => {
+      const base = { id, label: TAB_LABEL[id], title: TAB_TIP[id] }
+      if (id === 'problems') return { ...base, count: items || undefined, tone: errors > 0 ? ('fail' as const) : undefined }
+      if (id === 'history') return { ...base, count: app.panels.history.length || undefined }
+      if (id === 'activity') return { ...base, count: hub.items.length || undefined }
+      if (id === 'inspector') return { ...base, mark: runMark !== '' }
+      if (id === 'results') return { ...base, mark: !!chip.mark }
+      return base
+    }),
+  )
 
   // What opening the workspace found shows once, unasked: the panel opens on it.
   let openedOnProblems = false
   $effect(() => {
     if (app.panels.opening && !openedOnProblems) {
       openedOnProblems = true
-      open = 'problems'
+      openFooterTab('problems')
     }
   })
 
-  function pick(t: Tab) {
-    open = open === t ? null : t
+  function pick(t: FooterTab) {
+    if (open === t) closeFooterPanel()
+    else openFooterTab(t)
   }
 
   // New log lines scroll into view.
@@ -138,8 +209,9 @@
 </script>
 
 <footer style:--env={band}>
-  <div class="row">
-    <Tabs label="Panels" size="sm" bare items={tabs} active={open} onpick={(id) => pick(id as Tab)} />
+  <div class="row" bind:clientWidth={rowW}>
+    <PanelTabs label="Panels" items={tabs} active={open} onpick={(id) => pick(id as FooterTab)} room={tabRoom} keep={['inspector', 'results']} after={mark} />
+    <div class="rest" bind:clientWidth={restW}>
     {#if open === 'problems'}
       <span class="sum">{app.panels.summary}</span>
       <Button variant="ghost" small onclick={() => PanelsService.RefreshProblems()}>Refresh</Button>
@@ -151,14 +223,14 @@
       <span class="sum"></span>
       <Button variant="ghost" small onclick={() => PanelsService.ClearHistory()}>Clear</Button>
     {/if}
-    {#if services.length || running}
-      <span class="svcs">
-        {#if running}<span class="svc busy" title={running.title}><span class="runtext"><span class="dot" aria-hidden="true"></span>{running.text}</span></span>{/if}
-        {#each services as s (s.id)}
-          <span class="svc" class:busy={s.busy}><Button variant="ghost" small title={s.title} onclick={() => app.openScreen(s.screen, s.id === 'replayer' ? 'Replayer' : 'Schedules')}><span class="dot" aria-hidden="true"></span>{s.text}</Button></span>
-        {/each}
-      </span>
-    {/if}
+    <!-- Always drawn: the Activity chip is how the hub is found, so it stays with nothing running. -->
+    <span class="svcs">
+      <ActivityChip items={activity} {hub} ondock={() => openFooterTab('activity')} />
+      {#if running && !activity.length}<span class="svc busy" title={running.title}><span class="runtext"><span class="dot" aria-hidden="true"></span>{running.text}</span></span>{/if}
+      {#each services as s (s.id)}
+        <span class="svc" class:busy={s.busy}><Button variant="ghost" small title={s.title} onclick={() => app.openScreen(s.screen, s.id === 'replayer' ? 'Replayer' : 'Schedules')}><span class="dot" aria-hidden="true"></span>{s.text}</Button></span>
+      {/each}
+    </span>
     {#if app.settings?.appearance.hideSensitive}<Button variant="ghost" small title="Secrets are blurred on screen. Click to show them again." onclick={() => SettingsService.Set('ui.hide_sensitive', 'false')}>Secrets hidden</Button>{/if}
     {#if appVersion}<button class="where-tab where-link" title="About Flowi: the version of this application" onclick={() => app.openScreen('screen:about', 'About')}>Flowi v{appVersion}</button>{/if}
     {#if verLabel}<span class="ver-tab" title="A request can keep several versions, different shapes of the same call. This is the one open here, and the overlays laid over it.">{verLabel}</span>{/if}
@@ -169,12 +241,20 @@
         <button class="where-tab where-link" title={`Show ${where.path} in the file manager`} onclick={() => WorkspaceService.RevealLocation(app.active).catch(ui.fail)}>
           {where.name}{#if where.branch} · <span class="branch">⎇ {where.branch}</span>{/if}
         </button>
+        {#if changes}<button class="chg {changes.tone}" title={changes.title} onclick={() => app.openScreen(changesNode(where.collection), `Changes · ${where.name}`)}>{changes.text}</button>{/if}
       {/if}
     {/if}
+    </div>
   </div>
   {#if open}
-    <Splitter name="footer-height" axis="y" min={120} max={600} bind:width={height} oncollapse={() => (open = null)} />
-    <div class="body" style:height={`${height}px`} bind:this={logEl}>
+    <!-- The panel rises from the foot of the window when it opens (lib/motion dock), whichever tab opens it; changing tab does not replay it. -->
+    <div class="panel" in:dock>
+    {#if tall}
+      <Splitter name="footer-height-tall" axis="y" min={160} max={640} bind:width={tallHeight} oncollapse={closeFooterPanel} />
+    {:else}
+      <Splitter name="footer-height" axis="y" min={120} max={600} bind:width={height} oncollapse={closeFooterPanel} />
+    {/if}
+    <div class="body" class:flush={open === 'activity'} class:tall style:height={`${tall ? tallHeight : height}px`} bind:this={logEl}>
       {#if open === 'details'}
         <DetailsPane />
       {:else if open === 'log'}
@@ -187,6 +267,15 @@
             {/each}
           </details>
         {/each}
+      {:else if open === 'activity'}
+        <ActivityList {hub} onscreen={(id, title) => app.openScreen(id, title)} />
+      {:else if open === 'inspector' && flow}
+        <!-- One inspector for each flow: the canvas above and this share the selected step. -->
+        {#key flow.node}
+          <RunDock view={flow} run={runPanelsOf(flow.node).inspector ?? LIVE} onselect={(step) => void FlowService.Select(flow.node, step)} onopen={(step) => openStepTarget(flow.node, step)} onrerun={(step, vars, from) => flowActions(flow.node)?.rerun(step, vars, from)} />
+        {/key}
+      {:else if open === 'results' && request}
+        {#key request.node}<ResultsPanel view={request} />{/key}
       {:else if open === 'problems'}
         {#if app.panels.opening && items}<p class="opening" role="status">{app.panels.opening} Fix the files below; Refresh checks them again.</p>{/if}
         {#if !items}<EmptyState icon="checks" title="No problems" compact />{/if}
@@ -213,26 +302,51 @@
         {/each}
       {/if}
     </div>
+    </div>
   {/if}
 </footer>
+
+<!-- A mark after a tab's label: a dot for how the last run went, a pill for how the checks did. -->
+{#snippet mark(t: TabItem)}
+  {#if t.id === 'inspector' && runMark}
+    <span class="dotmark {runMark}" role="img" aria-label={runMark === 'fail' ? 'The last run failed' : runMark === 'run' ? 'Running' : 'The last run passed'}></span>
+  {:else if t.id === 'results' && chip.mark}
+    <span class="pillmark {chip.tone}" aria-label="{chip.mark} checks pass">{chip.mark}</span>
+  {/if}
+{/snippet}
 
 <style>
   footer { flex: none; background: var(--chrome); display: flex; flex-direction: column; border-top: 2px solid var(--env, transparent); }
   .row { display: flex; align-items: center; gap: 2px; padding: 0 8px; height: var(--ctl-h); }
+  /* Everything after the tabs: the panel's own buttons, the services, the version and where the tab in front lives. */
+  .rest { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; }
+  .panel { display: flex; flex-direction: column; }
+  .dotmark { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .dotmark.fail { background: var(--fail); }
+  .dotmark.run { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
+  .pillmark { align-self: center; padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 16px; font-variant-numeric: tabular-nums; }
+  .pillmark.ok { background: var(--ok-t); color: var(--ok); }
+  .pillmark.bad { background: var(--fail-t); color: var(--fail); }
   .svcs { display: inline-flex; margin-left: auto; }
   .svcs + .where-tab { margin-left: 8px; }
   .svc :global(.dot) { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--ok); }
   .svc.busy :global(.dot) { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
   @keyframes svcblink { 50% { opacity: 0.3; } }
-  @media (prefers-reduced-motion: reduce) { .svc.busy :global(.dot) { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .svc.busy :global(.dot), .dotmark.run { animation: none; } }
   .ver-tab { margin-left: auto; color: var(--text); font-size: var(--fs-sm); padding: 4px 12px 2px 10px; margin-right: 2px; border-right: 1px solid var(--line); white-space: nowrap; }
   .ver-tab + .where-tab { margin-left: 8px; }
   .where-tab { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); padding: 4px 4px 2px 0; white-space: nowrap; cursor: default; }
   .where-link { background: none; border: 0; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
   .where-link:hover { color: var(--text); text-decoration: underline; }
   .branch { color: var(--text); }
+  .chg { margin-left: 6px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; cursor: pointer; background: var(--info-t); color: var(--info); }
+  .chg.warn { background: var(--warn-t); color: var(--warn); }
+  .chg.fail { background: var(--fail-t); color: var(--fail); }
   .sum { color: var(--muted); font-size: var(--fs-sm); margin-left: 12px; }
   .body { overflow: auto; padding: 6px 12px; border-top: 1px solid var(--line); background: var(--sunk); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; }
+  .body.flush { padding: 0; font-family: var(--font, system-ui); }
+  /* The inspector and Results lay themselves out and scroll inside: the body only holds them, and never takes more than most of a short window. */
+  .body.tall { overflow: hidden; max-height: 62vh; }
   .muted { color: var(--muted); font-family: inherit; }
   summary { color: var(--muted); cursor: default; padding: 3px 0; }
   .opening { margin: 0 0 var(--sp-2); color: var(--warn); }

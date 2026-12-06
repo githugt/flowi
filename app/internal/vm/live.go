@@ -68,6 +68,12 @@ type Live struct {
 	messages []LiveMessage
 	dropped  int
 	seq      int
+	// pausedAt is the sequence number of the last message listed when the list was paused; paused says it is. Messages
+	// still arrive and are kept (and saved with the response), but the list does not move until it is resumed.
+	paused   bool
+	pausedAt int
+	// readSeq is the last message the person has seen: Unread counts the received ones after it.
+	readSeq  int
 	kept     *engine.Kept
 	cancel   context.CancelFunc
 	onChange []func()
@@ -117,6 +123,70 @@ func (l *Live) Prefill() string { return l.prefill }
 // Messages are the messages held, oldest first, and Dropped how many older ones were let go.
 func (l *Live) Messages() []LiveMessage { return l.messages }
 
+// Shown is the messages the list shows: all of them, or up to the one that was last when it was paused.
+//
+// Before: a busy stream moved the list under the pointer, so a message could not be read or selected, and the only way to
+// hold it still was to disconnect.
+func (l *Live) Shown() []LiveMessage {
+	if !l.paused {
+		return l.messages
+	}
+	n := 0
+	for n < len(l.messages) && l.messages[n].Seq <= l.pausedAt {
+		n++
+	}
+	return l.messages[:n]
+}
+
+// Paused says the list is held still.
+func (l *Live) Paused() bool { return l.paused }
+
+// Waiting is how many messages came while the list was paused: they are kept, and appear on Resume.
+func (l *Live) Waiting() int {
+	if !l.paused {
+		return 0
+	}
+	return len(l.messages) - len(l.Shown())
+}
+
+// Pause holds the list still while the connection goes on. It does nothing without a list to hold.
+func (l *Live) Pause() {
+	if l.paused || (l.state != LiveOpen && len(l.messages) == 0) {
+		return
+	}
+	l.paused, l.pausedAt = true, l.seq
+	l.changed()
+}
+
+// Resume lets the list move again, with everything that came meanwhile.
+func (l *Live) Resume() {
+	if !l.paused {
+		return
+	}
+	l.paused = false
+	l.changed()
+}
+
+// Unread is how many messages were received that the person has not seen: those after the last MarkRead.
+func (l *Live) Unread() int {
+	n := 0
+	for i := len(l.messages) - 1; i >= 0 && l.messages[i].Seq > l.readSeq; i-- {
+		if l.messages[i].Direction == "received" {
+			n++
+		}
+	}
+	return n
+}
+
+// MarkRead says everything received so far was seen. It tells the screens only when that changes the unread count.
+func (l *Live) MarkRead() {
+	had := l.Unread() > 0
+	l.readSeq = l.seq
+	if had {
+		l.changed()
+	}
+}
+
 // Dropped is how many of the oldest messages are no longer held.
 func (l *Live) Dropped() int { return l.dropped }
 
@@ -129,6 +199,7 @@ func (l *Live) Connect(req *Request, env string) {
 	version, target := req.Current(), req.Target()
 	l.at, l.label = target, version.Label
 	l.state, l.err, l.messages, l.dropped, l.seq, l.prefill = LiveConnecting, "", nil, 0, 0, ""
+	l.paused, l.pausedAt, l.readSeq = false, 0, 0
 	l.generation++
 	gen := l.generation
 	l.changed()
@@ -312,6 +383,7 @@ func (l *Live) flushPending() {
 // go back to what it showed before.
 func (l *Live) Clear() {
 	l.messages, l.dropped = nil, 0
+	l.paused, l.pausedAt = false, 0
 	if l.state == LiveEnded {
 		l.state, l.err = LiveIdle, ""
 	}

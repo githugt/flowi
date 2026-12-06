@@ -4,11 +4,13 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -62,7 +64,7 @@ func (r *runner) execute(ctx context.Context, c call) outcome {
 	}
 	out := x.outcome()
 	// After outcome() has let go of the lock: the scope takes it too.
-	out.outcomes = matchOutcomes(x.outcomeList(), out.status, x.scope(true))
+	out.outcomes = matchOutcomes(x.outcomeList(), out.status, x.checkScope(true))
 	return out
 }
 
@@ -221,10 +223,13 @@ func (x *execution) hookChain() (HookChain, bool) {
 
 // scope is what templates in this execution can read.
 func (x *execution) scope(lenient bool) template.Scope {
+	// vars and var are the same catch-all view of every variable the request can read (not env, which keeps its
+	// own namespace): see variableView.
+	view := x.variableView()
 	values := map[string]any{
 		"env": x.env.values, "secret": x.r.secrets.namespace(x.c.collection.Manifest.ID, x.env),
-		"with": x.with, "vars": x.state.Vars.Snapshot(), "inputs": map[string]any{}, "nodes": map[string]any{},
-		"var": x.requestVariables(), "collection_var": collectionVariables(x.c.collection, x.env.values),
+		"with": x.with, "vars": view, "inputs": map[string]any{}, "nodes": map[string]any{},
+		"var": view, "collection_var": collectionVariables(x.c.collection, x.env.values), "saved": x.savedValues(),
 	}
 	if view := x.currentView(); view != nil {
 		values["request"] = view
@@ -233,7 +238,48 @@ func (x *execution) scope(lenient bool) template.Scope {
 	if resp := x.state.Response; resp != nil {
 		values["response"], values["status"] = resp.Values(), resp.Status
 	}
-	return template.Scope{Values: values, Bare: []string{"with", "vars", "inputs", "env", "var"}, Gen: x.r.gen, Lenient: lenient}
+	return template.Scope{Values: values, Bare: []string{"with", "vars", "inputs", "env", "var", "saved"}, Gen: x.r.gen, Lenient: lenient}
+}
+
+// checkScope is scope plus body and headers of the response as plain names, as the help for
+// checks says ("body.data.id != empty"). Before: only response.body and response.headers resolved, so the check the
+// editor's own "from the last response" chips wrote (body.name == "x") failed with "undefined body.name".
+// Request kinds that have a body of their own (a message, a row set) keep theirs.
+func (x *execution) checkScope(lenient bool) template.Scope {
+	s := x.scope(lenient)
+	if resp := x.state.Response; resp != nil {
+		s.Values = withResponseRoots(s.Values, resp.Values())
+	}
+	return s
+}
+
+// withResponseRoots adds body and headers of a response to values, unless the request kind already reads its own.
+func withResponseRoots(values, response map[string]any) map[string]any {
+	for _, name := range []string{"body", "headers"} {
+		if _, own := values[name]; !own {
+			values[name] = response[name]
+		}
+	}
+	return values
+}
+
+// savedValues are the values earlier sends and runs kept (keep:) that this request can read: global, the collection's
+// and its own.
+func (x *execution) savedValues() map[string]any {
+	return x.r.deps.Saved.View(x.c.collection.Manifest.ID, x.c.request.ID)
+}
+
+// variableView is the catch-all behind vars.<name> and var.<name>: the request's declared defaults (an
+// environment variable of the same name already replaced them), then the values earlier sends kept, then the
+// variables steps have set, then the with: values. A later one wins, the order a bare {{name}} reads them in. env is not part of it.
+// Before: var. held only the declared defaults and vars. only what steps had set, two names a letter apart for
+// layers a template could not tell apart, and neither saw a with: value.
+func (x *execution) variableView() map[string]any {
+	out := x.requestVariables()
+	maps.Copy(out, x.savedValues())
+	maps.Copy(out, x.state.Vars.Snapshot())
+	maps.Copy(out, x.with)
+	return out
 }
 
 // collectionVariables are the collection's own values, each replaced by the
@@ -324,7 +370,28 @@ func viewOf(b built) map[string]any {
 	for name := range b.request.Header {
 		headers[name] = b.request.Header.Get(name)
 	}
-	return map[string]any{"method": b.request.Method, "url": b.request.URL, "headers": headers, "body": b.bodyText}
+	view := map[string]any{"method": b.request.Method, "url": b.request.URL, "headers": headers, "body": b.bodyText}
+	if parsed, ok := parsedJSON(b.bodyText); ok {
+		view["json"] = parsed // request.body stays the text, as pre-hooks have always read it; request.json.content is the parsed form
+	}
+	return view
+}
+
+// parsedJSON is text as a template reads a JSON value (see scopeValue), for a JSON object or array; ok is false for
+// anything else. Before: a check could read the response body field by field but only search the request's as text,
+// so request.body.content == "v2" was undefined.
+func parsedJSON(text string) (any, bool) {
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
+		return nil, false
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil || dec.More() {
+		return nil, false
+	}
+	return scopeValue(v), true
 }
 
 // send sends the built request. ok is false when nothing usable came back
@@ -414,7 +481,21 @@ func (x *execution) extractOutputs() {
 			x.record.Outputs = map[string]any{}
 		}
 		x.record.Outputs[e.Name] = v
+		if e.Keep != "" {
+			x.r.deps.Saved.Keep(e.Keep, x.c.collection.Manifest.ID, x.c.request.ID, e.Name, v)
+		}
 	}
+}
+
+// extractedValues is a copy of what the version's extract: block took from the response, nil before it ran or when
+// it took nothing. A copy, so a hook that changes it cannot change the record.
+func (x *execution) extractedValues() map[string]any {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.record == nil || len(x.record.Outputs) == 0 {
+		return nil
+	}
+	return maps.Clone(x.record.Outputs)
 }
 
 func (x *execution) recordCheck(c CheckEval) {
@@ -427,14 +508,14 @@ func (x *execution) recordCheck(c CheckEval) {
 // which failed, so a request with six passing checks could not say "6/6".
 func (x *execution) checkAssertions() {
 	for _, check := range x.version.Assert {
-		ok, _, err := template.Check(check, x.scope(false))
+		ok, _, err := template.Check(check, x.checkScope(false))
 		if err != nil {
 			x.recordCheck(CheckEval{Line: check, Verdict: CheckError, Note: err.Error()})
 			x.fail(StatusFailed, templateFailure("assert "+check+" of "+x.c.request.Path, err))
 			continue
 		}
 		if !ok {
-			saw := nodes.Saw(check, x.scope(false))
+			saw := nodes.Saw(check, x.checkScope(false))
 			x.recordCheck(CheckEval{Line: check, Verdict: CheckFailed, Note: saw})
 			x.fail(StatusFailed, nodes.Failed("assert", check, saw, false, emitter{x}))
 			continue

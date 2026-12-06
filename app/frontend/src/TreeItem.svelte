@@ -21,6 +21,7 @@
   import { moved } from './lib/reorder'
   import { moveRequests, movingWith } from './lib/move'
   import { treeState } from './lib/treestate.svelte'
+  import { changed, fold } from './lib/motion'
   import { flowResult, requestResult } from './lib/rowmark'
 
   // query: the "Jump to…" text; while there is one, groups show open so every hit is visible, and rows keep their order.
@@ -32,6 +33,14 @@
   const foldKey = $derived(node.kind === 'collection' && section ? `${section}|${node.id}` : node.id)
   const open = $derived(treeState.isOpen(foldKey))
   const shown = $derived(open || !!query)
+  // A group the person just opened: its rows unroll (see .kids). Not for a very long group, whose rows would be laid out on every frame.
+  const ANIMATED_KIDS = 60
+  // The first rows of a group opened by hand arrive one after another, --t-stagger (25 ms) apart; the rest come with the fifth, so the last
+  // one has finished when the group's own opening does (the group's animation ends the whole thing).
+  const STAGGERED = 5
+  let opening = $state(false)
+  // A group the person just closed by hand rolls up (the same limit, and the same two ways it is not done: a search ending, a tree being rebuilt).
+  let closing = $state(false)
   const branch = $derived(!flat && !['request', 'environment', 'flow', 'missing', 'broken'].includes(node.kind))
   // A collection or a folder has the folder icon; a request or a flow has its pill instead, so the two are told apart.
   const isFolder = $derived(node.kind === 'folder')
@@ -71,8 +80,14 @@
     app.marked = []
     app.markAnchor = node.id
     if (node.kind === 'broken') return void ui.toast(rowTitle(node) + '. Fix the file in a text editor; Flowi reads it again when it changes.', 'warn')
-    if (branch) treeState.toggle(foldKey)
-    else app.open(node)
+    if (branch) {
+      // Opening by hand unrolls the group; opening because a search matched, or when the tree is built, does not.
+      opening = !shown && (node.children?.length ?? 0) <= ANIMATED_KIDS
+      closing = open && !query && (node.children?.length ?? 0) <= ANIMATED_KIDS
+      treeState.toggle(foldKey)
+      // The group leaves in the update this click causes, and reads `closing` as it starts; after that it is spent.
+      if (closing) void tick().then(() => (closing = false))
+    } else app.open(node)
   }
 
   // Dragging a row among its siblings changes the order they are shown in, kept in the folder's _folder.yaml.
@@ -201,10 +216,10 @@
   }
 </script>
 
-<div class="item" role="none" class:leaf={!branch} class:flat>
+<div class="item" role="none" class:leaf={!branch} class:flat style:--i={pos ? Math.min(pos - 1, STAGGERED - 1) : undefined}>
   <!-- The row is the tree item, so a screen reader hears its name, level, place and state, not "button".
        Marked rows are aria-selected; the open one is the current item. One row in the tree is a tab stop (Sidebar). -->
-  <button bind:this={row} class="row" role="treeitem" aria-level={depth + 1} aria-setsize={size || undefined} aria-posinset={pos || undefined} aria-selected={marked} aria-current={active ? 'true' : undefined} aria-expanded={branch ? shown : undefined} data-tree-stop tabindex="-1" class:active class:marked class:broken={node.kind === 'broken'} class:coll={node.kind === 'collection'} class:flat class:dragging={drag?.active}
+  <button bind:this={row} use:changed={result} class="row" role="treeitem" aria-level={depth + 1} aria-setsize={size || undefined} aria-posinset={pos || undefined} aria-selected={marked} aria-current={active ? 'true' : undefined} aria-expanded={branch ? shown : undefined} data-tree-stop tabindex="-1" class:active class:marked class:broken={node.kind === 'broken'} class:coll={node.kind === 'collection'} class:flat class:dragging={drag?.active}
     class:dropBefore={app.treeDrop?.id === node.id && !app.treeDrop.into && !app.treeDrop.after}
     class:dropAfter={app.treeDrop?.id === node.id && !app.treeDrop.into && app.treeDrop.after}
     class:dropInto={!!dropKind && app.treeDrop?.id === node.id && app.treeDrop.into}
@@ -223,17 +238,19 @@
       {#if app.tree?.selected === node.label}<span class="active">Active</span>{/if}
       {#if app.envIssues[node.id]}<span class="issues">{app.envIssues[node.id]} unresolved</span>{/if}
     {/if}
-    {#if result}<span class="result {result}" title={result === 'passed' ? 'The last run passed' : 'The last run failed'} role="img" aria-label={result === 'passed' ? 'The last run passed' : 'The last run failed'}>{result === 'passed' ? '✓' : '✗'}</span>{/if}
+    {#if result}<span class="result pingmark {result}" title={result === 'passed' ? 'The last run passed' : 'The last run failed'} role="img" aria-label={result === 'passed' ? 'The last run passed' : 'The last run failed'}>{result === 'passed' ? '✓' : '✗'}</span>{/if}
     {#if starrable}<span class="starslot" aria-hidden="true"></span>{/if}
   </button>
   {#if starrable}
     <span class="star" class:on={starred}><IconButton icon="star" size={13} filled={starred} label={starred ? `Take ${node.label} off the favourites` : `Add ${node.label} to the favourites`} hint={starred ? 'Favourite: click to unpin' : 'Pin to the top'} aria-pressed={starred} onclick={() => WorkspaceService.ToggleFavourite(node.id)} /></span>
   {/if}
   {#if branch && shown}
-    <div class="kids" role="group" style:--guide={`${8 + depth * INDENT + 6}px`}>
-      {#each node.children ?? [] as child, i (child.id)}
-        <TreeItem node={child} depth={depth + 1} parent={node} {query} {section} pos={i + 1} size={(node.children ?? []).length} />
-      {/each}
+    <div class="kids" class:opening out:fold={{ quiet: !closing }} role="group" style:--guide={`${8 + depth * INDENT + 6}px`} onanimationend={(e) => e.target === e.currentTarget && (opening = false)}>
+      <div class="kidsin">
+        {#each node.children ?? [] as child, i (child.id)}
+          <TreeItem node={child} depth={depth + 1} parent={node} {query} {section} pos={i + 1} size={(node.children ?? []).length} />
+        {/each}
+      </div>
     </div>
   {/if}
 </div>
@@ -286,7 +303,7 @@
   .item:hover > .star, .star:focus-within, .star.on { opacity: 1; }
   .star.on { color: var(--warn); }
   .star.on :global(.iconbtn) { color: var(--warn); }
-  .twist { flex: none; width: 12px; height: 12px; color: var(--muted); display: grid; place-items: center; transition: transform var(--t-fast) var(--ease-out); }
+  .twist { flex: none; width: 12px; height: 12px; color: var(--muted); display: grid; place-items: center; transition: transform var(--t-base) var(--ease-out); }
   .twist.open { transform: rotate(90deg); }
   .row.broken .label { color: var(--fail); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fail) 50%, transparent); }
   .unmerged { color: var(--fail); font-size: var(--fs-xs); white-space: nowrap; }
@@ -296,7 +313,7 @@
   .active { flex: none; margin-left: auto; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
   .issues { flex: none; margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
   .active + .issues { margin-left: var(--sp-1); }
-  .result { flex: none; font-size: var(--fs-xs); margin-left: var(--sp-1); }
+  .result { flex: none; font-size: var(--fs-xs); margin-left: var(--sp-1); transition: color var(--t-base) var(--ease-out); }
   .result.passed { color: var(--ok); }
   .result.failed { color: var(--fail); }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -306,4 +323,13 @@
   .kids { position: relative; }
   .kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--guide); width: 1px; background: var(--line); opacity: 0; pointer-events: none; transition: opacity var(--t-base) var(--ease-out); }
   :global(.tree:hover) .kids::before { opacity: 0.4; }
+  /* Opening a group by hand: the rows unroll from the top over the slow duration (the height grows through the grid row, so the
+     rows below slide down and nothing jumps) and the children ease in one after another, --t-stagger (25 ms) apart, each from 4 px to the
+     left. Closing is quicker (lib/motion fold). Under reduced motion app.css makes this 0.01 ms and drops the delays.
+     Before: 180 ms, and all the rows arrived together. */
+  .kids.opening { display: grid; animation: kidsopen var(--t-slow) var(--ease-out); }
+  .kids.opening > .kidsin { min-height: 0; overflow: hidden; }
+  .kids.opening > .kidsin > :global(.item) { animation: kidin var(--t-base) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--t-stagger)); }
+  @keyframes kidsopen { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+  @keyframes kidin { from { opacity: 0; transform: translateX(-4px); } }
 </style>

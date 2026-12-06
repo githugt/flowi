@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte'
   import { modal } from './lib/modal'
   import { scrimClose } from './lib/scrim'
+  import { pop, veil } from './lib/motion'
 
   // One dialog for every screen: the dim layer, the box, the heading and a row of buttons. It names itself for a
   // screen reader, keeps Tab inside, gives focus back on the way out (lib/modal), and closes on Escape or on a press
@@ -30,6 +31,8 @@
     describedby,
     placement = 'center',
     bare = false,
+    frame = false,
+    height,
     guard = true,
     badge,
     actions,
@@ -49,6 +52,9 @@
     describedby?: string
     placement?: 'center' | 'top'
     bare?: boolean
+    /** A framed workspace dialog (the chain builder's): no padding of its own, the page background, a stronger edge, a bigger radius and a shadow; the content brings its own header, columns and footer. */
+    frame?: boolean
+    height?: string
     guard?: boolean
     badge?: Snippet
     actions?: Snippet
@@ -68,8 +74,8 @@
   }
 </script>
 
-<div class="scrim {layer}" class:high={placement === 'top'} role="presentation" use:modal use:scrimClose={{ onclose: () => onclose?.(), guard }}>
-  <svelte:element this={onsubmit ? 'form' : 'div'} class="dialog" class:scroll class:bare role={alert ? 'alertdialog' : 'dialog'} aria-label={label ?? title} aria-describedby={describedby} tabindex="-1" style:width={typeof width === 'number' ? `${width}px` : width} style:max-height={maxHeight}
+<div class="scrim {layer}" class:high={placement === 'top'} role="presentation" out:veil|global use:modal use:scrimClose={{ onclose: () => onclose?.(), guard }}>
+  <svelte:element this={onsubmit ? 'form' : 'div'} class="dialog" class:scroll class:bare class:frame role={alert ? 'alertdialog' : 'dialog'} aria-label={label ?? title} aria-describedby={describedby} tabindex="-1" out:pop|global style:width={typeof width === 'number' ? `${width}px` : width} style:max-height={maxHeight} style:height={height}
     onpointerdown={(e: PointerEvent) => e.stopPropagation()} onkeydown={keys} onsubmit={onsubmit ? submit : undefined}>
     {#if !bare}<h3>{title}{#if badge}{@render badge()}{/if}</h3>{/if}
     {@render children()}
@@ -78,13 +84,18 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: var(--z-modal); }
+  /* It opens as the mockup's dialogs do: the layer fades in and the box rises 5 px from 98% (the same curve as a popover, the
+     base duration); it leaves quicker (lib/motion pop and veil). Under reduced motion app.css makes both instant. */
+  .scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: var(--z-modal); animation: scrimin var(--t-base) var(--ease-out); }
   .scrim.high { place-items: start center; padding-top: 14vh; }
   .scrim.above { z-index: var(--z-modal-above); }
   .scrim.top { z-index: var(--z-top); }
-  .dialog { max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); outline: none; }
+  .dialog { animation: dialogin var(--t-base) var(--ease-out); max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); outline: none; }
   .dialog.bare { gap: 6px; padding: 8px; box-shadow: var(--shadow); }
+  .dialog.frame { box-sizing: border-box; gap: 0; padding: 0; background: var(--bg); border-color: var(--line-strong); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: hidden; }
   .dialog.scroll { overflow: auto; }
+  @keyframes scrimin { from { opacity: 0; } }
+  @keyframes dialogin { from { opacity: 0; transform: translateY(5px) scale(.98); } }
   h3 { margin: 0; }
   .dialog > :global(p) { margin: 0; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }

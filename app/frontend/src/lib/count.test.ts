@@ -26,11 +26,17 @@ describe('parseReceiveCount', () => {
     expect(parseReceiveCount('all')).toEqual({ value: RECEIVE_ALL, error: '' })
     expect(parseReceiveCount(' ALL ')).toEqual({ value: RECEIVE_ALL, error: '' })
   })
+  it('reads -1, the stored form of all, the same way', () => {
+    expect(parseReceiveCount('-1')).toEqual({ value: RECEIVE_ALL, error: '' })
+    expect(parseReceiveCount(' -1 ')).toEqual({ value: RECEIVE_ALL, error: '' })
+    // Only -1 means all: any other negative number is still refused.
+    expect(parseReceiveCount('-2').error).not.toBe('')
+  })
   it('reads numbers and the empty default as parseCount does', () => {
     expect(parseReceiveCount('3')).toEqual({ value: 3, error: '' })
     expect(parseReceiveCount('')).toEqual({ value: 0, error: '' })
   })
-  it('says what is allowed when the text is neither', () => expect(parseReceiveCount('many').error).toBe('Write a whole number, or all.'))
+  it('says what is allowed when the text is neither', () => expect(parseReceiveCount('many').error).toBe('Write a whole number, all or -1.'))
 })
 
 describe('showReceiveCount', () => {

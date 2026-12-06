@@ -11,6 +11,7 @@ import { rowExtras } from './rowextras'
 import { dependentsOf, tabsIn, unmountNote } from './unmount'
 import { collectionRoot } from './treewalk'
 import { copy } from './clip'
+import { changesNode } from './changes'
 
 const needsTabsClosed = ['rename', 'delete', 'discardDraft']
 
@@ -23,7 +24,15 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
   const items: MenuItem[] = entries.map((e) => ({ label: e.label, run: () => run(e, ids) }))
   // A collection's row also opens its page: what it is about, how it stands, what it uses and how it is set up.
   const collection = ids.length === 1 ? collectionOfRow(app.find(id)) : ''
-  if (collection) items.unshift({ label: 'Collection overview', run: () => app.openScreen(pageNode(collection), app.find(id)?.label ?? 'Collection') })
+  if (collection) {
+    const name = app.find(id)?.label ?? 'Collection'
+    // The review and the chain builder are reachable from here whether or not anything differs or a value is missing.
+    items.unshift(
+      { label: 'Collection overview', run: () => app.openScreen(pageNode(collection), name) },
+      { label: 'Review changes…', run: () => app.openScreen(changesNode(collection), `Changes · ${name}`) },
+      { label: 'Build a flow that reaches a request…', run: () => (ui.chain = { collection, request: '', label: '' }) },
+    )
+  }
   // Wherever a flow can be made, it can also be made from a blueprint, there.
   const at = items.findIndex((_, i) => entries[i].action === 'newFlow')
   if (at >= 0 && ids.length === 1) {
@@ -35,7 +44,9 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
   if (req) {
     const at = items.findIndex((_, i) => entries[i].action === 'rename')
     const adds = addToFlowTargets(ids[0], app.tabs).map((t) => ({ label: `Add to flow “${t.label}”`, run: () => addToFlow(t.node, req.id) }))
-    items.splice(at >= 0 ? at : items.length, 0, ...adds)
+    // And any request can be the goal of a flow that sends what it needs first (the chain builder).
+    const build = { label: 'Build a flow that reaches this request…', run: () => buildChain(req, app.find(ids[0])?.label ?? 'this request') }
+    items.splice(at >= 0 ? at : items.length, 0, ...adds, build)
   }
   items.push(...extraItems(ids))
   return items
@@ -100,6 +111,11 @@ export async function rowDeleter(id: string): Promise<{ label: string; run: () =
   const entries = (await WorkspaceService.Menu([id])) as unknown as MenuEntry[]
   const e = entries.find((x) => x.action === 'delete')
   return e ? { label: e.label, run: () => void run(e, [id]) } : null
+}
+
+/** Opens the "Build a flow that reaches this request" dialog for a request (its collection and id) with the name the title shows. */
+export function buildChain(req: { collection: string; id: string }, label: string) {
+  ui.chain = { collection: req.collection, request: req.id, label }
 }
 
 async function addToFlow(flow: string, request: string) {
@@ -167,7 +183,7 @@ export function newMenu(at?: { x: number; y: number }): MenuItem[] {
     { label: 'New flow from blueprint…', run: () => (ui.blueprint = { collection: '', folder: '' }) },
     { separator: true, label: '', run: () => {} },
     { label: 'New environment…', run: promptNewEnvironment },
-    { label: 'New collection…', run: () => app.openScreen('screen:manager', 'Collections') },
+    { label: 'New collection…', run: () => (ui.newCollection = true) },
   ]
 }
 

@@ -74,6 +74,16 @@ func RuleNames() []string {
 	return out
 }
 
+// RuleOf names the rule that reports code, and what it asks for; "" for a code no rule reports.
+func RuleOf(code diag.Code) (name, about string) {
+	for _, r := range rules() {
+		if r.code == code {
+			return r.name, r.about
+		}
+	}
+	return "", ""
+}
+
 // RuleInfo describes a rule for a settings screen.
 type RuleInfo struct {
 	Name    string
@@ -356,7 +366,7 @@ func onEach(d *document, bad func(operation) bool) []finding {
 	var out []finding
 	for _, o := range d.operations() {
 		if bad(o) {
-			out = append(out, finding{path: o.at, args: map[string]string{"where": o.where()}})
+			out = append(out, finding{path: o.at, args: map[string]string{"where": o.where(), "locator": o.locator()}})
 		}
 	}
 	return out

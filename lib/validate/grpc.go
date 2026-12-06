@@ -44,6 +44,9 @@ func grpcDiags(file, path string, alsoAsync bool, g model.GRPC) diag.List {
 		if r.Timeout < 0 {
 			problem(yamlpath.Key(recv, "timeout"), "timeout must not be negative")
 		}
+		if r.NoTimeout {
+			problem(yamlpath.Key(recv, "no_timeout"), "a gRPC call always has a timeout")
+		}
 	}
 	return append(out, grpcPathDiags(at, path, g)...)
 }

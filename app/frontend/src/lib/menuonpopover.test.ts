@@ -14,7 +14,7 @@ describe('Menu on a layer, like Popover', () => {
 
   it('is placed by a point and kept inside the window, on the menu layers', () => {
     expect(menu).toContain('menuPlace(at')
-    expect(menu).toContain('var(--z-menu)')
+    expect(menu).toContain('var(--z-popup)')
     expect(menu).not.toMatch(/z-index:\s*\d/)
     expect(menu).not.toContain('class: cls')
   })

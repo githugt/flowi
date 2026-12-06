@@ -200,3 +200,60 @@ func TestAcceptDrift_Given_a_response_with_no_schema_yet_Then_one_is_made(t *tes
 		t.Fatalf("err %v stat %v", err, statErr)
 	}
 }
+
+// Before: drift could only be checked through a flow, so a request no flow calls could never be checked.
+func TestCheckRequestDrift_Given_a_request_no_flow_calls_Then_it_is_sent_and_compared_and_nothing_is_stored(t *testing.T) {
+	// Arrange: learn from the first response, then let the API change.
+	var answer atomic.Value
+	answer.Store(`{"id": 7, "name": "rex"}`)
+	w, target, reqTarget := driftWorkspace(t, &answer)
+	runToEnd(t, w, target, RunOptions{Env: "local"})
+	answer.Store(`{"id": 7, "region": "eu"}`)
+	file, _ := schemaFile(requestOf(t, w, reqTarget).File, "1", SchemaPart{Kind: "response", Status: 200})
+	before, _ := os.ReadFile(file)
+
+	// Act
+	rep, err := w.CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
+
+	// Assert
+	if err != nil || len(rep.Requests) != 1 || rep.Flow != "pet" || rep.Requests[0].Status != 200 {
+		t.Fatalf("err %v report %+v", err, rep)
+	}
+	if !rep.Has(schemainfer.DriftNew, schemainfer.DriftMissing) {
+		t.Errorf("report %+v", rep)
+	}
+	after, _ := os.ReadFile(file)
+	if string(before) != string(after) {
+		t.Errorf("a check must not widen the schema:\n%s\n%s", before, after)
+	}
+}
+
+func TestCheckRequestDrift_Given_a_response_like_the_learned_one_Then_it_is_clean(t *testing.T) {
+	var answer atomic.Value
+	answer.Store(`{"id": 7, "name": "rex"}`)
+	w, target, reqTarget := driftWorkspace(t, &answer)
+	runToEnd(t, w, target, RunOptions{Env: "local"})
+	answer.Store(`{"id": 9, "name": "fido"}`)
+
+	rep, err := w.CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
+
+	if err != nil || len(rep.Requests) != 1 || len(rep.Requests[0].Differences) != 0 {
+		t.Fatalf("err %v report %+v", err, rep)
+	}
+}
+
+func TestCheckRequestDrift_Given_no_schema_yet_Then_it_says_so_and_stores_none(t *testing.T) {
+	var answer atomic.Value
+	answer.Store(`{"id": 7}`)
+	w, _, reqTarget := driftWorkspace(t, &answer)
+
+	rep, err := w.CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
+
+	if err != nil || len(rep.Requests) != 1 || !rep.Requests[0].NoSchema {
+		t.Fatalf("err %v report %+v", err, rep)
+	}
+	file, _ := schemaFile(requestOf(t, w, reqTarget).File, "1", SchemaPart{Kind: "response", Status: 200})
+	if _, statErr := os.Stat(file); statErr == nil {
+		t.Errorf("a check must not learn a schema: %s exists", file)
+	}
+}

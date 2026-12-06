@@ -96,7 +96,8 @@ export class Async {
 
 /**
  * AsyncReceive says which messages an async request waits for. Count 0 means
- * 1 and Timeout 0 means 30s when it runs.
+ * 1, a negative Count means every message until the timeout, and Timeout 0
+ * means 30s when it runs.
  */
 export class AsyncReceive {
     /**
@@ -117,6 +118,14 @@ export class AsyncReceive {
              * @type {time$0.Duration}
              */
             this["Timeout"] = time$0.Duration.$zero;
+        }
+        if (!("NoTimeout" in $$source)) {
+            /**
+             * NoTimeout, only with a negative Count, keeps listening with no timeout until the send is stopped.
+             * @member
+             * @type {boolean}
+             */
+            this["NoTimeout"] = false;
         }
         if (!("Match" in $$source)) {
             /**
@@ -619,6 +628,17 @@ export class Extraction {
              * @type {string}
              */
             this["Regex"] = "";
+        }
+        if (!("Keep" in $$source)) {
+            /**
+             * Keep says where else the value is remembered, for later sends and runs to read as {{name}}: "request" (this
+             * request's own later sends), "collection" (every request and flow of the collection) or "global" (everything in
+             * the workspace). "" keeps it for this send only. Kept values live in memory while Flowi runs: they are never
+             * written to a file. See KeepScopes.
+             * @member
+             * @type {string}
+             */
+            this["Keep"] = "";
         }
 
         Object.assign(this, $$source);
@@ -1529,6 +1549,17 @@ export class RequestCall {
              */
             this["Open"] = "";
         }
+        if (!("Listen" in $$source)) {
+            /**
+             * Listen, with Open, makes the step only subscribe (and send, when the request sends): it returns once the
+             * connection is up instead of waiting for messages, and what arrives is held for the steps that run Over the
+             * connection, which collect it with their own count, match and timeout. Without it the opening step waits for
+             * what its request receives, as it always did.
+             * @member
+             * @type {boolean}
+             */
+            this["Listen"] = false;
+        }
         if (!("Over" in $$source)) {
             /**
              * Over names a connection an earlier step opened: this step sends and
@@ -1588,25 +1619,25 @@ export class RequestCall {
      */
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType14;
-        const $$createField6_0 = $$createType28;
-        const $$createField7_0 = $$createType5;
+        const $$createField7_0 = $$createType28;
         const $$createField8_0 = $$createType5;
-        const $$createField9_0 = $$createType30;
+        const $$createField9_0 = $$createType5;
+        const $$createField10_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Request" in $$parsedSource) {
             $$parsedSource["Request"] = $$createField0_0($$parsedSource["Request"]);
         }
         if ("Hooks" in $$parsedSource) {
-            $$parsedSource["Hooks"] = $$createField6_0($$parsedSource["Hooks"]);
+            $$parsedSource["Hooks"] = $$createField7_0($$parsedSource["Hooks"]);
         }
         if ("With" in $$parsedSource) {
-            $$parsedSource["With"] = $$createField7_0($$parsedSource["With"]);
+            $$parsedSource["With"] = $$createField8_0($$parsedSource["With"]);
         }
         if ("Headers" in $$parsedSource) {
-            $$parsedSource["Headers"] = $$createField8_0($$parsedSource["Headers"]);
+            $$parsedSource["Headers"] = $$createField9_0($$parsedSource["Headers"]);
         }
         if ("Outcomes" in $$parsedSource) {
-            $$parsedSource["Outcomes"] = $$createField9_0($$parsedSource["Outcomes"]);
+            $$parsedSource["Outcomes"] = $$createField10_0($$parsedSource["Outcomes"]);
         }
         return new RequestCall(/** @type {Partial<RequestCall>} */($$parsedSource));
     }
@@ -1719,8 +1750,8 @@ export class RequestVersion {
         }
         if (!("Variables" in $$source)) {
             /**
-             * Variables are the version's default values for {{var.name}}; the
-             * environment's variable of the same name wins.
+             * Variables are the version's default values, read as {{name}} or {{vars.name}}
+             * ({{var.name}} is the same thing); the environment's variable of the same name wins.
              * @member
              * @type {KeyValue[]}
              */
@@ -1933,6 +1964,15 @@ export class SetValue {
              * @type {number}
              */
             this["Seed"] = 0;
+        }
+        if (!("Keep" in $$source)) {
+            /**
+             * Keep remembers the value beyond this run: "collection" or "global" (see Extraction.Keep). "" keeps it in the
+             * run only.
+             * @member
+             * @type {string}
+             */
+            this["Keep"] = "";
         }
 
         Object.assign(this, $$source);

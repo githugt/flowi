@@ -429,3 +429,22 @@ func TestOAuth2_Given_authorization_details_Then_the_authorization_and_device_re
 		t.Fatalf("authorize URL %s", got)
 	}
 }
+
+func TestAPIKey_Given_each_listed_location_When_built_Then_the_engine_accepts_it_and_an_empty_one_means_the_header(t *testing.T) {
+	// Before: the list of places lived only inside the engine's error check, so the editor could not offer it and
+	// showed an empty "in" box that said nothing about where the key goes.
+	locations := model.APIKeyLocations()
+
+	var refused []string
+	for _, in := range locations {
+		if _, err := New(auth("apikey", "name", "k", "value", "v", "in", strings.ToUpper(in)), Env{}); err != nil {
+			refused = append(refused, in)
+		}
+	}
+	empty := request("GET", "http://h/p")
+	mustApply(t, auth("apikey", "name", "X-Key", "value", "s3"), Env{}, empty)
+
+	if len(refused) != 0 || locations[0] != model.APIKeyDefaultLocation || empty.Header.Get("X-Key") != "s3" {
+		t.Errorf("refused %v, locations %v, header %v", refused, locations, empty.Header)
+	}
+}

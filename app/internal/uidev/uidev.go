@@ -50,8 +50,15 @@ type Backend struct {
 	varsMu sync.Mutex
 	vars   []model.KeyValue // the collection variables the page edits; nothing is saved to disk
 
+	descMu  sync.Mutex
+	removed map[string]bool // the made-up descriptions the page has removed; nothing is deleted from disk
+
 	rulesMu sync.Mutex
 	rules   map[string]string // the spec rule levels the screen has chosen, by rule; nothing is saved to disk
+
+	why whyFailed // what the made-up servers of the Why it failed collection remember
+
+	desk orderDesk // the made-up order desk behind "Create an order": an answer that differs from send to send
 }
 
 // specRules are the spec linter's rules as the page lists them: the real names, with their defaults.
@@ -100,8 +107,12 @@ func (b *Backend) SetSpecLintRule(_ model.ID, rule, level string) error {
 
 // New returns a backend over the fixture workspace.
 func New() *Backend {
-	b := &vmtest.Backend{Cols: append([]model.Collection{Collection()}, sidebarCollections()...), Name: "UI development"}
+	b := &vmtest.Backend{Cols: append(append([]model.Collection{Collection()}, sidebarCollections()...), whyFailedCollection()), Name: "UI development"}
 	b.DraftIDs = map[model.ID]bool{vmtest.ScratchID: true}
+	// Values that other requests keep (extract rows with a keep setting), so the address bar, the suggestions and the
+	// Variables tab's saved values can be looked at.
+	b.KeptList = []flowi.KeptName{{Name: "example_id", Scope: model.KeepCollection, Source: "orders/create-an-order.yaml"}}
+	b.SavedList = []flowi.SavedValue{{Name: "example_id", Scope: model.KeepCollection, Value: "ex-7f3a"}, {Name: "page", Scope: model.KeepGlobal, Value: 3}}
 	// A folder of its own for what the sidebar keeps (stars, recent), so a star can be tried without a notice that it
 	// could not be saved. Gone with the temporary folder: nothing of the person's is touched.
 	if dir, err := os.MkdirTemp("", "flowi-uidev-session-"); err == nil {
@@ -112,6 +123,7 @@ func New() *Backend {
 	b.SecretList = []flowi.SecretInfo{{Environment: "staging", Name: "password", Set: true}}
 	b.Values = map[string]any{"defaults.environment": "staging"}
 	b.Check.Coverage = madeUpCoverage()
+	b.FlowWritesOf = []flowi.FlowWrite{{Step: "create", Request: "orders/create", What: "POST"}, {Step: FailingStep, Request: "orders/pay", What: "POST"}}
 	b.Check.Exports, b.Check.Exported = madeUpExports()
 	b.EnvGroups = []string{"data jobs"} // a group made on its own, with no environment in it yet
 	// Saved runs, newest first, so the Runs tab has a list to compare, step through and clear.
@@ -131,10 +143,11 @@ func New() *Backend {
 			{ID: "wait", Status: "passed", Instances: 1, Start: 620 * ms, End: 1620 * ms},
 			{ID: FailingStep, Status: status, Instances: 1, Code: payCode, Start: 1630 * ms, End: 1900 * ms},
 		}}
-		b.RunDetails[id] = flowi.RunDetail{ID: id, Outputs: map[string]map[string]any{"login": {"status": 200}}, Vars: map[string]any{}}
+		b.RunDetails[id] = madeUpRunDetail(id, status)
 		b.RunList = append([]flowi.RunSummary{{ID: id, Env: "staging", Status: status, Started: started.Add(time.Duration(i) * time.Hour), Duration: 1500 * time.Millisecond,
 			Nodes: []flowi.RunNodeSummary{{ID: "login", Type: "request", Status: "passed", Duration: 200 * time.Millisecond}, {ID: FailingStep, Type: "request", Status: status, Duration: 300 * time.Millisecond}}}}, b.RunList...)
 	}
+	madeUpSchedules(b) // four schedules in four states, for Home's "Needs you" and the Schedules rows
 	return &Backend{Backend: b, vars: madeUpVariables()}
 }
 
@@ -155,6 +168,7 @@ func Collection() model.Collection {
 	create := get("R-create", "orders/create", "Create an order", "POST", "{{env.base_url}}/orders", &model.Body{JSON: `{"sku": "A-100", "quantity": 2}`})
 	pay := get("R-pay", "orders/pay", "Pay for an order", "POST", "{{env.base_url}}/orders/{{order_id}}/pay", &model.Body{JSON: `{"card": "tok_visa"}`})
 	health := get("R-health", "health", "Health", "GET", "{{env.base_url}}/health", nil)
+	cancel := get("R-cancel", "orders/cancel", "Cancel an order", "DELETE", "{{env.base_url}}/orders/{{order_id}}", nil)
 
 	// Development status and tags, so the sidebar, the editors and the search have something to show: a status of its
 	// own, one a folder gives (orders/ is in development, Pay overrides it), a status of the collection's own
@@ -197,9 +211,19 @@ func Collection() model.Collection {
 			{Meta: model.Meta{Name: "payments-staging"}, File: "/demo/environments/payments-staging.yaml", Groups: []string{"checkout", "payments"}, Colour: "blue", Vars: []model.EnvVar{{Name: "timeout", Value: "30", Kind: model.VarNumber}, {Name: "mode", Value: "fast"}, {Name: "api_key", Secret: true}}},
 			{Meta: model.Meta{Name: "payments-prod"}, File: "/demo/environments/payments-prod.yaml", Groups: []string{"payments"}, Colour: "red", Protected: true, Extends: "payments-staging", Vars: []model.EnvVar{{Name: "timeout", Value: "30"}, {Name: "api_key", Secret: true}}},
 		},
-		Requests: []model.Request{login, orders, create, pay, health},
+		Requests: []model.Request{login, orders, create, pay, health, cancel},
 		Flows:    []model.Flow{checkout, soak},
 	}
+}
+
+// VariableReads reads the made-up collections' templates the way the library does, so the Variables tab has names.
+func (b *Backend) VariableReads(collection model.ID) ([]flowi.VariableRead, error) {
+	for _, c := range b.Collections() {
+		if c.Manifest.ID == collection {
+			return flowi.VariableReadsOf(c), nil
+		}
+	}
+	return nil, nil
 }
 
 // FlowSource writes a flow as the code view shows it, one block for each step, so the view has steps to put a note above
@@ -235,17 +259,27 @@ func (b *Backend) pace(flow model.ID) time.Duration {
 // Send answers with the canned response of the request: 200 with a body, 404 for the order that does not exist.
 func (b *Backend) Send(_ context.Context, t flowi.RequestTarget, _ flowi.SendOptions) (vm.Sending, error) {
 	rec, status := responseOf(t.Request)
+	if t.Request == "R-create" {
+		rec, status = b.desk.answer(rec)
+	}
 	rec.Version = "1"
 	rec.At = time.Now()
 	result := engine.SendResult{RunID: "ui-dev", Status: status, Record: &rec, Seed: 1}
+	if isWhyFailed(t.Request) {
+		rec, result.Status, result.Diags = b.whyFailedAnswer(t)
+		result.Record = &rec
+	}
 	if t.Request == "M-gql" { // a GraphQL server answers 200 with the failure in the body: the step fails all the same
 		result.Status = engine.StatusFailed
 		result.Diags = diag.List{diag.New(diag.CodeRunGraphQLError, diag.Location{}, map[string]string{"request": "graphql/get-user", "count": "1 error(s)", "detail": `Cannot query field "broken" on type "Query".`})}
 	}
-	events := []engine.Event{
-		engine.RequestSent{RequestID: string(t.Request), Method: rec.Request.Method, URL: rec.Request.URL, Attempt: 1},
-		engine.ResponseReceived{RequestID: string(t.Request), Status: rec.Status, Duration: rec.Timings.Total, Attempt: 1},
+	events := []engine.Event{engine.RequestSent{RequestID: string(t.Request), Method: rec.Request.Method, URL: rec.Request.URL, Attempt: 1}}
+	for _, p := range []string{"dns", "connect", "tls", "waiting", "receiving"} { // what the transport reports while a real send runs
+		events = append(events, engine.RequestPhase{RequestID: string(t.Request), Attempt: 1, Phase: p})
 	}
+	events = append(events,
+		engine.ResponseReceived{RequestID: string(t.Request), Status: rec.Status, Duration: rec.Timings.Total, Attempt: 1},
+	)
 	return &pacedSend{events: events, result: result, pause: b.pace("")}, nil
 }
 
@@ -328,7 +362,8 @@ func responseOf(id model.ID) (engine.Record, engine.Status) {
 
 // runOf is the events and the result of a run of flow: its steps in order, the failing one failed, the rest skipped.
 func runOf(flow model.Flow, env string) ([]engine.Event, engine.RunResult) {
-	const runID = "ui-dev-run"
+	// The id of the failed saved run: a run made here is kept as that run, so the run inspector can read it.
+	const runID = "RUN3"
 	at := time.Now()
 	events := []engine.Event{engine.RunStarted{RunID: runID, Kind: "flow", FlowID: string(flow.ID), FlowPath: flow.Path, Env: env, At: at}}
 	status := engine.StatusPassed

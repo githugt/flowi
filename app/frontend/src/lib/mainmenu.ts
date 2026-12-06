@@ -14,7 +14,7 @@ export interface MainItem {
 export const mainItems: MainItem[] = [
   { label: 'New request', action: 'new-request', shortcut: 'Ctrl+N' },
   { label: 'New flow', action: 'new-flow', shortcut: 'Ctrl+Shift+N' },
-  { label: 'Jump to…', action: 'jump', shortcut: 'Ctrl+K', separated: true },
+  { label: 'Find anything…', action: 'jump', shortcut: 'Ctrl+K', separated: true },
   { label: 'Command palette…', action: 'palette', shortcut: 'Ctrl+Shift+P' },
   { label: 'Close tab', action: 'close-tab', shortcut: 'Ctrl+W' },
   { label: 'Reopen closed tab', action: 'reopen-tab', shortcut: 'Ctrl+Shift+T' },

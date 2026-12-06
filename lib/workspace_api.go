@@ -80,6 +80,9 @@ type WorkspaceOptions struct {
 	// Traceparent names the trace context sent with outgoing requests (see
 	// engine.Deps.Traceparent); nil sends none.
 	Traceparent func(runID, path string) string
+	// Phases makes sends and runs emit engine.RequestPhase events (DNS, connect, TLS, waiting, receiving) while a
+	// request is in flight (see engine.Deps.Phases); false leaves them out, as the command line does.
+	Phases bool
 }
 
 // Workspace is an open workspace with its mounted collections loaded.
@@ -96,6 +99,7 @@ type Workspace struct {
 	ids  *ids.Source
 
 	vaultOnce sync.Once
+	cookieMem sync.Map // model.ID → *httpx.MemoryStore: the jars of cookies.storage "memory"
 	vault     *vault.Vault
 
 	lintMu   sync.Mutex             // guards lintMemo
@@ -110,6 +114,9 @@ type Workspace struct {
 	// authTokens keeps OAuth 2.0 tokens between sends for as long as the
 	// workspace is open.
 	authTokens *authx.TokenCache
+
+	// saved holds the values extract and set steps keep (keep:) for as long as the workspace is open.
+	saved *engine.Saved
 
 	// draftsMu serialises draft operations (Scratch's check-then-create,
 	// picking a free untitled name, save, discard). It is taken before mu,
@@ -149,6 +156,7 @@ func OpenWorkspace(ctx context.Context, o WorkspaceOptions) (*Workspace, diag.Li
 		ids: ids.NewSource(time.Now, rand.Reader),
 	}
 	w.authTokens = authx.NewPersistentTokenCache(vaultTokens{w})
+	w.saved = engine.NewSaved()
 	w.store.SetRunning(o.Version)
 	ws, diags, err := workspace.LoadOrCreate(o.Paths, o.Name, codec, w.ids)
 	if err != nil {

@@ -25,19 +25,22 @@ import (
 // guards closed and serialises sends on events; rngMu guards rng; the
 // secret tracker and generators lock themselves.
 type runner struct {
-	deps    Deps
-	in      SendInput // standalone sends only
-	kind    string    // "send" or "flow"
-	env     string    // requested environment name ("" → defaults.environment)
-	overlay string    // run-level flowi overlay for request steps that name none
-	prefer  string    // run version preference
-	events  chan<- Event
-	runID   string
-	seed    uint64
-	gen     template.GeneratorFunc
-	secrets *secretTracker
-	jar     *httpx.Jar // sends: the persistent jar; flows: the run's in-memory jar
-	jarFile string     // "" for flow runs (their jar is not saved)
+	// listened is set when a receive with no timeout was ended by stopping the send: that is how it finishes, so a
+	// standalone send that ends this way is not a cancelled one.
+	listened atomic.Bool
+	deps     Deps
+	in       SendInput // standalone sends only
+	kind     string    // "send" or "flow"
+	env      string    // requested environment name ("" → defaults.environment)
+	overlay  string    // run-level flowi overlay for request steps that name none
+	prefer   string    // run version preference
+	events   chan<- Event
+	runID    string
+	seed     uint64
+	gen      template.GeneratorFunc
+	secrets  *secretTracker
+	jar      *httpx.Jar  // sends: the persistent jar; flows: the run's in-memory jar
+	jarStore httpx.Store // sends: where the jar is kept; nil for flow runs (their jar is not saved)
 
 	// skip and prior come from RunInput; they are set before any node starts
 	// and only read afterwards.
@@ -93,7 +96,7 @@ func newRunState(d Deps, seed uint64, events chan<- Event) *runner {
 		seed = template.NewSeed()
 	}
 	limits, _ := newLimits(defaultRunLimit, "", nil, d.Clock, d.After) // no rates: cannot fail
-	return &runner{
+	r := &runner{
 		sealed: make(chan struct{}), abortedSendWait: 2 * time.Second,
 		deps: d, events: events, runID: d.NewID(), seed: seed, limits: limits, ctx: context.Background(),
 		gen:      lockedGenerator(template.NewGeneration(seed, d.Clock).Func()),
@@ -102,6 +105,21 @@ func newRunState(d Deps, seed uint64, events chan<- Event) *runner {
 		limit:    defaultRunLimit,
 		laneJars: "isolated",
 	}
+	r.conns.onUncollected = r.warnUncollected
+	if r.deps.Saved == nil {
+		r.deps.Saved = NewSaved() // kept values reach later steps of this run, and end with it
+	}
+	return r
+}
+
+// warnUncollected says a connection closed with messages that no step ever collected: they arrived, were held, and
+// were thrown away with the connection.
+func (r *runner) warnUncollected(name string, count int) {
+	messages := "messages"
+	if count == 1 {
+		messages = "message"
+	}
+	r.warn(diag.New(diag.CodeAsyncUncollected, diag.Location{}, map[string]string{"name": name, "count": itoa(count), "messages": messages}))
 }
 
 // defaultRunLimit is run.max_concurrency's default, for runs (sends) that
@@ -139,8 +157,11 @@ const delaySeedSalt = 0x9e3779b97f4a7c15
 func newRunner(d Deps, in SendInput, events chan<- Event) *runner {
 	r := newRunState(d, in.Seed, events)
 	r.in, r.kind, r.env, r.prefer = in, "send", in.Env, in.PreferVersion
-	r.jarFile = filepath.Join(d.DataDir(in.Collection.Manifest.ID), "cookies", "jar.json")
-	jar, err := httpx.LoadJar(r.jarFile, d.Clock())
+	r.jarStore = httpx.FileStore{File: filepath.Join(d.DataDir(in.Collection.Manifest.ID), "cookies", "jar.json")}
+	if d.CookieStore != nil {
+		r.jarStore = d.CookieStore(in.Collection.Manifest.ID)
+	}
+	jar, err := httpx.LoadJarFrom(r.jarStore, d.Clock())
 	if err != nil {
 		r.err, jar = err, httpx.NewJar() // a damaged jar must not block sending; saving replaces it
 	}
@@ -201,7 +222,7 @@ func (r *runner) run(ctx context.Context) SendResult {
 	// for them (they end with their call or with ctx) before its stream
 	// closes, so none emits after the close.
 	r.bg.Wait()
-	if ctx.Err() != nil {
+	if ctx.Err() != nil && !r.listened.Load() {
 		out.status = StatusCancelled
 		r.finalEmit(RunCancelled{RunID: r.runID})
 		return r.result(out)
@@ -212,7 +233,7 @@ func (r *runner) run(ctx context.Context) SendResult {
 }
 
 func (r *runner) saveJar() {
-	r.addSaved(nil, r.jar.Save(r.jarFile))
+	r.addSaved(nil, r.jar.SaveTo(r.jarStore))
 }
 
 // result masks the outcome for the caller.

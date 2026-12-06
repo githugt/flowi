@@ -125,6 +125,8 @@ type RunDetail struct {
 	// Steps is what the run recorded at every step, steps inside batches, branches and conditions included, by step
 	// id: for showing a saved run on the canvas. A step that ran more than once has its last instance's record.
 	Steps map[string]RunStepDetail
+	// Declared are the flow's declared outputs as the run ended, masked, in declared order: what the run produced.
+	Declared []report.OutputValue
 }
 
 // RunStepDetail is what a saved run recorded at one step.
@@ -135,6 +137,18 @@ type RunStepDetail struct {
 	Checks  []report.Check
 	// Problems are the diagnostics the step raised, one line each.
 	Problems []string
+	// Sent is the request the step's last attempt made, as "METHOD url" (masked, as the report keeps it); "" for a step
+	// that sent nothing.
+	Sent string
+	// Request is what the step sent besides its address: the headers and body, masked and with credential values
+	// redacted. Nil for a step that sent nothing and for a run saved before reports kept them.
+	Request *report.SentRequest
+	// Vars are the flow's variables as the step left them, masked; nil for a step that is not top level, was skipped,
+	// or belongs to a run saved before reports kept them (HasVars is then false).
+	Vars    map[string]any
+	HasVars bool
+	// Outcomes are the names of the outcomes the step ended with, in list order.
+	Outcomes []string
 }
 
 // FlowRunDetail reads the saved run id of flow t. The id is a report's file
@@ -153,14 +167,15 @@ func (w *Workspace) FlowRunDetail(t FlowTarget, id string) (RunDetail, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return RunDetail{}, fmt.Errorf("reading run %s: %w", id, err)
 	}
-	out := RunDetail{ID: raw.ID, Outputs: map[string]map[string]any{}, Vars: raw.Vars, Steps: map[string]RunStepDetail{}}
+	out := RunDetail{ID: raw.ID, Outputs: map[string]map[string]any{}, Vars: raw.Vars, Steps: map[string]RunStepDetail{}, Declared: raw.Outputs}
 	for _, n := range raw.Nodes {
 		out.Outputs[n.ID] = n.Outputs
 	}
 	var walk func(nodes []report.Node)
 	walk = func(nodes []report.Node) {
 		for _, n := range nodes {
-			d := RunStepDetail{Status: n.Status, Reason: n.Reason, Outputs: n.Outputs, Checks: n.Checks}
+			d := RunStepDetail{Status: n.Status, Reason: n.Reason, Outputs: n.Outputs, Checks: n.Checks, Sent: sentLine(n.Attempts),
+				Request: n.Request, Vars: n.Vars, HasVars: n.Vars != nil, Outcomes: n.Outcomes}
 			for _, dg := range n.Diagnostics {
 				d.Problems = append(d.Problems, dg.Message)
 			}
@@ -172,6 +187,15 @@ func (w *Workspace) FlowRunDetail(t FlowTarget, id string) (RunDetail, error) {
 	}
 	walk(raw.Nodes)
 	return out, nil
+}
+
+// sentLine words the last attempt of a request: "GET https://host/path?q=1"; "" when there was none.
+func sentLine(attempts []report.Attempt) string {
+	if len(attempts) == 0 {
+		return ""
+	}
+	last := attempts[len(attempts)-1]
+	return strings.TrimSpace(last.Method + " " + last.URL)
 }
 
 // RunStep is one step of a saved run, with every instance of it folded in (a step inside a batch ran once for each

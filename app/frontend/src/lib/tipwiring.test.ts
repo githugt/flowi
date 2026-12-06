@@ -15,7 +15,7 @@ describe('Tip', () => {
 
   it('sits inside the window and above dialogs, from the z-index token', () => {
     expect(tip).toContain('window.innerWidth - width')
-    expect(tip).toContain('var(--z-top)')
+    expect(tip).toContain('var(--z-tip)')
     expect(tip).not.toMatch(/z-index:\s*\d/)
   })
 

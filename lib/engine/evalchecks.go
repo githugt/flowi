@@ -42,10 +42,15 @@ func EvalChecks(rec Record, lines []string) []CheckEval {
 
 // responseScope is the scope a request's checks run in, from a stored record.
 func responseScope(rec Record) template.Scope {
+	resp := responseOf(rec)
+	return template.Scope{Values: withResponseRoots(map[string]any{"response": resp.Values(), "status": rec.Status}, resp.Values())}
+}
+
+// responseOf is the response as a request's extractions and checks see it, from a stored record.
+func responseOf(rec Record) nodes.Response {
 	var body any = rec.Body.Text
 	if rec.Body.JSON != nil {
 		body = scopeValue(rec.Body.JSON)
 	}
-	resp := nodes.Response{Status: rec.Status, Header: headerOf(&rec), Body: body, Text: rec.Body.Text, Time: rec.Timings.Total}
-	return template.Scope{Values: map[string]any{"response": resp.Values(), "status": rec.Status}}
+	return nodes.Response{Status: rec.Status, Header: headerOf(&rec), Body: body, Text: rec.Body.Text, Time: rec.Timings.Total}
 }

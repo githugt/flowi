@@ -239,6 +239,10 @@
         <h4>Connection<Hint>Keep a connection open for later steps, or send over one an earlier step opened. For WebSocket, SSE, MQTT 5 and NATS requests.</Hint></h4>
         {#if asyncRequest || showConnection}
           <Field label="Open connection"><TextInput value={step.call.open ?? ''} ontext={(v) => text('open', v)} placeholder="name (WebSocket, SSE, MQTT 5, NATS)" /></Field>
+          {#if step.call.canListen || step.call.listen}
+            <Toggle checked={step.call.listen ?? false} onchange={(on) => FlowService.SetListen(node, on)}>Keep listening</Toggle>
+            <p class="hint">{step.call.listen ? 'The step returns once it is subscribed (after sending, when its request sends). Later steps that run over this connection collect what arrives, so nothing needs to run alongside it.' : 'The step waits for the messages its request receives, then moves on.'}</p>
+          {/if}
           <Field label="Run over connection"><TextInput list="flow-connections" value={step.call.over ?? ''} ontext={(v) => text('over', v)} placeholder="a name opened by an earlier step" /></Field>
           <datalist id="flow-connections">{#each step.call.connections ?? [] as c}<option value={c}></option>{/each}</datalist>
           {#if step.call.over && !(step.call.connections ?? []).includes(step.call.over)}
@@ -325,7 +329,11 @@
       <Field label="Name"><TextInput value={flow.name} ontext={(v) => text('flowName', v)} /></Field>
       <Field label="Description"><TextInput value={flow.description} ontext={(v) => text('flowDescription', v)} /></Field>
       <Field label="Prefer version"><TextInput value={flow.preferVersion} ontext={(v) => text('preferVersion', v)} /></Field>
-      <FoldSection name="flow-labels" title="Tags and status"><LabelsForm {node} /></FoldSection>
+      <!-- A request's hooks are edited as flows but are not a row of the tree, so they have no tags or status to read:
+           asking for them failed in the log on every open ("only a request, a flow or a folder has tags and a status"). -->
+      {#if !node.startsWith('hooks:')}
+        <FoldSection name="flow-labels" title="Tags and status"><LabelsForm {node} /></FoldSection>
+      {/if}
       <span class="label">Inputs</span>
       <PairsEditor rows={flow.inputs} onchange={pairs('inputs')} valueLabel="default (template)" />
       <span class="label">Outputs (for subflows)</span>

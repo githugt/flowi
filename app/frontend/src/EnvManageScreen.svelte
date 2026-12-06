@@ -5,6 +5,7 @@
   // and Compare environments shows one group at a time. A group needs no environment.
   import ScreenPage from './ScreenPage.svelte'
   import EmptyState from './EmptyState.svelte'
+  import Skeleton from './Skeleton.svelte'
   import Button from './Button.svelte'
   import ColourPicker from './ColourPicker.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
@@ -114,6 +115,8 @@
 
   {#if load.status === 'error'}
     <p class="err" role="alert">Could not read the environments: {load.error} <Button small onclick={reload}>Try again</Button></p>
+  {:else if load.status === 'loading'}
+    <Skeleton rows={4} label="Reading the environments" />
   {:else if load.status === 'ready' && !view.envs.length}
     <EmptyState icon="key" title="No environment yet" hint="An environment holds the variables of one target, such as local or staging." compact>
       <Button variant="primary" onclick={envTools[0].run}>New environment</Button>

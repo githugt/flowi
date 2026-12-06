@@ -67,9 +67,36 @@ type Node struct {
 	Diagnostics []Diagnostic   `json:"diagnostics,omitempty"`
 	Checks      []Check        `json:"checks,omitempty"` // what each assert line of a request said, in order
 	Attempts    []Attempt      `json:"attempts,omitempty"`
-	Hooks       []Hook         `json:"hooks,omitempty"`
-	Lanes       []Lane         `json:"lanes,omitempty"`
+	// Request is the request the node's last attempt sent as rendered: its headers and body, masked and with
+	// credential-named values replaced (see SentRequest). Nil for a node that sent nothing.
+	Request *SentRequest `json:"request,omitempty"`
+	// Vars are the flow's top-level variables when this node finished, masked: what the next step would read. Only
+	// top-level nodes carry them (a step inside a batch or branch has its own scope).
+	Vars map[string]any `json:"vars,omitempty"`
+	// Outcomes are the names of the outcomes the node ended with, in list order.
+	Outcomes []string `json:"outcomes,omitempty"`
+	Hooks    []Hook   `json:"hooks,omitempty"`
+	Lanes    []Lane   `json:"lanes,omitempty"`
 }
+
+// SentRequest is a request as a node's last attempt sent it. It is kept so a saved run can say what was sent, not only
+// where: the run inspector lays it against the same request of another run. Everything in it is masked, and a header or
+// JSON field named like a credential holds Redacted instead of its value, since a report stays on disk.
+type SentRequest struct {
+	Headers []Header `json:"headers,omitempty"`
+	Body    string   `json:"body,omitempty"`
+	// BodyNote says what the report does not hold of the body: "binary, 2048 bytes" or "cut at 64 KiB of 90 KiB".
+	BodyNote string `json:"body_note,omitempty"`
+}
+
+// Header is one header line of a SentRequest.
+type Header struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Redacted stands for the value of a credential-named header or field in a saved request.
+const Redacted = "(redacted)"
 
 // Check is what one assert line of a request said about its response.
 type Check struct {

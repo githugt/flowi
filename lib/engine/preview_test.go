@@ -136,3 +136,111 @@ func TestPreviewSend_Given_a_multipart_part_built_from_a_secret_When_previewed_T
 		t.Fatalf("the real form should carry the value, got %q", got)
 	}
 }
+
+// Before: a preview left out what the auth block adds, so the cURL of an SSE, WebSocket or HTTP request that needs a
+// key was refused by the server it was copied for.
+func TestPreviewSend_Given_an_auth_block_When_previewed_Then_the_credential_is_shown_masked_and_in_full_when_asked_for(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	header := f.addRequest("header", withAuth(sseVersion("http://localhost:9000/events"), "apikey", "name", "X-Key", "value", "{{secret.password}}"))
+	query := f.addRequest("query", withAuth(sseVersion("http://localhost:9000/events"), "apikey", "name", "token", "value", "{{secret.password}}", "in", "query"))
+	plain := f.addRequest("plain", withAuth(model.RequestVersion{Method: "GET", URL: "http://localhost:9000/x"}, "apikey", "name", "X-Key", "value", "{{secret.password}}"))
+
+	// Act
+	masked := PreviewSend(f.deps(), f.input(header), true)
+	inQuery := PreviewSend(f.deps(), f.input(query), true)
+	http := PreviewSend(f.deps(), f.input(plain), true)
+
+	// Assert
+	headerOf := func(p PreviewRequest, name string) string {
+		for _, h := range p.Headers {
+			if h.Name == name {
+				return h.Value
+			}
+		}
+		return ""
+	}
+	if got := headerOf(masked.Masked, "X-Key"); got == "" || strings.Contains(got, secretV) {
+		t.Errorf("masked SSE header = %q", got)
+	}
+	if got := headerOf(*masked.Real, "X-Key"); got != secretV {
+		t.Errorf("real SSE header = %q, want the key", got)
+	}
+	if strings.Contains(inQuery.Masked.URL, secretV) || !strings.Contains(inQuery.Masked.URL, "token=") || inQuery.Real.URL != "http://localhost:9000/events?token="+secretV {
+		t.Errorf("query: masked %q real %q", inQuery.Masked.URL, inQuery.Real.URL)
+	}
+	if got := headerOf(*http.Real, "X-Key"); got != secretV {
+		t.Errorf("real HTTP header = %q, want the key", got)
+	}
+}
+
+func TestPreviewSend_Given_an_oauth2_block_When_previewed_Then_nothing_is_fetched_and_no_credential_is_shown(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	r := f.addRequest("o", withAuth(model.RequestVersion{Method: "GET", URL: "http://localhost:9000/x"}, "oauth2", "token_url", "http://localhost:1/token"))
+
+	// Act
+	got := PreviewSend(f.deps(), f.input(r), true)
+
+	// Assert
+	for _, h := range got.Masked.Headers {
+		if h.Name == "Authorization" {
+			t.Errorf("an Authorization header was invented: %+v", h)
+		}
+	}
+}
+
+func TestPreviewSend_Given_one_unknown_name_in_the_url_Then_the_pieces_still_resolve_the_rest(t *testing.T) {
+	// Before: the preview kept the whole URL as written when one name was unknown, so nothing said what the rest would be.
+	f := newFixture(t)
+	r := f.addRequest("p", model.RequestVersion{Method: "GET", URL: "{{env.base_url}}/items/{{nope}}"})
+
+	got := PreviewSend(f.deps(), f.input(r), false)
+
+	if len(got.URL) != 3 || got.URL[0].Text == "" || got.URL[0].Expr != "env.base_url" {
+		t.Fatalf("pieces %+v", got.URL)
+	}
+	last := got.URL[2]
+	if last.Expr != "nope" || last.Text != "" || len(last.Undefined) != 1 {
+		t.Fatalf("the unknown piece %+v", last)
+	}
+}
+
+func TestPreviewSend_Given_a_secret_in_the_url_and_a_query_Then_the_pieces_hold_the_mask_and_the_query_follows(t *testing.T) {
+	f := newFixture(t)
+	r := f.addRequest("p", model.RequestVersion{Method: "GET", URL: "{{env.base_url}}/x?a=1",
+		Query: []model.KeyValue{{Key: "k", Value: "{{secret.password}}"}, {Key: "q", Value: "a b"}, {Key: "off", Value: "z", Disabled: true}}})
+
+	got := PreviewSend(f.deps(), f.input(r), true)
+
+	var text strings.Builder
+	for _, p := range got.URL {
+		if strings.Contains(p.Text, secretV) {
+			t.Fatalf("the secret is in a piece: %+v", p)
+		}
+		text.WriteString(p.Text)
+	}
+	if !strings.HasSuffix(text.String(), "/x?a=1&k="+vault.Mask+"&q=a+b") {
+		t.Fatalf("pieces read %q", text.String())
+	}
+	marked := 0
+	for _, p := range got.URL {
+		if p.Secret {
+			marked++
+		}
+	}
+	if marked != 1 {
+		t.Fatalf("one piece reads the secret, %d are marked: %+v", marked, got.URL)
+	}
+}
+
+func TestPreviewSend_Given_a_url_without_placeholders_Then_it_is_one_piece(t *testing.T) {
+	f := newFixture(t)
+	r := f.addRequest("lit", model.RequestVersion{Method: "GET", URL: "http://x"})
+
+	got := PreviewSend(f.deps(), f.input(r), false)
+
+	if len(got.URL) != 1 || got.URL[0].Text != "http://x" || got.URL[0].Expr != "" {
+		t.Fatalf("pieces %+v", got.URL)
+	}
+}

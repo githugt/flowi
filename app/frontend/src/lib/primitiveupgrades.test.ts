@@ -15,7 +15,7 @@ describe('the upgraded primitives', () => {
     expect(menu).toContain("e.key === 'Home'")
     expect(menu).toContain("e.key === 'End'")
     expect(menu).toContain('opener.focus')
-    expect(menu).toContain('z-index: var(--z-menu)')
+    expect(menu).toContain('z-index: var(--z-popup)')
     expect(menu).not.toMatch(/z-index:\s*\d/)
   })
 

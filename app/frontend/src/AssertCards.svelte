@@ -20,6 +20,7 @@
     vocabulary,
     starters = [],
     evaluate,
+    rows = false,
   }: {
     checks: string[]
     outcome?: CheckOutcome
@@ -32,6 +33,8 @@
     starters?: Starter[]
     /** Tries checks on the response on screen, with no send; without it a new check stays untried until the next send. */
     evaluate?: (lines: string[]) => Promise<{ at: string; checks: CheckTry[] }>
+    /** The result lane's look: a ruled row per check (tick, the check, what it got), a field for the next one, and the suggestions below. */
+    rows?: boolean
   } = $props()
 
   let local = $state<string[]>([])
@@ -75,6 +78,17 @@
   const mark = { idle: '○', passed: '✓', failed: '✗', error: '!' }
   const hint = { idle: 'Not run yet', passed: 'Passed', failed: 'Failed', error: 'Could not be evaluated: see the notes on the response' }
 
+  // What a row says on its right: the reason when there is one, else how the check stands.
+  const gotWord = { idle: 'not run yet', passed: 'passed', failed: 'failed', error: 'cannot be read' }
+  const got = (i: number) => shown[i].note || gotWord[states[i]]
+  let draft = $state('')
+  function addDraft(text: string) {
+    if (!text.trim()) return
+    local = [...local.filter((c) => c.trim() !== ''), text.trim()]
+    draft = ''
+    commit()
+  }
+
   function commit() {
     onchange(local.filter((c) => c.trim() !== ''))
   }
@@ -107,18 +121,18 @@
   }
 </script>
 
-{#if offered.length && !bulk}
+{#if offered.length && !bulk && !rows}
   <div class="starters" role="group" aria-label="Checks from the last response">
     <span class="muted">From the last response:</span>
     {#each offered as s (s.line)}<Button small title={`Add ${s.line}`} onclick={() => addStarter(s.line)}>+ {s.label}</Button>{/each}
   </div>
 {/if}
-{#if !local.length && !bulk}
+{#if !local.length && !bulk && !rows}
   <EmptyState icon="assert" title="No checks" hint="A failing check fails the send." compact>
     <Button onclick={add}>Add check</Button><Button onclick={startBulk}>Bulk edit</Button>
   </EmptyState>
 {/if}
-<div class="cards" bind:this={box} hidden={!local.length && !bulk} onfocusin={() => (within = true)} onfocusout={leave}>
+<div class="cards" class:rows bind:this={box} hidden={!local.length && !bulk && !rows} onfocusin={() => (within = true)} onfocusout={leave}>
   {#if bulk}
     <textarea
       rows={clamp(bulkText.split('\n').length + 1, 6, 24)}
@@ -135,10 +149,11 @@
   {:else}
     {#each local as check, i}
       {@const why = shown[i].tried ? `${hint[states[i]]} on the response from ${triedAt} (not sent again)` : hint[states[i]]}
-      <div class="card {states[i]}">
+      <div class="card {states[i]}" class:lr={rows}>
         <span class="tick" title={why} aria-label={why}>{mark[states[i]]}</span>
         <div class="c"><TemplateField plain {vocabulary} placeholder={example} aria="Check {i + 1}" value={local[i]} oninput={(t) => { local[i] = t; commit() }} /></div>
-        <IconButton icon="close" size={12} danger label="Remove check" onclick={() => { local.splice(i, 1); commit() }} />
+        {#if rows}<span class="got" title={got(i)}>{got(i)}</span>{/if}
+        <IconButton icon="close" size={rows ? 10 : 12} danger label="Remove check" onclick={() => { local.splice(i, 1); commit() }} />
       </div>
       {#if shown[i].tried && shown[i].note}
         <p class="reason" role="note">Saw {shown[i].note}</p>
@@ -149,10 +164,27 @@
         <p class="reason soft" role="note">Needs a send: {shown[i].note}</p>
       {/if}
     {/each}
-    <div class="tools">
-      <Button variant="link" onclick={add}>+ Add</Button>
-      <Button variant="link" onclick={startBulk}>Bulk edit</Button>
-    </div>
+    {#if rows}
+      <div class="card lr fresh">
+        <span></span>
+        <div class="c"><TemplateField plain {vocabulary} placeholder="Add a check, e.g. {example}" aria="New check" value={draft} oninput={(t) => (draft = t)} onenter={addDraft} /></div>
+        <span class="got">Enter adds</span>
+        <span></span>
+      </div>
+      <div class="sugg">
+        {#if offered.length}
+          <span>From this response:</span>
+          {#each offered as s (s.line)}<Button small title={`Add ${s.line}`} onclick={() => addStarter(s.line)}>+ {s.label}</Button>{/each}
+        {/if}
+        <span class="flex"></span>
+        <Button variant="link" onclick={startBulk}>Bulk edit</Button>
+      </div>
+    {:else}
+      <div class="tools">
+        <Button variant="link" onclick={add}>+ Add</Button>
+        <Button variant="link" onclick={startBulk}>Bulk edit</Button>
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -182,4 +214,22 @@
     padding: 6px 8px; font: var(--fs-sm)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; -webkit-user-select: text; user-select: text;
   }
   textarea:focus { border-color: var(--accent); }
+
+  /* The result lane's rows, as the mockup draws them: ruled, no frame per check, the check as bare text until it is hovered. */
+  .cards.rows { gap: 0; }
+  .card.lr { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(90px, auto) 22px; gap: 8px; align-items: center; padding: 4px 12px; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .card.lr:hover { background: var(--tint-hover); }
+  .card.lr:focus-within { border-color: var(--line); }
+  .lr .tick { width: auto; font-weight: 700; }
+  .lr .c :global(input.plain) { padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-md); }
+  .lr .c :global(input.plain:hover) { border-color: var(--line); }
+  .lr .c :global(input.plain:focus) { background: var(--panel); border-color: var(--accent); }
+  .got { color: var(--muted); font-size: var(--fs-xs); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+  .rows .reason { margin: -2px 12px 4px 42px; }
+  .rows textarea { margin: var(--sp-2) 12px 0; }
+  .rows .tools { padding: 0 12px; }
+  .sugg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; color: var(--muted); font-size: var(--fs-xs); }
+  .sugg .flex { flex: 1; }
+  .sugg :global(button.secondary) { background: var(--panel); border: 1px dashed var(--line-strong); box-shadow: none; border-radius: var(--r-pill); min-height: 0; padding: 1px 10px; font: var(--fs-xs) var(--mono); }
+  .sugg :global(button.secondary:hover:not(:disabled)) { border-style: solid; border-color: var(--accent); background: var(--tint-accent); }
 </style>

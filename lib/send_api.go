@@ -135,6 +135,12 @@ func diagErr(c diag.Code, args map[string]string) error {
 // nothing is sent. The send runs until its Events are drained and Wait
 // returns.
 func (w *Workspace) SendRequest(ctx context.Context, t RequestTarget, o SendOptions) (*engine.Send, error) {
+	return w.startSend(ctx, t, o, true)
+}
+
+// startSend is SendRequest. With learn false the send neither checks nor learns the response schemas, so it leaves the
+// stored ones exactly as they are (a drift check sends this way).
+func (w *Workspace) startSend(ctx context.Context, t RequestTarget, o SendOptions, learn bool) (*engine.Send, error) {
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
@@ -150,6 +156,9 @@ func (w *Workspace) SendRequest(ctx context.Context, t RequestTarget, o SendOpti
 		return nil, err
 	}
 	deps := w.engineDeps()
+	if !learn {
+		deps.Schemas = nil
+	}
 	deps.OnSend = w.onSend(t, r.File)
 	return engine.StartSend(ctx, deps, in), nil
 }
@@ -445,8 +454,9 @@ func underAny(file string, roots []string) bool {
 func (w *Workspace) engineDeps() engine.Deps {
 	return engine.Deps{
 		Lookup: engineLookup{w}, Schemas: schemaChecker{w}, Vault: w.secrets(), Environ: w.opts.Environ,
-		DataDir: w.DataDir, Clock: time.Now, NewID: func() string { return string(w.newID()) },
-		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens,
+		DataDir: w.DataDir, CookieStore: w.cookieStore, Clock: time.Now, NewID: func() string { return string(w.newID()) },
+		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, Saved: w.saved,
+		Phases: w.opts.Phases,
 	}
 }
 
@@ -533,8 +543,7 @@ func (w *Workspace) ClearCookies(collection string) error {
 		return err
 	}
 	for _, c := range cs {
-		jar := filepath.Join(w.DataDir(c.Manifest.ID), "cookies", "jar.json")
-		if err := os.Remove(jar); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := w.cookieStore(c.Manifest.ID).Clear(); err != nil {
 			return fmt.Errorf("clearing cookies of %s: %w", c.Manifest.Name, err)
 		}
 	}

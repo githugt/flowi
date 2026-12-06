@@ -2,6 +2,11 @@
 
 package model
 
+import (
+	"strings"
+	"unicode"
+)
+
 // The two outcomes every step has unless a request says otherwise: it passed (success) or it failed
 // (failure: the request, its hooks or its asserts failed, or it could not be sent).
 const (
@@ -42,16 +47,16 @@ func (v RequestVersion) EffectiveOutcomes() []Outcome {
 	return v.Outcomes
 }
 
-// ValidOutcomeName says whether name can name an outcome: letters, digits, '-' and '_', not starting with
-// '-'. A ':' is how an after_outcome entry joins a step and an outcome, so it cannot be in the name.
+// ValidOutcomeName says whether name can name an outcome: any text, so "not found" and "v1.2 missing" are fine, except
+// empty, with a space at either end, starting with '-', with a control character, or with a ':' (an after_outcome entry
+// joins a step and an outcome with one). Before: only letters, digits, '-' and '_' were allowed, which the entries never
+// needed.
 func ValidOutcomeName(name string) bool {
-	if name == "" || name[0] == '-' {
+	if name == "" || name != strings.TrimSpace(name) || name[0] == '-' || strings.Contains(name, ":") {
 		return false
 	}
 	for _, r := range name {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
-		default:
+		if unicode.IsControl(r) {
 			return false
 		}
 	}

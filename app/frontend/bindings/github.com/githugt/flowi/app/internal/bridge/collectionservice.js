@@ -18,6 +18,42 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
+ * CancelTryChain stops the try running for the request, if there is one. The step in flight is aborted and nothing after
+ * it is sent; the answer of TryChain then says it was cancelled.
+ * @param {string} collection
+ * @param {string} request
+ * @returns {$CancellablePromise<void>}
+ */
+export function CancelTryChain(collection, request) {
+    return $Call.ByID(3947584155, collection, request);
+}
+
+/**
+ * Changes reviews the collection against the last git commit: what changed, in terms of requests, flows,
+ * environments and authentications; who uses it and what would break; which new text looks like a credential. It
+ * only reads. A collection in no repository, or a machine without git, comes back as a state with a message, not as an
+ * error, so the screen says so plainly.
+ * @param {string} collection
+ * @returns {$CancellablePromise<$models.ReviewView>}
+ */
+export function Changes(collection) {
+    return $Call.ByID(4038818428, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
+ * ChangesBrief is the footer's count: Changes without the detail, and cheap when nothing changed.
+ * @param {string} collection
+ * @returns {$CancellablePromise<$models.ReviewBriefView>}
+ */
+export function ChangesBrief(collection) {
+    return $Call.ByID(3072326044, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * CheckDrift runs a flow of the collection (flow is its tree row; "" runs every flow) without learning and keeps what
  * moved against the stored response schemas, so the page can show it per operation. Each flow really runs, with the
  * selected environment, as the flow's own drift check does; the stored schemas are not touched.
@@ -27,8 +63,80 @@ import * as $models from "./models.js";
  */
 export function CheckDrift(collection, flow) {
     return $Call.ByID(1923157700, collection, flow).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
+}
+
+/**
+ * CheckRequestDrift sends one request of the collection (request is its tree row) for real, with the selected
+ * environment, and keeps what moved against its stored response schema, so the page shows it. Nothing is saved: no
+ * response is kept and the stored schemas are not touched. The window asks first (see DriftWrites for flows and the
+ * request's Writes on the page); this does not ask again.
+ * @param {string} collection
+ * @param {string} request
+ * @returns {$CancellablePromise<$models.DriftSent>}
+ */
+export function CheckRequestDrift(collection, request) {
+    return $Call.ByID(411619977, collection, request).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType3($result);
+    }));
+}
+
+/**
+ * CreateChain writes the flow PlanChain shows, through the same writer every flow goes through, and opens it. A flow
+ * with an input still waiting for a choice, or a name already taken, is refused with the reason.
+ * 
+ * The values the flow takes from earlier steps are written as `with` entries on the steps that read them, which makes
+ * each one a wired link (Schemas tab): a guess the person accepted here is a fact once the flow exists, so no separate
+ * link decision is written for it.
+ * @param {string} collection
+ * @param {string} request
+ * @param {$models.ChainChoices} choices
+ * @returns {$CancellablePromise<void>}
+ */
+export function CreateChain(collection, request, choices) {
+    return $Call.ByID(1851676920, collection, request, choices);
+}
+
+/**
+ * DecideLink records a person's word about where an input comes from: confirmed, or rejected so it is not suggested
+ * again. It changes nothing a run or an export does.
+ * @param {string} collection
+ * @param {string} request
+ * @param {string} input
+ * @param {string} $from
+ * @param {string} field
+ * @param {boolean} rejected
+ * @returns {$CancellablePromise<void>}
+ */
+export function DecideLink(collection, request, input, $from, field, rejected) {
+    return $Call.ByID(2821285151, collection, request, input, $from, field, rejected);
+}
+
+/**
+ * DriftWrites says which steps a drift check of a flow would send that change data, one plain line each, none when it
+ * only reads (flow is its tree row; "" is every flow). The window asks before it sends them.
+ * @param {string} collection
+ * @param {string} flow
+ * @returns {$CancellablePromise<string[]>}
+ */
+export function DriftWrites(collection, flow) {
+    return $Call.ByID(2510946070, collection, flow).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType4($result);
+    }));
+}
+
+/**
+ * ForgetLinkDecision takes a decision back.
+ * @param {string} collection
+ * @param {string} request
+ * @param {string} input
+ * @param {string} $from
+ * @param {string} field
+ * @returns {$CancellablePromise<void>}
+ */
+export function ForgetLinkDecision(collection, request, input, $from, field) {
+    return $Call.ByID(79084544, collection, request, input, $from, field);
 }
 
 /**
@@ -38,7 +146,26 @@ export function CheckDrift(collection, flow) {
  */
 export function IgnoredProblems(collection) {
     return $Call.ByID(70113719, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType6($result);
+    }));
+}
+
+/**
+ * MoveToSecret moves one flagged value of a request (a finding of Changes) into the vault, in the environment sends use,
+ * and makes the request read it as {{secret.name}}. It asks for nothing the review did not show, refuses what changed since
+ * (the value, the request's file) and says why, and it never stages, commits or reverts: the person commits when they
+ * choose. The window confirms before it calls this.
+ * @param {string} collection
+ * @param {string} request
+ * @param {string} version
+ * @param {string} list
+ * @param {string} name
+ * @param {string} secret
+ * @returns {$CancellablePromise<$models.SecretMovedView>}
+ */
+export function MoveToSecret(collection, request, version, list, name, secret) {
+    return $Call.ByID(3610713223, collection, request, version, list, name, secret).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType7($result);
     }));
 }
 
@@ -49,7 +176,62 @@ export function IgnoredProblems(collection) {
  */
 export function Page(collection) {
     return $Call.ByID(3565427192, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType8($result);
+    }));
+}
+
+/**
+ * PlanChain works out the flow that reaches a request, from the links the Schemas tab shows, and what choices the
+ * dialog has made: which requests to send, where every input comes from, which steps change data, and the flow as it
+ * would be written. Nothing is written.
+ * @param {string} collection
+ * @param {string} request
+ * @param {$models.ChainChoices} choices
+ * @returns {$CancellablePromise<$models.ChainPlan>}
+ */
+export function PlanChain(collection, request, choices) {
+    return $Call.ByID(3157036901, collection, request, choices).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
+    }));
+}
+
+/**
+ * RemoveDescription deletes a kept description (its file as the page lists it, relative to the collection) with its
+ * overlays, the overlay of Flowi's own edits and the files kept beside it. Nothing goes to the trash, so the page
+ * asks first. The requests it made stay. The workspace is read again so the page follows at once.
+ * 
+ * Before: a description an import kept could not be removed from the window, so one left over from an import of
+ * requests that were later deleted stayed in the lists for good.
+ * @param {string} collection
+ * @param {string} file
+ * @returns {$CancellablePromise<void>}
+ */
+export function RemoveDescription(collection, file) {
+    return $Call.ByID(4241142755, collection, file);
+}
+
+/**
+ * RunChainCleanup runs the cleanup steps of a chain whose try stopped before them, with what the steps that went
+ * through produced (the id a create gave, say), so data the try wrote is not left on the server. It runs only the cleanup
+ * steps: nothing else is sent again. It answers as TryChain does, the first try's steps with the cleanup's result in place
+ * of "not reached".
+ * 
+ * It is refused when there was no try of this chain, when the chain has changed since, when it has no cleanup step or
+ * when the try went all the way (the cleanup ran then). Like a try, it asks first in a protected environment, naming
+ * the cleanup steps' writes; without confirmed it is refused there too.
+ * 
+ * Before: a try that failed halfway left what it had created on the server, and the note said "nothing was undone" with
+ * no way to undo it from the dialog.
+ * @param {string} collection
+ * @param {string} request
+ * @param {$models.ChainChoices} choices
+ * @param {string} env
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<$models.ChainTry>}
+ */
+export function RunChainCleanup(collection, request, choices, env, confirmed) {
+    return $Call.ByID(2348782475, collection, request, choices, env, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType10($result);
     }));
 }
 
@@ -93,25 +275,13 @@ export function SetSpecText(collection, name, item, field, value) {
 }
 
 /**
- * SpecFindingsAll lists every finding about the kept descriptions, not only the first maxSpecFindings the page shows:
- * the page's "Show all" asks for it. Notes are only on this page, so without it the ones past the cap could not be read.
- * @param {string} collection
- * @returns {$CancellablePromise<$models.PageFinding[]>}
- */
-export function SpecFindingsAll(collection) {
-    return $Call.ByID(3786189509, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
-}
-
-/**
  * SpecRules lists the spec linter's rules with the level this collection gives each.
  * @param {string} collection
  * @returns {$CancellablePromise<$models.PageRule[]>}
  */
 export function SpecRules(collection) {
     return $Call.ByID(3796917371, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType12($result);
     }));
 }
 
@@ -123,7 +293,7 @@ export function SpecRules(collection) {
  */
 export function SpecTexts(collection, name) {
     return $Call.ByID(1608355920, collection, name).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType14($result);
     }));
 }
 
@@ -139,14 +309,83 @@ export function StopIgnoring(collection, code, file, host) {
     return $Call.ByID(873360050, collection, code, file, host);
 }
 
+/**
+ * TryChain sends the draft chain for real against environment env ("" is the one selected in the window) and answers
+ * when it has ended: each step's status, time and values, and where it stopped. It writes no flow, keeps no run and
+ * leaves no activity. One try runs per request at a time; CancelTryChain stops it.
+ * 
+ * The window asks first when env is protected and a step changes data (TryChainWrites gives the lines) and then passes
+ * confirmed. Without it a protected environment with a writing step is refused here too, so a caller that forgot to ask
+ * cannot send. A flow input with no value, a missing environment or a step that does not validate is refused with the
+ * reason before anything is sent.
+ * @param {string} collection
+ * @param {string} request
+ * @param {$models.ChainChoices} choices
+ * @param {string} env
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<$models.ChainTry>}
+ */
+export function TryChain(collection, request, choices, env, confirmed) {
+    return $Call.ByID(318620477, collection, request, choices, env, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType10($result);
+    }));
+}
+
+/**
+ * TryChainCleanupWrites says which cleanup steps of the chain change data, one plain line each, for the question before
+ * running them in a protected environment.
+ * @param {string} collection
+ * @param {string} request
+ * @param {$models.ChainChoices} choices
+ * @returns {$CancellablePromise<string[]>}
+ */
+export function TryChainCleanupWrites(collection, request, choices) {
+    return $Call.ByID(4088368071, collection, request, choices).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType4($result);
+    }));
+}
+
+/**
+ * TryChainWrites says which steps trying the draft would send that change data, one plain line each, none when it only
+ * reads. The window asks before it runs them in a protected environment, as it does before a flow's run.
+ * @param {string} collection
+ * @param {string} request
+ * @param {$models.ChainChoices} choices
+ * @returns {$CancellablePromise<string[]>}
+ */
+export function TryChainWrites(collection, request, choices) {
+    return $Call.ByID(2298720965, collection, request, choices).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType4($result);
+    }));
+}
+
+/**
+ * VariableTable lists every configured value the collection declares or reads, with the value each has under the
+ * environment (""  for none), where it comes from, and what reads it.
+ * @param {string} collection
+ * @param {string} env
+ * @returns {$CancellablePromise<$models.PageVariables>}
+ */
+export function VariableTable(collection, env) {
+    return $Call.ByID(1384919361, collection, env).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType15($result);
+    }));
+}
+
 // Private type creation functions
-const $$createType0 = $models.DriftRun.createFrom;
-const $$createType1 = $models.IgnoredProblemView.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $models.CollectionPage.createFrom;
-const $$createType4 = $models.PageFinding.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $models.PageRule.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $models.SpecTextView.createFrom;
-const $$createType9 = $Create.Array($$createType8);
+const $$createType0 = $models.ReviewView.createFrom;
+const $$createType1 = $models.ReviewBriefView.createFrom;
+const $$createType2 = $models.DriftRun.createFrom;
+const $$createType3 = $models.DriftSent.createFrom;
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = $models.IgnoredProblemView.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $models.SecretMovedView.createFrom;
+const $$createType8 = $models.CollectionPage.createFrom;
+const $$createType9 = $models.ChainPlan.createFrom;
+const $$createType10 = $models.ChainTry.createFrom;
+const $$createType11 = $models.PageRule.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = $models.SpecTextView.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = $models.PageVariables.createFrom;

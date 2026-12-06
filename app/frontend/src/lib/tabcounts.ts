@@ -30,7 +30,7 @@ export function sectionCounts(view: RequestView): Record<string, number> {
 }
 
 const hasValue = (o: Record<string, unknown> | null | undefined): boolean => !!o && Object.keys(o).length > 0
-const waits = (r: { Count: number; Timeout: number; Match: string } | null | undefined): boolean => !!r && (r.Count > 0 || r.Timeout > 0 || r.Match !== '')
+const waits = (r: { Count: number; Timeout: number; NoTimeout?: boolean; Match: string } | null | undefined): boolean => !!r && (r.Count !== 0 || r.Timeout > 0 || r.Match !== '')
 
 /**
  * Whether a section has content, for the green dot on its tab. Before: Receive, Binding, Proto and Settings never

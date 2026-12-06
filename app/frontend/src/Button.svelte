@@ -24,7 +24,7 @@
   }
 </script>
 
-<button bind:this={el} class={variant} class:danger class:small class:loading class:pressed aria-busy={loading || undefined} aria-disabled={loading || undefined} aria-pressed={pressed} {...rest} onclick={click}>{#if loading}<span class="spin" aria-hidden="true"></span>{/if}{@render children()}</button>
+<button bind:this={el} class={variant} class:danger={danger || variant === 'danger'} class:small class:loading class:pressed aria-busy={loading || undefined} aria-disabled={loading || undefined} aria-pressed={pressed} {...rest} onclick={click}>{#if loading}<span class="spin" aria-hidden="true"></span>{/if}{@render children()}</button>
 
 <style>
   button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 var(--sp-3); min-height: var(--ctl-h); font: inherit; font-weight: 500; white-space: nowrap; }

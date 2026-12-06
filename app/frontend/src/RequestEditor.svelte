@@ -1,5 +1,8 @@
 <script lang="ts">
   import { settleEdits } from './lib/settleedits'
+  import { extractNameHint } from './lib/extractname'
+  import { extractKeeps, extractKeepHelp } from './lib/keep'
+  import SavedValues from './SavedValues.svelte'
   import { modalOpen } from './lib/modal'
   import { tick, untrack } from 'svelte'
   import { nodeUi, setNodeUi } from './lib/nodeui'
@@ -14,18 +17,21 @@
   import Segmented from './Segmented.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
-  import { copy as copyOut } from './lib/clip'
-  import { snippetCopied, copyCodeLabel } from './lib/snippetnote'
+  import { showCodeLabel } from './lib/snippetnote'
   import { COMMON_HEADERS, headerValues, implicitHeaders } from './lib/headernames'
   import { modeLoss } from './lib/modeloss'
   import { errorText } from './lib/errors'
   import LabelsForm from './LabelsForm.svelte'
-  import { statusTitle } from './lib/devstatus'
   import { app } from './lib/app.svelte'
+  import { buildChain } from './lib/menus'
+  import { requestOfRow } from './lib/addtoflow'
   import { ui } from './lib/ui.svelte'
   import { parseXml } from './lib/xml'
   import { jsonProblem } from './lib/jsonproblem'
   import { elapsedText } from './lib/elapsed'
+  import { isPhase, phaseWords } from './lib/sendline'
+  import { resultTry, trackResultTry } from './lib/resulttry.svelte'
+  import { extractLive } from './lib/resultlane'
   import Button from './Button.svelte'
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { DiskDiff } from './lib/diskdiff'
@@ -37,6 +43,9 @@
   import KVRows from './KVRows.svelte'
   import ConnectionTest from './ConnectionTest.svelte'
   import ResponsePane from './ResponsePane.svelte'
+  import SendLine from './SendLine.svelte'
+  import ResolvedAddress from './ResolvedAddress.svelte'
+  import { isAnswered } from './lib/baseline'
   import LivePanel from './LivePanel.svelte'
   import { canKeepOpen, liveHolds } from './lib/keptopen'
   import Splitter from './Splitter.svelte'
@@ -48,7 +57,7 @@
   import Markdown from './Markdown.svelte'
   import AssertCards from './AssertCards.svelte'
   import OutcomesEditor from './OutcomesEditor.svelte'
-  import { requestVocabulary } from './lib/vocabulary'
+  import { requestJson, requestVocabulary } from './lib/vocabulary'
   import { sectionConfigured, sectionCounts } from './lib/tabcounts'
   import { startersFor } from './lib/assertstarters'
   import Dropdown from './Dropdown.svelte'
@@ -56,6 +65,7 @@
   import RequestMatrix from './RequestMatrix.svelte'
   import ReplayBar from './ReplayBar.svelte'
   import MissingBar from './MissingBar.svelte'
+  import { fieldMarks } from './lib/whyfailed'
   import Problem from './Problem.svelte'
   import VersionDetails from './VersionDetails.svelte'
   import StoredResponses from './StoredResponses.svelte'
@@ -78,7 +88,7 @@
   const PASSWORD_NOTE = "The password is saved in this request's file, which is often committed. Put it in a secret and write {{secret.name}} in its place."
   import { recognise } from './lib/paste'
   import AuthFields from './AuthFields.svelte'
-  import { authSummary } from './lib/authsummary'
+  import AuthPreview from './AuthPreview.svelte'
   import type { DropOption } from './lib/types'
   import { ManagerService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { KeptSpec, SpecOrigin } from './lib/types'
@@ -93,8 +103,9 @@
   import GraphQLBody from './GraphQLBody.svelte'
 
   let { view }: { view: RequestView } = $props()
+  // What the rules do with the response on screen, kept current for the Extract and Outcomes sections (and the lane and tree).
+  trackResultTry(() => view)
   const node = $derived(view.node)
-  const statusMark = $derived(app.find(node)?.status)
   const v = $derived(view.current)
   const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'QUERY']
   // The registered WebDAV, CalDAV and other methods are not listed: they go through Custom…, which keeps their registered spelling.
@@ -236,6 +247,10 @@
   const formats = ['json', 'xml', 'yaml', 'raw']
   const authKinds: [string, string][] = [['none', 'None'], ['bearer', 'Bearer token'], ['other', 'Other header']]
   const bodyText = $derived(v.Body.JSON || v.Body.Text)
+  // The fields the server rejected, pinned to the lines of the body that hold them (the "Why it failed" card lists the
+  // same ones). Go leaves the diagnosis out when the latest send produced no response of its own, and an older response is not pinned.
+  const fieldPins = $derived(view.showingHistory ? [] : fieldMarks(view.response?.diagnosis, bodyText))
+  let pinFocus = $state(-1)
   // raw has no colouring of its own; its {{templates}} are still marked.
   // A body typed as XML is checked as it is written: the first problem and its line, or a quiet word that it reads.
   const xmlProblem = $derived.by(() => {
@@ -311,7 +326,7 @@
     if (!lost) return void RequestService.SetMode(node, m)
     ui.confirm('Switch the mode?', `Switching to ${modeLabels[m] ?? m} deletes ${lost}.`, () => RequestService.SetMode(node, m), 'Switch')
   }
-  const modeLabels: Record<string, string> = { send: 'Send', receive: 'Receive', send_receive: 'Send, then receive' }
+  const modeLabels: Record<string, string> = { send: 'Send', receive: 'Receive', send_receive: 'Send while receiving' }
   // The button says what a message request will do, in its own colour: it said Send while set to receive.
   const actions: Record<string, { label: string; tone: string }> = {
     send: { label: 'Send', tone: 'send' },
@@ -444,6 +459,7 @@
     liveOn = true
     RequestService.LiveConnect(node)
   }
+  const buildTarget = $derived(requestOfRow(node))
   const sendItems = $derived.by<MenuItem[]>(() => {
     const out: MenuItem[] = []
     const modes = view.async?.modes ?? []
@@ -465,6 +481,8 @@
       onselect: () => (matrixOpen = true),
       separated: view.kind !== 'http',
     })
+    const reach = buildTarget
+    if (reach) out.push({ label: 'Build a flow that reaches this request…', title: 'Work out which requests to send first, from the links Flowi infers and from requests named like this one, and write a flow that does it', onselect: () => buildChain(reach, view.name || view.path || 'this request') })
     return out
   })
   const saveItems = $derived.by<MenuItem[]>(() => {
@@ -493,7 +511,7 @@
   })
 
   function newExtraction(): Extraction {
-    return { Name: '', From: 'body', Path: '', Header: '', Cookie: '', Regex: '' }
+    return { Name: '', From: 'body', Path: '', Header: '', Cookie: '', Regex: '', Keep: '' }
   }
   const selector = (e: Extraction) => ({ body: e.Path, header: e.Header, cookie: e.Cookie, status: '' })[e.From as 'body'] ?? ''
   // What the path box expects, by where the value is read from: a JSON path, an XML path when the response is XML.
@@ -589,6 +607,14 @@
     if (app.active === node) send()
   })
 
+  // The palette's Show the code: only the editor that is showing opens the panel, and only when this kind of request has it.
+  let seenPanel = app.panelRequests
+  $effect(() => {
+    if (app.panelRequests === seenPanel) return
+    seenPanel = app.panelRequests
+    if (app.active === node && sections.includes(app.panelWanted)) chosen = app.panelWanted
+  })
+
   let headerEl = $state<HTMLElement>()
   let rightEl = $state<HTMLElement>()
   // The section tabs take the arrow keys: one stop for the row, the arrows move between the tabs.
@@ -657,10 +683,13 @@
           placeholder={'{{env.base_url}}/path'}
           oninput={(t) => RequestService.SetURL(node, t)}
           onenter={() => send()}
+          cardNode={node}
           spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>}
           suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>}
         />
       </div>
+      <!-- On demand, not a row: shown only when the URL has a {{variable}} or cannot be worked out. -->
+      <ResolvedAddress {view} />
       {#if view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
       {#if serverHasPassword(view.fullUrl)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}>⚠ Password in the URL</span>
@@ -669,8 +698,8 @@
       {@const ab = view.async.block}
       <Dropdown pill title="Protocol" options={protocolOptions} value={ab.Protocol} width="110px" onpick={(p) => RequestService.SetProtocol(node, p)} />
       <div class="url2">
-        <TemplateField aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
-        <TemplateField aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t } as never)} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
+        <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
+        <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t } as never)} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
       </div>
       {#if view.connection}<ConnectionTest {node} info={view.connection} />{/if}
     {:else if view.dataset}
@@ -697,7 +726,7 @@
       {@const gb = view.grpc.block}
       <Verb verb="GRPC" />
       <div class="url2">
-        <TemplateField aria="Server" value={gb.Server} placeholder={'grpc://{{env.host}}:50051'} oninput={(t) => RequestService.SetGRPC(node, { ...gb, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
+        <TemplateField cardNode={node} aria="Server" value={gb.Server} placeholder={'grpc://{{env.host}}:50051'} oninput={(t) => RequestService.SetGRPC(node, { ...gb, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
         <MethodPicker {node} info={view.grpc} />
       </div>
       {#if view.connection}<ConnectionTest {node} info={view.connection} kind="grpc" />{/if}
@@ -707,19 +736,23 @@
       <span class="hookbadge"><Button small title={badge.title} onclick={() => (hooks = 'all')}><Icon name="hooks" size={12} /> {badge.text}</Button></span>
     {/if}
     {#if view.snippet.text}
-      <IconButton icon="code" label={copyCodeLabel(view.snippet.format)} onclick={() => { chosen = 'Code'; void copyOut(view.snippet.text, snippetCopied(!!view.snippet.secrets, view.snippet.exclude)) }} />
+      <IconButton icon="code" label={showCodeLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} />
+    {/if}
+    <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
+    {#if buildTarget}
+      <IconButton icon="flow" size={15} label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} />
     {/if}
     <div class="send" class:cancel={view.sending} data-tone={view.sending ? 'send' : action.tone} style:--act={`var(--act-${action.tone})`}>
-      {#if view.sending}
-        <button class="act main" aria-label="Cancel the send, running for {elapsedText(sendMs)}" onclick={() => sendMs >= 400 && RequestService.Cancel(node)}><span class="stop" aria-hidden="true"></span>Cancel<span class="elapsed">{elapsedText(sendMs)}</span></button>
-      {:else}
-        <button class="act main" disabled={pending} aria-busy={pending} onclick={() => send()}>{action.label}<kbd>{isMac() ? '⌘↵' : 'Ctrl+↵'}</kbd></button>
-      {/if}
+      <!-- One button for both, so its colour can change in place (a new element would have to appear at once). It keeps the
+           keyboard focus through the send, too: the Send button used to be thrown away for a Cancel button. -->
+      <button class="act main" aria-label={view.sending ? `Cancel the send, running for ${elapsedText(sendMs)}${isPhase(view.sendPhase) ? `, ${phaseWords[view.sendPhase]}` : ''}` : undefined} disabled={!view.sending && pending} aria-busy={!view.sending && pending} onclick={() => (view.sending ? sendMs >= 400 && RequestService.Cancel(node) : void send())}>
+        {#if view.sending}<span class="stop" aria-hidden="true"></span>Cancel<span class="elapsed">{elapsedText(sendMs)}</span>{:else}{action.label}<kbd>{isMac() ? '⌘↵' : 'Ctrl+↵'}</kbd>{/if}
+      </button>
       <button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size={14} /></button>
       {#if menu === 'send'}<Menu at={menuAt} minWidth={150} label="Send options" items={sendItems} onclose={() => (menu = null)} />{/if}
     </div>
+    <SendLine {node} sending={view.sending} newest={view.exchanges?.[0]?.id} answered={!!view.exchanges?.[0] && isAnswered(view.exchanges[0].label)} phases={view.response?.phases ?? []} stage={view.sendPhase ?? ''} />
     </div>
-    {#if statusMark}{@const mark = statusMark}<IconButton icon={mark.icon} size={15} label="{statusTitle(mark)}. Change it in Docs." style="color: var(--st-{mark.color}); opacity: {mark.inherited ? 0.75 : 1}" onclick={() => (chosen = 'Docs')} />{/if}
   </header>
   <RequestTypeBar {view} {node} onmanage={() => (overlaysOpen = true)} onnew={newVersion}>
     <!-- The pill and Discard keep their room while the version is clean, so the header does not shift when an edit begins. -->
@@ -832,12 +865,12 @@
             <DatasetSections {view} {section} />
           {:else if section === 'Params'}
             <p class="muted fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
-            <KVRows spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
               empty={{ icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
           {:else if section === 'Headers'}
             <p class="muted fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             {@const sendHeaders = view.async && !view.async.headersAreConnection}
-            <KVRows spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
               empty={{ icon: 'headers', title: `No ${headerWord(view.kind)}s`, hint: view.kind === 'grpc' ? 'Metadata travels with the call, the way headers do for HTTP. Credentials go in Auth.' : headersHint(view.async ? (sendHeaders ? 'send' : 'connect') : 'http'), add: `Add ${headerWord(view.kind)}` }} />
             {#if view.kind === 'http' && !view.async}
               {@const implicit = implicitHeaders({ body: v.Body, method: v.Method, subscription: view.graphql?.kind === 'subscription', headers: (v.Headers ?? []).filter((h) => !h.Disabled).map((h) => h.Key), hasAuth: ['bearer', 'basic', 'header'].includes(view.auth.kind) })}
@@ -849,7 +882,7 @@
             {@const bodyFrom = origin?.fields.find((f) => f.section === 'body')}
             {#if bodyFrom}<p class="muted overlaynote">The example comes from the overlay <code>{bodyFrom.file}</code>.</p>{/if}
             {#if view.bodyKind === 'text'}
-              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => RequestService.SetBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on}
+              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => RequestService.SetBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
                 suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>}
                 empty={{ icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
               <!-- Always in the page, so a change in the text is announced (a region that appears with its text is not). -->
@@ -860,7 +893,7 @@
               {:else if view.bodyFormat === 'json' && bodyText.trim()}<p class="xmlnote">Valid JSON <Button type="button" variant="ghost" small onclick={beautifyBody}>Beautify</Button></p>{/if}
               </div>
             {:else if view.bodyKind === 'form' && !view.multipart}
-              <KVRows spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
+              <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
                 empty={{ icon: 'list', title: 'No form fields', hint: 'Each field is sent as name=value.', add: 'Add field' }} />
             {:else if view.bodyKind === 'form'}
               <PartsEditor parts={view.parts} onchange={(p) => RequestService.SetParts(node, p as never)} />
@@ -900,9 +933,7 @@
                 </div>
               {/if}
             {/if}
-            {#if authSummary(view.auth.kind, view.auth.value, view.auth.fields)}
-              <p class="sends">When sent, it {authSummary(view.auth.kind, view.auth.value, view.auth.fields).replace(/`([^`]+)`/g, '“$1”')}.</p>
-            {/if}
+            <AuthPreview preview={view.auth.preview} />
           {:else if section === 'Extract' && !extract.length}
             <EmptyState icon="extract" title="Nothing extracted" hint="Take a value out of the response into a variable, for later requests and steps." compact>
               <Button onclick={() => extract.push(newExtraction())}>Add extraction</Button>
@@ -922,11 +953,21 @@
                 {#if e.From === 'body' || e.From === 'header'}
                   <input class="rx" aria-label="Regex" placeholder="regex (optional)" title={e.From === 'body' ? 'A regular expression over the body text; the first group (or the whole match) is kept. When it is set the path is not used.' : 'A regular expression over the header value; the first group (or the whole match) is kept.'} value={e.Regex} oninput={(ev) => { e.Regex = ev.currentTarget.value; RequestService.SetExtract(node, extract) }} spellcheck="false" />
                 {/if}
-                {#if extractChip(e.Name, view.response)}{@const chip = extractChip(e.Name, view.response)!}
-                  <span class="xchip {chip.state}" title={chip.state === 'ok' ? 'What the last send took' : 'The last send found nothing at this path'}>{chip.text}</span>
-                {/if}
                 <IconButton icon="close" size={12} danger label="Remove" onclick={() => { extract.splice(i, 1); RequestService.SetExtract(node, extract) }} />
+                <!-- Before: the keep select and the chip shared the row with the path and the regex, which left both inputs a few pixels wide. -->
+                <div class="keepline">
+                  <Select fill label="Where to keep the value" title={extractKeepHelp} bind:value={e.Keep} onchange={() => RequestService.SetExtract(node, extract)}>
+                    {#each extractKeeps as c}<option value={c.value} title={c.title}>{c.label}</option>{/each}
+                  </Select>
+                  <!-- What the response on screen gives now, tried without sending (lib/resulttry); the last send's own value stands in until that is known. -->
+                  {#if view.kind === 'http' && extractLive(resultTry(node), i, e.Name)}{@const chip = extractLive(resultTry(node), i, e.Name)!}
+                    <span class="xchip {chip.state}" title={chip.title}>{chip.text}</span>
+                  {:else if extractChip(e.Name, view.response)}{@const chip = extractChip(e.Name, view.response)!}
+                    <span class="xchip {chip.state}" title={chip.state === 'ok' ? 'What the last send took' : 'The last send found nothing at this path'}>{chip.text}</span>
+                  {/if}
+                </div>
               </div>
+              {#if extractNameHint(e.Name)}<p class="namewarn" role="status">{extractNameHint(e.Name)}</p>{/if}
             {/each}
             <Button variant="link" onclick={() => { extract.push(newExtraction()) }}>+ Add</Button>
           {:else if section === 'Assert'}
@@ -941,16 +982,17 @@
               </label>
             {/if}
             <p class="muted">One card per check, for example <code>{checkExample}</code>. A failing check fails the send. <ExprHelp context={checkContext} /></p>
-            <AssertCards checks={v.Assert ?? []} outcome={view.response ?? undefined} example={checkExample} starters={view.kind === 'http' ? startersFor(view.response) : []}
-              vocabulary={requestVocabulary(checkContext, node, view.response, view.kind)}
+            <AssertCards checks={v.Assert ?? []} outcome={view.response ?? undefined} example={checkExample} starters={view.kind === 'http' ? startersFor(view.response, requestJson(v.Body?.JSON)) : []}
+              vocabulary={requestVocabulary(checkContext, node, view.response, view.kind, v.Body?.JSON)}
               evaluate={view.kind === 'http' ? (lines) => RequestService.EvalChecks(node, lines) : undefined}
               onchange={(c) => RequestService.SetAssert(node, c)} />
           {:else if section === 'Outcomes'}
-            <OutcomesEditor outcomes={v.Outcomes} ruleKind={view.kind === 'dataset' ? 'dataset' : view.kind === 'http' ? 'http' : 'message'} onchange={(rows) => RequestService.SetOutcomes(node, rows)} />
+            <OutcomesEditor outcomes={v.Outcomes} live={view.kind === 'http' ? resultTry(node) : null} ruleKind={view.kind === 'dataset' ? 'dataset' : view.kind === 'http' ? 'http' : 'message'} onchange={(rows) => RequestService.SetOutcomes(node, rows)} />
           {:else if section === 'Variables'}
-            {#if v.Variables?.length}<p class="muted">Default values for {'{{var.name}}'}; the environment's variable of the same name wins.</p>{/if}
+            {#if v.Variables?.length}<p class="muted">Default values, read as {'{{name}}'} or {'{{vars.name}}'}; the environment's variable of the same name wins.</p>{/if}
             <KVRows rows={v.Variables} describe onchange={(r) => RequestService.SetRows(node, 'variables', r)}
-              empty={{ icon: 'variables', title: 'No variables', hint: "Defaults for {{var.name}}; the environment's variable of the same name wins.", add: 'Add variable' }} />
+              empty={{ icon: 'variables', title: 'No variables', hint: "Defaults read as {{name}}; the environment's variable of the same name wins.", add: 'Add variable' }} />
+            {#key view.response?.at}<SavedValues {node} />{/key}
           {:else if section === 'Settings'}
             <RequestExtras {view} which="settings" />
           {:else if section === 'Schema'}
@@ -991,7 +1033,7 @@
       {#if liveShown}
         <LivePanel live={live ?? { node, state: 'idle', error: '', target: '', canSend: false, prefill: '', dropped: 0, messages: [] }} {node} onback={() => (RequestService.LiveClear(node), (liveOn = false))} />
       {:else}
-        <ResponsePane {view} onchecks={() => (chosen = 'Assert')} />
+        <ResponsePane {view} onchecks={() => (chosen = 'Assert')} onresend={() => void send()} onfield={(i) => (pinFocus = i)} onshowfield={(i) => ((chosen = 'Body'), (pinFocus = i))} />
       {/if}
     </div>
   </div>
@@ -1004,7 +1046,7 @@
   .req { position: absolute; inset: 0; display: flex; flex-direction: column; }
   /* The save buttons go under the address when there is no room beside it (a big text size or zoom). */
   header { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 4px; align-items: center; }
-  .addr { flex: 1 1 320px; min-width: 0; display: flex; align-items: center; height: var(--addr-h); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out); }
+  .addr { position: relative; flex: 1 1 320px; min-width: 0; display: flex; align-items: center; height: var(--addr-h); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out); }
   .addr:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint-accent); }
   /* The fields inside draw no edge of their own: the bar does. */
   .addr :global(input), .addr :global(.field), .addr :global(.box) { background: none; border: 0; box-shadow: none; min-height: 0; }
@@ -1046,6 +1088,7 @@
   .expect-problem { color: var(--fail); }
   .overlaynote { margin: 0 0 6px; font-size: var(--fs-xs); }
   .err { color: var(--fail); background: color-mix(in srgb, var(--fail) 12%, transparent); }
+  .namewarn { margin: 0 0 6px; font-size: var(--fs-xs); color: var(--warn); }
   .panels { flex: 1; min-height: 0; display: flex; }
   /* In a narrow window (a big text size or a high zoom) the request and the response stand one above the other, each the
      height of the area, instead of the request running off to the right where Send cannot be reached. */
@@ -1084,7 +1127,7 @@
   .edited { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
   .edited.clean { visibility: hidden; }
   .edited .pill { color: var(--dirty); font-size: var(--fs-xs); white-space: nowrap; }
-  .send .main { border-radius: var(--r-md) 0 0 var(--r-md); white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; }
+  .send .main { border-radius: var(--r-md) 0 0 var(--r-md); white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; position: relative; isolation: isolate; }
   .send .main kbd { font: 500 var(--fs-xs) var(--font, system-ui); padding: 0 5px; border-radius: var(--r-sm); background: var(--shine); color: inherit; text-shadow: none; }
   /* Inside the address bar the buttons are shorter than the bar, so it frames them. */
   .send .more { border-radius: 0 var(--r-md) var(--r-md) 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -1093,16 +1136,20 @@
   .addr .send button { min-height: var(--ctl-h); }
   .send:not(.savegrp) { gap: 0; }
   /* While a send runs the button is a stop button: the danger colour, a square, and the time so far. */
-  .send.cancel { --act-fill: var(--fail); --act-glow: transparent; --act-ink: var(--on-accent); }
-  .send.cancel .more { opacity: 0.45; }
+  .send.cancel { --act-glow: transparent; --act-ink: var(--on-accent); }
+  .send.cancel .more { --act-fill: var(--fail); opacity: 0.45; }
+  /* Send turns into Cancel in place: the red is a layer that fades in over the Send gradient (a gradient cannot be
+     transitioned into a colour) and the text colour follows. The layer sits behind the label, above the button's own fill. */
+  .send .main::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--fail); opacity: 0; pointer-events: none; transition: opacity var(--t-fast) var(--ease-out); }
+  .send.cancel .main::before { opacity: 1; }
   .stop { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
   .elapsed { font: 500 var(--fs-xs) var(--mono); opacity: 0.85; }
   /* The button stays dark; the disk takes the accent colour while there is something to save. */
   .savegrp .pending { color: var(--accent); }
   .section { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .sends { color: var(--muted); font-size: var(--fs-sm); margin: 8px 0 0; }
-  .row { display: flex; gap: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  .keepline { flex: 1 0 100%; display: flex; gap: 6px; align-items: center; }
   .row input {
     flex: 1; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 8px;
     font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text;

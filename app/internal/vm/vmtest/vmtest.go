@@ -17,6 +17,7 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/announce"
+	"github.com/githugt/flowi/lib/changes"
 	"github.com/githugt/flowi/lib/dataset"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
@@ -46,16 +47,21 @@ type StoredEdit struct {
 type Backend struct {
 	Mu                sync.Mutex         // guards every field; tests lock it to change state mid-test
 	FieldList         []flowi.Completion // what ResponseFields returns
+	KeptList          []flowi.KeptName   // what KeptNames returns
+	SavedList         []flowi.SavedValue // what SavedValues returns; ForgetSaved and ClearSaved drop from it
 	Name              string             // the workspace name; "default-workspace" when empty
 	Cols              []model.Collection
+	Fresh             map[model.ID]bool // requests the real backend would call fresh (never touched): a delete removes them with no trash item
 	MissingIDs        []model.ID
 	Paths             map[model.ID]string
 	Diags             diag.List
-	Ignored           []flowi.IgnoreRule // what IgnoreProblem was told; Validate leaves those problems out
-	Values            map[string]any     // user settings layer
-	ResetErr          error              // ResetUserSetting fails with it
-	SetErr            error              // SetUserSetting fails with it
-	Session           string             // SessionDir
+	Ignored           []flowi.IgnoreRule   // what IgnoreProblem was told; Validate leaves those problems out
+	Links             []flowi.LinkDecision // what DecideLink was told
+	Records           []engine.Record      // what StoredRecords returns
+	Values            map[string]any       // user settings layer
+	ResetErr          error                // ResetUserSetting fails with it
+	SetErr            error                // SetUserSetting fails with it
+	Session           string               // SessionDir
 	SecretList        []flowi.SecretInfo
 	Vault             flowi.VaultState // what VaultState answers
 	VaultIdledOut     bool             // AutoLockVault locks an unlocked vault
@@ -124,6 +130,12 @@ type Backend struct {
 	ForgetTokenErr  error
 	// FlowWritesOf is what FlowWrites reports.
 	FlowWritesOf []flowi.FlowWrite
+	// LastTryDraft, LastTryOptions and LastTryContext are what the latest TryFlow (or DraftFlowWrites, for the draft) was
+	// given; TryErr is what TryFlow fails with.
+	LastTryDraft   model.Flow
+	LastTryOptions flowi.RunOptions
+	LastTryContext context.Context
+	TryErr         error
 	// Needs is what PreflightFlow reports the environment lacks.
 	Needs []flowi.Need
 	// Tables and TablesErr are what DataFileTables answers.
@@ -196,8 +208,14 @@ type Backend struct {
 	DraftDiags    diag.List                                 // CheckFlowDraft reports these
 	SecretErr     error                                     // SetSecret and UnsetSecret fail with it
 	SecretValues  map[string]string                         // RevealSecret answers from these, by "env/name"; others are FLW-SEC-001
+	Reads         []flowi.VariableRead                      // VariableReads lists these
 	CookieJar     []flowi.CookieInfo                        // Cookies lists these; DeleteCookie removes from them
 	CookiesErr    error                                     // Cookies fails with it
+	// PreviewDiags are the problems PreviewNewFlow reports for the draft, PreviewFailure what it fails with (a name that is
+	// taken, say) and PreviewedFlow the flow it was last asked to show.
+	PreviewDiags   diag.List
+	PreviewFailure error
+	PreviewedFlow  model.Flow
 	// FailDeleteAt makes the nth (1-based) Delete* call fail with it, the others succeed.
 	FailDeleteAt int
 	// OnDelete, when set, runs inside every Delete* call (before it changes anything).
@@ -528,7 +546,7 @@ func (f *Backend) DeleteRequestToTrash(t flowi.RequestTarget) (flowi.TrashedItem
 			continue
 		}
 		for _, r := range f.Cols[ci].Requests {
-			if r.ID == t.Request {
+			if r.ID == t.Request && !f.Fresh[r.ID] {
 				item = flowi.TrashedItem{ID: "trash-" + string(r.ID), Kind: flowi.TrashRequest, Name: r.Name, Path: r.Path, Collection: t.Collection}
 				f.Trash = append(f.Trash, item)
 				if f.trashedReqs == nil {
@@ -954,6 +972,44 @@ func (f *Backend) DeleteFromTrash(id string) error {
 	defer f.Mu.Unlock()
 	f.Trash = slices.DeleteFunc(f.Trash, func(i flowi.TrashedItem) bool { return i.ID == id })
 	return nil
+}
+
+// TrashExcessDrafts records the call and moves the first StaleDrafts items beyond limit, as the real backend does for
+// the oldest drafts: the fake's Stale list holds the drafts in Scratch, oldest first.
+func (f *Backend) TrashExcessDrafts(limit int, open func(string, model.ID) bool) ([]flowi.TrashedItem, error) {
+	f.record("TrashExcessDrafts " + strconv.Itoa(limit))
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	excess := len(f.StaleDrafts) - limit
+	var moved []flowi.TrashedItem
+	for _, item := range f.StaleDrafts {
+		if len(moved) >= excess {
+			break
+		}
+		if open != nil && open(item.Kind, model.ID(item.Name)) {
+			continue
+		}
+		moved = append(moved, item)
+		f.Trash = append(f.Trash, item)
+	}
+	f.StaleDrafts = slices.DeleteFunc(f.StaleDrafts, func(i flowi.TrashedItem) bool {
+		return slices.ContainsFunc(moved, func(m flowi.TrashedItem) bool { return m.ID == i.ID })
+	})
+	return moved, nil
+}
+
+// PurgeTrashOlderThan records the call and removes the items of Trash moved before now minus age.
+func (f *Backend) PurgeTrashOlderThan(age time.Duration) (int, error) {
+	f.record("PurgeTrashOlderThan " + age.String())
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if age <= 0 {
+		return 0, nil
+	}
+	before := len(f.Trash)
+	cutoff := time.Now().Add(-age)
+	f.Trash = slices.DeleteFunc(f.Trash, func(i flowi.TrashedItem) bool { return !i.TrashedAt.IsZero() && i.TrashedAt.Before(cutoff) })
+	return before - len(f.Trash), nil
 }
 
 // EmptyTrash empties Trash.
@@ -1686,6 +1742,7 @@ type Checks struct {
 	Impact   flowi.SpecImpact
 	Specs    []string
 	Files    []string           // what DescriptionFiles returns
+	Counts   map[string]int     // what DescriptionRequests returns
 	Exports  []flowi.ExportItem // what ExportItems lists
 	Exported map[string]string  // the text ExportDescription returns, by id
 	Impacts  []analysis.Report  // what CollectionImpact returns
@@ -1695,6 +1752,9 @@ type Checks struct {
 	Drift    flowi.DriftReport
 	Accepted []flowi.SchemaChange // what AcceptDrift says it changed
 	Err      error
+	// Review is what ReviewChanges returns, and ReviewErr the error it returns instead.
+	Review    changes.Report
+	ReviewErr error
 }
 
 func (f *Backend) OpenArazzo(_ context.Context, ref string) error {
@@ -1726,6 +1786,13 @@ func (f *Backend) SpecNames(model.ID) []string { return f.Check.Specs }
 
 func (f *Backend) DescriptionFiles(model.ID) []string { return f.Check.Files }
 
+func (f *Backend) DescriptionRequests(model.ID) map[string]int { return f.Check.Counts }
+
+func (f *Backend) RemoveDescription(collection model.ID, file string) error {
+	f.record("RemoveDescription " + string(collection) + " " + file)
+	return f.Check.Err
+}
+
 func (f *Backend) ExportItems(model.ID) ([]flowi.ExportItem, error) {
 	return f.Check.Exports, f.Check.Err
 }
@@ -1744,6 +1811,19 @@ func (f *Backend) CollectionImpact(collection model.ID) ([]analysis.Report, erro
 	return f.Check.Impacts, f.Check.Err
 }
 
+func (f *Backend) ReviewChanges(_ context.Context, collection model.ID) (changes.Report, error) {
+	f.record("ReviewChanges " + string(collection))
+	return f.Check.Review, f.Check.ReviewErr
+}
+
+func (f *Backend) MoveValueToSecret(m flowi.MoveToSecret) (flowi.SecretMoved, error) {
+	f.record("MoveValueToSecret " + string(m.Request) + " " + m.List + " " + m.Name + " " + m.Secret + " " + m.Environment)
+	if f.Check.Err != nil {
+		return flowi.SecretMoved{}, f.Check.Err
+	}
+	return flowi.SecretMoved{Secret: m.Secret, Environment: m.Environment, Reference: "{{secret." + m.Secret + "}}"}, nil
+}
+
 func (f *Backend) SpecLintRules(collection model.ID) ([]flowi.SpecRule, error) {
 	f.record("SpecLintRules " + string(collection))
 	return f.Check.Rules, f.Check.Err
@@ -1759,6 +1839,47 @@ func (f *Backend) IgnoredProblems(collection model.ID) ([]flowi.IgnoreRule, erro
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
 	return slices.Clone(f.Ignored), f.Check.Err
+}
+
+func (f *Backend) StoredRecords(collection model.ID) ([]engine.Record, error) {
+	f.record("StoredRecords " + string(collection))
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return slices.Clone(f.Records), f.Check.Err
+}
+
+func (f *Backend) LinkDecisions(collection model.ID) ([]flowi.LinkDecision, error) {
+	f.record("LinkDecisions " + string(collection))
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return slices.Clone(f.Links), f.Check.Err
+}
+
+func (f *Backend) DecideLink(collection model.ID, d flowi.LinkDecision) error {
+	f.record("DecideLink " + string(collection) + " " + d.Request + " " + d.Input + " " + d.From + " " + d.Field + " " + fmt.Sprint(d.Rejected))
+	if f.Check.Err != nil {
+		return f.Check.Err
+	}
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Links = slices.DeleteFunc(f.Links, func(x flowi.LinkDecision) bool {
+		return x.Request == d.Request && x.Input == d.Input && x.From == d.From && x.Field == d.Field
+	})
+	f.Links = append(f.Links, d)
+	return nil
+}
+
+func (f *Backend) ForgetLinkDecision(collection model.ID, d flowi.LinkDecision) error {
+	f.record("ForgetLinkDecision " + string(collection) + " " + d.Request + " " + d.Input + " " + d.From + " " + d.Field)
+	if f.Check.Err != nil {
+		return f.Check.Err
+	}
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Links = slices.DeleteFunc(f.Links, func(x flowi.LinkDecision) bool {
+		return x.Request == d.Request && x.Input == d.Input && x.From == d.From && x.Field == d.Field
+	})
+	return nil
 }
 
 func (f *Backend) IgnoreProblem(collection model.ID, rule flowi.IgnoreRule) error {
@@ -1802,6 +1923,11 @@ func (f *Backend) AcceptDrift(_ flowi.DriftReport, requests []string) ([]flowi.S
 
 func (f *Backend) CheckDrift(_ context.Context, _ flowi.FlowTarget, o flowi.DriftOptions) (flowi.DriftReport, error) {
 	f.record("CheckDrift " + o.Env)
+	return f.Check.Drift, f.Check.Err
+}
+
+func (f *Backend) CheckRequestDrift(_ context.Context, t flowi.RequestTarget, o flowi.SendOptions) (flowi.DriftReport, error) {
+	f.record("CheckRequestDrift " + string(t.Request) + " " + o.Env)
 	return f.Check.Drift, f.Check.Err
 }
 
@@ -1909,6 +2035,14 @@ func (f *Backend) Reload(flowi.Change) (diag.List, error) {
 	return nil, nil
 }
 
+// VariableReads answers with Reads.
+func (f *Backend) VariableReads(model.ID) ([]flowi.VariableRead, error) {
+	f.record("VariableReads")
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return f.Reads, nil
+}
+
 // SecretUses answers with Uses.
 func (f *Backend) SecretUses() map[string][]flowi.SecretUse {
 	f.record("SecretUses")
@@ -1962,6 +2096,37 @@ func (f *Backend) FlowWrites(flowi.FlowTarget, *model.Flow) ([]flowi.FlowWrite, 
 	return f.FlowWritesOf, nil
 }
 
+// DraftFlowWrites answers with FlowWritesOf, as FlowWrites does, and keeps the draft it was asked about.
+func (f *Backend) DraftFlowWrites(_ model.ID, draft model.Flow) ([]flowi.FlowWrite, error) {
+	f.record("DraftFlowWrites")
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.LastTryDraft = draft
+	return f.FlowWritesOf, nil
+}
+
+// TryFlow answers like RunFlow (RunFor, else NextRun) and keeps the draft, the options and the context of the latest try.
+func (f *Backend) TryFlow(ctx context.Context, _ model.ID, draft model.Flow, o flowi.RunOptions) (vm.Running, error) {
+	f.record("TryFlow")
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.LastTryDraft, f.LastTryOptions, f.LastTryContext = draft, o, ctx
+	if f.TryErr != nil {
+		return nil, f.TryErr
+	}
+	if f.RunFor != nil {
+		r, err := f.RunFor(o)
+		if err != nil {
+			return nil, err
+		}
+		return r, nil
+	}
+	if f.NextRun == nil {
+		return nil, errors.New("no run prepared")
+	}
+	return f.NextRun, nil
+}
+
 // FlowSum is DiskSum: set it to stand for the flow's file being changed by someone else.
 func (f *Backend) FlowSum(flowi.FlowTarget) (string, error) {
 	f.record("FlowSum")
@@ -2004,6 +2169,28 @@ func (f *Backend) NewFlow(collection model.ID, path string) (flowi.FlowTarget, e
 		return flowi.FlowTarget{}, f.NewErr
 	}
 	return flowi.FlowTarget{Collection: collection, Flow: "new"}, nil
+}
+
+// PreviewNewFlow shows the flow as a few lines of its own (id, request, with), not as the library writes it; Problems
+// are PreviewDiags.
+func (f *Backend) PreviewNewFlow(_ model.ID, path string, fl model.Flow) (flowi.FlowPreview, error) {
+	f.record("PreviewNewFlow " + path)
+	f.PreviewedFlow = fl
+	if f.PreviewFailure != nil {
+		return flowi.FlowPreview{}, f.PreviewFailure
+	}
+	var text strings.Builder
+	text.WriteString("nodes:\n")
+	for _, n := range fl.Nodes {
+		text.WriteString("  - id: " + n.ID + "\n")
+		if n.Request != nil {
+			text.WriteString("    request: " + n.Request.Request.Path + "\n")
+			for _, kv := range n.Request.With {
+				text.WriteString("    with " + kv.Key + ": " + kv.Value + "\n")
+			}
+		}
+	}
+	return flowi.FlowPreview{Path: path, Name: path, File: "flows/" + path + ".arazzo.yaml", Text: flowi.FlowText{Flow: text.String(), File: "arazzo: 1.1.0\n" + text.String()}, Problems: f.PreviewDiags}, nil
 }
 
 func (f *Backend) NewUntitledFlow(collection model.ID) (flowi.FlowTarget, error) {
@@ -2272,6 +2459,34 @@ func (f *Backend) SaveFlowLayout(_ flowi.FlowTarget, l model.Layout) error {
 	defer f.Mu.Unlock()
 	f.Layout = l
 	return nil
+}
+
+func (f *Backend) KeptNames(flowi.RequestTarget) []flowi.KeptName {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return slices.Clone(f.KeptList)
+}
+
+func (f *Backend) SavedValues(flowi.RequestTarget) []flowi.SavedValue {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return slices.Clone(f.SavedList)
+}
+
+func (f *Backend) ForgetSaved(scope string, _ flowi.RequestTarget, name string) bool {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	before := len(f.SavedList)
+	f.SavedList = slices.DeleteFunc(f.SavedList, func(v flowi.SavedValue) bool { return v.Scope == scope && v.Name == name })
+	return len(f.SavedList) != before
+}
+
+func (f *Backend) ClearSaved(model.ID) int {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	n := len(f.SavedList)
+	f.SavedList = nil
+	return n
 }
 
 func (f *Backend) ResponseFields(flowi.RequestTarget, string) ([]flowi.Completion, error) {

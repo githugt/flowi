@@ -33,6 +33,22 @@ know the notation the file format uses (`800ms`, `$first-name`, `x != empty`).
 - **Pre-hooks read a best-effort render** of the request (values not set yet read as
   null). Generators are memoised per field and call position across renders, so what a
   hook reads is byte-for-byte what is sent.
+- **Post-hooks read what `extract:` took** *(added later)*: as `extracted.<name>` or as a bare
+  name, read before the other bare namespaces. A pre-hook cannot: the extract runs after the
+  response. Hooks read the request's own variables in both phases. `vars.<name>` is the catch-all for everything
+  but the environment (request defaults, `with:` values, pre-hook variables, and in a post-hook what
+  `extract:` took); `var.<name>` is the same view under its older name, and a bare `{{name}}` reads
+  `with`, `vars` and `inputs`, then `env`, then kept values.
+  The values are a copy: a hook that sets a variable of the same name does not change what the
+  record reports as extracted.
+- **Kept values** *(added later)*: an `extract:` entry (or a `set` value) may say `keep: request`,
+  `collection` or `global` (set steps: `collection` or `global`). The value is then also held
+  in an in-memory store on the workspace, so another request or flow reads it as a plain `{{name}}`
+  or as `saved.<name>`; without `keep:` it lives only in the send or run that took it. Reads see
+  global, then collection, then request (the narrowest wins), and every other source of the same
+  name (`with`, `vars`, `inputs`, env) wins over kept values. Nothing is written to files, so a
+  restart forgets them; the app lists them and can clear them. Static analysis counts a name
+  kept by a saved request as filled, so it is not reported as missing.
 - **Hook flows** run serially and share the hooked request's variables. *(Since ADR 0009
   they run on the flow scheduler and support every node type; sharing the request's
   variables is unchanged.)* Requests inside

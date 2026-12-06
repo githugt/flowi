@@ -10,6 +10,8 @@ export interface ChipBox {
   text: string
   /** Drawn as unknown (a name nothing defines). */
   unknown: boolean
+  /** What the request itself says about the name (a default of its own, a value another send keeps); "" when nothing. */
+  note?: string
 }
 
 /** The chip under the point, if any. Before: a chip was only coloured; nothing could be asked of it. */

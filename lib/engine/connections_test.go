@@ -60,6 +60,8 @@ func (s *fakeSession) Close() error {
 	return nil
 }
 
+func (s *fakeSession) Unread() int { return s.inbox.Held() }
+
 func (s *fakeSession) closes() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

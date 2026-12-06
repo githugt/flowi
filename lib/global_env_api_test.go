@@ -11,6 +11,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/settings"
 	"github.com/githugt/flowi/lib/vault"
 	"github.com/githugt/flowi/lib/workspace"
 )
@@ -236,5 +237,25 @@ func TestShareEnvironment_Given_an_unknown_environment_or_collection_or_a_bad_na
 
 	if noEnv == nil || noColl == nil || badName == nil {
 		t.Fatalf("refusals: %v / %v / %v", noEnv, noColl, badName)
+	}
+}
+
+// Before: an environment could not be called "My staging": a space was refused.
+func TestNewEnvironment_Given_a_name_with_a_space_Then_it_is_made_unless_names_spaces_is_off(t *testing.T) {
+	w := demoWorkspace(t)
+
+	file, err := w.NewEnvironment("My staging")
+
+	if err != nil || filepath.Base(file) != "My staging.yaml" {
+		t.Fatalf("file %q err %v", file, err)
+	}
+	if err := w.SetSetting(settings.LayerUser, "names.spaces", "false"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.NewEnvironment("My prod"); err == nil {
+		t.Fatal("names.spaces is off: a space is refused")
+	}
+	if _, err := w.NewEnvironment("My-prod"); err != nil {
+		t.Fatalf("a name without a space still works: %v", err)
 	}
 }

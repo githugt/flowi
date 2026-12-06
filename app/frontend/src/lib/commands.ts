@@ -54,6 +54,8 @@ export interface PaletteContext {
   theme: string
   /** A request is open, so sending has something to send. */
   canSend: boolean
+  /** A flow is open, so its run inspector has something to show. */
+  canInspect?: boolean
   selectEnvironment: (name: string) => void
   setTheme: (name: string) => void
   /** Secrets are blurred on screen. Both fields are left out where the window cannot say. */
@@ -81,7 +83,14 @@ export function commandList(onMenu: (action: string) => void, ctx: PaletteContex
     act('new-request', 'New request', shortcut('⌘N', 'Ctrl+N'), 'plus'),
     act('new-flow', 'New flow', shortcut('⇧⌘N', 'Ctrl+Shift+N'), 'plus'),
     ...(ctx.canSend ? [act('send', 'Send the request', shortcut('⌘↵', 'Ctrl+Enter'), 'send')] : []),
-    act('jump', 'Jump to a request, flow or environment', shortcut('⌘K', 'Ctrl+K'), 'search'),
+    ...(ctx.canSend ? [act('panel:Code', 'Show the code of the request', '', 'code')] : []),
+    ...(ctx.canSend ? [act('show-results', 'Show results: what the checks, extractions and outcomes do with the response', '', 'checks')] : []),
+    ...(ctx.canInspect ? [act('show-run-inspector', 'Show run inspector: what the last run did, step by step', '', 'search')] : []),
+    act('build-flow', 'Build a flow that reaches a request…', '', 'flow'),
+    act('review-changes', 'Review changes: what differs from the last commit', '', 'checks'),
+    act('activity', 'Activity: what is running now, and what just finished', '', 'bolt'),
+    act('jump', 'Find anything: requests, flows, variables, schedules', shortcut('⌘K', 'Ctrl+K'), 'search'),
+    act('filter-sidebar', 'Filter the sidebar', '', 'search'),
     act('shortcuts', 'Keyboard shortcuts', '?', 'search'),
     act('save-all', 'Save all open documents', shortcut('⌥⌘S', 'Ctrl+Alt+S'), 'save'),
     act('toggle-sidebar', 'Fold or unfold the sidebar', shortcut('⌘B', 'Ctrl+B'), 'list'),

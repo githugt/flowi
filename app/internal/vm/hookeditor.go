@@ -91,6 +91,31 @@ func (e *HookEditor) split(phase HookPhase, steps []model.HookStep) model.Flow {
 // Doc is the document of a phase's nodes.
 func (e *HookEditor) Doc(p HookPhase) *FlowDoc { return e.docs[p] }
 
+// Extracted lists the names the request's extract: block takes from the response, in order and without repeats
+// or blanks. Post-hooks can read them (extracted.<name>); pre-hooks cannot, since nothing is extracted before the
+// response. It follows the request as it is being edited.
+func (e *HookEditor) Extracted() []string {
+	var names []string
+	for _, x := range e.req.Current().Extract {
+		if x.Name != "" && !slices.Contains(names, x.Name) {
+			names = append(names, x.Name)
+		}
+	}
+	return names
+}
+
+// Defaults lists the names of the request's own variables (its Variables tab), which every hook of the request can
+// read as {{name}} or {{vars.name}}. It follows the request as it is being edited.
+func (e *HookEditor) Defaults() []string {
+	var names []string
+	for _, kv := range e.req.Current().Variables {
+		if kv.Key != "" && !slices.Contains(names, kv.Key) {
+			names = append(names, kv.Key)
+		}
+	}
+	return names
+}
+
 // Dirty reports whether any phase has unsaved edits.
 func (e *HookEditor) Dirty() bool {
 	for _, p := range HookPhases() {

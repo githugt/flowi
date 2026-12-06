@@ -25,9 +25,15 @@ describe('windowKeyAction', () => {
 })
 
 describe('shortcutSheet', () => {
+  // Before: the variable card opened only from Ctrl- or Cmd-click, and no list said how a keyboard reaches it.
+  it('lists Alt+Enter, which opens the card of the variable under the caret', () => {
+    expect(shortcutSheet(false)).toContain('Alt+Enter   With the caret in a {{variable}}')
+    expect(shortcutSheet(true)).toContain('⌥Enter   With the caret in a {{variable}}')
+  })
+
   it('lists the menu shortcuts and the canvas gestures', () => {
     const text = shortcutSheet(false)
-    expect(text).toContain('Ctrl+K   Jump to…')
+    expect(text).toContain('Ctrl+K   Find anything…')
     expect(text).toContain('Ctrl+Enter   Send the request')
     expect(text).toContain('Drag from a port to a step')
   })
@@ -41,7 +47,7 @@ describe('shortcutSheet', () => {
     expect(text).toContain('Menu key, Shift+F10 on a sidebar row')
   })
   it('writes Cmd keys on a Mac', () => {
-    expect(shortcutSheet(true)).toContain('⌘K   Jump to…')
+    expect(shortcutSheet(true)).toContain('⌘K   Find anything…')
     expect(shortcutSheet(true)).toContain('⇧⌘N   New flow')
   })
 })

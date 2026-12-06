@@ -124,6 +124,36 @@ func TestFlowRunDetail_should_record_what_each_step_did_including_steps_inside_a
 	}
 }
 
+func TestFlowRunDetail_Given_a_request_that_was_retried_Then_sent_is_its_last_attempt(t *testing.T) {
+	// Before: a saved step kept its attempts in the file but the detail dropped them, so two runs could not be compared
+	// by what they asked for, only by what came back.
+	w := demoWorkspace(t)
+	target, err := w.FindFlow("user-creation", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := os.Create(filepath.Join(dir, "01C.json"))
+	_ = report.WriteJSON(f, report.Run{ID: "01C", Kind: "flow", Status: "passed", Nodes: []report.Node{
+		{ID: "list", Type: "request", Status: "passed", Attempts: []report.Attempt{
+			{N: 1, Method: "GET", URL: "https://shop.example.test/products?page=1", Status: 503},
+			{N: 2, Method: "GET", URL: "https://shop.example.test/products?page=2", Status: 200}}},
+		{ID: "pause", Type: "wait", Status: "passed"}}})
+	_ = f.Close()
+
+	got, err := w.FlowRunDetail(target, "01C")
+
+	if err != nil || got.Steps["list"].Sent != "GET https://shop.example.test/products?page=2" {
+		t.Fatalf("sent %q err %v", got.Steps["list"].Sent, err)
+	}
+	if got.Steps["pause"].Sent != "" {
+		t.Errorf("a step that sent nothing has sent %q", got.Steps["pause"].Sent)
+	}
+}
+
 func TestFlowRunDetail_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refuses_it(t *testing.T) {
 	w := demoWorkspace(t)
 	target, _ := w.FindFlow("user-creation", "")
@@ -263,5 +293,38 @@ func TestFlowRunSteps_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refuse
 
 	if err == nil {
 		t.Fatal("read a path outside the runs folder")
+	}
+}
+
+func TestFlowRunDetail_Given_a_run_that_kept_the_request_and_variables_Then_each_step_has_them(t *testing.T) {
+	// Before: a saved run held only the method and address of a request and the variables at the very end, so the
+	// run inspector's Sent and Variables tabs could not show a difference in a header, a body or a mid-run variable.
+	// Arrange
+	w := demoWorkspace(t)
+	target, _ := w.FindFlow("user-creation", "")
+	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	saveReport(t, dir, "01D", "passed",
+		report.Node{ID: "login", Type: "request", Status: "passed", Outcomes: []string{"success"},
+			Attempts: []report.Attempt{{N: 1, Method: "POST", URL: "https://x.test/login"}},
+			Request:  &report.SentRequest{Headers: []report.Header{{Name: "Accept", Value: "*/*"}}, Body: `{"user": "ann"}`},
+			Vars:     map[string]any{"token": "t1"}},
+		report.Node{ID: "wait", Type: "wait", Status: "passed"})
+
+	// Act
+	got, err := w.FlowRunDetail(target, "01D")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := got.Steps["login"]
+	if login.Request == nil || login.Request.Body != `{"user": "ann"}` || login.Request.Headers[0].Name != "Accept" {
+		t.Errorf("request %+v", login.Request)
+	}
+	if !login.HasVars || login.Vars["token"] != "t1" || len(login.Outcomes) != 1 {
+		t.Errorf("login %+v", login)
+	}
+	if got.Steps["wait"].HasVars {
+		t.Error("a step with no variables kept says it has none")
 	}
 }

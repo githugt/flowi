@@ -4,6 +4,7 @@
   import Select from './Select.svelte'
   // The values a set step writes, one row each: a name, where the value comes from, and what that source needs.
   import type { ValueRow } from './lib/types'
+  import { setKeeps, setKeepHelp } from './lib/keep'
 
   let { rows, onchange }: { rows: ValueRow[]; onchange: (rows: ValueRow[]) => void } = $props()
 
@@ -13,7 +14,7 @@
     ['response', 'from the response'],
     ['generate', 'generated'],
   ]
-  const blank = (): ValueRow => ({ name: '', from: '', value: '', in: '', path: '', header: '', cookie: '', regex: '', seed: '' })
+  const blank = (): ValueRow => ({ name: '', from: '', value: '', in: '', path: '', header: '', cookie: '', regex: '', seed: '', keep: '' })
 
   let local = $state<ValueRow[]>([])
   let within = $state(false)
@@ -55,6 +56,11 @@
           {#if row.from === 'generate'}<input class="v narrow" placeholder="seed (optional)" aria-label="Seed" bind:value={row.seed} oninput={commit} spellcheck="false" />{/if}
         </div>
       {/if}
+      <div class="line">
+        <Select fill label="Where else to keep the value" title={setKeepHelp} bind:value={row.keep} onchange={commit}>
+          {#each setKeeps as c}<option value={c.value} title={c.title}>{c.label}</option>{/each}
+        </Select>
+      </div>
     </div>
   {/each}
   <Button variant="link" onclick={() => local.push(blank())}>+ Add value</Button>

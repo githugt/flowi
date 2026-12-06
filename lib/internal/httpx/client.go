@@ -50,6 +50,11 @@ type Options struct {
 	// attempt (n is 0-based) on the goroutine calling Do, for live progress.
 	BeforeAttempt func(n int)
 	AfterAttempt  func(n int, a Attempt)
+	// OnPhase, when set, is called as an attempt reaches each phase (DNS, connect, TLS, waiting, receiving), once
+	// each and in order, from the transport's goroutines: it must return quickly and be safe to call concurrently
+	// with other callbacks. n is the attempt, 0-based. A transport that is not the network (Options.Transport)
+	// reports none.
+	OnPhase func(n int, p Phase)
 	// Gate, when set, is called before each attempt with the target host
 	// and must return before the attempt starts; release is called when
 	// the attempt ends. Waiting in Gate (for a concurrency slot or a rate
@@ -185,7 +190,7 @@ func (c *Client) Do(ctx context.Context, r Request) ([]Attempt, error) {
 		if c.opts.BeforeAttempt != nil {
 			c.opts.BeforeAttempt(n)
 		}
-		a := c.attempt(ctx, r)
+		a := c.attempt(ctx, r, n)
 		release()
 		if ctx.Err() != nil {
 			return attempts, context.Cause(ctx)
@@ -222,12 +227,16 @@ func hostOf(raw string) string {
 }
 
 // attempt sends r once, within Options.Timeout.
-func (c *Client) attempt(ctx context.Context, r Request) Attempt {
+func (c *Client) attempt(ctx context.Context, r Request, n int) Attempt {
 	start := c.opts.Clock()
 	actx, cancel := context.WithTimeoutCause(ctx, c.opts.Timeout, &TimeoutError{After: c.opts.Timeout})
 	defer cancel()
 	hops := &[]Hop{}
-	timing := newTiming(c.opts.Clock)
+	var onPhase func(Phase)
+	if c.opts.OnPhase != nil {
+		onPhase = func(p Phase) { c.opts.OnPhase(n, p) }
+	}
+	timing := newTiming(c.opts.Clock, onPhase)
 	actx = withTrace(withHops(actx, hops), timing)
 
 	resp, err := c.send(actx, r)

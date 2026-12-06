@@ -26,6 +26,12 @@ type Session interface {
 	Close() error
 }
 
+// Unreader is implemented by a Session that can say how many messages it received and held that no step collected.
+// The engine reads it when it closes the connection, to report what was never looked at.
+type Unreader interface {
+	Unread() int
+}
+
 // Opener is implemented by a Transport that can keep a connection open. The
 // session subscribes at once, whether or not the opening step receives.
 type Opener interface {
@@ -94,6 +100,13 @@ func (b *Inbox) signal() {
 	case b.wake <- struct{}{}:
 	default:
 	}
+}
+
+// Held is how many received messages are waiting for a step to collect them.
+func (b *Inbox) Held() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.queue)
 }
 
 // Wait collects messages as r says, taking them out of the inbox.

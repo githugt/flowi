@@ -4,6 +4,7 @@ package vm
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -191,8 +192,16 @@ func (r *FlowRun) savedSeed() *savedSeed {
 }
 
 // priorVars are the variables a part run starts with: the ones the last run in this window ended with, else the saved
-// run's.
-func (r *FlowRun) priorVars() map[string]any {
+// run's, without any value a secret was masked out of: a run keeps no secret, so "••••••" is not the value, and sending
+// it would be a request with a made-up credential. A step that reads such a variable fails on an undefined value (or
+// gets the value the person types in Edit and re-run) instead.
+func (r *FlowRun) priorVars() map[string]any { return withoutMaskedMap(r.rawPriorVars()) }
+
+// rawPriorVars is priorVars with the masked values still in it, so they can be listed.
+func (r *FlowRun) rawPriorVars() map[string]any {
+	if r.seed != nil {
+		return r.seed.Vars
+	}
 	if len(r.vars) > 0 {
 		return r.vars
 	}
@@ -223,4 +232,61 @@ func (r *FlowRun) PartSeedNote(node string, scope RunScope) string {
 		}
 	}
 	return ""
+}
+
+// PartInput is a variable a part run reads that was set before it, by a step left out of the run: what the person can
+// change to see how the part behaves with another value.
+type PartInput struct {
+	Name  string
+	Value string // what the last run ended with, on one line; "" for a masked one
+	// Masked says the last run's value held a secret that was masked out of it: it is not kept, so the re-run has no
+	// value for it unless the person gives one.
+	Masked bool
+	// Readers are the steps of the part run that read it, by id.
+	Readers []string
+}
+
+// PartInputs lists the variables a part run around node would read from the last run: read by a step that runs, and set
+// by none of the steps that run (one that runs would overwrite a change at once). A variable the last run did not end
+// with is left out: there is no value to change.
+func (r *FlowRun) PartInputs(node string, scope RunScope) []PartInput {
+	draft := r.doc.Draft()
+	only, ok := PartialNodes(draft.Nodes, node, scope)
+	if !ok {
+		return []PartInput{}
+	}
+	vars := r.rawPriorVars()
+	uses := ScanFlow(draft)
+	out := []PartInput{}
+	for _, name := range slices.Sorted(maps.Keys(uses.Readers)) {
+		value, has := vars[name]
+		if !has || slices.ContainsFunc(uses.Writers[name], func(w string) bool { return slices.Contains(only, topLevelOf(draft, w)) }) {
+			continue
+		}
+		readers := slices.DeleteFunc(slices.Clone(uses.Readers[name]), func(s string) bool { return !slices.Contains(only, topLevelOf(draft, s)) })
+		if len(readers) > 0 {
+			in := PartInput{Name: name, Value: oneLineValue(value), Readers: readers}
+			if holdsMask(value) {
+				in.Value, in.Masked = "", true
+			}
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
+// withEdits is vars with each edit laid over it, the text read as JSON when it is (7, true, {"a":1}) and kept as text
+// when not, as the debugger reads a variable it is given. vars itself is not changed: it is what the last run ended with.
+func withEdits(vars map[string]any, edits map[string]string) map[string]any {
+	if len(edits) == 0 {
+		return vars
+	}
+	out := maps.Clone(vars)
+	if out == nil {
+		out = map[string]any{}
+	}
+	for name, text := range edits {
+		out[name] = readValue(text)
+	}
+	return out
 }

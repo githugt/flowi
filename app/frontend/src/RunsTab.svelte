@@ -3,6 +3,8 @@
   import Button from './Button.svelte'
   import Select from './Select.svelte'
   import Icon from './Icon.svelte'
+  import Skeleton from './Skeleton.svelte'
+  import DiffLines from './DiffLines.svelte'
   import { openExternal } from './lib/openurl'
   import { FlowService, TracingService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from './lib/app.svelte'
@@ -12,7 +14,8 @@
   import { lastGreenIndex } from './lib/lastgreen'
   import { plural } from './lib/plural'
   import { ui } from './lib/ui.svelte'
-  import { runPanelsOf, shownRunOf, toggleRunPanel, toggleShownRun } from './lib/runpanels.svelte'
+  import { arrived, row } from './lib/motion'
+  import { inspectorOpen, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel, toggleShownRun } from './lib/runpanels.svelte'
 
   let { view }: { view: FlowView } = $props()
   const runs = $derived(app.history[view.node] ?? [])
@@ -26,6 +29,11 @@
   let problem = $state('')
   // The run the last click chose: its buttons (steps, timeline, trace) show under it.
   let picked = $state('')
+  // The saved runs that come when the tab opens are not "made": only a run that arrives after them is eased in.
+  let seen = $state('')
+  $effect(() => {
+    if (app.history[view.node]) seen = view.node
+  })
   const panels = $derived(runPanelsOf(view.node))
   const shown = $derived(shownRunOf(view.node))
 
@@ -88,6 +96,7 @@
       { label: 'Show on canvas', checked: shown === id, run: () => toggleShownRun(view.node, id) },
       { label: 'Steps', checked: panels.steps === id, run: () => toggleRunPanel(view.node, 'steps', id) },
       { label: 'Timeline', checked: panels.timeline === id, run: () => toggleRunPanel(view.node, 'timeline', id) },
+      { label: 'Inspect', checked: inspectorOpen(view.node, id), run: () => toggleInspector(view.node, id) },
       { label: '', separator: true, run: () => {} },
       { label: 'Clear this run', run: () => clearOne(id) },
       { label: 'Clear all runs…', run: clearAll },
@@ -96,7 +105,7 @@
 
   // When the latest run went wrong, the run to blame is the last one that worked: it is compared at once, and the card
   // says so. It is done once for each latest run, so a comparison the person picks is not replaced.
-  const green = $derived(lastGreenIndex(runs.map((r) => r.status)))
+  const green = $derived(lastGreenIndex(runs.map((r) => r.status), runs.map((r) => r.counted)))
   let autoFor = ''
   $effect(() => {
     const latest = runs[0]?.id ?? ''
@@ -108,6 +117,14 @@
 </script>
 
 <div>
+  <!-- The run inspector is opened from here: a button you cannot miss at the top of the tab, not in the flow's toolbar.
+       Before: it was a ghost button on the list header, and for a while a second one in the flow's toolbar. -->
+  {#if runs.length}
+    <div class="inspect">
+      <Button variant="primary" title="Open the latest run in the run inspector in the footer: what happened, and what changed since the last run that passed" onclick={() => toggleInspector(view.node, runs[0].id)}><Icon name="search" size={14} /> Inspect latest run</Button>
+      <p>What happened in the last run, and what changed since a run last passed.</p>
+    </div>
+  {/if}
   {#if view.run.summary || view.run.error}
     <p class:err={!!view.run.error} class="last">{view.run.error || view.run.summary}</p>
   {/if}
@@ -121,7 +138,10 @@
       <Button small variant="ghost" onclick={() => compare(green, 0)}>Compare with it</Button>
     </p>
   {/if}
-  {#if !runs.length}
+  <!-- Until the saved runs have been read the flow has no list at all, which is not the same as an empty one. -->
+  {#if !app.history[view.node]}
+    <Skeleton rows={3} label="Reading the saved runs" />
+  {:else if !runs.length}
     <EmptyState icon="clock" title="No saved runs yet" hint="Each run of this flow is kept here, so two runs can be compared." compact />
   {/if}
   {#if runs.length}
@@ -130,20 +150,24 @@
       <Button small variant="ghost" danger title="Delete every saved run of this flow" onclick={clearAll}>Clear all</Button>
     </div>
   {/if}
-  {#each runs as r, i}
+  <!-- A run that was just made opens its place at the top and a cleared one closes its gap; the list read for the first time does not. -->
+  {#each runs as r, i (r.id)}
+   <div class="runitem" in:row={{ quiet: seen !== view.node }} out:row use:arrived={{ quiet: seen !== view.node }}>
     <div class="runrow" role="presentation" oncontextmenu={(e) => runMenu(e, r.id)}>
       <button class="run" class:active={i === from || i === to} onclick={() => { picked = r.id; void compare(i, 0) }}>
         <span class="dot {r.status}" role="img" aria-label={r.status} title={r.status}>{statusMark(r.status)}</span>{r.label}{i === 0 ? ' (latest)' : ''}
       </button>
     </div>
-    {#if picked === r.id || panels.steps === r.id || panels.timeline === r.id || shown === r.id}
+    {#if picked === r.id || panels.steps === r.id || panels.timeline === r.id || panels.inspector === r.id || shown === r.id}
       <div class="acts">
         <Button small variant="ghost" pressed={shown === r.id} title="Draw this run on the canvas: each card takes the colour and the box of what the run did there" onclick={() => toggleShownRun(view.node, r.id)}>Show on canvas</Button>
         <Button small variant="ghost" pressed={panels.steps === r.id} title="List this run's steps: status, result and duration" onclick={() => toggleRunPanel(view.node, 'steps', r.id)}>Steps</Button>
         <Button small variant="ghost" pressed={panels.timeline === r.id} title="Show this run as a timeline: when each step started and how long it took" onclick={() => toggleRunPanel(view.node, 'timeline', r.id)}>Timeline</Button>
+        <Button small variant="ghost" pressed={inspectorOpen(view.node, r.id)} title="Open this run in the run inspector in the footer, read against the last run that passed" onclick={() => toggleInspector(view.node, r.id)}>Inspect</Button>
         {#if traces[r.id]}<Button small variant="ghost" title="Open this run's trace in your tracing tool" onclick={() => openExternal(traces[r.id])}>Open trace</Button>{/if}
       </div>
     {/if}
+   </div>
   {/each}
   {#if from >= 0 && from !== to}
     <h5>Compare</h5>
@@ -169,8 +193,7 @@
           </tr>
           {#if open === d.step && depth?.steps?.[d.step]}
             <tr class="lines"><td colspan="5">
-              <pre aria-label={`Outputs of ${d.name || d.step}, line by line`}>{#each depth.steps[d.step] as l}<span class={l.kind}>{l.kind === 'add' ? '+ ' : l.kind === 'del' ? '- ' : '  '}{l.text}
-</span>{/each}</pre>
+              <DiffLines lines={depth.steps[d.step]} label={`Outputs of ${d.name || d.step}, line by line`} />
             </td></tr>
           {/if}
         {/each}
@@ -200,6 +223,12 @@
   .since { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); padding: 4px 8px; border-radius: var(--r-md); background: var(--fail-t); }
   .trend { margin: 0 0 var(--sp-2); font-family: var(--mono); font-size: var(--fs-sm); }
   .listhead { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); }
+  .listhead > span { flex: 1; }
+  .inspect { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
+  .inspect :global(button) { width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 6px; }
+  .inspect p { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+  /* The wrapper holds its own margins, so the height that opens and closes is the whole of the run's place. */
+  .runitem { display: flow-root; }
   .runrow { display: flex; align-items: center; gap: var(--sp-2); }
   .runrow .run { flex: 1; min-width: 0; }
   .acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-1) 28px; }
@@ -232,8 +261,4 @@
   tr.body:hover td { background: var(--tint-hover); }
   .chev { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: 8px; color: var(--accent); }
   .val { font-family: var(--mono); word-break: break-all; }
-  .lines pre { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-xs) var(--mono); overflow: auto; max-height: 260px; }
-  .lines span { display: block; white-space: pre; }
-  .lines .add { background: color-mix(in srgb, var(--ok) 18%, transparent); }
-  .lines .del { background: color-mix(in srgb, var(--fail) 18%, transparent); }
 </style>

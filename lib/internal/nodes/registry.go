@@ -84,7 +84,7 @@ func Specs() []Spec {
 func specList() []Spec {
 	return []Spec{
 		setSpec(), assertSpec(), fuzzSpec(), logSpec(), noteSpec(),
-		delaySpec(), conditionSpec(), batchSpec(), runTillSpec(), parallelSpec(), stopSpec(), loopControlSpec(),
+		delaySpec(), conditionSpec(), batchSpec(), runTillSpec(), parallelSpec(), stopSpec(), loopControlSpec(), closeSpec(),
 		requestSpec(), subflowSpec(), fetchSpec(), webhookSpec(), digestSpec(), saveSpec(),
 	}
 }

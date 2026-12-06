@@ -19,7 +19,8 @@ func TestOutcomes_should_report_what_is_wrong_with_a_list(t *testing.T) {
 		{name: "none_written"},
 		{name: "defaults_and_a_named_one", outcomes: []model.Outcome{{Name: "success"}, {Name: "failure"}, {Name: "ok", When: "status in [200, 201]"}}},
 		{name: "success_left_out", outcomes: []model.Outcome{{Name: "failure"}}},
-		{name: "bad_name", outcomes: []model.Outcome{{Name: "not found", When: "status == 404"}}, want: true, path: "$.versions.1.outcomes[0].name"},
+		{name: "name_with_a_space_and_a_dot", outcomes: []model.Outcome{{Name: "v1.2 not found", When: "status == 404"}}},
+		{name: "bad_name", outcomes: []model.Outcome{{Name: "-not found", When: "status == 404"}}, want: true, path: "$.versions.1.outcomes[0].name"},
 		{name: "duplicate", outcomes: []model.Outcome{{Name: "a", When: "status == 1"}, {Name: "a", When: "status == 2"}}, want: true, path: "$.versions.1.outcomes[1].name"},
 		{name: "builtin_with_a_rule", outcomes: []model.Outcome{{Name: "success", When: "status == 200"}}, want: true, path: "$.versions.1.outcomes[0].when"},
 		{name: "named_without_a_rule", outcomes: []model.Outcome{{Name: "ok"}}, want: true, path: "$.versions.1.outcomes[0].when"},
@@ -55,7 +56,7 @@ func TestOutcomes_should_report_what_is_wrong_with_a_list(t *testing.T) {
 
 func TestNodes_should_report_an_after_outcome_that_is_not_step_and_name(t *testing.T) {
 	log := func(id string) model.Node { return model.Node{ID: id, Type: "note", Params: params("text", "x")} }
-	for name, entry := range map[string]string{"no_colon": "login", "bad_name": "a:not found", "unknown_step": "zzz:ok"} {
+	for name, entry := range map[string]string{"no_colon": "login", "bad_name": "a:", "unknown_step": "zzz:ok"} {
 		t.Run(name, func(t *testing.T) {
 			b := log("b")
 			b.AfterOutcome = []string{entry}

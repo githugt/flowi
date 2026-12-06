@@ -27,12 +27,21 @@ const (
 //
 // Before: only ASCII letters were accepted although the messages said "letters", so a request called "Café" or a
 // flow in Japanese could not be saved under its own name.
-func Valid(name string) bool {
+func Valid(name string) bool { return ValidWith(name, false) }
+
+// ValidWith is Valid for a name a person chooses (an authentication, an environment, a folder): with spaces true a
+// single space may stand between two other characters ("Example api-key"). A name still may not start or end with a
+// space or hold two in a row: Windows drops a trailing one, and two look like one. Ids, versions and the other names
+// Flowi makes itself stay under Valid, which has no space.
+func ValidWith(name string, spaces bool) bool {
 	if name == "" || name[0] == '.' || name[len(name)-1] == '.' || len(name) > maxBytes || utf8.RuneCountInString(name) > maxRunes {
 		return false
 	}
+	if spaces && (name[0] == ' ' || name[len(name)-1] == ' ' || strings.Contains(name, "  ")) {
+		return false
+	}
 	for _, r := range name {
-		if !nameRune(r) {
+		if !nameRune(r) && (!spaces || r != ' ') {
 			return false
 		}
 	}

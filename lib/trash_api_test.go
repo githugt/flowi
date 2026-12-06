@@ -401,3 +401,180 @@ func TestTrashDraft_Given_a_collection_in_a_folder_of_the_users_Then_refuses_and
 		t.Fatalf("err %v", err)
 	}
 }
+
+// scratchRequestsAged makes n try-out requests in Scratch, the first one the oldest, and returns their targets.
+func scratchRequestsAged(t *testing.T, w *Workspace, n int) []RequestTarget {
+	t.Helper()
+	var out []RequestTarget
+	for i := range n {
+		target, _ := scratchRequestAged(t, w, time.Duration(n-i)*time.Hour)
+		out = append(out, target)
+	}
+	return out
+}
+
+func scratchPaths(t *testing.T, w *Workspace) map[string]bool {
+	t.Helper()
+	got := map[string]bool{}
+	for _, r := range scratchRequests(t, w) {
+		got[r.Path] = true
+	}
+	return got
+}
+
+func TestTrashExcessDrafts_Given_more_drafts_than_the_limit_Then_the_oldest_go_to_the_trash_not_away_for_good(t *testing.T) {
+	// Before: nothing limited how many drafts piled up in Scratch.
+	w := demoWorkspace(t)
+	targets := scratchRequestsAged(t, w, 5)
+	_, oldest, _ := w.requestFor(targets[0])
+	_, second, _ := w.requestFor(targets[1])
+
+	moved, err := w.TrashExcessDrafts(3, nil)
+
+	trash, _ := w.ListTrash()
+	if err != nil || len(moved) != 2 || len(trash) != 2 || len(scratchRequests(t, w)) != 3 {
+		t.Fatalf("moved %+v, %v; trash %d, scratch %d", moved, err, len(trash), len(scratchRequests(t, w)))
+	}
+	if moved[0].Path != oldest.Path || moved[1].Path != second.Path {
+		t.Fatalf("moved %q then %q, want the oldest %q then %q", moved[0].Path, moved[1].Path, oldest.Path, second.Path)
+	}
+	for _, it := range trash {
+		if it.Collection != "" {
+			t.Errorf("%s was recorded as deleted from a collection", it.Path)
+		}
+	}
+}
+
+func TestTrashExcessDrafts_Given_the_count_is_at_or_under_the_limit_or_the_limit_is_bad_Then_moves_nothing(t *testing.T) {
+	w := demoWorkspace(t)
+	scratchRequestsAged(t, w, 3)
+
+	atLimit, err1 := w.TrashExcessDrafts(3, nil)
+	zero, err2 := w.TrashExcessDrafts(0, nil)
+
+	if err1 != nil || err2 != nil || len(atLimit)+len(zero) != 0 || len(scratchRequests(t, w)) != 3 {
+		t.Fatalf("moved %+v %+v, %v %v", atLimit, zero, err1, err2)
+	}
+}
+
+func TestTrashExcessDrafts_Given_a_draft_is_open_Then_it_stays_and_the_next_oldest_goes(t *testing.T) {
+	w := demoWorkspace(t)
+	targets := scratchRequestsAged(t, w, 3)
+	openID := targets[0].Request
+
+	moved, err := w.TrashExcessDrafts(2, func(kind string, id model.ID) bool { return kind == TrashRequest && id == openID })
+
+	_, open, _ := w.requestFor(targets[0])
+	if err != nil || len(moved) != 1 || !scratchPaths(t, w)[open.Path] {
+		t.Fatalf("moved %+v, %v; the open draft %q left Scratch", moved, err, open.Path)
+	}
+}
+
+func TestRestoreFromTrash_Given_a_draft_moved_by_the_count_rule_Then_the_count_rule_leaves_it_alone(t *testing.T) {
+	// Before: a restored draft was the oldest in Scratch, so the very next sweep put it back in the trash.
+	w := demoWorkspace(t)
+	targets := scratchRequestsAged(t, w, 3)
+	_, oldest, _ := w.requestFor(targets[0])
+	moved, _ := w.TrashExcessDrafts(2, nil)
+	if len(moved) != 1 || moved[0].Path != oldest.Path {
+		t.Fatalf("moved %+v", moved)
+	}
+	restoredPath, err := w.RestoreFromTrash(moved[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := w.TrashExcessDrafts(2, nil)
+
+	if err != nil || len(again) != 1 || again[0].Path == restoredPath {
+		t.Fatalf("moved %+v, %v: the restored draft %q must stay", again, err, restoredPath)
+	}
+	if !scratchPaths(t, w)[restoredPath] {
+		t.Fatalf("the restored draft %q is not in Scratch any more", restoredPath)
+	}
+}
+
+func TestRestoreFromTrash_Given_a_restored_draft_Then_the_age_rule_leaves_it_alone(t *testing.T) {
+	w := demoWorkspace(t)
+	scratchRequestAged(t, w, 30*24*time.Hour)
+	moved, _ := w.TrashStaleDrafts(24*time.Hour, nil)
+	restoredPath, err := w.RestoreFromTrash(moved[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := w.TrashStaleDrafts(24*time.Hour, nil)
+
+	if err != nil || len(again) != 0 || !scratchPaths(t, w)[restoredPath] {
+		t.Fatalf("moved %+v, %v", again, err)
+	}
+}
+
+func TestRestoreFromTrash_Given_a_restored_draft_is_changed_Then_the_automatic_rules_apply_to_it_again(t *testing.T) {
+	w := demoWorkspace(t)
+	scratchRequestAged(t, w, 30*24*time.Hour)
+	moved, _ := w.TrashStaleDrafts(24*time.Hour, nil)
+	restoredPath, _ := w.RestoreFromTrash(moved[0].ID)
+	var file string
+	for _, r := range scratchRequests(t, w) {
+		if r.Path == restoredPath {
+			file = r.File
+		}
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(file, old, old); err != nil { // written again, though still old enough to be stale
+		t.Fatal(err)
+	}
+
+	again, err := w.TrashStaleDrafts(24*time.Hour, nil)
+
+	if err != nil || len(again) != 1 {
+		t.Fatalf("moved %+v, %v", again, err)
+	}
+}
+
+func TestRestoreFromTrash_Given_a_deleted_request_comes_back_to_its_collection_Then_nothing_is_kept_from_the_rules(t *testing.T) {
+	w := demoWorkspace(t)
+	target := touchedScratchRequest(t, w)
+	item, _ := w.DeleteRequestToTrash(target)
+	if _, err := w.RestoreFromTrash(item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(w.keptDraftsFile()); err != nil {
+		t.Fatalf("a request restored into Scratch should be remembered: %v", err)
+	}
+}
+
+func TestPurgeTrashOlderThan_Given_items_moved_before_and_after_the_cutoff_Then_only_the_old_ones_are_removed_for_good(t *testing.T) {
+	// Before: the trash kept what it got until the person emptied it.
+	w := demoWorkspace(t)
+	var ids []string
+	for range 3 {
+		target := touchedScratchRequest(t, w)
+		item, err := w.DeleteRequestToTrash(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, item.ID)
+	}
+	for i, ago := range []time.Duration{31 * 24 * time.Hour, 29 * 24 * time.Hour} { // the third was moved just now
+		item, _ := w.readTrashed(ids[i])
+		item.TrashedAt = time.Now().Add(-ago).UTC()
+		if err := w.writeTrashed(item); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	removed, err := w.PurgeTrashOlderThan(30 * 24 * time.Hour)
+
+	left, _ := w.ListTrash()
+	if err != nil || removed != 1 || len(left) != 2 {
+		t.Fatalf("removed %d, %v; left %+v", removed, err, left)
+	}
+	if _, err := os.Stat(filepath.Join(w.trashDir(), ids[0])); !os.IsNotExist(err) {
+		t.Fatalf("the 31 day old item is still on disk: %v", err)
+	}
+	if none, err := w.PurgeTrashOlderThan(0); none != 0 || err != nil {
+		t.Fatalf("an age of 0 removed %d, %v", none, err)
+	}
+}

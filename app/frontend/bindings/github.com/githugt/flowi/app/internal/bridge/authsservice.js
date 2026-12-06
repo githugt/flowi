@@ -59,6 +59,19 @@ export function FromRequest(node, name) {
 }
 
 /**
+ * Preview is what the authentication in the form would add to a request, as an example: the lines with the values as
+ * typed (a credential typed as text is hidden), so it follows the form before Save. It changes nothing.
+ * @param {string} scheme
+ * @param {{ [_ in string]?: string }} values
+ * @returns {$CancellablePromise<$models.AuthPreviewView>}
+ */
+export function Preview(scheme, values) {
+    return $Call.ByID(1852958200, scheme, values).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * Rename gives an authentication another name. The requests that use it are changed to the new name.
  * @param {string} key
  * @param {string} name
@@ -66,6 +79,22 @@ export function FromRequest(node, name) {
  */
 export function Rename(key, name) {
     return $Call.ByID(745449662, key, name);
+}
+
+/**
+ * Review looks at the values of a form before Save: which credentials are typed in as text, and which {{secret.name}}
+ * it reads that env has no value for. It changes nothing and does not return a value. Reading the vault may ask for
+ * its passphrase, so it runs off the actor.
+ * @param {string} key
+ * @param {string} scheme
+ * @param {{ [_ in string]?: string }} values
+ * @param {string} env
+ * @returns {$CancellablePromise<$models.AuthReview>}
+ */
+export function Review(key, scheme, values, env) {
+    return $Call.ByID(4184095232, key, scheme, values, env).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
 }
 
 /**
@@ -88,7 +117,7 @@ export function Save(key, description, scheme, values) {
  */
 export function State() {
     return $Call.ByID(315539937).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
 }
 
@@ -99,11 +128,13 @@ export function State() {
  */
 export function Tokens() {
     return $Call.ByID(2703090046).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType4($result);
     }));
 }
 
 // Private type creation functions
-const $$createType0 = $models.AuthsView.createFrom;
-const $$createType1 = $models.TokenView.createFrom;
-const $$createType2 = $Create.Array($$createType1);
+const $$createType0 = $models.AuthPreviewView.createFrom;
+const $$createType1 = $models.AuthReview.createFrom;
+const $$createType2 = $models.AuthsView.createFrom;
+const $$createType3 = $models.TokenView.createFrom;
+const $$createType4 = $Create.Array($$createType3);

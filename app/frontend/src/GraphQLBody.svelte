@@ -7,6 +7,7 @@
   import CodeArea from './CodeArea.svelte'
   import Dropdown from './Dropdown.svelte'
   import Field from './Field.svelte'
+  import Toggle from './Toggle.svelte'
   import TextInput from './TextInput.svelte'
   import TemplateField from './TemplateField.svelte'
   import { parseReceiveCount, showReceiveCount } from './lib/count'
@@ -49,10 +50,10 @@
 
   // A subscription is a stream: how many events to wait for, for how long, and which ones count.
   const isSubscription = $derived(info?.kind === 'subscription')
-  const receive = $derived(body.Receive ?? { Count: 0, Timeout: 0, Match: '' })
+  const receive = $derived(body.Receive ?? { Count: 0, Timeout: 0, NoTimeout: false, Match: '' })
   let countError = $state('')
   let timeoutBad = $state(false)
-  const putReceive = (change: (r: { Count: number; Timeout: number; Match: string }) => void) => {
+  const putReceive = (change: (r: { Count: number; Timeout: number; NoTimeout: boolean; Match: string }) => void) => {
     const next = { ...$state.snapshot(receive) }
     change(next)
     RequestService.SetGraphQLReceive(node, next as never)
@@ -92,18 +93,25 @@
     </div>
     <div class="stream">
       <div class="row">
-        <Field label="Events (empty: 1, all: listen until the timeout)"><TextInput error={countError} value={showReceiveCount(receive.Count)} ontext={(t) => {
+        <Field label="Events (empty: 1, all or -1: listen until the timeout)"><TextInput error={countError} value={showReceiveCount(receive.Count)} ontext={(t) => {
             const n = parseReceiveCount(t)
             countError = n.error
-            if (!n.error) putReceive((r) => (r.Count = n.value))
+            if (!n.error) putReceive((r) => ((r.Count = n.value), n.value >= 0 && (r.NoTimeout = false)))
           }} /></Field>
-        <Field label="Timeout (empty: 30s)"><TextInput error={timeoutBad ? 'Write the timeout as a duration like 500ms, 30s or 2m.' : ''} value={showDuration(receive.Timeout)} placeholder="30s" ontext={(t) => {
-            const ns = parseDuration(t)
-            timeoutBad = ns === null
-            if (ns !== null) putReceive((r) => (r.Timeout = ns))
-          }} /></Field>
+        {#if receive.NoTimeout}
+          <div></div>
+        {:else}
+          <Field label="Timeout (empty: 30s)"><TextInput error={timeoutBad ? 'Write the timeout as a duration like 500ms, 30s or 2m.' : ''} value={showDuration(receive.Timeout)} placeholder="30s" ontext={(t) => {
+              const ns = parseDuration(t)
+              timeoutBad = ns === null
+              if (ns !== null) putReceive((r) => (r.Timeout = ns))
+            }} /></Field>
+        {/if}
         <TemplateField label="Only if" help="message.filter" placeholder={'body.data.tick > 1'} value={receive.Match} oninput={(t) => putReceive((r) => (r.Match = t))} vocabulary={requestVocabulary('message.filter', node, view.response, view.kind)} />
       </div>
+      {#if receive.Count < 0}
+        <Toggle checked={receive.NoTimeout} onchange={(on) => putReceive((r) => ((r.NoTimeout = on), on && (r.Timeout = 0)))} title="Listen until you press Stop, then keep every event that arrived.">Don't time out (listen until stopped)</Toggle>
+      {/if}
       <p class="note">Opens a WebSocket (graphql-transport-ws) on the URL, subscribes, and stops after this many events, when the server completes, or fails at the timeout. The headers and the authentication sign in with the handshake; the connection params go in connection_init.</p>
     </div>
   {/if}

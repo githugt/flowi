@@ -63,6 +63,7 @@ func TestEnglish_Given_a_failed_move_Then_it_does_not_say_create_and_the_hints_h
 		args map[string]string
 		want string
 	}{
+		"auth name":    {CodeWriteAuthName, map[string]string{"name": "Example api-key", "detail": "the name must use letters"}, `cannot name the authentication "Example api-key": the name must use letters`},
 		"move":         {CodeWriteMovePath, map[string]string{"path": "a/b", "detail": "it already exists"}, `cannot move or rename to "a/b": it already exists`},
 		"missing":      {CodeRefUnknownRequest, map[string]string{"ref": "x"}, "Trash"},
 		"import hint":  {CodeImportSensitive, map[string]string{"where": "w", "placeholder": "p"}, "secret of the environment"},

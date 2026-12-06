@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { forgetNodeUi, nodeUi, setNodeUi } from './nodeui'
 
-const noResponse = { respTab: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null }
+const noResponse = { respTab: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null, respOnlyChanges: false, respBaseline: 0 }
 
 describe('nodeUi', () => {
   it('starts every node at the first section with all hooks', () => {
@@ -34,6 +34,13 @@ describe('nodeUi', () => {
     setNodeUi('r:e', { respTab: 'timing', respFormat: 'json', respQuery: 'id', respPicked: '$.a', respScroll: 120 })
 
     expect(nodeUi('r:e')).toMatchObject({ respTab: 'timing', respFormat: 'json', respQuery: 'id', respPicked: '$.a', respScroll: 120 })
+  })
+  it('keeps the only-changes view of the response tree, so a tab switch does not undo it', () => {
+    // Before: the view of only what changed would have gone back to the whole body on every tab switch.
+    setNodeUi('r:o', { respOnlyChanges: true })
+
+    expect(nodeUi('r:o').respOnlyChanges).toBe(true)
+    expect(nodeUi('r:p').respOnlyChanges).toBe(false)
   })
   it('forgets a closed node', () => {
     setNodeUi('r:d', { hooks: 'skip-pre' })

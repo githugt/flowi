@@ -150,3 +150,18 @@ func TestSecretsService_State_Given_an_open_vault_Then_the_view_says_so_and_Lock
 		t.Fatalf("locked %+v reads %d (was %d)", locked, b.SecretsReads, reads)
 	}
 }
+
+// Before: Declare took any name, so a name a template cannot read back was stored and the reference stayed empty.
+func TestSecretsService_Declare_Given_a_valid_and_an_invalid_name_When_declared_Then_only_the_valid_one_reaches_the_backend(t *testing.T) {
+	t.Parallel()
+	b := &vmtest.Backend{}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+
+	bad := app.Secrets().Declare("dev", "two words", "x")
+	ok := app.Secrets().Declare("dev", "test-api-key-09", "x")
+
+	if bad == "" || ok != "" || b.Called("DeclareSecret dev/two words") || !b.Called("DeclareSecret dev/test-api-key-09") {
+		t.Fatalf("bad %q ok %q", bad, ok)
+	}
+}
