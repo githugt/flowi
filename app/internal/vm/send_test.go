@@ -96,12 +96,17 @@ func TestSendVM_Given_a_send_still_running_Then_a_second_send_of_the_same_reques
 	}
 }
 
-func TestSendVM_Given_a_send_still_running_Then_another_request_is_refused_with_a_reason(t *testing.T) {
+// Before: a request that waited for messages kept every other tab from sending ("Another request is still sending"),
+// so the request that makes the event it waits for could not be sent while it listened.
+func TestSendVM_Given_a_send_still_running_Then_another_request_sends_too_and_each_shows_its_own_state(t *testing.T) {
+	// Arrange
 	f := newSendFixture(t)
 	other := vm.NewRequest(f.b, f.w, f.b.Cols[0], f.b.Cols[0].Requests[1])
+	var both bool
 	var refusal string
 	asked := false
 	f.send.OnChange(func() {
+		both = both || (f.send.RunningFor(f.req.Target()) && f.send.RunningFor(other.Target()))
 		if f.send.Running() && !asked {
 			asked = true
 			f.send.Send(other, vm.SendOptions{})
@@ -109,14 +114,43 @@ func TestSendVM_Given_a_send_still_running_Then_another_request_is_refused_with_
 		}
 	})
 
+	// Act
 	f.send.Send(f.req, vm.SendOptions{})
 	f.w.Wait()
 
-	if got := len(f.b.SendOpts); got != 1 {
-		t.Fatalf("sent %d times, want once", got)
+	// Assert
+	if got := len(f.b.SendOpts); got != 2 {
+		t.Fatalf("sent %d times, want both", got)
 	}
-	if !strings.Contains(refusal, "still sending") {
-		t.Fatalf("refusal %q", refusal)
+	if !both || refusal != "" {
+		t.Fatalf("both running %v, refusal %q", both, refusal)
+	}
+	if f.send.Running() {
+		t.Fatal("still running after both ended")
+	}
+}
+
+func TestSendVM_CancelFor_should_stop_the_send_of_that_request_and_no_other(t *testing.T) {
+	// Arrange
+	b := sampleBackend()
+	b.NextSend = &vmtest.Sending{Result: engine.SendResult{Status: engine.StatusPassed}}
+	q := newTimerQueue()
+	w := vm.NewWorker(q.post)
+	ws := vm.NewWorkspace(b, w)
+	send := vm.NewSend(b, w, ws, vm.NewRunLog(), vm.NewHistory())
+	c := b.Cols[0]
+	login, verify := vm.NewRequest(b, w, c, c.Requests[0]), vm.NewRequest(b, w, c, c.Requests[1])
+	send.Send(login, vm.SendOptions{})
+	send.Send(verify, vm.SendOptions{})
+
+	// Act
+	send.CancelFor(login.Target())
+	stillVerify := send.RunningFor(verify.Target())
+	q.drainAll(w)
+
+	// Assert
+	if !stillVerify || send.Running() {
+		t.Fatalf("verify still running %v, running after drain %v", stillVerify, send.Running())
 	}
 }
 
@@ -168,6 +202,55 @@ func TestSendVM_Given_send_error_Then_shown(t *testing.T) {
 
 	if f.send.Err() != "vault is locked" || f.send.Running() {
 		t.Fatalf("err %q running %v", f.send.Err(), f.send.Running())
+	}
+}
+
+// Before: a send problem did not say whether the response on screen was the failed send's own or an older one, so the
+// window could not tell which response a "why it failed" explanation belonged to.
+func TestSendVM_RefusedFor_Given_a_problem_When_it_has_no_exchange_of_its_own_Then_it_is_refused(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(f *sendFixture) vm.SendOptions
+		want  bool
+	}{
+		{"the backend refused to send", func(f *sendFixture) vm.SendOptions {
+			f.b.SendErr = errors.New("vault is locked")
+			return vm.SendOptions{}
+		}, true},
+		{"the seed was not a number", func(*sendFixture) vm.SendOptions { return vm.SendOptions{Seed: "abc"} }, true},
+		{"the send ended with diagnostics and its own response", func(f *sendFixture) vm.SendOptions {
+			f.b.NextSend.Result = engine.SendResult{Status: engine.StatusError, Record: &engine.Record{Version: "1"}, Diags: diag.List{diag.New(diag.CodeHTTPTimeout, diag.Location{}, map[string]string{"timeout": "30s"})}}
+			return vm.SendOptions{}
+		}, false},
+		{"the send passed", func(*sendFixture) vm.SendOptions { return vm.SendOptions{} }, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSendFixture(t)
+			opts := tc.setup(f)
+
+			f.send.Send(f.req, opts)
+			f.w.Wait()
+
+			if got := f.send.RefusedFor(f.req.Target()); got != tc.want {
+				t.Errorf("RefusedFor = %v, want %v (error %q)", got, tc.want, f.send.ErrFor(f.req.Target()))
+			}
+		})
+	}
+}
+
+func TestSendVM_RefusedFor_Given_a_refused_send_When_the_next_send_goes_out_Then_it_is_cleared(t *testing.T) {
+	f := newSendFixture(t)
+	f.b.SendErr = errors.New("vault is locked")
+	f.send.Send(f.req, vm.SendOptions{})
+	f.w.Wait()
+	f.b.SendErr = nil
+
+	f.send.Send(f.req, vm.SendOptions{})
+	f.w.Wait()
+
+	if f.send.RefusedFor(f.req.Target()) || f.send.ErrFor(f.req.Target()) != "" {
+		t.Fatalf("still refused: %q", f.send.ErrFor(f.req.Target()))
 	}
 }
 

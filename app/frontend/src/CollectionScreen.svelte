@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The page of one collection, the one place that shows everything about an API: what it is about, how it stands, what
-  // it relies on and how it is set up. It gathers what the library already measures (coverage, saved runs, secrets,
-  // environments); the only thing it edits is the collection's variables.
+  // The page of one collection: its requests (Overview), the values they read (Variables), what it plugs into (Uses),
+  // what needs attention (Health) and the API documents that go with it (Documents). It gathers what the library already
+  // measures; the only thing it edits is the collection's variables.
   import { onDestroy, untrack } from 'svelte'
   import Button from './Button.svelte'
   import Select from './Select.svelte'
@@ -19,13 +19,16 @@
   import KVRows from './KVRows.svelte'
   import ScreenPage from './ScreenPage.svelte'
   import Status from './Status.svelte'
+  import VariableLink from './VariableLink.svelte'
   import Tabs, { type TabItem } from './Tabs.svelte'
   import { app } from './lib/app.svelte'
+  import { changesNode } from './lib/changes'
   import { agoText } from './lib/ago'
-  import { type Drift, type Endpoint, GROUPINGS, type GroupBy, type Impact, driftText, endpointMatches, impactText, groupCount, groupEndpoints, headline, levelChoices, levelShown, ofTotal, pageCollection, runTone, type SpecRule, unlistedNotes, unlistedProblems } from './lib/collectionpage'
+  import { type Drift, type Endpoint, GROUPINGS, type GroupBy, type Impact, type FindingGroup, type FindingPlace, type PageAuth, type PageBlueprint, type PageDependency, type PageDocument, type LinkInput, type LinkSource, type PageFiles, type PageLinks, type PageSchemas, type PageWhere, type PageItem, type PageOverlay, authUseText, blueprintText, dependencyText, documentOrigin, fileKind, filesSummary, fileStateText, candidateWhy, linkState, linksSummary, schemaSource, schemasSummary, shapeFields, variantsText, whereText, documentOriginHint, driftText, endpointMatches, impactText, groupCount, groupEndpoints, headline, headlineChips, kindSummary, levelChoices, levelShown, namesSummary, ofTotal, overlayUseText, pageCollection, problemBadge, runTone, type SpecRule, usesText, fixableByWording, findingHint, findingTone, placeAt } from './lib/collectionpage'
   import { plural } from './lib/plural'
   import { ignoredText } from './lib/problemignore'
   import { debounced } from './lib/debounce'
+  import { checkedText, flowCheckQuestion, requestCheckQuestion } from './lib/driftcheck'
   import { errorText } from './lib/errors'
   import { latest } from './lib/latest'
   import { environmentNode, nodeById } from './lib/treewalk'
@@ -37,25 +40,27 @@
   interface Page {
     id: string
     endpoints: Endpoint[]
-    about: { name: string; description: string; specs: string[]; counts: Count[]; dependsOn: { name: string; repo: string; mounted: boolean }[]; exports: { id: string; label: string; file: string }[] }
+    about: { name: string; description: string; documents: PageDocument[]; counts: Count[]; notIncluded: { what: string; count: number; why: string }[] }
     state: {
-      operations: { request: string; node: string; used: string[]; statusesSeen: number; statuses: number; unread: number; impact: Impact; drift: Drift }[]
-      operationsUsed: number
-      operationsTotal: number
       statusesSeen: number
       statusesTotal: number
+      requestsUncalled: number
+      requestsTotal: number
+      problems: PageItem[]
+      notExercised: PageItem[]
       flows: { name: string; node: string; status: string; env: string; ran: string }[]
       neverRan: number
       failing: number
       broken: string[]
-      spec: { severity: string; message: string; hint: string; path: string; file: string; line: number }[]
+      spec: FindingGroup[]
       impactBroken: number
       driftMoved: number
       specTotal: number
       specErrors: number
       specNotes: number
     }
-    uses: { auths: string[]; blueprints: string[]; overlays: string[]; secrets: { name: string; count: number; where: string }[] }
+    schemas: PageSchemas
+    uses: { auths: PageAuth[]; blueprints: PageBlueprint[]; overlays: PageOverlay[]; dependsOn: PageDependency[]; files: PageFiles }
     setup: {
       variables: { name: string; value: string; description: string; perEnv: { env: string; value: string; secret: boolean }[] }[]
       environments: { name: string; overrides: number }[]
@@ -63,22 +68,28 @@
     }
   }
 
+  interface NameRow {
+    name: string
+    namespace: string
+    kind: string
+    value: string
+    source: string
+    secret: boolean
+    overrides: { env: string; value: string; secret: boolean }[]
+    uses: { kind: string; name: string }[]
+    state: string
+    note: string
+    description: string
+  }
+  interface NamesPage { environment: string; names: NameRow[] }
+
   let { node }: { node: string } = $props()
   const id = $derived(pageCollection(node))
 
   let page = $state<Page | null>(null)
-  // Every finding about the descriptions, once "Show all" asked for them: the page lists the first few only.
-  let allSpec = $state<Page['state']['spec'] | null>(null)
-  const specListed = $derived(allSpec ?? page?.state.spec ?? [])
-  async function showAllSpec() {
-    try {
-      allSpec = (await CollectionService.SpecFindingsAll(id)) as unknown as Page['state']['spec']
-    } catch (e) {
-      error = errorText(e)
-    }
-  }
   let error = $state('')
-  let tab = $state('about')
+  let tab = $state('overview')
+  let names = $state<NamesPage | null>(null)
   let variables = $state<KV[]>([])
   let variableError = $state('')
   let rules = $state<SpecRule[]>([])
@@ -101,11 +112,12 @@
       const vars = withVariables ? ((await ManagerService.Variables(id)) as unknown as KV[]) : null
       const got2 = (await CollectionService.SpecRules(id)) as unknown as SpecRule[]
       const got3 = (await CollectionService.IgnoredProblems(id)) as unknown as typeof ignored
+      const got4 = (await CollectionService.VariableTable(id, app.tree?.selected ?? '')) as unknown as NamesPage
       if (!current()) return
       page = got
+      names = got4
       rules = got2
       ignored = got3
-      allSpec = null // a reload brings the page's own list; "Show all" asks again
       if (vars) variables = vars
     } catch (e) {
       if (current()) error = errorText(e)
@@ -114,6 +126,21 @@
   $effect(() => {
     if (id) void reload(true)
   })
+  // More documents than this are folded, with a summary of what is in them.
+  const FOLD_DOCUMENTS = 12
+  const FOLD_SCHEMAS = 12
+  const FOLD_FINDINGS = 12
+  // More requests than this are folded on the Health tab; the problems above them are what to read first.
+  const FOLD_REQUESTS = 12
+  function removeDescription(d: PageDocument) {
+    const made = d.requests > 0 ? ` The ${plural(d.requests, 'request')} it made stay.` : ''
+    ui.confirm(
+      `Remove ${d.name}?`,
+      `Its file, its overlays, Flowi's edits to it and the files kept with it are deleted from the collection folder. This cannot be undone.${made}`,
+      () => void CollectionService.RemoveDescription(id, d.file).then(() => reload(), ui.fail),
+      'Remove',
+    )
+  }
   function stopIgnoring(r: { code: string; file: string; host: string }) {
     CollectionService.StopIgnoring(id, r.code, r.file, r.host).then(() => reload(), ui.fail)
   }
@@ -133,12 +160,15 @@
   })
 
   const head = $derived(page ? headline(page.state) : null)
+  // Each part is a chip of its own tone, so a warning does not take the colour of a failing flow beside it.
+  const headChips = $derived(page ? headlineChips(page.state) : [])
   const tabs = $derived<TabItem[]>([
-    { id: 'about', label: 'About' },
-    { id: 'endpoints', label: 'Endpoints', count: page?.endpoints.length || undefined },
-    { id: 'state', label: 'State', count: page ? page.state.failing + page.state.neverRan + page.state.specTotal + (page.state.operationsTotal - page.state.operationsUsed) || undefined : undefined, tone: page && page.state.failing > 0 ? 'fail' : undefined },
+    { id: 'overview', label: 'Overview' },
+    { id: 'variables', label: 'Variables', count: names?.names.length || undefined },
     { id: 'uses', label: 'Uses' },
-    { id: 'setup', label: 'Setup', count: page?.setup.variables.length || undefined },
+    { id: 'health', label: 'Health', count: page?.state.problems.length || undefined, tone: page?.state.problems.some((p) => p.kind !== 'drift') ? 'fail' : undefined, title: head?.text },
+    { id: 'documents', label: 'Documents', count: page ? page.state.specTotal || undefined : undefined },
+    { id: 'schemas', label: 'Schemas', count: page?.schemas.total || undefined },
   ])
 
   function open(nodeId: string) {
@@ -218,8 +248,51 @@
       drifting = ''
     }
   }
-  const checkAll = () =>
-    ui.confirm('Run every flow?', 'Each flow of this collection runs for real with the selected environment, and sends its requests.', () => void checkDrift(''), 'Run and compare')
+  // A check sends for real, so it asks first, naming what it would change: a flow's steps, or a request's method.
+  async function askFlowCheck(flow: string, name: string) {
+    let lines: string[] | null
+    try {
+      lines = ((await CollectionService.DriftWrites(id, flow)) as unknown as string[]) ?? []
+    } catch {
+      lines = null
+    }
+    const q = flowCheckQuestion(name, lines, app.tree?.selected ?? '', app.tree?.protected ?? [])
+    ui.confirm(q.title, q.text, () => void checkDrift(flow), q.action, q.danger)
+  }
+  let checking = $state('')
+  function askRequestCheck(e: Endpoint) {
+    const q = requestCheckQuestion(e.path, e.writes, app.tree?.selected ?? '', app.tree?.protected ?? [])
+    ui.confirm(q.title, q.text, () => void checkRequest(e), q.action, q.danger)
+  }
+  async function checkRequest(e: Endpoint) {
+    checking = e.node
+    try {
+      const sent = (await CollectionService.CheckRequestDrift(id, e.node)) as unknown as { status: string; compared: number }
+      await reload()
+      ui.toast(checkedText(e.path, sent.status, sent.compared))
+    } catch (err) {
+      ui.toast(errorText(err), 'error')
+    } finally {
+      checking = ''
+    }
+  }
+  // A decision is the person's word and is written to link-decisions.yaml in the collection; it changes nothing a run does.
+  async function decideLink(i: LinkInput, c: LinkSource, rejected: boolean) {
+    try {
+      await CollectionService.DecideLink(id, i.request, i.name, c.from, c.field, rejected)
+      await reload()
+    } catch (err) {
+      ui.toast(errorText(err), 'error')
+    }
+  }
+  async function forgetLink(i: LinkInput, c: LinkSource) {
+    try {
+      await CollectionService.ForgetLinkDecision(id, i.request, i.name, c.from, c.field)
+      await reload()
+    } catch (err) {
+      ui.toast(errorText(err), 'error')
+    }
+  }
   const canCopy = $derived(page?.setup.own.some((e) => !e.have) ?? false)
   const now = () => new Date()
   const firstEnvironment = (name: string) => environmentNode(app.tree?.roots, name)
@@ -253,7 +326,7 @@
   {:else if !page}
     <p class="muted" role="status" aria-busy="true">Reading the collection…</p>
   {:else}
-    <h2>{page.about.name}<Button small variant="ghost" title="Change the name and the description of the collection" onclick={editDetails}>Edit details…</Button></h2>
+    <h2>{page.about.name}<Button small variant="ghost" title="Change the name and the description of the collection" onclick={editDetails}>Edit details…</Button><Button small variant="ghost" title="What differs from the last git commit, what uses it and what looks like a credential. Read only" onclick={() => app.openScreen(changesNode(id), `Changes · ${page?.about.name ?? ''}`)}>Review changes…</Button></h2>
     {#if editing}
       <Modal title="Name and description" width={460} onclose={() => (editing = null)}>
         <Field label="Name"><TextInput bind:value={editing.name} label="Collection name" onenter={() => void saveDetails()} /></Field>
@@ -265,52 +338,20 @@
         {/snippet}
       </Modal>
     {/if}
-    {#if head}<p class="headline"><Status tone={head.tone}>{head.text}</Status></p>{/if}
+    {#if head}
+      <p class="headline">
+        {#each headChips as c (c.text)}<Status tone={c.tone}>{c.text}</Status>{/each}
+      </p>
+    {/if}
     <Tabs items={tabs} active={tab} onpick={(t) => (tab = t)} label="Collection" />
 
-    {#if tab === 'about'}
+    {#if tab === 'overview'}
       <section>
         {#if page.about.description}<p>{page.about.description}</p>{:else}<p class="muted">This collection has no description. Say what it is for with Edit details….</p>{/if}
         <dl class="counts">
           {#each page.about.counts as c (c.label)}<div><dt>{c.label}</dt><dd>{c.count}</dd></div>{/each}
         </dl>
-        <h3>API descriptions</h3>
-        {#if page.about.specs.length}
-          <p class="muted">Kept from the import, so an update can be compared with them.</p>
-          <ul class="rows">
-            {#each page.about.specs as s (s)}
-              {@const k = kept.find((x) => x.name === s || x.spec === s)}
-              <li><code>{s}</code>{#if k}<span class="acts"><Button small title="Change the API's title and description and each operation's summary and description, in an overlay beside the description" onclick={() => (texting = k)}>Edit texts…</Button><Button small onclick={() => (updating = k)}>Update from spec…</Button></span>{/if}</li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="muted">The collection kept no description of the API, so its requests and flows are its operations.</p>
-        {/if}
-        {#if page.about.exports.length}
-          <h3>Export</h3>
-          <p class="muted">Save a description as a file for someone who does not use Flowi. The requests as Flowi sends them is made from the requests and learned schemas and is always current; a kept description is saved as it stands, with its overlays and Flowi's own edits applied.</p>
-          <ul class="rows">
-            {#each page.about.exports as e (e.id)}
-              <li>
-                <span>{e.label}</span>
-                <Button small loading={exporting === e.id} disabled={!!exporting} onclick={() => saveExport(e.id)}>Save…</Button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        <h3>Depends on</h3>
-        {#if page.about.dependsOn.length}
-          <ul>
-            {#each page.about.dependsOn as d (d.name)}
-              <li>{d.name} <Status tone={d.mounted ? 'ok' : 'warn'} plain>{d.mounted ? 'open' : 'not open'}</Status>{#if !d.mounted && d.repo} <span class="muted">clone <code>{d.repo}</code></span>{/if}</li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="muted">This collection builds on no other. It can name some in <code>flowi.yaml</code>.</p>
-        {/if}
-      </section>
-    {:else if tab === 'endpoints'}
-      <section>
+        <h3>Endpoints</h3>
         <div class="bar">
           <span class="muted">Group by</span>
           <Segmented label="Group endpoints by" items={GROUPINGS} value={groupBy} onpick={(g) => (groupBy = g as GroupBy)} />
@@ -352,114 +393,43 @@
           {/each}
         {/if}
       </section>
-    {:else if tab === 'state'}
+    {:else if tab === 'variables'}
       <section>
-        <h3>Operations</h3>
-        {#if page.state.operations.length === 0}
-          <EmptyState icon="checks" title="No operation to measure" hint="This collection has no request imported from an API description with response schemas." compact />
+        <div class="bar">
+          <span class="muted">Values under</span>
+          <Select label="Environment the values are shown under" size="sm" value={app.tree?.selected ?? ''} onchange={(e) => void app.selectEnvironment(e.currentTarget.value)}>
+            <option value="">No environment</option>
+            {#each page.setup.environments as e (e.name)}<option value={e.name}>{e.name}</option>{/each}
+          </Select>
+          <Button small style="margin-left: auto" onclick={() => app.openScreen('screen:secrets', 'Secrets')}>Open Secrets</Button>
+        </div>
+        {#if names && names.names.length}
+          <p class="muted">Every value this collection's requests, flows and authentications read, and what it comes to under {names.environment ? `the ${names.environment} environment` : 'no environment'}. {namesSummary(names.names)}</p>
+          <table class="names">
+            <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Read by</th></tr></thead>
+            <tbody>
+              {#each names.names as n (n.namespace + '.' + n.name)}
+                <tr>
+                  <td>
+                    <!-- An environment variable or a secret opens its card: its value in every environment, and a box to set it. -->
+                    {#if n.namespace === 'env' || n.namespace === 'secret'}<VariableLink expr="{n.namespace}.{n.name}" label="{n.name}: show it in every environment" onchanged={() => void reload()}><code>{n.name}</code></VariableLink>{:else}<code>{n.name}</code>{/if}
+                    <span class="kind">{n.kind}</span>
+                    {#if n.state === 'undefined'}<span title={n.note}><Status tone="warn" plain>not defined</Status></span>{:else if n.state === 'unused'}<span class="kind orphan" title={n.note}>unused</span>{/if}
+                  </td>
+                  <td>
+                    {#if n.secret}<span class="muted">secret</span>{:else if (n.state === 'ok' || n.state === 'unused') && (n.source || n.value)}<code>{n.value}</code>{:else}<span class="muted" title={n.note}>{n.state === 'no-environment' ? 'no environment' : '—'}</span>{/if}
+                    {#if n.source}<span class="muted">from {n.source}</span>{/if}
+                    {#if n.state === 'ok' && n.note}<span class="muted" title={n.note}>(default used)</span>{/if}
+                  </td>
+                  <td class="muted" title={n.uses.map((u) => u.name).join('\n')}>{usesText(n.uses)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         {:else}
-          <p class="muted">{ofTotal(page.state.operationsUsed, page.state.operationsTotal)} operations are called by a flow; {ofTotal(page.state.statusesSeen, page.state.statusesTotal)} documented statuses were ever seen in a saved run. Those no flow calls come first.</p>
-          <ul class="rows">
-            {#each page.state.operations as o (o.request)}
-              <li>
-                {#if o.node}<Button variant="link" onclick={() => open(o.node)}>{o.request}</Button>{:else}<span>{o.request}</span>{/if}
-                {#if o.used.length}<span class="muted">called by {o.used.join(', ')}</span>{:else}<Status tone="warn" plain>no flow calls it</Status>{/if}
-                <span class="muted">{ofTotal(o.statusesSeen, o.statuses)} statuses{#if o.unread} · {o.unread} fields unread{/if}</span>
-                {#if o.impact.consumers > 0}{@const w = impactText(o.impact)}<span title={o.impact.notes.join('\n')}><Status tone={w.tone} plain>{w.text}</Status></span>{/if}
-                {#if o.drift.checked}{@const w = driftText(o.drift)}<span title={o.drift.notes.join('\n')}><Status tone={w.tone} plain>drift: {w.text}</Status></span>{/if}
-              </li>
-            {/each}
-          </ul>
+          <EmptyState icon="list" title="Nothing is read yet" hint="A request or flow reads a value with env., collection_var. or secret. between double braces; each one is listed here with what it comes to." compact />
         {/if}
-        <h3>Flows</h3>
-        {#if page.state.flows.length > 0}
-          <p class="muted">Drift is what a response has that its stored schema does not, or lacks that it has. Checking runs the flow for real, with the selected environment, and shows the result per operation; nothing is stored. The result is kept until the app closes.</p>
-          <Button small loading={drifting === '*'} disabled={!!drifting} onclick={checkAll}>Check drift on every flow</Button>
-        {/if}
-        {#if page.state.flows.length === 0}
-          <EmptyState icon="flow" title="No flows yet" hint="A flow runs requests in order; its saved runs show here." compact />
-        {:else}
-          <ul class="rows">
-            {#each page.state.flows as f (f.node)}
-              <li>
-                <Button variant="link" onclick={() => open(f.node)}>{f.name}</Button>
-                {#if f.status}<Status tone={runTone(f.status)}>{f.status}</Status><span class="muted">{[agoText(f.ran, now()), f.env].filter(Boolean).join(' · ')}</span>{:else}<span class="muted">never ran</span>{/if}
-                <Button variant="ghost" small loading={drifting === f.node} disabled={!!drifting} title="Run this flow and compare each response with its stored schema" onclick={() => checkDrift(f.node)}>Check drift</Button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        <h3>API description{#if page.state.specTotal || page.state.specNotes}&nbsp;<span class="muted">{[page.state.specTotal ? `(${page.state.specTotal})` : '', page.state.specNotes ? plural(page.state.specNotes, 'note') : ''].filter(Boolean).join(' · ')}</span>{/if}</h3>
-        {#if page.state.specTotal === 0 && page.state.specNotes === 0}
-          {#if page.about.specs.length}
-            <p class="muted">The kept description passes its rules.</p>
-          {:else}
-            <p class="muted">This collection kept no description to check.</p>
-          {/if}
-        {:else}
-          {#if page.state.specTotal === 0}<p class="muted">No problems, only suggestions.</p>{/if}
-          <ul class="rows">
-            {#each specListed as f (f.path + f.message)}
-              <li>
-                <Status tone={f.severity === 'error' ? 'bad' : f.severity === 'note' ? 'info' : 'warn'}>{f.severity}</Status>
-                <span>{f.message}</span>
-                {#if f.hint}<span class="muted">{f.hint}</span>{/if}
-                {#if f.file}<code class="at" title={f.path ? `${f.file}, at ${f.path}` : f.file}>{f.file}{f.line ? `:${f.line}` : ''}</code>{/if}
-              </li>
-            {/each}
-          </ul>
-          {#if unlistedProblems(specListed, page.state.specTotal) > 0 || unlistedNotes(specListed, page.state.specNotes) > 0}
-            <p class="muted">{unlistedProblems(specListed, page.state.specTotal) + unlistedNotes(specListed, page.state.specNotes)} more findings are not listed (the problems among them are in the Problems panel; notes show only on this page).
-              <Button variant="link" small onclick={showAllSpec}>Show all {page.state.specTotal + page.state.specNotes}</Button></p>
-          {/if}
-        {/if}
-        <details class="rules">
-          <summary>Rules ({rules.filter((r) => r.chosen).length} chosen)</summary>
-          <p class="muted">How seriously each rule is taken for this collection. Warning and Error reach the Problems panel and <code>flowi validate</code>; Note is listed on this page only; Off hides it. A choice is saved in <code>descriptions/lint.yaml</code>, which can be shared through git.</p>
-          {#each rules as r (r.name)}
-            <div class="rule">
-              <span class="what"><code>{r.name}</code><span class="muted">{r.about}</span></span>
-              <Select label={`Level of ${r.name}`} size="sm" value={levelShown(r)} onchange={(e) => setRule(r.name, e.currentTarget.value)}>
-                {#each levelChoices(r) as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-              </Select>
-            </div>
-          {/each}
-        </details>
-        {#if ignored.length}
-          <details class="rules">
-            <summary>Ignored problems ({ignored.length})</summary>
-            <p class="muted">Problems this collection is not told about. They are listed in <code>ignored-problems.yaml</code>, which can be shared through git. Right-click a problem in the Problems panel to ignore one.</p>
-            {#each ignored as r (r.code + '\n' + r.file + '\n' + r.host)}
-              <div class="rule">
-                <span class="what"><code>{ignoredText(r)}</code></span>
-                <Button small variant="ghost" onclick={() => stopIgnoring(r)}>Stop ignoring</Button>
-              </div>
-            {/each}
-          </details>
-        {/if}
-        {#if page.state.broken.length}
-          <h3>Files that cannot be read</h3>
-          <ul>{#each page.state.broken as b (b)}<li><code>{b}</code></li>{/each}</ul>
-        {/if}
-      </section>
-    {:else if tab === 'uses'}
-      <section>
-        {@render named('Authentications', page.uses.auths, 'This collection has no named authentication.', 'screen:auths', 'Authentications')}
-        {@render named('Blueprints', page.uses.blueprints, 'This collection has no blueprint.', 'screen:blueprints', 'Blueprints')}
-        <p class="muted">A blueprint is a flow template or a set of hooks. Make a flow one from its ⋯ menu with "Save as blueprint…", or start a hook blueprint on the Blueprints screen.</p>
-                {@render named('Overlays', page.uses.overlays, 'This collection has no overlay.')}
-        <h3>Secrets</h3>
-        {#if page.uses.secrets.length}
-          <p class="muted">Written as <code>{'{{secret.name}}'}</code> in this collection. Their values are in the vault, not here.</p>
-          <ul class="rows">{#each page.uses.secrets as s (s.name)}<li><code>{s.name}</code><span class="muted">{s.where}</span></li>{/each}</ul>
-          <Button small onclick={() => app.openScreen('screen:secrets', 'Secrets')}>Open Secrets</Button>
-        {:else}
-          <p class="muted">This collection reads no secret. One is written as <code>{'{{secret.name}}'}</code>.</p>
-        {/if}
-      </section>
-    {:else}
-      <section>
-        <h3>Variables</h3>
+        <h3>Collection variables</h3>
         <p class="muted">Values every request and flow here can read as <code>{'{{collection_var.name}}'}</code>. An environment's variable of the same name overrides one.</p>
         <KVRows rows={variables} keyLabel="name" onchange={typed} describe
           empty={{ icon: 'list', title: 'No collection variables', hint: 'A base URL or a region that belongs to this collection, not to an environment.', add: 'Add variable' }} />
@@ -489,9 +459,352 @@
           {#if canCopy}<Button small onclick={copyIn}>Copy into the workspace</Button>{/if}
         {/if}
       </section>
+    {:else if tab === 'uses'}
+      <section>
+        <p class="muted">The shared parts this collection defines, and where each is used, then the collections it depends on.</p>
+        <h3>Authentications</h3>
+        {#if page.uses.auths.length}
+          <ul class="rows">
+            {#each page.uses.auths as a (a.name)}
+              <li><span>{a.name}</span>{#if a.kind}<span class="kind">{a.kind}</span>{/if}<span class="muted" title={a.requests.join('\n')}>{authUseText(a)}</span></li>
+            {/each}
+          </ul>
+        {:else}<p class="muted">This collection has no named authentication.</p>{/if}
+        <Button small onclick={() => app.openScreen('screen:auths', 'Authentications')}>Open Authentications</Button>
+        <h3>Blueprints</h3>
+        {#if page.uses.blueprints.length}
+          <ul class="rows">{#each page.uses.blueprints as b (b.name)}<li><span>{b.name}</span><span class="muted">{blueprintText(b)}</span></li>{/each}</ul>
+          <p class="muted">A flow or hook made from a blueprint is a copy and does not remember it, so where each is used is not known.</p>
+        {:else}<p class="muted">This collection has no blueprint.</p>{/if}
+        <p class="muted">A blueprint is a flow template or a set of hooks. Make a flow one from its ⋯ menu with "Save as blueprint…", or start a hook blueprint on the Blueprints screen.</p>
+        <Button small onclick={() => app.openScreen('screen:blueprints', 'Blueprints')}>Open Blueprints</Button>
+        <h3>Overlays</h3>
+        {#if page.uses.overlays.length}
+          <ul class="rows">{#each page.uses.overlays as o (o.name)}<li><span>{o.name}</span><span class="muted" title={o.flows.join('\n')}>{overlayUseText(o)}</span></li>{/each}</ul>
+        {:else}<p class="muted">This collection has no overlay.</p>{/if}
+        <h3>Files it reads</h3>
+        <p class="muted">{filesSummary(page.uses.files)}</p>
+        {#if page.uses.files.files.length}
+          <ul class="rows">
+            {#each page.uses.files.files as f (f.kind + f.path)}
+              <li>
+                <code title={f.requests.join('\n')}>{f.path}</code>
+                <span class="kind">{fileKind(f.kind)}</span>
+                <Status tone={f.state === 'missing' ? 'bad' : f.state === 'outside' ? 'warn' : 'ok'} plain>{fileStateText(f)}</Status>
+                <span class="muted">{plural(f.requests.length, 'request')}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if page.uses.dependsOn.length}
+          <h3>Depends on</h3>
+          <ul class="rows">
+            {#each page.uses.dependsOn as d (d.name)}
+              <li>
+                <span>{d.name}</span>
+                <Status tone={d.mounted ? 'ok' : 'warn'} plain>{d.mounted ? 'open' : 'not open'}</Status>
+                <span class="muted" title={d.reaches.join('\n')}>{dependencyText(d)}</span>
+                {#if !d.mounted && d.repo}<span class="muted">clone <code>{d.repo}</code></span>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    {:else if tab === 'health'}
+      <section>
+        <h3>Needs attention{#if page.state.problems.length}&nbsp;<span class="muted">({page.state.problems.length})</span>{/if}</h3>
+        {#if page.state.problems.length === 0}
+          <p class="muted">Nothing needs attention: no file is unreadable, no flow failed its last run, no request something reads has changed under it, and no checked response moved.</p>
+        {:else}
+          <ul class="rows">
+            {#each page.state.problems as p (p.kind + '\n' + p.subject)}
+              {@const badge = problemBadge(p.kind)}
+              <li>
+                <Status tone={badge.tone}>{badge.label}</Status>
+                {#if p.node}<Button variant="link" onclick={() => open(p.node)}>{p.subject}</Button>{:else}<code>{p.subject}</code>{/if}
+                <span class="muted">{p.why}</span>
+                {#if p.notes.length}<ul class="notes wide">{#each p.notes as n (n)}<li>{n}</li>{/each}</ul>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if page.state.notExercised.length}
+          <details class="rules">
+            <summary>Not exercised ({page.state.notExercised.length})</summary>
+            <p class="muted">These are not problems: nothing has put them to the test yet. A flow that never ran, a request no flow calls, a status a document lists that no saved run returned, a response field no flow reads.</p>
+            <ul class="rows">
+              {#each page.state.notExercised as q (q.kind + '\n' + q.subject)}
+                <li>
+                  <Button variant="link" onclick={() => open(q.node)}>{q.subject}</Button>
+                  <span class="muted">{q.why}</span>
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
+        <h3>Requests{#if page.endpoints.length}&nbsp;<span class="muted">({page.endpoints.length})</span>{/if}</h3>
+        {#if page.endpoints.length === 0}
+          <EmptyState icon="checks" title="No requests yet" hint="Add a request and how it is used and whether its responses moved show here." compact />
+        {:else}
+          <p class="muted">Which flows call each request, who reads its responses, and whether they moved. Check drift sends one request for real, to the selected environment, and compares the response with the stored schema; nothing is saved. A request that changes data asks more strictly.</p>
+          {#if page.endpoints.length > FOLD_REQUESTS}
+            <details class="rules">
+              <summary>Show the {page.endpoints.length} requests</summary>
+              {@render requestRows(page.endpoints)}
+            </details>
+          {:else}
+            {@render requestRows(page.endpoints)}
+          {/if}
+        {/if}
+        <h3>Flows</h3>
+        {#if page.state.flows.length > 0}
+          <p class="muted">Drift is what a response has that its stored schema does not, or lacks that it has. Checking runs the flow for real, with the selected environment, and shows the result per request; nothing is stored. The result is kept until the app closes. A flow that changes data asks more strictly.</p>
+          <Button small loading={drifting === '*'} disabled={!!drifting} onclick={() => void askFlowCheck('', '')}>Check drift on every flow</Button>
+        {/if}
+        {#if page.state.flows.length === 0}
+          <EmptyState icon="flow" title="No flows yet" hint="A flow runs requests in order; its saved runs show here." compact />
+        {:else}
+          <ul class="rows">
+            {#each page.state.flows as f (f.node)}
+              <li>
+                <Button variant="link" onclick={() => open(f.node)}>{f.name}</Button>
+                {#if f.status}<Status tone={runTone(f.status)}>{f.status}</Status><span class="muted">{[agoText(f.ran, now()), f.env].filter(Boolean).join(' · ')}</span>{:else}<span class="muted">never ran</span>{/if}
+                <Button variant="ghost" small loading={drifting === f.node} disabled={!!drifting} title="Run this flow and compare each response with its stored schema" onclick={() => void askFlowCheck(f.node, f.name)}>Check drift…</Button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if ignored.length}
+          <details class="rules">
+            <summary>Ignored problems ({ignored.length})</summary>
+            <p class="muted">Problems this collection is not told about. They are listed in <code>ignored-problems.yaml</code>, which can be shared through git. Right-click a problem in the Problems panel to ignore one.</p>
+            {#each ignored as r (r.code + '\n' + r.file + '\n' + r.host)}
+              <div class="rule">
+                <span class="what"><code>{ignoredText(r)}</code></span>
+                <Button small variant="ghost" onclick={() => stopIgnoring(r)}>Stop ignoring</Button>
+              </div>
+            {/each}
+          </details>
+        {/if}
+      </section>
+    {:else if tab === 'documents'}
+      <section>
+        <h3>Documents{#if page.about.documents.length}&nbsp;<span class="muted">({page.about.documents.length})</span>{/if}</h3>
+        {#if page.about.documents.length}
+          <p class="muted">Every API document of this collection. Imported ones are kept so an update can be compared with them, and their wording can be edited. Generated ones are written from your requests and rewritten when a request changes, so they are always current; change their wording in each request's Docs. Save… hands a copy to someone who does not use Flowi: a generated one holds what Flowi has seen (values and credentials are never written).</p>
+          {#if page.about.documents.length > FOLD_DOCUMENTS}
+            <details class="rules">
+              <summary>{kindSummary(page.about.documents)}</summary>
+              {@render documentRows(page.about.documents)}
+            </details>
+          {:else}
+            {@render documentRows(page.about.documents)}
+          {/if}
+        {:else}
+          <p class="muted">This collection holds no API document yet. Import one, or add an HTTP or message request and its description is written here.</p>
+        {/if}
+        {#if page.about.notIncluded.length}
+          <p class="muted">Not included, because there is no standard description to write for them:</p>
+          <ul>
+            {#each page.about.notIncluded as n (n.what)}<li>{n.what}. <span class="muted">{n.why}</span></li>{/each}
+          </ul>
+        {/if}
+        <h3>Document checks{#if page.state.specTotal || page.state.specNotes}&nbsp;<span class="muted">{[page.state.specTotal ? `(${page.state.specTotal})` : '', page.state.specNotes ? plural(page.state.specNotes, 'note') : ''].filter(Boolean).join(' · ')}</span>{/if}</h3>
+        <p class="muted">The rules check the imported documents and the <code>.proto</code> files. The documents Flowi writes are not checked: a gap in them is a gap in a request, to fix there.</p>
+        {#if page.state.specTotal === 0 && page.state.specNotes === 0}
+          {#if page.about.documents.some((d) => d.origin !== 'generated')}
+            <p class="muted">Every imported document passes its rules.</p>
+          {:else}
+            <p class="muted">No imported document to check.</p>
+          {/if}
+        {:else}
+          {#if page.state.specTotal === 0}<p class="muted">No problems, only suggestions.</p>{/if}
+          {#each page.state.spec as g (g.rule)}
+            <details class="ep" open={g.severity !== 'note'}>
+              <summary>
+                <Status tone={findingTone(g.severity)}>{g.severity}</Status>
+                <span class="where">{g.about}</span>
+                <span class="sum">{plural(g.count, 'place')}</span>
+              </summary>
+              {#if g.hint}<p class="muted">{findingHint(g.hint)}</p>{/if}
+              {@render findingPlaces(g, g.places.slice(0, FOLD_FINDINGS))}
+              {#if g.places.length > FOLD_FINDINGS}
+                <details class="rules"><summary>{g.places.length - FOLD_FINDINGS} more</summary>{@render findingPlaces(g, g.places.slice(FOLD_FINDINGS))}</details>
+              {/if}
+            </details>
+          {/each}
+        {/if}
+        <details class="rules">
+          <summary>Rules ({rules.filter((r) => r.chosen).length} chosen)</summary>
+          <p class="muted">How seriously each rule is taken for this collection. Warning and Error reach the Problems panel and <code>flowi validate</code>; Note is listed on this page only; Off hides it. A choice is saved in <code>descriptions/lint.yaml</code>, which can be shared through git.</p>
+          {#each rules as r (r.name)}
+            <div class="rule">
+              <span class="what"><code>{r.name}</code><span class="muted">{r.about}</span></span>
+              <Select label={`Level of ${r.name}`} size="sm" value={levelShown(r)} onchange={(e) => setRule(r.name, e.currentTarget.value)}>
+                {#each levelChoices(r) as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
+              </Select>
+            </div>
+          {/each}
+        </details>
+      </section>
+    {:else if tab === 'schemas'}
+      <section>
+        <p class="muted">{schemasSummary(page.schemas)}</p>
+        <p class="muted">What Flowi has seen, put side by side. Nothing here says two things are the same: that is for you to decide.</p>
+        <h3>Shapes in more than one request{#if page.schemas.shapes.length}&nbsp;<span class="muted">({page.schemas.shapes.length})</span>{/if}</h3>
+        {#if page.schemas.shapes.length}
+          <p class="muted">Objects with the same field names (at least three) in different requests, so probably the same thing.</p>
+          {#each page.schemas.shapes as sh (sh.fields.join(','))}
+            <details class="ep">
+              <summary><span class="where">{sh.name}</span><span class="muted">{shapeFields(sh.fields)}</span><span class="sum">{plural(sh.requests, 'request')}</span></summary>
+              {@render whereList(sh.where)}
+            </details>
+          {/each}
+        {:else}<p class="muted">No object with three or more of the same fields turns up in more than one request.</p>{/if}
+        <h3>Fields that are not always the same type{#if page.schemas.conflicts.length}&nbsp;<span class="muted">({page.schemas.conflicts.length})</span>{/if}</h3>
+        {#if page.schemas.conflicts.length}
+          <p class="muted">The same field name, a different type in different places: a number in one response and text in another, say. Often a real inconsistency; sometimes two unrelated fields.</p>
+          {#each page.schemas.conflicts as cf (cf.field)}
+            <details class="ep">
+              <summary><span class="where"><code>{cf.field}</code></span><span class="sum">{variantsText(cf.variants)}</span></summary>
+              {#each cf.variants as v (v.type)}
+                <p class="muted"><b>{v.type}</b></p>
+                {@render whereList(v.where)}
+              {/each}
+            </details>
+          {/each}
+        {:else}<p class="muted">No field name has more than one type across the stored schemas.</p>{/if}
+        <h3>Where inputs come from{#if page.schemas.links.inputs.length}&nbsp;<span class="muted">({page.schemas.links.inputs.length})</span>{/if}</h3>
+        <p class="muted">{linksSummary(page.schemas.links)}</p>
+        <p class="muted">An input is a value a request reads that no environment or collection variable gives: <code>{'{{orderId}}'}</code>, <code>{'{{with.page}}'}</code>. Where a flow feeds it from another step, that is a fact. Anything else is a guess, shown with its reasons, from names and shapes and from the responses Flowi stored (a value the request was sent with that came back in another request's response counts most, and the values themselves are never shown here): it feeds nothing, not a run and not an export, until you confirm it, and even then it is a note, not a flow step. The decisions are kept in <code>link-decisions.yaml</code> in the collection, so your team shares them.</p>
+        {#if page.schemas.links.inputs.length > FOLD_SCHEMAS}
+          <details class="rules"><summary>Show every input</summary>{@render linkRows(page.schemas.links.inputs)}</details>
+        {:else if page.schemas.links.inputs.length}{@render linkRows(page.schemas.links.inputs)}{/if}
+        {#if page.schemas.links.stale.length}
+          <p class="muted">Decisions that no longer match the collection (kept so you see them):</p>
+          <ul class="rows">
+            {#each page.schemas.links.stale as d (d.request + d.input + d.from + d.field)}
+              <li><code>{d.request}</code><span>{d.input}</span><span class="muted">{d.rejected ? 'rejected' : 'confirmed'} {d.from} {d.field}: {d.why}</span></li>
+            {/each}
+          </ul>
+        {/if}
+        <h3>Requests{#if page.schemas.requests.length}&nbsp;<span class="muted">({page.schemas.requests.length} with schemas)</span>{/if}</h3>
+        {#if page.schemas.requests.length > FOLD_SCHEMAS}
+          <details class="rules"><summary>Show every request's schemas</summary>{@render schemaRows(page.schemas.requests)}</details>
+        {:else}{@render schemaRows(page.schemas.requests)}{/if}
+        {#if page.schemas.without.length}
+          <p class="muted">{plural(page.schemas.without.length, 'request')} {page.schemas.without.length === 1 ? 'has' : 'have'} no stored schema. Send {page.schemas.without.length === 1 ? 'it' : 'them'} once, or import a description.</p>
+          <details class="rules">
+            <summary>{plural(page.schemas.without.length, 'request')} without a schema</summary>
+            <ul class="rows">{#each page.schemas.without as w (w.node)}<li><Button variant="link" onclick={() => open(w.node)}>{w.name}</Button></li>{/each}</ul>
+          </details>
+        {/if}
+      </section>
     {/if}
   {/if}
 </ScreenPage>
+
+  {#snippet requestRows(list: Endpoint[])}
+    <ul class="rows">
+      {#each list as e (e.node)}
+        <li>
+          <Button variant="link" onclick={() => open(e.node)}>{e.path}</Button>
+          {#if e.writes}<span class="kind writes" title="Sending this request changes data">{e.writes}</span>{/if}
+          {#if e.used.length}<span class="muted">called by {e.used.join(', ')}</span>{:else if page && page.state.flows.length}<span class="muted">no flow calls it</span>{/if}
+          {#if e.statuses.length}<span class="muted">{ofTotal(e.statuses.filter((x) => x.seen).length, e.statuses.length)} statuses{#if e.unread} · {e.unread} fields unread{/if}</span>{/if}
+          {#if e.impact.consumers > 0}{@const w = impactText(e.impact)}<span title={e.impact.notes.join('\n')}><Status tone={w.tone} plain>{w.text}</Status></span>{/if}
+          {#if e.drift.checked}{@const w = driftText(e.drift)}<span title={e.drift.notes.join('\n')}><Status tone={w.tone} plain>drift: {w.text}</Status></span>{/if}
+          {#if e.checkable}
+            <span class="acts"><Button variant="ghost" small loading={checking === e.node} disabled={!!checking} title={e.writes ? 'Send this request, which changes data, and compare the response with its stored schema' : 'Send this request and compare the response with its stored schema'} onclick={() => askRequestCheck(e)}>Check drift…</Button></span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/snippet}
+
+  {#snippet findingPlaces(g: FindingGroup, places: FindingPlace[])}
+    <ul class="rows">
+      {#each places as p (p.file + p.path + p.line + p.what)}
+        {@const k = fixableByWording(g.rule) ? kept.find((x) => x.spec === p.file) : undefined}
+        <li>
+          {#if p.node}<Button variant="link" title="Open the request made from this operation" onclick={() => open(p.node)}>{p.what}</Button>{:else}<span>{p.what}</span>{/if}
+          <code class="at" title={p.path ? `${p.file}, at ${p.path}` : p.file}>{placeAt(p)}</code>
+          {#if k}<span class="acts"><Button small title="Change the API's title and description and each operation's summary and description, in an overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button></span>{/if}
+        </li>
+      {/each}
+    </ul>
+  {/snippet}
+
+  {#snippet linkRows(inputs: LinkInput[])}
+    <ul class="rows">
+      {#each inputs as i (i.request + '\n' + i.name)}
+        {@const st = linkState(i.state)}
+        <li class="input">
+          <Button variant="link" onclick={() => open(i.node)}>{i.request}</Button>
+          <span class="muted">reads</span><code>{i.name}</code>
+          <span class="kind" title="Where the request reads it">{i.where.join(', ')}</span>
+          <Status tone={st.tone} plain>{st.text}</Status>
+          {#each i.candidates as c (c.from + c.field + c.status)}
+            <div class="cand">
+              <Button variant="link" onclick={() => open(c.node)}>{c.from}</Button><code>{c.field}</code>
+              {#if c.type}<span class="kind">{c.type}</span>{/if}
+              <span class="muted">{candidateWhy(c)}</span>
+              <span class="acts">
+                {#if c.status === 'suggested'}
+                  <Button small onclick={() => void decideLink(i, c, false)}>Confirm</Button>
+                  <Button small onclick={() => void decideLink(i, c, true)}>Not this</Button>
+                {:else if c.status === 'confirmed'}
+                  <Button small onclick={() => void forgetLink(i, c)}>Take back</Button>
+                {/if}
+              </span>
+            </div>
+          {/each}
+          {#if i.candidates.length === 0}<div class="cand muted">Nothing produces it that Flowi knows of: you give it a value, it is a constant, or the request that makes it is missing.</div>{/if}
+          {#each i.rejected as c (c.from + c.field)}
+            <div class="cand muted">Not <code>{c.from}</code> <code>{c.field}</code>, you said <Button small onclick={() => void forgetLink(i, c)}>Take back</Button></div>
+          {/each}
+        </li>
+      {/each}
+    </ul>
+  {/snippet}
+
+  {#snippet whereList(where: PageWhere[])}
+    <ul class="rows">
+      {#each where as w (w.request + w.part + w.where)}
+        <li><Button variant="link" onclick={() => open(w.node)}>{w.request}</Button><span class="muted">{whereText(w)}</span></li>
+      {/each}
+    </ul>
+  {/snippet}
+
+  {#snippet schemaRows(rows: PageSchemas['requests'])}
+    <ul class="rows">
+      {#each rows as r (r.node)}
+        <li>
+          <Button variant="link" onclick={() => open(r.node)}>{r.request}</Button>
+          {#each r.parts as p (p.label)}<span class="kind" title={`${schemaSource(p.source)} · ${plural(p.fields, 'field')}`}>{p.label}</span>{/each}
+        </li>
+      {/each}
+    </ul>
+  {/snippet}
+
+  {#snippet documentRows(docs: PageDocument[])}
+    <ul class="rows">
+      {#each docs as d (d.origin + '\n' + d.file + '\n' + d.name)}
+        {@const k = d.origin === 'imported' ? kept.find((x) => x.name === d.name || x.spec === d.file) : undefined}
+        <li>
+          <span title={d.file}>{d.name}</span>
+          {#if d.kind}<span class="kind">{d.kind}</span>{/if}
+          <span class="kind" title={documentOriginHint(d.origin)}>{documentOrigin(d.origin)}</span>
+          {#if d.orphan}<span class="kind orphan" title="No request of this collection has a path this document produces: they were deleted, or renamed (a renamed request is not recognised). It still serves for updating, comparing and saving. Removing it deletes none of your requests.">no request uses it</span>{:else if d.covers}<span class="muted">{d.covers}</span>{:else if d.requests > 0}<span class="muted" title="Requests of this collection whose path this document produces">{plural(d.requests, 'request')}</span>{/if}
+          <span class="acts">
+            {#if k}<Button small title="Change the API's title and description and each operation's summary and description, in an overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button><Button small title="Import this document again, from the kept copy or a newer version of it" onclick={() => (updating = k)}>Update…</Button>{/if}
+            {#if d.export}<Button small loading={exporting === d.export} disabled={!!exporting} title={d.origin === 'imported' ? "Save it as a file, with its overlays and Flowi's own edits applied" : `Save ${d.file}`} onclick={() => saveExport(d.export)}>Save…</Button>{/if}
+            {#if d.removable}<Button small variant="ghost" title="Delete this document and what belongs to it from the collection; the requests made from it stay" onclick={() => removeDescription(d)}>Remove…</Button>{/if}
+          </span>
+        </li>
+      {/each}
+    </ul>
+  {/snippet}
 
 {#snippet reading(impact: Impact, drift: Drift)}
   {@const read = impactText(impact)}
@@ -506,16 +819,10 @@
   </dd>
 {/snippet}
 
-{#snippet named(title: string, names: string[], none: string, screen = '', screenTitle = '')}
-  <h3>{title}</h3>
-  {#if names.length}<ul>{#each names as n (n)}<li>{n}</li>{/each}</ul>{:else}<p class="muted">{none}</p>{/if}
-  {#if screen}<Button small onclick={() => app.openScreen(screen, screenTitle)}>Open {screenTitle}</Button>{/if}
-{/snippet}
-
 <style>
   h2 { margin: 0 0 6px; }
   h3 { margin: 22px 0 4px; }
-  .headline { margin: 0 0 12px; }
+  .headline { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   section { margin-top: 12px; }
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
   .err { color: var(--fail); }
@@ -526,7 +833,12 @@
   .rows { list-style: none; padding: 0; margin: 6px 0; }
   .rows li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
   .rows li .muted { margin: 0; }
-  .rows li .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rows li .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .kind { font-size: var(--fs-xs); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 0 var(--sp-2); }
+  .kind.orphan { color: var(--warn); border-color: var(--warn); }
+  .names { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
+  .names th { text-align: left; font-weight: 600; font-size: var(--fs-xs); color: var(--muted); padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+  .names td { padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
   .group { margin: 18px 0 6px; font-size: var(--fs-md, 1em); }
   .group .muted { margin-left: 6px; font-weight: 400; }
@@ -535,7 +847,13 @@
   .ep summary::-webkit-details-marker { display: none; }
   .ep summary::before { content: '›'; color: var(--muted); width: 8px; transition: transform 0.12s; }
   .ep[open] summary::before { transform: rotate(90deg); }
+  .rows li.input { align-items: baseline; }
+  .cand { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; padding-left: 14px; }
+  .cand .acts { display: flex; gap: 6px; margin-left: auto; }
+  .ep > .rows, .ep > .muted { margin-left: 12px; margin-right: 12px; }
   .where { font-weight: 600; }
+  summary .where { min-width: 0 }
+  summary .sum { flex-shrink: 0; overflow: visible }
   .sum { margin-left: auto; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .body { padding: 4px 14px 10px 30px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
   .body dl { display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; margin: 8px 0 0; }
@@ -551,5 +869,8 @@
   .over { font-size: var(--fs-sm); color: var(--muted); margin: 4px 0; }
   code { font: var(--fs-xs) var(--mono); }
   .at { margin-left: auto; color: var(--muted); }
+  .rows li .at + .acts { margin-left: 0 }
+  .notes.wide { flex-basis: 100%; }
+  .kind.writes { color: var(--warn); border-color: var(--warn); }
   .notes { margin: 2px 0 0; padding-left: 16px; color: var(--muted); font-size: var(--fs-xs); }
 </style>

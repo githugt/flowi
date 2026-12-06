@@ -31,6 +31,24 @@ type AuthView struct {
 	// not, why. Both are "" when no default applies.
 	Default     string `json:"default"`
 	DefaultNote string `json:"defaultNote"`
+	// Preview is what the auth block adds to the request, as an example; empty for none or a named authentication.
+	Preview AuthPreviewView `json:"preview"`
+}
+
+// AuthPreviewView is vm.AuthPreview for the window: the lines the authentication puts on the request, and a sentence.
+type AuthPreviewView struct {
+	Lines []string `json:"lines"`
+	Note  string   `json:"note"`
+}
+
+// previewView is the preview of an auth block, whose parameters are fields.
+func previewView(kind, value string, fields []AuthFieldView) AuthPreviewView {
+	params := make(map[string]string, len(fields))
+	for _, f := range fields {
+		params[f.Name] = f.Value
+	}
+	p := vm.PreviewAuth(kind, value, params)
+	return AuthPreviewView{Lines: nonNil(p.Lines), Note: p.Note}
 }
 
 // AuthFieldView is one parameter of an auth block's scheme.
@@ -39,6 +57,14 @@ type AuthFieldView struct {
 	Value  string `json:"value"`
 	Secret bool   `json:"secret"` // a credential: written as {{secret.name}}, not typed into the file
 	Known  bool   `json:"known"`  // the scheme has this parameter (an unknown one is a typo)
+	// The help the form shows with the parameter (vm.AuthFieldHelp); empty for one that has none.
+	Label     string   `json:"label"`
+	Help      string   `json:"help"`
+	Options   []string `json:"options"`   // the allowed values, when they are a fixed list
+	Default   string   `json:"default"`   // what the engine uses when it is left empty
+	EmptyNote string   `json:"emptyNote"` // what an empty value means
+	// Suggest is a {{secret.name}} to offer for a credential, made from the authentication's name; "" when none.
+	Suggest string `json:"suggest"`
 }
 
 // authSchemeLabels names each scheme of an auth block as the forms show it.
@@ -116,7 +142,7 @@ func authKinds() map[string]vm.AuthKind {
 // of every mounted collection, of which the request's own are offered.
 func authViewOf(r *vm.Request, named []vm.NamedAuth) AuthView {
 	allowed := allowedAuthTypes(r)
-	v := AuthView{Kind: "none", Fields: []AuthFieldView{}, Schemes: authSchemeChoices(allowed), Named: []Choice{}}
+	v := AuthView{Kind: "none", Fields: []AuthFieldView{}, Schemes: authSchemeChoices(allowed), Named: []Choice{}, Preview: AuthPreviewView{Lines: []string{}}}
 	labels := authSchemeLabels()
 	use := r.AuthUse()
 	if r.Current().Auth == nil {
@@ -142,12 +168,14 @@ func authViewOf(r *vm.Request, named []vm.NamedAuth) AuthView {
 	}
 	if scheme, params := r.AuthScheme(); scheme != "" {
 		v.Kind, v.Fields = "scheme:"+scheme, authFields(scheme, params)
+		v.Preview = previewView(v.Kind, "", v.Fields)
 		return v
 	}
 	kind, value := r.Auth()
 	for name, k := range authKinds() {
 		if k == kind && kind != vm.AuthNone {
 			v.Kind, v.Value = name, value
+			v.Preview = previewView(name, value, nil)
 		}
 	}
 	return v
@@ -163,12 +191,17 @@ func authFields(scheme string, params []model.KeyValue) []AuthFieldView {
 		have[kv.Key] = kv.Value
 	}
 	for _, name := range model.AuthParams(scheme) {
-		out = append(out, AuthFieldView{Name: name, Value: have[name], Secret: slices.Contains(secret, name), Known: true})
+		h := vm.AuthFieldHelpOf(scheme, name)
+		if h.Options == nil {
+			h.Options = []string{}
+		}
+		out = append(out, AuthFieldView{Name: name, Value: have[name], Secret: slices.Contains(secret, name), Known: true,
+			Label: h.Label, Help: h.Help, Options: h.Options, Default: h.Default, EmptyNote: h.EmptyNote})
 		delete(have, name)
 	}
 	for _, kv := range params {
 		if v, ok := have[kv.Key]; ok {
-			out = append(out, AuthFieldView{Name: kv.Key, Value: v})
+			out = append(out, AuthFieldView{Name: kv.Key, Value: v, Options: []string{}})
 		}
 	}
 	return out

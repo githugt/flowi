@@ -121,7 +121,18 @@ func TestSummarize_Given_each_request_kind_Then_badge_subline_and_rows_follow_th
 			badge:   "LISTEN",
 			subline: "https://host/events",
 			rows:    []string{"inputs: Bearer", "receive: 5 messages · 30s"},
-			more:    []string{"hooks", "settings"},
+			more:    []string{"connection", "hooks", "settings"},
+		},
+		{
+			// Before: an event stream had no connection row, so the one thing people keep an event stream open for
+			// could be set only in the inspector and was not shown on the card.
+			name:    "sse_that_keeps_listening",
+			node:    model.Node{ID: "r", Type: "request", Request: &model.RequestCall{Open: "watch", Listen: true}},
+			facts:   card.Facts{Kind: "sse", Receives: true, Target: "https://host/events", ReceiveCount: 1, ReceiveWait: "30s"},
+			badge:   "LISTEN",
+			subline: "https://host/events",
+			rows:    []string{"receive: 1 message · 30s", "connection: listens on watch"},
+			more:    []string{"inputs", "hooks", "settings"},
 		},
 		{
 			name:    "mqtt_publish",

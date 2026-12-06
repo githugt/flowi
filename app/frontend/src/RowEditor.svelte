@@ -61,6 +61,10 @@
       </OutcomesEditor>
     {:else if row === 'connection' && call?.kind === 'request'}
       <Field label="Open connection"><TextInput value={call.open ?? ''} ontext={(v) => text('open', v)} placeholder="name (WebSocket, SSE, MQTT 5, NATS)" /></Field>
+      {#if call.canListen || call.listen}
+        <Toggle checked={call.listen ?? false} onchange={(on) => FlowService.SetListen(node, on)}>Keep listening</Toggle>
+        {#if call.listen}<p class="hint">Returns once subscribed; later steps over this connection collect what arrives.</p>{/if}
+      {/if}
       <Field label="Use connection"><TextInput value={call.over ?? ''} ontext={(v) => text('over', v)} placeholder="a name opened by an earlier step" /></Field>
       {#if call.over}
         <Toggle checked={call.close ?? false} onchange={(on) => FlowService.SetClose(node, on)}>Close it after this step</Toggle>

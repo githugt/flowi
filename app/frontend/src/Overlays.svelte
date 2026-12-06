@@ -22,7 +22,9 @@
   import Toasts from './Toasts.svelte'
   import CommandPalette from './CommandPalette.svelte'
   import BlueprintDialog from './BlueprintDialog.svelte'
+  import ChainDialog from './ChainDialog.svelte'
   import MoveDialog from './MoveDialog.svelte'
+  import NewCollectionDialog from './NewCollectionDialog.svelte'
   import LabelsDialog from './LabelsDialog.svelte'
   import LabelsManyDialog from './LabelsManyDialog.svelte'
   import PlaceDialog from './PlaceDialog.svelte'
@@ -51,7 +53,7 @@
   // with the focus on Cancel, so a stray Enter does not delete. Before: it looked like every other confirm, with the
   // focus on nothing and Enter running the action.
   let cancelButton = $state<HTMLButtonElement>()
-  const destructive = $derived(ui.dialog?.kind === 'confirm' && isDangerLabel(ui.dialog.action))
+  const destructive = $derived(ui.dialog?.kind === 'confirm' && (!!ui.dialog.danger || isDangerLabel(ui.dialog.action)))
   $effect(() => {
     if (destructive) queueMicrotask(() => cancelButton?.focus())
   })
@@ -69,7 +71,7 @@
 {/if}
 
 {#if ui.dialog}
-  <Modal title={ui.dialog.title} width={400} alert={destructive} describedby={ui.dialog.kind === 'prompt' ? undefined : 'dialog-text'} onclose={() => ui.dismiss()} onsubmit={() => accept()}>
+  <Modal title={ui.dialog.title} width={400} layer="above" alert={destructive} describedby={ui.dialog.kind === 'prompt' ? undefined : 'dialog-text'} onclose={() => ui.dismiss()} onsubmit={() => accept()}>
     {#if ui.dialog.kind === 'prompt'}
       <Field label={ui.dialog.label}>
         <TextInput bind:el={input} bind:value={text} type={ui.dialog.secret ? 'password' : 'text'} />
@@ -105,7 +107,9 @@
 {/if}
 
 <BlueprintDialog />
+{#if ui.chain}<ChainDialog ask={ui.chain} />{/if}
 <MoveDialog />
+<NewCollectionDialog />
 <LabelsDialog />
 <LabelsManyDialog />
 <PlaceDialog />

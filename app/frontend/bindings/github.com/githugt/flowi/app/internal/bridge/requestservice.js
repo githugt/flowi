@@ -20,6 +20,24 @@ import * as model$0 from "../../../lib/model/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AddCheck adds line to the assert list of the request of tree node and saves the request: "Add check to list" in the
+ * run inspector, which offers a check at the step where a run first went wrong. It opens the request when it is not
+ * open (and closes it again once it is saved), so the person does not need its tab. It says whether the check was
+ * added: false means the list already had it.
+ * 
+ * Edits already waiting in the request's tab are saved with it, since the file is written from what the tab holds.
+ * 
+ * Before: the inspector could name the check that would have caught the failure earlier, and the person had to open the
+ * request, find the Assert tab and type it.
+ * @param {string} node
+ * @param {string} line
+ * @returns {$CancellablePromise<boolean>}
+ */
+export function AddCheck(node, line) {
+    return $Call.ByID(3366585363, node, line);
+}
+
+/**
  * AddSetting adds a setting with its default value.
  * @param {string} node
  * @param {string} key
@@ -82,6 +100,16 @@ export function ClearCookies(node) {
 }
 
 /**
+ * ClearSaved drops every value kept for this request's collection, its own and its requests', and says how many went.
+ * Global values belong to no collection: ForgetSaved drops those one at a time.
+ * @param {string} node
+ * @returns {$CancellablePromise<number>}
+ */
+export function ClearSaved(node) {
+    return $Call.ByID(3589777246, node);
+}
+
+/**
  * Close forgets the open request of a tree node; unsaved edits stay in its
  * autosaved working copy.
  * @param {string} node
@@ -115,8 +143,10 @@ export function ComparePrevious(node) {
 }
 
 /**
- * CompareWith compares the response the request shows with another send of the same request and version, by its id
- * in the response picker (the older one is the "before", whichever way round they are).
+ * CompareWith compares the response the request shows with another send of the same request, by its id in the
+ * response picker (the older one is the "before", whichever way round they are). The send may be of another version of
+ * the request: the person picked it, to see what a version changed in the answer. Without an id the comparison is
+ * with the send before, of the same version, as it always was.
  * @param {string} node
  * @param {number} id
  * @returns {$CancellablePromise<$models.ResponseDiffView>}
@@ -278,7 +308,7 @@ export function ExportFlowiOverlay(node, name) {
 
 /**
  * ExpressionNames lists the environment variables and the request's own variables an expression
- * can read, written out in full ("env.base_url", "var.page").
+ * can read, written out in full ("env.base_url", "vars.page"), and the request's own variables as bare names.
  * @param {string} node
  * @returns {$CancellablePromise<$models.SuggestionView[]>}
  */
@@ -355,6 +385,17 @@ export function FlowiOverlayUses(node, name) {
 }
 
 /**
+ * ForgetSaved drops one kept value of the request's view: scope is request, collection or global.
+ * @param {string} node
+ * @param {string} scope
+ * @param {string} name
+ * @returns {$CancellablePromise<void>}
+ */
+export function ForgetSaved(node, scope, name) {
+    return $Call.ByID(619006550, node, scope, name);
+}
+
+/**
  * GenerateRequests makes a gRPC request for each loaded method, in the
  * request's collection under grpc/, with its server and schema files.
  * @param {string} node
@@ -419,6 +460,33 @@ export function LiveConnect(node) {
  */
 export function LiveDisconnect(node) {
     return $Call.ByID(260973770, node);
+}
+
+/**
+ * LivePause holds the message list of the request's connection still; messages keep arriving and wait for LiveResume.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function LivePause(node) {
+    return $Call.ByID(2152558114, node);
+}
+
+/**
+ * LiveRead says the messages received so far were seen, which clears the unread count.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function LiveRead(node) {
+    return $Call.ByID(4031136484, node);
+}
+
+/**
+ * LiveResume lets the list move again, with what came while it was held.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function LiveResume(node) {
+    return $Call.ByID(1449899043, node);
 }
 
 /**
@@ -646,6 +714,36 @@ export function Revert(node) {
 }
 
 /**
+ * RouteChoices lists the arrows that could be added from an outcome of the request: for each step of a flow that sends
+ * it, each step after it in the same list that no arrow from that outcome leads to yet. Empty when no flow sends the request.
+ * @param {string} node
+ * @param {string} outcome
+ * @returns {$CancellablePromise<$models.RouteChoiceView[]>}
+ */
+export function RouteChoices(node, outcome) {
+    return $Call.ByID(827475457, node, outcome).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType19($result);
+    }));
+}
+
+/**
+ * RouteOutcome adds an arrow to a flow: the step `to` runs when the step `from` (which sends this request) ends with
+ * the outcome. It is the edit dragging from the outcome's port makes, written to the flow's file at once: the flow need
+ * not be open. A flow that is open with unsaved changes is refused, so they are not saved along with it; a save that
+ * fails (the file changed on disk) is undone and says why. The file keeps its layout, comments and order: the arrow is
+ * one more entry in the step's after_outcome (or after_failure_of) list.
+ * @param {string} node
+ * @param {string} outcome
+ * @param {string} flowNode
+ * @param {string} $from
+ * @param {string} to
+ * @returns {$CancellablePromise<void>}
+ */
+export function RouteOutcome(node, outcome, flowNode, $from, to) {
+    return $Call.ByID(2375355417, node, outcome, flowNode, $from, to);
+}
+
+/**
  * RunMatrix sends the saved request once for every combination of the dimensions' values (env, overlay or
  * with.<name>) and returns the grid. The responses are not saved. Progress arrives as the "matrix" event, and
  * CancelMatrix stops it with the cells that ran so far returned (Cancelled set).
@@ -655,7 +753,7 @@ export function Revert(node) {
  */
 export function RunMatrix(node, dims) {
     return $Call.ByID(4177743998, node, dims).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType20($result);
     }));
 }
 
@@ -767,13 +865,25 @@ export function SaveToOverlay(node, chosen) {
 }
 
 /**
+ * SavedValues lists what other sends and runs have kept so far that the request can read, nearest scope first. They
+ * live in memory: they are gone when Flowi closes.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.SavedValueView[]>}
+ */
+export function SavedValues(node) {
+    return $Call.ByID(2794581183, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType22($result);
+    }));
+}
+
+/**
  * Schemas lists the schemas learned from (or imported for) the version.
  * @param {string} node
  * @returns {$CancellablePromise<$models.SchemaView[]>}
  */
 export function Schemas(node) {
     return $Call.ByID(208416882, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType20($result);
+        return $$createType24($result);
     }));
 }
 
@@ -807,6 +917,20 @@ export function SelectVersion(node, label) {
  */
 export function Send(node, hooks) {
     return $Call.ByID(3134314376, node, hooks);
+}
+
+/**
+ * SendsTo renders the URL (with its query) of request node for the selected environment, the way a send would, but
+ * piece by piece and without sending or reading the vault: a secret is the mask, a value nothing gives is marked
+ * missing and the rest is still filled in. The engine does the rendering (the one resolver a send uses); this only
+ * says where each part came from.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.SendsToView>}
+ */
+export function SendsTo(node) {
+    return $Call.ByID(3570470080, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType25($result);
+    }));
 }
 
 /**
@@ -1170,6 +1294,18 @@ export function SetURL(node, url) {
 }
 
 /**
+ * SetVariable sets the plain variable name of the environment to value and saves the environment's file. It answers
+ * "" when done, or what went wrong. A secret goes through SecretsService.Declare instead: its value goes to the vault.
+ * @param {string} environment
+ * @param {string} name
+ * @param {string} value
+ * @returns {$CancellablePromise<string>}
+ */
+export function SetVariable(environment, name, value) {
+    return $Call.ByID(3845785806, environment, name, value);
+}
+
+/**
  * SetVersionDetails sets the title and the description (Markdown, the version's
  * docs) of the selected version.
  * @param {string} node
@@ -1188,7 +1324,7 @@ export function SetVersionDetails(node, name, docs) {
  */
 export function Settings(node) {
     return $Call.ByID(2559697551, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType21($result);
+        return $$createType26($result);
     }));
 }
 
@@ -1232,7 +1368,7 @@ export function ShowStored(node, version, name) {
  */
 export function SpecOrigin(node) {
     return $Call.ByID(255391863, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1244,7 +1380,7 @@ export function SpecOrigin(node) {
  */
 export function StoredResponses(node) {
     return $Call.ByID(137001887, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType24($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1259,7 +1395,7 @@ export function StoredResponses(node) {
  */
 export function Suggest(node, text, caret) {
     return $Call.ByID(3675986336, node, text, caret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType30($result);
     }));
 }
 
@@ -1302,7 +1438,7 @@ export function SwitchType(node, id) {
  */
 export function TemplateSpans(node, text) {
     return $Call.ByID(5657029, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1317,6 +1453,19 @@ export function TestConnection(node) {
 }
 
 /**
+ * TryResult tries the request's checks, extractions and outcome rules (as they are now, edits included) on the
+ * response the request shows, with no request sent: you see what a rule would do while you write it, and a POST
+ * that creates data does not create another record. Only HTTP responses are tried; for any other the lists are empty.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.ResultTryView>}
+ */
+export function TryResult(node) {
+    return $Call.ByID(219392538, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType33($result);
+    }));
+}
+
+/**
  * URLSpans colours a URL as typed: parts of the URL and which variables
  * are defined (for the selected environment, and the request's own).
  * @param {string} node
@@ -1325,7 +1474,7 @@ export function TestConnection(node) {
  */
 export function URLSpans(node, text) {
     return $Call.ByID(4003298604, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1336,7 +1485,20 @@ export function URLSpans(node, text) {
  */
 export function UsedBy(node) {
     return $Call.ByID(3438422550, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType28($result);
+        return $$createType34($result);
+    }));
+}
+
+/**
+ * VariableCard says what the placeholder expr (as written between the braces) is: its value in the selected
+ * environment and in every other one, and whether the popover may offer to set it. A secret's value is never read:
+ * its rows say only whether the vault holds one.
+ * @param {string} expr
+ * @returns {$CancellablePromise<$models.VarCardView>}
+ */
+export function VariableCard(expr) {
+    return $Call.ByID(947929308, expr).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType35($result);
     }));
 }
 
@@ -1349,7 +1511,7 @@ export function UsedBy(node) {
  */
 export function VariableHint(expr) {
     return $Call.ByID(1651662155, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType36($result);
     }));
 }
 
@@ -1372,15 +1534,22 @@ const $$createType14 = $models.RequestMatrixChoices.createFrom;
 const $$createType15 = $models.MissingView.createFrom;
 const $$createType16 = $models.RequestView.createFrom;
 const $$createType17 = $models.OverlayPreviewView.createFrom;
-const $$createType18 = $models.MatrixView.createFrom;
-const $$createType19 = $models.SchemaView.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = $models.RequestSettingsView.createFrom;
-const $$createType22 = $models.SpecOriginView.createFrom;
-const $$createType23 = $models.StoredView.createFrom;
+const $$createType18 = $models.RouteChoiceView.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $models.MatrixView.createFrom;
+const $$createType21 = $models.SavedValueView.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = $models.SchemaView.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = $models.SuggestView.createFrom;
-const $$createType26 = $models.SpanView.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = $models.UsedByView.createFrom;
-const $$createType29 = $models.VariableHintView.createFrom;
+const $$createType25 = $models.SendsToView.createFrom;
+const $$createType26 = $models.RequestSettingsView.createFrom;
+const $$createType27 = $models.SpecOriginView.createFrom;
+const $$createType28 = $models.StoredView.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = $models.SuggestView.createFrom;
+const $$createType31 = $models.SpanView.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = $models.ResultTryView.createFrom;
+const $$createType34 = $models.UsedByView.createFrom;
+const $$createType35 = $models.VarCardView.createFrom;
+const $$createType36 = $models.VariableHintView.createFrom;

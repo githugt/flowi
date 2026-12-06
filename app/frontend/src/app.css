@@ -74,7 +74,7 @@
 /* While the flow canvas pans or zooms its cards lose their shadows: a filter repaints on every frame. */
 svg.view-moving * { filter: none !important; transition: none !important; }
 :root { --cv-xs: 11px; --cv-sm: 12px; --cv-md: 13px; --cv-lg: 14px; --cv-tile: 26px; } /* the canvas's type scale: card text is one of these four, and the one size of a title when zoomed out to a tile */
-:root { --z-handle: 5; --z-menu: 50; --z-modal: 60; --z-modal-above: 65; --z-top: 70; --z-drag-mark: 79; --z-drag: 80; --scrim: rgb(0 0 0 / 0.4); }
+:root { --z-handle: 5; --z-menu: 50; --z-modal: 60; --z-modal-above: 65; --z-top: 70; --z-popup: 72; --z-tip: 76; --z-drag-mark: 79; --z-drag: 80; --scrim: rgb(0 0 0 / 0.4); }
 /* What a disabled control shows at: buttons, tabs and toggles one value, fields (whose value must stay readable) another; a busy one (loading) a third. */
 :root { --op-disabled: 0.4; --op-disabled-field: 0.55; --op-busy: 0.75; }
 /* Scales: every size, radius and gap in the components comes from these. Five type sizes, four radii. */
@@ -116,11 +116,38 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   /* Motion: one curve and three speeds, the same in every theme. */
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
-  --t-fast: 120ms; --t-base: 180ms; --t-slow: 260ms;
+  /* Two more curves: what resizes while it stays on screen (a tab opening or closing), and a small confirmation that
+     overshoots a little (the tick of a copied value, a rejected field's tag landing on its line). Nothing else uses --ease-pop. */
+  --ease-inout: cubic-bezier(.4, 0, .2, 1);
+  --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
+  --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms;
+  /* Two long ones, for what should be noticed and then leave: a tint that fades back (a status that changed, a row that
+     arrived, a diff mark) and the ring a changed status sends out. Before: the longest was --t-slow, so no tint could linger. */
+  --t-wash: 1600ms; --t-ping: 900ms; --t-shimmer: 1200ms;
+  /* The gap between one child and the next when a group of rows arrives together (an opened folder, the cards of the home page). */
+  --t-stagger: 25ms;
 }
 /* A menu or popover fades in and rises 4 px: one animation for all of them. The reduced-motion rule below makes it instant. */
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px); } }
 .pop-in { animation: pop-in var(--t-fast) var(--ease-out); }
+/* A status that changed (lib/motion.ts `changed`): the row tints in the new status's colour and fades back over --t-wash,
+   and the mark inside it (.pingmark) sends out one ring. `data-changed` names the tone; the action restarts the animation. */
+@keyframes wash { 0%, 35% { background-color: var(--wash, color-mix(in srgb, var(--accent) 28%, transparent)); } }
+@keyframes ping { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(3); } }
+[data-changed] { animation: wash var(--t-wash) var(--ease-out); }
+[data-changed='ok'] { --wash: var(--ok-t); }
+[data-changed='bad'] { --wash: var(--fail-t); }
+.pingmark { position: relative; }
+.pingmark::after { content: ''; position: absolute; left: 50%; top: 50%; width: var(--sp-3); height: var(--sp-3); margin: calc(var(--sp-3) / -2) 0 0 calc(var(--sp-3) / -2); border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none; }
+[data-changed] .pingmark::after { animation: ping var(--t-ping) var(--ease-out); }
+/* A row that has just arrived: the same wash, in the accent, once. */
+.arrived { animation: wash var(--t-wash) var(--ease-out); }
+/* A field the server rejected, drawn on its line of the body (CodeEditor): the bar of a picked line grows down from the top, the message tag lands with a small overshoot. */
+@keyframes fielderr-bar { from { transform: scaleY(0); transform-origin: top; } }
+@keyframes fielderr-tag { from { opacity: 0; transform: scale(.7); } }
+/* A dot that breathes while something is running (the chain builder's step in flight). The reduced-motion rule below runs it once. */
+@keyframes blink { 50% { opacity: .35; } }
+.blink { animation: blink 1.2s ease-in-out infinite; }
 @media (prefers-color-scheme: light) { :root:not([data-theme]) { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); } }
 :root[data-mode='light'] { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); }
 /* The themes that name only --bg and --panel get a frame derived from --bg: darker than the pane, and in the light
@@ -141,7 +168,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 :where(button:not(:disabled, .row, [role='tab'], [role^='menuitem'], [role='option']):active) { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) {
   /* No movement and no waiting, but hover and focus still change colour at once. */
-  :root { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; }
+  :root { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; --t-wash: 0ms; --t-ping: 0ms; --t-shimmer: 0ms; --t-stagger: 0ms; }
   :where(button:not(:disabled):active) { transform: none; }
   /* Every keyframe animation runs once and at once: the data arcs and the running pulses on the canvas looped
      for ever, whatever the setting said. A running step still shows by its accent colour. */

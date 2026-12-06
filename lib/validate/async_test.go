@@ -25,7 +25,11 @@ func TestAsync_should_report_what_is_wrong_with_a_version(t *testing.T) {
 		{name: "neither_side", a: model.Async{Protocol: "ws"}, want: diag.CodeAsyncAction, path: "$.versions.1.async"},
 		{name: "sse_cannot_send", a: model.Async{Protocol: "sse", Server: "http://h", Send: send}, want: diag.CodeAsyncAction, path: "$.versions.1.async.send"},
 		{name: "multipart_body", a: model.Async{Protocol: "ws", Server: "ws://h", Send: &model.AsyncSend{Body: model.Body{Multipart: []model.Field{{Key: "a", Value: "b"}}}}}, want: diag.CodeAsyncAction, path: "$.versions.1.async.send.body"},
-		{name: "bad_count", a: model.Async{Protocol: "ws", Receive: &model.AsyncReceive{Count: -1}}, want: diag.CodeAsyncAction, path: "$.versions.1.async.receive.count"},
+		{name: "receive_all", a: model.Async{Protocol: "ws", Receive: &model.AsyncReceive{Count: -1, Timeout: time.Minute}}},
+		{name: "receive_all_with_no_timeout", a: model.Async{Protocol: "ws", Receive: &model.AsyncReceive{Count: -1, NoTimeout: true}}},
+		{name: "no_timeout_needs_all", a: model.Async{Protocol: "ws", Receive: &model.AsyncReceive{Count: 3, NoTimeout: true}}, want: diag.CodeAsyncAction, path: "$.versions.1.async.receive.no_timeout"},
+		{name: "no_timeout_needs_a_count", a: model.Async{Protocol: "ws", Receive: &model.AsyncReceive{NoTimeout: true}}, want: diag.CodeAsyncAction, path: "$.versions.1.async.receive.no_timeout"},
+		{name: "no_timeout_and_a_timeout", a: model.Async{Protocol: "ws", Receive: &model.AsyncReceive{Count: -1, Timeout: time.Second, NoTimeout: true}}, want: diag.CodeAsyncAction, path: "$.versions.1.async.receive.no_timeout"},
 		{name: "bad_timeout", a: model.Async{Protocol: "ws", Receive: &model.AsyncReceive{Timeout: -time.Second}}, want: diag.CodeAsyncAction, path: "$.versions.1.async.receive.timeout"},
 		{name: "unknown_binding", a: model.Async{Protocol: "ws", Send: send, Binding: []model.KeyValue{{Key: "qos", Value: "1"}}}, want: diag.CodeAsyncBinding, path: "$.versions.1.async.binding.qos"},
 		{name: "known_binding", a: model.Async{Protocol: "mqtt", Receive: recv, Binding: []model.KeyValue{{Key: "qos", Value: "1"}}}},
@@ -201,5 +205,63 @@ func TestValidate_should_report_misuse_of_connections_kept_open_between_steps(t 
 	}
 	if len(paths) != len(want) {
 		t.Errorf("a step over a connection that another step of the flow opens must pass: %v", paths)
+	}
+}
+
+func TestValidate_should_report_misuse_of_listen_and_close_steps(t *testing.T) {
+	// Before: neither existed, so a listen without open (nothing to keep) or a close of a name nobody opens went unnoticed.
+	// Arrange
+	f := newFixture(t)
+	c := f.collection("c")
+	chat := f.request(&c, "chat", "1")
+	c.Requests[0].Versions[0].Async = &model.Async{Protocol: "ws", Server: "ws://h", Receive: &model.AsyncReceive{Count: 1}}
+	listenOnly, reserved, fine := requestNode("listenOnly", chat), requestNode("reserved", chat), requestNode("fine", chat)
+	listenOnly.Request.Listen = true
+	reserved.Request.Open = "all"
+	fine.Request.Open, fine.Request.Listen = "room", true
+	closeFine := model.Node{ID: "closeFine", Type: "close", Params: []model.Field{{Key: "connections", Value: []any{"room", "all"}}}}
+	closeOrphan := model.Node{ID: "closeOrphan", Type: "close", Params: []model.Field{{Key: "connections", Value: "room, nobody, {{ vars.dynamic }}"}}}
+	f.flow(&c, "x", listenOnly, reserved, fine, closeFine, closeOrphan)
+
+	// Act
+	got := Validate(Target{Collections: []model.Collection{c}})
+
+	// Assert
+	paths := map[string]diag.Code{}
+	for _, d := range got {
+		if d.Code == diag.CodeAsyncConn || d.Code == diag.CodeAsyncConnName {
+			paths[d.Path] = d.Code
+		}
+	}
+	want := map[string]diag.Code{
+		"$.nodes[0].listen":      diag.CodeAsyncConn,
+		"$.nodes[1].open":        diag.CodeAsyncConn,
+		"$.nodes[4].connections": diag.CodeAsyncConnName,
+	}
+	for p, code := range want {
+		if paths[p] != code {
+			t.Errorf("missing %s at %s; got %v", code, p, paths)
+		}
+	}
+	if len(paths) != len(want) {
+		t.Errorf("a close of a name that a step opens, and all, must pass: %v", paths)
+	}
+}
+
+// A gRPC call does not listen for all messages or without a timeout, so it keeps refusing both.
+func TestGRPCReceive_Given_all_or_no_timeout_Then_it_is_refused(t *testing.T) {
+	for name, r := range map[string]*model.AsyncReceive{
+		"all":        {Count: -1},
+		"no_timeout": {Count: 1, NoTimeout: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := model.GRPC{Server: "grpc://h:1", Method: "pkg.Svc/Call", Receive: r}
+
+			got := grpcDiags("r.req.yaml", "$.versions.1.grpc", false, g)
+
+			if !got.HasErrors() {
+				t.Fatalf("a gRPC receive %+v passed", r)
+			}
+		})
 	}
 }

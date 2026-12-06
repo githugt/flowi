@@ -156,6 +156,62 @@ func (s *AuthsService) Save(key, description, scheme string, values map[string]s
 	})
 }
 
+// AuthLiteralView is a credential typed as plain text, with the secret name to offer for it. It never carries the value.
+type AuthLiteralView struct {
+	Field     string `json:"field"`
+	Suggested string `json:"suggested"`
+}
+
+// AuthMissingView is a {{secret.name}} the form reads that the environment has no value for.
+type AuthMissingView struct {
+	Field    string `json:"field"`
+	Secret   string `json:"secret"`
+	Declared bool   `json:"declared"` // the environment declares it; only the value is missing
+}
+
+// AuthReview is what a form holds that is worth a question before it is saved.
+type AuthReview struct {
+	// Literals are credentials typed in as text: saved as they are, they land in the collection's file.
+	Literals []AuthLiteralView `json:"literals"`
+	// Missing are the secrets the form reads that the environment does not hold. Empty when the vault could not be
+	// read (the check is skipped, not failed) or when no environment is given.
+	Missing []AuthMissingView `json:"missing"`
+}
+
+// Review looks at the values of a form before Save: which credentials are typed in as text, and which {{secret.name}}
+// it reads that env has no value for. It changes nothing and does not return a value. Reading the vault may ask for
+// its passphrase, so it runs off the actor.
+func (s *AuthsService) Review(key, scheme string, values map[string]string, env string) AuthReview {
+	out := AuthReview{Literals: []AuthLiteralView{}, Missing: []AuthMissingView{}}
+	var a vm.NamedAuth
+	var ok bool
+	s.app.actor.Do(func() { a, ok = s.find(key) })
+	if !ok {
+		return out
+	}
+	for _, l := range vm.AuthLiterals(a.Name, schemeType(scheme), values) {
+		out.Literals = append(out.Literals, AuthLiteralView{Field: l.Field, Suggested: l.Suggested})
+	}
+	if env == "" {
+		return out
+	}
+	infos, err := s.app.backend.Secrets()
+	if err != nil {
+		return out
+	}
+	for _, m := range vm.MissingAuthSecrets(schemeType(scheme), values, env, infos) {
+		out.Missing = append(out.Missing, AuthMissingView{Field: m.Field, Secret: m.Secret, Declared: m.Declared})
+	}
+	return out
+}
+
+// Preview is what the authentication in the form would add to a request, as an example: the lines with the values as
+// typed (a credential typed as text is hidden), so it follows the form before Save. It changes nothing.
+func (s *AuthsService) Preview(scheme string, values map[string]string) AuthPreviewView {
+	p := vm.PreviewAuth("scheme:"+schemeType(scheme), "", values)
+	return AuthPreviewView{Lines: nonNil(p.Lines), Note: p.Note}
+}
+
 // Rename gives an authentication another name. The requests that use it are changed to the new name.
 func (s *AuthsService) Rename(key, name string) error {
 	return s.settle(func(done func(error)) {
@@ -214,8 +270,19 @@ func (s *AuthsService) view() AuthsView {
 		v.Auths = append(v.Auths, NamedAuthView{
 			Key: namedAuthKey(a), Collection: string(a.Collection), CollectionName: a.CollectionName, Name: a.Name,
 			Description: a.Description, Scheme: "scheme:" + a.Auth.Type, SchemeLabel: labels[a.Auth.Type],
-			Fields: authFields(a.Auth.Type, a.Auth.Params), Uses: nonNil(a.Uses),
+			Fields: suggestSecrets(a.Name, authFields(a.Auth.Type, a.Auth.Params)), Uses: nonNil(a.Uses),
 		})
 	}
 	return v
+}
+
+// suggestSecrets gives each credential field the {{secret.name}} the form offers for it, made from the authentication's
+// name: a name taken from the field alone ({{secret.value}}) would collide across authentications.
+func suggestSecrets(authName string, fields []AuthFieldView) []AuthFieldView {
+	for i, f := range fields {
+		if f.Secret {
+			fields[i].Suggest = "{{secret." + vm.SuggestSecretName(authName, f.Name) + "}}"
+		}
+	}
+	return fields
 }

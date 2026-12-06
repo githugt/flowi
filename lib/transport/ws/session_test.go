@@ -136,3 +136,27 @@ func TestSession_Close_should_be_safe_twice(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSession_Unread_should_count_the_messages_no_receive_has_taken(t *testing.T) {
+	// Before: nothing said how many messages a connection held when it was closed.
+	// Arrange
+	s, err := ws.New().Open(t.Context(), transport.Operation{Server: echoServer(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	unread := s.(transport.Unreader)
+
+	// Act
+	_, recvErr := s.Receive(t.Context(), transport.Receive{Count: 1, Timeout: 2 * time.Second}) // the greeting
+	_, sendErr := s.Send(t.Context(), transport.Message{Body: []byte("ping")})
+	deadline := time.Now().Add(5 * time.Second)
+	for unread.Unread() < 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Assert
+	if recvErr != nil || sendErr != nil || unread.Unread() != 1 {
+		t.Fatalf("receive %v, send %v, unread %d, want 1 (the reply)", recvErr, sendErr, unread.Unread())
+	}
+}

@@ -146,3 +146,35 @@ func TestProtocolVerb_should_name_amqp_1_0_apart_from_amqp(t *testing.T) {
 		t.Errorf("verbs: %q %q %q", ProtocolVerb(ProtocolAMQP10), ProtocolOfVerb("AMQP1"), ProtocolOfVerb("AMQP"))
 	}
 }
+
+func TestAsync_CanKeepOpen_should_say_which_requests_keep_their_connection(t *testing.T) {
+	tests := []struct {
+		name string
+		a    Async
+		want bool
+	}{
+		{"websocket", Async{Protocol: ProtocolWS}, true},
+		{"event stream", Async{Protocol: ProtocolSSE}, true},
+		{"mqtt 5 by default", Async{Protocol: ProtocolMQTT}, true},
+		{"mqtt 3.1.1", Async{Protocol: ProtocolMQTT, Binding: []KeyValue{{Key: "version", Value: "3.1.1"}}}, false},
+		{"core nats", Async{Protocol: ProtocolNATS}, true},
+		{"jetstream", Async{Protocol: ProtocolNATS, Binding: []KeyValue{{Key: "stream", Value: "orders"}}}, false},
+		{"kafka", Async{Protocol: "kafka"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.a.CanKeepOpen(); got != tt.want {
+				t.Fatalf("CanKeepOpen() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAsync_Listens_should_need_a_receive_as_well(t *testing.T) {
+	if (Async{Protocol: ProtocolWS, Send: &AsyncSend{}}).Listens() {
+		t.Fatal("a request that only sends has nothing to listen for")
+	}
+	if !(Async{Protocol: ProtocolWS, Receive: &AsyncReceive{}}).Listens() {
+		t.Fatal("a WebSocket that receives can keep listening")
+	}
+}

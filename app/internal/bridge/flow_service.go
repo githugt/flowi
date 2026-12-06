@@ -79,7 +79,10 @@ type DataEdge struct {
 }
 
 type openFlow struct {
-	doc      *vm.FlowDoc
+	doc *vm.FlowDoc
+	// fileless: the document has no flow file (a request's hooks, adopted under a row of its own), so a reload of the
+	// workspace has nothing to look it up by and must leave it alone.
+	fileless bool
 	run      *vm.FlowRun
 	history  *vm.RunHistory
 	selected string   // the step the inspector shows
@@ -143,9 +146,15 @@ func (s *FlowService) open(node string) (FlowView, error) {
 			}
 		})
 		// The hook ticks on the cards are part of the flow view, so a run's change publishes both.
+		wasRunning := false
 		o.run.OnChange(func() {
 			if !open() {
 				return
+			}
+			if now := o.run.Running(); now != wasRunning {
+				// A run began or ended: the Schedules rows show it, and read the report it saved when it ends.
+				wasRunning = now
+				s.app.schedules.runChanged(now)
 			}
 			s.app.emit("flowrun", FlowRunEvent{Node: node, Run: runViewOf(o)})
 			s.app.emit("flow", s.view(node, o))
@@ -167,7 +176,7 @@ func (s *FlowService) open(node string) (FlowView, error) {
 // editable under row, with the flow editor's commands.
 func (s *FlowService) adopt(row string, doc *vm.FlowDoc) {
 	doc.UseGraphView()
-	o := &openFlow{doc: doc, run: vm.NewFlowRun(s.app.backend, s.app.worker, doc), history: vm.NewRunHistory(s.app.backend, s.app.worker, doc)}
+	o := &openFlow{doc: doc, fileless: true, run: vm.NewFlowRun(s.app.backend, s.app.worker, doc), history: vm.NewRunHistory(s.app.backend, s.app.worker, doc)}
 	doc.OnChange(func() { s.app.emit("flow", s.view(row, o)) })
 	s.docs[row] = o
 }
@@ -267,14 +276,35 @@ func dataEdgesOf(d *vm.FlowDoc, g canvas.Diagram) []DataEdge {
 			unitOf[n] = u.ID
 		}
 	}
-	out := []DataEdge{}
+	var out []DataEdge
+	vias := map[[2]string][]string{} // the values passing between two units, in the order they are read
 	for _, l := range analysis.DataLinks(d.Draft()) {
 		from, to := unitOf[l.From], unitOf[l.To]
-		if from != "" && to != "" && from != to {
-			out = append(out, DataEdge{From: from, To: to, Label: l.Via})
+		if from == "" || to == "" || from == to {
+			continue
 		}
+		key := [2]string{from, to}
+		if len(vias[key]) == 0 {
+			out = append(out, DataEdge{From: from, To: to})
+		}
+		vias[key] = append(vias[key], l.Via)
+	}
+	for i, e := range out {
+		out[i].Label = dataLabel(vias[[2]string{e.From, e.To}])
+	}
+	if out == nil {
+		return []DataEdge{}
 	}
 	return out
+}
+
+// dataLabel names the values on one arc by their whole paths ("Create_Example.body.id"). Two fit; more are counted.
+func dataLabel(vias []string) string {
+	const shown = 2
+	if len(vias) <= shown {
+		return strings.Join(vias, ", ")
+	}
+	return fmt.Sprintf("%s +%d more", strings.Join(vias[:shown], ", "), len(vias)-shown)
 }
 
 func (s *FlowService) cardsOf(o *openFlow, g canvas.Diagram) map[string]Card {

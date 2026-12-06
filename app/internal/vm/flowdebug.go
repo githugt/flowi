@@ -154,7 +154,7 @@ func (r *FlowRun) runPart(from int, single, withFirst bool) {
 		r.changed()
 		return
 	}
-	r.start(r.dbg.env, r.dbg.inputs, slices.Clone(ids[from:end]), engine.PurposeDebug)
+	r.start(r.dbg.env, r.dbg.inputs, slices.Clone(ids[from:end]), engine.PurposeDebug, nil)
 }
 
 // debugAfter is called when a part ends: it pauses before the next breakpoint when the part passed, and ends the

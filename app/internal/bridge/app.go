@@ -145,6 +145,9 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	// flagged.
 	a.workspace.OnChange(func() {
 		for _, o := range a.flows.docs {
+			if o.fileless {
+				continue // a request's hooks are not a flow of the collection: looking them up would say "removed"
+			}
 			c, f, found := a.workspace.Flow(o.doc.Target())
 			o.doc.Reloaded(c, f, found)
 		}

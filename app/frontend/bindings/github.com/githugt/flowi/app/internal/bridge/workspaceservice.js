@@ -353,6 +353,30 @@ export function RevealWorkspace() {
 }
 
 /**
+ * SearchHistory looks through the responses the sends saved and the saved runs of the flows, for the words and the
+ * `response:` and `last:` terms of the Find box. It reads files, so it runs off the actor; nothing is kept. A stretch of
+ * a body is shown around the word that matched, with anything that looks like a credential cut out.
+ * @param {$models.HistoryQueryView} q
+ * @returns {$CancellablePromise<$models.HistoryHitView[]>}
+ */
+export function SearchHistory(q) {
+    return $Call.ByID(3540285006, q).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType12($result);
+    }));
+}
+
+/**
+ * SearchIndex lists what the Cmd/Ctrl+K search looks through, built from the loaded workspace each time the box opens, so
+ * it is never out of date and nothing is kept. Names only: no variable, secret or token value is in it.
+ * @returns {$CancellablePromise<$models.SearchEntryView[]>}
+ */
+export function SearchIndex() {
+    return $Call.ByID(4270119626).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType14($result);
+    }));
+}
+
+/**
  * SelectEnvironment chooses the environment requests and flows run with.
  * @param {string} name
  * @returns {$CancellablePromise<void>}
@@ -381,7 +405,7 @@ export function SetLabels(node, tags, status, dropComments) {
  */
 export function Sidebar() {
     return $Call.ByID(2228153562).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType11($result);
+        return $$createType15($result);
     }));
 }
 
@@ -400,7 +424,7 @@ export function ToggleFavourite(node) {
  */
 export function Tree() {
     return $Call.ByID(1035379242).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType12($result);
+        return $$createType16($result);
     }));
 }
 
@@ -416,5 +440,9 @@ const $$createType7 = $models.LabelsView.createFrom;
 const $$createType8 = $models.LocationView.createFrom;
 const $$createType9 = $models.MenuEntry.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = $models.SidebarView.createFrom;
-const $$createType12 = $models.Tree.createFrom;
+const $$createType11 = $models.HistoryHitView.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = $models.SearchEntryView.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = $models.SidebarView.createFrom;
+const $$createType16 = $models.Tree.createFrom;

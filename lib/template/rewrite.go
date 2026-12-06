@@ -103,3 +103,74 @@ func startsIdent(s string, i int) bool {
 func followsIdent(s string, i int) bool {
 	return i > 0 && (isIdentByte(s[i-1]) || s[i-1] == '$')
 }
+
+// interpolate turns a {{ placeholder }} inside a string literal of a bare expression (an assert check, a when) into
+// the value it names, so body.name == "{{example_name}}" compares with the variable's value:
+//
+//	body.name == "id-{{n}}"  →  body.name == ("id-" + __str(n) + "")
+//
+// Before: the braces were part of the text, so that check compared with the characters {{example_name}} and could
+// never pass, and "{{example-id}}" != empty always did. Braces around an expression outside a string are dropped
+// ({{x}} != empty reads as (x) != empty). A literal without braces, and one whose braces never close, stay as written. Template placeholders do not come here: the text around them is already a template.
+func interpolate(src string) string {
+	if !strings.Contains(src, openDelim) {
+		return src
+	}
+	var out strings.Builder
+	for i := 0; i < len(src); i++ {
+		if strings.HasPrefix(src[i:], openDelim) {
+			// {{ x }} outside a string: braces around an expression are just that expression. Before: expr read
+			// the first brace as the start of a map and failed with "a map key must be a quoted string".
+			if end := closingDelim(src, i+len(openDelim)); end > 0 {
+				if inner := strings.TrimSpace(src[i+len(openDelim) : end]); inner != "" {
+					out.WriteString("(" + inner + ")")
+					i = end + len(closeDelim) - 1
+					continue
+				}
+			}
+		}
+		if !isQuote(src[i]) || src[i] == '`' {
+			out.WriteByte(src[i])
+			continue
+		}
+		end := skipString(src, i)
+		lit := src[i : end+1]
+		if end > i && src[end] == src[i] && strings.Contains(lit, openDelim) {
+			if joined, ok := joinPlaceholders(src[i], src[i+1:end]); ok {
+				out.WriteString(joined)
+				i = end
+				continue
+			}
+		}
+		out.WriteString(lit)
+		i = end
+	}
+	return out.String()
+}
+
+// joinPlaceholders writes the text of a string literal (without its quotes) as a sum of its pieces: each piece of
+// text as a literal again, each placeholder as __str(expression). ok is false when a placeholder never closes.
+func joinPlaceholders(quote byte, body string) (string, bool) {
+	var parts []string
+	for body != "" {
+		start := strings.Index(body, openDelim)
+		if start < 0 {
+			parts = append(parts, string(quote)+body+string(quote))
+			break
+		}
+		if start > 0 {
+			parts = append(parts, string(quote)+body[:start]+string(quote))
+		}
+		end := closingDelim(body, start+len(openDelim))
+		if end < 0 {
+			return "", false
+		}
+		inner := strings.TrimSpace(body[start+len(openDelim) : end])
+		if inner == "" {
+			return "", false
+		}
+		parts = append(parts, strFunc+"("+inner+")")
+		body = body[end+len(closeDelim):]
+	}
+	return "(" + strings.Join(append([]string{string(quote) + string(quote)}, parts...), " + ") + ")", true
+}

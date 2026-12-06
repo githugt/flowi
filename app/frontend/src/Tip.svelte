@@ -69,7 +69,7 @@
 <style>
   .tip { display: inline-flex; vertical-align: middle; font-weight: 400; text-transform: none; letter-spacing: 0; }
   .pop {
-    position: fixed; z-index: var(--z-top); box-sizing: border-box; padding: var(--sp-2) 10px; pointer-events: none;
+    position: fixed; z-index: var(--z-tip); box-sizing: border-box; padding: var(--sp-2) 10px; pointer-events: none;
     background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
     font-size: var(--fs-sm); line-height: 1.45; text-align: left; white-space: normal;
   }

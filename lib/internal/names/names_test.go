@@ -56,3 +56,29 @@ func TestNormalize_should_give_the_spelling_Valid_accepts(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// Before: no name could hold a space, so an authentication called "Example api-key" was refused.
+func TestValidWith_should_allow_a_single_space_inside_a_name_only_when_asked(t *testing.T) {
+	tests := []struct {
+		name   string
+		spaces bool
+		want   bool
+	}{
+		{"Example api-key", true, true},
+		{"Example api-key", false, false},
+		{"Café menu", true, true},
+		{" lead", true, false},
+		{"trail ", true, false},
+		{"two  spaces", true, false},
+		{"tab\tbed", true, false},
+		{"a b/c", true, false},
+		{"con ", true, false},
+		{"ok-1", true, true},
+		{"ok-1", false, true},
+	}
+	for _, tt := range tests {
+		if got := names.ValidWith(tt.name, tt.spaces); got != tt.want {
+			t.Errorf("ValidWith(%q, %v) = %v, want %v", tt.name, tt.spaces, got, tt.want)
+		}
+	}
+}

@@ -119,6 +119,9 @@ func (s *SecretsService) settle(start func(done func(error))) error {
 // and stores value for it. It answers "" when done, or what went wrong: the request editor moves a password out of
 // a connection string with it.
 func (s *SecretsService) Declare(environment, name, value string) string {
+	if !vm.ValidSecretName(name) {
+		return "A secret name is letters, digits, _ and -, and starts with a letter or _."
+	}
 	out := make(chan string, 1)
 	s.app.actor.Do(func() {
 		s.vm.Declare(flowi.SecretInfo{Environment: environment, Name: name}, value, func(err error) {

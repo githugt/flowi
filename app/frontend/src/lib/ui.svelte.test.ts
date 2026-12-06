@@ -14,6 +14,18 @@ afterEach(() => vi.useRealTimers())
 
 const prompt = (over: Partial<PromptDialog> = {}): PromptDialog => ({ kind: 'prompt', title: 'Rename', label: 'Name', initial: 'old', done: () => {}, ...over })
 
+describe('ui toast', () => {
+  // Before: `toast` was a method, and the screens hand it on as `reported(call, ui.toast)`: called bare it had no
+  // `this`, and every saved or failed action of those screens ended in "this.toasts is undefined" instead of its text.
+  it('should show the text when it is handed on without the store, as reported() gets it', () => {
+    const { toast } = ui
+
+    toast('Saved', 'info')
+
+    expect(ui.toasts.map((t) => t.text)).toEqual(['Saved'])
+  })
+})
+
 describe('ui menu', () => {
   it('should open with its items and close, and ignore a menu with none', () => {
     // Arrange
@@ -238,5 +250,19 @@ describe('ui toasts', () => {
 
     // Assert
     expect(ui.toasts.map((t) => [t.text, t.level])).toEqual([['boom', 'error']])
+  })
+})
+
+describe('ui.confirm', () => {
+  it('should mark a confirm dangerous only when asked, whatever its action is called', () => {
+    // Act
+    ui.confirm('A', 'text', () => {}, 'Send and change data', true)
+    const asked = ui.dialog
+    ui.confirm('B', 'text', () => {}, 'Delete')
+
+    // Assert
+    expect(asked && asked.kind === 'confirm' && asked.danger).toBe(true)
+    expect(ui.dialog && ui.dialog.kind === 'confirm' && ui.dialog.danger).toBe(false)
+    ui.dismiss()
   })
 })

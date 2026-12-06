@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -17,11 +18,13 @@ import (
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/bridge"
 	"github.com/githugt/flowi/app/internal/canvas"
+	"github.com/githugt/flowi/app/internal/vm"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
 )
 
@@ -477,6 +480,9 @@ func TestRequestService_setters_should_edit_the_selected_version(t *testing.T) {
 
 	if got.Current.URL != "{{env.base_url}}/signin" || len(got.Current.Query) != 1 || got.Current.Query[0].Key != "next" {
 		t.Fatalf("url %q query %+v", got.Current.URL, got.Current.Query)
+	}
+	if !slices.Equal(got.Auth.Preview.Lines, []string{"Authorization: Bearer {{secret.token}}"}) {
+		t.Fatalf("preview %+v", got.Auth.Preview) // Before: the Auth section showed a sentence made in the front end
 	}
 	if got.Auth.Kind != "bearer" || got.Auth.Value != "{{secret.token}}" || got.BodyKind != "text" || got.Current.Body.JSON != `{"a":1}` {
 		t.Fatalf("auth %+v, body kind %q, body %+v", got.Auth, got.BodyKind, got.Current.Body)
@@ -1104,6 +1110,59 @@ func TestRequestService_BugReport_should_write_the_last_send_as_markdown_and_say
 	}
 }
 
+// Before: a failed response was a status chip and a body: the reader worked out what it meant.
+func TestRequestService_Given_a_failed_send_When_it_is_a_429_Then_the_view_carries_a_diagnosis_and_the_ticket_the_reason(t *testing.T) {
+	reqs, v, pub, b := openLogin(t)
+	b.NextSend = &vmtest.Sending{Result: engine.SendResult{Status: engine.StatusFailed, Seed: 8,
+		Record: &engine.Record{Status: 429, Version: "1", RequestPath: "auth/login", At: time.Now(), Header: []engine.Header{{Name: "Retry-After", Value: "6"}}, Body: engine.Body{JSON: map[string]any{"error": "rate_limited"}}}}}
+
+	reqs.Send(v.Node, "")
+	got := pub.last["request"].(bridge.RequestView)
+	ticket, err := reqs.BugReport(v.Node)
+
+	if got.Response == nil || got.Response.Diagnosis == nil || got.Response.Diagnosis.Kind != vm.DiagRateLimit || got.Response.Diagnosis.RetryAt == "" {
+		t.Fatalf("no rate-limit diagnosis: %+v", got.Response)
+	}
+	if err != nil || !strings.Contains(ticket.Text, "**Why it failed**") || !strings.Contains(ticket.Text, "You are sending too fast") {
+		t.Fatalf("err %v ticket:\n%s", err, ticket.Text)
+	}
+}
+
+// Before: any send problem dimmed the response as an old one, so the answer to a send that did fail (a timeout, a TLS
+// error) could not carry its own explanation, and a refused send would have shown the old response's explanation.
+func TestRequestService_Given_a_send_problem_When_the_send_has_its_own_response_Then_it_keeps_the_diagnosis_but_a_refused_send_does_not(t *testing.T) {
+	reqs, v, pub, b := openLogin(t)
+	b.NextSend = &vmtest.Sending{Result: engine.SendResult{Status: engine.StatusError, Seed: 8,
+		Diags:  diag.List{diag.New(diag.CodeHTTPTimeout, diag.Location{}, map[string]string{"timeout": "30s"})},
+		Record: &engine.Record{Version: "1", RequestPath: "auth/login", At: time.Now(), Attempts: []engine.AttemptRecord{{Error: "timed out after 30s"}}}}}
+	reqs.Send(v.Node, "")
+	own := pub.last["request"].(bridge.RequestView)
+
+	b.SendErr = errors.New("the backend is down")
+	reqs.Send(v.Node, "")
+	refused := pub.last["request"].(bridge.RequestView)
+
+	if own.SendError == "" || own.Response == nil || own.Response.Diagnosis == nil || own.Response.Diagnosis.Kind != vm.DiagTimeout {
+		t.Fatalf("a timeout with its own record should be diagnosed: %+v", own.Response)
+	}
+	if refused.SendError == "" || refused.Response == nil || refused.Response.Diagnosis != nil {
+		t.Fatalf("a refused send shows the older response, which is not what failed: %+v", refused.Response)
+	}
+}
+
+// Before: nothing said which failures it could not explain, so a wrong guess would have looked like the rule.
+func TestRequestService_Given_a_send_that_passed_Then_the_view_has_no_diagnosis_and_the_ticket_no_reason(t *testing.T) {
+	reqs, v, pub, _ := openLogin(t)
+
+	reqs.Send(v.Node, "")
+	got := pub.last["request"].(bridge.RequestView)
+	ticket, _ := reqs.BugReport(v.Node)
+
+	if got.Response == nil || got.Response.Diagnosis != nil || strings.Contains(ticket.Text, "Why it failed") {
+		t.Fatalf("a passing send was diagnosed: %+v\n%s", got.Response, ticket.Text)
+	}
+}
+
 // Before: the pane could not say how a response differed from the one before it.
 func TestRequestService_ComparePrevious_should_list_what_changed_since_the_earlier_send(t *testing.T) {
 	reqs, v, _, b := openLogin(t)
@@ -1553,6 +1612,33 @@ func TestFlowService_view_should_list_the_values_that_pass_between_steps(t *test
 
 	if len(got.Data) == 0 && len(got.Form.Step.UsedBy) == 0 {
 		t.Fatalf("no data links: %+v", got.Form.Step)
+	}
+}
+
+func TestFlowService_view_should_label_a_data_arc_with_the_whole_path_of_the_value(t *testing.T) {
+	// Before: the arc said "b.body" for {{nodes.b.body.id}}, so it did not say which value moved.
+	flows, v, pub := openSignup(t)
+	flows.Select(v.Node, "a")
+	flows.SetParam(v.Node, "value", "{{nodes.b.body.id}}")
+	got := lastView(pub)
+
+	var labels []string
+	for _, e := range got.Data {
+		labels = append(labels, e.Label)
+	}
+	if len(labels) != 1 || labels[0] != "b.body.id" {
+		t.Fatalf("data labels %v, want [b.body.id]", labels)
+	}
+}
+
+func TestFlowService_view_should_join_the_values_of_one_arc_and_count_the_rest(t *testing.T) {
+	flows, v, pub := openSignup(t)
+	flows.Select(v.Node, "a")
+	flows.SetParam(v.Node, "value", "{{nodes.b.body.id}} {{nodes.b.body.name}} {{nodes.b.headers.etag}}")
+	got := lastView(pub)
+
+	if len(got.Data) != 1 || got.Data[0].Label != "b.body.id, b.body.name +1 more" {
+		t.Fatalf("data %+v, want one arc named by two paths and a count", got.Data)
 	}
 }
 

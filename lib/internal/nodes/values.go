@@ -23,6 +23,9 @@ func runValues(n model.Node, s *State) Outcome {
 			continue
 		}
 		s.Vars.Set(v.Name, got)
+		if v.Keep != "" && s.Keep != nil {
+			s.Keep(v.Keep, v.Name, got)
+		}
 		written[v.Name] = got
 	}
 	return Outcome{Outputs: written, Diags: diags}

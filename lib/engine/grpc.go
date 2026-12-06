@@ -363,7 +363,7 @@ func previewGRPC(in buildInput, includeSecrets bool) Preview {
 	if b.sent.Body != nil {
 		masked.BodyKind, masked.Body = "text", b.sent.Body.Text
 	}
-	out := Preview{Masked: masked, Diags: diags}
+	out := Preview{Masked: masked, Diags: diags, auth: b.auth}
 	if includeSecrets {
 		exact := PreviewRequest{Method: b.sent.Method, URL: model.GRPCTargetURL(b.call.Server, b.call.Method), Headers: b.sent.Header}
 		if b.call.JSON != nil {

@@ -38,6 +38,10 @@ type Activity struct {
 	LastStatus   string // the status of the last run: passed, failed, error, cancelled
 	LastSuccess  time.Time
 	LastFailure  time.Time
+	// Pristine is the FileSum of a request's file as its creation left it (with the hooks the blueprint seeded), kept
+	// only for a request made from a starter. While the file still has that sum the request is fresh: nobody has
+	// worked on it, so deleting it needs no trip through the trash (see requestIsFresh). Empty for anything else.
+	Pristine string `json:",omitempty"`
 }
 
 // Activity kinds.

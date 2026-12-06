@@ -5,6 +5,7 @@ package yamlcodec
 import (
 	"bytes"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -309,6 +310,20 @@ func TestDecodeRequest_should_read_and_write_a_receive_count_of_all(t *testing.T
 
 	if err != nil || r.Versions[0].Async.Receive.Count != -1 || string(out) != src {
 		t.Fatalf("count %d err %v\n%s", r.Versions[0].Async.Receive.Count, err, out)
+	}
+}
+
+func TestDecodeRequest_should_read_and_write_a_receive_that_does_not_time_out(t *testing.T) {
+	// Before: a receive always had a timeout, so there was no way to listen until the send was stopped.
+	c := newCodec()
+	src := regexp.MustCompile(`count: 2\n( +)timeout: 10s\n`).ReplaceAllString(asyncRequest, "count: all\n${1}no_timeout: true\n")
+
+	r, diags := c.DecodeRequest("r.req.yaml", "r", []byte(src))
+	requireNoDiagnostics(t, diags)
+	out, err := c.EncodeRequest(r)
+
+	if got := r.Versions[0].Async.Receive; err != nil || !got.NoTimeout || got.Count != -1 || string(out) != src {
+		t.Fatalf("receive %+v err %v\n%s", got, err, out)
 	}
 }
 

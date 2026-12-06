@@ -250,6 +250,31 @@
         }
       }
     },
+    "cookies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storage": {
+          "type": "string",
+          "enum": [
+            "file",
+            "encrypted",
+            "memory"
+          ],
+          "default": "file"
+        }
+      }
+    },
+    "names": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spaces": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
     "vault": {
       "type": "object",
       "additionalProperties": false,
@@ -551,7 +576,22 @@
         "drafts_trash_after": {
           "type": "string",
           "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$",
-          "default": "168h"
+          "default": "0s"
+        },
+        "drafts_trash_over_enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "drafts_trash_over": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 20
+        },
+        "trash_purge_after": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$",
+          "default": "720h"
         },
         "keep_history": {
           "type": "boolean",

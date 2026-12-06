@@ -32,6 +32,9 @@ func (w *Workspace) DuplicateRequestTo(t RequestTarget, to model.ID, path string
 	if !ok {
 		return RequestTarget{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(to)})
 	}
+	// Before: the typed text was checked as a path as it stood, so "Create order copy" was refused while the same
+	// text names a new request or a rename: the last part is a name, and its file takes the file-safe form.
+	path, name := pathForName(path)
 	if detail := requestPathProblem(path); detail != "" {
 		return RequestTarget{}, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": path, "detail": detail})
 	}
@@ -40,6 +43,9 @@ func (w *Workspace) DuplicateRequestTo(t RequestTarget, to model.ID, path string
 		return RequestTarget{}, err
 	}
 	copied := renamedRequest(r, path, file)
+	if name != filepath.Base(path) {
+		copied.Name = name // typed with spaces: the name keeps them, the file does not
+	}
 	copied.ID, copied.Edit = w.newID(), nil
 	data, err := w.store.EncodeRequest(copied)
 	if err != nil {
@@ -71,6 +77,7 @@ func (w *Workspace) DuplicateFlow(t FlowTarget, path string) (FlowTarget, error)
 	if err != nil {
 		return FlowTarget{}, err
 	}
+	path, name := pathForName(path) // as for a new flow: "Sign up copy" is a name, its file is Sign-up-copy
 	if detail := requestPathProblem(path); detail != "" {
 		return FlowTarget{}, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": path, "detail": detail})
 	}
@@ -82,6 +89,9 @@ func (w *Workspace) DuplicateFlow(t FlowTarget, path string) (FlowTarget, error)
 	copied.ID, copied.Path, copied.File = w.newID(), path, file
 	if f.Name == "" || f.Name == filepath.Base(f.Path) {
 		copied.Name = filepath.Base(path)
+	}
+	if name != filepath.Base(path) {
+		copied.Name = name
 	}
 	data, err := w.store.EncodeFlow(c, copied)
 	if err != nil {

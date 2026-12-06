@@ -75,6 +75,7 @@ func placeholder(s string, offset int) (*expression, int, error) {
 	if err != nil {
 		return nil, 0, &SyntaxError{Offset: offset, Detail: err.Error()}
 	}
+	e.src = src
 	return e, end + len(closeDelim), nil
 }
 

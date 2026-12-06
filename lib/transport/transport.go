@@ -42,6 +42,9 @@ type Message struct {
 type Receive struct {
 	Count   int
 	Timeout time.Duration
+	// NoTimeout, with a negative Count, listens with no timeout: only the context ending (the send being stopped)
+	// ends the receive, and it ends it without an error, with the messages kept so far.
+	NoTimeout bool
 	// Match, when set, decides whether a message counts; a message that does
 	// not match is dropped. An error stops the receive.
 	Match func(Message) (bool, error)
@@ -138,6 +141,9 @@ const (
 	DefaultTimeout = 30 * time.Second
 )
 
+// Untimed reports whether r listens until it is stopped: it keeps everything and has no timeout.
+func (r Receive) Untimed() bool { return r.Count < 0 && r.NoTimeout }
+
 // Normalized returns r with its defaults filled in.
 func (r Receive) Normalized() Receive {
 	if r.Count == 0 {
@@ -197,16 +203,23 @@ func Wait(ctx context.Context, r Receive, in <-chan Message, fail <-chan error) 
 // cause, a lost connection).
 func collect(ctx context.Context, r Receive, next func(context.Context) (Message, error)) ([]Message, error) {
 	r = r.Normalized()
-	ctx, cancel := context.WithTimeoutCause(ctx, r.Timeout, ErrTimeout)
-	defer cancel()
+	all := r.Count < 0
+	untimed := r.Untimed()
+	if !untimed {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeoutCause(ctx, r.Timeout, ErrTimeout)
+		defer cancel()
+	}
 	var kept []Message
 	var size int64
-	all := r.Count < 0
 	for all || len(kept) < r.Count {
 		m, err := next(ctx)
 		if err != nil {
 			if all && errors.Is(err, ErrTimeout) {
 				return kept, nil // listening for the whole time: the time passing is how it ends
+			}
+			if untimed && errors.Is(err, context.Canceled) {
+				return kept, nil // listening until stopped: the stop is how it ends
 			}
 			return kept, err
 		}

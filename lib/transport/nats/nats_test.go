@@ -169,8 +169,64 @@ func TestRun_should_get_the_reply_on_reply_to_and_not_its_own_message(t *testing
 	}
 }
 
+// Before: nothing told the responder where to answer unless reply_to was bound, so a service that replies to its
+// requester (as nats request expects) was never heard and the receive timed out.
+func TestRun_Given_a_send_and_a_receive_with_no_reply_to_Then_it_asks_for_the_reply_like_a_request(t *testing.T) {
+	url := startServer(t, nil)
+	responder := connect(t, url)
+	if _, err := responder.Subscribe("svc.get", func(m *natsgo.Msg) {
+		if m.Reply != "" {
+			_ = responder.Publish(m.Reply, append([]byte("got:"), m.Data...))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := responder.Flush(); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := nats.New().Run(t.Context(), transport.Operation{
+		Server: url, Channel: "svc.get", Send: &transport.Message{Body: []byte(`{"id":1}`)}, Receive: &transport.Receive{Timeout: 5 * time.Second},
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := bodies(res.Received); len(got) != 1 || got[0] != `got:{"id":1}` {
+		t.Fatalf("received %v", got)
+	}
+}
+
+func TestRun_Given_a_send_alone_Then_no_reply_address_goes_out(t *testing.T) {
+	url := startServer(t, nil)
+	listener := connect(t, url)
+	seen := make(chan string, 1)
+	if _, err := listener.Subscribe("svc.fire", func(m *natsgo.Msg) { seen <- m.Reply }); err != nil {
+		t.Fatal(err)
+	}
+	if err := listener.Flush(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := nats.New().Run(t.Context(), transport.Operation{Server: url, Channel: "svc.fire", Send: &transport.Message{Body: []byte("x")}})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply := <-seen; reply != "" {
+		t.Fatalf("reply address %q on a send with nothing to receive", reply)
+	}
+}
+
 func TestRun_should_not_get_its_own_message_on_the_same_subject(t *testing.T) {
 	url := startServer(t, nil)
+	listener := connect(t, url)
+	if _, err := listener.Subscribe("same.subject", func(*natsgo.Msg) {}); err != nil { // someone is there, and says nothing
+		t.Fatal(err)
+	}
+	if err := listener.Flush(); err != nil {
+		t.Fatal(err)
+	}
 
 	res, err := nats.New().Run(t.Context(), transport.Operation{
 		Server: url, Channel: "same.subject", Send: &transport.Message{Body: []byte("mine")},
@@ -179,6 +235,25 @@ func TestRun_should_not_get_its_own_message_on_the_same_subject(t *testing.T) {
 
 	if !errors.Is(err, transport.ErrTimeout) || len(res.Received) != 0 {
 		t.Fatalf("err %v received %v", err, bodies(res.Received))
+	}
+}
+
+// Before: a request to a subject nothing listens on waited for its whole timeout; with a reply address the server
+// answers at once that nobody is there, and that is now the error.
+func TestRun_Given_a_request_to_a_subject_nobody_listens_on_Then_it_fails_at_once_saying_so(t *testing.T) {
+	url := startServer(t, nil)
+	started := time.Now()
+
+	res, err := nats.New().Run(t.Context(), transport.Operation{
+		Server: url, Channel: "nobody.home", Send: &transport.Message{Body: []byte("hello?")},
+		Receive: &transport.Receive{Timeout: 10 * time.Second},
+	})
+
+	if !errors.Is(err, nats.ErrNoResponders) || !strings.Contains(err.Error(), "nobody.home") || len(res.Received) != 0 {
+		t.Fatalf("err %v received %v", err, bodies(res.Received))
+	}
+	if time.Since(started) > 5*time.Second {
+		t.Fatalf("took %s: it waited for the timeout", time.Since(started))
 	}
 }
 

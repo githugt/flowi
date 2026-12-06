@@ -210,3 +210,15 @@ func TestCardsOf_Given_a_loop_control_in_a_condition_Then_it_says_round_in_a_run
 		t.Fatalf("sublines %q: the nearest loop decides the wording", got)
 	}
 }
+
+func TestCardFacts_Given_a_receive_with_no_timeout_Then_the_wait_says_until_stopped(t *testing.T) {
+	c := cardCollection()
+	c.Requests[1].Versions[0].Async.Receive = &model.AsyncReceive{Count: -1, NoTimeout: true}
+	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R2"}}}
+
+	got := vm.CardFacts(c, n)
+
+	if got.ReceiveCount != -1 || got.ReceiveWait != "until stopped" {
+		t.Fatalf("got count %d wait %q", got.ReceiveCount, got.ReceiveWait)
+	}
+}

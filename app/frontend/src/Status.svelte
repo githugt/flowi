@@ -24,7 +24,7 @@
 <span class="status {tone}" class:plain class:block>{@render children()}</span>
 
 <style>
-  .status { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px 0 7px; border-radius: var(--r-pill); font: 600 var(--fs-xs)/20px var(--font, system-ui); background: color-mix(in srgb, var(--muted) 20%, transparent); color: var(--text); }
+  .status { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px 0 7px; border-radius: var(--r-pill); font: 600 var(--fs-xs)/20px var(--font, system-ui); background: color-mix(in srgb, var(--muted) 20%, transparent); color: var(--text); transition: background-color var(--t-base) var(--ease-out), color var(--t-base) var(--ease-out); }
   .status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
   .ok { background: var(--ok-t); color: var(--ok); }
   .warn { background: var(--warn-t); color: var(--warn); }

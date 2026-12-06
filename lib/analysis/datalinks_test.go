@@ -22,7 +22,7 @@ func TestDataLinks_should_link_the_reader_of_an_output_or_a_variable_to_its_make
 	got := DataLinks(f)
 
 	want := []DataLink{
-		{From: "login", To: "grab", Via: "login.body"},
+		{From: "login", To: "grab", Via: "login.body.token"},
 		{From: "grab", To: "shout", Via: "token"},
 		{From: "shout", To: "show", Via: "loud"},
 		{From: "shout", To: "show", Via: "shout.loud"},
@@ -59,7 +59,26 @@ func TestDataLinks_should_find_readers_inside_containers_and_ignore_unknown_node
 
 	got := DataLinks(f)
 
-	want := []DataLink{{From: "list", To: "each", Via: "list.body"}}
+	want := []DataLink{{From: "list", To: "each", Via: "list.body.items"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+// Before: the label cut the path after two steps, so a value read from {{nodes.create.body.id}} was named "create.body".
+func TestDataLinks_should_name_the_whole_path_that_is_read(t *testing.T) {
+	f := model.Flow{Nodes: []model.Node{
+		{ID: "create", Type: "request", Request: &model.RequestCall{}},
+		{ID: "show", Type: "log", Params: []model.Field{param("value", "{{nodes.create.body.id}} {{nodes.create.headers.location}} {{nodes.create.body.items[0].sku}}")}},
+	}}
+
+	got := DataLinks(f)
+
+	want := []DataLink{
+		{From: "create", To: "show", Via: "create.body.id"},
+		{From: "create", To: "show", Via: "create.headers.location"},
+		{From: "create", To: "show", Via: "create.body.items[0].sku"},
+	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}

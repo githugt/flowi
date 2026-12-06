@@ -3,6 +3,7 @@
   import ScreenPage from './ScreenPage.svelte'
   import Status from './Status.svelte'
   import EmptyState from './EmptyState.svelte'
+  import Skeleton from './Skeleton.svelte'
   import { reported } from './lib/reported'
   import TextInput from './TextInput.svelte'
   import HiddenChars from './HiddenChars.svelte'
@@ -128,6 +129,9 @@
   {#if view.error}<p class="err">{view.error}</p>{/if}
   {#if load.status === 'error'}
     <p class="err" role="alert">Could not load the secrets: {load.error} <Button small onclick={start}>Try again</Button></p>
+  {:else if load.status === 'loading'}
+    <!-- Before: the list popped in whole once the vault had answered, with the page blank (or waiting on the passphrase) until then. -->
+    <Skeleton rows={4} label="Reading the secrets" />
   {:else if mayShowEmpty(load, view.secrets.length)}<EmptyState icon="auth" learn={helpUrl('docs')} title="No secret is declared yet" hint={'Open an environment in the sidebar, add a variable and tick Secret; it then appears here to be given a value. Example: a database password, kept out of the request file as {{secret.db_password}}.'} compact />{/if}
   {#if view.secrets.length}
     <p class="tools">

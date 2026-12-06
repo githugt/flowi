@@ -40,6 +40,11 @@ func (w *Workspace) FlowWrites(t FlowTarget, draft *model.Flow) ([]FlowWrite, er
 	if draft != nil {
 		f = *draft
 	}
+	return w.writesOfFlow(c, f), nil
+}
+
+// writesOfFlow is FlowWrites for a flow already in hand, saved or not: the file it was read from is not needed.
+func (w *Workspace) writesOfFlow(c model.Collection, f model.Flow) []FlowWrite {
 	all := w.Collections()
 	var out []FlowWrite
 	visiting := map[string]bool{}
@@ -66,7 +71,7 @@ func (w *Workspace) FlowWrites(t FlowTarget, draft *model.Flow) ([]FlowWrite, er
 	}
 	visiting[f.File] = true
 	walk(c, f, f.Nodes, "")
-	return out, nil
+	return out
 }
 
 // requestWrites says how the request a node sends writes, if it does.
@@ -79,6 +84,17 @@ func requestWrites(all []model.Collection, c model.Collection, f model.Flow, cal
 	if !ok {
 		return "", false
 	}
+	return WritesOf(v)
+}
+
+// WritesOf says how sending version v changes data, if it does: the method of an HTTP request other than GET, HEAD and
+// OPTIONS, a GraphQL mutation (a query reads, though it is sent with POST), a gRPC call, a message sent, a query that
+// is allowed to write. The words are for a person: "POST", "GraphQL mutation", "MQTT message sent". A request that
+// only reads is "", false. A GraphQL document that cannot be read is assumed to write. It reads the version and never
+// sends.
+//
+// Before: the rule lived inside the flow's list of writing steps, so a request on its own could not ask the question.
+func WritesOf(v model.RequestVersion) (string, bool) {
 	switch v.Family() {
 	case model.FamilyGraphQL:
 		// A GraphQL query is sent with POST and still reads: the document says whether it writes.

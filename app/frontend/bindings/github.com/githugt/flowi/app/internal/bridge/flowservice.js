@@ -576,6 +576,35 @@ export function Insert(node, typ, listPath, index) {
 }
 
 /**
+ * InspectRun reads the saved run id and the saved run baseline (the last green one; "" for none) and lays them side by
+ * side: each step with its twin, the first difference and the variables that moved. The front end picks the baseline
+ * with the same rule the Runs tab uses, so there is one idea of "last green".
+ * @param {string} node
+ * @param {string} id
+ * @param {string} baseline
+ * @returns {$CancellablePromise<$models.RunInspectionView>}
+ */
+export function InspectRun(node, id, baseline) {
+    return $Call.ByID(1402441318, node, id, baseline).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType13($result);
+    }));
+}
+
+/**
+ * InspectStep reads one step of the saved run id line by line against the same step of the saved run baseline.
+ * @param {string} node
+ * @param {string} id
+ * @param {string} baseline
+ * @param {string} step
+ * @returns {$CancellablePromise<$models.StepInspectionView>}
+ */
+export function InspectStep(node, id, baseline, step) {
+    return $Call.ByID(664513507, node, id, baseline, step).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType14($result);
+    }));
+}
+
+/**
  * KeepMine lets the next save overwrite a change made to the file outside Flowi.
  * @param {string} node
  * @returns {$CancellablePromise<void>}
@@ -662,7 +691,7 @@ export function MoveInput(node, $from, to) {
  */
 export function NodeData(node, step, format) {
     return $Call.ByID(1833498023, node, step, format).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType15($result);
     }));
 }
 
@@ -674,7 +703,21 @@ export function NodeData(node, step, format) {
  */
 export function Open(node) {
     return $Call.ByID(641892547, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
+        return $$createType16($result);
+    }));
+}
+
+/**
+ * PartInputs lists the variables a run from (or only, or until) step would read from the last run and could be given
+ * another value: the inputs of "edit and re-run from here". None when the flow has not run in this window.
+ * @param {string} node
+ * @param {string} step
+ * @param {string} scope
+ * @returns {$CancellablePromise<$models.PartInputView[]>}
+ */
+export function PartInputs(node, step, scope) {
+    return $Call.ByID(774570399, node, step, scope).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType18($result);
     }));
 }
 
@@ -712,7 +755,7 @@ export function PartSeedNote(node, scope) {
  */
 export function PasteSteps(node, text) {
     return $Call.ByID(806089273, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType19($result);
     }));
 }
 
@@ -745,7 +788,7 @@ export function Preflight(node) {
  */
 export function Preview(node, unit, step, lift, x, y, snap) {
     return $Call.ByID(167706761, node, unit, step, lift, x, y, snap).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType16($result);
+        return $$createType20($result);
     }));
 }
 
@@ -861,6 +904,22 @@ export function Run(node, inputs) {
 }
 
 /**
+ * RunBugReport writes the saved run id as Markdown for a bug report: how it ended, the first difference from the
+ * baseline run, the steps, and for the step that failed and the first that differs its request, response, checks and
+ * problems. Every credential-named header, query parameter and JSON field is masked, as for a single request's report.
+ * @param {string} node
+ * @param {string} id
+ * @param {string} baseline
+ * @param {string} label
+ * @returns {$CancellablePromise<$models.RunReportView>}
+ */
+export function RunBugReport(node, id, baseline, label) {
+    return $Call.ByID(3421594152, node, id, baseline, label).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType21($result);
+    }));
+}
+
+/**
  * RunMatrix runs the saved flow once for every combination of the dimensions' values and returns the grid. inputs are
  * values for the flow's inputs that stay the same in every cell. A cell with no environment dimension runs in the
  * environment chosen in the top bar. Before: it ran in the default one, whatever was chosen. Progress arrives as the "matrix" event, and
@@ -872,7 +931,7 @@ export function Run(node, inputs) {
  */
 export function RunMatrix(node, dims, inputs) {
     return $Call.ByID(124973761, node, dims, inputs).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType17($result);
+        return $$createType22($result);
     }));
 }
 
@@ -889,6 +948,34 @@ export function RunPart(node, scope, inputs) {
 }
 
 /**
+ * RunPartEdited is RunPart around step with variables changed first: edits maps a name to the text it holds for this
+ * run. The run is kept as a part of the flow, so it never counts as a green run.
+ * @param {string} node
+ * @param {string} step
+ * @param {string} scope
+ * @param {{ [_ in string]?: string }} inputs
+ * @param {{ [_ in string]?: string }} edits
+ * @returns {$CancellablePromise<void>}
+ */
+export function RunPartEdited(node, step, scope, inputs, edits) {
+    return $Call.ByID(2526718464, node, step, scope, inputs, edits);
+}
+
+/**
+ * RunPartEditedFrom runs from step, as RunPartEdited does, reading the steps before it and the variables from the saved
+ * run id instead of this window's results. A secret masked out of that run is not passed on; a value given in edits is.
+ * @param {string} node
+ * @param {string} run
+ * @param {string} step
+ * @param {{ [_ in string]?: string }} inputs
+ * @param {{ [_ in string]?: string }} edits
+ * @returns {$CancellablePromise<void>}
+ */
+export function RunPartEditedFrom(node, run, step, inputs, edits) {
+    return $Call.ByID(2980547120, node, run, step, inputs, edits);
+}
+
+/**
  * RunSteps reads the saved run id of the flow step by step.
  * @param {string} node
  * @param {string} id
@@ -896,7 +983,7 @@ export function RunPart(node, scope, inputs) {
  */
 export function RunSteps(node, id) {
     return $Call.ByID(3958383595, node, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType23($result);
     }));
 }
 
@@ -940,6 +1027,20 @@ export function SaveDroppingComments(node) {
 }
 
 /**
+ * SaveRunBundle asks where to save the saved run id as a bundle, a JSON file of its steps, diffs and failures with
+ * credentials masked, and writes it there. It returns the file, "" when the person cancelled. The file is for a person or
+ * a tool to read: it is not a recording that can be replayed.
+ * @param {string} node
+ * @param {string} id
+ * @param {string} baseline
+ * @param {string} label
+ * @returns {$CancellablePromise<string>}
+ */
+export function SaveRunBundle(node, id, baseline, label) {
+    return $Call.ByID(578434827, node, id, baseline, label);
+}
+
+/**
  * SaveStandaloneArazzo asks where to save the standalone document and writes
  * it there. It returns the file, "" when the user cancelled.
  * @param {string} node
@@ -962,6 +1063,20 @@ export function SaveStepOutcomesToRequest(node, step) {
 }
 
 /**
+ * SavedPartInputs lists the variables a re-run from step would read from the saved run id: the inputs of "edit and
+ * re-run" for a run picked from the history. A variable that held a secret is listed as masked, without its value.
+ * @param {string} node
+ * @param {string} run
+ * @param {string} step
+ * @returns {$CancellablePromise<$models.PartInputView[]>}
+ */
+export function SavedPartInputs(node, run, step) {
+    return $Call.ByID(2814016286, node, run, step).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType18($result);
+    }));
+}
+
+/**
  * SavedStepData is what the saved run id recorded at a step, for the box under the step's card while the run is shown
  * on the canvas. A report holds the step's outputs, checks and problems but not its request and response, so only
  * those tabs are offered.
@@ -972,7 +1087,7 @@ export function SaveStepOutcomesToRequest(node, step) {
  */
 export function SavedStepData(node, id, step) {
     return $Call.ByID(2080850896, node, id, step).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType15($result);
     }));
 }
 
@@ -1005,7 +1120,7 @@ export function SelectAll(node) {
  */
 export function Sequence(node, others) {
     return $Call.ByID(1938749126, node, others).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType19($result);
+        return $$createType24($result);
     }));
 }
 
@@ -1188,6 +1303,19 @@ export function SetInput(node, index, name, typ, def) {
 }
 
 /**
+ * SetListen says whether the selected request step keeps listening: it opens its connection, returns once subscribed
+ * (sending first, when its request sends) and leaves what arrives for the steps that run over the connection. Turning
+ * it on names the connection after the request when the step has no name for it yet; turning it off leaves the name,
+ * and the step waits for what its request receives again.
+ * @param {string} node
+ * @param {boolean} on
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetListen(node, on) {
+    return $Call.ByID(3400359334, node, on);
+}
+
+/**
  * SetOutput changes the output at index: its name, type and value template.
  * @param {string} node
  * @param {number} index
@@ -1292,7 +1420,7 @@ export function SetValues(node, rows) {
  */
 export function Source(node) {
     return $Call.ByID(1216649946, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType20($result);
+        return $$createType25($result);
     }));
 }
 
@@ -1303,7 +1431,7 @@ export function Source(node) {
  */
 export function StandaloneArazzo(node) {
     return $Call.ByID(387293967, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType21($result);
+        return $$createType26($result);
     }));
 }
 
@@ -1386,7 +1514,7 @@ export function Undo(node) {
  */
 export function WireChoices(node, $from, to) {
     return $Call.ByID(252791798, node, $from, to).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1400,7 +1528,7 @@ export function WireChoices(node, $from, to) {
  */
 export function WirePreview(node, $from, path) {
     return $Call.ByID(2928313070, node, $from, path).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType23($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1415,7 +1543,7 @@ export function WirePreview(node, $from, path) {
  */
 export function WireTargets(node, $from, kind) {
     return $Call.ByID(421071552, node, $from, kind).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType30($result);
     }));
 }
 
@@ -1456,16 +1584,21 @@ const $$createType9 = $Create.Array($Create.Any);
 const $$createType10 = $models.DeleteImpactView.createFrom;
 const $$createType11 = $models.SuggestionView.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = $models.NodeData.createFrom;
-const $$createType14 = $models.FlowView.createFrom;
-const $$createType15 = $models.Pasted.createFrom;
-const $$createType16 = canvas$0.Slot.createFrom;
-const $$createType17 = $models.MatrixView.createFrom;
-const $$createType18 = $models.SavedRunView.createFrom;
-const $$createType19 = $models.SequenceView.createFrom;
-const $$createType20 = $models.FlowSourceView.createFrom;
-const $$createType21 = $models.StandaloneView.createFrom;
-const $$createType22 = $models.WireChoices.createFrom;
-const $$createType23 = $models.WirePreviewView.createFrom;
-const $$createType24 = $models.WireTargetView.createFrom;
-const $$createType25 = $Create.Array($$createType24);
+const $$createType13 = $models.RunInspectionView.createFrom;
+const $$createType14 = $models.StepInspectionView.createFrom;
+const $$createType15 = $models.NodeData.createFrom;
+const $$createType16 = $models.FlowView.createFrom;
+const $$createType17 = $models.PartInputView.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = $models.Pasted.createFrom;
+const $$createType20 = canvas$0.Slot.createFrom;
+const $$createType21 = $models.RunReportView.createFrom;
+const $$createType22 = $models.MatrixView.createFrom;
+const $$createType23 = $models.SavedRunView.createFrom;
+const $$createType24 = $models.SequenceView.createFrom;
+const $$createType25 = $models.FlowSourceView.createFrom;
+const $$createType26 = $models.StandaloneView.createFrom;
+const $$createType27 = $models.WireChoices.createFrom;
+const $$createType28 = $models.WirePreviewView.createFrom;
+const $$createType29 = $models.WireTargetView.createFrom;
+const $$createType30 = $Create.Array($$createType29);

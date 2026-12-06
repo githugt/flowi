@@ -43,7 +43,7 @@ func References(src string, expression bool) ([]Reference, error) {
 
 func chainsOf(src string, expression bool) ([]chain, error) {
 	if expression {
-		e, err := compile(src)
+		e, err := compileCheck(src)
 		if err != nil {
 			return nil, &SyntaxError{Detail: err.Error()}
 		}

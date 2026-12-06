@@ -64,12 +64,8 @@ func (h *RunHistory) Read(id string, done func(SavedRun, error)) {
 		err error
 	}
 	Run(h.w, func() result {
-		steps, err := h.b.FlowRunSteps(h.target, id)
-		if err != nil {
-			return result{err: err}
-		}
-		detail, err := h.b.FlowRunDetail(h.target, id)
-		return result{SavedRun{steps, detail}, err}
+		run, err := h.read(id)
+		return result{run, err}
 	}, func(r result) { done(r.r, r.err) })
 }
 

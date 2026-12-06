@@ -43,7 +43,7 @@ func (rt *nodeRuntime) Request(ctx context.Context, c nodes.RequestCall) nodes.O
 	inner := rt.r.execute(ctx, call{
 		collection: coll, request: req, pinned: c.Version, flowPrefer: rt.f.fs.prefer, withValues: with, hooks: c.Hooks,
 		depth: rt.f.depth, path: rt.path, headers: c.Headers, jar: rt.f.jar, noJar: rt.f.noJar, overlay: overlay,
-		conn: connUse{open: c.Open, over: c.Over, closeAfter: c.Close}, bodyOver: c.Body, outcomes: c.Outcomes,
+		conn: connUse{open: c.Open, listen: c.Listen, over: c.Over, closeAfter: c.Close, turn: rt.f.turn}, bodyOver: c.Body, outcomes: c.Outcomes,
 		activeHooks: rt.f.activeHooks,
 	})
 	if inner.record != nil {
@@ -81,7 +81,7 @@ func (rt *nodeRuntime) Subflow(ctx context.Context, ref model.Ref, inputs map[st
 	}
 	fs := &flowScope{collection: coll, flow: &fl, env: env, prefer: fl.PreferVersion, onBranchError: fl.Execution.OnBranchError}
 	f := &frame{fs: fs, vars: nodes.NewVars(nil), outputs: newOutputs(nil), jar: rt.f.jar, noJar: rt.f.noJar,
-		prefix: rt.path + "/", parentPath: rt.path, depth: rt.f.depth, activeHooks: rt.f.activeHooks}
+		prefix: rt.path + "/", parentPath: rt.path, depth: rt.f.depth, activeHooks: rt.f.activeHooks, turn: rt.f.turn}
 	resolved, diags := r.resolveInputs(fl, inputs, f.scope(r))
 	if diags.HasErrors() {
 		return nodes.Outcome{Diags: diags}
@@ -94,6 +94,21 @@ func (rt *nodeRuntime) Subflow(ctx context.Context, ref model.Ref, inputs map[st
 	outputs, diags := r.renderOutputs(fl.Outputs, f.scope(r))
 	return nodes.Outcome{Outputs: outputs, Diags: diags}
 }
+
+// CloseConnections ends the connections kept open under these names (a close step) and returns the names that were
+// not open.
+func (rt *nodeRuntime) CloseConnections(names []string) []string {
+	var missing []string
+	for _, name := range names {
+		if !rt.r.conns.close(name) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// CloseAllConnections ends every connection still open and returns how many there were.
+func (rt *nodeRuntime) CloseAllConnections() int { return rt.r.conns.closeAll() }
 
 // StopRun ends the run (a stop node): lists start no new node from now on.
 func (rt *nodeRuntime) StopRun() { rt.r.stop.Store(true) }

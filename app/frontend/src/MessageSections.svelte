@@ -17,7 +17,7 @@
   import { parseDuration, showDuration } from './lib/duration'
   import { mergeBinding, optionNames } from './lib/binding'
   import { streamNote } from './lib/streamkind'
-  import { parseReceiveCount, showReceiveCount } from './lib/count'
+  import { parseCount, parseReceiveCount, showReceiveCount } from './lib/count'
   import { sensitiveName } from './lib/sensitive'
 
   let { view, section }: { view: RequestView; section: string } = $props()
@@ -28,7 +28,7 @@
   let timeoutBad = $state(false)
   let countError = $state('')
 
-  type Receive = { Count: number; Timeout: number; Match: string }
+  type Receive = { Count: number; Timeout: number; NoTimeout: boolean; Match: string }
   const receive = $derived<Receive | null>(a ? a.block.Receive : (g?.block.Receive ?? null))
   // What the chosen gRPC method does with its messages; undefined for a message request or an unknown method.
   const method = $derived(g?.methods.find((m) => m.full === g.block.Method))
@@ -47,14 +47,14 @@
   }
   const putReceive = (change: (r: Receive) => void) => {
     const edit = (b: { Receive: Receive | null }) => {
-      b.Receive ??= { Count: 0, Timeout: 0, Match: '' }
+      b.Receive ??= { Count: 0, Timeout: 0, NoTimeout: false, Match: '' }
       change(b.Receive)
     }
     if (a) putAsync(edit)
     else putGRPC(edit)
   }
   function setReceiveOn(on: boolean) {
-    const edit = (b: { Receive: Receive | null }) => (b.Receive = on ? (b.Receive ?? { Count: 0, Timeout: 0, Match: '' }) : null)
+    const edit = (b: { Receive: Receive | null }) => (b.Receive = on ? (b.Receive ?? { Count: 0, Timeout: 0, NoTimeout: false, Match: '' }) : null)
     if (a) putAsync(edit)
     else putGRPC(edit)
   }
@@ -126,20 +126,25 @@
 {:else if section === 'Receive'}
   <Toggle checked={receive !== null} onchange={setReceiveOn}>Wait for messages</Toggle>
   {#if receive}
-    <Field label="Messages (empty: 1, all: listen until the timeout)"><TextInput value={showReceiveCount(receive.Count)} ontext={(t) => {
-        const n = parseReceiveCount(t)
+    <Field label={a ? 'Messages (empty: 1, all or -1: listen until the timeout)' : 'Messages (empty: 1)'}><TextInput value={showReceiveCount(receive.Count)} ontext={(t) => {
+        const n = a ? parseReceiveCount(t) : parseCount(t) // a gRPC call has no "all"
         countError = n.error
-        if (!n.error) putReceive((r) => (r.Count = n.value))
+        if (!n.error) putReceive((r) => ((r.Count = n.value), n.value >= 0 && (r.NoTimeout = false)))
       }} /></Field>
     {#if countError}<p class="err">{countError}</p>{/if}
-    <Field label="Timeout (empty: 30s)"><TextInput value={showDuration(receive.Timeout)} placeholder="30s" ontext={(t) => {
-        const ns = parseDuration(t)
-        timeoutBad = ns === null
-        if (ns !== null) putReceive((r) => (r.Timeout = ns))
-      }} /></Field>
-    {#if timeoutBad}<p class="err">Write the timeout as a duration like 500ms, 30s or 2m.</p>{/if}
+    {#if a && receive.Count < 0}
+      <Toggle checked={receive.NoTimeout} onchange={(on) => putReceive((r) => ((r.NoTimeout = on), on && (r.Timeout = 0)))} title="Listen until you press Stop, then keep every message that arrived.">Don't time out (listen until stopped)</Toggle>
+    {/if}
+    {#if !receive.NoTimeout}
+      <Field label="Timeout (empty: 30s)"><TextInput value={showDuration(receive.Timeout)} placeholder="30s" ontext={(t) => {
+          const ns = parseDuration(t)
+          timeoutBad = ns === null
+          if (ns !== null) putReceive((r) => (r.Timeout = ns))
+        }} /></Field>
+      {#if timeoutBad}<p class="err">Write the timeout as a duration like 500ms, 30s or 2m.</p>{/if}
+    {/if}
     <TemplateField label="Only if" help="message.filter" placeholder={'body.type == "order"'} value={receive.Match} oninput={(t) => putReceive((r) => (r.Match = t))} vocabulary={requestVocabulary('message.filter', node, view.response, view.kind)} />
-    <p class="muted">{receive.Count < 0 ? 'Keeps every message that arrives until the timeout passes, then ends.' : 'Stops after this many messages, or fails when the timeout passes.'} Only messages the filter accepts count.</p>
+    <p class="muted">{receive.Count < 0 ? (receive.NoTimeout ? 'Keeps every message that arrives until you press Stop, then ends with them.' : 'Keeps every message that arrives until the timeout passes, then ends. Raise the timeout to listen for longer.') : 'Stops after this many messages, or fails when the timeout passes.'} Only messages the filter accepts count.</p>
   {/if}
 {:else if section === 'Credentials' && a}
   {#if a.cloud}

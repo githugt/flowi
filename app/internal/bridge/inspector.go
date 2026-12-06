@@ -80,9 +80,13 @@ type Call struct {
 	// collection's, to choose from.
 	Overlay  string   `json:"overlay,omitempty"`
 	Overlays []string `json:"overlays,omitempty"`
-	// Open, Over and Close are the step's use of a connection kept open between steps.
-	Open string `json:"open,omitempty"`
-	Over string `json:"over,omitempty"`
+	// Open, Listen, Over and Close are the step's use of a connection kept open between steps. Listen says the opening
+	// step returns once subscribed, and the steps over the connection collect what arrives. CanListen says the step's
+	// request receives and can be kept open, so the option is offered.
+	Open      string `json:"open,omitempty"`
+	Listen    bool   `json:"listen,omitempty"`
+	CanListen bool   `json:"canListen,omitempty"`
+	Over      string `json:"over,omitempty"`
 	// Connections are the names the flow's steps open, offered as the ones a step can run over.
 	Connections []string `json:"connections,omitempty"`
 	Close       bool     `json:"close,omitempty"`
@@ -295,7 +299,7 @@ func (s *FlowService) callOf(d *vm.FlowDoc, n model.Node) *Call {
 		outcomes, own, kind := s.outcomesOf(d.Collection(), n)
 		return &Call{
 			Kind: "request", Ref: string(n.Request.Request.ID), Choices: s.requestChoices(d.Collection()),
-			Version: n.Request.Version, Overlay: n.Request.Overlay, Overlays: overlayNames(d.Collection()), Open: n.Request.Open, Over: n.Request.Over, Connections: d.OpenConnections(), Close: n.Request.Close, With: pairsOf(n.Request.With), Headers: pairsOf(n.Request.Headers), Hooks: hookMode(n.Request.Hooks),
+			Version: n.Request.Version, Overlay: n.Request.Overlay, Overlays: overlayNames(d.Collection()), Open: n.Request.Open, Listen: n.Request.Listen, CanListen: s.canListen(d.Collection(), n), Over: n.Request.Over, Connections: d.OpenConnections(), Close: n.Request.Close, With: pairsOf(n.Request.With), Headers: pairsOf(n.Request.Headers), Hooks: hookMode(n.Request.Hooks),
 			Outcomes: outcomes, OutcomesOwn: own, RuleKind: kind,
 		}
 	case n.Subflow != nil:
@@ -454,7 +458,9 @@ func overlayNames(c model.Collection) []string {
 // "token" of step login): by the last run's value when the step ran, else by what the output always is.
 func outputType(run *vm.FlowRun, from, via string) string {
 	_, name, _ := strings.Cut(via, ".")
-	name, _, _ = strings.Cut(name, ".")
+	if i := strings.IndexAny(name, ".["); i >= 0 {
+		name = name[:i]
+	}
 	if run != nil {
 		if d, ok := run.Detail(from); ok && d.Outputs != nil {
 			if v, present := d.Outputs[name]; present {

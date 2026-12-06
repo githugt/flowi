@@ -135,3 +135,30 @@ describe('GraphQL and type-bar leftovers (item 67)', () => {
     expect(status).toContain("content: '✕'")
   })
 })
+
+// Before: a collection could only be made from the main menu or the Collections screen; a sidebar with collections in it had no way in.
+describe('making a collection from the sidebar', () => {
+  it('should put a labelled + beside the view buttons, and one under Collections on the folded rail, each opening the dialog', async () => {
+    const rail = (await import('../Rail.svelte?raw')).default as string
+    const views = sidebar.slice(sidebar.indexOf('<span class="views"'), sidebar.indexOf('</Tabs>'))
+    expect(views).toContain('label="New collection"')
+    expect(views).toContain('ui.newCollection = true')
+    expect(sidebar.slice(sidebar.indexOf('<div class="head"'), sidebar.indexOf('{#if whole}'))).not.toContain('New collection')
+    expect(rail).toContain("g.id === 'collections'")
+    expect(rail).toContain('label="New collection"')
+    expect(rail).toContain('ui.newCollection = true')
+  })
+})
+
+// Before: the </> button beside Send copied the snippet as well as opening the tab, so a click put something on the clipboard unasked.
+describe('the code button beside Send', () => {
+  it('should only open the Code panel, and the palette can open it too', async () => {
+    const editor = (await import('../RequestEditor.svelte?raw')).default as string
+    const button = editor.slice(editor.indexOf('<IconButton icon="code"'), editor.indexOf('<IconButton icon="code"') + 200)
+
+    expect(button).toContain("chosen = 'Code'")
+    expect(button).not.toContain('copyOut')
+    expect(editor).toContain('app.panelRequests')
+    expect(editor).toContain('sections.includes(app.panelWanted)')
+  })
+})

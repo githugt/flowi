@@ -136,6 +136,10 @@ func TestSummarize_Given_each_other_step_Then_subline_rows_and_ports_follow_the_
 			rows:    []string{"message: no token"},
 			ports:   []string{"fail"},
 		},
+		{name: "close_one_name", node: step("x", "close", "connections", "events"), subline: "events", ports: []string{"done", "fail"}},
+		{name: "close_all", node: step("x", "close", "connections", "all", "message", "cleanup"), subline: "all connections", rows: []string{"message: cleanup"}, ports: []string{"done", "fail"}},
+		{name: "close_a_list", node: model.Node{ID: "x", Type: "close", Params: []model.Field{{Key: "connections", Value: []any{"a", "b"}}}}, subline: "a, b", ports: []string{"done", "fail"}},
+		{name: "close_nothing_yet", node: step("x", "close"), subline: "no connection named yet", ports: []string{"done", "fail"}},
 		{name: "loop_control_next_in_a_batch", node: step("x", "loop_control"), subline: "Next item", ports: []string{"done"}},
 		{name: "loop_control_next_in_a_run_till", node: step("x", "loop_control", "action", "next"), facts: card.Facts{Loop: "run_till"}, subline: "Next round", ports: []string{"done"}},
 		{

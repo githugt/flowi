@@ -10,7 +10,7 @@ describe('sendAnnouncement', () => {
     expect(sendAnnouncement(false, { title: '500 Internal Server Error', took: '', passed: false }, '')).toBe('500 Internal Server Error. Checks failed')
   })
   it('says a send failed with no response', () => {
-    expect(sendAnnouncement(false, undefined, 'connection refused')).toBe('Send failed. connection refused')
+    expect(sendAnnouncement(false, undefined, 'connection refused')).toBe('This send did not go through. connection refused')
   })
   it('says nothing before any send', () => expect(sendAnnouncement(false, undefined, '')).toBe(''))
 })

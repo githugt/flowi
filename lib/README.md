@@ -73,6 +73,7 @@ flowi impact auth/login                                # who uses this request, 
 
 ## More
 
+- [Folder structure](../README.md#folder-structure): every file and folder of a collection, the workspace and the data folder, and why they are a contract.
 - [Node reference](docs/reference/nodes.md): every node type and its parameters.
 - [Environment reference](docs/reference/environments.md): the environment file, variable types and groups.
 - [Status and tags reference](docs/reference/status-and-tags.md): development status, tags, and how a folder's apply.

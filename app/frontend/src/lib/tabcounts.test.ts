@@ -44,16 +44,24 @@ describe('sectionCounts', () => {
 describe('sectionConfigured', () => {
   // Before: the Receive, Binding, Proto and Settings tabs never showed the green dot.
   it('shows the dot for what an async request waits for and its bindings', () => {
-    const waiting = viewWith({ async: { block: { Receive: { Count: 3, Timeout: 0, Match: '' }, Binding: [kv('group')] } } })
-    const empty = viewWith({ async: { block: { Receive: { Count: 0, Timeout: 0, Match: '' }, Binding: null } } })
+    const waiting = viewWith({ async: { block: { Receive: { Count: 3, Timeout: 0, NoTimeout: false, Match: '' }, Binding: [kv('group')] } } })
+    const empty = viewWith({ async: { block: { Receive: { Count: 0, Timeout: 0, NoTimeout: false, Match: '' }, Binding: null } } })
 
     expect(sectionConfigured(waiting, 'Receive')).toBe(true)
     expect(sectionConfigured(waiting, 'Binding')).toBe(true)
     expect(sectionConfigured(empty, 'Receive')).toBe(false)
     expect(sectionConfigured(empty, 'Binding')).toBe(false)
   })
+  it('shows the dot for a receive that keeps every message, with or without a timeout', () => {
+    // Before: only a count above 0 counted, so a receive of "all" (-1) left the tab without its dot.
+    for (const NoTimeout of [false, true]) {
+      const all = viewWith({ async: { block: { Receive: { Count: -1, Timeout: 0, NoTimeout, Match: '' }, Binding: null } } })
+
+      expect(sectionConfigured(all, 'Receive'), String(NoTimeout)).toBe(true)
+    }
+  })
   it('shows the dot for gRPC proto files and for what a gRPC request waits for', () => {
-    const grpc = viewWith({ grpc: { block: { Proto: ['a.proto'], Import: null, Receive: { Count: 0, Timeout: 5, Match: '' } } } })
+    const grpc = viewWith({ grpc: { block: { Proto: ['a.proto'], Import: null, Receive: { Count: 0, Timeout: 5, NoTimeout: false, Match: '' } } } })
 
     expect(sectionConfigured(grpc, 'Proto')).toBe(true)
     expect(sectionConfigured(grpc, 'Receive')).toBe(true)

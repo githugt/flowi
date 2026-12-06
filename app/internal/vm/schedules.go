@@ -30,6 +30,7 @@ type Schedules struct {
 	w        *Worker
 	ws       *Workspace
 	list     []model.Schedule
+	standing []ScheduleStanding
 	addr     string
 	hasToken bool
 	err      string
@@ -48,6 +49,10 @@ func (s *Schedules) OnChange(f func()) (remove func()) { return s.onChange.add(f
 
 // List is the schedules, in the order of workspace.yaml.
 func (s *Schedules) List() []model.Schedule { return s.list }
+
+// Standings is where each schedule stands (how its flow's newest run went, what its environment lacks), in the order of
+// List. They are read with the list, so a run made since is seen the next time the screen asks.
+func (s *Schedules) Standings() []ScheduleStanding { return s.standing }
 
 // TriggerAddr is where `flowi serve` listens for HTTP triggers.
 func (s *Schedules) TriggerAddr() string { return s.addr }
@@ -68,26 +73,21 @@ func (s *Schedules) Find(name string) (model.Schedule, bool) {
 }
 
 // Flows are the flows of every mounted collection.
-func (s *Schedules) Flows() []FlowOption {
-	var out []FlowOption
-	for _, c := range s.ws.Collections() {
-		for _, f := range c.Flows {
-			out = append(out, FlowOption{Collection: c.Manifest.Name, CollectionID: c.Manifest.ID, ID: f.ID, Path: f.Path, Skipped: model.SkippedSteps(f.Nodes)})
-		}
-	}
-	return out
-}
+func (s *Schedules) Flows() []FlowOption { return FlowOptionsOf(s.ws.Collections()) }
 
 // MatchFlow is the index in Flows of the flow a schedule runs, found as the
 // library finds it: by id, or by path (with or without flows/ and
 // .arazzo.yaml), in the collection the schedule names (by name or id), or in
 // any. -1 when no flow matches, or when several collections do (the library
 // refuses that too), so the form keeps the schedule's own words.
-func (s *Schedules) MatchFlow(x model.Schedule) int {
+func (s *Schedules) MatchFlow(x model.Schedule) int { return MatchFlowIn(s.Flows(), x) }
+
+// MatchFlowIn is MatchFlow over any list of flows, for what reads the collections off the UI goroutine.
+func MatchFlowIn(flows []FlowOption, x model.Schedule) int {
 	ref := strings.TrimSuffix(strings.TrimPrefix(x.Flow, "flows/"), ".arazzo.yaml")
 	found, at := 0, -1
 	seen := map[model.ID]bool{}
-	for i, f := range s.Flows() {
+	for i, f := range flows {
 		inCollection := x.Collection == "" || x.Collection == f.Collection || x.Collection == string(f.CollectionID)
 		if !inCollection || seen[f.CollectionID] || (string(f.ID) != x.Flow && f.Path != ref) {
 			continue
@@ -152,6 +152,7 @@ func (s *Schedules) change(act func() error, done func(error)) {
 func (s *Schedules) run(act func() error, done func(error), finish func()) {
 	type loaded struct {
 		list     []model.Schedule
+		standing []ScheduleStanding
 		addr     string
 		hasToken bool
 		actErr   error
@@ -160,9 +161,10 @@ func (s *Schedules) run(act func() error, done func(error), finish func()) {
 	Run(s.w, func() loaded {
 		actErr := act()
 		has, err := s.b.HasTriggerToken()
-		return loaded{s.b.Schedules(), s.b.ServeDefaults().TriggerAddr, has, actErr, err}
+		list := s.b.Schedules()
+		return loaded{list, ScheduleStandings(s.b, list, s.b.Collections()), s.b.ServeDefaults().TriggerAddr, has, actErr, err}
 	}, func(l loaded) {
-		s.list, s.addr, s.hasToken, s.err = l.list, l.addr, l.hasToken, ""
+		s.list, s.standing, s.addr, s.hasToken, s.err = l.list, l.standing, l.addr, l.hasToken, ""
 		switch {
 		case l.actErr != nil:
 			s.err = ErrorText(l.actErr)

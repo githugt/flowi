@@ -10,7 +10,7 @@ Every node also takes the common fields `id`, `name`, `description`, `needs` (st
 
 Run a saved request, with its version resolution and API hooks.
 
-Fields: `request`, `version`, `overlay`, `open`, `over`, `close`, `hooks`, `with`, `headers`.
+Fields: `request`, `version`, `overlay`, `open`, `listen`, `over`, `close`, `hooks`, `with`, `headers`.
 
 ### `fetch`
 
@@ -48,7 +48,7 @@ Fields: `flow`, `with`.
 
 ### `set`
 
-Write variables. `values` is a list run in order, each `{name, from, value}` where `from` is `expr` (the default; `value` is a template), `literal` (`value` as written), `generate` (`value` uses generators such as `{{$uuid-v4}}`; optional `seed`) or `response` (post-hooks; `in` is `body`, `header`, `cookie` or `status`, with `path`, `header`, `cookie` or `regex`). Or `target` and `value` for one variable or, in pre-hooks, a request field.
+Write variables. `values` is a list run in order, each `{name, from, value}` where `from` is `expr` (the default; `value` is a template), `literal` (`value` as written), `generate` (`value` uses generators such as `{{$uuid-v4}}`; optional `seed`) or `response` (post-hooks; `in` is `body`, `header`, `cookie` or `status`, with `path`, `header`, `cookie` or `regex`). Add `keep: collection` or `keep: global` to a value to also hold it in memory for that scope, where any request reads it as a plain `{{name}}` until Flowi closes. Or `target` and `value` for one variable or, in pre-hooks, a request field.
 
 Fields: `values`.
 
@@ -157,6 +157,15 @@ Inside a loop: end this item or round here and go on with the next, or leave the
 | Parameter | Kind | Required | Notes |
 |---|---|---|---|
 | `action` | one of `next`, `leave` |  | What it does: next (default) ends the current item (batch) or round (run_till) here, counts it as passed and goes on with the next one; leave ends the loop: a run_till counts as met, a batch starts no more items and lets the ones already running finish. It acts on the nearest loop around it, and only works inside a batch or run_till body. |
+| `message` | template |  | Why; written to the run log. |
+
+### `close`
+
+Close connections kept open between steps (a request with open) at this point of the flow, instead of when the run ends. Useful after a failed step, in a branch of a condition.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `connections` | any | yes | What to close: the names of connections (a list, or names separated by commas), or `all` for every connection still open. `all` never fails. A name that is not open is a warning, not a failure: it may never have opened, or have closed already. Messages a connection held that no step collected are reported as it closes. |
 | `message` | template |  | Why; written to the run log. |
 
 ## Output

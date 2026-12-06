@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { snippetCopied, copyCodeLabel } from './snippetnote'
+import { snippetCopied, showCodeLabel } from './snippetnote'
 
 describe('snippetCopied', () => {
   it('warns when real secrets are in the snippet', () => expect(snippetCopied(true, false)).toBe('the snippet, with your real secrets in it'))
@@ -7,10 +7,10 @@ describe('snippetCopied', () => {
   it('says only what was copied when there is nothing to say about secrets', () => expect(snippetCopied(false, false)).toBe('the snippet'))
 })
 
-describe('copyCodeLabel', () => {
-  it('names the format the button copies', () => {
-    // Before: Copy-as-cURL was hidden in More and the Code tab had to be opened first.
-    expect(copyCodeLabel('curl')).toBe('Copy as curl')
+describe('showCodeLabel', () => {
+  it('names the format the Code tab shows', () => {
+    // Before: the button copied the snippet as well as opening the tab, so a click on it put something on the clipboard unasked.
+    expect(showCodeLabel('curl')).toBe('Show the code (curl)')
   })
-  it('falls back to a plain label when no format is known', () => expect(copyCodeLabel('')).toBe('Copy as code'))
+  it('falls back to a plain label when no format is known', () => expect(showCodeLabel('')).toBe('Show the code'))
 })

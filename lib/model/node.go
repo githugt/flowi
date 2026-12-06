@@ -13,7 +13,7 @@ func NodeTypes() []NodeType {
 		"request", "fetch", "webhook", "subflow",
 		"set",
 		"assert", "fuzz", "condition",
-		"delay", "batch", "run_till", "parallel", "stop", "loop_control",
+		"delay", "batch", "run_till", "parallel", "stop", "loop_control", "close",
 		"log", "note", "digest", "save",
 	}
 }
@@ -58,6 +58,11 @@ type RequestCall struct {
 	// (an async request that can be kept open: WebSocket, SSE, MQTT 5, NATS); ""
 	// for none. The step's own send and receive run on it.
 	Open string
+	// Listen, with Open, makes the step only subscribe (and send, when the request sends): it returns once the
+	// connection is up instead of waiting for messages, and what arrives is held for the steps that run Over the
+	// connection, which collect it with their own count, match and timeout. Without it the opening step waits for
+	// what its request receives, as it always did.
+	Listen bool
 	// Over names a connection an earlier step opened: this step sends and
 	// receives over it instead of connecting.
 	Over string
@@ -110,6 +115,9 @@ type SetValue struct {
 	Cookie string
 	Regex  string
 	Seed   int64
+	// Keep remembers the value beyond this run: "collection" or "global" (see Extraction.Keep). "" keeps it in the
+	// run only.
+	Keep string
 }
 
 // RemovedNodeTypes maps a node type that no longer exists to what replaces

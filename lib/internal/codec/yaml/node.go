@@ -104,7 +104,7 @@ func (m *mapping) setValue() model.SetValue {
 	v := model.SetValue{
 		Name: m.str("name"), From: m.str("from"), Where: m.str("in"),
 		Path: m.str("path"), Header: m.str("header"), Cookie: m.str("cookie"), Regex: m.str("regex"),
-		Seed: m.integer("seed"),
+		Seed: m.integer("seed"), Keep: m.str("keep"),
 	}
 	if e, ok := m.take("value"); ok {
 		v.Value = m.d.raw(e.value, e.path, "value")
@@ -117,6 +117,7 @@ func (m *mapping) requestCall() *model.RequestCall {
 		Version:  m.versionLabel("version"),
 		Overlay:  m.str("overlay"),
 		Open:     m.str("open"),
+		Listen:   m.boolean("listen"),
 		Over:     m.str("over"),
 		Close:    m.boolean("close"),
 		Hooks:    m.hookControl(),
@@ -251,6 +252,7 @@ func encodeSetValues(values []model.SetValue) []any {
 		o.put("header", v.Header)
 		o.put("cookie", v.Cookie)
 		o.put("regex", v.Regex)
+		o.put("keep", v.Keep)
 		if v.Value != nil {
 			o.items = append(o.items, yaml.MapItem{Key: "value", Value: valueToYAML(v.Value)})
 		}
@@ -270,6 +272,7 @@ func encodeRequestCall(o *omap, c *model.RequestCall) {
 	o.put("version", c.Version)
 	o.put("overlay", c.Overlay)
 	o.put("open", c.Open)
+	o.put("listen", c.Listen)
 	o.put("over", c.Over)
 	o.put("close", c.Close)
 	o.put("hooks", encodeHookControl(c.Hooks))

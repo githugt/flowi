@@ -3,12 +3,16 @@
 package flowi
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/names"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 )
@@ -70,15 +74,9 @@ func (w *Workspace) NewNamedAuth(collection model.ID, name, description string, 
 	if !ok {
 		return AuthTarget{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
 	}
-	if _, taken := c.NamedAuth(name); taken {
-		return AuthTarget{}, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": name, "detail": "it already exists"})
-	}
-	file, err := newEntityFile(c, "auths", name, authSuffix)
+	file, err := w.newAuthFile(c, name)
 	if err != nil {
 		return AuthTarget{}, err
-	}
-	if base := filepath.Base(file); base != name+authSuffix {
-		return AuthTarget{}, diagErr(diag.CodeWriteRequestPath, map[string]string{"path": name, "detail": "an authentication's name has no folders"})
 	}
 	a := model.NamedAuth{Meta: model.Meta{ID: w.newID(), Name: name, Description: description}, Auth: plainAuth(auth), File: file}
 	data, err := w.store.EncodeAuth(a)
@@ -142,7 +140,7 @@ func plainAuth(a model.Auth) model.Auth { return model.Auth{Type: a.Type, Params
 
 // RenameNamedAuth gives the authentication another name: its file moves to auths/<name>.auth.yaml and every request
 // version that used it by the old name now uses the new one, so nothing is detached. The id stays. A name that is
-// taken or not a plain file name is FLW-WRITE-002; a request file with comments needs o.DropComments, as a save does.
+// taken or not a plain file name is FLW-WRITE-008; a request file with comments needs o.DropComments, as a save does.
 // The auth.default settings of the collection and its folders are not rewritten: check them after a rename.
 func (w *Workspace) RenameNamedAuth(t AuthTarget, name string, o SaveOptions) error {
 	c, a, err := w.authFor(t)
@@ -152,15 +150,9 @@ func (w *Workspace) RenameNamedAuth(t AuthTarget, name string, o SaveOptions) er
 	if name == a.Name {
 		return nil
 	}
-	if _, taken := c.NamedAuth(name); taken {
-		return diagErr(diag.CodeWriteRequestPath, map[string]string{"path": name, "detail": "it already exists"})
-	}
-	file, err := newEntityFile(c, "auths", name, authSuffix)
+	file, err := w.newAuthFile(c, name)
 	if err != nil {
 		return err
-	}
-	if base := filepath.Base(file); base != name+authSuffix {
-		return diagErr(diag.CodeWriteRequestPath, map[string]string{"path": name, "detail": "an authentication's name has no folders"})
 	}
 	renamed := a
 	renamed.Name, renamed.File = name, file
@@ -221,4 +213,32 @@ func (w *Workspace) renameAuthUse(r model.Request, oldName, newName string, o Sa
 		return store.FileChange{}, false, fmt.Errorf("encoding %s: %w", r.File, err)
 	}
 	return store.FileChange{File: r.File, Old: old, New: enc}, true, nil
+}
+
+// newAuthFile is the file of a new authentication called name, or FLW-WRITE-008 saying why the name will not do. A
+// name is a file name, so it follows names.spaces. Before: a name with a space was refused as "cannot create
+// request", the code of a request path.
+func (w *Workspace) newAuthFile(c model.Collection, name string) (string, error) {
+	refuse := func(detail string) error {
+		return diagErr(diag.CodeWriteAuthName, map[string]string{"name": name, "detail": detail})
+	}
+	spaces := w.namesSpaces(c.Manifest.ID)
+	switch {
+	case name == "":
+		return "", refuse("the name is empty")
+	case strings.Contains(name, "/"):
+		return "", refuse("an authentication's name has no folders")
+	case !names.ValidWith(name, spaces):
+		return "", refuse(nameDetail(spaces))
+	}
+	if _, taken := c.NamedAuth(name); taken {
+		return "", refuse("it already exists")
+	}
+	file := filepath.Join(c.Root, "auths", name+authSuffix)
+	if _, err := os.Stat(file); err == nil {
+		return "", refuse("it already exists")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("checking %s: %w", file, err)
+	}
+	return file, nil
 }

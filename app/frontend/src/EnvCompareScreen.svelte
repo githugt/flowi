@@ -4,6 +4,7 @@
   // variables and secrets without a value stand out, so "why does staging act unlike local" is one look, not three
   // editors. A secret shows only whether it holds a value.
   import EmptyState from './EmptyState.svelte'
+  import Skeleton from './Skeleton.svelte'
   import Button from './Button.svelte'
   import Toggle from './Toggle.svelte'
   import Dropdown from './Dropdown.svelte'
@@ -61,6 +62,8 @@
   {#each view.notes as note (note)}<p class="note">{note}</p>{/each}
   {#if load.status === 'error'}
     <p class="err" role="alert">Could not compare the environments: {load.error} <Button small onclick={reload}>Try again</Button></p>
+  {:else if load.status === 'loading'}
+    <Skeleton rows={6} label="Comparing the environments" />
   {:else if load.status === 'ready' && view.envs.length < 2}
     {#if view.groups.length > 1}<div class="bar">{@render picker()}</div>{/if}
     <EmptyState icon="key" title={view.envs.length ? 'There is only one environment in this group' : 'No environment in this group'} hint="Comparing needs at least two. Make another one, or move one here on Manage environments." compact />

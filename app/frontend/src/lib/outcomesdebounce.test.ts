@@ -22,3 +22,12 @@ describe('Checks screen captions', () => {
     expect(checks).not.toContain('<p class="note">Checks look at the OpenAPI descriptions you imported. Use Coverage')
   })
 })
+
+describe('OutcomesEditor reordering', () => {
+  it('Given a drag Then a ghost with the outcome name follows the pointer and the row stays as the slot', () => {
+    // Before: the row only gained a shadow, and nothing moved with the pointer.
+    expect(editor).toContain('class="ghost"')
+    expect(editor).toContain('dragAt = { x: e.clientX, y: e.clientY }')
+    expect(editor).toContain('.card.lifted { opacity: 0.4')
+  })
+})

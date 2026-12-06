@@ -10,8 +10,13 @@
   import { SchedulesService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from './lib/ui.svelte'
   import { axisClock } from './lib/until'
-  import { scheduleStatus } from './lib/schedulerow'
+  import { resultRest, resultWord, scheduleStatus } from './lib/schedulerow'
+  import { openRunInInspector, runScheduleNow } from './lib/needsyou'
   import Icon from './Icon.svelte'
+  import Skeleton from './Skeleton.svelte'
+  import RunStrip from './RunStrip.svelte'
+  import Verb from './Verb.svelte'
+  import { arrived as washed, row } from './lib/motion'
   import { copy } from './lib/clip'
   import { plural } from './lib/plural'
   import { triggerCurl } from './lib/triggercurl'
@@ -20,6 +25,13 @@
   import { debounced } from './lib/debounce'
 
   let view = $state<SchedulesView>({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '' }, schedules: [], flows: [], environments: [], triggerAddr: '', hasToken: false })
+  // The first answer is not an empty list, and the schedules that come with it are not "added": they are not eased in.
+  // `settled` is set after that first answer was drawn, so a schedule added after it is.
+  let arrived = $state(false)
+  let settled = $state(false)
+  $effect(() => {
+    if (arrived) settled = true
+  })
   let editing = $state<{ old: string; s: ScheduleView } | null>(null)
   // The line under the cron field: what it means and when it fires next, or why it cannot be used. The answer of an
   // older line never replaces the answer of a newer one.
@@ -42,12 +54,23 @@
   // The firing offsets are minutes from when a view was made, so the strip needs to know how long ago that was.
   let viewAt = $state(Date.now())
   let now = $state(Date.now())
+  const clock = $derived(new Date(now))
+  // The schedule whose "Run now" was pressed and has not started yet: its button waits, and cannot be pressed twice.
+  let starting = $state('')
+  async function runNow(s: ScheduleView) {
+    starting = s.name
+    try {
+      await runScheduleNow(s)
+    } finally {
+      starting = ''
+    }
+  }
   const SPAN_MINUTES = 24 * 60
   const hues = ['var(--accent)', 'var(--ok)', 'var(--warn)', 'var(--info)', 'var(--data)', 'var(--literal)']
 
   onMount(() => {
     const tick = setInterval(() => (now = Date.now()), 30_000)
-    const stop = live<SchedulesView>('schedules', () => SchedulesService.State(), (v) => ((view = v), (viewAt = Date.now()), (now = viewAt)))
+    const stop = live<SchedulesView>('schedules', () => SchedulesService.State(), (v) => ((view = v), (arrived = true), (viewAt = Date.now()), (now = viewAt)))
     return () => (clearInterval(tick), stop())
   })
 
@@ -57,7 +80,7 @@
     return fires.map((m) => ((m - elapsed) / SPAN_MINUTES) * 100).filter((p) => p >= 0 && p <= 100)
   }
 
-  const blank = (): ScheduleView => ({ name: '', flow: '', collection: '', cron: '@daily', env: '', inputs: '', tz: '', disabled: false, onFailure: '', onSuccess: '', flowLabel: '', skips: 0, when: '', nextAt: '', fires: [] })
+  const blank = (): ScheduleView => ({ name: '', flow: '', collection: '', cron: '@daily', env: '', inputs: '', tz: '', disabled: false, onFailure: '', onSuccess: '', flowLabel: '', skips: 0, when: '', nextAt: '', fires: [], node: '', last: null, needs: [], needsEnv: '', needsNote: '', history: [], running: false })
   const edit = (s: ScheduleView) => ((editing = { old: s.name, s: { ...s } }), (problem = ''))
 
   // Picking a flow stores its id and the collection that makes it unambiguous.
@@ -96,9 +119,8 @@
   }
 </script>
 
-<ScreenPage>
+<ScreenPage width={1020}>
   <header class="head">
-    <span class="tile"><Icon name="clock" size={20} /></span>
     <div class="who">
       <h2>Schedules</h2>
       <p class="muted">Run flows on a timer while this window is open, or from <code>flowi serve</code>. They are kept in workspace.yaml.</p>
@@ -116,22 +138,60 @@
   {#each view.runner.notes as n}<p class="muted">{n}</p>{/each}
 
   <div class="list">
+    {#if view.schedules.length}
+      <div class="th" aria-hidden="true"><span></span><span>Schedule</span><span>When</span><span>Last run</span><span>Last 14</span><span>Next</span><span>Tells on failure</span></div>
+    {/if}
     {#each view.schedules as s (s.name)}
       {@const status = scheduleStatus(s, running, now)}
-      <div class="row" class:off={s.disabled}>
-        <div class="what">
-          <strong>{s.name}</strong>
+      <div class="row" class:off={s.disabled} in:row={{ quiet: !settled }} out:row use:washed={{ quiet: !settled }}>
+        <div class="line">
+          <span class="lamp {s.disabled || !s.last ? '' : s.last.bad ? 'bad' : 'good'}" aria-hidden="true"></span>
+          <div class="what">
+            <strong>{s.name}</strong>
+            <div class="muted flow"><Verb verb="FLOW" compact />{s.flowLabel || s.flow}{#if s.env}{' · '}<b>{s.env}</b>{/if}{#if s.skips}{' · '}<span class="skips" title="These steps are marked Skip in the flow, so every run of it leaves them out: schedules, the CLI and CI">skips {plural(s.skips, 'step')}</span>{/if}</div>
+          </div>
           <div class="when">{s.when || s.cron}{#if s.when}<code>{s.cron}</code>{/if}{#if s.tz}<code>{s.tz}</code>{/if}</div>
-          <div class="muted">{s.flowLabel || s.flow}{#if s.env}{' · env '}<b>{s.env}</b>{/if}{#if s.skips}{' · '}<span class="skips" title="These steps are marked Skip in the flow, so every run of it leaves them out: schedules, the CLI and CI">skips {plural(s.skips, 'step')}</span>{/if}</div>
+          <!-- What happened: the newest run of the flow in this environment, so last night's result is on the row. -->
+          <div class="last">
+            {#if s.last}
+              <div class="result" class:bad={s.last.bad} title={`Started ${s.last.at}${s.last.env ? ' in ' + s.last.env : ''}`}><span><strong>{resultWord(s.last.status)}</strong> {resultRest(s.last, clock)}</span></div>
+            {:else if s.node && !s.disabled}
+              <div class="result none">No run yet in this environment</div>
+            {/if}
+          </div>
+          <!-- The last 14 runs, oldest to newest: a flaky schedule shows as a pattern where the newest result alone looks like a one-off. -->
+          <div class="c-strip">{#if s.history.length}<RunStrip marks={s.history} />{/if}</div>
+          <span class="next" class:dim={!status.firing}>
+            <i style:background={status.firing ? hues[view.schedules.indexOf(s) % hues.length] : undefined}></i>{status.text}
+          </span>
+          <div class="tell">
+            {#if s.disabled}<span class="muted">off</span>
+            {:else if s.onFailure}<code title="Where a failed run is reported when it runs from flowi serve">{s.onFailure.startsWith('env:') ? s.onFailure : 'a webhook'}</code>
+            {:else}<span class="chip warn" title="A failed run of this schedule is reported to nobody: set a webhook in Edit">tells nobody</span>{/if}
+          </div>
         </div>
-        <span class="next" class:dim={!status.firing}>
-          <i style:background={status.firing ? hues[view.schedules.indexOf(s) % hues.length] : undefined}></i>{status.text}
-        </span>
-        <Button onclick={() => edit(s)}>Edit</Button>
-        <Button variant="danger" onclick={() => ui.confirm('Remove schedule', `Remove the schedule ${s.name}?`, () => SchedulesService.Remove(s.name))}>Remove</Button>
+        <div class="under">
+          <div class="notes">
+            {#if s.running}
+              <div class="result running" role="status"><i class="dot" aria-hidden="true"></i><span><strong>Running now</strong> in this window; the row reads its result when it ends</span></div>
+            {/if}
+            {#if s.needs.length && !s.disabled}<div class="result warn" role="status"><i class="ring" aria-hidden="true"></i><span>Will fail in {s.needsEnv || s.env}{s.env ? '' : ' (the default environment)'}: {s.needs.join(' · ')}</span></div>{/if}
+            {#if s.needsNote && !s.disabled}<div class="result none" title="The values the flow reads are checked against an environment. This schedule names none.">{s.needsNote}</div>{/if}
+          </div>
+          <div class="acts">
+            {#if s.last && s.node}<Button small variant={s.last.bad ? 'primary' : 'secondary'} title="Open the run in the run inspector, read against the last run that passed" onclick={() => void openRunInInspector(s.node, s.last!.run)}>Open the run</Button>{/if}
+            <Button small loading={starting === s.name || s.running} disabled={!s.node} title={s.node ? 'Run this flow once, now, in this schedule\'s environment and with its inputs' : 'Its flow was not found, so it cannot run'} onclick={() => void runNow(s)}>Run now</Button>
+            <Button small onclick={() => edit(s)}>Edit</Button>
+            <Button small variant="danger" onclick={() => ui.confirm('Remove schedule', `Remove the schedule ${s.name}?`, () => SchedulesService.Remove(s.name))}>Remove</Button>
+          </div>
+        </div>
       </div>
     {:else}
-      <EmptyState icon="clock" title="No schedules yet" hint="A schedule runs a flow on a timer, for example a health check every five minutes. Choose + Add schedule, pick a flow and how often." compact />
+      {#if arrived}
+        <EmptyState icon="clock" title="No schedules yet" hint="A schedule runs a flow on a timer, for example a health check every five minutes. Choose + Add schedule, pick a flow and how often." compact />
+      {:else}
+        <Skeleton rows={3} label="Reading the schedules" />
+      {/if}
     {/each}
   </div>
 
@@ -204,21 +264,44 @@
   .err { color: var(--fail); }
   h3 { margin: 22px 0 8px; font-size: var(--fs-lg); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
   h4 { margin: 0; }
-  .head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
-  .tile { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-lg); background: var(--raised); color: var(--accent); }
-  .who { flex: 1; min-width: 0; }
-  .who h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
-  .who .muted { margin: 2px 0 0; }
-  .list { border-radius: var(--r-xl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+  .who { flex: 1; min-width: 260px; }
+  .who h2 { margin: 0; font-size: var(--fs-xl); font-weight: 650; }
+  .who .muted { margin: 4px 0 0; max-width: 74ch; line-height: 1.5; }
+  /* A table of schedules: a column head, then a line for each with its status dot, when, last result, strip and next run. */
+  .list { border-radius: var(--r-lg); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .th, .line { display: grid; grid-template-columns: 18px minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(150px, 1.3fr) 96px minmax(120px, 1fr) minmax(100px, 0.9fr); gap: 10px; align-items: center; }
+  .th { padding: 6px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font: 700 var(--fs-xs) var(--font, system-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+  .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); justify-self: center; transition: background-color var(--t-base) var(--ease-out); }
+  .lamp.good { background: var(--ok); }
+  .lamp.bad { background: var(--fail); }
+  .flow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: var(--fs-sm); }
+  .c-strip { min-height: 18px; }
+  .tell code { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+  .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; }
+  .chip.warn { background: var(--warn-t); color: var(--warn); }
+  .under { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 6px; padding-left: 28px; }
+  .notes { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .tokenacts { display: flex; gap: var(--sp-2); }
-  .row { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
-  .row + .row { border-top: 1px solid var(--line); }
+  .row { padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: var(--tint-hover); }
   .row.off { opacity: 0.6; }
-  .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .acts { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .what { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .what strong { font-size: var(--fs-md); }
-  .when { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-sm); }
-  .when code { color: var(--muted); }
-  .next { display: flex; align-items: center; gap: 7px; margin-right: 8px; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+  .result { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+  .result strong { color: var(--muted); font-weight: 600; transition: color var(--t-base) var(--ease-out); }
+  .result.bad strong { color: var(--fail); }
+  .result.warn { color: var(--warn); }
+  .result.running strong { color: var(--pending); }
+  .result.running .dot { background: var(--pending); }
+  .result .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); transition: background-color var(--t-base) var(--ease-out); }
+  /* A warning is a ring and a failure a filled dot, so the two differ by shape and not only by colour. */
+  .result .ring { flex: none; width: 7px; height: 7px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--warn); }
+  .when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: var(--fs-md); }
+  .when code { color: var(--muted); font-size: var(--fs-sm); }
+  .next { display: flex; align-items: center; gap: 7px; font-size: var(--fs-sm); color: var(--muted); }
   .next i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
   .next.dim { opacity: 0.7; }
   .strip-card { padding: 14px 16px; border-radius: var(--r-xl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }

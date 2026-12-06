@@ -9,6 +9,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/authx"
+	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/internal/nodes"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/settings"
@@ -95,10 +96,12 @@ type Deps struct {
 	// Dataset runs dataset queries (nil → the real stores, dataset.Default); tests pass fakes.
 	Dataset DatasetRunner
 	Vault   *vault.Vault
-	Environ []string // for the proxy fallback (HTTP_PROXY, …)
-	DataDir func(collection model.ID) string
-	Clock   func() time.Time
-	NewID   func() string // ULIDs for runs and records
+	// CookieStore returns where a collection's cookie jar is kept between sends (nil: a file in DataDir).
+	CookieStore func(collection model.ID) httpx.Store
+	Environ     []string // for the proxy fallback (HTTP_PROXY, …)
+	DataDir     func(collection model.ID) string
+	Clock       func() time.Time
+	NewID       func() string // ULIDs for runs and records
 	// After waits like time.After (nil → time.After); tests pass a
 	// controllable clock so delays and grace periods need no sleeping.
 	After func(time.Duration) <-chan time.Time
@@ -109,6 +112,10 @@ type Deps struct {
 	// emitted, in order, on the emitting goroutine under the run's emit
 	// lock. It must return quickly and must not call back into the run.
 	Observe func(Event)
+	// Phases, when true, makes every HTTP attempt emit RequestPhase events as it goes through DNS, connect, TLS,
+	// waiting and receiving. Off by default: it adds events to a run's stream, which the command line and its reports
+	// do not want.
+	Phases bool
 	// UserAgent is the User-Agent requests send unless a setting or the
 	// request names one ("" → "Flowi").
 	UserAgent string
@@ -119,6 +126,9 @@ type Deps struct {
 	// AuthTokens keeps OAuth 2.0 tokens between sends (nil: every send asks
 	// the token endpoint again).
 	AuthTokens *authx.TokenCache
+	// Saved keeps the values extract and set steps keep beyond a send or run (nil: a run keeps them only for its own
+	// steps, so a flow can use them but nothing outlives it).
+	Saved *Saved
 	// Transport, when set, sends every HTTP attempt instead of the network (nil: the real one). A run played
 	// back from a recording uses it.
 	Transport http.RoundTripper

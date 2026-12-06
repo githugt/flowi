@@ -54,13 +54,60 @@ type TrashedItem struct {
 func (w *Workspace) trashDir() string { return workspace.TrashDir(w.opts.Paths, w.opts.Name) }
 
 // TrashStaleDrafts moves the requests and flows of the Scratch draft that have not
-// been changed for olderThan to the trash, unless open says they are in use. It
-// returns what it moved. Only Scratch is swept: the other drafts were made on
-// purpose. A request or flow is "changed" when its file was written.
+// been changed for olderThan to the trash, unless open says they are in use or they were
+// restored from the trash and not changed since (see keptDrafts). It returns what it
+// moved. Only Scratch is swept: the other drafts were made on purpose. A request or flow
+// is "changed" when its file was written.
 func (w *Workspace) TrashStaleDrafts(olderThan time.Duration, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
 	if olderThan <= 0 {
 		return nil, nil
 	}
+	cutoff := time.Now().Add(-olderThan)
+	return w.trashScratch(open, func(_, movable []draftRef) []draftRef {
+		var out []draftRef
+		for _, d := range movable {
+			if d.mod.Before(cutoff) {
+				out = append(out, d)
+			}
+		}
+		return out
+	})
+}
+
+// TrashExcessDrafts moves the oldest requests and flows of the Scratch draft to the trash while Scratch holds more
+// than limit of them. Oldest is the one whose file was written longest ago. One that open says is in use, or that was
+// restored from the trash and not changed since, is never moved, so Scratch may stay over limit when only those are
+// left. Nothing is removed for good. A limit below 1 moves nothing.
+func (w *Workspace) TrashExcessDrafts(limit int, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
+	if limit < 1 {
+		return nil, nil
+	}
+	return w.trashScratch(open, func(all, movable []draftRef) []draftRef {
+		excess := len(all) - limit
+		if excess <= 0 {
+			return nil
+		}
+		slices.SortFunc(movable, func(a, b draftRef) int {
+			if c := a.mod.Compare(b.mod); c != 0 {
+				return c
+			}
+			return strings.Compare(a.file, b.file)
+		})
+		return movable[:min(excess, len(movable))]
+	})
+}
+
+// draftRef is a request or flow of Scratch.
+type draftRef struct {
+	kind, name, path, file string
+	id                     model.ID
+	mod                    time.Time
+	files                  []string
+}
+
+// trashScratch moves to the trash the drafts that choose picks. choose gets every request and flow of Scratch, and
+// those among them that may move: not open in a tab and not kept (restored from the trash and not changed since).
+func (w *Workspace) trashScratch(open func(kind string, id model.ID) bool, choose func(all, movable []draftRef) []draftRef) ([]TrashedItem, error) {
 	w.draftsMu.Lock()
 	defer w.draftsMu.Unlock()
 	m, err := w.scratch()
@@ -73,40 +120,122 @@ func (w *Workspace) TrashStaleDrafts(olderThan time.Duration, open func(kind str
 	if !ok {
 		return nil, nil
 	}
+	all, movable := w.scratchDrafts(c, open)
+	picked := choose(all, movable)
+	if len(picked) == 0 {
+		return nil, nil
+	}
 	var moved []TrashedItem
-	cutoff := time.Now().Add(-olderThan)
-	for _, r := range c.Requests {
-		if open != nil && open(TrashRequest, r.ID) || !staleSince(r.File, cutoff) {
-			continue
-		}
-		item, err := w.trashFiles(c, TrashRequest, r.Name, r.Path, requestFiles(c, r), "")
+	for _, d := range picked {
+		item, err := w.trashFiles(c, d.kind, d.name, d.path, d.files, "")
 		if err != nil {
 			return moved, err
 		}
 		moved = append(moved, item)
 	}
-	for _, f := range c.Flows {
-		if open != nil && open(TrashFlow, f.ID) || !staleSince(f.File, cutoff) {
-			continue
-		}
-		item, err := w.trashFiles(c, TrashFlow, f.Name, f.Path, flowFiles(c, f), "")
-		if err != nil {
-			return moved, err
-		}
-		moved = append(moved, item)
-	}
-	if len(moved) > 0 {
-		if _, err := w.Reload(Change{Root: c.Root, File: c.Root, Op: store.ChangeRescan}); err != nil {
-			return moved, err
-		}
+	if _, err := w.Reload(Change{Root: c.Root, File: c.Root, Op: store.ChangeRescan}); err != nil {
+		return moved, err
 	}
 	return moved, nil
 }
 
-// staleSince reports that file was last written before cutoff.
-func staleSince(file string, cutoff time.Time) bool {
+// scratchDrafts lists the requests and flows of Scratch, and those among them that may be moved to the trash.
+func (w *Workspace) scratchDrafts(c model.Collection, open func(kind string, id model.ID) bool) (all, movable []draftRef) {
+	kept := w.keptDrafts()
+	add := func(d draftRef) {
+		all = append(all, d)
+		inUse := open != nil && open(d.kind, d.id)
+		if !inUse && !kept.holds(d.file, d.mod) {
+			movable = append(movable, d)
+		}
+	}
+	for _, r := range c.Requests {
+		if info, err := os.Stat(r.File); err == nil {
+			add(draftRef{kind: TrashRequest, id: r.ID, name: r.Name, path: r.Path, file: r.File, mod: info.ModTime(), files: requestFiles(c, r)})
+		}
+	}
+	for _, f := range c.Flows {
+		if info, err := os.Stat(f.File); err == nil {
+			add(draftRef{kind: TrashFlow, id: f.ID, name: f.Name, path: f.Path, file: f.File, mod: info.ModTime(), files: flowFiles(c, f)})
+		}
+	}
+	return all, movable
+}
+
+// keptDraftsFile remembers the drafts that were restored from the trash: a draft someone took back is not moved to the
+// trash again by the automatic rules, whatever its age or the number of drafts, until it is changed.
+func (w *Workspace) keptDraftsFile() string {
+	return filepath.Join(workspace.UserDir(w.opts.Paths, w.opts.Name, workspace.DefaultUser), "kept-drafts.json")
+}
+
+// keptDrafts maps the file of a restored draft to the time it was last written when it was restored.
+type keptDrafts map[string]int64
+
+// holds reports that the draft in file, last written at mod, is still as it was restored.
+func (k keptDrafts) holds(file string, mod time.Time) bool {
+	at, ok := k[file]
+	return ok && at == mod.UnixNano()
+}
+
+// keptDrafts reads the list; a missing or unreadable file is an empty list, which only means a restored draft can be moved again.
+func (w *Workspace) keptDrafts() keptDrafts {
+	data, err := os.ReadFile(w.keptDraftsFile())
+	if err != nil {
+		return keptDrafts{}
+	}
+	var k keptDrafts
+	if json.Unmarshal(data, &k) != nil || k == nil {
+		return keptDrafts{}
+	}
+	return k
+}
+
+// keepDraft remembers that file, as it is now, was restored from the trash. Entries of files that are gone or have
+// changed are dropped on the way. The caller holds draftsMu.
+func (w *Workspace) keepDraft(file string) error {
+	k := w.keptDrafts()
+	for f, at := range k {
+		if info, err := os.Stat(f); err != nil || info.ModTime().UnixNano() != at {
+			delete(k, f)
+		}
+	}
 	info, err := os.Stat(file)
-	return err == nil && info.ModTime().Before(cutoff)
+	if err != nil {
+		return fmt.Errorf("remembering the restored draft: %w", err)
+	}
+	k[file] = info.ModTime().UnixNano()
+	data, err := json.Marshal(k)
+	if err != nil {
+		return fmt.Errorf("remembering the restored draft: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(w.keptDraftsFile()), 0o750); err != nil {
+		return fmt.Errorf("remembering the restored draft: %w", err)
+	}
+	return os.WriteFile(w.keptDraftsFile(), data, 0o600)
+}
+
+// PurgeTrashOlderThan removes for good the items that were moved to the trash more than age ago, and returns how many
+// it removed. An age of 0 or less removes nothing.
+func (w *Workspace) PurgeTrashOlderThan(age time.Duration) (int, error) {
+	if age <= 0 {
+		return 0, nil
+	}
+	items, err := w.ListTrash()
+	if err != nil {
+		return 0, err
+	}
+	cutoff := time.Now().Add(-age)
+	removed := 0
+	for _, it := range items {
+		if !it.TrashedAt.Before(cutoff) {
+			continue
+		}
+		if err := w.DeleteFromTrash(it.ID); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
 }
 
 // requestFiles are a request's file and what sits beside it, as paths from the collection root.
@@ -249,11 +378,18 @@ func validRelPath(p string) bool {
 // file and what sits beside it (examples, schemas) can come back with RestoreFromTrash. Flows that use it are not
 // rewritten; Validate reports them. An unknown request is FLW-REQ-001.
 //
+// A fresh request (see requestIsFresh) is the exception: it is removed for good and the item returned is empty (ID
+// ""), since a blank request is not worth keeping.
+//
 // Before: a delete in the tree removed the files at once and nothing could bring them back.
 func (w *Workspace) DeleteRequestToTrash(t RequestTarget) (TrashedItem, error) {
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return TrashedItem{}, err
+	}
+	if w.requestIsFresh(t) {
+		// Nothing was made of it: it goes for good and leaves no item, so there is nothing to restore or undo.
+		return TrashedItem{}, w.DeleteRequest(t)
 	}
 	item, err := w.trashDeleted(c, TrashRequest, r.Name, r.Path, requestFiles(c, r))
 	if err != nil {
@@ -313,6 +449,7 @@ func (w *Workspace) RestoreFromTrash(id string) (string, error) {
 	}
 	tree, _ := item.tree() // readTrashed has vetted the kind
 	path := freeRestoredPath(c.Root, tree, item.Path, item.Kind)
+	var restored []string
 	for _, rel := range item.Files {
 		from := filepath.Join(w.trashDir(), id, "files", filepath.FromSlash(rel))
 		to := filepath.Join(c.Root, filepath.FromSlash(strings.Replace(rel, tree+"/"+item.Path, tree+"/"+path, 1)))
@@ -322,12 +459,29 @@ func (w *Workspace) RestoreFromTrash(id string) (string, error) {
 		if err := os.Rename(from, to); err != nil {
 			return "", fmt.Errorf("restoring %s: %w", rel, err)
 		}
+		restored = append(restored, to)
+	}
+	if err := w.keepIfScratch(c, item, restored); err != nil {
+		return "", err
 	}
 	if err := os.RemoveAll(filepath.Join(w.trashDir(), id)); err != nil {
 		return path, fmt.Errorf("clearing the restored item from the trash: %w", err)
 	}
 	_, err = w.Reload(Change{Root: c.Root, File: c.Root, Op: store.ChangeRescan})
 	return path, err
+}
+
+// keepIfScratch remembers a request or flow that came back into Scratch, so the automatic moves to the trash leave it
+// alone. The first restored file is the request's or the flow's own.
+func (w *Workspace) keepIfScratch(c model.Collection, item TrashedItem, restored []string) error {
+	if len(restored) == 0 || (item.Kind != TrashRequest && item.Kind != TrashFlow) {
+		return nil
+	}
+	m, err := w.scratch()
+	if err != nil || m.ID != c.Manifest.ID {
+		return nil //nolint:nilerr // a restore into another collection is not a draft; nothing to remember
+	}
+	return w.keepDraft(restored[0])
 }
 
 // restoreTarget is the collection an item is restored into. The caller holds draftsMu.
@@ -494,4 +648,49 @@ func (w *Workspace) restoreDraft(item TrashedItem) (string, error) {
 		return m.Name, fmt.Errorf("clearing the restored item from the trash: %w", err)
 	}
 	return m.Name, nil
+}
+
+// markPristine remembers the request's file as it is now as what its creation made, for requestIsFresh. A failure is
+// dropped: without the mark the request is just kept in the trash when deleted, which is the safe side.
+func (w *Workspace) markPristine(t RequestTarget) {
+	_, r, err := w.requestFor(t)
+	if err != nil {
+		return
+	}
+	sum, err := w.sumOf(r.File)
+	if err != nil {
+		return
+	}
+	w.activityMu.Lock()
+	defer w.activityMu.Unlock()
+	a, ok := w.readActivity(t.Collection, activityRequest, r.ID)
+	if !ok {
+		a = Activity{Kind: activityRequest, ID: r.ID, Origin: OriginCreated, Created: time.Now()}
+	}
+	a.Pristine = sum
+	w.writeActivity(t.Collection, a)
+}
+
+// requestIsFresh says whether request t is exactly what its creation made and nothing has happened to it since:
+// its file is byte for byte what the starter wrote (the pristine mark, kept by newBlankRequest), it was never sent, it
+// has no unsaved working copy, and nothing sits beside it (saved examples, schemas). Anything else, including a
+// request made by an import, a copy, or by hand in a file, is not fresh: a request without the mark is never
+// called fresh, so this errs towards keeping.
+func (w *Workspace) requestIsFresh(t RequestTarget) bool {
+	c, r, err := w.requestFor(t)
+	if err != nil {
+		return false
+	}
+	a, ok := w.readActivityLocked(t.Collection, activityRequest, r.ID)
+	if !ok || a.Pristine == "" || a.Runs > 0 || r.Edit != nil {
+		return false
+	}
+	if _, err := os.Stat(w.editFile(t.Collection, r.ID)); err == nil {
+		return false
+	}
+	if len(requestFiles(c, r)) != 1 {
+		return false
+	}
+	sum, err := w.sumOf(r.File)
+	return err == nil && sum == a.Pristine
 }

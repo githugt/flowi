@@ -99,6 +99,12 @@ describe('commandList', () => {
     expect(titles(ctx({ canSend: false }))).not.toContain('Send the request')
   })
 
+  // Before: the code panel could only be reached from the tabs, and not from the keyboard.
+  it('offers the code of the request only when a request is open', () => {
+    expect(titles(ctx())).toContain('Show the code of the request')
+    expect(titles(ctx({ canSend: false }))).not.toContain('Show the code of the request')
+  })
+
   it('runs the chosen environment, theme and send', () => {
     const sent: string[] = []
     const list = commandList((a) => sent.push(a), ctx())
@@ -199,5 +205,23 @@ describe('overviewCommands', () => {
 
     expect(got.map((c) => c.title)).toEqual(['Overview of Shop', 'Overview of Pets'])
     expect(opened).toEqual(['pets/Pets'])
+  })
+})
+
+describe('the palette reaches the chain builder and the changes review', () => {
+  // Before: the chain builder was reached from a missing-value bar and a menu, the review from a footer chip that is there only when something differs.
+  it('Given any context Then "Build a flow that reaches a request…" and "Review changes" are always listed and send their menu action', () => {
+    const sent: string[] = []
+    const ctx: PaletteContext = { environments: [], selected: '', themes: [], theme: '', canSend: false, selectEnvironment: () => {}, setTheme: () => {} }
+
+    const list = commandList((a) => sent.push(a), ctx)
+    const build = list.find((c) => c.id === 'build-flow')
+    const review = list.find((c) => c.id === 'review-changes')
+    build?.run()
+    review?.run()
+
+    expect(build?.title).toBe('Build a flow that reaches a request…')
+    expect(review?.title).toMatch(/^Review changes/)
+    expect(sent).toEqual(['build-flow', 'review-changes'])
   })
 })

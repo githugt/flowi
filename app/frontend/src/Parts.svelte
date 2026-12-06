@@ -1,9 +1,8 @@
 <script lang="ts">
   import type { PartView } from './lib/types'
   import Code from './Code.svelte'
-  import Button from './Button.svelte'
+  import CopyButton from './CopyButton.svelte'
   import { sensitiveValue } from './lib/sensitive'
-  import { copy } from './lib/clip'
   import { filterHeaders, headerText, isSetCookie, parseSetCookie } from './lib/headerview'
 
   let { parts }: { parts: PartView[] } = $props()
@@ -18,7 +17,7 @@
   {#if p.heading === 'Headers' && all.length > 1}
     <div class="tools">
       {#if all.length >= filterFrom}<input type="search" placeholder="Filter headers" aria-label="Filter headers" bind:value={queries[p.heading]} />{/if}
-      <Button small onclick={() => copy(headerText(shown), 'the headers')}>Copy</Button>
+      <CopyButton small text={headerText(shown)} what="the headers" />
     </div>
   {/if}
   <table>

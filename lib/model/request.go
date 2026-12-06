@@ -30,7 +30,23 @@ type Extraction struct {
 	Header string
 	Cookie string
 	Regex  string
+	// Keep says where else the value is remembered, for later sends and runs to read as {{name}}: "request" (this
+	// request's own later sends), "collection" (every request and flow of the collection) or "global" (everything in
+	// the workspace). "" keeps it for this send only. Kept values live in memory while Flowi runs: they are never
+	// written to a file. See KeepScopes.
+	Keep string
 }
+
+// The scopes a value can be kept in (Extraction.Keep, SetValue.Keep).
+const (
+	KeepRequest    = "request"
+	KeepCollection = "collection"
+	KeepGlobal     = "global"
+)
+
+// KeepScopes lists the values Extraction.Keep takes, widest last. A set step has no request of its own, so it takes
+// only the last two.
+func KeepScopes() []string { return []string{KeepRequest, KeepCollection, KeepGlobal} }
 
 // RequestVersion is one complete definition of a request.
 type RequestVersion struct {
@@ -52,8 +68,8 @@ type RequestVersion struct {
 	Outcomes []Outcome
 	Settings Settings
 	Hooks    Hooks
-	// Variables are the version's default values for {{var.name}}; the
-	// environment's variable of the same name wins.
+	// Variables are the version's default values, read as {{name}} or {{vars.name}}
+	// ({{var.name}} is the same thing); the environment's variable of the same name wins.
 	Variables []KeyValue
 	// Docs is the version's documentation, written as Markdown.
 	Docs string
@@ -109,13 +125,42 @@ type AsyncSend struct {
 }
 
 // AsyncReceive says which messages an async request waits for. Count 0 means
-// 1 and Timeout 0 means 30s when it runs.
+// 1, a negative Count means every message until the timeout, and Timeout 0
+// means 30s when it runs.
 type AsyncReceive struct {
 	Count   int
 	Timeout time.Duration
+	// NoTimeout, only with a negative Count, keeps listening with no timeout until the send is stopped.
+	NoTimeout bool
 	// Match, when set, is an expression a message must satisfy to count.
 	Match string
 }
+
+// CanKeepOpen reports whether a request of this kind can keep its connection open between steps: a WebSocket, an event
+// stream, MQTT 5 and core NATS can; a queue service, MQTT 3.1.1 and 3.1, and a JetStream stream cannot.
+func (a Async) CanKeepOpen() bool {
+	binding := func(name string) string {
+		for _, kv := range a.Binding {
+			if kv.Key == name {
+				return kv.Value
+			}
+		}
+		return ""
+	}
+	switch a.Protocol {
+	case ProtocolWS, ProtocolSSE:
+		return true
+	case ProtocolMQTT:
+		return binding("version") == "" || binding("version") == "5"
+	case ProtocolNATS:
+		return binding("stream") == ""
+	}
+	return false
+}
+
+// Listens reports whether the request receives and can keep its connection open: the kind of request that a flow step
+// should keep listening on by default (see RequestCall.Listen).
+func (a Async) Listens() bool { return a.Receive != nil && a.CanKeepOpen() }
 
 // The actions an Async version can have.
 const (

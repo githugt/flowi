@@ -119,7 +119,7 @@ func folderOf(r model.Request) string { return path.Join("requests", path.Dir(r.
 func (x *execution) clientOptions(b built) httpx.Options {
 	r := x.r
 	o := r.baseOptions(x.cfg, x.jar(), path.Join(r.deps.DataDir(x.c.collection.Manifest.ID), "downloads", string(x.c.request.ID)))
-	o.BeforeAttempt, o.AfterAttempt = r.attemptEvents(attemptInfo{
+	o.BeforeAttempt, o.AfterAttempt, o.OnPhase = r.attemptEventsWithPhases(attemptInfo{
 		path: x.c.path, requestID: string(x.c.request.ID), requestPath: x.c.request.Path, version: x.version.Label, source: x.source,
 		method: b.request.Method, url: b.sent.URL, depth: x.c.depth,
 	})
@@ -150,6 +150,12 @@ type attemptInfo struct {
 
 // attemptEvents report each attempt; URLs and errors are masked.
 func (r *runner) attemptEvents(a attemptInfo) (func(int), func(int, httpx.Attempt)) {
+	before, after, _ := r.attemptEventsWithPhases(a)
+	return before, after
+}
+
+// attemptEventsWithPhases is attemptEvents and the callback for the phases of an attempt: nil unless the run reports them.
+func (r *runner) attemptEventsWithPhases(a attemptInfo) (func(int), func(int, httpx.Attempt), func(int, httpx.Phase)) {
 	before := func(n int) {
 		r.emit(RequestSent{RunID: r.runID, Path: a.path, RequestID: a.requestID, RequestPath: a.requestPath, Version: a.version, VersionSource: a.source,
 			Method: a.method, URL: r.secrets.String(a.url), Attempt: n + 1, Depth: a.depth})
@@ -163,7 +169,13 @@ func (r *runner) attemptEvents(a attemptInfo) (func(int), func(int, httpx.Attemp
 		}
 		r.emit(ev)
 	}
-	return before, after
+	if !r.deps.Phases {
+		return before, after, nil
+	}
+	phase := func(n int, p httpx.Phase) {
+		r.emit(RequestPhase{RunID: r.runID, Path: a.path, RequestID: a.requestID, Attempt: n + 1, Phase: string(p), Depth: a.depth})
+	}
+	return before, after, phase
 }
 
 // cookieJarOf avoids a typed nil: a nil *httpx.Jar inside the

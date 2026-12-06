@@ -21,6 +21,8 @@ type RunView struct {
 	Running bool   `json:"running"`
 	Error   string `json:"error,omitempty"`
 	Summary string `json:"summary,omitempty"` // "passed · seed 7 · report file"
+	// RunID is the saved report of the run that last finished, "" before one has: the run inspector reads it.
+	RunID string `json:"runId,omitempty"`
 	// Seed is the last run's seed as text, so a copied `flowi run` command can repeat its generated values.
 	Seed     string            `json:"seed,omitempty"`
 	Statuses map[string]string `json:"statuses"` // by step id
@@ -156,6 +158,9 @@ type HistoryRow struct {
 	Label  string `json:"label"`
 	Status string `json:"status"`
 	ID     string `json:"id"`
+	// Counted says the run is a run of the flow itself, not a part of it or a check: only those can be the last green
+	// run a failed one is compared with.
+	Counted bool `json:"counted"`
 }
 
 // DiffView is one step in the comparison of a saved run with the newest.
@@ -234,6 +239,46 @@ func (s *FlowService) RunPart(node, scope string, inputs map[string]string) erro
 		}
 		if !o.run.RunPart(s.app.workspace.SelectedEnv(), inputs, o.selected, sc) {
 			return fmt.Errorf("select a step to run")
+		}
+		return nil
+	})
+}
+
+// PartInputView is a variable a part run reads from the last run, offered for a change before the run.
+type PartInputView struct {
+	Name    string   `json:"name"`
+	Value   string   `json:"value"`  // what the last run ended with, on one line; "" for a masked one
+	Masked  bool     `json:"masked"` // the last run's value held a secret, which a run does not keep
+	Readers []string `json:"readers"`
+}
+
+// PartInputs lists the variables a run from (or only, or until) step would read from the last run and could be given
+// another value: the inputs of "edit and re-run from here". None when the flow has not run in this window.
+func (s *FlowService) PartInputs(node, step, scope string) ([]PartInputView, error) {
+	out := []PartInputView{}
+	err := s.edit(node, func(o *openFlow) error {
+		sc, ok := map[string]vm.RunScope{"only": vm.ScopeOnly, "until": vm.ScopeUntil, "from": vm.ScopeFrom}[scope]
+		if !ok {
+			return fmt.Errorf("unknown scope %q", scope)
+		}
+		for _, in := range o.run.PartInputs(step, sc) {
+			out = append(out, PartInputView{Name: in.Name, Value: in.Value, Masked: in.Masked, Readers: nonNil(in.Readers)})
+		}
+		return nil
+	})
+	return out, err
+}
+
+// RunPartEdited is RunPart around step with variables changed first: edits maps a name to the text it holds for this
+// run. The run is kept as a part of the flow, so it never counts as a green run.
+func (s *FlowService) RunPartEdited(node, step, scope string, inputs, edits map[string]string) error {
+	return s.edit(node, func(o *openFlow) error {
+		sc, ok := map[string]vm.RunScope{"only": vm.ScopeOnly, "until": vm.ScopeUntil, "from": vm.ScopeFrom}[scope]
+		if !ok {
+			return fmt.Errorf("unknown scope %q", scope)
+		}
+		if !o.run.RunPartEdited(s.app.workspace.SelectedEnv(), inputs, step, sc, edits) {
+			return fmt.Errorf("no step %q to run", step)
 		}
 		return nil
 	})
@@ -425,7 +470,11 @@ func runViewOf(o *openFlow) RunView {
 			v.Through = append(v.Through, id)
 		}
 	}
-	if r := o.run.Result(); r.RunID != "" && v.Error == "" && !v.Running {
+	r := o.run.Result()
+	if r.RunID != "" && !v.Running {
+		v.RunID = r.RunID
+	}
+	if r.RunID != "" && v.Error == "" && !v.Running {
 		v.Summary = runSummary(string(r.Status), r.Seed, v.Statuses, o.run.Warnings())
 		if r.Seed != 0 {
 			v.Seed = strconv.FormatUint(r.Seed, 10)
@@ -508,7 +557,7 @@ func testsOf(rows []vm.TestRow) []TestView {
 func historyOf(h *vm.RunHistory) []HistoryRow {
 	out := []HistoryRow{}
 	for _, r := range h.Runs() {
-		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, ID: r.ID})
+		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, ID: r.ID, Counted: r.Counted()})
 	}
 	return out
 }

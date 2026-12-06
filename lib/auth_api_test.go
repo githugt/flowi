@@ -7,11 +7,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/settings"
 )
 
 func apiKeyAuth(value string) model.Auth {
@@ -62,18 +64,18 @@ func TestNewNamedAuth_Given_a_name_and_a_scheme_When_created_Then_the_file_is_wr
 }
 
 // Before: nothing stopped two authentications from sharing the name requests use them by.
-func TestNewNamedAuth_Given_a_name_that_exists_or_has_a_folder_When_created_Then_FLW_WRITE_002(t *testing.T) {
+func TestNewNamedAuth_Given_a_name_that_exists_or_has_a_folder_When_created_Then_FLW_WRITE_008(t *testing.T) {
 	w := demoWorkspace(t)
 	c := w.Collections()[0]
 	if _, err := w.NewNamedAuth(c.Manifest.ID, "partner-key", "", apiKeyAuth("k")); err != nil {
 		t.Fatal(err)
 	}
 
-	for _, name := range []string{"partner-key", "team/key", ""} {
+	for _, name := range []string{"partner-key", "team/key", "", " lead", "two  spaces", ".hidden"} {
 		_, err := w.NewNamedAuth(c.Manifest.ID, name, "", apiKeyAuth("k"))
 
 		var le *diag.ListError
-		if !errors.As(err, &le) || le.List[0].Code != diag.CodeWriteRequestPath {
+		if !errors.As(err, &le) || le.List[0].Code != diag.CodeWriteAuthName {
 			t.Fatalf("name %q: got %v", name, err)
 		}
 	}
@@ -184,5 +186,35 @@ func TestRenameNamedAuth_Given_requests_use_it_When_renamed_Then_they_follow_the
 	}
 	if err := w.RenameNamedAuth(target, "a/b", SaveOptions{}); err == nil {
 		t.Fatal("a name with a folder was accepted")
+	}
+}
+
+// Before: a name with a space ("Example api-key") was refused, although a file name may have one.
+func TestNewNamedAuth_Given_a_name_with_a_space_Then_it_is_made_unless_names_spaces_is_off(t *testing.T) {
+	w := demoWorkspace(t)
+	c := w.Collections()[0]
+
+	target, err := w.NewNamedAuth(c.Manifest.ID, "Example api-key", "", apiKeyAuth("k"))
+
+	if err != nil {
+		t.Fatalf("the default allows a space: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(c.Root, "auths", "Example api-key.auth.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := w.NamedAuth(target); err != nil || a.Name != "Example api-key" {
+		t.Fatalf("%+v %v", a, err)
+	}
+
+	if err := w.SetSetting(settings.LayerUser, "names.spaces", "false"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.NewNamedAuth(c.Manifest.ID, "Second key", "", apiKeyAuth("k"))
+	var le *diag.ListError
+	if !errors.As(err, &le) || le.List[0].Code != diag.CodeWriteAuthName {
+		t.Fatalf("with names.spaces off: %v", err)
+	}
+	if got := le.List[0].Args["detail"]; strings.Contains(got, "space") {
+		t.Fatalf("the hint should not offer a space now: %q", got)
 	}
 }

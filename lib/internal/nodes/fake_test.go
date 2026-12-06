@@ -4,6 +4,7 @@ package nodes
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,6 +17,10 @@ type fakeRuntime struct {
 	mu sync.Mutex
 
 	stopped bool
+	// close steps: the connections that are open, the names asked to close that were, and how often all was asked
+	openConns   []string
+	closedConns []string
+	closedAll   int
 	// loop control: what was asked, whether the step sits outside any loop, and whether the enclosing turn ended
 	ended       []string
 	outsideLoop bool
@@ -104,6 +109,28 @@ func (f *fakeRuntime) Sleep(_ context.Context, d time.Duration) error {
 	f.sleeps = append(f.sleeps, d)
 	f.now = f.now.Add(d)
 	return f.sleepErr
+}
+
+// CloseConnections records the names it was asked to close; the names in open are the ones that were open.
+func (f *fakeRuntime) CloseConnections(names []string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var missing []string
+	for _, name := range names {
+		if slices.Contains(f.openConns, name) {
+			f.closedConns = append(f.closedConns, name)
+		} else {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+func (f *fakeRuntime) CloseAllConnections() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closedAll++
+	return len(f.openConns)
 }
 
 func (f *fakeRuntime) StopRun() {

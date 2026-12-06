@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -176,5 +177,66 @@ func TestAuthsService_Tokens_should_list_the_saved_sign_ins_and_ForgetToken_shou
 	}
 	if refused == nil || !strings.Contains(refused.Error(), "no saved token") {
 		t.Fatalf("refused %v", refused)
+	}
+}
+
+// Before: Save wrote a key typed into the API key's value into the file, and nothing asked; a {{secret.x}} with no
+// stored value was saved without a word.
+func TestAuthsService_Review_Given_a_typed_key_and_a_secret_with_no_value_When_reviewed_Then_both_are_listed_without_the_value(t *testing.T) {
+	app, b, _ := authsFixture(t)
+	b.SecretList = []flowi.SecretInfo{{Environment: "dev", Name: "stored", Set: true}, {Environment: "dev", Name: "pending"}}
+	values := map[string]string{"name": "{{secret.pending}}", "value": "sk-live-123", "in": ""}
+
+	r := app.Auths().Review("C1/A1", "scheme:apikey", values, "dev")
+
+	if len(r.Literals) != 1 || r.Literals[0].Field != "value" || r.Literals[0].Suggested != "partner_key_value" {
+		t.Fatalf("literals %+v", r.Literals)
+	}
+	if len(r.Missing) != 1 || r.Missing[0].Secret != "pending" || !r.Missing[0].Declared || r.Missing[0].Field != "name" {
+		t.Fatalf("missing %+v", r.Missing)
+	}
+	if strings.Contains(fmt.Sprintf("%+v", r), "sk-live-123") {
+		t.Fatalf("the review carries the value: %+v", r)
+	}
+}
+
+func TestAuthsService_Review_Given_templates_only_and_no_environment_When_reviewed_Then_nothing_is_asked(t *testing.T) {
+	// Before: n/a (new): a form that already reads the vault needs no question.
+	app, _, _ := authsFixture(t)
+
+	r := app.Auths().Review("C1/A1", "scheme:apikey", map[string]string{"value": "{{secret.partner}}"}, "")
+	gone := app.Auths().Review("C1/missing", "scheme:apikey", map[string]string{"value": "typed"}, "dev")
+
+	if len(r.Literals) != 0 || len(r.Missing) != 0 || len(gone.Literals) != 0 {
+		t.Fatalf("review %+v, for a key that is gone %+v", r, gone)
+	}
+}
+
+// Before: the form's placeholder was {{secret.value}} for every authentication, which pointed at nothing.
+func TestAuthsService_State_Given_an_api_key_auth_When_read_Then_its_value_field_suggests_a_secret_named_after_it(t *testing.T) {
+	app, _, _ := authsFixture(t)
+
+	v := app.Auths().State()
+
+	fields := v.Auths[0].Fields
+	if fields[1].Suggest != "{{secret.partner_key_value}}" || fields[0].Suggest != "" {
+		t.Fatalf("fields %+v", fields)
+	}
+	in := fields[2]
+	if in.Name != "in" || !slices.Equal(in.Options, model.APIKeyLocations()) || in.Default != "header" || in.EmptyNote == "" {
+		t.Fatalf("in %+v", in)
+	}
+}
+
+// Before: the Auth section named the header and never showed what the request would carry.
+func TestAuthsService_Preview_Given_a_form_that_is_not_saved_When_previewed_Then_the_line_follows_what_is_typed(t *testing.T) {
+	app, _, _ := authsFixture(t)
+	values := map[string]string{"name": "x-api-key", "value": "{{secret.whatever_key}}", "in": "query"}
+
+	p := app.Auths().Preview("scheme:apikey", values)
+	none := app.Auths().Preview("scheme:mtls", nil)
+
+	if !slices.Equal(p.Lines, []string{"?x-api-key={{secret.whatever_key}}"}) || none.Lines == nil || len(none.Lines) != 0 {
+		t.Fatalf("preview %+v, mtls %+v", p, none)
 	}
 }
