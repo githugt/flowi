@@ -341,6 +341,7 @@ func responseOf(id model.ID) (engine.Record, engine.Status) {
 	case "R-login":
 		rec.Request = engine.SentRequest{Method: "POST", URL: "https://staging.shop.example/login"}
 		rec.Body = engine.Body{JSON: map[string]any{"token": "demo-token", "expires_in": 3600}, ContentType: "application/json", Size: 44}
+		rec.Outputs = map[string]any{"token": "demo-token"} // what its extraction takes
 	case "R-orders":
 		rec.Request.URL = "https://staging.shop.example/orders"
 		rec.Body = engine.Body{JSON: map[string]any{"items": []any{map[string]any{"id": "o-1", "total": 19.9}, map[string]any{"id": "o-2", "total": 4.5}}}, ContentType: "application/json", Size: 80}

@@ -112,6 +112,6 @@ describe('literal sizes and fonts in components', () => {
   })
 
   it('has no more literal monospace stacks than the current baseline', () => {
-    expect(count(/font(?:-family)?:[^;}]*\b(?:ui-monospace|Menlo|monospace)\b/g)).toBeLessThanOrEqual(27)
+    expect(count(/font(?:-family)?:[^;}]*\b(?:ui-monospace|Menlo|monospace)\b/g)).toBeLessThanOrEqual(13)
   })
 })

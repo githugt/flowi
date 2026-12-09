@@ -11,6 +11,7 @@ import (
 
 	"github.com/githugt/flowi/lib/internal/names"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/template"
 )
 
 // matchKind ranks how a request path matched a route: an exact match
@@ -62,7 +63,7 @@ func (r route) pattern() string {
 	return "/" + strings.Join(parts, "/")
 }
 
-var templateName = regexp.MustCompile(`\{\{\s*(.*?)\s*\}\}`)
+var templateName = regexp.MustCompile(`\{\{\s*(.*?)\s*(?:\?\?.*?)?\}\}`)
 
 // index is the route table. It is immutable once built.
 type index struct {
@@ -114,8 +115,8 @@ func cmpOr(a, b string) string {
 // host (or a leading {{base_url}} variable) are dropped: the replayer
 // answers on its own address.
 func splitURL(raw string) (path, query string) {
-	raw, _, _ = strings.Cut(raw, "#")
-	raw, query, _ = strings.Cut(raw, "?")
+	raw, _, _ = template.CutOutside(raw, '#')
+	raw, query, _ = template.CutOutside(raw, '?')
 	return dropAuthority(strings.TrimSpace(raw)), query
 }
 

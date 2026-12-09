@@ -261,6 +261,8 @@ func TestPageOf_Given_requests_When_built_Then_endpoints_carry_verb_url_path_tag
 func TestPageURLPath_should_drop_the_host_the_template_base_and_the_query(t *testing.T) {
 	for in, want := range map[string]string{
 		"{{env.base_url}}/pets?x=1": "/pets", "https://h.test/a/b": "/a/b", "https://h.test": "/", "pets": "/pets", "{{env.base_url}}": "/", "/x": "/x",
+		// Before: cut at the "?" of "??".
+		"https://h.test/pets/{{id ?? 'p1'}}": "/pets/{{id ?? 'p1'}}",
 	} {
 		if got := pageURLPath(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)

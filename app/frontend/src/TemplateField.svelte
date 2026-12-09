@@ -69,6 +69,11 @@
   $effect(() => {
     if (!focused) local = value
   })
+  /** Empties the field even while it has focus, for a field that adds a row and stays for the next one. */
+  export function clear() {
+    local = ''
+    open = null
+  }
 
   // Coloured spans, trusted only while they are for the text shown. `again` asks for them anew (a value was set from a card).
   let coloured = $state<{ text: string; spans: Span[] } | null>(null)
@@ -292,7 +297,7 @@
   }
   input:focus { border-color: var(--accent); }
   input.plain { background: transparent; border: 0; padding: 2px 0; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); }
+  .mono { font-family: var(--mono); font-size: var(--fs-sm); }
   /* With colours drawn behind, the input's own text is clear but its caret stays. */
   .hide { background: transparent; color: transparent; caret-color: var(--text); }
   /* Selected text is drawn by the input itself: WebKit's selection is opaque and covered the colours behind, so a
@@ -310,7 +315,7 @@
     line-height: normal;
     font: inherit;
   }
-  .hl.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); }
+  .hl.mono { font-family: var(--mono); font-size: var(--fs-sm); }
   .p-scheme { color: var(--accent); }
   .p-separator, .p-query-mark, .p-equals, .p-fragment-mark { color: var(--muted); }
   .p-subdomain { color: var(--info); }

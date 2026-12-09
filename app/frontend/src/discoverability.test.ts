@@ -7,7 +7,7 @@ import state from './lib/app.svelte.ts?raw'
 import commands from './lib/commands.ts?raw'
 
 // Where the Search box, Home and Activity are found. Before: the search opened only by a shortcut nothing on screen named,
-// Home was an unlabelled logo, and the Activity chip was drawn only while something ran.
+// Home was a logo with no name, and the Activity chip was drawn only while something ran.
 
 describe('search in plain sight', () => {
   it('Given the sidebar head When read Then a small search icon sits beside the workspace selector, with the key in its tooltip', () => {
@@ -37,8 +37,13 @@ describe('search in plain sight', () => {
 })
 
 describe('Home by name', () => {
-  it('Given the sidebar When read Then Home is a labelled row at the top, marked when it is the page in front', () => {
-    expect(sidebar).toContain('<span>Home</span>')
+  it('Given the sidebar When read Then Home is a named icon beside New collection, marked when it is the page in front', () => {
+    const home = sidebar.indexOf('icon="home" size={14} label="Home"')
+
+    // Before: "Home" had a full row of its own between the workspace and the tabs.
+    expect(home).toBeGreaterThan(sidebar.indexOf('<Tabs size="sm" label="Sidebar"'))
+    expect(home).toBeLessThan(sidebar.indexOf('label="New collection"'))
+    expect(sidebar).toContain("<span class:on={app.active === 'screen:home'}>")
     expect(sidebar).toContain("app.openScreen('screen:home', 'Home')")
     expect(sidebar).toContain("aria-current={app.active === 'screen:home' ? 'page' : undefined}")
   })

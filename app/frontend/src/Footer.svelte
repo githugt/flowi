@@ -2,7 +2,7 @@
   import IconButton from './IconButton.svelte'
   import EmptyState from './EmptyState.svelte'
   import { bandColour } from './lib/envcolours'
-  import { CollectionService, FlowService, PanelsService, RequestService, SettingsService, WelcomeService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { CollectionService, FlowService, PanelsService, RequestService, SettingsService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from './lib/app.svelte'
   import { ui } from './lib/ui.svelte'
   import type { LocationView, ProblemRow } from './lib/types'
@@ -34,11 +34,6 @@
   import { openStepTarget } from './lib/opentarget'
   import { resultTry } from './lib/resulttry.svelte'
   import { resultsChip } from './lib/resultlane'
-
-  let appVersion = $state('')
-  $effect(() => {
-    WelcomeService.State().then((v) => (appVersion = (v as { version: string }).version)).catch(() => {})
-  })
 
   // The tab open is the panel's (lib/footerdock), so the Runs tab, the response's chip and the palette can ask for one. A tab that
   // belongs to a kind of editor is drawn only while that kind is in front, and the panel remembers what each kind had open.
@@ -111,7 +106,7 @@
   const changes = $derived(changesChip(brief))
 
   // The open request's version and overlays, kept up to date by the request view the window already holds.
-  const verLabel = $derived(footerLabel(app.requests[app.active]?.selected ?? '', app.requests[app.active]?.flowiOverlay ?? ''))
+  const verLabel = $derived(footerLabel(app.requests[app.active]?.selected ?? '', app.requests[app.active]?.flowiOverlay ?? '', app.requests[app.active]?.versions?.length ?? 0))
 
   const services = $derived(serviceChips(app.services))
   // Flows and sends in progress in any open tab.
@@ -124,14 +119,19 @@
   $effect(() => hub.watch('panel', open === 'activity'))
   // The panel's height is the person's to set, and is kept (the handle does that). The run inspector and Results have more to show
   // across and down than the lists do, so they keep a height of their own and open taller.
+  // The run inspector has the most: it opens at about half the window, and the other panels stay as they were.
+  // Before: at 320 it showed two and a half steps of a run.
   let height = $state(220)
   let tallHeight = $state(320)
+  let inspectorHeight = $state(typeof window === 'undefined' ? 320 : Math.min(480, Math.max(320, Math.round(window.innerHeight * 0.52))))
   const tall = $derived(open === 'inspector' || open === 'results')
   const band = $derived(bandColour(app.tree))
   const errors = $derived(app.panels.problems.filter((p) => p.severity === 'error').length)
   const items = $derived(app.panels.problems.length)
+  // Results is a tab only while it is open: the response says how the checks did and is the way in, so a closed tab
+  // here said the same a second time. The palette and the response's Checks open it.
   const tabs = $derived<TabItem[]>(
-    tabsFor(kind).map((id) => {
+    tabsFor(kind).filter((id) => id !== 'results' || open === 'results').map((id) => {
       const base = { id, label: TAB_LABEL[id], title: TAB_TIP[id] }
       if (id === 'problems') return { ...base, count: items || undefined, tone: errors > 0 ? ('fail' as const) : undefined }
       if (id === 'history') return { ...base, count: app.panels.history.length || undefined }
@@ -232,7 +232,6 @@
       {/each}
     </span>
     {#if app.settings?.appearance.hideSensitive}<Button variant="ghost" small title="Secrets are blurred on screen. Click to show them again." onclick={() => SettingsService.Set('ui.hide_sensitive', 'false')}>Secrets hidden</Button>{/if}
-    {#if appVersion}<button class="where-tab where-link" title="About Flowi: the version of this application" onclick={() => app.openScreen('screen:about', 'About')}>Flowi v{appVersion}</button>{/if}
     {#if verLabel}<span class="ver-tab" title="A request can keep several versions, different shapes of the same call. This is the one open here, and the overlays laid over it.">{verLabel}</span>{/if}
     {#if where.name}
       {#if where.scratch}
@@ -249,12 +248,14 @@
   {#if open}
     <!-- The panel rises from the foot of the window when it opens (lib/motion dock), whichever tab opens it; changing tab does not replay it. -->
     <div class="panel" in:dock>
-    {#if tall}
+    {#if open === 'inspector'}
+      <Splitter name="footer-height-inspector" axis="y" min={160} max={640} bind:width={inspectorHeight} oncollapse={closeFooterPanel} />
+    {:else if tall}
       <Splitter name="footer-height-tall" axis="y" min={160} max={640} bind:width={tallHeight} oncollapse={closeFooterPanel} />
     {:else}
       <Splitter name="footer-height" axis="y" min={120} max={600} bind:width={height} oncollapse={closeFooterPanel} />
     {/if}
-    <div class="body" class:flush={open === 'activity'} class:tall style:height={`${tall ? tallHeight : height}px`} bind:this={logEl}>
+    <div class="body" class:flush={open === 'activity'} class:tall style:height={`${open === 'inspector' ? inspectorHeight : tall ? tallHeight : height}px`} bind:this={logEl}>
       {#if open === 'details'}
         <DetailsPane />
       {:else if open === 'log'}
@@ -318,7 +319,7 @@
 <style>
   footer { flex: none; background: var(--chrome); display: flex; flex-direction: column; border-top: 2px solid var(--env, transparent); }
   .row { display: flex; align-items: center; gap: 2px; padding: 0 8px; height: var(--ctl-h); }
-  /* Everything after the tabs: the panel's own buttons, the services, the version and where the tab in front lives. */
+  /* Everything after the tabs: the panel's own buttons, the services, the request's version and where the tab in front lives. */
   .rest { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; }
   .panel { display: flex; flex-direction: column; }
   .dotmark { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }

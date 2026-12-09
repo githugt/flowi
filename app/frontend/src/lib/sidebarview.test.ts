@@ -34,16 +34,16 @@ describe('sectionRoots', () => {
     expect(requests[0].groupId).toBe('c:shop/requests')
   })
 
-  // Before: a collection with no flows had no row in Flows, so its first Flows folder or flow could not be made there.
-  it('keeps in Flows the collections that have no flow, so a flow or a folder can be made in them', () => {
-    const flows = sectionRoots(roots, 'flows', [])
+  // Before: Flows listed every collection, so most of its rows led nowhere.
+  it('lists in Flows only the collections that have a flow or a flow folder', () => {
+    const empty = folder('f9', 'journeys', [])
+    const withFolder = collection('c:bill', 'Billing', [req('r3', 'Invoice')], [empty])
 
-    expect(labels(flows)).toEqual(['Shop', 'Billing', 'New one', 'Drafts'])
-    expect(flows[1].groupId).toBe('c:bill/flows')
-    expect(menuRowOf(flows[1])).toBe('c:bill/flows')
+    expect(labels(sectionRoots(roots, 'flows', []))).toEqual(['Shop', 'Drafts'])
+    expect(labels(sectionRoots([withFolder], 'flows', []))).toEqual(['Billing'])
   })
 
-  it('leaves them out again while a search shows hits only', () => {
+  it('does the same while a search shows hits only', () => {
     expect(labels(sectionRoots(roots, 'flows', [], false))).toEqual(['Shop', 'Drafts'])
   })
 

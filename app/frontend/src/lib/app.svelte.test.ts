@@ -81,6 +81,46 @@ describe('app.open', () => {
   })
 })
 
+describe('a request update that leaves out the response', () => {
+  // Before: every update carried the whole response, nine times in one send.
+  const response = (rev: number) => ({ rev, code: '200' })
+
+  it('should keep the response the window holds', async () => {
+    // Arrange
+    const { app } = await freshWindow()
+    quietStart()
+    fake.answer('RequestService.Open', (id: string) => ({ node: id, response: response(3) }))
+    await app.init()
+    await app.open(node('r:A', 'request'))
+
+    // Act
+    fake.emit('request', { node: 'r:A', dirty: true, responseKept: 3 })
+
+    // Assert
+    expect(app.requests['r:A']?.dirty).toBe(true)
+    expect(app.requests['r:A']?.response?.rev).toBe(3)
+    expect(fake.called('RequestService.Response', 'r:A')).toBe(false)
+  })
+
+  it('should ask for a response that never reached the window', async () => {
+    // Arrange
+    const { app } = await freshWindow()
+    quietStart()
+    fake.answer('RequestService.Open', (id: string) => ({ node: id, response: response(3) }))
+    fake.answer('RequestService.Response', () => response(4))
+    await app.init()
+    await app.open(node('r:A', 'request'))
+
+    // Act
+    fake.emit('request', { node: 'r:A', dirty: true, responseKept: 4 })
+    await vi.advanceTimersByTimeAsync(0)
+
+    // Assert
+    expect(app.requests['r:A']?.response?.rev).toBe(4)
+    expect(app.requests['r:A']?.dirty).toBe(true)
+  })
+})
+
 describe('late events for a closed tab', () => {
   it('should drop a request event that arrives after its tab closed, and take events again once it is reopened', async () => {
     // Arrange

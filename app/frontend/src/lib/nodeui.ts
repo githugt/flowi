@@ -13,6 +13,8 @@ export interface NodeUi {
   replay: boolean
   /** The response pane: the tab, how the body is shown, the search, the picked node and how far it is scrolled. */
   respTab: string
+  /** Which part of the response is in front: '' (the body) or 'headers'. */
+  respSection: string
   respFormat: string
   respQuery: string
   respPicked: string
@@ -26,7 +28,7 @@ export interface NodeUi {
 }
 
 const state = new Map<string, NodeUi>()
-const fresh = (): NodeUi => ({ section: '', stepSection: '', hooks: 'all', replay: false, respTab: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null, respOnlyChanges: false, respBaseline: 0 })
+const fresh = (): NodeUi => ({ section: '', stepSection: '', hooks: 'all', replay: false, respTab: '', respSection: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null, respOnlyChanges: false, respBaseline: 0 })
 
 /** The state of a node: a copy, so a caller changes it only through setNodeUi. */
 export function nodeUi(node: string): NodeUi {

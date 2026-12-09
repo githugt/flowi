@@ -77,6 +77,29 @@ func TestRedactJSON_should_replace_credential_values_at_any_depth(t *testing.T) 
 	}
 }
 
+// Before: the only way to mask a body copied all of it, also to read it once.
+func TestRedactJSONShared_should_redact_as_RedactJSON_does_and_copy_only_what_it_changes(t *testing.T) {
+	// Arrange
+	plain := []any{map[string]any{"name": "n"}}
+	secret := map[string]any{"id": 1.0, "password": "pw", "token": "{{secret.t}}"}
+	body := map[string]any{"plain": plain, "user": secret}
+
+	// Act
+	got, n := RedactJSONShared(body)
+
+	// Assert
+	want := `{"plain":[{"name":"n"}],"user":{"id":1,"password":"(redacted)","token":"{{secret.t}}"}}`
+	if data, _ := json.Marshal(got); string(data) != want || n != 1 {
+		t.Fatalf("got %s (%d)", data, n)
+	}
+	if shared := got.(map[string]any)["plain"].([]any); &shared[0] != &plain[0] {
+		t.Fatal("a part with nothing to redact must not be copied")
+	}
+	if secret["password"] != "pw" {
+		t.Fatal("the input must not change")
+	}
+}
+
 // Before: names were split only on - and _, so camelCase credentials
 // (accessToken, clientSecret…) were written to files.
 func TestSensitiveHeader_should_catch_camel_case_and_run_together_names(t *testing.T) {

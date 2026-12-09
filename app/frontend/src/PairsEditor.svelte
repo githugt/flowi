@@ -53,7 +53,7 @@
     padding: 5px 8px;
     min-height: var(--ctl-h);
     box-sizing: border-box;
-    font: var(--fs-sm) ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: var(--fs-sm) var(--mono);
     -webkit-user-select: text;
     user-select: text;
   }

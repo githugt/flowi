@@ -159,14 +159,16 @@
 </script>
 
 <div bind:this={box} class="outcomes" onfocusin={() => (within = true)} onfocusout={leave} role="group" aria-label="Outcomes">
-  <p class="muted">
-    Name the ways this request can end, such as <code>expired-token</code> or <code>not-found</code>. A send has <strong>every</strong> outcome whose rule holds, so a 404 can be both <code>failure</code> and <code>not-found</code>. In a flow, each outcome is an exit on the step's card that you can connect to the next step. The order here is the order of the exits.
-    {#if !written}Success and failure are the defaults; change anything and the list is written down.{/if}
-  </p>
+  <!-- What outcomes are and what a rule can read sit behind the ?. Before: two paragraphs stood around the cards. -->
   <div class="actions top">
     <Button onclick={add}><Icon name="plus" size={13} /> Add outcome</Button>
-    <ExprHelp context={helpContext} />
-    <span class="hint">New outcomes go first, above the defaults.</span>
+    <ExprHelp context={helpContext}>
+      {#snippet about()}
+        <p>Name the ways this request can end, such as <code>expired-token</code> or <code>not-found</code>. A send has <strong>every</strong> outcome whose rule holds, so a 404 can be both <code>failure</code> and <code>not-found</code>. In a flow, each outcome is an exit on the step's card that you can connect to the next step. The order here is the order of the exits, and new outcomes go first.</p>
+        <p>A rule is a test written without braces, over what the request got: <code>{example}</code>, <code>{second}</code>. It sees the response after the hooks have run.</p>
+        {#if !written}<p>Success and failure are the defaults; change anything and the list is written down.</p>{/if}
+      {/snippet}
+    </ExprHelp>
   </div>
   {#if dragging !== null && local[dragging]}
     <div class="ghost" style:left={`${dragAt.x + 12}px`} style:top={`${dragAt.y + 10}px`} style:--tone={tone(local[dragging])} aria-hidden="true">{local[dragging].Name || 'outcome'}</div>
@@ -214,14 +216,10 @@
     {#if written && !hideReset}<button class="quiet" onclick={() => onchange([])}>{resetLabel}</button>{/if}
     {@render footer?.()}
   </div>
-  <p class="muted small">A rule is a test written without braces, over what the request got: <code>{example}</code>, <code>{second}</code>. It sees the response after the hooks have run. Press <strong>?</strong> for what it can read and the operators, <code>in</code> and <code>not in</code> included.</p>
 </div>
 
 <style>
   .outcomes { display: flex; flex-direction: column; gap: 6px; }
-  .muted { color: var(--muted); font-size: var(--fs-md); margin: 0 0 4px; line-height: 1.45; }
-  .small { font-size: var(--fs-sm); margin-top: 6px; }
-  .hint { color: var(--muted); font-size: var(--fs-sm); }
   .card { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: var(--r-lg); background: var(--panel); padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
   .head { display: flex; align-items: center; gap: 8px; }
   .grow { flex: 1; }

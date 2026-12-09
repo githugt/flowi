@@ -9,6 +9,12 @@ describe('pickShape', () => {
     expect(pickShape('', body({ isDataset: true, hasTable: true }))).toBe('rows')
   })
 
+  it('should read a small JSON body pretty-printed, until another view is picked', () => {
+    // Before: three keys opened as a tree of twisties.
+    expect(pickShape('', body({ smallJson: true }))).toBe('json')
+    expect(pickShape('tree', body({ smallJson: true }))).toBe('tree')
+  })
+
   it('should preview a page and give pictures, PDFs and binary bodies the media viewer', () => {
     // Before: these were drawn as plain text.
     expect(pickShape('', body({ bodyKind: 'html', hasHtml: true }))).toBe('preview')

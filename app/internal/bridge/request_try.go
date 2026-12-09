@@ -68,7 +68,7 @@ func (s *RequestService) TryResult(node string) ResultTryView {
 		if !ok || ex.Result.Record == nil || ex.Result.Record.Kind != "" {
 			return
 		}
-		try := engine.TryResult(*ex.Result.Record, ex.Result.Status, o.req.Current())
+		try := engine.TryResult(*ex.Result.Record, ex.Result.Status, ex.Result.Checks, o.req.Current())
 		out.At = ex.At.Local().Format(time.TimeOnly)
 		out.Passed = try.Status == engine.StatusPassed
 		for _, c := range try.Checks {

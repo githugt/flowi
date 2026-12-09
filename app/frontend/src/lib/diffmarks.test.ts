@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMarks, changedPaths, changeSummary, foldText, lineCount, moreNote } from './diffmarks'
+import { buildMarks, changedPaths, changeSummary, foldText, lineCount, moreNote, shortSummary } from './diffmarks'
 import type { Change, ResponseDiff } from './respdiff'
 
 const diff = (body: Change[], extra: Partial<ResponseDiff> = {}): ResponseDiff => ({
@@ -144,5 +144,24 @@ describe('foldText', () => {
     expect(foldText(1)).toBe('… 1 unchanged line')
     expect(foldText(12)).toBe('… 12 unchanged lines')
     expect(foldText(100000)).toBe('… 100000+ unchanged lines')
+  })
+})
+
+describe('changes in the headers', () => {
+  const etag = changed('etag', 'a1', 'b2')
+
+  it('is not called the same when only a header differs', () => {
+    const m = buildMarks(diff([], { headers: [etag] }), '12:38:41')!
+
+    // Before: "Same as 12:38:41", with the header only in the tooltip.
+    expect(changeSummary(m)).toBe('~ 1 header changed since 12:38:41')
+    expect(shortSummary(m)).toBe('~ 1')
+  })
+
+  it('counts the body and the headers apart', () => {
+    const m = buildMarks(diff([changed('$.a'), added('$.b')], { headers: [etag, added('vary')] }), '12:38:41')!
+
+    expect(changeSummary(m)).toBe('~ 2 body changes, 2 headers since 12:38:41')
+    expect(shortSummary(m)).toBe('~ 4')
   })
 })

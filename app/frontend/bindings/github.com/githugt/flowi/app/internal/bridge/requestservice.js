@@ -705,6 +705,18 @@ export function PreviewOverlay(node) {
 }
 
 /**
+ * Response is the response an open request shows, for a window that was told of one it does not hold. It is nil when
+ * the request is not open or shows none.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.ResponseView | null>}
+ */
+export function Response(node) {
+    return $Call.ByID(359812349, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType19($result);
+    }));
+}
+
+/**
  * Revert reloads the request from disk, dropping edits.
  * @param {string} node
  * @returns {$CancellablePromise<void>}
@@ -722,7 +734,7 @@ export function Revert(node) {
  */
 export function RouteChoices(node, outcome) {
     return $Call.ByID(827475457, node, outcome).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType19($result);
+        return $$createType21($result);
     }));
 }
 
@@ -731,7 +743,8 @@ export function RouteChoices(node, outcome) {
  * the outcome. It is the edit dragging from the outcome's port makes, written to the flow's file at once: the flow need
  * not be open. A flow that is open with unsaved changes is refused, so they are not saved along with it; a save that
  * fails (the file changed on disk) is undone and says why. The file keeps its layout, comments and order: the arrow is
- * one more entry in the step's after_outcome (or after_failure_of) list.
+ * one more entry in the step's after_outcome (or after_failure_of) list. node is the request's tab the outcome was
+ * dragged from: a tab that was closed meanwhile gets no arrow.
  * @param {string} node
  * @param {string} outcome
  * @param {string} flowNode
@@ -753,7 +766,7 @@ export function RouteOutcome(node, outcome, flowNode, $from, to) {
  */
 export function RunMatrix(node, dims) {
     return $Call.ByID(4177743998, node, dims).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType20($result);
+        return $$createType22($result);
     }));
 }
 
@@ -872,7 +885,7 @@ export function SaveToOverlay(node, chosen) {
  */
 export function SavedValues(node) {
     return $Call.ByID(2794581183, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType24($result);
     }));
 }
 
@@ -883,7 +896,7 @@ export function SavedValues(node) {
  */
 export function Schemas(node) {
     return $Call.ByID(208416882, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType24($result);
+        return $$createType26($result);
     }));
 }
 
@@ -929,7 +942,7 @@ export function Send(node, hooks) {
  */
 export function SendsTo(node) {
     return $Call.ByID(3570470080, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1324,7 +1337,7 @@ export function SetVersionDetails(node, name, docs) {
  */
 export function Settings(node) {
     return $Call.ByID(2559697551, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType26($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1368,7 +1381,7 @@ export function ShowStored(node, version, name) {
  */
 export function SpecOrigin(node) {
     return $Call.ByID(255391863, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1380,7 +1393,7 @@ export function SpecOrigin(node) {
  */
 export function StoredResponses(node) {
     return $Call.ByID(137001887, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType31($result);
     }));
 }
 
@@ -1395,7 +1408,7 @@ export function StoredResponses(node) {
  */
 export function Suggest(node, text, caret) {
     return $Call.ByID(3675986336, node, text, caret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType30($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1438,7 +1451,7 @@ export function SwitchType(node, id) {
  */
 export function TemplateSpans(node, text) {
     return $Call.ByID(5657029, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType32($result);
+        return $$createType34($result);
     }));
 }
 
@@ -1461,7 +1474,7 @@ export function TestConnection(node) {
  */
 export function TryResult(node) {
     return $Call.ByID(219392538, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType33($result);
+        return $$createType35($result);
     }));
 }
 
@@ -1474,7 +1487,7 @@ export function TryResult(node) {
  */
 export function URLSpans(node, text) {
     return $Call.ByID(4003298604, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType32($result);
+        return $$createType34($result);
     }));
 }
 
@@ -1485,7 +1498,7 @@ export function URLSpans(node, text) {
  */
 export function UsedBy(node) {
     return $Call.ByID(3438422550, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType34($result);
+        return $$createType36($result);
     }));
 }
 
@@ -1498,7 +1511,7 @@ export function UsedBy(node) {
  */
 export function VariableCard(expr) {
     return $Call.ByID(947929308, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType35($result);
+        return $$createType37($result);
     }));
 }
 
@@ -1511,7 +1524,7 @@ export function VariableCard(expr) {
  */
 export function VariableHint(expr) {
     return $Call.ByID(1651662155, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType36($result);
+        return $$createType38($result);
     }));
 }
 
@@ -1534,22 +1547,24 @@ const $$createType14 = $models.RequestMatrixChoices.createFrom;
 const $$createType15 = $models.MissingView.createFrom;
 const $$createType16 = $models.RequestView.createFrom;
 const $$createType17 = $models.OverlayPreviewView.createFrom;
-const $$createType18 = $models.RouteChoiceView.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = $models.MatrixView.createFrom;
-const $$createType21 = $models.SavedValueView.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = $models.SchemaView.createFrom;
+const $$createType18 = $models.ResponseView.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);
+const $$createType20 = $models.RouteChoiceView.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = $models.MatrixView.createFrom;
+const $$createType23 = $models.SavedValueView.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = $models.SendsToView.createFrom;
-const $$createType26 = $models.RequestSettingsView.createFrom;
-const $$createType27 = $models.SpecOriginView.createFrom;
-const $$createType28 = $models.StoredView.createFrom;
-const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = $models.SuggestView.createFrom;
-const $$createType31 = $models.SpanView.createFrom;
-const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = $models.ResultTryView.createFrom;
-const $$createType34 = $models.UsedByView.createFrom;
-const $$createType35 = $models.VarCardView.createFrom;
-const $$createType36 = $models.VariableHintView.createFrom;
+const $$createType25 = $models.SchemaView.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = $models.SendsToView.createFrom;
+const $$createType28 = $models.RequestSettingsView.createFrom;
+const $$createType29 = $models.SpecOriginView.createFrom;
+const $$createType30 = $models.StoredView.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = $models.SuggestView.createFrom;
+const $$createType33 = $models.SpanView.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $models.ResultTryView.createFrom;
+const $$createType36 = $models.UsedByView.createFrom;
+const $$createType37 = $models.VarCardView.createFrom;
+const $$createType38 = $models.VariableHintView.createFrom;

@@ -17,6 +17,7 @@ import (
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
+	"github.com/githugt/flowi/lib/template"
 )
 
 // CollectionService backs the page of one collection: what it is about, its state, what it uses and how it is set up.
@@ -26,6 +27,8 @@ type CollectionService struct {
 	app   *App
 	drift driftMemory
 	tries tryMemory
+	// learned are the responses seen by sending a request from the chain builder (see LookChain).
+	learned learnedBodies
 }
 
 // PageCount is a number the About tab shows.
@@ -598,7 +601,7 @@ func pageFolder(p string) string {
 
 // pageURLPath is the path of a request's URL without its host, its template base ({{env.base_url}}) or its query.
 func pageURLPath(u string) string {
-	u, _, _ = strings.Cut(u, "?")
+	u, _, _ = template.CutOutside(u, '?')
 	if strings.HasPrefix(u, "{{") {
 		if _, rest, ok := strings.Cut(u, "}}"); ok {
 			u = rest

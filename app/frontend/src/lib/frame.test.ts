@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+import app from '../App.svelte?raw'
+import editor from '../RequestEditor.svelte?raw'
+import footer from '../Footer.svelte?raw'
+import settings from '../SettingsScreen.svelte?raw'
+
+describe('the window frame', () => {
+  it('lays the work on a rounded surface over one background', () => {
+    // Before: sidebar, tab strip, editor and footer were near-identical greys split by hairlines.
+    expect(app).toMatch(/\.shell \{[^}]*background: var\(--chrome\)/)
+    expect(app).toMatch(/\.body \{[^}]*margin-right: var\(--sp-2\)[^}]*border-radius: var\(--r-lg\)/)
+    expect(app).toMatch(/\.tab\.active \{[^}]*background: var\(--bg\)[^}]*box-shadow: var\(--shadow-soft\)/)
+  })
+
+  it('shows a tab its close button when it is open, pointed at or holding the keyboard', () => {
+    // Before: every tab drew its own cross.
+    expect(app).toMatch(/\.tab \.x \{[^}]*opacity: 0/)
+    expect(app).toContain('.tab.active .x, .tab:hover .x, .tab:focus-within .x { opacity: 1; }')
+  })
+
+  it('draws the request section icons without a button fill', () => {
+    // Before: the platform's button fill made eight boxes of the row.
+    expect(editor).toMatch(/\.tab \{[^}]*background: none/)
+  })
+
+  it('gives the app version in Settings and not in the footer', () => {
+    // Before: "Flowi v…" was in the footer of every screen.
+    expect(footer).not.toContain('Flowi v{')
+    expect(settings).toContain('Flowi v{version}')
+  })
+})

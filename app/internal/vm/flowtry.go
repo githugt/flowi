@@ -38,8 +38,9 @@ type TryResult struct {
 	Values   map[string]string // the draft's declared outputs as the run ended, by name; the engine has masked its secrets
 	Problem  string            // what stopped the run when no step is to blame (an output that could not be worked out, say)
 	Duration time.Duration
-	// Outputs are what each top-level step that ran produced, by id, as the run ended (masked), and Vars the flow's
-	// variables: what a later run of only some of the steps reads. They stay in the app and are never shown or sent.
+	// Outputs are what each top-level step that ran produced, by id, as the run ended (masked), with the response body
+	// it was given, and Vars the flow's variables: what a later run of only some of the steps reads. They stay in the
+	// app and are never shown or sent.
 	Outputs map[string]map[string]any
 	Vars    map[string]any
 }
@@ -61,6 +62,8 @@ func RunTry(ctx context.Context, b Backend, collection model.ID, draft model.Flo
 	}
 	var duration time.Duration
 	outputs := map[string]map[string]any{}
+	// A step's event leaves the response body out; the record of what was sent has it, masked.
+	bodies := map[string]any{}
 	for e := range running.Events() {
 		switch ev := e.(type) {
 		case engine.NodeStarted:
@@ -71,12 +74,13 @@ func RunTry(ctx context.Context, b Backend, collection model.ID, draft model.Flo
 		case engine.RecordCaptured:
 			if i, ok := topLevel(at, ev.Depth, ev.Path, ev.Node); ok {
 				steps[i].Method, steps[i].URL, steps[i].HTTP = ev.Record.Request.Method, withoutQuery(ev.Record.Request.URL), ev.Record.Status
+				bodies[ev.Node] = ev.Record.Body.JSON
 			}
 		case engine.NodeFinished:
 			if i, ok := topLevel(at, ev.Depth, ev.Path, ev.Node); ok {
 				steps[i].Status, steps[i].Duration = string(ev.Status), ev.Duration
-				if ev.Outputs != nil && ev.Status == engine.StatusPassed {
-					outputs[ev.Node] = ev.Outputs
+				if ev.Status == engine.StatusPassed {
+					outputs[ev.Node] = withBody(ev.Outputs, bodies[ev.Node])
 				}
 				steps[i].Problem, steps[i].Code = stepProblem(ev, steps[i].HTTP)
 				notify(progress, steps[i])
@@ -91,6 +95,16 @@ func RunTry(ctx context.Context, b Backend, collection model.ID, draft model.Flo
 		out.Problem = problemOf(res.Status, res.Diags)
 	}
 	return out, nil
+}
+
+// withBody is a step's outputs with the response body, so {{nodes.<id>.body…}} reads in a later run as it did here.
+func withBody(outputs map[string]any, body any) map[string]any {
+	out := map[string]any{}
+	maps.Copy(out, outputs)
+	if body != nil {
+		out["body"] = body
+	}
+	return out
 }
 
 func notify(progress func(TryStep), s TryStep) {

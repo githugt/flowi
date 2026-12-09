@@ -132,15 +132,15 @@ func (s *CollectionService) tryDraftOf(w chainWorld, goal model.Request, choices
 	if name == "" {
 		name = suggestedChainName(w.Collection, goal)
 	}
-	chain := walkChain(chainInput{Collection: w.Collection, Links: w.Links, Goal: goal.Path, Picks: choices.Picks, Cleanups: choices.Cleanups, Extras: choices.Extras, Defaults: choices.Inputs})
+	chain := firstRowOnly(chainOf(w, goal, choices))
 	switch {
 	case chain.Choices > 0:
-		return model.Flow{}, tryChain{}, tryRefusal("Choose where " + countWords(chain.Choices, "value comes", "values come") + " from first.")
+		return model.Flow{}, tryChain{}, tryRefusal(choicesLeft(chain))
 	case len(chain.Steps) == 0:
 		return model.Flow{}, tryChain{}, tryRefusal("There is nothing to try: that request is not in the collection.")
 	}
 	f, wires := chainTryFlow(w.Collection, chain, name)
-	return f, tryChain{chain: chain, wires: wires}, nil
+	return f, tryChain{chain: chain, wires: wires, drafts: draftRequests(chainEdits(w, chain))}, nil
 }
 
 // tryRefusal is a reason shown to the person as it is: a sentence, not a Go error string.
@@ -150,6 +150,9 @@ func tryRefusal(sentence string) error { return errors.New(sentence) }
 type tryChain struct {
 	chain Chain
 	wires []tryWire
+	// drafts are the requests as Create would rewrite them: a try sends these, so the values the steps pass on are
+	// really sent, and nothing is written.
+	drafts []model.Request
 }
 
 // TryChain sends the draft chain for real against environment env ("" is the one selected in the window) and answers
@@ -186,7 +189,7 @@ func (s *CollectionService) TryChain(collection, request string, choices ChainCh
 	progress := func(st vm.TryStep) {
 		s.app.emit("chaintry", ChainTryProgress{Key: key, ID: st.Node, Status: st.Status, Millis: st.Duration.Milliseconds()})
 	}
-	res, err := vm.RunTry(ctx, s.app.backend, w.Collection.Manifest.ID, flow, flowi.RunOptions{Env: env, Trigger: "app"}, progress)
+	res, err := vm.RunTry(ctx, s.app.backend, w.Collection.Manifest.ID, flow, flowi.RunOptions{Env: env, Trigger: "app", DraftRequests: tc.drafts}, progress)
 	if err != nil {
 		return ChainTry{}, err
 	}
@@ -287,7 +290,7 @@ func (s *CollectionService) RunChainCleanup(collection, request string, choices 
 		s.app.emit("chaintry", ChainTryProgress{Key: key, ID: st.Node, Status: st.Status, Millis: st.Duration.Milliseconds()})
 	}
 	prior, vars := memo.res.CleanupSeed(ids)
-	opts := flowi.RunOptions{Env: env, Trigger: "app", Only: ids, Prior: prior, PriorVars: vars, Purpose: engine.PurposeStep}
+	opts := flowi.RunOptions{Env: env, Trigger: "app", Only: ids, Prior: prior, PriorVars: vars, Purpose: engine.PurposeStep, DraftRequests: tc.drafts}
 	later, err := vm.RunTry(ctx, s.app.backend, w.Collection.Manifest.ID, flow, opts, progress)
 	if err != nil {
 		return ChainTry{}, err
@@ -348,6 +351,82 @@ func (s *CollectionService) refuseUnconfirmed(collection model.ID, flow model.Fl
 // it is sent; the answer of TryChain then says it was cancelled.
 func (s *CollectionService) CancelTryChain(collection, request string) {
 	s.app.matrices.cancel(chainTryKey(collection, request))
+}
+
+// lookDraft is the flow that sends the request at path, with whatever it needs first, to see what it returns.
+func (s *CollectionService) lookDraft(collection, request, path string, choices ChainChoices) (chainWorld, model.Flow, Chain, error) {
+	w, _, err := s.chainWorldOf(collection, request)
+	if err != nil {
+		return w, model.Flow{}, Chain{}, err
+	}
+	source, ok := requestsByPath(w.Collection)[path]
+	if !ok {
+		return w, model.Flow{}, Chain{}, fmt.Errorf("request %q is not in %s", path, w.Collection.Manifest.Name)
+	}
+	chain := chainOf(w, source, ChainChoices{Picks: choices.Picks, Inputs: choices.Inputs, Check: chosenNone, Trigger: chosenNone})
+	if chain.Choices > 0 {
+		return w, model.Flow{}, chain, tryRefusal(choicesLeft(chain))
+	}
+	return w, chainFlow(w.Collection, chain, "look"), chain, nil
+}
+
+// LookChainWrites says which steps LookChain would send that change data, for the question before it runs them in a
+// protected environment.
+func (s *CollectionService) LookChainWrites(collection, request, path string, choices ChainChoices) ([]string, error) {
+	w, flow, _, err := s.lookDraft(collection, request, path, choices)
+	if err != nil {
+		return nil, err
+	}
+	writes, err := s.app.backend.DraftFlowWrites(w.Collection.Manifest.ID, flow)
+	if err != nil {
+		return nil, err
+	}
+	return append([]string{}, vm.WriteLines(writes)...), nil
+}
+
+// LookChain sends the request at path (a list, a query, a message to wait for) with what it needs first, and remembers
+// what it returned, so the next plan of the chain can say which field holds a value. Like TryChain it keeps no flow
+// and no run, asks first in a protected environment (confirmed), and CancelTryChain stops it.
+//
+// Before: a source that had never been sent could not be wired at all, and the dialog said to go and send it by hand.
+func (s *CollectionService) LookChain(collection, request, path string, choices ChainChoices, env string, confirmed bool) (ChainLook, error) {
+	w, flow, chain, err := s.lookDraft(collection, request, path, choices)
+	if err != nil {
+		return ChainLook{}, err
+	}
+	var protected bool
+	s.app.actor.Do(func() {
+		env = firstNonEmpty(env, s.app.workspace.SelectedEnv())
+		protected = slices.Contains(s.app.workspace.ProtectedEnvs(), env)
+	})
+	if err := s.refuseUnconfirmed(w.Collection.Manifest.ID, flow, env, protected, confirmed); err != nil {
+		return ChainLook{}, err
+	}
+	ctx, finish, err := s.app.matrices.begin(chainTryKey(collection, request))
+	if err != nil {
+		return ChainLook{}, errors.New("this chain is already running: cancel it or wait for it to end")
+	}
+	defer finish()
+	res, err := vm.RunTry(ctx, s.app.backend, w.Collection.Manifest.ID, flow, flowi.RunOptions{Env: env, Trigger: "app", DraftRequests: draftRequests(chainEdits(w, chain))}, nil)
+	if err != nil {
+		return ChainLook{}, err
+	}
+	if res.Status != string(engine.StatusPassed) {
+		steps := chainTryView("", env, tryChain{chain: chain}, res).Steps
+		return ChainLook{Problem: stoppedText(res, steps)}, nil
+	}
+	i := slices.IndexFunc(chain.Steps, func(st ChainStep) bool { return st.Request == path })
+	if i < 0 {
+		return ChainLook{Problem: "It did not run."}, nil
+	}
+	body := res.Outputs[chain.Steps[i].ID]["body"]
+	fields := 0
+	walkValues(body, "$", "", func(string, string, any) { fields++ })
+	if fields == 0 {
+		return ChainLook{Problem: chain.Steps[i].Name + " answered with nothing to take a value from."}, nil
+	}
+	s.learned.put(w.Collection.Manifest.ID, path, body)
+	return ChainLook{Fields: fields}, nil
 }
 
 // chainTryView turns a finished try into what the dialog shows.

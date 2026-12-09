@@ -37,7 +37,7 @@ describe('the results in the footer', () => {
     expect(lane).not.toMatch(/\d+ms/)
   })
 
-  it('is a tab of the footer while a request is open, and the response keeps only a chip that opens it', () => {
+  it('is a panel of the footer that the response opens, and draws nothing of its own over the response', () => {
     // Before: ResponsePane drew `<ResultLane ... />` at the foot of the body of an HTTP request: a strip that opened a drawer over the response.
     expect(footer).toContain("{:else if open === 'results' && request}")
     expect(footer).toContain('<ResultsPanel view={request} />')
@@ -147,6 +147,8 @@ describe('the results as the footer lays them out', () => {
 describe('the footer tabs', () => {
   it('draws the tabs of the open editor, with a mark for the verdict, and a menu for what does not fit', () => {
     expect(footer).toContain('tabsFor(kind)')
+    // Before: "Results 1/1" sat in the footer beside the same figure in the response; the tab is drawn while it is open.
+    expect(footer).toContain(".filter((id) => id !== 'results' || open === 'results')")
     expect(footer).toContain("if (id === 'results') return { ...base, mark: !!chip.mark }")
     expect(footer).toContain("if (id === 'inspector') return { ...base, mark: runMark !== '' }")
     expect(footer).toContain('room={tabRoom}')

@@ -21,7 +21,7 @@
   import { resultsSection, showResultsSection } from './lib/footerdock.svelte'
   import { refreshResultTry, resultTry, trackResultTry } from './lib/resulttry.svelte'
   import { errorText } from './lib/errors'
-  import { laneSummary, laneVerdict, NO_ROUTE, routedText, routeEntries, type ResultTry, type RouteChoice, type Section } from './lib/resultlane'
+  import { laneSummary, laneVerdict, NO_ROUTE, routedText, routeEntries, type ResultTry, type RouteChoice, type Section, checkCounts, resultsChip } from './lib/resultlane'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
   import { ui } from './lib/ui.svelte'
   import type { RequestView } from './lib/types'
@@ -39,10 +39,9 @@
 
   const sum = $derived(tried ? laneSummary(tried) : null)
   const verdict = $derived(tried ? laneVerdict(tried) : '')
-  const failedChecks = $derived(tried ? tried.checks.filter((c) => c.verdict === 'failed').length : 0)
-  const lostExtracts = $derived(tried ? tried.extracts.filter((e) => !e.found && e.name).length : 0)
+  const counts = $derived(checkCounts(tried?.checks ?? []))
   // The band's tone: red when something fails or is lost, green when the checks hold, plain when there is nothing to judge.
-  const tone = $derived<'ok' | 'bad' | ''>(!tried ? '' : failedChecks || lostExtracts ? 'bad' : tried.checks.length ? 'ok' : '')
+  const tone = $derived(resultsChip(tried).tone)
   const http = $derived(view.kind === 'http')
   const headline = $derived(
     !http
@@ -51,9 +50,13 @@
       ? r
         ? 'Trying the rules on this response…'
         : 'Nothing to try the rules on yet'
-      : failedChecks
-        ? `${failedChecks} of ${tried.checks.length} ${tried.checks.length === 1 ? 'check fails' : 'checks fail'}`
-        : tried.checks.length
+      : counts.failed
+        ? `${counts.failed} of ${tried.checks.length} ${tried.checks.length === 1 ? 'check fails' : 'checks fail'}`
+        : counts.unrun
+          ? tried.checks.length === 1
+            ? 'The check needs a send'
+            : `${counts.unrun} of ${tried.checks.length} checks ${counts.unrun === 1 ? 'needs' : 'need'} a send`
+          : tried.checks.length
           ? `${tried.checks.length === 1 ? 'The check passes' : `All ${tried.checks.length} checks pass`}`
           : 'This request has no checks yet',
   )
@@ -151,7 +154,7 @@
       <strong>{headline}</strong>
       {#if sum && tried}
         <span class="chips">
-          {#if sum.checks}<span class="chip" class:ok={sum.checksOk} class:bad={!sum.checksOk}>{sum.checks}</span>{/if}
+          {#if sum.checks}<span class="chip {sum.checksTone}">{sum.checks}</span>{/if}
           {#if sum.extracts}<span class="chip" class:bad={!sum.extractsOk}>{sum.extracts}</span>{/if}
           <span class="chip" class:none={!tried.taken.length}>{sum.outcomes}</span>
         </span>
@@ -165,7 +168,7 @@
 
   <div class="cols">
     <section class="col" class:on={shown === 'checks'} aria-label="Checks">
-      <h3><span>Checks</span><span class="count" class:bad={failedChecks > 0}>{failedChecks > 0 ? `${failedChecks} ✗` : (v.Assert?.length ?? 0)}</span></h3>
+      <h3><span>Checks</span><span class="count" class:bad={counts.failed > 0}>{counts.failed > 0 ? `${counts.failed} ✗` : (v.Assert?.length ?? 0)}</span></h3>
       <div class="scroll">
         <AssertCards
           rows
@@ -237,7 +240,7 @@
 
 {#snippet after(t: TabItem)}
   {#if t.id === 'checks'}
-    <span class="count" class:bad={failedChecks > 0}>{failedChecks > 0 ? `${failedChecks} ✗` : (v.Assert?.length ?? 0)}</span>
+    <span class="count" class:bad={counts.failed > 0}>{counts.failed > 0 ? `${counts.failed} ✗` : (v.Assert?.length ?? 0)}</span>
   {:else if t.id === 'extract'}
     <span class="count">{tried ? tried.extracts.length : (v.Extract?.length ?? 0)}</span>
   {:else if outcomeCount}

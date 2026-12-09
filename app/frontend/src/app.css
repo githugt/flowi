@@ -90,8 +90,13 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   --row-h: max(26px, calc(var(--font-size, 13px) * 2)); --row-h-lg: max(30px, calc(var(--font-size, 13px) * 2.3));
   --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-xl: 14px; --r-pill: 999px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* The two typefaces the app ships (main.ts), with the system's behind them for what they lack. appearance.font and
+     appearance.mono_font replace them (lib/app.svelte.ts). */
+  --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.38);
+  /* The slight lift of the work surface and the open tab off the window's frame. */
+  --shadow-soft: 0 1px 3px rgb(0 0 0 / 0.24);
   /* Edges and lift on filled controls and cards: a darker or lighter line, a card lifted off the page, and the drop
      shadows of the graph's bars, edge cards and step cards (filters, for SVG). */
   --shade: rgb(0 0 0 / 0.22); --shine: rgb(255 255 255 / 0.2);
@@ -148,8 +153,8 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 /* A dot that breathes while something is running (the chain builder's step in flight). The reduced-motion rule below runs it once. */
 @keyframes blink { 50% { opacity: .35; } }
 .blink { animation: blink 1.2s ease-in-out infinite; }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); } }
-:root[data-mode='light'] { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); --shadow-soft: 0 1px 3px rgb(0 0 0 / 0.09); } }
+:root[data-mode='light'] { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); --shadow-soft: 0 1px 3px rgb(0 0 0 / 0.09); }
 /* The themes that name only --bg and --panel get a frame derived from --bg: darker than the pane, and in the light
    themes only a touch, not nearly black. */
 :root[data-theme='solarized-dark'], :root[data-theme='nord'], :root[data-theme='anuppuccin-dark'] { --chrome: color-mix(in srgb, var(--bg) 62%, black); }
@@ -232,6 +237,9 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 .tok-template * { color: var(--literal); } /* the editor nests a string's own span inside the mark */
 
 html, body, #app { height: 100%; margin: 0; }
+/* What is typed is what shows: both typefaces would join "!=" or "->" into one sign, which misleads in a URL, a body or a
+   rule. !important, because any `font:` shorthand turns ligatures back on. */
+*, *::before, *::after { font-variant-ligatures: none !important; }
 
 /* One visible focus ring for keyboard users everywhere; fields show it whenever they hold the caret. */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -240,11 +248,11 @@ html, body, #app { height: 100%; margin: 0; }
 /* A field shows a ring, not an outline: a hairline of the accent and a soft halo, kept inside the field's own corners. */
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--tint-accent); }
 /* The native menu of a select (WebKit) takes the option's own font and fell back to a serif; name the stack outright. */
-option, optgroup { font-family: var(--font, -apple-system), BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-weight: 400; }
+option, optgroup { font-family: var(--font), system-ui, sans-serif; font-weight: 400; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: var(--font-size, 13px)/1.4 var(--font, -apple-system), BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font: var(--font-size, 13px)/1.4 var(--font), system-ui, sans-serif;
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
@@ -343,5 +351,5 @@ select { appearance: none; -webkit-appearance: none; padding-right: 26px !import
 
 /* ui.hide_sensitive: values marked .sensitive are blurred for a talk or a screenshot. Only a screen filter: the text is
    still in the page, so it cannot be selected or focused into view by accident, but it is not removed. */
-:root[data-hide-sensitive='true'] .sensitive { filter: blur(6px); user-select: none; }
+:root[data-hide-sensitive='true'] .sensitive { filter: blur(6px); -webkit-user-select: none; user-select: none; }
 :root[data-hide-sensitive='true'] .sensitive :where(input, textarea) { pointer-events: none; }

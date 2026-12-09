@@ -8,6 +8,8 @@ import (
 	"unicode"
 
 	"github.com/githugt/flowi/lib/model"
+
+	"github.com/githugt/flowi/app/internal/vm"
 )
 
 // The chain builder walks links to find what a request needs by value. Some requests need something to exist first
@@ -41,6 +43,7 @@ type ChainRelated struct {
 	Score   int    `json:"score"`  // how well the names match; the list is ordered by it
 	Reason  string `json:"reason"` // "same resource: order"
 	Chosen  bool   `json:"chosen"` // it is a step of the chain now
+	Writes  bool   `json:"writes"` // sending it changes data
 }
 
 // verbRole says what a verb that a request name starts with, or contains, does to the thing it names.
@@ -247,7 +250,7 @@ func relatedRequests(c model.Collection, goal model.Request, inChain map[string]
 			continue
 		}
 		role := roleOf(r)
-		if role == roleDelete {
+		if v := defaultVersionOf(r); role == roleDelete || (v.Async != nil && v.Async.Send == nil) { // a wait is not sent "first"
 			continue
 		}
 		candName, candFolder := resourcesOf(r)
@@ -259,7 +262,8 @@ func relatedRequests(c model.Collection, goal model.Request, inChain map[string]
 		if inChain[r.Path] && !isChosen {
 			continue // the links put it in the chain already: nothing to suggest
 		}
-		out = append(out, ChainRelated{Request: r.Path, Node: linkRequestNode(c, r), Name: requestName(r), Method: methodOf(r), Role: role, Score: score, Reason: reason, Chosen: isChosen})
+		out = append(out, ChainRelated{Request: r.Path, Node: linkRequestNode(c, r), Name: requestName(r), Method: vm.Verb(defaultVersionOf(r)), Role: role, Score: score, Reason: reason, Chosen: isChosen,
+			Writes: writesOf(r, oauthTokenURLs(c)) != ""})
 	}
 	slices.SortStableFunc(out, func(a, b ChainRelated) int {
 		if a.Score != b.Score {

@@ -93,7 +93,7 @@ func TestTryResult_Given_a_check_fails_on_a_response_the_send_passed_Then_the_ou
 		Extract: []model.Extraction{{Name: "code", From: "body", Path: "$.error.code"}},
 	}
 
-	got := TryResult(storedResponse(), StatusPassed, v)
+	got := TryResult(storedResponse(), StatusPassed, nil, v)
 
 	if got.Status != StatusFailed || got.Checks[0].Verdict != CheckFailed {
 		t.Fatalf("%+v", got)
@@ -109,9 +109,21 @@ func TestTryResult_Given_a_check_fails_on_a_response_the_send_passed_Then_the_ou
 func TestTryResult_Given_the_checks_pass_Then_the_send_status_stands(t *testing.T) {
 	v := model.RequestVersion{Assert: []string{"status == 422"}}
 
-	got := TryResult(storedResponse(), StatusPassed, v)
+	got := TryResult(storedResponse(), StatusPassed, nil, v)
 
 	if got.Status != StatusPassed || got.Outcomes[0].Verdict != RuleMatches || got.Outcomes[1].Verdict != RuleMisses {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestTryResult_Given_a_check_the_send_ran_reads_a_variable_Then_it_keeps_the_sends_verdict(t *testing.T) {
+	// Before: sku != empty passed in the send and was unknown here, so the response said "0 of 1" checks.
+	v := model.RequestVersion{Assert: []string{"sku != empty", "other != empty"}}
+	judged := []CheckEval{{Line: "sku != empty", Verdict: CheckPassed}}
+
+	got := TryResult(storedResponse(), StatusPassed, judged, v)
+
+	if got.Checks[0].Verdict != CheckPassed || got.Checks[1].Verdict != CheckUnknown {
+		t.Fatalf("%+v", got.Checks)
 	}
 }

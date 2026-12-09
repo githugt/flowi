@@ -68,6 +68,6 @@
     -webkit-user-select: text;
     user-select: text;
   }
-  .mono { font: var(--fs-sm)/1.45 ui-monospace, Menlo, monospace; }
+  .mono { font: var(--fs-sm)/1.45 var(--mono); }
   textarea:focus { border-color: var(--accent); }
 </style>

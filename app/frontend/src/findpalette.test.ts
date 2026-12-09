@@ -129,10 +129,14 @@ describe('Find anything', () => {
     expect(app.tabs).toEqual([])
   })
 
-  it('Given an empty box and nothing open When it opens Then it says what can be searched, and a search with no hit says so', async () => {
+  // Before: a paragraph and example buttons came before the first result.
+  it('Given an empty box When it opens Then the narrowing words come after the results, and a search with no hit says so', async () => {
     const box = await openFind()
 
-    await screen.findByText(/Type to search requests, flows, environments, variables/)
+    const term = await screen.findByRole('button', { name: 'Narrow with type:' })
+    const list = screen.getByRole('listbox', { name: 'Results' })
+    expect(list.compareDocumentPosition(term) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText(/Type to search/)).toBeNull()
     await type(box, 'zzzz')
 
     expect(await screen.findByText(/Nothing matches\. Try fewer words/)).toBeTruthy()

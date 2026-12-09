@@ -5,13 +5,17 @@ import { plural } from './plural'
 /** One place an input of a step can take its value from. */
 export interface ChainSource {
   key: string
-  kind: '' | 'step' | 'flow' | 'literal'
+  kind: '' | 'step' | 'row' | 'flow' | 'literal'
   from: string
   node: string
   field: string
   status: string
   band: string
   reasons: string[]
+  /** The request's name, for a step or a row source. */
+  name: string
+  /** What a step source does for the value: make, find or sign. */
+  how: string
 }
 
 export interface ChainInput {
@@ -24,6 +28,11 @@ export interface ChainInput {
   guess: boolean
   value: string
   expr: string
+  /** The value typed into the request ("" for one read by name); a token arrives masked. */
+  typed: string
+  token: boolean
+  /** Requests that could supply it once they have been sent. */
+  unseen: ChainOption[]
 }
 
 export interface ChainStep {
@@ -39,7 +48,29 @@ export interface ChainStep {
   cleanup: boolean
   undoes: string
   inputs: ChainInput[]
+  /** What the step is for: "Sign in", "Find an order", "Check it". */
+  role: string
+  /** It runs once for each row. */
+  loop: boolean
+  /** It only starts listening; a later step waits on the same connection. */
+  listen: boolean
+  over: string
 }
+
+/** A request offered for a place in the recipe: the check, what causes a message, the rows to run over. */
+export interface ChainOption { request: string; node: string; name: string; method: string; chosen: boolean; columns: string[] }
+
+/** What a flow is for. */
+export type GoalKind = 'look' | 'change' | 'wait'
+
+/** A request a flow can be built to reach. */
+export interface ChainGoal { request: string; path: string; node: string; name: string; method: string; kind: GoalKind; group: string }
+
+/** A change Create makes to a request, shown before it is made. */
+export interface ChainEdit { request: string; name: string; lines: { before: string; after: string }[]; blocked: string }
+
+/** What sending a request to see what it returns found. */
+export interface ChainLook { fields: number; problem: string }
 
 export interface ChainFlowInput { name: string; steps: string[]; default: string }
 export interface ChainCleanup { request: string; node: string; method: string; undoes: string; chosen: boolean; reasons: string }
@@ -56,6 +87,7 @@ export interface ChainRelated {
   /** "same resource: order". */
   reason: string
   chosen: boolean
+  writes: boolean
 }
 
 export interface Chain {
@@ -68,6 +100,12 @@ export interface Chain {
   guesses: number
   choices: number
   notes: string[]
+  kind: GoalKind
+  checks: ChainOption[]
+  triggers: ChainOption[]
+  rows: ChainOption[]
+  /** The request whose rows the chain runs once for, "" for a single run. */
+  each: string
 }
 
 export interface ChainPlan {
@@ -80,15 +118,47 @@ export interface ChainPlan {
   source: string
   problems: string[]
   blocked: string
+  edits: ChainEdit[]
 }
 
 /** A person's choice of where one input comes from; the same shape Go takes. */
-export interface ChainPick { request: string; input: string; source: 'step' | 'flow' | 'literal'; from: string; field: string; value: string }
+export interface ChainPick { request: string; input: string; source: 'step' | 'row' | 'flow' | 'literal'; from: string; field: string; value: string }
 
 /** What the dialog sends with every ask: the plan is worked out again from it. */
-export interface ChainChoices { picks: ChainPick[]; cleanups: string[]; extras: string[]; inputs: Record<string, string>; name: string }
+export interface ChainChoices {
+  picks: ChainPick[]
+  cleanups: string[]
+  extras: string[]
+  inputs: Record<string, string>
+  name: string
+  /** Run once for each row of this request; "" for a single run. */
+  each: string
+  /** What checks a change: a request, "none", or "" for the builder's pick. */
+  check: string
+  /** What causes what is waited for, in the same way. */
+  trigger: string
+}
 
-export const noChoices = (): ChainChoices => ({ picks: [], cleanups: [], extras: [], inputs: {}, name: '' })
+export const noChoices = (): ChainChoices => ({ picks: [], cleanups: [], extras: [], inputs: {}, name: '', each: '', check: '', trigger: '' })
+
+/** The three things a flow can be for, in the order the dialog shows them. */
+export const goalKinds: { id: GoalKind; title: string; about: string }[] = [
+  { id: 'look', title: 'Read', about: 'Fetch, and leave things as they are' },
+  { id: 'change', title: 'Write', about: 'Create, update, remove or send' },
+  { id: 'wait', title: 'Listen', about: 'A message that arrives' },
+]
+
+/** The requests of one kind, grouped by the thing they are about, in the collection's order. */
+export function groupGoals(goals: ChainGoal[], kind: GoalKind): { group: string; goals: ChainGoal[] }[] {
+  const out: { group: string; goals: ChainGoal[] }[] = []
+  for (const g of goals) {
+    if (g.kind !== kind) continue
+    const at = out.find((x) => x.group === g.group)
+    if (at) at.goals.push(g)
+    else out.push({ group: g.group, goals: [g] })
+  }
+  return out
+}
 
 /** The key a pick is kept under: one per input of one request. */
 export const pickId = (request: string, input: string): string => `${request}\n${input}`
@@ -101,6 +171,7 @@ export function pickOf(request: string, input: ChainInput, key: string, value = 
   const o = input.options.find((x) => x.key === key)
   if (!o) return null
   if (o.kind === 'step') return { request, input: input.name, source: 'step', from: o.from, field: o.field, value: '' }
+  if (o.kind === 'row') return { request, input: input.name, source: 'row', from: o.from, field: o.field, value: '' }
   if (o.kind === 'flow') return { request, input: input.name, source: 'flow', from: '', field: '', value: '' }
   return { request, input: input.name, source: 'literal', from: '', field: '', value }
 }
@@ -109,22 +180,33 @@ export function pickOf(request: string, input: ChainInput, key: string, value = 
 export const bodyPath = (field: string): string => (field.startsWith('$') ? 'body' + field.slice(1).replaceAll('[]', '[0]') : field)
 
 /** How an option reads in the select: the request and the whole path of the value that supplies it, or what the other kinds mean. */
-export function optionLabel(o: ChainSource): string {
-  if (o.kind === 'step') return `${o.from} → ${bodyPath(o.field)}`
+export function optionLabel(o: ChainSource, input?: Pick<ChainInput, 'typed' | 'token'>): string {
+  if (o.kind === 'step') {
+    if (o.status === 'unseen') return `${o.name} (not sent yet)`
+    const from = `${o.how ? o.name : o.from} → ${bodyPath(o.field)}`
+    return o.how === 'make' ? `a new one: ${from}` : from
+  }
+  if (o.kind === 'row') return `each row’s ${o.field}`
   if (o.kind === 'flow') return 'a value the flow asks for'
-  return 'type a value…'
+  if (!input?.typed) return 'type a value…'
+  return input.token ? 'keep the token typed in' : `keep ${input.typed}`
 }
 
 export type ChainTone = '' | 'ok' | 'info' | 'warn'
 
 /** The chip beside an input: how sure the chain is of where its value comes from. */
 export function inputChip(i: ChainInput): { text: string; tone: ChainTone; title: string } {
-  if (i.choose) return { text: 'choose one', tone: 'warn', title: i.state === 'disagree' ? 'Flows feed this from different places' : 'Several sources fit about as well; Flowi does not pick for you' }
   const c = i.chosen
+  if (i.choose && c.status === 'unseen') return { text: 'not seen yet', tone: 'warn', title: `Send ${c.name} once so Flowi can see which field holds it` }
+  if (i.choose) return { text: 'choose one', tone: 'warn', title: i.state === 'disagree' ? 'Flows feed this from different places' : 'Several sources fit about as well; Flowi does not pick for you' }
   if (c.kind === 'step' && c.status === 'wired') return { text: 'a flow feeds it', tone: 'ok', title: 'A flow in this collection already feeds this input from here' }
   if (c.kind === 'step' && c.status === 'confirmed') return { text: 'confirmed', tone: 'ok', title: 'You confirmed this link on the Schemas tab' }
+  if (c.kind === 'step' && c.status === 'seen') return { text: 'seen', tone: 'ok', title: 'A response from here held the very value that is typed in' }
+  if (c.kind === 'step' && c.status === 'assumed') return { text: 'assumed', tone: 'info', title: 'Not sent yet: this is where such a response usually holds it. Try it to check.' }
   if (c.kind === 'step') return { text: 'suggested', tone: 'info', title: 'A guess from names and shapes: ' + c.reasons.join('; ') }
-  if (c.kind === 'flow') return { text: 'needs a value', tone: 'warn', title: 'Nothing supplies this, so the flow asks for it' }
+  if (c.kind === 'row') return { text: 'per row', tone: 'info', title: 'Each run of the steps takes it from the row it is on' }
+  if (c.kind === 'flow') return { text: i.typed ? 'asked at run' : 'needs a value', tone: i.typed ? '' : 'warn', title: i.typed ? 'The flow asks for it, and starts with the value typed in' : 'Nothing supplies this, so the flow asks for it' }
+  if (c.kind === 'literal' && i.typed) return { text: 'as typed', tone: '', title: 'The request is sent as it is written' }
   if (c.kind === 'literal') return { text: 'typed', tone: '', title: 'A value you typed; it is written into the flow as it is' }
   return { text: '', tone: '', title: '' }
 }
@@ -145,7 +227,7 @@ export function wireText(i: ChainInput): string {
 
 /** What the draft adds up to: steps, wires from earlier steps, and how many of those wires are guesses. */
 export function chainSummary(c: Chain): string {
-  const wires = c.steps.reduce((n, s) => n + s.inputs.filter((i) => i.chosen.kind === 'step').length, 0)
+  const wires = c.steps.reduce((n, s) => n + s.inputs.filter((i) => i.chosen.kind === 'step' || i.chosen.kind === 'row').length, 0)
   const parts = [plural(c.steps.length, 'step'), plural(wires, 'wire')]
   if (c.guesses) parts.push(`${c.guesses} from ${c.guesses === 1 ? 'a guess' : 'guesses'}`)
   if (c.choices) parts.push(`${c.choices} to choose`)
@@ -227,7 +309,7 @@ export const tryKey = (collection: string, request: string): string => `chain:${
 
 /** What a try depends on: a change to any of these makes its answer stale. The flow's name does not matter to it. */
 export function trySignature(c: ChainChoices): string {
-  return JSON.stringify([c.picks, c.cleanups, c.extras, c.inputs])
+  return JSON.stringify([c.picks, c.cleanups, c.extras, c.inputs, c.each, c.check, c.trigger])
 }
 
 /** A duration for a step: "70 ms", "1.2 s". */
@@ -287,28 +369,4 @@ export function relatedLede(goalName: string, count: number): string {
   return count === 0
     ? `No other request is named like ${goalName}.`
     : `Requests named like ${goalName}. Add one to send it first: nothing links them by a value, only their names do.`
-}
-
-/** A request of a collection that can be the goal of a chain, for the dialog's picker. */
-export interface GoalChoice {
-  id: string
-  label: string
-  method: string
-  where: string
-}
-
-/** The requests of one collection in the tree, in tree order, for choosing the goal: the id is what the chain calls the request. */
-export function goalChoices(roots: { id: string; label: string; kind: string; method?: string; where?: string; children?: unknown[] }[], collection: string): GoalChoice[] {
-  const out: GoalChoice[] = []
-  const prefix = `r:${collection}:`
-  const walk = (nodes: typeof roots) => {
-    for (const n of nodes) {
-      if (n.kind === 'request' && n.id.startsWith(prefix) && !out.some((o) => o.id === n.id.slice(prefix.length))) {
-        out.push({ id: n.id.slice(prefix.length), label: n.label, method: n.method ?? '', where: n.where ?? '' })
-      }
-      if (n.children?.length) walk(n.children as typeof roots)
-    }
-  }
-  walk(roots)
-  return out
 }

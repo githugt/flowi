@@ -426,6 +426,15 @@
           ],
           "default": "orange"
         },
+        "request_layout": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "side-by-side",
+            "stacked"
+          ],
+          "default": "auto"
+        },
         "density": {
           "type": "string",
           "enum": [

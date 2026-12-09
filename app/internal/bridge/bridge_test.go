@@ -489,6 +489,22 @@ func TestRequestService_setters_should_edit_the_selected_version(t *testing.T) {
 	}
 }
 
+// The Params rows hold what the URL carries, so writing the rows takes the query out of the URL: it is not sent twice.
+func TestRequestService_SetRows_Given_rows_for_the_query_When_set_Then_the_URL_holds_no_query_of_its_own(t *testing.T) {
+	// Arrange
+	reqs, v, pub, _ := openLogin(t)
+	reqs.SetURL(v.Node, "{{env.base_url}}/signin")
+
+	// Act
+	err := reqs.SetRows(v.Node, "query", []model.KeyValue{{Key: "next", Value: "home"}})
+
+	// Assert
+	got := pub.last["request"].(bridge.RequestView)
+	if err != nil || got.Current.URL != "{{env.base_url}}/signin" || got.FullURL != "{{env.base_url}}/signin?next=home" {
+		t.Fatalf("err %v, url %q, full %q", err, got.Current.URL, got.FullURL)
+	}
+}
+
 func TestWorkspaceService_Menu_should_offer_what_applies_to_the_row(t *testing.T) {
 	app, _ := fixture(t)
 	app.Start(t.Context())
@@ -2651,12 +2667,12 @@ func TestSessionService_ShowWelcome_should_be_true_only_the_first_time(t *testin
 // The response judged the checks the request had when it was sent. One added or edited afterwards has not been
 // checked, so the window must not show it as passed.
 func TestRequestService_Send_should_say_which_checks_the_response_judged(t *testing.T) {
-	reqs, v, pub, _ := openLogin(t)
+	reqs, v, _, _ := openLogin(t)
 	reqs.SetAssert(v.Node, []string{"status == 200"})
 
 	reqs.Send(v.Node, "")
 	reqs.SetAssert(v.Node, []string{"status == 200", "body.ok == true"})
-	got := pub.last["request"].(bridge.RequestView)
+	got, _ := reqs.Open(v.Node) // an update does not repeat a response the window was sent
 
 	if got.Response == nil || len(got.Response.Checks) != 1 || got.Response.Checks[0] != "status == 200" {
 		t.Fatalf("checks judged %+v", got.Response)
@@ -2687,13 +2703,13 @@ func TestRequestService_SetExpect_should_save_a_status_and_refuse_text_that_is_n
 // Before: the Extract tab never said whether a path matched; the user found out in a later step. The response says
 // what each extraction the send tried took, and an extraction added afterwards is not yet listed.
 func TestRequestService_Send_should_say_what_each_extraction_took_or_that_it_matched_nothing(t *testing.T) {
-	reqs, v, pub, b := openLogin(t)
+	reqs, v, _, b := openLogin(t)
 	b.NextSend.Result.Record.Outputs = map[string]any{"token": "abc"}
 	reqs.SetExtract(v.Node, []model.Extraction{{Name: "token", From: "body", Path: "$.token"}, {Name: "id", From: "body", Path: "$.id"}})
 
 	reqs.Send(v.Node, "")
 	reqs.SetExtract(v.Node, []model.Extraction{{Name: "token", From: "body", Path: "$.token"}, {Name: "id", From: "body", Path: "$.id"}, {Name: "later", From: "status"}})
-	got := pub.last["request"].(bridge.RequestView)
+	got, _ := reqs.Open(v.Node) // an update does not repeat a response the window was sent
 
 	want := []bridge.ExtractedView{{Name: "token", Value: "abc", Found: true}, {Name: "id"}}
 	if got.Response == nil || !slices.Equal(got.Response.Extracted, want) {

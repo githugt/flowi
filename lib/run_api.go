@@ -60,6 +60,9 @@ type RunOptions struct {
 	// Draft runs this flow in place of the saved one (an editor's unsaved edits): it keeps the saved flow's id and
 	// file, so what the run reports belongs to the same flow. nil runs the file as saved.
 	Draft *model.Flow
+	// DraftRequests stand in for the saved requests of the same id, in TryFlow only: requests as the author of the
+	// draft is about to write them. Nothing of them is written.
+	DraftRequests []model.Request
 }
 
 // FindFlow resolves a flow reference as users type it: an id, or a path

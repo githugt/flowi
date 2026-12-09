@@ -469,7 +469,9 @@
 <PasteOffer />
 
 <style>
-  .shell { display: flex; height: 100%; }
+  /* The frame (sidebar, tab strip, footer) is one background and the work is a surface laid on it (.body).
+     Before: every part was a near-identical grey split by hairlines, so nothing read as the place to work. */
+  .shell { display: flex; height: 100%; background: var(--chrome); }
   .crashed { margin: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--fail) 8%, transparent); }
   .crashed p { margin: 0 0 var(--sp-2); }
   .crashed .row { display: flex; gap: var(--sp-2); }
@@ -480,16 +482,15 @@
     height: 44px;
     flex: none;
     display: flex;
-    align-items: flex-end;
-    background: var(--chrome);
+    align-items: center;
     --wails-draggable: drag;
   }
-  .envband { height: 2px; flex: none; background: var(--env); }
+  .envband { height: 2px; flex: none; margin: -4px 20px 2px 12px; border-radius: var(--r-pill); background: var(--env); }
   /* The way back to Home, ahead of the tabs and outside their scrolling strip, so it is always there. */
   .home { flex: none; align-self: center; --wails-draggable: no-drag; margin: 0 0 0 8px; padding: 4px; display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-md); opacity: 0.85; }
   .home:hover { background: var(--tint-hover); opacity: 1; }
   .home.on { background: var(--tint-sel); opacity: 1; }
-  .strip { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; align-self: stretch; }
+  .strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 4px; overflow-x: auto; scrollbar-width: none; align-self: stretch; }
   .strip::-webkit-scrollbar { display: none; }
   /* A soft edge where more tabs are scrolled out of sight. A mask reads only alpha, so black is opaque, not a colour. */
   .strip.fade-right { mask-image: linear-gradient(to right, black calc(100% - 32px), transparent); }
@@ -501,8 +502,7 @@
     align-items: center;
     max-width: 240px;
     border: 1px solid transparent;
-    border-bottom: 0;
-    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    border-radius: var(--r-md);
     --wails-draggable: no-drag;
     transition: background-color var(--t-fast) var(--ease-out);
   }
@@ -520,9 +520,9 @@
   /* A tab that is opening keeps its title at full size while its width grows, so the text does not re-flow. */
   .tab:global([data-moving]) .name { flex-shrink: 0; }
   .tab:hover { background: var(--tint-hover); }
-  .tab.active { background: var(--bg); border-color: var(--line); margin-bottom: -1px; position: relative; z-index: 2; }
+  .tab.active { background: var(--bg); border-color: var(--line); box-shadow: var(--shadow-soft); }
   .tab button { background: none; border: 0; color: var(--text); font: inherit; }
-  .tab .name { display: flex; align-items: center; gap: 6px; padding: 8px 6px 8px 8px; min-width: 0; }
+  .tab .name { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; min-width: 0; }
   .tab:not(.active) .name { color: var(--muted); }
   .lead { position: relative; display: inline-flex; align-items: center; }
   /* A green dot on the corner of a tab with a live connection or a running flow. The ring around it is the tab's own
@@ -536,8 +536,12 @@
   /* The edited dot's room is always kept, so editing never resizes a tab. */
   .dirty { width: 8px; font-size: 8px; color: var(--dirty); visibility: hidden; }
   .dirty.on { visibility: visible; }
-  .tab .x { display: flex; padding-right: var(--sp-1); }
-  .fixed { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 8px 6px; --wails-draggable: no-drag; }
+  /* Close shows on the open tab, under the pointer and with the keyboard in the tab; its room is always kept, so
+     pointing at a tab never resizes it. Before: every tab drew its own cross. */
+  .tab .x { display: flex; padding-right: var(--sp-1); opacity: 0; }
+  .tab.active .x, .tab:hover .x, .tab:focus-within .x { opacity: 1; }
+  @media (hover: none) { .tab .x { opacity: 1; } }
+  .fixed { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 6px; --wails-draggable: no-drag; }
   .plus { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); padding: 3px 5px; display: grid; place-items: center; }
   .plus:hover { color: var(--text); border-color: var(--accent); }
   .envsel.tinted { background: color-mix(in srgb, var(--env) 30%, var(--bg)); border-color: var(--env); }
@@ -547,7 +551,7 @@
   .envsel.none .envdot { background: var(--warn); }
   .envname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .envchev { flex: none; color: var(--muted); }
-  .body { flex: 1; min-height: 0; position: relative; background: var(--bg); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .body { flex: 1; min-height: 0; position: relative; overflow: hidden; margin-right: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-soft); }
   .empty { color: var(--muted); text-align: center; margin-top: 20vh; }
   .watermark { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); margin-top: 16vh; color: var(--muted); }
   .watermark :global(svg) { opacity: 0.5; }

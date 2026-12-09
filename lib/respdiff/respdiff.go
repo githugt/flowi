@@ -142,8 +142,8 @@ func compareBodies(a, b engine.Body, limit int, d *Diff) {
 	switch {
 	case a.JSON != nil && b.JSON != nil:
 		d.BodyMode = "json"
-		ra, na := importers.RedactJSON(a.JSON)
-		rb, nb := importers.RedactJSON(b.JSON)
+		ra, na := importers.RedactJSONShared(a.JSON) // only read below
+		rb, nb := importers.RedactJSONShared(b.JSON)
 		d.Hidden += max(na, nb)
 		var c collector
 		c.max = limit
@@ -186,6 +186,15 @@ func (c *collector) add(ch Change) {
 	c.out = append(c.out, ch)
 }
 
+// skip counts a change beyond the limit, and reports that it need not be written out.
+func (c *collector) skip() bool {
+	if len(c.out) < c.max {
+		return false
+	}
+	c.over++
+	return true
+}
+
 // walk lists where a and b differ. Arrays are compared by position: a change of order shows as the values that
 // moved, and an item added in the middle shows as every item after it changing.
 func walk(c *collector, path string, a, b any) {
@@ -196,12 +205,12 @@ func walk(c *collector, path string, a, b any) {
 				p := path + keyPath(k)
 				if yv, has := y[k]; has {
 					walk(c, p, x[k], yv)
-				} else {
+				} else if !c.skip() {
 					c.add(Change{Path: p, Kind: Removed, Old: show(x[k])})
 				}
 			}
 			for _, k := range sortedKeys(y) {
-				if _, has := x[k]; !has {
+				if _, has := x[k]; !has && !c.skip() {
 					c.add(Change{Path: path + keyPath(k), Kind: Added, New: show(y[k])})
 				}
 			}
@@ -212,18 +221,19 @@ func walk(c *collector, path string, a, b any) {
 			for i := 0; i < len(x) || i < len(y); i++ {
 				p := path + "[" + strconv.Itoa(i) + "]"
 				switch {
-				case i >= len(y):
-					c.add(Change{Path: p, Kind: Removed, Old: show(x[i])})
-				case i >= len(x):
-					c.add(Change{Path: p, Kind: Added, New: show(y[i])})
-				default:
+				case i < len(x) && i < len(y):
 					walk(c, p, x[i], y[i])
+				case c.skip():
+				case i < len(x):
+					c.add(Change{Path: p, Kind: Removed, Old: show(x[i])})
+				default:
+					c.add(Change{Path: p, Kind: Added, New: show(y[i])})
 				}
 			}
 			return
 		}
 	}
-	if show(a) != show(b) || kindOf(a) != kindOf(b) {
+	if !same(a, b) && !c.skip() {
 		c.add(Change{Path: path, Kind: Changed, Old: show(a), New: show(b)})
 	}
 }
@@ -257,16 +267,32 @@ func keyPath(k string) string {
 	return "[" + string(q) + "]"
 }
 
-// show is a value as short text: a string as written, an object or array as JSON, cut at 80 characters.
-func show(v any) string {
+// same reports whether two values that are not both objects or both lists read the same. Plainly equal ones are
+// not written out. Before: every value of both bodies was written out to compare it, and only the 80 characters
+// shown were compared, so a long value that differed further on read as unchanged.
+func same(a, b any) bool {
+	switch a.(type) {
+	case nil, bool, string, float64, int, int64, json.Number: // types == cannot panic on
+		if a == b {
+			return true
+		}
+	}
+	return kindOf(a) == kindOf(b) && text(a) == text(b)
+}
+
+// show is a value as short text: text cut at 80 characters.
+func show(v any) string { return short(text(v)) }
+
+// text is a value written out: a string as written, an object or array as JSON.
+func text(v any) string {
 	if s, ok := v.(string); ok {
-		return short(strconv.Quote(s))
+		return strconv.Quote(s)
 	}
 	p, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Sprint(v)
 	}
-	return short(string(p))
+	return string(p)
 }
 
 func short(s string) string {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { forgetNodeUi, nodeUi, setNodeUi } from './nodeui'
 
-const noResponse = { respTab: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null, respOnlyChanges: false, respBaseline: 0 }
+const noResponse = { respTab: '', respSection: '', respFormat: '', respQuery: '', respPicked: '', respScroll: 0, respFold: null, respOnlyChanges: false, respBaseline: 0 }
 
 describe('nodeUi', () => {
   it('starts every node at the first section with all hooks', () => {

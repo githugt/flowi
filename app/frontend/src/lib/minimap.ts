@@ -19,7 +19,10 @@ export function minimapView(shown: Box, extent: Box): Box {
   return { x: shown.x + shown.w / 2 - w / 2, y: shown.y + shown.h / 2 - h / 2, w, h }
 }
 
-/** Whether the minimap is worth drawing: when part of the flow is out of view, or there are more steps than a glance holds. */
-export function minimapWorthIt(clipped: boolean, units: number): boolean {
-  return units > 1 && (clipped || units > 12)
+/**
+ * Whether the minimap is worth drawing: when part of the flow is out of view, or there are more steps than a glance holds.
+ * Not while the run inspector is open: it takes half the window, and the minimap then lay over the cards.
+ */
+export function minimapWorthIt(clipped: boolean, units: number, inspecting = false): boolean {
+  return !inspecting && units > 1 && (clipped || units > 12)
 }

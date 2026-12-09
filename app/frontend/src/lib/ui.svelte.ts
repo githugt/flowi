@@ -78,6 +78,8 @@ export interface PlaceDialog {
   collectionsOnly?: boolean
   /** A row to start on; the selected row of the tree when absent. */
   row?: string
+  /** A collection row that is not offered, nor are the folders in it. */
+  omit?: string
   /** A line under the title. */
   note?: string
   done: (row: string, name: string, protocol: string) => void

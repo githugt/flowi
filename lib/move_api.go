@@ -56,6 +56,7 @@ func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (Requ
 			return RequestTarget{}, err
 		}
 		_ = os.Remove(w.editFile(t.Collection, r.ID))
+		w.moveResponses(t.Collection, to, r.ID)
 	}
 	if err := os.Remove(r.File); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return RequestTarget{}, fmt.Errorf("removing the old %s: %w", r.File, err)
@@ -67,6 +68,19 @@ func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (Requ
 		return RequestTarget{}, err
 	}
 	return RequestTarget{Collection: to, Request: r.ID}, nil
+}
+
+// moveResponses takes a moved request's saved responses to its new collection.
+// Before: they stayed with the old one, so a request saved out of Drafts came
+// back as never sent.
+func (w *Workspace) moveResponses(from, to, request model.ID) {
+	dir := filepath.Join(w.DataDir(to), "responses")
+	// Both errors are ignored: saved responses are a cache, a request that was never sent has none, and the move
+	// itself is already done.
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	_ = os.Rename(filepath.Join(w.DataDir(from), "responses", string(request)), filepath.Join(dir, string(request)))
 }
 
 // requireFree refuses a destination file that exists, with code (create, or move and rename).
