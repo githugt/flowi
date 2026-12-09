@@ -8,20 +8,23 @@
   let {
     tone = 'info',
     icon,
+    quiet = false,
     children,
     actions,
   }: {
     tone?: 'info' | 'warn' | 'fail'
     /** A mark before the text, in the tone's colour. */
     icon?: string
+    /** One plain line with a dot in the tone's colour and the actions right after the words: a thing to know, not a stop. */
+    quiet?: boolean
     children: Snippet
     /** Buttons at the far end. */
     actions?: Snippet
   } = $props()
 </script>
 
-<div class="banner {tone}" role={tone === 'fail' ? 'alert' : 'status'}>
-  {#if icon}<span class="icon" aria-hidden="true">{icon}</span>{/if}
+<div class="banner {tone}" class:quiet role={tone === 'fail' ? 'alert' : 'status'}>
+  {#if quiet}<span class="dot" aria-hidden="true"></span>{:else if icon}<span class="icon" aria-hidden="true">{icon}</span>{/if}
   <div class="text">{@render children()}</div>
   {#if actions}{@render actions()}{/if}
 </div>
@@ -34,4 +37,9 @@
   .icon { color: var(--warn); }
   .fail .icon { color: var(--fail); }
   .text { flex: 1; min-width: 0; }
+  .banner.quiet { flex-wrap: wrap; padding: var(--sp-1) var(--sp-4); background: none; border-bottom: 0; color: var(--muted); }
+  .quiet .text { flex: 0 1 auto; }
+  .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .warn .dot { background: var(--warn); }
+  .fail .dot { background: var(--fail); }
 </style>

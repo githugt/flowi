@@ -40,6 +40,6 @@ describe('the response pane', () => {
     expect(pane).toContain('Compare with previous')
     expect(pane).toContain('RequestService.ComparePrevious(view.node)')
     expect(pane).toContain('aria-label="Comparison with the previous response"')
-    expect(pane).toMatch(/\$effect\(\(\) => \{\s*void \[view\.node, r\?\.at\]\s*compared = null/)
+    expect(pane).toMatch(/\$effect\(\(\) => \{\s*void \[nodeId, r\?\.at\]\s*compared = null/)
   })
 })

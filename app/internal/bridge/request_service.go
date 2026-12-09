@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"net/http"
 	"path"
 	"slices"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 
 // ResponseView is what a request screen shows of its latest send.
 type ResponseView struct {
+	Rev   int    `json:"rev"` // changes whenever anything else here does
 	Title string `json:"title"`
 	At    string `json:"at"`
 	Took  string `json:"took"` // how long the send took, "" when not measured
@@ -35,6 +37,8 @@ type ResponseView struct {
 	Passed       bool            `json:"passed"`
 	Status       string          `json:"status"` // the engine's status: passed, failed, error…
 	Code         string          `json:"code"`   // what the Response tab shows after its name: the HTTP status, the gRPC code, or the engine's status
+	Reason       string          `json:"reason"` // the HTTP status in words ("Not Found"); "" for another kind of code
+	Origin       string          `json:"origin"` // where a response that was not sent just now came from; "" otherwise
 	Sent         []PartView      `json:"sent"`
 	Received     []PartView      `json:"received"`
 	Diags        []string        `json:"diags"`
@@ -88,6 +92,7 @@ type RequestView struct {
 	SendPhase      string               `json:"sendPhase"` // while sending: where the request is (dns, connect, tls, waiting, receiving); "" when not known
 	SendError      string               `json:"sendError,omitempty"`
 	Response       *ResponseView        `json:"response,omitempty"`
+	ResponseKept   int                  `json:"responseKept,omitempty"` // in an event: the rev of the response left out because it was sent before
 	Snippet        SnippetView          `json:"snippet"`
 	Pipeline       []PipelineRowView    `json:"pipeline"`
 	Live           []MessageView        `json:"live"`           // messages received so far by a running request
@@ -154,10 +159,15 @@ type openRequest struct {
 	format vm.ViewFormat
 	shown  *vm.Exchange // an exchange of the history the user opened, instead of the latest send
 	live   *vm.Live     // the connection kept open from the screen of a message request
+
+	rendered  renderedResponse // the response last rendered
+	published int              // the rev of the response last sent to the window
 }
 
 // RequestService is the set of requests open in the window.
 type RequestService struct {
+	responses int // how many responses were rendered: the next one's rev
+
 	app  *App
 	reqs map[string]*openRequest // by tree node id; used on the actor only
 }
@@ -167,25 +177,53 @@ type RequestService struct {
 func (s *RequestService) Open(node string) (RequestView, error) {
 	var v RequestView
 	var err error
-	s.app.actor.Do(func() { v, err = s.open(node) })
+	var read func() func()
+	s.app.actor.Do(func() { read, err = s.openDoc(node) })
+	if err != nil {
+		return v, err
+	}
+	// The saved response goes in the first view, read here, off the UI goroutine. Before: it followed in an event, which
+	// a window that is still starting can miss, and the tab said "Not sent".
+	show := func() {}
+	if read != nil {
+		show = read()
+	}
+	s.app.actor.Do(func() {
+		show()
+		v, err = s.open(node)
+	})
 	return v, err
 }
 
+// open is Open for a caller on the UI goroutine: a saved response follows in an event.
 func (s *RequestService) open(node string) (RequestView, error) {
-	if o, ok := s.reqs[node]; ok {
-		return s.view(node, o), nil
+	read, err := s.openDoc(node)
+	if err != nil {
+		return RequestView{}, err
+	}
+	if read != nil {
+		vm.Run(s.app.worker, read, func(show func()) { show() })
+	}
+	return s.view(node, s.reqs[node]), nil
+}
+
+// openDoc makes the open request of node, unless there is one. For a new one it returns how to read the saved
+// response (see vm.Send.ReadSaved).
+func (s *RequestService) openDoc(node string) (func() func(), error) {
+	if _, ok := s.reqs[node]; ok {
+		return nil, nil
 	}
 	n := s.app.workspace.Node(node)
 	if n.Kind != vm.NodeRequest {
-		return RequestView{}, fmt.Errorf("%q is not a request", node)
+		return nil, fmt.Errorf("%q is not a request", node)
 	}
 	c, ok := s.app.workspace.Collection(n.Collection)
 	if !ok {
-		return RequestView{}, fmt.Errorf("collection of %q is not loaded", node)
+		return nil, fmt.Errorf("collection of %q is not loaded", node)
 	}
 	i := slices.IndexFunc(c.Requests, func(r model.Request) bool { return r.ID == n.Request })
 	if i < 0 {
-		return RequestView{}, fmt.Errorf("request of %q not found", node)
+		return nil, fmt.Errorf("request of %q not found", node)
 	}
 	req := vm.NewRequest(s.app.backend, s.app.worker, c, c.Requests[i])
 	req.SetScheduler(s.app.scheduler)
@@ -201,18 +239,17 @@ func (s *RequestService) open(node string) (RequestView, error) {
 	})
 	req.OnChange(func() {
 		s.app.workspace.SetLabel(node, shownLabel(s.app.workspace, node, req))
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 	req.OnEdit(o.snip.Refresh)
-	o.snip.OnChange(func() { s.app.emit("request", s.view(node, o)) })
+	o.snip.OnChange(func() { s.publish(node, o) })
 	o.snip.Refresh()
 	s.reqs[node] = o
 	// The tab's first view lists the overlays: an event sent after it could be lost while the window is still starting.
 	if list, err := s.app.backend.Overlays(c.Manifest.ID); err == nil {
 		req.SetOverlays(list)
 	}
-	s.app.send.LoadSaved(req)
-	return s.view(node, o), nil
+	return s.app.send.ReadSaved(req), nil
 }
 
 // Close forgets the open request of a tree node; unsaved edits stay in its
@@ -310,7 +347,7 @@ func (s *RequestService) Cancel(node string) {
 func (s *RequestService) SetFormat(node, format string) {
 	s.with(node, func(o *openRequest) {
 		o.format = map[string]vm.ViewFormat{"json": vm.ViewJSON, "text": vm.ViewText, "raw": vm.ViewRaw}[format]
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 }
 
@@ -331,7 +368,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	v := RequestView{
 		Node: node, Name: d.Name, Path: d.Path, Kind: kind, Type: vm.TypeOf(r.Current()), Types: typeChoices(), Verb: vm.Verb(r.Current()), Versions: r.Labels(), VersionNames: versionNamesOf(d), Selected: r.SelectedLabel(), Default: d.Default,
 		BodyKind: string(r.BodyKind()), BodyFormat: string(r.BodyFormat()), Multipart: r.Multipart(), Auth: authViewOf(r, s.app.workspace.NamedAuths()),
-		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(r.Current()), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
+		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(vm.WithOwnQuery(r.Current())), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
 		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendPhase: s.app.send.TraceFor(t).Phase(), SendError: s.app.send.ErrFor(t),
 	}
 	v.FlowiOverlay, v.FlowiOverlays, v.FlowiOverlayNotes = r.OverlayName(), flowiOverlaysOf(r), nonNil(r.OverlayNotes())
@@ -352,15 +389,11 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(s.app.backend, t.Collection, r.Current()), last, hasPost)...)
 	switch ex, ok := s.app.send.LastFor(t); {
 	case o.shown != nil:
-		v.Response = responseOf(*o.shown, o.format)
-		v.Response.Title = "History · " + v.Response.Title
+		v.Response = s.responseFor(o, *o.shown, true, false)
 		v.ShowingHistory = true
 	case ok:
-		v.Response = responseOf(ex, o.format)
-		// A send that produced no response of its own leaves an older one on screen: that one is not what failed.
-		if s.app.send.RefusedFor(t) {
-			v.Response.Diagnosis = nil
-		}
+		// A send that produced no response of its own leaves an older one on screen.
+		v.Response = s.responseFor(o, ex, false, s.app.send.RefusedFor(t))
 	}
 	return v
 }
@@ -388,7 +421,7 @@ func isXMLType(contentType string) bool {
 func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 	rv := &ResponseView{
 		Title: ex.Title, At: ex.At.Local().Format(time.TimeOnly), Passed: ex.Result.Status == engine.StatusPassed,
-		Status: string(ex.Result.Status), Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
+		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
 	}
 	for _, e := range vm.ExtractedOf(ex) {
 		rv.Extracted = append(rv.Extracted, ExtractedView{Name: e.Name, Value: e.Value, Found: e.Found})
@@ -400,6 +433,7 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 	rv.Code = string(ex.Result.Status)
 	if rec := ex.Result.Record; rec != nil {
 		rv.Code = codeOf(rec, rv.Code)
+		rv.Reason = reasonOf(rec)
 		detail := vm.NodeDetail{Status: "sent", Record: rec}
 		if rec.Body.JSON != nil && rec.Body.Size <= maxTreeBody {
 			rv.BodyJSON = rec.Body.JSON
@@ -663,7 +697,7 @@ func (s *RequestService) ShowExchange(node string, id int) {
 				o.shown = &ex
 			}
 		}
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 }
 
@@ -671,7 +705,7 @@ func (s *RequestService) ShowExchange(node string, id int) {
 func (s *RequestService) ShowLatest(node string) {
 	s.with(node, func(o *openRequest) {
 		o.shown = nil
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 }
 
@@ -825,6 +859,14 @@ func codeOf(rec *engine.Record, fallback string) string {
 		return strconv.Itoa(rec.Status)
 	}
 	return fallback
+}
+
+// reasonOf is the HTTP status in words, for the response's headline. Another protocol's code is already a word.
+func reasonOf(rec *engine.Record) string {
+	if rec.Kind == engine.KindGRPC || rec.HasMessages() || rec.Kind == engine.KindDataset {
+		return ""
+	}
+	return http.StatusText(rec.Status)
 }
 
 // versionNamesOf are the titles of the request's versions, in order.

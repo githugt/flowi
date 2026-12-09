@@ -95,5 +95,5 @@
   code { font-size: var(--fs-xs); }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
   .err { color: var(--fail); }
-  .yaml { margin: 0; max-height: 240px; overflow: auto; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; -webkit-user-select: text; user-select: text; }
+  .yaml { margin: 0; max-height: 240px; overflow: auto; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
 </style>

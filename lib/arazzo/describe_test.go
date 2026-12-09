@@ -88,6 +88,21 @@ func TestDescribe_should_derive_paths_servers_and_parameters_without_values(t *t
 	}
 }
 
+func TestDescribe_should_name_a_path_parameter_that_has_a_fallback_by_its_variable(t *testing.T) {
+	// Before: the path was cut at the "?" of "??".
+	get := model.Request{Meta: model.Meta{ID: "R1", Name: "Get user"}, Path: "users/get", Versions: []model.RequestVersion{
+		{Label: "1", Method: "GET", URL: "{{env.base_url}}/v1/users/{{id ?? 'u1'}}?expand=true"},
+	}}
+	c := model.Collection{Manifest: model.Manifest{Meta: model.Meta{Name: "Shop"}}, Requests: []model.Request{get}}
+
+	_, doc := describe(t, c, nil)
+
+	paths, _ := doc["paths"].(map[string]any)
+	if _, ok := paths["/v1/users/{id}"]; !ok {
+		t.Errorf("paths = %v", keysOf(paths))
+	}
+}
+
 func TestDescribe_should_use_stored_schemas_for_bodies_and_responses(t *testing.T) {
 	s := fakeSchemas{
 		request:  map[string]any{"type": "object", "properties": map[string]any{"email": map[string]any{"type": "string"}}},

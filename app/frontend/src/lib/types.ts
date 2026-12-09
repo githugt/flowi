@@ -606,6 +606,7 @@ export interface RequestVersion {
 }
 
 export interface ResponseView {
+  rev?: number // changes whenever anything else here does
   title: string
   at: string
   /** How long the send took and how big the body was; "" when not known. */
@@ -619,6 +620,9 @@ export interface ResponseView {
   passed: boolean
   status: string
   code: string
+  /** The HTTP status in words, and where a response that was not sent just now came from; "" otherwise. */
+  reason: string
+  origin: string
   sent: PartView[]
   received: PartView[]
   diags: string[]
@@ -776,6 +780,7 @@ export interface RequestView {
   sendPhase?: string
   sendError?: string
   response?: ResponseView
+  responseKept?: number // in an update: the rev of the response left out because it was sent before
   async?: AsyncInfo
   grpc?: GRPCInfo
   dataset?: DatasetInfo
@@ -911,6 +916,7 @@ export interface SettingsView {
     accent: string
     /** orange, violet, emerald, cyan or outline: the colour of the Send button. */
     sendButton: string
+    requestLayout: string
     density: string
     font: string
     /** The font of URLs, code and values; "" for the system monospace. */

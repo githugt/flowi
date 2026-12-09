@@ -11,6 +11,9 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/model"
+
+	"github.com/githugt/flowi/app/internal/vm"
+	"github.com/githugt/flowi/lib/template"
 )
 
 // The chain builder walks the links the Schemas tab already works out (linksOf) back from a request: to send it the
@@ -25,6 +28,7 @@ const (
 	chainFromStep    = "step"    // a field of an earlier step's response
 	chainFromFlow    = "flow"    // a value the flow asks for, with a default
 	chainFromLiteral = "literal" // a value typed in
+	chainFromRow     = "row"     // a column of the row the run is on (see Chain.Each)
 )
 
 // maxChainSteps bounds the walk. A collection whose links lead through more requests than this is not a chain a person
@@ -36,9 +40,9 @@ const maxChainSteps = 24
 type ChainPick struct {
 	Request string `json:"request"` // the path of the request that reads the input
 	Input   string `json:"input"`
-	Source  string `json:"source"` // step, flow or literal
+	Source  string `json:"source"` // step, row, flow or literal
 	From    string `json:"from"`   // for step: the request whose response supplies it, by path
-	Field   string `json:"field"`  // for step: the body field, as $.a.b
+	Field   string `json:"field"`  // for step: the body field, as $.a.b; for row: the column
 	Value   string `json:"value"`  // for literal: what is written into the flow
 }
 
@@ -49,7 +53,9 @@ type ChainSource struct {
 	From    string   `json:"from"` // for step: the request, by path
 	Node    string   `json:"node"` // for step: the tree row that opens it
 	Field   string   `json:"field"`
-	Status  string   `json:"status"` // for step: wired, confirmed or suggested
+	Status  string   `json:"status"` // for step: wired, confirmed, seen, suggested, assumed or unseen
+	Name    string   `json:"name"`   // for step and row: the request's name
+	How     string   `json:"how"`    // for step: make, find or sign
 	Band    string   `json:"band"`   // for a suggestion: strong, likely or weak
 	Reasons []string `json:"reasons"`
 }
@@ -65,6 +71,11 @@ type ChainInput struct {
 	Guess   bool          `json:"guess"`   // the chosen source is a suggestion from names and shapes, not a fact
 	Value   string        `json:"value"`   // for a typed value
 	Expr    string        `json:"expr"`    // what the flow writes for it ({{nodes.create.body.id}}); "" while it waits for a choice
+	Typed   string        `json:"typed"`   // the value typed into the request, "" for one read by name; a token is masked
+	Token   bool          `json:"token"`   // it is a bearer token: the flow sets the header on its own step
+	Unseen  []ChainOption `json:"unseen"`  // requests that could supply it once they have been sent
+	typed   *typedInput
+	follows bool // it takes whatever an earlier step's input takes, so it is not a choice of its own
 }
 
 // ChainStep is one request of the chain.
@@ -80,6 +91,10 @@ type ChainStep struct {
 	Cleanup bool         `json:"cleanup"` // a step added after the goal to undo what an earlier one wrote
 	Undoes  string       `json:"undoes"`  // for a cleanup: the id of the step whose write it undoes
 	Inputs  []ChainInput `json:"inputs"`
+	Role    string       `json:"role"`   // what the step is for, in words: "Sign in", "Find an order", "Check it"
+	Loop    bool         `json:"loop"`   // it runs once for each row
+	Listen  bool         `json:"listen"` // it only starts listening; a later step waits on the same connection
+	Over    string       `json:"over"`   // the connection a listening step opens and its waiting step reads
 }
 
 // ChainFlowInput is a value no request can supply, which the flow asks for and gives a default.
@@ -111,6 +126,12 @@ type Chain struct {
 	Guesses    int              `json:"guesses"` // inputs fed from a suggestion
 	Choices    int              `json:"choices"` // inputs that wait for a choice: a flow cannot be written until there are none
 	Notes      []string         `json:"notes"`
+	Kind       string           `json:"kind"`     // what the goal is for: look, change or wait
+	Checks     []ChainOption    `json:"checks"`   // for a change: requests that could check it
+	Triggers   []ChainOption    `json:"triggers"` // for a wait: requests that could cause what is waited for
+	Rows       []ChainOption    `json:"rows"`     // requests whose rows the chain could run once for
+	Each       string           `json:"each"`     // the request whose rows it runs once for, "" for a single run
+	eachList   string           // the field of its response that holds the rows: $.rows
 }
 
 // chainInput is what the walk works from.
@@ -122,6 +143,11 @@ type chainInput struct {
 	Cleanups   []string          // the paths of the cleanup requests the person chose
 	Extras     []string          // the paths of related requests the person added to send before the goal, whatever the links say
 	Defaults   map[string]string // what the flow's inputs start with, by name
+	Each       string            // the request whose rows the chain runs once for, "" for a single run
+	EachList   string            // the field of its response that holds the rows
+	Columns    []string          // what each row has
+	Trigger    string            // for a goal that waits: the request that causes what it waits for
+	Check      string            // the request that checks the goal, sent after it
 }
 
 // chainWalk is the state of one walk.
@@ -171,8 +197,21 @@ func walkChain(in chainInput) Chain {
 			st.Extra = true
 		}
 	}
+	if in.Each != "" {
+		w.visit(in.Each)
+	}
+	if in.Trigger != "" {
+		w.visit(in.Trigger)
+	}
 	w.stack = nil
-	w.visit(in.Goal)
+	if in.Trigger != "" {
+		w.placeFollowing(in.Goal, in.Trigger)
+	} else {
+		w.visit(in.Goal)
+	}
+	if in.Check != "" {
+		w.placeFollowing(in.Check, in.Goal)
+	}
 	ids := w.assignIDs()
 	w.addCleanups(&out, ids)
 	for _, path := range w.order {
@@ -184,6 +223,8 @@ func walkChain(in chainInput) Chain {
 		inChain[st.Request] = true
 	}
 	out.Related = relatedRequests(in.Collection, w.byPath[in.Goal], inChain, extras)
+	out.Each, out.eachList = in.Each, in.EachList
+	w.arrange(&out)
 	if w.capped {
 		out.Notes = append(out.Notes, "The chain is cut short: it would take more than "+strconv.Itoa(maxChainSteps)+" requests to reach this one.")
 	}
@@ -200,7 +241,7 @@ func (w *chainWalk) visit(path string) {
 		return
 	}
 	r := w.byPath[path]
-	step := &ChainStep{Request: path, Node: linkRequestNode(w.in.Collection, r), Name: requestName(r), Method: methodOf(r), Inputs: []ChainInput{}, Goal: path == w.in.Goal}
+	step := &ChainStep{Request: path, Node: linkRequestNode(w.in.Collection, r), Name: requestName(r), Method: vm.Verb(defaultVersionOf(r)), Inputs: []ChainInput{}, Goal: path == w.in.Goal}
 	step.Writes = writesOf(r, w.tokenURLs)
 	w.steps[path] = step // placed before its sources are visited, so a source that reads the same request is seen as a loop
 	w.stack = append(w.stack, path)
@@ -221,24 +262,42 @@ func (w *chainWalk) visit(path string) {
 // resolve says where one input of one step comes from. inChainOnly limits the sources to requests already in the
 // chain, for a cleanup step that must not pull new requests in.
 func (w *chainWalk) resolve(request string, li PageLinkInput, inChainOnly bool) ChainInput {
-	ci := ChainInput{Name: li.Name, Where: li.Where, State: li.State, Options: []ChainSource{}}
+	ci := ChainInput{Name: li.Name, Where: li.Where, State: li.State, Options: []ChainSource{}, Unseen: []ChainOption{}, typed: li.typed}
+	if li.typed != nil {
+		ci.Typed, ci.Token = li.typed.literal, li.typed.token
+		if ci.Token {
+			ci.Typed = maskedValue // a token typed into a header is a credential: it is never sent to the window
+		}
+	}
+	for _, p := range li.unseen {
+		if r, ok := w.byPath[p]; ok && w.offers(request, PageLinkSource{From: p}, inChainOnly) {
+			ci.Unseen = append(ci.Unseen, chainOption(w.in.Collection, r))
+		}
+	}
+	ci.Options = append(ci.Options, w.rowOptions(request, li)...)
 	for _, c := range li.Candidates {
 		if !w.offers(request, c, inChainOnly) {
 			continue
 		}
-		ci.Options = append(ci.Options, ChainSource{Key: stepKey(c.From, c.Field), Kind: chainFromStep, From: c.From, Node: c.Node, Field: c.Field, Status: c.Status, Band: c.Band, Reasons: c.Reasons})
+		ci.Options = append(ci.Options, ChainSource{Key: stepKey(c.From, c.Field), Kind: chainFromStep, From: c.From, Node: c.Node, Field: c.Field, Status: c.Status, Band: c.Band, Reasons: c.Reasons,
+			Name: requestName(w.byPath[c.From]), How: c.how})
 	}
 	ci.Options = append(ci.Options, ChainSource{Key: chainFromFlow, Kind: chainFromFlow, Reasons: []string{}}, ChainSource{Key: chainFromLiteral, Kind: chainFromLiteral, Reasons: []string{}})
 	pick, picked := w.pickFor(request, li.Name)
 	switch {
 	case picked && pick.Source == chainFromLiteral:
 		ci.Chosen, ci.Value = ChainSource{Key: chainFromLiteral, Kind: chainFromLiteral, Reasons: []string{}}, pick.Value
+		if ci.Value == "" && li.typed != nil && !li.typed.token {
+			ci.Value = li.typed.literal
+		}
 	case picked && pick.Source == chainFromFlow:
 		ci.Chosen = ChainSource{Key: chainFromFlow, Kind: chainFromFlow, Reasons: []string{}}
 	case picked && pick.Source == chainFromStep && w.optionOf(ci.Options, pick) >= 0:
 		ci.Chosen = ci.Options[w.optionOf(ci.Options, pick)]
+	case picked && pick.Source == chainFromRow && slices.ContainsFunc(ci.Options, func(o ChainSource) bool { return o.Kind == chainFromRow && o.Field == pick.Field }):
+		ci.Chosen = ci.Options[slices.IndexFunc(ci.Options, func(o ChainSource) bool { return o.Kind == chainFromRow && o.Field == pick.Field })]
 	default:
-		ci.Chosen, ci.Choose = defaultSource(li.State, ci.Options)
+		w.preselect(request, li, &ci)
 	}
 	ci.Guess = ci.Chosen.Kind == chainFromStep && ci.Chosen.Status == linkSuggested
 	return ci
@@ -411,11 +470,20 @@ func (w *chainWalk) finish(out *Chain, ids map[string]string) {
 				in.Expr = "{{nodes." + ids[in.Chosen.From] + "." + bodyExpr(in.Chosen.Field) + "}}"
 			case chainFromFlow:
 				in.Expr = "{{inputs." + in.Name + "}}"
-				w.askFlow(in.Name, step.Request)
+				fallback := ""
+				if in.typed != nil && !in.typed.token { // a token is never written into a file as a default
+					fallback = in.typed.literal
+				}
+				w.askFlow(in.Name, step.Request, fallback)
 			case chainFromLiteral:
 				in.Expr = in.Value
+			case chainFromRow:
+				in.Expr = "{{" + rowExpr("item", in.Chosen.Field) + "}}"
 			}
-			if in.Choose {
+			if in.Chosen.Kind == chainFromStep && in.Chosen.Field == "" {
+				in.Expr = "" // which field holds it is not known until that request has been sent
+			}
+			if in.Choose && !in.follows {
 				out.Choices++
 			}
 			if in.Guess {
@@ -428,16 +496,18 @@ func (w *chainWalk) finish(out *Chain, ids map[string]string) {
 	}
 	for _, name := range w.flowSeq {
 		fi := *w.flowIns[name]
-		fi.Default = w.in.Defaults[name]
+		if d, ok := w.in.Defaults[name]; ok {
+			fi.Default = d
+		}
 		out.FlowInputs = append(out.FlowInputs, fi)
 	}
 }
 
 // askFlow notes that the flow has to ask for a value, and which request wants it.
-func (w *chainWalk) askFlow(name, request string) {
+func (w *chainWalk) askFlow(name, request, fallback string) {
 	fi, ok := w.flowIns[name]
 	if !ok {
-		fi = &ChainFlowInput{Name: name, Steps: []string{}}
+		fi = &ChainFlowInput{Name: name, Steps: []string{}, Default: fallback}
 		w.flowIns[name] = fi
 		w.flowSeq = append(w.flowSeq, name)
 	}
@@ -531,7 +601,7 @@ func compactName(name string) string {
 // lastLiteralSegment is the last part of a URL's path ("{{env.base}}/v1/login?x=1" is "login"), or "" when that part is
 // a template ("{{order_id}}") or there is none.
 func lastLiteralSegment(raw string) string {
-	path := strings.SplitN(sameAddress(raw), "?", 2)[0]
+	path := sameAddress(raw)
 	seg := path[strings.LastIndex(path, "/")+1:]
 	if strings.Contains(seg, "{{") || strings.Contains(seg, "}}") {
 		return ""
@@ -542,8 +612,8 @@ func lastLiteralSegment(raw string) string {
 // sameAddress is a URL as it is compared with a token address: no query, no fragment, no trailing slash, no spaces.
 func sameAddress(raw string) string {
 	raw = strings.TrimSpace(raw)
-	raw = strings.SplitN(raw, "#", 2)[0]
-	raw = strings.SplitN(raw, "?", 2)[0]
+	raw, _, _ = template.CutOutside(raw, '#')
+	raw, _, _ = template.CutOutside(raw, '?')
 	return strings.TrimRight(raw, "/")
 }
 

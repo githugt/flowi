@@ -1,6 +1,7 @@
 <script lang="ts">
-  import Select from './Select.svelte'
   import Status from './Status.svelte'
+  import Code from './Code.svelte'
+  import { checksFigure, headlineOf, extractedFigure } from './lib/headline'
   let showHops = $state(false)
   import { tick, untrack } from 'svelte'
   import { nodeUi, setNodeUi } from './lib/nodeui'
@@ -8,12 +9,14 @@
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { RequestView } from './lib/types'
   import Parts from './Parts.svelte'
+  import Segmented from './Segmented.svelte'
   import Icon from './Icon.svelte'
   import { flowEnd, groupPipeline } from './lib/pipelinegroups'
   import Problem from './Problem.svelte'
   import EmptyState from './EmptyState.svelte'
   import Skeleton from './Skeleton.svelte'
   import JsonNode from './JsonNode.svelte'
+  import { isSmallBody } from './lib/smallbody'
   import { childPath, matchPaths, stepMatch, MATCH_LIMIT } from './lib/jsonpath'
   import { isFindKey } from './lib/editorkeys'
   import { describeValue, valueAt, visiblePaths } from './lib/jsonvalue'
@@ -46,7 +49,7 @@
   import Checkbox from './Checkbox.svelte'
   import { baselineChoices, baselineName, isAnswered, isBaselineCode, pickBaseline } from './lib/baseline'
   import { isPhase, phaseWords } from './lib/sendline'
-  import { buildMarks, changedPaths, changeSummary, moreNote } from './lib/diffmarks'
+  import { buildMarks, changedPaths, changeSummary, moreNote, isSame, shortSummary } from './lib/diffmarks'
   import { tokenMs } from './lib/motion'
   import { readsBelow as readsInside, readsByPath } from './lib/readmarks'
   import { resultTry } from './lib/resulttry.svelte'
@@ -76,15 +79,25 @@
   // Before: the response tab, the body format, the search, the picked node and the scroll all started over.
   const kept = untrack(() => nodeUi(view.node))
   let tab = $state<'received' | 'sent' | 'timing' | 'messages' | 'pipeline'>((kept.respTab || 'received') as 'received')
+  let section = $state(kept.respSection)
+  let headerQuery = $state('')
   const r = $derived(view.response)
+  // Go replaces the whole view on every update, so an effect that reads `view.node` runs each time. This does not.
+  // Before: one send compared the response with the earlier one about eight times, megabytes each time.
+  const nodeId = $derived(view.node)
   const tally = $derived(checkTally(r ?? undefined))
   // A failed send over an older response: its reason, unless the "Why it failed" card is showing and says it already.
   const banner = $derived(sendBanner(view.sendError, tab === 'received' && !!r?.diagnosis, r?.at))
   const announced = $derived(sendAnnouncement(view.sending, r, view.sendError ?? ''))
-  // How the body is shown. Until one is picked, a dataset's rows are read as a table and any other response as a tree.
+  // How the body is shown. Until one is picked, a dataset's rows are read as a table, a small JSON body as text and any
+  // other response as a tree.
   let chosenFormat = $state(kept.respFormat)
+  const smallBody = $derived(isSmallBody(r?.bodyJson))
   // Rows need a result: a query that failed has none, so it falls back to the tree.
-  const shape = $derived(pickShape(chosenFormat, { isDataset: view.kind === 'dataset', hasTable: !!r?.table, bodyKind: r?.bodyKind ?? '', hasHtml: !!r?.bodyHtml }))
+  const wanted = $derived(pickShape(chosenFormat, { isDataset: view.kind === 'dataset', hasTable: !!r?.table, bodyKind: r?.bodyKind ?? '', hasHtml: !!r?.bodyHtml, smallJson: smallBody && !diffView.on }))
+  const jsonBody = $derived(r?.bodyJson !== undefined && r?.bodyJson !== null)
+  // The pretty text is what Go laid out, so a big number keeps every digit.
+  const prettyText = $derived(r?.received.find((p) => p.kind === 'code')?.code)
   function pickFormat(f: string) {
     chosenFormat = f
     if (shapeIsFormat(f)) RequestService.SetFormat(view.node, f)
@@ -153,7 +166,9 @@
   let paneW = $state(0)
   const compact = $derived(paneW > 0 && paneW < 600)
   const chip = $derived(resultsChip(resultTry(view.node)))
-  $effect(() => setNodeUi(view.node, { respTab: tab, respFormat: chosenFormat, respQuery: query, respPicked: picked }))
+  const headline = $derived(r ? headlineOf(r.code, r.passed, r.reason) : null)
+  const extracted = $derived(extractedFigure(r?.extracted ?? []))
+  $effect(() => setNodeUi(view.node, { respTab: tab, respSection: section, respFormat: chosenFormat, respQuery: query, respPicked: picked }))
   // Expand all and Collapse all remount the tree with every node open or shut; `epoch` is the key that does it.
   // The folds are kept with the rest (lib/nodeui) for the response they were made on, and come back with it.
   // Before: a tab switch folded every branch back to the first two levels.
@@ -199,7 +214,10 @@
     const row = [...(bodyEl?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].find((el) => el.dataset.path === picked)
     row?.scrollIntoView({ block: 'nearest' })
   }
-  const tree = $derived(shape === 'tree' && r?.bodyJson !== undefined && r?.bodyJson !== null)
+  // A search is made in the tree, so typing one over the pretty text shows the tree until the box is emptied.
+  const shape = $derived(wanted === 'json' && jsonBody && query ? 'tree' : wanted)
+  const tree = $derived(shape === 'tree' && jsonBody)
+  const prettyShown = $derived(shape === 'json' && jsonBody && !!prettyText)
   const hits = $derived(tree && appliedQuery ? matchPaths(r?.bodyJson, appliedQuery) : [])
   // The rows a search keeps, worked out once for the tree instead of by every row.
   const visible = $derived(tree && appliedQuery ? visiblePaths(r?.bodyJson, appliedQuery, childPath) : null)
@@ -215,19 +233,35 @@
   const xmlTree = $derived(shape === 'tree' && !!xmlRoot)
   // The text of the XML element picked in the tree, for the result lane (an extraction takes it with the path as it is).
   const xmlPickedText = $derived(xmlTree && picked ? [...xmlPaths].find(([, p]) => p === picked)?.[0].text : undefined)
+  // The views this body has, the likeliest first.
+  const formats = $derived<TabItem[]>([
+    ...(r?.table ? [{ id: 'rows', label: 'Rows' }] : []),
+    ...(r?.bodyHtml ? [{ id: 'preview', label: 'Preview' }] : []),
+    ...(mediaKinds.includes(r?.bodyKind ?? '') ? [{ id: 'media', label: r?.bodyKind === 'image' ? 'Image' : 'Binary' }] : []),
+    { id: 'json', label: 'Pretty' },
+    { id: 'tree', label: 'Tree' },
+    ...(entries ? [{ id: 'status', label: 'Multi-status' }] : []),
+    { id: 'text', label: 'Text' },
+    { id: 'raw', label: 'Raw' },
+  ])
   const statusList = $derived(shape === 'status' && !!entries)
   const rowsShown = $derived(shape === 'rows' && !!r?.table)
   const previewShown = $derived(shape === 'preview' && !!r?.bodyHtml)
   const mediaShown = $derived(shape === 'media' && mediaKinds.includes(r?.bodyKind ?? ''))
-  const bodyShown = $derived(tree || xmlTree || statusList || rowsShown || previewShown || mediaShown)
+  const bodyShown = $derived(tree || prettyShown || xmlTree || statusList || rowsShown || previewShown || mediaShown)
+  // The headers (and a gRPC call's trailers) are a tab beside the body, in every shape of the body.
+  // Before: a line "2 headers" above the body unfolded into a table that pushed the body down.
+  const headerTables = $derived((r?.received ?? []).filter((p) => p.kind === 'table' && (p.heading === 'Headers' || p.heading === 'Trailers')))
+  const headerCount = $derived(headerTables.reduce((n, p) => n + (p.rows?.length ?? 0), 0))
+  const headersShown = $derived(tab === 'received' && section === 'headers' && headerTables.length > 0)
   // What the Response tab lists. The tree shows the body itself, and the Timing tab the timings, so neither
-  // is listed again here.
+  // is listed again here; the headers are in their own tab.
   const received = $derived(
-    (r?.received ?? []).filter((p) => !(bodyShown && p.kind === 'code') && !(r?.phases.length && p.heading === 'Timings')),
+    (r?.received ?? []).filter((p) => !headerTables.includes(p) && !(bodyShown && p.kind === 'code') && !(r?.phases.length && p.heading === 'Timings')),
   )
-  // The tree, the table and the multi-status list show only the body. The headers (Set-Cookie, Location, rate-limit
-  // counts) are kept above it, collapsed, so they are one click away in every shape.
-  const headerParts = $derived(bodyShown ? (r?.received ?? []).filter((p) => p.kind === 'table') : [])
+  // The tree, the table and the multi-status list show only the body, so any other table (what a gRPC or message
+  // request extracted) is kept above it. For HTTP the extracted values are named in the headline, which opens them.
+  const factParts = $derived(bodyShown ? received.filter((p) => p.kind === 'table' && !(view.kind === 'http' && extracted && p.heading === 'Extracted')) : [])
   const emptyHint: Record<string, string> = {
     received: 'Send the request to see its response.',
     sent: 'Send the request to see exactly what went out.',
@@ -277,7 +311,7 @@
   const KEEPS_PICK = '.layer, .portal, .scrim, [role="menu"], [role="dialog"], [role="alertdialog"]'
   function letGoOfPick(e: PointerEvent) {
     const t = e.target as Element | null
-    if (!picked || !t?.isConnected || bodyEl?.contains(t) || t.closest(KEEPS_PICK) || t.closest('.treebar')) return
+    if (!picked || !t?.isConnected || bodyEl?.contains(t) || t.closest(KEEPS_PICK) || t.closest('.viewbar')) return
     picked = ''
   }
   function pickKey(e: KeyboardEvent) {
@@ -336,7 +370,7 @@
   // How this response differs from the one sent before it; null until asked, and dropped when the request or its response changes.
   let compared = $state<ResponseDiff | null>(null)
   $effect(() => {
-    void [view.node, r?.at]
+    void [nodeId, r?.at]
     compared = null
   })
   async function comparePrevious(id = 0) {
@@ -391,7 +425,7 @@
   // as long as it is older than what is shown, and it may be a send of another version of the request.
   let pickedBaseline = $state(kept.respBaseline)
   $effect(() => setNodeUi(view.node, { respBaseline: pickedBaseline }))
-  const baseline = $derived(view.kind === 'http' && tree && isBaselineCode(r?.code) ? pickBaseline(exchanges, pickedBaseline || null) : null)
+  const baseline = $derived(view.kind === 'http' && (tree || prettyShown) && isBaselineCode(r?.code) ? pickBaseline(exchanges, pickedBaseline || null) : null)
   // Go sends a whole new view on every event: what the effects below wait for are these plain values, so they do not
   // start again (and ask Go again) for an event that changed nothing they use.
   const baselineId = $derived(baseline?.id)
@@ -402,10 +436,10 @@
   const sendingNow = $derived(view.sending)
   const newestAnswered = $derived(!!exchanges[0] && isAnswered(exchanges[0].label))
   // What an error response says instead of marks: which send the next good response will be compared with.
-  const lastGood = $derived(view.kind === 'http' && tree && r && !isBaselineCode(r.code) ? pickBaseline(exchanges) : null)
+  const lastGood = $derived(view.kind === 'http' && (tree || prettyShown) && r && !isBaselineCode(r.code) ? pickBaseline(exchanges) : null)
   let diffed = $state<{ shown: number; baseline: number; diff: ResponseDiff } | null>(null)
   $effect(() => {
-    const node = view.node
+    const node = nodeId
     const shown = shownId
     const id = baselineId
     if (!shown || !id) return
@@ -427,6 +461,20 @@
   // many values changed, but the tree is only drawn against it, and cut to the changes, when the view is on.
   const diffOn = $derived(diffView.on)
   const treeMarks = $derived(diffOn ? marks : null)
+  // The headers are marked with the body, in their own table.
+  const headerChanges = $derived(diffOn && tree && marks ? (diffed?.diff.headers ?? []) : [])
+  const sectionTabs = $derived<TabItem[]>([
+    { id: 'body', label: 'Body' },
+    { id: 'headers', label: 'Headers', ...(headerChanges.length ? { mark: true } : { count: headerCount }) },
+  ])
+  // What changed is marked in the tree: asking for it from another view goes there.
+  function showChanges() {
+    if (tree && diffOn) return setDiffView(false)
+    if (!tree) chosenFormat = 'tree'
+    setDiffView(true)
+    // Only the headers differ: their tab is where the marks are.
+    if (marks && !marks.total && marks.headers) section = 'headers'
+  }
   // With no change left to show the whole body shows: an empty tree would look like a broken one.
   const onlyShown = $derived(diffOn && onlyChanges && !!marks && marks.total > 0)
   // The rows the tree keeps: what the search keeps and, with only changes, what changed.
@@ -490,8 +538,8 @@
     if (!r) return []
     const items: MenuItem[] = [
       ...(compact && tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
-      ...(tab === 'received' && tree ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
-      { label: 'Pin as example…', separated: tab === 'received' && (compact || tree), onselect: pin },
+      ...(tab === 'received' && tree && !headersShown ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
+      { label: 'Pin as example…', separated: tab === 'received' && (compact || (tree && !headersShown)), onselect: pin },
       { label: 'Save body…', onselect: saveBody },
       { label: 'Compare with previous', title: 'How this response differs from the one sent before it: status, headers and body', onselect: () => comparePrevious() },
       // Any other of the picker's sends, not only the one before: the label is the one the picker shows.
@@ -528,19 +576,6 @@
     })
   }
 </script>
-
-{#snippet formatPicker()}
-  <Select size="sm" tone="raised" value={shape} onchange={(e) => pickFormat(e.currentTarget.value)} label="Body format">
-    {#if r?.table}<option value="rows">Rows</option>{/if}
-    {#if r?.bodyHtml}<option value="preview">Preview</option>{/if}
-    {#if mediaKinds.includes(r?.bodyKind ?? '')}<option value="media">{r?.bodyKind === 'image' ? 'Image' : 'Binary'}</option>{/if}
-    <option value="tree">Tree</option>
-    {#if entries}<option value="status">Multi-status</option>{/if}
-    <option value="json">JSON</option>
-    <option value="text">Text</option>
-    <option value="raw">Raw</option>
-  </Select>
-{/snippet}
 
 <!-- The actions on the picked value, on the line under it in the tree. -->
 {#snippet pickActions()}
@@ -604,7 +639,6 @@
       {/snippet}
     </Tabs>
   </div>
-  {#if tab === 'received' && headerParts.length}<div class="facts"><Parts parts={headerParts} /></div>{/if}
   {#if tab === 'pipeline'}
     <div class="body col">
       {#if hookSteps.length}
@@ -655,6 +689,25 @@
       <p class="went" role="status">✓ It went through after: {afterFix}.</p>
     {/if}
     <div class="prev" class:stale={!!view.sendError}>
+    <!-- The status is what Send was pressed to learn, so it is the largest thing here; the figures sit beside it. -->
+    {#if tab === 'received' && headline}
+      <div class="hero {headline.tone}" role="group" aria-label="Result of the send" title={r.title}>
+        <div class="verdict" class:pop={settling}><b>{r.code}</b>{#if headline.words}<span>{headline.words}</span>{/if}</div>
+        {#if r.took}<div class="fig" title="Time the send took"><small>Time</small><b class={tookTone(r.took)}>{r.took}</b></div>{/if}
+        {#if r.size}<div class="fig" title="Size of the response body"><small>Size</small><b>{r.size}</b></div>{/if}
+        <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: this opens it. -->
+        {#if view.kind === 'http'}
+          <span class="fig act"><Button variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><small>Checks</small><b class={chip.tone}>{checksFigure(chip)}</b></Button></span>
+        {/if}
+        {#if tally && view.kind !== 'http'}
+          {#if onchecks}<span class="fig act"><Button variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><small>Checks</small><b class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</b></Button></span>
+          {:else}<div class="fig"><small>Checks</small><b class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</b></div>{/if}
+        {/if}
+        {#if extracted && view.kind === 'http'}
+          <span class="fig act"><Button variant="ghost" title="{extracted.title}. Open the values in the panel at the foot of the window" onclick={() => { showResultsSection(view.node, 'extract'); openFooterTab('results') }}><small>Extracted</small><b class:bad={extracted.lost}>{extracted.text}</b></Button></span>
+        {:else if extracted}<div class="fig" title={extracted.title}><small>Extracted</small><b class:bad={extracted.lost}>{extracted.text}</b></div>{/if}
+      </div>
+    {/if}
     <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
     <div class="chrome">
     {#if r.diags.length}
@@ -677,23 +730,17 @@
           <Button small variant="ghost" aria-label="Newer response" title="Newer response" disabled={exchangeAt <= 0} onclick={() => showExchange(exchangeAt - 1)}>→</Button>
         </span>
       {/if}
-      <span class="title" class:ok={r.passed} class:bad={!r.passed}>{r.title}</span>
-      <!-- The picker's label already says the time, status, duration and size, so a narrow pane does not say them twice. -->
-      {#if r.took && !(compact && exchanges.length > 1)}<span class="meta {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
-      {#if r.size && !(compact && exchanges.length > 1)}<span class="meta" title="Size of the response body">{r.size}</span>{/if}
-      {#if tally && view.kind !== 'http'}
-        {#if onchecks}<Button small variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><span class="tally" class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</span></Button>
-        {:else}<span class="meta tally" class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</span>{/if}
-      {/if}
-      {#if r.facts && !compact}
+      {#if r.origin}<span class="muted">{r.origin}</span>{/if}
+      {#if r.facts}
         {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size={12} /></Button>
         {:else}<span class="meta" title="How the response came">{r.facts}</span>{/if}
       {/if}
-      {#if !compact && exchanges.length < 2}<span class="muted">{r.at}</span>{/if}
+      <!-- The picker's label already says the time. -->
+      {#if exchanges.length < 2}<span class="muted">{r.at}</span>{/if}
       {#if tab === 'received' && marks}
-        <span class="chg" class:same={!marks.total && !marks.more} role="status" title={[compact ? changeSummary(marks) + '.' : '', marks.headers ? `${marks.headers} ${marks.headers === 1 ? 'header differs' : 'headers differ'} too: see Actions, Compare with previous.` : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{marks.total || marks.more ? '' : '✓ '}{compact ? changeSummary(marks).replace(/ (changes?) since .*$/, '').replace(/^Same as .*$/, 'Same') : changeSummary(marks)}</span>
-        <Button small variant="ghost" pressed={diffOn} title={diffOn ? 'Showing what changed in the body: click for the plain body' : 'Mark what changed in the body against the last good response'} onclick={() => setDiffView(!diffOn)}>{compact ? 'Changes' : 'Show changes'}</Button>
-        {#if diffOn && marks.total}<span class="opt"><Checkbox checked={onlyChanges} onchange={(on) => (onlyChanges = on)} title="Show only the values that changed">Only changes</Checkbox></span>{/if}
+        <span class="chg" class:same={isSame(marks)} role="status" title={[compact ? changeSummary(marks) + '.' : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{isSame(marks) ? '✓ ' : ''}{compact ? shortSummary(marks) : changeSummary(marks)}</span>
+        <Button small variant="ghost" pressed={diffOn && tree} title={diffOn && tree ? 'Showing what changed in the headers and body: click for the plain response' : 'Mark what changed in the headers and body against the last good response'} onclick={showChanges}>{compact ? 'Changes' : 'Show changes'}</Button>
+        {#if diffOn && tree && marks.total}<span class="opt"><Checkbox checked={onlyChanges} onchange={(on) => (onlyChanges = on)} title="Show only the values that changed">Only changes</Checkbox></span>{/if}
       {:else if tab === 'received' && lastGood && diffOn}
         <span class="chg note" title="An error never becomes what responses are compared with: the next good response is compared with the one from {lastGood.at}.">Last good: {lastGood.at}</span>
       {/if}
@@ -705,10 +752,6 @@
         <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!ignoredAt} title="Fields left out of the marks for this request" onclick={(e) => (ignoredAt = ignoredAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>{ignored.length} ignored</Button>
         {#if ignoredAt}<Menu at={ignoredAt} minWidth={190} label="Fields left out of the marks" items={ignoredItems} onclose={() => (ignoredAt = null)} />{/if}
       {/if}
-      <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: this opens it. -->
-      {#if tab === 'received' && view.kind === 'http'}
-        <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><span class="rchip {chip.tone}">{compact ? chip.short : chip.text}</span></Button>
-      {/if}
       {#if tab === 'received'}
         <span class="grow"></span>
         {#if !compact}<Button small variant="ghost" onclick={copyBody}>Copy body</Button>{/if}
@@ -716,6 +759,7 @@
         {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
       {/if}
     </header>
+    {#if tab === 'received' && !headersShown && factParts.length}<div class="facts"><Parts parts={factParts} /></div>{/if}
     {#if compared}
       <section class="compare" aria-label="Comparison with the previous response">
         <div class="cmphead">
@@ -736,8 +780,33 @@
       </section>
     {/if}
     {#if showHops && r.hops.length}<ol class="hops" aria-label="Redirects">{#each r.hops as h (h)}<li>{h}</li>{/each}</ol>{/if}
-    {#if tab === 'received' && !tree && !xmlTree}<div class="bodybar">{@render formatPicker()}</div>{/if}
     </div>
+    <!-- One row over the response: its two parts, then what belongs to the part in front. -->
+    {#if tab === 'received'}
+      <div class="viewbar">
+        {#if headerTables.length}
+          <Tabs label="Response part" bare size="sm" items={sectionTabs} active={headersShown ? 'headers' : 'body'} onpick={(id) => (section = id === 'headers' ? id : '')}>
+            {#snippet after(t)}
+              {#if t.id === 'headers' && headerChanges.length}<span class="changed">{headerChanges.length} changed</span>{/if}
+            {/snippet}
+          </Tabs>
+        {/if}
+        {#if headersShown}
+          <span class="grow"></span>
+          {#if headerCount >= 8}<input class="narrow" type="search" placeholder="Filter headers" aria-label="Filter headers" bind:value={headerQuery} spellcheck="false" />{/if}
+        {:else}
+          {#if tree || prettyShown || xmlTree}
+            <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
+            {#if query && !xmlTree}
+              <span class="muted hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
+              <Button small variant="ghost" disabled={!hits.length} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
+              <Button small variant="ghost" disabled={!hits.length} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
+            {/if}
+          {:else}<span class="grow"></span>{/if}
+          <span class="formats"><Segmented label="Body format" items={formats} value={shape} onpick={pickFormat} /></span>
+        {/if}
+      </div>
+    {/if}
     {#if tab === 'timing' && !r.phases.length}
       <EmptyState icon="clock" title="No timings" hint="This send did not record where its time went." />
     {:else if tab === 'messages' && !r.messages.length}
@@ -756,6 +825,8 @@
       </div>
     {:else if tab === 'messages'}
       <div class="body"><MessageFeed messages={r.messages} /></div>
+    {:else if headersShown}
+      <div class="body sheet"><Parts parts={headerTables} changes={headerChanges} query={headerQuery} sheet /></div>
     {:else if tab === 'received' && rowsShown && r.table}
       <div class="body">
         <ResultGrid table={r.table} />
@@ -765,22 +836,17 @@
       <iframe class="preview" title="Preview of the response page" sandbox="" srcdoc={r.bodyHtml}></iframe>
     {:else if tab === 'received' && mediaShown}
       <div class="body"><BodyMedia {r} onsave={saveBody} /></div>
-    {:else if tab === 'received' && tree}
-      <div class="treebar">
-        {@render formatPicker()}
-        <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
-        {#if query}
-          <span class="muted hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
-          <Button small variant="ghost" disabled={!hits.length} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
-          <Button small variant="ghost" disabled={!hits.length} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
-        {/if}
-      </div>
-      <div class="body mono" role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
+    {:else if tab === 'received' && (tree || prettyShown)}
+      {#if prettyShown}
+        <div class="body well pretty"><Code text={prettyText ?? ''} lang="json" /></div>
+      {:else}
+      <div class="body well mono" role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
         {#key fold.epoch}
-          <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
+          <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} deep={smallBody} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
         {/key}
         {#if treeMarks && marks && marks.total}<p class="legend">Marks: <b class="m-chg">~</b> changed · <b class="m-add">+</b> new · <b class="m-del">−</b> gone. Hover a changed value to see what it was.</p>{/if}
       </div>
+      {/if}
       {#if valueView && panelWanted}
         <section class="valuepanel" aria-label="The picked value">
           <header>
@@ -798,11 +864,7 @@
         </section>
       {/if}
     {:else if tab === 'received' && xmlTree && xmlRoot}
-      <div class="treebar">
-        {@render formatPicker()}
-        <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" />
-      </div>
-      <div class="body mono" bind:this={bodyEl}>
+      <div class="body well mono" bind:this={bodyEl}>
         <XmlNode el={xmlRoot} paths={xmlPaths} selected={picked} {query} onpick={(p) => (picked = p)} actions={pickActions} />
       </div>
     {:else if tab === 'received' && statusList && entries}
@@ -829,17 +891,29 @@
 <style>
   /* The status pops once when a send arrives (the reduced-motion rule in app.css makes it instant). */
   .popwrap { display: inline-flex; }
-  .popwrap.pop { animation: statuspop var(--t-slow) var(--ease-out); }
+  .popwrap.pop, .verdict.pop b { animation: statuspop var(--t-slow) var(--ease-out); }
+  /* The headline: one block tinted by the status, the same shape for a success and a failure. */
+  .hero { --tone: var(--muted); flex: none; display: flex; flex-wrap: wrap; align-items: stretch; border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--tone) 7%, transparent); -webkit-user-select: text; user-select: text; }
+  .hero.ok { --tone: var(--ok); }
+  .hero.warn { --tone: var(--warn); }
+  .hero.bad { --tone: var(--fail); }
+  .verdict { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); color: var(--tone); font-weight: 700; }
+  .verdict b { display: inline-block; font-size: var(--fs-xl); line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .fig { display: flex; flex-direction: column; justify-content: center; padding: var(--sp-1) var(--sp-3); border-left: 1px solid var(--line); white-space: nowrap; }
+  .fig.act { padding: 0; }
+  .fig.act :global(button) { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 0; padding: var(--sp-1) var(--sp-3); border-radius: 0; color: var(--text); }
+  .fig small { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+  .fig b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fig b.slow { color: var(--warn); }
+  .fig b.verySlow { color: var(--fail); }
+  .fig b.ok { color: var(--ok); }
+  .fig b.bad { color: var(--fail); }
   @keyframes statuspop { from { transform: scale(0.82); opacity: 0; } 60% { transform: scale(1.06); } }
   /* What changed since the last good response, in the header: the words carry the meaning, the tint only helps. */
   .chg { padding: 1px 10px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font: 600 var(--fs-sm)/18px var(--font, system-ui); font-variant-numeric: tabular-nums; }
   .chg.same { background: var(--ok-t); color: var(--ok); }
   .chg.note { background: var(--tint-hover); color: var(--muted); font-weight: 500; }
   .opt { font-size: var(--fs-sm); color: var(--muted); }
-  /* The chip that opens the results in the footer: the verdict of the rules in the response's header. */
-  .rchip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .rchip.ok { background: var(--ok-t); color: var(--ok); }
-  .rchip.bad { background: var(--fail-t); color: var(--fail); }
   .legend { margin: 10px 0 0 4px; font: var(--fs-sm) var(--font, system-ui); color: var(--muted); }
   .legend .m-chg { color: var(--warn); }
   .legend .m-add { color: var(--ok); }
@@ -861,15 +935,8 @@
   .valuepanel header { display: flex; align-items: center; gap: 6px; }
   .vtext { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
   .picker { display: inline-flex; align-items: center; gap: 2px; }
-  .bodybar { flex: none; display: flex; align-items: center; gap: 6px; }
   .preview { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); color-scheme: light; background: Canvas; }
-  /* Time and size beside the title, as quiet chips: the figures people look for first. */
-  .tally.ok { color: var(--ok); }
-  .tally.bad { color: var(--fail); }
-  .meta.slow { background: var(--warn-t); color: var(--warn); }
-  .meta.verySlow { background: var(--fail-t); color: var(--fail); }
   .meta { padding: 1px 8px; border-radius: var(--r-pill); background: var(--tint-hover); color: var(--text); font: 600 var(--fs-xs)/16px var(--mono); font-variant-numeric: tabular-nums; }
-  .title { font-weight: 600; }
   .ok { color: var(--ok); }
   .bad { color: var(--fail); }
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
@@ -883,9 +950,8 @@
   .prev { display: contents; }
   .prev.stale { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; opacity: 0.55; }
   .sel, .diag { -webkit-user-select: text; user-select: text; }
-  .facts { flex: none; max-height: 25%; overflow: auto; }
-  /* The one line "2 headers" says what the heading would, so the heading is left out here. */
-  .facts :global(h5) { display: none; }
+  /* A height of its own, not a share of the strip above the body: that strip is as tall as what is in it. */
+  .facts { flex: none; max-height: 11em; overflow: auto; }
   .facts :global(section) { margin-bottom: 0; }
   /* The rows above the body (notes, the header, a comparison, redirects) share 40% of the pane and scroll inside it. */
   .chrome { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -900,7 +966,11 @@
   .body { flex: 1; min-height: 0; overflow: auto; }
   .col { display: flex; flex-direction: column; }
   .col .edit { align-self: flex-start; }
-  .mono { font: var(--fs-sm)/1.6 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
+  .mono { font: var(--fs-sm)/1.6 var(--mono); -webkit-user-select: text; user-select: text; }
+  /* The body in a well of its own, under the row that picks what is shown and how. */
+  .well { background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2); }
+  .sheet { border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .pretty :global(.code) { overflow: visible; background: none; border: 0; padding: 0; line-height: 1.6; }
   .ms { border-left: 2px solid var(--line); padding: 2px 10px; margin: 6px 0; }
   .mshead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   .mshref { font: 600 var(--fs-sm) var(--mono); }
@@ -909,8 +979,11 @@
   .msval { flex: 1 0 100%; order: 3; font-family: var(--mono); overflow-wrap: anywhere; color: var(--text); }
   .mstat { color: var(--muted); font-size: var(--fs-xs); margin-left: auto; text-align: right; }
   .mstat.bad { color: var(--fail); }
-  .treebar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .treebar input { flex: 1; min-width: 120px; padding: 3px 8px; }
+  .viewbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); min-height: var(--ctl-h); border-bottom: 1px solid var(--line); }
+  .viewbar input { flex: 1; min-width: 120px; padding: 3px 8px; margin-bottom: var(--sp-1); }
+  .viewbar input.narrow { flex: 0 1 190px; }
+  .formats { display: flex; margin: 0 0 var(--sp-1) auto; }
+  .changed { padding: 0 6px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-xs); font-weight: 600; }
   .hitcount { font-size: var(--fs-xs); white-space: nowrap; }
   .path { color: var(--muted); font: var(--fs-xs) var(--mono); }
   .phase { display: grid; grid-template-columns: 80px 1fr 70px; gap: 8px; align-items: center; margin: 6px 0; font-size: var(--fs-sm); }

@@ -23,7 +23,7 @@ export interface ResultTry {
 export interface LaneSummary {
   /** "2/3 checks"; "" when the request has none. */
   checks: string
-  checksOk: boolean
+  checksTone: 'ok' | 'bad' | ''
   /** "sets token, id"; "token not found" for one that matched nothing; "" when it extracts nothing. */
   extracts: string
   extractsOk: boolean
@@ -31,10 +31,19 @@ export interface LaneSummary {
   outcomes: string
 }
 
+// A check the send could not read counts as failed. One that was neither run by the send nor can be tried without one
+// (added since, and it reads a variable) is not run: it must not read as passing.
+// Before: both counted as neither, so "0/1" was drawn green and the panel said "The check passes".
+export function checkCounts(checks: ResultTry['checks']): { passed: number; failed: number; unrun: number; tone: 'ok' | 'bad' | '' } {
+  const passed = checks.filter((c) => c.verdict === 'passed').length
+  const failed = checks.filter((c) => c.verdict === 'failed' || c.verdict === 'error').length
+  const unrun = checks.length - passed - failed
+  return { passed, failed, unrun, tone: failed ? 'bad' : unrun || !checks.length ? '' : 'ok' }
+}
+
 /** The one-line summary: the part of each section a person looks at first. */
 export function laneSummary(t: ResultTry): LaneSummary {
-  const passed = t.checks.filter((c) => c.verdict === 'passed').length
-  const failed = t.checks.filter((c) => c.verdict === 'failed').length
+  const { passed, tone } = checkCounts(t.checks)
   const found = t.extracts.filter((e) => e.found)
   const lost = t.extracts.filter((e) => !e.found && e.name)
   let extracts = ''
@@ -42,7 +51,7 @@ export function laneSummary(t: ResultTry): LaneSummary {
   else if (lost.length) extracts = `${lost.map((e) => e.name).join(', ')} not found${found.length ? `, sets ${found.map((e) => e.name).join(', ')}` : ''}`
   return {
     checks: t.checks.length ? `${passed}/${t.checks.length} ${t.checks.length === 1 ? 'check' : 'checks'}` : '',
-    checksOk: failed === 0,
+    checksTone: tone,
     extracts,
     extractsOk: lost.length === 0,
     outcomes: t.taken.length ? `routes to ${t.taken.join(', ')}` : 'routes to nothing',
@@ -57,14 +66,15 @@ export interface ResultsChip {
   short: string
   /** The mark on the footer tab: "1/1", or "" when the request has no checks. */
   mark: string
+  /** How many checks wait for a send. */
+  unrun: number
   tone: 'ok' | 'bad' | ''
 }
 
 /** The chip and the tab mark for what the rules did with the response on screen; just "Results" before that is known. */
 export function resultsChip(t: ResultTry | null): ResultsChip {
-  if (!t) return { text: 'Results', short: 'Results', mark: '', tone: '' }
-  const passed = t.checks.filter((c) => c.verdict === 'passed').length
-  const failed = t.checks.filter((c) => c.verdict === 'failed').length
+  if (!t) return { text: 'Results', short: 'Results', mark: '', unrun: 0, tone: '' }
+  const { passed, unrun, tone } = checkCounts(t.checks)
   const found = t.extracts.filter((e) => e.found).length
   const lost = t.extracts.filter((e) => !e.found && e.name).length
   const checks = t.checks.length ? `${passed}/${t.checks.length}` : ''
@@ -73,7 +83,8 @@ export function resultsChip(t: ResultTry | null): ResultsChip {
     text: ['Results', ...parts].join(' · '),
     short: checks ? `Results · ${checks}` : 'Results',
     mark: checks,
-    tone: failed || lost ? 'bad' : t.checks.length ? 'ok' : '',
+    unrun,
+    tone: lost ? 'bad' : tone,
   }
 }
 

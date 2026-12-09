@@ -30,6 +30,7 @@ import { inkForChosenAccent } from './contrast'
 import { ClosedSet } from './closedset'
 import { copy } from './clip'
 import { sameData } from './same'
+import { holdingReceived, keepResponse, missingResponse } from './received'
 import { helpUrl } from './helplinks'
 import { openExternal } from './openurl'
 import { quoteFamily } from './fontfamily'
@@ -87,6 +88,12 @@ class AppState {
   jumpRequests = $state(0)
   /** Bumped by the palette's Send command; the open request's editor sends when it changes. */
   sendRequests = $state(0)
+  /** Counts the asks to keep the try-out request in front: its editor shows its Save dialog. */
+  keepRequests = $state(0)
+  /** Counts the asks to run the flow in front, as sendRequests does for a send. */
+  runRequests = $state(0)
+  /** The words "Find anything" opens with, once; read when it opens, so it is not reactive. */
+  findSeed = ''
   /** The palette's "Show the code": the section the open request should show, and how many times it was asked. */
   panelRequests = $state(0)
   panelWanted = ''
@@ -174,6 +181,23 @@ class AppState {
 
   /** Documents whose tab was closed: late events for them are dropped. */
   #closed = new ClosedSet()
+  #fetching = new Set<string>() // requests whose response is being asked for
+
+  /** The one update that carried a response did not reach the window: ask for it. */
+  async #fetchResponse(node: string) {
+    if (this.#fetching.has(node)) return
+    this.#fetching.add(node)
+    try {
+      const response = (await RequestService.Response(node)) as unknown as RequestView['response']
+      const view = this.requests[node]
+      // A newer update may have brought its own response meanwhile.
+      if (view && response && missingResponse(view)) this.requests[node] = holdingReceived({ ...view, response })
+    } catch (e) {
+      this.error = errorText(e)
+    } finally {
+      this.#fetching.delete(node)
+    }
+  }
 
   async init() {
     // An event that repeats what is held is dropped: replacing a deep $state with an equal copy wakes every reader.
@@ -209,7 +233,9 @@ class AppState {
     })
     onEvent('request', (data) => {
       const v = data as RequestView
-      if (this.#closed.accepts(v.node)) this.requests[v.node] = v
+      if (!this.#closed.accepts(v.node)) return
+      this.requests[v.node] = holdingReceived(keepResponse(v, this.requests[v.node]))
+      if (missingResponse(v)) void this.#fetchResponse(v.node)
     })
     onEvent('live', (data) => {
       const v = data as LiveView
@@ -317,6 +343,13 @@ class AppState {
     ui.toast(`${moved} ${moved === 1 ? 'draft was' : 'drafts were'} moved to the Trash`, 'info', {
       action: { label: 'Open Trash', run: () => this.openScreen('screen:trash', 'Trash') },
     })
+  }
+
+  /** Opens "Find anything" with words already typed. */
+  openFind(words: string) {
+    this.findSeed = words
+    this.findMode = true
+    this.paletteOpen = true
   }
 
   private toggleFind() {
@@ -569,7 +602,7 @@ class AppState {
       }
     } else if (n.kind === 'request') {
       try {
-        this.requests[n.id] = (await RequestService.Open(n.id)) as unknown as RequestView
+        this.requests[n.id] = holdingReceived((await RequestService.Open(n.id)) as unknown as RequestView)
       } catch (e) {
         this.error = errorText(e)
         return

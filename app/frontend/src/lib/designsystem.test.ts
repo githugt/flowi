@@ -100,7 +100,8 @@ const LOCAL_BUTTON_RULES: Record<string, number> = {
   'RunMenu.svelte': 4,
   'Segmented.svelte': 6,
   'Sidebar.svelte': 4,
-  'Tabs.svelte': 8,
+  // The shared tab bar; the ninth rule is its form as a list down the side (Settings).
+  'Tabs.svelte': 9,
   'TemplateField.svelte': 2,
   'VarsBar.svelte': 2,
   'WelcomeScreen.svelte': 2,

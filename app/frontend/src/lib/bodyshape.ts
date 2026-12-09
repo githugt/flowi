@@ -4,6 +4,8 @@ export interface ShapeInput {
   hasTable: boolean
   bodyKind: string
   hasHtml: boolean
+  /** A JSON body small enough to read as text (lib/smallbody), and no view of what changed asked for. */
+  smallJson?: boolean
 }
 
 /** Kinds shown by the media viewer: a picture, or a card (with a hex dump) for what has no text form. */
@@ -11,8 +13,8 @@ export const mediaKinds = ['image', 'pdf', 'binary']
 
 /**
  * How the body is shown: what the person picked while it still applies to this response, else by what the body is. A
- * dataset's rows are a table, a page is previewed (sandboxed), a picture, PDF or binary body gets the media viewer, and
- * anything else is read as a tree.
+ * dataset's rows are a table, a page is previewed (sandboxed), a picture, PDF or binary body gets the media viewer, a
+ * small JSON body is read pretty-printed ("json"), and anything else as a tree.
  * Before: images, PDFs and binary bodies were drawn as plain text, because the view had no kind for the body.
  */
 export function pickShape(chosen: string, o: ShapeInput): string {
@@ -25,6 +27,7 @@ export function pickShape(chosen: string, o: ShapeInput): string {
   if (o.isDataset && o.hasTable) return 'rows'
   if (o.hasHtml) return 'preview'
   if (mediaKinds.includes(o.bodyKind)) return 'media'
+  if (o.smallJson) return 'json'
   return 'tree'
 }
 

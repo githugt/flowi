@@ -173,7 +173,7 @@
   .list .add { color: var(--accent); }
   .none { padding: 6px 8px; }
   .edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-  textarea { flex: 1; min-height: 180px; resize: none; padding: 8px; font: var(--fs-sm)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  textarea { flex: 1; min-height: 180px; resize: none; padding: 8px; font: var(--fs-sm)/1.5 var(--mono); }
   .field { display: flex; align-items: center; gap: 8px; }
   .field span { color: var(--muted); font-size: var(--fs-sm); width: 44px; }
   .field input { flex: 1; }

@@ -1,24 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breakdownText, explainsReporting, greeting, hiddenCount, needsNote, hiddenNeeds, rowsToAdd, runningAfter, visibleIdeas, visibleNeeds, type Idea, type NeedsYouItem } from './home'
-
-const idea = (id: string): Idea => ({ id, title: id, why: '', action: 'screen:x', label: 'Go' })
-
-describe('visibleIdeas', () => {
-  it('leaves out the dismissed ones and keeps the order', () => {
-    const got = visibleIdeas([idea('a'), idea('b'), idea('c')], new Set(['b']), 5)
-    expect(got.shown.map((i) => i.id)).toEqual(['a', 'c'])
-  })
-
-  it('shows at most the limit and says how many more there are', () => {
-    const got = visibleIdeas([idea('a'), idea('b'), idea('c'), idea('d'), idea('e')], new Set(), 3)
-    expect(got.shown.map((i) => i.id)).toEqual(['a', 'b', 'c'])
-    expect(got.more).toBe(2)
-  })
-
-  it('does not count dismissed ideas as more', () => {
-    expect(visibleIdeas([idea('a'), idea('b')], new Set(['a', 'b']), 3)).toEqual({ shown: [], more: 0 })
-  })
-})
+import { breakdownText, filterJournal, greeting, journalDays, needsNote, hiddenNeeds, rowsToAdd, runningAfter, scheduleLine, startOf, visibleNeeds, type JournalEntry, type NeedsYouItem } from './home'
 
 describe('breakdownText', () => {
   it('names the kinds of request that exist, and only those', () => {
@@ -27,17 +8,6 @@ describe('breakdownText', () => {
 
   it('is empty when there are no requests', () => {
     expect(breakdownText({ http: 0, messaging: 0, grpc: 0, datasets: 0 })).toBe('')
-  })
-})
-
-describe('hiddenCount', () => {
-  it('counts the dismissed ideas that are still on offer', () => {
-    expect(hiddenCount([idea('a'), idea('b'), idea('c')], new Set(['a', 'c']))).toBe(2)
-  })
-
-  it('ignores a dismissed idea that is no longer offered', () => {
-    // The user has since used the feature, so the rule stopped suggesting it: there is nothing to bring back.
-    expect(hiddenCount([idea('a')], new Set(['gone']))).toBe(0)
   })
 })
 
@@ -79,22 +49,6 @@ describe('runningAfter', () => {
   })
 })
 
-describe('explainsReporting', () => {
-  const h = (schedules: number, collections = 1) => ({ collections, schedules })
-
-  it('Given a workspace with no schedule and nothing to report Then the page explains itself, once the report is read', () => {
-    expect(explainsReporting(h(0), true, 0)).toBe(true)
-    expect(explainsReporting(h(0), false, 0)).toBe(false)
-    expect(explainsReporting(null, true, 0)).toBe(false)
-  })
-
-  it('Given schedules, items that need the person, or no collection Then it does not', () => {
-    expect(explainsReporting(h(2), true, 0)).toBe(false)
-    expect(explainsReporting(h(0), true, 1)).toBe(false)
-    expect(explainsReporting(h(0, 0), true, 0)).toBe(false)
-  })
-})
-
 describe('needsNote', () => {
   const need = (id: string, title: string) => ({ ...({} as NeedsYouItem), id, title })
 
@@ -116,5 +70,52 @@ describe('greeting', () => {
     const at = (h: number) => greeting(new Date(2026, 11, 5, h, 30))
 
     expect([at(0), at(11), at(12), at(17), at(18), at(23)]).toEqual(['Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening'])
+  })
+})
+
+const entry = (patch: Partial<JournalEntry> = {}): JournalEntry => ({ id: 'send:1', kind: 'request', day: 'Today', time: '15:42', verb: 'POST', title: 'Create an order', where: 'Demo shop / orders', status: '422', level: 'fail', reason: 'sku: is out of stock', node: 'r:C1:R1', run: '', ...patch })
+
+describe('journalDays', () => {
+  it('puts the entries under their day headings in the order given', () => {
+    const got = journalDays([entry({ id: 'a' }), entry({ id: 'b' }), entry({ id: 'c', day: 'Saturday' })])
+
+    expect(got.map((d) => [d.day, d.entries.map((e) => e.id)])).toEqual([['Today', ['a', 'b']], ['Saturday', ['c']]])
+  })
+})
+
+describe('filterJournal', () => {
+  it('keeps the entries that hold every word, wherever each is', () => {
+    const entries = [entry({ id: 'a' }), entry({ id: 'b', title: 'Login', where: 'Demo shop / auth', status: '200', level: 'ok', reason: '' })]
+
+    expect(filterJournal(entries, 'ORDERS stock').map((e) => e.id)).toEqual(['a'])
+    expect(filterJournal(entries, 'shop').map((e) => e.id)).toEqual(['a', 'b'])
+    expect(filterJournal(entries, 'shop 500')).toEqual([])
+  })
+})
+
+describe('startOf', () => {
+  it.each([
+    ['', ''],
+    ['https://api.example.com/orders?page=2', 'url'],
+    ['api.example.com/orders', 'url'],
+    ['localhost:8080/health', 'url'],
+    ['127.0.0.1:3000', 'url'],
+    ['{{base}}/orders', 'url'],
+    ["curl -X POST https://api.example.com -d '{}'", 'curl'],
+    ['create an order', 'search'],
+    ['422', 'search'],
+    ['items[0].sku', 'search'],
+  ])('reads %j as %j', (typed, kind) => expect(startOf(typed)).toBe(kind))
+})
+
+describe('scheduleLine', () => {
+  const ran = (name: string, at: string, bad: boolean) => ({ name, disabled: false, last: { at, status: bad ? 'failed' : 'passed', bad }, history: [{ run: name, status: bad ? 'failed' : 'passed', at }] })
+
+  it('says nothing when nothing is scheduled', () => expect(scheduleLine({ schedules: [] })).toBeNull())
+
+  it('counts them, names the next one, and says how the latest run went', () => {
+    const got = scheduleLine({ runner: { upcoming: [{ name: 'nightly', at: '2026-12-10 03:00' }] }, schedules: [ran('nightly', '2026-12-09 03:00', true), ran('morning', '2026-12-09 08:00', false)] })
+
+    expect(got).toMatchObject({ count: '2 schedules', next: 'next: nightly at 03:00', last: 'morning last passed', bad: false })
   })
 })

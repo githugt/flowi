@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -289,5 +290,46 @@ func TestTryFlow_Given_only_and_prior_outputs_When_run_Then_only_those_steps_run
 	}
 	if len(res.Report.Outputs) == 1 && res.Report.Outputs[0].Value != "t-prior" {
 		t.Errorf("the mapping read %v, not the prior result", res.Report.Outputs[0].Value)
+	}
+}
+
+func TestTryFlow_Given_a_request_that_stands_in_for_a_saved_one_When_run_Then_it_is_sent_and_nothing_is_written(t *testing.T) {
+	// Before: a try could only send the saved requests, so a program that was about to rewrite one to read a value by
+	// name tried the flow against the old text and the value was never sent.
+	// Arrange
+	w := demoWorkspace(t)
+	collection, draft := previewChain(t, w)
+	draft.Nodes = draft.Nodes[:1]
+	saved := w.Collections()[0]
+	login := saved.Requests[slices.IndexFunc(saved.Requests, func(r model.Request) bool { return r.Path == "auth/login" })]
+	standIn := login
+	standIn.Versions = slices.Clone(login.Versions)
+	for i := range standIn.Versions {
+		standIn.Versions[i].Query = []model.KeyValue{{Key: "stand_in", Value: "yes"}}
+	}
+	before, err := os.ReadFile(login.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	run, err := w.TryFlow(context.Background(), collection, draft, RunOptions{Env: "local", DraftRequests: []model.Request{standIn}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := drainTry(run)
+
+	// Assert
+	if len(res.Captured) != 1 || !strings.Contains(res.Captured[0].Request.URL, "stand_in=yes") {
+		t.Fatalf("the saved request was sent: %+v", res.Captured)
+	}
+	after, err := os.ReadFile(login.File)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("the file changed: %v", err)
+	}
+	if again := w.Collections()[0]; len(again.Requests) != len(saved.Requests) || slices.ContainsFunc(again.Requests, func(r model.Request) bool {
+		return r.ID == login.ID && len(r.Versions) > 0 && len(r.Versions[0].Query) != len(login.Versions[0].Query)
+	}) {
+		t.Fatal("the loaded request changed")
 	}
 }

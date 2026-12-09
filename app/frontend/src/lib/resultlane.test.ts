@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyPathOf, checkFromValue, extractLive, laneSummary, laneVerdict, outcomeChip, outcomeNameFrom, routedText, routeEntries, type ResultTry, type RouteChoice } from './resultlane'
+import { bodyPathOf, checkFromValue, extractLive, laneSummary, laneVerdict, outcomeChip, outcomeNameFrom, resultsChip, routedText, routeEntries, type ResultTry, type RouteChoice } from './resultlane'
 
 const tried = (over: Partial<ResultTry> = {}): ResultTry => ({
   at: '10:00:01',
@@ -20,13 +20,26 @@ describe('the result lane summary', () => {
       taken: ['success', 'ok'],
     })
 
-    expect(laneSummary(t)).toEqual({ checks: '1/3 checks', checksOk: false, extracts: 'sets token, id', extractsOk: true, outcomes: 'routes to success, ok' })
+    expect(laneSummary(t)).toEqual({ checks: '1/3 checks', checksTone: 'bad', extracts: 'sets token, id', extractsOk: true, outcomes: 'routes to success, ok' })
   })
 
   it('names an extraction that matched nothing and an empty lane', () => {
     const t = tried({ extracts: [{ name: 'token', found: false, value: '', note: 'nothing at $.token' }, { name: 'id', found: true, value: '7', note: '' }] })
 
-    expect(laneSummary(t)).toMatchObject({ checks: '', checksOk: true, extracts: 'token not found, sets id', extractsOk: false, outcomes: 'routes to nothing' })
+    expect(laneSummary(t)).toMatchObject({ checks: '', checksTone: '', extracts: 'token not found, sets id', extractsOk: false, outcomes: 'routes to nothing' })
+  })
+})
+
+describe('checks that are not judged', () => {
+  const check = (verdict: string) => ({ line: 'token != empty', verdict, note: '' })
+
+  it('is not drawn as passing while a check waits for a send', () => {
+    // Before: "0/1" was green.
+    expect(resultsChip(tried({ checks: [check('unknown')] }))).toMatchObject({ mark: '0/1', unrun: 1, tone: '' })
+  })
+
+  it('counts a check the send could not read as failed', () => {
+    expect(resultsChip(tried({ checks: [check('error')] }))).toMatchObject({ unrun: 0, tone: 'bad' })
   })
 })
 

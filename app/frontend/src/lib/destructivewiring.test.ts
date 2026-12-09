@@ -19,7 +19,7 @@ describe('destructive actions ask the same question wherever they start', () => 
   it('should ask before a move that leaves flow steps without their request', () => {
     // Before: MoveInto asked nothing, and the flows then showed "unknown request".
     expect(move).toContain('WorkspaceService.MoveQuestion(ids, into)')
-    expect(move).toMatch(/if \(q\.text\) ui\.confirm\(q\.title \|\| 'Move', q\.text, \(\) => void moveNow\(ids, into\), q\.action \|\| 'Move'\)/)
+    expect(move).toMatch(/if \(q\.text\) ui\.confirm\(q\.title \|\| 'Move', q\.text, \(\) => void moveNow\(ids, into, move\), q\.action \|\| 'Move'\)/)
   })
 
   it('should ask what a discarded draft collection takes with it and what runs it', () => {

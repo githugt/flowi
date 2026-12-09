@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The home of everything about environments: what to do with them (the cards), the groups they are sorted into, and
+  // The home of everything about environments: what to do with them (the buttons), the groups they are sorted into, and
   // every environment with its groups, colour and base, so all of it can be seen and set in one place. A group is a set
   // of environments that belong together, such as the ones for one set of services; an environment can be in several,
   // and Compare environments shows one group at a time. A group needs no environment.
@@ -9,6 +9,7 @@
   import Button from './Button.svelte'
   import ColourPicker from './ColourPicker.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
+  import Popover from './Popover.svelte'
   import IconButton from './IconButton.svelte'
   import Icon from './Icon.svelte'
   import { EnvironmentService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -81,6 +82,15 @@
 
   const colourTo = (env: ManagedEnv, colour: string) => void reported(perform((drop) => EnvironmentService.ColourEnvironments([env.file], colour, drop)), ui.toast)
 
+  let colourFor = $state<string | null>(null) // the file of the environment whose colours are open
+  let colourAt = $state({ x: 0, y: 0 })
+  const colourEnv = $derived(view.envs.find((e) => e.file === colourFor))
+  function openColours(e: MouseEvent, env: ManagedEnv) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    colourAt = { x: r.left, y: r.bottom }
+    colourFor = env.file
+  }
+
   // A group needs no environment: it is made on its own, and environments are moved into it afterwards.
   function newGroup() {
     ui.prompt({ title: 'New group', label: 'Group name', initial: '', done: async (name) => (await EnvironmentService.AddGroup(name.trim()), reload()) })
@@ -102,16 +112,12 @@
 </script>
 
 <ScreenPage width={980}>
-  <p class="note">Environments sorted into groups, such as one set for each set of services. Compare environments shows one group at a time.</p>
-
-  <ul class="tools" aria-label="Things to do with environments">
-    {#each envTools as t (t.id)}
-      <li class="tool">
-        <Button onclick={t.run}><Icon name={t.icon} size={14} /> {t.title}</Button>
-        <span class="hint">{t.hint}</span>
-      </li>
+  <!-- What each does is its hover text. Before: a paragraph and three cards of explanation came before the environments. -->
+  <div class="tools" role="group" aria-label="Things to do with environments">
+    {#each envTools as t, i (t.id)}
+      <Button variant={i === 0 ? 'primary' : 'secondary'} title={t.hint} onclick={t.run}><Icon name={t.icon} size={14} /> {t.title}</Button>
     {/each}
-  </ul>
+  </div>
 
   {#if load.status === 'error'}
     <p class="err" role="alert">Could not read the environments: {load.error} <Button small onclick={reload}>Try again</Button></p>
@@ -146,19 +152,18 @@
     <div class="scroll">
       <table>
         <thead>
-          <tr><th scope="col">Environment</th><th scope="col">Colour</th><th scope="col">Groups</th><th scope="col">Builds on</th><th scope="col" class="num">Variables</th></tr>
+          <tr><th scope="col">Environment</th><th scope="col">Groups</th><th scope="col">Builds on</th><th scope="col" class="num">Variables</th></tr>
         </thead>
         <tbody>
           {#each view.envs as e (e.file)}
             <tr>
               <th scope="row" class="name">
-                <Button variant="link" onclick={() => openEditor(e.name)} title="Open {e.name}">
-                  <span class="dot" class:none={!envSwatch(e.colour)} style:background={envSwatch(e.colour)} aria-hidden="true"></span>{e.name}
-                </Button>
+                <!-- The one dot is the colour, and opens the others. Before: ten dots on every row. -->
+                <Button variant="ghost" small aria-haspopup="dialog" aria-expanded={colourFor === e.file} aria-label="Colour of {e.name}" title="Colour of {e.name}" onclick={(ev) => openColours(ev, e)}><span class="dot" class:none={!envSwatch(e.colour)} style:background={envSwatch(e.colour)} aria-hidden="true"></span></Button>
+                <Button variant="link" onclick={() => openEditor(e.name)} title="Open {e.name}">{e.name}</Button>
                 {#if e.protected}<span class="tag" title="Asks before a request that changes data is sent">asks before writes</span>{/if}
                 {#if e.warning}<span class="warn">{e.warning}</span>{/if}
               </th>
-              <td><ColourPicker colours={view.colours} value={e.colour} onpick={(c) => colourTo(e, c)} label="Colour of {e.name}" /></td>
               <td>
                 <div class="chips">
                   {#each e.groups as g (g)}
@@ -177,6 +182,11 @@
       </table>
     </div>
     {#if menuFor && menuEnv}<Menu at={menuAt} label="Groups of {menuEnv.name}" items={menuItems} onclose={() => (menuFor = null)} />{/if}
+    {#if colourEnv}
+      <Popover x={colourAt.x} y={colourAt.y} width={260} height={50} label="Colour of {colourEnv.name}" onclose={() => (colourFor = null)}>
+        <ColourPicker colours={view.colours} value={colourEnv.colour} onpick={(c) => (colourTo(colourEnv, c), (colourFor = null))} label="Colour of {colourEnv.name}" />
+      </Popover>
+    {/if}
   {/if}
 </ScreenPage>
 
@@ -186,9 +196,7 @@
   h2 { font-size: var(--fs-md); margin: var(--sp-6) 0 var(--sp-2); }
   .heading { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-6) 0 var(--sp-2); }
   .heading h2 { margin: 0; }
-  .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-3); list-style: none; margin: var(--sp-3) 0 0; padding: 0; }
-  .tool { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  .tool .hint { color: var(--muted); font-size: var(--fs-xs); }
+  .tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
   .groups { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); }
   .group { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
   .group:last-child { border-bottom: 0; }
@@ -205,7 +213,7 @@
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
   .chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--raised); font-size: var(--fs-xs); }
   td .muted { margin: 0; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; }
   .dot.none { border: 1px dashed var(--muted); box-sizing: border-box; }
   .tag { margin-left: var(--sp-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
   .warn { display: block; color: var(--warn); font-size: var(--fs-xs); font-weight: 400; margin-top: 2px; }

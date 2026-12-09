@@ -110,4 +110,14 @@ describe('the chain builder without a missing value', () => {
     expect(dialog).toContain('aria-label="Requests named like this one"')
     expect(dialog).toContain('toggleExtra(r.request, on)')
   })
+
+  // Before: the builder could not say which field of a request never sent holds a value, and changed requests nowhere.
+  it('should offer to send an unseen source through Go, and show what Create changes before it does', async () => {
+    const dialog = (await import('./ChainDialog.svelte?raw')).default as string
+
+    expect(dialog).toContain('CollectionService.ChainGoals(ask.collection)')
+    expect(dialog).toContain('CollectionService.LookChain(ask.collection, goal, path, choices(), tryEnv, confirmed)')
+    expect(dialog).toContain('CollectionService.LookChainWrites(')
+    expect(dialog).toContain('{#each plan.edits as e (e.request)}')
+  })
 })

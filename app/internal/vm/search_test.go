@@ -168,6 +168,27 @@ func TestSearchIndex_Given_a_body_and_template_reads_When_indexed_Then_the_body_
 	}
 }
 
+func TestSearchIndex_Given_text_quoted_in_a_template_Then_it_is_not_a_name_that_is_read(t *testing.T) {
+	// Before: {{orderId ?? 'ord_1'}} listed "ord_1" among what the request reads.
+	// Arrange
+	c := searchCollection()
+	c.Requests[0].Versions[0].URL = `https://shop.test/orders/{{orderId ?? 'ord_1'}}?q={{term ?? "all_of_it"}}`
+	ws, _ := loadedWorkspace(t, &vmtest.Backend{Cols: []model.Collection{c}})
+
+	// Act
+	var uses []string
+	for _, x := range ws.SearchIndex(nil) {
+		if x.ID == "r:C1:R1" {
+			uses = x.Uses
+		}
+	}
+
+	// Assert
+	if !contains(uses, "orderId") || !contains(uses, "term") || contains(uses, "ord_1") || contains(uses, "all_of_it") {
+		t.Errorf("uses = %v", uses)
+	}
+}
+
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {

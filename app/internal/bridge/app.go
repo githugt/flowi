@@ -292,7 +292,7 @@ func newRequestService(a *App) *RequestService {
 		now := a.send.Involved()
 		for node, o := range s.reqs {
 			if t := o.req.Target(); slices.Contains(now, t) || slices.Contains(before, t) {
-				a.emit("request", s.view(node, o))
+				s.publish(node, o)
 			}
 		}
 		before = now

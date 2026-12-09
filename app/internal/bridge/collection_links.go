@@ -57,6 +57,7 @@ type PageLinkSource struct {
 	Band    string   `json:"band"`   // strong, likely or weak, for a suggestion only
 	Reasons []string `json:"reasons"`
 	Flows   []string `json:"flows"` // for a wired one: the flows that feed it so
+	how     string   // for the chain builder: whether it makes the thing, finds one or signs in
 }
 
 // PageLinkInput is one value a request reads that has to come from outside it, and where it could come from.
@@ -68,6 +69,8 @@ type PageLinkInput struct {
 	State      string           `json:"state"`
 	Candidates []PageLinkSource `json:"candidates"`
 	Rejected   []PageLinkSource `json:"rejected"` // suggestions a person said no to, kept so the answer can be taken back
+	typed      *typedInput      // for the chain builder: the input is a value typed into the request, not a name it reads
+	unseen     []string         // for the chain builder: requests that could supply it once they have been sent
 }
 
 // PageLinkStale is a decision that no longer matches what the collection holds: the request, the input or the field it

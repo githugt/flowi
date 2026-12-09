@@ -5,6 +5,7 @@
   import Code from './Code.svelte'
   import Dropdown from './Dropdown.svelte'
   import JsonNode from './JsonNode.svelte'
+  import { isSmallBody } from './lib/smallbody'
   import { copy } from './lib/clip'
   import { sizeText } from './lib/bytesize'
   import { bodyBytes, copyChoices, copyName, copyText, defaultMode, detailModes, hexView, metaChips, parseTree, type CopyAs, type DetailMessage, type DetailMode } from './lib/messagedetail'
@@ -48,7 +49,7 @@
     <table class="hdrs"><tbody>{#each message.headers as h}<tr><td class="hk">{h.key}</td><td>{h.value}</td></tr>{/each}</tbody></table>
   {/if}
   {#if tree}
-    <div class="tree"><JsonNode value={tree.value} name="$" path="$" {selected} query="" onpick={pick} /></div>
+    <div class="tree"><JsonNode value={tree.value} name="$" path="$" {selected} query="" onpick={pick} deep={isSmallBody(tree.value)} /></div>
     {#if selected}<p class="note">Selected <code>{selected}</code></p>{/if}
   {:else if hex}
     {#if hex.text}<pre class="hex">{hex.text}</pre>{:else}<p class="note">There are no bytes to show.</p>{/if}

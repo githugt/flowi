@@ -53,7 +53,7 @@
   .find { margin: 0 0 6px; }
   .none { text-align: center; color: var(--muted); font-style: italic; }
   .grid { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
-  .grid table { border-collapse: collapse; width: 100%; font: var(--fs-sm)/1.5 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
+  .grid table { border-collapse: collapse; width: 100%; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
   .grid th, .grid td { padding: 3px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; max-width: 28em; overflow: hidden; text-overflow: ellipsis; }
   .grid th { position: sticky; top: 0; background: var(--bg); color: var(--muted); font-weight: 600; font-size: var(--fs-xs); }
   .grid td.number { text-align: right; color: var(--syn-number); }

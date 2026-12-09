@@ -48,10 +48,20 @@
   const ready = $derived(!!place && (!d?.name?.required || name.trim() !== ''))
 
   async function load(pick: string) {
-    const list = (await WorkspaceService.PlaceTargets(d?.tree ?? 'requests')) as unknown as MoveTarget[]
+    const offered = (await WorkspaceService.PlaceTargets(d?.tree ?? 'requests')) as unknown as MoveTarget[]
+    const list = without(offered, d?.omit)
     all = list
     const there = (row: string) => list.some((t) => t.row === row)
     chosen = there(pick) ? pick : there(chosen) ? chosen : (list[0]?.row ?? '')
+  }
+
+  // A collection's folders are listed after it, one level or more in.
+  function without(list: MoveTarget[], collection?: string): MoveTarget[] {
+    let inside = false
+    return list.filter((t) => {
+      if (t.depth === 0) inside = t.row === collection
+      return !inside
+    })
   }
 
   function close() {

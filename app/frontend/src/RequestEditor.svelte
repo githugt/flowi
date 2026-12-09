@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { stacksResponse } from './lib/requestlayout'
   import { settleEdits } from './lib/settleedits'
   import { extractNameHint } from './lib/extractname'
   import { extractKeeps, extractKeepHelp } from './lib/keep'
@@ -147,9 +148,10 @@
   // order. The others are under More, at the end of the row. The open section always has a tab.
   const ordered = $derived([...mainOf.filter((s) => sections.includes(s)), ...sections.filter((s) => !mainOf.includes(s))])
   let navWidth = $state(0)
-  // The window is narrow when it holds fewer than about 50 characters: a big text size narrows it as much as a small window does.
   let reqWidth = $state(0)
-  const stacked = $derived(reqWidth > 0 && reqWidth < 50 * (app.settings?.appearance.fontSize || 13))
+  const stacked = $derived(stacksResponse(app.settings?.appearance.requestLayout, reqWidth, app.settings?.appearance.fontSize))
+  // The height of the response under the request, when it goes there.
+  let belowHeight = $state(320)
   let moreWidth = $state(0)
   const fitting = $derived(tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length))
   const mainSecs = $derived.by(() => {
@@ -533,8 +535,9 @@
   })
 
   // A try-out request is kept by choosing where; its name starts from its name or its URL.
-  async function saveTo() {
+  async function saveTo(omit?: string) {
     ui.place = {
+      omit,
       title: 'Save request',
       action: 'Save',
       tree: 'requests',
@@ -605,6 +608,15 @@
     if (app.sendRequests === seenSend) return
     seenSend = app.sendRequests
     if (app.active === node) send()
+  })
+
+  // "Save…" on a draft elsewhere (the Home journal): the editor that is showing asks where to keep it.
+  let seenKeep = app.keepRequests
+  $effect(() => {
+    if (app.keepRequests === seenKeep) return
+    seenKeep = app.keepRequests
+    // Asked from outside the editor, it is to get the request into a collection, so Drafts is not offered.
+    if (app.active === node && view.inScratch) void saveTo(app.tree?.roots.find((n) => n.scratch)?.id)
   })
 
   // The palette's Show the code: only the editor that is showing opens the panel, and only when this kind of request has it.
@@ -764,7 +776,7 @@
          nobody looked for them; they open from the Save button now. -->
     <div class="send savegrp">
       {#if view.inScratch}
-        <button class="saveicon main pending" title="Save to a collection…" aria-label="Save to a collection" onclick={saveTo}><Icon name="save" size={15} /></button>
+        <button class="saveicon main pending" title="Save to a collection…" aria-label="Save to a collection" onclick={() => void saveTo()}><Icon name="save" size={15} /></button>
       {:else}
         <button class="saveicon main" class:pending={view.dirty} title={view.flowiOverlay ? `Save to the flowi overlay ${view.flowiOverlay} (⌘S)` : 'Save (⌘S)'} aria-label="Save" disabled={!view.dirty} onclick={save}><Icon name="save" size={15} /><span class="savetext">Save</span></button>
       {/if}
@@ -1028,8 +1040,12 @@
         </div>
       {/if}
     </div>
-    <Splitter name="request-left" side="left" min={300} max={1000} bind:width={leftWidth} />
-    <div class="right" bind:this={rightEl}>
+    {#if stacked}
+      <Splitter name="request-below" axis="y" min={160} max={1000} bind:width={belowHeight} />
+    {:else}
+      <Splitter name="request-left" side="left" min={300} max={1000} bind:width={leftWidth} />
+    {/if}
+    <div class="right" bind:this={rightEl} style:height={stacked ? `${belowHeight}px` : undefined}>
       {#if liveShown}
         <LivePanel live={live ?? { node, state: 'idle', error: '', target: '', canSend: false, prefill: '', dropped: 0, messages: [] }} {node} onback={() => (RequestService.LiveClear(node), (liveOn = false))} />
       {:else}
@@ -1092,16 +1108,18 @@
   .panels { flex: 1; min-height: 0; display: flex; }
   /* In a narrow window (a big text size or a high zoom) the request and the response stand one above the other, each the
      height of the area, instead of the request running off to the right where Send cannot be reached. */
-  .panels.stacked { flex-direction: column; overflow-y: auto; }
-  .panels.stacked > .left { width: auto !important; height: 100%; flex: none; border-right: 0; border-bottom: 1px solid var(--line); }
-  .panels.stacked > .right { height: 100%; flex: none; }
-  .panels.stacked > :global(.split) { display: none; }
+  /* The response under the request: both stay on screen, and the request keeps some room however tall the response is set. */
+  .panels.stacked { flex-direction: column; }
+  .panels.stacked > .left { width: auto !important; flex: 1 1 0; min-height: 0; border-right: 0; }
+  .panels.stacked > .right { flex: none; max-height: calc(100% - 140px); }
   .left { flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   .right { flex: 1; min-height: 0; min-width: 0; }
   .secnav { display: flex; align-items: flex-end; height: var(--tabbar-h); box-sizing: border-box; padding: 0 8px; border-bottom: 1px solid var(--line); flex: none; }
   .sectabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .sectabs::-webkit-scrollbar { display: none; }
-  .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 8px 10px 6px; white-space: nowrap; }
+  /* The icons stand on the bar itself and only the open one is underlined. Before: each kept the platform's button
+     fill, so the row read as eight boxes. */
+  .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 8px 10px 6px; white-space: nowrap; }
   .cdot { position: absolute; top: 6px; right: 5px; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
   /* The badge sits on the icon's corner, so an icon-only tab keeps its width. */
   .tabcount { position: absolute; top: 1px; right: -2px; min-width: 14px; margin: 0; padding: 0 4px; font-size: var(--fs-xs); line-height: 14px; }

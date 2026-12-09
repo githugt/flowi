@@ -110,7 +110,7 @@
   h4 { margin: 14px 0 4px; font-size: var(--fs-sm); }
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: var(--fs-sm); }
   .name { font: var(--fs-sm) var(--mono); min-width: 70px; }
-  .status { font: 600 var(--fs-xs) ui-monospace, Menlo, monospace; color: var(--muted); }
+  .status { font: 600 var(--fs-xs) var(--mono); color: var(--muted); }
   .status.ok { color: var(--ok); }
   .status.warn { color: var(--warn); }
   .status.bad { color: var(--fail); }

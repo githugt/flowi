@@ -35,7 +35,7 @@ describe('Footer panel', () => {
   it('Given an open panel Then it has a handle, a kept height and shortened step names', () => {
     // Before: the panel was 220 px tall for good and a long step name wrapped over the message.
     expect(footer).toContain('<Splitter name="footer-height" axis="y"')
-    expect(footer).toContain('style:height={`${tall ? tallHeight : height}px`}')
+    expect(footer).toContain("style:height={`${open === 'inspector' ? inspectorHeight : tall ? tallHeight : height}px`}")
     // The run inspector and Results are taller and keep a height of their own, and are resizable like the lists.
     expect(footer).toContain('<Splitter name="footer-height-tall" axis="y"')
     expect(footer).not.toContain('height: 220px')

@@ -50,27 +50,30 @@ type Exchange struct {
 	// Extracts are the names of the request's extractions as they were when it was sent: the ones the result
 	// tried to take from the response. Nil when not known, as for Checks.
 	Extracts []string
+	// Kept says where a response that was not sent just now came from ("saved earlier", "saved paid"); "" otherwise.
+	Kept string
 }
 
 // Send sends requests and keeps the latest exchange.
 type Send struct {
-	b        Backend
-	w        *Worker
-	ws       *Workspace
-	log      *RunLog
-	history  *History
-	flights  map[flowi.RequestTarget]*flight // the sends in progress: one per request, any number of requests at once
-	last     *Exchange
-	shown    map[flowi.RequestTarget]*Exchange // the response each request shows: its latest send, or the one saved on disk
-	trace    *Trace                            // the events of the latest send started
-	traceFor flowi.RequestTarget               // the request trace belongs to
-	err      string                            // the latest send problem, of any request
-	errFor   flowi.RequestTarget               // the request err belongs to
-	errs     map[flowi.RequestTarget]string    // the problem each request shows
-	refused  map[flowi.RequestTarget]bool      // the problem is of a send that produced no exchange: the response shown is an older one
-	onChange []func()
-	onResult []func(flowi.RequestTarget, diag.List)
-	onPrompt []func(engine.AuthPrompted)
+	b         Backend
+	w         *Worker
+	ws        *Workspace
+	log       *RunLog
+	history   *History
+	flights   map[flowi.RequestTarget]*flight // the sends in progress: one per request, any number of requests at once
+	last      *Exchange
+	shown     map[flowi.RequestTarget]*Exchange // the response each request shows: its latest send, or the one saved on disk
+	trace     *Trace                            // the events of the latest send started
+	traceFor  flowi.RequestTarget               // the request trace belongs to
+	loadedFor flowi.RequestTarget               // whose saved response has just been read; set only while that is announced
+	err       string                            // the latest send problem, of any request
+	errFor    flowi.RequestTarget               // the request err belongs to
+	errs      map[flowi.RequestTarget]string    // the problem each request shows
+	refused   map[flowi.RequestTarget]bool      // the problem is of a send that produced no exchange: the response shown is an older one
+	onChange  []func()
+	onResult  []func(flowi.RequestTarget, diag.List)
+	onPrompt  []func(engine.AuthPrompted)
 }
 
 // flight is one send in progress: how to stop it, and what its events said so far.
@@ -118,7 +121,8 @@ func (s *Send) Running() bool { return len(s.flights) > 0 }
 func (s *Send) RunningFor(t flowi.RequestTarget) bool { return s.flights[t] != nil }
 
 // Involved lists the requests whose view depends on the send state now: the ones sending, the one the trace and the
-// one the problem belong to. A request not listed looks the same whatever the send does.
+// one the problem belong to, and one whose saved response has just been read. A request not listed looks the same
+// whatever the send does.
 func (s *Send) Involved() []flowi.RequestTarget {
 	var out []flowi.RequestTarget
 	add := func(t flowi.RequestTarget) {
@@ -131,6 +135,7 @@ func (s *Send) Involved() []flowi.RequestTarget {
 	}
 	add(s.traceFor)
 	add(s.errFor)
+	add(s.loadedFor)
 	return out
 }
 
@@ -177,24 +182,31 @@ func (s *Send) LastFor(t flowi.RequestTarget) (Exchange, bool) {
 // so a restarted app does not claim nothing was sent. A response sent this
 // session is not replaced. It is not added to the history or the run log.
 func (s *Send) LoadSaved(req *Request) {
-	t, version := req.Target(), engine.ResponseKey(req.SelectedLabel(), req.OverlayName()) // read here: the worker must not touch req
-	Run(s.w, func() savedLookup {
-		rec, ok := s.b.LastResponse(t, version)
-		return savedLookup{rec, ok}
-	}, func(l savedLookup) {
-		if _, sent := s.shown[t]; sent || !l.ok {
-			return
-		}
-		ex := Exchange{At: l.rec.At, Target: t, Version: l.rec.Version, Title: fmt.Sprintf("%s %s · %d · saved", l.rec.RequestPath, versionTitle(l.rec.Version, l.rec.Overlay), l.rec.Status),
-			Result: engine.SendResult{Status: engine.StatusPassed, Record: &l.rec}}
-		s.shown[t] = &ex
-		s.changed()
-	})
+	Run(s.w, s.ReadSaved(req), func(show func()) { show() })
 }
 
-type savedLookup struct {
-	rec engine.Record
-	ok  bool
+// ReadSaved is LoadSaved in its parts, for a caller that must have the response before it goes on: call it on the UI
+// goroutine, call what it returns off it, and call what that returns on the UI goroutine.
+func (s *Send) ReadSaved(req *Request) (read func() (show func())) {
+	t, version := req.Target(), engine.ResponseKey(req.SelectedLabel(), req.OverlayName()) // read here: read must not touch req
+	return func() func() {
+		rec, ok := s.b.LastResponse(t, version)
+		return func() { s.showSaved(t, rec, ok) }
+	}
+}
+
+func (s *Send) showSaved(t flowi.RequestTarget, rec engine.Record, ok bool) {
+	if _, sent := s.shown[t]; sent || !ok {
+		return
+	}
+	ex := Exchange{At: rec.At, Target: t, Version: rec.Version, Title: fmt.Sprintf("%s %s · %d · saved", rec.RequestPath, versionTitle(rec.Version, rec.Overlay), rec.Status),
+		Result: engine.SendResult{Status: engine.StatusPassed, Record: &rec}, Kept: "saved earlier"}
+	s.shown[t] = &ex
+	// The request is already on screen. Before: nothing named it here, so its tab was not told and went on saying
+	// "Not sent".
+	s.loadedFor = t
+	s.changed()
+	s.loadedFor = flowi.RequestTarget{}
 }
 
 // Send stores req's edit (or saves it, when the changes do not fit the
@@ -559,7 +571,15 @@ func LineTone(line string) Tone {
 	return ToneNone
 }
 
-// History is this session's exchanges, newest first.
+// The history holds whole responses in memory, so it is bounded.
+// Before: every response of the session was kept, and the app's memory grew with each send.
+const (
+	maxHistoryBytes = 50 << 20 // what the responses may take, about
+	maxHistoryItems = 500      // and how many, however small
+	keptPerRequest  = 2        // never dropped: the response on screen and the one its changes are marked against
+)
+
+// History is this session's recent exchanges, newest first.
 type History struct {
 	items    []Exchange
 	nextID   int
@@ -594,11 +614,50 @@ func (h *History) Add(t flowi.RequestTarget, version string, r engine.SendResult
 	ex := Exchange{ID: h.nextID, At: time.Now(), Title: title, Target: t, Version: version, Result: r, Checks: checks, Extracts: extracts}
 	h.items = append([]Exchange{ex}, h.items...)
 	h.selected = ex.ID
+	h.trim()
 	h.changed()
 	for _, f := range h.onAdd {
 		f()
 	}
 	return ex
+}
+
+// trim drops the oldest exchanges once the newer ones fill the history, keeping the newest few of every request.
+func (h *History) trim() {
+	size, count := 0, 0
+	of := map[flowi.RequestTarget]int{}
+	h.items = slices.DeleteFunc(h.items, func(ex Exchange) bool { // called once each, newest first
+		size += exchangeBytes(ex)
+		count++
+		of[ex.Target]++
+		return of[ex.Target] > keptPerRequest && (size > maxHistoryBytes || count > maxHistoryItems)
+	})
+}
+
+// exchangeBytes estimates the memory an exchange holds.
+func exchangeBytes(ex Exchange) int {
+	n := 4 << 10 // the record's headers, timings and the rest
+	r := ex.Result.Record
+	if r == nil {
+		return n
+	}
+	n += heldBytes(r.Body)
+	if r.Request.Body != nil {
+		n += heldBytes(*r.Request.Body)
+	}
+	for _, m := range r.Messages {
+		n += 256 + heldBytes(m.Body)
+	}
+	return n
+}
+
+// heldBytes is a body's content, and for JSON its parsed form too, which takes about three times the text again.
+func heldBytes(b engine.Body) int {
+	n := len(b.Text) + len(b.Base64)
+	if b.JSON != nil {
+		n += 3 * len(b.Text)
+	}
+	return n
 }
 
 // Clear forgets every exchange of the session.

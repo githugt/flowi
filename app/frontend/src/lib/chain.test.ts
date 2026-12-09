@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { type Chain, type ChainInput, type ChainPlan, type ChainSource, type ChainStep, canCreate, chainSummary, cleanupText, goalChoices, inputChip, relatedLede, relatedRole, optionLabel, bodyPath, pickId, pickOf, wireParts, wireText, writesNote, writesText } from './chain'
+import { type Chain, type ChainInput, type ChainPlan, type ChainSource, type ChainStep, canCreate, chainSummary, cleanupText, groupGoals, inputChip, relatedLede, relatedRole, optionLabel, bodyPath, pickId, pickOf, wireParts, wireText, writesNote, writesText } from './chain'
 import { type ChainTry, type ChainTryStep, canCleanUp, canTry, millisText, progressStep, tryKey, trySignature, tryStatusText, tryTone, tryValueText } from './chain'
 
-const step = (o: Partial<ChainSource>): ChainSource => ({ key: 'step|orders/create|$.id', kind: 'step', from: 'orders/create', node: 'n', field: '$.id', status: 'confirmed', band: '', reasons: ['you confirmed it'], ...o })
-const flow: ChainSource = { key: 'flow', kind: 'flow', from: '', node: '', field: '', status: '', band: '', reasons: [] }
-const literal: ChainSource = { key: 'literal', kind: 'literal', from: '', node: '', field: '', status: '', band: '', reasons: [] }
-const input = (o: Partial<ChainInput> = {}): ChainInput => ({ name: 'order_id', where: ['url'], state: 'confirmed', options: [step({}), flow, literal], chosen: step({}), choose: false, guess: false, value: '', expr: '{{nodes.create.body.id}}', ...o })
-const aStep = (o: Partial<ChainStep> = {}): ChainStep => ({ id: 'get', request: 'orders/get', node: 'n', name: 'Get', method: 'GET', writes: '', goal: true, extra: false, cleanup: false, undoes: '', inputs: [input()], ...o })
-const chain = (o: Partial<Chain> = {}): Chain => ({ goal: 'orders/get', steps: [aStep({ id: 'create', request: 'orders/create', method: 'POST', writes: 'POST', goal: false, inputs: [] }), aStep()], flowInputs: [], cleanups: [], related: [], writes: ['create'], guesses: 0, choices: 0, notes: [], ...o })
-const plan = (o: Partial<ChainPlan> = {}): ChainPlan => ({ chain: chain(), collection: 'C1', collectionName: 'Shop', environment: 'staging', name: 'reach-get', file: 'flows/reach-get.arazzo.yaml', source: '', problems: [], blocked: '', ...o })
+const step = (o: Partial<ChainSource>): ChainSource => ({ key: 'step|orders/create|$.id', kind: 'step', from: 'orders/create', node: 'n', field: '$.id', status: 'confirmed', band: '', reasons: ['you confirmed it'], name: 'Create order', how: '', ...o })
+const flow: ChainSource = { key: 'flow', kind: 'flow', from: '', node: '', field: '', status: '', band: '', reasons: [], name: '', how: '' }
+const literal: ChainSource = { key: 'literal', kind: 'literal', from: '', node: '', field: '', status: '', band: '', reasons: [], name: '', how: '' }
+const input = (o: Partial<ChainInput> = {}): ChainInput => ({ name: 'order_id', where: ['url'], state: 'confirmed', options: [step({}), flow, literal], chosen: step({}), choose: false, guess: false, value: '', expr: '{{nodes.create.body.id}}', typed: '', token: false, unseen: [], ...o })
+const aStep = (o: Partial<ChainStep> = {}): ChainStep => ({ id: 'get', request: 'orders/get', node: 'n', name: 'Get', method: 'GET', writes: '', goal: true, extra: false, cleanup: false, undoes: '', inputs: [input()], role: '', loop: false, listen: false, over: '', ...o })
+const chain = (o: Partial<Chain> = {}): Chain => ({ goal: 'orders/get', steps: [aStep({ id: 'create', request: 'orders/create', method: 'POST', writes: 'POST', goal: false, inputs: [] }), aStep()], flowInputs: [], cleanups: [], related: [], writes: ['create'], guesses: 0, choices: 0, notes: [], kind: 'look', checks: [], triggers: [], rows: [], each: '', ...o })
+const plan = (o: Partial<ChainPlan> = {}): ChainPlan => ({ chain: chain(), collection: 'C1', collectionName: 'Shop', environment: 'staging', name: 'reach-get', file: 'flows/reach-get.arazzo.yaml', source: '', problems: [], blocked: '', edits: [], ...o })
 
 describe('the chain builder words', () => {
   it('says how sure each source is, from a fact to a guess to nothing at all', () => {
@@ -124,7 +124,7 @@ describe('trying the draft', () => {
 
   // Before: a try's answer stayed on screen after a source was changed, so it showed values of a chain that was gone.
   it('goes stale when a source, a cleanup or a typed value changes, but not when the flow is renamed', () => {
-    const base = { picks: [], cleanups: [], extras: [], inputs: { email: 'a@x.test' }, name: 'reach-get' }
+    const base = { picks: [], cleanups: [], extras: [], inputs: { email: 'a@x.test' }, name: 'reach-get', each: '', check: '', trigger: '' }
 
     expect(trySignature({ ...base, name: 'other' })).toBe(trySignature(base))
     expect(trySignature({ ...base, cleanups: ['orders/cancel'] })).not.toBe(trySignature(base))
@@ -167,28 +167,27 @@ describe('running the cleanup after a try that stopped', () => {
   })
 })
 
-describe('related requests', () => {
-  // Before: a request that needed something created first, with no variable to link it, had no way into the builder.
-  it('says in words what a related request does to the thing and why they are offered', () => {
-    expect(relatedRole('create')).toBe('creates it')
-    expect(relatedRole('read')).toBe('reads it')
-    expect(relatedRole('update')).toBe('changes it')
-    expect(relatedLede('List orders', 2)).toMatch(/named like List orders/)
-    expect(relatedLede('List orders', 0)).toBe('No other request is named like List orders.')
+describe('what a flow can be for, and how a typed value reads', () => {
+  // Before: the dialog had one long list of every request, sign-ins included, and no word for what a flow was for.
+  it('groups the requests of one kind by the thing they are about', () => {
+    const goal = (name: string, kind: 'look' | 'change' | 'wait', group: string) => ({ request: name, path: name, node: '', name, method: 'GET', kind, group })
+    const goals = [goal('list orders', 'look', 'Orders'), goal('create order', 'change', 'Orders'), goal('list products', 'look', 'Products'), goal('get order', 'look', 'Orders')]
+
+    expect(groupGoals(goals, 'look').map((g) => [g.group, g.goals.map((x) => x.name)])).toEqual([['Orders', ['list orders', 'get order']], ['Products', ['list products']]])
+    expect(groupGoals(goals, 'wait')).toEqual([])
   })
 
-  it('lists the requests of one collection for choosing the goal, in tree order, once each', () => {
-    const roots = [
-      { id: 'c:C1', label: 'Shop', kind: 'collection', children: [
-        { id: 'f:C1:flow', label: 'a flow', kind: 'flow' },
-        { id: 'r:C1:r-1', label: 'Create order', kind: 'request', method: 'POST', where: 'Shop / orders', children: [] },
-        { id: 'r:C1:r-2', label: 'List orders', kind: 'request', method: 'GET', where: 'Shop / orders' },
-        { id: 'r:C1:r-2', label: 'List orders', kind: 'request', method: 'GET', where: 'Shop / orders' },
-      ] },
-      { id: 'c:C2', label: 'Other', kind: 'collection', children: [{ id: 'r:C2:r-9', label: 'Ping', kind: 'request' }] },
-    ]
+  it('offers to keep a typed value by what it is, and never shows a token', () => {
+    expect(optionLabel(literal, { typed: 'ord_5001', token: false })).toBe('keep ord_5001')
+    expect(optionLabel(literal, { typed: '••••••', token: true })).toBe('keep the token typed in')
+    expect(optionLabel(step({ how: 'make' }))).toBe('a new one: Create order → body.id')
+    expect(optionLabel(step({ how: 'find', status: 'unseen', field: '' }))).toBe('Create order (not sent yet)')
+    expect(optionLabel(step({ kind: 'row', field: 'sku' }))).toBe('each row’s sku')
+  })
 
-    expect(goalChoices(roots, 'C1').map((g) => g.id)).toEqual(['r-1', 'r-2'])
-    expect(goalChoices(roots, 'C2')).toEqual([{ id: 'r-9', label: 'Ping', method: '', where: '' }])
+  it('says when a source has not been seen, and when a value is only assumed', () => {
+    expect(inputChip(input({ choose: true, chosen: step({ status: 'unseen' }) })).text).toBe('not seen yet')
+    expect(inputChip(input({ chosen: step({ status: 'assumed' }) })).text).toBe('assumed')
+    expect(inputChip(input({ typed: 'ord_5001', chosen: literal })).text).toBe('as typed')
   })
 })

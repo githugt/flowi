@@ -99,7 +99,6 @@
 
   // The words that narrow the list, offered as chips under the field: each adds its term to the query, so everything stays typeable.
   const TERMS = ['tag:', 'status:', 'type:', 'in:', 'uses:', 'response:', 'last:', 'has:problems']
-  const EXAMPLES = ['type:grpc', 'last:failed', 'response:5xx', 'has:problems', 'uses:token']
   function addTerm(term: string) {
     query = (query.trim() + ' ' + term).trim()
     tick().then(() => field?.focus())
@@ -145,10 +144,11 @@
     }
   })
 
-  // Each time it opens: an empty field, the first command highlighted, the cursor in the field.
+  // Each time it opens: an empty field (or the words it was opened with), the first command highlighted, the cursor in the field.
   $effect(() => {
     if (!app.paletteOpen) return
-    query = ''
+    query = app.findSeed
+    app.findSeed = ''
     index = 0
     tick().then(() => field?.focus())
   })
@@ -229,7 +229,6 @@
         <kbd>Esc</kbd>
       </div>
       {#if finding}
-        <div class="tokens"><span>Narrow with:</span>{#each TERMS as t (t)}<Button small variant="ghost" aria-label="Narrow with {t}" onclick={() => addTerm(t)}>{t}</Button>{/each}</div>
         <div class="kinds"><Tabs items={kindTabs} active={activeKind} onpick={(id) => ((kind = id), (index = 0))} label="Kinds of result" size="md" /></div>
         <div class="sbody">
           <div class="facets">
@@ -243,12 +242,6 @@
             {/each}
           </div>
           <div class="results list" role="listbox" aria-label="Results" bind:this={list}>
-            {#if !query.trim()}
-              <div class="empty2">
-                <p>Type to search requests, flows, environments, variables, authentications, schedules, saved responses and runs, or to open a screen. Narrow with tag:, status:, type: or in:. uses:name finds what reads a variable, secret or authentication; response:404 and last:failed look through saved responses and runs.</p>
-                <div class="examples">{#each EXAMPLES as x (x)}<Button small onclick={() => ((query = x), tick().then(() => field?.focus()))}>{x}</Button>{/each}</div>
-              </div>
-            {/if}
             {#each shownGroups as g, gi (g.kind)}
               <div role="group" aria-labelledby="find-head-{g.kind}">
                 <p class="head grp" id="find-head-{g.kind}">{g.title}</p>
@@ -296,6 +289,8 @@
             {/if}
           </div>
         </div>
+        <!-- After the results: they are what the box is opened for. Before: these, a paragraph and example buttons came first. -->
+        <div class="tokens"><span>Narrow with:</span>{#each TERMS as t (t)}<Button small variant="ghost" aria-label="Narrow with {t}" onclick={() => addTerm(t)}>{t}</Button>{/each}</div>
         <div class="sfoot">
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>{mod}Enter</kbd> open behind</span>
           <span class="count-line">{query.trim() ? `${total} ${total === 1 ? 'result' : 'results'}` : ''}</span>
@@ -336,7 +331,7 @@
   .qrow input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-lg); padding: 4px 0; outline: none; box-shadow: none; }
   .qrow input::-webkit-search-cancel-button { display: none; }
   .qrow kbd { padding: 0 5px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; }
-  .tokens { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); }
+  .tokens { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); }
   .tokens :global(button.ghost) { min-height: 0; padding: 1px 9px; border-radius: var(--r-pill); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font: var(--fs-xs) var(--mono); color: var(--text); }
   .tokens :global(button.ghost:hover:not(:disabled)) { background: var(--tint-accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .kinds { padding: 0 10px; }
@@ -365,9 +360,6 @@
   .snip .f { text-align: right; }
   .snip .x { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); opacity: 0.85; }
   .empty2 { padding: 22px 20px; color: var(--muted); text-align: center; line-height: 1.7; margin: 0; }
-  .empty2 p { margin: 0 auto; max-width: 62ch; }
-  .examples { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
-  .examples :global(button) { font-family: var(--mono); }
   .preview { width: 320px; flex: none; border-left: 1px solid var(--line); overflow: auto; padding: 12px 14px; background: var(--panel); }
   .preview h3 { margin: 0 0 2px; font-size: var(--fs-lg); }
   .crumbline { color: var(--muted); font-size: var(--fs-xs); }

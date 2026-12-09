@@ -1,14 +1,7 @@
-// What the home page works out from Go's counts: which unused-feature ideas to show, and how to say what kinds of
-// request there are.
+// What the home page works out from what Go sends: the journal's days and filter, what the start box holds, the line
+// about schedules, and how to say what kinds of request there are.
 
-export interface Idea {
-  id: string
-  title: string
-  why: string
-  /** "screen:<name>" opens that screen; new-request, new-flow, new-environment and open-request are window actions. */
-  action: string
-  label: string
-}
+import { recognise } from './paste'
 
 export interface Home {
   collections: number
@@ -25,18 +18,16 @@ export interface Home {
   overlays: number
   withHooks: number
   tracingOn: boolean
-  ideas: Idea[]
+  /** The try-out requests and flows, kept in no collection and so not counted above. */
+  drafts: Draft[]
 }
 
-/** The ideas not dismissed, the first `limit` of them, and how many more are waiting behind those. */
-export function visibleIdeas(ideas: Idea[], dismissed: Set<string>, limit: number): { shown: Idea[]; more: number } {
-  const open = ideas.filter((i) => !dismissed.has(i.id))
-  return { shown: open.slice(0, limit), more: Math.max(0, open.length - limit) }
-}
-
-/** How many of the ideas on offer were dismissed, so the page can say there are some to bring back. */
-export function hiddenCount(ideas: Idea[], dismissed: Set<string>): number {
-  return ideas.filter((i) => dismissed.has(i.id)).length
+/** A try-out request or flow. */
+export interface Draft {
+  node: string
+  kind: 'request' | 'flow'
+  verb: string
+  title: string
 }
 
 /** "12 HTTP · 2 messaging": the kinds of request there are, skipping the kinds there are none of. */
@@ -106,17 +97,6 @@ export function runningAfter(running: string[], node: string, isRunning: boolean
   return isRunning ? [...running, node] : running.filter((n) => n !== node)
 }
 
-/**
- * Whether the page explains what it reports, because it has nothing to report and no schedule exists: it says what the page
- * would tell the person and how to get that (a call to action). With schedules but nothing to say, nothing is drawn: a quiet
- * page is not announced. False while the report is not read yet, so the box does not flash up first.
- * Before: the sections for schedules were not drawn at all when empty, so a user with no schedules could not tell the page
- * reports back at all.
- */
-export function explainsReporting(h: Pick<Home, 'collections' | 'schedules'> | null, needsLoaded: boolean, shownNeeds: number): boolean {
-  return !!h && needsLoaded && h.collections > 0 && h.schedules === 0 && shownNeeds === 0
-}
-
 /** The page's first word by the hour of the day: "Good morning" until noon, "Good afternoon" until six, then "Good evening". */
 export function greeting(now: Date): string {
   const h = now.getHours()
@@ -132,4 +112,94 @@ export function needsNote(items: NeedsYouItem[], dismissed: Set<string>): string
   if (!open.length) return ''
   if (open.length === 1) return `${open[0].title}.`
   return `${open.length} things need you: ${open[0].title}, and ${open.length - 1} more.`
+}
+
+/** One send or flow run of the journal, as Go words it. */
+export interface JournalEntry {
+  id: string
+  kind: 'request' | 'flow'
+  /** The heading it stands under: "Today", "Yesterday", "Saturday", "2 December". */
+  day: string
+  /** Local time, "15:42". */
+  time: string
+  verb: string
+  title: string
+  where: string
+  status: string
+  level: 'ok' | 'warn' | 'fail'
+  /** Why it went wrong; "" when it did not. */
+  reason: string
+  /** The tree node of the request or flow. */
+  node: string
+  /** The run to open in the run inspector; "" for a send. */
+  run: string
+}
+
+/** The entries under their day headings, in the order given (newest first). */
+export function journalDays(entries: JournalEntry[]): { day: string; entries: JournalEntry[] }[] {
+  const out: { day: string; entries: JournalEntry[] }[] = []
+  for (const e of entries) {
+    const last = out[out.length - 1]
+    if (last?.day === e.day) last.entries.push(e)
+    else out.push({ day: e.day, entries: [e] })
+  }
+  return out
+}
+
+/** The entries that hold every word typed, in their name, place, verb, status, reason or day. */
+export function filterJournal(entries: JournalEntry[], typed: string): JournalEntry[] {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  return entries.filter((e) => {
+    const text = [e.title, e.where, e.verb, e.status, e.reason, e.day].join(' ').toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+}
+
+/** What the start box holds: something to make a request from, something to import, words to look for, or nothing. */
+export type Start = 'url' | 'curl' | 'http' | 'import' | 'search' | ''
+
+// An address with a scheme, one that starts with a variable, or a host with a top-level name, localhost or an IP, with
+// an optional port and path. Anything with a space is words.
+const ADDRESS = /^(https?:\/\/|\{\{)\S+$|^(localhost|\d{1,3}(\.\d{1,3}){3}|[\w-]+(\.[\w-]+)*\.[a-z]{2,})(:\d+)?(\/\S*)?$/i
+
+export function startOf(typed: string): Start {
+  const t = typed.trim()
+  if (!t) return ''
+  const kind = recognise(t)
+  if (kind) return kind.id === 'curl' || kind.id === 'http' ? kind.id : 'import'
+  return ADDRESS.test(t) ? 'url' : 'search'
+}
+
+/** What the line about schedules says, and the strip it ends with; null when nothing is scheduled. */
+export function scheduleLine(view: {
+  runner?: { upcoming?: { name: string; at: string }[] }
+  schedules?: { name: string; disabled: boolean; last?: { at: string; status: string; bad: boolean } | null; history: { run: string; status: string; at: string }[] }[]
+}): { count: string; next: string; last: string; bad: boolean; history: { run: string; status: string; at: string }[] } | null {
+  const all = view.schedules ?? []
+  if (!all.length) return null
+  const up = view.runner?.upcoming?.[0]
+  // "2026-12-05 03:00" sorts as it reads, so the newest last run is the greatest.
+  const ran = all.filter((s) => s.last).sort((a, b) => b.last!.at.localeCompare(a.last!.at))[0]
+  return {
+    count: all.length === 1 ? '1 schedule' : `${all.length} schedules`,
+    next: up ? `next: ${up.name} at ${up.at.slice(11) || up.at}` : '',
+    last: ran ? `${ran.name} last ${ran.last!.status}` : 'no run yet',
+    bad: !!ran?.last!.bad,
+    history: ran?.history ?? [],
+  }
+}
+
+/** The drafts the journal has nothing of: never sent or run. `typed` narrows them as it narrows the journal. */
+export function unsentDrafts(drafts: Draft[], entries: JournalEntry[], typed = ''): Draft[] {
+  const sent = new Set(entries.map((e) => e.node))
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  return drafts.filter((d) => {
+    const text = `${d.title} ${d.verb} drafts`.toLowerCase()
+    return !sent.has(d.node) && words.every((w) => text.includes(w))
+  })
+}
+
+/** Whether there is nothing here yet: no collection, no draft, and nothing sent or run. */
+export function startsBlank(h: Pick<Home, 'collections' | 'drafts'> | null, entries: JournalEntry[]): boolean {
+  return !!h && h.collections === 0 && !h.drafts?.length && !entries.length
 }

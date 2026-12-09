@@ -67,6 +67,7 @@ type Backend struct {
 	VaultIdledOut     bool             // AutoLockVault locks an unlocked vault
 	SecretsReads      int              // how often Secrets was called
 	SaveErr           error
+	SaveFlowErr       error // fails SaveFlow alone, so the requests saved before it are saved
 	ForwardTargetList []flowi.ForwardTarget
 	ActivityResult    flowi.Activity // what RequestActivity and FlowActivity return
 	NextSend          *Sending
@@ -2145,6 +2146,9 @@ func (f *Backend) SaveFlow(t flowi.FlowTarget, fl model.Flow, drop bool, expect 
 	defer f.Mu.Unlock()
 	if f.SaveErr != nil && !drop {
 		return f.SaveErr
+	}
+	if f.SaveFlowErr != nil {
+		return f.SaveFlowErr
 	}
 	if expect != "" && f.DiskSum != "" && expect != f.DiskSum {
 		return diag.List{diag.New(diag.CodeWriteChangedOnDisk, diag.Location{File: "flow.arazzo.yaml"}, map[string]string{"file": "flow.arazzo.yaml"})}.Err()

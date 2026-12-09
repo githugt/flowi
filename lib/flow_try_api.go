@@ -61,6 +61,7 @@ func (w *Workspace) TryFlow(ctx context.Context, collection model.ID, draft mode
 		return nil, err
 	}
 	o = w.withDocumentEnv(collection, o)
+	c = withRequests(c, o.DraftRequests)
 	if _, missing := flowioverlay.Resolve(c.Overlays, o.Overlay, ""); o.Overlay != "" && missing != "" {
 		return nil, diagErr(diag.CodeOverlayNotFound, map[string]string{"name": missing})
 	}
@@ -85,6 +86,9 @@ func (w *Workspace) TryFlow(ctx context.Context, collection model.ID, draft mode
 		Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars}
 	deps := w.engineDeps()
 	deps.Transport, deps.Environ = o.Transport, environ
+	if len(o.DraftRequests) > 0 {
+		deps.Lookup = draftLookup{Lookup: deps.Lookup, collection: collection, drafts: o.DraftRequests}
+	}
 	deps.DataDir = func(model.ID) string { return dir }
 	deps.CookieStore = nil // the jar is a file in dir: the real one is neither read nor changed
 	deps.Schemas = nil     // a try must not learn or check response schemas: that would move what the links rest on
@@ -98,6 +102,48 @@ func (w *Workspace) TryFlow(ctx context.Context, collection model.ID, draft mode
 		_ = os.RemoveAll(dir)
 	}
 	return &TryRun{run: engine.StartRun(ctx, deps, in)}, nil
+}
+
+// withRequests is c with each of drafts in place of its request of the same id. The collection given is not changed.
+func withRequests(c model.Collection, drafts []model.Request) model.Collection {
+	if len(drafts) == 0 {
+		return c
+	}
+	c.Requests = slices.Clone(c.Requests)
+	for _, d := range drafts {
+		if i := slices.IndexFunc(c.Requests, func(r model.Request) bool { return r.ID == d.ID }); i >= 0 {
+			c.Requests[i] = d
+		}
+	}
+	return c
+}
+
+// draftLookup is the engine's view of the workspace with a try's draft requests in the collection they belong to: a
+// step resolves its request through the lookup, not through the collection the run was handed.
+type draftLookup struct {
+	engine.Lookup
+	collection model.ID
+	drafts     []model.Request
+}
+
+func (l draftLookup) Collection(id model.ID) (model.Collection, bool) {
+	c, ok := l.Lookup.Collection(id)
+	if ok && id == l.collection {
+		c = withRequests(c, l.drafts)
+	}
+	return c, ok
+}
+
+func (l draftLookup) Request(ref model.Ref, from model.ID) (model.Collection, model.Request, bool) {
+	c, r, ok := l.Lookup.Request(ref, from)
+	if !ok || c.Manifest.ID != l.collection {
+		return c, r, ok
+	}
+	c = withRequests(c, l.drafts)
+	if i := slices.IndexFunc(l.drafts, func(d model.Request) bool { return d.ID == r.ID }); i >= 0 {
+		r = l.drafts[i]
+	}
+	return c, r, true
 }
 
 // DraftFlowWrites lists the steps of draft, a flow that has no file, that send something that changes data, as

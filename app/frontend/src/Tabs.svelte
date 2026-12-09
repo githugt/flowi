@@ -26,6 +26,7 @@
     fill = false,
     wrap = false,
     bare = false,
+    vertical = false,
     size = 'md',
     after,
     children,
@@ -42,6 +43,8 @@
     /** For a bar that sits in a row of its own: no rule under it, the tabs as tall as the row, and it scrolls sideways
      *  when the tabs do not fit. The row sets the height. */
     bare?: boolean
+    /** A list down the side of a screen: the tabs are rows, and Up and Down move between them. */
+    vertical?: boolean
     size?: 'sm' | 'md'
     /** Something after one tab's label that a number cannot say: a status pill, a dot. */
     after?: Snippet<[TabItem]>
@@ -56,7 +59,7 @@
 
   function keys(e: KeyboardEvent) {
     const at = enabled.findIndex((i) => i.id === (e.target as HTMLElement).dataset.tab)
-    const to = tabKeyTarget(e.key, at, enabled.length)
+    const to = tabKeyTarget(e.key, at, enabled.length, vertical)
     if (to === null) return
     e.preventDefault()
     const id = enabled[to].id
@@ -65,7 +68,7 @@
   }
 </script>
 
-<div class="tabs {size}" class:fill class:wrap class:bare class:wide={!!children} role="tablist" tabindex="-1" aria-label={label} bind:this={list} onkeydown={keys}>
+<div class="tabs {size}" class:fill class:wrap class:bare class:wide={!!children} class:vertical role="tablist" tabindex="-1" aria-label={label} aria-orientation={vertical ? 'vertical' : undefined} bind:this={list} onkeydown={keys}>
   {#each items as t (t.id)}
     <button
       type="button"
@@ -97,6 +100,9 @@
   button.on { color: var(--text); border-bottom-color: var(--accent); }
   button:disabled { opacity: var(--op-disabled); cursor: default; }
   .count { color: var(--text); font-size: var(--fs-xs); padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); }
-  .count.fail { background: var(--fail); color: var(--on-accent); }
+  .count.fail { background: var(--fail-t); color: var(--fail); font-weight: 700; }
   .grow { flex: 1; }
+  .tabs.vertical { flex-direction: column; align-items: stretch; border-bottom: 0; }
+  .vertical button { align-items: center; justify-content: space-between; padding: 5px var(--sp-2); margin-bottom: 0; border-bottom: 0; border-radius: var(--r-md); text-align: left; }
+  .vertical .on { background: var(--tint-sel); font-weight: 600; }
 </style>

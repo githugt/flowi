@@ -2,6 +2,7 @@
   // A "?" that opens what an expression field can read: the names, the
   // operators and functions, and examples. What it shows depends on where the
   // field is (a flow step, a request, a message request, an "only if" filter).
+  import type { Snippet } from 'svelte'
   import Popover from './Popover.svelte'
   import { copy } from './lib/clip'
   import Button from './Button.svelte'
@@ -10,7 +11,8 @@
   import { SystemService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { ExprHelpView } from './lib/types'
 
-  let { context }: { context: string } = $props()
+  /** `about` says what the thing being written is for, above the help with the expression itself. */
+  let { context, about }: { context: string; about?: Snippet } = $props()
 
   let open = $state(false)
   let help = $state<ExprHelpView | null>(null)
@@ -42,6 +44,7 @@
   <Popover x={at.x} y={at.y} width={440} height={420} maxHeight="min(70vh, 560px)" label={help.title} onclose={close}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="help" onclick={(e) => e.stopPropagation()}>
+      {#if about}<div class="about">{@render about()}</div>{/if}
       <h4>{help.title}</h4>
       <p class="intro">{help.intro}</p>
       <div class="tabbar"><Tabs label="What can be written" size="sm" items={[{ id: 'names', label: 'Names' }, { id: 'tools', label: 'Operators and functions' }, { id: 'generators', label: '$generators' }]} active={tab} onpick={(id) => (tab = id as typeof tab)} /></div>
@@ -63,6 +66,8 @@
 {/if}
 
 <style>
+  .about { font-size: var(--fs-sm); padding-bottom: var(--sp-2); margin-bottom: var(--sp-2); border-bottom: 1px solid var(--line); }
+  .about :global(p) { margin: 0 0 var(--sp-2); }
   .ask { display: inline-flex; vertical-align: middle; margin-left: 6px; }
   .help { font-size: var(--fs-sm); color: var(--text); }
   h4 { margin: 0 0 4px; font-size: var(--fs-md); }

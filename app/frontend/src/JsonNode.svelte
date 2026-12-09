@@ -21,6 +21,7 @@
     onpick,
     depth = 0,
     all = null,
+    deep = false,
     visible = null,
     folds = {},
     onfold,
@@ -42,6 +43,8 @@
     onpick: (path: string) => void
     depth?: number
     all?: boolean | null
+    /** The body is small: every branch starts open. */
+    deep?: boolean
     /** The paths a search keeps (jsonvalue.visiblePaths), worked out once for the whole tree; null shows everything. */
     visible?: Set<string> | null
     /** The branches the person opened or shut by hand, by path: what a branch starts as when the tree is drawn again. */
@@ -116,9 +119,10 @@
     if (at >= limit) limit = (Math.floor(at / PAGE) + 1) * PAGE
   })
   const isArray = $derived(Array.isArray(value))
-  // Only the first two levels start open, unless Expand all or Collapse all was used or the person left it otherwise; a
-  // branch that holds a change opens too, so the change is not hidden in a fold.
-  let open = $derived(folds[path] ?? all ?? (depth < 2 || inside > 0))
+  // A small body starts all open, a bigger one two levels deep, unless Expand all or Collapse all was used or the person
+  // left it otherwise; a branch that holds a change opens too, so the change is not hidden in a fold.
+  // Before: an 80 byte response showed `0: {2 keys}` and had to be clicked open to be read.
+  let open = $derived(folds[path] ?? all ?? (deep || depth < 2 || inside > 0))
   // A search opens what matches, and so does the only-changes view.
   const shown = $derived(query || (only && !!marks) ? true : open)
   const preview = $derived(container ? (isArray ? `[${plural(entries.length, 'item')}]` : `{${plural(entries.length, 'key')}}`) : JSON.stringify(value))
@@ -165,7 +169,7 @@
       <div role="group">
         {#each items.slice(0, limit) as it, n ('k' in it ? it.k : `fold:${it.fold}:${items.indexOf(it)}`)}
           {#if 'k' in it}
-            <JsonNode value={it.v} name={it.k} path={memberPath(it.k)} {selected} {query} {onpick} {all} {visible} {folds} {onfold} {marks} {only} {fresh} {onignore} {reads} {readsBelow} {actions} inheritAdded={heldAdded} index={n} depth={depth + 1} />
+            <JsonNode value={it.v} name={it.k} path={memberPath(it.k)} {selected} {query} {onpick} {all} {deep} {visible} {folds} {onfold} {marks} {only} {fresh} {onignore} {reads} {readsBelow} {actions} inheritAdded={heldAdded} index={n} depth={depth + 1} />
           {:else}
             <div class="fold" role="none" style:padding-left={`${(depth + 1) * 14 + 16}px`}>{foldText(it.fold)}</div>
           {/if}

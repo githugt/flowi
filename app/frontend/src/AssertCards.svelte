@@ -82,10 +82,14 @@
   const gotWord = { idle: 'not run yet', passed: 'passed', failed: 'failed', error: 'cannot be read' }
   const got = (i: number) => shown[i].note || gotWord[states[i]]
   let draft = $state('')
+  let addField = $state<ReturnType<typeof TemplateField>>()
   function addDraft(text: string) {
     if (!text.trim()) return
     local = [...local.filter((c) => c.trim() !== ''), text.trim()]
     draft = ''
+    // The field keeps its own text while focused, so emptying the draft is not enough.
+    // Before: Enter added the check and left its text in the field, and a second Enter added it again.
+    addField?.clear()
     commit()
   }
 
@@ -167,7 +171,7 @@
     {#if rows}
       <div class="card lr fresh">
         <span></span>
-        <div class="c"><TemplateField plain {vocabulary} placeholder="Add a check, e.g. {example}" aria="New check" value={draft} oninput={(t) => (draft = t)} onenter={addDraft} /></div>
+        <div class="c"><TemplateField bind:this={addField} plain {vocabulary} placeholder="Add a check, e.g. {example}" aria="New check" value={draft} oninput={(t) => (draft = t)} onenter={addDraft} /></div>
         <span class="got">Enter adds</span>
         <span></span>
       </div>
@@ -204,14 +208,14 @@
   .passed .tick { color: var(--ok); }
   .failed .tick, .error .tick { color: var(--fail); }
   .c { flex: 1; min-width: 0; }
-  .c :global(input) { outline: 0; font: var(--fs-sm) ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .c :global(input) { outline: 0; font: var(--fs-sm) var(--mono); }
   .card:focus-within { border-color: var(--accent); }
   .x:hover { color: var(--fail); }
   .tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .hint { color: var(--muted); font-size: var(--fs-xs); }
   textarea {
     resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md);
-    padding: 6px 8px; font: var(--fs-sm)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; -webkit-user-select: text; user-select: text;
+    padding: 6px 8px; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text;
   }
   textarea:focus { border-color: var(--accent); }
 

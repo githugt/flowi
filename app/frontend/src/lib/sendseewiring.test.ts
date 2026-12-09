@@ -41,7 +41,11 @@ describe('the response pane marks a response against the last good one', () => {
     expect(pane).toContain("from './lib/diffview.svelte'")
     expect(pane).toContain('const treeMarks = $derived(diffOn ? marks : null)')
     expect(pane).toMatch(/onlyShown = \$derived\(diffOn && onlyChanges/)
-    expect(pane).toContain("onclick={() => setDiffView(!diffOn)}>{compact ? 'Changes' : 'Show changes'}</Button>")
+    expect(pane).toContain("onclick={showChanges}>{compact ? 'Changes' : 'Show changes'}</Button>")
+    // from the pretty text it goes to the tree, where the marks are
+    expect(pane).toMatch(/function showChanges\(\) \{\s*if \(tree && diffOn\) return setDiffView\(false\)\s*if \(!tree\) chosenFormat = 'tree'/)
+    // Before: with only the headers changed, the button marked nothing on the body that was in front.
+    expect(pane).toContain("if (marks && !marks.total && marks.headers) section = 'headers'")
     // the chip is outside the switch; the menus that only make sense with the view are inside it
     expect(pane).toMatch(/\{#if tab === 'received' && marks\}\s*<span class="chg"/)
     expect(pane).toContain("{#if tab === 'received' && tree && diffOn && baselineChoices(exchanges).length}")
@@ -65,7 +69,7 @@ describe('the tree draws the marks', () => {
   })
 
   it('opens a branch that holds a change, unless the person shut it', () => {
-    expect(node).toContain('folds[path] ?? all ?? (depth < 2 || inside > 0)')
+    expect(node).toContain('folds[path] ?? all ?? (deep || depth < 2 || inside > 0)')
   })
 })
 

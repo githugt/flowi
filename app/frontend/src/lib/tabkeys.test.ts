@@ -23,6 +23,12 @@ describe('tabKeyTarget', () => {
     expect(tabKeyTarget('a', 0, 3)).toBeNull()
     expect(tabKeyTarget('ArrowRight', -1, 3)).toBeNull()
   })
+  // Before: Settings had eight tabs across its top; down the side, Up and Down are the keys that fit.
+  it('Given a list down the side When Up and Down are pressed Then they move, and Left and Right do not', () => {
+    expect(tabKeyTarget('ArrowDown', 0, 3, true)).toBe(1)
+    expect(tabKeyTarget('ArrowUp', 0, 3, true)).toBe(2)
+    expect(tabKeyTarget('ArrowRight', 0, 3, true)).toBeNull()
+  })
 })
 
 describe('Tabs component', () => {
@@ -38,5 +44,10 @@ describe('Tabs component', () => {
       expect(src).toContain('<Tabs ')
       expect(src).not.toContain('role="tablist"')
     }
+  })
+  it('Given Settings When drawn Then its sections run down the side and the themes keep their previews', () => {
+    expect(settings).toContain('<Tabs label="Settings sections" vertical')
+    expect(settings).toContain('class="themesample"')
+    expect(settings).toContain("title={'Key in settings.yaml: ' + f.name}")
   })
 })

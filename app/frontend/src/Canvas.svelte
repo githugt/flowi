@@ -19,6 +19,7 @@
   import { wheelReader } from './lib/wheel'
   import { clamp } from './lib/clamp'
   import { minimapView, minimapWorthIt } from './lib/minimap'
+  import { footerShows } from './lib/footerdock.svelte'
   import { untrack, type Snippet } from 'svelte'
   import { innermost } from './lib/hit'
   import { blockedUnits, hintOf, type WireKind, type WireTarget } from './lib/wiretargets'
@@ -482,8 +483,10 @@
     })
   })
   // The docks to show: for each card that has run and is selected or pinned (not the one a row editor is open under).
+  // The run inspector shows the same input and output, larger, and takes the height the boxes under the cards stood in.
+  const inspecting = $derived(footerShows('inspector'))
   const docked = $derived(
-    !dock
+    !dock || inspecting
       ? []
       : units.filter((u) => u.card && !!statuses[u.nodes[0]] && boxShown(selectedUnits.has(u.id), pins.includes(u.nodes[0]), dismissedSel, nowKey) && open?.unit !== u.id),
   )
@@ -894,6 +897,24 @@
     ro.observe(svg)
     return () => ro.disconnect()
   })
+  // The step in hand is brought back into what the inspector leaves of the canvas; shutting the inspector puts the
+  // view back, unless it was moved meanwhile.
+  let moved: { was: CanvasView; to: CanvasView } | null = null
+  $effect(() => {
+    const height = size.h
+    const on = inspecting
+    untrack(() => {
+      if (!on) {
+        if (moved && view.x === moved.to.x && view.y === moved.to.y && view.k === moved.to.k) view = moved.was
+        moved = null
+        return
+      }
+      if (!height || !selection.length) return
+      const was = { ...view }
+      ensureVisible(selection[0])
+      if (view.x !== was.x || view.y !== was.y) moved = { was: moved?.was ?? was, to: { ...view } }
+    })
+  })
   const shown = $derived({ x: -view.x / view.k, y: -view.y / view.k, w: size.w / view.k, h: size.h / view.k })
   const mini = $derived(minimapView(shown, bounds))
   // The minimap only earns its place when part of the flow is out of view.
@@ -1274,7 +1295,7 @@
   {/each}
 {/if}
 
-{#if minimapWorthIt(clipped, units.length)}
+{#if minimapWorthIt(clipped, units.length, inspecting)}
   <svg class="minimap" viewBox={`${bounds.x - 40} ${bounds.y - 40} ${bounds.w + 80} ${bounds.h + 80}`} role="presentation" onpointerdown={minimapPan}>
     {#each units as u (u.id)}<rect x={u.x} y={u.y} width={u.w} height={u.h} class={u.kind} />{/each}
     <rect class="view" x={mini.x} y={mini.y} width={mini.w} height={mini.h} />

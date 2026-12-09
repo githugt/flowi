@@ -13,12 +13,23 @@ import { tabsAffected } from './menus'
  * Before: nothing was asked and the flows then showed "unknown request".
  */
 export async function moveRequests(ids: string[], into: string) {
-  const q = (await WorkspaceService.MoveQuestion(ids, into)) as unknown as { text: string; title: string; action: string }
-  if (q.text) ui.confirm(q.title || 'Move', q.text, () => void moveNow(ids, into), q.action || 'Move')
-  else await moveNow(ids, into)
+  await askThenMove(ids, into, (i, row) => WorkspaceService.MoveInto(i, row))
 }
 
-async function moveNow(ids: string[], into: string) {
+/** Keeps drafts in a collection or request-folder row: as a move, and Go also saves each and names it by its address. */
+export async function saveDrafts(ids: string[], into: string) {
+  await askThenMove(ids, into, (i, row) => WorkspaceService.SaveDrafts(i, row))
+}
+
+type Mover = (ids: string[], into: string) => Promise<unknown>
+
+async function askThenMove(ids: string[], into: string, move: Mover) {
+  const q = (await WorkspaceService.MoveQuestion(ids, into)) as unknown as { text: string; title: string; action: string }
+  if (q.text) ui.confirm(q.title || 'Move', q.text, () => void moveNow(ids, into, move), q.action || 'Move')
+  else await moveNow(ids, into, move)
+}
+
+async function moveNow(ids: string[], into: string, move: Mover) {
   const tabs = await tabsAffected(ids)
   if (!(await RequestService.Keep(tabs))) {
     ui.toast('A request has changes only Save can keep (a new version or default). Save it, then move it.', 'error')
@@ -26,7 +37,7 @@ async function moveNow(ids: string[], into: string) {
   }
   await app.closeAll(tabs)
   app.marked = []
-  await WorkspaceService.MoveInto(ids, into)
+  await move(ids, into)
 }
 
 /** The rows a drag of `id` takes: every marked row when id is one of them, else id alone. Rows that are

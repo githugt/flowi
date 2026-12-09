@@ -232,9 +232,9 @@ func (s *RequestService) ShowStored(node, version, name string) string {
 			problem = vm.ErrorText(err)
 			return
 		}
-		ex := vm.Exchange{At: rec.At, Title: "Saved " + name + " · v" + version, Target: o.req.Target(), Version: version, Result: engine.SendResult{Status: engine.StatusPassed, Record: &rec}}
+		ex := vm.Exchange{At: rec.At, Title: "Saved " + name + " · v" + version, Target: o.req.Target(), Version: version, Result: engine.SendResult{Status: engine.StatusPassed, Record: &rec}, Kept: "saved " + name}
 		o.shown = &ex
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 	return problem
 }

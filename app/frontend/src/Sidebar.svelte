@@ -255,16 +255,14 @@
       <button class="pin" title="Fold the sidebar to a rail" aria-label="Fold the sidebar" onclick={onfold}>«</button>
     {/if}
   </div>
-  <!-- Home by its name, always at the top: its logo in the tab bar is easy to take for decoration. Floating from the folded
-       rail, the rail's own Home button is beside it. -->
-  {#if !peek}
-    <div class="homerow" class:on={app.active === 'screen:home'}>
-      <Button variant="ghost" small title="Home: what needs you, and what ran while you were away" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')}><Icon name="home" size={14} /><span>Home</span></Button>
-    </div>
-  {/if}
   {#if whole}
     <Tabs size="sm" label="Sidebar" active={tab} onpick={pickTab} items={[{ id: 'all', label: 'All' }, { id: 'recent', label: 'Recent' }]}>
       <span class="views" role="group" aria-label="Show as">
+        <!-- Home, as an icon beside +: its logo in the tab bar is easy to take for decoration. Floating from the folded rail,
+             the rail's own Home button is beside it. Before: a row of its own, with the word, above these tabs. -->
+        {#if !peek}
+          <span class:on={app.active === 'screen:home'}><IconButton icon="home" size={14} label="Home" hint="Home: what needs you, and what ran while you were away" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')} /></span>
+        {/if}
         <IconButton icon="plus" size={14} label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
         <span class:on={view === 'tree'}><IconButton icon="tree" size={14} label="Tree view" hint="Show as a tree" aria-pressed={view === 'tree'} onclick={() => pickView('tree')} /></span>
         <span class:on={view === 'list'}><IconButton icon="list" size={14} label="List view" hint="Show as a list, with where each one lives" aria-pressed={view === 'list'} onclick={() => pickView('list')} /></span>
@@ -365,9 +363,6 @@
   .searchbtn { --wails-draggable: no-drag; flex: none; display: inline-flex; }
   .pin { --wails-draggable: no-drag; margin-left: auto; white-space: nowrap; flex: none; background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 1px 8px; }
   .pin:hover { color: var(--text); border-color: var(--accent); }
-  .homerow { margin: 0 8px; }
-  .homerow :global(button) { width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
-  .homerow.on :global(button) { background: var(--tint-sel); color: var(--text); }
   .jump { margin: 6px 8px; display: flex; align-items: center; gap: 2px; }
   :global(aside > .tabs) { margin: 0 8px; }
   .views { display: inline-flex; gap: 1px; }

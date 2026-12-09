@@ -39,7 +39,7 @@ export interface DiffMarks {
   more: number
   /** Changes left out because the field is ignored. */
   ignored: number
-  /** Headers that differ (they have no row in the body). */
+  /** Headers that differ: they have no row in the body, and are marked in the headers table. */
   headers: number
 }
 
@@ -99,17 +99,33 @@ export function changedPaths(m: DiffMarks): Set<string> {
   return new Set([...m.marks.keys(), ...m.below.keys()])
 }
 
+/** Whether neither the body nor a compared header differs. */
+export function isSame(m: DiffMarks): boolean {
+  return !m.total && !m.more && !m.headers
+}
+
 /**
- * The words of the header chip: "~ 3 changes since 14:02:11", or that nothing differs. When Go found more changes than it
- * lists (200), the marks are the first ones only, so the chip says "200+" and not a count that is neither the marks nor the
- * whole.
- * Before: it added the unlisted count to the marked ones and put a + after the sum, a number nobody could find on screen.
+ * The words of the header chip: "~ 3 changes since 14:02:11", "~ 1 header changed since 14:02:11", or that nothing
+ * differs. When Go found more changes than it lists (200), the marks are the first ones only, so the chip says "200+"
+ * and not a count that is neither the marks nor the whole.
+ * Before: it added the unlisted count to the marked ones and put a + after the sum, a number nobody could find on screen;
+ * and a response that differed only in its headers said "Same as".
  */
 export function changeSummary(m: DiffMarks): string {
-  if (!m.total && !m.more) return `Same as ${m.since}`
-  if (!m.total) return `~ more changes since ${m.since}`
-  if (m.more) return `~ ${m.total}+ changes since ${m.since}`
-  return `~ ${m.total} ${m.total === 1 ? 'change' : 'changes'} since ${m.since}`
+  if (isSame(m)) return `Same as ${m.since}`
+  const headers = `${m.headers} ${m.headers === 1 ? 'header' : 'headers'}`
+  if (!m.total && !m.more) return `~ ${headers} changed since ${m.since}`
+  const count = !m.total ? 'more' : m.more ? `${m.total}+` : `${m.total}`
+  const noun = m.total === 1 && !m.more ? 'change' : 'changes'
+  const body = m.headers ? `${count} body ${noun}, ${headers}` : `${count} ${noun}`
+  return `~ ${body} since ${m.since}`
+}
+
+/** The same in a narrow pane: one number for the body and the headers together. */
+export function shortSummary(m: DiffMarks): string {
+  if (isSame(m)) return 'Same'
+  if (!m.total && m.more) return '~ more'
+  return `~ ${m.total + m.headers}${m.more ? '+' : ''}`
 }
 
 /** What the chip's tooltip adds when there are more changes than marks: how many are not marked. */

@@ -22,6 +22,9 @@ type ChainChoices struct {
 	Extras   []string          `json:"extras"`   // related requests to send before the goal, by path (see relatedRequests)
 	Inputs   map[string]string `json:"inputs"`   // what each value the flow asks for starts with
 	Name     string            `json:"name"`     // the flow's name and path; "" for the one the builder suggests
+	Each     string            `json:"each"`     // run once for each row of this request, by path; "" for a single run
+	Check    string            `json:"check"`    // what checks a change: a request by path, "none", or "" for the builder's pick
+	Trigger  string            `json:"trigger"`  // what causes what is waited for: a request by path, "none", or ""
 }
 
 // ChainPlan is the dialog's whole picture: the chain, the flow it would write and what stands in the way.
@@ -37,6 +40,8 @@ type ChainPlan struct {
 	Problems []string `json:"problems"`
 	// Blocked is why the flow cannot be created yet, "" when it can.
 	Blocked string `json:"blocked"`
+	// Edits are the requests Create changes besides writing the flow: a value typed into one is read by name instead.
+	Edits []ChainEdit `json:"edits"`
 }
 
 // chainWorld is everything the plan reads, gathered so the plan itself is plain data.
@@ -44,7 +49,8 @@ type chainWorld struct {
 	Collection model.Collection
 	Links      PageLinks
 	Environ    string
-	HasShapes  bool // some response shape is stored: without any, every link is a blank
+	Facts      chainFacts
+	Configured map[string]bool // names an environment or the collection already gives a value
 }
 
 // chainWorldOf reads what the links are worked out from, as the Schemas tab does: the stored schemas, the responses
@@ -69,8 +75,10 @@ func (s *CollectionService) chainWorldOf(collection, request string) (chainWorld
 	if own, _, err := s.app.backend.CollectionEnvironments(c.Manifest.ID); err == nil {
 		in.Own = own
 	}
-	links := linksOf(linksInput{Collection: c, Schemas: in.Schemas, Decisions: in.Decisions, Configured: configuredNames(in), Records: in.Records})
-	w := chainWorld{Collection: c, Links: links, HasShapes: len(in.Schemas) > 0}
+	configured := configuredNames(in)
+	links := linksOf(linksInput{Collection: c, Schemas: in.Schemas, Decisions: in.Decisions, Configured: configured, Records: in.Records})
+	facts := factsOf(c, in.Schemas, in.Records, s.learned.of(c.Manifest.ID))
+	w := chainWorld{Collection: c, Links: chainLinks(c, links, facts, in.Decisions, configured), Facts: facts, Configured: configured}
 	s.app.actor.Do(func() { w.Environ = s.app.workspace.SelectedEnv() })
 	return w, c.Requests[i], nil
 }
@@ -94,17 +102,16 @@ func (s *CollectionService) planChain(w chainWorld, goal model.Request, choices 
 	if name == "" {
 		name = suggestedChainName(c, goal)
 	}
-	chain := walkChain(chainInput{Collection: c, Links: w.Links, Goal: goal.Path, Picks: choices.Picks, Cleanups: choices.Cleanups, Extras: choices.Extras, Defaults: choices.Inputs})
-	if !w.HasShapes {
-		chain.Notes = append(chain.Notes, "Flowi has seen no responses from this collection yet, so it cannot tell which request supplies a value. Send the requests once and it will.")
-	}
+	chain := chainOf(w, goal, choices)
 	flow := chainFlow(c, chain, name)
-	plan := ChainPlan{Chain: chain, Collection: string(c.Manifest.ID), CollectionName: c.Manifest.Name, Environment: w.Environ, Name: name, Problems: []string{}}
+	plan := ChainPlan{Chain: chain, Collection: string(c.Manifest.ID), CollectionName: c.Manifest.Name, Environment: w.Environ, Name: name, Problems: []string{}, Edits: chainEdits(w, chain)}
 	switch {
 	case chain.Choices > 0:
-		plan.Blocked = "Choose where " + countWords(chain.Choices, "value comes", "values come") + " from first."
+		plan.Blocked = choicesLeft(chain)
 	case len(chain.Steps) == 0:
 		plan.Blocked = "There is nothing to build: that request is not in the collection."
+	default:
+		plan.Blocked = editsBlocked(plan.Edits)
 	}
 	preview, err := s.app.backend.PreviewNewFlow(c.Manifest.ID, name, flow)
 	if err != nil {
@@ -136,8 +143,12 @@ func (s *CollectionService) CreateChain(collection, request string, choices Chai
 	if plan.Blocked != "" {
 		return errors.New(plan.Blocked)
 	}
+	edits := make([]vm.RequestEdit, len(plan.Edits))
+	for i, e := range plan.Edits {
+		edits[i] = e.edit
+	}
 	s.app.actor.Do(func() {
-		s.app.workspace.CreateFlowBuilt(w.Collection.Manifest.ID, plan.Name, flow,
+		s.app.workspace.CreateFlowBuilt(w.Collection.Manifest.ID, plan.Name, flow, edits,
 			func(node string) { s.app.emit("open", node) },
 			func(err error) { s.app.emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)}) })
 	})
@@ -145,27 +156,60 @@ func (s *CollectionService) CreateChain(collection, request string, choices Chai
 }
 
 // chainFlow is the flow the chain stands for: a request step per request, in order, each with the values it takes from
-// earlier steps (and from the flow's own inputs) as `with` entries.
+// earlier steps (and from the flow's own inputs) as `with` entries. A token typed into a header is replaced by the
+// step's own header. The steps that run for each row go into a batch over the rows.
 func chainFlow(c model.Collection, chain Chain, name string) model.Flow {
-	byPath := map[string]model.Request{}
-	for _, r := range c.Requests {
-		byPath[r.Path] = r
-	}
+	byPath := requestsByPath(c)
 	f := model.Flow{Meta: model.Meta{Name: name, Description: chainDescription(chain)}}
 	for _, fi := range chain.FlowInputs {
 		f.Inputs = append(f.Inputs, model.Input{Name: fi.Name, Default: fi.Default})
 	}
+	var loop []model.Node
+	ids := map[string]bool{}
+	eachID := ""
 	for _, step := range chain.Steps {
-		r := byPath[step.Request]
-		call := &model.RequestCall{Request: model.Ref{ID: r.ID, Path: r.Path}}
-		for _, in := range step.Inputs {
-			if in.Expr != "" {
-				call.With = append(call.With, model.KeyValue{Key: in.Name, Value: in.Expr})
-			}
+		ids[step.ID] = true
+		if step.Request == chain.Each && !step.Listen {
+			eachID = step.ID
 		}
-		f.Nodes = append(f.Nodes, model.Node{ID: step.ID, Type: "request", Request: call})
+		node := chainNode(byPath[step.Request], step)
+		if step.Loop {
+			loop = append(loop, node)
+			continue
+		}
+		f.Nodes = append(f.Nodes, node)
+	}
+	if len(loop) > 0 {
+		over := "{{nodes." + eachID + "." + bodyExpr(chain.eachList) + "}}"
+		f.Nodes = append(f.Nodes, model.Node{ID: chainID("each_row", ids), Type: "batch", Params: []model.Field{{Key: "over", Value: over}}, Body: loop})
 	}
 	return f
+}
+
+func chainNode(r model.Request, step ChainStep) model.Node {
+	call := &model.RequestCall{Request: model.Ref{ID: r.ID, Path: r.Path}}
+	switch {
+	case step.Listen:
+		call.Open, call.Listen = step.Over, true
+	case step.Over != "":
+		call.Over, call.Close = step.Over, true
+	}
+	for _, in := range step.Inputs {
+		if in.Expr == "" || keepsTyped(in) {
+			continue
+		}
+		if in.Token {
+			call.Headers = append(call.Headers, model.KeyValue{Key: "Authorization", Value: in.typed.scheme + " " + in.Expr})
+			continue
+		}
+		call.With = append(call.With, model.KeyValue{Key: in.Name, Value: in.Expr})
+	}
+	return model.Node{ID: step.ID, Type: "request", Request: call}
+}
+
+// keepsTyped says an input stays as the request has it written, so the flow says nothing about it.
+func keepsTyped(in ChainInput) bool {
+	return in.typed != nil && in.Chosen.Kind == chainFromLiteral && (in.Value == in.typed.literal || in.Value == "")
 }
 
 // chainDescription says what the flow is for and where it came from, for whoever reads the file in git.

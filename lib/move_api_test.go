@@ -34,6 +34,30 @@ func TestMoveRequest_should_move_a_request_to_another_collection_keeping_its_id_
 	}
 }
 
+// Before: the saved responses stayed behind, so the moved request came back as never sent.
+func TestMoveRequest_Given_a_saved_response_When_moved_to_another_collection_Then_it_goes_along(t *testing.T) {
+	w := demoWorkspace(t)
+	target := loginTarget(t, w)
+	other, err := w.InitCollection(filepath.Join(t.TempDir(), "other"), "Other", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := filepath.Join(w.DataDir(target.Collection), "responses", string(target.Request), "1")
+	if err := os.MkdirAll(saved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(saved, "last.json"), []byte(`{"status":201}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	moved, err := w.MoveRequest(target, other.ID, "users/signin")
+
+	rec, ok := w.LastResponse(moved, "1")
+	if err != nil || !ok || rec.Status != 201 {
+		t.Fatalf("err %v found %v record %+v", err, ok, rec)
+	}
+}
+
 func TestMoveRequest_should_rename_within_a_collection(t *testing.T) {
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)

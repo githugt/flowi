@@ -243,6 +243,8 @@ func (s *RequestService) SetRows(node, table string, rows []model.KeyValue) erro
 		o.req.Edit(func(v *model.RequestVersion) {
 			switch table {
 			case "query":
+				// The rows hold what the URL itself carried (vm.WithOwnQuery), so it leaves the URL.
+				v.URL, _ = vm.OwnQuery(v.URL)
 				v.Query = rows
 			case "headers":
 				if a := v.Async; a != nil && !vm.AsyncHeadersAreConnection(a.Protocol) {

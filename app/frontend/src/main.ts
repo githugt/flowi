@@ -1,4 +1,7 @@
 import { mount } from 'svelte'
+// Inter and JetBrains Mono ship inside the app (public/fonts-license.txt), so it looks the same on every system.
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource-variable/jetbrains-mono/wght.css'
 import './app.css'
 import App from './App.svelte'
 import { reportUnhandled, frontendReport, mayReport } from './lib/errors'

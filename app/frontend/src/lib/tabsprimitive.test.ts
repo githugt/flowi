@@ -14,7 +14,8 @@ describe('Tabs', () => {
 
   it('paints a count of errors as a failure, from the token', () => {
     expect(tabs).toContain("tone?: 'fail'")
-    expect(tabs).toContain('background: var(--fail)')
+    // Before: a solid red badge, the loudest thing in the footer.
+    expect(tabs).toContain('.count.fail { background: var(--fail-t); color: var(--fail);')
   })
 
   it('is what the flow text, the bottom panel and the response pane use for their tabs', () => {

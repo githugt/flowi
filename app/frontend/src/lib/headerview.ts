@@ -1,6 +1,8 @@
-// What the headers table shows: a filter, a copy in the form curl -i prints, and Set-Cookie lines taken apart.
-// Before: headers were a collapsed "N rows" block with no filter or copy, and a Set-Cookie line was one long string.
+// What the headers table shows: a filter, what changed since an earlier response, and Set-Cookie lines taken apart.
+// Before: headers were a collapsed "N rows" block with no filter, and a Set-Cookie line was one long string.
 import { contains } from './fold'
+import type { MarkKind } from './diffmarks'
+import type { Change } from './respdiff'
 
 export interface HeaderRow {
   key: string
@@ -14,15 +16,31 @@ export interface Cookie {
   attrs: string[]
 }
 
-/** The rows whose name or value contain the query, ignoring case and accents. An empty query keeps all of them. */
-export function filterHeaders(rows: HeaderRow[], query: string): HeaderRow[] {
-  const q = query.trim()
-  return q ? rows.filter((r) => contains(r.key, q) || contains(r.value, q)) : rows
+/** A row, with what happened to it since the compared response. */
+export type MarkedRow = HeaderRow & { mark?: { kind: MarkKind; was: string } }
+
+/**
+ * The rows with what changed (Go's header changes, which name each header in lower case). A header that is gone is put
+ * at the end with the value it had. A name that is on several rows says what it was once.
+ */
+export function markHeaders(rows: HeaderRow[], changes: readonly Change[]): MarkedRow[] {
+  const byName = new Map(changes.map((c) => [c.path, c]))
+  const said = new Set<string>()
+  const kept = rows.map((r): MarkedRow => {
+    const c = byName.get(r.key.toLowerCase())
+    if (!c) return r
+    const was = said.has(c.path) ? '' : c.old
+    said.add(c.path)
+    return { ...r, mark: { kind: c.kind as MarkKind, was } }
+  })
+  const gone = changes.filter((c) => c.kind === 'removed').map((c): MarkedRow => ({ key: c.path, value: c.old, mark: { kind: 'removed', was: '' } }))
+  return [...kept, ...gone]
 }
 
-/** The headers as lines of "Name: value", the way curl -i prints them. */
-export function headerText(rows: HeaderRow[]): string {
-  return rows.map((r) => `${r.key}: ${r.value}`).join('\n')
+/** The rows whose name or value contain the query, ignoring case and accents. An empty query keeps all of them. */
+export function filterHeaders<T extends HeaderRow>(rows: T[], query: string): T[] {
+  const q = query.trim()
+  return q ? rows.filter((r) => contains(r.key, q) || contains(r.value, q)) : rows
 }
 
 /** Whether the row is a Set-Cookie header. */

@@ -23,6 +23,8 @@ describe('minimapWorthIt', () => {
     expect(minimapWorthIt(false, 13)).toBe(true)
     expect(minimapWorthIt(false, 5)).toBe(false)
     expect(minimapWorthIt(true, 1)).toBe(false)
+    // Before: with the run inspector open the minimap lay over the steps of a short canvas.
+    expect(minimapWorthIt(true, 3, true)).toBe(false)
   })
 })
 
@@ -35,6 +37,17 @@ describe('the canvas', () => {
     expect(canvas).toContain('x={mini.x}')
     // Before: Esc cleared the selection (`onselect('', false)`), so the card, the inspector and the side panel lost the step with the box.
     expect(canvas).toContain('dismissedSel = dismissedFor(selection)\n      return')
+  })
+})
+
+describe('the canvas under the run inspector', () => {
+  // Before: the box under the failed step lay over the inspector, and the step itself was below the canvas.
+  it('drops the boxes under the cards and keeps the selected step in view', async () => {
+    // @ts-ignore node module in a vitest-only test
+    const { readFileSync } = await import('node:fs')
+    const canvas = readFileSync(new URL('../Canvas.svelte', import.meta.url), 'utf8') as string
+    expect(canvas).toContain('!dock || inspecting')
+    expect(canvas).toContain('ensureVisible(selection[0])')
   })
 })
 

@@ -8,7 +8,8 @@
   import { TRASH_SETTINGS } from './lib/trashsettings'
   import TextInput from './TextInput.svelte'
   import Toggle from './Toggle.svelte'
-  import { SettingsService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { SettingsService, WelcomeService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { onMount } from 'svelte'
   import { app } from './lib/app.svelte'
   import { SECTIONS, labelOf, matches, modifiedFields, sectionOf, type Section } from './lib/settings'
   import Button from './Button.svelte'
@@ -16,6 +17,12 @@
   import { posture, weakLines } from './lib/posture'
   import { settingAnnouncement } from './lib/settingsaid'
   import type { SettingView } from './lib/types'
+
+  // The version, at the foot of the side list. Before: it sat in the window's footer on every screen.
+  let version = $state('')
+  onMount(() => {
+    WelcomeService.State().then((v) => (version = (v as { version: string }).version)).catch(() => {})
+  })
 
   let query = $state('')
   // The last change, said once to a screen reader: settings apply as a field changes or loses focus.
@@ -58,8 +65,11 @@
     }
   }
   let tab = $state<Section>(remembered())
+  // The list beside the settings stays put, so a section picked from far down a long one starts at its top.
+  let scroller = $state<HTMLDivElement>()
   function pick(s: Section) {
     tab = s
+    scroller?.scrollTo(0, 0)
     try {
       localStorage.setItem(TAB_KEY, s)
     } catch {
@@ -83,12 +93,16 @@
 </script>
 
 {#snippet field(f: SettingView)}
-  <div class="field">
-    <div class="head">
-      <label for={'set-' + f.name}>{labelOf(f.name)}</label>
-      {#if f.userSet}<Button variant="link" onclick={() => SettingsService.Reset(f.name)}>Reset</Button>{/if}
+  <!-- Name and explanation on the left, the control beside them; the previews are wide and go underneath. -->
+  <div class="field" class:wide={f.name === 'appearance.theme' || f.name === 'appearance.send_button'}>
+    <div class="about">
+      <div class="head">
+        <label for={'set-' + f.name} title={'Key in settings.yaml: ' + f.name}>{labelOf(f.name)}</label>
+        {#if f.userSet}<Button variant="link" onclick={() => SettingsService.Reset(f.name)}>Reset</Button>{/if}
+      </div>
+      <p class="desc">{f.description}</p>
     </div>
-    <p class="desc">{f.description} <code title="The key in settings.yaml">{f.name}</code>{#if !f.userSet} <span class="src">default</span>{/if}</p>
+    <div class="control">
     {#if f.kind === 'bool'}
       <Toggle id={'set-' + f.name} checked={f.value === 'true'} onchange={(on) => SettingsService.Set(f.name, String(on))}>{f.value === 'true' ? 'On' : 'Off'}</Toggle>
     {:else if f.name === 'appearance.send_button'}
@@ -129,21 +143,24 @@
     {#if (f.name === 'appearance.theme' || f.name === 'appearance.palette_file') && app.paletteProblem}
       <p class="problem">The custom theme was not applied: {app.paletteProblem} The window keeps the theme it has.</p>
     {/if}
+    </div>
   </div>
 {/snippet}
 
 <div class="page">
   <p class="sr-only" aria-live="polite" role="status">{announced}</p>
+  <nav class="tabbar"><Tabs label="Settings sections" vertical active={searching ? null : tab} items={SECTIONS.map((s) => ({ id: s, label: s, count: hits(s) > 0 ? hits(s) : undefined }))} onpick={(s) => { query = ''; onlyModified = false; pick(s as Section) }} />{#if version}<span class="version"><Button variant="link" small title="About Flowi: the version of this application" onclick={() => app.openScreen('screen:about', 'About')}>Flowi v{version}</Button></span>{/if}</nav>
+  <div class="scroll" bind:this={scroller}>
+  <div class="content">
   <header>
     <h2>Settings</h2>
     <TextInput bind:value={query} placeholder="Search settings" label="Search settings" style="width: 260px" />
     {#if modified > 0 || onlyModified}<Button small aria-pressed={onlyModified} variant={onlyModified ? 'primary' : 'secondary'} title="Show only the settings you have changed" onclick={() => (onlyModified = !onlyModified)}>Modified ({modified})</Button>{/if}
   </header>
   <p class="note">Your personal settings. Collections, folders and requests can override some of them.</p>
-  <div class="tabbar"><Tabs label="Settings sections" wrap active={searching ? null : tab} items={SECTIONS.map((s) => ({ id: s, label: s, count: hits(s) > 0 ? hits(s) : undefined }))} onpick={(s) => { query = ''; onlyModified = false; pick(s as Section) }} /></div>
   {#each visible as s (s.name)}
     <section role="tabpanel">
-      {#if searching}<h3>{s.name}</h3>{/if}
+      <h3>{s.name}</h3>
       {#if s.name === 'Security'}
         <ul class="posture" aria-label="Security posture">
           {#each posture(all) as p (p.name)}
@@ -165,23 +182,33 @@
   {:else}
     <EmptyState kind="filtered" compact title={onlyModified && !query ? 'You have not changed any setting' : undefined} {query} onclear={() => { query = ''; onlyModified = false }} />
   {/each}
+  </div>
+  </div>
 </div>
 
 <style>
-  .page { position: absolute; inset: 0; overflow: auto; padding: var(--sp-4) var(--sp-6) 48px; max-width: 760px; }
+  .page { position: absolute; inset: 0; display: flex; }
+  .tabbar { flex: none; display: flex; flex-direction: column; width: 168px; overflow: auto; padding: var(--sp-4) var(--sp-2) var(--sp-3); border-right: 1px solid var(--line); background: var(--panel); }
+  .version { margin-top: auto; padding: var(--sp-3) var(--sp-2) 0; }
+  .scroll { flex: 1; min-width: 0; overflow: auto; }
+  .content { max-width: 720px; padding: var(--sp-4) var(--sp-6) 48px; }
   header { display: flex; align-items: center; gap: var(--sp-3); }
   h2 { margin: 0; font-size: var(--fs-lg); flex: 1; }
   .note { color: var(--muted); margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
-  .tabbar { margin: var(--sp-3) 0 0; }
   h3, summary { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: 600; }
   summary { cursor: pointer; display: flex; align-items: center; gap: var(--sp-2); }
   .sub summary { font-weight: 500; margin-top: var(--sp-4); }
-  .field { margin: var(--sp-3) 0; }
-  .head { display: flex; justify-content: space-between; align-items: baseline; }
+  /* A narrow window puts the control under its explanation by itself. */
+  .field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
+  .about { flex: 1 1 260px; min-width: 0; }
+  .control { flex: 0 1 220px; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; }
+  .control > :global(input), .control > :global(select) { width: 100%; }
+  .wide .about, .wide .control { flex: 1 1 100%; }
+  .wide .control { align-items: flex-start; }
+  .head { display: flex; align-items: baseline; gap: var(--sp-2); }
   label { font-weight: 500; }
-  code { margin-left: 0.4em; font: var(--fs-xs) var(--mono); color: var(--muted); opacity: 0.8; }
-  .desc { margin: 2px 0 6px; color: var(--muted); font-size: var(--fs-sm); }
-  .src { margin-left: 0.4em; font-size: var(--fs-xs); opacity: 0.7; }
+  .desc { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+  .control .desc { margin-top: 4px; }
   .swatches { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   .swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--muted); font: inherit; font-size: var(--fs-xs); text-transform: capitalize; }
   .swatch.on { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 3px var(--tint-accent); }
@@ -193,4 +220,5 @@
   .themesample .line { left: 26px; top: 12px; width: 34px; height: 5px; border-radius: var(--r-pill); background: var(--text); opacity: 0.7; }
   .themesample .dot { left: 26px; top: 26px; width: 22px; height: 8px; border-radius: var(--r-pill); background: var(--accent); }
   .problem { color: var(--fail); margin: 4px 0 0; font-size: var(--fs-sm); }
+  .posture { list-style: none; padding: 0; font-size: var(--fs-sm); }
 </style>

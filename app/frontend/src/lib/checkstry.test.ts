@@ -12,3 +12,15 @@ describe('trying a check on the response on screen', () => {
     expect(editor).toContain("evaluate={view.kind === 'http' ? (lines) => RequestService.EvalChecks(node, lines) : undefined}")
   })
 })
+
+describe('adding a check', () => {
+  it('should empty the add field, which keeps its own text while focused', async () => {
+    const cards = (await import('../AssertCards.svelte?raw')).default as string
+    const field = (await import('../TemplateField.svelte?raw')).default as string
+
+    // Before: Enter added the check and left its text in the field, so a second Enter added it again.
+    expect(field).toContain('export function clear()')
+    expect(cards).toContain('<TemplateField bind:this={addField}')
+    expect(cards).toContain('addField?.clear()')
+  })
+})

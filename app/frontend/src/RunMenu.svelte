@@ -43,6 +43,15 @@
     await launch('from', false)
   }
 
+  // Run asked from elsewhere (the Home journal's "Run again"): only the editor that is showing runs, and through the
+  // same questions as the button.
+  let seenRun = app.runRequests
+  $effect(() => {
+    if (app.runRequests === seenRun) return
+    seenRun = app.runRequests
+    if (app.active === node && !view.run.running && !disabled) void launch('all', false)
+  })
+
   /** Runs a part of the flow around step (the card's menu): it becomes the selected step first. */
   export async function runPart(step: string, scope: 'only' | 'until' | 'from') {
     if (view.run.running) return
