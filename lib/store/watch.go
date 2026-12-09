@@ -67,6 +67,12 @@ func Watch(ctx context.Context, roots []string) (<-chan Change, error) {
 // addTree watches root and every directory below it, recording each in dirs.
 func addTree(w *fsnotify.Watcher, root string, dirs map[string]bool) error {
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		// Before: a folder that was not there (an empty drafts folder not made yet, or one removed while the walk ran)
+		// failed the whole watch, so live reload stopped and the person was told the watcher had failed. A folder
+		// that is gone has nothing to watch; one made later is picked up by the next Rewatch or by its parent.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -77,7 +83,10 @@ func addTree(w *fsnotify.Watcher, root string, dirs map[string]bool) error {
 			return filepath.SkipDir
 		}
 		dirs[p] = true
-		return w.Add(p)
+		if err := w.Add(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("watching %s: %w", root, err)

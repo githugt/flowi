@@ -190,3 +190,23 @@ func TestWatch_should_report_removal_of_a_renamed_directory(t *testing.T) {
 		return got[oldDir] == ChangeRemoved && got[moved] == ChangeCreated
 	})
 }
+
+func TestWatch_Given_a_root_that_is_not_there_When_started_Then_it_watches_the_others_without_failing(t *testing.T) {
+	// Before: the missing folder made Watch fail, so the app told the person live reload had stopped.
+	root := resolvedRoot(t)
+	missing := filepath.Join(t.TempDir(), "drafts", "scratch")
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	ch, err := Watch(ctx, []string{missing, root})
+	if err != nil {
+		t.Fatalf("Watch failed for a folder that is not there: %v", err)
+	}
+	file := filepath.Join(root, "requests", "auth", "login.req.yaml")
+	writeFile(t, file, "id: x\n")
+
+	got := next(t, ch)
+	if got.Err != nil || got.File != file || got.Root != root {
+		t.Fatalf("change %+v", got)
+	}
+}
