@@ -12,6 +12,7 @@ import { dependentsOf, tabsIn, unmountNote } from './unmount'
 import { collectionRoot } from './treewalk'
 import { copy } from './clip'
 import { changesNode } from './changes'
+import { runnableRow } from './runner'
 
 const needsTabsClosed = ['rename', 'delete', 'discardDraft']
 
@@ -49,7 +50,26 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
     items.splice(at >= 0 ? at : items.length, 0, ...adds, build)
   }
   items.push(...extraItems(ids))
+  // A collection, a folder of requests, a request or a flow can be run: from its row, with the way to run it chosen first.
+  const row = ids.length === 1 ? app.find(ids[0]) : undefined
+  if (runnableRow(row)) items.unshift(...runItems(ids[0]))
   return items
+}
+
+/** Run… opens the Run window; Run as… picks where it goes first (here, on a schedule, on a command line). */
+function runItems(row: string): MenuItem[] {
+  const open = (mode: string) => () => void app.openRunner(row, mode)
+  const as = (x: number, y: number) =>
+    ui.openMenu(x, y, [
+      { label: 'Here, now', run: open('here') },
+      { label: 'On a schedule', run: open('schedule') },
+      { label: 'Command line', run: open('cli') },
+    ])
+  return [
+    { label: 'Run…', run: open('here') },
+    { label: 'Run as…', run: () => as(ui.menuAt.x, ui.menuAt.y) },
+    { separator: true, label: '', run: () => {} },
+  ]
 }
 
 /** Entries the window adds to a row's menu itself: use an environment, relocate or unmount a missing collection, find the row on disk. */

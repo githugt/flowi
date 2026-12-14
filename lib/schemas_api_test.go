@@ -375,3 +375,66 @@ func TestLearnSchemas_Given_an_error_response_Then_it_never_widens_an_existing_s
 		t.Fatalf("changes %+v required %v ok %v err %v", changes, required, ok, err)
 	}
 }
+
+func TestLearnSchemas_Given_a_shape_the_schema_already_holds_Then_it_is_not_merged_again(t *testing.T) {
+	// Before: every send inferred and merged its body, even when the stored schema was made from that shape.
+	w := demoWorkspace(t)
+	target, _ := w.FindRequest("auth/login", "")
+	if _, err := w.LearnSchemas(target, "1", recordWith(200, nil, map[string]any{"token": "t", "expires": 3.0})); err != nil {
+		t.Fatal(err)
+	}
+	file := schemaPathOf(t, w, target, "1-200.json")
+	// A marker only a rewrite would remove: the file must be left alone when the shape is known.
+	mark := []byte(`{"type":"object","properties":{"token":{"type":"string"},"expires":{"type":"integer"}},"required":["token","expires"],"x-test-marker":true}`)
+	if err := os.WriteFile(file, mark, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.LearnSchemas(target, "1", recordWith(200, nil, map[string]any{"token": "t", "expires": 3.0})); err != nil {
+		t.Fatal(err) // learns the shape of the edited file once, as its stamp changed
+	}
+
+	changes, err := w.LearnSchemas(target, "1", recordWith(200, nil, map[string]any{"token": "other", "expires": 9.0}))
+
+	got, _ := os.ReadFile(file)
+	if err != nil || len(changes) != 0 || !strings.Contains(string(got), "x-test-marker") {
+		t.Fatalf("changes %v err %v file %s", changes, err, got)
+	}
+}
+
+func TestLearnSchemas_Given_a_new_shape_after_a_known_one_Then_it_still_widens(t *testing.T) {
+	w := demoWorkspace(t)
+	target, _ := w.FindRequest("auth/login", "")
+	known := map[string]any{"token": "t", "expires": 3.0}
+	for range 2 {
+		if _, err := w.LearnSchemas(target, "1", recordWith(200, nil, known)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	changes, err := w.LearnSchemas(target, "1", recordWith(200, nil, map[string]any{"token": "t"}))
+
+	if err != nil || len(changes) != 1 || changes[0].Change.Kind != schemainfer.OptionalField {
+		t.Fatalf("a new shape must widen the schema: %+v %v", changes, err)
+	}
+}
+
+func TestLearnSchemas_Given_the_schema_file_is_deleted_Then_it_is_learned_again(t *testing.T) {
+	w := demoWorkspace(t)
+	target, _ := w.FindRequest("auth/login", "")
+	body := map[string]any{"token": "t", "expires": 3.0}
+	for range 2 {
+		if _, err := w.LearnSchemas(target, "1", recordWith(200, nil, body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := schemaPathOf(t, w, target, "1-200.json")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := w.LearnSchemas(target, "1", recordWith(200, nil, body))
+
+	if _, statErr := os.Stat(file); err != nil || statErr != nil {
+		t.Fatalf("the deleted schema was not learned again: %v %v", err, statErr)
+	}
+}

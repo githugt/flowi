@@ -63,7 +63,7 @@ func checkNodeShape(n sites.Located[model.Node], known []model.NodeType, require
 	}
 	rules := paramRequired()[t]
 	if rule, ok := required[t]; ok {
-		rules = append(rules, rule)
+		rules = append(slices.Clone(rules), rule) // the shared list is not appended to in place
 	}
 	for _, rule := range rules {
 		if rule.missing(n.Value) {

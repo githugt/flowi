@@ -14,7 +14,7 @@ import (
 // postgresSource uses pgx, the pure Go PostgreSQL driver. Besides the read-only transaction every query runs in, the
 // session itself is started read-only, so no statement of it can write.
 func postgresSource() Source {
-	return sqlSource{open: openPostgres, readOnly: true}
+	return sqlSource{open: openPostgres, readOnly: true, redact: redactServer}
 }
 
 func openPostgres(q Query) (*sql.DB, error) {

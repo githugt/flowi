@@ -19,7 +19,14 @@ func reservedEnv(name string) bool {
 
 // EnvVarName returns the environment variable that overrides a key.
 func EnvVarName(key string) string {
-	return envPrefix + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(key))
+	// Before: a new strings.Replacer was built for every key, and FromEnviron names every key of the schema, so each
+	// send built a few hundred of them.
+	return envPrefix + strings.ToUpper(strings.Map(func(r rune) rune {
+		if r == '.' || r == '-' {
+			return '_'
+		}
+		return r
+	}, key))
 }
 
 // FromEnviron reads FLOWI_* overrides from an environ slice ("K=V").

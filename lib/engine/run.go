@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -172,12 +172,14 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 // saveReport writes the report as JSON, masked once more with every secret
 // the run read (a secret read late may postdate events built earlier).
 func (r *runner) saveReport(in RunInput, rep report.Run, prevErr error) (string, error) {
-	var buf bytes.Buffer
-	if err := report.WriteJSON(&buf, rep); err != nil {
+	// A strings.Builder hands its text over without a copy, and the masker returns the text itself when it holds no
+	// secret. Before: buf.String(), the masker and []byte() each copied the whole report.
+	var text strings.Builder
+	if err := report.WriteJSON(&text, rep); err != nil {
 		return "", errors.Join(prevErr, err)
 	}
 	file := filepath.Join(r.deps.DataDir(in.Collection.Manifest.ID), "runs", string(in.Flow.ID), r.runID+".json")
-	if err := writeFileAtomic(file, []byte(r.secrets.String(buf.String())), dataFileMode); err != nil {
+	if err := writeFileAtomicString(file, r.secrets.String(text.String()), dataFileMode); err != nil {
 		return "", errors.Join(prevErr, fmt.Errorf("saving the run report: %w", err))
 	}
 	return file, prevErr

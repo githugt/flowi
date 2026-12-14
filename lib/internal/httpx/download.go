@@ -31,7 +31,13 @@ func (c *Client) receive(resp *http.Response) (*Response, error) {
 	defer closeDecoder()
 	got := &Response{Status: resp.StatusCode, Proto: resp.Proto, Header: resp.Header, Encoding: encoding}
 	digest := sha256.New()
-	head, err := io.ReadAll(io.LimitReader(io.TeeReader(body, digest), c.opts.StreamThreshold+1))
+	// An uncompressed body is as long as Content-Length says, so its buffer is made once. Before: ReadAll started at
+	// 512 bytes and doubled, so a 320 KB body was copied about twenty times on its way in.
+	var hint int64
+	if encoding == "" {
+		hint = resp.ContentLength
+	}
+	head, err := readHead(io.TeeReader(body, digest), c.opts.StreamThreshold+1, hint)
 	if err != nil {
 		return nil, err
 	}
@@ -42,6 +48,30 @@ func (c *Client) receive(resp *http.Response) (*Response, error) {
 	}
 	got.RawSize, got.SHA256 = raw.n, hex.EncodeToString(digest.Sum(nil))
 	return got, nil
+}
+
+// readHead reads up to limit bytes from r. sizeHint is the length the body is expected to have, or 0 or less when it
+// is not known; a wrong hint only costs a regrow.
+func readHead(r io.Reader, limit, sizeHint int64) ([]byte, error) {
+	size := 512 // as io.ReadAll starts
+	if sizeHint > 0 && sizeHint < limit {
+		size = int(sizeHint) + 1 // one more, so the read that finds the end needs no room made
+	}
+	b := make([]byte, 0, size)
+	lr := io.LimitReader(r, limit)
+	for {
+		if len(b) == cap(b) {
+			b = append(b, 0)[:len(b)] // the buffer was too small: grow as append does
+		}
+		n, err := lr.Read(b[len(b):cap(b)])
+		b = b[:len(b)+n]
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				err = nil
+			}
+			return b, err
+		}
+	}
 }
 
 // decodedBody wraps raw in the decoder for encoding. An unknown encoding

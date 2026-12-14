@@ -18,6 +18,7 @@
     onpick,
     label,
     size = 'sm',
+    pill = false,
   }: {
     items: SegmentItem[]
     value: string
@@ -25,10 +26,13 @@
     /** What the group chooses, said to a screen reader. */
     label: string
     size?: 'sm' | 'xs'
+    /** A round track with one accent thumb that slides to the chosen side: for a mode of the whole window, not a filter. */
+    pill?: boolean
   } = $props()
+  const at = $derived(Math.max(0, items.findIndex((s) => s.id === value)))
 </script>
 
-<div class="seg {size}" role="radiogroup" use:radiogroup aria-label={label}>
+<div class="seg {size}" class:pill role="radiogroup" use:radiogroup aria-label={label} style:--n={items.length} style:--at={at}>
   {#each items as s (s.id)}
     <button type="button" role="radio" aria-checked={value === s.id} class:on={value === s.id} disabled={s.disabled} title={s.title} onclick={() => onpick(s.id)}>{s.label}</button>
   {/each}
@@ -43,4 +47,12 @@
   button:hover:not(:disabled):not(.on) { color: var(--text); background: var(--tint-hover); }
   button.on { background: var(--tint-sel); color: var(--text); }
   button:disabled { opacity: var(--op-disabled); cursor: default; }
+  /* The pill: equal sides, and the thumb is one shape that moves (a transform, so no layout) instead of each side filling in. */
+  .pill { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; gap: 0; overflow: visible; border: 0; border-radius: var(--r-pill); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+  .pill::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: var(--r-pill); background: var(--accent); box-shadow: var(--shadow-soft); transform: translateX(calc(var(--at) * 100%)); transition: transform 0.22s cubic-bezier(0.3, 0.8, 0.3, 1); }
+  /* The height follows the type size only: the same in Simple and Advanced, so the switch does not jump under the pointer. */
+  .pill button { position: relative; height: max(22px, calc(var(--font-size, 13px) * 1.7)); border-radius: var(--r-pill); padding: 0 14px; font-weight: 600; transition: color 0.2s; }
+  .pill button + button { border-left: 0; }
+  .pill button:hover:not(:disabled):not(.on) { background: none; }
+  .pill button.on { background: none; color: var(--on-accent); }
 </style>

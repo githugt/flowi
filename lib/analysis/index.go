@@ -3,6 +3,8 @@
 package analysis
 
 import (
+	"slices"
+
 	"github.com/githugt/flowi/lib/internal/sites"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -31,6 +33,18 @@ type index struct {
 	hookMemo  map[string][]Read    // root key → its reads as a hook step
 	needsMemo map[versionKey][]need
 	varsMemo  map[versionKey]map[string]bool // pre-hook vars
+	keptMemo  map[model.ID]keptWide          // collection id → what is kept for it and for everything
+}
+
+// keptNames is KeptNames over the index's collections. Before: every request node asked KeptNames, which walked every
+// node of the workspace, so analysing grew with the square of the workspace: 35 seconds for 500 requests and 200 flows.
+func (ix *index) keptNames(collection, request model.ID) []Kept {
+	wide, ok := ix.keptMemo[collection]
+	if !ok {
+		wide = wideKept(ix.collections, collection)
+		ix.keptMemo[collection] = wide
+	}
+	return slices.Concat(ownKept(ix.collections, collection, request), wide.coll, wide.global)
 }
 
 // caller is a request node and the root it is in.
@@ -52,7 +66,7 @@ type versionKey struct {
 
 func newIndex(cs []model.Collection) *index {
 	ix := &index{collections: cs, byID: map[model.ID]int{}, scopes: map[model.ID][]hookScope{}, callers: map[model.ID][]caller{},
-		refsMemo: map[string][]siteRef{}, hookMemo: map[string][]Read{}, needsMemo: map[versionKey][]need{}, varsMemo: map[versionKey]map[string]bool{}}
+		refsMemo: map[string][]siteRef{}, hookMemo: map[string][]Read{}, needsMemo: map[versionKey][]need{}, varsMemo: map[versionKey]map[string]bool{}, keptMemo: map[model.ID]keptWide{}}
 	for i, c := range cs {
 		ix.byID[c.Manifest.ID] = i
 		ix.scopes[c.Manifest.ID] = scopesOf(c)

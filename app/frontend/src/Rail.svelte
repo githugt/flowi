@@ -27,17 +27,23 @@
   let moreAt = $state<MenuAt>({ x: 0, y: 0 })
   const moreItems = $derived<MenuItem[]>(more.map((t) => ({ label: t.title, icon: t.icon, active: app.active === t.id, onselect: () => app.openScreen(t.id, t.title) })))
   // The pinned tools, then ⋯ for the rest, then Settings: one list, so each is drawn the same way.
-  const railButtons = [...tools, { id: 'more', title: 'More tools', icon: 'more', rail: true, menu: '' }, ...(settings ? [settings] : [])]
+  // Simple keeps five: Requests, Search, Environments, Secrets and Settings; Advanced has every group and tool.
+  const railButtons = $derived(
+    app.advanced
+      ? [...tools, { id: 'more', title: 'More tools', icon: 'more', rail: true, menu: '' }, ...(settings ? [settings] : [])]
+      : [...tools.filter((t) => t.id === 'screen:secrets'), ...(settings ? [settings] : [])],
+  )
   function toggleMore(button: HTMLElement) {
     moreAt = anchorAt(button.getBoundingClientRect(), { above: true, gap: -2 })
     moreOpen = !moreOpen
   }
   const moreActive = $derived(more.some((s) => s.id === app.active))
-  const groups = [
+  const everyGroup = [
     { icon: 'tree', title: 'Collections', id: 'collections' as RailGroup },
     { icon: 'variables', title: 'Environments', id: 'environments' as RailGroup },
     { icon: 'flow', title: 'Flows', id: 'flows' as RailGroup },
   ]
+  const groups = $derived(app.advanced ? everyGroup : everyGroup.filter((g) => g.id !== 'flows'))
 
   // Resting the pointer on the rail opens the tree after a moment, so crossing it on the way elsewhere does not; a click
   // (or the keyboard) opens it at once. Before: the tree opened the instant the pointer touched the rail.

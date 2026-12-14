@@ -34,7 +34,7 @@ describe('Tabs', () => {
     // Before: the Footer drew the Tabs itself; PanelTabs draws them (and the menu of the ones that do not fit) and the Footer places it.
     const tabs = Object.entries(users).find(([p]) => p.endsWith('PanelTabs.svelte'))![1]
     expect(tabs).toContain('<Tabs {label} size="sm" bare')
-    expect(footer).toMatch(/<PanelTabs[\s\S]*?\/>\s*<div class="rest"/)
+    expect(footer).toMatch(/<PanelTabs[\s\S]*?\/>(\{\/if\})?\s*<div class="rest"/)
     expect(footer).toMatch(/<div class="rest"[^>]*>\s*\{#if open === 'problems'\}/)
   })
 })

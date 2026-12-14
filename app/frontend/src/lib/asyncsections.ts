@@ -6,7 +6,7 @@ import type { RequestView } from './types'
 export function asyncSections(view: RequestView): string[] {
   const p = view.async?.block.Protocol
   const signIn = view.async?.auth ? ['Auth'] : view.async?.credentials.length ? ['Credentials'] : []
-  return ['Message', 'Headers', 'Receive', ...signIn, 'Binding', 'Variables', 'Extract', 'Assert', 'Outcomes', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Responses', 'Used by'].filter(
+  return ['Message', 'Headers', 'Receive', ...signIn, 'Binding', 'Variables', 'Extract', 'Assert', 'Outcomes', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Examples', 'Used by'].filter(
     (s) => !(s === 'Receive' && p === 'sns') && !(s === 'Message' && p === 'sse' && !view.async?.block.Send),
   )
 }

@@ -76,6 +76,9 @@ func buildIndex(cs []model.Collection) *index {
 	for _, c := range cs {
 		for _, req := range c.Requests {
 			for _, v := range req.Versions {
+				if v.Async != nil || v.GRPC != nil || v.Dataset != nil || v.File != nil {
+					continue // the replayer serves HTTP; the examples of the other kinds are kept for viewing and runs
+				}
 				// Ids and labels become directory names in the data dir.
 				if !names.AllValid(string(c.Manifest.ID), string(req.ID), v.Label) {
 					ix.skipped = append(ix.skipped, req.Path)

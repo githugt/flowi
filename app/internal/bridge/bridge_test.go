@@ -657,6 +657,20 @@ func TestSettingsService_State_Given_no_choice_When_read_Then_density_is_comfort
 	}
 }
 
+func TestSettingsService_State_Given_no_choice_When_read_Then_the_view_is_simple_and_a_choice_is_kept(t *testing.T) {
+	app, _ := fixture(t)
+	svc := app.Settings()
+
+	before := svc.State().Appearance.View
+	svc.Set("appearance.view", "advanced")
+	after := svc.State().Appearance.View
+
+	// Before: the window had one view, with every control; there was no way to ask for fewer.
+	if before != "simple" || after != "advanced" {
+		t.Fatalf("view before %q, after %q; want simple then advanced", before, after)
+	}
+}
+
 func TestSecretsService_State_should_list_secrets_without_values(t *testing.T) {
 	c := vmtest.SampleCollection()
 	b := &vmtest.Backend{Cols: []model.Collection{c}, SecretList: []flowi.SecretInfo{{Environment: "staging", Name: "password"}}}
@@ -2786,7 +2800,7 @@ func TestFlowService_Wrap_Given_nothing_selected_Then_it_says_to_select_steps_fi
 	flows, v, _ := openTwoUnits(t)
 	flows.Select(v.Node, "")
 
-	_, err := flows.Wrap(v.Node, "group")
+	_, err := flows.Wrap(v.Node, "parallel")
 
 	if err == nil || !strings.Contains(err.Error(), "select") {
 		t.Fatalf("err %v", err)

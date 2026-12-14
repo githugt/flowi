@@ -69,7 +69,7 @@
   import { fieldMarks } from './lib/whyfailed'
   import Problem from './Problem.svelte'
   import VersionDetails from './VersionDetails.svelte'
-  import StoredResponses from './StoredResponses.svelte'
+  import ExamplesTab from './ExamplesTab.svelte'
   import Verb from './Verb.svelte'
   import { isMac } from './lib/commands'
   import { hookBadge } from './lib/hookmode'
@@ -111,7 +111,7 @@
   const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'QUERY']
   // The registered WebDAV, CalDAV and other methods are not listed: they go through Custom…, which keeps their registered spelling.
   const CUSTOM = '\u0000custom'
-  const httpSections = ['Params', 'Headers', 'Body', 'Auth', 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Responses', 'Used by', 'Cookies']
+  const httpSections = ['Params', 'Headers', 'Body', 'Auth', 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Examples', 'Used by', 'Cookies']
   type Section = string
   // What a check or an extract on this kind of request can read, and the example its help gives.
   const checkContext = $derived(view.kind === 'http' ? 'request.check' : view.kind === 'dataset' ? 'dataset.check' : 'message.check')
@@ -119,8 +119,8 @@
   // Databases that take a login in the connection URL; a file or an SQLite path has none.
   const urlDriver = $derived(['postgres', 'mysql', 'mariadb'].includes(view.dataset?.block.Driver ?? ''))
   const sections = $derived.by(() => {
-    if (view.kind === 'dataset') return ['Query', 'Values', ...(urlDriver ? ['Credentials'] : []), 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Docs', 'Code', 'Responses', 'Used by']
-    if (view.kind === 'grpc') return ['Message', 'Headers', 'Receive', 'Auth', 'Proto', 'Variables', 'Extract', 'Assert', 'Outcomes', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Responses', 'Used by']
+    if (view.kind === 'dataset') return ['Query', 'Values', ...(urlDriver ? ['Credentials'] : []), 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Docs', 'Code', 'Examples', 'Used by']
+    if (view.kind === 'grpc') return ['Message', 'Headers', 'Receive', 'Auth', 'Proto', 'Variables', 'Extract', 'Assert', 'Outcomes', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Examples', 'Used by']
     if (view.kind === 'async') return asyncSections(view)
     return httpSections
   })
@@ -134,6 +134,10 @@
           ? ['Message', 'Headers', 'Receive', 'Credentials', 'Auth', 'Extract', 'Assert']
           : ['Params', 'Headers', 'Body', 'Auth', 'Extract', 'Assert'],
   )
+  // Simple shows the few sections most sends use, as words; everything else is under More. Advanced is the icon row it always was.
+  const simpleMain = $derived(
+    view.kind === 'dataset' ? ['Query', 'Values'] : view.kind === 'grpc' || view.kind === 'async' ? ['Message', 'Headers', 'Auth'] : ['Body', 'Headers', 'Auth'],
+  )
   const ICON_TAB_W = 37 // an icon tab and the gap after it
   const LABEL_W = 90 // room for the open tab's name
   const MORE_W = 84 // the More button before it is measured
@@ -146,24 +150,28 @@
   }
   // As many sections as fit are icon tabs: what most sends need first, then the rest in their usual
   // order. The others are under More, at the end of the row. The open section always has a tab.
-  const ordered = $derived([...mainOf.filter((s) => sections.includes(s)), ...sections.filter((s) => !mainOf.includes(s))])
+  const ordered = $derived.by(() => {
+    const main = app.advanced ? mainOf : simpleMain
+    return [...main.filter((s) => sections.includes(s)), ...sections.filter((s) => !main.includes(s))]
+  })
   let navWidth = $state(0)
   let reqWidth = $state(0)
   const stacked = $derived(stacksResponse(app.settings?.appearance.requestLayout, reqWidth, app.settings?.appearance.fontSize))
   // The height of the response under the request, when it goes there.
   let belowHeight = $state(320)
   let moreWidth = $state(0)
-  const fitting = $derived(tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length))
+  const fitting = $derived(app.advanced ? tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length) : simpleMain.filter((x) => sections.includes(x)).length)
   const mainSecs = $derived.by(() => {
     const shown = ordered.slice(0, fitting)
     if (shown.includes(section) || !shown.length) return shown
+    if (!app.advanced) return [...shown, section]
     return [...shown.slice(0, -1), section]
   })
   const moreSecs = $derived(ordered.filter((s) => !mainSecs.includes(s)))
   // A gRPC request's message is its Body and what it waits for is a Stream.
   const titleOf = (s: string) => sectionTitle(view.kind, s)
   const iconOf = (s: string) =>
-    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Outcomes: 'checks', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Responses: 'clock', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
+    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Outcomes: 'checks', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
   const configured = (s: string) => sectionConfigured(view, s)
   // The count badge: how many rows the section holds. Sections that are not lists keep the dot.
@@ -281,6 +289,14 @@
     ui.prompt({ title: 'Custom method', label: 'Method name (case matters: PURGE is not Purge)', initial: '', done: (name) => RequestService.SetMethod(node, name.trim()).catch(fail) })
   }
   const bodyKindOptions: DropOption[] = [['none', 'None'], ['text', 'Text'], ['form', 'Form'], ['file', 'File'], ['graphql', 'GraphQL']].map(([value, label]) => ({ value, label }))
+  // Simple: four choices. Raw takes every other text format (XML, YAML, plain), so none is out of reach; Advanced has them all.
+  const simpleBodyItems = [{ id: 'json', label: 'JSON' }, { id: 'form', label: 'Form' }, { id: 'file', label: 'File' }, { id: 'raw', label: 'Raw' }]
+  const simpleBody = $derived(view.bodyKind === 'text' ? (view.bodyFormat === 'json' ? 'json' : 'raw') : view.bodyKind === 'none' ? '' : view.bodyKind)
+  async function pickSimpleBody(id: string) {
+    if (id === 'form' || id === 'file') return void RequestService.SetBodyKind(node, id)
+    if (view.bodyKind !== 'text') await RequestService.SetBodyKind(node, 'text')
+    if (id === 'json' || view.bodyFormat === 'json') await RequestService.SetBodyFormat(node, id)
+  }
   const formatOptions: DropOption[] = formats.map((f) => ({ value: f, label: f.toUpperCase() }))
   const authOptions = $derived<DropOption[]>([...authKinds.map(([value, label]) => ({ value, label })), ...(view.auth.kind === 'basic' ? [{ value: 'basic', label: 'Basic (Authorization header)' }] : []), { value: 'use', label: 'Named authentication' }, ...view.auth.schemes.map((s) => ({ value: s.id, label: s.label }))])
   // The collection's named authentications, and the one in use even when it is gone, so the picker can say so.
@@ -701,8 +717,10 @@
         />
       </div>
       <!-- On demand, not a row: shown only when the URL has a {{variable}} or cannot be worked out. -->
-      <ResolvedAddress {view} />
-      {#if view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
+      {#if app.advanced}
+        <ResolvedAddress {view} />
+        {#if view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
+      {/if}
       {#if serverHasPassword(view.fullUrl)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}>⚠ Password in the URL</span>
       {/if}
@@ -747,11 +765,11 @@
       {@const badge = hookBadge(hooks)!}
       <span class="hookbadge"><Button small title={badge.title} onclick={() => (hooks = 'all')}><Icon name="hooks" size={12} /> {badge.text}</Button></span>
     {/if}
-    {#if view.snippet.text}
+    {#if app.advanced && view.snippet.text}
       <IconButton icon="code" label={showCodeLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} />
     {/if}
     <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
-    {#if buildTarget}
+    {#if app.advanced && buildTarget}
       <IconButton icon="flow" size={15} label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} />
     {/if}
     <div class="send" class:cancel={view.sending} data-tone={view.sending ? 'send' : action.tone} style:--act={`var(--act-${action.tone})`}>
@@ -760,7 +778,7 @@
       <button class="act main" aria-label={view.sending ? `Cancel the send, running for ${elapsedText(sendMs)}${isPhase(view.sendPhase) ? `, ${phaseWords[view.sendPhase]}` : ''}` : undefined} disabled={!view.sending && pending} aria-busy={!view.sending && pending} onclick={() => (view.sending ? sendMs >= 400 && RequestService.Cancel(node) : void send())}>
         {#if view.sending}<span class="stop" aria-hidden="true"></span>Cancel<span class="elapsed">{elapsedText(sendMs)}</span>{:else}{action.label}<kbd>{isMac() ? '⌘↵' : 'Ctrl+↵'}</kbd>{/if}
       </button>
-      <button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size={14} /></button>
+      {#if app.advanced}<button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size={14} /></button>{/if}
       {#if menu === 'send'}<Menu at={menuAt} minWidth={150} label="Send options" items={sendItems} onclose={() => (menu = null)} />{/if}
     </div>
     <SendLine {node} sending={view.sending} newest={view.exchanges?.[0]?.id} answered={!!view.exchanges?.[0] && isAnswered(view.exchanges[0].label)} phases={view.response?.phases ?? []} stage={view.sendPhase ?? ''} />
@@ -833,7 +851,7 @@
           {#each mainSecs as sec}
             <!-- Icons keep six tabs and More in a narrow pane; the open tab also shows its name, the others say it on hover. -->
             <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} onclick={() => (chosen = sec)}>
-              <Icon name={iconOf(sec)} size={15} />{#if section === sec}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
+              <Icon name={iconOf(sec)} size={15} />{#if section === sec || !app.advanced}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
             </button>
           {/each}
           </div>
@@ -845,12 +863,16 @@
         </div>
         {#if section === 'Body'}
           <div class="typebar">
-            <Dropdown title="Body type" options={bodyKindOptions} value={view.bodyKind} onpick={(k) => RequestService.SetBodyKind(node, k)} />
-            {#if view.bodyKind === 'text'}
+            {#if app.advanced}
+              <Dropdown title="Body type" options={bodyKindOptions} value={view.bodyKind} onpick={(k) => RequestService.SetBodyKind(node, k)} />
+            {:else if view.bodyKind !== 'graphql'}
+              <Segmented label="Body type" items={simpleBodyItems} value={simpleBody} onpick={pickSimpleBody} />
+            {/if}
+            {#if app.advanced && view.bodyKind === 'text'}
               <Dropdown title="Format" options={formatOptions} value={view.bodyFormat} onpick={(f) => RequestService.SetBodyFormat(node, f)} />
               <Toggle checked={bodyWrap.on} onchange={setBodyWrap} title="Wrap long lines in the body box instead of scrolling sideways">Wrap</Toggle>
             {/if}
-            {#if view.bodyKind === 'text' && view.bodyFormat === 'json'}
+            {#if app.advanced && view.bodyKind === 'text' && view.bodyFormat === 'json'}
               {#if view.jsonrpc}
                 <span class="rpc" title="This body is a JSON-RPC 2.0 call. Its parameters are edited above.">
                   <span class="muted">JSON-RPC</span>
@@ -861,7 +883,7 @@
                 <Button variant="link" title="Wrap this body as the parameters of a JSON-RPC 2.0 call" onclick={() => RequestService.MakeJSONRPC(node)}>Make it a JSON-RPC call</Button>
               {/if}
             {/if}
-            {#if view.bodyKind === 'form'}
+            {#if app.advanced && view.bodyKind === 'form'}
               <Toggle checked={view.multipart} onchange={(on) => RequestService.SetMultipart(node, on)}>Multipart</Toggle>
             {/if}
           </div>
@@ -1021,8 +1043,8 @@
             {@render builtIns()}
           {:else if section === 'Code'}
             <RequestExtras {view} which="snippet" />
-          {:else if section === 'Responses'}
-            <StoredResponses {view} />
+          {:else if section === 'Examples'}
+            <ExamplesTab {view} />
           {:else if section === 'Used by'}
             <RequestExtras {view} which="usedby" />
           {:else if section === 'Cookies'}
@@ -1126,7 +1148,15 @@
   .tab.on .tabcount { position: static; margin-left: 2px; }
   .tab:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--line); }
   .tab.on, .tab.on:hover:not(:disabled) { color: var(--text); border-bottom-color: var(--accent); }
+  /* Simple: words, and the open one a filled shape rather than a thin underline. */
+  /* The filled shape sits inside the bar, centred, at a fixed height. Before: the shape was the platform button's 32px minimum plus
+     padding plus a 4px margin, taller than the 38px bar, so it stuck up over the row above. */
+  :global(:root[data-view='simple']) .secnav, :global(:root[data-view='simple']) .sectabs { align-items: center; }
+  :global(:root[data-view='simple']) .tab { height: calc(var(--tabbar-h) - 10px); min-height: 0; padding: 0 12px; border-bottom: 0; border-radius: var(--r-sm); }
+  :global(:root[data-view='simple']) .tab :global(svg) { display: none; }
+  :global(:root[data-view='simple']) .tab.on, :global(:root[data-view='simple']) .tab.on:hover:not(:disabled) { background: var(--tint-accent); font-weight: 600; }
   .more-secs { flex: none; margin: 0 0 4px auto; padding-left: 6px; }
+  :global(:root[data-view='simple']) .more-secs { margin: 0 0 0 auto; }
   .more-secs.on :global(.btn) { border-color: var(--accent); }
   .labelsbox { flex: none; padding: 2px 2px var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
   .docsbar { flex: none; display: flex; gap: 2px; padding: 0 0 6px; }

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -107,4 +108,35 @@ func writeShortResponse(buf *bufio.ReadWriter) {
 	_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\nContent-Type: text/plain\r\n\r\n")
 	_, _ = buf.WriteString(strings.Repeat("x", 5000))
 	_ = buf.Flush()
+}
+
+func TestReadHead_should_read_what_ReadAll_would_whatever_the_hint(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789"), 5000)
+	for name, hint := range map[string]int64{"exact": int64(len(data)), "none": 0, "too small": 10, "too big": int64(len(data)) * 3, "negative": -1} {
+		got, err := readHead(bytes.NewReader(data), int64(len(data))+1, hint)
+		if err != nil || !bytes.Equal(got, data) {
+			t.Errorf("%s: %d bytes, err %v", name, len(got), err)
+		}
+	}
+	if got, _ := readHead(bytes.NewReader(data), 100, 0); len(got) != 100 {
+		t.Errorf("the limit was not kept: %d", len(got))
+	}
+	if got, err := readHead(bytes.NewReader(nil), 100, 0); err != nil || got == nil {
+		t.Errorf("an empty body must be an empty slice, not nil: %v %v", got, err)
+	}
+}
+
+func TestReadHead_should_allocate_little_more_than_the_body_when_its_length_is_known(t *testing.T) {
+	// Before: ReadAll doubled from 512 bytes, so a 300 KB body cost about twice its size in copies.
+	data := bytes.Repeat([]byte("x"), 300_000)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if _, err := readHead(bytes.NewReader(data), int64(len(data))+1, int64(len(data))); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&after)
+
+	if used := after.TotalAlloc - before.TotalAlloc; used > 450_000 {
+		t.Fatalf("%d bytes allocated for a 300000 byte body", used)
+	}
 }

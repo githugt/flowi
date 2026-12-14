@@ -18,23 +18,28 @@
   // answers every pointer move of a drag with the slot to mark.
   import { wheelReader } from './lib/wheel'
   import { clamp } from './lib/clamp'
+  import { fitView, FIT_MIN_K } from './lib/canvasfit'
   import { minimapView, minimapWorthIt } from './lib/minimap'
   import { footerShows } from './lib/footerdock.svelte'
   import { untrack, type Snippet } from 'svelte'
   import { innermost } from './lib/hit'
   import { blockedUnits, hintOf, type WireKind, type WireTarget } from './lib/wiretargets'
   import { paintOrder } from './lib/zorder'
-  import { detailLevel, portRadius } from './lib/detail'
+  import { DETAIL_FROM, detailLevel, portRadius, zoomLevel } from './lib/detail'
+  import { hiddenInOverview, rollup } from './lib/groups'
   import { edgeTaken, running, throughStatus } from './lib/edgetaken'
-  import type { Card, DataEdge, Diagram, Edge, Face, Lane, Slot, Unit } from './lib/types'
+  import type { Card, DataEdge, Diagram, Edge, Face, GroupBox, Lane, Slot, Unit } from './lib/types'
   import { STACK, downPoints, roundedPath, routeCentre, squarePoints, turnsBack } from './lib/stackpath'
   import StepCard from './StepCard.svelte'
   import EdgeCard from './EdgeCard.svelte'
+  import GroupFrame from './GroupFrame.svelte'
   import { edgeCards, keepStart } from './lib/edgecards'
   import { debounced } from './lib/debounce'
   import { arrowEdges, arrowKey, arrowMarker, arrowOutcomes, outcomeOfPort, outcomesOfCard, toggled } from './lib/arrows'
   import { CARD, COLOUR_NAMES, openAfterClick, portLine, type OpenRow } from './lib/card'
   import { boxShown, dismissedFor, selectionKey, wasClick } from './lib/stepbox'
+
+  export type GroupOp = 'fold' | 'rename' | 'colour' | 'note' | 'ungroup' | 'add' | 'skip' | 'delete'
 
   export interface CanvasView {
     x: number
@@ -69,6 +74,8 @@
     oncolour,
     onarrows,
     oncase,
+    onnote,
+    ongroup,
     ondrag,
     ondrop,
     oncancel,
@@ -118,6 +125,9 @@
     oncolour?: (step: string, colour: string) => void
     onarrows?: (step: string, style: string) => void // the selected card's arrows tool: '' for square, 'curved'
     oncase?: (step: string, index: number, e: MouseEvent) => void // a Route's case port label (Edit only)
+    onnote?: (step: string, text: string) => void // the selected card's note was typed; '' removes it
+    /** What was done to a group (see model.Node.Group): fold it, rename it, colour or note it, take it apart, add a step after it, skip or delete its steps. */
+    ongroup?: (op: GroupOp, g: GroupBox, arg: string, e?: MouseEvent) => void
     ondrag: (info: DragInfo) => void
     ondrop: (info: DragInfo) => void
     oncancel: () => void
@@ -142,7 +152,7 @@
 
   const MIN_K = 0.15
   const MAX_K = 3
-  // A flow opens no further out than this, so its step names stay readable; Fit still shows all of it.
+  // A flow opens no further out than this, so its step names stay readable (Fit goes out to FIT_MIN_K).
   const READABLE_K = 0.8
   const SNAP_PX = 24 // screen points
   const DRAG_THRESHOLD = 4 // screen points before a press becomes a drag
@@ -521,6 +531,7 @@
   function backgroundClicked() {
     open = null
     pickedEdge = ''
+    pickedGroup = ''
     pickedPorts = { unit: '', ports: [] }
     dismissedSel = dismissedFor(selection)
   }
@@ -790,20 +801,17 @@
     oncancel()
   }
 
-  /** Shows the whole flow, or with minK, as much of it as fits at that zoom, starting from its left end. */
-  export function fit(minK = MIN_K) {
+  /** Shows the whole flow when that stays readable; otherwise minK (FIT_MIN_K) from the flow's left end. See lib/canvasfit.ts. */
+  export function fit(minK = FIT_MIN_K) {
     if (!units.length) return
     const r = svg.getBoundingClientRect()
     // The + on each side of the flow is part of the picture: room for them on the left and right.
-    const minX = Math.min(...units.map((u) => u.x), start ? edge.start.x : Infinity) - (onadd ? ADD_GAP + 14 : 0)
+    const pad = onadd ? ADD_GAP + 14 : 0
+    const minX = Math.min(...units.map((u) => u.x), start ? edge.start.x : Infinity) - pad
     const minY = Math.min(...units.map((u) => u.y))
-    const maxX = Math.max(...units.map((u) => u.x + u.w), edge.end ? edge.end.x + edge.end.w : -Infinity) + (onadd ? ADD_GAP + 14 : 0)
+    const maxX = Math.max(...units.map((u) => u.x + u.w), edge.end ? edge.end.x + edge.end.w : -Infinity) + pad
     const maxY = Math.max(...units.map((u) => u.y + u.h))
-    const whole = Math.min((r.width - 80) / (maxX - minX), (r.height - 80) / (maxY - minY))
-    const k = Math.min(MAX_K, Math.max(minK, whole))
-    const width = (maxX - minX) * k
-    const x = width <= r.width - 80 ? (r.width - width) / 2 - minX * k : 40 - minX * k
-    view = { k, x, y: (r.height - (maxY - minY) * k) / 2 - minY * k }
+    view = fitView({ x: minX, y: minY, w: maxX - minX, h: maxY - minY }, r.width, r.height, minK)
   }
 
   // The unit whose step is being pointed at, for a moment, so the eye finds it.
@@ -942,7 +950,29 @@
   // Zoomed far out a card is a tile, and the ports grow so they can still be hit.
   const detail = $derived(detailLevel(view.k))
   const portR = $derived(portRadius(view.k))
-  const painted = $derived(paintOrder(units, selectedUnits, moving?.id, (u) => !!u.card))
+  // The zoom level changes only at its thresholds, so the groups redraw there and not on every wheel tick.
+  const level = $derived(zoomLevel(view.k))
+  const groups = $derived(diagram.groups ?? [])
+  // At the overview a group is one block that stands for its steps; a folded group is one unit already.
+  const hidden = $derived(level === 'overview' ? hiddenInOverview(groups) : new Set<string>())
+  const painted = $derived(paintOrder(units, selectedUnits, moving?.id, (u) => !!u.card).filter((u) => !hidden.has(u.id) && u.kind !== 'folded'))
+  const resultOfGroup = (g: GroupBox) => rollup(g.steps, statuses)
+  // The group whose toolbar shows: picked on its header, let go of when a step is picked.
+  let pickedGroup = $state('')
+  $effect(() => {
+    if (selection.length) pickedGroup = ''
+  })
+  function pickGroup(g: GroupBox, e: PointerEvent) {
+    if (e.button === 2) return
+    e.stopPropagation()
+    pickedGroup = g.id
+    onselect('', false)
+  }
+  /** Zooms in on a group so its steps are cards again: a click on its block at the overview. */
+  function zoomToGroup(g: GroupBox) {
+    const r = svg.getBoundingClientRect()
+    view = fitView({ x: g.x, y: g.y, w: g.w, h: g.h }, r.width, r.height, DETAIL_FROM)
+  }
   // A + on each side of a card: on the selected one, else the right + after the last card (the one
   // reaching furthest right) and the left + before the first. There was only the right one, so a step
   // could not be added in front of another.
@@ -1029,7 +1059,13 @@
   <rect width="100%" height="100%" fill="url(#grid)" />
 
   <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-    {#each diagram.lanes as l}
+    {#each groups.filter((g) => !g.folded && level !== 'overview') as g (g.id)}
+      <GroupFrame {g} result={resultOfGroup(g)} selected={pickedGroup === g.id} toolbar={pickedGroup === g.id && editable && !moving && !link} {editable}
+        onpick={(e) => pickGroup(g, e)} onfold={() => ongroup?.('fold', g, 'on')} onzoom={() => zoomToGroup(g)}
+        onrename={(n) => ongroup?.('rename', g, n)} onnote={(t) => ongroup?.('note', g, t)} oncolour={(c) => ongroup?.('colour', g, c)}
+        onungroup={() => ongroup?.('ungroup', g, '')} onadd={(e) => ongroup?.('add', g, '', e)} onskip={() => ongroup?.('skip', g, '')} ondelete={() => ongroup?.('delete', g, '')} />
+    {/each}
+    {#each diagram.lanes.filter((l) => !hidden.has(l.container)) as l}
       {@const owner = byId.get(l.container)}
       {@const inLane = units.filter((u) => u.parent === l.container && u.x >= l.x && u.x < l.x + l.w && u.y >= l.y && u.y < l.y + l.h)}
       {@const first = inLane.reduce<Unit | null>((best, u) => (!best || u.y < best.y || (u.y === best.y && u.x < best.x) ? u : best), null)}
@@ -1057,7 +1093,7 @@
       {/if}
     {/each}
 
-    {#each dataArcs as a}
+    {#each level === 'overview' ? [] : dataArcs as a}
       <path class="data" class:hot={a.hot} d={a.d} marker-end="url(#dataarrow)" />
       {#if a.hot}<text class="datalabel" class:hot={a.hot} x={a.lx} y={a.ly} text-anchor="middle">{a.label}</text>{/if}
     {/each}
@@ -1098,7 +1134,7 @@
     {/if}
 
     {#each diagram.edges as e}
-      {#if !e.into}
+      {#if !e.into && !(hidden.has(e.from) && hidden.has(e.to))}
         {@const either = !e.fail && !e.outcome && diagram.edges.some((x) => (x.fail || !!x.outcome) && !x.goto && x.from === e.from && x.to === e.to)}
         <path class="edge" class:fail={e.fail} class:named={!!e.outcome} style:stroke={edgeTone(e)} d={edgePath(e)} marker-end={markerOf(e)} />
         <path class="flow" class:fail={e.fail} class:named={!!e.outcome} class:live={live(e)} class:still={!going} style:stroke={edgeTone(e)} d={edgePath(e)} />
@@ -1119,7 +1155,7 @@
         {#if u.card && card?.face}
           <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} skipped={card.skipped} breakpoint={card.break} paused={card.paused} note={card.skipNote} colour={card.color || undefined}
             toolbar={!!ontoolbar && editable && selection.length === 1 && selectedUnits.has(u.id) && !moving && !link}
-            ontool={(tool, e) => ontoolbar?.(tool, u.nodes[u.core ?? 0], e)} oncolour={(c) => oncolour?.(u.nodes[u.core ?? 0], c)} arrowStyle={card.arrowStyle} onarrows={(style) => onarrows?.(u.nodes[u.core ?? 0], style)}
+            ontool={(tool, e) => ontoolbar?.(tool, u.nodes[u.core ?? 0], e)} oncolour={(c) => oncolour?.(u.nodes[u.core ?? 0], c)} userNote={card.note ?? ''} onnote={(t) => onnote?.(u.nodes[u.core ?? 0], t)} arrowStyle={card.arrowStyle} onarrows={(style) => onarrows?.(u.nodes[u.core ?? 0], style)}
             onopen={onopen && (u.types[0] === 'request' || u.types[0] === 'subflow') ? () => onopen(u.nodes[u.core ?? 0]) : undefined} openLabel={u.types[0] === 'subflow' ? 'Open flow' : 'Open request'}
             oncase={oncase ? (i, e) => oncase(u.nodes[u.core ?? 0], i, e) : undefined}
             onrow={(key) => rowClicked(u, key)} onport={(e, port) => onport(e, u, port)} pickedPorts={pickedPorts.unit === u.id ? pickedPorts.ports : []} onaddon={onaddon && editable && !endsRun(u) ? (port, e) => onaddon(coreOf(u), outcomeOfPort(port), e.clientX, e.clientY) : undefined} ondataport={ondata ? (e) => ondataport(e, u) : undefined} />
@@ -1193,6 +1229,14 @@
         {#if !u.headW && !u.card}<circle class="port" cx={u.w} cy={portY(u) - at(u).y} r="6" role="button" tabindex="-1" aria-label="Drag to make another step wait for this one" onpointerdown={(e) => onport(e, u)}><title>Drag onto another step to make it wait for this one</title></circle>{/if}
         {#if resultOf(u) && !u.card}<text class="result {status}" x={u.w - 10} y={(u.above ?? 0) + (isBlock(u) ? cell(u, u.core ?? 0).h : u.h) - 8} text-anchor="end">{resultOf(u)}</text>{/if}
       </g>
+    {/each}
+
+    <!-- A group folded to a block, and at the overview every group: one block with its name and how its steps went. -->
+    {#each groups.filter((g) => g.folded || level === 'overview') as g (g.id)}
+      <GroupFrame {g} block result={resultOfGroup(g)} selected={pickedGroup === g.id} toolbar={pickedGroup === g.id && editable && !moving && !link && level !== 'overview'} {editable}
+        onpick={(e) => pickGroup(g, e)} onfold={() => ongroup?.('fold', g, g.folded ? 'off' : 'on')} onzoom={() => zoomToGroup(g)}
+        onrename={(n) => ongroup?.('rename', g, n)} onnote={(t) => ongroup?.('note', g, t)} oncolour={(c) => ongroup?.('colour', g, c)}
+        onungroup={() => ongroup?.('ungroup', g, '')} onadd={(e) => ongroup?.('add', g, '', e)} onskip={() => ongroup?.('skip', g, '')} ondelete={() => ongroup?.('delete', g, '')} />
     {/each}
 
     <!-- The port of a failure route sits on the card's bottom edge, over the card. -->
@@ -1307,7 +1351,7 @@
   <span>{Math.round(view.k * 100)}%</span>
   <button onclick={() => zoomAt(svg.clientWidth / 2, svg.clientHeight / 2, 1.25)}>+</button>
   <button onclick={() => fit()}>Fit</button>
-  {#if data.length}<button class:on={showData} title="Show where values pass from one step to another" onclick={() => (showData = !showData)}>Data</button>{/if}
+  {#if data.length}<button class:on={showData} aria-pressed={showData} title="Show the values each step passed on" onclick={() => (showData = !showData)}>Show data</button>{/if}
 </div>
 
 <style>

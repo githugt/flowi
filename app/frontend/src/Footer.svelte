@@ -142,6 +142,9 @@
     }),
   )
 
+  // Simple keeps the status bar to Idle and the collection: a panel's tab is drawn only while that panel is open or, for Problems, when there is one.
+  const shownTabs = $derived(app.advanced ? tabs : tabs.filter((t) => t.id === open || (t.id === 'problems' && items > 0)))
+
   // What opening the workspace found shows once, unasked: the panel opens on it.
   let openedOnProblems = false
   $effect(() => {
@@ -210,7 +213,7 @@
 
 <footer style:--env={band}>
   <div class="row" bind:clientWidth={rowW}>
-    <PanelTabs label="Panels" items={tabs} active={open} onpick={(id) => pick(id as FooterTab)} room={tabRoom} keep={['inspector', 'results']} after={mark} />
+    {#if shownTabs.length}<PanelTabs label="Panels" items={shownTabs} active={open} onpick={(id) => pick(id as FooterTab)} room={tabRoom} keep={['inspector', 'results']} after={mark} />{/if}
     <div class="rest" bind:clientWidth={restW}>
     {#if open === 'problems'}
       <span class="sum">{app.panels.summary}</span>
@@ -232,7 +235,7 @@
       {/each}
     </span>
     {#if app.settings?.appearance.hideSensitive}<Button variant="ghost" small title="Secrets are blurred on screen. Click to show them again." onclick={() => SettingsService.Set('ui.hide_sensitive', 'false')}>Secrets hidden</Button>{/if}
-    {#if verLabel}<span class="ver-tab" title="A request can keep several versions, different shapes of the same call. This is the one open here, and the overlays laid over it.">{verLabel}</span>{/if}
+    {#if app.advanced && verLabel}<span class="ver-tab" title="A request can keep several versions, different shapes of the same call. This is the one open here, and the overlays laid over it.">{verLabel}</span>{/if}
     {#if where.name}
       {#if where.scratch}
         <span class="where-tab" title="Drafts: not in a collection folder yet. Save one to keep it.">Drafts</span>

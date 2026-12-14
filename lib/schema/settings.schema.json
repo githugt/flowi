@@ -435,6 +435,15 @@
           ],
           "default": "auto"
         },
+        "view": {
+          "type": "string",
+          "enum": [
+            "simple",
+            "advanced"
+          ],
+          "default": "simple",
+          "description": "How much the GUI shows: simple (the default: what you need to send a request and read the answer) or advanced (every control and every detail)."
+        },
         "density": {
           "type": "string",
           "enum": [

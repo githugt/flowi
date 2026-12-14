@@ -1241,6 +1241,40 @@ export class Node {
              */
             this["ArrowStyle"] = "";
         }
+        if (!("Note" in $$source)) {
+            /**
+             * Note is a line of text the canvas shows above the step. It is not a step: no arrow reaches it, a run never reads
+             * it, and the flow's logic does not depend on it. Like Color it is a view only.
+             * @member
+             * @type {string}
+             */
+            this["Note"] = "";
+        }
+        if (!("Group" in $$source)) {
+            /**
+             * Group names the group of steps this step is drawn in, "" for none: neighbouring steps of one list with the same
+             * Group are drawn in one named box that can be folded and shows how its steps went. A group is for the people
+             * reading the flow: it changes nothing about the run. GroupColor and GroupNote belong to the group; the first
+             * step of the group says what they are, and the canvas keeps them the same on every step of it.
+             * @member
+             * @type {string}
+             */
+            this["Group"] = "";
+        }
+        if (!("GroupColor" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["GroupColor"] = "";
+        }
+        if (!("GroupNote" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["GroupNote"] = "";
+        }
         if (!("Skipped" in $$source)) {
             /**
              * Skipped says the step does not run, in any run of the flow, until the mark is taken off: the step and
@@ -1330,15 +1364,15 @@ export class Node {
         const $$createField4_0 = $$createType13;
         const $$createField5_0 = $$createType13;
         const $$createField6_0 = $$createType13;
-        const $$createField19_0 = $$createType19;
-        const $$createField20_0 = $$createType21;
-        const $$createField21_0 = $$createType12;
-        const $$createField22_0 = $$createType23;
-        const $$createField23_0 = $$createType12;
-        const $$createField24_0 = $$createType12;
-        const $$createField25_0 = $$createType25;
-        const $$createField26_0 = $$createType27;
-        const $$createField27_0 = $$createType8;
+        const $$createField23_0 = $$createType19;
+        const $$createField24_0 = $$createType21;
+        const $$createField25_0 = $$createType12;
+        const $$createField26_0 = $$createType23;
+        const $$createField27_0 = $$createType12;
+        const $$createField28_0 = $$createType12;
+        const $$createField29_0 = $$createType25;
+        const $$createField30_0 = $$createType27;
+        const $$createField31_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Needs" in $$parsedSource) {
             $$parsedSource["Needs"] = $$createField4_0($$parsedSource["Needs"]);
@@ -1350,31 +1384,31 @@ export class Node {
             $$parsedSource["AfterOutcome"] = $$createField6_0($$parsedSource["AfterOutcome"]);
         }
         if ("Request" in $$parsedSource) {
-            $$parsedSource["Request"] = $$createField19_0($$parsedSource["Request"]);
+            $$parsedSource["Request"] = $$createField23_0($$parsedSource["Request"]);
         }
         if ("Subflow" in $$parsedSource) {
-            $$parsedSource["Subflow"] = $$createField20_0($$parsedSource["Subflow"]);
+            $$parsedSource["Subflow"] = $$createField24_0($$parsedSource["Subflow"]);
         }
         if ("Body" in $$parsedSource) {
-            $$parsedSource["Body"] = $$createField21_0($$parsedSource["Body"]);
+            $$parsedSource["Body"] = $$createField25_0($$parsedSource["Body"]);
         }
         if ("Branches" in $$parsedSource) {
-            $$parsedSource["Branches"] = $$createField22_0($$parsedSource["Branches"]);
+            $$parsedSource["Branches"] = $$createField26_0($$parsedSource["Branches"]);
         }
         if ("Then" in $$parsedSource) {
-            $$parsedSource["Then"] = $$createField23_0($$parsedSource["Then"]);
+            $$parsedSource["Then"] = $$createField27_0($$parsedSource["Then"]);
         }
         if ("Else" in $$parsedSource) {
-            $$parsedSource["Else"] = $$createField24_0($$parsedSource["Else"]);
+            $$parsedSource["Else"] = $$createField28_0($$parsedSource["Else"]);
         }
         if ("Cases" in $$parsedSource) {
-            $$parsedSource["Cases"] = $$createField25_0($$parsedSource["Cases"]);
+            $$parsedSource["Cases"] = $$createField29_0($$parsedSource["Cases"]);
         }
         if ("Values" in $$parsedSource) {
-            $$parsedSource["Values"] = $$createField26_0($$parsedSource["Values"]);
+            $$parsedSource["Values"] = $$createField30_0($$parsedSource["Values"]);
         }
         if ("Params" in $$parsedSource) {
-            $$parsedSource["Params"] = $$createField27_0($$parsedSource["Params"]);
+            $$parsedSource["Params"] = $$createField31_0($$parsedSource["Params"]);
         }
         return new Node(/** @type {Partial<Node>} */($$parsedSource));
     }

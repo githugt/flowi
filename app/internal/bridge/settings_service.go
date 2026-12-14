@@ -65,6 +65,8 @@ type Appearance struct {
 	SendButton string `json:"sendButton"`
 	// RequestLayout is where a response goes: auto, side-by-side or stacked.
 	RequestLayout string `json:"requestLayout"`
+	// View is how much the window shows: simple or advanced.
+	View string `json:"view"`
 	// Density is how much room rows and controls take: comfortable or compact.
 	Density string `json:"density"`
 	Font    string `json:"font"`
@@ -179,6 +181,8 @@ func (s *SettingsService) fillAppearance(a *Appearance, f vm.SettingField) {
 		a.SendButton = f.Value
 	case "appearance.request_layout":
 		a.RequestLayout = f.Value
+	case "appearance.view":
+		a.View = f.Value
 	case "appearance.density":
 		a.Density = f.Value
 	case "appearance.font":

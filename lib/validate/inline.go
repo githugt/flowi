@@ -4,6 +4,7 @@ package validate
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/nodes"
@@ -19,7 +20,13 @@ func missingParam(key string) requiredField {
 // paramRequired is what node types need beyond their typed fields: every
 // spec parameter marked required, plus rules that depend on other
 // parameters.
-func paramRequired() map[model.NodeType][]requiredField {
+func paramRequired() map[model.NodeType][]requiredField { return requiredByType() }
+
+// requiredByType is built once and shared, so callers only read it. Before: paramRequired built every spec again for
+// each node validated.
+var requiredByType = sync.OnceValue(buildParamRequired) //nolint:gochecknoglobals // a read-only table built once
+
+func buildParamRequired() map[model.NodeType][]requiredField {
 	out := map[model.NodeType][]requiredField{}
 	for _, s := range nodes.Specs() {
 		for _, p := range s.Params {

@@ -9,9 +9,12 @@ vi.mock('@wailsio/runtime', async () => (await import('./lib/fakewails')).fake.r
 vi.mock('../bindings/github.com/githugt/flowi/app/internal/bridge', async () => (await import('./lib/fakewails')).fake.bridge())
 
 import ResponsePane from './ResponsePane.svelte'
+import { app } from './lib/app.svelte'
 
 beforeEach(() => {
   fake.reset()
+  // The Actions menu and the comparison are Advanced: Simple keeps the response quiet.
+  app.settings = { appearance: { view: 'advanced' } } as never
   fake.answer('RequestService.CompareWith', () => ({ headers: [], body: [], bodyMode: 'json', same: true }))
 })
 afterEach(cleanup)

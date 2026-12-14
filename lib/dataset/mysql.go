@@ -15,7 +15,7 @@ import (
 // mysqlSource serves MySQL and MariaDB with go-sql-driver/mysql, a pure Go driver. The server is a URL:
 // mysql://user:password@host:3306/database?tls=true
 func mysqlSource() Source {
-	return sqlSource{open: openMySQL, readOnly: true}
+	return sqlSource{open: openMySQL, readOnly: true, redact: redactServer}
 }
 
 func openMySQL(q Query) (*sql.DB, error) {

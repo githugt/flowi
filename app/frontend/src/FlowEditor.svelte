@@ -16,10 +16,10 @@
   import { confirmDeleteSteps } from './lib/flowDelete'
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { DiskDiff } from './lib/diskdiff'
-  import type { FlowView, SavedRunView, Slot, StepChoice, WireChoices } from './lib/types'
+  import type { FlowView, GroupBox, SavedRunView, Slot, StepChoice, WireChoices } from './lib/types'
   import { LIVE, backToLive, closeRunPanel, inspectorOpen, openRunPanel, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel } from './lib/runpanels.svelte'
   import { registerFlowActions } from './lib/flowactions'
-  import Canvas, { type DragInfo } from './Canvas.svelte'
+  import Canvas, { type DragInfo, type GroupOp } from './Canvas.svelte'
   import { copy, paste } from './lib/clip'
   import { pasteNote } from './lib/pastenote'
   import { addedSteps, followRun, runningStep, setFollowRun } from './lib/canvasfollow.svelte'
@@ -278,6 +278,9 @@
     } else if (clip) {
       e.preventDefault()
       void clipKey(clip)
+    } else if (mod && isLetter(e, 'g') && !typing && editing && view.selection.length > 1) {
+      e.preventDefault()
+      void groupSelected()
     } else if (mod && isLetter(e, 's') && !embedded) {
       e.preventDefault()
       void app.save(node)
@@ -455,6 +458,8 @@
       items.push({ label: '', separator: true, run: () => {} })
     }
     if (editing) items.push({ label: 'Paste', run: () => void clipKey('paste') })
+    if (editing && view.selection.includes(step) && view.selection.length > 1) items.push({ label: 'Group these steps (Ctrl+G)', run: () => void groupSelected() })
+    if (editing && view.diagram.groups?.some((g) => g.steps.includes(step))) items.push({ label: 'Ungroup', run: () => FlowService.Ungroup(node, step).catch(ui.fail) })
     if (editing) items.push({ label: '', separator: true, run: () => {} })
     if (editing) {
       items.push({ label: SKIP_LABEL, checked: skipped, run: () => toggleSkip(step) })
@@ -467,6 +472,32 @@
   }
   const onColour = (step: string, colour: string) => FlowService.SetColor(node, step, colour).catch(ui.fail)
   const onArrows = (step: string, style: string) => FlowService.SetArrowStyle(node, step, style).catch(ui.fail)
+  const onNote = (step: string, text: string) => FlowService.SetNote(node, step, text).catch(ui.fail)
+  // A group is a framed, foldable label on the canvas: nothing about the run changes. Folding is kept with the flow's layout.
+  function onGroup(op: GroupOp, g: GroupBox, arg: string, e?: MouseEvent) {
+    const first = g.steps[0]
+    const last = g.steps[g.steps.length - 1]
+    if (op === 'fold') void FlowService.Collapse(node, g.id, arg === 'on')
+    else if (op === 'rename') FlowService.RenameGroup(node, first, arg).catch(ui.fail)
+    else if (op === 'colour') FlowService.SetGroupColour(node, first, arg).catch(ui.fail)
+    else if (op === 'note') FlowService.SetGroupNote(node, first, arg).catch(ui.fail)
+    else if (op === 'ungroup') FlowService.Ungroup(node, first).catch(ui.fail)
+    else if (op === 'add' && e) openPopup(e.clientX, e.clientY, { step: last, before: false })
+    else if (op === 'skip') {
+      // Skipping a group skips every step in it; when all are skipped already it takes the marks off.
+      const marked = g.steps.filter((s) => view.skips.steps.includes(s))
+      for (const s of marked.length === g.steps.length ? marked : g.steps.filter((s) => !marked.includes(s))) toggleSkip(s)
+    } else if (op === 'delete') confirmDeleteSteps(node, g.steps)
+  }
+  // Group the selected steps (they must sit next to each other) in a framed box named by the person afterwards.
+  async function groupSelected() {
+    try {
+      const id = await FlowService.Group(node, '')
+      if (id) ui.toast('Grouped. Double-click the name to rename it.')
+    } catch (err) {
+      ui.fail(err)
+    }
+  }
   // The step a new one would follow, when it gives a status to route by: a request, a URL call or a webhook.
   const routeAfter = $derived.by(() => {
     if (!popup) return ''
@@ -596,6 +627,8 @@
         oncolour={editing ? onColour : undefined}
         onarrows={editing ? onArrows : undefined}
         oncase={editing ? openCase : undefined}
+        onnote={editing ? onNote : undefined}
+        ongroup={editing ? onGroup : undefined}
         start={view.start}
         end={view.end}
         onedgerow={openIO}

@@ -12,6 +12,7 @@
   import type { Detail } from './lib/detail'
   import { stepMark } from './lib/stepstate'
   import { placeGuards } from './lib/guards'
+  import NoteField from './NoteField.svelte'
 
   let {
     u,
@@ -26,6 +27,8 @@
     breakpoint = false,
     paused = false,
     note = '',
+    userNote = '',
+    onnote,
     toolbar = false,
     ontool,
     oncolour,
@@ -53,6 +56,8 @@
     skipped?: boolean // this run leaves the step out: the header is hatched
     paused?: boolean // a debug session waits before this step: it is outlined and says so
     note?: string // why the step has no value (it reads from a skipped one)
+    userNote?: string // the line the person put above the step: not a step, never run
+    onnote?: (text: string) => void // the note was typed (or, empty, removed)
     toolbar?: boolean // the step is the one selected, in Edit: its toolbar floats above it
     breakpoint?: boolean // a debug session pauses before this step: a red dot in the header
     ontool?: (tool: 'add' | 'skip' | 'break' | 'duplicate' | 'delete', e: MouseEvent) => void
@@ -101,6 +106,7 @@
     { id: 'skip', icon: 'skip', label: SKIP_TITLE },
     { id: 'break', icon: 'breakpoint', label: 'Pause before this step when debugging' },
     { id: 'duplicate', icon: 'copy', label: 'Duplicate this step' },
+    { id: 'note', icon: 'note', label: 'Add a note above this step' },
     { id: 'delete', icon: 'trash', label: 'Delete this step' },
   ] as const
   // The arrows tool shows what its arrows are now and says what a press does: square is the default, a press makes curves.
@@ -108,14 +114,22 @@
   const toolLabel = (t: (typeof TOOLS)[number]) =>
     t.id === 'arrows' ? (arrowStyle === 'curved' ? 'Arrows from this step are curved: draw them square' : 'Arrows from this step are square: draw them as curves') : t.label
   const BTN = 32
-  const barTop = $derived(note ? -80 : -48)
+  // Above the card, from the card up: why it has no value, the person's note, then the toolbar.
+  let noting = $state(false)
+  const noteRows = $derived((note ? 1 : 0) + (userNote || noting ? 1 : 0))
+  const barTop = $derived(-48 - 32 * noteRows)
+  const userNoteY = $derived(note ? -66 : -34)
   let swatches = $state(false)
   $effect(() => {
-    if (!toolbar) swatches = false
+    if (!toolbar) {
+      swatches = false
+      noting = false
+    }
   })
   function tool(id: (typeof TOOLS)[number]['id'], e: MouseEvent) {
     if (id === 'colour') swatches = !swatches
     else if (id === 'arrows') onarrows?.(arrowStyle === 'curved' ? '' : 'curved')
+    else if (id === 'note') noting = true
     else ontool?.(id, e)
   }
 </script>
@@ -232,6 +246,18 @@
   {#if note}
     <g class="note"><rect x="10" y="-34" width={w - 20} height="26" rx="8" /><text x="20" y="-17">{clipWidth(note, Math.floor((w - 40) / 6.2))}<title>{note}</title></text></g>
   {/if}
+  {#if noting && toolbar}
+    <NoteField x={10} y={userNoteY - 2} w={Math.max(180, w - 20)} value={userNote} label="Note above the step" placeholder="A line about this step" onsave={(t) => { noting = false; onnote?.(t) }} oncancel={() => (noting = false)} />
+  {:else if userNote}
+    <g class="usernote"><rect x="10" y={userNoteY} width={Math.min(w - 20, 20 + userNote.length * 6.4)} height="26" rx="8" /><text x="20" y={userNoteY + 17}>{clipWidth(userNote, Math.floor((w - 40) / 6.2))}<title>{userNote}</title></text></g>
+    {#if toolbar}
+      <g class="noteX" role="button" tabindex="-1" aria-label="Remove the note" onpointerdown={(e) => e.stopPropagation()} onclick={() => onnote?.('')} onkeydown={() => {}}>
+        <title>Remove the note</title>
+        <circle cx={10 + Math.min(w - 20, 20 + userNote.length * 6.4) + 4} cy={userNoteY + 13} r="9" />
+        <g class="xicon" transform={`translate(${10 + Math.min(w - 20, 20 + userNote.length * 6.4) - 2} ${userNoteY + 7})`}><Icon name="close" size={12} /></g>
+      </g>
+    {/if}
+  {/if}
   {#if toolbar}
     <g class="toolbar" transform={`translate(0 ${barTop})`} role="toolbar" aria-label="Step tools">
       <rect class="bar" width={TOOLS.length * BTN + 12} height="40" rx="12" />
@@ -302,6 +328,11 @@
   .skiptag { fill: var(--muted); font-size: var(--cv-sm); font-weight: 600; pointer-events: none; }
   .note rect { fill: color-mix(in srgb, var(--warn, var(--fail)) 18%, var(--panel)); stroke: var(--warn, var(--fail)); stroke-width: 1; }
   .note text { fill: var(--text); font-size: var(--cv-sm); pointer-events: none; }
+  .usernote rect { fill: var(--tint-accent); stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+  .usernote text { fill: var(--text); font-size: var(--cv-sm); pointer-events: none; }
+  .noteX { cursor: pointer; }
+  .noteX circle { fill: var(--panel); stroke: var(--line-strong); }
+  .xicon { color: var(--text); pointer-events: none; }
   .bar { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; filter: var(--float); }
   .tool { cursor: pointer; }
   .tool rect { fill: transparent; }

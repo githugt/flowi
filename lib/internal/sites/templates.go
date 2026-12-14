@@ -3,6 +3,8 @@
 package sites
 
 import (
+	"sync"
+
 	"github.com/githugt/flowi/lib/internal/nodes"
 	"github.com/githugt/flowi/lib/internal/yamlpath"
 	"github.com/githugt/flowi/lib/model"
@@ -252,11 +254,16 @@ func templateParam(n model.Node, key string) (paramKind, bool) {
 }
 
 // SpecsByType indexes the node registry (the single source of parameter
-// rules, plan Decision 17).
-func SpecsByType() map[model.NodeType]nodes.Spec {
+// rules, plan Decision 17). The map is built once and shared: callers must only read it.
+// Before: it was built again, with every spec's parameter list, for each template site looked at, which was a
+// quarter of the time validating a large workspace took.
+func SpecsByType() map[model.NodeType]nodes.Spec { return specsByType() }
+
+//nolint:gochecknoglobals // a read-only index of the registry, built once
+var specsByType = sync.OnceValue(func() map[model.NodeType]nodes.Spec {
 	out := map[model.NodeType]nodes.Spec{}
 	for _, s := range nodes.Specs() {
 		out[s.Type] = s
 	}
 	return out
-}
+})

@@ -1,6 +1,7 @@
 // The small UI state of an open editor that should survive switching to another tab and back: the section chosen,
 // the hook mode of the next send, the replay bar, and what the response pane was showing. A tab switch remounts the editor, so the state is kept here by node.
 // Before: each of these went back to its first value on every switch, and "Run no hooks" was silently forgotten.
+import type { ExampleDoc } from './types'
 
 export interface NodeUi {
   /** The request section chosen ('' for the first). */
@@ -25,6 +26,8 @@ export interface NodeUi {
   respBaseline: number
   /** The response tree shows only what changed since the last good response. */
   respOnlyChanges: boolean
+  /** The example open in the Examples tab, with what was typed in it and not saved yet; absent when the list is shown. */
+  example?: { name: string; draft: ExampleDoc | null }
 }
 
 const state = new Map<string, NodeUi>()

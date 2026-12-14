@@ -15,6 +15,20 @@ func TestEnvVarName(t *testing.T) {
 	}
 }
 
+func TestEnvVarName_should_map_dots_and_dashes_to_underscores_without_building_a_replacer(t *testing.T) {
+	// Before: every call built a strings.Replacer, and each send named every key of the schema.
+	cases := map[string]string{"timeout": "FLOWI_TIMEOUT", "a-b.c_d": "FLOWI_A_B_C_D", "x..y--z": "FLOWI_X__Y__Z"}
+
+	for key, want := range cases {
+		if got := EnvVarName(key); got != want {
+			t.Errorf("%q: got %q, want %q", key, got, want)
+		}
+	}
+	if allocs := testing.AllocsPerRun(100, func() { _ = EnvVarName("http.max_redirects") }); allocs > 3 {
+		t.Errorf("%.0f allocations for one name", allocs)
+	}
+}
+
 func TestFromEnviron(t *testing.T) {
 	tests := []struct {
 		name     string

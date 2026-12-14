@@ -31,6 +31,8 @@ type Card struct {
 	Paused   bool       `json:"paused"`             // a debug session is waiting before this step now
 	// ArrowStyle is how the arrows that leave the step are drawn: "curved", or "" for the default, square.
 	ArrowStyle string `json:"arrowStyle,omitempty"`
+	// Note is the line of text the person put above the step. It is not a step.
+	Note string `json:"note,omitempty"`
 }
 
 // FlowView is an open flow as the canvas shows it.
@@ -314,7 +316,7 @@ func (s *FlowService) cardsOf(o *openFlow, g canvas.Diagram) map[string]Card {
 	for _, u := range g.Units {
 		n, _ := o.doc.Node(u.Nodes[u.Core]) // the request of a block with attached actions, else the only or first node
 		skipped, note := skipMark(skips, u.Nodes)
-		cards[u.ID] = Card{Title: unitTitle(u, n, selected), Tip: unitTip(u, n, selected), Subtitle: unitSubtitle(u, n), Hooks: nonNilTicks(s.hookTicksOf(o, n)), Face: faceOf(o.doc, n), Color: n.Color, ArrowStyle: n.ArrowStyle, Skipped: skipped, SkipNote: note, Break: slices.ContainsFunc(u.Nodes, func(id string) bool { return slices.Contains(debug.Breaks, id) }), Paused: debug.Paused != "" && slices.Contains(u.Nodes, debug.Paused)}
+		cards[u.ID] = Card{Title: unitTitle(u, n, selected), Tip: unitTip(u, n, selected), Subtitle: unitSubtitle(u, n), Hooks: nonNilTicks(s.hookTicksOf(o, n)), Face: faceOf(o.doc, n), Color: n.Color, ArrowStyle: n.ArrowStyle, Note: n.Note, Skipped: skipped, SkipNote: note, Break: slices.ContainsFunc(u.Nodes, func(id string) bool { return slices.Contains(debug.Breaks, id) }), Paused: debug.Paused != "" && slices.Contains(u.Nodes, debug.Paused)}
 	}
 	return cards
 }

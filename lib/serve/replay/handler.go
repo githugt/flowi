@@ -3,7 +3,9 @@
 package replay
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -17,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/githugt/flowi/lib/examplefile"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -302,7 +305,8 @@ func (h *Handler) decide(r *http.Request) answer {
 		h.opts.Logger.Debug("response file skipped", "Event", "ReplayFileSkipped", "File", file, "Error", err)
 	})
 	c := chooser{sequence: h.opts.Sequence, next: func() int { return h.nextInSequence(rt) }}
-	resp, ok := c.pick(rs, p)
+	call := callOf(r, rs)
+	resp, _, ok := c.pick(rs, p, call)
 	wait := h.opts.Latency
 	if p.hasLatency {
 		wait = p.latency
@@ -312,7 +316,45 @@ func (h *Handler) decide(r *http.Request) answer {
 		a.wait = wait
 		return a
 	}
+	resp = filledIn(resp, call)
+	wait = min(wait+resp.delay, maxLatency)
 	return answer{status: resp.status, match: MatchOK, wait: wait, route: &rt, resp: &resp}
+}
+
+// callOf reads what an example's conditions and values can use from the call: its JSON body, query and headers. The
+// body is read only when a response needs it, and put back.
+func callOf(r *http.Request, rs []response) examplefile.CallData {
+	call := examplefile.CallData{Query: r.URL.Query(), Header: r.Header}
+	if !slices.ContainsFunc(rs, func(x response) bool { return len(x.when) > 0 || examplefile.HasTemplate(x.body) }) {
+		return call
+	}
+	if r.Body == nil || r.Body == http.NoBody {
+		return call
+	}
+	all, _ := io.ReadAll(io.LimitReader(r.Body, maxCallBody+1)) // a read error just shortens what is read
+	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(all), r.Body))
+	if len(all) > maxCallBody {
+		return call
+	}
+	d := json.NewDecoder(bytes.NewReader(all))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) == nil {
+		call.Body = v
+	}
+	return call
+}
+
+// maxCallBody is the largest call body read to pick or fill in an example.
+const maxCallBody = 1 << 20
+
+// filledIn is resp with the values of its body filled in from the call ({{uuid}}, {{now}}, {{request.body.name}}).
+func filledIn(resp response, call examplefile.CallData) response {
+	if resp.kind == bodyBytes || !examplefile.HasTemplate(resp.body) {
+		return resp
+	}
+	resp.body = examplefile.Render(resp.body, call, time.Now(), resp.kind == bodyJSON)
+	return resp
 }
 
 func (h *Handler) nextInSequence(rt route) int {

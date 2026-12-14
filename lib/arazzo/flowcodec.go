@@ -66,18 +66,21 @@ func sourceList(sources []SourceDescription) []any {
 // extension) is read through the importer: its first workflow becomes the
 // flow, and what has no Flowi equivalent is reported by Import.
 func DecodeFlow(file, path string, data []byte, o FlowOptions) (model.Flow, diag.List) {
-	var root map[string]any
-	if err := yaml.Unmarshal(data, &root); err != nil {
+	// One parse serves both the standard part (as plain maps) and the embedded flow (in file order).
+	// Before: the document was parsed once into maps and again in order, and parsing was most of the time
+	// opening a collection with many flows.
+	doc, err := parseOrdered(data)
+	if err != nil {
 		if line, ok := mergeconflict.Find(data); ok {
 			return model.Flow{Path: path, File: file}, diag.List{diag.New(diag.CodeFileConflict, diag.Location{File: file, Pos: diag.Position{Line: line, Column: 1}}, nil)}
 		}
 		return model.Flow{Path: path, File: file}, invalid(err.Error())
 	}
-	workflows := mapsOf(root["workflows"])
+	workflows := mapsOf(plain(valueOf(doc, "workflows")))
 	if len(workflows) == 0 {
 		return model.Flow{Path: path, File: file}, invalid("the document has no workflows")
 	}
-	ownBytes, ok, err := ownFlowBytes(data)
+	ownBytes, ok, err := ownFlowOf(doc)
 	if err != nil {
 		return model.Flow{Path: path, File: file}, invalid(err.Error())
 	}
@@ -166,10 +169,47 @@ func OwnBody(data []byte) (body []byte, ok bool, err error) { return ownFlowByte
 // ownFlowBytes is the x-flowi-flow of the first workflow, as YAML in the order
 // it was written (a node's params are ordered). ok is false when there is none.
 func ownFlowBytes(data []byte) ([]byte, bool, error) {
-	var doc yaml.MapSlice
-	if err := yaml.UnmarshalWithOptions(data, &doc, yaml.UseOrderedMap()); err != nil {
+	doc, err := parseOrdered(data)
+	if err != nil {
 		return nil, false, err
 	}
+	return ownFlowOf(doc)
+}
+
+// parseOrdered reads a YAML document with its maps in file order.
+func parseOrdered(data []byte) (yaml.MapSlice, error) {
+	var doc yaml.MapSlice
+	if err := yaml.UnmarshalWithOptions(data, &doc, yaml.UseOrderedMap()); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+// plain turns the ordered maps of a parsed document into map[string]any, as a plain parse gives them.
+func plain(v any) any {
+	switch x := v.(type) {
+	case yaml.MapSlice:
+		out := make(map[string]any, len(x))
+		for _, item := range x {
+			key, ok := item.Key.(string)
+			if !ok {
+				key = fmt.Sprint(item.Key)
+			}
+			out[key] = plain(item.Value)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = plain(item)
+		}
+		return out
+	}
+	return v
+}
+
+// ownFlowOf is ownFlowBytes for a document that is already parsed.
+func ownFlowOf(doc yaml.MapSlice) ([]byte, bool, error) {
 	workflows, _ := valueOf(doc, "workflows").([]any)
 	if len(workflows) == 0 {
 		return nil, false, nil

@@ -459,7 +459,7 @@ func (x *execution) newRecord(b built, attempts []httpx.Attempt) *Record {
 func (x *execution) observe(b built, resp *httpx.Response) {
 	var body any = x.record.Body.Text
 	if x.record.Body.JSON != nil {
-		body = scopeValue(x.record.Body.JSON)
+		body = scopeBody(x.record.Body.JSON)
 	}
 	x.state.Response = &nodes.Response{Status: resp.Status, Header: resp.Header, Body: body, Text: string(resp.Body), Time: resp.Timings.Total}
 	x.state.Request = nil

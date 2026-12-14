@@ -191,6 +191,9 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   --ok-t: color-mix(in srgb, var(--ok) 16%, transparent); --warn-t: color-mix(in srgb, var(--warn) 16%, transparent);
   --fail-t: color-mix(in srgb, var(--fail) 16%, transparent); --info-t: color-mix(in srgb, var(--info) 16%, transparent);
   --data-t: color-mix(in srgb, var(--data) 16%, transparent);
+  /* The failure colour as small text, on a surface or on its own tint: --fail leans toward the text colour until it reads at 4.5:1
+     in the dark, light and high-contrast themes. A fill, dot or line stays --fail. */
+  --fail-text: color-mix(in srgb, var(--fail) 60%, var(--text));
   /* The send button, one colour per mode. Each keeps white text at 4.5:1 or better; the accent
      itself (#6ea8fe) gave white text only about 2.3:1, which read as washed out. */
   --act-send: #2f6fe0; --act-receive: #0e7d6b; --act-both: #7a4fd6; --on-act: #fff;
@@ -272,6 +275,11 @@ body {
 .shell-spacer { flex: 1; }
 .shell-tag { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
 
+/* Simple (appearance.view) gives controls more room to aim at: 32px targets, 28px small ones, a taller row. Advanced keeps the sizes
+   above, so nothing about today's window changes there; compact below still wins when it is chosen. */
+:root[data-view='simple'] {
+  --ctl-h: max(32px, calc(var(--font-size, 13px) * 2.45)); --ctl-h-sm: max(28px, calc(var(--font-size, 13px) * 2.15)); --row-h: max(30px, calc(var(--font-size, 13px) * 2.3));
+}
 /* appearance.density: compact trades room for how much fits on screen; type sizes stay as they are. */
 :root[data-density='compact'] {
   --ctl-h: max(24px, calc(var(--font-size, 13px) * 1.85)); --ctl-h-sm: max(20px, calc(var(--font-size, 13px) * 1.55)); --row-h: max(22px, calc(var(--font-size, 13px) * 1.7)); --row-h-lg: max(26px, calc(var(--font-size, 13px) * 2));

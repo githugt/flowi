@@ -435,6 +435,13 @@
   export function focus() {
     view?.focus()
   }
+
+  /** Writes text at the caret, in place of what is selected, and keeps the focus in the editor. */
+  export function insert(text: string) {
+    if (!view) return
+    view.dispatch(view.state.replaceSelection(text))
+    view.focus()
+  }
 </script>
 
 <div class="host" bind:this={host}></div>

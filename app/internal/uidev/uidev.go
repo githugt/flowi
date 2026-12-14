@@ -147,6 +147,7 @@ func New() *Backend {
 		b.RunList = append([]flowi.RunSummary{{ID: id, Env: "staging", Status: status, Started: started.Add(time.Duration(i) * time.Hour), Duration: 1500 * time.Millisecond,
 			Nodes: []flowi.RunNodeSummary{{ID: "login", Type: "request", Status: "passed", Duration: 200 * time.Millisecond}, {ID: FailingStep, Type: "request", Status: status, Duration: 300 * time.Millisecond}}}}, b.RunList...)
 	}
+	madeUpExamples(b)
 	madeUpSchedules(b) // four schedules in four states, for Home's "Needs you" and the Schedules rows
 	return &Backend{Backend: b, vars: madeUpVariables()}
 }

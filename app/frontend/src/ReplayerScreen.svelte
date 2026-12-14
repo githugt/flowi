@@ -15,6 +15,7 @@
   import type { ReplayerView } from './lib/types'
   import { errorText } from './lib/errors'
   import TrafficLog from './TrafficLog.svelte'
+  import ExamplesFeed from './ExamplesFeed.svelte'
   import { forwardPreview } from './lib/replayer'
   import { recordedHeadline, recordedList } from './lib/recorded'
   import type { ForwardPreview } from './lib/types'
@@ -163,6 +164,7 @@
             <p class="note">They are saved in the collection's requests folder. Find them in the sidebar under that folder.</p>
           </div>
         {/if}
+        <ExamplesFeed />
         <TrafficLog rows={view.traffic} addr={view.addr} />
       </div>
     </div>

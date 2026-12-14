@@ -6,6 +6,7 @@ export {
     Cell,
     Diagram,
     Edge,
+    GroupBox,
     Lane,
     Slot,
     Unit

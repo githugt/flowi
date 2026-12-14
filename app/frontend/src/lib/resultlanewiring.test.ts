@@ -169,6 +169,8 @@ describe('the response chrome gives the body the room', () => {
     expect(pane).toContain('const key = `${view.node}|${shownId}|${r?.at}`')
     // A menu or a dialog opened from the pick is not outside, and the dialog keeps the path it was opened for.
     expect(pane).toContain('const KEEPS_PICK =')
+    // Only a row or the actions keep it inside the body box: the empty space under the tree lets go.
+    expect(pane).toContain("bodyEl?.contains(t) && t.closest('.row, .actions')")
     expect(pane).toMatch(/function extract\(\) \{\s*\/\/[^\n]*\n\s*const path = picked/)
     expect(pane).toContain('RequestService.ExtractAsVariable(view.node, name, path)')
   })

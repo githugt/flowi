@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
@@ -89,14 +90,22 @@ func specList() []Spec {
 	}
 }
 
+// runners are the node runners by type, built once. Before: Lookup built every spec (and their parameter lists) to
+// find one runner, for each node of a run, which was about a tenth of what a big batch allocated.
+//
+//nolint:gochecknoglobals // a read-only index of the registry, built once
+var runners = sync.OnceValue(func() map[model.NodeType]Runner {
+	out := map[model.NodeType]Runner{}
+	for _, s := range specList() {
+		out[s.Type] = s.Run
+	}
+	return out
+})
+
 // Lookup returns the runner for a node type.
 func Lookup(t model.NodeType) (Runner, bool) {
-	for _, s := range specList() {
-		if s.Type == t {
-			return s.Run, true
-		}
-	}
-	return nil, false
+	run, ok := runners()[t]
+	return run, ok
 }
 
 // param returns a node parameter by key.

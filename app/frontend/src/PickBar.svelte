@@ -92,13 +92,24 @@
 </script>
 
 <div class="pick pop-in" role="group" aria-label="What to do with {picked}">
-  <Button small title={fromValue ? `Add the check ${fromValue.line}` : 'Only a value of a JSON body can be checked'} disabled={!fromValue} onclick={addCheck}>Check</Button>
-  <Button small title="Take this value into a variable" disabled={!onextract} onclick={() => onextract?.()}>Extract…</Button>
-  <Button small title="Add an outcome that holds when the value is what it is now" disabled={!fromValue} onclick={addOutcome}>Outcome…</Button>
-  <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!moreAt} aria-label="More for {picked}" title="Copy the path or the value, or leave it out of the comparison" onclick={(e) => (moreAt = moreAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}><Icon name="more" size={14} /></Button>
+  <div class="bar">
+    <Button small variant="ghost" title={fromValue ? `Add the check ${fromValue.line}` : 'Only a value of a JSON body can be checked'} disabled={!fromValue} onclick={addCheck}>Check</Button>
+    <span class="sep" aria-hidden="true"></span>
+    <Button small variant="ghost" title="Take this value into a variable" disabled={!onextract} onclick={() => onextract?.()}>Extract…</Button>
+    <span class="sep" aria-hidden="true"></span>
+    <Button small variant="ghost" title="Add an outcome that holds when the value is what it is now" disabled={!fromValue} onclick={addOutcome}>Outcome…</Button>
+    <span class="sep" aria-hidden="true"></span>
+    <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!moreAt} aria-label="More for {picked}" title="Copy the path or the value, or leave it out of the comparison" onclick={(e) => (moreAt = moreAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}><Icon name="more" size={14} /></Button>
+  </div>
   {#if moreAt}<Menu at={moreAt} minWidth={190} label="More for the picked value" items={moreItems} onclose={() => (moreAt = null)} />{/if}
 </div>
 
 <style>
-  .pick { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 3px 0 5px 22px; font: var(--fs-sm) var(--font, system-ui); -webkit-user-select: none; user-select: none; }
+  .pick { padding: 3px 0 6px 22px; font: var(--fs-sm) var(--font, system-ui); -webkit-user-select: none; user-select: none; }
+  /* One joined control, not three loose buttons: the actions share a box and are told apart by hairlines. */
+  .bar { display: inline-flex; align-items: center; max-width: 100%; padding: 2px; background: var(--raised); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
+  .bar :global(button) { color: var(--text); font-weight: 500; }
+  .bar :global(button:hover:not(:disabled)) { color: var(--accent); }
+  .bar :global(button:disabled) { color: var(--muted); }
+  .sep { align-self: stretch; width: 1px; margin: 5px 1px; background: var(--line); }
 </style>

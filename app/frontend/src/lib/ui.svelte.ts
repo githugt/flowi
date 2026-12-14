@@ -109,7 +109,11 @@ class UIState {
   signIn = $state<{ kind: 'open' | 'device'; url: string; code?: string; expires?: string } | null>(null)
   private next = 1
 
+  /** Where the menu last opened: an entry that opens a second list puts it there, after the first has closed. */
+  menuAt = { x: 80, y: 80 }
+
   openMenu(x: number, y: number, items: MenuItem[]) {
+    this.menuAt = { x, y }
     if (items.length) this.menu = { x, y, items }
   }
 

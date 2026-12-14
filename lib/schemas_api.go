@@ -109,9 +109,19 @@ func (w *Workspace) LearnSchemas(t RequestTarget, version string, rec engine.Rec
 	}
 	var changes []SchemaChange
 	for _, s := range samplesOf(rec) {
+		// Before: every send inferred a schema for each body and merged it into the stored one, even when the body
+		// had the shape the stored schema was already made from.
+		file, fileErr := schemaFile(r.File, version, s.part)
+		shape := schemainfer.Fingerprint(s.sample)
+		if fileErr == nil && w.learned.has(file, shape) {
+			continue
+		}
 		got, err := learnOne(r.File, version, s.part, s.sample, mayWiden(s.part))
 		if err != nil {
 			return changes, err
+		}
+		if fileErr == nil {
+			w.learned.add(file, shape)
 		}
 		changes = append(changes, got...)
 	}

@@ -78,7 +78,7 @@ export interface Tree {
 
 export interface Unit {
   id: string
-  kind: 'request' | 'strip' | 'action' | 'container' | 'card'
+  kind: 'request' | 'strip' | 'action' | 'container' | 'card' | 'folded'
   nodes: string[]
   types: string[]
   path: string
@@ -127,10 +127,28 @@ export interface Lane {
   port?: string // the card port that feeds the lane (case-<n> or else)
 }
 
+/** The frame of a group of steps (see model.Node.Group): drawn behind its units, or as one block when folded. */
+export interface GroupBox {
+  id: string // its first step's id: the group is picked, folded and edited through it
+  name: string
+  colour?: string
+  note?: string
+  steps: string[]
+  units: string[]
+  parent?: string
+  folded?: boolean // drawn as one block; its frame is that block
+  foldable?: boolean // can be folded: not a group stacked in a loop's box
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 export interface Diagram {
   units: Unit[]
   edges: Edge[]
   lanes: Lane[]
+  groups?: GroupBox[]
 }
 
 /** One hook that runs around a request step: before it (pre) or after its response (post). */
@@ -185,6 +203,7 @@ export interface Card {
   face?: Face
   color?: string // the colour the person gave the step
   arrowStyle?: string // how the arrows leaving the step are drawn: 'curved', or absent for the default, square
+  note?: string // the line the person put above the step: not a step, never run
   skipped?: boolean // this run leaves the step out
   skipNote?: string // on a step that reads from a skipped one: why it has no value
   break?: boolean // a debug session pauses before this step
@@ -607,6 +626,10 @@ export interface RequestVersion {
 
 export interface ResponseView {
   rev?: number // changes whenever anything else here does
+  /** The send failed and left nothing of an answer: no status, body, messages or timing phases. */
+  noReply?: boolean
+  /** The send after this response was refused or failed without a response of its own: this is the previous one. */
+  older?: boolean
   title: string
   at: string
   /** How long the send took and how big the body was; "" when not known. */
@@ -917,6 +940,8 @@ export interface SettingsView {
     /** orange, violet, emerald, cyan or outline: the colour of the Send button. */
     sendButton: string
     requestLayout: string
+    /** simple or advanced: how much the window shows (appearance.view). */
+    view?: string
     density: string
     font: string
     /** The font of URLs, code and values; "" for the system monospace. */
@@ -1685,4 +1710,186 @@ export interface LiveView {
   /** Older messages no longer held. */
   dropped: number
   messages: LiveMessageView[]
+}
+
+/** One way a request of a shape can end, as the outcome picker lists it (vm.ExampleOutcome). */
+export interface ExampleOutcome {
+  key: string
+  label: string
+  tone: 'ok' | 'warn' | 'bad'
+  status: number
+  noBody?: boolean
+  note?: string
+}
+
+/** What the Examples tab says for one shape of request: its outcomes, scenarios and words (vm.ExampleKind). */
+export interface ExampleKind {
+  shape: string
+  outcomes: ExampleOutcome[]
+  ok: string
+  outcomeLabel: string
+  scenarios: string[]
+  served: boolean
+  callCard: boolean
+  callTitle: string
+  callNoun: string
+  conditions: boolean
+  answerTitle: string
+  bodyTab: string
+  headersTab: string
+  noHeaders: boolean
+  more: '' | 'delay' | 'delivery'
+  blank: string
+  fieldWord: string
+  savedNouns: string[]
+  fromLabel: string
+  ready: string
+  tryTitle: string
+  tryIn: string
+  defaultText: string
+  defaultHelp: string
+  echo: boolean
+  table: boolean
+  schemaPart: string
+}
+
+export interface ExampleRow {
+  name: string
+  title: string
+  scenario: string
+  outcome: string
+  outcomeLabel: string
+  tone: 'ok' | 'warn' | 'bad'
+  default: boolean
+  used: string
+  preview: string
+  size: number
+  problem?: string
+  schema?: '' | 'inferred' | 'matches' | 'problems'
+  problems?: number
+}
+
+export interface SavedRow {
+  version: string
+  name: string
+  outcomeLabel: string
+  tone: '' | 'ok' | 'warn' | 'bad'
+  at: string
+  size: number
+  drift?: string
+  problems?: number
+}
+
+export interface ExamplesList {
+  kind: ExampleKind
+  examples: ExampleRow[]
+  saved: SavedRow[]
+  defaultLabel: string
+}
+
+export interface ExampleWhen {
+  path: string
+  test: 'missing' | 'present' | 'equals'
+  value: string
+}
+
+/** An example as the editor holds it (vm.ExampleDoc). */
+export interface ExampleDoc {
+  name: string
+  version: string
+  title: string
+  scenario: string
+  outcome: string
+  default: boolean
+  when: ExampleWhen[]
+  callBody: string
+  headers: { name: string; value: string }[]
+  body: string
+  delayMs: number
+  count: number
+  everyMs: number
+}
+
+export interface ExampleEdit {
+  doc: ExampleDoc
+  kind: ExampleKind
+  /** When the example answers, in words, as it is saved. */
+  used: string
+}
+
+export interface SchemaRow {
+  path: string
+  type: string
+  format?: string
+  seen: number
+  total: number
+  required: boolean
+}
+
+export interface SchemaChange {
+  kind: 'add' | 'del' | 'type' | 'loose' | 'tight'
+  path: string
+  detail: string
+}
+
+export interface SchemaProblem {
+  from: string
+  message: string
+  saved?: boolean
+  name?: string
+  version?: string
+  unknown?: string
+}
+
+/** The Schema panel of an example (vm.SchemaView). */
+export interface ExampleSchema {
+  available: boolean
+  why?: string
+  title: string
+  inferred: SchemaRow[]
+  specified: SchemaRow[]
+  hasSpec: boolean
+  impact: SchemaChange[]
+  problems: SchemaProblem[]
+  drift: Record<string, string>
+  examples: number
+  saved: number
+  newFields: boolean
+  table: boolean
+  body: { kind: 'json' | 'text' | 'empty' | 'invalid'; message?: string }
+  draftProblems: number
+}
+
+export interface ExampleTry {
+  steps: { mark: 'yes' | 'no' | 'none'; text: string }[]
+  found: boolean
+  name: string
+  title: string
+  status: number
+  label: string
+  tone: '' | 'ok' | 'warn' | 'bad'
+  why: string
+  body: string
+  delayMs: number
+}
+
+export interface FeedRow {
+  collection: string
+  path: string
+  badge: string
+  shape: string
+  node: string
+  request: string
+  examples: { label: string; tone: 'ok' | 'warn' | 'bad'; default: boolean }[]
+  saved: number
+  state: 'ready' | 'can_generate' | 'needs' | 'kept'
+}
+
+/** What the replayer can serve (vm.FeedView). */
+export interface ExamplesFeed {
+  rows: FeedRow[]
+  http: number
+  ready: number
+  missing: number
+  generable: number
 }

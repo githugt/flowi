@@ -11,8 +11,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/githugt/flowi/lib/examplefile"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -35,6 +38,12 @@ type response struct {
 	header []header
 	body   []byte
 	kind   bodyKind
+
+	// What an example says besides its answer (see examplefile.File): it is the default one, the conditions that pick
+	// it from the call, and how long it waits. Saved responses have none.
+	marked bool
+	when   []examplefile.When
+	delay  time.Duration
 }
 
 type bodyKind int
@@ -48,16 +57,6 @@ const (
 type headerLine struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
-}
-
-// exampleFile is the pinned example format (engine.PinExample).
-type exampleFile struct {
-	Version string       `json:"version"`
-	Status  int          `json:"status"`
-	Headers []headerLine `json:"headers"`
-	// Body stays raw: decoding into any would turn big integers into
-	// floats and reorder keys.
-	Body json.RawMessage `json:"body"`
 }
 
 // savedFile is the part of a saved response record (engine.Record) the
@@ -132,8 +131,8 @@ func readOne(file, name string, parse parser) (response, bool, error) {
 }
 
 func parseExample(data []byte, name, version string) (response, bool, error) {
-	var ex exampleFile
-	if err := json.Unmarshal(data, &ex); err != nil {
+	ex, err := examplefile.Parse(data)
+	if err != nil {
 		return response{}, false, err
 	}
 	if ex.Version != "" && ex.Version != version {
@@ -142,7 +141,8 @@ func parseExample(data []byte, name, version string) (response, bool, error) {
 	if err := checkStatus(ex.Status); err != nil {
 		return response{}, false, err
 	}
-	resp := response{name: name, status: ex.Status, header: headersOf(ex.Headers)}
+	resp := response{name: name, status: ex.Status, header: exampleHeaders(ex.Headers), marked: ex.Default, when: ex.When,
+		delay: min(time.Duration(max(ex.DelayMs, 0))*time.Millisecond, maxLatency)}
 	body, kind, err := exampleBody(ex.Body)
 	if err != nil {
 		return response{}, false, err
@@ -198,6 +198,14 @@ func checkStatus(s int) error {
 	return nil
 }
 
+func exampleHeaders(lines []examplefile.Header) []header {
+	out := make([]header, len(lines))
+	for i, l := range lines {
+		out[i] = header{name: l.Name, value: l.Value}
+	}
+	return out
+}
+
 func headersOf(lines []headerLine) []header {
 	out := make([]header, len(lines))
 	for i, l := range lines {
@@ -215,25 +223,93 @@ func compact(raw json.RawMessage) []byte {
 	return b.Bytes()
 }
 
-// pick chooses the response for a call. An explicit example name or status
-// wins; then, in sequence mode, the next response in turn; else the
-// default (status 200, the lowest 2xx, or the first).
+// Why a response was chosen, for the answer's explanation ("Try a call").
+const (
+	WhyExample  = "asked for by name in a header"
+	WhyStatus   = "asked for by status in a header"
+	WhyWhen     = "its “used when” matched the call"
+	WhySequence = "it is next in the sequence"
+	WhyMarked   = "it is the example marked as the default"
+	WhyDefault  = "it is the default answer (status 200, the lowest 2xx, or the first)"
+)
+
+// chooser picks the response for a call. An explicit example name or status wins; then an example whose "used when"
+// matches the call; then, in sequence mode, the next response in turn; else the default (the example marked as
+// such, else status 200, the lowest 2xx, or the first).
 type chooser struct {
 	sequence bool
 	next     func() int // the sequence position for this call (sequence mode)
 }
 
-func (c chooser) pick(rs []response, p picks) (response, bool) {
+func (c chooser) pick(rs []response, p picks, call examplefile.CallData) (response, string, bool) {
+	return c.pickNoting(rs, p, call, func(string, string) {})
+}
+
+// Marks of a step of the explanation.
+const (
+	StepYes  = "yes"
+	StepNo   = "no"
+	StepNone = "none"
+)
+
+// pickNoting is pick that says each test it makes (note is told a mark and a sentence), so "Try a call" shows the
+// reasoning of the replayer itself, not a second copy of it.
+func (c chooser) pickNoting(rs []response, p picks, call examplefile.CallData, note func(mark, text string)) (response, string, bool) {
 	switch {
 	case p.example != "":
-		return find(rs, func(r response) bool { return r.name == p.example })
+		r, ok := find(rs, func(r response) bool { return r.name == p.example })
+		note(mark(ok), HeaderExample+": "+p.example+stepWord(ok, " names an example", " matches no example"))
+		return r, WhyExample, ok
 	case p.status != 0:
-		return find(rs, func(r response) bool { return r.status == p.status })
-	case c.sequence && len(rs) > 0:
-		order := sequenceOrder(rs)
-		return order[c.next()%len(order)], true
+		r, ok := find(rs, func(r response) bool { return r.status == p.status })
+		note(mark(ok), HeaderStatus+": "+strconv.Itoa(p.status)+stepWord(ok, " names an example", " matches no example"))
+		return r, WhyStatus, ok
 	}
-	return defaultResponse(rs)
+	note(StepNone, "No steering header on the call")
+	conditional := 0
+	for _, r := range rs {
+		if len(r.when) == 0 {
+			continue
+		}
+		conditional++
+		hit := examplefile.Matches(r.when, call)
+		note(mark(hit), "“"+r.name+"” is used when "+examplefile.Describe(r.when)+stepWord(hit, ": true for this call", ": not true for this call"))
+		if hit {
+			return r, WhyWhen, true
+		}
+	}
+	if conditional == 0 {
+		note(StepNone, "No example has a “used when” condition")
+	}
+	if c.sequence && len(rs) > 0 {
+		order := sequenceOrder(rs)
+		note(StepYes, "Sequence mode is on: the next response in turn")
+		return order[c.next()%len(order)], WhySequence, true
+	}
+	note(StepNone, "Sequence mode is off")
+	if r, ok := find(rs, func(r response) bool { return r.marked }); ok {
+		note(StepYes, "The default example: “"+r.name+"”")
+		return r, WhyMarked, true
+	}
+	r, ok := defaultResponse(rs)
+	if ok {
+		note(StepYes, "No example is marked as the default: “"+r.name+"” (status 200, else the lowest 2xx, else the first)")
+	}
+	return r, WhyDefault, ok
+}
+
+func mark(ok bool) string {
+	if ok {
+		return StepYes
+	}
+	return StepNo
+}
+
+func stepWord(ok bool, yes, no string) string {
+	if ok {
+		return yes
+	}
+	return no
 }
 
 func find(rs []response, ok func(response) bool) (response, bool) {

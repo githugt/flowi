@@ -180,6 +180,8 @@ func Schema() []Key {
 			Description: "Colour of the Send button in the GUI: orange (the default), violet, emerald, cyan, or an outline in the accent colour."},
 		{Name: "appearance.request_layout", Kind: KindEnum, Default: "auto", Enum: []string{"auto", "side-by-side", "stacked"}, FileLayers: personal,
 			Description: "Where the GUI puts a response: auto (the default: beside the request, and under it in a narrow window), side-by-side (beside it, unless there is hardly any room), or stacked (always under it)."},
+		{Name: "appearance.view", Kind: KindEnum, Default: "simple", Enum: []string{"simple", "advanced"}, FileLayers: personal,
+			Description: "How much the GUI shows: simple (the default: what you need to send a request and read the answer) or advanced (every control and every detail)."},
 		{Name: "appearance.density", Kind: KindEnum, Default: "comfortable", Enum: []string{"comfortable", "compact"}, FileLayers: personal,
 			Description: "How much room the GUI's rows and controls take: comfortable (the default) or compact, to fit more on screen."},
 		{Name: "appearance.font", Kind: KindString, Default: "", FileLayers: personal,

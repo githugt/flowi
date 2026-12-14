@@ -83,6 +83,44 @@ func TestFlowService_SetColor_Given_an_unknown_colour_Then_it_is_refused(t *test
 	}
 }
 
+func TestFlowService_SetNote_Given_text_Then_the_card_carries_it_and_undo_takes_it_back(t *testing.T) {
+	// Arrange
+	flows, v, pub := openSignup(t)
+
+	// Act
+	err := flows.SetNote(v.Node, "b", "why this runs second")
+	noted := lastView(pub).Cards["b"].Note
+	flows.Undo(v.Node)
+	cleared := lastView(pub).Cards["b"].Note
+
+	// Assert
+	// Before: a step could carry no note.
+	if err != nil || noted != "why this runs second" || cleared != "" {
+		t.Fatalf("err %v noted %q cleared %q", err, noted, cleared)
+	}
+}
+
+func TestFlowService_Group_Given_two_selected_steps_Then_the_view_has_one_frame_with_both_and_ungroup_removes_it(t *testing.T) {
+	// Arrange
+	flows, v, pub := openSignup(t)
+	flows.Select(v.Node, "a")
+	flows.ToggleSelect(v.Node, "b")
+
+	// Act
+	id, err := flows.Group(v.Node, "session")
+	framed := lastView(pub).Diagram.Groups
+	errUngroup := flows.Ungroup(v.Node, "b")
+	after := lastView(pub).Diagram.Groups
+
+	// Assert
+	if err != nil || id != "a" || len(framed) != 1 || framed[0].Name != "session" || len(framed[0].Steps) != 2 {
+		t.Fatalf("id %q err %v groups %+v", id, err, framed)
+	}
+	if errUngroup != nil || len(after) != 0 {
+		t.Errorf("after ungroup %+v err %v", after, errUngroup)
+	}
+}
+
 func TestFlowService_Duplicate_Given_a_step_Then_the_copy_follows_it_and_is_selected(t *testing.T) {
 	// Arrange
 	flows, v, pub := openSignup(t)

@@ -124,6 +124,22 @@
           ],
           "description": "With attach: draw this node in a stack above or below that request, not beside it."
         },
+        "note": {
+          "type": "string",
+          "description": "A line of text the canvas shows above this step. It is not a step and a run never reads it. A view only."
+        },
+        "group": {
+          "type": "string",
+          "description": "The name of the group this step is drawn in, with the neighbouring steps of the same list that have the same name. A group is a labelled box that can be folded; it changes nothing about the run. A view only."
+        },
+        "group_color": {
+          "type": "string",
+          "description": "The colour of the frame of this step's group. A view only."
+        },
+        "group_note": {
+          "type": "string",
+          "description": "A line of text the canvas shows above this step's group. A view only."
+        },
         "arrow_style": {
           "enum": [
             "square",

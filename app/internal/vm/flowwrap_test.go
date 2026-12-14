@@ -32,12 +32,12 @@ func TestWrap_Given_two_steps_and_a_loop_Then_they_sit_inside_it_in_order_and_un
 	}
 }
 
-func TestWrap_Given_a_group_Then_the_steps_fill_its_first_lane_and_the_second_is_empty(t *testing.T) {
+func TestWrap_Given_a_parallel_step_Then_the_steps_fill_its_first_lane_and_the_second_is_empty(t *testing.T) {
 	// Arrange
 	d, _, _ := newFlowDoc(t)
 
 	// Act
-	id, _, err := d.Wrap([]string{"a", "b"}, "group")
+	id, _, err := d.Wrap([]string{"a", "b"}, "parallel")
 	box, _ := d.Node(id)
 
 	// Assert
@@ -115,7 +115,7 @@ func TestWrap_Given_steps_in_different_lists_Then_it_is_refused(t *testing.T) {
 	d, _, _ := newFlowDoc(t)
 
 	// Act
-	_, _, err := d.Wrap([]string{"a", "x"}, "group")
+	_, _, err := d.Wrap([]string{"a", "x"}, "parallel")
 
 	// Assert
 	if !errors.Is(err, vm.ErrWrapApart) {

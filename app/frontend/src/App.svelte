@@ -6,7 +6,7 @@
   import { createTabSaver } from './lib/tabsave'
   import Button from './Button.svelte'
   import { markerAt, slotAmong } from './lib/reorder'
-  import { screenOf } from './lib/screens'
+  import { runnerScreen, screenOf } from './lib/screens'
   import { pageCollection } from './lib/collectionpage'
   import { onMount, tick } from 'svelte'
   import { SessionService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -15,6 +15,7 @@
   import Sidebar from './Sidebar.svelte'
   import Splitter from './Splitter.svelte'
   import Rail from './Rail.svelte'
+  import ViewSwitch from './ViewSwitch.svelte'
   import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from './lib/sidebar'
   import Verb from './Verb.svelte'
   import Icon from './Icon.svelte'
@@ -94,6 +95,8 @@
   import ImportScreen from './ImportScreen.svelte'
   import SchedulesScreen from './SchedulesScreen.svelte'
   import ReplayerScreen from './ReplayerScreen.svelte'
+  import RunnerScreen from './RunnerScreen.svelte'
+  import { runner } from './lib/runnerstate.svelte'
   import BlueprintsScreen from './BlueprintsScreen.svelte'
   import AuthsScreen from './AuthsScreen.svelte'
   import TrashScreen from './TrashScreen.svelte'
@@ -107,6 +110,7 @@
   import { bandColour, envSwatch } from './lib/envcolours'
   import { createAltTap, isWindows } from './lib/altmenu'
   import { actionForKey, pageAnswersShortcuts } from './lib/mainmenu'
+  import { afterClose, stripKey, tabStop } from './stripkeys'
   import { Events } from '@wailsio/runtime'
   import { loadZoom, saveZoom, zoomForKey } from './lib/zoom'
   import { windowTitle } from './lib/wintitle'
@@ -300,6 +304,28 @@
     e.preventDefault()
   }
 
+  // The strip is one tab stop (the tab in front, or the one with focus); the arrows, Home and End move focus and Enter or
+  // Space choose, as a click does. Delete closes the tab in focus. Ctrl+W is the menu's, not handled here.
+  let focusedTab = $state<string | null>(null)
+  const stop = $derived(tabStop(app.tabs.map((t) => t.node), focusedTab, app.active))
+  const tabOf = (el: EventTarget | null) => (el as HTMLElement | null)?.closest<HTMLElement>('[data-tab]')?.dataset.tab ?? null
+  const focusTab = (node: string) => strip?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(node)}"] .name`)?.focus()
+  function stripKeys(e: KeyboardEvent) {
+    const nodes = app.tabs.map((t) => t.node)
+    const node = tabOf(e.target)
+    const act = stripKey(e.key, node === null ? -1 : nodes.indexOf(node), nodes.length, { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, shift: e.shiftKey })
+    if (!act || node === null) return
+    e.preventDefault()
+    if (act.kind === 'focus') return focusTab(nodes[act.index])
+    // A tab with unsaved edits asks first, and the question has the focus; a clean one passes focus to its neighbour.
+    const next = afterClose(act.index, nodes.length)
+    if (next !== null && !app.isDirty(node)) focusTab(nodes[next])
+    void app.requestClose(node)
+  }
+  function stripFocusOut(e: FocusEvent) {
+    if (!strip?.contains(e.relatedTarget as Node | null)) focusedTab = null
+  }
+
   function tabUp() {
     if (tabDrag?.active) app.moveTabTo(tabDrag.node, tabDrag.slot)
     dragged = !!tabDrag?.active
@@ -327,10 +353,10 @@
       {#if !collapsed}
         <button class="home" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onpointerdown={(e) => e.stopPropagation()} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
       {/if}
-      <div class="strip" role="tablist" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} onscroll={measureOverflow} onwheel={stripWheel}>
+      <div class="strip" role="tablist" tabindex="-1" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} onscroll={measureOverflow} onwheel={stripWheel} onkeydown={stripKeys} onfocusin={(e) => (focusedTab = tabOf(e.target))} onfocusout={stripFocusOut}>
         {#each app.tabs as t (t.node)}
           {@const verb = t.kind === 'flow' ? 'FLOW' : app.requests[t.node]?.verb || app.find(t.node)?.method || ''}
-          {@const live = tabLive(t.node, app.lives, app.flows)}
+          {@const live = t.node === runnerScreen.id && runner.running ? 'running' : tabLive(t.node, app.lives, app.flows)}
           <div
             class="tab"
             class:active={t.node === app.active}
@@ -342,7 +368,7 @@
             onpointerdown={(e) => tabDown(e, t.node)}
             oncontextmenu={(e) => tabMenu(e, t.node)}
           >
-            <button class="name" role="tab" aria-selected={t.node === app.active} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
+            <button class="name" role="tab" aria-selected={t.node === app.active} aria-controls={t.node === app.active ? 'doc-body' : undefined} tabindex={t.node === stop ? 0 : -1} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
               <span class="dirty" class:on={app.isDirty(t.node)}>●</span>
               <span class="lead">
                 {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size={14} />{/if}
@@ -351,7 +377,7 @@
               </span>
               <span class="title">{app.find(t.node)?.label ?? t.label}</span>{#if live}<span class="sr-only">, {tabLiveWords(live)}</span>{/if}
             </button>
-            <span class="x"><IconButton icon="close" size={12} label="Close {app.find(t.node)?.label ?? t.label}" onclick={() => app.requestClose(t.node)} /></span>
+            <span class="x"><IconButton icon="close" size={12} label="Close {app.find(t.node)?.label ?? t.label}" tabindex={-1} onclick={() => app.requestClose(t.node)} /></span>
           </div>
         {/each}
       </div>
@@ -366,6 +392,7 @@
       {/if}
       <div class="fixed">
         <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu({ x: r.left, y: r.bottom + 4 })) }}><Icon name="plus" /></button>
+        <ViewSwitch />
         {#if app.tree}
           <!-- Always shown, even with no environments yet: it is where a new user learns they need one. -->
           <button class="envsel" class:none={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="menu"
@@ -380,7 +407,7 @@
     {#if band}<div class="envband" style:--env={band} role="presentation" title="The environment in use is tinted"></div>{/if}
     <!-- Below the tab strip, not above it: the window's top 40 points are its (invisible) title bar. -->
     <EnvOffers />
-    <main class="body">
+    <main class="body" id="doc-body">
       {#key tab?.node}
       <svelte:boundary onerror={(e) => console.error('a tab failed to display', e)}>
       {#if tab && tab.kind === 'flow' && app.flows[tab.node]}
@@ -429,6 +456,8 @@
         {#key tab.node}<ChangesScreen node={tab.node} />{/key}
       {:else if tab && pageCollection(tab.node)}
         {#key tab.node}<CollectionScreen node={tab.node} />{/key}
+      {:else if tab && tab.node === runnerScreen.id}
+        <RunnerScreen />
       {:else if tab && tab.node === 'screen:replayer'}
         <ReplayerScreen />
       {:else if tab && tab.node === 'screen:schedules'}

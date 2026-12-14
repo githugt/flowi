@@ -16,7 +16,7 @@ import (
 // sqliteSource opens the file read-only (mode=ro: a missing file is an error, never a new empty database) and sets
 // query_only as well, so a statement that would write fails even if the file were opened writable.
 func sqliteSource() Source {
-	return sqlSource{open: openSQLite}
+	return sqlSource{open: openSQLite, redact: redactPassword}
 }
 
 // sqliteBusyWaitMillis is how long a locked database is waited for before the query fails.

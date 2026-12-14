@@ -23,8 +23,8 @@ func TestSchema_should_have_unique_names_and_valid_defaults(t *testing.T) {
 		}
 	}
 
-	if len(seen) != 96 {
-		t.Fatalf("got %d keys, want 96", len(seen))
+	if len(seen) != 97 {
+		t.Fatalf("got %d keys, want 97", len(seen))
 	}
 }
 

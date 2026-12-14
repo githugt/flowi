@@ -6,6 +6,49 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as examplefile$0 from "../../../lib/examplefile/models.js";
+
+/**
+ * BodyCheck is what the editor says under the body.
+ */
+export class BodyCheck {
+    /**
+     * Creates a new BodyCheck instance.
+     * @param {Partial<BodyCheck>} [$$source = {}] - The source object to create the BodyCheck.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * Kind is "json" (valid JSON), "text" (a body that is not JSON, kept as text), "empty" or "invalid".
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["message"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BodyCheck instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {BodyCheck}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BodyCheck(/** @type {Partial<BodyCheck>} */($$parsedSource));
+    }
+}
+
 /**
  * Diagnosis is what a failed response means, the evidence for it and what could be done.
  */
@@ -116,6 +159,1055 @@ export class Diagnosis {
 }
 
 /**
+ * ExampleDoc is an example as the editor holds it: the fields a person changes.
+ */
+export class ExampleDoc {
+    /**
+     * Creates a new ExampleDoc instance.
+     * @param {Partial<ExampleDoc>} [$$source = {}] - The source object to create the ExampleDoc.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * the file's name; "" for one not saved yet
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("version" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["version"] = "";
+        }
+        if (!("title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (!("scenario" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["scenario"] = "";
+        }
+        if (!("outcome" in $$source)) {
+            /**
+             * the key of an outcome of its kind: "201", "ack"
+             * @member
+             * @type {string}
+             */
+            this["outcome"] = "";
+        }
+        if (!("default" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["default"] = false;
+        }
+        if (!("when" in $$source)) {
+            /**
+             * @member
+             * @type {examplefile$0.When[]}
+             */
+            this["when"] = [];
+        }
+        if (!("callBody" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["callBody"] = "";
+        }
+        if (!("headers" in $$source)) {
+            /**
+             * @member
+             * @type {ExampleHeader[]}
+             */
+            this["headers"] = [];
+        }
+        if (!("body" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["body"] = "";
+        }
+        if (!("delayMs" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["delayMs"] = 0;
+        }
+        if (!("count" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["count"] = 0;
+        }
+        if (!("everyMs" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["everyMs"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleDoc instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleDoc}
+     */
+    static createFrom($$source = {}) {
+        const $$createField6_0 = $$createType6;
+        const $$createField8_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("when" in $$parsedSource) {
+            $$parsedSource["when"] = $$createField6_0($$parsedSource["when"]);
+        }
+        if ("headers" in $$parsedSource) {
+            $$parsedSource["headers"] = $$createField8_0($$parsedSource["headers"]);
+        }
+        return new ExampleDoc(/** @type {Partial<ExampleDoc>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExampleEdit is what the editor of one example opens with.
+ */
+export class ExampleEdit {
+    /**
+     * Creates a new ExampleEdit instance.
+     * @param {Partial<ExampleEdit>} [$$source = {}] - The source object to create the ExampleEdit.
+     */
+    constructor($$source = {}) {
+        if (!("doc" in $$source)) {
+            /**
+             * @member
+             * @type {ExampleDoc}
+             */
+            this["doc"] = (new ExampleDoc());
+        }
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {ExampleKind}
+             */
+            this["kind"] = (new ExampleKind());
+        }
+        if (!("used" in $$source)) {
+            /**
+             * Used says when the example answers, in words, as it is saved.
+             * @member
+             * @type {string}
+             */
+            this["used"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleEdit instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleEdit}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType9;
+        const $$createField1_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("doc" in $$parsedSource) {
+            $$parsedSource["doc"] = $$createField0_0($$parsedSource["doc"]);
+        }
+        if ("kind" in $$parsedSource) {
+            $$parsedSource["kind"] = $$createField1_0($$parsedSource["kind"]);
+        }
+        return new ExampleEdit(/** @type {Partial<ExampleEdit>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExampleHeader is a header of an example's answer.
+ */
+export class ExampleHeader {
+    /**
+     * Creates a new ExampleHeader instance.
+     * @param {Partial<ExampleHeader>} [$$source = {}] - The source object to create the ExampleHeader.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleHeader instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleHeader}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ExampleHeader(/** @type {Partial<ExampleHeader>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExampleKind is what the Examples tab of one shape of request says: the outcomes, the scenarios and the words that
+ * change with the shape. The screen renders it and decides nothing.
+ */
+export class ExampleKind {
+    /**
+     * Creates a new ExampleKind instance.
+     * @param {Partial<ExampleKind>} [$$source = {}] - The source object to create the ExampleKind.
+     */
+    constructor($$source = {}) {
+        if (!("shape" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["shape"] = "";
+        }
+        if (!("outcomes" in $$source)) {
+            /**
+             * @member
+             * @type {ExampleOutcome[]}
+             */
+            this["outcomes"] = [];
+        }
+        if (!("ok" in $$source)) {
+            /**
+             * the outcome of a new example
+             * @member
+             * @type {string}
+             */
+            this["ok"] = "";
+        }
+        if (!("outcomeLabel" in $$source)) {
+            /**
+             * "Status", "What the broker does"
+             * @member
+             * @type {string}
+             */
+            this["outcomeLabel"] = "";
+        }
+        if (!("scenarios" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["scenarios"] = [];
+        }
+        if (!("served" in $$source)) {
+            /**
+             * Served says the replayer can serve examples of this shape. Only HTTP can: the others are kept for viewing and
+             * for what a run answers with.
+             * @member
+             * @type {boolean}
+             */
+            this["served"] = false;
+        }
+        if (!("callCard" in $$source)) {
+            /**
+             * an example holds the call it answers
+             * @member
+             * @type {boolean}
+             */
+            this["callCard"] = false;
+        }
+        if (!("callTitle" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["callTitle"] = "";
+        }
+        if (!("callNoun" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["callNoun"] = "";
+        }
+        if (!("conditions" in $$source)) {
+            /**
+             * "used when" can pick it from the call
+             * @member
+             * @type {boolean}
+             */
+            this["conditions"] = false;
+        }
+        if (!("answerTitle" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["answerTitle"] = "";
+        }
+        if (!("bodyTab" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["bodyTab"] = "";
+        }
+        if (!("headersTab" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["headersTab"] = "";
+        }
+        if (!("noHeaders" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["noHeaders"] = false;
+        }
+        if (!("more" in $$source)) {
+            /**
+             * "delay", "delivery" or ""
+             * @member
+             * @type {string}
+             */
+            this["more"] = "";
+        }
+        if (!("blank" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["blank"] = "";
+        }
+        if (!("fieldWord" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["fieldWord"] = "";
+        }
+        if (!("savedNouns" in $$source)) {
+            /**
+             * singular and plural
+             * @member
+             * @type {string[]}
+             */
+            this["savedNouns"] = [];
+        }
+        if (!("fromLabel" in $$source)) {
+            /**
+             * the heading of the saved responses
+             * @member
+             * @type {string}
+             */
+            this["fromLabel"] = "";
+        }
+        if (!("ready" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ready"] = "";
+        }
+        if (!("tryTitle" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tryTitle"] = "";
+        }
+        if (!("tryIn" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tryIn"] = "";
+        }
+        if (!("defaultText" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["defaultText"] = "";
+        }
+        if (!("defaultHelp" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["defaultHelp"] = "";
+        }
+        if (!("echo" in $$source)) {
+            /**
+             * Echo says the answer can use values of the call ({{request.body.name}}).
+             * @member
+             * @type {boolean}
+             */
+            this["echo"] = false;
+        }
+        if (!("table" in $$source)) {
+            /**
+             * Table says the body is rows to show as a table (a dataset).
+             * @member
+             * @type {boolean}
+             */
+            this["table"] = false;
+        }
+        if (!("schemaPart" in $$source)) {
+            /**
+             * SchemaPart is how the schema of an example is kept: "response" (by status), "message" or "" for none.
+             * @member
+             * @type {string}
+             */
+            this["schemaPart"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleKind instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleKind}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType12;
+        const $$createField4_0 = $$createType0;
+        const $$createField17_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("outcomes" in $$parsedSource) {
+            $$parsedSource["outcomes"] = $$createField1_0($$parsedSource["outcomes"]);
+        }
+        if ("scenarios" in $$parsedSource) {
+            $$parsedSource["scenarios"] = $$createField4_0($$parsedSource["scenarios"]);
+        }
+        if ("savedNouns" in $$parsedSource) {
+            $$parsedSource["savedNouns"] = $$createField17_0($$parsedSource["savedNouns"]);
+        }
+        return new ExampleKind(/** @type {Partial<ExampleKind>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExampleOutcome is one way a request of a shape can end, as the outcome picker lists it.
+ */
+export class ExampleOutcome {
+    /**
+     * Creates a new ExampleOutcome instance.
+     * @param {Partial<ExampleOutcome>} [$$source = {}] - The source object to create the ExampleOutcome.
+     */
+    constructor($$source = {}) {
+        if (!("key" in $$source)) {
+            /**
+             * what the file keeps: "201", "ack", "NOT_FOUND"
+             * @member
+             * @type {string}
+             */
+            this["key"] = "";
+        }
+        if (!("label" in $$source)) {
+            /**
+             * "Created", "Accepted", "Not found"
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * ok, warn or bad
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("status" in $$source)) {
+            /**
+             * Status is the HTTP status the outcome has, 0 when it has none.
+             * @member
+             * @type {number}
+             */
+            this["status"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * NoBody says nothing comes back with this outcome.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["noBody"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Note says in words what happens when there is no body to write.
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleOutcome instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleOutcome}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ExampleOutcome(/** @type {Partial<ExampleOutcome>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExampleRow is an example in the list: facts about it, no body.
+ */
+export class ExampleRow {
+    /**
+     * Creates a new ExampleRow instance.
+     * @param {Partial<ExampleRow>} [$$source = {}] - The source object to create the ExampleRow.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (!("scenario" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["scenario"] = "";
+        }
+        if (!("outcome" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["outcome"] = "";
+        }
+        if (!("outcomeLabel" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["outcomeLabel"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("default" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["default"] = false;
+        }
+        if (!("used" in $$source)) {
+            /**
+             * when it answers, in words
+             * @member
+             * @type {string}
+             */
+            this["used"] = "";
+        }
+        if (!("preview" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["preview"] = "";
+        }
+        if (!("size" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["size"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["problem"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Schema says how it stands with the schema (Advanced): "" not asked, "inferred", "matches" or "problems".
+             * @member
+             * @type {string | undefined}
+             */
+            this["schema"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["problems"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleRow}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ExampleRow(/** @type {Partial<ExampleRow>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExampleTryStep is one test the replayer made.
+ */
+export class ExampleTryStep {
+    /**
+     * Creates a new ExampleTryStep instance.
+     * @param {Partial<ExampleTryStep>} [$$source = {}] - The source object to create the ExampleTryStep.
+     */
+    constructor($$source = {}) {
+        if (!("mark" in $$source)) {
+            /**
+             * yes, no or none
+             * @member
+             * @type {string}
+             */
+            this["mark"] = "";
+        }
+        if (!("text" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleTryStep instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleTryStep}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ExampleTryStep(/** @type {Partial<ExampleTryStep>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExampleTryView says which example the replayer would answer a sample call with, and why.
+ */
+export class ExampleTryView {
+    /**
+     * Creates a new ExampleTryView instance.
+     * @param {Partial<ExampleTryView>} [$$source = {}] - The source object to create the ExampleTryView.
+     */
+    constructor($$source = {}) {
+        if (!("steps" in $$source)) {
+            /**
+             * @member
+             * @type {ExampleTryStep[]}
+             */
+            this["steps"] = [];
+        }
+        if (!("found" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["found"] = false;
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["status"] = 0;
+        }
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("why" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["why"] = "";
+        }
+        if (!("body" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["body"] = "";
+        }
+        if (!("delayMs" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["delayMs"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExampleTryView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExampleTryView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType14;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("steps" in $$parsedSource) {
+            $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
+        }
+        return new ExampleTryView(/** @type {Partial<ExampleTryView>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExamplesList is the Examples tab of a request.
+ */
+export class ExamplesList {
+    /**
+     * Creates a new ExamplesList instance.
+     * @param {Partial<ExamplesList>} [$$source = {}] - The source object to create the ExamplesList.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {ExampleKind}
+             */
+            this["kind"] = (new ExampleKind());
+        }
+        if (!("examples" in $$source)) {
+            /**
+             * @member
+             * @type {ExampleRow[]}
+             */
+            this["examples"] = [];
+        }
+        if (!("saved" in $$source)) {
+            /**
+             * @member
+             * @type {SavedRow[]}
+             */
+            this["saved"] = [];
+        }
+        if (!("defaultLabel" in $$source)) {
+            /**
+             * the outcome of the default example; "" when none is marked
+             * @member
+             * @type {string}
+             */
+            this["defaultLabel"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExamplesList instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExamplesList}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType10;
+        const $$createField1_0 = $$createType16;
+        const $$createField2_0 = $$createType18;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("kind" in $$parsedSource) {
+            $$parsedSource["kind"] = $$createField0_0($$parsedSource["kind"]);
+        }
+        if ("examples" in $$parsedSource) {
+            $$parsedSource["examples"] = $$createField1_0($$parsedSource["examples"]);
+        }
+        if ("saved" in $$parsedSource) {
+            $$parsedSource["saved"] = $$createField2_0($$parsedSource["saved"]);
+        }
+        return new ExamplesList(/** @type {Partial<ExamplesList>} */($$parsedSource));
+    }
+}
+
+/**
+ * FeedExample is an example as a chip of the feed.
+ */
+export class FeedExample {
+    /**
+     * Creates a new FeedExample instance.
+     * @param {Partial<FeedExample>} [$$source = {}] - The source object to create the FeedExample.
+     */
+    constructor($$source = {}) {
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("default" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["default"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FeedExample instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FeedExample}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FeedExample(/** @type {Partial<FeedExample>} */($$parsedSource));
+    }
+}
+
+/**
+ * FeedRow is one request of the replayer feed.
+ */
+export class FeedRow {
+    /**
+     * Creates a new FeedRow instance.
+     * @param {Partial<FeedRow>} [$$source = {}] - The source object to create the FeedRow.
+     */
+    constructor($$source = {}) {
+        if (!("collection" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["collection"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("badge" in $$source)) {
+            /**
+             * GET, POST, GQL, PUB …
+             * @member
+             * @type {string}
+             */
+            this["badge"] = "";
+        }
+        if (!("shape" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["shape"] = "";
+        }
+        if (!("node" in $$source)) {
+            /**
+             * the request's row in the tree, to open it
+             * @member
+             * @type {string}
+             */
+            this["node"] = "";
+        }
+        if (!("request" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["request"] = "";
+        }
+        if (!("examples" in $$source)) {
+            /**
+             * @member
+             * @type {FeedExample[]}
+             */
+            this["examples"] = [];
+        }
+        if (!("saved" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["saved"] = 0;
+        }
+        if (!("state" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FeedRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FeedRow}
+     */
+    static createFrom($$source = {}) {
+        const $$createField6_0 = $$createType20;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("examples" in $$parsedSource) {
+            $$parsedSource["examples"] = $$createField6_0($$parsedSource["examples"]);
+        }
+        return new FeedRow(/** @type {Partial<FeedRow>} */($$parsedSource));
+    }
+}
+
+/**
+ * FeedView is what the replayer can serve: every request with its examples and what it is missing.
+ */
+export class FeedView {
+    /**
+     * Creates a new FeedView instance.
+     * @param {Partial<FeedView>} [$$source = {}] - The source object to create the FeedView.
+     */
+    constructor($$source = {}) {
+        if (!("rows" in $$source)) {
+            /**
+             * @member
+             * @type {FeedRow[]}
+             */
+            this["rows"] = [];
+        }
+        if (!("http" in $$source)) {
+            /**
+             * HTTP counts the requests the replayer serves, and Ready those of them with an example.
+             * @member
+             * @type {number}
+             */
+            this["http"] = 0;
+        }
+        if (!("ready" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["ready"] = 0;
+        }
+        if (!("missing" in $$source)) {
+            /**
+             * Missing counts HTTP requests with no example, Generable those of them with a schema to make one from.
+             * @member
+             * @type {number}
+             */
+            this["missing"] = 0;
+        }
+        if (!("generable" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["generable"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FeedView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FeedView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType22;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField0_0($$parsedSource["rows"]);
+        }
+        return new FeedView(/** @type {Partial<FeedView>} */($$parsedSource));
+    }
+}
+
+/**
  * FieldError is one thing the server rejected.
  */
 export class FieldError {
@@ -174,7 +1266,7 @@ export class FieldError {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType0;
-        const $$createField4_0 = $$createType5;
+        const $$createField4_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("path" in $$parsedSource) {
             $$parsedSource["path"] = $$createField3_0($$parsedSource["path"]);
@@ -306,7 +1398,7 @@ export class GraphQLInfo {
      * @returns {GraphQLInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType7;
+        const $$createField0_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("operations" in $$parsedSource) {
             $$parsedSource["operations"] = $$createField0_0($$parsedSource["operations"]);
@@ -355,12 +1447,465 @@ export class GraphQLOp {
     }
 }
 
+/**
+ * SavedRow is a response a send kept, in the list under the examples.
+ */
+export class SavedRow {
+    /**
+     * Creates a new SavedRow instance.
+     * @param {Partial<SavedRow>} [$$source = {}] - The source object to create the SavedRow.
+     */
+    constructor($$source = {}) {
+        if (!("version" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["version"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("outcomeLabel" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["outcomeLabel"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("at" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["at"] = "";
+        }
+        if (!("size" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["size"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Drift is the first field this response has that most others of its outcome do not (Advanced); Problems counts
+             * where it does not fit a specified schema.
+             * @member
+             * @type {string | undefined}
+             */
+            this["drift"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["problems"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SavedRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SavedRow}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SavedRow(/** @type {Partial<SavedRow>} */($$parsedSource));
+    }
+}
+
+/**
+ * SchemaChange is one difference an edit makes to an inferred schema.
+ */
+export class SchemaChange {
+    /**
+     * Creates a new SchemaChange instance.
+     * @param {Partial<SchemaChange>} [$$source = {}] - The source object to create the SchemaChange.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * add, del, type, loose or tight
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("detail" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["detail"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SchemaChange instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SchemaChange}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SchemaChange(/** @type {Partial<SchemaChange>} */($$parsedSource));
+    }
+}
+
+/**
+ * SchemaProblem is one way a body does not fit a specified schema.
+ */
+export class SchemaProblem {
+    /**
+     * Creates a new SchemaProblem instance.
+     * @param {Partial<SchemaProblem>} [$$source = {}] - The source object to create the SchemaProblem.
+     */
+    constructor($$source = {}) {
+        if (!("from" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["from"] = "";
+        }
+        if (!("message" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["message"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["saved"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Name and Version find the example or saved response the problem is in.
+             * @member
+             * @type {string | undefined}
+             */
+            this["name"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["version"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Unknown is set for a field the schema does not list, which "Add the new fields" can fix.
+             * @member
+             * @type {string | undefined}
+             */
+            this["unknown"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SchemaProblem instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SchemaProblem}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SchemaProblem(/** @type {Partial<SchemaProblem>} */($$parsedSource));
+    }
+}
+
+/**
+ * SchemaRow is one field of a schema, as the Schema panel lists it: its path (a.b, or items[].id for an array's
+ * elements), its types ("string | null"), its format, and how often the examples have it.
+ */
+export class SchemaRow {
+    /**
+     * Creates a new SchemaRow instance.
+     * @param {Partial<SchemaRow>} [$$source = {}] - The source object to create the SchemaRow.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("type" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["type"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["format"] = undefined;
+        }
+        if (!("seen" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["seen"] = 0;
+        }
+        if (!("total" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["total"] = 0;
+        }
+        if (!("required" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["required"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SchemaRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SchemaRow}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SchemaRow(/** @type {Partial<SchemaRow>} */($$parsedSource));
+    }
+}
+
+/**
+ * SchemaView is the Schema panel of an example: what its outcome's schema is, what an edit would change in it, and
+ * what does not fit it.
+ */
+export class SchemaView {
+    /**
+     * Creates a new SchemaView instance.
+     * @param {Partial<SchemaView>} [$$source = {}] - The source object to create the SchemaView.
+     */
+    constructor($$source = {}) {
+        if (!("available" in $$source)) {
+            /**
+             * Available is false when no schema is kept for this kind of request or outcome; Why says so.
+             * @member
+             * @type {boolean}
+             */
+            this["available"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["why"] = undefined;
+        }
+        if (!("title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (!("inferred" in $$source)) {
+            /**
+             * Inferred is learned from the examples and saved responses of the outcome; Specified is the person's own, nil
+             * (HasSpec false) until they write one.
+             * @member
+             * @type {SchemaRow[]}
+             */
+            this["inferred"] = [];
+        }
+        if (!("specified" in $$source)) {
+            /**
+             * @member
+             * @type {SchemaRow[]}
+             */
+            this["specified"] = [];
+        }
+        if (!("hasSpec" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["hasSpec"] = false;
+        }
+        if (!("impact" in $$source)) {
+            /**
+             * Impact is what the edit in the editor changes in the inferred schema.
+             * @member
+             * @type {SchemaChange[]}
+             */
+            this["impact"] = [];
+        }
+        if (!("problems" in $$source)) {
+            /**
+             * Problems are the places an example or a saved response does not fit the specified schema.
+             * @member
+             * @type {SchemaProblem[]}
+             */
+            this["problems"] = [];
+        }
+        if (!("drift" in $$source)) {
+            /**
+             * Drift names, for each saved response ("version/name"), a field it has that others of its outcome do not.
+             * @member
+             * @type {{ [_ in string]?: string }}
+             */
+            this["drift"] = {};
+        }
+        if (!("examples" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["examples"] = 0;
+        }
+        if (!("saved" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["saved"] = 0;
+        }
+        if (!("newFields" in $$source)) {
+            /**
+             * NewFields is set when "Add the new fields" would fix a problem.
+             * @member
+             * @type {boolean}
+             */
+            this["newFields"] = false;
+        }
+        if (!("table" in $$source)) {
+            /**
+             * Table says rows are columns.
+             * @member
+             * @type {boolean}
+             */
+            this["table"] = false;
+        }
+        if (!("body" in $$source)) {
+            /**
+             * Body says whether the body in the editor is valid JSON; DraftProblems counts where it does not fit the
+             * specified schema.
+             * @member
+             * @type {BodyCheck}
+             */
+            this["body"] = (new BodyCheck());
+        }
+        if (!("draftProblems" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["draftProblems"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SchemaView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SchemaView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType27;
+        const $$createField4_0 = $$createType27;
+        const $$createField6_0 = $$createType29;
+        const $$createField7_0 = $$createType31;
+        const $$createField8_0 = $$createType32;
+        const $$createField13_0 = $$createType33;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("inferred" in $$parsedSource) {
+            $$parsedSource["inferred"] = $$createField3_0($$parsedSource["inferred"]);
+        }
+        if ("specified" in $$parsedSource) {
+            $$parsedSource["specified"] = $$createField4_0($$parsedSource["specified"]);
+        }
+        if ("impact" in $$parsedSource) {
+            $$parsedSource["impact"] = $$createField6_0($$parsedSource["impact"]);
+        }
+        if ("problems" in $$parsedSource) {
+            $$parsedSource["problems"] = $$createField7_0($$parsedSource["problems"]);
+        }
+        if ("drift" in $$parsedSource) {
+            $$parsedSource["drift"] = $$createField8_0($$parsedSource["drift"]);
+        }
+        if ("body" in $$parsedSource) {
+            $$parsedSource["body"] = $$createField13_0($$parsedSource["body"]);
+        }
+        return new SchemaView(/** @type {Partial<SchemaView>} */($$parsedSource));
+    }
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = FieldError.createFrom;
 const $$createType2 = $Create.Array($$createType1);
 const $$createType3 = Fix.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $Create.Nullable($$createType3);
-const $$createType6 = GraphQLOp.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType5 = examplefile$0.When.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = ExampleHeader.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = ExampleDoc.createFrom;
+const $$createType10 = ExampleKind.createFrom;
+const $$createType11 = ExampleOutcome.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = ExampleTryStep.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = ExampleRow.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = SavedRow.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = FeedExample.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = FeedRow.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = $Create.Nullable($$createType3);
+const $$createType24 = GraphQLOp.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = SchemaRow.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = SchemaChange.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = SchemaProblem.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = $Create.Map($Create.Any, $Create.Any);
+const $$createType33 = BodyCheck.createFrom;

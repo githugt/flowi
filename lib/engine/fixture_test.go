@@ -91,7 +91,7 @@ func (l *fakeLookup) Settings(collection model.ID, folder string, version model.
 
 // fixture is a collection, a test API and a vault.
 type fixture struct {
-	t       *testing.T
+	t       testing.TB
 	saved   *Saved // nil: each send has its own, as in a program that keeps nothing
 	srv     *httptest.Server
 	hits    atomic.Int32
@@ -133,7 +133,7 @@ func (f *fixture) lastEcho() map[string]string {
 	return f.echoHeaders
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{t: t, dataDir: t.TempDir(), release: make(chan struct{}), hold: make(chan struct{}), held: make(chan struct{}, 8)}
 	f.srv = httptest.NewServer(f.handler())

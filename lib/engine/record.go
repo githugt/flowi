@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -212,7 +215,7 @@ func (b Body) masked(m vault.Masker) Body {
 	out := b
 	out.Text = m.String(b.Text)
 	out.ParseErr = m.String(b.ParseErr)
-	out.JSON = maskValue(b.JSON, m)
+	out.JSON, _ = maskShared(b.JSON, m)
 	if b.Base64 != "" {
 		if raw, err := base64.StdEncoding.DecodeString(b.Base64); err == nil {
 			out.Base64 = base64.StdEncoding.EncodeToString(m.Bytes(raw))
@@ -251,6 +254,57 @@ func maskValue(v any, m vault.Masker) any {
 		return out
 	}
 	return v
+}
+
+// maskShared is maskValue for a value nobody changes in place (a decoded body): it copies only the maps and lists on
+// the way to a string that changed, and shares the rest with v. It reports whether anything changed.
+// Before: a body was deep-copied for every send, so a 320 KB response cost about 8 million allocations per 1000 sends
+// whether or not it held a secret, and a secret is rarely in the body.
+func maskShared(v any, m vault.Masker) (any, bool) {
+	switch x := v.(type) {
+	case string:
+		if out := m.String(x); out != x {
+			return out, true
+		}
+		return v, false // v itself: boxing x again would allocate for every string of the body
+	case map[string]any:
+		var out map[string]any // a copy, made at the first entry that changes
+		for k, val := range x {
+			nk := m.String(k)
+			nv, changed := maskShared(val, m)
+			if nk == k && !changed {
+				continue
+			}
+			if out == nil {
+				out = maps.Clone(x)
+			}
+			if nk != k {
+				delete(out, k)
+			}
+			out[nk] = nv
+		}
+		if out == nil {
+			return x, false
+		}
+		return out, true
+	case []any:
+		var out []any
+		for i, val := range x {
+			nv, changed := maskShared(val, m)
+			if !changed {
+				continue
+			}
+			if out == nil {
+				out = slices.Clone(x)
+			}
+			out[i] = nv
+		}
+		if out == nil {
+			return x, false
+		}
+		return out, true
+	}
+	return v, false
 }
 
 // headerList flattens an http.Header in a stable order (by name).
@@ -363,13 +417,63 @@ func decodeJSON(data []byte) (any, error) {
 	return v, nil
 }
 
+// lastScoped is the last body scopeBody converted. The source is kept with it (a tree kept alive cannot have its
+// address reused by another), so a hit means the very same tree. One entry is enough: the conversions that repeat are
+// those of one record in a row, and a few more at the same moment only lose the saving, not correctness.
+var lastScoped struct { //nolint:gochecknoglobals // a one-entry memo guarded by its own mutex
+	mu       sync.Mutex
+	src, out any
+	ptr      uintptr
+	n        int
+}
+
+// scopeBody is scopeValue for the decoded body of a record, which several steps of one send read in turn: the send
+// itself, then its checks, extractions, outcomes and reads, again when the window asks what a check would say.
+// Before: each of those made its own copy of the whole tree, five or more per send for a big response. The result is
+// shared, so callers must only read it, as they already do: nothing changes a body in place.
+func scopeBody(v any) any {
+	var ptr uintptr
+	var n int
+	switch x := v.(type) {
+	case map[string]any:
+		ptr, n = reflect.ValueOf(x).Pointer(), len(x)
+	case []any:
+		ptr, n = reflect.ValueOf(x).Pointer(), len(x)
+	default:
+		return scopeValue(v)
+	}
+	lastScoped.mu.Lock()
+	if lastScoped.ptr == ptr && lastScoped.n == n && lastScoped.src != nil && sameKind(lastScoped.src, v) {
+		out := lastScoped.out
+		lastScoped.mu.Unlock()
+		return out
+	}
+	lastScoped.mu.Unlock()
+	out := scopeValue(v)
+	lastScoped.mu.Lock()
+	lastScoped.src, lastScoped.out, lastScoped.ptr, lastScoped.n = v, out, ptr, n
+	lastScoped.mu.Unlock()
+	return out
+}
+
+// sameKind says a and b are both maps or both lists.
+func sameKind(a, b any) bool {
+	_, am := a.(map[string]any)
+	_, bm := b.(map[string]any)
+	return am == bm
+}
+
 // scopeValue converts exact JSON numbers for templates: integers become
 // int (comparisons like response.body.n == 1 work), other numbers float64.
 func scopeValue(v any) any {
 	switch x := v.(type) {
 	case json.Number:
-		if n, err := x.Int64(); err == nil && int64(int(n)) == n {
-			return int(n)
+		// Before: Int64 was tried on every number, and for a fractional one it failed with a new error value each
+		// time, which was thousands of allocations for a list of prices.
+		if !strings.ContainsAny(string(x), ".eE") {
+			if n, err := x.Int64(); err == nil && int64(int(n)) == n {
+				return int(n)
+			}
 		}
 		if f, err := x.Float64(); err == nil {
 			return f

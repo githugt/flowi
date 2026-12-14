@@ -33,5 +33,8 @@ export const screens: Screen[] = [
   { id: 'screen:telemetry', title: 'Telemetry', icon: 'chart', menu: 'telemetry', rail: false },
 ]
 
+/** The Run tab. Not in the list above: it opens from "Run…" on something, so there is nothing to "go to" without it. */
+export const runnerScreen: Screen = { id: 'screen:runner', title: 'Run', icon: 'play', menu: 'runner', rail: false }
+
 /** The screen a tab shows, if it is one. */
-export const screenOf = (node: string): Screen | undefined => screens.find((s) => s.id === node)
+export const screenOf = (node: string): Screen | undefined => (node === runnerScreen.id ? runnerScreen : screens.find((s) => s.id === node))

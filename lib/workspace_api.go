@@ -102,6 +102,8 @@ type Workspace struct {
 	cookieMem sync.Map // model.ID → *httpx.MemoryStore: the jars of cookies.storage "memory"
 	vault     *vault.Vault
 
+	learned schemaMemo // the body shapes the stored schemas already hold
+
 	lintMu   sync.Mutex             // guards lintMemo
 	lintMemo map[lintKeyT]diag.List // what linting a kept description found, by its inputs
 

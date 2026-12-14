@@ -38,7 +38,10 @@
   import { diffNotes, diffSummary, kindMark, type ResponseDiff } from './lib/respdiff'
   import { copy } from './lib/clip'
   import { sendAnnouncement } from './lib/announce'
-  import { SEND_FAILED, sendBanner } from './lib/whyfailed'
+  import { SEND_FAILED } from './lib/whyfailed'
+  import { bannerOver, showsPrevious } from './sendbanner'
+  import { failedTest } from './connectionverdict'
+  import ConnectionFailed from './ConnectionFailed.svelte'
   import { ui } from './lib/ui.svelte'
   import { replaceExampleText } from './lib/pinexample'
   import { app } from './lib/app.svelte'
@@ -78,7 +81,14 @@
   // What the pane was showing when the tab was left (lib/nodeui): switching to another tab and back remounts it.
   // Before: the response tab, the body format, the search, the picked node and the scroll all started over.
   const kept = untrack(() => nodeUi(view.node))
-  let tab = $state<'received' | 'sent' | 'timing' | 'messages' | 'pipeline'>((kept.respTab || 'received') as 'received')
+  // The hook steps (the request itself is not one) and how they went.
+  const hookSteps = $derived(view.pipeline.filter((p) => p.kind === 'node'))
+  const hookPassed = $derived(hookSteps.filter((p) => p.state === 'passed').length)
+  const hookFailed = $derived(hookSteps.filter((p) => p.state === 'failed').length)
+  type RespTab = 'received' | 'sent' | 'timing' | 'messages' | 'pipeline'
+  let pickedTab = $state<RespTab>((kept.respTab || 'received') as RespTab)
+  // Simple has the response and, when a send went wrong in a hook, the hooks: the other tabs are not drawn at all.
+  const tab = $derived<RespTab>(app.advanced || pickedTab === 'received' || pickedTab === 'messages' || (pickedTab === 'pipeline' && hookFailed > 0) ? pickedTab : 'received')
   let section = $state(kept.respSection)
   let headerQuery = $state('')
   const r = $derived(view.response)
@@ -86,8 +96,14 @@
   // Before: one send compared the response with the earlier one about eight times, megabytes each time.
   const nodeId = $derived(view.node)
   const tally = $derived(checkTally(r ?? undefined))
-  // A failed send over an older response: its reason, unless the "Why it failed" card is showing and says it already.
-  const banner = $derived(sendBanner(view.sendError, tab === 'received' && !!r?.diagnosis, r?.at))
+  // A send that did not go through: its reason, unless the "Why it failed" card is showing and says it already. It
+  // speaks of "the previous response" only when an older response is really shown under it (Go says so: `older`).
+  const banner = $derived(bannerOver(view.sendError, tab === 'received' && !!r?.diagnosis, r))
+  const previous = $derived(showsPrevious(r))
+  // A send that failed and left nothing of an answer shows why, and none of the empty result card, timings or toolbar.
+  const noReply = $derived(!!r?.noReply)
+  // The connection test of a message, database, file, HTTP or gRPC request, when it failed: the whole reason.
+  const testFailed = $derived(failedTest(view.connection))
   const announced = $derived(sendAnnouncement(view.sending, r, view.sendError ?? ''))
   // How the body is shown. Until one is picked, a dataset's rows are read as a table, a small JSON body as text and any
   // other response as a tree.
@@ -116,15 +132,12 @@
   })
   const tabs = $derived<TabItem[]>([
     { id: 'received', label: 'Response' },
-    { id: 'sent', label: 'Request sent' },
+    ...(app.advanced ? [{ id: 'sent', label: 'Request sent' }] : []),
     ...(view.kind === 'async' || r?.messages.length ? [{ id: 'messages', label: 'Messages', count: r?.messages.length || undefined }] : []),
-    ...(view.kind === 'http' ? [{ id: 'timing', label: 'Timing' }] : []),
-    { id: 'pipeline', label: 'Hooks' },
+    ...(app.advanced && view.kind === 'http' ? [{ id: 'timing', label: 'Timing' }] : []),
+    ...(app.advanced || hookFailed > 0 ? [{ id: 'pipeline', label: 'Hooks' }] : []),
   ])
   // The hook steps (the request itself is not one) and how they went.
-  const hookSteps = $derived(view.pipeline.filter((p) => p.kind === 'node'))
-  const hookPassed = $derived(hookSteps.filter((p) => p.state === 'passed').length)
-  const hookFailed = $derived(hookSteps.filter((p) => p.state === 'failed').length)
   const hookWaiting = $derived(hookSteps.filter((p) => !['passed', 'failed', 'running'].includes(p.state)).length)
   // One line runs behind every tick, from the first to the last, so the steps read as one run across the cards.
   // It is measured, not computed from the CSS, because a step's height depends on how its text wraps.
@@ -168,6 +181,15 @@
   const chip = $derived(resultsChip(resultTry(view.node)))
   const headline = $derived(r ? headlineOf(r.code, r.passed, r.reason) : null)
   const extracted = $derived(extractedFigure(r?.extracted ?? []))
+  // Simple stays quiet when all is well; anything that went wrong (a check, an extraction, a hook, a bad status) is one chip.
+  const problems = $derived((tally && !tally.ok ? 1 : 0) + (extracted?.lost ? 1 : 0) + (hookFailed > 0 ? 1 : 0) + (headline?.tone === 'bad' ? 1 : 0))
+  function openProblems() {
+    if (hookFailed > 0) pickedTab = 'pipeline'
+    else {
+      showResultsSection(view.node, 'extract')
+      openFooterTab('results')
+    }
+  }
   $effect(() => setNodeUi(view.node, { respTab: tab, respSection: section, respFormat: chosenFormat, respQuery: query, respPicked: picked }))
   // Expand all and Collapse all remount the tree with every node open or shut; `epoch` is the key that does it.
   // The folds are kept with the rest (lib/nodeui) for the response they were made on, and come back with it.
@@ -241,8 +263,7 @@
     { id: 'json', label: 'Pretty' },
     { id: 'tree', label: 'Tree' },
     ...(entries ? [{ id: 'status', label: 'Multi-status' }] : []),
-    { id: 'text', label: 'Text' },
-    { id: 'raw', label: 'Raw' },
+    ...(app.advanced ? [{ id: 'text', label: 'Text' }, { id: 'raw', label: 'Raw' }] : []),
   ])
   const statusList = $derived(shape === 'status' && !!entries)
   const rowsShown = $derived(shape === 'rows' && !!r?.table)
@@ -308,10 +329,12 @@
   // The picked value is let go with a click outside the tree and its actions, with Escape, and when another response
   // arrives. What floats over the window (a menu, a dialog, their layers) is not outside: it works on the pick.
   // Before: a clicked value stayed selected for ever, and the only way to drop it was to pick another.
-  const KEEPS_PICK = '.layer, .portal, .scrim, [role="menu"], [role="dialog"], [role="alertdialog"]'
+  // Inside the body box only a row and the actions under the picked value keep it: the empty space below the tree is outside.
+  // Before: the whole box counted as inside, so a click on the blank part of it left the actions open.
+  const KEEPS_PICK = '.layer, .portal, .scrim, [role="menu"], [role="dialog"], [role="alertdialog"], .valuepanel'
   function letGoOfPick(e: PointerEvent) {
     const t = e.target as Element | null
-    if (!picked || !t?.isConnected || bodyEl?.contains(t) || t.closest(KEEPS_PICK) || t.closest('.viewbar')) return
+    if (!picked || !t?.isConnected || t.closest(KEEPS_PICK) || t.closest('.viewbar') || (bodyEl?.contains(t) && t.closest('.row, .actions'))) return
     picked = ''
   }
   function pickKey(e: KeyboardEvent) {
@@ -630,7 +653,7 @@
 <section aria-busy={view.sending} tabindex="-1" bind:this={paneEl} bind:clientWidth={paneW}>
   <div class="sr" role="status" aria-live="polite">{announced}</div>
   <div class="bar">
-    <Tabs label="Response" bare items={tabs} active={tab} onpick={(id) => (tab = id as typeof tab)}>
+    <Tabs label="Response" bare items={tabs} active={tab} onpick={(id) => (pickedTab = id as RespTab)}>
       {#snippet after(t)}
         <!-- Every tab is there before a send, as httpie has it: each says "Not sent" until there is something to show. -->
         {#if t.id === 'received'}
@@ -639,6 +662,7 @@
       {/snippet}
     </Tabs>
   </div>
+  {#if testFailed && tab === 'received'}<ConnectionFailed node={view.node} info={testFailed} />{/if}
   {#if tab === 'pipeline'}
     <div class="body col">
       {#if hookSteps.length}
@@ -676,7 +700,7 @@
     {#if banner}
       <div class="refused" class:quiet={!banner.error} role={banner.error ? 'alert' : undefined}>
         {#if banner.error}<p class="err sel"><strong>{banner.heading}</strong> <Problem text={banner.error} /></p>{/if}
-        <p class="muted">{banner.note}</p>
+        {#if banner.note}<p class="muted">{banner.note}</p>{/if}
       </div>
     {/if}
     <!-- Why a failed send failed: only for a response Flowi can explain (Go leaves the diagnosis out when the send was
@@ -688,11 +712,15 @@
     {:else if afterFix && tab === 'received'}
       <p class="went" role="status">✓ It went through after: {afterFix}.</p>
     {/if}
-    <div class="prev" class:stale={!!view.sendError}>
+    <div class="prev" class:stale={previous}>
     <!-- The status is what Send was pressed to learn, so it is the largest thing here; the figures sit beside it. -->
-    {#if tab === 'received' && headline}
+    {#if tab === 'received' && headline && !noReply}
       <div class="hero {headline.tone}" role="group" aria-label="Result of the send" title={r.title}>
         <div class="verdict" class:pop={settling}><b>{r.code}</b>{#if headline.words}<span>{headline.words}</span>{/if}</div>
+        {#if !app.advanced}
+          {#if r.took || r.size}<span class="sline" title="Time the send took, and the size of the response body">{[r.took, r.size].filter(Boolean).join(' · ')}</span>{/if}
+          {#if problems}<span class="pchip"><Button small variant="ghost" aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}>⚠ {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size={12} /></Button></span>{/if}
+        {:else}
         {#if r.took}<div class="fig" title="Time the send took"><small>Time</small><b class={tookTone(r.took)}>{r.took}</b></div>{/if}
         {#if r.size}<div class="fig" title="Size of the response body"><small>Size</small><b>{r.size}</b></div>{/if}
         <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: this opens it. -->
@@ -706,11 +734,12 @@
         {#if extracted && view.kind === 'http'}
           <span class="fig act"><Button variant="ghost" title="{extracted.title}. Open the values in the panel at the foot of the window" onclick={() => { showResultsSection(view.node, 'extract'); openFooterTab('results') }}><small>Extracted</small><b class:bad={extracted.lost}>{extracted.text}</b></Button></span>
         {:else if extracted}<div class="fig" title={extracted.title}><small>Extracted</small><b class:bad={extracted.lost}>{extracted.text}</b></div>{/if}
+        {/if}
       </div>
     {/if}
     <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
     <div class="chrome">
-    {#if r.diags.length}
+    {#if r.diags.length && !noReply}
       <details class="note" open={r.diags.length < 4}>
         <summary>{r.diags.length} {r.diags.length === 1 ? 'note' : 'notes'} on this response</summary>
         {#each r.diags as d}<p class="diag"><Problem text={d} /></p>{/each}
@@ -730,33 +759,35 @@
           <Button small variant="ghost" aria-label="Newer response" title="Newer response" disabled={exchangeAt <= 0} onclick={() => showExchange(exchangeAt - 1)}>→</Button>
         </span>
       {/if}
-      {#if r.origin}<span class="muted">{r.origin}</span>{/if}
-      {#if r.facts}
+      {#if app.advanced && r.origin}<span class="muted">{r.origin}</span>{/if}
+      {#if app.advanced && r.facts}
         {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size={12} /></Button>
         {:else}<span class="meta" title="How the response came">{r.facts}</span>{/if}
       {/if}
       <!-- The picker's label already says the time. -->
-      {#if exchanges.length < 2}<span class="muted">{r.at}</span>{/if}
-      {#if tab === 'received' && marks}
+      {#if app.advanced && exchanges.length < 2}<span class="muted">{r.at}</span>{/if}
+      {#if app.advanced && tab === 'received' && marks}
         <span class="chg" class:same={isSame(marks)} role="status" title={[compact ? changeSummary(marks) + '.' : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{isSame(marks) ? '✓ ' : ''}{compact ? shortSummary(marks) : changeSummary(marks)}</span>
         <Button small variant="ghost" pressed={diffOn && tree} title={diffOn && tree ? 'Showing what changed in the headers and body: click for the plain response' : 'Mark what changed in the headers and body against the last good response'} onclick={showChanges}>{compact ? 'Changes' : 'Show changes'}</Button>
         {#if diffOn && tree && marks.total}<span class="opt"><Checkbox checked={onlyChanges} onchange={(on) => (onlyChanges = on)} title="Show only the values that changed">Only changes</Checkbox></span>{/if}
-      {:else if tab === 'received' && lastGood && diffOn}
+      {:else if app.advanced && tab === 'received' && lastGood && diffOn}
         <span class="chg note" title="An error never becomes what responses are compared with: the next good response is compared with the one from {lastGood.at}.">Last good: {lastGood.at}</span>
       {/if}
-      {#if tab === 'received' && tree && diffOn && baselineChoices(exchanges).length}
+      {#if app.advanced && tab === 'received' && tree && diffOn && baselineChoices(exchanges).length}
         <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!baselineMenuAt} title="Choose which earlier response this one is compared with" onclick={(e) => (baselineMenuAt = baselineMenuAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>Compare with… <Icon name="chevd" size={12} /></Button>
         {#if baselineMenuAt}<Menu at={baselineMenuAt} minWidth={230} label="Compare this response with" items={baselineItems} onclose={() => (baselineMenuAt = null)} />{/if}
       {/if}
-      {#if tab === 'received' && tree && diffOn && ignored.length}
+      {#if app.advanced && tab === 'received' && tree && diffOn && ignored.length}
         <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!ignoredAt} title="Fields left out of the marks for this request" onclick={(e) => (ignoredAt = ignoredAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>{ignored.length} ignored</Button>
         {#if ignoredAt}<Menu at={ignoredAt} minWidth={190} label="Fields left out of the marks" items={ignoredItems} onclose={() => (ignoredAt = null)} />{/if}
       {/if}
-      {#if tab === 'received'}
+      {#if tab === 'received' && !noReply}
         <span class="grow"></span>
         {#if !compact}<Button small variant="ghost" onclick={copyBody}>Copy body</Button>{/if}
+        {#if app.advanced}
         <span class="acts"><Button small variant={compact ? 'ghost' : 'secondary'} aria-haspopup="menu" aria-expanded={!!actionsAt} aria-label={compact ? 'Actions on this response' : undefined} title={compact ? 'Actions on this response' : undefined} onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}>{#if compact}<Icon name="more" size={14} />{:else}Actions <Icon name="chevd" size={12} />{/if}</Button></span>
         {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
+        {/if}
       {/if}
     </header>
     {#if tab === 'received' && !headersShown && factParts.length}<div class="facts"><Parts parts={factParts} /></div>{/if}
@@ -782,7 +813,7 @@
     {#if showHops && r.hops.length}<ol class="hops" aria-label="Redirects">{#each r.hops as h (h)}<li>{h}</li>{/each}</ol>{/if}
     </div>
     <!-- One row over the response: its two parts, then what belongs to the part in front. -->
-    {#if tab === 'received'}
+    {#if tab === 'received' && !noReply}
       <div class="viewbar">
         {#if headerTables.length}
           <Tabs label="Response part" bare size="sm" items={sectionTabs} active={headersShown ? 'headers' : 'body'} onpick={(id) => (section = id === 'headers' ? id : '')}>
@@ -807,7 +838,14 @@
         {/if}
       </div>
     {/if}
-    {#if tab === 'timing' && !r.phases.length}
+    {#if tab === 'received' && noReply}
+      <!-- The banner above says why; without it (an older send picked from the list) the notes of the record do. -->
+      {#if !banner && !r.diagnosis}
+        <div class="refused">
+          <p class="err sel"><strong>{SEND_FAILED}</strong> {#if r.diags.length}<Problem text={r.diags.join('\n')} />{:else}No response came back.{/if}</p>
+        </div>
+      {/if}
+    {:else if tab === 'timing' && !r.phases.length}
       <EmptyState icon="clock" title="No timings" hint="This send did not record where its time went." />
     {:else if tab === 'messages' && !r.messages.length}
       <EmptyState icon="stream" title="No messages" hint="Nothing was sent or received." />
@@ -899,13 +937,16 @@
   .hero.bad { --tone: var(--fail); }
   .verdict { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); color: var(--tone); font-weight: 700; }
   .verdict b { display: inline-block; font-size: var(--fs-xl); line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .sline { align-self: center; padding: 0 var(--sp-3); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pchip { align-self: center; margin-left: auto; margin-right: var(--sp-2); }
+  .pchip :global(button) { color: var(--fail-text); border: 1px solid color-mix(in srgb, var(--fail) 50%, var(--line)); background: color-mix(in srgb, var(--fail) 12%, transparent); }
   .fig { display: flex; flex-direction: column; justify-content: center; padding: var(--sp-1) var(--sp-3); border-left: 1px solid var(--line); white-space: nowrap; }
   .fig.act { padding: 0; }
   .fig.act :global(button) { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 0; padding: var(--sp-1) var(--sp-3); border-radius: 0; color: var(--text); }
   .fig small { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
   .fig b { font-weight: 600; font-variant-numeric: tabular-nums; }
   .fig b.slow { color: var(--warn); }
-  .fig b.verySlow { color: var(--fail); }
+  .fig b.verySlow { color: var(--fail-text); }
   .fig b.ok { color: var(--ok); }
   .fig b.bad { color: var(--fail); }
   @keyframes statuspop { from { transform: scale(0.82); opacity: 0; } 60% { transform: scale(1.06); } }

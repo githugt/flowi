@@ -13,6 +13,17 @@ export interface RowStatus {
   firing: boolean
 }
 
+/** What a row says when the switch is off. Off is how the app opens, so this is a plain fact, not a warning. */
+export const SCHEDULES_OFF_ROW = 'Schedules are off'
+
+/** The line under the header while the switch is off: what is true, and what to do. */
+export const SCHEDULES_OFF_NOTICE = 'Schedules are off. Turn on the switch to run them while this window is open.'
+
+/** The switch's label, which is also its accessible name: the state it is in, in the words of the screen. */
+export function runnerLabel(state: string): string {
+  return ({ starting: 'Starting…', stopping: 'Stopping…', running: 'Schedules on' } as Record<string, string>)[state] ?? 'Schedules off'
+}
+
 /**
  * What a schedule row says about its next run. Before, the row said "Next run in 3 h" although the runner was off or
  * no flow matched, and once the time had passed it read "Next run " with nothing after it.
@@ -21,7 +32,7 @@ export function scheduleStatus(s: ScheduleRowLike, runnerOn: boolean, now: numbe
   if (s.disabled) return { text: 'Disabled', firing: false }
   if (!s.flowLabel) return { text: 'Flow not found: it will not run', firing: false }
   if (!s.nextAt) return { text: 'Never fires', firing: false }
-  if (!runnerOn) return { text: 'Paused: the schedules are not firing', firing: false }
+  if (!runnerOn) return { text: SCHEDULES_OFF_ROW, firing: false }
   const until = untilText(s.nextAt, now)
   return { text: until ? `Next run ${until}` : 'Due now', firing: true }
 }

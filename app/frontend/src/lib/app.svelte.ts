@@ -11,7 +11,9 @@ import { latest } from './latest'
 import { errorText } from './errors'
 import { live } from './live'
 import { moved } from './reorder'
-import { screens } from './screens'
+import { runnerScreen, screens } from './screens'
+import { runner } from './runnerstate.svelte'
+import { failed, headline, tabTitle } from './runner'
 import { chooseCollection, type CollectionChoice } from './reach'
 import { requestOfRow } from './addtoflow'
 import { changesNode } from './changes'
@@ -465,6 +467,16 @@ class AppState {
     }
   }
 
+  /** The window shows every control and detail (appearance.view); otherwise the calmer Simple view. */
+  get advanced(): boolean {
+    return this.settings?.appearance.view === 'advanced'
+  }
+
+  /** Chooses the Simple or Advanced view; it is kept as a setting. */
+  setView(v: 'simple' | 'advanced') {
+    void SettingsService.Set('appearance.view', v)
+  }
+
   /** The rows of the tabs worth restoring: documents, not screens or editors made from them. */
   get tabRows(): string[] {
     return this.tabs.filter((t) => !t.node.startsWith('screen:') && !t.node.startsWith('hooks:')).map((t) => t.node)
@@ -493,6 +505,7 @@ class AppState {
     else if (!palette?.['--on-accent']) root.style.removeProperty('--on-accent')
     if (a.sendButton && a.sendButton !== 'orange') root.dataset.send = a.sendButton
     else delete root.dataset.send
+    root.dataset.view = a.view === 'advanced' ? 'advanced' : 'simple'
     if (a.density === 'compact') root.dataset.density = 'compact'
     else delete root.dataset.density
     const family = quoteFamily(a.font ?? '')
@@ -544,6 +557,20 @@ class AppState {
   openScreen(id: string, label: string) {
     if (!this.tabs.some((t) => t.node === id)) this.tabs.push({ node: id, label, kind: 'screen' })
     this.active = id
+  }
+
+  /** Opens the Run tab for a row of the tree. With a run going, it only shows the tab: starting over would cancel it. */
+  async openRunner(row: string, mode: string) {
+    const id = runnerScreen.id
+    this.openScreen(id, runnerScreen.title)
+    if (runner.running) return void ui.toast('A run is going. Stop it, or wait for it to end, to start another.')
+    runner.onfinished = (v) => {
+      if (this.active === id || !v.result) return
+      ui.toast(`Run finished: ${headline(v.result)}`, failed(v.result) ? 'error' : 'info', { action: { label: 'Show', run: () => this.openScreen(id, runnerScreen.title) } })
+    }
+    await runner.open(row, mode)
+    const tab = this.tabs.find((t) => t.node === id)
+    if (tab && runner.view) tab.label = tabTitle(runner.view.title)
   }
 
   /** The tree node of the environment called name. */
@@ -652,6 +679,7 @@ class AppState {
 
   /** Closes a tab, asking first when its document has unsaved edits. */
   async requestClose(node: string) {
+    if (node === runnerScreen.id && runner.running) return ui.confirm('Stop the run?', 'Closing this tab cancels the run that is going.', () => void this.close(node), 'Stop and close')
     if (!this.isDirty(node)) return this.close(node)
     const label = this.tabs.find((t) => t.node === node)?.label ?? 'this tab'
     ui.unsaved(
@@ -709,6 +737,7 @@ class AppState {
     if (i < 0) return
     this.#reopenable = rememberClosed(this.#reopenable, { node, kind: this.tabs[i].kind })
     this.tabs.splice(i, 1)
+    if (node === runnerScreen.id) runner.forget()
     this.#closed.close(node)
     forgetNodeUi(node)
     forgetKeptEditors(node + ':')

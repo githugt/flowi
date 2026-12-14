@@ -118,7 +118,7 @@ func nodeResponse(resp *httpx.Response) *nodes.Response {
 	b := responseBody(resp)
 	var body any = b.Text
 	if b.JSON != nil {
-		body = scopeValue(b.JSON)
+		body = scopeBody(b.JSON)
 	}
 	return &nodes.Response{Status: resp.Status, Header: resp.Header, Body: body, Text: b.Text, Time: resp.Timings.Total}
 }

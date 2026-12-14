@@ -1,11 +1,11 @@
 import { plural } from './plural'
 
-export type WrapKind = 'loop' | 'group' | 'route'
+export type WrapKind = 'loop' | 'parallel' | 'route'
 
 /** The containers the bar offers, with what each does, for the buttons' tooltips. Go's vm.WrapKinds names the same three. */
 export const wrapKinds: { kind: WrapKind; label: string; hint: string }[] = [
   { kind: 'loop', label: 'Loop', hint: 'Repeat these steps: you say over what next' },
-  { kind: 'group', label: 'Group', hint: 'Keep these steps together in one group, with a second lane beside them' },
+  { kind: 'parallel', label: 'Parallel', hint: 'Run these steps beside each other, with a second lane next to them' },
   { kind: 'route', label: 'Route', hint: 'Run these steps only when a condition holds (it starts as true)' },
 ]
 

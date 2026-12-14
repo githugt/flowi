@@ -61,6 +61,12 @@ type ResponseView struct {
 	// Diagnosis says in plain words why a failed send failed, with the evidence and what could fix it; absent when the
 	// send passed or the failure is not one vm.Diagnose can explain (the window then shows the response as it is).
 	Diagnosis *vm.Diagnosis `json:"diagnosis,omitempty"`
+	// NoReply is set when the send failed and left nothing of an answer (see vm.NoReply): the window shows why it failed
+	// and no result card, timings or body toolbar.
+	NoReply bool `json:"noReply,omitempty"`
+	// Older is set when the send after this response was refused or failed without a response of its own, so this one
+	// is the previous response, kept on screen.
+	Older bool `json:"older,omitempty"`
 }
 
 // RequestView is an open request as its screen shows it.
@@ -460,6 +466,7 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 		if !rv.Passed {
 			rv.Diagnosis = diagnosisOf(ex)
 		}
+		rv.NoReply = vm.NoReply(rec, ex.Result.Status)
 	}
 	return rv
 }

@@ -98,7 +98,8 @@ const LOCAL_BUTTON_RULES: Record<string, number> = {
   'RequestEditor.svelte': 4, // `.addr .send button` sizes Send to the address bar; it was dropped by mistake once and the bar fell apart
   'RequestExtras.svelte': 2,
   'RunMenu.svelte': 4,
-  'Segmented.svelte': 6,
+  // The shared segmented control; three of its rules are its pill form (the Simple | Advanced switch).
+  'Segmented.svelte': 9,
   'Sidebar.svelte': 4,
   // The shared tab bar; the ninth rule is its form as a list down the side (Settings).
   'Tabs.svelte': 9,

@@ -9,6 +9,7 @@
   import Dropdown from './Dropdown.svelte'
   import TextInput from './TextInput.svelte'
   import VersionPicker from './VersionPicker.svelte'
+  import { app } from './lib/app.svelte'
 
   let { view, node, onmanage, onnew, children }: { view: RequestView; node: string; onmanage: () => void; onnew: () => void; children?: Snippet } = $props()
 
@@ -20,7 +21,7 @@
     <Dropdown {options} value={view.type} icon onpick={(id) => RequestService.SwitchType(node, id)} title="Type of request" hint="Type of request (the protocol, database or file format is chosen in the address row): switching keeps the checks, headers and documentation and what fits the new type; Discard undoes it." />
   </div>
   <div class="name"><TextInput label="Name of the request" placeholder="Name (optional)" value={view.name} ontext={(t) => RequestService.SetName(node, t)} title="A name for this request. It is kept in the request file when you save." /></div>
-  <VersionPicker {view} {node} {onmanage} {onnew} />
+  {#if app.advanced}<VersionPicker {view} {node} {onmanage} {onnew} />{/if}
   {#if children}<div class="acts">{@render children()}</div>{/if}
 </div>
 

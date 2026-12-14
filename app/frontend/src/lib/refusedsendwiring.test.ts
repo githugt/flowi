@@ -9,7 +9,7 @@ describe('a send that failed while an older response is shown', () => {
     // all when the old response had notes of its own.
     expect(response).toContain('class="refused" class:quiet={!banner.error}')
     expect(response).toContain("role={banner.error ? 'alert' : undefined}")
-    expect(response).toContain('class:stale={!!view.sendError}')
+    expect(response).toContain('class:stale={previous}')
     expect(response).not.toContain('Notes from the send')
   })
 
@@ -42,7 +42,7 @@ describe('the send banner and the "Why it failed" card', () => {
   })
 
   it('should hand the card only to the received tab, and the banner the same fact for the others', () => {
-    expect(response).toContain("sendBanner(view.sendError, tab === 'received' && !!r?.diagnosis, r?.at)")
+    expect(response).toContain("bannerOver(view.sendError, tab === 'received' && !!r?.diagnosis, r)")
   })
 })
 

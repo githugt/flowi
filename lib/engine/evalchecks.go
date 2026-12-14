@@ -50,7 +50,7 @@ func responseScope(rec Record) template.Scope {
 func responseOf(rec Record) nodes.Response {
 	var body any = rec.Body.Text
 	if rec.Body.JSON != nil {
-		body = scopeValue(rec.Body.JSON)
+		body = scopeBody(rec.Body.JSON)
 	}
 	return nodes.Response{Status: rec.Status, Header: headerOf(&rec), Body: body, Text: rec.Body.Text, Time: rec.Timings.Total}
 }

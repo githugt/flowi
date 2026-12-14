@@ -10,7 +10,7 @@
   import { SchedulesService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from './lib/ui.svelte'
   import { axisClock } from './lib/until'
-  import { resultRest, resultWord, scheduleStatus } from './lib/schedulerow'
+  import { resultRest, resultWord, runnerLabel as labelFor, SCHEDULES_OFF_NOTICE, scheduleStatus } from './lib/schedulerow'
   import { openRunInInspector, runScheduleNow } from './lib/needsyou'
   import Icon from './Icon.svelte'
   import Skeleton from './Skeleton.svelte'
@@ -100,7 +100,7 @@
   const busiestFirst = $derived([...view.schedules].sort((a, b) => b.fires.length - a.fires.length))
   const running = $derived(view.runner.state === 'running' || view.runner.state === 'stopping')
   const busy = $derived(view.runner.state === 'starting' || view.runner.state === 'stopping')
-  const runnerLabel = $derived({ starting: 'Starting…', stopping: 'Stopping…', running: 'Running' }[view.runner.state as string] ?? 'Stopped')
+  const runnerLabel = $derived(labelFor(view.runner.state))
 
   // A new token ends the old one at once: whatever calls the trigger with it starts failing. The user is asked first.
   function askToken() {
@@ -126,14 +126,14 @@
       <p class="muted">Run flows on a timer while this window is open, or from <code>flowi serve</code>. They are kept in workspace.yaml.</p>
     </div>
     <div class="runner" class:on={running}>
-      <Toggle framed tone="ok" checked={running} disabled={busy || (!running && !view.schedules.length)} aria-label="Fire the schedules"
-        title={running ? 'Stop firing the schedules' : view.schedules.length ? 'Fire the schedules while this window is open' : 'Add a schedule first'}
+      <Toggle framed tone="ok" checked={running} disabled={busy || (!running && !view.schedules.length)} aria-label={runnerLabel}
+        title={running ? 'Turn schedules off' : view.schedules.length ? 'Turn schedules on: they run while this window is open' : 'Add a schedule first'}
         onchange={(on) => (on ? SchedulesService.StartRunner() : SchedulesService.StopRunner())}>{runnerLabel}</Toggle>
       <Button variant="primary" onclick={() => edit(blank())}>+ Add schedule</Button>
     </div>
   </header>
   {#if view.error}<p class="err">{view.error}</p>{/if}
-  {#if !running && !busy && view.schedules.length}<p class="err" role="status">The schedules are not firing: the switch above is off. Turn it on to run them while this window is open.</p>{/if}
+  {#if !running && !busy && view.schedules.length}<p class="muted" role="status">{SCHEDULES_OFF_NOTICE}</p>{/if}
   {#if view.runner.error}<p class="err">{view.runner.error}</p>{/if}
   {#each view.runner.notes as n}<p class="muted">{n}</p>{/each}
 
@@ -262,6 +262,8 @@
 <style>
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
   .err { color: var(--fail); }
+  /* The Remove button's text: --fail gave 3.2:1 on the red hover tint of the dark theme; --fail-text keeps 4.5:1. */
+  .acts :global(button.danger) { color: var(--fail-text); }
   h3 { margin: 22px 0 8px; font-size: var(--fs-lg); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
   h4 { margin: 0; }
   .head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -303,7 +305,7 @@
   .when code { color: var(--muted); font-size: var(--fs-sm); }
   .next { display: flex; align-items: center; gap: 7px; font-size: var(--fs-sm); color: var(--muted); }
   .next i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-  .next.dim { opacity: 0.7; }
+  /* A row with no next run is told by its grey dot, not by fading its words: faded muted text fell under 4.5:1. */
   .strip-card { padding: 14px 16px; border-radius: var(--r-xl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
   .strip { position: relative; height: 34px; border-radius: var(--r-md); background: var(--sunk); overflow: hidden; }
   .tick { position: absolute; top: 9px; width: 2px; height: 16px; border-radius: 1px; opacity: 0.8; }

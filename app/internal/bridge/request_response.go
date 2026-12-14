@@ -45,6 +45,7 @@ func (s *RequestService) responseFor(o *openRequest, ex vm.Exchange, history, re
 	}
 	if refused {
 		rv.Diagnosis = nil // what is on screen is not what failed
+		rv.Older = true
 	}
 	s.responses++
 	rv.Rev = s.responses

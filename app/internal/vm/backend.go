@@ -26,6 +26,8 @@ import (
 // Backend is the part of the flowi-lib workspace the view-models use. Its
 // methods block (disk, network, vault): call them only through a Worker.
 type Backend interface {
+	// ExamplesBackend is what the Examples tab and the replayer feed use.
+	ExamplesBackend
 	WorkspaceName() string
 	// SessionDir is where what carries over between sessions is kept.
 	SessionDir() string

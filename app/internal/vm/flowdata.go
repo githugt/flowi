@@ -64,10 +64,16 @@ func RenderBody(b engine.Body, f ViewFormat) (text, lang string, ok bool) {
 		}
 		// Before: the view was json.MarshalIndent of the parsed map, which sorts keys, writes & and < as \u0026 and \u003c
 		// and drops repeated keys, so the "JSON" view was not the body. The body's own text is indented instead.
-		if b.Text != "" && json.Valid([]byte(b.Text)) {
-			var out bytes.Buffer
-			if err := json.Indent(&out, []byte(b.Text), "", "  "); err == nil {
-				return capText(out.String()), LangJSON, true
+		if b.Text != "" {
+			// One byte copy of the text serves both the check and the indent, and the output buffer starts at about
+			// the size indenting gives. Before: the text was copied for each, and the buffer doubled its way up.
+			src := []byte(b.Text)
+			if json.Valid(src) {
+				var out bytes.Buffer
+				out.Grow(len(src) + len(src)/2)
+				if err := json.Indent(&out, src, "", "  "); err == nil {
+					return capText(out.String()), LangJSON, true
+				}
 			}
 		}
 		var out bytes.Buffer

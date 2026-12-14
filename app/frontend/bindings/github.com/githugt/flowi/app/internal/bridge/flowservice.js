@@ -563,6 +563,18 @@ export function ExpressionNames(node) {
 }
 
 /**
+ * Group gathers the selected steps, which must sit next to each other, in a group called name ("" picks a free
+ * "Group n"). A group is a framed, foldable label on the canvas; the run does not change. Returns the group's id (its
+ * first step's). One undo step.
+ * @param {string} node
+ * @param {string} name
+ * @returns {$CancellablePromise<string>}
+ */
+export function Group(node, name) {
+    return $Call.ByID(3305229030, node, name);
+}
+
+/**
  * Insert adds a step of type typ into the list at listPath, at index, and
  * returns its id.
  * @param {string} node
@@ -859,6 +871,17 @@ export function RemoveOutput(node, index) {
  */
 export function Rename(node, to) {
     return $Call.ByID(2755572853, node, to);
+}
+
+/**
+ * RenameGroup renames the group step is in; "" takes it apart.
+ * @param {string} node
+ * @param {string} step
+ * @param {string} name
+ * @returns {$CancellablePromise<void>}
+ */
+export function RenameGroup(node, step, name) {
+    return $Call.ByID(3166561244, node, step, name);
 }
 
 /**
@@ -1269,6 +1292,28 @@ export function SetFailRoute(node, mode, target) {
 }
 
 /**
+ * SetGroupColour gives the frame of the group step is in a colour ("" for the default).
+ * @param {string} node
+ * @param {string} step
+ * @param {string} colour
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetGroupColour(node, step, colour) {
+    return $Call.ByID(1965486432, node, step, colour);
+}
+
+/**
+ * SetGroupNote sets the line of text shown above the group step is in ("" takes it away).
+ * @param {string} node
+ * @param {string} step
+ * @param {string} text
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetGroupNote(node, step, text) {
+    return $Call.ByID(1103806520, node, step, text);
+}
+
+/**
  * SetHold says whether skipped steps keep what the last run gave them.
  * @param {string} node
  * @param {boolean} on
@@ -1313,6 +1358,18 @@ export function SetInput(node, index, name, typ, def) {
  */
 export function SetListen(node, on) {
     return $Call.ByID(3400359334, node, on);
+}
+
+/**
+ * SetNote sets the line of text shown above step ("" takes it away). A note is not a step: no arrow reaches it and a
+ * run never reads it. One undo step.
+ * @param {string} node
+ * @param {string} step
+ * @param {string} text
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetNote(node, step, text) {
+    return $Call.ByID(2004474685, node, step, text);
 }
 
 /**
@@ -1506,6 +1563,16 @@ export function Undo(node) {
 }
 
 /**
+ * Ungroup takes apart the group step is in; its steps stay where they are. One undo step.
+ * @param {string} node
+ * @param {string} step
+ * @returns {$CancellablePromise<void>}
+ */
+export function Ungroup(node, step) {
+    return $Call.ByID(2405754323, node, step);
+}
+
+/**
  * WireChoices lists the choices for a wire from `from` to `to`.
  * @param {string} node
  * @param {string} $from
@@ -1548,7 +1615,7 @@ export function WireTargets(node, $from, kind) {
 }
 
 /**
- * Wrap puts the selected steps, which must sit next to each other, inside a new loop, group or route (kind) and selects
+ * Wrap puts the selected steps, which must sit next to each other, inside a new loop, parallel step or route (kind) and selects
  * it. Other steps that read the wrapped steps' results are named in a notice, since they may not find them any more.
  * @param {string} node
  * @param {string} kind

@@ -88,6 +88,14 @@ export class Diagram {
              */
             this["lanes"] = [];
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Groups are the frames of the groups of steps (see model.Node.Group), outermost first; none when the flow has no group.
+             * @member
+             * @type {GroupBox[] | undefined}
+             */
+            this["groups"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -101,6 +109,7 @@ export class Diagram {
         const $$createField0_0 = $$createType1;
         const $$createField1_0 = $$createType3;
         const $$createField2_0 = $$createType5;
+        const $$createField3_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("units" in $$parsedSource) {
             $$parsedSource["units"] = $$createField0_0($$parsedSource["units"]);
@@ -110,6 +119,9 @@ export class Diagram {
         }
         if ("lanes" in $$parsedSource) {
             $$parsedSource["lanes"] = $$createField2_0($$parsedSource["lanes"]);
+        }
+        if ("groups" in $$parsedSource) {
+            $$parsedSource["groups"] = $$createField3_0($$parsedSource["groups"]);
         }
         return new Diagram(/** @type {Partial<Diagram>} */($$parsedSource));
     }
@@ -225,6 +237,135 @@ export class Edge {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Edge(/** @type {Partial<Edge>} */($$parsedSource));
+    }
+}
+
+/**
+ * GroupBox is the frame of a group: the steps of one list, next to each other, that carry the same Group name. It
+ * is drawn behind them. A group is for the people reading the flow; nothing about the run depends on it.
+ */
+export class GroupBox {
+    /**
+     * Creates a new GroupBox instance.
+     * @param {Partial<GroupBox>} [$$source = {}] - The source object to create the GroupBox.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * the id of its first step: the group is picked, folded and edited through it
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["colour"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+        if (!("steps" in $$source)) {
+            /**
+             * every step of the group, in order
+             * @member
+             * @type {string[]}
+             */
+            this["steps"] = [];
+        }
+        if (!("units" in $$source)) {
+            /**
+             * the units that hold them, in order
+             * @member
+             * @type {string[]}
+             */
+            this["units"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["parent"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Folded says the group is drawn as one block (its frame is that block); Foldable says it can be: not a group
+             * whose steps are stacked in a loop\'s box, which keeps them open.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["folded"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["foldable"] = undefined;
+        }
+        if (!("x" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["x"] = 0;
+        }
+        if (!("y" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["y"] = 0;
+        }
+        if (!("w" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["w"] = 0;
+        }
+        if (!("h" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["h"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GroupBox instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {GroupBox}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType8;
+        const $$createField5_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("steps" in $$parsedSource) {
+            $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
+        }
+        if ("units" in $$parsedSource) {
+            $$parsedSource["units"] = $$createField5_0($$parsedSource["units"]);
+        }
+        return new GroupBox(/** @type {Partial<GroupBox>} */($$parsedSource));
     }
 }
 
@@ -618,10 +759,10 @@ export class Unit {
      * @returns {Unit}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType6;
-        const $$createField3_0 = $$createType6;
-        const $$createField14_0 = $$createType8;
-        const $$createField19_0 = $$createType6;
+        const $$createField2_0 = $$createType8;
+        const $$createField3_0 = $$createType8;
+        const $$createField14_0 = $$createType10;
+        const $$createField19_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("nodes" in $$parsedSource) {
             $$parsedSource["nodes"] = $$createField2_0($$parsedSource["nodes"]);
@@ -646,6 +787,8 @@ const $$createType2 = Edge.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = Lane.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $Create.Array($Create.Any);
-const $$createType7 = Cell.createFrom;
-const $$createType8 = $Create.Array($$createType7);
+const $$createType6 = GroupBox.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $Create.Array($Create.Any);
+const $$createType9 = Cell.createFrom;
+const $$createType10 = $Create.Array($$createType9);

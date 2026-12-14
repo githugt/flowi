@@ -47,9 +47,9 @@ describe('the response pane marks a response against the last good one', () => {
     // Before: with only the headers changed, the button marked nothing on the body that was in front.
     expect(pane).toContain("if (marks && !marks.total && marks.headers) section = 'headers'")
     // the chip is outside the switch; the menus that only make sense with the view are inside it
-    expect(pane).toMatch(/\{#if tab === 'received' && marks\}\s*<span class="chg"/)
-    expect(pane).toContain("{#if tab === 'received' && tree && diffOn && baselineChoices(exchanges).length}")
-    expect(pane).toContain("{#if tab === 'received' && tree && diffOn && ignored.length}")
+    expect(pane).toMatch(/\{#if app\.advanced && tab === 'received' && marks\}\s*<span class="chg"/)
+    expect(pane).toContain("{#if app.advanced && tab === 'received' && tree && diffOn && baselineChoices(exchanges).length}")
+    expect(pane).toContain("{#if app.advanced && tab === 'received' && tree && diffOn && ignored.length}")
   })
 
   it('shows a skeleton while the send runs, and pops the status once on arrival', () => {

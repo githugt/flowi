@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/names"
@@ -47,10 +49,25 @@ func saveRecord(rec *Record, dir, policy string, m vault.Masker) ([]string, erro
 	if rec == nil || policy == "none" || policy == "" {
 		return nil, nil
 	}
-	data, err := json.MarshalIndent(rec.Masked(m), "", "  ")
-	if err != nil {
+	// Before: MarshalIndent encoded the record and then indented a second copy of it, and append(data, '\n') made a
+	// third; for a big response that was most of the cost of saving it. The text is now encoded into one buffer and
+	// indented into another, both kept from one send to the next. The encoder ends the text with its newline, which
+	// Indent keeps.
+	re := recordEncoders.Get().(*recordEncoder)
+	re.compact.Reset()
+	re.indented.Reset()
+	defer func() {
+		if re.compact.Cap() <= maxPooledBuffer && re.indented.Cap() <= maxPooledBuffer { // a rare huge body is let go
+			recordEncoders.Put(re)
+		}
+	}()
+	if err := re.enc.Encode(rec.Masked(m)); err != nil {
 		return nil, fmt.Errorf("encoding response record: %w", err)
 	}
+	if err := json.Indent(&re.indented, re.compact.Bytes(), "", "  "); err != nil {
+		return nil, fmt.Errorf("encoding response record: %w", err)
+	}
+	data := re.indented.Bytes()
 	names := []string{"last.json"}
 	if policy == "per-status" {
 		names = []string{statusFileName(rec) + ".json", "last.json"}
@@ -58,13 +75,29 @@ func saveRecord(rec *Record, dir, policy string, m vault.Masker) ([]string, erro
 	var written []string
 	for _, name := range names {
 		file := filepath.Join(dir, name)
-		if err := writeFileAtomic(file, append(data, '\n'), dataFileMode); err != nil {
+		if err := writeFileAtomic(file, data, dataFileMode); err != nil {
 			return written, err
 		}
 		written = append(written, file)
 	}
 	return written, nil
 }
+
+// recordEncoder is an encoder with the two buffers saveRecord works in.
+type recordEncoder struct {
+	compact, indented bytes.Buffer
+	enc               *json.Encoder
+}
+
+// recordEncoders holds the encoders saveRecord uses.
+var recordEncoders = sync.Pool{New: func() any { //nolint:gochecknoglobals // a buffer pool is process-wide by nature
+	re := &recordEncoder{}
+	re.enc = json.NewEncoder(&re.compact)
+	return re
+}}
+
+// maxPooledBuffer is the largest buffer kept for reuse.
+const maxPooledBuffer = 4 << 20
 
 // statusFileName names the per-status file of a record: the status code,
 // or the outcome for an async record (which has no status).
@@ -177,6 +210,16 @@ func ExampleFile(requestFile, name string) string {
 // never sees half a file. mode is dataFileMode for what lives in the data directory (responses, run reports: they
 // can hold tokens the server issued) and sharedFileMode for what is meant to sit in a repository.
 func writeFileAtomic(file string, data []byte, mode os.FileMode) error {
+	return writeAtomic(file, mode, func(f *os.File) error { _, err := f.Write(data); return err })
+}
+
+// writeFileAtomicString is writeFileAtomic for text, which it writes without making a byte copy of it first.
+func writeFileAtomicString(file, data string, mode os.FileMode) error {
+	return writeAtomic(file, mode, func(f *os.File) error { _, err := f.WriteString(data); return err })
+}
+
+// writeAtomic writes through a temporary file in the same directory and renames it into place.
+func writeAtomic(file string, mode os.FileMode, write func(*os.File) error) error {
 	dir := filepath.Dir(file)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("creating %s: %w", dir, err)
@@ -186,7 +229,7 @@ func writeFileAtomic(file string, data []byte, mode os.FileMode) error {
 		return fmt.Errorf("writing %s: %w", file, err)
 	}
 	defer os.Remove(tmp.Name()) //nolint:errcheck // removes the temp file only if the rename did not happen
-	_, err = tmp.Write(data)
+	err = write(tmp)
 	if err == nil {
 		err = tmp.Chmod(mode)
 	}

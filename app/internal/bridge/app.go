@@ -59,6 +59,7 @@ type App struct {
 	importer   *ImportService
 	schedules  *SchedulesService
 	replayer   *ReplayerService
+	examples   *ExamplesService
 	blueprints *BlueprintsService
 	auths      *AuthsService
 	trash      *TrashService
@@ -68,6 +69,7 @@ type App struct {
 	session    *SessionService
 	welcome    *WelcomeService
 	tracing    *TracingService
+	runner     *RunnerService
 	passphrase *PassphraseService
 }
 
@@ -163,6 +165,7 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.importer = newImportService(a)
 	a.schedules = newSchedulesService(a)
 	a.replayer = newReplayerService(a)
+	a.examples = newExamplesService(a)
 	a.blueprints = newBlueprintsService(a)
 	a.auths = newAuthsService(a)
 	a.trash = &TrashService{app: a}
@@ -173,6 +176,7 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.welcome = newWelcomeService(a)
 	a.passphrase = newPassphraseService(a)
 	a.tracing = newTracingService(a, tracer) // after settings: it follows their changes
+	a.runner = newRunnerService(a)
 }
 
 // Start loads the workspace and watches its files until ctx ends. Every
@@ -251,6 +255,9 @@ func (a *App) Schedules() *SchedulesService { return a.schedules }
 // Replayer is the service for the replayer screen.
 func (a *App) Replayer() *ReplayerService { return a.replayer }
 
+// Examples is the service for the Examples tab of a request and the replayer feed.
+func (a *App) Examples() *ExamplesService { return a.examples }
+
 // Blueprints is the service for the blueprints library.
 func (a *App) Blueprints() *BlueprintsService { return a.blueprints }
 
@@ -277,6 +284,9 @@ func (a *App) Welcome() *WelcomeService { return a.welcome }
 
 // Tracing is the service for the Tracing page.
 func (a *App) Tracing() *TracingService { return a.tracing }
+
+// Run is the service for the Run window.
+func (a *App) Run() *RunnerService { return a.runner }
 
 // Passphrase is the service for the vault's passphrase question.
 func (a *App) Passphrase() *PassphraseService { return a.passphrase }

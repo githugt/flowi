@@ -91,7 +91,7 @@ func nodeOutputs(o outcome) map[string]any {
 	}
 	var body any = o.record.Body.Text
 	if o.record.Body.JSON != nil {
-		body = scopeValue(o.record.Body.JSON)
+		body = scopeBody(o.record.Body.JSON)
 	}
 	out["status"], out["headers"], out["body"], out["time"] = o.record.Status, headers, body, o.record.Timings.Total
 	if quota, found := ratelimit.Read(headerOf(o.record), time.Now()); found {

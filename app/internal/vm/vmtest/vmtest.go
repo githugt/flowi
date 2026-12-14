@@ -93,6 +93,7 @@ type Backend struct {
 	RunStepList  map[string]flowi.RunSteps  // what FlowRunSteps returns, by run id
 	Compat       diag.List                  // what FlowCompatibility returns
 	SchemaStore  Schemas                    // what the schema calls work on
+	Examples     ExampleFake                // what the Examples tab's calls work on
 	SavedEnvs    []model.Environment
 	CollEnvs     map[model.ID][]model.Environment // what CollectionEnvironments returns, by collection
 	SendOpts     []flowi.SendOptions
@@ -848,6 +849,9 @@ func (f *Backend) SchemaFor(_ flowi.RequestTarget, _ string, part flowi.SchemaPa
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
 	s, ok := f.SchemaStore[part]
+	if f.Examples.User[part] {
+		return s, flowi.SchemaUser, ok
+	}
 	return s, flowi.SchemaInferred, ok
 }
 
@@ -1035,6 +1039,10 @@ func (f *Backend) DeleteStoredResponse(_ flowi.RequestTarget, kind, version, nam
 	defer f.Mu.Unlock()
 	f.Calls = append(f.Calls, "DeleteStoredResponse "+kind+" "+version+" "+name)
 	f.Stored = slices.DeleteFunc(f.Stored, func(s flowi.StoredResponse) bool { return s.Kind == kind && s.Version == version && s.Name == name })
+	if kind == flowi.StoredExample {
+		delete(f.Examples.Files, name)
+		f.Examples.Order = slices.DeleteFunc(f.Examples.Order, func(n string) bool { return n == name })
+	}
 	return nil
 }
 

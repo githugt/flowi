@@ -18,6 +18,6 @@ describe('wrapLabel', () => {
 
 describe('wrapKinds', () => {
   it('should offer the loop, the group and the route', () => {
-    expect(wrapKinds.map((k) => k.kind)).toEqual(['loop', 'group', 'route'])
+    expect(wrapKinds.map((k) => k.kind)).toEqual(['loop', 'parallel', 'route'])
   })
 })
