@@ -1498,6 +1498,7 @@ export class FeedRow {
         }
         if (!("request" in $$source)) {
             /**
+             * its name, as the tree shows it
              * @member
              * @type {string}
              */

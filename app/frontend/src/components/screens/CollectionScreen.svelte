@@ -298,7 +298,9 @@
   {:else if !page}
     <p class="muted" role="status" aria-busy="true">Reading the collection…</p>
   {:else}
-    <h2>{page.about.name}<Button small variant="ghost" title="Change the name and the description of the collection" onclick={editDetails}>Edit details…</Button><Button small variant="ghost" title="What differs from the last git commit, what uses it and what looks like a credential. Read only" onclick={() => app.openScreen(changesNode(id), `Changes · ${page?.about.name ?? ''}`)}>Review changes…</Button></h2>
+    <!-- The buttons sit beside the heading, not in it: inside the <h2> they took its font size.
+         Before: "Edit details…" and "Review changes…" were drawn as large as the collection's name. -->
+    <div class="title"><h2>{page.about.name}</h2><Button small variant="ghost" title="Change the name and the description of the collection" onclick={editDetails}>Edit details…</Button><Button small variant="ghost" title="What differs from the last git commit, what uses it and what looks like a credential. Read only" onclick={() => app.openScreen(changesNode(id), `Changes · ${page?.about.name ?? ''}`)}>Review changes…</Button></div>
     {#if editing}
       <Modal title="Name and description" width={460} onclose={() => (editing = null)}>
         <Field label="Name"><TextInput bind:value={editing.name} label="Collection name" onenter={() => void saveDetails()} /></Field>
@@ -792,7 +794,8 @@
 {/snippet}
 
 <style>
-  h2 { margin: 0 0 var(--sp-1-5); }
+  .title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-1-5); }
+  h2 { margin: 0; }
   h3 { margin: calc(var(--sp-5) + var(--sp-0-5)) 0 var(--sp-1); }
   .headline { margin: 0 0 var(--sp-3); display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   section { margin-top: var(--sp-3); }

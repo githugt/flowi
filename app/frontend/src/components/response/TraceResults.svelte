@@ -13,7 +13,8 @@
 {#if rows.length}
   <div class="trace" role="group" aria-label="Trace checks">
     <h4>Trace checks</h4>
-    {#each rows as r (r.line)}
+    <!-- Keyed by place: the same check can be written twice. -->
+    {#each rows as r, i (i)}
       <div class="row" class:ok={r.verdict === 'passed'} class:bad={r.verdict === 'failed'} class:warn={r.verdict !== 'passed' && r.verdict !== 'failed'}>
         <span class="tick" title={traceVerdictWord(r.verdict)}><Mark g={mark(r.verdict)} /></span>
         <div class="main">

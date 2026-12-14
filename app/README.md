@@ -4,7 +4,7 @@ A desktop app for exploring APIs and stitching requests into **flows**: log in, 
 in a form, check the result, and run the whole journey with one click. Your work is plain YAML files in your own
 git repository; secrets stay in an encrypted local vault.
 
-![A flow with loops after a run, with the settings of the flow on the right](docs/images/flow-editor.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/flow-editor.png"><img alt="A flow after a run: a loop that runs its steps three times, two at a time, and two branches run together" src="docs/images/flow-editor.png"></picture>
 
 Flowi is one repository with three parts: this app (`app/`), the [command-line tool](../cli) that
 runs the same collections in CI, and the [core library](../lib) both are built on. The
@@ -41,7 +41,7 @@ a slow connection, or with a bad token. (The file format and the CLI still call 
 different thing, written from the spec bar of a request that came from an API description.) Save one from what you have on screen, and Flowi shows what it changes before
 it writes anything.
 
-![The request editor with a response](docs/images/api-explorer.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/api-explorer.png"><img alt="The request editor with a response" src="docs/images/api-explorer.png"></picture>
 
 ### Send and receive messages
 
@@ -87,7 +87,7 @@ Every flow is a readable YAML file you can edit in the **Code** view. The same f
 [Arazzo](https://spec.openapis.org/arazzo/latest.html) workflow, so other tools can read it, and Flowi can
 export flows as Arazzo or as a Mermaid diagram for docs.
 
-![The Arazzo file view of a flow](docs/images/arazzo-code.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/arazzo-code.png"><img alt="The Arazzo file view of a flow" src="docs/images/arazzo-code.png"></picture>
 
 ### Import what you have
 
@@ -96,7 +96,7 @@ files and curl commands. You see a
 preview of every file first, and nothing is written until you confirm. Credentials are turned into secrets, never
 copied into files.
 
-![An import preview](docs/images/import.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/import.png"><img alt="An import preview: the requests an OpenAPI document would add, before anything is written" src="docs/images/import.png"></picture>
 
 ### Fake an API with the replayer
 
@@ -106,7 +106,7 @@ It can also misbehave on purpose, to try retries and error handling: answer a sh
 connection, or add a random delay. One call can ask for it with a header, such as `X-Flowi-Fault: error:418`.
 In the list of calls, filter by status or by the faults it injected.
 
-![The replayer answering calls, some with injected faults](docs/images/replayer.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples, a share of them with an injected fault" src="docs/images/replayer.png"></picture>
 
 ### Run flows on a schedule
 
@@ -114,7 +114,7 @@ Add cron schedules, each with a time zone, and start them from the app, or run t
 `flowi serve`. The next runs are drawn on a 24-hour timeline. Flows can also be started by an HTTP call with a trigger
 token, which you make on the same screen.
 
-![The schedules screen](docs/images/scheduler.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/scheduler.png"><img alt="The schedules screen" src="docs/images/scheduler.png"></picture>
 
 ### Start from a blueprint
 
@@ -122,7 +122,7 @@ A **blueprint** is a template. Flow blueprints give you a whole flow to copy and
 and post steps you use again and again, such as signing in before a request or cleaning up after it. Create from one, or
 save what you built as a blueprint.
 
-![The blueprints screen](docs/images/blueprints.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/blueprints.png"><img alt="The blueprints screen" src="docs/images/blueprints.png"></picture>
 
 ### Check for drift
 
@@ -131,7 +131,7 @@ stored for it: fields the schema does not know are *new*, required fields that a
 another type are *changed*. Press **Accept** on a request to take the new shape as the baseline. The dialog also gives
 the `flowi drift` command to run the same check in CI.
 
-![A drift check showing a missing field and a changed type](docs/images/drift-check.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/drift-check.png"><img alt="A drift check showing a missing field and a changed type" src="docs/images/drift-check.png"></picture>
 
 ### Keep the collection in order
 
@@ -145,7 +145,7 @@ allowed for, a secret in an environment file that ships with the collection. For
 spec rules, and the **API coverage & contract** screen (how much of the API your flows use, and what a newer
 description would break). Responses with `Deprecation` or `Sunset` headers are flagged.
 
-![A collection's endpoints grouped by status](docs/images/collection-status.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/collection-status.png"><img alt="A collection's endpoints grouped by status" src="docs/images/collection-status.png"></picture>
 
 The tools sit in four areas, named the same in the sidebar rail, the window menu and the command palette: **Build**
 (Import, Collections, Authentications, Blueprints, Trash), **Environments** (Secrets, Manage and Compare environments),
@@ -167,7 +167,7 @@ The Auth tab of an HTTP request offers none, bearer, basic, API key, Digest, OAu
 Hawk, Windows (NTLM), DPoP, HTTP message signature (RFC 9421) and client certificate (mTLS). A WebSocket or SSE request has the same Auth tab as an HTTP one,
 limited to the schemes that work when a connection opens (API key, OAuth 2.0, JWT, client certificate).
 
-![Two environments compared: a secret only shows whether it has a value](docs/images/env-compare.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/env-compare.png"><img alt="Two environments compared: a secret only shows whether it has a value" src="docs/images/env-compare.png"></picture>
 
 ### And more
 

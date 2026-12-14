@@ -242,9 +242,12 @@
   .details { margin: var(--sp-1) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); color: var(--muted); }
   ul { margin: 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); color: var(--muted); font-size: var(--fs-sm); }
   ul.entries { list-style: none; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); }
-  .entries li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) var(--sp-2-5); border-top: 1px solid var(--line); color: var(--text); }
+  /* Four columns: the method (a request has one, a flow none), the name, the path and the note. The name keeps column 2
+     so a flow lines up with the requests.
+     Before: three columns for four items, so the method chip took the name's wide column and the note wrapped below. */
+  .entries li { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.4fr) auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) var(--sp-2-5); border-top: 1px solid var(--line); color: var(--text); }
   .entries li:first-child { border-top: 0; }
-  .ename { font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+  .ename { grid-column: 2; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
   .epath { font: var(--fs-sm) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
   .enote { font-size: var(--fs-sm); white-space: nowrap; }
   .enote.ok { color: var(--ok); }

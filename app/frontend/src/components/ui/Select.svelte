@@ -47,7 +47,9 @@
   .sel.fill { flex: 1; width: 100%; }
   .sel::after { content: ''; position: absolute; right: var(--sp-2); top: 50%; width: 10px; height: 6px; margin-top: calc(var(--sp-1) * -1); background: var(--muted); pointer-events: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
   .sel.off::after { opacity: var(--op-disabled-field); }
-  select { min-height: var(--ctl-h); }
+  /* The select fills its wrapper, which carries the chevron: a wrapper stretched by its parent (a form column) would
+     otherwise draw the chevron far right of a narrow select. */
+  select { flex: 1; min-width: 0; min-height: var(--ctl-h); }
   .sm { min-height: 0; height: var(--ctl-h-sm); padding-block: 0; font-size: var(--fs-sm); }
   .raised { background-color: var(--raised); border: 0; box-shadow: inset 0 0 0 1px var(--line); font-weight: var(--fw-strong); }
   .raised:hover:not(:disabled) { background-color: var(--raised-3); }

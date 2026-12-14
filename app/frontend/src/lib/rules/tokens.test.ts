@@ -175,6 +175,14 @@ describe('visual tokens', async () => {
     expect(css).not.toMatch(/select \{[^}]*background-image/)
   })
 
+  it('keeps the chevron on the select: the select fills the wrapper that draws it', () => {
+    // Before: in a form column the wrapper stretched to the full row while the select kept its own width, so the
+    // chevron sat at the far right, away from the box (the Schedules and Kafka forms).
+    const select = raw['../../components/ui/Select.svelte']
+
+    expect(select).toMatch(/\n\s*select \{[^}]*flex: 1;[^}]*min-width: 0;/)
+  })
+
   it('draws ✓ ✗ ⚠ as icons: no such glyph is left in a template or a Status', () => {
     // Before: ⚠ may render as a colour emoji and ✓ is a different weight in every typeface.
     // A glyph is allowed only where it is handed to <Mark g=...> (which draws it as an icon), or in a title or label (plain text).

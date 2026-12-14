@@ -480,6 +480,7 @@ func defaultVersion(r model.Request) string {
 type RequestExamples struct {
 	Target     RequestTarget
 	Collection string // the collection's name
+	Name       string // the request's name, as the tree shows it
 	Path       string
 	Version    model.RequestVersion
 	Examples   []ExampleInfo
@@ -499,7 +500,7 @@ func (fa Examples) Overview() []RequestExamples {
 		for _, r := range c.Requests {
 			t := RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
 			ver := defaultVersion(r)
-			row := RequestExamples{Target: t, Collection: c.Manifest.Name, Path: r.Path, Examples: listExampleInfos(r.File)}
+			row := RequestExamples{Target: t, Collection: c.Manifest.Name, Name: r.Name, Path: r.Path, Examples: listExampleInfos(r.File)}
 			for _, v := range r.Versions {
 				if v.Label == ver {
 					row.Version = v

@@ -314,6 +314,22 @@ describe('Tip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
+  // Before: a dialog that put focus on the "?" by its title opened with the tip over its first lines, for a mouse user too.
+  it('opens on keyboard focus, and not on focus a dialog moves there for a mouse user', async () => {
+    const { container } = render(Tip, { text: 'What this does', children: text('?') })
+    const trigger = container.querySelector('.tip') as Element
+    const matches = vi.spyOn(Element.prototype, 'matches')
+
+    matches.mockImplementation(() => false)
+    await fireEvent.focusIn(trigger)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    matches.mockImplementation((sel: string) => sel === ':focus-visible')
+    await fireEvent.focusIn(trigger)
+    expect(screen.getByRole('tooltip').textContent).toBe('What this does')
+    matches.mockRestore()
+  })
+
   // Before: the Escape only closed the tip when the focus was on its trigger; with the pointer resting on it (the usual
   // way a hint is read) the Escape went on to close the popover the hint sits in, and the tip stayed.
   it('takes the first Escape from anywhere, so the dialog around it stays open', async () => {

@@ -39,6 +39,19 @@
     e.stopPropagation()
   }
 
+  // Focus opens the tip only when it is keyboard focus (:focus-visible). A dialog moves focus to its first button, often
+  // the "?" by its title, and a mouse user did not ask for that explanation.
+  // Before: every dialog with a "?" in its title (Check drift, Run a matrix …) opened with the tip over its first lines.
+  function focused(e: FocusEvent) {
+    let keyboard = true
+    try {
+      keyboard = (e.target as Element).matches(':focus-visible')
+    } catch {
+      // a browser that does not know the selector shows the tip, as before
+    }
+    if (keyboard) show()
+  }
+
   function show() {
     if (!trigger) return
     const r = trigger.getBoundingClientRect()
@@ -57,7 +70,7 @@
   role="presentation"
   onmouseenter={show}
   onmouseleave={() => (shown = false)}
-  onfocusin={show}
+  onfocusin={focused}
   onfocusout={() => (shown = false)}
 >
   {@render children()}

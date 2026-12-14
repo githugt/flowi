@@ -3,6 +3,15 @@ import screen from '../../components/screens/ImportScreen.svelte?raw'
 import offer from '../../components/request/PasteOffer.svelte?raw'
 
 describe('Import screen', () => {
+  // Before: the rows had three columns for the method, name, path and note, so the method chip took the wide name
+  // column and the note fell to a line of its own.
+  it('should give a preview row one column for each of its four parts, with the name in the second', () => {
+    const row = screen.match(/\.entries li \{[^}]*\}/)?.[0] ?? ''
+
+    expect(row).toContain('grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.4fr) auto')
+    expect(screen).toMatch(/\.ename \{ grid-column: 2;/)
+  })
+
   it('should not need a Preview button: the preview comes by itself and Refresh reads it again', () => {
     // Before: the first Preview was a primary button, and a pasted address only previewed after "More options…" then Preview.
     expect(screen).not.toMatch(/>\s*Preview\s*<\/Button>/)

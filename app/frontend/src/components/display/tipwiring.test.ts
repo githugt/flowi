@@ -6,7 +6,8 @@ import kvrows from '../request/KVRows.svelte?raw'
 describe('Tip', () => {
   it('shows on pointer rest or keyboard focus, goes on Escape, and is described to a screen reader as a tooltip', () => {
     expect(tip).toContain('onmouseenter={show}')
-    expect(tip).toContain('onfocusin={show}')
+    expect(tip).toContain('onfocusin={focused}')
+    expect(tip).toContain("matches(':focus-visible')")
     expect(tip).toContain('onkeydowncapture={escape}')
     expect(tip).toContain("e.key !== 'Escape'")
     expect(tip).toContain('role="tooltip"')

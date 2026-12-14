@@ -6,7 +6,7 @@
   import EmptyState from '../display/EmptyState.svelte'
   import Status from '../display/Status.svelte'
   import Verb from '../display/Verb.svelte'
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import { errorText } from '$lib/app/errors'
   import { app } from '$lib/app/app.svelte'
   import { ui } from '$lib/app/ui.svelte'
@@ -17,15 +17,25 @@
   let loadError = $state('')
   let busy = $state(false)
 
+  // Each question has a number; an answer to an older one (the tree changed again meanwhile) is dropped.
+  let asked = 0
   async function load() {
+    const mine = ++asked
     try {
-      feed = (await ExamplesService.Feed())
+      const f = await ExamplesService.Feed()
+      if (mine !== asked) return
+      feed = f
       loadError = ''
     } catch (e) {
-      loadError = errorText(e)
+      if (mine === asked) loadError = errorText(e)
     }
   }
-  onMount(load)
+  // Asked again whenever the tree changes: a collection opened, a request or an example added or removed.
+  // Before: it asked once when the tab opened, so it still said "0 of 0" after the example collection was opened.
+  $effect(() => {
+    void app.tree
+    untrack(load)
+  })
 
   async function generate() {
     busy = true
@@ -64,7 +74,8 @@
           <Verb verb={r.badge} compact />
           <span class="req"><Button variant="link" small title={`Open ${r.request}`} onclick={() => open(r)}>{r.request}</Button><small>{r.collection}{r.path ? ` / ${r.path}` : ''}</small></span>
           <span class="chips">
-            {#each r.examples as e (e.label)}<Status tone={e.tone}>{e.label}{e.default ? ' ★' : ''}</Status>{/each}
+            <!-- Keyed by place: two examples of one request can share a status, and so a label (variant 1 and 2 both 200, "OK"). -->
+            {#each r.examples as e, i (i)}<Status tone={e.tone}>{e.label}{e.default ? ' ★' : ''}</Status>{/each}
             {#if !r.examples.length}<span class="muted">{note(r)}</span>{/if}
           </span>
           {#if r.examples.length && r.state === 'kept'}<span class="muted">{note(r)}</span>{/if}
@@ -83,6 +94,6 @@
   li { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: var(--fs-sm); }
   li.kept { opacity: 0.8; }
   .req { display: flex; flex-direction: column; align-items: flex-start; min-width: 150px; max-width: 260px; }
-  .req small { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .req small { max-width: 100%; color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; flex: 1; min-width: 0; }
 </style>

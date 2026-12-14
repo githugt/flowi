@@ -8,6 +8,12 @@ import screen from './CollectionScreen.svelte?raw'
 const source: string = screen
 
 describe('the overview of a collection', () => {
+  // Before: the two buttons were inside the <h2>, so they took the heading's size.
+  it('should keep Edit details and Review changes beside the heading, not in it', () => {
+    expect(source).toContain('<h2>{page.about.name}</h2>')
+    expect(source).not.toMatch(/<h2>((?!<\/h2>)[^\n])*<Button/)
+  })
+
   it('should name each document, say its kind and where it came from, and keep the file as a tooltip', () => {
     expect(source).toContain('<span title={d.file}>{d.name}</span>')
     expect(source).toContain('<span class="kind">{d.kind}</span>')

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"strings"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -30,8 +31,8 @@ type FeedRow struct {
 	Path       string        `json:"path"`
 	Badge      string        `json:"badge"` // GET, POST, GQL, PUB …
 	Shape      string        `json:"shape"`
-	Node       string        `json:"node"` // the request's row in the tree, to open it
-	Request    string        `json:"request"`
+	Node       string        `json:"node"`    // the request's row in the tree, to open it
+	Request    string        `json:"request"` // its name, as the tree shows it
 	Examples   []FeedExample `json:"examples"`
 	Saved      int           `json:"saved"`
 	State      string        `json:"state"`
@@ -54,7 +55,7 @@ func (e *Examples) Feed() FeedView {
 	for _, r := range e.be.ExamplesOverview() {
 		k := ExampleKindOf(ExampleShapeOf(r.Version))
 		row := FeedRow{Collection: r.Collection, Path: r.Path, Badge: badgeOf(r.Version, k.Shape), Shape: k.Shape, Saved: r.Saved, Examples: []FeedExample{},
-			Node: "r:" + string(r.Target.Collection) + ":" + string(r.Target.Request), Request: string(r.Target.Request)}
+			Node: "r:" + string(r.Target.Collection) + ":" + string(r.Target.Request), Request: requestName(r)}
 		for _, i := range r.Examples {
 			o := k.OutcomeOf(k.KeyOf(i.Status, i.Outcome))
 			row.Examples = append(row.Examples, FeedExample{Label: o.Label, Tone: o.Tone, Default: i.Default})
@@ -117,4 +118,13 @@ func (e *Examples) GenerateMissing() (int, error) {
 		}
 	}
 	return made, nil
+}
+
+// requestName is the request's name for the feed; one without a name (an old file) is shown by its path.
+// Before: the feed showed the request's id ("01JA…0010") where the screen names the request.
+func requestName(r flowi.RequestExamples) string {
+	if r.Name != "" {
+		return r.Name
+	}
+	return r.Path
 }

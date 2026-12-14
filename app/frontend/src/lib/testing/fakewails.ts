@@ -18,10 +18,10 @@
 
 /** Every service the bindings export; the mock module must name them all. */
 export const SERVICE_NAMES = [
-  'AuthsService', 'BlueprintsService', 'ChecksService', 'CollectionService', 'EnvironmentService', 'FlowService', 'HooksService', 'ImportService',
-  'ManagerService', 'PanelsService', 'PassphraseService', 'ReplayerService', 'RequestService', 'SchedulesService',
-  'SecretsService', 'SessionService', 'SettingsService', 'SystemService', 'TracingService', 'TrashService', 'WelcomeService',
-  'WorkspaceService',
+  'AuthsService', 'BlueprintsService', 'ChecksService', 'CIService', 'CollectionService', 'ConnectionsService', 'EnvironmentService',
+  'ExamplesService', 'FlowService', 'GitService', 'HooksService', 'ImportService', 'ManagerService', 'PanelsService', 'PassphraseService',
+  'ReplayerService', 'RequestService', 'RunnerService', 'SchedulesService', 'SecretsService', 'SessionService', 'SettingsService',
+  'SystemService', 'TracingService', 'TrashService', 'WelcomeService', 'WorkspaceService',
 ] as const
 
 export interface Call {

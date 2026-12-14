@@ -355,7 +355,7 @@ func TestExamples_Feed_Given_requests_of_every_kind_When_listed_Then_only_HTTP_o
 	e, b, _ := examplesFor(t, postService())
 	with := []flowi.ExampleInfo{{Name: "created", Status: 201, Default: true}}
 	b.Examples.Overview = []flowi.RequestExamples{
-		{Target: flowi.RequestTarget{Collection: "C1", Request: "R1"}, Path: "services/create", Version: postService(), Examples: with},
+		{Target: flowi.RequestTarget{Collection: "C1", Request: "R1"}, Name: "Create a service", Path: "services/create", Version: postService(), Examples: with},
 		{Target: flowi.RequestTarget{Collection: "C1", Request: "R2"}, Path: "services/get", Version: model.RequestVersion{Method: "GET"}, SchemaStatuses: []int{200}},
 		{Target: flowi.RequestTarget{Collection: "C1", Request: "R3"}, Path: "services/patch", Version: model.RequestVersion{Method: "PATCH"}},
 		{Target: flowi.RequestTarget{Collection: "C1", Request: "R4"}, Path: "events/publish", Version: model.RequestVersion{Async: &model.Async{Protocol: "kafka", Send: &model.AsyncSend{}}}},
@@ -370,7 +370,9 @@ func TestExamples_Feed_Given_requests_of_every_kind_When_listed_Then_only_HTTP_o
 	for _, r := range got.Rows {
 		states = append(states, r.State)
 	}
-	if strings.Join(states, ",") != "ready,can_generate,needs,kept" || got.Rows[0].Node != "r:C1:R1" || got.Rows[3].Badge != "PUB" {
+	// Before: Request was the request's id, which the screen showed where the request's name belongs.
+	if strings.Join(states, ",") != "ready,can_generate,needs,kept" || got.Rows[0].Node != "r:C1:R1" || got.Rows[3].Badge != "PUB" ||
+		got.Rows[0].Request != "Create a service" || got.Rows[1].Request != "services/get" {
 		t.Errorf("states %v, rows %+v", states, got.Rows)
 	}
 }
