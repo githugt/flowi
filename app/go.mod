@@ -2,6 +2,8 @@ module github.com/githugt/flowi/app
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/githugt/flowi/lib v0.0.0
 	github.com/stretchr/testify v1.12.1

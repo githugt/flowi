@@ -2,6 +2,8 @@ module github.com/githugt/flowi/lib
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	cloud.google.com/go/pubsub/v2 v2.7.0
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
