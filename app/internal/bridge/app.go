@@ -217,6 +217,8 @@ func (a *App) Start(ctx context.Context) {
 		})
 		a.workspace.OnLabelChange(func() { a.emit("workspace", a.tree.tree()) })
 		a.workspace.OnChange(func() { a.emit("sidebar", a.tree.sidebarView()) }) // a row that is gone leaves Recent
+		a.workspace.OnChange(a.requests.reloadSettings)                          // workspace.yaml may change them
+		a.settings.vm.OnChange(a.requests.reloadSettings)                        // so may the settings page
 		a.workspace.OnWatchProblem(func(err error) {
 			a.emit("notice", Notice{Level: "error", Text: "Changes made outside Flowi may not show up: the file watcher failed (" + vm.ErrorText(err) + "). Flowi tries again."})
 		})

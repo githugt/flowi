@@ -64,7 +64,7 @@ func TestSchemasOn_should_prefer_the_versions_own_setting(t *testing.T) {
 			t.Parallel()
 			b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}, Values: tt.resolved}
 
-			got := schemasOn(b, "C1", model.RequestVersion{Settings: tt.version})
+			got := schemasOn(b.Settings("C1"), model.RequestVersion{Settings: tt.version})
 
 			if got != tt.want {
 				t.Fatalf("got %v, want %v", got, tt.want)

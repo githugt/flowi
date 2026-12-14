@@ -81,7 +81,8 @@ type Request struct {
 
 	// The flowi overlay laid over the selected version (see overlay.go).
 	overlay      string
-	overlays     []model.Overlay // the collection's, as last loaded
+	overlays     []model.Overlay   // the collection's, as last loaded
+	resolved     settings.Resolved // the collection's settings, as LoadSettings last read them
 	overlayNotes []string
 	overlaySeq   int
 
@@ -105,6 +106,7 @@ type writeJob struct {
 func NewRequest(b RequestBackend, w *Worker, c model.Collection, r model.Request) *Request {
 	vm := &Request{b: b, w: w, coll: c, target: flowi.RequestTarget{Collection: c.Manifest.ID, Request: r.ID}}
 	vm.load(r)
+	vm.LoadSettings()
 	return vm
 }
 

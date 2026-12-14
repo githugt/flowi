@@ -69,9 +69,10 @@ func byteOffsetOf(text string, index int) int {
 // are defined (for the selected environment, and the request's own).
 func (s *RequestService) URLSpans(node, text string) []SpanView {
 	out := []SpanView{}
+	kept := s.keptOf(node)
 	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
-		names := s.ownNames(o)
+		names := ownNamesOf(o, kept)
 		known := knownWithOwn(vm.NewNameChecker(vars, secrets), names.all())
 		for _, sp := range vm.TokenizeURL(text, known) {
 			out = append(out, spanView(sp, names, vars))
@@ -84,9 +85,10 @@ func (s *RequestService) URLSpans(node, text string) []SpanView {
 // {{variable}} marked as defined or unknown. URLSpans would colour the same text as scheme, host and path.
 func (s *RequestService) TemplateSpans(node, text string) []SpanView {
 	out := []SpanView{}
+	kept := s.keptOf(node)
 	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
-		names := s.ownNames(o)
+		names := ownNamesOf(o, kept)
 		known := knownWithOwn(vm.NewNameChecker(vars, secrets), names.all())
 		for _, sp := range vm.TemplateSpans(text, known) {
 			out = append(out, spanView(sp, names, vars))

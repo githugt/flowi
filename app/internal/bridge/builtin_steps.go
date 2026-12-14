@@ -5,6 +5,7 @@ package bridge
 import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/settings"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -58,7 +59,7 @@ func builtInRows(on bool, last *vm.Exchange, hasPost bool) []PipelineRowView {
 // inherit removes the version's own value, so the file says only what differs.
 func (s *RequestService) SetSchemasInfer(node string, on bool) {
 	s.with(node, func(o *openRequest) {
-		inherited := schemasOn(s.app.backend, o.req.Target().Collection, model.RequestVersion{})
+		inherited := schemasOn(o.req.Settings(), model.RequestVersion{})
 		o.req.Edit(func(v *model.RequestVersion) {
 			if on == inherited {
 				delete(v.Settings, schemaSetting)
@@ -73,12 +74,10 @@ func (s *RequestService) SetSchemasInfer(node string, on bool) {
 }
 
 // schemasOn says whether schemas.infer is on for a request version: its own
-// setting when it has one, else what the collection resolves to.
-func schemasOn(b vm.PreferencesBackend, collection model.ID, v model.RequestVersion) bool {
+// setting when it has one, else what the collection resolves to (read off the UI goroutine, see vm.Request.Settings).
+func schemasOn(collection settings.Resolved, v model.RequestVersion) bool {
 	if own, ok := v.Settings[schemaSetting].(bool); ok {
 		return own
 	}
-	got, ok := b.Settings(collection).Get(schemaSetting)
-	on, isBool := got.Value.(bool)
-	return !ok || !isBool || on // unknown means the default, which is on
+	return vm.SchemasInferred(collection)
 }

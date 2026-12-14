@@ -204,7 +204,10 @@ func (s *RequestService) Open(node string) (RequestView, error) {
 	var v RequestView
 	var err error
 	var read func() func()
-	s.app.actor.Do(func() { read, err = s.openDoc(node) })
+	var coll model.ID
+	s.app.actor.Do(func() { coll = s.toOpen(node) })
+	pre := s.prefetch(coll) // reads the disk: not on the UI goroutine
+	s.app.actor.Do(func() { read, err = s.openDoc(node, pre) })
 	if err != nil {
 		return v, err
 	}
@@ -223,7 +226,7 @@ func (s *RequestService) Open(node string) (RequestView, error) {
 
 // open is Open for a caller on the UI goroutine: a saved response follows in an event.
 func (s *RequestService) open(node string) (RequestView, error) {
-	read, err := s.openDoc(node)
+	read, err := s.openDoc(node, nil)
 	if err != nil {
 		return RequestView{}, err
 	}
@@ -233,9 +236,40 @@ func (s *RequestService) open(node string) (RequestView, error) {
 	return s.view(node, s.reqs[node]), nil
 }
 
+// docPrefetch is what a new request tab reads from the library before it is made: the "Leave secrets out" setting of
+// its snippet and the overlays of its collection.
+type docPrefetch struct {
+	exclude  bool
+	overlays []model.Overlay
+}
+
+// toOpen is the collection of node when its request is not open yet, else "". Called on the UI goroutine.
+func (s *RequestService) toOpen(node string) model.ID {
+	if _, ok := s.reqs[node]; ok {
+		return ""
+	}
+	if n := s.app.workspace.Node(node); n.Kind == vm.NodeRequest {
+		return n.Collection
+	}
+	return ""
+}
+
+// prefetch reads a docPrefetch for a request of coll; nil for "". It calls the library: not on the UI goroutine.
+func (s *RequestService) prefetch(coll model.ID) *docPrefetch {
+	if coll == "" {
+		return nil
+	}
+	p := &docPrefetch{exclude: s.snippetExcludesSecrets()}
+	if list, err := s.app.backend.Overlays(coll); err == nil {
+		p.overlays = list
+	}
+	return p
+}
+
 // openDoc makes the open request of node, unless there is one. For a new one it returns how to read the saved
-// response (see vm.Send.ReadSaved).
-func (s *RequestService) openDoc(node string) (func() func(), error) {
+// response (see vm.Send.ReadSaved). pre is what Open read off the UI goroutine; a caller already on it passes nil, and
+// the tab reads it through the worker. Before: openDoc read the settings and the overlays here, on the UI goroutine.
+func (s *RequestService) openDoc(node string, pre *docPrefetch) (func() func(), error) {
 	if _, ok := s.reqs[node]; ok {
 		return nil, nil
 	}
@@ -253,7 +287,11 @@ func (s *RequestService) openDoc(node string) (func() func(), error) {
 	}
 	req := vm.NewRequest(s.app.backend, s.app.worker, c, c.Requests[i])
 	req.SetScheduler(s.app.scheduler)
-	o := &openRequest{req: req, format: vm.ViewJSON, snip: vm.NewSnippet(s.app.backend, s.app.worker, s.app.workspace, req, s.snippetExcludesSecrets()), live: vm.NewLive(s.app.backend, s.app.worker)}
+	exclude := true // until the setting is read, secrets stay out of the snippet
+	if pre != nil {
+		exclude = pre.exclude
+	}
+	o := &openRequest{req: req, format: vm.ViewJSON, snip: vm.NewSnippet(s.app.backend, s.app.worker, s.app.workspace, req, exclude), live: vm.NewLive(s.app.backend, s.app.worker)}
 	o.live.OnChange(func() { s.app.emit("live", liveViewOf(node, o.live)) })
 	o.live.OnRecord(func(t flowi.RequestTarget, version string, rec *engine.Record, err error) {
 		if err != nil {
@@ -272,8 +310,21 @@ func (s *RequestService) openDoc(node string) (func() func(), error) {
 	o.snip.Refresh()
 	s.reqs[node] = o
 	// The tab's first view lists the overlays: an event sent after it could be lost while the window is still starting.
-	if list, err := s.app.backend.Overlays(c.Manifest.ID); err == nil {
-		req.SetOverlays(list)
+	if pre != nil {
+		req.SetOverlays(pre.overlays)
+	} else {
+		coll := c.Manifest.ID
+		vm.Run(s.app.worker, func() *docPrefetch { return s.prefetch(coll) }, func(p *docPrefetch) {
+			if s.reqs[node] != o {
+				return // closed, or opened again, while it was read
+			}
+			req.SetOverlays(p.overlays)
+			if p.exclude != exclude {
+				o.snip.SetExclude(p.exclude) // publishes
+				return
+			}
+			s.publish(node, o)
+		})
 	}
 	return s.app.send.ReadSaved(req), nil
 }
@@ -420,7 +471,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	}
 	v.Exchanges = exchangesOf(s.app.history.Items(), t, o.shown)
 	hasPost := slices.ContainsFunc(v.Pipeline, func(p PipelineRowView) bool { return p.Kind == "section" && strings.EqualFold(p.Title, postHooksTitle) })
-	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(s.app.backend, t.Collection, r.Current()), last, hasPost)...)
+	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(r.Settings(), r.Current()), last, hasPost)...)
 	s.decide(&v)
 	switch ex, ok := s.app.send.LastFor(t); {
 	case o.shown != nil:
@@ -767,8 +818,15 @@ func (s *RequestService) ShowLatest(node string) {
 	})
 }
 
+// reloadSettings reads the settings of every open request again, off the UI goroutine.
+func (s *RequestService) reloadSettings() {
+	for _, o := range s.reqs {
+		o.req.LoadSettings()
+	}
+}
+
 // snippetExcludesSecrets is ui.snippet_exclude_secrets: what the "Leave secrets out" toggle of a request's code
-// snippet starts as. It was always on, whatever the setting said.
+// snippet starts as. It was always on, whatever the setting said. It calls the library: not on the UI goroutine.
 func (s *RequestService) snippetExcludesSecrets() bool {
 	v, ok := s.app.backend.Settings("").Get("ui.snippet_exclude_secrets")
 	exclude, _ := v.Value.(bool)
