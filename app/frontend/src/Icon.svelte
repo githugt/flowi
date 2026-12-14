@@ -8,16 +8,11 @@
   const px = $derived(typeof size === 'number' ? size : { xs: 12, sm: 14, md: 16, lg: 20 }[size])
 </script>
 
-{#if typeof size === 'number'}
-  <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={px <= 12 ? 2 : 1.6} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d={iconPath(name)} />
-  </svg>
-{:else}
-  <svg class="ic {size}" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={size === 'xs' ? 2 : 1.6} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d={iconPath(name)} />
-  </svg>
-{/if}
-
+<!-- Width and height are attributes as well as the token classes: inside another SVG (the canvas cards) WebKit sizes a
+     nested <svg> by its attributes only. -->
+<svg class="ic {typeof size === 'string' ? size : ''}" width={px} height={px} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={px <= 12 ? 2 : 1.6} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d={iconPath(name)} />
+</svg>
 <style>
   .ic { flex: none; }
   .xs { width: var(--ic-xs); height: var(--ic-xs); }
