@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -67,7 +68,7 @@ func TestApply_Given_matching_old_When_applied_Then_files_are_replaced_and_keep_
 	if got := readFile(t, fresh); got != "fresh\n" {
 		t.Errorf("fresh.yaml = %q", got)
 	}
-	if info, _ := os.Stat(a); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(a); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 { // Windows has no such modes
 		t.Errorf("mode = %v, want 0600 kept", info.Mode().Perm())
 	}
 }

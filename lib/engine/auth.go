@@ -259,7 +259,7 @@ func confinedAuthPath(root, param, p string, outside bool) (string, error) {
 		}
 		return filepath.Join(root, p), nil
 	case errors.Is(err, rootpath.ErrOutside):
-		return "", fmt.Errorf("mtls auth: the %s file %q is outside the collection folder: move it into the collection, or turn on the setting files.allow_outside_collection (a collection cannot turn it on)", param, p)
+		return "", fmt.Errorf("mtls auth: the %s file \"%s\" is outside the collection folder: move it into the collection, or turn on the setting files.allow_outside_collection (a collection cannot turn it on)", param, p)
 	case err != nil:
 		return "", fmt.Errorf("mtls auth: the %s file %q: %w", param, p, err)
 	}

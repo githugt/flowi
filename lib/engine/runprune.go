@@ -23,9 +23,18 @@ func pruneRuns(dir string, keep, keepFailed int, statusOf func(file string) stri
 	if keep <= 0 {
 		return 0, nil
 	}
-	entries, err := os.ReadDir(dir)
+	// The folder is looked at first. Before: on Windows, listing a file where the folder should be read as "no folder"
+	// rather than as an error, so the history was never pruned and nobody was told.
+	info, err := os.Stat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil // no folder, no reports
+	}
+	if err == nil && !info.IsDir() {
+		return 0, fmt.Errorf("listing the saved runs in %s: it is a file, not a folder", dir)
+	}
+	var entries []fs.DirEntry
+	if err == nil {
+		entries, err = os.ReadDir(dir)
 	}
 	if err != nil {
 		// Before: any error (a permission problem, a file where the folder should be) read as "no folder", so the

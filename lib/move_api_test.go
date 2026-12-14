@@ -5,6 +5,7 @@ package flowi
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -165,6 +166,9 @@ func TestMoveFlow_Given_the_same_path_Then_nothing_changes(t *testing.T) {
 func TestMoveFlow_Given_the_old_file_cannot_be_removed_Then_the_copy_is_taken_back(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root removes files from a read-only folder")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("a read-only folder on Windows still lets its files be removed")
 	}
 	w := demoWorkspace(t)
 	target, source := userCreation(t, w)
