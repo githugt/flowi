@@ -30,6 +30,12 @@ type Actor struct {
 	failed chan struct{} // closed, and replaced, each time a function panics
 	gid    atomic.Uint64 // goroutine id of the loop; 0 before it starts and for inline actors
 
+	// An inline actor runs a function on its caller, but one at a time, as the real actor does: a run is followed and
+	// the workspace reloads on goroutines of their own. Before: those ran at once, and the race detector caught them.
+	// holder is the goroutine running a function now, so a function that calls Do or Post again runs at once.
+	inlineMu sync.Mutex
+	holder   atomic.Uint64
+
 	// OnPanic, when set, is called (on the actor) with the value of a panic that a queued function raised. Set it
 	// before the first Post.
 	OnPanic func(recovered any)
@@ -103,7 +109,7 @@ func (a *Actor) next() func() {
 // Post queues f to run on the actor. It is the vm.Poster of the app.
 func (a *Actor) Post(f func()) {
 	if a.inline {
-		f()
+		a.runInline(f)
 		return
 	}
 	a.mu.Lock()
@@ -113,6 +119,22 @@ func (a *Actor) Post(f func()) {
 	case a.wake <- struct{}{}:
 	default: // a wake-up is already pending; the loop drains the whole queue
 	}
+}
+
+// runInline runs f on the caller once no other goroutine is running a function of the inline actor.
+func (a *Actor) runInline(f func()) {
+	id := uithread.GoroutineID()
+	if a.holder.Load() == id {
+		f()
+		return
+	}
+	a.inlineMu.Lock()
+	a.holder.Store(id)
+	defer func() {
+		a.holder.Store(0)
+		a.inlineMu.Unlock()
+	}()
+	f()
 }
 
 // OnActor reports whether the caller is the actor's own goroutine.
@@ -139,7 +161,7 @@ func (a *Actor) MarkGuard(g *uithread.Guard) {
 // It returns without having run f when the actor has stopped.
 func (a *Actor) Do(f func()) {
 	if a.inline {
-		f()
+		a.runInline(f)
 		return
 	}
 	if a.OnActor() {

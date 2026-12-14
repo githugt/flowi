@@ -129,7 +129,7 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	}
 	w := vm.NewWorker(actor.Post)
 	if actor.inline {
-		w = vm.NewInlineWorker()
+		w = vm.NewInlineWorkerPosting(actor.Post)
 	}
 	if actor.OnPanic == nil {
 		actor.OnPanic = func(any) { // the stack is in the log; the person gets a plain line

@@ -49,6 +49,35 @@ func TestInlineActor_should_run_at_once_on_the_caller(t *testing.T) {
 	}
 }
 
+// Before: an inline actor ran functions from two goroutines at once, so a run followed in the background and a reload
+// from the file watcher wrote the same state together (the race detector failed the runner's integration test in CI).
+func TestInlineActor_Given_two_goroutines_When_both_call_Do_Then_one_runs_at_a_time_and_a_nested_call_runs_at_once(t *testing.T) {
+	// Arrange
+	a := bridge.NewInlineActor()
+	count, nested := 0, 0 // no lock: the actor is what keeps the goroutines apart
+	done := make(chan struct{})
+
+	// Act
+	go func() {
+		defer close(done)
+		for range 200 {
+			a.Do(func() { count++ })
+		}
+	}()
+	for range 200 {
+		a.Do(func() {
+			count++
+			a.Post(func() { nested++ }) // would deadlock if it waited for the function it is in
+		})
+	}
+	<-done
+
+	// Assert
+	if count != 400 || nested != 200 {
+		t.Fatalf("count %d nested %d", count, nested)
+	}
+}
+
 // Before: a panic in a posted function ended the whole process; now the actor logs it, tells OnPanic and runs the
 // functions that come after.
 func TestActor_should_survive_a_panic_and_run_the_next_function(t *testing.T) {

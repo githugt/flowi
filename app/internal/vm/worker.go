@@ -33,8 +33,12 @@ func NewWorker(post Poster) *Worker { return &Worker{post: post, failed: make(ch
 // NewInlineWorker runs every call's work and result on the calling
 // goroutine, at once. Headless tests use it: they act as the UI goroutine
 // themselves, so results must not arrive from another goroutine.
-func NewInlineWorker() *Worker {
-	return &Worker{post: func(f func()) { f() }, inline: true, failed: make(chan struct{})}
+func NewInlineWorker() *Worker { return NewInlineWorkerPosting(func(f func()) { f() }) }
+
+// NewInlineWorkerPosting is an inline worker whose posts, such as a reload from the file watcher, go through post. The
+// app's tests pass their inline actor, so a post from another goroutine waits its turn as it would in the app.
+func NewInlineWorkerPosting(post Poster) *Worker {
+	return &Worker{post: post, inline: true, failed: make(chan struct{})}
 }
 
 // Failed returns a channel that is closed when a background call next panics.
