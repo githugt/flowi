@@ -38,12 +38,14 @@ func (w *Workspace) completions(t FlowTarget, nodePath string) ([]Completion, er
 	if err != nil {
 		return nil, err
 	}
-	return w.CompletionsIn(t.Collection, f, nodePath)
+	return w.Flows().Completions(t.Collection, f, nodePath)
 }
 
-// CompletionsIn is Completions for f, a flow of collection as an editor
+// Completions is Completions for f, a flow of collection as an editor
 // holds it (possibly unsaved), so offers follow the edited order.
-func (w *Workspace) CompletionsIn(collection model.ID, f model.Flow, nodePath string) ([]Completion, error) {
+func (fa Flows) Completions(collection model.ID, f model.Flow, nodePath string) ([]Completion, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -202,7 +204,7 @@ func (s completionSet) addNode(w *Workspace, cs []model.Collection, c model.Coll
 	for _, e := range v.Extract {
 		s.add(base+"."+e.Name, "extract "+e.Path+e.Header+e.Cookie)
 	}
-	contract, _ := analysis.FileContracts{DataDir: w.DataDir}.Contract(rc, r, v.Label)
+	contract, _ := analysis.FileContracts{DataDir: w.Collections().DataDir}.Contract(rc, r, v.Label)
 	for _, sample := range contract.Samples {
 		s.addFields(base+".body", sample.Body, contractDepth, "from "+contract.Source)
 	}
@@ -249,7 +251,7 @@ func findRequest(cs []model.Collection, from model.Collection, ref model.Ref) (m
 	return model.Collection{}, model.Request{}, false
 }
 
-// responseFieldDepth is how deep ResponseFields follows a body.
+// responseFieldDepth is how deep Requests.ResponseFields follows a body.
 const responseFieldDepth = 4
 
 // ResponseFields lists the body fields version of a request is known to return, written as an
@@ -257,7 +259,9 @@ const responseFieldDepth = 4
 // pinned examples or its last saved response, in that order of preference (an empty version
 // is the one a run resolves to); a request with none
 // of them has no fields to offer. A list is named by its first item.
-func (w *Workspace) ResponseFields(t RequestTarget, version string) ([]Completion, error) {
+func (fa Requests) ResponseFields(t RequestTarget, version string) ([]Completion, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(t.Collection)
 	w.mu.RUnlock()
@@ -272,7 +276,7 @@ func (w *Workspace) ResponseFields(t RequestTarget, version string) ([]Completio
 	if v, ok := sites.ResolvedVersion(r, version, ""); ok {
 		version = v.Label // an empty version is the one a run resolves to
 	}
-	contract, _ := analysis.FileContracts{DataDir: w.DataDir}.Contract(c, r, version)
+	contract, _ := analysis.FileContracts{DataDir: w.Collections().DataDir}.Contract(c, r, version)
 	seen := map[string]bool{}
 	var out []Completion
 	add := func(text string) {

@@ -24,9 +24,9 @@ func TestTryFlowAuth_should_refuse_an_unknown_collection_or_authentication_and_s
 	}
 	w.mu.Unlock()
 
-	_, errCollection := w.TryFlowAuth(t.Context(), "nope", "x", "")
-	_, errAuth := w.TryFlowAuth(t.Context(), target.Collection, "missing", "")
-	trial, err := w.TryFlowAuth(t.Context(), target.Collection, "plain", "")
+	_, errCollection := w.Flows().TryAuth(t.Context(), "nope", "x", "")
+	_, errAuth := w.Flows().TryAuth(t.Context(), target.Collection, "missing", "")
+	trial, err := w.Flows().TryAuth(t.Context(), target.Collection, "plain", "")
 
 	var le *diag.ListError
 	if errCollection == nil || !errors.As(errAuth, &le) || le.List[0].Code != diag.CodeAuthUnknown {

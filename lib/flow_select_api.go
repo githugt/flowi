@@ -19,10 +19,12 @@ type FlowSelection struct {
 	SkipTags   []string // a flow that carries any of these is left out
 }
 
-// SelectFlows lists the flows the selection names, in collection and file order. It fails when none is left, so a
+// Select lists the flows the selection names, in collection and file order. It fails when none is left, so a
 // misspelt tag or folder in CI is an error and not a green run of nothing: FLW-FLOW-004 for a tag nothing carries,
 // FLW-FLOW-005 for no flow at all.
-func (w *Workspace) SelectFlows(sel FlowSelection) ([]FlowTarget, error) {
+func (fa Flows) Select(sel FlowSelection) ([]FlowTarget, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(sel.Collection)
@@ -47,9 +49,11 @@ func (w *Workspace) SelectFlows(sel FlowSelection) ([]FlowTarget, error) {
 	return nil, diagErr(diag.CodeFlowNone, nil)
 }
 
-// IsFlowFolder says whether ref names a folder of flows (billing, or billing/): some flow lies under it and none is
+// IsFolder says whether ref names a folder of flows (billing, or billing/): some flow lies under it and none is
 // called exactly that, so a flow of the same name as a folder still runs as the flow.
-func (w *Workspace) IsFlowFolder(ref, collection string) bool {
+func (fa Flows) IsFolder(ref, collection string) bool {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)

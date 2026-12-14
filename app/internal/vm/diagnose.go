@@ -202,28 +202,44 @@ func plainError(err error) (string, bool) {
 	text := strings.ToLower(err.Error())
 	var perr *fs.PathError
 	var dns *net.DNSError
-	var nerr net.Error
 	switch {
-	case errors.Is(err, syscall.EADDRINUSE) || strings.Contains(text, "address already in use") || strings.Contains(text, "only one usage of each socket address"):
+	case addressInUse(err, text):
 		return "That address is already in use by another program. Choose a different port, or stop the program that uses it.", true
 	case errors.Is(err, syscall.ECONNREFUSED) || connectionRefused.MatchString(text):
 		return "The connection was refused: nothing is listening there. Check that the server is running and that the address and port are right.", true
 	case errors.As(err, &dns) && dns.IsNotFound, unknownHost.MatchString(text):
 		return "The host name could not be found. Check the address for typos, and that you are online.", true
-	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &nerr) && nerr.Timeout()) || strings.Contains(text, "i/o timeout") || strings.Contains(text, "timed out"):
+	case timedOutError(err, text):
 		return "The server did not answer in time. It may be slow or not reachable.", true
-	case errors.Is(err, fs.ErrPermission) || strings.Contains(text, "permission denied") || strings.Contains(text, "access is denied"):
+	case permissionDenied(err, text):
 		if errors.As(err, &perr) {
 			return fmt.Sprintf("Permission was denied for %s. Check that you may use it.", perr.Path), true
 		}
 		return "Permission was denied. Check that you may use that file, folder or port.", true
-	case errors.Is(err, fs.ErrNotExist) || strings.Contains(text, "no such file or directory") || strings.Contains(text, "cannot find the file"):
+	case fileMissing(err, text):
 		if errors.As(err, &perr) {
 			return fmt.Sprintf("%s was not found. Check the path.", perr.Path), true
 		}
 		return "That file or folder was not found. Check the path.", true
 	}
 	return "", false
+}
+
+func addressInUse(err error, text string) bool {
+	return errors.Is(err, syscall.EADDRINUSE) || strings.Contains(text, "address already in use") || strings.Contains(text, "only one usage of each socket address")
+}
+
+func timedOutError(err error, text string) bool {
+	var nerr net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &nerr) && nerr.Timeout()) || strings.Contains(text, "i/o timeout") || strings.Contains(text, "timed out")
+}
+
+func permissionDenied(err error, text string) bool {
+	return errors.Is(err, fs.ErrPermission) || strings.Contains(text, "permission denied") || strings.Contains(text, "access is denied")
+}
+
+func fileMissing(err error, text string) bool {
+	return errors.Is(err, fs.ErrNotExist) || strings.Contains(text, "no such file or directory") || strings.Contains(text, "cannot find the file")
 }
 
 // sentence starts a message with a capital letter and ends it with a full stop, for text a library wrote as a clause.

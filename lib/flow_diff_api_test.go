@@ -22,11 +22,11 @@ func TestDiffFlowAgainst_Given_an_earlier_file_Then_the_steps_that_changed_are_l
 	edited.Nodes = append([]model.Node(nil), f.Nodes...)
 	edited.Nodes[0].Name = "Log in as the new user"
 	edited.Nodes = append(edited.Nodes, model.Node{ID: "extra", Type: "log"})
-	if err := w.SaveFlow(target, edited, SaveOptions{}); err != nil {
+	if err := w.Flows().Save(target, edited, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	changes, diags, err := w.DiffFlowAgainst(target, older)
+	changes, diags, err := w.Flows().DiffAgainst(target, older)
 
 	if err != nil || len(diags) != 0 {
 		t.Fatalf("err %v, diags %v", err, diags)
@@ -45,7 +45,7 @@ func TestDiffFlowAgainst_Given_the_same_file_Then_there_are_no_changes(t *testin
 	target, f := userCreation(t, w)
 	same, _ := os.ReadFile(f.File)
 
-	changes, _, err := w.DiffFlowAgainst(target, same)
+	changes, _, err := w.Flows().DiffAgainst(target, same)
 
 	if err != nil || len(changes) != 0 {
 		t.Fatalf("err %v, changes %v", err, changes)
@@ -56,7 +56,7 @@ func TestDiffFlowAgainst_Given_text_that_is_not_a_flow_Then_no_changes_and_diagn
 	w := demoWorkspace(t)
 	target, _ := userCreation(t, w)
 
-	changes, diags, err := w.DiffFlowAgainst(target, []byte("not: [a flow"))
+	changes, diags, err := w.Flows().DiffAgainst(target, []byte("not: [a flow"))
 
 	if err != nil || len(changes) != 0 || len(diags) == 0 {
 		t.Fatalf("err %v, changes %v, diags %v", err, changes, diags)

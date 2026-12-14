@@ -125,11 +125,11 @@ func runServe(cmd *cobra.Command, i do.Injector, f serveFlags) error {
 	if err != nil {
 		return err
 	}
-	opts := f.options(cmd, s.Workspace.ServeDefaults())
+	opts := f.options(cmd, s.Workspace.Serving().Defaults())
 	if logger, err := do.InvokeNamed[*slog.Logger](i, LoggerName); err == nil {
 		opts.Logger = logger
 	}
-	srv, err := s.Workspace.Serve(cmd.Context(), opts)
+	srv, err := s.Workspace.Serving().Start(cmd.Context(), opts)
 	if err != nil {
 		return asServeError(err)
 	}
@@ -201,7 +201,7 @@ func printServing(w io.Writer, srv *flowi.Server, ws *flowi.Workspace) {
 	for _, n := range srv.Notes() {
 		fmt.Fprintf(w, "note: %s\n", n)
 	}
-	fmt.Fprintf(w, "Serving %d collection(s). Press Ctrl-C to stop.\n", len(ws.Collections()))
+	fmt.Fprintf(w, "Serving %d collection(s). Press Ctrl-C to stop.\n", len(ws.Collections().List()))
 }
 
 // printTraffic prints the calls already logged, then each call that comes until the channel closes. A call is
@@ -251,7 +251,7 @@ func runServeToken(cmd *cobra.Command, i do.Injector, rotate bool) error {
 	if err != nil {
 		return err
 	}
-	_, exists, err := s.Workspace.TriggerToken()
+	_, exists, err := s.Workspace.Auth().TriggerToken()
 	if err != nil {
 		return err
 	}
@@ -259,7 +259,7 @@ func runServeToken(cmd *cobra.Command, i do.Injector, rotate bool) error {
 		fmt.Fprintln(cmd.ErrOrStderr(), "A trigger token is already set; its value is not shown. Use --rotate to replace it.")
 		return nil
 	}
-	token, err := s.Workspace.NewTriggerToken()
+	token, err := s.Workspace.Auth().NewTriggerToken()
 	if err != nil {
 		return err
 	}
@@ -293,7 +293,7 @@ func newServeValkeyPasswordCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.SetValkeyPassword(password); err != nil {
+			if err := s.Workspace.Secrets().SetValkeyPassword(password); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.ErrOrStderr(), "The Valkey password is stored in the workspace vault.")

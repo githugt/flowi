@@ -19,12 +19,12 @@ import (
 func TestScopedTriggerToken_should_be_listed_without_its_secret_and_after_the_legacy_one(t *testing.T) {
 	// Before: the one token had full power and no expiry, and there was no way to tell callers apart.
 	w, _ := tokenWorkspace(t)
-	if _, err := w.NewTriggerToken(); err != nil {
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
 
-	secret, info, err := w.NewScopedTriggerToken("ci", []string{"shared/*"}, []string{"staging"}, 24*time.Hour)
-	list, listErr := w.TriggerTokens()
+	secret, info, err := w.Auth().NewScopedTriggerToken("ci", []string{"shared/*"}, []string{"staging"}, 24*time.Hour)
+	list, listErr := w.Auth().TriggerTokens()
 
 	if err != nil || listErr != nil {
 		t.Fatal(err, listErr)
@@ -39,14 +39,14 @@ func TestScopedTriggerToken_should_be_listed_without_its_secret_and_after_the_le
 
 func TestScopedTriggerToken_Given_a_bad_or_taken_name_Then_it_is_a_diagnostic(t *testing.T) {
 	w, _ := tokenWorkspace(t)
-	if _, _, err := w.NewScopedTriggerToken("ci", nil, nil, 0); err != nil {
+	if _, _, err := w.Auth().NewScopedTriggerToken("ci", nil, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 
-	_, _, taken := w.NewScopedTriggerToken("ci", nil, nil, 0)
-	_, _, bad := w.NewScopedTriggerToken("Not A Name", nil, nil, 0)
-	_, _, reserved := w.NewScopedTriggerToken("default", nil, nil, 0)
-	revoke := w.RevokeTriggerToken("nobody")
+	_, _, taken := w.Auth().NewScopedTriggerToken("ci", nil, nil, 0)
+	_, _, bad := w.Auth().NewScopedTriggerToken("Not A Name", nil, nil, 0)
+	_, _, reserved := w.Auth().NewScopedTriggerToken("default", nil, nil, 0)
+	revoke := w.Auth().RevokeTriggerToken("nobody")
 
 	for _, err := range []error{taken, bad, reserved, revoke} {
 		var le *diag.ListError
@@ -58,15 +58,15 @@ func TestScopedTriggerToken_Given_a_bad_or_taken_name_Then_it_is_a_diagnostic(t 
 
 func TestScopedTriggerToken_should_rotate_and_revoke_by_name_and_remove_the_legacy_one(t *testing.T) {
 	w, _ := tokenWorkspace(t)
-	if _, err := w.NewTriggerToken(); err != nil {
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
-	first, _, _ := w.NewScopedTriggerToken("ci", nil, nil, 0)
+	first, _, _ := w.Auth().NewScopedTriggerToken("ci", nil, nil, 0)
 
-	second, _, err := w.RotateTriggerToken("ci")
-	revoked := w.RevokeTriggerToken("ci")
-	legacy := w.RevokeTriggerToken("default")
-	list, _ := w.TriggerTokens()
+	second, _, err := w.Auth().RotateTriggerToken("ci")
+	revoked := w.Auth().RevokeTriggerToken("ci")
+	legacy := w.Auth().RevokeTriggerToken("default")
+	list, _ := w.Auth().TriggerTokens()
 
 	if err != nil || second == first || revoked != nil || legacy != nil {
 		t.Fatalf("rotate %v revoke %v %v same %v", err, revoked, legacy, second == first)
@@ -78,7 +78,7 @@ func TestScopedTriggerToken_should_rotate_and_revoke_by_name_and_remove_the_lega
 
 func TestScopedTriggerToken_Given_the_token_file_Then_it_holds_no_secret_and_is_private(t *testing.T) {
 	w, e := tokenWorkspace(t)
-	secret, _, _ := w.NewScopedTriggerToken("ci", nil, nil, 0)
+	secret, _, _ := w.Auth().NewScopedTriggerToken("ci", nil, nil, 0)
 
 	data, err := os.ReadFile(filepath.Join(workspace.Dir(e.opts.Paths, workspace.DefaultName), "trigger_tokens.json"))
 	info, _ := os.Stat(filepath.Join(workspace.Dir(e.opts.Paths, workspace.DefaultName), "trigger_tokens.json"))
@@ -94,7 +94,7 @@ func TestScopedTriggerToken_Given_the_token_file_Then_it_holds_no_secret_and_is_
 func TestServe_Given_only_a_scoped_token_Then_triggers_are_on_and_the_scopes_hold(t *testing.T) {
 	// Before: triggers stayed off unless the single full-power token existed.
 	w := demoWorkspace(t)
-	secret, _, err := w.NewScopedTriggerToken("ci", []string{"shared/login"}, []string{"local"}, time.Hour)
+	secret, _, err := w.Auth().NewScopedTriggerToken("ci", []string{"shared/login"}, []string{"local"}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,12 +123,12 @@ func TestServe_Given_only_a_scoped_token_Then_triggers_are_on_and_the_scopes_hol
 
 func TestServe_Given_a_token_revoked_while_running_Then_it_stops_working_without_a_restart(t *testing.T) {
 	w := demoWorkspace(t)
-	secret, _, _ := w.NewScopedTriggerToken("ci", nil, nil, 0)
+	secret, _, _ := w.Auth().NewScopedTriggerToken("ci", nil, nil, 0)
 	s := serveOnFreePorts(t, w, func(o *ServeOptions) { o.NoReplay = true })
 	url := "http://" + s.TriggerAddr() + "/flows/no-such-flow/run"
 	before, _, _ := call(t, "POST", url, secret, "")
 
-	if err := w.RevokeTriggerToken("ci"); err != nil {
+	if err := w.Auth().RevokeTriggerToken("ci"); err != nil {
 		t.Fatal(err)
 	}
 	after, _, _ := call(t, "POST", url, secret, "")

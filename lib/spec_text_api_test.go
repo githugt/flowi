@@ -14,7 +14,7 @@ import (
 
 func textOfItem(t *testing.T, w *Workspace, c model.ID, item string) SpecText {
 	t.Helper()
-	texts, err := w.SpecTexts(c, "pets")
+	texts, err := w.Specs().Texts(c, "pets")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func fieldOf(t *testing.T, s SpecText, name string) SpecTextField {
 // listPetsItem is the item of the listPets operation.
 func listPetsItem(t *testing.T, w *Workspace, c model.ID) string {
 	t.Helper()
-	texts, err := w.SpecTexts(c, "pets")
+	texts, err := w.Specs().Texts(c, "pets")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func listPetsItem(t *testing.T, w *Workspace, c model.ID) string {
 func TestSpecTexts_should_list_the_API_then_each_operation(t *testing.T) {
 	w, c := keptPets(t)
 
-	texts, err := w.SpecTexts(c, "pets")
+	texts, err := w.Specs().Texts(c, "pets")
 
 	if err != nil || len(texts) < 2 || texts[0].Item != SpecTextInfo {
 		t.Fatalf("err %v texts %+v", err, texts)
@@ -65,7 +65,7 @@ func TestSetSpecText_should_show_the_edit_and_what_it_said_before(t *testing.T) 
 	w, c := keptPets(t)
 	item := listPetsItem(t, w, c)
 
-	err := w.SetSpecText(c, "pets", item, "summary", "All the pets")
+	err := w.Specs().SetText(c, "pets", item, "summary", "All the pets")
 
 	if err != nil {
 		t.Fatal(err)
@@ -83,11 +83,11 @@ func TestSetSpecText_Given_the_original_text_again_Then_no_overlay_is_left(t *te
 	w, c := keptPets(t)
 	item := listPetsItem(t, w, c)
 	original := fieldOf(t, textOfItem(t, w, c, item), "summary").Value
-	if err := w.SetSpecText(c, "pets", item, "summary", "Changed"); err != nil {
+	if err := w.Specs().SetText(c, "pets", item, "summary", "Changed"); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetSpecText(c, "pets", item, "summary", original)
+	err := w.Specs().SetText(c, "pets", item, "summary", original)
 
 	kept, _ := keptSpecNamed(collectionRoot(t, w, c), "pets")
 	if _, statErr := os.Stat(kept.Edits); err != nil || !errors.Is(statErr, os.ErrNotExist) {
@@ -98,11 +98,11 @@ func TestSetSpecText_Given_the_original_text_again_Then_no_overlay_is_left(t *te
 func TestSetSpecText_Given_two_fields_of_one_operation_Then_one_action_keeps_both(t *testing.T) {
 	w, c := keptPets(t)
 	item := listPetsItem(t, w, c)
-	if err := w.SetSpecText(c, "pets", item, "summary", "S"); err != nil {
+	if err := w.Specs().SetText(c, "pets", item, "summary", "S"); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetSpecText(c, "pets", item, "description", "D")
+	err := w.Specs().SetText(c, "pets", item, "description", "D")
 
 	got := textOfItem(t, w, c, item)
 	if err != nil || fieldOf(t, got, "summary").Value != "S" || fieldOf(t, got, "description").Value != "D" {
@@ -117,7 +117,7 @@ func TestSetSpecText_Given_two_fields_of_one_operation_Then_one_action_keeps_bot
 func TestSetSpecText_Given_the_API_description_Then_the_linter_stops_asking_for_one(t *testing.T) {
 	w, c := keptPets(t)
 	has := func() bool {
-		list, err := w.LintSpecs(c)
+		list, err := w.Specs().Lint(c)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +127,7 @@ func TestSetSpecText_Given_the_API_description_Then_the_linter_stops_asking_for_
 		t.Skip("the fixture already has an API description")
 	}
 
-	err := w.SetSpecText(c, "pets", SpecTextInfo, "description", "Pets for sale.")
+	err := w.Specs().SetText(c, "pets", SpecTextInfo, "description", "Pets for sale.")
 
 	if err != nil || has() {
 		t.Fatalf("err %v, the finding is still there", err)
@@ -137,18 +137,18 @@ func TestSetSpecText_Given_the_API_description_Then_the_linter_stops_asking_for_
 func TestSetSpecText_should_survive_saving_a_request_of_the_same_operation(t *testing.T) {
 	w, c := keptPets(t)
 	item := listPetsItem(t, w, c)
-	if err := w.SetSpecText(c, "pets", item, "summary", "All the pets"); err != nil {
+	if err := w.Specs().SetText(c, "pets", item, "summary", "All the pets"); err != nil {
 		t.Fatal(err)
 	}
 	r := requestAt(t, w, c, "pets/listPets")
 	v := r.Versions[0]
 	v.Docs = "Lists the pets."
-	p, err := w.PreviewSpecOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
+	p, err := w.Specs().PreviewOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = w.ApplySpecOverlay(p, all(p))
+	err = w.Specs().ApplyOverlay(p, all(p))
 
 	got := fieldOf(t, textOfItem(t, w, c, item), "summary")
 	if err != nil || got.Value != "All the pets" {
@@ -162,12 +162,12 @@ func TestSetSpecText_should_leave_a_request_save_to_the_overlay_when_text_was_ed
 	r := requestAt(t, w, c, "pets/listPets")
 	v := r.Versions[0]
 	v.Docs = "from the request"
-	p, _ := w.PreviewSpecOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
-	if err := w.ApplySpecOverlay(p, all(p)); err != nil {
+	p, _ := w.Specs().PreviewOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
+	if err := w.Specs().ApplyOverlay(p, all(p)); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetSpecText(c, "pets", item, "description", "from the editor")
+	err := w.Specs().SetText(c, "pets", item, "description", "from the editor")
 
 	got := fieldOf(t, textOfItem(t, w, c, item), "description")
 	if err != nil || got.Value != "from the editor" {
@@ -184,7 +184,7 @@ func TestSetSpecText_Given_a_text_that_does_not_exist_Then_ErrSpecText(t *testin
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := w.SetSpecText(c, "pets", tc.item, tc.field, "x")
+			err := w.Specs().SetText(c, "pets", tc.item, tc.field, "x")
 
 			if !errors.Is(err, ErrSpecText) {
 				t.Fatalf("err %v", err)
@@ -196,7 +196,7 @@ func TestSetSpecText_Given_a_text_that_does_not_exist_Then_ErrSpecText(t *testin
 func TestSpecTexts_Given_a_description_not_kept_Then_ErrNotFromSpec(t *testing.T) {
 	w, c := keptPets(t)
 
-	_, err := w.SpecTexts(c, "other")
+	_, err := w.Specs().Texts(c, "other")
 
 	if !errors.Is(err, ErrNotFromSpec) {
 		t.Fatalf("err %v", err)

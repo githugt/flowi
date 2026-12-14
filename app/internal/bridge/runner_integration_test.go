@@ -49,7 +49,7 @@ func TestRunner_integration_Given_a_collection_of_two_requests_When_run_and_kept
 	if keepErr != nil || !kept.Kept.Saved || kept.Notice != "" {
 		t.Fatalf("kept %+v notice %q err %v", kept.Kept, kept.Notice, keepErr)
 	}
-	flows := ws.Collections()
+	flows := ws.Collections().List()
 	var flowRow string
 	for _, c := range flows {
 		for _, f := range c.Flows {

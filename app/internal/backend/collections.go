@@ -18,12 +18,12 @@ var _ vm.CollectionsBackend = (*Workspace)(nil)
 
 func (b *Workspace) Collections() []model.Collection {
 	b.guard.Check("Collections")
-	return b.w().Collections()
+	return b.w().Collections().List()
 }
 
 func (b *Workspace) Missing() []model.ID {
 	b.guard.Check("Missing")
-	return b.w().Missing()
+	return b.w().Collections().Missing()
 }
 
 // MountedPaths maps each mounted collection id to its path as written in
@@ -39,7 +39,7 @@ func (b *Workspace) MountedPaths() map[model.ID]string {
 
 func (b *Workspace) Validate() diag.List {
 	b.guard.Check("Validate")
-	return b.w().Validate()
+	return b.w().Maintenance().Validate()
 }
 
 // WorkspaceName is the open workspace's display name.
@@ -57,30 +57,30 @@ func (b *Workspace) SessionDir() string {
 	if b.open.sessionDir != "" {
 		return b.open.sessionDir // known without the workspace: the window's first calls do not wait for it
 	}
-	return b.w().SessionDir()
+	return b.w().Drafts().SessionDir()
 }
 
 func (b *Workspace) SetCollectionDetails(collection model.ID, name, description string, o flowi.SaveOptions) error {
 	b.guard.Check("SetCollectionDetails")
-	return b.w().SetCollectionDetails(collection, name, description, o)
+	return b.w().Collections().SetDetails(collection, name, description, o)
 }
 
 func (b *Workspace) Mount(dir string) (model.Manifest, error) {
 	b.guard.Check("Mount")
-	return b.w().Mount(dir)
+	return b.w().Collections().Mount(dir)
 }
 
 // OpenArazzo opens an Arazzo document as a collection of flows that lasts until the app quits.
 func (b *Workspace) OpenArazzo(ctx context.Context, ref string) error {
 	b.guard.Check("OpenArazzo")
-	_, err := b.w().KeepArazzo(ctx, ref)
+	_, err := b.w().Runs().KeepArazzo(ctx, ref)
 	return err
 }
 
 // OpenExample opens the bundled example collection with its own demo server, until the app quits.
 func (b *Workspace) OpenExample() error {
 	b.guard.Check("OpenExample")
-	_, err := b.w().OpenExample()
+	_, err := b.w().Examples().Open()
 	return err
 }
 
@@ -91,53 +91,53 @@ func (b *Workspace) OpenBundle(path string) error {
 	if err != nil {
 		return fmt.Errorf("reading %s: %w", path, err)
 	}
-	_, err = b.w().KeepBundle(data)
+	_, err = b.w().Runs().KeepBundle(data)
 	return err
 }
 
 func (b *Workspace) Unmount(id model.ID) error {
 	b.guard.Check("Unmount")
-	return b.w().Unmount(id)
+	return b.w().Collections().Unmount(id)
 }
 
 func (b *Workspace) Relocate(id model.ID, dir string) error {
 	b.guard.Check("Relocate")
-	return b.w().Relocate(id, dir)
+	return b.w().Collections().Relocate(id, dir)
 }
 
 func (b *Workspace) InitCollection(dir, name string) (model.Manifest, error) {
 	b.guard.Check("InitCollection")
-	return b.w().InitCollection(dir, name, true)
+	return b.w().Collections().Init(dir, name, true)
 }
 
 func (b *Workspace) NewDraft(name string) (model.Manifest, error) {
 	b.guard.Check("NewDraft")
-	return b.w().NewDraft(name)
+	return b.w().Drafts().New(name)
 }
 
 func (b *Workspace) Scratch() (model.Manifest, error) {
 	b.guard.Check("Scratch")
-	return b.w().Scratch()
+	return b.w().Drafts().Scratch()
 }
 
 func (b *Workspace) NewScratchRequest() (flowi.RequestTarget, error) {
 	b.guard.Check("NewScratchRequest")
-	return b.w().NewScratchRequest()
+	return b.w().Drafts().NewScratchRequest()
 }
 
 func (b *Workspace) IsDraft(id model.ID) bool {
 	b.guard.Check("IsDraft")
-	return b.w().IsDraft(id)
+	return b.w().Drafts().Is(id)
 }
 
 func (b *Workspace) SaveDraft(id model.ID, dir string) error {
 	b.guard.Check("SaveDraft")
-	return b.w().SaveDraft(id, dir)
+	return b.w().Drafts().Save(id, dir)
 }
 
 func (b *Workspace) TrashDraft(id model.ID) (flowi.TrashedItem, error) {
 	b.guard.Check("TrashDraft")
-	return b.w().TrashDraft(id)
+	return b.w().Trash().Draft(id)
 }
 
 func (b *Workspace) Watch(ctx context.Context) (<-chan flowi.Change, error) {

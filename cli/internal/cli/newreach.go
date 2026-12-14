@@ -40,11 +40,11 @@ func runNewReach(cmd *cobra.Command, i do.Injector, args []string, f newFlowFlag
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.ResolveCollection(f.collection)
+	target, err := s.Workspace.Collections().Resolve(f.collection)
 	if err != nil {
 		return err
 	}
-	plan, err := s.Workspace.PlanReach(target.ID, f.reach)
+	plan, err := s.Workspace.Flows().PlanReach(target.ID, f.reach)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func runNewReach(cmd *cobra.Command, i do.Injector, args []string, f newFlowFlag
 		plan.Name, plan.Flow.Name = args[0], args[0]
 	}
 	if !f.dryRun {
-		if _, err := s.Workspace.CreateReach(plan); err != nil {
+		if _, err := s.Workspace.Flows().CreateReach(plan); err != nil {
 			return err
 		}
 	}

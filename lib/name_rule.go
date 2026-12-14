@@ -19,7 +19,7 @@ func nameDetail(spaces bool) string {
 // namesSpaces is names.spaces for a collection (or the workspace, with no collection): whether a name a person
 // chooses may hold a space. It takes the lock itself, so a caller must not hold it.
 func (w *Workspace) namesSpaces(collection model.ID) bool {
-	v, _ := w.Settings(Scope{Collection: collection}).Get("names.spaces")
+	v, _ := w.Settings().Resolved(Scope{Collection: collection}).Get("names.spaces")
 	spaces, ok := v.Value.(bool)
 	return !ok || spaces
 }

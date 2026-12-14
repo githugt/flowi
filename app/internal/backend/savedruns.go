@@ -12,25 +12,25 @@ var _ vm.SavedRunsBackend = (*Workspace)(nil)
 
 func (b *Workspace) FlowRunDetail(t flowi.FlowTarget, id string) (flowi.RunDetail, error) {
 	b.guard.Check("FlowRunDetail")
-	return b.w().FlowRunDetail(t, id)
+	return b.w().Runs().Detail(t, id)
 }
 
 func (b *Workspace) FlowRunSteps(t flowi.FlowTarget, id string) (flowi.RunSteps, error) {
 	b.guard.Check("FlowRunSteps")
-	return b.w().FlowRunSteps(t, id)
+	return b.w().Runs().Steps(t, id)
 }
 
 func (b *Workspace) DeleteFlowRun(t flowi.FlowTarget, id string) error {
 	b.guard.Check("DeleteFlowRun")
-	return b.w().DeleteFlowRun(t, id)
+	return b.w().Runs().Delete(t, id)
 }
 
 func (b *Workspace) ClearFlowRuns(t flowi.FlowTarget) (int, error) {
 	b.guard.Check("ClearFlowRuns")
-	return b.w().ClearFlowRuns(t)
+	return b.w().Runs().Clear(t)
 }
 
 func (b *Workspace) FlowRuns(t flowi.FlowTarget, limit int) []flowi.RunSummary {
 	b.guard.Check("FlowRuns")
-	return b.w().FlowRuns(t, limit)
+	return b.w().Runs().List(t, limit)
 }

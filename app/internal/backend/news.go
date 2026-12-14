@@ -14,5 +14,5 @@ var _ vm.NewsBackend = (*Workspace)(nil)
 
 func (b *Workspace) Announcements(ctx context.Context, refresh bool) (announce.Result, error) {
 	b.guard.Check("Announcements")
-	return b.w().Announcements(ctx, refresh)
+	return b.w().Maintenance().Announcements(ctx, refresh)
 }

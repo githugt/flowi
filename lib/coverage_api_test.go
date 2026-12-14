@@ -14,7 +14,7 @@ func TestCoverage_Given_an_imported_spec_and_a_flow_that_calls_one_operation_The
 	w, c := petsWithFlow(t)
 
 	// Act
-	cov, _, err := w.Coverage(c)
+	cov, _, err := w.Analysis().Coverage(c)
 
 	// Assert
 	if err != nil {
@@ -61,7 +61,7 @@ func TestCoverageFromRuns_Given_a_json_report_of_a_run_Then_its_statuses_count_a
 	// Arrange
 	w, c := petsWithFlow(t)
 	var id string
-	for _, r := range w.Collections()[0].Requests {
+	for _, r := range w.Collections().List()[0].Requests {
 		if r.Path == "pets/getPet" {
 			id = string(r.ID)
 		}
@@ -78,11 +78,11 @@ func TestCoverageFromRuns_Given_a_json_report_of_a_run_Then_its_statuses_count_a
 	if err := json.Unmarshal(data, &fromFile); err != nil {
 		t.Fatal(err)
 	}
-	history, _, _ := w.Coverage(c)
+	history, _, _ := w.Analysis().Coverage(c)
 
 	// Act
-	cov, _, err := w.CoverageFromRuns(c, []report.Run{fromFile})
-	none, _, _ := w.CoverageFromRuns(c, nil)
+	cov, _, err := w.Analysis().CoverageFromRuns(c, []report.Run{fromFile})
+	none, _, _ := w.Analysis().CoverageFromRuns(c, nil)
 
 	// Assert
 	if err != nil {

@@ -33,7 +33,7 @@ func serveOnFreePorts(t *testing.T, w *Workspace, mutate ...func(*ServeOptions))
 		m(&o)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := w.Serve(ctx, o)
+	s, err := w.Serving().Start(ctx, o)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestServe_should_pick_up_new_requests_without_a_restart(t *testing.T) {
 	if status, _, _ := call(t, "GET", "http://"+s.ReplayAddr()+"/v1/fresh", "", ""); status != 404 {
 		t.Fatalf("before: %d", status)
 	}
-	root := w.Collections()[0].Root
+	root := w.Collections().List()[0].Root
 	req := "id: 01JA00000000000000000000F1\nversions:\n  \"1\":\n    method: GET\n    url: \"{{env.base_url}}/v1/fresh\"\n"
 	example := `{"status": 200, "body": {"fresh": true}}`
 	write := func(file, text string) {
@@ -127,7 +127,7 @@ func TestServe_should_pick_up_new_requests_without_a_restart(t *testing.T) {
 
 func TestServe_triggers_should_run_a_flow_for_a_caller_with_the_token(t *testing.T) {
 	w := demoWorkspace(t)
-	token, err := w.NewTriggerToken()
+	token, err := w.Auth().NewTriggerToken()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,11 +178,11 @@ func TestServe_should_run_schedules_and_skip_invalid_ones(t *testing.T) {
 		{Name: "every-minute", Flow: "shared/login", Cron: "* * * * *", Env: "local", Inputs: []model.KeyValue{{Key: "email", Value: "a@b.c"}}, TZ: "UTC"},
 		{Name: "lost", Flow: "no-such-flow", Cron: "* * * * *", Env: "local"},
 	} {
-		if err := w.AddSchedule(s); err != nil {
+		if err := w.Schedules().Add(s); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// A hand-edited file can hold what AddSchedule refuses.
+	// A hand-edited file can hold what Schedules.Add refuses.
 	w.mu.Lock()
 	w.model.Schedules = append(w.model.Schedules, model.Schedule{Name: "broken", Flow: "x", Cron: "nope"})
 	w.mu.Unlock()
@@ -208,7 +208,7 @@ func TestServe_should_run_schedules_and_skip_invalid_ones(t *testing.T) {
 		}
 	})
 
-	reports := filepath.Join(w.DataDir(w.Collections()[0].Manifest.ID), "runs")
+	reports := filepath.Join(w.Collections().DataDir(w.Collections().List()[0].Manifest.ID), "runs")
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		if found, _ := filepath.Glob(filepath.Join(reports, "*", "*.json")); len(found) > 0 {
@@ -234,7 +234,7 @@ func TestServe_Shutdown_should_let_an_in_flight_request_finish(t *testing.T) {
 	w := demoWorkspace(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := w.Serve(ctx, ServeOptions{ReplayAddr: "127.0.0.1:0", NoTriggers: true, ShutdownTimeout: 10 * time.Second,
+	s, err := w.Serving().Start(ctx, ServeOptions{ReplayAddr: "127.0.0.1:0", NoTriggers: true, ShutdownTimeout: 10 * time.Second,
 		replaySleep: func(context.Context, time.Duration) error { close(entered); <-release; return nil }})
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +278,7 @@ func TestServe_Shutdown_Given_a_request_that_never_ends_Then_gives_up_after_the_
 	w := demoWorkspace(t)
 	entered := make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := w.Serve(ctx, ServeOptions{ReplayAddr: "127.0.0.1:0", NoTriggers: true, ShutdownTimeout: 100 * time.Millisecond,
+	s, err := w.Serving().Start(ctx, ServeOptions{ReplayAddr: "127.0.0.1:0", NoTriggers: true, ShutdownTimeout: 100 * time.Millisecond,
 		replaySleep: func(c context.Context, _ time.Duration) error { close(entered); <-c.Done(); return context.Cause(c) }})
 	if err != nil {
 		t.Fatal(err)
@@ -340,7 +340,7 @@ func TestServe_should_fail_fast_on_a_port_in_use_and_on_bad_options(t *testing.T
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			s, err := w.Serve(ctx, o)
+			s, err := w.Serving().Start(ctx, o)
 
 			if err == nil {
 				cancel()
@@ -370,7 +370,7 @@ func TestServe_should_note_a_listener_that_is_open_to_the_network(t *testing.T) 
 func TestServe_defaults_should_come_from_settings(t *testing.T) {
 	w := demoWorkspace(t)
 
-	o := w.ServeDefaults()
+	o := w.Serving().Defaults()
 
 	if o.ReplayAddr != "127.0.0.1:8525" || o.TriggerAddr != "127.0.0.1:8526" || o.ShutdownTimeout != 30*time.Second || o.MaxRuns != 4 || o.TrafficLog != 1000 {
 		t.Fatalf("%+v", o)
@@ -401,7 +401,7 @@ func TestServe_replayer_should_refuse_foreign_Host_headers_on_loopback(t *testin
 func TestServe_should_refuse_cors_together_with_record(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, err := w.Serve(context.Background(), ServeOptions{ReplayAddr: "127.0.0.1:0", CORS: true, Record: "http://example.com"})
+	_, err := w.Serving().Start(context.Background(), ServeOptions{ReplayAddr: "127.0.0.1:0", CORS: true, Record: "http://example.com"})
 
 	if !errors.Is(err, ErrInvalidServeOptions) {
 		t.Fatalf("got %v", err)
@@ -410,7 +410,7 @@ func TestServe_should_refuse_cors_together_with_record(t *testing.T) {
 
 func TestServe_Given_Valkey_Then_a_run_started_on_one_instance_can_be_read_from_another(t *testing.T) {
 	w := demoWorkspace(t)
-	token, err := w.NewTriggerToken()
+	token, err := w.Auth().NewTriggerToken()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +435,7 @@ func TestServe_Given_Valkey_Then_a_run_started_on_one_instance_can_be_read_from_
 
 func TestServe_Given_an_unreachable_Valkey_Then_serve_and_runs_work_alone(t *testing.T) {
 	w := demoWorkspace(t)
-	token, err := w.NewTriggerToken()
+	token, err := w.Auth().NewTriggerToken()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +454,7 @@ func TestServe_Given_an_unreachable_Valkey_Then_serve_and_runs_work_alone(t *tes
 func TestServe_should_refuse_a_malformed_Valkey_address(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, err := w.Serve(t.Context(), ServeOptions{ReplayAddr: "127.0.0.1:0", ValkeyAddr: "no-port"})
+	_, err := w.Serving().Start(t.Context(), ServeOptions{ReplayAddr: "127.0.0.1:0", ValkeyAddr: "no-port"})
 
 	if !errors.Is(err, ErrInvalidServeOptions) {
 		t.Fatalf("err %v", err)
@@ -464,9 +464,9 @@ func TestServe_should_refuse_a_malformed_Valkey_address(t *testing.T) {
 func TestValkeyPassword_should_round_trip_through_the_vault(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, before, _ := w.ValkeyPassword()
-	err := w.SetValkeyPassword("pw-1")
-	got, after, getErr := w.ValkeyPassword()
+	_, before, _ := w.Secrets().ValkeyPassword()
+	err := w.Secrets().SetValkeyPassword("pw-1")
+	got, after, getErr := w.Secrets().ValkeyPassword()
 
 	if before || err != nil || getErr != nil || !after || got != "pw-1" {
 		t.Fatalf("before=%v err=%v got=%q after=%v/%v", before, err, got, after, getErr)
@@ -484,7 +484,7 @@ func TestServe_Record_should_save_calls_no_request_matches_as_requests(t *testin
 		_, _ = io.WriteString(rw, `{"path": "`+r.URL.Path+`"}`)
 	}))
 	t.Cleanup(upstream.Close)
-	collection := w.Collections()[0]
+	collection := w.Collections().List()[0]
 	s := serveOnFreePorts(t, w, func(o *ServeOptions) {
 		o.NoTriggers, o.NoSchedules, o.Record, o.RecordTo = true, true, upstream.URL, string(collection.Manifest.ID)
 	})
@@ -495,7 +495,7 @@ func TestServe_Record_should_save_calls_no_request_matches_as_requests(t *testin
 	if status != 200 || again != 200 || header.Get("X-Flowi-Match") != "recorded" {
 		t.Fatalf("answers %d %d %v", status, again, header)
 	}
-	root := w.Collections()[0].Root
+	root := w.Collections().List()[0].Root
 	files, _ := filepath.Glob(filepath.Join(root, "requests", "recorded", "*", "*.req.yaml"))
 	if len(files) != 1 {
 		t.Fatalf("one request for both ids, got %v", files)
@@ -543,7 +543,7 @@ func TestServe_Forward_Given_one_api_Then_calls_nothing_saved_answers_go_there_a
 func TestForwardTargets_Then_the_apis_the_requests_call_are_listed_with_how_many_use_each(t *testing.T) {
 	w := demoWorkspace(t)
 
-	got := w.ForwardTargets("")
+	got := w.Serving().ForwardTargets("")
 	t.Logf("targets: %+v", got)
 
 	if len(got) == 0 {
@@ -564,7 +564,7 @@ func TestForwardTargets_Then_the_apis_the_requests_call_are_listed_with_how_many
 func TestForwardTargets_Given_an_environment_that_defines_the_base_Then_it_is_filled_in(t *testing.T) {
 	w := demoWorkspace(t)
 
-	got := w.ForwardTargets("local")
+	got := w.Serving().ForwardTargets("local")
 
 	if len(got) == 0 || got[0].Problem != "" || !strings.HasPrefix(got[0].Base, "http://127.0.0.1:") {
 		t.Fatalf("targets %+v", got)
@@ -577,18 +577,18 @@ func TestServe_Record_Given_a_folder_Then_new_requests_are_saved_there(t *testin
 	t.Cleanup(upstream.Close)
 	s := serveOnFreePorts(t, w, func(o *ServeOptions) {
 		o.NoTriggers, o.NoSchedules, o.Forward, o.ForwardTo = true, true, ForwardSave, upstream.URL
-		o.RecordTo, o.RecordFolder = string(w.Collections()[0].Manifest.ID), "api/new"
+		o.RecordTo, o.RecordFolder = string(w.Collections().List()[0].Manifest.ID), "api/new"
 	})
 
 	call(t, "GET", "http://"+s.ReplayAddr()+"/v1/widgets/3", "", "")
 
-	files, _ := filepath.Glob(filepath.Join(w.Collections()[0].Root, "requests", "api", "new", "*", "*.req.yaml"))
+	files, _ := filepath.Glob(filepath.Join(w.Collections().List()[0].Root, "requests", "api", "new", "*", "*.req.yaml"))
 	if len(files) != 1 {
 		t.Fatalf("requests in the folder: %v", files)
 	}
 	var recorded []Activity
-	for _, r := range w.Collections()[0].Requests {
-		if a, _ := w.RequestActivity(RequestTarget{Collection: w.Collections()[0].Manifest.ID, Request: r.ID}); a.Origin == OriginRecorded {
+	for _, r := range w.Collections().List()[0].Requests {
+		if a, _ := w.Requests().Activity(RequestTarget{Collection: w.Collections().List()[0].Manifest.ID, Request: r.ID}); a.Origin == OriginRecorded {
 			recorded = append(recorded, a)
 		}
 	}
@@ -654,7 +654,7 @@ func TestServe_Given_metrics_without_a_health_address_or_a_bad_one_Then_it_is_re
 		o := ServeOptions{ReplayAddr: "127.0.0.1:0", NoTriggers: true, ShutdownTimeout: time.Second}
 		mutate(&o)
 
-		_, err := w.Serve(context.Background(), o)
+		_, err := w.Serving().Start(context.Background(), o)
 
 		if !errors.Is(err, ErrInvalidServeOptions) {
 			t.Errorf("%s: %v", name, err)

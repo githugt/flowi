@@ -48,12 +48,12 @@ ws, problems, err := flowi.OpenWorkspace(ctx, flowi.WorkspaceOptions{
 })
 // problems are what the files got wrong; err is only for system failures
 
-flow, _ := ws.FindFlow("user-creation", "")
-run, _ := ws.RunFlow(ctx, flow, flowi.RunOptions{Env: "local"})
+flow, _ := ws.Flows().Find("user-creation", "")
+run, _ := ws.Flows().Run(ctx, flow, flowi.RunOptions{Env: "local"})
 fmt.Println(run.Wait().Status) // run.Events() streams progress while it runs
 ```
 
-`ws.FindRequest` and `ws.SendRequest` do the same for a single request.
+`ws.Requests().Find` and `ws.Sending().Send` do the same for a single request.
 
 ## Try it
 

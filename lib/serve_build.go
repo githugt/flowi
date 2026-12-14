@@ -125,7 +125,7 @@ func (b *serveBuild) assembleReplay() error {
 	}
 	b.replayLn, b.s.replayAddr = ln, ln.Addr().String()
 	ro := replay.Options{
-		Tape: b.tape(), Collections: b.w.Collections, DataDir: b.w.DataDir, Latency: b.o.Latency, Faults: b.o.Faults, Sequence: b.o.Sequence, CORS: b.o.CORS, Strict: b.o.Strict, Capture: b.o.CaptureCalls,
+		Tape: b.tape(), Collections: b.w.Collections().List, DataDir: b.w.Collections().DataDir, Latency: b.o.Latency, Faults: b.o.Faults, Sequence: b.o.Sequence, CORS: b.o.CORS, Strict: b.o.Strict, Capture: b.o.CaptureCalls,
 		Log: b.s.traffic, Logger: b.log, Sleep: b.o.replaySleep, Hosts: loopbackHosts(b.s.replayAddr),
 	}
 	if b.o.Record != "" {
@@ -171,7 +171,7 @@ func (b *serveBuild) assembleShared() error {
 	if b.o.ValkeyAddr == "" {
 		return nil
 	}
-	password, _, err := b.w.ValkeyPassword()
+	password, _, err := b.w.Secrets().ValkeyPassword()
 	if err != nil {
 		return fmt.Errorf("reading the Valkey password: %w", err)
 	}
@@ -241,7 +241,7 @@ func (b *serveBuild) assembleTriggerHandler() error {
 	if b.triggerLn == nil {
 		return nil
 	}
-	token, _, err := b.w.TriggerToken()
+	token, _, err := b.w.Auth().TriggerToken()
 	if err != nil {
 		return fmt.Errorf("reading the trigger token: %w", err)
 	}
@@ -292,13 +292,13 @@ func (b *serveBuild) assembleSchedules() {
 		return
 	}
 	var jobs []scheduler.Job
-	for _, sc := range b.w.Schedules() {
+	for _, sc := range b.w.Schedules().List() {
 		job, err := scheduler.NewJob(sc)
 		if err != nil {
 			b.s.notes = append(b.s.notes, fmt.Sprintf("schedule %q skipped: %v", sc.Name, err))
 			continue
 		}
-		if _, err := b.w.ResolveSchedule(sc); err != nil && !sc.Disabled {
+		if _, err := b.w.Schedules().Resolve(sc); err != nil && !sc.Disabled {
 			b.s.notes = append(b.s.notes, fmt.Sprintf("schedule %q: %s; its runs fail until the flow can be found", sc.Name, flowProblem(err)))
 		}
 		jobs = append(jobs, job)

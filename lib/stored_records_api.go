@@ -14,17 +14,19 @@ import (
 	"github.com/githugt/flowi/lib/model"
 )
 
-// maxStoredRecordBytes is the largest stored response StoredRecords reads. A bigger one is a download, not something
+// maxStoredRecordBytes is the largest stored response Responses.Records reads. A bigger one is a download, not something
 // to compare values with.
 const maxStoredRecordBytes = 1 << 20
 
-// StoredRecords reads every response the collection's requests have stored: the ones a send kept in the workspace data
+// Records reads every response the collection's requests have stored: the ones a send kept in the workspace data
 // folder (by version and status) and the examples pinned next to the request files. Each is a whole record, so it holds
 // the request as it was sent as well as what came back. A file that cannot be read is left out: stored responses are a
 // cache nobody edits.
 //
 // The values in them can be secrets the server issued. They are for comparing in the program, and are not to be shown.
-func (w *Workspace) StoredRecords(collection model.ID) ([]engine.Record, error) {
+func (fa Responses) Records(collection model.ID) ([]engine.Record, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -49,7 +51,7 @@ func (w *Workspace) StoredRecords(collection model.ID) ([]engine.Record, error) 
 		}
 		out = append(out, rec)
 	}
-	data := w.DataDir(c.Manifest.ID)
+	data := w.Collections().DataDir(c.Manifest.ID)
 	for _, r := range c.Requests {
 		versions, _ := os.ReadDir(filepath.Join(data, "responses", string(r.ID)))
 		for _, v := range versions {

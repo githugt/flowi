@@ -46,7 +46,7 @@ func newMergeDriverRun(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			conflict, err := runMergeDriver(s.Workspace, args[0], args[1], args[2], args[3], flowi.GitLineMerger(cmd.Context()))
+			conflict, err := runMergeDriver(s.Workspace.Flows(), args[0], args[1], args[2], args[3], flowi.GitLineMerger(cmd.Context()))
 			if err != nil {
 				return err
 			}
@@ -61,7 +61,7 @@ func newMergeDriverRun(i do.Injector) *cobra.Command {
 
 // mergeWorkspace is what the driver needs of a workspace.
 type mergeWorkspace interface {
-	MergeFlowFile(file string, base, ours, theirs []byte, lines flowi.LineMerger) (flowi.MergedFlow, error)
+	MergeFile(file string, base, ours, theirs []byte, lines flowi.LineMerger) (flowi.MergedFlow, error)
 }
 
 // runMergeDriver merges the three files into the ours file, as git expects of a driver. conflict is true when the
@@ -74,7 +74,7 @@ func runMergeDriver(w mergeWorkspace, baseFile, oursFile, theirsFile, path strin
 	if err := errors.Join(errBase, errOurs, errTheirs); err != nil {
 		return false, err
 	}
-	merged, err := w.MergeFlowFile(path, base, ours, theirs, lines)
+	merged, err := w.MergeFile(path, base, ours, theirs, lines)
 	if err != nil {
 		return false, err
 	}
@@ -102,12 +102,12 @@ func newMergeDriverInstall(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, err := s.Workspace.FindCollection(collection)
+			id, err := s.Workspace.Collections().Find(collection)
 			if err != nil {
 				return &UsageError{Err: err}
 			}
 			var root string
-			for _, c := range s.Workspace.Collections() {
+			for _, c := range s.Workspace.Collections().List() {
 				if c.Manifest.ID == id {
 					root = c.Root
 				}

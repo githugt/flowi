@@ -57,8 +57,8 @@ func TestWorkspace_Given_a_workspace_still_opening_When_a_call_is_made_Then_it_w
 	}
 	opening.Run(func() (*flowi.Workspace, diag.List, error) { return ws, nil, nil })
 
-	if got := <-answered; len(got) != len(ws.Collections()) {
-		t.Fatalf("answered %d collections, the workspace has %d", len(got), len(ws.Collections()))
+	if got := <-answered; len(got) != len(ws.Collections().List()) {
+		t.Fatalf("answered %d collections, the workspace has %d", len(got), len(ws.Collections().List()))
 	}
 }
 
@@ -70,8 +70,8 @@ func TestWorkspace_Given_a_workspace_still_opening_Then_its_name_and_session_fol
 	dir, name := b.SessionDir(), b.WorkspaceName()
 	opening.Run(func() (*flowi.Workspace, diag.List, error) { return ws, nil, nil })
 
-	if dir != ws.SessionDir() || name != "" || b.WorkspaceName() != ws.Model().Name {
-		t.Fatalf("session dir %q (workspace says %q), name before %q, after %q", dir, ws.SessionDir(), name, b.WorkspaceName())
+	if dir != ws.Drafts().SessionDir() || name != "" || b.WorkspaceName() != ws.Model().Name {
+		t.Fatalf("session dir %q (workspace says %q), name before %q, after %q", dir, ws.Drafts().SessionDir(), name, b.WorkspaceName())
 	}
 }
 

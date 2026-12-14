@@ -29,15 +29,15 @@ actions:
 	v := r.Versions[0]
 	v.Docs = "From the fixes."
 	v.Query = append(v.Query, model.KeyValue{Key: "page", Value: "2"})
-	p, err := w.PreviewSpecOverlay(target, v)
+	p, err := w.Specs().PreviewOverlay(target, v)
 	if err == nil {
-		err = w.ApplySpecOverlay(p, all(p))
+		err = w.Specs().ApplyOverlay(p, all(p))
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := w.SpecOrigin(target, "1")
+	got, err := w.Specs().Origin(target, "1")
 
 	want := []OverlayField{
 		{Section: "docs", File: "descriptions/pets.overlay.yaml"},
@@ -50,12 +50,12 @@ actions:
 
 func TestSpecOrigin_Given_a_request_from_no_spec_Then_ErrNotFromSpec(t *testing.T) {
 	w, c := keptPets(t)
-	target, err := w.NewRequest(c, "scratch/ping")
+	target, err := w.Requests().New(c, "scratch/ping")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = w.SpecOrigin(target, "1")
+	_, err = w.Specs().Origin(target, "1")
 
 	if !errors.Is(err, ErrNotFromSpec) {
 		t.Fatalf("err %v", err)

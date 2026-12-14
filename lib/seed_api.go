@@ -18,7 +18,7 @@ const (
 	seedOff     = "off"
 )
 
-// SeedRequestHooks gives a new request its starting hooks. The blueprints
+// SeedHooks gives a new request its starting hooks. The blueprints
 // named by requests.seed_blueprint (a comma-separated list; "default" is the
 // built-in blueprint.Default, "off" seeds nothing, anything else is a
 // blueprint's path or id) contribute their nodes as one inline hook step each,
@@ -28,7 +28,9 @@ const (
 // A phase in which the request already has hooks is left alone. A blueprint
 // that is not found, or has parameters (nothing could fill them), is an error
 // and nothing is written.
-func (w *Workspace) SeedRequestHooks(t RequestTarget) error {
+func (fa Requests) SeedHooks(t RequestTarget) error {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)() // the request is saved as read here
 	_, r, err := w.requestFor(t)
 	if err != nil {
@@ -85,11 +87,13 @@ func addSeedStep(hooks *model.Hooks, own model.Hooks, bp model.Blueprint) {
 	}
 }
 
-// CreateHookBlueprint saves nodes, the hooks of one phase ("pre" or "post")
+// CreateHook saves nodes, the hooks of one phase ("pre" or "post")
 // that a request was given, as blueprints/<path>.blueprint.yaml in
 // collection, so that other requests can start with them (see
-// SeedRequestHooks). Path rules are as for NewRequest (FLW-WRITE-002).
-func (w *Workspace) CreateHookBlueprint(collection model.ID, path, name, phase string, nodes []model.Node) (BlueprintTarget, error) {
+// Requests.SeedHooks). Path rules are as for Requests.New (FLW-WRITE-002).
+func (fa Blueprints) CreateHook(collection model.ID, path, name, phase string, nodes []model.Node) (BlueprintTarget, error) {
+	w := fa.w
+
 	defer w.lockCollection(collection)()
 	if phase != "pre" && phase != "post" {
 		return BlueprintTarget{}, diagErr(diag.CodeBlueprintUse, map[string]string{"blueprint": name, "detail": `the phase is "pre" or "post"`})
@@ -121,7 +125,7 @@ func (w *Workspace) CreateHookBlueprint(collection model.ID, path, name, phase s
 
 // seedSetting is the names in requests.seed_blueprint; empty means default.
 func (w *Workspace) seedSetting(collection model.ID) []string {
-	v, _ := w.Settings(Scope{Collection: collection}).Get("requests.seed_blueprint")
+	v, _ := w.Settings().Resolved(Scope{Collection: collection}).Get("requests.seed_blueprint")
 	raw, _ := v.Value.(string)
 	var names []string
 	for _, n := range strings.Split(raw, ",") {
@@ -165,7 +169,9 @@ func DefaultBlueprintPath(kind, phase string) string { return "defaults/" + kind
 // CustomizeDefault gives collection its own, editable copy of the built-in
 // default of a kind and phase, at DefaultBlueprintPath, and returns it. New
 // requests of that kind in the collection start with the copy from then on.
-func (w *Workspace) CustomizeDefault(collection model.ID, kind, phase string) (BlueprintTarget, error) {
+func (fa Blueprints) CustomizeDefault(collection model.ID, kind, phase string) (BlueprintTarget, error) {
+	w := fa.w
+
 	defer w.lockCollection(collection)()
 	path := DefaultBlueprintPath(kind, phase)
 	i := slices.IndexFunc(DefaultBlueprints(kind), func(b model.Blueprint) bool { return (b.Phase == "pre") == (phase == "pre") })
@@ -212,8 +218,8 @@ func (w *Workspace) seedBlueprints(which string, collection model.ID, kind reque
 		if bp.Phase == "pre" {
 			phase = "pre"
 		}
-		if t, err := w.FindBlueprint(DefaultBlueprintPath(name, phase), string(collection)); err == nil {
-			if own, err := w.Blueprint(t); err == nil {
+		if t, err := w.Blueprints().Find(DefaultBlueprintPath(name, phase), string(collection)); err == nil {
+			if own, err := w.Blueprints().Get(t); err == nil {
 				bps[i] = own
 			}
 		}
@@ -256,14 +262,14 @@ func kindOf(r model.Request) requestKind {
 }
 
 func (w *Workspace) seedBlueprint(which string, collection model.ID) (model.Blueprint, error) {
-	target, err := w.FindBlueprint(which, string(collection))
+	target, err := w.Blueprints().Find(which, string(collection))
 	if err != nil {
-		target, err = w.FindBlueprint(which, "")
+		target, err = w.Blueprints().Find(which, "")
 	}
 	if err != nil {
 		return model.Blueprint{}, err
 	}
-	return w.Blueprint(target)
+	return w.Blueprints().Get(target)
 }
 
 // seedOutcomes gives the opening version of r the outcomes, unless it writes its own, and says whether it did.

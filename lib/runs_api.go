@@ -48,17 +48,19 @@ type RunNodeSummary struct {
 	Duration time.Duration
 }
 
-// maxFlowRuns bounds FlowRuns when the caller gives no limit.
+// maxFlowRuns bounds Runs.List when the caller gives no limit.
 const maxFlowRuns = 50
 
-// FlowRuns lists the saved runs of flow t, newest first, at most limit of
+// List lists the saved runs of flow t, newest first, at most limit of
 // them (0: 50). Reports are a cache the engine wrote and nobody edits, so a
 // file that cannot be read or parsed is left out rather than failing the list.
-func (w *Workspace) FlowRuns(t FlowTarget, limit int) []RunSummary {
+func (fa Runs) List(t FlowTarget, limit int) []RunSummary {
+	w := fa.w
+
 	if limit <= 0 {
 		limit = maxFlowRuns
 	}
-	dir := filepath.Join(w.DataDir(t.Collection), "runs", string(t.Flow))
+	dir := filepath.Join(w.Collections().DataDir(t.Collection), "runs", string(t.Flow))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) { // a flow that never ran has no folder, and that is not worth a word
@@ -161,14 +163,16 @@ type RunStepDetail struct {
 	Outcomes []string
 }
 
-// FlowRunDetail reads the saved run id of flow t. The id is a report's file
+// Detail reads the saved run id of flow t. The id is a report's file
 // name without ".json": letters and digits only, so it cannot name a file
 // outside the flow's runs folder.
-func (w *Workspace) FlowRunDetail(t FlowTarget, id string) (RunDetail, error) {
+func (fa Runs) Detail(t FlowTarget, id string) (RunDetail, error) {
+	w := fa.w
+
 	if id == "" || strings.IndexFunc(id, func(r rune) bool { return !isIDRune(r) }) >= 0 {
 		return RunDetail{}, fmt.Errorf("%q is not a run id", id)
 	}
-	file := filepath.Join(w.DataDir(t.Collection), "runs", string(t.Flow), id+".json")
+	file := filepath.Join(w.Collections().DataDir(t.Collection), "runs", string(t.Flow), id+".json")
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return RunDetail{}, fmt.Errorf("reading run %s: %w", id, err)
@@ -227,13 +231,15 @@ type RunSteps struct {
 	Steps  []RunStep
 }
 
-// FlowRunSteps reads the saved run id of flow t step by step, steps inside batches, branches and conditions included,
-// for showing the run as a list or a timeline. The id is checked as FlowRunDetail checks it.
-func (w *Workspace) FlowRunSteps(t FlowTarget, id string) (RunSteps, error) {
+// Steps reads the saved run id of flow t step by step, steps inside batches, branches and conditions included,
+// for showing the run as a list or a timeline. The id is checked as Runs.Detail checks it.
+func (fa Runs) Steps(t FlowTarget, id string) (RunSteps, error) {
+	w := fa.w
+
 	if id == "" || strings.IndexFunc(id, func(r rune) bool { return !isIDRune(r) }) >= 0 {
 		return RunSteps{}, fmt.Errorf("%q is not a run id", id)
 	}
-	file := filepath.Join(w.DataDir(t.Collection), "runs", string(t.Flow), id+".json")
+	file := filepath.Join(w.Collections().DataDir(t.Collection), "runs", string(t.Flow), id+".json")
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return RunSteps{}, fmt.Errorf("reading run %s: %w", id, err)
@@ -263,7 +269,7 @@ func (w *Workspace) FlowRunSteps(t FlowTarget, id string) (RunSteps, error) {
 	return out, nil
 }
 
-// savedRun and savedNode are the parts of a report FlowRunSteps reads; report.Run has no decoder of its own, since
+// savedRun and savedNode are the parts of a report Runs.Steps reads; report.Run has no decoder of its own, since
 // a report is written by the engine and read only here and by the tools that compare runs.
 type savedRun struct {
 	ID      string      `json:"id"`
@@ -322,23 +328,27 @@ func rank(status string) int {
 	return 1
 }
 
-// DeleteFlowRun deletes the saved run id of flow t. The id is checked as FlowRunDetail checks it. A run that is
+// Delete deletes the saved run id of flow t. The id is checked as Runs.Detail checks it. A run that is
 // already gone is not an error: the list the person clicked in may be a moment old.
-func (w *Workspace) DeleteFlowRun(t FlowTarget, id string) error {
+func (fa Runs) Delete(t FlowTarget, id string) error {
+	w := fa.w
+
 	if id == "" || strings.IndexFunc(id, func(r rune) bool { return !isIDRune(r) }) >= 0 {
 		return fmt.Errorf("%q is not a run id", id)
 	}
-	file := filepath.Join(w.DataDir(t.Collection), "runs", string(t.Flow), id+".json")
+	file := filepath.Join(w.Collections().DataDir(t.Collection), "runs", string(t.Flow), id+".json")
 	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("deleting run %s: %w", id, err)
 	}
 	return nil
 }
 
-// ClearFlowRuns deletes every saved run of flow t, the ones FlowRuns leaves out as unreadable too, and says how many
+// Clear deletes every saved run of flow t, the ones Runs.List leaves out as unreadable too, and says how many
 // files it removed. Other files in the folder are left alone.
-func (w *Workspace) ClearFlowRuns(t FlowTarget) (int, error) {
-	dir := filepath.Join(w.DataDir(t.Collection), "runs", string(t.Flow))
+func (fa Runs) Clear(t FlowTarget) (int, error) {
+	w := fa.w
+
+	dir := filepath.Join(w.Collections().DataDir(t.Collection), "runs", string(t.Flow))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {

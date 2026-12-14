@@ -34,5 +34,5 @@ var _ vm.Backend = (*Workspace)(nil)
 
 func (b *Workspace) ApplyImport(p flowi.ImportPlan, o flowi.ApplyOptions) error {
 	b.guard.Check("ApplyImport")
-	return b.w().ApplyImport(p, o)
+	return b.w().Imports().Apply(p, o)
 }

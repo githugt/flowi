@@ -56,7 +56,7 @@ func runCoverage(cmd *cobra.Command, i do.Injector, f coverageFlags) error {
 	if err != nil {
 		return err
 	}
-	collection, err := s.Workspace.FindCollection(f.collection)
+	collection, err := s.Workspace.Collections().Find(f.collection)
 	if f.collection == "" {
 		collection, err = "", nil // every mounted collection
 	}
@@ -69,9 +69,9 @@ func runCoverage(cmd *cobra.Command, i do.Injector, f coverageFlags) error {
 		if runs, err = readRunReports(f.reports); err != nil {
 			return err
 		}
-		cov, _, err = s.Workspace.CoverageFromRuns(collection, runs)
+		cov, _, err = s.Workspace.Analysis().CoverageFromRuns(collection, runs)
 	} else {
-		cov, _, err = s.Workspace.Coverage(collection)
+		cov, _, err = s.Workspace.Analysis().Coverage(collection)
 	}
 	if err != nil {
 		return err

@@ -17,7 +17,9 @@ import (
 // across collections. Files with problems that a rewrite would turn into
 // data loss (see BlocksRewrite) are left out; their diagnostics are
 // returned as blocked. Nothing is written; pass changes to ApplyChanges.
-func (w *Workspace) Format(dir string) (changes []FileChange, blocked diag.List, err error) {
+func (fa Maintenance) Format(dir string) (changes []FileChange, blocked diag.List, err error) {
+	w := fa.w
+
 	targets, all, loadDiags, err := w.formatTargets(dir)
 	if err != nil {
 		return nil, nil, err

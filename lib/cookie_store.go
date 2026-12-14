@@ -22,7 +22,7 @@ const (
 
 // cookieStorage is cookies.storage for the workspace. It takes the lock itself, so a caller must not hold it.
 func (w *Workspace) cookieStorage() string {
-	v, _ := w.Settings(Scope{}).Get("cookies.storage")
+	v, _ := w.Settings().Resolved(Scope{}).Get("cookies.storage")
 	if s, ok := v.Value.(string); ok && s != "" {
 		return s
 	}
@@ -41,7 +41,7 @@ type jarStore struct {
 }
 
 func (s jarStore) file() httpx.FileStore {
-	return httpx.FileStore{File: filepath.Join(s.w.DataDir(s.id), "cookies", "jar.json")}
+	return httpx.FileStore{File: filepath.Join(s.w.Collections().DataDir(s.id), "cookies", "jar.json")}
 }
 
 func (s jarStore) memory() *httpx.MemoryStore {

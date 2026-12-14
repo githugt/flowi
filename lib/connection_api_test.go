@@ -43,7 +43,7 @@ func echoServer(t *testing.T) string {
 func TestOpenConnection_Given_a_websocket_request_Then_messages_go_and_come_over_one_connection_until_it_is_closed(t *testing.T) {
 	// Arrange
 	w := demoWorkspace(t)
-	target, err := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "chat/live", model.ProtocolWS)
+	target, err := w.Requests().NewAsync(w.Collections().List()[0].Manifest.ID, "chat/live", model.ProtocolWS)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestOpenConnection_Given_a_websocket_request_Then_messages_go_and_come_over
 	v.Async.Send = &model.AsyncSend{Body: model.Body{Text: "hello"}}
 
 	// Act
-	kept, err := w.OpenConnection(t.Context(), target, v, SendOptions{Env: "local"})
+	kept, err := w.Sending().OpenConnection(t.Context(), target, v, SendOptions{Env: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,16 +73,16 @@ func TestOpenConnection_Given_a_websocket_request_Then_messages_go_and_come_over
 
 func TestOpenConnection_Given_a_request_that_is_not_a_message_request_or_cannot_be_kept_open_Then_it_says_so(t *testing.T) {
 	w := demoWorkspace(t)
-	col := w.Collections()[0].Manifest.ID
-	plain, _ := w.NewRequest(col, "plain/http")
+	col := w.Collections().List()[0].Manifest.ID
+	plain, _ := w.Requests().New(col, "plain/http")
 	_, pr, _ := w.requestFor(plain)
-	queue, _ := w.NewAsyncRequest(col, "queue/orders", model.ProtocolSQS)
+	queue, _ := w.Requests().NewAsync(col, "queue/orders", model.ProtocolSQS)
 	_, qr, _ := w.requestFor(queue)
 	qv := qr.Versions[0]
 	qv.Async.Server = "https://sqs.eu-west-1.amazonaws.com/123/orders"
 
-	_, plainErr := w.OpenConnection(t.Context(), plain, pr.Versions[0], SendOptions{})
-	_, queueErr := w.OpenConnection(t.Context(), queue, qv, SendOptions{Env: "local"})
+	_, plainErr := w.Sending().OpenConnection(t.Context(), plain, pr.Versions[0], SendOptions{})
+	_, queueErr := w.Sending().OpenConnection(t.Context(), queue, qv, SendOptions{Env: "local"})
 
 	if plainErr == nil || !strings.Contains(plainErr.Error(), "message request") {
 		t.Errorf("plain: %v", plainErr)
@@ -96,14 +96,14 @@ func TestOpenConnection_Given_a_request_that_is_not_a_message_request_or_cannot_
 func TestKeptFinish_Given_messages_were_sent_and_received_Then_they_are_the_latest_saved_response(t *testing.T) {
 	// Arrange
 	w := demoWorkspace(t)
-	target, err := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "chat/live", model.ProtocolWS)
+	target, err := w.Requests().NewAsync(w.Collections().List()[0].Manifest.ID, "chat/live", model.ProtocolWS)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, r, _ := w.requestFor(target)
 	v := r.Versions[0]
 	v.Async.Server = echoServer(t)
-	kept, err := w.OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
+	kept, err := w.Sending().OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestKeptFinish_Given_messages_were_sent_and_received_Then_they_are_the_late
 	if err != nil || rec == nil || len(rec.Messages) != 2 || rec.Messages[0].Direction != "sent" || rec.Messages[1].Body.Text != "echo: one" || rec.Outcome != "ok" {
 		t.Fatalf("record %+v err %v", rec, err)
 	}
-	saved, ok := w.LastResponse(target, v.Label)
+	saved, ok := w.Responses().Last(target, v.Label)
 	if !ok || len(saved.Messages) != 2 {
 		t.Fatalf("saved %+v ok %v", saved, ok)
 	}
@@ -131,11 +131,11 @@ func TestKeptFinish_Given_messages_were_sent_and_received_Then_they_are_the_late
 
 func TestKeptFinish_Given_no_message_Then_nothing_is_recorded_and_a_lost_connection_is_an_error_outcome(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "chat/quiet", model.ProtocolWS)
+	target, _ := w.Requests().NewAsync(w.Collections().List()[0].Manifest.ID, "chat/quiet", model.ProtocolWS)
 	_, r, _ := w.requestFor(target)
 	v := r.Versions[0]
 	v.Async.Server = echoServer(t)
-	kept, err := w.OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
+	kept, err := w.Sending().OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestKeptFinish_Given_no_message_Then_nothing_is_recorded_and_a_lost_connect
 	if rec != nil || err != nil {
 		t.Fatalf("record %+v err %v", rec, err)
 	}
-	kept2, _ := w.OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
+	kept2, _ := w.Sending().OpenConnection(t.Context(), target, v, SendOptions{Env: "local", Version: v.Label})
 	defer kept2.Close()
 	kept2.Note(transport.Message{Direction: "received", Body: []byte("x")})
 	lost, _ := kept2.Finish(errors.New("connection lost"))

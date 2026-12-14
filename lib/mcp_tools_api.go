@@ -16,7 +16,7 @@ import (
 	"github.com/githugt/flowi/lib/vault"
 )
 
-// MCPOptions configure MCPTools.
+// MCPOptions configure Serving.MCPTools.
 type MCPOptions struct {
 	// AllowWrites lets the tools change files of the collection: a send may keep its response and learn response
 	// schemas, and a drift check may accept the drift as the new baseline. Off (the default), every tool leaves the
@@ -32,7 +32,9 @@ const maxMCPBody = 32 << 10
 
 // MCPTools returns the tools `flowi mcp` offers over this workspace: send, run_flow, validate, impact and drift.
 // Secrets never appear in their output: results are the engine's masked ones, scrubbed again here.
-func (w *Workspace) MCPTools(o MCPOptions) []mcp.Tool {
+func (fa Serving) MCPTools(o MCPOptions) []mcp.Tool {
+	w := fa.w
+
 	m := &mcpTools{w: w, o: o, mask: mcpMasker(o.Environ)}
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	obj := func(props map[string]any, required ...string) map[string]any {
@@ -165,7 +167,7 @@ func (m *mcpTools) send(ctx context.Context, raw json.RawMessage) (mcp.Result, e
 	if a.Save != "" && !m.o.AllowWrites {
 		return mcp.Result{}, errors.New("saving a response writes files: start the server with --allow-writes")
 	}
-	target, err := m.w.FindRequest(a.Request, a.Collection)
+	target, err := m.w.Requests().Find(a.Request, a.Collection)
 	if err != nil {
 		return mcp.Result{}, m.fail(err)
 	}
@@ -245,7 +247,7 @@ func (m *mcpTools) run(ctx context.Context, raw json.RawMessage) (mcp.Result, er
 	if err := decodeArgs(raw, &a); err != nil {
 		return mcp.Result{}, err
 	}
-	target, err := m.w.FindFlow(a.Flow, a.Collection)
+	target, err := m.w.Flows().Find(a.Flow, a.Collection)
 	if err != nil {
 		return mcp.Result{}, m.fail(err)
 	}
@@ -307,7 +309,7 @@ func (m *mcpTools) validate(_ context.Context, raw json.RawMessage) (mcp.Result,
 	if err := decodeArgs(raw, &struct{}{}); err != nil {
 		return mcp.Result{}, err
 	}
-	l := m.w.Validate()
+	l := m.w.Maintenance().Validate()
 	errs := 0
 	for _, d := range l {
 		if d.Severity == diag.SeverityError {
@@ -322,11 +324,11 @@ func (m *mcpTools) impact(_ context.Context, raw json.RawMessage) (mcp.Result, e
 	if err := decodeArgs(raw, &a); err != nil {
 		return mcp.Result{}, err
 	}
-	target, err := m.w.FindRequest(a.Request, a.Collection)
+	target, err := m.w.Requests().Find(a.Request, a.Collection)
 	if err != nil {
 		return mcp.Result{}, m.fail(err)
 	}
-	rep, diags, err := m.w.Impact(target, a.Version)
+	rep, diags, err := m.w.Analysis().Impact(target, a.Version)
 	if err != nil {
 		return mcp.Result{}, m.fail(err)
 	}
@@ -346,17 +348,17 @@ func (m *mcpTools) drift(ctx context.Context, raw json.RawMessage) (mcp.Result, 
 	if a.Update && !m.o.AllowWrites {
 		return mcp.Result{}, errors.New("accepting drift rewrites the stored schemas: start the server with --allow-writes")
 	}
-	target, err := m.w.FindFlow(a.Flow, a.Collection)
+	target, err := m.w.Flows().Find(a.Flow, a.Collection)
 	if err != nil {
 		return mcp.Result{}, m.fail(err)
 	}
-	rep, err := m.w.CheckDrift(ctx, target, DriftOptions{Env: a.Env, Inputs: a.Inputs, Seed: a.Seed})
+	rep, err := m.w.Sending().CheckDrift(ctx, target, DriftOptions{Env: a.Env, Inputs: a.Inputs, Seed: a.Seed})
 	if err != nil {
 		return mcp.Result{}, m.fail(err)
 	}
 	view := map[string]any{"report": rep}
 	if a.Update {
-		changes, err := m.w.AcceptDrift(rep, nil)
+		changes, err := m.w.Sending().AcceptDrift(rep, nil)
 		if err != nil {
 			return mcp.Result{}, m.fail(err)
 		}

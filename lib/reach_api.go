@@ -47,7 +47,7 @@ type ReachStep struct {
 	Writes string
 }
 
-// ReachPlan is the flow that reaches a request and what it is made of. Nothing is written until CreateReach.
+// ReachPlan is the flow that reaches a request and what it is made of. Nothing is written until Flows.CreateReach.
 type ReachPlan struct {
 	Collection model.ID
 	Goal       string // the path of the request to reach
@@ -62,7 +62,9 @@ type ReachPlan struct {
 
 // PlanReach works out the chain of requests that reaches goal (a path, id or name) in collection. An unknown request is
 // FLW-REQ-001.
-func (w *Workspace) PlanReach(collection model.ID, goal string) (ReachPlan, error) {
+func (fa Flows) PlanReach(collection model.ID, goal string) (ReachPlan, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -82,12 +84,14 @@ func (w *Workspace) PlanReach(collection model.ID, goal string) (ReachPlan, erro
 }
 
 // CreateReach writes the planned flow under plan.Name and returns it. A name that is taken is FLW-WRITE-002.
-func (w *Workspace) CreateReach(plan ReachPlan) (FlowTarget, error) {
-	t, err := w.NewFlow(plan.Collection, plan.Name)
+func (fa Flows) CreateReach(plan ReachPlan) (FlowTarget, error) {
+	w := fa.w
+
+	t, err := w.Flows().New(plan.Collection, plan.Name)
 	if err != nil {
 		return FlowTarget{}, err
 	}
-	if err := w.SaveFlow(t, plan.Flow, SaveOptions{DropComments: true}); err != nil { // the file was created a moment ago: it has no comments
+	if err := w.Flows().Save(t, plan.Flow, SaveOptions{DropComments: true}); err != nil { // the file was created a moment ago: it has no comments
 		return FlowTarget{}, err
 	}
 	return t, nil
@@ -113,7 +117,7 @@ func requestByRef(c model.Collection, ref string) (model.Request, error) {
 // reachEnvNames are the variable names any environment of the workspace or the collection holds.
 func (w *Workspace) reachEnvNames(c model.Collection) map[string]bool {
 	out := map[string]bool{}
-	for _, e := range append(w.Environments(), c.Environments...) {
+	for _, e := range append(w.Environments().List(), c.Environments...) {
 		for _, v := range e.Vars {
 			out[v.Name] = true
 		}

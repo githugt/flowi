@@ -78,12 +78,12 @@ func (f *ignoreFlags) add(cmd *cobra.Command, withNarrowing bool) {
 
 // rule is the rule the arguments and flags describe, and the collection it is for.
 func (f *ignoreFlags) rule(s *Session, code string) (flowi.IgnoreRule, model.Manifest, error) {
-	c, err := s.Workspace.ResolveCollection(f.collection)
+	c, err := s.Workspace.Collections().Resolve(f.collection)
 	if err != nil {
 		return flowi.IgnoreRule{}, model.Manifest{}, err
 	}
 	root := ""
-	for _, col := range s.Workspace.Collections() {
+	for _, col := range s.Workspace.Collections().List() {
 		if col.Manifest.ID == c.ID {
 			root = col.Root
 		}
@@ -120,7 +120,7 @@ func newIgnoreAddCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.IgnoreProblem(c.ID, rule); err != nil {
+			if err := s.Workspace.Analysis().IgnoreProblem(c.ID, rule); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Ignoring %s (%s).\n", describeIgnore(rule), c.Name)
@@ -146,7 +146,7 @@ func newIgnoreRmCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			list, err := s.Workspace.IgnoredProblems(c.ID)
+			list, err := s.Workspace.Analysis().IgnoredProblems(c.ID)
 			if err != nil {
 				return err
 			}
@@ -157,7 +157,7 @@ func newIgnoreRmCommand(i do.Injector) *cobra.Command {
 			if !found {
 				return &UsageError{Err: fmt.Errorf("%s is not ignored (%s; flowi ignore ls lists what is)", describeIgnore(rule), c.Name)}
 			}
-			if err := s.Workspace.StopIgnoringProblem(c.ID, rule); err != nil {
+			if err := s.Workspace.Analysis().StopIgnoringProblem(c.ID, rule); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "No longer ignoring %s (%s).\n", describeIgnore(rule), c.Name)
@@ -181,11 +181,11 @@ func newIgnoreLsCommand(i do.Injector) *cobra.Command {
 			}
 			found := []jsonIgnore{}
 			text := []string{}
-			for _, c := range s.Workspace.Collections() {
+			for _, c := range s.Workspace.Collections().List() {
 				if f.collection != "" && c.Manifest.Name != f.collection && string(c.Manifest.ID) != f.collection {
 					continue
 				}
-				list, err := s.Workspace.IgnoredProblems(c.Manifest.ID)
+				list, err := s.Workspace.Analysis().IgnoredProblems(c.Manifest.ID)
 				if err != nil {
 					return err
 				}

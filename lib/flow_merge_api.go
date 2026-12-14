@@ -16,7 +16,7 @@ import (
 // (with conflict markers when it is not clean).
 type LineMerger func(base, ours, theirs []byte) (merged []byte, clean bool, err error)
 
-// MergedFlow is the outcome of MergeFlowFile.
+// MergedFlow is the outcome of Flows.MergeFile.
 type MergedFlow struct {
 	// Data is the merged flow file, with the derived Arazzo steps and the digest written afresh. Empty unless Clean.
 	Data []byte
@@ -27,7 +27,7 @@ type MergedFlow struct {
 	Reason string
 }
 
-// MergeFlowFile merges three versions of a flow file (git's base, ours and theirs) for the merge driver.
+// MergeFile merges three versions of a flow file (git's base, ours and theirs) for the merge driver.
 //
 // A flow file holds the flow's own data (x-flowi-flow) and, derived from it, the standard Arazzo steps and a digest
 // of them. Both change on every edit, so two branches that each changed the flow always conflicted on lines no
@@ -36,7 +36,9 @@ type MergedFlow struct {
 //
 // file is the flow file's path (inside a mounted collection). A file that is not a Flowi-written flow, or a body the
 // merge cannot read back as a flow, is not clean with a Reason: the caller merges the whole files as text.
-func (w *Workspace) MergeFlowFile(file string, base, ours, theirs []byte, lines LineMerger) (MergedFlow, error) {
+func (fa Flows) MergeFile(file string, base, ours, theirs []byte, lines LineMerger) (MergedFlow, error) {
+	w := fa.w
+
 	c, flowPath, err := w.flowFileOwner(file)
 	if err != nil {
 		return MergedFlow{Reason: err.Error()}, nil
@@ -77,7 +79,7 @@ func (w *Workspace) flowFileOwner(file string) (c model.Collection, flowPath str
 	if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
 		abs = filepath.Join(dir, filepath.Base(abs))
 	}
-	for _, coll := range w.Collections() {
+	for _, coll := range w.Collections().List() {
 		rel, err := filepath.Rel(coll.Root, abs)
 		if err != nil || strings.HasPrefix(rel, "..") {
 			continue

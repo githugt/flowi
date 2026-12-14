@@ -52,10 +52,10 @@ func TestDecideLink_Given_a_candidate_decided_twice_When_listed_Then_the_later_w
 	d := LinkDecision{Request: "pets/get", Input: "petId", From: "pets/add", Field: "$.id", Rejected: true}
 
 	// Act
-	err := w.DecideLink(c, d)
+	err := w.Analysis().DecideLink(c, d)
 	d.Rejected = false
-	err2 := w.DecideLink(c, d)
-	got, err3 := w.LinkDecisions(c)
+	err2 := w.Analysis().DecideLink(c, d)
+	got, err3 := w.Analysis().LinkDecisions(c)
 
 	// Assert
 	if err != nil || err2 != nil || err3 != nil {
@@ -73,12 +73,12 @@ func TestForgetLinkDecision_Given_the_only_decision_When_forgotten_Then_the_file
 	// Arrange
 	w, c := petsCollection(t)
 	d := LinkDecision{Request: "pets/get", Input: "petId", From: "pets/add", Field: "$.id"}
-	if err := w.DecideLink(c, d); err != nil {
+	if err := w.Analysis().DecideLink(c, d); err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	err := w.ForgetLinkDecision(c, d)
+	err := w.Analysis().ForgetLinkDecision(c, d)
 
 	// Assert
 	if _, statErr := os.Stat(filepath.Join(collectionRoot(t, w, c), LinkDecisionsFile)); err != nil || !os.IsNotExist(statErr) {
@@ -91,7 +91,7 @@ func TestDecideLink_Given_an_incomplete_decision_When_made_Then_it_is_refused(t 
 	w, c := petsCollection(t)
 
 	// Act
-	err := w.DecideLink(c, LinkDecision{Request: "pets/get", Input: "petId"})
+	err := w.Analysis().DecideLink(c, LinkDecision{Request: "pets/get", Input: "petId"})
 
 	// Assert
 	if !errors.Is(err, ErrLinkDecisionIncomplete) {

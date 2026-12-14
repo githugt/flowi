@@ -79,7 +79,7 @@ type ChainLook struct {
 }
 
 func goalKind(r model.Request, tokenURLs map[string]bool) string {
-	v := defaultVersionOf(r)
+	v := analysis.DefaultVersionOf(r)
 	switch {
 	case v.Async != nil && v.Async.Send == nil:
 		return goalWait
@@ -92,12 +92,12 @@ func goalKind(r model.Request, tokenURLs map[string]bool) string {
 // thingOf is the one thing a request is about, singular: "Cancel order" is "order". The folder's word wins where the
 // name has it too, so "orders/order-paid" is about the order and not about "paid".
 func thingOf(r model.Request) string {
-	name, folder := resourcesOf(r)
+	name, folder := analysis.ResourcesOf(r)
 	if len(folder) > 0 && slices.Contains(name, folder[len(folder)-1]) {
 		return folder[len(folder)-1]
 	}
 	if len(name) == 0 {
-		if res := resourceWords(analysis.ResourceOf(r)); len(res) > 0 {
+		if res := analysis.ResourceWords(analysis.ResourceOf(r)); len(res) > 0 {
 			return res[len(res)-1]
 		}
 		return ""
@@ -106,19 +106,19 @@ func thingOf(r model.Request) string {
 }
 
 func chainOption(c model.Collection, r model.Request) ChainOption {
-	return ChainOption{Request: r.Path, Node: linkRequestNode(c, r), Name: requestName(r), Method: vm.Verb(defaultVersionOf(r)), Columns: []string{}}
+	return ChainOption{Request: r.Path, Node: analysis.RequestNode(c, r), Name: requestName(r), Method: vm.Verb(analysis.DefaultVersionOf(r)), Columns: []string{}}
 }
 
 // chainGoals lists the requests a flow can be built to reach, in the collection's order. Sign-ins are left out: the
 // builder adds one wherever a recipe needs it.
 func chainGoals(c model.Collection) []ChainGoal {
-	tokenURLs := oauthTokenURLs(c)
+	tokenURLs := analysis.OAuthTokenURLs(c)
 	out := []ChainGoal{}
 	for _, r := range c.Requests {
-		if len(r.Versions) == 0 || looksLikeSignIn(r, defaultVersionOf(r), tokenURLs) {
+		if len(r.Versions) == 0 || analysis.LooksLikeSignIn(r, analysis.DefaultVersionOf(r), tokenURLs) {
 			continue
 		}
-		group := folderLabel(r)
+		group := analysis.FolderLabel(r)
 		group = group[strings.LastIndex(group, "/")+1:]
 		if group == "" {
 			if t := thingOf(r); t != "" {
@@ -157,10 +157,10 @@ func checkOptions(c model.Collection, goal model.Request, tokenURLs map[string]b
 	thing := thingOf(goal)
 	var out []model.Request
 	for _, r := range c.Requests {
-		if r.Path == goal.Path || len(r.Versions) == 0 || looksLikeSignIn(r, defaultVersionOf(r), tokenURLs) {
+		if r.Path == goal.Path || len(r.Versions) == 0 || analysis.LooksLikeSignIn(r, analysis.DefaultVersionOf(r), tokenURLs) {
 			continue
 		}
-		if goalKind(r, tokenURLs) != goalChange && isAbout(r, thing) {
+		if goalKind(r, tokenURLs) != goalChange && analysis.IsAbout(r, thing) {
 			out = append(out, r)
 		}
 	}
@@ -169,8 +169,8 @@ func checkOptions(c model.Collection, goal model.Request, tokenURLs map[string]b
 
 // defaultCheck is the read that looks at what a change did: one that is given the id of the same thing. A delete gets
 // none, because reading what was deleted answers "not found", which a step takes as a failure.
-func defaultCheck(c model.Collection, goal model.Request, links PageLinks, tokenURLs map[string]bool) string {
-	v := defaultVersionOf(goal)
+func defaultCheck(c model.Collection, goal model.Request, links analysis.Links, tokenURLs map[string]bool) string {
+	v := analysis.DefaultVersionOf(goal)
 	if goalKind(goal, tokenURLs) != goalChange || v.Async != nil || v.SQL() != nil || analysis.MethodOf(goal) == "DELETE" {
 		return ""
 	}
@@ -179,8 +179,8 @@ func defaultCheck(c model.Collection, goal model.Request, links PageLinks, token
 		if analysis.MethodOf(r) != "GET" {
 			continue
 		}
-		takesID := slices.ContainsFunc(links.Inputs, func(li PageLinkInput) bool {
-			return li.Request == r.Path && !isTokenName(li.Name) && slices.Contains(resourceWords(thingOfKey(li.Name)), thing)
+		takesID := slices.ContainsFunc(links.Inputs, func(li analysis.LinkInput) bool {
+			return li.Request == r.Path && !analysis.IsTokenName(li.Name) && slices.Contains(analysis.ResourceWords(analysis.ThingOfKey(li.Name)), thing)
 		})
 		if takesID {
 			return r.Path
@@ -197,7 +197,7 @@ func triggerOptions(c model.Collection, goal model.Request, tokenURLs map[string
 		if r.Path == goal.Path || len(r.Versions) == 0 || goalKind(r, tokenURLs) != goalChange {
 			continue
 		}
-		if isAbout(r, thing) {
+		if analysis.IsAbout(r, thing) {
 			same = append(same, r)
 		} else {
 			other = append(other, r)
@@ -208,7 +208,7 @@ func triggerOptions(c model.Collection, goal model.Request, tokenURLs map[string
 
 func defaultTrigger(c model.Collection, goal model.Request, tokenURLs map[string]bool) string {
 	for _, r := range triggerOptions(c, goal, tokenURLs) {
-		if isAbout(r, thingOf(goal)) && roleOf(r) == roleCreate {
+		if analysis.IsAbout(r, thingOf(goal)) && analysis.RoleOf(r) == analysis.RoleCreate {
 			return r.Path
 		}
 	}
@@ -217,11 +217,11 @@ func defaultTrigger(c model.Collection, goal model.Request, tokenURLs map[string
 
 // rowsOf is the list in a request's response and what each of its rows has: "$.rows" with id, sku, qty. The list with
 // the most columns is the one meant.
-func rowsOf(facts chainFacts, request string) (list string, columns []string) {
+func rowsOf(facts analysis.Facts, request string) (list string, columns []string) {
 	byList := map[string][]string{}
 	var order []string
-	for _, f := range facts.fields {
-		l, column, ok := listField(f.Field)
+	for _, f := range facts.Fields {
+		l, column, ok := analysis.ListField(f.Field)
 		if f.Request != request || !ok {
 			continue
 		}
@@ -241,14 +241,14 @@ func rowsOf(facts chainFacts, request string) (list string, columns []string) {
 
 // rowOptionsOf are the requests whose rows a chain could run once for: reads that returned a list, and queries and
 // list requests not sent yet.
-func rowOptionsOf(c model.Collection, facts chainFacts, goal string, tokenURLs map[string]bool) []ChainOption {
+func rowOptionsOf(c model.Collection, facts analysis.Facts, goal string, tokenURLs map[string]bool) []ChainOption {
 	out := []ChainOption{}
 	for _, r := range c.Requests {
-		if r.Path == goal || len(r.Versions) == 0 || goalKind(r, tokenURLs) != goalLook || looksLikeSignIn(r, defaultVersionOf(r), tokenURLs) {
+		if r.Path == goal || len(r.Versions) == 0 || goalKind(r, tokenURLs) != goalLook || analysis.LooksLikeSignIn(r, analysis.DefaultVersionOf(r), tokenURLs) {
 			continue
 		}
 		_, columns := rowsOf(facts, r.Path)
-		unseenList := !facts.seen[r.Path] && (defaultVersionOf(r).SQL() != nil || slices.Contains(nameWords(requestLabel(r)), "list"))
+		unseenList := !facts.Seen[r.Path] && (analysis.DefaultVersionOf(r).SQL() != nil || slices.Contains(analysis.NameWords(analysis.RequestLabel(r)), "list"))
 		if len(columns) == 0 && !unseenList {
 			continue
 		}
@@ -276,7 +276,7 @@ func chosenOr(choice, fallback string, byPath map[string]model.Request) string {
 func recipeFor(w chainWorld, goal model.Request, choices ChainChoices) chainInput {
 	c := w.Collection
 	byPath := requestsByPath(c)
-	tokenURLs := oauthTokenURLs(c)
+	tokenURLs := analysis.OAuthTokenURLs(c)
 	in := chainInput{Collection: c, Links: w.Links, Goal: goal.Path, Picks: choices.Picks, Cleanups: choices.Cleanups, Extras: choices.Extras, Defaults: choices.Inputs}
 	switch goalKind(goal, tokenURLs) {
 	case goalChange:
@@ -300,7 +300,7 @@ func chainOf(w chainWorld, goal model.Request, choices ChainChoices) Chain {
 	in := recipeFor(w, goal, choices)
 	chain := walkChain(in)
 	c := w.Collection
-	tokenURLs := oauthTokenURLs(c)
+	tokenURLs := analysis.OAuthTokenURLs(c)
 	chain.Kind = goalKind(goal, tokenURLs)
 	chain.Checks, chain.Triggers = []ChainOption{}, []ChainOption{}
 	offer := func(list []model.Request, chosen string) []ChainOption {
@@ -337,7 +337,7 @@ func choicesLeft(chain Chain) string {
 	}
 	for _, st := range chain.Steps {
 		for _, in := range st.Inputs {
-			if in.Choose && !in.follows && in.Chosen.Status == linkUnseen {
+			if in.Choose && !in.follows && in.Chosen.Status == analysis.LinkUnseen {
 				return "Send " + in.Chosen.Name + " once to see what it returns, or choose another source for " + in.Name + "."
 			}
 		}
@@ -346,39 +346,39 @@ func choicesLeft(chain Chain) string {
 }
 
 // rowOptions are the columns of the current row an input could take.
-func (w *chainWalk) rowOptions(request string, li PageLinkInput) []ChainSource {
-	if w.in.Each == "" || request == w.in.Each || (li.typed != nil && li.typed.token) {
+func (w *chainWalk) rowOptions(request string, li analysis.LinkInput) []ChainSource {
+	if w.in.Each == "" || request == w.in.Each || (li.Typed != nil && li.Typed.Token) {
 		return nil
 	}
 	r := w.byPath[w.in.Each]
 	out := []ChainSource{}
 	for _, column := range w.in.Columns {
-		out = append(out, ChainSource{Key: chainFromRow + "|" + column, Kind: chainFromRow, From: w.in.Each, Node: linkRequestNode(w.in.Collection, r),
+		out = append(out, ChainSource{Key: chainFromRow + "|" + column, Kind: chainFromRow, From: w.in.Each, Node: analysis.RequestNode(w.in.Collection, r),
 			Field: column, Name: requestName(r), Reasons: []string{}})
 	}
 	return out
 }
 
-func inputThing(li PageLinkInput) string {
-	if li.typed != nil {
-		return li.typed.thing
+func inputThing(li analysis.LinkInput) string {
+	if li.Typed != nil {
+		return li.Typed.Thing
 	}
-	return thingOfKey(li.Name)
+	return analysis.ThingOfKey(li.Name)
 }
 
 // rowColumn is the column that supplies an input without being asked: one named like it, or the id of rows that are
 // the same thing.
-func (w *chainWalk) rowColumn(li PageLinkInput, ci ChainInput) (ChainSource, bool) {
+func (w *chainWalk) rowColumn(li analysis.LinkInput, ci ChainInput) (ChainSource, bool) {
 	var id ChainSource
 	for _, o := range ci.Options {
 		if o.Kind != chainFromRow {
 			continue
 		}
-		name := compactName(o.Field)
-		if name == compactName(li.Name) || name == compactName(inputThing(li))+"id" {
+		name := analysis.CompactName(o.Field)
+		if name == analysis.CompactName(li.Name) || name == analysis.CompactName(inputThing(li))+"id" {
 			return o, true
 		}
-		if name == "id" && isAbout(w.byPath[w.in.Each], inputThing(li)) {
+		if name == "id" && analysis.IsAbout(w.byPath[w.in.Each], inputThing(li)) {
 			id = o
 		}
 	}
@@ -387,30 +387,30 @@ func (w *chainWalk) rowColumn(li PageLinkInput, ci ChainInput) (ChainSource, boo
 
 // preselect is what an input takes when the person has not chosen: the row's column when the chain runs for rows,
 // else the rule of the links for a value read by name, else the rule for a typed value.
-func (w *chainWalk) preselect(request string, li PageLinkInput, ci *ChainInput) {
+func (w *chainWalk) preselect(request string, li analysis.LinkInput, ci *ChainInput) {
 	if row, ok := w.rowColumn(li, *ci); ok {
 		ci.Chosen = row
 		return
 	}
-	if li.typed == nil {
+	if li.Typed == nil {
 		ci.Chosen, ci.Choose = defaultSource(li.State, ci.Options)
 		return
 	}
 	keep := func() {
 		ci.Chosen = ChainSource{Key: chainFromLiteral, Kind: chainFromLiteral, Reasons: []string{}}
-		if !li.typed.token {
-			ci.Value = li.typed.literal
+		if !li.Typed.Token {
+			ci.Value = li.Typed.Literal
 		}
 	}
 	var facts, makes, finds, signs []ChainSource
 	for _, o := range ci.Options {
 		switch {
 		case o.Kind != chainFromStep:
-		case o.Status == linkWired || o.Status == linkConfirmed:
+		case o.Status == analysis.LinkWired || o.Status == analysis.LinkConfirmed:
 			facts = append(facts, o)
-		case o.How == howMake:
+		case o.How == analysis.HowMake:
 			makes = append(makes, o)
-		case o.How == howSign:
+		case o.How == analysis.HowSign:
 			signs = append(signs, o)
 		default:
 			finds = append(finds, o)
@@ -419,16 +419,16 @@ func (w *chainWalk) preselect(request string, li PageLinkInput, ci *ChainInput) 
 	// The thing the goal is about is worth making or looking for; another one it happens to name (the product of a new
 	// order) stays as typed until a request that was seen supplies it.
 	goal := w.byPath[w.in.Goal]
-	main := request == w.in.Goal && slices.Contains(resourceWords(li.typed.thing), thingOf(goal))
-	spends := main && (roleOf(goal) == roleUpdate || roleOf(goal) == roleDelete) // it changes or removes one: better a new one than a real one
+	main := request == w.in.Goal && slices.Contains(analysis.ResourceWords(li.Typed.Thing), thingOf(goal))
+	spends := main && (analysis.RoleOf(goal) == analysis.RoleUpdate || analysis.RoleOf(goal) == analysis.RoleDelete) // it changes or removes one: better a new one than a real one
 	switch {
 	case len(facts) == 1:
 		ci.Chosen = facts[0]
 	case len(facts) > 1:
 		ci.Choose = true
-	case li.typed.token && len(signs) > 0:
+	case li.Typed.Token && len(signs) > 0:
 		ci.Chosen = signs[0]
-	case li.typed.token:
+	case li.Typed.Token:
 		keep()
 	case spends && len(makes) > 0:
 		ci.Chosen = makes[0]
@@ -436,7 +436,7 @@ func (w *chainWalk) preselect(request string, li PageLinkInput, ci *ChainInput) 
 		ci.Chosen = finds[0]
 	case main && len(ci.Unseen) > 0:
 		u := ci.Unseen[0]
-		ci.Chosen = ChainSource{Key: stepKey(u.Request, ""), Kind: chainFromStep, From: u.Request, Node: u.Node, Status: linkUnseen, Name: u.Name, How: howFind, Reasons: []string{}}
+		ci.Chosen = ChainSource{Key: stepKey(u.Request, ""), Kind: chainFromStep, From: u.Request, Node: u.Node, Status: analysis.LinkUnseen, Name: u.Name, How: analysis.HowFind, Reasons: []string{}}
 		ci.Options = append([]ChainSource{ci.Chosen}, ci.Options...)
 		ci.Choose = true
 	default:
@@ -455,11 +455,11 @@ func (w *chainWalk) placeFollowing(path, after string) {
 	if !ok {
 		return
 	}
-	step := &ChainStep{Request: path, Node: linkRequestNode(w.in.Collection, r), Name: requestName(r), Method: vm.Verb(defaultVersionOf(r)), Inputs: []ChainInput{}, Goal: path == w.in.Goal}
+	step := &ChainStep{Request: path, Node: analysis.RequestNode(w.in.Collection, r), Name: requestName(r), Method: vm.Verb(analysis.DefaultVersionOf(r)), Inputs: []ChainInput{}, Goal: path == w.in.Goal}
 	step.Writes = writesOf(r, w.tokenURLs)
 	w.steps[path] = step
 	for _, li := range sortedInputs(w.inputs[path]) {
-		token := li.typed != nil && li.typed.token
+		token := li.Typed != nil && li.Typed.Token
 		ci := w.resolve(path, li, !token)
 		if _, picked := w.pickFor(path, li.Name); !picked && !token {
 			w.follow(li, after, &ci)
@@ -472,18 +472,18 @@ func (w *chainWalk) placeFollowing(path, after string) {
 	w.order = append(w.order, path)
 }
 
-func (w *chainWalk) follow(li PageLinkInput, after string, ci *ChainInput) {
+func (w *chainWalk) follow(li analysis.LinkInput, after string, ci *ChainInput) {
 	prev, ok := w.steps[after]
 	if !ok {
 		return
 	}
 	thing := inputThing(li)
 	for _, in := range prev.Inputs {
-		prevThing := thingOfKey(in.Name)
+		prevThing := analysis.ThingOfKey(in.Name)
 		if in.typed != nil {
-			prevThing = in.typed.thing
+			prevThing = in.typed.Thing
 		}
-		if in.Token || in.Chosen.Kind == "" || thing == "" || !slices.Equal(resourceWords(prevThing), resourceWords(thing)) {
+		if in.Token || in.Chosen.Kind == "" || thing == "" || !slices.Equal(analysis.ResourceWords(prevThing), analysis.ResourceWords(thing)) {
 			continue
 		}
 		ci.Chosen, ci.Value, ci.Choose, ci.follows = in.Chosen, in.Value, in.Choose, true
@@ -515,14 +515,14 @@ func (w *chainWalk) arrange(out *Chain) {
 		for i := range out.Steps {
 			st := &out.Steps[i]
 			r := w.byPath[st.Request]
-			st.Loop = !outer[st.Request] && !looksLikeSignIn(r, defaultVersionOf(r), w.tokenURLs)
+			st.Loop = !outer[st.Request] && !analysis.LooksLikeSignIn(r, analysis.DefaultVersionOf(r), w.tokenURLs)
 		}
 		rank := func(st ChainStep) int { // the sign-in, then what is read once, then what runs for each row
 			r := w.byPath[st.Request]
 			switch {
 			case st.Loop:
 				return 2
-			case looksLikeSignIn(r, defaultVersionOf(r), w.tokenURLs):
+			case analysis.LooksLikeSignIn(r, analysis.DefaultVersionOf(r), w.tokenURLs):
 				return 0
 			}
 			return 1
@@ -542,7 +542,7 @@ func (w *chainWalk) listen(out *Chain) {
 	if cause == "" || receive == "" {
 		return
 	}
-	v := defaultVersionOf(w.byPath[receive])
+	v := analysis.DefaultVersionOf(w.byPath[receive])
 	if v.Async == nil || v.Async.Receive == nil {
 		return
 	}
@@ -575,8 +575,8 @@ func (w *chainWalk) listen(out *Chain) {
 func (w *chainWalk) nameRoles(out *Chain) {
 	goal := w.byPath[w.in.Goal]
 	verb := "use"
-	if words := nameWords(requestLabel(goal)); len(words) > 0 {
-		if role, ok := verbRole(words[0]); ok && (role == roleUpdate || role == roleDelete) {
+	if words := analysis.NameWords(analysis.RequestLabel(goal)); len(words) > 0 {
+		if role, ok := analysis.VerbRole(words[0]); ok && (role == analysis.RoleUpdate || role == analysis.RoleDelete) {
 			verb = words[0]
 		}
 	}
@@ -586,7 +586,7 @@ func (w *chainWalk) nameRoles(out *Chain) {
 			if in.Chosen.Kind == chainFromStep {
 				if _, ok := how[in.Chosen.From]; !ok {
 					source := in.Chosen
-					source.Field = inputThing(PageLinkInput{Name: in.Name, typed: in.typed})
+					source.Field = inputThing(analysis.LinkInput{Name: in.Name, Typed: in.typed})
 					how[in.Chosen.From] = source
 				}
 			}
@@ -609,11 +609,11 @@ func (w *chainWalk) nameRoles(out *Chain) {
 			st.Role = "Make it happen"
 		case st.Request == w.in.Check:
 			st.Role = "Check it"
-		case looksLikeSignIn(r, defaultVersionOf(r), w.tokenURLs):
+		case analysis.LooksLikeSignIn(r, analysis.DefaultVersionOf(r), w.tokenURLs):
 			st.Role = "Sign in"
 		case st.Extra:
 			st.Role = "Also send"
-		case source.How == howMake || (source.Kind == chainFromStep && writesOf(r, w.tokenURLs) != ""):
+		case source.How == analysis.HowMake || (source.Kind == chainFromStep && writesOf(r, w.tokenURLs) != ""):
 			st.Role = "Make one to " + verb
 		case source.Kind == chainFromStep && source.Field != "":
 			article := "a "
@@ -685,9 +685,9 @@ func chainEdits(w chainWorld, chain Chain) []ChainEdit {
 	out := []ChainEdit{}
 	for _, path := range order {
 		r := byPath[path]
-		i := pageDefaultVersion(r)
-		values := slices.DeleteFunc(typedValuesOf(r, func(n string) bool { return w.Configured[n] }), func(t typedValue) bool { return !needed[path][t.Name] })
-		version, lines := readByName(r.Versions[i], values)
+		i := analysis.DefaultVersion(r)
+		values := slices.DeleteFunc(analysis.TypedValuesOf(r, func(n string) bool { return w.Configured[n] }), func(t analysis.TypedValue) bool { return !needed[path][t.Name] })
+		version, lines := analysis.ReadByName(r.Versions[i], values)
 		if len(lines) == 0 {
 			continue
 		}

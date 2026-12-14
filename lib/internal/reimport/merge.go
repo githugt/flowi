@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package flowi
+// Package reimport merges a request that a spec import made into the request on disk, three ways against the previous
+// import, so a re-import keeps what only Flowi knows.
+package reimport
 
 import (
 	"fmt"
@@ -28,9 +30,9 @@ import (
 // Without a base (the spec was imported before it was kept) the spec's
 // fields are taken as they come, as before.
 
-// mergeReimport merges ours, the request on disk, into theirs, what the
+// Merge merges ours, the request on disk, into theirs, what the
 // import made of it. base is the previous import's request, or nil.
-func mergeReimport(base *model.Request, ours, theirs model.Request) (model.Request, diag.List) {
+func Merge(base *model.Request, ours, theirs model.Request) (model.Request, diag.List) {
 	out := theirs
 	out.Hooks = ours.Hooks
 	var diags diag.List
@@ -40,21 +42,21 @@ func mergeReimport(base *model.Request, ours, theirs model.Request) (model.Reque
 	}
 	out.Versions = nil
 	for _, tv := range theirs.Versions {
-		ov, mine := versionByLabel(ours, tv.Label)
+		ov, mine := VersionByLabel(ours, tv.Label)
 		if !mine {
 			out.Versions = append(out.Versions, tv)
 			continue
 		}
 		var bv *model.RequestVersion
 		if base != nil {
-			if b, ok := versionByLabel(*base, tv.Label); ok {
+			if b, ok := VersionByLabel(*base, tv.Label); ok {
 				bv = &b
 			}
 		}
 		out.Versions = append(out.Versions, mergeVersion(bv, ov, tv, conflictAt(&diags, ours.Path, tv.Label, "")))
 	}
 	out.Versions = append(out.Versions, onlyOurs(base, ours, theirs)...)
-	if _, ok := versionByLabel(out, ours.Default); ok {
+	if _, ok := VersionByLabel(out, ours.Default); ok {
 		out.Default = ours.Default
 	}
 	return out, diags
@@ -65,10 +67,10 @@ func mergeReimport(base *model.Request, ours, theirs model.Request) (model.Reque
 func onlyOurs(base *model.Request, ours, theirs model.Request) []model.RequestVersion {
 	var out []model.RequestVersion
 	for _, ov := range ours.Versions {
-		_, inTheirs := versionByLabel(theirs, ov.Label)
+		_, inTheirs := VersionByLabel(theirs, ov.Label)
 		dropped := false
 		if base != nil {
-			_, dropped = versionByLabel(*base, ov.Label)
+			_, dropped = VersionByLabel(*base, ov.Label)
 		}
 		if !inTheirs && !dropped {
 			out = append(out, ov)
@@ -130,8 +132,8 @@ func pick[T any](base, ours, theirs T, same func(a, b T) bool, conflict func(str
 func mergePairs(base, ours, theirs []model.KeyValue, kind string, conflict func(string)) []model.KeyValue {
 	var out []model.KeyValue
 	for _, t := range theirs {
-		b, inBase := pairValue(base, t.Key)
-		o, inOurs := pairValue(ours, t.Key)
+		b, inBase := PairValue(base, t.Key)
+		o, inOurs := PairValue(ours, t.Key)
 		switch {
 		case inBase && !inOurs:
 			continue // we removed it
@@ -146,8 +148,8 @@ func mergePairs(base, ours, theirs []model.KeyValue, kind string, conflict func(
 		}
 	}
 	for _, o := range ours {
-		_, inTheirs := pairValue(theirs, o.Key)
-		_, inBase := pairValue(base, o.Key)
+		_, inTheirs := PairValue(theirs, o.Key)
+		_, inBase := PairValue(base, o.Key)
 		if !inTheirs && !inBase {
 			out = append(out, o) // we added it
 		}
@@ -155,7 +157,8 @@ func mergePairs(base, ours, theirs []model.KeyValue, kind string, conflict func(
 	return out
 }
 
-func pairValue(pairs []model.KeyValue, key string) (string, bool) {
+// PairValue is the value of key in pairs, and whether it is there.
+func PairValue(pairs []model.KeyValue, key string) (string, bool) {
 	i := slices.IndexFunc(pairs, func(p model.KeyValue) bool { return p.Key == key })
 	if i < 0 {
 		return "", false
@@ -163,7 +166,8 @@ func pairValue(pairs []model.KeyValue, key string) (string, bool) {
 	return pairs[i].Value, true
 }
 
-func versionByLabel(r model.Request, label string) (model.RequestVersion, bool) {
+// VersionByLabel is the version of r with label, and whether there is one.
+func VersionByLabel(r model.Request, label string) (model.RequestVersion, bool) {
 	i := slices.IndexFunc(r.Versions, func(v model.RequestVersion) bool { return v.Label == label })
 	if i < 0 {
 		return model.RequestVersion{}, false

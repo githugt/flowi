@@ -13,7 +13,7 @@ import (
 	"github.com/githugt/flowi/lib/store"
 )
 
-// ImportReport is what ApplyImportReport did with the files of a plan. Every file of the plan
+// ImportReport is what Imports.ApplyReport did with the files of a plan. Every file of the plan
 // is in exactly one list, so the counts always add up to the plan and a screen can say what
 // happened to each request instead of "N files".
 //

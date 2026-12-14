@@ -76,12 +76,12 @@ func conformanceWorkspace(t *testing.T) (*Workspace, RequestTarget) {
 		t.Fatal(err)
 	}
 	w := e.open(t)
-	m, err := w.InitCollection(filepath.Join(t.TempDir(), "pets"), "pets", true)
+	m, err := w.Collections().Init(filepath.Join(t.TempDir(), "pets"), "pets", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	importMatrix(t, w, m.ID, ImportSource{Kind: ImportOpenAPI, Name: "pets.openapi.yaml", Data: []byte(petsSpec)})
-	target, err := w.FindRequest("getPet", "")
+	target, err := w.Requests().Find("getPet", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func conformanceWorkspace(t *testing.T) (*Workspace, RequestTarget) {
 
 func sendPet(t *testing.T, w *Workspace, target RequestTarget, id string) engine.SendResult {
 	t.Helper()
-	s, err := w.SendRequest(t.Context(), target, SendOptions{Env: "local", With: map[string]string{"id": id}})
+	s, err := w.Sending().Send(t.Context(), target, SendOptions{Env: "local", With: map[string]string{"id": id}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestImport_should_keep_the_documented_responses_and_mark_schemas_as_from_th
 		t.Fatal(err)
 	}
 	docs, kept := respdocs.Read(r.File, "1")
-	_, source, found := w.SchemaFor(target, "1", SchemaPart{Kind: "response", Status: 200})
+	_, source, found := w.Schemas().For(target, "1", SchemaPart{Kind: "response", Status: 200})
 
 	if !kept || len(docs["404"]) != 0 || docs["5XX"][0] != "application/problem+json" || docs["200"][0] != "application/json" {
 		t.Errorf("kept %v docs %v", kept, docs)
@@ -130,7 +130,7 @@ func TestImport_should_keep_the_documented_responses_and_mark_schemas_as_from_th
 
 func TestSendRequest_Given_validate_responses_warn_Then_each_kind_of_straying_is_a_warning_and_a_good_response_is_clean(t *testing.T) {
 	w, target := conformanceWorkspace(t)
-	if err := w.SetSetting(settings.LayerUser, "validate_responses", "warn"); err != nil {
+	if err := w.Settings().Set(settings.LayerUser, "validate_responses", "warn"); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {
@@ -171,7 +171,7 @@ func codesAsText(l []diag.Code) []string {
 
 func TestSendRequest_Given_validate_responses_error_Then_a_response_that_strays_fails_the_send_and_a_good_one_passes(t *testing.T) {
 	w, target := conformanceWorkspace(t)
-	if err := w.SetSetting(settings.LayerUser, "validate_responses", "error"); err != nil {
+	if err := w.Settings().Set(settings.LayerUser, "validate_responses", "error"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -203,7 +203,7 @@ func TestSendRequest_Given_a_response_that_differs_from_the_description_Then_the
 
 	sendPet(t, w, target, "wrongbody")
 
-	got, source, _ := w.SchemaFor(target, "1", SchemaPart{Kind: "response", Status: 200})
+	got, source, _ := w.Schemas().For(target, "1", SchemaPart{Kind: "response", Status: 200})
 	props, _ := got["properties"].(map[string]any)
 	name, _ := props["name"].(map[string]any)
 	if source != SchemaOpenAPI || name["type"] != "string" {
@@ -218,7 +218,7 @@ func TestConformance_Given_a_request_imported_before_documentation_was_kept_Then
 		t.Fatal(err)
 	}
 
-	got := schemaChecker{w}.Conformance(w.Collections()[0], r, "1", engine.Record{Status: 200})
+	got := schemaChecker{w}.Conformance(w.Collections().List()[0], r, "1", engine.Record{Status: 200})
 
 	if len(got) != 1 || got[0].Code != diag.CodeConformNoDocs || got[0].Severity != diag.SeverityWarning {
 		t.Errorf("got %v", got)
@@ -227,10 +227,10 @@ func TestConformance_Given_a_request_imported_before_documentation_was_kept_Then
 
 func TestConformance_Given_a_request_that_is_not_from_a_description_Then_nothing_is_checked(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 	_, r, _ := w.requestFor(target)
 
-	got := schemaChecker{w}.Conformance(w.Collections()[0], r, "1", engine.Record{Status: 418})
+	got := schemaChecker{w}.Conformance(w.Collections().List()[0], r, "1", engine.Record{Status: 418})
 
 	if len(got) != 0 {
 		t.Errorf("got %v", got)
@@ -242,18 +242,18 @@ func TestRunFlow_Given_the_run_asks_for_error_while_the_setting_is_off_Then_a_re
 	// collection.
 	w, target := conformanceWorkspace(t)
 	_, r, _ := w.requestFor(target)
-	c := w.Collections()[0]
-	ft, err := w.NewFlow(c.Manifest.ID, "pet-flow")
+	c := w.Collections().List()[0]
+	ft, err := w.Flows().New(c.Manifest.ID, "pet-flow")
 	if err != nil {
 		t.Fatal(err)
 	}
 	flow := model.Flow{Meta: model.Meta{ID: ft.Flow, Name: "pet-flow"}, Path: "pet-flow",
 		Nodes: []model.Node{{ID: "pet", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: r.ID, Path: r.Path}, With: []model.KeyValue{{Key: "id", Value: "wrongbody"}}}}}}
-	if err := w.SaveFlow(ft, flow, SaveOptions{}); err != nil {
+	if err := w.Flows().Save(ft, flow, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	run := func(mode string) engine.RunResult {
-		started, err := w.RunFlow(t.Context(), ft, RunOptions{Env: "local", ValidateResponses: mode})
+		started, err := w.Flows().Run(t.Context(), ft, RunOptions{Env: "local", ValidateResponses: mode})
 		if err != nil {
 			t.Fatal(err)
 		}

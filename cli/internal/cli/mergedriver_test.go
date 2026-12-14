@@ -15,7 +15,7 @@ type fakeMerge struct {
 	result flowi.MergedFlow
 }
 
-func (f fakeMerge) MergeFlowFile(string, []byte, []byte, []byte, flowi.LineMerger) (flowi.MergedFlow, error) {
+func (f fakeMerge) MergeFile(string, []byte, []byte, []byte, flowi.LineMerger) (flowi.MergedFlow, error) {
 	return f.result, nil
 }
 

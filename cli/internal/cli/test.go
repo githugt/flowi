@@ -116,7 +116,7 @@ func runTest(cmd *cobra.Command, i do.Injector, f testFlags) error {
 	if code := t.validate(); code != ExitOK {
 		return t.finish(merged, nil, code)
 	}
-	targets, err := s.Workspace.SelectFlows(f.run.selection(""))
+	targets, err := s.Workspace.Flows().Select(f.run.selection(""))
 	if err != nil {
 		return err
 	}
@@ -161,9 +161,9 @@ func (f testFlags) check() error {
 // validate is the first stage: every mounted collection must validate, and with --env the environment must have
 // what the flows read. Errors end the command: flows of an invalid collection cannot run.
 func (t *testRun) validate() int {
-	diags := t.s.Workspace.Validate()
+	diags := t.s.Workspace.Maintenance().Validate()
 	if t.f.run.env != "" {
-		needs, err := t.s.Workspace.PreflightAll(t.f.run.env)
+		needs, err := t.s.Workspace.Flows().PreflightAll(t.f.run.env)
 		if err != nil {
 			t.cmd.PrintErrf("warning: checking environment %s: %v\n", t.f.run.env, err)
 		}
@@ -220,14 +220,14 @@ func (t *testRun) coverageStage(fr flowsRun) int {
 	}
 	collection := model.ID("")
 	if f.run.collection != "" {
-		c, err := t.s.Workspace.FindCollection(f.run.collection)
+		c, err := t.s.Workspace.Collections().Find(f.run.collection)
 		if err != nil {
 			t.record(testStage{Name: "coverage", Result: stageFailed, Detail: err.Error(), Code: ExitUsage}, nil)
 			return ExitUsage
 		}
 		collection = c
 	}
-	cov, _, err := t.s.Workspace.CoverageFromRuns(collection, fr.runsOf())
+	cov, _, err := t.s.Workspace.Analysis().CoverageFromRuns(collection, fr.runsOf())
 	if err != nil {
 		t.record(testStage{Name: "coverage", Result: stageFailed, Detail: err.Error(), Code: ExitUsage}, nil)
 		return ExitUsage
@@ -278,7 +278,7 @@ func (t *testRun) driftStage(fr flowsRun, targets []flowi.FlowTarget, opts flowi
 		if !r.ran || r.err != nil || t.cmd.Context().Err() != nil {
 			continue
 		}
-		rep, err := t.s.Workspace.CheckDrift(t.cmd.Context(), targets[idx], flowi.DriftOptions{Env: opts.Env, Inputs: opts.Inputs, Seed: opts.Seed})
+		rep, err := t.s.Workspace.Sending().CheckDrift(t.cmd.Context(), targets[idx], flowi.DriftOptions{Env: opts.Env, Inputs: opts.Inputs, Seed: opts.Seed})
 		if err != nil {
 			t.cmd.PrintErrf("warning: drift check of %s: %s\n", r.path, errorLine(err))
 			continue

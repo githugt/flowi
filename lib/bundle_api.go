@@ -37,7 +37,9 @@ func IsBundleRef(ref string) bool {
 // inputs, the report and the masked record of every call. Nothing a person typed as a secret is in it; the
 // environment is written with its secrets blank. A bundle made from a run of a flow that calls another
 // collection is not complete: those requests are not in it.
-func (w *Workspace) WriteBundle(out io.Writer, t FlowTarget, o RunOptions, res engine.RunResult) error {
+func (fa Runs) WriteBundle(out io.Writer, t FlowTarget, o RunOptions, res engine.RunResult) error {
+	w := fa.w
+
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return err
@@ -176,7 +178,9 @@ func (b *BundleRun) Close() { b.w.dropTemporary(b.id, b.dir) }
 // OpenBundle reads a bundle and prepares to play its run back: the flow and requests go into a temporary
 // collection, the environment is the recorded one with every secret set to the mask, and every HTTP call is
 // answered from the recording. Running it needs no network, no vault and none of the original collection.
-func (w *Workspace) OpenBundle(data []byte) (*BundleRun, error) {
+func (fa Runs) OpenBundle(data []byte) (*BundleRun, error) {
+	w := fa.w
+
 	b, err := bundle.Read(data)
 	if err != nil {
 		return nil, err
@@ -333,12 +337,14 @@ func (w *Workspace) dropTemporary(id model.ID, dir string) {
 	_ = os.RemoveAll(dir) // best effort: a temporary directory the system will clear anyway
 }
 
-// KeepBundle opens a bundle like OpenBundle and leaves it open for browsing: its collection stays in the
+// KeepBundle opens a bundle like Runs.OpenBundle and leaves it open for browsing: its collection stays in the
 // workspace until the process ends, and every run started in it, whatever environment or seed the caller
 // asks for, is a replay of the recording. That is how a window shows a teammate's run on the canvas: the
 // flow opens as any other, and Run plays the recording back.
-func (w *Workspace) KeepBundle(data []byte) (*BundleRun, error) {
-	br, err := w.OpenBundle(data)
+func (fa Runs) KeepBundle(data []byte) (*BundleRun, error) {
+	w := fa.w
+
+	br, err := w.Runs().OpenBundle(data)
 	if err != nil {
 		return nil, err
 	}

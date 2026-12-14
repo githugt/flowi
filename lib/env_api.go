@@ -21,18 +21,22 @@ import (
 // environments directory (not in any collection, so never in git) and are
 // the same in every collection.
 
-// Environments returns the workspace's environments.
-func (w *Workspace) Environments() []model.Environment {
+// List returns the workspace's environments.
+func (fa Environments) List() []model.Environment {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return slices.Clone(w.globalEnvs)
 }
 
-// SaveEnvironment writes e, an edited environment, and reloads it. Secret
+// Save writes e, an edited environment, and reloads it. Secret
 // variables are written as declarations only: their values belong in the
-// vault (SetSecret). The environment is matched by file; problems are as
-// for SaveRequest.
-func (w *Workspace) SaveEnvironment(e model.Environment, o SaveOptions) error {
+// vault (Secrets.Set). The environment is matched by file; problems are as
+// for Requests.Save.
+func (fa Environments) Save(e model.Environment, o SaveOptions) error {
+	w := fa.w
+
 	w.mu.RLock()
 	known := slices.ContainsFunc(w.globalEnvs, func(x model.Environment) bool { return x.File == e.File })
 	w.mu.RUnlock()
@@ -51,24 +55,26 @@ func (w *Workspace) SaveEnvironment(e model.Environment, o SaveOptions) error {
 	return w.writeEnvironment(e.File, data, o)
 }
 
-// SetEnvironmentGroups makes groups the groups of the workspace environments in files; none is the default group. A
+// SetGroups makes groups the groups of the workspace environments in files; none is the default group. A
 // group is only the `groups:` line of each environment file, so this touches nothing else: the vault keeps its values
 // (it finds them by the environment's id, which does not change) and an environment that builds on another keeps its
 // base. The names are sorted and repeats dropped before they are written.
 //
 // Every file is checked before any is written: an unknown file is FLW-REQ-004, a name that cannot be a group is
-// FLW-REQ-012, and a file with comments is refused unless o.DropComments is set (as for SaveEnvironment).
+// FLW-REQ-012, and a file with comments is refused unless o.DropComments is set (as for Environments.Save).
 // An environment that already has exactly these groups is left alone.
 //
 // Before: an environment had at most one group (`group:`), so a service shared by two sets of environments could be
 // compared with only one of them.
-func (w *Workspace) SetEnvironmentGroups(files []string, groups []string, o SaveOptions) error {
+func (fa Environments) SetGroups(files []string, groups []string, o SaveOptions) error {
+	w := fa.w
+
 	groups = model.NormaliseGroups(groups)
 	return w.changeGroups(files, func([]string) []string { return groups }, o)
 }
 
 // changeGroups rewrites the groups of each environment in files as change says, given its present groups. It is the
-// writer behind SetEnvironmentGroups, renaming a group and deleting one.
+// writer behind Environments.SetGroups, renaming a group and deleting one.
 func (w *Workspace) changeGroups(files []string, change func([]string) []string, o SaveOptions) error {
 	return w.editEnvironments(files, o, func(e *model.Environment) error {
 		groups := model.NormaliseGroups(change(slices.Clone(e.Groups)))
@@ -80,13 +86,15 @@ func (w *Workspace) changeGroups(files []string, change func([]string) []string,
 	}, func(a, b model.Environment) bool { return slices.Equal(a.Groups, b.Groups) })
 }
 
-// SetEnvironmentColour marks the workspace environments in files with colour, one of model.EnvColours(); "" is the
-// default colour. Like SetEnvironmentGroups it changes only that line of each file, with the same refusals: an unknown
+// SetColour marks the workspace environments in files with colour, one of model.EnvColours(); "" is the
+// default colour. Like Environments.SetGroups it changes only that line of each file, with the same refusals: an unknown
 // file is FLW-REQ-004, a file with comments is FLW-WRITE-001 unless o.DropComments is set, and a colour that is not
 // one of EnvColours is FLW-REQ-015.
 //
 // Before: the colour could be set only while editing the environment's variables, one environment at a time.
-func (w *Workspace) SetEnvironmentColour(files []string, colour string, o SaveOptions) error {
+func (fa Environments) SetColour(files []string, colour string, o SaveOptions) error {
+	w := fa.w
+
 	return w.editEnvironments(files, o, func(e *model.Environment) error {
 		if colour != "" && !slices.Contains(model.EnvColours(), colour) {
 			return diagErr(diag.CodeRequestEnvColour, map[string]string{"env": e.Name, "colour": colour})
@@ -143,10 +151,12 @@ func (w *Workspace) environmentChanges(envs []model.Environment, files []string,
 	return changes, nil
 }
 
-// NewEnvironment creates <environments dir>/<name>.yaml with a fresh id and
+// New creates <environments dir>/<name>.yaml with a fresh id and
 // no variables, and loads it; it returns the file. The name must be a plain
 // name; a bad name or an existing file is FLW-WRITE-002.
-func (w *Workspace) NewEnvironment(name string) (string, error) {
+func (fa Environments) New(name string) (string, error) {
+	w := fa.w
+
 	if !w.validName("", name) {
 		return "", w.nameRefusal("", "environments/"+name)
 	}
@@ -167,13 +177,15 @@ func (w *Workspace) NewEnvironment(name string) (string, error) {
 	return file, nil
 }
 
-// CollectionEnvironments reads the environment files a collection ships in
+// ForCollection reads the environment files a collection ships in
 // its own environments directory. The workspace does not use them (its
 // environments are global); they are offered for copying into it, for
 // example from an example or a colleague's collection. A collection
 // without the directory has none. Problems with single files are
 // diagnostics; an unknown collection is FLW-WS-005.
-func (w *Workspace) CollectionEnvironments(collection model.ID) ([]model.Environment, diag.List, error) {
+func (fa Environments) ForCollection(collection model.ID) ([]model.Environment, diag.List, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -183,7 +195,7 @@ func (w *Workspace) CollectionEnvironments(collection model.ID) ([]model.Environ
 	return w.store.LoadEnvironments(filepath.Join(c.Root, "environments"), "")
 }
 
-// ShareEnvironment writes the workspace's environment name into the collection's own environments folder
+// Share writes the workspace's environment name into the collection's own environments folder
 // (<collection>/environments/<name>.yaml), so it goes with the collection, in git, to a colleague. It keeps the
 // colour, the base it builds on, and each variable with its kind; a secret is written as a declaration only, with no
 // value, because the values live in the vault. The copy gets a fresh id and no vault scope, as a collection's own
@@ -194,7 +206,9 @@ func (w *Workspace) CollectionEnvironments(collection model.ID) ([]model.Environ
 // environment the colleague lacks.
 //
 // Before: environments could be imported from a collection but never exported to one, so a team shared them by hand.
-func (w *Workspace) ShareEnvironment(collection model.ID, name string, overwrite bool) (file string, existed bool, notes []string, err error) {
+func (fa Environments) Share(collection model.ID, name string, overwrite bool) (file string, existed bool, notes []string, err error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	i := slices.IndexFunc(w.globalEnvs, func(x model.Environment) bool { return x.Name == name })
@@ -252,12 +266,14 @@ func (w *Workspace) collectionHasEnvironment(c model.Collection, base, except st
 	return err == nil
 }
 
-// DeleteEnvironment removes an environment file and the secret values it declared from the vault: they are for good
+// Delete removes an environment file and the secret values it declared from the vault: they are for good
 // with it, and left behind they would sit in the vault with nothing to show or remove them. An environment that
 // declares no secret does not touch the vault, so deleting it never asks to unlock it. When the file is gone but the
 // vault could not be cleaned (locked, no way to ask), the error says so, and `flowi secret prune` finishes the job.
 // An unknown file is FLW-REQ-004.
-func (w *Workspace) DeleteEnvironment(file string) error {
+func (fa Environments) Delete(file string) error {
+	w := fa.w
+
 	w.mu.RLock()
 	i := slices.IndexFunc(w.globalEnvs, func(x model.Environment) bool { return x.File == file })
 	var gone model.Environment

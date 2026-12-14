@@ -19,7 +19,7 @@ func petsWithFlow(t *testing.T) (*Workspace, model.ID) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	return w, c
@@ -43,7 +43,7 @@ func TestImpactAgainst_Given_the_new_spec_drops_a_field_a_flow_reads_Then_the_fl
 	spec := changedSpec(t, "        name: { type: string }", "        label: { type: string }", "required: [name]", "required: [label]")
 
 	// Act
-	got, _, err := w.ImpactAgainst(c, "", spec)
+	got, _, err := w.Specs().ImpactAgainst(c, "", spec)
 
 	// Assert
 	if err != nil || len(got.Breakages) != 1 {
@@ -61,7 +61,7 @@ func TestImpactAgainst_Given_the_new_spec_drops_an_operation_Then_its_consumers_
 	spec := changedSpec(t, "      operationId: getPet\n      tags: [pets]", "      operationId: fetchPet\n      tags: [pets]")
 
 	// Act
-	got, _, err := w.ImpactAgainst(c, "", spec)
+	got, _, err := w.Specs().ImpactAgainst(c, "", spec)
 
 	// Assert
 	if err != nil || len(got.Breakages) == 0 {
@@ -79,7 +79,7 @@ func TestImpactAgainst_Given_an_unchanged_spec_Then_nothing_is_broken(t *testing
 	w, c := petsWithFlow(t)
 
 	// Act
-	got, _, err := w.ImpactAgainst(c, "", changedSpec(t))
+	got, _, err := w.Specs().ImpactAgainst(c, "", changedSpec(t))
 
 	// Assert
 	if err != nil || got.Broken() {
@@ -92,7 +92,7 @@ func TestImpactAgainst_Given_a_name_the_collection_does_not_keep_Then_it_says_so
 	w, c := petsWithFlow(t)
 
 	// Act
-	_, _, err := w.ImpactAgainst(c, "nope", changedSpec(t))
+	_, _, err := w.Specs().ImpactAgainst(c, "nope", changedSpec(t))
 
 	// Assert
 	if !errors.Is(err, ErrNoKeptSpec) {

@@ -18,7 +18,7 @@ func tokenWorkspace(t *testing.T, environ ...string) (*Workspace, env) {
 func TestTriggerToken_Given_none_set_Then_not_ok(t *testing.T) {
 	w, _ := tokenWorkspace(t)
 
-	got, ok, err := w.TriggerToken()
+	got, ok, err := w.Auth().TriggerToken()
 
 	if err != nil || ok || got != "" {
 		t.Fatalf("got %q %v %v", got, ok, err)
@@ -28,12 +28,12 @@ func TestTriggerToken_Given_none_set_Then_not_ok(t *testing.T) {
 func TestNewTriggerToken_should_generate_store_and_rotate(t *testing.T) {
 	w, e := tokenWorkspace(t)
 
-	first, err := w.NewTriggerToken()
+	first, err := w.Auth().NewTriggerToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, ok, err := w.TriggerToken()
-	second, err2 := w.NewTriggerToken()
+	stored, ok, err := w.Auth().TriggerToken()
+	second, err2 := w.Auth().NewTriggerToken()
 
 	if err != nil || err2 != nil || !ok || stored != first {
 		t.Fatalf("stored %q (ok %v, %v), first %q", stored, ok, err, first)
@@ -49,11 +49,11 @@ func TestNewTriggerToken_should_generate_store_and_rotate(t *testing.T) {
 
 func TestTriggerToken_should_prefer_the_environment_override(t *testing.T) {
 	w, _ := tokenWorkspace(t, "FLOWI_SECRET_SERVE_TRIGGER_TOKEN=from-env")
-	if _, err := w.NewTriggerToken(); err != nil {
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
 
-	got, ok, err := w.TriggerToken()
+	got, ok, err := w.Auth().TriggerToken()
 
 	if err != nil || !ok || got != "from-env" {
 		t.Fatalf("got %q %v %v", got, ok, err)
@@ -62,12 +62,12 @@ func TestTriggerToken_should_prefer_the_environment_override(t *testing.T) {
 
 func TestHasTriggerToken_should_say_whether_a_token_exists_without_reading_it(t *testing.T) {
 	w, _ := tokenWorkspace(t)
-	before, errBefore := w.HasTriggerToken()
-	if _, err := w.NewTriggerToken(); err != nil {
+	before, errBefore := w.Auth().HasTriggerToken()
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
 
-	after, errAfter := w.HasTriggerToken()
+	after, errAfter := w.Auth().HasTriggerToken()
 
 	if errBefore != nil || errAfter != nil || before || !after {
 		t.Fatalf("before %v (%v), after %v (%v)", before, errBefore, after, errAfter)

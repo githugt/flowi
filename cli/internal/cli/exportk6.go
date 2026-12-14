@@ -46,17 +46,17 @@ func runExportK6(cmd *cobra.Command, i do.Injector, args []string, collection, r
 	}
 	var res flowi.K6Export
 	if folder {
-		id, ferr := s.Workspace.FindCollection(collection)
+		id, ferr := s.Workspace.Collections().Find(collection)
 		if ferr != nil {
 			return ferr
 		}
-		res, err = s.Workspace.ExportK6Requests(id, requests)
+		res, err = s.Workspace.Exports().K6Requests(id, requests)
 	} else {
-		target, ferr := s.Workspace.FindFlow(args[0], collection)
+		target, ferr := s.Workspace.Flows().Find(args[0], collection)
 		if ferr != nil {
 			return ferr
 		}
-		res, err = s.Workspace.ExportK6(target)
+		res, err = s.Workspace.Exports().K6(target)
 	}
 	if err != nil {
 		return err

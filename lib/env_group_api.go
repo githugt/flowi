@@ -11,17 +11,19 @@ import (
 
 // Environment groups come from two places: the list in workspace.yaml (`environment_groups:`), which is what lets a
 // group exist with no environment in it, and the `groups:` line of the environment files, so a group that came with a
-// shared file is there without being listed. EnvironmentGroups is their union.
+// shared file is there without being listed. Environments.Groups is their union.
 
-// EnvironmentGroups lists the named environment groups, sorted: those listed in workspace.yaml and those an
+// Groups lists the named environment groups, sorted: those listed in workspace.yaml and those an
 // environment names. A listed name that cannot be a group (model.CheckGroup) is left out.
-func (w *Workspace) EnvironmentGroups() []string {
+func (fa Environments) Groups() []string {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return w.environmentGroups()
 }
 
-// environmentGroups is EnvironmentGroups for a caller that holds mu.
+// environmentGroups is Environments.Groups for a caller that holds mu.
 func (w *Workspace) environmentGroups() []string {
 	all := slices.Clone(model.EnvironmentGroups(w.globalEnvs))
 	for _, g := range w.model.EnvironmentGroups {
@@ -33,11 +35,13 @@ func (w *Workspace) environmentGroups() []string {
 	return all
 }
 
-// AddEnvironmentGroup makes a group with no environment in it, kept in workspace.yaml. A name that cannot be a group
+// AddGroup makes a group with no environment in it, kept in workspace.yaml. A name that cannot be a group
 // or that is taken is FLW-REQ-014 and nothing is written.
 //
 // Before: a group existed only while an environment named it, so one could not be made first and filled afterwards.
-func (w *Workspace) AddEnvironmentGroup(name string) error {
+func (fa Environments) AddGroup(name string) error {
+	w := fa.w
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err := checkNewGroup(name, w.environmentGroups()); err != nil {
@@ -48,10 +52,12 @@ func (w *Workspace) AddEnvironmentGroup(name string) error {
 	return w.saveModel(next)
 }
 
-// RenameEnvironmentGroup gives the group from the name to: each of its environments swaps the one name for the other
-// and keeps its other groups (see SetEnvironmentGroups, whose refusals apply), and the listed name changes with them. Renaming into a group that exists, or renaming one that is not
+// RenameGroup gives the group from the name to: each of its environments swaps the one name for the other
+// and keeps its other groups (see Environments.SetGroups, whose refusals apply), and the listed name changes with them. Renaming into a group that exists, or renaming one that is not
 // there, is FLW-REQ-014. The default group has no name to change.
-func (w *Workspace) RenameEnvironmentGroup(from, to string, o SaveOptions) error {
+func (fa Environments) RenameGroup(from, to string, o SaveOptions) error {
+	w := fa.w
+
 	w.mu.RLock()
 	groups := w.environmentGroups()
 	w.mu.RUnlock()
@@ -74,10 +80,12 @@ func (w *Workspace) RenameEnvironmentGroup(from, to string, o SaveOptions) error
 	})
 }
 
-// DeleteEnvironmentGroup removes a group: each of its environments leaves it (one left in no other group is then in the
+// DeleteGroup removes a group: each of its environments leaves it (one left in no other group is then in the
 // default group), and none is deleted. A group
 // that is not there is FLW-REQ-014; the default group cannot be deleted.
-func (w *Workspace) DeleteEnvironmentGroup(name string, o SaveOptions) error {
+func (fa Environments) DeleteGroup(name string, o SaveOptions) error {
+	w := fa.w
+
 	w.mu.RLock()
 	groups := w.environmentGroups()
 	w.mu.RUnlock()

@@ -14,22 +14,22 @@ var _ vm.PreferencesBackend = (*Workspace)(nil)
 
 func (b *Workspace) Settings(collection model.ID) settings.Resolved {
 	b.guard.Check("Settings")
-	return b.w().Settings(flowi.Scope{Collection: collection})
+	return b.w().Settings().Resolved(flowi.Scope{Collection: collection})
 }
 
 func (b *Workspace) SetUserSetting(key, raw string) error {
 	b.guard.Check("SetSetting")
-	return b.w().SetSetting(settings.LayerUser, key, raw)
+	return b.w().Settings().Set(settings.LayerUser, key, raw)
 }
 
 func (b *Workspace) ResetUserSetting(key string) error {
 	b.guard.Check("ResetSetting")
-	return b.w().ResetSetting(settings.LayerUser, key)
+	return b.w().Settings().Reset(settings.LayerUser, key)
 }
 
 // AllowSecretHost lets secrets be sent to host, in the person's own settings.
 func (b *Workspace) AllowSecretHost(host string) error {
 	b.guard.Check("AllowSecretHost")
-	_, err := b.w().AllowSecretHost(host)
+	_, err := b.w().Secrets().AllowHost(host)
 	return err
 }

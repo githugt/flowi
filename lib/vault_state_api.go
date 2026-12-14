@@ -17,7 +17,9 @@ type VaultState struct {
 }
 
 // VaultState reports whether the vault is open and when it will lock. It opens nothing and asks for nothing.
-func (w *Workspace) VaultState() VaultState {
+func (fa Secrets) VaultState() VaultState {
+	w := fa.w
+
 	st := w.secrets().Status()
 	auto := w.vaultAutoLock()
 	out := VaultState{Exists: st.Exists, Unlocked: st.Unlocked, Prompts: st.Prompts, AutoLock: auto}
@@ -28,14 +30,20 @@ func (w *Workspace) VaultState() VaultState {
 }
 
 // LockVault forgets the vault's key now. The next use opens it again, asking for the passphrase when it has one.
-func (w *Workspace) LockVault() { w.secrets().Lock() }
+func (fa Secrets) LockVault() {
+	w := fa.w
+	w.secrets().Lock()
+}
 
 // AutoLockVault locks the vault when vault.auto_lock says it has been idle long enough, and says whether it did.
 // A caller with a clock (the window) calls it from time to time.
-func (w *Workspace) AutoLockVault() bool { return w.secrets().LockIfIdle(w.vaultAutoLock()) }
+func (fa Secrets) AutoLockVault() bool {
+	w := fa.w
+	return w.secrets().LockIfIdle(w.vaultAutoLock())
+}
 
 func (w *Workspace) vaultAutoLock() time.Duration {
-	v, _ := w.Settings(Scope{}).Get("vault.auto_lock")
+	v, _ := w.Settings().Resolved(Scope{}).Get("vault.auto_lock")
 	d, _ := v.Value.(time.Duration)
 	return d
 }

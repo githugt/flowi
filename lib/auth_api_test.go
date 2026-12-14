@@ -24,8 +24,8 @@ func apiKeyAuth(value string) model.Auth {
 // has the given auth block.
 func echoWithAuth(t *testing.T, w *Workspace, auth *model.Auth) RequestTarget {
 	t.Helper()
-	c := w.Collections()[0]
-	target, err := w.NewRequest(c.Manifest.ID, "named/echo")
+	c := w.Collections().List()[0]
+	target, err := w.Requests().New(c.Manifest.ID, "named/echo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func echoWithAuth(t *testing.T, w *Workspace, auth *model.Auth) RequestTarget {
 	}
 	r.Versions[0].URL = "{{base_url}}/echo"
 	r.Versions[0].Auth = auth
-	if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	return target
@@ -44,9 +44,9 @@ func echoWithAuth(t *testing.T, w *Workspace, auth *model.Auth) RequestTarget {
 // Before: a collection had no place to keep an authentication, so nothing could be created or listed.
 func TestNewNamedAuth_Given_a_name_and_a_scheme_When_created_Then_the_file_is_written_and_it_is_listed(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	target, err := w.NewNamedAuth(c.Manifest.ID, "partner-key", "The partner API key", apiKeyAuth("{{secret.password}}"))
+	target, err := w.Auth().NewNamed(c.Manifest.ID, "partner-key", "The partner API key", apiKeyAuth("{{secret.password}}"))
 
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestNewNamedAuth_Given_a_name_and_a_scheme_When_created_Then_the_file_is_wr
 	if _, err := os.Stat(filepath.Join(c.Root, "auths", "partner-key.auth.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("the workspace has errors after creating an authentication: %v", diags)
 	}
 }
@@ -66,13 +66,13 @@ func TestNewNamedAuth_Given_a_name_and_a_scheme_When_created_Then_the_file_is_wr
 // Before: nothing stopped two authentications from sharing the name requests use them by.
 func TestNewNamedAuth_Given_a_name_that_exists_or_has_a_folder_When_created_Then_FLW_WRITE_008(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	if _, err := w.NewNamedAuth(c.Manifest.ID, "partner-key", "", apiKeyAuth("k")); err != nil {
+	c := w.Collections().List()[0]
+	if _, err := w.Auth().NewNamed(c.Manifest.ID, "partner-key", "", apiKeyAuth("k")); err != nil {
 		t.Fatal(err)
 	}
 
 	for _, name := range []string{"partner-key", "team/key", "", " lead", "two  spaces", ".hidden"} {
-		_, err := w.NewNamedAuth(c.Manifest.ID, name, "", apiKeyAuth("k"))
+		_, err := w.Auth().NewNamed(c.Manifest.ID, name, "", apiKeyAuth("k"))
 
 		var le *diag.ListError
 		if !errors.As(err, &le) || le.List[0].Code != diag.CodeWriteAuthName {
@@ -84,10 +84,10 @@ func TestNewNamedAuth_Given_a_name_that_exists_or_has_a_folder_When_created_Then
 // Before: a saved authentication could not be changed without editing its file by hand.
 func TestSaveNamedAuth_Given_new_parameters_When_saved_Then_they_are_kept_and_the_name_is_not_changed(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	target, _ := w.NewNamedAuth(c.Manifest.ID, "partner-key", "", apiKeyAuth("old"))
+	c := w.Collections().List()[0]
+	target, _ := w.Auth().NewNamed(c.Manifest.ID, "partner-key", "", apiKeyAuth("old"))
 
-	err := w.SaveNamedAuth(target, model.NamedAuth{Meta: model.Meta{Name: "renamed", Description: "now digest"},
+	err := w.Auth().SaveNamed(target, model.NamedAuth{Meta: model.Meta{Name: "renamed", Description: "now digest"},
 		Auth: model.Auth{Type: model.AuthDigest, Params: []model.KeyValue{{Key: "username", Value: "ada"}}}}, SaveOptions{})
 
 	if err != nil {
@@ -102,15 +102,15 @@ func TestSaveNamedAuth_Given_new_parameters_When_saved_Then_they_are_kept_and_th
 // Before: deleting had nothing to report about the requests left pointing at the authentication.
 func TestDeleteNamedAuth_Given_a_request_uses_it_When_deleted_Then_uses_were_reported_and_validation_names_the_request(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	target, _ := w.NewNamedAuth(c.Manifest.ID, "partner-key", "", apiKeyAuth("k"))
+	c := w.Collections().List()[0]
+	target, _ := w.Auth().NewNamed(c.Manifest.ID, "partner-key", "", apiKeyAuth("k"))
 	req := echoWithAuth(t, w, &model.Auth{Use: "partner-key"})
 	uses, err := w.namedAuthUses(target)
 	if err != nil || len(uses) != 1 || uses[0].Request != req || uses[0].Path != "named/echo" || uses[0].Version != "1" {
 		t.Fatalf("uses %+v err %v", uses, err)
 	}
 
-	err = w.DeleteNamedAuth(target)
+	err = w.Auth().DeleteNamed(target)
 
 	if err != nil {
 		t.Fatal(err)
@@ -119,13 +119,13 @@ func TestDeleteNamedAuth_Given_a_request_uses_it_When_deleted_Then_uses_were_rep
 		t.Fatal("the authentication is still there")
 	}
 	var found bool
-	for _, d := range w.Validate() {
+	for _, d := range w.Maintenance().Validate() {
 		found = found || d.Code == diag.CodeAuthUnknown
 	}
 	if !found {
-		t.Fatalf("no FLW-AUTH-002 in %v", w.Validate())
+		t.Fatalf("no FLW-AUTH-002 in %v", w.Maintenance().Validate())
 	}
-	_, err = w.SendRequest(context.Background(), req, SendOptions{Env: "local"})
+	_, err = w.Sending().Send(context.Background(), req, SendOptions{Env: "local"})
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeAuthUnknown {
 		t.Fatalf("send: got %v", err)
@@ -135,13 +135,13 @@ func TestDeleteNamedAuth_Given_a_request_uses_it_When_deleted_Then_uses_were_rep
 // Before: auth: {use: name} was read as an auth block with no scheme, and the request went out without credentials.
 func TestSendRequest_Given_a_version_uses_a_named_auth_When_sent_Then_the_named_auth_is_applied(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	if _, err := w.NewNamedAuth(c.Manifest.ID, "partner-key", "", apiKeyAuth("{{secret.password}}")); err != nil {
+	c := w.Collections().List()[0]
+	if _, err := w.Auth().NewNamed(c.Manifest.ID, "partner-key", "", apiKeyAuth("{{secret.password}}")); err != nil {
 		t.Fatal(err)
 	}
 	req := echoWithAuth(t, w, &model.Auth{Use: "partner-key"})
 
-	s, err := w.SendRequest(context.Background(), req, SendOptions{Env: "local"})
+	s, err := w.Sending().Send(context.Background(), req, SendOptions{Env: "local"})
 
 	if err != nil {
 		t.Fatal(err)
@@ -164,14 +164,14 @@ func TestSendRequest_Given_a_version_uses_a_named_auth_When_sent_Then_the_named_
 // Before: an authentication could not be renamed; deleting and recreating it left its requests detached.
 func TestRenameNamedAuth_Given_requests_use_it_When_renamed_Then_they_follow_the_new_name(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	target, err := w.NewNamedAuth(c.Manifest.ID, "partner-key", "", apiKeyAuth("{{secret.password}}"))
+	c := w.Collections().List()[0]
+	target, err := w.Auth().NewNamed(c.Manifest.ID, "partner-key", "", apiKeyAuth("{{secret.password}}"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := echoWithAuth(t, w, &model.Auth{Use: "partner-key"})
 
-	err = w.RenameNamedAuth(target, "partner", SaveOptions{})
+	err = w.Auth().RenameNamed(target, "partner", SaveOptions{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestRenameNamedAuth_Given_requests_use_it_When_renamed_Then_they_follow_the
 	if _, err := w.namedAuth(target); err != nil {
 		t.Fatalf("the id no longer resolves: %v", err)
 	}
-	if err := w.RenameNamedAuth(target, "a/b", SaveOptions{}); err == nil {
+	if err := w.Auth().RenameNamed(target, "a/b", SaveOptions{}); err == nil {
 		t.Fatal("a name with a folder was accepted")
 	}
 }
@@ -192,9 +192,9 @@ func TestRenameNamedAuth_Given_requests_use_it_When_renamed_Then_they_follow_the
 // Before: a name with a space ("Example api-key") was refused, although a file name may have one.
 func TestNewNamedAuth_Given_a_name_with_a_space_Then_it_is_made_unless_names_spaces_is_off(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	target, err := w.NewNamedAuth(c.Manifest.ID, "Example api-key", "", apiKeyAuth("k"))
+	target, err := w.Auth().NewNamed(c.Manifest.ID, "Example api-key", "", apiKeyAuth("k"))
 
 	if err != nil {
 		t.Fatalf("the default allows a space: %v", err)
@@ -206,10 +206,10 @@ func TestNewNamedAuth_Given_a_name_with_a_space_Then_it_is_made_unless_names_spa
 		t.Fatalf("%+v %v", a, err)
 	}
 
-	if err := w.SetSetting(settings.LayerUser, "names.spaces", "false"); err != nil {
+	if err := w.Settings().Set(settings.LayerUser, "names.spaces", "false"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = w.NewNamedAuth(c.Manifest.ID, "Second key", "", apiKeyAuth("k"))
+	_, err = w.Auth().NewNamed(c.Manifest.ID, "Second key", "", apiKeyAuth("k"))
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeWriteAuthName {
 		t.Fatalf("with names.spaces off: %v", err)

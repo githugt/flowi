@@ -23,7 +23,7 @@ func TestWorkspace_Given_a_pool_with_a_transport_When_a_setting_changes_Then_the
 		t.Fatalf("the pool %v holds no transport", deps.SendPool)
 	}
 
-	if err := w.SetSetting(settings.LayerUser, "http.version", "1.1"); err != nil {
+	if err := w.Settings().Set(settings.LayerUser, "http.version", "1.1"); err != nil {
 		t.Fatal(err)
 	}
 

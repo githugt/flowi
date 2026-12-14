@@ -13,7 +13,9 @@ import (
 )
 
 // WorkspaceConnections lists the connections of the workspace itself (workspace.yaml): the ones every collection can use.
-func (w *Workspace) WorkspaceConnections() []model.Connection {
+func (fa Settings) WorkspaceConnections() []model.Connection {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return slices.Clone(w.model.Connections)
@@ -24,7 +26,9 @@ func (w *Workspace) WorkspaceConnections() []model.Connection {
 // deleted connection leaves their address as it is. A connection that cannot be used (see model.Connection.Problem) or a
 // name given twice is refused (FLW-CONN-001) and nothing is saved. A request file with comments is FLW-WRITE-001 unless
 // o.DropComments, and nothing is saved either.
-func (w *Workspace) SetWorkspaceConnections(conns []model.Connection, o SaveOptions) error {
+func (fa Settings) SetWorkspaceConnections(conns []model.Connection, o SaveOptions) error {
+	w := fa.w
+
 	if err := checkConnections(conns); err != nil {
 		return err
 	}
@@ -55,8 +59,10 @@ func (w *Workspace) SetWorkspaceConnections(conns []model.Connection, o SaveOpti
 }
 
 // SetCollectionConnections replaces the connections of a collection, written to its flowi.yaml, and carries the change
-// into the requests of that collection that use them; refused as SetWorkspaceConnections refuses them.
-func (w *Workspace) SetCollectionConnections(collection model.ID, conns []model.Connection, o SaveOptions) error {
+// into the requests of that collection that use them; refused as Settings.SetWorkspaceConnections refuses them.
+func (fa Settings) SetCollectionConnections(collection model.ID, conns []model.Connection, o SaveOptions) error {
+	w := fa.w
+
 	if err := checkConnections(conns); err != nil {
 		return err
 	}
@@ -156,7 +162,7 @@ func (w *Workspace) checkRewritable(cols []model.Collection, edits map[model.ID]
 func (w *Workspace) saveRebased(edits map[model.ID][]model.Request, o SaveOptions) error {
 	for collection, reqs := range edits {
 		for _, r := range reqs {
-			if err := w.SaveRequest(RequestTarget{Collection: collection, Request: r.ID}, r, o); err != nil {
+			if err := w.Requests().Save(RequestTarget{Collection: collection, Request: r.ID}, r, o); err != nil {
 				return fmt.Errorf("updating %s: %w", r.Path, err)
 			}
 		}

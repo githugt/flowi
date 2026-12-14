@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package flowi
+// Package sendscope works out which flow files a send or a flow run leaves out, so that an error in a file it never
+// touches does not stop it.
+package sendscope
 
 import "github.com/githugt/flowi/lib/model"
 
-// flowFilesNotRun are the files of the flows a send of r does not run. A send builds one request and runs its
+// FlowFilesNotRun are the files of the flows a send of r does not run. A send builds one request and runs its
 // hooks, so a flow only matters to it when a hook calls it (directly, or through a subflow). A flow that merely
 // uses the request, and whatever it adds around it, is the flow's own business: its errors are shown in the
 // problems list but must not stop the request being sent.
-func flowFilesNotRun(all []model.Collection, c model.Collection, r model.Request) map[string]bool {
+func FlowFilesNotRun(all []model.Collection, c model.Collection, r model.Request) map[string]bool {
 	run := hookFlowsOf(all, c, r)
 	skipped := map[string]bool{}
 	for _, coll := range all {
@@ -35,7 +37,7 @@ func hookFlowsOf(all []model.Collection, c model.Collection, r model.Request) ma
 		refs = refs[1:]
 		for _, coll := range all {
 			for _, f := range coll.Flows {
-				if run[f.File] || !refersTo(ref, f) {
+				if run[f.File] || !RefersTo(ref, f) {
 					continue
 				}
 				run[f.File] = true
@@ -84,15 +86,16 @@ func subflowRefs(nodes []model.Node) []model.Ref {
 	return refs
 }
 
-func refersTo(ref model.Ref, f model.Flow) bool {
+// RefersTo says whether ref names flow f.
+func RefersTo(ref model.Ref, f model.Flow) bool {
 	return (ref.ID != "" && ref.ID == f.ID) || (ref.Path != "" && ref.Path == f.Path)
 }
 
-// filesNotRun are the files a send of r does not use: the flows its hooks do not call (flowFilesNotRun) and the
+// OfSend are the files a send of r does not use: the flows its hooks do not call (FlowFilesNotRun) and the
 // other requests those flows do not send. A mistake in one request, such as a query a database request may not
 // run, is that request's own business and must not stop a different request being sent.
-func filesNotRun(all []model.Collection, c model.Collection, r model.Request) map[string]bool {
-	skipped := flowFilesNotRun(all, c, r)
+func OfSend(all []model.Collection, c model.Collection, r model.Request) map[string]bool {
+	skipped := FlowFilesNotRun(all, c, r)
 	var refs []model.Ref
 	for _, h := range hookSets(c, r) {
 		refs = append(refs, hookRequestRefs(h)...)
@@ -130,10 +133,10 @@ func requestRefs(nodes []model.Node) []model.Ref {
 	return refs
 }
 
-// filesNotRunByFlow are the files a run of flow f does not use: the flows it does not call (as subflows, or from the
+// OfFlow are the files a run of flow f does not use: the flows it does not call (as subflows, or from the
 // hooks of the requests it sends) and the requests it does not send. Like a send, a run must not be stopped by a
-// mistake in a file it never touches. Unclear references count as used, as in filesNotRun.
-func filesNotRunByFlow(all []model.Collection, f model.Flow) map[string]bool {
+// mistake in a file it never touches. Unclear references count as used, as in OfSend.
+func OfFlow(all []model.Collection, f model.Flow) map[string]bool {
 	flowsRun := map[string]bool{f.File: true}
 	reqsRun := map[string]bool{}
 	flowQueue := []model.Flow{f}
@@ -187,7 +190,7 @@ func newlyCalledFlows(all []model.Collection, refs []model.Ref, run map[string]b
 	for _, ref := range refs {
 		for _, coll := range all {
 			for _, g := range coll.Flows {
-				if !run[g.File] && refersTo(ref, g) {
+				if !run[g.File] && RefersTo(ref, g) {
 					run[g.File] = true
 					found = append(found, g)
 				}

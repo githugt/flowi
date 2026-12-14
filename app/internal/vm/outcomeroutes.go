@@ -26,53 +26,83 @@ type OutcomeRoute struct {
 func OutcomeRoutes(c model.Collection, request model.ID) []OutcomeRoute {
 	var out []OutcomeRoute
 	sends := sendsRequest(c, request)
-	named := func(from model.Node, outcome string) bool {
-		own := from.Request.Outcomes
-		return len(own) == 0 || slices.ContainsFunc(own, func(o model.Outcome) bool { return o.Name == outcome })
-	}
-	var walk func(flow string, list []model.Node)
-	walk = func(flow string, list []model.Node) {
-		for i, from := range list {
-			if sends(from) {
-				for j, to := range list {
-					if j == i {
-						continue
-					}
-					add := func(outcome string) {
-						if named(from, outcome) {
-							out = append(out, OutcomeRoute{Outcome: outcome, Flow: flow, From: stepName(from), To: stepName(to)})
-						}
-					}
-					needs, after := slices.Contains(to.Needs, from.ID), slices.Contains(to.AfterFailureOf, from.ID)
-					if needs {
-						add(model.OutcomeSuccess)
-					}
-					if after {
-						add(model.OutcomeFailure)
-					}
-					if !needs && !after && j == i+1 && len(to.Needs) == 0 && len(to.AfterFailureOf) == 0 && len(to.AfterOutcome) == 0 && !to.Unlinked {
-						add(model.OutcomeSuccess) // a step with no arrow of its own follows the one before it
-					}
-					for _, entry := range to.AfterOutcome {
-						if step, name, ok := strings.Cut(entry, ":"); ok && step == from.ID {
-							add(name)
-						}
-					}
-				}
-			}
-			for _, children := range from.Children() {
-				walk(flow, children)
-			}
-		}
-	}
 	for _, f := range c.Flows {
-		label := f.Path
-		if label == "" {
-			label = f.Name
-		}
-		walk(label, f.Nodes)
+		out = append(out, routesInList(flowLabel(f), f.Nodes, sends)...)
 	}
 	return out
+}
+
+// flowLabel is the flow's path, or its name when it has none.
+func flowLabel(f model.Flow) string {
+	if f.Path == "" {
+		return f.Name
+	}
+	return f.Path
+}
+
+// routesInList lists the arrows leaving the steps of list that send the request, and then those of the steps nested
+// inside them.
+func routesInList(flow string, list []model.Node, sends func(model.Node) bool) []OutcomeRoute {
+	var out []OutcomeRoute
+	for i, from := range list {
+		if sends(from) {
+			out = append(out, routesFrom(flow, list, i)...)
+		}
+		for _, children := range from.Children() {
+			out = append(out, routesInList(flow, children, sends)...)
+		}
+	}
+	return out
+}
+
+// routesFrom lists the arrows from list[i] to the other steps of the list, for the outcomes the step gives.
+func routesFrom(flow string, list []model.Node, i int) []OutcomeRoute {
+	from := list[i]
+	var out []OutcomeRoute
+	for j, to := range list {
+		if j == i {
+			continue
+		}
+		for _, outcome := range outcomesLeadingTo(from, to, j == i+1) {
+			if givesOutcome(from, outcome) {
+				out = append(out, OutcomeRoute{Outcome: outcome, Flow: flow, From: stepName(from), To: stepName(to)})
+			}
+		}
+	}
+	return out
+}
+
+// givesOutcome says whether the step can end with the outcome: a step with outcomes of its own only has those.
+func givesOutcome(from model.Node, outcome string) bool {
+	own := from.Request.Outcomes
+	return len(own) == 0 || slices.ContainsFunc(own, func(o model.Outcome) bool { return o.Name == outcome })
+}
+
+// outcomesLeadingTo names the outcomes of from after which the step to runs. next says to is the step right after
+// from in the list.
+func outcomesLeadingTo(from, to model.Node, next bool) []string {
+	var out []string
+	needs, after := slices.Contains(to.Needs, from.ID), slices.Contains(to.AfterFailureOf, from.ID)
+	if needs {
+		out = append(out, model.OutcomeSuccess)
+	}
+	if after {
+		out = append(out, model.OutcomeFailure)
+	}
+	if !needs && !after && next && hasNoArrow(to) {
+		out = append(out, model.OutcomeSuccess) // a step with no arrow of its own follows the one before it
+	}
+	for _, entry := range to.AfterOutcome {
+		if step, name, ok := strings.Cut(entry, ":"); ok && step == from.ID {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// hasNoArrow says whether a step waits for nothing and was not set apart, so it follows the step before it.
+func hasNoArrow(n model.Node) bool {
+	return len(n.Needs) == 0 && len(n.AfterFailureOf) == 0 && len(n.AfterOutcome) == 0 && !n.Unlinked
 }
 
 // ExtractedText is a value an extraction took, as text for a row: a string as it is, anything else as JSON, cut
@@ -121,10 +151,7 @@ func RouteSources(c model.Collection, request model.ID) []RouteSource {
 	var out []RouteSource
 	sends := sendsRequest(c, request)
 	for _, f := range c.Flows {
-		label := f.Path
-		if label == "" {
-			label = f.Name
-		}
+		label := flowLabel(f)
 		var walk func(list []model.Node)
 		walk = func(list []model.Node) {
 			for i, from := range list {

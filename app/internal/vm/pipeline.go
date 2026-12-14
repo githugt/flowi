@@ -136,20 +136,25 @@ func (t *Trace) Apply(e engine.Event) {
 			t.phase = ev.Phase
 		}
 	case engine.ResponseReceived:
-		if ev.Depth != 0 {
-			break
+		if ev.Depth == 0 {
+			t.applyResponse(ev)
 		}
-		t.phase = ""
-		if ev.Error != "" {
-			t.results["api"] = stepResult{state: StepFailed, reason: ev.Error}
-			break
-		}
-		detail := strconv.Itoa(ev.Status)
-		if ev.Outcome != "" {
-			detail = ev.Outcome // an async request has no status
-		}
-		t.results["api"] = stepResult{state: StepPassed, detail: detail, took: ev.Duration}
 	}
+}
+
+// applyResponse records the response of the request itself: the step passes with its status (or outcome) and fails
+// with the error.
+func (t *Trace) applyResponse(ev engine.ResponseReceived) {
+	t.phase = ""
+	if ev.Error != "" {
+		t.results["api"] = stepResult{state: StepFailed, reason: ev.Error}
+		return
+	}
+	detail := strconv.Itoa(ev.Status)
+	if ev.Outcome != "" {
+		detail = ev.Outcome // an async request has no status
+	}
+	t.results["api"] = stepResult{state: StepPassed, detail: detail, took: ev.Duration}
 }
 
 func isHookLane(lane string) bool {

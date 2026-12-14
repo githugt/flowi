@@ -37,7 +37,9 @@ func (w *Workspace) tagsInUse(collection model.ID) ([]model.TagUse, error) {
 // SaveStatuses replaces the statuses collection adds to the defaults, written to its flowi.yaml. A definition that
 // cannot be used (a bad name, a colour or icon the window cannot draw, a name given twice) is FLW-STATUS-002 and
 // nothing is written. A name that matches a default changes that default's colour and icon.
-func (w *Workspace) SaveStatuses(collection model.ID, statuses []model.Status, o SaveOptions) error {
+func (fa Collections) SaveStatuses(collection model.ID, statuses []model.Status, o SaveOptions) error {
+	w := fa.w
+
 	seen := map[string]bool{}
 	for _, s := range statuses {
 		err := model.CheckStatus(s)
@@ -65,10 +67,12 @@ func (w *Workspace) SaveStatuses(collection model.ID, statuses []model.Status, o
 	return w.writeAndReloadLocked(collection, man.File, data, o)
 }
 
-// SetRequestLabels sets the tags and the development status of request t, in its file. status is "" for none of its
+// SetLabels sets the tags and the development status of request t, in its file. status is "" for none of its
 // own (a folder's then applies); a name the collection does not have is FLW-STATUS-001 and nothing is written. Tags
 // are cleaned (model.CleanTags). The versions and the working copy are left as they are.
-func (w *Workspace) SetRequestLabels(t RequestTarget, tags []string, status string, o SaveOptions) error {
+func (fa Requests) SetLabels(t RequestTarget, tags []string, status string, o SaveOptions) error {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)() // the request is saved as read here: no other save may land between
 	c, r, err := w.requestFor(t)
 	if err != nil {
@@ -81,8 +85,10 @@ func (w *Workspace) SetRequestLabels(t RequestTarget, tags []string, status stri
 	return w.saveRequestLocked(t, r, o)
 }
 
-// SetFlowLabels sets the tags and the development status of flow t, as SetRequestLabels does for a request.
-func (w *Workspace) SetFlowLabels(t FlowTarget, tags []string, status string, o SaveOptions) error {
+// SetLabels sets the tags and the development status of flow t, as Requests.SetLabels does for a request.
+func (fa Flows) SetLabels(t FlowTarget, tags []string, status string, o SaveOptions) error {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)() // the flow is saved as read here: no other save may land between
 	c, f, err := w.flowFor(t)
 	if err != nil {
@@ -98,7 +104,9 @@ func (w *Workspace) SetFlowLabels(t FlowTarget, tags []string, status string, o 
 // SetFolderLabels sets the tags and the development status of the folder dir under tree ("requests" or "flows") of
 // collection, in its _folder.yaml, which is created when it is not there yet. They apply to everything under the
 // folder. The folder's settings, hooks and order are kept.
-func (w *Workspace) SetFolderLabels(collection model.ID, tree, dir string, tags []string, status string, o SaveOptions) error {
+func (fa Collections) SetFolderLabels(collection model.ID, tree, dir string, tags []string, status string, o SaveOptions) error {
+	w := fa.w
+
 	defer w.lockCollection(collection)() // the folder file is rebuilt from this snapshot
 	w.mu.RLock()
 	c, ok := w.collection(collection)

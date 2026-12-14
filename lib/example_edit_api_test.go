@@ -14,10 +14,10 @@ func newExample(title string, status int, body string) examplefile.File {
 
 func TestSaveExample_Given_new_examples_When_saved_Then_each_gets_a_free_name_from_its_title(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 
-	first, err1 := w.SaveExample(target, "", newExample("Name missing", 400, `{"code": 400}`))
-	second, err2 := w.SaveExample(target, "", newExample("Name missing", 400, `{"code": 401}`))
+	first, err1 := w.Examples().Save(target, "", newExample("Name missing", 400, `{"code": 400}`))
+	second, err2 := w.Examples().Save(target, "", newExample("Name missing", 400, `{"code": 401}`))
 
 	if err1 != nil || err2 != nil || first != "name-missing" || second != "name-missing-2" {
 		t.Fatalf("names %q %q, errors %v %v", first, second, err1, err2)
@@ -26,18 +26,18 @@ func TestSaveExample_Given_new_examples_When_saved_Then_each_gets_a_free_name_fr
 
 func TestSaveExample_Given_a_second_default_When_saved_Then_the_first_loses_its_mark(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 	a := newExample("Created", 201, `{"id": 1}`)
 	a.Default = true
 	b := newExample("Conflict", 409, `{"code": 409}`)
 	b.Default = true
-	if _, err := w.SaveExample(target, "created", a); err != nil {
+	if _, err := w.Examples().Save(target, "created", a); err != nil {
 		t.Fatal(err)
 	}
 
 	// Before: nothing marked an example as the default, so the replayer guessed from the statuses.
-	_, err := w.SaveExample(target, "conflict", b)
-	list, _ := w.ListExamples(target)
+	_, err := w.Examples().Save(target, "conflict", b)
+	list, _ := w.Examples().List(target)
 
 	if err != nil || len(list) < 2 || list[0].Name != "conflict" || !list[0].Default {
 		t.Fatalf("list %+v, %v", list, err)
@@ -51,13 +51,13 @@ func TestSaveExample_Given_a_second_default_When_saved_Then_the_first_loses_its_
 
 func TestSetDefaultExample_Given_an_empty_name_When_called_Then_no_example_is_the_default(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 	a := newExample("Created", 201, `{"id": 1}`)
 	a.Default = true
-	_, _ = w.SaveExample(target, "created", a)
+	_, _ = w.Examples().Save(target, "created", a)
 
-	err := w.SetDefaultExample(target, "")
-	list, _ := w.ListExamples(target)
+	err := w.Examples().SetDefault(target, "")
+	list, _ := w.Examples().List(target)
 
 	if err != nil || list[0].Default {
 		t.Fatalf("list %+v, %v", list, err)
@@ -66,10 +66,10 @@ func TestSetDefaultExample_Given_an_empty_name_When_called_Then_no_example_is_th
 
 func TestReadExample_Given_a_name_that_reaches_outside_When_read_Then_it_is_refused(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 
-	_, errOut := w.ReadExample(target, "../../flowi")
-	_, errGone := w.ReadExample(target, "nothing-here")
+	_, errOut := w.Examples().Read(target, "../../flowi")
+	_, errGone := w.Examples().Read(target, "nothing-here")
 
 	if errOut == nil || errGone == nil {
 		t.Fatalf("errors %v %v", errOut, errGone)
@@ -79,9 +79,9 @@ func TestReadExample_Given_a_name_that_reaches_outside_When_read_Then_it_is_refu
 func TestExampleSamples_Given_an_example_and_a_saved_response_When_read_Then_both_bodies_of_that_status_come_back(t *testing.T) {
 	w := demoWorkspace(t)
 	target := sendAndPin(t, w)
-	_, _ = w.SaveExample(target, "bad", newExample("Bad", 401, `{"error": "x"}`))
+	_, _ = w.Examples().Save(target, "bad", newExample("Bad", 401, `{"error": "x"}`))
 
-	got, err := w.ExampleSamples(target, 200, "")
+	got, err := w.Examples().Samples(target, 200, "")
 
 	if err != nil || len(got) < 2 {
 		t.Fatalf("got %+v, %v", got, err)
@@ -102,7 +102,7 @@ func TestExampleSamples_Given_an_example_and_a_saved_response_When_read_Then_bot
 func TestExampleFromSaved_Given_a_saved_response_When_made_an_example_Then_it_keeps_the_answer_and_takes_the_title(t *testing.T) {
 	w := demoWorkspace(t)
 	target := sendAndPin(t, w)
-	stored, _ := w.StoredResponses(target)
+	stored, _ := w.Responses().Stored(target)
 	var saved StoredResponse
 	for _, s := range stored {
 		if s.Kind == StoredSaved && s.Name == "last" {
@@ -110,8 +110,8 @@ func TestExampleFromSaved_Given_a_saved_response_When_made_an_example_Then_it_ke
 		}
 	}
 
-	name, err := w.ExampleFromSaved(target, saved.Version, "last", examplefile.File{Title: "Signed in", Scenario: "Success"})
-	got, err2 := w.ReadExample(target, name)
+	name, err := w.Examples().FromSaved(target, saved.Version, "last", examplefile.File{Title: "Signed in", Scenario: "Success"})
+	got, err2 := w.Examples().Read(target, name)
 
 	if err != nil || err2 != nil || name != "signed-in" || got.Title != "Signed in" || got.Status != 200 || len(got.Body) == 0 {
 		t.Fatalf("name %q, %+v, %v %v", name, got, err, err2)
@@ -120,13 +120,13 @@ func TestExampleFromSaved_Given_a_saved_response_When_made_an_example_Then_it_ke
 
 func TestTryExampleCall_Given_a_condition_When_the_call_matches_Then_the_explanation_names_that_example(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
-	_, _ = w.SaveExample(target, "ok", newExample("Signed in", 200, `{"ok": true}`))
+	target, _ := w.Requests().Find("auth/login", "")
+	_, _ = w.Examples().Save(target, "ok", newExample("Signed in", 200, `{"ok": true}`))
 	nameless := newExample("Name missing", 400, `{"code": 400}`)
 	nameless.When = []examplefile.When{{Path: "body.name", Test: examplefile.TestMissing}}
-	_, _ = w.SaveExample(target, "nameless", nameless)
+	_, _ = w.Examples().Save(target, "nameless", nameless)
 
-	got, err := w.TryExampleCall(target, "", ExampleCall{Body: `{"host": "a"}`})
+	got, err := w.Examples().TryCall(target, "", ExampleCall{Body: `{"host": "a"}`})
 
 	if err != nil || !got.Found || got.Name != "nameless" || got.Status != 400 {
 		t.Fatalf("got %+v, %v", got, err)
@@ -135,12 +135,12 @@ func TestTryExampleCall_Given_a_condition_When_the_call_matches_Then_the_explana
 
 func TestGenerateExample_Given_a_request_with_a_learned_schema_When_generated_Then_an_example_fits_it(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
-	s, _ := w.SendRequest(t.Context(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	target, _ := w.Requests().Find("auth/login", "")
+	s, _ := w.Sending().Send(t.Context(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	_ = drain(s)
 
-	name, err := w.GenerateExample(target)
-	got, err2 := w.ReadExample(target, name)
+	name, err := w.Examples().Generate(target)
+	got, err2 := w.Examples().Read(target, name)
 
 	if err != nil || err2 != nil || name == "" || got.Status != 200 || got.Default {
 		t.Fatalf("name %q, %+v, %v %v", name, got, err, err2)
@@ -151,7 +151,7 @@ func TestExamplesOverview_Given_requests_When_listed_Then_each_has_its_examples_
 	w := demoWorkspace(t)
 	target := sendAndPin(t, w)
 
-	rows := w.ExamplesOverview()
+	rows := w.Examples().Overview()
 
 	var found bool
 	for _, r := range rows {

@@ -119,119 +119,119 @@ func (o *Opening) Folder() string {
 	return ""
 }
 
-// SpecOrigin is flowi.Workspace.SpecOrigin.
+// SpecOrigin is flowi.Specs.Origin.
 func (o *Opening) SpecOrigin(t flowi.RequestTarget, label string) (flowi.SpecOrigin, error) {
 	ws, err := o.ready()
 	if err != nil {
 		return flowi.SpecOrigin{}, err
 	}
-	return ws.SpecOrigin(t, label)
+	return ws.Specs().Origin(t, label)
 }
 
-// PreviewSpecOverlay is flowi.Workspace.PreviewSpecOverlay.
+// PreviewSpecOverlay is flowi.Specs.PreviewOverlay.
 func (o *Opening) PreviewSpecOverlay(t flowi.RequestTarget, v model.RequestVersion) (flowi.OverlayPlan, error) {
 	ws, err := o.ready()
 	if err != nil {
 		return flowi.OverlayPlan{}, err
 	}
-	return ws.PreviewSpecOverlay(t, v)
+	return ws.Specs().PreviewOverlay(t, v)
 }
 
-// ApplySpecOverlay is flowi.Workspace.ApplySpecOverlay.
+// ApplySpecOverlay is flowi.Specs.ApplyOverlay.
 func (o *Opening) ApplySpecOverlay(p flowi.OverlayPlan, chosen []int) error {
 	ws, err := o.ready()
 	if err != nil {
 		return err
 	}
-	return ws.ApplySpecOverlay(p, chosen)
+	return ws.Specs().ApplyOverlay(p, chosen)
 }
 
-// KeptSpecs is flowi.Workspace.KeptSpecs.
+// KeptSpecs is flowi.Specs.Kept.
 func (o *Opening) KeptSpecs(collection model.ID) ([]flowi.KeptSpec, error) {
 	ws, err := o.ready()
 	if err != nil {
 		return nil, err
 	}
-	return ws.KeptSpecs(collection)
+	return ws.Specs().Kept(collection)
 }
 
-// PreviewSpecUpdate is flowi.Workspace.PreviewSpecUpdate.
+// PreviewSpecUpdate is flowi.Specs.PreviewUpdate.
 func (o *Opening) PreviewSpecUpdate(collection model.ID, name string, data []byte) (flowi.ImportPlan, error) {
 	ws, err := o.ready()
 	if err != nil {
 		return flowi.ImportPlan{}, err
 	}
-	return ws.PreviewSpecUpdate(collection, name, data)
+	return ws.Specs().PreviewUpdate(collection, name, data)
 }
 
-// ApplyImport is flowi.Workspace.ApplyImport.
+// ApplyImport is flowi.Imports.Apply.
 func (o *Opening) ApplyImport(p flowi.ImportPlan, opts flowi.ApplyOptions) error {
 	ws, err := o.ready()
 	if err != nil {
 		return err
 	}
-	return ws.ApplyImport(p, opts)
+	return ws.Imports().Apply(p, opts)
 }
 
-// SpecTexts is flowi.Workspace.SpecTexts.
+// SpecTexts is flowi.Specs.Texts.
 func (o *Opening) SpecTexts(collection model.ID, name string) ([]flowi.SpecText, error) {
 	ws, err := o.ready()
 	if err != nil {
 		return nil, err
 	}
-	return ws.SpecTexts(collection, name)
+	return ws.Specs().Texts(collection, name)
 }
 
-// SetSpecText is flowi.Workspace.SetSpecText.
+// SetSpecText is flowi.Specs.SetText.
 func (o *Opening) SetSpecText(collection model.ID, name, item, field, value string) error {
 	ws, err := o.ready()
 	if err != nil {
 		return err
 	}
-	return ws.SetSpecText(collection, name, item, field, value)
+	return ws.Specs().SetText(collection, name, item, field, value)
 }
 
-// CollectionVariables is flowi.Workspace.CollectionVariables.
+// CollectionVariables is flowi.Collections.Variables.
 func (o *Opening) CollectionVariables(collection model.ID) ([]model.KeyValue, error) {
 	ws, err := o.ready()
 	if err != nil {
 		return nil, err
 	}
-	return ws.CollectionVariables(collection)
+	return ws.Collections().Variables(collection)
 }
 
-// SetCollectionVariables is flowi.Workspace.SetCollectionVariables.
+// SetCollectionVariables is flowi.Collections.SetVariables.
 func (o *Opening) SetCollectionVariables(collection model.ID, vars []model.KeyValue, opts flowi.SaveOptions) error {
 	ws, err := o.ready()
 	if err != nil {
 		return err
 	}
-	return ws.SetCollectionVariables(collection, vars, opts)
+	return ws.Collections().SetVariables(collection, vars, opts)
 }
 
-// WorkspaceConnections is flowi.Workspace.WorkspaceConnections; none while the workspace is still opening.
+// WorkspaceConnections is flowi.Settings.WorkspaceConnections; none while the workspace is still opening.
 func (o *Opening) WorkspaceConnections() []model.Connection {
 	ws, err := o.ready()
 	if err != nil {
 		return nil
 	}
-	return ws.WorkspaceConnections()
+	return ws.Settings().WorkspaceConnections()
 }
 
-// SetWorkspaceConnections is flowi.Workspace.SetWorkspaceConnections.
+// SetWorkspaceConnections is flowi.Settings.SetWorkspaceConnections.
 func (o *Opening) SetWorkspaceConnections(conns []model.Connection, opts flowi.SaveOptions) error {
 	ws, err := o.ready()
 	if err != nil {
 		return err
 	}
-	return ws.SetWorkspaceConnections(conns, opts)
+	return ws.Settings().SetWorkspaceConnections(conns, opts)
 }
 
-// SetCollectionConnections is flowi.Workspace.SetCollectionConnections.
+// SetCollectionConnections is flowi.Settings.SetCollectionConnections.
 func (o *Opening) SetCollectionConnections(collection model.ID, conns []model.Connection, opts flowi.SaveOptions) error {
 	ws, err := o.ready()
 	if err != nil {
 		return err
 	}
-	return ws.SetCollectionConnections(collection, conns, opts)
+	return ws.Settings().SetCollectionConnections(collection, conns, opts)
 }

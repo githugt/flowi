@@ -147,7 +147,7 @@ type Workspace struct {
 	missing     []model.ID
 	globalEnvs  []model.Environment // the workspace's environments, shared by every collection
 	// replays are the collections opened from run bundles, with the options that make every run in them a
-	// replay of the recording (see KeepBundle).
+	// replay of the recording (see Runs.KeepBundle).
 	replays map[model.ID]replayOf
 	// documentEnvs is, for each collection opened from an Arazzo document, the environment made from its server.
 	documentEnvs map[model.ID]string
@@ -187,7 +187,7 @@ func (w *Workspace) lockCollections(a, b model.ID) (unlock func()) {
 // Close releases what the workspace owns outside its files: the example collection's demo server and temporary
 // folder. Call it when the program ends. It is safe to call more than once.
 func (w *Workspace) Close() error {
-	w.CloseExample()
+	w.Examples().Close()
 	w.sendPool.Close()
 	return nil
 }
@@ -312,15 +312,19 @@ func (w *Workspace) Model() model.Workspace {
 	return w.model
 }
 
-// Collections returns the loaded collections in mount order.
-func (w *Workspace) Collections() []model.Collection {
+// List returns the loaded collections in mount order.
+func (fa Collections) List() []model.Collection {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return slices.Clone(w.collections)
 }
 
 // Missing returns the ids of mounted collections that could not be found.
-func (w *Workspace) Missing() []model.ID {
+func (fa Collections) Missing() []model.ID {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return slices.Clone(w.missing)
@@ -328,14 +332,16 @@ func (w *Workspace) Missing() []model.ID {
 
 // Mount adds the collection in dir to the workspace and loads it. Paths
 // are stored absolute, except that a leading "~" is kept.
-func (w *Workspace) Mount(dir string) (model.Manifest, error) {
+func (fa Collections) Mount(dir string) (model.Manifest, error) {
+	w := fa.w
+
 	m, err := w.mount(dir)
 	if err != nil {
 		return m, err
 	}
 	// Best effort: the generated description is derived, and a collection that
 	// cannot be written to still works.
-	_ = w.RegenerateDescription(m.ID)
+	_ = w.Collections().RegenerateDescription(m.ID)
 	return m, nil
 }
 
@@ -404,7 +410,9 @@ func (w *Workspace) saveModel(next model.Workspace) error {
 }
 
 // Unmount removes a collection from the workspace. Its files are untouched.
-func (w *Workspace) Unmount(id model.ID) error {
+func (fa Collections) Unmount(id model.ID) error {
+	w := fa.w
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	next, err := workspace.Unmount(w.model, id)
@@ -421,7 +429,9 @@ func (w *Workspace) Unmount(id model.ID) error {
 
 // Relocate points a mounted collection at a new directory, which must hold
 // the same collection.
-func (w *Workspace) Relocate(id model.ID, dir string) error {
+func (fa Collections) Relocate(id model.ID, dir string) error {
+	w := fa.w
+
 	c, _, err := w.store.Load(workspace.ExpandPath(dir, w.opts.Home))
 	if errors.Is(err, store.ErrNotCollection) {
 		return diag.List{notCollection(dir)}.Err()

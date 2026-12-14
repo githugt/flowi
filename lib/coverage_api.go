@@ -22,7 +22,9 @@ const maxRunsPerFlow = 200
 // calls, which of their documented statuses a saved run ever got, and which response fields a flow reads. An
 // operation is a request that came from an imported description and has response schemas. Statuses come from
 // the run history, so a flow that never ran leaves its statuses unseen. An empty collection measures all of them.
-func (w *Workspace) Coverage(collection model.ID) (analysis.Coverage, diag.List, error) {
+func (fa Analysis) Coverage(collection model.ID) (analysis.Coverage, diag.List, error) {
+	w := fa.w
+
 	return w.coverage(collection, nil)
 }
 
@@ -31,7 +33,9 @@ func (w *Workspace) Coverage(collection model.ID) (analysis.Coverage, diag.List,
 // measures would always be unseen; it hands in the reports of the runs it just made, or of runs kept as artifacts.
 //
 // Before: coverage read only the run history in the data folder, which is empty on a fresh checkout.
-func (w *Workspace) CoverageFromRuns(collection model.ID, runs []report.Run) (analysis.Coverage, diag.List, error) {
+func (fa Analysis) CoverageFromRuns(collection model.ID, runs []report.Run) (analysis.Coverage, diag.List, error) {
+	w := fa.w
+
 	if runs == nil {
 		runs = []report.Run{} // given and empty: no history is read
 	}
@@ -75,7 +79,7 @@ func (w *Workspace) savedRuns(collection model.ID) []report.Run {
 func (w *Workspace) runsOf(c model.Collection) []report.Run {
 	var out []report.Run
 	for _, f := range c.Flows {
-		dir := filepath.Join(w.DataDir(c.Manifest.ID), "runs", string(f.ID))
+		dir := filepath.Join(w.Collections().DataDir(c.Manifest.ID), "runs", string(f.ID))
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue

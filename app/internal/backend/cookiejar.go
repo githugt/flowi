@@ -12,15 +12,15 @@ var _ vm.CookieJarBackend = (*Workspace)(nil)
 
 func (b *Workspace) ClearCookies(collection string) error {
 	b.guard.Check("ClearCookies")
-	return b.w().ClearCookies(collection)
+	return b.w().Sending().ClearCookies(collection)
 }
 
 func (b *Workspace) Cookies(collection string) ([]flowi.CookieInfo, error) {
 	b.guard.Check("Cookies")
-	return b.w().Cookies(collection)
+	return b.w().Sending().Cookies(collection)
 }
 
 func (b *Workspace) DeleteCookie(collection, key string) error {
 	b.guard.Check("DeleteCookie")
-	return b.w().DeleteCookie(collection, key)
+	return b.w().Sending().DeleteCookie(collection, key)
 }

@@ -23,10 +23,12 @@ type K6Export struct {
 	EnvVars []string
 }
 
-// ExportK6 writes flow t as a k6 load-test script: its request steps (URL, query, headers, body), the values they
+// K6 writes flow t as a k6 load-test script: its request steps (URL, query, headers, body), the values they
 // extract carried to the steps that read them, flow inputs and variables as environment variables, waits, and simple
 // status checks. It is a handoff to k6, not a load mode: steps k6 cannot say simply become comments.
-func (w *Workspace) ExportK6(t FlowTarget) (K6Export, error) {
+func (fa Exports) K6(t FlowTarget) (K6Export, error) {
+	w := fa.w
+
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return K6Export{}, err
@@ -34,10 +36,12 @@ func (w *Workspace) ExportK6(t FlowTarget) (K6Export, error) {
 	return k6Result(k6gen.Generate(k6gen.Source{Title: "the flow " + f.Label(), Collection: c, Flow: &f})), nil
 }
 
-// ExportK6Requests writes the requests under folder of the collection (or the one request whose path is folder) as a k6
+// K6Requests writes the requests under folder of the collection (or the one request whose path is folder) as a k6
 // script that sends each once, in path order. A value an earlier request extracts is carried to a later request that
 // reads a variable of that name. A folder with no request is FLW-REQ-001.
-func (w *Workspace) ExportK6Requests(collection model.ID, folder string) (K6Export, error) {
+func (fa Exports) K6Requests(collection model.ID, folder string) (K6Export, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()

@@ -35,7 +35,7 @@ func mergeFixture(t *testing.T, edits func(ours, theirs string) (string, string)
 	t.Helper()
 	requireGit(t)
 	w = demoWorkspace(t)
-	file = filepath.Join(w.Collections()[0].Root, "flows", "user-creation.arazzo.yaml")
+	file = filepath.Join(w.Collections().List()[0].Root, "flows", "user-creation.arazzo.yaml")
 	base, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestMergeFlowFile_Given_edits_to_different_steps_Then_it_merges_and_writes_
 		return o, th
 	})
 
-	got, err := w.MergeFlowFile(file, base, ours, theirs, GitLineMerger(context.Background()))
+	got, err := w.Flows().MergeFile(file, base, ours, theirs, GitLineMerger(context.Background()))
 
 	if err != nil || !got.Clean {
 		t.Fatalf("%v clean=%v reason=%q", err, got.Clean, got.Reason)
@@ -62,7 +62,7 @@ func TestMergeFlowFile_Given_edits_to_different_steps_Then_it_merges_and_writes_
 	if !strings.Contains(text, `code: "111111"`) || !strings.Contains(text, `prefer_version: "1"`) {
 		t.Fatalf("both edits must be there:\n%s", text)
 	}
-	if _, diags := arazzo.DecodeFlow(file, "user-creation", got.Data, w.store.FlowOptionsFor(w.Collections()[0], "user-creation")); len(diags) != 0 {
+	if _, diags := arazzo.DecodeFlow(file, "user-creation", got.Data, w.store.FlowOptionsFor(w.Collections().List()[0], "user-creation")); len(diags) != 0 {
 		t.Fatalf("the merged file must read back with no drift: %+v", diags)
 	}
 }
@@ -72,7 +72,7 @@ func TestMergeFlowFile_Given_both_sides_changing_the_same_line_Then_it_is_not_cl
 		return replaceLast(o, `code: "123456"`, `code: "111111"`), replaceLast(th, `code: "123456"`, `code: "222222"`)
 	})
 
-	got, err := w.MergeFlowFile(file, base, ours, theirs, GitLineMerger(context.Background()))
+	got, err := w.Flows().MergeFile(file, base, ours, theirs, GitLineMerger(context.Background()))
 
 	if err != nil || got.Clean || got.Reason != "conflict" || len(got.Data) != 0 {
 		t.Fatalf("clean=%v reason=%q data=%d bytes err=%v", got.Clean, got.Reason, len(got.Data), err)
@@ -82,8 +82,8 @@ func TestMergeFlowFile_Given_both_sides_changing_the_same_line_Then_it_is_not_cl
 func TestMergeFlowFile_Given_a_file_that_is_not_a_flow_Then_it_is_left_to_a_text_merge(t *testing.T) {
 	w, file, base, _, _ := mergeFixture(t, func(o, th string) (string, string) { return o, th })
 
-	got, err := w.MergeFlowFile(file, base, []byte("not: a flow\n"), base, GitLineMerger(context.Background()))
-	outside, errOutside := w.MergeFlowFile(filepath.Join(t.TempDir(), "x.arazzo.yaml"), base, base, base, GitLineMerger(context.Background()))
+	got, err := w.Flows().MergeFile(file, base, []byte("not: a flow\n"), base, GitLineMerger(context.Background()))
+	outside, errOutside := w.Flows().MergeFile(filepath.Join(t.TempDir(), "x.arazzo.yaml"), base, base, base, GitLineMerger(context.Background()))
 
 	if err != nil || errOutside != nil || got.Clean || outside.Clean || got.Reason == "" || outside.Reason == "" {
 		t.Fatalf("%+v %+v", got, outside)

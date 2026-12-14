@@ -263,7 +263,7 @@ func finishImport(cmd *cobra.Command, w *flowi.Workspace, plan flowi.ImportPlan,
 		cmd.PrintErrf("%s skipped; nothing was written (use --partial to import the rest)\n", plural(skipped, "item"))
 		return Exit(ExitFailed)
 	}
-	report, err := w.ApplyImportReport(plan, flowi.ApplyOptions{Overwrite: f.force, SkipExisting: f.skip})
+	report, err := w.Imports().ApplyReport(plan, flowi.ApplyOptions{Overwrite: f.force, SkipExisting: f.skip})
 	if err != nil {
 		return err
 	}
@@ -289,22 +289,22 @@ func exitIfSkipped(skipped int) error {
 // be imported leaves no empty collection behind.
 func previewImport(cmd *cobra.Command, w *flowi.Workspace, src flowi.ImportSource, f importFlags, cwd string) (flowi.ImportPlan, error) {
 	if f.init == "" {
-		collection, err := w.FindCollection(f.collection)
+		collection, err := w.Collections().Find(f.collection)
 		if err != nil {
 			return flowi.ImportPlan{}, err
 		}
-		return w.PreviewImportSource(src, collection)
+		return w.Imports().Preview(src, collection)
 	}
-	plan, err := w.PreviewImportSourceNew(src, f.init)
+	plan, err := w.Imports().PreviewNew(src, f.init)
 	if err != nil || f.dryRun || skippedItems(plan) > 0 && !f.partial {
 		return plan, err // nothing will be written: create nothing either
 	}
-	m, err := w.InitCollection(f.init, collectionNameFor(f.init), true)
+	m, err := w.Collections().Init(f.init, collectionNameFor(f.init), true)
 	if err != nil {
 		return flowi.ImportPlan{}, err
 	}
 	cmd.Printf("Created collection %s (%s) at %s\n", m.Name, m.ID, displayPath(cwd, f.init))
-	return w.PreviewImportSource(src, m.ID)
+	return w.Imports().Preview(src, m.ID)
 }
 
 func writePlan(out io.Writer, output string, p flowi.ImportPlan) error {
@@ -390,11 +390,11 @@ func newExportMermaidCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			target, err := s.Workspace.FindFlow(args[0], collection)
+			target, err := s.Workspace.Flows().Find(args[0], collection)
 			if err != nil {
 				return err
 			}
-			out, err := s.Workspace.ExportMermaid(target)
+			out, err := s.Workspace.Exports().Mermaid(target)
 			if err != nil {
 				return err
 			}
@@ -418,15 +418,15 @@ func newExportDescriptionCommand(i do.Injector, use, title, item, long string) *
 			if err != nil {
 				return err
 			}
-			id, err := s.Workspace.FindCollection(collection)
+			id, err := s.Workspace.Collections().Find(collection)
 			if err != nil {
 				return err
 			}
 			// The description is derived and kept on disk; bring it up to date with the requests as they are now.
-			if err := s.Workspace.RegenerateDescription(id); err != nil {
+			if err := s.Workspace.Collections().RegenerateDescription(id); err != nil {
 				return err
 			}
-			data, err := s.Workspace.ExportDescription(id, item)
+			data, err := s.Workspace.Exports().Description(id, item)
 			if err != nil {
 				if errors.Is(err, flowi.ErrNoExport) || errors.Is(err, fs.ErrNotExist) {
 					return &UsageError{Err: fmt.Errorf("this collection has no %s description to export (it has no requests of that kind)", title)}
@@ -458,11 +458,11 @@ func runExportArazzo(cmd *cobra.Command, i do.Injector, ref, collection, outFile
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.FindFlow(ref, collection)
+	target, err := s.Workspace.Flows().Find(ref, collection)
 	if err != nil {
 		return err
 	}
-	data, diags, err := s.Workspace.ExportArazzo(target)
+	data, diags, err := s.Workspace.Exports().Arazzo(target)
 	if err != nil {
 		return err
 	}
@@ -474,7 +474,7 @@ func runExportArazzo(cmd *cobra.Command, i do.Injector, ref, collection, outFile
 }
 
 func importedInto(w *flowi.Workspace, id model.ID) string {
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		if c.Manifest.ID == id {
 			return c.Manifest.Name
 		}

@@ -12,7 +12,7 @@ import (
 	"github.com/githugt/flowi/lib/schemainfer"
 )
 
-// DriftOptions configure CheckDrift.
+// DriftOptions configure Sending.CheckDrift.
 type DriftOptions struct {
 	Env    string
 	Inputs map[string]string
@@ -28,12 +28,12 @@ type RequestDrift struct {
 	Differences []schemainfer.Difference // what moved, across every call of the run
 }
 
-// DriftReport is the result of CheckDrift.
+// DriftReport is the result of Sending.CheckDrift.
 type DriftReport struct {
 	Flow      string
 	RunStatus engine.Status // how the run itself ended; a failed run still reports what it did get
 	Requests  []RequestDrift
-	// seen are the JSON responses the report compared, which AcceptDrift learns from: accepting is of what was
+	// seen are the JSON responses the report compared, which Sending.AcceptDrift learns from: accepting is of what was
 	// shown, not of a second run.
 	seen []engine.Record
 }
@@ -49,7 +49,9 @@ func (r DriftReport) Has(kinds ...schemainfer.DriftKind) bool {
 // lists what moved: new fields, required fields that are gone, fields of another type. The stored schemas are not
 // touched, so the next check measures against the same baseline (a normal run widens them as the API changes,
 // which is how a baseline is lost). A response with no stored schema is reported as such and does not create one.
-func (w *Workspace) CheckDrift(ctx context.Context, t FlowTarget, o DriftOptions) (DriftReport, error) {
+func (fa Sending) CheckDrift(ctx context.Context, t FlowTarget, o DriftOptions) (DriftReport, error) {
+	w := fa.w
+
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return DriftReport{}, err
@@ -70,11 +72,13 @@ func (w *Workspace) CheckDrift(ctx context.Context, t FlowTarget, o DriftOptions
 
 // CheckRequestDrift sends one request for real, as a send does, and compares its response with the schema stored for
 // it, with nothing saved: no response is kept, no schema learned, so the next check measures against the same baseline.
-// It is CheckDrift for a request no flow calls. The report names the request in Flow, and RunStatus is how the send
+// It is Sending.CheckDrift for a request no flow calls. The report names the request in Flow, and RunStatus is how the send
 // ended. A response that is not JSON, or a request that is not sent over HTTP (a message, a query of data), has
 // nothing to compare, so the report has no requests. The caller asks first: this sends the request, and a request that
 // changes data changes it (see WritesOf).
-func (w *Workspace) CheckRequestDrift(ctx context.Context, t RequestTarget, o SendOptions) (DriftReport, error) {
+func (fa Sending) CheckRequestDrift(ctx context.Context, t RequestTarget, o SendOptions) (DriftReport, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return DriftReport{}, err
@@ -143,7 +147,9 @@ func (r *DriftReport) merge(entry RequestDrift) {
 //
 // Before: to accept a new field the person had to leave the check, send with learning on and run again, and the
 // result of the check was lost.
-func (w *Workspace) AcceptDrift(rep DriftReport, requests []string) ([]SchemaChange, error) {
+func (fa Sending) AcceptDrift(rep DriftReport, requests []string) ([]SchemaChange, error) {
+	w := fa.w
+
 	var out []SchemaChange
 	touched := map[model.ID]bool{}
 	for _, rec := range rep.seen {
@@ -160,7 +166,7 @@ func (w *Workspace) AcceptDrift(rep DriftReport, requests []string) ([]SchemaCha
 		touched[rec.CollectionID] = true
 	}
 	for c := range touched {
-		if err := w.RegenerateDescription(c); err != nil {
+		if err := w.Collections().RegenerateDescription(c); err != nil {
 			return out, err
 		}
 	}

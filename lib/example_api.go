@@ -49,12 +49,14 @@ type exampleState struct {
 	server *http.Server
 }
 
-// OpenExample opens the example collection (a user signs up, verifies and completes onboarding) as a temporary
+// Open opens the example collection (a user signs up, verifies and completes onboarding) as a temporary
 // collection, starts its demo API on a free loopback port in this process, and makes the environment "demo" that
 // points at it, so the first request can be sent at once. Nothing is mounted into the workspace file: the
-// collection and the server last until CloseExample or Close. Opening it again returns the one
+// collection and the server last until Examples.Close or Close. Opening it again returns the one
 // already open.
-func (w *Workspace) OpenExample() (Example, error) {
+func (fa Examples) Open() (Example, error) {
+	w := fa.w
+
 	w.exampleMu.Lock()
 	defer w.exampleMu.Unlock()
 	if w.example != nil && w.hasCollection(w.example.info.Collection) {
@@ -92,15 +94,17 @@ func (w *Workspace) OpenExample() (Example, error) {
 	return w.example.info, nil
 }
 
-// CloseExample removes the example collection and stops its demo server. It does nothing when the example is not
+// Close removes the example collection and stops its demo server. It does nothing when the example is not
 // open. The "demo" environment stays.
-func (w *Workspace) CloseExample() {
+func (fa Examples) Close() {
+	w := fa.w
+
 	w.exampleMu.Lock()
 	defer w.exampleMu.Unlock()
 	w.closeExampleLocked()
 }
 
-// closeExampleLocked is CloseExample for a caller that holds exampleMu.
+// closeExampleLocked is Examples.Close for a caller that holds exampleMu.
 func (w *Workspace) closeExampleLocked() {
 	if w.example == nil {
 		return
@@ -159,7 +163,7 @@ func (w *Workspace) setExampleEnvironment(url string) error {
 		// One snapshot: Environments() can change between two calls, so an index from one is not valid in the other.
 		// Before: the index of the first call was used on a second call, which could be another environment or out
 		// of range.
-		envs := w.Environments()
+		envs := w.Environments().List()
 		i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == ExampleEnvironment })
 		if i < 0 {
 			return model.Environment{}, false
@@ -167,7 +171,7 @@ func (w *Workspace) setExampleEnvironment(url string) error {
 		return envs[i], true
 	}
 	if _, ok := find(); !ok {
-		if _, err := w.NewEnvironment(ExampleEnvironment); err != nil {
+		if _, err := w.Environments().New(ExampleEnvironment); err != nil {
 			return err
 		}
 	}
@@ -180,7 +184,7 @@ func (w *Workspace) setExampleEnvironment(url string) error {
 		{Name: "password", Value: examplePassword},
 		{Name: "verify_wait", Value: "10ms"},
 	}
-	return w.SaveEnvironment(env, SaveOptions{})
+	return w.Environments().Save(env, SaveOptions{})
 }
 
 // startDemoServer serves the demo API on a free loopback port.

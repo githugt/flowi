@@ -58,7 +58,7 @@ func TestPreflightFlow_Given_no_environment_Then_there_is_nothing_to_check(t *te
 	w := demoWorkspace(t)
 	target, _ := userCreation(t, w)
 
-	got, err := w.PreflightFlow(target, "", nil)
+	got, err := w.Flows().Preflight(target, "", nil)
 
 	if err != nil || got != nil {
 		t.Fatalf("got %v, %v", got, err)
@@ -68,14 +68,14 @@ func TestPreflightFlow_Given_no_environment_Then_there_is_nothing_to_check(t *te
 func TestPreflightFlow_should_read_the_draft_with_its_unsaved_edits(t *testing.T) {
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
-	envs := w.Environments()
+	envs := w.Environments().List()
 	if len(envs) == 0 {
 		t.Fatal("the demo workspace has no environment")
 	}
-	saved, err := w.PreflightFlow(target, envs[0].Name, nil)
+	saved, err := w.Flows().Preflight(target, envs[0].Name, nil)
 	f.Nodes = append(f.Nodes, model.Node{ID: "peek", Type: "log", Params: []model.Field{{Key: "value", Value: "{{secret.not_declared_anywhere}}"}}})
 
-	draft, draftErr := w.PreflightFlow(target, envs[0].Name, &f)
+	draft, draftErr := w.Flows().Preflight(target, envs[0].Name, &f)
 
 	if err != nil || draftErr != nil || len(saved) != 0 || !slices.Contains(draft, Need{NeedSecret, "not_declared_anywhere"}) {
 		t.Fatalf("saved %v (%v), draft %v (%v)", saved, err, draft, draftErr)
@@ -96,9 +96,9 @@ func TestNeedDiagnostic_should_name_the_flow_the_thing_and_the_environment(t *te
 
 func TestPreflightAll_Given_an_environment_with_everything_Then_it_is_quiet(t *testing.T) {
 	w := demoWorkspace(t)
-	envs := w.Environments()
+	envs := w.Environments().List()
 
-	got, err := w.PreflightAll(envs[0].Name)
+	got, err := w.Flows().PreflightAll(envs[0].Name)
 
 	if err != nil || len(got) != 0 {
 		t.Fatalf("got %v, %v", got, err)

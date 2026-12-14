@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/githugt/flowi/lib/internal/reimport"
+
 	"github.com/goccy/go-yaml"
 
 	"github.com/githugt/flowi/lib/model"
@@ -26,7 +28,7 @@ import (
 // what the importer reads back is written: the operation's description
 // (the version's docs), the JSON request body's example, and query and
 // header parameters added or removed. The rest stays in Flowi, which a
-// re-import keeps (mergeReimport); OverlayPlan.NotCarried says why for each.
+// re-import keeps (reimport.Merge); OverlayPlan.NotCarried says why for each.
 
 // ErrNotFromSpec is returned for a request no kept spec makes.
 var ErrNotFromSpec = errors.New("the request was not imported from a spec kept in the collection")
@@ -51,7 +53,7 @@ type OverlayNote struct {
 }
 
 // OverlayPlan is what saving a request version to its spec's overlay would
-// write. Changes are chosen by index in ApplySpecOverlay and YAML.
+// write. Changes are chosen by index in Specs.ApplyOverlay and YAML.
 type OverlayPlan struct {
 	Spec       KeptSpec
 	Request    string // the request's path
@@ -92,10 +94,12 @@ type specMatch struct {
 	op       openapi.OperationRef
 }
 
-// PreviewSpecOverlay works out what saving version v of the request to its
+// PreviewOverlay works out what saving version v of the request to its
 // spec's overlay would change. v is the version as it is being saved (the
 // edit, when there is one).
-func (w *Workspace) PreviewSpecOverlay(t RequestTarget, v model.RequestVersion) (OverlayPlan, error) {
+func (fa Specs) PreviewOverlay(t RequestTarget, v model.RequestVersion) (OverlayPlan, error) {
+	w := fa.w
+
 	c, req, err := w.requestFor(t)
 	if err != nil {
 		return OverlayPlan{}, err
@@ -121,10 +125,10 @@ func (w *Workspace) PreviewSpecOverlay(t RequestTarget, v model.RequestVersion) 
 	return p, nil
 }
 
-// ApplySpecOverlay writes the chosen changes of p to the spec's edits
+// ApplyOverlay writes the chosen changes of p to the spec's edits
 // overlay, in place of what it said about this operation before. The
 // overlay is removed when it no longer says anything.
-func (w *Workspace) ApplySpecOverlay(p OverlayPlan, chosen []int) error {
+func (fa Specs) ApplyOverlay(p OverlayPlan, chosen []int) error {
 	doc := p.document(chosen)
 	if len(doc.Actions) == 0 {
 		if err := os.Remove(p.Spec.Edits); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -248,7 +252,7 @@ func (m specMatch) editActions() []overlayAction {
 
 // otherActions are the edits overlay's actions that are not about the
 // operation at target: saving replaces those that are. The texts a person edited on the collection page
-// (SetSpecText) stay: a request does not hold them.
+// (Specs.SetText) stay: a request does not hold them.
 func (m specMatch) otherActions(target string) []overlayAction {
 	return slices.DeleteFunc(slices.Clone(m.editActions()), func(a overlayAction) bool {
 		return strings.HasPrefix(a.Target, target) && !isTextEdit(a)
@@ -299,7 +303,7 @@ func versionIn(doc []byte, files fs.FS, requestPath, label string) (model.Reques
 	if i < 0 || j < 0 {
 		return model.RequestVersion{}, openapi.OperationRef{}, ErrNotFromSpec
 	}
-	v, ok := versionByLabel(r.Requests[i], label)
+	v, ok := reimport.VersionByLabel(r.Requests[i], label)
 	if !ok {
 		return model.RequestVersion{}, openapi.OperationRef{}, ErrNotFromSpec
 	}
@@ -404,7 +408,7 @@ func paramChanges(in string, old, ours []model.KeyValue, op openapi.OperationRef
 	var notes []OverlayNote
 	for _, p := range ours {
 		label := in + " parameter " + p.Key
-		oldValue, had := pairValue(old, p.Key)
+		oldValue, had := reimport.PairValue(old, p.Key)
 		switch {
 		case had && oldValue != p.Value:
 			notes = append(notes, OverlayNote{What: label, Why: "the spec says which parameters there are, not their values; Flowi keeps the value"})
@@ -420,7 +424,7 @@ func paramChanges(in string, old, ours []model.KeyValue, op openapi.OperationRef
 		}
 	}
 	for _, p := range old {
-		if _, kept := pairValue(ours, p.Key); kept {
+		if _, kept := reimport.PairValue(ours, p.Key); kept {
 			continue
 		}
 		label := in + " parameter " + p.Key

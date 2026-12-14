@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package flowi
+package reimport
 
 import (
 	"slices"
@@ -135,7 +135,7 @@ func TestMergeReimport_should_keep_your_edits_and_take_the_specs_changes(t *test
 				basePtr = nil
 			}
 
-			got, diags := mergeReimport(basePtr, specReq(tt.ours), specReq(tt.theirs))
+			got, diags := Merge(basePtr, specReq(tt.ours), specReq(tt.theirs))
 
 			tt.check(t, got)
 			if codes := codesOf(diags); !slices.Equal(codes, tt.wantCodes) {
@@ -143,4 +143,12 @@ func TestMergeReimport_should_keep_your_edits_and_take_the_specs_changes(t *test
 			}
 		})
 	}
+}
+
+func codesOf(l diag.List) []diag.Code {
+	var out []diag.Code
+	for _, d := range l {
+		out = append(out, d.Code)
+	}
+	return out
 }

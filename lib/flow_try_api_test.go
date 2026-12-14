@@ -74,18 +74,18 @@ func (b blockingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestTryFlow_Given_a_draft_that_is_not_saved_When_run_Then_it_sends_for_real_and_leaves_no_trace(t *testing.T) {
-	// Before: RunFlow needed a saved flow, so trying a flow a program built meant creating it first, and the run
+	// Before: Flows.Run needed a saved flow, so trying a flow a program built meant creating it first, and the run
 	// stayed in a flow's history.
 	// Arrange
 	isolateTempDir(t) // where the run's own folder is made: it must be empty again afterwards
 	w := demoWorkspace(t)
 	collection, draft := tryDraft(t, w)
-	flows := len(w.Collections()[0].Flows)
-	before := filesUnder(t, w.DataDir(collection))
+	flows := len(w.Collections().List()[0].Flows)
+	before := filesUnder(t, w.Collections().DataDir(collection))
 	tmp := os.TempDir()
 
 	// Act
-	run, err := w.TryFlow(context.Background(), collection, draft, RunOptions{Env: "local"})
+	run, err := w.Flows().Try(context.Background(), collection, draft, RunOptions{Env: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +104,10 @@ func TestTryFlow_Given_a_draft_that_is_not_saved_When_run_Then_it_sends_for_real
 	if res.ReportFile != "" || len(res.Saved) != 0 {
 		t.Fatalf("a file that is gone was named: %q %v", res.ReportFile, res.Saved)
 	}
-	if got := len(w.Collections()[0].Flows); got != flows {
+	if got := len(w.Collections().List()[0].Flows); got != flows {
 		t.Fatalf("the collection has %d flows, had %d", got, flows)
 	}
-	if after := filesUnder(t, w.DataDir(collection)); !slices.Equal(before, after) {
+	if after := filesUnder(t, w.Collections().DataDir(collection)); !slices.Equal(before, after) {
 		t.Fatalf("the data folder changed:\nbefore %v\nafter  %v", before, after)
 	}
 	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
@@ -125,26 +125,26 @@ func TestTryFlow_Given_a_draft_When_run_Then_no_flow_is_listed_and_no_run_or_act
 	// Arrange
 	w := demoWorkspace(t)
 	collection, draft := tryDraft(t, w)
-	flows := len(w.Collections()[0].Flows)
+	flows := len(w.Collections().List()[0].Flows)
 	existing := flowTargetOf(t, w, "user-creation")
-	runsBefore := len(w.FlowRuns(existing, 0))
-	activityBefore, _ := w.FlowActivity(existing)
+	runsBefore := len(w.Runs().List(existing, 0))
+	activityBefore, _ := w.Flows().Activity(existing)
 
 	// Act
-	run, err := w.TryFlow(context.Background(), collection, draft, RunOptions{Env: "local"})
+	run, err := w.Flows().Try(context.Background(), collection, draft, RunOptions{Env: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	drainTry(run)
 
 	// Assert
-	if got := len(w.Collections()[0].Flows); got != flows {
+	if got := len(w.Collections().List()[0].Flows); got != flows {
 		t.Fatalf("a flow was listed: %d flows, had %d", got, flows)
 	}
-	if got := len(w.FlowRuns(existing, 0)); got != runsBefore {
+	if got := len(w.Runs().List(existing, 0)); got != runsBefore {
 		t.Fatalf("a flow has %d runs, had %d", got, runsBefore)
 	}
-	if after, _ := w.FlowActivity(existing); after.Runs != activityBefore.Runs {
+	if after, _ := w.Flows().Activity(existing); after.Runs != activityBefore.Runs {
 		t.Fatalf("activity moved: %+v -> %+v", activityBefore, after)
 	}
 	if got := runDirs(t, w, collection); len(got) != 0 {
@@ -155,7 +155,7 @@ func TestTryFlow_Given_a_draft_When_run_Then_no_flow_is_listed_and_no_run_or_act
 // runDirs lists the flow ids that have saved runs in the collection's data folder.
 func runDirs(t *testing.T, w *Workspace, collection model.ID) []string {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(w.DataDir(collection), "runs"))
+	entries, err := os.ReadDir(filepath.Join(w.Collections().DataDir(collection), "runs"))
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestTryFlow_Given_a_run_in_progress_When_the_context_is_cancelled_Then_it_e
 	defer cancel()
 
 	// Act
-	run, err := w.TryFlow(ctx, collection, draft, RunOptions{Env: "local", Transport: blockingTransport{started: started}})
+	run, err := w.Flows().Try(ctx, collection, draft, RunOptions{Env: "local", Transport: blockingTransport{started: started}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestTryFlow_Given_a_run_that_cannot_start_When_asked_Then_it_is_refused_bef
 		t.Run(tc.name, func(t *testing.T) {
 			isolateTempDir(t)
 
-			run, err := w.TryFlow(context.Background(), tc.coll, tc.flow, tc.opts)
+			run, err := w.Flows().Try(context.Background(), tc.coll, tc.flow, tc.opts)
 
 			if run != nil || !slices.Contains(codesOfErr(err), tc.wants) {
 				t.Fatalf("run %v, codes %v (%v), want %s", run, codesOfErr(err), err, tc.wants)
@@ -235,7 +235,7 @@ func TestDraftFlowWrites_Given_a_draft_When_asked_Then_the_writing_steps_are_lis
 	collection, draft := tryDraft(t, w)
 
 	// Act
-	got, err := w.DraftFlowWrites(collection, draft)
+	got, err := w.Flows().DraftWrites(collection, draft)
 
 	// Assert
 	if err != nil || len(got) != 2 || got[0].Step != "login" || got[0].What != "POST" || got[1].Step != "verify" {
@@ -253,7 +253,7 @@ func TestTryFlow_Given_a_mapping_that_reads_nothing_When_run_Then_the_run_stops_
 	draft.Nodes[1].Request = &call
 
 	// Act
-	run, err := w.TryFlow(context.Background(), collection, draft, RunOptions{Env: "local"})
+	run, err := w.Flows().Try(context.Background(), collection, draft, RunOptions{Env: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestTryFlow_Given_a_mapping_that_reads_nothing_When_run_Then_the_run_stops_
 }
 
 func TestTryFlow_Given_only_and_prior_outputs_When_run_Then_only_those_steps_run_and_read_the_prior_results(t *testing.T) {
-	// Before: TryFlow ignored RunOptions.Only and Prior, so a try could not run just the steps after one that had
+	// Before: Flows.Try ignored RunOptions.Only and Prior, so a try could not run just the steps after one that had
 	// already gone through (the chain builder's cleanup after a try that stopped early).
 	// Arrange
 	w := demoWorkspace(t)
@@ -278,7 +278,7 @@ func TestTryFlow_Given_only_and_prior_outputs_When_run_Then_only_those_steps_run
 	prior := map[string]map[string]any{"login": {"body": map[string]any{"data": map[string]any{"token": "t-prior", "sub": "s-prior"}}}}
 
 	// Act
-	run, err := w.TryFlow(context.Background(), collection, draft, RunOptions{Env: "local", Only: []string{"verify"}, Prior: prior})
+	run, err := w.Flows().Try(context.Background(), collection, draft, RunOptions{Env: "local", Only: []string{"verify"}, Prior: prior})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestTryFlow_Given_a_request_that_stands_in_for_a_saved_one_When_run_Then_it
 	w := demoWorkspace(t)
 	collection, draft := previewChain(t, w)
 	draft.Nodes = draft.Nodes[:1]
-	saved := w.Collections()[0]
+	saved := w.Collections().List()[0]
 	login := saved.Requests[slices.IndexFunc(saved.Requests, func(r model.Request) bool { return r.Path == "auth/login" })]
 	standIn := login
 	standIn.Versions = slices.Clone(login.Versions)
@@ -313,7 +313,7 @@ func TestTryFlow_Given_a_request_that_stands_in_for_a_saved_one_When_run_Then_it
 	}
 
 	// Act
-	run, err := w.TryFlow(context.Background(), collection, draft, RunOptions{Env: "local", DraftRequests: []model.Request{standIn}})
+	run, err := w.Flows().Try(context.Background(), collection, draft, RunOptions{Env: "local", DraftRequests: []model.Request{standIn}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestTryFlow_Given_a_request_that_stands_in_for_a_saved_one_When_run_Then_it
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("the file changed: %v", err)
 	}
-	if again := w.Collections()[0]; len(again.Requests) != len(saved.Requests) || slices.ContainsFunc(again.Requests, func(r model.Request) bool {
+	if again := w.Collections().List()[0]; len(again.Requests) != len(saved.Requests) || slices.ContainsFunc(again.Requests, func(r model.Request) bool {
 		return r.ID == login.ID && len(r.Versions) > 0 && len(r.Versions[0].Query) != len(login.Versions[0].Query)
 	}) {
 		t.Fatal("the loaded request changed")

@@ -20,7 +20,7 @@ func writeTestOverlay(t *testing.T, w *Workspace, c model.ID, ov model.Overlay) 
 func TestExportOverlayAsSpec_should_carry_what_a_spec_can_hold_and_name_the_rest(t *testing.T) {
 	// Arrange
 	w, c := keptPets(t)
-	target, err := w.FindRequest("pets/listPets", "")
+	target, err := w.Requests().Find("pets/listPets", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestExportOverlayAsSpec_should_carry_what_a_spec_can_hold_and_name_the_rest
 	}}}})
 
 	// Act
-	got, err := w.ExportOverlayAsSpec(c, "documented")
+	got, err := w.Exports().OverlayAsSpec(c, "documented")
 
 	// Assert
 	if err != nil || len(got.Documents) != 1 {
@@ -59,7 +59,7 @@ func TestExportOverlayAsSpec_Given_nothing_a_spec_can_hold_Then_no_document_and_
 	writeTestOverlay(t, w, c, model.Overlay{Name: "slow", Shared: []model.OverlayOp{{Verb: model.OverlaySet, Path: "settings.timeouts.total", Value: "1s"}}})
 
 	// Act
-	got, err := w.ExportOverlayAsSpec(c, "slow")
+	got, err := w.Exports().OverlayAsSpec(c, "slow")
 
 	// Assert
 	if err != nil || len(got.Documents) != 0 {
@@ -85,7 +85,7 @@ func TestExportOverlayAsSpec_Given_a_collection_with_no_kept_spec_Then_says_so(t
 	writeTestOverlay(t, w, target.Collection, model.Overlay{Name: "vip", Shared: []model.OverlayOp{{Verb: model.OverlaySet, Path: "headers.X-Tier", Value: "vip"}}})
 
 	// Act
-	got, err := w.ExportOverlayAsSpec(target.Collection, "vip")
+	got, err := w.Exports().OverlayAsSpec(target.Collection, "vip")
 
 	// Assert
 	if err != nil || len(got.Documents) != 0 || len(got.NotCarried) != 1 || !strings.Contains(got.NotCarried[0].Why, "no request of this collection") {

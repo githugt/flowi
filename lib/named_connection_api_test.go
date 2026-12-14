@@ -16,7 +16,7 @@ func useConnection(t *testing.T, w *Workspace, name string) (RequestTarget, stri
 	target, base := overlayLoginTarget(t, w)
 	_, r, _ := w.requestFor(target)
 	r.Versions[0].Connection = name
-	if err := w.SaveRequest(target, r, SaveOptions{DropComments: true}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{DropComments: true}); err != nil {
 		t.Fatal(err)
 	}
 	return target, base.URL
@@ -31,7 +31,7 @@ func TestSetCollectionConnections_should_write_them_to_the_manifest_and_keep_the
 		{Name: "orders-db", URL: "postgres://orders@localhost:5432/orders"},
 	}
 
-	err := w.SetCollectionConnections(target.Collection, conns, SaveOptions{DropComments: true})
+	err := w.Settings().SetCollectionConnections(target.Collection, conns, SaveOptions{DropComments: true})
 
 	c, _ := w.collection(target.Collection)
 	if err != nil || len(c.Manifest.Connections) != 2 || c.Manifest.Connections[0].Auth != "partner" || c.Manifest.Connections[1].URL != "postgres://orders@localhost:5432/orders" {
@@ -50,7 +50,7 @@ func TestSetCollectionConnections_should_refuse_what_cannot_be_used_and_save_not
 		{{Name: "dup", URL: "http://x"}, {Name: "dup", URL: "http://y"}},
 	}
 	for _, conns := range bad {
-		if err := w.SetCollectionConnections(target.Collection, conns, SaveOptions{DropComments: true}); err == nil {
+		if err := w.Settings().SetCollectionConnections(target.Collection, conns, SaveOptions{DropComments: true}); err == nil {
 			t.Errorf("%v was accepted", conns)
 		}
 	}
@@ -65,13 +65,13 @@ func TestSetWorkspaceConnections_should_write_them_to_workspace_yaml(t *testing.
 	// Before: a local database or a proxy had to be written into every collection that used it.
 	w := demoWorkspace(t)
 
-	err := w.SetWorkspaceConnections([]model.Connection{{Name: "local-db", URL: "postgres://postgres@localhost:5432/postgres"}}, SaveOptions{})
+	err := w.Settings().SetWorkspaceConnections([]model.Connection{{Name: "local-db", URL: "postgres://postgres@localhost:5432/postgres"}}, SaveOptions{})
 
-	got := w.WorkspaceConnections()
+	got := w.Settings().WorkspaceConnections()
 	if err != nil || len(got) != 1 || got[0].Name != "local-db" {
 		t.Fatalf("connections %+v, err %v", got, err)
 	}
-	if bad := w.SetWorkspaceConnections([]model.Connection{{Name: "x y", URL: "u"}}, SaveOptions{}); bad == nil {
+	if bad := w.Settings().SetWorkspaceConnections([]model.Connection{{Name: "x y", URL: "u"}}, SaveOptions{}); bad == nil {
 		t.Fatal("a name with a space was accepted")
 	}
 }
@@ -87,11 +87,11 @@ func TestSetCollectionConnections_Given_a_request_uses_the_connection_When_its_a
 		t.Skipf("the demo login address is %q", addr)
 	}
 	rest := strings.TrimPrefix(addr, base)
-	if err := w.SetCollectionConnections(target.Collection, []model.Connection{{Name: "shop", URL: base}}, SaveOptions{DropComments: true}); err != nil {
+	if err := w.Settings().SetCollectionConnections(target.Collection, []model.Connection{{Name: "shop", URL: base}}, SaveOptions{DropComments: true}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetCollectionConnections(target.Collection, []model.Connection{{Name: "shop", URL: "https://api.example.test"}}, SaveOptions{DropComments: true})
+	err := w.Settings().SetCollectionConnections(target.Collection, []model.Connection{{Name: "shop", URL: "https://api.example.test"}}, SaveOptions{DropComments: true})
 
 	_, r, _ := w.requestFor(target)
 	data, _ := os.ReadFile(r.File)
@@ -108,12 +108,12 @@ func TestSetCollectionConnections_Given_the_address_was_typed_over_or_the_connec
 	_, r, _ := w.requestFor(target)
 	r.Versions[0].URL = "https://typed.example.test/login"
 	r.Versions[0].Connection = "shop"
-	if err := w.SaveRequest(target, r, SaveOptions{DropComments: true}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{DropComments: true}); err != nil {
 		t.Fatal(err)
 	}
 	save := func(conns ...model.Connection) {
 		t.Helper()
-		if err := w.SetCollectionConnections(target.Collection, conns, SaveOptions{DropComments: true}); err != nil {
+		if err := w.Settings().SetCollectionConnections(target.Collection, conns, SaveOptions{DropComments: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -129,7 +129,7 @@ func TestSetCollectionConnections_Given_the_address_was_typed_over_or_the_connec
 	// Linked again, then the connection is deleted: the address stays and the name goes.
 	_, r, _ = w.requestFor(target)
 	r.Versions[0].URL, r.Versions[0].Connection = "https://api2.example.test/login", "shop"
-	if err := w.SaveRequest(target, r, SaveOptions{DropComments: true}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{DropComments: true}); err != nil {
 		t.Fatal(err)
 	}
 	save()
@@ -144,11 +144,11 @@ func TestSetCollectionConnections_Given_the_address_was_typed_over_or_the_connec
 func TestSetWorkspaceConnections_Given_a_request_uses_a_workspace_connection_When_it_changes_Then_the_request_follows(t *testing.T) {
 	w := demoWorkspace(t)
 	target, addr := useConnection(t, w, "gateway")
-	if err := w.SetWorkspaceConnections([]model.Connection{{Name: "gateway", URL: addr}}, SaveOptions{DropComments: true}); err != nil {
+	if err := w.Settings().SetWorkspaceConnections([]model.Connection{{Name: "gateway", URL: addr}}, SaveOptions{DropComments: true}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetWorkspaceConnections([]model.Connection{{Name: "gateway", URL: "https://gw.example.test/v2"}}, SaveOptions{DropComments: true})
+	err := w.Settings().SetWorkspaceConnections([]model.Connection{{Name: "gateway", URL: "https://gw.example.test/v2"}}, SaveOptions{DropComments: true})
 
 	_, r, _ := w.requestFor(target)
 	if err != nil || r.Versions[0].URL != "https://gw.example.test/v2" || r.Versions[0].Connection != "gateway" {

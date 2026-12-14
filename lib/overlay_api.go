@@ -29,8 +29,10 @@ func overlayFor(c model.Collection, r model.Request, name string) (*engine.Overl
 	return &engine.Overlay{Name: name, Ops: ops}, nil
 }
 
-// Overlays lists the flowi overlays of a collection, by name.
-func (w *Workspace) Overlays(collection model.ID) ([]model.Overlay, error) {
+// List lists the flowi overlays of a collection, by name.
+func (fa Overlays) List(collection model.ID) ([]model.Overlay, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, ok := w.collection(collection)
@@ -52,9 +54,11 @@ func compareStrings(a, b string) int {
 	return 0
 }
 
-// Overlay returns one flowi overlay of a collection (FLW-OVL-002 if absent).
-func (w *Workspace) Overlay(collection model.ID, name string) (model.Overlay, error) {
-	all, err := w.Overlays(collection)
+// Get returns one flowi overlay of a collection (FLW-OVL-002 if absent).
+func (fa Overlays) Get(collection model.ID, name string) (model.Overlay, error) {
+	w := fa.w
+
+	all, err := w.Overlays().List(collection)
 	if err != nil {
 		return model.Overlay{}, err
 	}
@@ -73,9 +77,11 @@ type OverlayDiff struct {
 	Unsupported []string
 }
 
-// DiffForOverlay works out the operations that turn the saved version base of
+// Diff works out the operations that turn the saved version base of
 // request t into edited. Nothing is written.
-func (w *Workspace) DiffForOverlay(t RequestTarget, base string, edited model.RequestVersion) (OverlayDiff, error) {
+func (fa Overlays) Diff(t RequestTarget, base string, edited model.RequestVersion) (OverlayDiff, error) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return OverlayDiff{}, err
@@ -102,18 +108,20 @@ type SaveOverlayInput struct {
 	Description string // kept when empty and the overlay exists
 	Base        string // the saved version the edit started from
 	Edited      model.RequestVersion
-	// Shared lists the indexes (into the DiffForOverlay operations) that go to
+	// Shared lists the indexes (into the Overlays.Diff operations) that go to
 	// the overlay's shared part; the rest stay with this request.
 	Shared []int
 }
 
-// SaveAsOverlay stores the edit of request t as the flowi overlay in.Name:
+// Save stores the edit of request t as the flowi overlay in.Name:
 // the operations marked shared join the overlay's shared part, the others
 // replace this request's own part. An overlay that exists keeps the parts of
 // its other requests. Problems are *diag.ListError (FLW-OVL-005 for a bad
 // name, FLW-WRITE-001 when the file has comments and o does not allow
 // dropping them).
-func (w *Workspace) SaveAsOverlay(t RequestTarget, in SaveOverlayInput, o SaveOptions) error {
+func (fa Overlays) Save(t RequestTarget, in SaveOverlayInput, o SaveOptions) error {
+	w := fa.w
+
 	if err := flowioverlay.CheckName(in.Name); err != nil {
 		return diagErr(diag.CodeOverlayName, map[string]string{"name": in.Name, "detail": err.Error()})
 	}
@@ -122,7 +130,7 @@ func (w *Workspace) SaveAsOverlay(t RequestTarget, in SaveOverlayInput, o SaveOp
 	if err != nil {
 		return err
 	}
-	diff, err := w.DiffForOverlay(t, in.Base, in.Edited)
+	diff, err := w.Overlays().Diff(t, in.Base, in.Edited)
 	if err != nil {
 		return err
 	}
@@ -229,20 +237,24 @@ func checkOverlayOps(ov model.Overlay) error {
 	return nil
 }
 
-// DeleteOverlay removes the overlay's file. Responses kept for it stay (they
+// Delete removes the overlay's file. Responses kept for it stay (they
 // are in the data folder, not the collection). An unknown name is FLW-OVL-002.
-func (w *Workspace) DeleteOverlay(collection model.ID, name string) error {
-	ov, err := w.Overlay(collection, name)
+func (fa Overlays) Delete(collection model.ID, name string) error {
+	w := fa.w
+
+	ov, err := w.Overlays().Get(collection, name)
 	if err != nil {
 		return err
 	}
 	return w.removeFile(collection, ov.File)
 }
 
-// ApplyOverlay lays overlay name over version v of request t, as a send would,
+// Apply lays overlay name over version v of request t, as a send would,
 // and returns the result with what did not fit or drifted. It is what an
 // editor shows when an overlay is chosen. Nothing is written.
-func (w *Workspace) ApplyOverlay(t RequestTarget, name string, v model.RequestVersion) (model.RequestVersion, []flowioverlay.Problem, error) {
+func (fa Overlays) Apply(t RequestTarget, name string, v model.RequestVersion) (model.RequestVersion, []flowioverlay.Problem, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return v, nil, err
@@ -265,9 +277,11 @@ func OverlayUses(ov model.Overlay) []string {
 	return out
 }
 
-// OverlayText returns the file of the flowi overlay name, as written.
-func (w *Workspace) OverlayText(collection model.ID, name string) (string, error) {
-	ov, err := w.Overlay(collection, name)
+// Text returns the file of the flowi overlay name, as written.
+func (fa Overlays) Text(collection model.ID, name string) (string, error) {
+	w := fa.w
+
+	ov, err := w.Overlays().Get(collection, name)
 	if err != nil {
 		return "", err
 	}
@@ -278,12 +292,14 @@ func (w *Workspace) OverlayText(collection model.ID, name string) (string, error
 	return string(data), nil
 }
 
-// WriteOverlayText saves text, written by hand or brought from elsewhere, as
+// WriteText saves text, written by hand or brought from elsewhere, as
 // the flowi overlay name, after checking that it reads as one and that every
 // operation is one a version could take. The text is written as given, so
 // its comments stay. Problems are FLW-OVL-001 (with the file's own
 // diagnostics) and FLW-OVL-005 (the name).
-func (w *Workspace) WriteOverlayText(collection model.ID, name, text string) error {
+func (fa Overlays) WriteText(collection model.ID, name, text string) error {
+	w := fa.w
+
 	defer w.lockCollection(collection)()
 	if err := flowioverlay.CheckName(name); err != nil {
 		return diagErr(diag.CodeOverlayName, map[string]string{"name": name, "detail": err.Error()})

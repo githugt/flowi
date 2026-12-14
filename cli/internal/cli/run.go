@@ -110,7 +110,7 @@ func runRun(cmd *cobra.Command, i do.Injector, args []string, f runFlags) error 
 	if f.selecting() && len(args) == 0 {
 		return runSelected(cmd, i, s, opts, reports, f, f.selection(""))
 	}
-	if len(args) == 1 && !flowi.IsBundleRef(args[0]) && !flowi.IsArazzoRef(args[0]) && s.Workspace.IsFlowFolder(args[0], f.collection) {
+	if len(args) == 1 && !flowi.IsBundleRef(args[0]) && !flowi.IsArazzoRef(args[0]) && s.Workspace.Flows().IsFolder(args[0], f.collection) {
 		if len(f.matrix) > 0 || f.data != "" {
 			return &UsageError{Err: errors.New("--matrix and --data run one saved flow, not a folder")}
 		}
@@ -128,7 +128,7 @@ func runRun(cmd *cobra.Command, i do.Injector, args []string, f runFlags) error 
 	if flowi.IsArazzoRef(args[0]) {
 		return runArazzo(cmd, i, s, args[0], opts, reports, f)
 	}
-	target, err := s.Workspace.FindFlow(args[0], f.collection)
+	target, err := s.Workspace.Flows().Find(args[0], f.collection)
 	if err != nil {
 		return err
 	}
@@ -187,7 +187,7 @@ func runBundle(cmd *cobra.Command, i do.Injector, s *Session, file string, repor
 	if err != nil {
 		return &UsageError{Err: fmt.Errorf("reading %s: %w", file, err)}
 	}
-	br, err := s.Workspace.OpenBundle(data)
+	br, err := s.Workspace.Runs().OpenBundle(data)
 	if err != nil {
 		return &UsageError{Err: err}
 	}
@@ -201,7 +201,7 @@ func runBundle(cmd *cobra.Command, i do.Injector, s *Session, file string, repor
 // sources become a temporary collection that is gone when the command ends. A document with one
 // workflow keeps the report names as given; with several, each report gets the workflow's name.
 func runArazzo(cmd *cobra.Command, i do.Injector, s *Session, ref string, opts flowi.RunOptions, reports []reportSpec, f runFlags) error {
-	doc, err := s.Workspace.OpenArazzo(cmd.Context(), ref)
+	doc, err := s.Workspace.Runs().OpenArazzo(cmd.Context(), ref)
 	if err != nil {
 		return &UsageError{Err: err}
 	}
@@ -220,7 +220,7 @@ func (f runFlags) envSet() bool { return f.env != "" }
 
 // runSelected runs the flows a selection names.
 func runSelected(cmd *cobra.Command, i do.Injector, s *Session, opts flowi.RunOptions, reports []reportSpec, f runFlags, sel flowi.FlowSelection) error {
-	targets, err := s.Workspace.SelectFlows(sel)
+	targets, err := s.Workspace.Flows().Select(sel)
 	if err != nil {
 		return err
 	}
@@ -247,7 +247,7 @@ func runOne(cmd *cobra.Command, i do.Injector, s *Session, target flowi.FlowTarg
 // runFlowOnce runs one flow, shows it, writes its files and returns its result with the error that sets the exit
 // code. The result is empty when the flow could not start.
 func runFlowOnce(cmd *cobra.Command, i do.Injector, s *Session, target flowi.FlowTarget, opts flowi.RunOptions, reports []reportSpec, bundlePath string, f runFlags) (engine.RunResult, error) {
-	run, err := s.Workspace.RunFlow(cmd.Context(), target, opts)
+	run, err := s.Workspace.Flows().Run(cmd.Context(), target, opts)
 	if err != nil {
 		return engine.RunResult{}, err
 	}
@@ -275,7 +275,7 @@ func writeBundle(s *Session, path string, target flowi.FlowTarget, opts flowi.Ru
 	if err != nil {
 		return fmt.Errorf("writing the bundle: %w", err)
 	}
-	err = s.Workspace.WriteBundle(out, target, opts, res)
+	err = s.Workspace.Runs().WriteBundle(out, target, opts, res)
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
@@ -287,7 +287,7 @@ func writeBundle(s *Session, path string, target flowi.FlowTarget, opts flowi.Ru
 
 // flowPath is the path of the flow a target names, or its id when the flow is gone.
 func flowPath(s *Session, t flowi.FlowTarget) string {
-	for _, c := range s.Workspace.Collections() {
+	for _, c := range s.Workspace.Collections().List() {
 		if c.Manifest.ID != t.Collection {
 			continue
 		}
@@ -506,7 +506,7 @@ type cellFiles struct {
 }
 
 func runCell(cmd *cobra.Command, s *Session, target flowi.FlowTarget, opts flowi.RunOptions, files cellFiles) (cellResult, int) {
-	run, err := s.Workspace.RunFlow(cmd.Context(), target, opts)
+	run, err := s.Workspace.Flows().Run(cmd.Context(), target, opts)
 	if err != nil {
 		return cellResult{outcome: outcomeError, why: errorLine(err)}, ExitCodeFor(cmd.Context(), err)
 	}

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/githugt/flowi/lib/internal/sendscope"
+
 	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/internal/sites"
 	"github.com/githugt/flowi/lib/model"
@@ -24,7 +26,7 @@ type FlowWrite struct {
 	Via string
 }
 
-// FlowWrites lists the steps of flow t (draft, when given, instead of the saved one) that send something that changes
+// Writes lists the steps of flow t (draft, when given, instead of the saved one) that send something that changes
 // data: an HTTP request other than GET, HEAD and OPTIONS, a gRPC call, a message sent, a query allowed to write. The
 // flows it calls as subflows are followed. It reads the files and never sends: it is for a question before a run in a
 // protected environment, where a flow that only reads need not ask. A request it cannot find is not counted, and the
@@ -32,7 +34,9 @@ type FlowWrite struct {
 //
 // Before: a flow run in a protected environment asked "A flow can send requests that change data", whether or not it
 // did, and never said which.
-func (w *Workspace) FlowWrites(t FlowTarget, draft *model.Flow) ([]FlowWrite, error) {
+func (fa Flows) Writes(t FlowTarget, draft *model.Flow) ([]FlowWrite, error) {
+	w := fa.w
+
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return nil, err
@@ -43,9 +47,9 @@ func (w *Workspace) FlowWrites(t FlowTarget, draft *model.Flow) ([]FlowWrite, er
 	return w.writesOfFlow(c, f), nil
 }
 
-// writesOfFlow is FlowWrites for a flow already in hand, saved or not: the file it was read from is not needed.
+// writesOfFlow is Flows.Writes for a flow already in hand, saved or not: the file it was read from is not needed.
 func (w *Workspace) writesOfFlow(c model.Collection, f model.Flow) []FlowWrite {
-	all := w.Collections()
+	all := w.Collections().List()
 	var out []FlowWrite
 	visiting := map[string]bool{}
 	var walk func(c model.Collection, f model.Flow, nodes []model.Node, via string)
@@ -165,7 +169,7 @@ func findFlowRef(all []model.Collection, from model.Collection, ref model.Ref) (
 		target = all[j]
 	}
 	for _, f := range target.Flows {
-		if refersTo(ref, f) {
+		if sendscope.RefersTo(ref, f) {
 			return target, f, true
 		}
 	}

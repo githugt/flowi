@@ -64,10 +64,12 @@ func (w *Workspace) authFor(t AuthTarget) (model.Collection, model.NamedAuth, er
 	return c, c.Auths[i], nil
 }
 
-// NewNamedAuth creates auths/<name>.auth.yaml in collection. The name is
+// NewNamed creates auths/<name>.auth.yaml in collection. The name is
 // what requests write in auth: {use: <name>}, so it must be a plain file
 // name that no other authentication of the collection has (FLW-WRITE-002).
-func (w *Workspace) NewNamedAuth(collection model.ID, name, description string, auth model.Auth) (AuthTarget, error) {
+func (fa Auth) NewNamed(collection model.ID, name, description string, auth model.Auth) (AuthTarget, error) {
+	w := fa.w
+
 	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
@@ -90,10 +92,12 @@ func (w *Workspace) NewNamedAuth(collection model.ID, name, description string, 
 	return AuthTarget{Collection: collection, Auth: a.ID}, nil
 }
 
-// SaveNamedAuth writes the description, scheme and parameters of a named
+// SaveNamed writes the description, scheme and parameters of a named
 // authentication. Its id, file and name stay as they are: requests use it by
 // name, so a rename would silently detach them.
-func (w *Workspace) SaveNamedAuth(t AuthTarget, a model.NamedAuth, o SaveOptions) error {
+func (fa Auth) SaveNamed(t AuthTarget, a model.NamedAuth, o SaveOptions) error {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)()
 	_, current, err := w.authFor(t)
 	if err != nil {
@@ -107,10 +111,12 @@ func (w *Workspace) SaveNamedAuth(t AuthTarget, a model.NamedAuth, o SaveOptions
 	return w.writeAndReloadLocked(t.Collection, a.File, data, o)
 }
 
-// DeleteNamedAuth removes the authentication's file. Requests that use it
+// DeleteNamed removes the authentication's file. Requests that use it
 // are not touched: they fail validation (FLW-AUTH-002) until they name
 // another one, so ask namedAuthUses first.
-func (w *Workspace) DeleteNamedAuth(t AuthTarget) error {
+func (fa Auth) DeleteNamed(t AuthTarget) error {
+	w := fa.w
+
 	_, a, err := w.authFor(t)
 	if err != nil {
 		return err
@@ -140,11 +146,13 @@ func (w *Workspace) namedAuthUses(t AuthTarget) ([]AuthUse, error) {
 // another one.
 func plainAuth(a model.Auth) model.Auth { return model.Auth{Type: a.Type, Params: a.Params} }
 
-// RenameNamedAuth gives the authentication another name: its file moves to auths/<name>.auth.yaml and every request
+// RenameNamed gives the authentication another name: its file moves to auths/<name>.auth.yaml and every request
 // version that used it by the old name now uses the new one, so nothing is detached. The id stays. A name that is
 // taken or not a plain file name is FLW-WRITE-008; a request file with comments needs o.DropComments, as a save does.
 // The auth.default settings of the collection and its folders are not rewritten: check them after a rename.
-func (w *Workspace) RenameNamedAuth(t AuthTarget, name string, o SaveOptions) error {
+func (fa Auth) RenameNamed(t AuthTarget, name string, o SaveOptions) error {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)()
 	c, a, err := w.authFor(t)
 	if err != nil {

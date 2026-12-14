@@ -11,8 +11,10 @@ import (
 	"github.com/githugt/flowi/lib/model"
 )
 
-// CollectionVariables lists the variables of a collection, in file order.
-func (w *Workspace) CollectionVariables(collection model.ID) ([]model.KeyValue, error) {
+// Variables lists the variables of a collection, in file order.
+func (fa Collections) Variables(collection model.ID) ([]model.KeyValue, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, ok := w.collection(collection)
@@ -22,11 +24,13 @@ func (w *Workspace) CollectionVariables(collection model.ID) ([]model.KeyValue, 
 	return append([]model.KeyValue(nil), c.Manifest.Variables...), nil
 }
 
-// SetCollectionVariables replaces the variables of a collection, written to
+// SetVariables replaces the variables of a collection, written to
 // its flowi.yaml. Requests and flows read them as {{collection_var.name}}; the
 // selected environment overrides one of the same name. A name is letters,
 // digits and underscores, and a name given twice is refused.
-func (w *Workspace) SetCollectionVariables(collection model.ID, vars []model.KeyValue, o SaveOptions) error {
+func (fa Collections) SetVariables(collection model.ID, vars []model.KeyValue, o SaveOptions) error {
+	w := fa.w
+
 	if err := checkVariableNames(vars); err != nil {
 		return err
 	}
@@ -62,10 +66,12 @@ func checkVariableNames(vars []model.KeyValue) error {
 	return nil
 }
 
-// SetCollectionDetails sets the name and the description of a collection, written to its flowi.yaml. The name may not be
+// SetDetails sets the name and the description of a collection, written to its flowi.yaml. The name may not be
 // empty or span lines. Collections that depend on this one keep their own label for it, so a new name breaks no
 // reference. Before: the name and the description could only be changed with a hand edit of flowi.yaml.
-func (w *Workspace) SetCollectionDetails(collection model.ID, name, description string, o SaveOptions) error {
+func (fa Collections) SetDetails(collection model.ID, name, description string, o SaveOptions) error {
+	w := fa.w
+
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, "\r\n") {
 		return fmt.Errorf("a collection needs a name on one line")

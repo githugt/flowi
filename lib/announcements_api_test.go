@@ -28,7 +28,7 @@ func TestAnnouncements_should_fetch_the_configured_feed_and_cache_it_in_the_conf
 	e := newEnv(t, "FLOWI_ANNOUNCEMENTS_URL="+srv.URL, "FLOWI_ANNOUNCEMENTS_KEYS="+key)
 	w := e.open(t)
 
-	res, fetchErr := w.Announcements(context.Background(), false)
+	res, fetchErr := w.Maintenance().Announcements(context.Background(), false)
 
 	if fetchErr != nil || len(res.Items) != 1 || res.Items[0].Title != "Hello" {
 		t.Fatalf("res %+v err %v", res, fetchErr)
@@ -38,7 +38,7 @@ func TestAnnouncements_should_fetch_the_configured_feed_and_cache_it_in_the_conf
 func TestAnnouncements_Given_nothing_configured_Then_ErrNotConfigured(t *testing.T) {
 	w := newEnv(t).open(t)
 
-	_, err := w.Announcements(context.Background(), false)
+	_, err := w.Maintenance().Announcements(context.Background(), false)
 
 	if !errors.Is(err, announce.ErrNotConfigured) {
 		t.Fatalf("err %v", err)

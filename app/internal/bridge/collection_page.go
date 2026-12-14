@@ -256,10 +256,10 @@ type pageInput struct {
 	Workspace    []model.Environment            // the workspace's environments
 	Own          []model.Environment            // the ones in the collection's own folder
 	Mounted      map[model.ID]bool
-	SpecFindings diag.List            // what the spec linter finds in this collection's kept descriptions, notes included
-	Schemas      []schemaInput        // the schemas stored for the default version of each request
-	Decisions    []flowi.LinkDecision // what the collection's people decided about where inputs come from
-	Records      []engine.Record      // the responses stored for the collection's requests, with the requests as sent
+	SpecFindings diag.List               // what the spec linter finds in this collection's kept descriptions, notes included
+	Schemas      []analysis.StoredSchema // the schemas stored for the default version of each request
+	Decisions    []flowi.LinkDecision    // what the collection's people decided about where inputs come from
+	Records      []engine.Record         // the responses stored for the collection's requests, with the requests as sent
 }
 
 // Page gathers the page of a collection. A part that cannot be read is left empty; the rest still shows.
@@ -385,7 +385,7 @@ func graphqlRequestCount(c model.Collection) int {
 		if len(r.Versions) == 0 {
 			continue
 		}
-		if g := r.Versions[pageDefaultVersion(r)].Body.GraphQL; g != nil && strings.TrimSpace(g.Query) != "" {
+		if g := r.Versions[analysis.DefaultVersion(r)].Body.GraphQL; g != nil && strings.TrimSpace(g.Query) != "" {
 			n++
 		}
 	}
@@ -543,7 +543,7 @@ func pageEndpointsOf(in pageInput) []PageEndpoint {
 			e.Versions = append(e.Versions, v.Label)
 		}
 		if len(r.Versions) > 0 {
-			v := r.Versions[pageDefaultVersion(r)]
+			v := r.Versions[analysis.DefaultVersion(r)]
 			e.Verb = vm.Verb(v)
 			e.Writes, _ = flowi.WritesOf(v)
 			e.Checkable = v.Family().OverHTTP() && !v.IsSubscription()
@@ -581,9 +581,6 @@ func pageEndpointsOf(in pageInput) []PageEndpoint {
 	})
 	return out
 }
-
-// pageDefaultVersion is the index of the version a request opens on: the one named by its default, else the first.
-func pageDefaultVersion(r model.Request) int { return analysis.DefaultVersion(r) }
 
 // pageFolder is the folder a request path is in, "" for the top.
 func pageFolder(p string) string {
@@ -748,17 +745,17 @@ func countWords(n int, one, many string) string {
 }
 
 // storedSchemas reads the schemas stored for the default version of every request of c.
-func (s *CollectionService) storedSchemas(c model.Collection) []schemaInput {
-	var out []schemaInput
+func (s *CollectionService) storedSchemas(c model.Collection) []analysis.StoredSchema {
+	var out []analysis.StoredSchema
 	for _, r := range c.Requests {
 		if len(r.Versions) == 0 {
 			continue
 		}
-		version := r.Versions[pageDefaultVersion(r)].Label
+		version := r.Versions[analysis.DefaultVersion(r)].Label
 		target := flowi.RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
 		for _, part := range s.app.backend.ListSchemas(target, version) {
 			if schema, source, ok := s.app.backend.SchemaFor(target, version, part); ok {
-				out = append(out, schemaInput{Request: r.Path, Node: "r:" + string(c.Manifest.ID) + ":" + string(r.ID), Part: part, Source: source, Schema: schema})
+				out = append(out, analysis.StoredSchema{Request: r.Path, Node: analysis.RequestNode(c, r), Kind: part.Kind, Status: part.Status, Source: string(source), Schema: schema})
 			}
 		}
 	}

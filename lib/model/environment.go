@@ -89,7 +89,7 @@ type Environment struct {
 	// environment can serve several sets. Sorted, without repeats. None means the default group alone; the entry
 	// DefaultGroupToken keeps the environment in the default group as well as in the named ones. The apps compare the
 	// environments of one group at a time. The `groups:` line goes wherever the environment file goes (git, when it is
-	// shared); a group can also exist with no environment in it (see Workspace.EnvironmentGroups).
+	// shared); a group can also exist with no environment in it (see flowi.Environments.Groups).
 	Groups []string
 	// Extends names the environment this one builds on: its plain variables apply unless this one sets the same name.
 	// Secrets are not inherited, because a secret's value lives in the vault under the environment that declares it.

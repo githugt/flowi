@@ -52,7 +52,7 @@ func newServeTokensNewCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			secret, info, err := s.Workspace.NewScopedTriggerToken(args[0], flows, envs, lifetime)
+			secret, info, err := s.Workspace.Auth().NewScopedTriggerToken(args[0], flows, envs, lifetime)
 			if err != nil {
 				return err
 			}
@@ -77,7 +77,7 @@ func newServeTokensListCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			list, err := s.Workspace.TriggerTokens()
+			list, err := s.Workspace.Auth().TriggerTokens()
 			if err != nil {
 				return err
 			}
@@ -107,7 +107,7 @@ func newServeTokensRotateCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			secret, info, err := s.Workspace.RotateTriggerToken(args[0])
+			secret, info, err := s.Workspace.Auth().RotateTriggerToken(args[0])
 			if err != nil {
 				return err
 			}
@@ -128,7 +128,7 @@ func newServeTokensRemoveCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.RevokeTriggerToken(args[0]); err != nil {
+			if err := s.Workspace.Auth().RevokeTriggerToken(args[0]); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "Revoked %s.\n", args[0])

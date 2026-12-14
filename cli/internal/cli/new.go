@@ -72,21 +72,21 @@ func runNewFlow(cmd *cobra.Command, i do.Injector, args []string, f newFlowFlags
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.ResolveCollection(f.collection)
+	target, err := s.Workspace.Collections().Resolve(f.collection)
 	if err != nil {
 		return err
 	}
 	if f.from == "" {
-		if _, err := s.Workspace.NewFlow(target.ID, path); err != nil {
+		if _, err := s.Workspace.Flows().New(target.ID, path); err != nil {
 			return err
 		}
 		return reportNewFlow(cmd, path)
 	}
-	bp, err := s.Workspace.FindBlueprint(f.from, "")
+	bp, err := s.Workspace.Blueprints().Find(f.from, "")
 	if err != nil {
 		return err
 	}
-	if _, err := s.Workspace.NewFlowFromBlueprint(bp, target.ID, path, values); err != nil {
+	if _, err := s.Workspace.Blueprints().NewFlow(bp, target.ID, path, values); err != nil {
 		return err
 	}
 	return reportNewFlow(cmd, path)

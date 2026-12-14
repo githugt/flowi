@@ -74,10 +74,12 @@ type AuthToken struct {
 // idLen is how many characters of a token's key name it.
 const idLen = 8
 
-// AuthTokens lists the OAuth tokens this workspace holds: the ones in memory since it opened, and the ones a
+// Tokens lists the OAuth tokens this workspace holds: the ones in memory since it opened, and the ones a
 // person approved earlier and the vault kept. Reading the vault may ask for its passphrase; when it cannot be
 // opened only the tokens in memory are listed.
-func (w *Workspace) AuthTokens() []AuthToken {
+func (fa Auth) Tokens() []AuthToken {
+	w := fa.w
+
 	now := time.Now()
 	if w.opts.Now != nil {
 		now = w.opts.Now()
@@ -91,9 +93,11 @@ func (w *Workspace) AuthTokens() []AuthToken {
 
 func shortID(key string) string { return key[:min(idLen, len(key))] }
 
-// ForgetAuthToken drops the token whose ID (or the start of it) is given, from memory and from the vault, so the
+// ForgetToken drops the token whose ID (or the start of it) is given, from memory and from the vault, so the
 // next send that needs it asks again. An id that matches nothing or several tokens is FLW-AUTH-004.
-func (w *Workspace) ForgetAuthToken(id string) error {
+func (fa Auth) ForgetToken(id string) error {
+	w := fa.w
+
 	if id == "" {
 		return diagErr(diag.CodeAuthToken, map[string]string{"detail": "give the id of a token"})
 	}

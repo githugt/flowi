@@ -23,13 +23,13 @@ import (
 // tool reading the description sees it. The spec linter reads the description with its overlays, so an edit that fills
 // in a missing text clears the finding.
 
-// SpecTextInfo is the item of the API itself in SpecTexts; an operation is "METHOD /path".
+// SpecTextInfo is the item of the API itself in Specs.Texts; an operation is "METHOD /path".
 const SpecTextInfo = "info"
 
 // ErrSpecText is returned for a text that cannot be edited.
 var ErrSpecText = errors.New("that text cannot be edited here")
 
-// textEditMark starts the description of an overlay action made by SetSpecText, so saving a request to its overlay
+// textEditMark starts the description of an overlay action made by Specs.SetText, so saving a request to its overlay
 // leaves it alone, and a person reading the overlay knows where it came from.
 const textEditMark = "Text edited in Flowi: "
 
@@ -53,9 +53,11 @@ type SpecText struct {
 func infoFields() []string      { return []string{"title", "description"} }
 func operationFields() []string { return []string{"summary", "description"} }
 
-// SpecTexts lists the texts of the kept OpenAPI description called name: the API's, then each operation's, in the
+// Texts lists the texts of the kept OpenAPI description called name: the API's, then each operation's, in the
 // order the description has them. A Swagger 2.0 description is ErrSwagger2 (convert it first).
-func (w *Workspace) SpecTexts(collection model.ID, name string) ([]SpecText, error) {
+func (fa Specs) Texts(collection model.ID, name string) ([]SpecText, error) {
+	w := fa.w
+
 	m, err := w.keptMatch(collection, name)
 	if err != nil {
 		return nil, err
@@ -71,10 +73,12 @@ func (w *Workspace) SpecTexts(collection model.ID, name string) ([]SpecText, err
 	return textsOf(now, orig)
 }
 
-// SetSpecText saves the text field of item in the description called name to its edits overlay: a text that is not
+// SetText saves the text field of item in the description called name to its edits overlay: a text that is not
 // what the description says without the edits is written, and one that is the same again is taken out, so editing a
 // text back to its original leaves no trace. The description itself is not changed.
-func (w *Workspace) SetSpecText(collection model.ID, name, item, field, value string) error {
+func (fa Specs) SetText(collection model.ID, name, item, field, value string) error {
+	w := fa.w
+
 	m, err := w.keptMatch(collection, name)
 	if err != nil {
 		return err
@@ -105,7 +109,7 @@ func (w *Workspace) SetSpecText(collection model.ID, name, item, field, value st
 
 // keptMatch reads the kept description called name.
 func (w *Workspace) keptMatch(collection model.ID, name string) (specMatch, error) {
-	specs, err := w.KeptSpecs(collection)
+	specs, err := w.Specs().Kept(collection)
 	if err != nil {
 		return specMatch{}, err
 	}
@@ -225,7 +229,7 @@ func textTarget(now, orig []byte, item, field string) (target, original string, 
 	return operationTarget(ops[i]), before, nil
 }
 
-// isTextEdit says whether a is an action SetSpecText made.
+// isTextEdit says whether a is an action Specs.SetText made.
 func isTextEdit(a overlayAction) bool { return strings.HasPrefix(a.Description, textEditMark) }
 
 // withTextEdit is actions with field of target set to value. The action for the target is the last one, so what the

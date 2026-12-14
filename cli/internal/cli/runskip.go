@@ -18,7 +18,7 @@ func checkSkipSteps(cmd *cobra.Command, i do.Injector, s *Session, target flowi.
 	if len(skip) == 0 {
 		return nil
 	}
-	diags, err := s.Workspace.CheckSkips(target, skip)
+	diags, err := s.Workspace.Flows().CheckSkips(target, skip)
 	if err != nil {
 		return err
 	}

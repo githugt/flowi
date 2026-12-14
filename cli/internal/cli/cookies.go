@@ -24,7 +24,7 @@ func newCookiesCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.ClearCookies(collection); err != nil {
+			if err := s.Workspace.Sending().ClearCookies(collection); err != nil {
 				return err
 			}
 			if collection == "" {
@@ -43,7 +43,7 @@ func newCookiesCommand(i do.Injector) *cobra.Command {
 // collectionName is the display name of the collection a command acted
 // on (the only mounted one when none was named).
 func collectionName(ws *flowi.Workspace, ref string) string {
-	for _, c := range ws.Collections() {
+	for _, c := range ws.Collections().List() {
 		if ref == "" || c.Manifest.Name == ref || string(c.Manifest.ID) == ref {
 			return c.Manifest.Name
 		}

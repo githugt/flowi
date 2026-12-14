@@ -32,7 +32,7 @@ const editsDirName = "edits"
 const staleEditAge = 30 * 24 * time.Hour
 
 func (w *Workspace) editsDir(collection model.ID) string {
-	return filepath.Join(w.DataDir(collection), editsDirName)
+	return filepath.Join(w.Collections().DataDir(collection), editsDirName)
 }
 
 func (w *Workspace) editFile(collection, request model.ID) string {

@@ -17,13 +17,15 @@ import (
 	"github.com/githugt/flowi/lib/store"
 )
 
-// MoveRequest moves request t to path (slash-separated, without suffix) in
+// Move moves request t to path (slash-separated, without suffix) in
 // collection to, which may be its own collection (a rename). The request
 // keeps its id, versions and dirty edit. A destination that exists, or a bad
 // path, is FLW-WRITE-006 and nothing moves; an unknown collection is
 // FLW-WS-005. Flows that refer to the request by path or collection are not
 // rewritten (a request leaving its collection breaks them; Validate says so).
-func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
+func (fa Requests) Move(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
+	w := fa.w
+
 	defer w.lockCollections(t.Collection, to)()
 	_, r, err := w.requestFor(t)
 	if err != nil {
@@ -77,13 +79,13 @@ func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (Requ
 // Before: they stayed with the old one, so a request saved out of Drafts came
 // back as never sent.
 func (w *Workspace) moveResponses(from, to, request model.ID) {
-	dir := filepath.Join(w.DataDir(to), "responses")
+	dir := filepath.Join(w.Collections().DataDir(to), "responses")
 	// Both errors are ignored: saved responses are a cache, a request that was never sent has none, and the move
 	// itself is already done.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
-	_ = os.Rename(filepath.Join(w.DataDir(from), "responses", string(request)), filepath.Join(dir, string(request)))
+	_ = os.Rename(filepath.Join(w.Collections().DataDir(from), "responses", string(request)), filepath.Join(dir, string(request)))
 }
 
 // discardCopy removes the files a move wrote at its destination, after the move could not finish.
@@ -145,7 +147,9 @@ func (w *Workspace) folderDir(code diag.Code, collection model.ID, tree, path st
 // destination that exists, a move into the folder itself, or a bad path is
 // FLW-WRITE-006 and nothing moves. Flows that refer to the requests by path
 // are not rewritten (Validate says so).
-func (w *Workspace) MoveFolder(collection model.ID, tree, from, to string) error {
+func (fa Collections) MoveFolder(collection model.ID, tree, from, to string) error {
+	w := fa.w
+
 	c, src, err := w.folderDir(diag.CodeWriteMovePath, collection, tree, from)
 	if err != nil {
 		return err
@@ -190,13 +194,15 @@ func (w *Workspace) deleteFolder(collection model.ID, tree, path string) error {
 	return err
 }
 
-// MoveFlow moves flow t to path (slash-separated, without suffix) in its own collection: a rename when only the last
+// Move moves flow t to path (slash-separated, without suffix) in its own collection: a rename when only the last
 // part changes, a move into another folder otherwise. The flow keeps its id, so its saved runs, schedules and the
 // steps of other flows that call it stay; its canvas layout moves with it. A name that was only the old file name
 // follows the new one. A destination that exists, or a bad path, is FLW-WRITE-006 and nothing moves; an unknown flow
 // is FLW-FLOW-002.
 // Before: a mistyped flow could only be fixed with Duplicate then Delete, which loses its saved runs.
-func (w *Workspace) MoveFlow(t FlowTarget, path string) (FlowTarget, error) {
+func (fa Flows) Move(t FlowTarget, path string) (FlowTarget, error) {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)()
 	c, f, err := w.flowFor(t)
 	if err != nil {

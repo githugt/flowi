@@ -39,7 +39,7 @@ workflows:
 func petsCollection(t *testing.T) (*Workspace, model.ID) {
 	t.Helper()
 	w := newEnv(t).open(t)
-	m, err := w.InitCollection(filepath.Join(t.TempDir(), "pets"), "pets", true)
+	m, err := w.Collections().Init(filepath.Join(t.TempDir(), "pets"), "pets", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func importPetstore(t *testing.T, w *Workspace, c model.ID) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -76,7 +76,7 @@ func relsOf(p ImportPlan) []string {
 
 func requestAt(t *testing.T, w *Workspace, c model.ID, path string) model.Request {
 	t.Helper()
-	for _, col := range w.Collections() {
+	for _, col := range w.Collections().List() {
 		if col.Manifest.ID != c {
 			continue
 		}
@@ -132,7 +132,7 @@ func TestPreviewImport_openapi_should_plan_requests_schemas_and_flows_without_wr
 	if slices.ContainsFunc(plan.Files, func(f PlannedFile) bool { return f.Exists }) {
 		t.Fatal("nothing exists yet")
 	}
-	if _, err := os.Stat(filepath.Join(w.Collections()[0].Root, "requests", "pets")); err == nil {
+	if _, err := os.Stat(filepath.Join(w.Collections().List()[0].Root, "requests", "pets")); err == nil {
 		t.Fatal("a preview must not write")
 	}
 }
@@ -152,7 +152,7 @@ func TestApplyImport_Given_existing_files_Then_FLW_IMPORT_003_unless_overwrite_o
 	importPetstore(t, w, c)
 	edited := requestAt(t, w, c, "pets/getPet")
 	edited.Description = "mine"
-	if err := w.SaveRequest(RequestTarget{Collection: c, Request: edited.ID}, edited, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(RequestTarget{Collection: c, Request: edited.ID}, edited, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := w.previewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
@@ -160,11 +160,11 @@ func TestApplyImport_Given_existing_files_Then_FLW_IMPORT_003_unless_overwrite_o
 		t.Fatal(err)
 	}
 
-	refused := w.ApplyImport(plan, ApplyOptions{})
+	refused := w.Imports().Apply(plan, ApplyOptions{})
 	afterRefusal := requestAt(t, w, c, "pets/getPet")
-	skipped := w.ApplyImport(plan, ApplyOptions{SkipExisting: true})
+	skipped := w.Imports().Apply(plan, ApplyOptions{SkipExisting: true})
 	afterSkip := requestAt(t, w, c, "pets/getPet")
-	overwritten := w.ApplyImport(plan, ApplyOptions{Overwrite: true})
+	overwritten := w.Imports().Apply(plan, ApplyOptions{Overwrite: true})
 	afterOverwrite := requestAt(t, w, c, "pets/getPet")
 
 	if !slices.Equal(codesOfErr(refused), []diag.Code{diag.CodeImportExists}) || afterRefusal.Description != "mine" {
@@ -189,7 +189,7 @@ func TestImportArazzo_should_resolve_operations_from_the_collection(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = w.ApplyImport(plan, ApplyOptions{})
+	err = w.Imports().Apply(plan, ApplyOptions{})
 
 	if err != nil || !slices.Equal(relsOf(plan), []string{"flows/arazzo/fetchName.arazzo.yaml"}) || len(plan.Diags) != 0 {
 		t.Fatalf("err %v rels %v diags %v", err, relsOf(plan), plan.Diags)
@@ -202,7 +202,7 @@ func TestImportArazzo_should_resolve_operations_from_the_collection(t *testing.T
 
 func flowAt(t *testing.T, w *Workspace, c model.ID, path string) model.Flow {
 	t.Helper()
-	for _, col := range w.Collections() {
+	for _, col := range w.Collections().List() {
 		if i := slices.IndexFunc(col.Flows, func(f model.Flow) bool { return f.Path == path }); col.Manifest.ID == c && i >= 0 {
 			return col.Flows[i]
 		}
@@ -217,18 +217,18 @@ func TestImport_Given_a_field_removed_from_the_schema_Then_its_consumer_is_broke
 	w, c := petsCollection(t)
 	importPetstore(t, w, c)
 	plan, _ := w.previewImport(ImportArazzo, []byte(fetchNameWorkflow), c)
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	get := requestAt(t, w, c, "pets/getPet")
 	target := RequestTarget{Collection: c, Request: get.ID}
 
-	before, _, err := w.Impact(target, "1")
+	before, _, err := w.Analysis().Impact(target, "1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	removeProperty(t, filepath.Join(strings.TrimSuffix(get.File, ".req.yaml")+".schemas", "1-200.json"), "name")
-	after, _, err := w.Impact(target, "1")
+	after, _, err := w.Analysis().Impact(target, "1")
 
 	if err != nil || before.Status != analysis.Compatible || after.Status != analysis.Broken {
 		t.Fatalf("err %v, before %s, after %s", err, before.Status, after.Status)
@@ -276,12 +276,12 @@ func TestExportArazzo_should_export_a_flow_and_the_subflows_it_calls(t *testing.
           - {name: petId, value: $inputs.id}
 `
 	plan, _ := w.previewImport(ImportArazzo, []byte(doc), c)
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	f := flowAt(t, w, c, "arazzo/outer")
 
-	out, diags, err := w.ExportArazzo(FlowTarget{Collection: c, Flow: f.ID})
+	out, diags, err := w.Exports().Arazzo(FlowTarget{Collection: c, Flow: f.ID})
 
 	if err != nil || len(diags) != 0 {
 		t.Fatalf("err %v diags %v", err, diags)
@@ -295,9 +295,9 @@ func TestExportArazzo_should_export_a_flow_and_the_subflows_it_calls(t *testing.
 func TestFindCollection_should_default_to_the_only_collection_and_resolve_names(t *testing.T) {
 	w, c := petsCollection(t)
 
-	byDefault, errDefault := w.FindCollection("")
-	byName, errName := w.FindCollection("pets")
-	_, errUnknown := w.FindCollection("nope")
+	byDefault, errDefault := w.Collections().Find("")
+	byName, errName := w.Collections().Find("pets")
+	_, errUnknown := w.Collections().Find("nope")
 
 	if errDefault != nil || errName != nil || byDefault != c || byName != c {
 		t.Fatalf("default %v %v, name %v %v", byDefault, errDefault, byName, errName)
@@ -319,7 +319,7 @@ func TestPreviewImportNew_should_plan_into_a_directory_without_creating_it(t *te
 	if _, err := os.Stat(dir); err == nil {
 		t.Fatal("a preview must not create the directory")
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); !slices.Equal(codesOfErr(err), []diag.Code{diag.CodeWSUnknownCollection}) {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); !slices.Equal(codesOfErr(err), []diag.Code{diag.CodeWSUnknownCollection}) {
 		t.Fatalf("a preview of a new collection cannot be applied: %v", err)
 	}
 }
@@ -386,13 +386,13 @@ func TestApplyImport_Given_overwrite_Then_schemas_the_document_no_longer_has_are
 	if i < 0 || !plan.Files[i].Remove || !plan.Files[i].Exists {
 		t.Fatalf("the stale schema is planned for removal: %+v", plan.Files)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{SkipExisting: true}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{SkipExisting: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(stale); err != nil {
 		t.Fatal("skipping existing files keeps it")
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{Overwrite: true}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{Overwrite: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(stale); err == nil {
@@ -423,7 +423,7 @@ func TestPlanResult_should_plan_requests_examples_environments_flows_and_keep_th
 	if !slices.Equal(relsOf(plan), want) || len(plan.Items) != 2 {
 		t.Fatalf("rels %v items %d", relsOf(plan), len(plan.Items))
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	login := requestAt(t, w, c, "auth/login")
@@ -436,7 +436,7 @@ func TestPreviewImportSource_curl_should_plan_the_good_commands_and_report_the_r
 	w, c := petsCollection(t)
 	src := ImportSource{Kind: ImportCurl, Name: "paste.txt", Data: []byte("curl 'https://x/a\ncurl https://x/v1/b -H 'Authorization: Bearer t0k'\n")}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -453,11 +453,11 @@ func TestPreviewImportSource_har_should_write_requests_examples_and_the_flow(t *
 	w, c := petsCollection(t)
 	src := ImportSource{Kind: ImportHAR, Name: "browser.har", Data: readFixture(t, "importers/har/testdata/browser.har")}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = w.ApplyImport(plan, ApplyOptions{})
+	err = w.Imports().Apply(plan, ApplyOptions{})
 
 	if err != nil || !slices.Contains(relsOf(plan), "requests/har/api.example.com/get-v1-users-id.examples/har-200.json") {
 		t.Fatalf("err %v rels %v", err, relsOf(plan))
@@ -472,11 +472,11 @@ func TestPreviewImportSource_postman_should_write_requests_environments_and_exam
 	w, c := petsCollection(t)
 	src := ImportSource{Kind: ImportPostman, Name: "shop.json", Data: readFixture(t, "importers/postman/testdata/shop.postman_collection.json")}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = w.ApplyImport(plan, ApplyOptions{})
+	err = w.Imports().Apply(plan, ApplyOptions{})
 
 	for _, want := range []string{"requests/Auth/Login.req.yaml", "requests/Auth/Login.examples/OK.json", "environments/shop-api.yaml"} {
 		if !slices.Contains(relsOf(plan), want) {
@@ -492,11 +492,11 @@ func TestPreviewImportSource_bruno_should_import_a_collection_folder(t *testing.
 	w, c := petsCollection(t)
 	src := ImportSource{Kind: ImportBruno, Dir: "importers/bruno/testdata/shop"}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = w.ApplyImport(plan, ApplyOptions{})
+	err = w.Imports().Apply(plan, ApplyOptions{})
 
 	if err != nil || !slices.Contains(relsOf(plan), "environments/local.yaml") ||
 		requestAt(t, w, c, "users/get-user").Versions[0].Extract[0].Name != "userName" {
@@ -509,11 +509,11 @@ func TestPreviewImportSource_mermaid_should_resolve_against_the_collection(t *te
 	importPetstore(t, w, c)
 	src := ImportSource{Kind: ImportMermaid, Name: "adopt.mmd", Data: []byte("flowchart LR\n  get[req: pets/getPet@1] --> wait[delay: 1s] --> todo[Pay the shelter]\n")}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = w.ApplyImport(plan, ApplyOptions{})
+	err = w.Imports().Apply(plan, ApplyOptions{})
 
 	f := flowAt(t, w, c, "mermaid/adopt")
 	if err != nil || f.Nodes[0].Request.Request.ID != requestAt(t, w, c, "pets/getPet").ID || f.Nodes[2].Type != "note" {
@@ -526,12 +526,12 @@ func TestPreviewImportSource_mermaid_should_resolve_against_the_collection(t *te
 
 func TestExportMermaid_should_write_the_flow(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	out, err := w.ExportMermaid(target)
+	out, err := w.Exports().Mermaid(target)
 
 	if err != nil || !strings.HasPrefix(out, "flowchart LR\n") || !strings.Contains(out, `login["req: auth/login"]`) {
 		t.Fatalf("err %v\n%s", err, out)
@@ -542,7 +542,7 @@ func TestPreviewImportSourceNew_should_plan_a_folder_import_without_creating_any
 	w := newEnv(t).open(t)
 	dir := filepath.Join(t.TempDir(), "shop")
 
-	plan, err := w.PreviewImportSourceNew(ImportSource{Kind: ImportBruno, Dir: "importers/bruno/testdata/shop"}, dir)
+	plan, err := w.Imports().PreviewNew(ImportSource{Kind: ImportBruno, Dir: "importers/bruno/testdata/shop"}, dir)
 
 	if err != nil || !slices.Contains(relsOf(plan), "requests/users/get-user.req.yaml") {
 		t.Fatalf("err %v rels %v", err, relsOf(plan))
@@ -567,7 +567,7 @@ func TestApplyImport_Overwrite_should_keep_the_dirty_edit_slot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = w.ApplyImport(plan, ApplyOptions{Overwrite: true})
+	err = w.Imports().Apply(plan, ApplyOptions{Overwrite: true})
 
 	after := requestAt(t, w, c, "pets/getPet")
 	if err != nil || after.Edit == nil || after.Edit.URL != "http://my-edit.example" || after.EditBase != r.Versions[0].Label {
@@ -579,7 +579,7 @@ func TestPreviewImportSource_openapi_should_keep_the_document_in_descriptions(t 
 	w, c := petsCollection(t)
 	data := readFixture(t, "openapi/testdata/petstore30.yaml")
 
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Name: "/specs/Pet Store.openapi.yaml", Data: data}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: "/specs/Pet Store.openapi.yaml", Data: data}, c)
 
 	if err != nil || !slices.Contains(relsOf(plan), "descriptions/Pet-Store.openapi.yaml") {
 		t.Fatalf("files %v, err %v", relsOf(plan), err)
@@ -593,11 +593,11 @@ func TestImportAsyncAPI_should_write_async_requests_and_keep_the_document(t *tes
 	w, c := petsCollection(t)
 	data := readFixture(t, "asyncapi/testdata/streetlights3.yaml")
 
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportAsyncAPI, Name: "streetlights.yaml", Data: data}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportAsyncAPI, Name: "streetlights.yaml", Data: data}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -617,11 +617,11 @@ func TestImport_should_apply_overlays_before_mapping_and_keep_both_documents(t *
 	asyncSpec := "asyncapi: 3.0.0\nservers: {s: {host: 'localhost:4222', protocol: nats}}\nchannels: {c: {address: things}}\noperations: {o: {action: send, channel: {$ref: '#/channels/c'}}}\n"
 	asyncOverlay := "overlay: 1.0.0\ninfo: {title: fixes, version: 1.0.0}\nactions:\n  - target: $.operations\n    update: {sendThing: {action: send, channel: {$ref: '#/channels/c'}}}\n  - target: $.operations.o\n    remove: true\n"
 
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Name: "things.yaml", Data: []byte(spec), Overlays: [][]byte{[]byte(overlay)}}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: "things.yaml", Data: []byte(spec), Overlays: [][]byte{[]byte(overlay)}}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	asyncPlan, asyncErr := w.PreviewImportSource(ImportSource{Kind: ImportAsyncAPI, Name: "things.asyncapi.yaml", Data: []byte(asyncSpec), Overlays: [][]byte{[]byte(asyncOverlay)}}, c)
+	asyncPlan, asyncErr := w.Imports().Preview(ImportSource{Kind: ImportAsyncAPI, Name: "things.asyncapi.yaml", Data: []byte(asyncSpec), Overlays: [][]byte{[]byte(asyncOverlay)}}, c)
 
 	if !slices.Contains(relsOf(plan), "requests/listThings.req.yaml") || !slices.Contains(relsOf(plan), "descriptions/things.overlay.yaml") || !slices.Contains(relsOf(plan), "descriptions/things.openapi.yaml") {
 		t.Fatalf("files %v", relsOf(plan))
@@ -629,7 +629,7 @@ func TestImport_should_apply_overlays_before_mapping_and_keep_both_documents(t *
 	if asyncErr != nil || !slices.Contains(relsOf(asyncPlan), "requests/sendThing.req.yaml") {
 		t.Fatalf("async files %v, err %v", relsOf(asyncPlan), asyncErr)
 	}
-	if _, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Data: []byte(spec), Overlays: [][]byte{[]byte("not: overlay")}}, c); err == nil {
+	if _, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Data: []byte(spec), Overlays: [][]byte{[]byte("not: overlay")}}, c); err == nil {
 		t.Fatal("an invalid overlay must refuse the import")
 	}
 }
@@ -643,11 +643,11 @@ func TestImportArazzo_should_apply_an_OpenAPI_Overlay_first_and_keep_both(t *tes
 	src := ImportSource{Kind: ImportArazzo, Name: "fetch.arazzo.yaml", Data: []byte(broken), Overlays: [][]byte{[]byte(overlay)}}
 
 	// Act
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyErr := w.ApplyImport(plan, ApplyOptions{})
+	applyErr := w.Imports().Apply(plan, ApplyOptions{})
 
 	// Assert
 	want := []string{"descriptions/fetch.arazzo.yaml", "descriptions/fetch.overlay.yaml", "flows/arazzo/fetchName.arazzo.yaml"}
@@ -666,7 +666,7 @@ func TestImportArazzo_should_keep_nothing_when_no_overlay_is_given(t *testing.T)
 	importPetstore(t, w, c)
 
 	// Act
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportArazzo, Name: "fetch.arazzo.yaml", Data: []byte(fetchNameWorkflow)}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportArazzo, Name: "fetch.arazzo.yaml", Data: []byte(fetchNameWorkflow)}, c)
 
 	// Assert
 	if err != nil || !slices.Equal(relsOf(plan), []string{"flows/arazzo/fetchName.arazzo.yaml"}) {
@@ -686,9 +686,9 @@ func TestImportOpenAPI_should_follow_files_beside_a_local_source_and_keep_them_f
 	}
 	local := ImportSource{Kind: ImportOpenAPI, Name: filepath.Join(dir, "pets.openapi.yaml"), Data: []byte(spec), RefDir: dir}
 
-	plan, err := w.PreviewImportSource(local, c)
+	plan, err := w.Imports().Preview(local, c)
 	if err == nil {
-		err = w.ApplyImport(plan, ApplyOptions{})
+		err = w.Imports().Apply(plan, ApplyOptions{})
 	}
 
 	if err != nil {
@@ -701,7 +701,7 @@ func TestImportOpenAPI_should_follow_files_beside_a_local_source_and_keep_them_f
 	if !strings.Contains(req.Versions[0].Body.JSON, "nickname") {
 		t.Errorf("the body should come from the referenced file, got %q", req.Versions[0].Body.JSON)
 	}
-	again, err := w.PreviewSpecUpdate(c, "pets", []byte(spec))
+	again, err := w.Specs().PreviewUpdate(c, "pets", []byte(spec))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -716,7 +716,7 @@ func TestImportOpenAPI_should_not_read_local_files_for_a_source_without_a_folder
 	w, c := petsCollection(t)
 	spec := "openapi: 3.0.3\ninfo: {title: t, version: 1.0.0}\npaths:\n  /pets:\n    post:\n      operationId: addPet\n      requestBody:\n        content:\n          application/json:\n            schema: {$ref: ./schemas/pet.yaml}\n      responses: {\"200\": {description: ok}}\n"
 
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Name: "pets.json", Data: []byte(spec)}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: "pets.json", Data: []byte(spec)}, c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -734,7 +734,7 @@ func TestPreviewImportSource_should_accept_a_JSON_export_that_starts_with_a_byte
 	w, c := petsCollection(t)
 	postman := "\xef\xbb\xbf" + `{"info":{"name":"x","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"name":"Ping","request":{"method":"GET","url":"https://example.com/ping"}}]}`
 
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportPostman, Name: "x.json", Data: []byte(postman)}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportPostman, Name: "x.json", Data: []byte(postman)}, c)
 
 	if err != nil || !slices.Contains(relsOf(plan), "requests/Ping.req.yaml") {
 		t.Fatalf("files %v, err %v", relsOf(plan), err)
@@ -749,7 +749,7 @@ func TestPreviewImportSource_should_accept_a_JSON_export_saved_as_UTF_16_by_Powe
 		data = append(data, byte(u), byte(u>>8))
 	}
 
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportPostman, Name: "x.json", Data: data}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportPostman, Name: "x.json", Data: data}, c)
 
 	if err != nil || !slices.Contains(relsOf(plan), "requests/Ping.req.yaml") {
 		t.Fatalf("files %v, err %v", relsOf(plan), err)
@@ -763,7 +763,7 @@ func TestPreviewImportSource_should_refuse_a_document_of_the_wrong_kind(t *testi
 		t.Run(string(kind), func(t *testing.T) {
 			w, c := petsCollection(t)
 
-			plan, err := w.PreviewImportSource(ImportSource{Kind: kind, Name: "petstore.yaml", Data: []byte(openapiDoc)}, c)
+			plan, err := w.Imports().Preview(ImportSource{Kind: kind, Name: "petstore.yaml", Data: []byte(openapiDoc)}, c)
 
 			var le *diag.ListError
 			if !errors.As(err, &le) || len(le.List) == 0 {
@@ -779,7 +779,7 @@ func TestPreviewImportSource_should_refuse_a_document_of_the_wrong_kind(t *testi
 func TestPreviewImportSource_should_refuse_an_AsyncAPI_document_given_to_the_OpenAPI_import(t *testing.T) {
 	w, c := petsCollection(t)
 
-	_, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Name: "streetlights.yaml", Data: readFixture(t, "asyncapi/testdata/streetlights3.yaml")}, c)
+	_, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: "streetlights.yaml", Data: readFixture(t, "asyncapi/testdata/streetlights3.yaml")}, c)
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || len(le.List) == 0 || le.List[0].Code != diag.CodeImportInvalid {
@@ -791,16 +791,16 @@ func TestImportAsyncAPI_should_plan_the_same_files_over_the_ones_it_wrote_when_i
 	w, c := petsCollection(t)
 	data := readFixture(t, "asyncapi/testdata/streetlights3.yaml")
 	src := ImportSource{Kind: ImportAsyncAPI, Name: "streetlights.yaml", Data: data}
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err == nil {
-		err = w.ApplyImport(plan, ApplyOptions{})
+		err = w.Imports().Apply(plan, ApplyOptions{})
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	first := relsOf(plan)
 
-	again, err := w.PreviewImportSource(src, c)
+	again, err := w.Imports().Preview(src, c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -817,12 +817,12 @@ func TestImportAsyncAPI_should_plan_the_same_files_over_the_ones_it_wrote_when_i
 
 func TestPlanAuths_Given_a_name_the_collection_has_Then_the_new_one_is_numbered_and_requests_follow(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	_, err := w.NewNamedAuth(c.Manifest.ID, "Shop-auth", "", model.Auth{Type: model.AuthDigest})
+	c := w.Collections().List()[0]
+	_, err := w.Auth().NewNamed(c.Manifest.ID, "Shop-auth", "", model.Auth{Type: model.AuthDigest})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = w.Collections()[0]
+	c = w.Collections().List()[0]
 	files := map[string][]byte{}
 
 	renamed, err := w.planAuths(c, []model.NamedAuth{{Meta: model.Meta{Name: "Shop-auth"}, Auth: model.Auth{Type: model.AuthDigest}}}, files)
@@ -837,18 +837,18 @@ func TestImportOpenRPC_should_keep_the_document_so_it_can_be_linted(t *testing.T
 	w, c := petsCollection(t)
 	doc := `{"openrpc":"1.2.6","info":{"title":"Calc","version":"1"},"methods":[{"name":"add","params":[],"result":{"name":"sum","schema":{"type":"number"}}}]}`
 
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenRPC, Name: "calc.json", Data: []byte(doc)}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenRPC, Name: "calc.json", Data: []byte(doc)}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
 	if !slices.Contains(relsOf(plan), "descriptions/calc.openrpc.json") {
 		t.Fatalf("files %v", relsOf(plan))
 	}
-	if got, _ := w.LintSpecs(c); len(got) == 0 || got[0].Args["spec"] != "calc" {
+	if got, _ := w.Specs().Lint(c); len(got) == 0 || got[0].Args["spec"] != "calc" {
 		t.Fatalf("findings %v, want the missing description of the kept OpenRPC", got)
 	}
 }

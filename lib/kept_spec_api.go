@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/githugt/flowi/lib/internal/reimport"
+
 	"github.com/githugt/flowi/lib/asyncapi"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
@@ -52,10 +54,12 @@ var (
 	keptOverlayFile = regexp.MustCompile(`^(.+)\.overlay(?:-(\d+))?\.yaml$`)
 )
 
-// KeptSpecs lists the OpenAPI descriptions kept in the collection's
+// Kept lists the OpenAPI descriptions kept in the collection's
 // descriptions/ folder, by name. The description Flowi generates
 // (requests.openapi.yaml) is not one.
-func (w *Workspace) KeptSpecs(collection model.ID) ([]KeptSpec, error) {
+func (fa Specs) Kept(collection model.ID) ([]KeptSpec, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -200,7 +204,7 @@ func importKept(kept KeptSpec) (openapi.Result, error) {
 }
 
 // mergeWithExisting merges an imported request into the one on disk at
-// the same path, if there is one (see mergeReimport).
+// the same path, if there is one (see reimport.Merge).
 func mergeWithExisting(c model.Collection, base map[string]model.Request, req model.Request) (model.Request, diag.List) {
 	file := filepath.Join(c.Root, "requests", filepath.FromSlash(req.Path)+".req.yaml")
 	i := slices.IndexFunc(c.Requests, func(x model.Request) bool { return x.File == file })
@@ -211,15 +215,17 @@ func mergeWithExisting(c model.Collection, base map[string]model.Request, req mo
 	if b, ok := base[req.Path]; ok {
 		prev = &b
 	}
-	return mergeReimport(prev, c.Requests[i], req)
+	return reimport.Merge(prev, c.Requests[i], req)
 }
 
-// PreviewSpecUpdate previews importing the kept spec called name again,
+// PreviewUpdate previews importing the kept spec called name again,
 // with its overlays: from the kept copy when data is nil, else from data, a
 // newer version of the document (which then becomes the kept copy). Requests
-// it replaces are merged with what is on disk (see mergeReimport); apply
-// the plan with ApplyImport and Overwrite.
-func (w *Workspace) PreviewSpecUpdate(collection model.ID, name string, data []byte) (ImportPlan, error) {
+// it replaces are merged with what is on disk (see reimport.Merge); apply
+// the plan with Imports.Apply and Overwrite.
+func (fa Specs) PreviewUpdate(collection model.ID, name string, data []byte) (ImportPlan, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()

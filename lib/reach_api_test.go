@@ -14,16 +14,16 @@ import (
 // order_id and token) to the demo collection and returns its id.
 func reachCollection(t *testing.T, w *Workspace) model.ID {
 	t.Helper()
-	col := w.Collections()[0].Manifest.ID
+	col := w.Collections().List()[0].Manifest.ID
 	add := func(path string, v model.RequestVersion) {
-		target, err := w.NewRequest(col, path)
+		target, err := w.Requests().New(col, path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r := requestOf(t, w, target)
 		v.Label = r.Versions[0].Label
 		r.Versions[0], r.Default = v, ""
-		if err := w.SaveRequest(target, r, SaveOptions{DropComments: true}); err != nil {
+		if err := w.Requests().Save(target, r, SaveOptions{DropComments: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -37,7 +37,7 @@ func TestPlanReach_should_order_the_requests_that_make_the_values_a_request_read
 	w := demoWorkspace(t)
 	col := reachCollection(t, w)
 
-	plan, err := w.PlanReach(col, "shop/get-order")
+	plan, err := w.Flows().PlanReach(col, "shop/get-order")
 
 	if err != nil {
 		t.Fatal(err)
@@ -69,13 +69,13 @@ func TestPlanReach_should_order_the_requests_that_make_the_values_a_request_read
 func TestCreateReach_should_write_a_flow_that_validates_and_not_reuse_a_taken_name(t *testing.T) {
 	w := demoWorkspace(t)
 	col := reachCollection(t, w)
-	plan, err := w.PlanReach(col, "shop/get-order")
+	plan, err := w.Flows().PlanReach(col, "shop/get-order")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	target, err := w.CreateReach(plan)
-	again, errAgain := w.PlanReach(col, "get-order") // by name too
+	target, err := w.Flows().CreateReach(plan)
+	again, errAgain := w.Flows().PlanReach(col, "get-order") // by name too
 
 	if err != nil || errAgain != nil {
 		t.Fatalf("%v %v", err, errAgain)
@@ -87,31 +87,31 @@ func TestCreateReach_should_write_a_flow_that_validates_and_not_reuse_a_taken_na
 	if again.Name != "reach-get-order-2" {
 		t.Errorf("second plan named %q", again.Name)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("errors after creating: %v", diags)
 	}
 }
 
 func TestPlanReach_Given_requests_that_need_each_other_Then_the_cycle_is_noted_and_the_value_asked_for(t *testing.T) {
 	w := demoWorkspace(t)
-	col := w.Collections()[0].Manifest.ID
+	col := w.Collections().List()[0].Manifest.ID
 	for path, v := range map[string]model.RequestVersion{
 		"a": {Method: "GET", URL: "{{env.base_url}}/a/{{with.b}}", Extract: []model.Extraction{{Name: "a", From: "body", Path: "$.a"}}},
 		"b": {Method: "GET", URL: "{{env.base_url}}/b/{{with.a}}", Extract: []model.Extraction{{Name: "b", From: "body", Path: "$.b"}}},
 	} {
-		target, err := w.NewRequest(col, path)
+		target, err := w.Requests().New(col, path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r := requestOf(t, w, target)
 		v.Label = r.Versions[0].Label
 		r.Versions[0] = v
-		if err := w.SaveRequest(target, r, SaveOptions{DropComments: true}); err != nil {
+		if err := w.Requests().Save(target, r, SaveOptions{DropComments: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	plan, err := w.PlanReach(col, "a")
+	plan, err := w.Flows().PlanReach(col, "a")
 
 	if err != nil || len(plan.Steps) != 2 || len(plan.Notes) != 1 || !strings.Contains(plan.Notes[0], "itself") {
 		t.Fatalf("plan %+v err %v", plan, err)
@@ -121,7 +121,7 @@ func TestPlanReach_Given_requests_that_need_each_other_Then_the_cycle_is_noted_a
 func TestPlanReach_Given_an_unknown_request_Then_FLW_REQ_001(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, err := w.PlanReach(w.Collections()[0].Manifest.ID, "nope")
+	_, err := w.Flows().PlanReach(w.Collections().List()[0].Manifest.ID, "nope")
 
 	if err == nil || !strings.Contains(err.Error(), "nope") {
 		t.Fatalf("err %v", err)

@@ -64,8 +64,10 @@ func schemaFile(requestFile, version string, part SchemaPart) (string, error) {
 	return filepath.Join(strings.TrimSuffix(requestFile, ".req.yaml")+".schemas", name), nil
 }
 
-// SchemaFor is the stored schema of part of version of request t.
-func (w *Workspace) SchemaFor(t RequestTarget, version string, part SchemaPart) (schemainfer.Schema, SchemaSource, bool) {
+// For is the stored schema of part of version of request t.
+func (fa Schemas) For(t RequestTarget, version string, part SchemaPart) (schemainfer.Schema, SchemaSource, bool) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, "", false
@@ -95,7 +97,7 @@ func readSchema(file string) (schemainfer.Schema, SchemaSource, bool) {
 	return s, SchemaInferred, true
 }
 
-// LearnSchemas infers or widens the request-body and response schemas of
+// Learn infers or widens the request-body and response schemas of
 // version of request t from rec, the record of a send, and returns what it
 // changed in schemas that already existed. A first sample creates the schema
 // silently. Bodies that are not JSON learn nothing. Schemas from a spec or
@@ -103,7 +105,9 @@ func readSchema(file string) (schemainfer.Schema, SchemaSource, bool) {
 // create its schema but never widens one that exists.
 //
 // Before: an odd error body widened the tracked schema of its status for good.
-func (w *Workspace) LearnSchemas(t RequestTarget, version string, rec engine.Record) ([]SchemaChange, error) {
+func (fa Schemas) Learn(t RequestTarget, version string, rec engine.Record) ([]SchemaChange, error) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
@@ -126,7 +130,7 @@ func (w *Workspace) LearnSchemas(t RequestTarget, version string, rec engine.Rec
 		}
 		changes = append(changes, got...)
 	}
-	return changes, w.RegenerateDescription(t.Collection)
+	return changes, w.Collections().RegenerateDescription(t.Collection)
 }
 
 type schemaSample struct {
@@ -225,8 +229,10 @@ func writeSchema(file string, s schemainfer.Schema) error {
 	return store.Apply([]store.FileChange{{File: file, New: append(data, '\n')}})
 }
 
-// DeleteSchema removes a stored schema; the next send learns it again.
-func (w *Workspace) DeleteSchema(t RequestTarget, version string, part SchemaPart) error {
+// Delete removes a stored schema; the next send learns it again.
+func (fa Schemas) Delete(t RequestTarget, version string, part SchemaPart) error {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -238,12 +244,14 @@ func (w *Workspace) DeleteSchema(t RequestTarget, version string, part SchemaPar
 	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("removing %s: %w", file, err)
 	}
-	return w.RegenerateDescription(t.Collection)
+	return w.Collections().RegenerateDescription(t.Collection)
 }
 
-// ReplaceSchema stores a hand-edited schema and marks it so later sends leave
+// Replace stores a hand-edited schema and marks it so later sends leave
 // it alone.
-func (w *Workspace) ReplaceSchema(t RequestTarget, version string, part SchemaPart, s schemainfer.Schema) error {
+func (fa Schemas) Replace(t RequestTarget, version string, part SchemaPart, s schemainfer.Schema) error {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -260,7 +268,7 @@ func (w *Workspace) ReplaceSchema(t RequestTarget, version string, part SchemaPa
 	if err := writeSchema(file, edited); err != nil {
 		return err
 	}
-	return w.RegenerateDescription(t.Collection)
+	return w.Collections().RegenerateDescription(t.Collection)
 }
 
 // maxViolationsShown caps the diagnostics one body can raise, so a response
@@ -288,7 +296,7 @@ func (s schemaChecker) Check(c model.Collection, r model.Request, version string
 		}
 		out = append(out, s.violations(t, version, sample.part, sample.sample, r.Path, rec.Status, code)...)
 	}
-	changes, err := s.w.LearnSchemas(t, version, rec)
+	changes, err := s.w.Schemas().Learn(t, version, rec)
 	if err != nil {
 		return out // schemas are a convenience: a write problem must not fail a send
 	}
@@ -350,9 +358,11 @@ func partName(p SchemaPart) string {
 	return "request body"
 }
 
-// ListSchemas lists the schemas stored for version of request t: the request
+// List lists the schemas stored for version of request t: the request
 // body first, then the responses by status.
-func (w *Workspace) ListSchemas(t RequestTarget, version string) []SchemaPart {
+func (fa Schemas) List(t RequestTarget, version string) []SchemaPart {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil || !names.Valid(version) {
 		return nil

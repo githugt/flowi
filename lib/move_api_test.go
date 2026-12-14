@@ -15,13 +15,13 @@ func TestMoveRequest_should_move_a_request_to_another_collection_keeping_its_id_
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
-	other, err := w.InitCollection(filepath.Join(t.TempDir(), "other"), "Other", true)
+	other, err := w.Collections().Init(filepath.Join(t.TempDir(), "other"), "Other", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = w.storeEdit(target, source.Versions[0].Label, editOf("http://kept-edit"), SaveOptions{})
 
-	moved, err := w.MoveRequest(target, other.ID, "users/signin")
+	moved, err := w.Requests().Move(target, other.ID, "users/signin")
 
 	_, after, findErr := w.requestFor(moved)
 	_, _, goneErr := w.requestFor(target)
@@ -38,11 +38,11 @@ func TestMoveRequest_should_move_a_request_to_another_collection_keeping_its_id_
 func TestMoveRequest_Given_a_saved_response_When_moved_to_another_collection_Then_it_goes_along(t *testing.T) {
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
-	other, err := w.InitCollection(filepath.Join(t.TempDir(), "other"), "Other", true)
+	other, err := w.Collections().Init(filepath.Join(t.TempDir(), "other"), "Other", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved := filepath.Join(w.DataDir(target.Collection), "responses", string(target.Request), "1")
+	saved := filepath.Join(w.Collections().DataDir(target.Collection), "responses", string(target.Request), "1")
 	if err := os.MkdirAll(saved, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +50,9 @@ func TestMoveRequest_Given_a_saved_response_When_moved_to_another_collection_The
 		t.Fatal(err)
 	}
 
-	moved, err := w.MoveRequest(target, other.ID, "users/signin")
+	moved, err := w.Requests().Move(target, other.ID, "users/signin")
 
-	rec, ok := w.LastResponse(moved, "1")
+	rec, ok := w.Responses().Last(moved, "1")
 	if err != nil || !ok || rec.Status != 201 {
 		t.Fatalf("err %v found %v record %+v", err, ok, rec)
 	}
@@ -63,7 +63,7 @@ func TestMoveRequest_should_rename_within_a_collection(t *testing.T) {
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
 
-	moved, err := w.MoveRequest(target, target.Collection, "auth/renamed")
+	moved, err := w.Requests().Move(target, target.Collection, "auth/renamed")
 
 	_, after, _ := w.requestFor(moved)
 	if err != nil || after.Path != "auth/renamed" || after.ID != source.ID || filepath.Base(after.File) != "renamed.req.yaml" {
@@ -75,7 +75,7 @@ func TestMoveRequest_Given_an_existing_destination_or_bad_path_Then_FLW_WRITE_00
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
-	other := w.Collections()[0]
+	other := w.Collections().List()[0]
 	verify := ""
 	for _, r := range other.Requests {
 		if r.ID != source.ID {
@@ -84,8 +84,8 @@ func TestMoveRequest_Given_an_existing_destination_or_bad_path_Then_FLW_WRITE_00
 		}
 	}
 
-	_, exists := w.MoveRequest(target, target.Collection, verify)
-	_, bad := w.MoveRequest(target, target.Collection, "../escape")
+	_, exists := w.Requests().Move(target, target.Collection, verify)
+	_, bad := w.Requests().Move(target, target.Collection, "../escape")
 
 	_, stillThere, err := w.requestFor(target)
 	if !slices.Equal(codesOfErr(exists), []diag.Code{diag.CodeWriteMovePath}) || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteMovePath}) || err != nil || stillThere.File != source.File {
@@ -96,7 +96,7 @@ func TestMoveRequest_Given_an_existing_destination_or_bad_path_Then_FLW_WRITE_00
 func TestMoveRequest_Given_an_unknown_collection_Then_FLW_WS_005(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, err := w.MoveRequest(loginTarget(t, w), "01JA0000000000000000000099", "x")
+	_, err := w.Requests().Move(loginTarget(t, w), "01JA0000000000000000000099", "x")
 
 	if !slices.Equal(codesOfErr(err), []diag.Code{diag.CodeWSUnknownCollection}) {
 		t.Fatalf("err %v", err)
@@ -112,7 +112,7 @@ func TestMoveFlow_should_rename_and_move_a_flow_keeping_its_id_and_layout(t *tes
 		t.Fatal(err)
 	}
 
-	moved, err := w.MoveFlow(target, "journeys/signup")
+	moved, err := w.Flows().Move(target, "journeys/signup")
 
 	_, after, findErr := w.flowFor(moved)
 	_, oldLayout := os.Stat(layout)
@@ -128,7 +128,7 @@ func TestMoveFlow_should_rename_and_move_a_flow_keeping_its_id_and_layout(t *tes
 func TestMoveFlow_Given_a_taken_or_bad_path_Then_FLW_WRITE_006_and_nothing_moves(t *testing.T) {
 	w := demoWorkspace(t)
 	target, source := userCreation(t, w)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	taken := ""
 	for _, f := range c.Flows {
 		if f.ID != source.ID {
@@ -140,8 +140,8 @@ func TestMoveFlow_Given_a_taken_or_bad_path_Then_FLW_WRITE_006_and_nothing_moves
 		t.Skip("the demo has one flow")
 	}
 
-	_, exists := w.MoveFlow(target, taken)
-	_, bad := w.MoveFlow(target, "../escape")
+	_, exists := w.Flows().Move(target, taken)
+	_, bad := w.Flows().Move(target, "../escape")
 
 	_, still, err := w.flowFor(target)
 	if !slices.Equal(codesOfErr(exists), []diag.Code{diag.CodeWriteMovePath}) || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteMovePath}) || err != nil || still.File != source.File {
@@ -153,7 +153,7 @@ func TestMoveFlow_Given_the_same_path_Then_nothing_changes(t *testing.T) {
 	w := demoWorkspace(t)
 	target, source := userCreation(t, w)
 
-	got, err := w.MoveFlow(target, source.Path)
+	got, err := w.Flows().Move(target, source.Path)
 
 	if err != nil || got != target {
 		t.Fatalf("got %+v err %v", got, err)
@@ -178,7 +178,7 @@ func TestMoveFlow_Given_the_old_file_cannot_be_removed_Then_the_copy_is_taken_ba
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	_, err := w.MoveFlow(target, "journeys/signup")
+	_, err := w.Flows().Move(target, "journeys/signup")
 
 	if err == nil {
 		t.Fatal("want the removal error")

@@ -22,7 +22,7 @@ import (
 func newSeedRequest(t *testing.T, w *Workspace, path string) RequestTarget {
 	t.Helper()
 	flow, _ := onboardingFlow(t, w)
-	rt, err := w.NewRequest(flow.Collection, path)
+	rt, err := w.Requests().New(flow.Collection, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestSeedRequestHooks_Given_the_default_setting_Then_the_request_logs_and_ch
 	w := demoWorkspace(t)
 	rt := newSeedRequest(t, w, "seeded/ping")
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestSeedRequestHooks_Given_the_default_setting_Then_the_request_logs_and_ch
 	if len(post) != 1 || len(post[0].Inline) != 2 || post[0].Inline[0].Type != "log" || post[0].Inline[1].Type != "assert" {
 		t.Fatalf("post hooks %+v", post)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("errors after seeding: %v", diags)
 	}
 }
@@ -59,11 +59,11 @@ func TestSeedRequestHooks_Given_the_default_setting_Then_the_request_logs_and_ch
 func TestSeedRequestHooks_Given_off_Then_nothing_is_written(t *testing.T) {
 	w := demoWorkspace(t)
 	rt := newSeedRequest(t, w, "seeded/quiet")
-	if err := w.SetSetting(settings.LayerWorkspace, "requests.seed_blueprint", "off"); err != nil {
+	if err := w.Settings().Set(settings.LayerWorkspace, "requests.seed_blueprint", "off"); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	if err != nil || len(postHooks(t, w, rt)) != 0 {
 		t.Fatalf("err %v, hooks %+v", err, postHooks(t, w, rt))
@@ -75,11 +75,11 @@ func TestSeedRequestHooks_Given_post_hooks_already_Then_they_are_left_alone(t *t
 	rt := newSeedRequest(t, w, "seeded/own")
 	_, r, _ := w.requestFor(rt)
 	r.Hooks.Post = []model.HookStep{{Inline: []model.Node{{ID: "mine", Type: "log", Params: []model.Field{{Key: "value", Value: "x"}}}}}}
-	if err := w.SaveRequest(rt, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(rt, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	post := postHooks(t, w, rt)
 	if err != nil || len(post) != 1 || post[0].Inline[0].ID != "mine" {
@@ -94,12 +94,12 @@ func TestSeedRequestHooks_Given_a_named_blueprint_Then_its_nodes_are_the_hook(t 
 		Meta: model.Meta{Name: "Just log"},
 		Body: model.Flow{Nodes: []model.Node{{ID: "only", Type: "log", Params: []model.Field{{Key: "value", Value: "done"}}}}},
 	})
-	if err := w.SetSetting(settings.LayerWorkspace, "requests.seed_blueprint", "just-log"); err != nil {
+	if err := w.Settings().Set(settings.LayerWorkspace, "requests.seed_blueprint", "just-log"); err != nil {
 		t.Fatal(err)
 	}
 	rt := newSeedRequest(t, w, "seeded/named")
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	post := postHooks(t, w, rt)
 	if err != nil || len(post) != 1 || len(post[0].Inline) != 1 || post[0].Inline[0].ID != "only" {
@@ -115,12 +115,12 @@ func TestSeedRequestHooks_Given_an_unknown_blueprint_or_one_with_parameters_Then
 		Body:   model.Flow{Nodes: []model.Node{{ID: "only", Type: "request", Request: &model.RequestCall{Request: model.Ref{Param: "target"}}}}},
 	})
 	for _, which := range []string{"no-such", "needs-a-request"} {
-		if err := w.SetSetting(settings.LayerWorkspace, "requests.seed_blueprint", which); err != nil {
+		if err := w.Settings().Set(settings.LayerWorkspace, "requests.seed_blueprint", which); err != nil {
 			t.Fatal(err)
 		}
 		rt := newSeedRequest(t, w, "seeded/"+which)
 
-		err := w.SeedRequestHooks(rt)
+		err := w.Requests().SeedHooks(rt)
 
 		if err == nil || len(postHooks(t, w, rt)) != 0 {
 			t.Fatalf("%s: err %v, hooks %+v", which, err, postHooks(t, w, rt))
@@ -154,13 +154,13 @@ func seededSend(t *testing.T, w *Workspace, path, url string) engine.SendResult 
 	rt := newSeedRequest(t, w, path)
 	_, r, _ := w.requestFor(rt)
 	r.Versions[0].URL = url
-	if err := w.SaveRequest(rt, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(rt, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SeedRequestHooks(rt); err != nil {
+	if err := w.Requests().SeedHooks(rt); err != nil {
 		t.Fatal(err)
 	}
-	s, err := w.SendRequest(context.Background(), rt, SendOptions{Env: "local"})
+	s, err := w.Sending().Send(context.Background(), rt, SendOptions{Env: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,12 +194,12 @@ func TestSeedRequestHooks_Given_a_pre_blueprint_and_the_default_Then_each_goes_t
 		Meta: model.Meta{Name: "Stamp"}, Phase: "pre",
 		Body: model.Flow{Nodes: []model.Node{{ID: "stamp", Type: "log", Params: []model.Field{{Key: "value", Value: "go"}}}}},
 	})
-	if err := w.SetSetting(settings.LayerWorkspace, "requests.seed_blueprint", "default, stamp"); err != nil {
+	if err := w.Settings().Set(settings.LayerWorkspace, "requests.seed_blueprint", "default, stamp"); err != nil {
 		t.Fatal(err)
 	}
 	rt := newSeedRequest(t, w, "seeded/both")
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	_, r, _ := w.requestFor(rt)
 	if err != nil || len(r.Hooks.Pre) != 1 || r.Hooks.Pre[0].Inline[0].ID != "stamp" || len(r.Hooks.Post) != 1 || r.Hooks.Post[0].Inline[0].ID != "response" {
@@ -212,16 +212,16 @@ func TestCreateHookBlueprint_should_store_the_nodes_with_their_phase_and_be_usab
 	flow, _ := onboardingFlow(t, w)
 	nodes := []model.Node{{ID: "n1", Type: "log", Params: []model.Field{{Key: "value", Value: "hi"}}}}
 
-	bt, err := w.CreateHookBlueprint(flow.Collection, "hooks/hello", "Hello", "pre", nodes)
+	bt, err := w.Blueprints().CreateHook(flow.Collection, "hooks/hello", "Hello", "pre", nodes)
 
 	if err != nil {
 		t.Fatal(err)
 	}
-	bp, _ := w.Blueprint(bt)
+	bp, _ := w.Blueprints().Get(bt)
 	if bp.Phase != "pre" || bp.Name != "Hello" || len(bp.Body.Nodes) != 1 || bp.Path != "hooks/hello" {
 		t.Fatalf("blueprint %+v", bp)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("errors: %v", diags)
 	}
 }
@@ -231,8 +231,8 @@ func TestCreateHookBlueprint_Given_a_bad_phase_or_no_nodes_Then_refuses(t *testi
 	flow, _ := onboardingFlow(t, w)
 	node := []model.Node{{ID: "n1", Type: "log"}}
 
-	_, badPhase := w.CreateHookBlueprint(flow.Collection, "x", "X", "middle", node)
-	_, noNodes := w.CreateHookBlueprint(flow.Collection, "y", "Y", "post", nil)
+	_, badPhase := w.Blueprints().CreateHook(flow.Collection, "x", "X", "middle", node)
+	_, noNodes := w.Blueprints().CreateHook(flow.Collection, "y", "Y", "post", nil)
 
 	if badPhase == nil || noNodes == nil {
 		t.Fatalf("bad phase %v, no nodes %v", badPhase, noNodes)
@@ -242,11 +242,11 @@ func TestCreateHookBlueprint_Given_a_bad_phase_or_no_nodes_Then_refuses(t *testi
 func TestSeedRequestHooks_Given_off_inside_a_list_Then_the_other_entries_still_seed(t *testing.T) {
 	w := demoWorkspace(t)
 	rt := newSeedRequest(t, w, "seeded/mixed")
-	if err := w.SetSetting(settings.LayerWorkspace, "requests.seed_blueprint", "off, default"); err != nil {
+	if err := w.Settings().Set(settings.LayerWorkspace, "requests.seed_blueprint", "off, default"); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	if err != nil || len(postHooks(t, w, rt)) != 1 {
 		t.Fatalf("err %v hooks %+v", err, postHooks(t, w, rt))
@@ -257,7 +257,7 @@ func TestSeedRequestHooks_Given_an_async_request_Then_it_logs_the_request_and_ch
 	w := demoWorkspace(t)
 	rt := saveAsync(t, w, "seeded/events", &model.Async{Protocol: "nats", Server: "nats://h", Channel: "c", Send: &model.AsyncSend{}})
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestSeedRequestHooks_Given_an_async_request_Then_it_logs_the_request_and_ch
 	if strings.Contains(check, "status") {
 		t.Fatalf("an async request has no status, but the assert reads it: %q", check)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("errors after seeding: %v", diags)
 	}
 }
@@ -296,11 +296,11 @@ func TestSeedRequestHooks_Given_an_async_request_Then_the_seeded_hooks_pass_when
 	t.Cleanup(srv.Close)
 	rt := saveAsync(t, w, "seeded/echo", &model.Async{Protocol: "ws", Server: "ws" + strings.TrimPrefix(srv.URL, "http"),
 		Send: &model.AsyncSend{Body: model.Body{Text: "hi"}}, Receive: &model.AsyncReceive{Timeout: 5 * time.Second}})
-	if err := w.SeedRequestHooks(rt); err != nil {
+	if err := w.Requests().SeedHooks(rt); err != nil {
 		t.Fatal(err)
 	}
 
-	s, err := w.SendRequest(t.Context(), rt, SendOptions{Env: "local", Hooks: model.HookControl{Mode: "all"}})
+	s, err := w.Sending().Send(t.Context(), rt, SendOptions{Env: "local", Hooks: model.HookControl{Mode: "all"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,17 +322,17 @@ func TestSeedRequestHooks_Given_an_async_request_Then_the_seeded_hooks_pass_when
 
 func TestSeedRequestHooks_Given_a_grpc_request_Then_it_logs_the_call_and_checks_the_code(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.NewRequest(w.Collections()[0].Manifest.ID, "seeded/grpc")
+	target, err := w.Requests().New(w.Collections().List()[0].Manifest.ID, "seeded/grpc")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, r, _ := w.requestFor(target)
 	r.Versions = []model.RequestVersion{{Label: "1", GRPC: &model.GRPC{Server: "grpc://h:1", Method: "a.B/C"}}}
-	if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := w.SeedRequestHooks(target); err != nil {
+	if err := w.Requests().SeedHooks(target); err != nil {
 		t.Fatal(err)
 	}
 
@@ -348,24 +348,24 @@ func TestSeedRequestHooks_Given_a_grpc_request_Then_it_logs_the_call_and_checks_
 	if !strings.Contains(check, "code") || strings.Contains(check, "status") {
 		t.Fatalf("the assert must read the gRPC code, not an HTTP status: %q", check)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("errors after seeding: %v", diags)
 	}
 }
 
 func TestSeedRequestHooks_Given_a_dataset_request_Then_it_logs_the_query_and_checks_the_outcome(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.NewRequest(w.Collections()[0].Manifest.ID, "seeded/query")
+	target, err := w.Requests().New(w.Collections().List()[0].Manifest.ID, "seeded/query")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, r, _ := w.requestFor(target)
 	r.Versions = []model.RequestVersion{{Label: "1", Dataset: &model.Dataset{Driver: "sqlite", Server: "shop.db", Query: "SELECT 1"}}}
-	if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := w.SeedRequestHooks(target); err != nil {
+	if err := w.Requests().SeedHooks(target); err != nil {
 		t.Fatal(err)
 	}
 
@@ -378,7 +378,7 @@ func TestSeedRequestHooks_Given_a_dataset_request_Then_it_logs_the_query_and_che
 	if !strings.Contains(check, "outcome") || strings.Contains(check, "status") {
 		t.Fatalf("the assert must read the outcome, not an HTTP status: %q", check)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("errors after seeding: %v", diags)
 	}
 }
@@ -399,8 +399,8 @@ func TestSeedRequestHooks_Given_the_default_setting_Then_the_request_starts_with
 	rt := newSeedRequest(t, w, "seeded/outcomes")
 	dataset := saveDataset(t, w, "seeded/rows")
 
-	err := w.SeedRequestHooks(rt)
-	derr := w.SeedRequestHooks(dataset)
+	err := w.Requests().SeedHooks(rt)
+	derr := w.Requests().SeedHooks(dataset)
 
 	got := openingOutcomes(t, w, rt)
 	rows := openingOutcomes(t, w, dataset)
@@ -410,7 +410,7 @@ func TestSeedRequestHooks_Given_the_default_setting_Then_the_request_starts_with
 	if len(rows) != 2 || !strings.Contains(rows[0].Description, "query") {
 		t.Fatalf("dataset outcomes %+v: a query has its own words for ending well", rows)
 	}
-	if diags := w.Validate(); diags.HasErrors() {
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
 		t.Fatalf("errors after seeding: %v", diags)
 	}
 }
@@ -423,12 +423,12 @@ func TestSeedRequestHooks_Given_a_blueprint_with_outcomes_Then_the_request_start
 		Outcomes: []model.Outcome{{Name: "success"}, {Name: "gone", When: "response.status == 410", Color: "amber", Description: "Removed"}, {Name: "failure"}},
 		Body:     model.Flow{Nodes: []model.Node{{ID: "only", Type: "log", Params: []model.Field{{Key: "value", Value: "done"}}}}},
 	})
-	if err := w.SetSetting(settings.LayerWorkspace, "requests.seed_blueprint", "with-outcomes"); err != nil {
+	if err := w.Settings().Set(settings.LayerWorkspace, "requests.seed_blueprint", "with-outcomes"); err != nil {
 		t.Fatal(err)
 	}
 	rt := newSeedRequest(t, w, "seeded/blueprint-outcomes")
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	got := openingOutcomes(t, w, rt)
 	if err != nil || len(got) != 3 || got[1].Name != "gone" || got[1].Color != "amber" || got[1].Description != "Removed" {
@@ -441,11 +441,11 @@ func TestSeedRequestHooks_Given_outcomes_already_written_Then_they_are_left_alon
 	rt := newSeedRequest(t, w, "seeded/kept-outcomes")
 	_, r, _ := w.requestFor(rt)
 	r.Versions[0].Outcomes = []model.Outcome{{Name: "failure"}, {Name: "mine", When: "response.status == 1"}}
-	if err := w.SaveRequest(rt, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(rt, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SeedRequestHooks(rt)
+	err := w.Requests().SeedHooks(rt)
 
 	got := openingOutcomes(t, w, rt)
 	if err != nil || len(got) != 2 || got[1].Name != "mine" {
@@ -455,13 +455,13 @@ func TestSeedRequestHooks_Given_outcomes_already_written_Then_they_are_left_alon
 
 func saveDataset(t *testing.T, w *Workspace, path string) RequestTarget {
 	t.Helper()
-	target, err := w.NewRequest(w.Collections()[0].Manifest.ID, path)
+	target, err := w.Requests().New(w.Collections().List()[0].Manifest.ID, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, r, _ := w.requestFor(target)
 	r.Versions = []model.RequestVersion{{Label: "1", Dataset: &model.Dataset{Driver: "sqlite", Server: "shop.db", Query: "SELECT 1"}}}
-	if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	return target
@@ -472,17 +472,17 @@ func saveDataset(t *testing.T, w *Workspace, path string) RequestTarget {
 func TestSeedRequestHooks_Given_the_collection_keeps_its_own_default_Then_it_replaces_the_built_in_until_deleted(t *testing.T) {
 	w := demoWorkspace(t)
 	flow, _ := onboardingFlow(t, w)
-	own, err := w.CreateHookBlueprint(flow.Collection, DefaultBlueprintPath("http", "post"), "Our default", "post",
+	own, err := w.Blueprints().CreateHook(flow.Collection, DefaultBlueprintPath("http", "post"), "Our default", "post",
 		[]model.Node{{ID: "ours", Type: "log", Params: []model.Field{{Key: "value", Value: "ours"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	edited := newSeedRequest(t, w, "seeded/edited")
 
-	errEdited := w.SeedRequestHooks(edited)
-	errDelete := w.DeleteBlueprint(own)
+	errEdited := w.Requests().SeedHooks(edited)
+	errDelete := w.Blueprints().Delete(own)
 	reset := newSeedRequest(t, w, "seeded/reset")
-	errReset := w.SeedRequestHooks(reset)
+	errReset := w.Requests().SeedHooks(reset)
 
 	_, withOwn, _ := w.requestFor(edited)
 	_, withBuiltIn, _ := w.requestFor(reset)

@@ -29,7 +29,7 @@ func newInitCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			m, err := s.Workspace.InitCollection(dir, name, !noMount)
+			m, err := s.Workspace.Collections().Init(dir, name, !noMount)
 			if err != nil {
 				return err
 			}

@@ -14,8 +14,8 @@ func TestPreviewRequest_should_render_the_given_version_instead_of_the_saved_one
 	edited := saved
 	edited.URL, edited.Method = "http://edited.example/path", "PUT"
 
-	got, err := w.PreviewRequest(target, edited, SendOptions{}, false)
-	same, err2 := w.PreviewRequest(target, saved, SendOptions{}, false)
+	got, err := w.Sending().Preview(target, edited, SendOptions{}, false)
+	same, err2 := w.Sending().Preview(target, saved, SendOptions{}, false)
 
 	if err != nil || err2 != nil {
 		t.Fatalf("errs %v %v", err, err2)

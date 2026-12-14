@@ -18,30 +18,30 @@ var _ vm.ChangesBackend = (*Workspace)(nil)
 
 func (b *Workspace) Impact(t flowi.RequestTarget, version string) (analysis.Report, diag.List, error) {
 	b.guard.Check("Impact")
-	return b.w().Impact(t, version)
+	return b.w().Analysis().Impact(t, version)
 }
 
 func (b *Workspace) Callers(ts []flowi.RequestTarget) map[flowi.RequestTarget][]analysis.Caller {
 	b.guard.Check("Callers")
-	return b.w().Callers(ts)
+	return b.w().Analysis().Callers(ts)
 }
 
 func (b *Workspace) FlowCallers(ts []flowi.FlowTarget) map[flowi.FlowTarget][]analysis.Caller {
 	b.guard.Check("FlowCallers")
-	return b.w().FlowCallers(ts)
+	return b.w().Analysis().FlowCallers(ts)
 }
 
 func (b *Workspace) ImpactOfDraft(t flowi.RequestTarget, draft model.Request) (analysis.Report, diag.List, error) {
 	b.guard.Check("ImpactOfDraft")
-	return b.w().ImpactOfDraft(t, draft)
+	return b.w().Analysis().ImpactOfDraft(t, draft)
 }
 
 func (b *Workspace) CollectionImpact(collection model.ID) ([]analysis.Report, error) {
 	b.guard.Check("CollectionImpact")
-	return b.w().CollectionImpact(collection)
+	return b.w().Analysis().CollectionImpact(collection)
 }
 
 func (b *Workspace) ReviewChanges(ctx context.Context, collection model.ID) (changes.Report, error) {
 	b.guard.Check("ReviewChanges")
-	return b.w().ReviewChanges(ctx, collection)
+	return b.w().Changes().Review(ctx, collection)
 }

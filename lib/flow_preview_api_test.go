@@ -19,7 +19,7 @@ func previewChain(t *testing.T, w *Workspace) (model.ID, model.Flow) {
 	t.Helper()
 	var login, verify model.Request
 	var id model.ID
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		for _, r := range c.Requests {
 			switch r.Path {
 			case "auth/login":
@@ -47,10 +47,10 @@ func TestPreviewNewFlow_Given_a_flow_with_no_file_When_previewed_Then_it_shows_w
 	// Arrange
 	w := demoWorkspace(t)
 	collection, f := previewChain(t, w)
-	flows := len(w.Collections()[0].Flows)
+	flows := len(w.Collections().List()[0].Flows)
 
 	// Act
-	got, err := w.PreviewNewFlow(collection, "reach-verify", f)
+	got, err := w.Flows().PreviewNew(collection, "reach-verify", f)
 
 	// Assert
 	if err != nil {
@@ -67,7 +67,7 @@ func TestPreviewNewFlow_Given_a_flow_with_no_file_When_previewed_Then_it_shows_w
 	if !strings.HasPrefix(got.Text.File, "arazzo:") || len(got.Problems) != 0 {
 		t.Fatalf("file %q problems %v", got.Text.File[:min(20, len(got.Text.File))], got.Problems)
 	}
-	if _, statErr := os.Stat(w.Collections()[0].Root + "/flows/reach-verify.arazzo.yaml"); statErr == nil || len(w.Collections()[0].Flows) != flows {
+	if _, statErr := os.Stat(w.Collections().List()[0].Root + "/flows/reach-verify.arazzo.yaml"); statErr == nil || len(w.Collections().List()[0].Flows) != flows {
 		t.Fatal("a preview must not write the flow")
 	}
 }
@@ -79,7 +79,7 @@ func TestPreviewNewFlow_Given_a_step_that_calls_nothing_When_previewed_Then_vali
 	f.Nodes = append(f.Nodes, model.Node{ID: "ghost", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "01JZZZZZZZZZZZZZZZZZZZZZZZ"}}})
 
 	// Act
-	got, err := w.PreviewNewFlow(collection, "reach-ghost", f)
+	got, err := w.Flows().PreviewNew(collection, "reach-ghost", f)
 
 	// Assert
 	if err != nil || !slices.ContainsFunc(got.Problems, func(d diag.Diagnostic) bool { return d.Code == diag.CodeRefUnknownRequest }) {
@@ -93,8 +93,8 @@ func TestPreviewNewFlow_Given_a_name_that_is_taken_When_previewed_Then_it_is_ref
 	collection, f := previewChain(t, w)
 
 	// Act
-	_, err := w.PreviewNewFlow(collection, "user-creation", f)
-	_, newErr := w.NewFlow(collection, "user-creation")
+	_, err := w.Flows().PreviewNew(collection, "user-creation", f)
+	_, newErr := w.Flows().New(collection, "user-creation")
 
 	// Assert
 	var list *diag.ListError
@@ -103,23 +103,23 @@ func TestPreviewNewFlow_Given_a_name_that_is_taken_When_previewed_Then_it_is_ref
 	}
 }
 
-// What the preview shows must be what the writer writes: NewFlow then SaveFlow keeps the steps and the with mappings, and
+// What the preview shows must be what the writer writes: Flows.New then Flows.Save keeps the steps and the with mappings, and
 // the saved flow has no problems of its own.
 func TestPreviewNewFlow_Given_the_same_flow_When_created_and_saved_Then_the_file_holds_what_the_preview_showed(t *testing.T) {
 	// Arrange
 	w := demoWorkspace(t)
 	collection, f := previewChain(t, w)
-	preview, err := w.PreviewNewFlow(collection, "reach-verify", f)
+	preview, err := w.Flows().PreviewNew(collection, "reach-verify", f)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	target, err := w.NewFlow(collection, "reach-verify")
+	target, err := w.Flows().New(collection, "reach-verify")
 	if err != nil {
 		t.Fatal(err)
 	}
-	saveErr := w.SaveFlow(target, f, SaveOptions{})
+	saveErr := w.Flows().Save(target, f, SaveOptions{})
 	_, saved, flowErr := w.flowFor(target)
 
 	// Assert
@@ -132,11 +132,11 @@ func TestPreviewNewFlow_Given_the_same_flow_When_created_and_saved_Then_the_file
 	if len(saved.Inputs) != 1 || saved.Inputs[0].Default != "a@example.test" {
 		t.Fatalf("saved inputs = %+v", saved.Inputs)
 	}
-	text, _ := w.FlowSource(target, saved)
+	text, _ := w.Flows().Source(target, saved)
 	if strip(text.Flow) != strip(preview.Text.Flow) {
 		t.Fatalf("the file differs from the preview:\n--- preview\n%s\n--- file\n%s", preview.Text.Flow, text.Flow)
 	}
-	if problems := w.CheckFlowDraft(target, saved); len(problems) != 0 {
+	if problems := w.Flows().CheckDraft(target, saved); len(problems) != 0 {
 		t.Fatalf("problems %v", problems)
 	}
 }

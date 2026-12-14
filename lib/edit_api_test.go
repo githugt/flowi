@@ -71,7 +71,7 @@ func TestEdit_Given_an_earlier_release_wrote_it_into_the_request_file_Then_loadi
 	}
 	loaded := requestOf(t, w, target)
 	kept, _ := os.ReadFile(w.editFile(target.Collection, target.Request))
-	saveErr := w.SaveRequest(target, loaded, SaveOptions{}) // the next write of the file leaves the edit out
+	saveErr := w.Requests().Save(target, loaded, SaveOptions{}) // the next write of the file leaves the edit out
 	file, _ := os.ReadFile(r.File)
 
 	if loaded.Edit == nil || loaded.Edit.URL != "http://legacy-edit" || !strings.Contains(string(kept), "http://legacy-edit") {
@@ -167,7 +167,7 @@ func TestDiscardEdit_should_clear_the_slot(t *testing.T) {
 	target := loginTarget(t, w)
 	_ = w.storeEdit(target, requestOf(t, w, target).Versions[0].Label, editOf("http://x"), SaveOptions{})
 
-	err := w.DiscardEdit(target, SaveOptions{})
+	err := w.Requests().DiscardEdit(target, SaveOptions{})
 
 	r := requestOf(t, w, target)
 	data, _ := os.ReadFile(r.File)
@@ -248,7 +248,7 @@ func TestEdit_should_survive_a_full_reload_and_go_away_with_a_promotion_or_a_dis
 	_, rescanErr := w.Reload(Change{Root: root, File: root, Op: ChangeRescan})
 	afterRescan := requestOf(t, w, target)
 	_, statKept := os.Stat(w.editFile(target.Collection, target.Request))
-	discardErr := w.DiscardEdit(target, SaveOptions{})
+	discardErr := w.Requests().DiscardEdit(target, SaveOptions{})
 	_, statDiscarded := os.Stat(w.editFile(target.Collection, target.Request))
 	_ = w.storeEdit(target, base, editOf("http://again"), SaveOptions{})
 	promoteErr := w.promoteEdit(target, "", SaveOptions{})
@@ -322,7 +322,7 @@ func TestValidate_Given_a_working_copy_cannot_be_read_Then_it_says_so(t *testing
 		t.Fatal(err)
 	}
 
-	got := w.Validate()
+	got := w.Maintenance().Validate()
 
 	if !hasCode(got, diag.CodeFileUnreadable) {
 		t.Fatalf("diagnostics %v", got)

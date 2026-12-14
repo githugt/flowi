@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
 
@@ -47,9 +48,9 @@ type ChainPlan struct {
 // chainWorld is everything the plan reads, gathered so the plan itself is plain data.
 type chainWorld struct {
 	Collection model.Collection
-	Links      PageLinks
+	Links      analysis.Links
 	Environ    string
-	Facts      chainFacts
+	Facts      analysis.Facts
 	Configured map[string]bool // names an environment or the collection already gives a value
 }
 
@@ -76,9 +77,10 @@ func (s *CollectionService) chainWorldOf(collection, request string) (chainWorld
 		in.Own = own
 	}
 	configured := configuredNames(in)
-	links := linksOf(linksInput{Collection: c, Schemas: in.Schemas, Decisions: in.Decisions, Configured: configured, Records: in.Records})
-	facts := factsOf(c, in.Schemas, in.Records, s.learned.of(c.Manifest.ID))
-	w := chainWorld{Collection: c, Links: chainLinks(c, links, facts, in.Decisions, configured), Facts: facts, Configured: configured}
+	decisions := linkDecisionsOf(in.Decisions)
+	links := analysis.ComputeLinks(analysis.LinksInput{Collection: c, Schemas: in.Schemas, Decisions: decisions, Configured: configured, Records: in.Records})
+	facts := analysis.FactsOf(c, in.Schemas, in.Records, s.learned.of(c.Manifest.ID))
+	w := chainWorld{Collection: c, Links: analysis.WithTypedInputs(c, links, facts, decisions, configured, writesRule), Facts: facts, Configured: configured}
 	s.app.actor.Do(func() { w.Environ = s.app.workspace.SelectedEnv() })
 	return w, c.Requests[i], nil
 }
@@ -199,7 +201,7 @@ func chainNode(r model.Request, step ChainStep) model.Node {
 			continue
 		}
 		if in.Token {
-			call.Headers = append(call.Headers, model.KeyValue{Key: "Authorization", Value: in.typed.scheme + " " + in.Expr})
+			call.Headers = append(call.Headers, model.KeyValue{Key: "Authorization", Value: in.typed.Scheme + " " + in.Expr})
 			continue
 		}
 		call.With = append(call.With, model.KeyValue{Key: in.Name, Value: in.Expr})
@@ -209,7 +211,7 @@ func chainNode(r model.Request, step ChainStep) model.Node {
 
 // keepsTyped says an input stays as the request has it written, so the flow says nothing about it.
 func keepsTyped(in ChainInput) bool {
-	return in.typed != nil && in.Chosen.Kind == chainFromLiteral && (in.Value == in.typed.literal || in.Value == "")
+	return in.typed != nil && in.Chosen.Kind == chainFromLiteral && (in.Value == in.typed.Literal || in.Value == "")
 }
 
 // chainDescription says what the flow is for and where it came from, for whoever reads the file in git.

@@ -13,10 +13,10 @@ var _ vm.ImportBackend = (*Workspace)(nil)
 
 func (b *Workspace) PreviewImportSource(src flowi.ImportSource, collection model.ID) (flowi.ImportPlan, error) {
 	b.guard.Check("PreviewImportSource")
-	return b.w().PreviewImportSource(src, collection)
+	return b.w().Imports().Preview(src, collection)
 }
 
 func (b *Workspace) ApplyImportReport(p flowi.ImportPlan, o flowi.ApplyOptions) (flowi.ImportReport, error) {
 	b.guard.Check("ApplyImportReport")
-	return b.w().ApplyImportReport(p, o)
+	return b.w().Imports().ApplyReport(p, o)
 }

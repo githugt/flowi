@@ -9,12 +9,12 @@ import (
 
 func TestExportK6_should_write_the_demo_flow_with_its_requests_and_carry_the_token(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := w.ExportK6(target)
+	got, err := w.Exports().K6(target)
 
 	if err != nil {
 		t.Fatal(err)
@@ -31,10 +31,10 @@ func TestExportK6_should_write_the_demo_flow_with_its_requests_and_carry_the_tok
 
 func TestExportK6Requests_should_send_a_folder_in_path_order_and_refuse_an_empty_one(t *testing.T) {
 	w := demoWorkspace(t)
-	col := w.Collections()[0].Manifest.ID
+	col := w.Collections().List()[0].Manifest.ID
 
-	got, err := w.ExportK6Requests(col, "auth")
-	_, missing := w.ExportK6Requests(col, "nothing-here")
+	got, err := w.Exports().K6Requests(col, "auth")
+	_, missing := w.Exports().K6Requests(col, "nothing-here")
 
 	if err != nil {
 		t.Fatal(err)

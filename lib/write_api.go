@@ -42,8 +42,10 @@ func FileSum(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// FlowSum is the FileSum of flow t's file as it is on disk now.
-func (w *Workspace) FlowSum(t FlowTarget) (string, error) {
+// Sum is the FileSum of flow t's file as it is on disk now.
+func (fa Flows) Sum(t FlowTarget) (string, error) {
+	w := fa.w
+
 	_, f, err := w.flowFor(t)
 	if err != nil {
 		return "", err
@@ -59,15 +61,17 @@ func (w *Workspace) sumOf(file string) (string, error) {
 	return FileSum(data), nil
 }
 
-// SaveRequest writes r, an edited copy of request t, in canonical form and
+// Save writes r, an edited copy of request t, in canonical form and
 // reloads it. Problems are *diag.ListError: FLW-REQ-001 (unknown request),
 // FLW-WRITE-001 (the file has comments and o.DropComments is false).
-func (w *Workspace) SaveRequest(t RequestTarget, r model.Request, o SaveOptions) error {
+func (fa Requests) Save(t RequestTarget, r model.Request, o SaveOptions) error {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)()
 	return w.saveRequestLocked(t, r, o)
 }
 
-// saveRequestLocked is SaveRequest for a caller that holds lockCollection(t.Collection).
+// saveRequestLocked is Requests.Save for a caller that holds lockCollection(t.Collection).
 func (w *Workspace) saveRequestLocked(t RequestTarget, r model.Request, o SaveOptions) error {
 	_, current, err := w.requestFor(t)
 	if err != nil {
@@ -93,19 +97,23 @@ func (w *Workspace) saveRequestLocked(t RequestTarget, r model.Request, o SaveOp
 	return nil
 }
 
-// NewRequest creates requests/<path>.req.yaml in collection with a fresh
+// New creates requests/<path>.req.yaml in collection with a fresh
 // id and one empty GET version "1", and loads it. path is slash-separated
 // and each segment must be a plain name; an existing file or a bad path
 // is FLW-WRITE-002.
-func (w *Workspace) NewRequest(collection model.ID, path string) (RequestTarget, error) {
+func (fa Requests) New(collection model.ID, path string) (RequestTarget, error) {
+	w := fa.w
+
 	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", Method: "GET"})
 }
 
-// NewAsyncRequest is NewRequest for an async request of the given protocol
+// NewAsync is Requests.New for an async request of the given protocol
 // (any of model.AsyncProtocols): its version "1" has an empty server
 // and channel, and sends (sse: receives) one message. An unknown protocol is
 // FLW-ASYNC-001.
-func (w *Workspace) NewAsyncRequest(collection model.ID, path, protocol string) (RequestTarget, error) {
+func (fa Requests) NewAsync(collection model.ID, path, protocol string) (RequestTarget, error) {
+	w := fa.w
+
 	a, err := StarterAsync(protocol)
 	if err != nil {
 		return RequestTarget{}, err
@@ -135,9 +143,11 @@ func StarterAsync(protocol string) (*model.Async, error) {
 	return a, nil
 }
 
-// NewGRPCRequest is NewRequest for a gRPC request: its version "1" has an
+// NewGRPC is Requests.New for a gRPC request: its version "1" has an
 // empty server and method and an empty JSON message.
-func (w *Workspace) NewGRPCRequest(collection model.ID, path string) (RequestTarget, error) {
+func (fa Requests) NewGRPC(collection model.ID, path string) (RequestTarget, error) {
+	w := fa.w
+
 	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", GRPC: &model.GRPC{}})
 }
 
@@ -145,16 +155,20 @@ func (w *Workspace) NewGRPCRequest(collection model.ID, path string) (RequestTar
 // Send shows the request works before the owner writes their own.
 const StarterGraphQLQuery = "query {\n  __typename\n}"
 
-// NewGraphQLRequest is NewRequest for a GraphQL request: its version "1" is a POST with a GraphQL body that holds a
+// NewGraphQL is Requests.New for a GraphQL request: its version "1" is a POST with a GraphQL body that holds a
 // query any server can answer, and an empty URL.
-func (w *Workspace) NewGraphQLRequest(collection model.ID, path string) (RequestTarget, error) {
+func (fa Requests) NewGraphQL(collection model.ID, path string) (RequestTarget, error) {
+	w := fa.w
+
 	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", Method: "POST", Body: model.Body{GraphQL: &model.GraphQL{Query: StarterGraphQLQuery}}})
 }
 
-// NewDatasetRequest is NewRequest for a dataset request of the given driver (any of model.DatasetDrivers): its version
+// NewDataset is Requests.New for a dataset request of the given driver (any of model.DatasetDrivers): its version
 // "1" has a server and a query that run as they are on any store of that driver, and one param to show how a value
 // is passed. An unknown driver is FLW-DATA-001.
-func (w *Workspace) NewDatasetRequest(collection model.ID, path, driver string) (RequestTarget, error) {
+func (fa Requests) NewDataset(collection model.ID, path, driver string) (RequestTarget, error) {
+	w := fa.w
+
 	d, err := StarterDataset(driver)
 	if err != nil {
 		return RequestTarget{}, err
@@ -191,9 +205,11 @@ func fileStarters() map[string]struct{ path, query string } {
 	}
 }
 
-// NewFileRequest is NewRequest for a data file request of the given format (any of model.DataFileFormats): its
+// NewFile is Requests.New for a data file request of the given format (any of model.DataFileFormats): its
 // version "1" has a path and a query that run as they are on a file of that format. An unknown format is FLW-DATA-001.
-func (w *Workspace) NewFileRequest(collection model.ID, path, format string) (RequestTarget, error) {
+func (fa Requests) NewFile(collection model.ID, path, format string) (RequestTarget, error) {
+	w := fa.w
+
 	f, err := StarterFile(format)
 	if err != nil {
 		return RequestTarget{}, err
@@ -210,7 +226,7 @@ func StarterFile(format string) (model.DataFile, error) {
 	return model.DataFile{Format: format, Path: starter.path, Query: starter.query}, nil
 }
 
-// GeneratedGRPC is what GenerateGRPCRequests did.
+// GeneratedGRPC is what Requests.GenerateGRPC did.
 type GeneratedGRPC struct {
 	Created []RequestTarget
 	// Skipped says, one line per method, why no request was made for it.
@@ -220,12 +236,14 @@ type GeneratedGRPC struct {
 // grpcFolder is where generated gRPC requests go, under requests/.
 const grpcFolder = "grpc"
 
-// GenerateGRPCRequests creates a gRPC request for each method, at
+// GenerateGRPC creates a gRPC request for each method, at
 // grpc/<Service>/<Method> of collection, with the server, proto files and
 // import roots of base, the method's example message as its body, and the
 // starting hooks. A method that streams from the client starts with an array of
 // one example message. A method whose request already exists is skipped and reported.
-func (w *Workspace) GenerateGRPCRequests(collection model.ID, base model.GRPC, methods []grpcx.Method) (GeneratedGRPC, error) {
+func (fa Requests) GenerateGRPC(collection model.ID, base model.GRPC, methods []grpcx.Method) (GeneratedGRPC, error) {
+	w := fa.w
+
 	var out GeneratedGRPC
 	for _, m := range methods {
 		body := m.Example
@@ -244,7 +262,7 @@ func (w *Workspace) GenerateGRPCRequests(collection model.ID, base model.GRPC, m
 		if err != nil {
 			return out, err
 		}
-		if err := w.SeedRequestHooks(target); err != nil {
+		if err := w.Requests().SeedHooks(target); err != nil {
 			return out, err
 		}
 		out.Created = append(out.Created, target)
@@ -331,7 +349,9 @@ func pathForName(path string) (string, string) {
 // collection, as a _folder.yaml, so it exists and shows before anything is
 // put in it. path is slash-separated, each part a plain name; a bad path,
 // an unknown tree or an existing folder is FLW-WRITE-002.
-func (w *Workspace) NewFolder(collection model.ID, tree, path string) error {
+func (fa Collections) NewFolder(collection model.ID, tree, path string) error {
+	w := fa.w
+
 	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
@@ -417,7 +437,7 @@ func (w *Workspace) reloadFile(collection model.ID, file string) error {
 		return err
 	}
 	if w.describesFile(collection, file) {
-		return w.RegenerateDescription(collection)
+		return w.Collections().RegenerateDescription(collection)
 	}
 	return nil
 }
@@ -443,7 +463,9 @@ func (w *Workspace) reloadEntity(collection model.ID, file string) error {
 // or flow without its file suffix, or a sub-folder's name). dir is "" for the top
 // of the tree. The order is kept in the folder's _folder.yaml, which is created
 // when it is not there yet, so it travels with the collection.
-func (w *Workspace) SetFolderOrder(collection model.ID, tree, dir string, order []string, o SaveOptions) error {
+func (fa Collections) SetFolderOrder(collection model.ID, tree, dir string, order []string, o SaveOptions) error {
+	w := fa.w
+
 	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)

@@ -50,7 +50,7 @@ func parseLayer(name string) (settings.Layer, error) {
 // resolvedFor resolves settings, scoped to a mounted collection when dir is set.
 func resolvedFor(s *Session, dir string) (settings.Resolved, error) {
 	if dir == "" {
-		return s.Workspace.Settings(flowi.Scope{}), nil
+		return s.Workspace.Settings().Resolved(flowi.Scope{}), nil
 	}
 	want, err := filepath.Abs(dir)
 	if err != nil {
@@ -59,9 +59,9 @@ func resolvedFor(s *Session, dir string) (settings.Resolved, error) {
 	if resolved, err := filepath.EvalSymlinks(want); err == nil {
 		want = resolved
 	}
-	for _, c := range s.Workspace.Collections() {
+	for _, c := range s.Workspace.Collections().List() {
 		if c.Root == want {
-			return s.Workspace.Settings(flowi.Scope{Collection: c.Manifest.ID}), nil
+			return s.Workspace.Settings().Resolved(flowi.Scope{Collection: c.Manifest.ID}), nil
 		}
 	}
 	return settings.Resolved{}, &UsageError{Err: fmt.Errorf("%s is not a mounted collection", dir)}
@@ -118,7 +118,7 @@ func newConfigGetCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			v, _ := s.Workspace.Settings(flowi.Scope{}).Get(args[0])
+			v, _ := s.Workspace.Settings().Resolved(flowi.Scope{}).Get(args[0])
 			cmd.Println(plainValue(v.Value))
 			return nil
 		},
@@ -140,7 +140,7 @@ func newConfigSetCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return s.Workspace.SetSetting(l, args[0], args[1])
+			return s.Workspace.Settings().Set(l, args[0], args[1])
 		},
 	}
 	cmd.Flags().StringVar(&layer, "layer", "user", "where to store it: user or workspace")
@@ -162,7 +162,7 @@ func newConfigResetCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return s.Workspace.ResetSetting(l, args[0])
+			return s.Workspace.Settings().Reset(l, args[0])
 		},
 	}
 	cmd.Flags().StringVar(&layer, "layer", "user", "where to remove it from: user or workspace")

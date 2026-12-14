@@ -61,7 +61,9 @@ func IsArazzoRef(ref string) bool {
 // OpenArazzo reads the Arazzo document at ref (a file or an http(s) URL), imports the OpenAPI documents
 // its sourceDescriptions name into a temporary collection, then the workflows. A relative source URL is
 // read from the document's own folder or URL. Close the result when the runs are over.
-func (w *Workspace) OpenArazzo(ctx context.Context, ref string) (*ArazzoDoc, error) {
+func (fa Runs) OpenArazzo(ctx context.Context, ref string) (*ArazzoDoc, error) {
+	w := fa.w
+
 	data, name, base, err := readArazzoRef(ctx, ref)
 	if err != nil {
 		return nil, err
@@ -112,12 +114,12 @@ func (w *Workspace) fillTemporary(ctx context.Context, doc *ArazzoDoc, data []by
 		}
 		server = cmp.Or(server, address)
 	}
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportArazzo, Name: name, Data: data}, doc.id)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportArazzo, Name: name, Data: data}, doc.id)
 	if err != nil {
 		return err
 	}
 	doc.Diags = plan.Diags
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		return err
 	}
 	if err := w.collectFlows(doc); err != nil {
@@ -170,11 +172,11 @@ func (w *Workspace) importSource(ctx context.Context, id model.ID, base sourceBa
 	if err != nil {
 		return "", fmt.Errorf("source description %q: %w", s.Name, err)
 	}
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Name: name, Data: data, RefDir: refDir}, id)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: name, Data: data, RefDir: refDir}, id)
 	if err != nil {
 		return "", fmt.Errorf("source description %q: %w", s.Name, err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{SkipExisting: true}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{SkipExisting: true}); err != nil {
 		return "", err
 	}
 	return firstServer(data), nil
@@ -266,11 +268,13 @@ func (b sourceBase) read(ctx context.Context, ref string) (data []byte, name, re
 	return data, path.Base(filepath.ToSlash(file)), filepath.Dir(file), nil
 }
 
-// KeepArazzo opens a document like OpenArazzo and leaves it open for browsing until the process ends: its
+// KeepArazzo opens a document like Runs.OpenArazzo and leaves it open for browsing until the process ends: its
 // collection stays in the workspace, named after the document, and a run started in it with no environment
 // chosen uses the document's own server. That is how a window runs an Arazzo file: the flows open like any other.
-func (w *Workspace) KeepArazzo(ctx context.Context, ref string) (*ArazzoDoc, error) {
-	doc, err := w.OpenArazzo(ctx, ref)
+func (fa Runs) KeepArazzo(ctx context.Context, ref string) (*ArazzoDoc, error) {
+	w := fa.w
+
+	doc, err := w.Runs().OpenArazzo(ctx, ref)
 	if err != nil {
 		return nil, err
 	}

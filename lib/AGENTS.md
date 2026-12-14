@@ -64,7 +64,7 @@ parts of the repository fit together.
 | A node type | `model/` (type), `internal/nodes/` (runtime), `schema/` and the validator; then regenerate `docs/reference/nodes.md` |
 | A setting | `settings/schema.go`, the JSON schema, and the count in its test |
 | A request protocol | `transport/<name>/`, the model's async protocol table and the engine |
-| An importer | `importers/<name>/`, registered in `import_api.go`, with a per-item report |
-| A facade method for the apps | the root `flowi` package (`*_api.go`) with a test |
+| An importer | `importers/<name>/`, registered in `import_kinds.go`, with a per-item report |
+| A facade method for the apps | the sub-facade of its area (`facades.go` lists them: `w.Requests()`, `w.Flows()`, `w.Environments()` …), in the root `flowi` package (`*_api.go`) with a test. `Workspace` itself keeps only its lifecycle (`Close`, `Reload`, `Watch`, `Rename`) and the accessors |
 
 Releases and the changelog come from Conventional Commits (`feat:`, `fix:`, `docs:`…) through `git cliff`.

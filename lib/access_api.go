@@ -18,7 +18,7 @@ import (
 	"github.com/githugt/flowi/lib/report"
 )
 
-// AccessOptions configure CheckAccess. An identity is a flowi overlay that makes the requests that user's: it
+// AccessOptions configure Flows.CheckAccess. An identity is a flowi overlay that makes the requests that user's: it
 // sets the Authorization header, a cookie or an API key.
 type AccessOptions struct {
 	Env    string
@@ -56,7 +56,7 @@ type AccessStep struct {
 	Attempts []AccessAttempt
 }
 
-// AccessReport is the result of CheckAccess.
+// AccessReport is the result of Flows.CheckAccess.
 type AccessReport struct {
 	Flow  string
 	Owner string
@@ -77,7 +77,9 @@ var credentialLike = regexp.MustCompile(`(?i)token|auth|session|jwt|bearer|cooki
 // CheckAccess runs the flow as the owner, then tries each chosen step as every other identity, with the
 // owner's results in place of the steps before it, and reports what each was answered. A step the other user
 // can reach is a broken access rule: the check that "B cannot read A's data".
-func (w *Workspace) CheckAccess(ctx context.Context, t FlowTarget, o AccessOptions) (AccessReport, error) {
+func (fa Flows) CheckAccess(ctx context.Context, t FlowTarget, o AccessOptions) (AccessReport, error) {
+	w := fa.w
+
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return AccessReport{}, err
@@ -147,7 +149,7 @@ func accessSteps(f model.Flow, named []string) []string {
 }
 
 func (w *Workspace) runQuietly(ctx context.Context, t FlowTarget, o RunOptions) (engine.RunResult, error) {
-	run, err := w.RunFlow(ctx, t, o)
+	run, err := w.Flows().Run(ctx, t, o)
 	if err != nil {
 		return engine.RunResult{}, err
 	}

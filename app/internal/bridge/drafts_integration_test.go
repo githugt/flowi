@@ -65,7 +65,7 @@ func TestWorkspaceService_SaveDrafts_integration_Given_two_unsaved_drafts_Then_t
 		t.Fatalf("home %+v, notice %v", home, events.last["notice"])
 	}
 	var paths []string
-	for _, c := range ws.Collections() {
+	for _, c := range ws.Collections().List() {
 		if c.Manifest.Name != "Shop" {
 			continue
 		}

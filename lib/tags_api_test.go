@@ -15,7 +15,7 @@ func TestFindFlowsTagged_Given_a_saved_tag_Then_the_flow_is_found_and_other_tags
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
 	f.Tags = []string{"smoke"}
-	if err := w.SaveFlow(target, f, SaveOptions{}); err != nil {
+	if err := w.Flows().Save(target, f, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 

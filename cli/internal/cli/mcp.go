@@ -35,7 +35,7 @@ func newMCPCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			tools := s.Workspace.MCPTools(flowi.MCPOptions{AllowWrites: allowWrites, Environ: do.MustInvoke[Env](i).Environ})
+			tools := s.Workspace.Serving().MCPTools(flowi.MCPOptions{AllowWrites: allowWrites, Environ: do.MustInvoke[Env](i).Environ})
 			srv, err := mcp.New(mcp.Info{Name: "flowi", Version: buildinfo.Version(), Instructions: mcpInstructions}, tools)
 			if err != nil {
 				return err

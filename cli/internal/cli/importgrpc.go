@@ -60,17 +60,17 @@ func runImportGRPC(cmd *cobra.Command, i do.Injector, f importGRPCFlags) error {
 	if err != nil {
 		return err
 	}
-	collection, err := s.Workspace.ResolveCollection(f.collection)
+	collection, err := s.Workspace.Collections().Resolve(f.collection)
 	if err != nil {
 		return err
 	}
-	methods, err := s.Workspace.ReflectGRPC(cmd.Context(), f.reflect)
+	methods, err := s.Workspace.Sending().ReflectGRPC(cmd.Context(), f.reflect)
 	if err != nil {
 		return err
 	}
 	res := grpcImportResult{Server: f.reflect, Methods: methodNames(methods), Created: []string{}, Skipped: []string{}, DryRun: f.dryRun}
 	if !f.dryRun {
-		made, err := s.Workspace.GenerateGRPCRequests(collection.ID, model.GRPC{Server: f.reflect}, methods)
+		made, err := s.Workspace.Requests().GenerateGRPC(collection.ID, model.GRPC{Server: f.reflect}, methods)
 		if err != nil {
 			return err
 		}
@@ -123,7 +123,7 @@ func printGRPCImport(cmd *cobra.Command, output string, res grpcImportResult) er
 
 // requestPathOf is the path of the request a target names, or its id when it is gone.
 func requestPathOf(s *Session, t flowi.RequestTarget) string {
-	for _, c := range s.Workspace.Collections() {
+	for _, c := range s.Workspace.Collections().List() {
 		if c.Manifest.ID != t.Collection {
 			continue
 		}

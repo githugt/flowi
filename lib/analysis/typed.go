@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-package bridge
+package analysis
 
 import (
 	"regexp"
@@ -30,8 +30,8 @@ const (
 	spotMessage = "message" // a string field of the JSON message a request sends
 )
 
-// typedValue is one value written into a request that another request could supply.
-type typedValue struct {
+// TypedValue is one value written into a request that another request could supply.
+type TypedValue struct {
 	Name      string // what the value is read as
 	Literal   string // what is written now
 	Where     string // "url", "query customer_id", "body productId" …, as the links name places
@@ -86,16 +86,16 @@ func idName(thing string) string { return camelName(thing) + "Id" }
 
 // camelName joins the words of s as a template can read them: lower-case first word, capitals after.
 func camelName(s string) string {
-	words := nameWords(s)
+	words := NameWords(s)
 	for i := 1; i < len(words); i++ {
 		words[i] = strings.ToUpper(words[i][:1]) + words[i][1:]
 	}
 	return strings.Join(words, "")
 }
 
-// thingOfKey is what a field named like an id identifies: "productId", "product_id" and "ProductID" are "product".
-func thingOfKey(key string) string {
-	words := nameWords(key)
+// ThingOfKey is what a field named like an id identifies: "productId", "product_id" and "ProductID" are "product".
+func ThingOfKey(key string) string {
+	words := NameWords(key)
 	if n := len(words); n > 1 && (words[n-1] == "id" || words[n-1] == "ids") {
 		words = words[:n-1]
 	} else if n == 1 {
@@ -104,23 +104,23 @@ func thingOfKey(key string) string {
 	if len(words) == 0 {
 		return ""
 	}
-	return stemWord(words[len(words)-1])
+	return StemWord(words[len(words)-1])
 }
 
 // endsInID says whether a parameter's name says it carries an id.
 func endsInID(key string) bool {
-	words := nameWords(key)
+	words := NameWords(key)
 	return len(words) > 0 && words[len(words)-1] == "id"
 }
 
-// typedValuesOf lists the typed ids and tokens of a request's default version. taken says a name already has a value
+// TypedValuesOf lists the typed ids and tokens of a request's default version. taken says a name already has a value
 // from an environment or the collection: reading a typed value under it would change what a send by hand does, so the
 // new name gets a number.
-func typedValuesOf(r model.Request, taken func(string) bool) []typedValue {
+func TypedValuesOf(r model.Request, taken func(string) bool) []TypedValue {
 	if len(r.Versions) == 0 {
 		return nil
 	}
-	v := r.Versions[pageDefaultVersion(r)]
+	v := r.Versions[DefaultVersion(r)]
 	f := &typedFinder{taken: taken, used: map[string]string{}}
 	switch {
 	case v.Async != nil:
@@ -145,12 +145,12 @@ func typedValuesOf(r model.Request, taken func(string) bool) []typedValue {
 type typedFinder struct {
 	taken func(string) bool
 	used  map[string]string // name → the literal it stands for, within one request
-	found []typedValue
+	found []TypedValue
 }
 
 // add records a value. A value written already as {{name ?? 'x'}} keeps its name; a new one gets a name no environment
 // variable has and no other literal of this request has.
-func (f *typedFinder) add(t typedValue) {
+func (f *typedFinder) add(t TypedValue) {
 	if !t.Converted && !t.Token {
 		base := t.Name
 		for n := 2; (f.taken != nil && f.taken(t.Name)) || (f.used[t.Name] != "" && f.used[t.Name] != t.Literal); n++ {
@@ -201,9 +201,9 @@ func (f *typedFinder) url(raw string) {
 		name, literal, converted, ok := typedIn(parts[i], true)
 		switch {
 		case ok && (converted || thing != ""):
-			t := typedValue{Name: name, Literal: literal, Where: "url", Thing: thing, Converted: converted, spot: spotPath, index: i}
+			t := TypedValue{Name: name, Literal: literal, Where: "url", Thing: thing, Converted: converted, spot: spotPath, index: i}
 			if converted {
-				t.Thing = thingOfKey(name)
+				t.Thing = ThingOfKey(name)
 			} else {
 				t.Name = idName(thing)
 			}
@@ -225,11 +225,11 @@ func (f *typedFinder) url(raw string) {
 
 // singularWord is the singular of the last word of a path part: "orders" is "order", "line-items" is "line-item".
 func singularWord(part string) string {
-	words := nameWords(part)
+	words := NameWords(part)
 	if len(words) == 0 {
 		return ""
 	}
-	words[len(words)-1] = stemWord(words[len(words)-1])
+	words[len(words)-1] = StemWord(words[len(words)-1])
 	return strings.Join(words, "-")
 }
 
@@ -244,7 +244,7 @@ func (f *typedFinder) query(key, value string) {
 	if !converted {
 		name = camelName(key)
 	}
-	f.add(typedValue{Name: name, Literal: literal, Where: "query " + key, Thing: thingOfKey(key), Converted: converted, spot: spotQuery, key: key})
+	f.add(TypedValue{Name: name, Literal: literal, Where: "query " + key, Thing: ThingOfKey(key), Converted: converted, spot: spotQuery, key: key})
 }
 
 func (f *typedFinder) headers(headers []model.KeyValue) {
@@ -256,7 +256,7 @@ func (f *typedFinder) headers(headers []model.KeyValue) {
 		if m == nil || strings.Contains(m[2], "{{") {
 			continue
 		}
-		f.add(typedValue{Name: "token", Literal: m[2], Where: "header " + h.Key, Token: true, spot: spotBearer, key: m[1]})
+		f.add(TypedValue{Name: "token", Literal: m[2], Where: "header " + h.Key, Token: true, spot: spotBearer, key: m[1]})
 	}
 }
 
@@ -269,7 +269,7 @@ func (f *typedFinder) body(text, spot string) {
 		if !converted {
 			name = camelName(m[1])
 		}
-		f.add(typedValue{Name: name, Literal: literal, Where: spot + " " + m[1], Thing: thingOfKey(m[1]), Converted: converted, spot: spot, index: i, key: m[1]})
+		f.add(TypedValue{Name: name, Literal: literal, Where: spot + " " + m[1], Thing: ThingOfKey(m[1]), Converted: converted, spot: spot, index: i, key: m[1]})
 	}
 }
 
@@ -296,7 +296,7 @@ func (f *typedFinder) params(q model.Dataset) {
 			continue
 		}
 		column := columns[i]
-		thing := thingOfKey(column)
+		thing := ThingOfKey(column)
 		if strings.EqualFold(column, "id") || column == "" {
 			thing = table
 		}
@@ -309,7 +309,7 @@ func (f *typedFinder) params(q model.Dataset) {
 				name = camelName(column)
 			}
 		}
-		f.add(typedValue{Name: name, Literal: literal, Where: "param " + strconv.Itoa(i+1), Thing: thing, Converted: converted, spot: spotParam, index: i})
+		f.add(TypedValue{Name: name, Literal: literal, Where: "param " + strconv.Itoa(i+1), Thing: thing, Converted: converted, spot: spotParam, index: i})
 	}
 }
 
@@ -328,11 +328,11 @@ func (f *typedFinder) channel(channel string) {
 		switch {
 		case ok && (converted || thing != ""):
 			if converted {
-				thing = thingOfKey(name)
+				thing = ThingOfKey(name)
 			} else {
 				name = idName(thing)
 			}
-			f.add(typedValue{Name: name, Literal: literal, Where: "channel", Thing: thing, Converted: converted, spot: spotChannel, index: i, key: sep})
+			f.add(TypedValue{Name: name, Literal: literal, Where: "channel", Thing: thing, Converted: converted, spot: spotChannel, index: i, key: sep})
 		case !ok && !strings.Contains(p, "{{") && !isVersionWord(strings.ToLower(p)) && p != "":
 			thing = singularWord(p)
 		}
@@ -342,23 +342,23 @@ func (f *typedFinder) channel(channel string) {
 // fallbackFor writes a typed value so it is read by name and still sent as it was when nothing gives the name a value.
 func fallbackFor(name, literal string) string { return "{{" + name + " ?? '" + literal + "'}}" }
 
-// chainEditLine is one line of a request as it reads now and as it will read.
-type chainEditLine struct {
+// EditLine is one line of a request as it reads now and as it will read.
+type EditLine struct {
 	Before string
 	After  string
 }
 
-// readByName writes the typed values of a version so each is read by name. It answers the new version and, for each
+// ReadByName writes the typed values of a version so each is read by name. It answers the new version and, for each
 // change, the line as it was and as it will be. Tokens and values already converted are left alone.
-func readByName(v model.RequestVersion, values []typedValue) (model.RequestVersion, []chainEditLine) {
-	var lines []chainEditLine
-	todo := slices.DeleteFunc(slices.Clone(values), func(t typedValue) bool { return t.Token || t.Converted })
+func ReadByName(v model.RequestVersion, values []TypedValue) (model.RequestVersion, []EditLine) {
+	var lines []EditLine
+	todo := slices.DeleteFunc(slices.Clone(values), func(t TypedValue) bool { return t.Token || t.Converted })
 	if len(todo) == 0 {
 		return v, nil
 	}
 	changed := func(label, before, after string) {
 		if before != after {
-			lines = append(lines, chainEditLine{Before: label + before, After: label + after})
+			lines = append(lines, EditLine{Before: label + before, After: label + after})
 		}
 	}
 	if v.Async != nil {
@@ -411,7 +411,7 @@ func readByName(v model.RequestVersion, values []typedValue) (model.RequestVersi
 	return v, lines
 }
 
-func urlByName(raw string, todo []typedValue) string {
+func urlByName(raw string, todo []TypedValue) string {
 	parts, rest := pathParts(raw)
 	for _, t := range todo {
 		if t.spot == spotPath && t.index < len(parts) && parts[t.index] == t.Literal {
@@ -437,7 +437,7 @@ func urlByName(raw string, todo []typedValue) string {
 	return strings.Join(parts, "/") + rest
 }
 
-func bodyByName(text string, todo []typedValue, spot string, changed func(label, before, after string)) string {
+func bodyByName(text string, todo []TypedValue, spot string, changed func(label, before, after string)) string {
 	n := -1
 	return bodyField.ReplaceAllStringFunc(text, func(match string) string {
 		n++
@@ -453,7 +453,7 @@ func bodyByName(text string, todo []typedValue, spot string, changed func(label,
 	})
 }
 
-func paramsByName(params []string, todo []typedValue, changed func(label, before, after string)) []string {
+func paramsByName(params []string, todo []TypedValue, changed func(label, before, after string)) []string {
 	out := slices.Clone(params)
 	for _, t := range todo {
 		if t.spot == spotParam && t.index < len(out) && out[t.index] == t.Literal {

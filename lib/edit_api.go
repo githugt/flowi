@@ -16,14 +16,16 @@ import (
 // directory, not in the request file (see edit_store.go), so the file is not
 // written and o has no effect: a commented file is no problem for an autosave.
 func (w *Workspace) storeEdit(t RequestTarget, base string, v model.RequestVersion, o SaveOptions) error {
-	return w.StoreEditUnder(t, base, "", v, o)
+	return w.Requests().StoreEditUnder(t, base, "", v, o)
 }
 
 // StoreEditUnder is storeEdit for an edit made with the flowi overlay
 // overlay laid over the base version: v already shows the overlay, and the
 // file remembers its name so that the overlay is chosen again with the edit
 // and the edit is not mistaken for a plain change of the version.
-func (w *Workspace) StoreEditUnder(t RequestTarget, base, overlay string, v model.RequestVersion, _ SaveOptions) error {
+func (fa Requests) StoreEditUnder(t RequestTarget, base, overlay string, v model.RequestVersion, _ SaveOptions) error {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -55,7 +57,9 @@ func (w *Workspace) promoteEdit(t RequestTarget, asLabel string, o SaveOptions) 
 }
 
 // DiscardEdit clears the edit slot. Having none is not an error.
-func (w *Workspace) DiscardEdit(t RequestTarget, _ SaveOptions) error {
+func (fa Requests) DiscardEdit(t RequestTarget, _ SaveOptions) error {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil || r.Edit == nil {
 		return err

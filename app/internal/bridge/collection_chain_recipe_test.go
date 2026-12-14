@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -42,9 +43,9 @@ func shopCollection() model.Collection {
 
 func shopWorld(learned map[string]any) chainWorld {
 	c := shopCollection()
-	facts := factsOf(c, nil, nil, learned)
-	links := linksOf(linksInput{Collection: c})
-	return chainWorld{Collection: c, Links: chainLinks(c, links, facts, nil, map[string]bool{}), Facts: facts, Configured: map[string]bool{}}
+	facts := analysis.FactsOf(c, nil, nil, learned)
+	links := analysis.ComputeLinks(analysis.LinksInput{Collection: c})
+	return chainWorld{Collection: c, Links: analysis.WithTypedInputs(c, links, facts, nil, map[string]bool{}, writesRule), Facts: facts, Configured: map[string]bool{}}
 }
 
 func shopChain(t *testing.T, w chainWorld, goal string, choices ChainChoices) Chain {

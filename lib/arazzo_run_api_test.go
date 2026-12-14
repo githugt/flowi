@@ -75,12 +75,12 @@ func TestOpenArazzo_Given_a_standalone_document_Then_it_runs_against_its_source_
 	w := newEnv(t).open(t)
 
 	// Act
-	doc, err := w.OpenArazzo(context.Background(), file)
+	doc, err := w.Runs().OpenArazzo(context.Background(), file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer doc.Close()
-	run, err := w.RunFlow(context.Background(), doc.Flows[0], RunOptions{Env: doc.Env, Inputs: map[string]string{"petId": "7"}})
+	run, err := w.Flows().Run(context.Background(), doc.Flows[0], RunOptions{Env: doc.Env, Inputs: map[string]string{"petId": "7"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,18 +98,18 @@ func TestOpenArazzo_Given_it_is_closed_Then_the_workspace_has_no_trace_of_it(t *
 	// Arrange
 	file := writeStandalone(t, standaloneServer(t))
 	w := newEnv(t).open(t)
-	doc, err := w.OpenArazzo(context.Background(), file)
+	doc, err := w.Runs().OpenArazzo(context.Background(), file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := w.Collections()[0].Root
+	root := w.Collections().List()[0].Root
 
 	// Act
 	doc.Close()
 
 	// Assert
-	if len(w.Collections()) != 0 {
-		t.Fatalf("collections left: %d", len(w.Collections()))
+	if len(w.Collections().List()) != 0 {
+		t.Fatalf("collections left: %d", len(w.Collections().List()))
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatalf("temporary collection still on disk: %v", err)
@@ -125,11 +125,11 @@ func TestOpenArazzo_Given_a_file_that_is_not_arazzo_Then_it_says_so_and_leaves_n
 	w := newEnv(t).open(t)
 
 	// Act
-	_, err := w.OpenArazzo(context.Background(), file)
+	_, err := w.Runs().OpenArazzo(context.Background(), file)
 
 	// Assert
-	if err == nil || len(w.Collections()) != 0 {
-		t.Fatalf("err %v collections %d", err, len(w.Collections()))
+	if err == nil || len(w.Collections().List()) != 0 {
+		t.Fatalf("err %v collections %d", err, len(w.Collections().List()))
 	}
 }
 
@@ -140,7 +140,7 @@ func TestKeepArazzo_Given_a_document_Then_its_flows_stay_in_the_workspace_and_ru
 	w := newEnv(t).open(t)
 
 	// Act
-	doc, err := w.KeepArazzo(context.Background(), file)
+	doc, err := w.Runs().KeepArazzo(context.Background(), file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestKeepArazzo_Given_a_document_Then_its_flows_stay_in_the_workspace_and_ru
 	if res.Status != engine.StatusPassed {
 		t.Fatalf("status %s %v", res.Status, res.Diags)
 	}
-	cs := w.Collections()
+	cs := w.Collections().List()
 	if len(cs) != 1 || !strings.Contains(cs[0].Manifest.Name, "Arazzo") {
 		t.Fatalf("collections %+v: it should be there and not look like a mounted one", cs)
 	}

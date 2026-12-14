@@ -48,9 +48,11 @@ const (
 	previewRunes      = 140
 )
 
-// ListExamples lists the examples of request t, default first, then by name. A body is not read for the list beyond a
+// List lists the examples of request t, default first, then by name. A body is not read for the list beyond a
 // short preview of a small file.
-func (w *Workspace) ListExamples(t RequestTarget) ([]ExampleInfo, error) {
+func (fa Examples) List(t RequestTarget) ([]ExampleInfo, error) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
@@ -123,8 +125,10 @@ func previewOf(body string) string {
 // ErrExampleMissing is returned for an example that is not there.
 var ErrExampleMissing = errors.New("that example is not there any more")
 
-// ReadExample reads one example of request t.
-func (w *Workspace) ReadExample(t RequestTarget, name string) (examplefile.File, error) {
+// Read reads one example of request t.
+func (fa Examples) Read(t RequestTarget, name string) (examplefile.File, error) {
+	w := fa.w
+
 	file, err := w.exampleFile(t, name)
 	if err != nil {
 		return examplefile.File{}, err
@@ -156,10 +160,12 @@ func (w *Workspace) exampleFile(t RequestTarget, name string) (string, error) {
 	return engine.ExampleFile(r.File, name), nil
 }
 
-// SaveExample writes example name of request t. An empty name makes a new example, named after its title (or its
+// Save writes example name of request t. An empty name makes a new example, named after its title (or its
 // outcome) and never over another one; the name used is returned. Saving an example as the default clears the mark
 // on the others.
-func (w *Workspace) SaveExample(t RequestTarget, name string, f examplefile.File) (string, error) {
+func (fa Examples) Save(t RequestTarget, name string, f examplefile.File) (string, error) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return "", err
@@ -235,15 +241,17 @@ func slugOf(title string) string {
 	return name
 }
 
-// SetDefaultExample marks example name as the one served when nothing else decides, and clears the mark on the
+// SetDefault marks example name as the one served when nothing else decides, and clears the mark on the
 // others; an empty name clears every mark.
-func (w *Workspace) SetDefaultExample(t RequestTarget, name string) error {
+func (fa Examples) SetDefault(t RequestTarget, name string) error {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return err
 	}
 	if name != "" {
-		f, err := w.ReadExample(t, name)
+		f, err := w.Examples().Read(t, name)
 		if err != nil {
 			return err
 		}
@@ -286,10 +294,12 @@ func (w *Workspace) clearDefaultExample(requestFile, keep string) error {
 	return nil
 }
 
-// ExampleFromSaved makes an example from a saved response of request t: a copy, so later sends do not change it. Its
+// FromSaved makes an example from a saved response of request t: a copy, so later sends do not change it. Its
 // headers have their credentials masked, as a pin does. The new example's name is returned.
-func (w *Workspace) ExampleFromSaved(t RequestTarget, version, saved string, with examplefile.File) (string, error) {
-	rec, err := w.StoredRecord(t, version, saved)
+func (fa Examples) FromSaved(t RequestTarget, version, saved string, with examplefile.File) (string, error) {
+	w := fa.w
+
+	rec, err := w.Responses().Record(t, version, saved)
 	if err != nil {
 		return "", err
 	}
@@ -301,7 +311,7 @@ func (w *Workspace) ExampleFromSaved(t RequestTarget, version, saved string, wit
 	if _, err := engine.PinExample(rec, r.File, name); err != nil {
 		return "", err
 	}
-	made, err := w.ReadExample(t, name)
+	made, err := w.Examples().Read(t, name)
 	if err != nil {
 		return "", err
 	}
@@ -322,10 +332,12 @@ type ExampleSample struct {
 	Body    any // the decoded JSON body; nil when it is not JSON
 }
 
-// ExampleSamples reads the JSON bodies of request t that answer with status (or, when outcome is set, that outcome):
+// Samples reads the JSON bodies of request t that answer with status (or, when outcome is set, that outcome):
 // its examples, then its saved responses. Bodies that are not JSON are left out. The newest saved response of each
 // version is the one read: that is what the replayer would serve.
-func (w *Workspace) ExampleSamples(t RequestTarget, status int, outcome string) ([]ExampleSample, error) {
+func (fa Examples) Samples(t RequestTarget, status int, outcome string) ([]ExampleSample, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
@@ -335,7 +347,7 @@ func (w *Workspace) ExampleSamples(t RequestTarget, status int, outcome string) 
 		if info.Problem != "" || !sameOutcome(info.Status, info.Outcome, status, outcome) {
 			continue
 		}
-		f, err := w.ReadExample(t, info.Name)
+		f, err := w.Examples().Read(t, info.Name)
 		if err != nil {
 			continue
 		}
@@ -343,7 +355,7 @@ func (w *Workspace) ExampleSamples(t RequestTarget, status int, outcome string) 
 			out = append(out, ExampleSample{From: info.Title, Name: info.Name, Body: body})
 		}
 	}
-	root := filepath.Join(w.DataDir(c.Manifest.ID), "responses", string(r.ID))
+	root := filepath.Join(w.Collections().DataDir(c.Manifest.ID), "responses", string(r.ID))
 	versions, _ := os.ReadDir(root)
 	for _, v := range versions {
 		if !v.IsDir() || !names.Valid(v.Name()) {
@@ -431,9 +443,11 @@ type ExampleCall struct {
 	Sequence bool
 }
 
-// TryExampleCall says which example the replayer would answer a call to request t with, and why. It runs the
+// TryCall says which example the replayer would answer a call to request t with, and why. It runs the
 // replayer's own choosing code over the request's files.
-func (w *Workspace) TryExampleCall(t RequestTarget, version string, call ExampleCall) (replay.Explanation, error) {
+func (fa Examples) TryCall(t RequestTarget, version string, call ExampleCall) (replay.Explanation, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return replay.Explanation{}, err
@@ -448,7 +462,7 @@ func (w *Workspace) TryExampleCall(t RequestTarget, version string, call Example
 	if version == "" {
 		version = defaultVersion(r)
 	}
-	return replay.Explain(c, r, version, w.DataDir, data, replay.Steer{Example: call.Example, Status: call.Status}, call.Sequence), nil
+	return replay.Explain(c, r, version, w.Collections().DataDir, data, replay.Steer{Example: call.Example, Status: call.Status}, call.Sequence), nil
 }
 
 // defaultVersion is the label of the version of r a bare call uses.
@@ -476,10 +490,12 @@ type RequestExamples struct {
 	SchemaStatuses []int
 }
 
-// ExamplesOverview lists every request of every collection with its examples, in one pass: the replayer feed.
-func (w *Workspace) ExamplesOverview() []RequestExamples {
+// Overview lists every request of every collection with its examples, in one pass: the replayer feed.
+func (fa Examples) Overview() []RequestExamples {
+	w := fa.w
+
 	var out []RequestExamples
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		for _, r := range c.Requests {
 			t := RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
 			ver := defaultVersion(r)
@@ -490,7 +506,7 @@ func (w *Workspace) ExamplesOverview() []RequestExamples {
 				}
 			}
 			row.Saved = w.countSaved(c.Manifest.ID, r.ID)
-			for _, p := range w.ListSchemas(t, ver) {
+			for _, p := range w.Schemas().List(t, ver) {
 				if p.Kind == "response" {
 					row.SchemaStatuses = append(row.SchemaStatuses, p.Status)
 				}
@@ -502,7 +518,7 @@ func (w *Workspace) ExamplesOverview() []RequestExamples {
 }
 
 func (w *Workspace) countSaved(collection, request model.ID) int {
-	root := filepath.Join(w.DataDir(collection), "responses", string(request))
+	root := filepath.Join(w.Collections().DataDir(collection), "responses", string(request))
 	versions, _ := os.ReadDir(root)
 	n := 0
 	for _, v := range versions {
@@ -514,17 +530,19 @@ func (w *Workspace) countSaved(collection, request model.ID) int {
 	return n
 }
 
-// GenerateExample makes an example for request t from the schema kept for its lowest 2xx response (or its lowest
+// Generate makes an example for request t from the schema kept for its lowest 2xx response (or its lowest
 // response when it has no 2xx), marked as the default when the request has no example yet. It returns the example's
 // name, or "" when the request has no schema to make one from.
-func (w *Workspace) GenerateExample(t RequestTarget) (string, error) {
+func (fa Examples) Generate(t RequestTarget) (string, error) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return "", err
 	}
 	version := defaultVersion(r)
 	var statuses []int
-	for _, p := range w.ListSchemas(t, version) {
+	for _, p := range w.Schemas().List(t, version) {
 		if p.Kind == "response" {
 			statuses = append(statuses, p.Status)
 		}
@@ -539,7 +557,7 @@ func (w *Workspace) GenerateExample(t RequestTarget) (string, error) {
 			break
 		}
 	}
-	schema, _, ok := w.SchemaFor(t, version, SchemaPart{Kind: "response", Status: status})
+	schema, _, ok := w.Schemas().For(t, version, SchemaPart{Kind: "response", Status: status})
 	if !ok {
 		return "", nil
 	}
@@ -549,5 +567,5 @@ func (w *Workspace) GenerateExample(t RequestTarget) (string, error) {
 	}
 	f := examplefile.File{Title: "Generated from the schema", Scenario: "Success", Status: status, Body: body,
 		Default: len(listExampleInfos(r.File)) == 0, Headers: []examplefile.Header{{Name: "Content-Type", Value: "application/json"}}}
-	return w.SaveExample(t, "", f)
+	return w.Examples().Save(t, "", f)
 }

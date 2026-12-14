@@ -69,7 +69,9 @@ func ProblemHost(d diag.Diagnostic) string {
 }
 
 // IgnoredProblems lists what the collection has chosen not to be told about, in the order of its file.
-func (w *Workspace) IgnoredProblems(collection model.ID) ([]IgnoreRule, error) {
+func (fa Analysis) IgnoredProblems(collection model.ID) ([]IgnoreRule, error) {
+	w := fa.w
+
 	root, err := w.collectionRoot(collection)
 	if err != nil {
 		return nil, err
@@ -80,7 +82,9 @@ func (w *Workspace) IgnoredProblems(collection model.ID) ([]IgnoreRule, error) {
 
 // IgnoreProblem adds rule to the collection's ignored problems: the problem is left out of Validate and of the spec
 // findings from then on. A rule that is already there is not added twice.
-func (w *Workspace) IgnoreProblem(collection model.ID, rule IgnoreRule) error {
+func (fa Analysis) IgnoreProblem(collection model.ID, rule IgnoreRule) error {
+	w := fa.w
+
 	if rule.Code == "" || diag.DefaultSeverity(rule.Code) == diag.SeverityError || !knownCode(rule.Code) {
 		return ErrNotIgnorable
 	}
@@ -94,7 +98,9 @@ func (w *Workspace) IgnoreProblem(collection model.ID, rule IgnoreRule) error {
 }
 
 // StopIgnoringProblem takes rule out of the collection's ignored problems: it is reported again.
-func (w *Workspace) StopIgnoringProblem(collection model.ID, rule IgnoreRule) error {
+func (fa Analysis) StopIgnoringProblem(collection model.ID, rule IgnoreRule) error {
+	w := fa.w
+
 	rule.File = filepath.ToSlash(rule.File)
 	return w.changeIgnored(collection, func(rules []IgnoreRule) []IgnoreRule {
 		return slices.DeleteFunc(rules, func(r IgnoreRule) bool { return r == rule })

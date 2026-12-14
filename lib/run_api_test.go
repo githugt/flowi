@@ -51,7 +51,7 @@ func TestFindFlow(t *testing.T) {
 				mustMount(t, w, second)
 			}
 
-			got, err := w.FindFlow(tt.ref, tt.collection)
+			got, err := w.Flows().Find(tt.ref, tt.collection)
 
 			if tt.want == "" {
 				if err != nil || got.Flow == "" || got.Collection != "01JA0000000000000000000001" {
@@ -74,18 +74,18 @@ func drainRun(run *engine.Run) engine.RunResult {
 
 func TestRunFlow_Given_validation_error_in_the_flow_Then_ListError_and_no_run(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	broken := filepath.Join(c.Root, "flows", "broken.arazzo.yaml")
 	if err := os.WriteFile(broken, []byte(arazzoFlow("id: 01JA0000000000000000000077\nnodes:\n  - id: a\n    type: teleport\n")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	reloadAll(t, w)
-	target, err := w.FindFlow("01JA0000000000000000000077", "")
+	target, err := w.Flows().Find("01JA0000000000000000000077", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	run, err := w.RunFlow(context.Background(), target, RunOptions{Env: "local"})
+	run, err := w.Flows().Run(context.Background(), target, RunOptions{Env: "local"})
 
 	if run != nil || !slicesContains(codesOfErr(err), diag.CodeNodeUnknownType) {
 		t.Fatalf("run %v err %v", run, err)
@@ -94,18 +94,18 @@ func TestRunFlow_Given_validation_error_in_the_flow_Then_ListError_and_no_run(t 
 
 func TestRunFlow_Given_a_broken_flow_the_run_does_not_use_Then_the_run_starts(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	broken := filepath.Join(c.Root, "flows", "broken.arazzo.yaml")
 	if err := os.WriteFile(broken, []byte(arazzoFlow("id: 01JA0000000000000000000077\nnodes:\n  - id: a\n    type: teleport\n")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	reloadAll(t, w)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	run, err := w.RunFlow(context.Background(), target, RunOptions{Env: "local"})
+	run, err := w.Flows().Run(context.Background(), target, RunOptions{Env: "local"})
 
 	if err != nil || run == nil {
 		t.Fatalf("run %v err %v", run, err)
@@ -115,8 +115,8 @@ func TestRunFlow_Given_a_broken_flow_the_run_does_not_use_Then_the_run_starts(t 
 
 func TestRunFlow_Given_undeclared_or_missing_input_Then_FLW_RUN_010_or_009(t *testing.T) {
 	w := demoWorkspace(t)
-	login, _ := w.FindFlow("shared/login", "")
-	target, _ := w.FindFlow("user-creation", "")
+	login, _ := w.Flows().Find("shared/login", "")
+	target, _ := w.Flows().Find("user-creation", "")
 	tests := []struct {
 		name   string
 		target FlowTarget
@@ -128,7 +128,7 @@ func TestRunFlow_Given_undeclared_or_missing_input_Then_FLW_RUN_010_or_009(t *te
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			run, err := w.RunFlow(context.Background(), tt.target, RunOptions{Env: "local", Inputs: tt.inputs})
+			run, err := w.Flows().Run(context.Background(), tt.target, RunOptions{Env: "local", Inputs: tt.inputs})
 
 			if tt.want == "" {
 				if err != nil {
@@ -148,19 +148,19 @@ func TestRunFlow_Given_undeclared_or_missing_input_Then_FLW_RUN_010_or_009(t *te
 
 func TestRunFlow_Given_missing_required_input_Then_FLW_RUN_009(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	flow := filepath.Join(c.Root, "flows", "needs-input.arazzo.yaml")
 	body := "id: 01JA0000000000000000000078\ninputs:\n  who: {}\nnodes:\n  - id: n\n    type: note\n    text: \"{{inputs.who}}\"\n"
 	if err := os.WriteFile(flow, []byte(arazzoFlow(body)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	reloadAll(t, w)
-	target, err := w.FindFlow("needs-input", "")
+	target, err := w.Flows().Find("needs-input", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	run, err := w.RunFlow(context.Background(), target, RunOptions{Env: "local"})
+	run, err := w.Flows().Run(context.Background(), target, RunOptions{Env: "local"})
 
 	if run != nil || !slicesContains(codesOfErr(err), diag.CodeRunInputMissing) {
 		t.Fatalf("run %v err %v", run, err)
@@ -169,12 +169,12 @@ func TestRunFlow_Given_missing_required_input_Then_FLW_RUN_009(t *testing.T) {
 
 func TestRunFlow_onboarding_check_should_pass_and_save_report(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("onboarding-check", "")
+	target, err := w.Flows().Find("onboarding-check", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	run, err := w.RunFlow(context.Background(), target, RunOptions{Env: "local", Seed: 7})
+	run, err := w.Flows().Run(context.Background(), target, RunOptions{Env: "local", Seed: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestRunFlow_onboarding_check_should_pass_and_save_report(t *testing.T) {
 	if res.Status != engine.StatusPassed || res.Seed != 7 {
 		t.Fatalf("result %+v", res)
 	}
-	want := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	want := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	if !strings.HasPrefix(res.ReportFile, want) {
 		t.Fatalf("report %s", res.ReportFile)
 	}
@@ -223,11 +223,11 @@ func TestStartRun_Given_a_request_from_a_schedule_Then_the_saved_run_names_the_s
 // savedRunTrigger reads the Trigger of the saved report of a run.
 func savedRunTrigger(t *testing.T, w *Workspace, runID string) string {
 	t.Helper()
-	target, err := w.FindFlow("onboarding-check", "")
+	target, err := w.Flows().Find("onboarding-check", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := w.FlowRuns(target, 0)
+	list := w.Runs().List(target, 0)
 	for _, s := range list {
 		if s.ID == runID {
 			return s.Trigger
@@ -240,7 +240,7 @@ func savedRunTrigger(t *testing.T, w *Workspace, runID string) string {
 // reloadAll rescans every mounted collection.
 func reloadAll(t *testing.T, w *Workspace) {
 	t.Helper()
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		if _, err := w.Reload(Change{Root: c.Root, File: c.Root, Op: ChangeRescan}); err != nil {
 			t.Fatal(err)
 		}
@@ -258,12 +258,12 @@ func slicesContains(codes []diag.Code, c diag.Code) bool {
 
 func TestCheckSkips_Given_a_skipped_step_that_a_later_step_reads_Then_a_problem_names_the_reader(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := w.CheckSkips(target, []string{"login"})
+	got, err := w.Flows().CheckSkips(target, []string{"login"})
 
 	if err != nil {
 		t.Fatal(err)
@@ -282,9 +282,9 @@ func TestCheckSkips_Given_a_skipped_step_that_a_later_step_reads_Then_a_problem_
 
 func TestCheckSkips_Given_nothing_skipped_Then_no_problem(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindFlow("user-creation", "")
+	target, _ := w.Flows().Find("user-creation", "")
 
-	got, err := w.CheckSkips(target, nil)
+	got, err := w.Flows().CheckSkips(target, nil)
 
 	if err != nil || len(got) != 0 {
 		t.Fatalf("got %v, %v", got, err)

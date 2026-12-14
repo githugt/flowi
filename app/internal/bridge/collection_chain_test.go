@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -21,24 +22,24 @@ func chainRequests() []model.Request {
 	}
 }
 
-func fromLogin(status string) PageLinkSource {
-	return PageLinkSource{From: "auth/login", Node: "n-login", Field: "$.token", Type: "string", Status: status, Band: "strong", Reasons: []string{"the name matches: token"}, Flows: []string{}}
+func fromLogin(status string) analysis.LinkSource {
+	return analysis.LinkSource{From: "auth/login", Node: "n-login", Field: "$.token", Type: "string", Status: status, Band: "strong", Reasons: []string{"the name matches: token"}, Flows: []string{}}
 }
 
-func fromCreate(status, band string) PageLinkSource {
-	return PageLinkSource{From: "orders/create", Node: "n-create", Field: "$.id", Type: "string", Status: status, Band: band, Reasons: []string{"its resource, order, returns id"}, Flows: []string{}}
+func fromCreate(status, band string) analysis.LinkSource {
+	return analysis.LinkSource{From: "orders/create", Node: "n-create", Field: "$.id", Type: "string", Status: status, Band: band, Reasons: []string{"its resource, order, returns id"}, Flows: []string{}}
 }
 
-func fromList(status, band string) PageLinkSource {
-	return PageLinkSource{From: "orders/list", Node: "n-list", Field: "$[].id", Type: "string", Status: status, Band: band, Reasons: []string{"a list of the same resource"}, Flows: []string{}}
+func fromList(status, band string) analysis.LinkSource {
+	return analysis.LinkSource{From: "orders/list", Node: "n-list", Field: "$[].id", Type: "string", Status: status, Band: band, Reasons: []string{"a list of the same resource"}, Flows: []string{}}
 }
 
-func linkIn(request, name, state string, cands ...PageLinkSource) PageLinkInput {
+func linkIn(request, name, state string, cands ...analysis.LinkSource) analysis.LinkInput {
 	where := "url"
 	if name == "token" {
 		where = "header Authorization" // a token is read in a header, not in the path
 	}
-	return PageLinkInput{Request: request, Name: name, Where: []string{where}, State: state, Candidates: append([]PageLinkSource{}, cands...), Rejected: []PageLinkSource{}}
+	return analysis.LinkInput{Request: request, Name: name, Where: []string{where}, State: state, Candidates: append([]analysis.LinkSource{}, cands...), Rejected: []analysis.LinkSource{}}
 }
 
 // chainFixture is the shop with every input as the Schemas tab would report it when a person has confirmed the links
@@ -46,15 +47,15 @@ func linkIn(request, name, state string, cands ...PageLinkSource) PageLinkInput 
 func chainFixture() chainInput {
 	return chainInput{
 		Collection: model.Collection{Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}}, Requests: chainRequests()},
-		Links: PageLinks{Inputs: []PageLinkInput{
-			linkIn("orders/list", "token", inputConfirmed, fromLogin(linkConfirmed)),
-			linkIn("orders/create", "token", inputConfirmed, fromLogin(linkConfirmed)),
-			linkIn("orders/create", "customer_id", inputNothing),
-			linkIn("orders/get", "token", inputConfirmed, fromLogin(linkConfirmed)),
-			linkIn("orders/get", "order_id", inputConfirmed, fromCreate(linkConfirmed, ""), fromList(linkSuggested, "likely")),
-			linkIn("orders/cancel", "token", inputConfirmed, fromLogin(linkConfirmed)),
-			linkIn("orders/cancel", "order_id", inputConfirmed, fromCreate(linkConfirmed, "")),
-		}, Stale: []PageLinkStale{}},
+		Links: analysis.Links{Inputs: []analysis.LinkInput{
+			linkIn("orders/list", "token", analysis.InputConfirmed, fromLogin(analysis.LinkConfirmed)),
+			linkIn("orders/create", "token", analysis.InputConfirmed, fromLogin(analysis.LinkConfirmed)),
+			linkIn("orders/create", "customer_id", analysis.InputNothing),
+			linkIn("orders/get", "token", analysis.InputConfirmed, fromLogin(analysis.LinkConfirmed)),
+			linkIn("orders/get", "order_id", analysis.InputConfirmed, fromCreate(analysis.LinkConfirmed, ""), fromList(analysis.LinkSuggested, "likely")),
+			linkIn("orders/cancel", "token", analysis.InputConfirmed, fromLogin(analysis.LinkConfirmed)),
+			linkIn("orders/cancel", "order_id", analysis.InputConfirmed, fromCreate(analysis.LinkConfirmed, "")),
+		}, Stale: []analysis.LinkStale{}},
 		Goal: "orders/get",
 	}
 }
@@ -156,7 +157,7 @@ func TestWalkChain_Given_a_pick_of_another_source_When_walked_Then_the_chain_dro
 func TestWalkChain_Given_several_suggestions_that_fit_equally_When_walked_Then_nothing_is_picked_and_the_input_waits_for_a_choice(t *testing.T) {
 	// Arrange
 	in := chainFixture()
-	in.Links.Inputs[4] = linkIn("orders/get", "order_id", inputAmbiguous, fromCreate(linkSuggested, "likely"), fromList(linkSuggested, "likely"))
+	in.Links.Inputs[4] = linkIn("orders/get", "order_id", analysis.InputAmbiguous, fromCreate(analysis.LinkSuggested, "likely"), fromList(analysis.LinkSuggested, "likely"))
 
 	// Act
 	c := walkChain(in)
@@ -174,7 +175,7 @@ func TestWalkChain_Given_several_suggestions_that_fit_equally_When_walked_Then_n
 func TestWalkChain_Given_flows_that_feed_an_input_from_different_places_When_walked_Then_it_is_a_choice_too(t *testing.T) {
 	// Arrange
 	in := chainFixture()
-	in.Links.Inputs[4] = linkIn("orders/get", "order_id", inputDisagree, fromCreate(linkWired, ""), fromList(linkWired, ""))
+	in.Links.Inputs[4] = linkIn("orders/get", "order_id", analysis.InputDisagree, fromCreate(analysis.LinkWired, ""), fromList(analysis.LinkWired, ""))
 
 	// Act
 	c := walkChain(in)
@@ -188,7 +189,7 @@ func TestWalkChain_Given_flows_that_feed_an_input_from_different_places_When_wal
 func TestWalkChain_Given_a_weak_guess_only_When_walked_Then_the_flow_asks_for_the_value_instead(t *testing.T) {
 	// Arrange
 	in := chainFixture()
-	in.Links.Inputs[4] = linkIn("orders/get", "order_id", inputSuggested, fromList(linkSuggested, "weak"))
+	in.Links.Inputs[4] = linkIn("orders/get", "order_id", analysis.InputSuggested, fromList(analysis.LinkSuggested, "weak"))
 	in.Defaults = map[string]string{"order_id": "o_1"}
 
 	// Act
@@ -208,7 +209,7 @@ func TestWalkChain_Given_an_input_nothing_supplies_When_walked_Then_it_becomes_a
 	// Arrange
 	in := chainFixture()
 	in.Goal = "orders/create"
-	in.Links.Inputs = append(in.Links.Inputs, linkIn("orders/get", "customer_id", inputNothing))
+	in.Links.Inputs = append(in.Links.Inputs, linkIn("orders/get", "customer_id", analysis.InputNothing))
 
 	// Act
 	c := walkChain(in)
@@ -228,13 +229,13 @@ func TestWalkChain_Given_an_input_nothing_supplies_When_walked_Then_it_becomes_a
 // Before: nothing stopped a walk from following two requests that feed each other round and round.
 func TestWalkChain_Given_two_requests_that_each_feed_the_other_When_walked_Then_the_chain_ends_instead_of_looping(t *testing.T) {
 	// Arrange
-	a := PageLinkSource{From: "b/step", Node: "n-b", Field: "$.x", Status: linkConfirmed, Reasons: []string{}, Flows: []string{}}
-	b := PageLinkSource{From: "a/step", Node: "n-a", Field: "$.y", Status: linkConfirmed, Reasons: []string{}, Flows: []string{}}
+	a := analysis.LinkSource{From: "b/step", Node: "n-b", Field: "$.x", Status: analysis.LinkConfirmed, Reasons: []string{}, Flows: []string{}}
+	b := analysis.LinkSource{From: "a/step", Node: "n-a", Field: "$.y", Status: analysis.LinkConfirmed, Reasons: []string{}, Flows: []string{}}
 	in := chainInput{
 		Collection: model.Collection{Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}}, Requests: []model.Request{
 			linkRequest("ra", "a/step", "GET", "{{env.base}}/a/{{x}}"), linkRequest("rb", "b/step", "GET", "{{env.base}}/b/{{y}}"),
 		}},
-		Links: PageLinks{Inputs: []PageLinkInput{linkIn("a/step", "x", inputConfirmed, a), linkIn("b/step", "y", inputConfirmed, b)}},
+		Links: analysis.Links{Inputs: []analysis.LinkInput{linkIn("a/step", "x", analysis.InputConfirmed, a), linkIn("b/step", "y", analysis.InputConfirmed, b)}},
 		Goal:  "a/step",
 	}
 
@@ -317,9 +318,9 @@ func TestWalkChain_Given_an_ambiguous_cleanup_input_When_walked_Then_it_takes_th
 	// Arrange
 	in := chainFixture()
 	in.Links.Inputs = append(in.Links.Inputs[:5:5],
-		linkIn("orders/get", "order_id", inputAmbiguous, fromCreate(linkSuggested, "likely"), fromList(linkSuggested, "likely")),
-		linkIn("orders/cancel", "token", inputConfirmed, fromLogin(linkConfirmed)),
-		linkIn("orders/cancel", "order_id", inputAmbiguous, fromCreate(linkSuggested, "likely"), fromList(linkSuggested, "likely")),
+		linkIn("orders/get", "order_id", analysis.InputAmbiguous, fromCreate(analysis.LinkSuggested, "likely"), fromList(analysis.LinkSuggested, "likely")),
+		linkIn("orders/cancel", "token", analysis.InputConfirmed, fromLogin(analysis.LinkConfirmed)),
+		linkIn("orders/cancel", "order_id", analysis.InputAmbiguous, fromCreate(analysis.LinkSuggested, "likely"), fromList(analysis.LinkSuggested, "likely")),
 	)
 	in.Picks = []ChainPick{{Request: "orders/get", Input: "order_id", Source: chainFromStep, From: "orders/create", Field: "$.id"}}
 	in.Cleanups = []string{"orders/cancel"}
@@ -404,12 +405,12 @@ func TestWalkChain_Given_an_unknown_goal_When_walked_Then_there_are_no_steps_and
 
 func TestWalkChain_Given_two_requests_with_the_same_last_name_When_walked_Then_the_step_ids_differ_and_can_be_read_in_a_template(t *testing.T) {
 	// Arrange
-	src := PageLinkSource{From: "a/create-order", Node: "n", Field: "$.id", Status: linkConfirmed, Reasons: []string{}, Flows: []string{}}
+	src := analysis.LinkSource{From: "a/create-order", Node: "n", Field: "$.id", Status: analysis.LinkConfirmed, Reasons: []string{}, Flows: []string{}}
 	in := chainInput{
 		Collection: model.Collection{Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}}, Requests: []model.Request{
 			linkRequest("r1", "a/create-order", "POST", "{{env.base}}/a"), linkRequest("r2", "b/create-order", "GET", "{{env.base}}/b/{{id}}"),
 		}},
-		Links: PageLinks{Inputs: []PageLinkInput{linkIn("b/create-order", "id", inputConfirmed, src)}},
+		Links: analysis.Links{Inputs: []analysis.LinkInput{linkIn("b/create-order", "id", analysis.InputConfirmed, src)}},
 		Goal:  "b/create-order",
 	}
 
@@ -463,16 +464,16 @@ func TestWalkChain_Given_a_very_long_line_of_links_When_walked_Then_the_chain_is
 	// Arrange
 	const n = maxChainSteps + 5
 	var reqs []model.Request
-	var links []PageLinkInput
+	var links []analysis.LinkInput
 	for i := 0; i < n; i++ {
 		path := "r/s" + string(rune('a'+i%26)) + string(rune('a'+i/26))
 		reqs = append(reqs, linkRequest(path, path, "GET", "{{env.base}}/{{v}}"))
 		if i+1 < n {
 			next := "r/s" + string(rune('a'+(i+1)%26)) + string(rune('a'+(i+1)/26))
-			links = append(links, linkIn(path, "v", inputConfirmed, PageLinkSource{From: next, Node: "n", Field: "$.v", Status: linkConfirmed, Reasons: []string{}, Flows: []string{}}))
+			links = append(links, linkIn(path, "v", analysis.InputConfirmed, analysis.LinkSource{From: next, Node: "n", Field: "$.v", Status: analysis.LinkConfirmed, Reasons: []string{}, Flows: []string{}}))
 		}
 	}
-	in := chainInput{Collection: model.Collection{Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}}, Requests: reqs}, Links: PageLinks{Inputs: links}, Goal: reqs[0].Path}
+	in := chainInput{Collection: model.Collection{Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}}, Requests: reqs}, Links: analysis.Links{Inputs: links}, Goal: reqs[0].Path}
 
 	// Act
 	c := walkChain(in)
@@ -488,7 +489,7 @@ func TestWalkChain_Given_a_very_long_line_of_links_When_walked_Then_the_chain_is
 func TestWalkChain_Given_links_built_from_schemas_When_walked_Then_a_strong_suggestion_pulls_in_the_request_that_creates_the_order(t *testing.T) {
 	// Arrange
 	fx := linksFixture()
-	links := linksOf(fx)
+	links := analysis.ComputeLinks(fx)
 
 	// Act
 	c := walkChain(chainInput{Collection: fx.Collection, Links: links, Goal: "orders/pay"})
@@ -503,5 +504,36 @@ func TestWalkChain_Given_links_built_from_schemas_When_walked_Then_a_strong_sugg
 	}
 	if !slices.Equal(c.Writes, []string{"create", "pay"}) {
 		t.Fatalf("writes = %v", c.Writes)
+	}
+}
+
+func created(request string, fields map[string]any) analysis.StoredSchema {
+	return analysis.StoredSchema{Request: request, Node: "n:" + request, Kind: "response", Status: 201, Schema: obj(fields)}
+}
+
+// linksFixture is a small shop: a flow that feeds orderId to "get", and the schemas of two requests that create things.
+func linksFixture() analysis.LinksInput {
+	c := model.Collection{
+		Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}},
+		Requests: []model.Request{
+			linkRequest("r1", "orders/create", "POST", "{{env.base}}/orders"),
+			linkRequest("r2", "orders/get", "GET", "{{env.base}}/orders/{{orderId}}"),
+			linkRequest("r3", "orders/pay", "POST", "{{env.base}}/orders/{{orderId}}/pay"),
+			linkRequest("r4", "users/create", "POST", "{{env.base}}/users"),
+			linkRequest("r5", "users/get", "GET", "{{env.base}}/users/{{userId}}"),
+			linkRequest("r6", "search", "GET", "{{env.base}}/search?q={{term}}"),
+		},
+		Flows: []model.Flow{{Meta: model.Meta{ID: "f1", Name: "checkout"}, Nodes: []model.Node{
+			{ID: "create", Request: &model.RequestCall{Request: model.Ref{ID: "r1"}}},
+			{ID: "get", Request: &model.RequestCall{Request: model.Ref{ID: "r2"}, With: []model.KeyValue{{Key: "orderId", Value: "{{nodes.create.body.id}}"}}}},
+		}}},
+	}
+	return analysis.LinksInput{
+		Collection: c,
+		Schemas: []analysis.StoredSchema{
+			created("orders/create", map[string]any{"id": typed("string"), "total": typed("number")}),
+			created("users/create", map[string]any{"id": typed("string"), "email": typed("string")}),
+		},
+		Configured: map[string]bool{"base": true},
 	}
 }

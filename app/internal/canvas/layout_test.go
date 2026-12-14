@@ -36,11 +36,11 @@ func exampleFlows(t *testing.T) map[string]model.Flow {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ws.Mount(filepath.Join(dir, "example")); err != nil {
+	if _, err := ws.Collections().Mount(filepath.Join(dir, "example")); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]model.Flow{}
-	for _, f := range ws.Collections()[0].Flows {
+	for _, f := range ws.Collections().List()[0].Flows {
 		out[f.Path] = f
 	}
 	return out

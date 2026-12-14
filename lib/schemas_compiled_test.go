@@ -11,9 +11,9 @@ import (
 
 func TestCompiledSchemas_should_reuse_a_schema_until_its_file_changes(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 	part := SchemaPart{Kind: "response", Status: 200}
-	if err := w.ReplaceSchema(target, "1", part, schemainfer.Schema{"type": "object"}); err != nil {
+	if err := w.Schemas().Replace(target, "1", part, schemainfer.Schema{"type": "object"}); err != nil {
 		t.Fatal(err)
 	}
 	first, ok := w.compiledSchemaFor(target, "1", part)
@@ -23,7 +23,7 @@ func TestCompiledSchemas_should_reuse_a_schema_until_its_file_changes(t *testing
 	}
 
 	// Before: a hand edit was only seen because every send read and compiled the file again.
-	if err := w.ReplaceSchema(target, "1", part, schemainfer.Schema{"type": "object", "required": []any{"nope"}}); err != nil {
+	if err := w.Schemas().Replace(target, "1", part, schemainfer.Schema{"type": "object", "required": []any{"nope"}}); err != nil {
 		t.Fatal(err)
 	}
 	edited, _ := w.compiledSchemaFor(target, "1", part)
@@ -36,9 +36,9 @@ func TestCompiledSchemas_should_reuse_a_schema_until_its_file_changes(t *testing
 
 func TestCompiledSchemas_Given_a_deleted_or_unusable_file_Then_there_is_no_schema_to_check(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 	part := SchemaPart{Kind: "response", Status: 200}
-	if err := w.ReplaceSchema(target, "1", part, schemainfer.Schema{"type": "object"}); err != nil {
+	if err := w.Schemas().Replace(target, "1", part, schemainfer.Schema{"type": "object"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := w.compiledSchemaFor(target, "1", part); !ok {

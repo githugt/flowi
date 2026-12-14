@@ -29,7 +29,7 @@ func newMigrateCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			report := s.Workspace.Migrations()
+			report := s.Workspace.Maintenance().Migrations()
 			if do.MustInvoke[*GlobalOptions](i).Output == OutputJSON {
 				if report == nil {
 					report = []flowi.Migration{}

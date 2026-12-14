@@ -41,7 +41,7 @@ func (b *Backend) ListSchemas(t flowi.RequestTarget, _ string) []flowi.SchemaPar
 	return nil
 }
 
-// SchemaFor is the shape ListSchemas lists, as one learned from sends.
+// SchemaFor is the shape Schemas.List lists, as one learned from sends.
 func (b *Backend) SchemaFor(t flowi.RequestTarget, _ string, part flowi.SchemaPart) (schemainfer.Schema, flowi.SchemaSource, bool) {
 	s, ok := madeUpShapes()[t.Request]
 	return s, flowi.SchemaInferred, ok && part == flowi.SchemaPart{Kind: "response", Status: 200}

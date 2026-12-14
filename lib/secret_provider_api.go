@@ -14,7 +14,7 @@ const secretProvidersKey = "secrets.providers"
 
 // secretProviders returns the entries of secrets.providers for the engine.
 func (w *Workspace) secretProviders() []string {
-	v, _ := w.Settings(Scope{}).Get(secretProvidersKey)
+	v, _ := w.Settings().Resolved(Scope{}).Get(secretProvidersKey)
 	switch list := v.Value.(type) {
 	case []string:
 		return list

@@ -28,7 +28,7 @@ func TestAuthTokens_should_list_what_the_vault_kept_without_the_token_and_say_wh
 	keepToken(t, w, "aaaa1111bbbb2222", "device_code · auth.example.com · client tv", time.Date(2026, 1, 1, 13, 0, 0, 0, time.UTC))
 	keepToken(t, w, "cccc3333dddd4444", "authorization_code · idp.example · client web", time.Date(2026, 1, 1, 11, 0, 0, 0, time.UTC))
 
-	got := w.AuthTokens()
+	got := w.Auth().Tokens()
 
 	// ordered by label
 	if len(got) != 2 || got[1].ID != "aaaa1111" || got[1].Expired || !got[1].Stored || !got[1].HasRefresh ||
@@ -47,11 +47,11 @@ func TestForgetAuthToken_should_drop_a_token_by_the_start_of_its_id_and_refuse_a
 	keepToken(t, w, "aaaa9999bbbb2222", "two", time.Now().Add(time.Hour))
 	keepToken(t, w, "eeee5555ffff6666", "three", time.Now().Add(time.Hour))
 
-	ambiguous := w.ForgetAuthToken("aaaa")
-	unknown := w.ForgetAuthToken("zzzz")
-	empty := w.ForgetAuthToken("")
-	one := w.ForgetAuthToken("eeee")
-	left := w.AuthTokens()
+	ambiguous := w.Auth().ForgetToken("aaaa")
+	unknown := w.Auth().ForgetToken("zzzz")
+	empty := w.Auth().ForgetToken("")
+	one := w.Auth().ForgetToken("eeee")
+	left := w.Auth().Tokens()
 
 	for name, err := range map[string]error{"ambiguous": ambiguous, "unknown": unknown, "empty": empty} {
 		var le *diag.ListError
@@ -69,10 +69,10 @@ func TestPruneSecrets_should_leave_the_saved_tokens_alone(t *testing.T) {
 	w.opts.Environ = []string{"FLOWI_VAULT_KEY=test-passphrase"}
 	keepToken(t, w, "aaaa1111bbbb2222", "one", time.Now().Add(time.Hour))
 
-	orphans, err := w.OrphanSecrets()
-	_, pruneErr := w.PruneSecrets()
+	orphans, err := w.Secrets().Orphans()
+	_, pruneErr := w.Secrets().Prune()
 
-	if err != nil || pruneErr != nil || len(orphans) != 0 || len(w.AuthTokens()) != 1 {
-		t.Fatalf("orphans %+v (%v), prune %v, tokens %+v", orphans, err, pruneErr, w.AuthTokens())
+	if err != nil || pruneErr != nil || len(orphans) != 0 || len(w.Auth().Tokens()) != 1 {
+		t.Fatalf("orphans %+v (%v), prune %v, tokens %+v", orphans, err, pruneErr, w.Auth().Tokens())
 	}
 }

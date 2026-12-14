@@ -11,7 +11,7 @@ import (
 
 func flowTargetOf(t *testing.T, w *Workspace, path string) FlowTarget {
 	t.Helper()
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		for _, f := range c.Flows {
 			if f.Path == path {
 				return FlowTarget{Collection: c.Manifest.ID, Flow: f.ID}
@@ -26,7 +26,7 @@ func flowTargetOf(t *testing.T, w *Workspace, path string) FlowTarget {
 func TestFlowWrites_should_list_the_steps_that_change_data_with_how(t *testing.T) {
 	w := demoWorkspace(t)
 
-	got, err := w.FlowWrites(flowTargetOf(t, w, "user-creation"), nil)
+	got, err := w.Flows().Writes(flowTargetOf(t, w, "user-creation"), nil)
 
 	if err != nil || len(got) == 0 {
 		t.Fatalf("got %+v %v", got, err)
@@ -45,7 +45,7 @@ func TestFlowWrites_should_list_the_steps_that_change_data_with_how(t *testing.T
 func TestFlowWrites_should_follow_subflows_and_nested_steps(t *testing.T) {
 	w := demoWorkspace(t)
 
-	got, err := w.FlowWrites(flowTargetOf(t, w, "onboarding-check"), nil)
+	got, err := w.Flows().Writes(flowTargetOf(t, w, "onboarding-check"), nil)
 
 	i := slices.IndexFunc(got, func(g FlowWrite) bool { return g.Via == "shared/login" })
 	if err != nil || i < 0 || got[i].What != "POST" {
@@ -60,8 +60,8 @@ func TestFlowWrites_Given_a_draft_Then_it_is_the_draft_that_is_read(t *testing.T
 	readOnly := saved
 	readOnly.Nodes = []model.Node{{ID: "cfg", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "01JA0000000000000000000014", Path: "config"}}}}
 
-	none, errNone := w.FlowWrites(target, &readOnly)
-	some, errSome := w.FlowWrites(target, nil)
+	none, errNone := w.Flows().Writes(target, &readOnly)
+	some, errSome := w.Flows().Writes(target, nil)
 
 	if errNone != nil || errSome != nil || len(none) != 0 || len(some) == 0 {
 		t.Fatalf("draft %+v %v, saved %+v %v", none, errNone, some, errSome)

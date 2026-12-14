@@ -53,8 +53,10 @@ const (
 	activityFlow    = "flow"
 )
 
-// RequestActivity is the activity of request t, started now when this client has none yet.
-func (w *Workspace) RequestActivity(t RequestTarget) (Activity, error) {
+// Activity is the activity of request t, started now when this client has none yet.
+func (fa Requests) Activity(t RequestTarget) (Activity, error) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return Activity{}, err
@@ -62,8 +64,10 @@ func (w *Workspace) RequestActivity(t RequestTarget) (Activity, error) {
 	return w.activityOf(t.Collection, activityRequest, r.ID, r.File), nil
 }
 
-// FlowActivity is the activity of flow t, started now when this client has none yet.
-func (w *Workspace) FlowActivity(t FlowTarget) (Activity, error) {
+// Activity is the activity of flow t, started now when this client has none yet.
+func (fa Flows) Activity(t FlowTarget) (Activity, error) {
+	w := fa.w
+
 	_, f, err := w.flowFor(t)
 	if err != nil {
 		return Activity{}, err
@@ -75,7 +79,7 @@ func (w *Workspace) activityFile(collection model.ID, kind string, id model.ID) 
 	if !names.Valid(string(id)) {
 		return ""
 	}
-	return filepath.Join(w.DataDir(collection), "activity", kind+"s", string(id)+".json")
+	return filepath.Join(w.Collections().DataDir(collection), "activity", kind+"s", string(id)+".json")
 }
 
 // activityOf reads the activity, or starts it for something that has none (see Activity). entityFile is where the

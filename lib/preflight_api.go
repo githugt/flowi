@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/githugt/flowi/lib/internal/sendscope"
+
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -25,7 +27,7 @@ type Need struct {
 	Name string
 }
 
-// PreflightFlow lists what a run of flow t in environment env reads from the environment that it does not have: the
+// Preflight lists what a run of flow t in environment env reads from the environment that it does not have: the
 // {{env.x}} variables and {{secret.x}} secrets of the flow (draft, when given, instead of the saved one), of the
 // flows it calls and of the requests it sends, with their hooks. It reads the text of those files, so a name that
 // is only written in an expression that never runs still counts, and a variable a hook sets is not seen: treat
@@ -33,7 +35,9 @@ type Need struct {
 //
 // Before: a missing variable or secret showed up in the middle of a run, after the earlier steps had already made
 // their requests.
-func (w *Workspace) PreflightFlow(t FlowTarget, env string, draft *model.Flow) ([]Need, error) {
+func (fa Flows) Preflight(t FlowTarget, env string, draft *model.Flow) ([]Need, error) {
+	w := fa.w
+
 	_, f, err := w.flowFor(t)
 	if err != nil {
 		return nil, err
@@ -44,8 +48,8 @@ func (w *Workspace) PreflightFlow(t FlowTarget, env string, draft *model.Flow) (
 	if env == "" {
 		return nil, nil
 	}
-	all := w.Collections()
-	skipped := filesNotRunByFlow(all, f)
+	all := w.Collections().List()
+	skipped := sendscope.OfFlow(all, f)
 	texts := []string{jsonText(f)}
 	for _, coll := range all {
 		for _, g := range coll.Flows {
@@ -59,11 +63,11 @@ func (w *Workspace) PreflightFlow(t FlowTarget, env string, draft *model.Flow) (
 			}
 		}
 	}
-	infos, err := w.Secrets()
+	infos, err := w.Secrets().List()
 	if err != nil {
 		infos = nil // without the vault every declared secret counts as having no value: say so rather than stay quiet
 	}
-	return preflightNeeds(texts, w.Environments(), env, infos), nil
+	return preflightNeeds(texts, w.Environments().List(), env, infos), nil
 }
 
 func jsonText(v any) string {
@@ -76,7 +80,7 @@ var (
 	secretReadPattern = regexp.MustCompile(`(?:^|[^.\w])secret\.([A-Za-z_][A-Za-z0-9_]*)`)
 )
 
-// preflightNeeds is PreflightFlow's check on the files' text. A secret counts only for the environment itself, a
+// preflightNeeds is Flows.Preflight's check on the files' text. A secret counts only for the environment itself, a
 // plain variable also from the environments it extends (as the engine reads them).
 func preflightNeeds(texts []string, envs []model.Environment, env string, infos []SecretInfo) []Need {
 	chain, err := model.EnvironmentChain(envs, env)
@@ -134,13 +138,15 @@ func namesIn(re *regexp.Regexp, text string) []string {
 	return out
 }
 
-// PreflightAll is PreflightFlow for every flow of every mounted collection, as warnings (FLW-RUN-028) on the flow
+// PreflightAll is Flows.Preflight for every flow of every mounted collection, as warnings (FLW-RUN-028) on the flow
 // files: `flowi validate --env staging` uses it to say whether a teammate or a CI job can run the flows there.
-func (w *Workspace) PreflightAll(env string) (diag.List, error) {
+func (fa Flows) PreflightAll(env string) (diag.List, error) {
+	w := fa.w
+
 	var out diag.List
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		for _, f := range c.Flows {
-			needs, err := w.PreflightFlow(FlowTarget{Collection: c.Manifest.ID, Flow: f.ID}, env, nil)
+			needs, err := w.Flows().Preflight(FlowTarget{Collection: c.Manifest.ID, Flow: f.ID}, env, nil)
 			if err != nil {
 				return nil, err
 			}

@@ -15,28 +15,30 @@ import (
 	"github.com/githugt/flowi/lib/validate"
 )
 
-// FlowPreview is what a flow that has no file yet would be once NewFlow and SaveFlow wrote it: its text, the file it
+// FlowPreview is what a flow that has no file yet would be once Flows.New and Flows.Save wrote it: its text, the file it
 // would go in, and what validation says about it.
 type FlowPreview struct {
-	// Path is the flow's path as it would be kept ("reach-get-order") and Name the name NewFlow would give it. SaveFlow
+	// Path is the flow's path as it would be kept ("reach-get-order") and Name the name Flows.New would give it. Flows.Save
 	// keeps the name f carries, so a caller that wants one sets it (the preview shows f as it is).
 	Path, Name string
 	// File is where it would be written, relative to the collection.
 	File string
-	// Text is the flow's own data and the Arazzo document, as FlowSource shows them.
+	// Text is the flow's own data and the Arazzo document, as Flows.Source shows them.
 	Text FlowText
 	// Problems are what validation reports for the flow's own file with the draft in the collection.
 	Problems diag.List
 }
 
-// PreviewNewFlow shows f, a flow that has no file yet, as NewFlow and SaveFlow would write it at path in collection,
-// and checks it, without writing anything. The path follows the rules of NewFlow (FLW-WRITE-002, and a flow that exists
+// PreviewNew shows f, a flow that has no file yet, as Flows.New and Flows.Save would write it at path in collection,
+// and checks it, without writing anything. The path follows the rules of Flows.New (FLW-WRITE-002, and a flow that exists
 // already is refused the same way), so the caller learns before creating that the name is taken. The flow's id is made
 // up for the preview: the one written is new again.
 //
 // Before: a flow built by a program could be seen only after it was created, so there was no way to show a person what
 // would be written, or to say it had problems, before a file was made.
-func (w *Workspace) PreviewNewFlow(collection model.ID, path string, f model.Flow) (FlowPreview, error) {
+func (fa Flows) PreviewNew(collection model.ID, path string, f model.Flow) (FlowPreview, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()

@@ -13,17 +13,21 @@ import (
 	"github.com/githugt/flowi/lib/model"
 )
 
-// DuplicateRequest copies request t to path in the same collection, with a
+// Duplicate copies request t to path in the same collection, with a
 // fresh id and without the original's unsaved edit. Path rules are as for
-// NewRequest (FLW-WRITE-002); an unknown request is FLW-REQ-001.
-func (w *Workspace) DuplicateRequest(t RequestTarget, path string) (RequestTarget, error) {
-	return w.DuplicateRequestTo(t, t.Collection, path)
+// Requests.New (FLW-WRITE-002); an unknown request is FLW-REQ-001.
+func (fa Requests) Duplicate(t RequestTarget, path string) (RequestTarget, error) {
+	w := fa.w
+
+	return w.Requests().DuplicateTo(t, t.Collection, path)
 }
 
-// DuplicateRequestTo is DuplicateRequest into collection to, which may be
+// DuplicateTo is Requests.Duplicate into collection to, which may be
 // t's own: the original stays where it is. An unknown collection is
 // FLW-WS-005.
-func (w *Workspace) DuplicateRequestTo(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
+func (fa Requests) DuplicateTo(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
+	w := fa.w
+
 	defer w.lockCollection(to)()
 	_, r, err := w.requestFor(t)
 	if err != nil {
@@ -59,9 +63,11 @@ func (w *Workspace) DuplicateRequestTo(t RequestTarget, to model.ID, path string
 	return RequestTarget{Collection: to, Request: copied.ID}, nil
 }
 
-// DeleteRequest removes request t's file. Flows that use it are not
+// Delete removes request t's file. Flows that use it are not
 // rewritten; Validate reports them. An unknown request is FLW-REQ-001.
-func (w *Workspace) DeleteRequest(t RequestTarget) error {
+func (fa Requests) Delete(t RequestTarget) error {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -70,10 +76,12 @@ func (w *Workspace) DeleteRequest(t RequestTarget) error {
 	return w.removeFile(t.Collection, r.File)
 }
 
-// DuplicateFlow copies flow t to path in the same collection, with a fresh
-// id. Path rules are as for NewFlow (FLW-WRITE-002); an unknown flow is
+// Duplicate copies flow t to path in the same collection, with a fresh
+// id. Path rules are as for Flows.New (FLW-WRITE-002); an unknown flow is
 // FLW-FLOW-002. The canvas layout is not copied: the copy lays itself out.
-func (w *Workspace) DuplicateFlow(t FlowTarget, path string) (FlowTarget, error) {
+func (fa Flows) Duplicate(t FlowTarget, path string) (FlowTarget, error) {
+	w := fa.w
+
 	defer w.lockCollection(t.Collection)()
 	c, f, err := w.flowFor(t)
 	if err != nil {
@@ -106,9 +114,11 @@ func (w *Workspace) DuplicateFlow(t FlowTarget, path string) (FlowTarget, error)
 	return FlowTarget{Collection: t.Collection, Flow: copied.ID}, nil
 }
 
-// DeleteFlow removes flow t's file and its canvas layout. An unknown flow
+// Delete removes flow t's file and its canvas layout. An unknown flow
 // is FLW-FLOW-002.
-func (w *Workspace) DeleteFlow(t FlowTarget) error {
+func (fa Flows) Delete(t FlowTarget) error {
+	w := fa.w
+
 	_, f, err := w.flowFor(t)
 	if err != nil {
 		return err

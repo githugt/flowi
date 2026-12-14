@@ -32,17 +32,19 @@ const (
 	exportProtoPrefix = "proto:"
 )
 
-// ErrNoExport is returned for an id ExportItems does not list.
+// ErrNoExport is returned for an id Exports.Items does not list.
 var ErrNoExport = errors.New("this collection has no such description to export")
 
-// ExportItems lists what a collection can export: its requests as Flowi sends them (the generated OpenAPI
+// Items lists what a collection can export: its requests as Flowi sends them (the generated OpenAPI
 // description, one operation per request, and the AsyncAPI one when it has message requests), the GraphQL operations
 // of its GraphQL requests, each OpenAPI, AsyncAPI or OpenRPC description it kept at import as it stands now, with its
 // overlays and Flowi's own edits laid over it, and each .proto file as it is. Nothing is written.
 //
 // Before: a .proto file was listed as a document but could not be saved, and the GraphQL operations could not be
 // handed on at all.
-func (w *Workspace) ExportItems(collection model.ID) ([]ExportItem, error) {
+func (fa Exports) Items(collection model.ID) ([]ExportItem, error) {
+	w := fa.w
+
 	root, err := w.collectionRoot(collection)
 	if err != nil {
 		return nil, err
@@ -108,10 +110,12 @@ func exists(file string) bool {
 	return err == nil
 }
 
-// ExportDescription returns the text of one item of ExportItems: the generated description as it is on disk (it is
+// Description returns the text of one item of Exports.Items: the generated description as it is on disk (it is
 // rewritten after every change to a request, a flow or a learned schema), or a kept description with its overlays
 // applied. A kept description whose overlays do not apply cannot be exported, and the error says so.
-func (w *Workspace) ExportDescription(collection model.ID, id string) ([]byte, error) {
+func (fa Exports) Description(collection model.ID, id string) ([]byte, error) {
+	w := fa.w
+
 	root, err := w.collectionRoot(collection)
 	if err != nil {
 		return nil, err

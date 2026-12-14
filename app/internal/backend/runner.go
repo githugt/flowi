@@ -15,7 +15,7 @@ var _ vm.RunnerBackend = (*Workspace)(nil)
 
 func (b *Workspace) TryFlow(ctx context.Context, collection model.ID, draft model.Flow, o flowi.RunOptions) (vm.Running, error) {
 	b.guard.Check("TryFlow")
-	r, err := b.w().TryFlow(ctx, collection, draft, o)
+	r, err := b.w().Flows().Try(ctx, collection, draft, o)
 	if err != nil {
 		return nil, err
 	}
@@ -24,7 +24,7 @@ func (b *Workspace) TryFlow(ctx context.Context, collection model.ID, draft mode
 
 func (b *Workspace) RunFlow(ctx context.Context, t flowi.FlowTarget, o flowi.RunOptions) (vm.Running, error) {
 	b.guard.Check("RunFlow")
-	r, err := b.w().RunFlow(ctx, t, o)
+	r, err := b.w().Flows().Run(ctx, t, o)
 	if err != nil {
 		return nil, err
 	}

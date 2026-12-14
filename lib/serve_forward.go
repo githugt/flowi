@@ -130,10 +130,12 @@ type ForwardTarget struct {
 
 // ForwardTargets lists the APIs the saved requests call, in the environment env ("" uses defaults.environment), so a
 // caller can show where forwarded calls would go.
-func (w *Workspace) ForwardTargets(env string) []ForwardTarget {
+func (fa Serving) ForwardTargets(env string) []ForwardTarget {
+	w := fa.w
+
 	base := w.forwardBaseURL(env)
 	var out []ForwardTarget
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		for _, r := range c.Requests {
 			for _, v := range r.Versions {
 				if !v.Family().OverHTTP() {
@@ -190,7 +192,7 @@ func (w *Workspace) forwardBaseURL(env string) func(c model.Collection, r model.
 
 func (w *Workspace) renderBase(c model.Collection, r model.Request, v model.RequestVersion, written, env string) (*url.URL, error) {
 	probe := model.RequestVersion{Label: v.Label, Method: "GET", URL: written}
-	p, err := w.PreviewRequest(RequestTarget{Collection: c.Manifest.ID, Request: r.ID}, probe, SendOptions{Env: env}, false)
+	p, err := w.Sending().Preview(RequestTarget{Collection: c.Manifest.ID, Request: r.ID}, probe, SendOptions{Env: env}, false)
 	if err != nil {
 		return nil, err
 	}

@@ -10,11 +10,9 @@ import (
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
-	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
-	"github.com/githugt/flowi/lib/template"
 )
 
 // The chain builder walks the links the Schemas tab already works out (linksOf) back from a request: to send it the
@@ -75,7 +73,7 @@ type ChainInput struct {
 	Typed   string        `json:"typed"`   // the value typed into the request, "" for one read by name; a token is masked
 	Token   bool          `json:"token"`   // it is a bearer token: the flow sets the header on its own step
 	Unseen  []ChainOption `json:"unseen"`  // requests that could supply it once they have been sent
-	typed   *typedInput
+	typed   *analysis.TypedInput
 	follows bool // it takes whatever an earlier step's input takes, so it is not a choice of its own
 }
 
@@ -138,7 +136,7 @@ type Chain struct {
 // chainInput is what the walk works from.
 type chainInput struct {
 	Collection model.Collection
-	Links      PageLinks
+	Links      analysis.Links
 	Goal       string // the path of the request to reach
 	Picks      []ChainPick
 	Cleanups   []string          // the paths of the cleanup requests the person chose
@@ -155,7 +153,7 @@ type chainInput struct {
 type chainWalk struct {
 	in      chainInput
 	byPath  map[string]model.Request
-	inputs  map[string][]PageLinkInput // request path → what it reads
+	inputs  map[string][]analysis.LinkInput // request path → what it reads
 	steps   map[string]*ChainStep
 	order   []string
 	stack   []string
@@ -175,14 +173,14 @@ type chainWalk struct {
 // short of it until they make it. An input nothing supplies becomes a value the flow asks for. A request that is
 // already on the way back is never offered as a source, so the chain cannot loop.
 func walkChain(in chainInput) Chain {
-	w := &chainWalk{in: in, byPath: map[string]model.Request{}, inputs: map[string][]PageLinkInput{}, steps: map[string]*ChainStep{}, flowIns: map[string]*ChainFlowInput{}}
+	w := &chainWalk{in: in, byPath: map[string]model.Request{}, inputs: map[string][]analysis.LinkInput{}, steps: map[string]*ChainStep{}, flowIns: map[string]*ChainFlowInput{}}
 	for _, r := range in.Collection.Requests {
 		w.byPath[r.Path] = r
 	}
 	for _, li := range in.Links.Inputs {
 		w.inputs[li.Request] = append(w.inputs[li.Request], li)
 	}
-	w.tokenURLs = oauthTokenURLs(in.Collection)
+	w.tokenURLs = analysis.OAuthTokenURLs(in.Collection)
 	out := Chain{Goal: in.Goal, Steps: []ChainStep{}, FlowInputs: []ChainFlowInput{}, Cleanups: []ChainCleanup{}, Related: []ChainRelated{}, Writes: []string{}, Notes: []string{}}
 	if _, ok := w.byPath[in.Goal]; !ok {
 		out.Notes = append(out.Notes, "that request is not in the collection")
@@ -190,7 +188,7 @@ func walkChain(in chainInput) Chain {
 	}
 	// The related requests the person added go first, each after what it needs itself. The goal is on the stack while
 	// they are placed, so none of them takes the goal as a source and pulls it in ahead of itself.
-	extras := orderedExtras(in.Collection, in.Goal, in.Extras)
+	extras := analysis.OrderedExtras(in.Collection, in.Goal, in.Extras)
 	w.stack = []string{in.Goal}
 	for _, path := range extras {
 		w.visit(path)
@@ -242,7 +240,7 @@ func (w *chainWalk) visit(path string) {
 		return
 	}
 	r := w.byPath[path]
-	step := &ChainStep{Request: path, Node: linkRequestNode(w.in.Collection, r), Name: requestName(r), Method: vm.Verb(defaultVersionOf(r)), Inputs: []ChainInput{}, Goal: path == w.in.Goal}
+	step := &ChainStep{Request: path, Node: analysis.RequestNode(w.in.Collection, r), Name: requestName(r), Method: vm.Verb(analysis.DefaultVersionOf(r)), Inputs: []ChainInput{}, Goal: path == w.in.Goal}
 	step.Writes = writesOf(r, w.tokenURLs)
 	w.steps[path] = step // placed before its sources are visited, so a source that reads the same request is seen as a loop
 	w.stack = append(w.stack, path)
@@ -262,16 +260,16 @@ func (w *chainWalk) visit(path string) {
 
 // resolve says where one input of one step comes from. inChainOnly limits the sources to requests already in the
 // chain, for a cleanup step that must not pull new requests in.
-func (w *chainWalk) resolve(request string, li PageLinkInput, inChainOnly bool) ChainInput {
-	ci := ChainInput{Name: li.Name, Where: li.Where, State: li.State, Options: []ChainSource{}, Unseen: []ChainOption{}, typed: li.typed}
-	if li.typed != nil {
-		ci.Typed, ci.Token = li.typed.literal, li.typed.token
+func (w *chainWalk) resolve(request string, li analysis.LinkInput, inChainOnly bool) ChainInput {
+	ci := ChainInput{Name: li.Name, Where: li.Where, State: li.State, Options: []ChainSource{}, Unseen: []ChainOption{}, typed: li.Typed}
+	if li.Typed != nil {
+		ci.Typed, ci.Token = li.Typed.Literal, li.Typed.Token
 		if ci.Token {
 			ci.Typed = maskedValue // a token typed into a header is a credential: it is never sent to the window
 		}
 	}
-	for _, p := range li.unseen {
-		if r, ok := w.byPath[p]; ok && w.offers(request, PageLinkSource{From: p}, inChainOnly) {
+	for _, p := range li.Unseen {
+		if r, ok := w.byPath[p]; ok && w.offers(request, analysis.LinkSource{From: p}, inChainOnly) {
 			ci.Unseen = append(ci.Unseen, chainOption(w.in.Collection, r))
 		}
 	}
@@ -281,15 +279,15 @@ func (w *chainWalk) resolve(request string, li PageLinkInput, inChainOnly bool) 
 			continue
 		}
 		ci.Options = append(ci.Options, ChainSource{Key: stepKey(c.From, c.Field), Kind: chainFromStep, From: c.From, Node: c.Node, Field: c.Field, Status: c.Status, Band: c.Band, Reasons: c.Reasons,
-			Name: requestName(w.byPath[c.From]), How: c.how})
+			Name: requestName(w.byPath[c.From]), How: c.How})
 	}
 	ci.Options = append(ci.Options, ChainSource{Key: chainFromFlow, Kind: chainFromFlow, Reasons: []string{}}, ChainSource{Key: chainFromLiteral, Kind: chainFromLiteral, Reasons: []string{}})
 	pick, picked := w.pickFor(request, li.Name)
 	switch {
 	case picked && pick.Source == chainFromLiteral:
 		ci.Chosen, ci.Value = ChainSource{Key: chainFromLiteral, Kind: chainFromLiteral, Reasons: []string{}}, pick.Value
-		if ci.Value == "" && li.typed != nil && !li.typed.token {
-			ci.Value = li.typed.literal
+		if ci.Value == "" && li.Typed != nil && !li.Typed.Token {
+			ci.Value = li.Typed.Literal
 		}
 	case picked && pick.Source == chainFromFlow:
 		ci.Chosen = ChainSource{Key: chainFromFlow, Kind: chainFromFlow, Reasons: []string{}}
@@ -300,13 +298,13 @@ func (w *chainWalk) resolve(request string, li PageLinkInput, inChainOnly bool) 
 	default:
 		w.preselect(request, li, &ci)
 	}
-	ci.Guess = ci.Chosen.Kind == chainFromStep && ci.Chosen.Status == linkSuggested
+	ci.Guess = ci.Chosen.Kind == chainFromStep && ci.Chosen.Status == analysis.LinkSuggested
 	return ci
 }
 
 // offers says whether a candidate can be a source of the request's input: not the request itself, not one that is
 // already on the way back to the goal (it would loop), and, for a cleanup, not one that is not in the chain.
-func (w *chainWalk) offers(request string, c PageLinkSource, inChainOnly bool) bool {
+func (w *chainWalk) offers(request string, c analysis.LinkSource, inChainOnly bool) bool {
 	if _, ok := w.byPath[c.From]; !ok || c.From == request || slices.Contains(w.stack, c.From) {
 		return false
 	}
@@ -337,7 +335,7 @@ func defaultSource(state string, options []ChainSource) (src ChainSource, choose
 	var facts, guesses []ChainSource
 	for _, o := range options {
 		switch {
-		case o.Kind == chainFromStep && (o.Status == linkWired || o.Status == linkConfirmed):
+		case o.Kind == chainFromStep && (o.Status == analysis.LinkWired || o.Status == analysis.LinkConfirmed):
 			facts = append(facts, o)
 		case o.Kind == chainFromStep:
 			guesses = append(guesses, o)
@@ -348,7 +346,7 @@ func defaultSource(state string, options []ChainSource) (src ChainSource, choose
 		return facts[0], false
 	case len(facts) > 1:
 		return ChainSource{}, true
-	case len(guesses) > 0 && state == inputAmbiguous:
+	case len(guesses) > 0 && state == analysis.InputAmbiguous:
 		return ChainSource{}, true
 	case len(guesses) > 0 && guesses[0].Band != "weak":
 		return guesses[0], false
@@ -412,12 +410,12 @@ func (w *chainWalk) cleanupsFor(writer string) []ChainCleanup {
 			if !slices.Contains(li.Where, "url") {
 				continue
 			}
-			i := slices.IndexFunc(li.Candidates, func(c PageLinkSource) bool { return c.From == writer })
+			i := slices.IndexFunc(li.Candidates, func(c analysis.LinkSource) bool { return c.From == writer })
 			if i < 0 {
 				continue
 			}
 			c := li.Candidates[i]
-			out = append(out, ChainCleanup{Request: r.Path, Node: linkRequestNode(w.in.Collection, r), Method: analysis.MethodOf(r), Undoes: writer,
+			out = append(out, ChainCleanup{Request: r.Path, Node: analysis.RequestNode(w.in.Collection, r), Method: analysis.MethodOf(r), Undoes: writer,
 				Reasons: "it reads " + li.Name + ", which " + writer + " returns as " + c.Field})
 			break
 		}
@@ -444,7 +442,7 @@ func (w *chainWalk) placeCleanup(c ChainCleanup, ids map[string]string) {
 		if _, picked := w.pickFor(c.Request, li.Name); ci.Choose && !picked {
 			if i := slices.IndexFunc(ci.Options, func(o ChainSource) bool { return o.Kind == chainFromStep && o.From == c.Undoes }); i >= 0 {
 				ci.Chosen, ci.Choose = ci.Options[i], false
-				ci.Guess = ci.Chosen.Status == linkSuggested
+				ci.Guess = ci.Chosen.Status == analysis.LinkSuggested
 			}
 		}
 		step.Inputs = append(step.Inputs, ci)
@@ -472,8 +470,8 @@ func (w *chainWalk) finish(out *Chain, ids map[string]string) {
 			case chainFromFlow:
 				in.Expr = "{{inputs." + in.Name + "}}"
 				fallback := ""
-				if in.typed != nil && !in.typed.token { // a token is never written into a file as a default
-					fallback = in.typed.literal
+				if in.typed != nil && !in.typed.Token { // a token is never written into a file as a default
+					fallback = in.typed.Literal
 				}
 				w.askFlow(in.Name, step.Request, fallback)
 			case chainFromLiteral:
@@ -526,9 +524,9 @@ func bodyExpr(field string) string {
 func stepKey(from, field string) string { return chainFromStep + "|" + from + "|" + field }
 
 // sortedInputs orders what a request reads by name, so the same collection always gives the same chain.
-func sortedInputs(in []PageLinkInput) []PageLinkInput {
+func sortedInputs(in []analysis.LinkInput) []analysis.LinkInput {
 	out := slices.Clone(in)
-	slices.SortStableFunc(out, func(a, b PageLinkInput) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortStableFunc(out, func(a, b analysis.LinkInput) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 
@@ -540,106 +538,19 @@ func requestName(r model.Request) string {
 	return r.Path
 }
 
-// writesOf says how sending the request changes data, "" for a read. It is the library's rule (flowi.WritesOf: any HTTP
-// method but GET, HEAD and OPTIONS, a GraphQL mutation, a call, a message…) with one refinement, kept here and nowhere
-// else: a request that signs in is not a write of data. A login is a POST, and warning "this flow changes data" for
-// every flow that starts with one taught people to ignore the warning that matters. The library's own rule is
-// untouched, so the question before a run in a protected environment still lists a login among the steps.
-//
-// Before: the chain dialog warned about the login step because it is a POST, and called a flow that only signed in and
-// read "writes data".
+// writesRule is the library's rule for how sending a request changes data, which the analysis takes as a parameter.
+func writesRule(v model.RequestVersion) (string, bool) { return flowi.WritesOf(v) }
+
+// writesOf says how sending the request changes data, "" for a read: the library's rule, except that a sign-in is not a
+// write of data (analysis.RequestWrites).
 func writesOf(r model.Request, tokenURLs map[string]bool) string {
-	if len(r.Versions) == 0 {
-		return ""
-	}
-	v := r.Versions[pageDefaultVersion(r)]
-	what, writes := flowi.WritesOf(v)
-	if !writes || looksLikeSignIn(r, v, tokenURLs) {
-		return ""
-	}
-	return what
+	return analysis.RequestWrites(r, tokenURLs, writesRule)
 }
 
-// signInWords are the names, compared with only letters and digits kept and lower-cased (so "Sign in", "sign-in" and
-// "signIn" are one), that mean a request signs in or fetches a token. The match is of the whole last part of a path or
-// of the whole name: "login" and "auth/login" qualify, "login-history", "signup", "register", "users" and the plural
-// "tokens" (which can make a record of a token) do not.
-func signInWords() []string {
-	return []string{"login", "logon", "signin", "authenticate", "authorize", "auth", "token", "oauth", "oauth2", "refreshtoken", "accesstoken"}
-}
-
-// looksLikeSignIn says whether a POST is a sign-in and so not a write of data: its URL ends in a sign-in word, its
-// name or the last part of its path is one, it is sent to the token address of an OAuth 2.0 authentication of the
-// collection, or it is a GraphQL mutation named like one. It is deliberately narrow: anything else, including a
-// request that merely returns a token (a sign-up does), stays a write.
-func looksLikeSignIn(r model.Request, v model.RequestVersion, tokenURLs map[string]bool) bool {
-	switch v.Family() {
-	case model.FamilyGraphQL:
-		op, err := graphqlx.Select(v.Body.GraphQL.Query, v.Body.GraphQL.Operation)
-		return err == nil && op.Kind == graphqlx.Mutation && isSignInWord(op.Name)
-	case model.FamilyHTTP:
-		if !strings.EqualFold(v.Method, "POST") {
-			return false
-		}
-		return isSignInWord(lastLiteralSegment(v.URL)) || isSignInWord(r.Name) || isSignInWord(r.Path[strings.LastIndex(r.Path, "/")+1:]) || tokenURLs[sameAddress(v.URL)]
-	}
-	return false
-}
-
-func isSignInWord(name string) bool { return slices.Contains(signInWords(), compactName(name)) }
-
-// compactName keeps the letters and digits of a name, lower-cased: "Sign-In" is "signin".
-func compactName(name string) string {
-	var b strings.Builder
-	for _, c := range strings.ToLower(name) {
-		if unicode.IsLetter(c) || unicode.IsDigit(c) {
-			b.WriteRune(c)
-		}
-	}
-	return b.String()
-}
-
-// lastLiteralSegment is the last part of a URL's path ("{{env.base}}/v1/login?x=1" is "login"), or "" when that part is
-// a template ("{{order_id}}") or there is none.
-func lastLiteralSegment(raw string) string {
-	path := sameAddress(raw)
-	seg := path[strings.LastIndex(path, "/")+1:]
-	if strings.Contains(seg, "{{") || strings.Contains(seg, "}}") {
-		return ""
-	}
-	return seg
-}
-
-// sameAddress is a URL as it is compared with a token address: no query, no fragment, no trailing slash, no spaces.
-func sameAddress(raw string) string {
-	raw = strings.TrimSpace(raw)
-	raw, _, _ = template.CutOutside(raw, '#')
-	raw, _, _ = template.CutOutside(raw, '?')
-	return strings.TrimRight(raw, "/")
-}
-
-// oauthTokenURLs lists the token addresses of the OAuth 2.0 authentications the collection defines: the named ones and
-// the ones written in a request's own auth block. Each is written as it is in the file (templates included), and
-// matched only against a request URL written the same way.
-func oauthTokenURLs(c model.Collection) map[string]bool {
-	out := map[string]bool{}
-	add := func(a *model.Auth) {
-		if a == nil || a.Type != model.AuthOAuth2 {
-			return
-		}
-		for _, p := range a.Params {
-			if p.Key == "token_url" && sameAddress(p.Value) != "" {
-				out[sameAddress(p.Value)] = true
-			}
-		}
-	}
-	for _, na := range c.Auths {
-		add(&na.Auth)
-	}
+func requestsByPath(c model.Collection) map[string]model.Request {
+	out := map[string]model.Request{}
 	for _, r := range c.Requests {
-		for _, v := range r.Versions {
-			add(v.Auth)
-		}
+		out[r.Path] = r
 	}
 	return out
 }

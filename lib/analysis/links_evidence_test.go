@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-package bridge
+package analysis
 
 import (
 	"testing"
@@ -21,7 +21,7 @@ func sent(request, url string, headers []engine.Header, body any) engine.Record 
 	return rec
 }
 
-func evidenceFixture() linksInput {
+func evidenceFixture() LinksInput {
 	c := model.Collection{
 		Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}},
 		Requests: []model.Request{
@@ -29,12 +29,12 @@ func evidenceFixture() linksInput {
 			linkRequest("r2", "refunds/get", "GET", "{{env.base}}/refunds/{{ref}}"),
 		},
 	}
-	return linksInput{Collection: c, Configured: map[string]bool{"base": true}}
+	return LinksInput{Collection: c, Configured: map[string]bool{"base": true}}
 }
 
 // Before: with no name that fits there was no suggestion, though a value the request was sent with came back in
 // another request's response.
-func TestLinksOf_Given_a_value_sent_that_a_stored_response_returned_When_built_Then_it_is_suggested_without_a_name_fit_and_without_the_value_shown(t *testing.T) {
+func TestComputeLinks_Given_a_value_sent_that_a_stored_response_returned_When_built_Then_it_is_suggested_without_a_name_fit_and_without_the_value_shown(t *testing.T) {
 	// Arrange
 	in := evidenceFixture()
 	in.Records = []engine.Record{
@@ -43,10 +43,10 @@ func TestLinksOf_Given_a_value_sent_that_a_stored_response_returned_When_built_T
 	}
 
 	// Act
-	got := inputOf(t, linksOf(in), "refunds/get", "ref")
+	got := inputOf(t, ComputeLinks(in), "refunds/get", "ref")
 
 	// Assert
-	if got.State != inputSuggested || len(got.Candidates) != 1 {
+	if got.State != InputSuggested || len(got.Candidates) != 1 {
 		t.Fatalf("input = %+v", got)
 	}
 	c := got.Candidates[0]
@@ -60,7 +60,7 @@ func TestLinksOf_Given_a_value_sent_that_a_stored_response_returned_When_built_T
 	}
 }
 
-func TestLinksOf_Given_a_value_that_matches_and_a_name_that_fits_When_built_Then_the_evidence_adds_to_the_name(t *testing.T) {
+func TestComputeLinks_Given_a_value_that_matches_and_a_name_that_fits_When_built_Then_the_evidence_adds_to_the_name(t *testing.T) {
 	// Arrange
 	in := evidenceFixture()
 	in.Collection.Requests[1] = linkRequest("r2", "refunds/get", "GET", "{{env.base}}/refunds/{{id}}")
@@ -70,7 +70,7 @@ func TestLinksOf_Given_a_value_that_matches_and_a_name_that_fits_When_built_Then
 	}
 
 	// Act
-	got := inputOf(t, linksOf(in), "refunds/get", "id")
+	got := inputOf(t, ComputeLinks(in), "refunds/get", "id")
 
 	// Assert
 	if c := got.Candidates[0]; c.Band != "strong" || len(c.Reasons) != 2 {
@@ -78,13 +78,13 @@ func TestLinksOf_Given_a_value_that_matches_and_a_name_that_fits_When_built_Then
 	}
 }
 
-func TestLinksOf_Given_stored_responses_but_no_stored_schema_When_built_Then_their_fields_are_still_sources(t *testing.T) {
+func TestComputeLinks_Given_stored_responses_but_no_stored_schema_When_built_Then_their_fields_are_still_sources(t *testing.T) {
 	// Arrange
 	in := evidenceFixture()
 	in.Records = []engine.Record{response("orders/create", map[string]any{"data": map[string]any{"ref": "ord_91f3a7c2"}})}
 
 	// Act
-	got := inputOf(t, linksOf(in), "refunds/get", "ref")
+	got := inputOf(t, ComputeLinks(in), "refunds/get", "ref")
 
 	// Assert
 	if len(got.Candidates) != 1 || got.Candidates[0].Field != "$.data.ref" {
@@ -92,7 +92,7 @@ func TestLinksOf_Given_stored_responses_but_no_stored_schema_When_built_Then_the
 	}
 }
 
-func TestLinksOf_Given_a_value_that_differs_When_built_Then_there_is_no_evidence(t *testing.T) {
+func TestComputeLinks_Given_a_value_that_differs_When_built_Then_there_is_no_evidence(t *testing.T) {
 	// Arrange
 	in := evidenceFixture()
 	in.Records = []engine.Record{
@@ -101,10 +101,10 @@ func TestLinksOf_Given_a_value_that_differs_When_built_Then_there_is_no_evidence
 	}
 
 	// Act
-	got := inputOf(t, linksOf(in), "refunds/get", "ref")
+	got := inputOf(t, ComputeLinks(in), "refunds/get", "ref")
 
 	// Assert
-	if got.State != inputNothing {
+	if got.State != InputNothing {
 		t.Fatalf("input = %+v", got)
 	}
 }

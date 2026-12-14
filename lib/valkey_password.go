@@ -17,12 +17,16 @@ func (w *Workspace) valkeyPasswordEntry() vault.Entry {
 
 // ValkeyPassword returns the password for serve.valkey_addr; ok is false when
 // none is set (a server without authentication).
-func (w *Workspace) ValkeyPassword() (password string, ok bool, err error) {
+func (fa Secrets) ValkeyPassword() (password string, ok bool, err error) {
+	w := fa.w
+
 	password, ok, err = w.secrets().Get(w.valkeyPasswordEntry(), triggerTokenEnv)
 	return password, ok, vaultErr(err)
 }
 
 // SetValkeyPassword stores the password in the vault.
-func (w *Workspace) SetValkeyPassword(password string) error {
+func (fa Secrets) SetValkeyPassword(password string) error {
+	w := fa.w
+
 	return vaultErr(w.secrets().Set(w.valkeyPasswordEntry(), password))
 }

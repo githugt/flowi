@@ -20,16 +20,18 @@ type SecretInfo struct {
 	Override    bool // FLOWI_SECRET_<ENV>_<NAME> is set
 }
 
-// Secrets lists every secret variable declared in the workspace's
+// List lists every secret variable declared in the workspace's
 // environments. Environments are global, so a secret belongs to no
 // collection.
-func (w *Workspace) Secrets() ([]SecretInfo, error) {
+func (fa Secrets) List() ([]SecretInfo, error) {
+	w := fa.w
+
 	stored, err := w.secrets().Names(vault.WorkspaceScope)
 	if err != nil {
 		return nil, vaultErr(err)
 	}
 	var out []SecretInfo
-	for _, e := range w.Environments() {
+	for _, e := range w.Environments().List() {
 		for _, v := range e.Vars {
 			if !v.Secret {
 				continue
@@ -49,16 +51,20 @@ func overridden(environ []string, env, name string) bool {
 	return ok
 }
 
-// CheckSecret reports whether a secret variable can be set, before its
+// Check reports whether a secret variable can be set, before its
 // value is asked for: the environment and the declaration must exist.
-func (w *Workspace) CheckSecret(env, name string) error {
+func (fa Secrets) Check(env, name string) error {
+	w := fa.w
+
 	_, err := w.secretEntry(env, name)
 	return err
 }
 
-// SetSecret stores a secret's value in the vault. The variable must be
+// Set stores a secret's value in the vault. The variable must be
 // declared secret in the environment ({ secret: true }).
-func (w *Workspace) SetSecret(env, name, value string) error {
+func (fa Secrets) Set(env, name, value string) error {
+	w := fa.w
+
 	entry, err := w.secretEntry(env, name)
 	if err != nil {
 		return err
@@ -66,11 +72,13 @@ func (w *Workspace) SetSecret(env, name, value string) error {
 	return vaultErr(w.secrets().Set(entry, value))
 }
 
-// DeclareSecret makes name a secret variable of environment env (when it is not one yet, the environment file
+// Declare makes name a secret variable of environment env (when it is not one yet, the environment file
 // gains the declaration) and stores value for it in the vault. A name that is a plain variable there is refused
 // (FLW-SEC-003 would be misleading): turn it into a secret in the environment first.
-func (w *Workspace) DeclareSecret(env, name, value string) error {
-	envs := w.Environments()
+func (fa Secrets) Declare(env, name, value string) error {
+	w := fa.w
+
+	envs := w.Environments().List()
 	i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == env })
 	if i < 0 {
 		return w.envNotInWorkspace(env)
@@ -79,17 +87,19 @@ func (w *Workspace) DeclareSecret(env, name, value string) error {
 	switch j := slices.IndexFunc(e.Vars, func(v model.EnvVar) bool { return v.Name == name }); {
 	case j < 0:
 		e.Vars = append(slices.Clone(e.Vars), model.EnvVar{Name: name, Secret: true})
-		if err := w.SaveEnvironment(e, SaveOptions{}); err != nil {
+		if err := w.Environments().Save(e, SaveOptions{}); err != nil {
 			return err
 		}
 	case !e.Vars[j].Secret:
 		return fmt.Errorf("%q is a plain variable of the environment %q: pick another name, or make it a secret in the environment", name, env)
 	}
-	return w.SetSecret(env, name, value)
+	return w.Secrets().Set(env, name, value)
 }
 
-// UnsetSecret removes a secret's value from the vault.
-func (w *Workspace) UnsetSecret(env, name string) error {
+// Unset removes a secret's value from the vault.
+func (fa Secrets) Unset(env, name string) error {
+	w := fa.w
+
 	entry, err := w.secretEntry(env, name)
 	if err != nil {
 		return err
@@ -97,12 +107,14 @@ func (w *Workspace) UnsetSecret(env, name string) error {
 	return vaultErr(w.secrets().Unset(entry))
 }
 
-// DiscardSecret removes a stored value whose variable is no longer a secret of the environment:
-// it was deleted, or turned into a plain variable. UnsetSecret cannot do that, because it requires the
+// Discard removes a stored value whose variable is no longer a secret of the environment:
+// it was deleted, or turned into a plain variable. Secrets.Unset cannot do that, because it requires the
 // declaration. Without this the value would stay in the vault with nothing left to show or remove it.
 // The environment must exist (FLW-REQ-004); a name with no stored value is not an error.
-func (w *Workspace) DiscardSecret(env, name string) error {
-	envs := w.Environments()
+func (fa Secrets) Discard(env, name string) error {
+	w := fa.w
+
+	envs := w.Environments().List()
 	i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == env })
 	if i < 0 {
 		return w.envNotInWorkspace(env)
@@ -110,12 +122,14 @@ func (w *Workspace) DiscardSecret(env, name string) error {
 	return vaultErr(w.secrets().Unset(vault.Entry{Collection: vault.WorkspaceScope, Environment: envs[i].ID, Name: name}))
 }
 
-// RevealSecret returns the stored value of one secret variable, for the person who owns it to read
+// Reveal returns the stored value of one secret variable, for the person who owns it to read
 // again. It is the only call that returns a value: Secrets lists none. A secret provided by a
 // FLOWI_SECRET_<ENV>_<NAME> variable is not revealed (FLW-SEC-004): it is not stored here, and the
 // variable is already in the reader's environment. A secret with no value is FLW-SEC-001.
 // Callers decide when to show it and for how long; this does not log.
-func (w *Workspace) RevealSecret(env, name string) (string, error) {
+func (fa Secrets) Reveal(env, name string) (string, error) {
+	w := fa.w
+
 	entry, err := w.secretEntry(env, name)
 	if err != nil {
 		return "", err
@@ -146,7 +160,7 @@ func vaultErr(err error) error {
 
 // secretEntry resolves a declared secret variable to its vault entry.
 func (w *Workspace) secretEntry(env, name string) (vault.Entry, error) {
-	envs := w.Environments()
+	envs := w.Environments().List()
 	i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == env })
 	if i < 0 {
 		return vault.Entry{}, w.envNotInWorkspace(env)
@@ -188,14 +202,16 @@ func orphanOf(envs []model.Environment, e vault.Entry) OrphanSecret {
 	return OrphanSecret{Environment: string(e.Environment), Name: e.Name, EnvironmentGone: true}
 }
 
-// OrphanSecrets lists the stored secrets nothing declares any more, so they can be looked at before PruneSecrets
+// Orphans lists the stored secrets nothing declares any more, so they can be looked at before Secrets.Prune
 // removes them. Only the workspace's own secrets are judged.
-func (w *Workspace) OrphanSecrets() ([]OrphanSecret, error) {
+func (fa Secrets) Orphans() ([]OrphanSecret, error) {
+	w := fa.w
+
 	stored, err := w.secrets().Stored()
 	if err != nil {
 		return nil, vaultErr(err)
 	}
-	envs, keep := w.Environments(), keepSecret(w.Environments())
+	envs, keep := w.Environments().List(), keepSecret(w.Environments().List())
 	var out []OrphanSecret
 	for _, e := range stored {
 		if !keep(e) {
@@ -205,10 +221,12 @@ func (w *Workspace) OrphanSecrets() ([]OrphanSecret, error) {
 	return out, nil
 }
 
-// PruneSecrets removes the stored secrets nothing declares any more and returns what went. It never touches a secret
+// Prune removes the stored secrets nothing declares any more and returns what went. It never touches a secret
 // an environment still declares.
-func (w *Workspace) PruneSecrets() ([]OrphanSecret, error) {
-	envs := w.Environments()
+func (fa Secrets) Prune() ([]OrphanSecret, error) {
+	w := fa.w
+
+	envs := w.Environments().List()
 	gone, err := w.secrets().Prune(keepSecret(envs))
 	if err != nil {
 		return nil, vaultErr(err)
@@ -228,9 +246,11 @@ type EnvImpact struct {
 	Dependents []string
 }
 
-// EnvironmentImpact says what deleting the environment file would affect. An unknown file is FLW-REQ-004.
-func (w *Workspace) EnvironmentImpact(file string) (EnvImpact, error) {
-	envs := w.Environments()
+// Impact says what deleting the environment file would affect. An unknown file is FLW-REQ-004.
+func (fa Environments) Impact(file string) (EnvImpact, error) {
+	w := fa.w
+
+	envs := w.Environments().List()
 	i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.File == file })
 	if i < 0 {
 		return EnvImpact{}, diagErr(diag.CodeRequestEnvUnknown, map[string]string{"env": file})

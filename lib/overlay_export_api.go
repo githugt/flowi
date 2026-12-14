@@ -48,7 +48,7 @@ type OverlayExport struct {
 }
 
 // flowiOnlyFields lists the overlay fields a spec has no place for, with the
-// phrase PreviewSpecOverlay uses for them.
+// phrase Specs.PreviewOverlay uses for them.
 func flowiOnlyFields() map[string]string {
 	return map[string]string{
 		"name": "the version title", "assert": "the checks", "extract": "the extractions", "hooks": "the hooks",
@@ -56,12 +56,14 @@ func flowiOnlyFields() map[string]string {
 	}
 }
 
-// ExportOverlayAsSpec writes the flowi overlay name as OpenAPI Overlays for
+// OverlayAsSpec writes the flowi overlay name as OpenAPI Overlays for
 // the specs kept in its collection. A request is covered when it comes from a
 // kept spec and the overlay (its shared part, or a part of its own) changes
 // something a spec holds. Nothing is written to disk.
-func (w *Workspace) ExportOverlayAsSpec(collection model.ID, name string) (OverlayExport, error) {
-	ov, err := w.Overlay(collection, name)
+func (fa Exports) OverlayAsSpec(collection model.ID, name string) (OverlayExport, error) {
+	w := fa.w
+
+	ov, err := w.Overlays().Get(collection, name)
 	if err != nil {
 		return OverlayExport{}, err
 	}
@@ -120,7 +122,7 @@ func (w *Workspace) ExportOverlayAsSpec(collection model.ID, name string) (Overl
 func (w *Workspace) planFor(collection model.ID, r model.Request, ops []model.OverlayOp) (OverlayPlan, bool, error) {
 	for _, v := range r.Versions {
 		laid, _ := flowioverlay.Apply(v, ops)
-		plan, err := w.PreviewSpecOverlay(RequestTarget{Collection: collection, Request: r.ID}, laid)
+		plan, err := w.Specs().PreviewOverlay(RequestTarget{Collection: collection, Request: r.ID}, laid)
 		switch {
 		case err == nil:
 			plan.others = nil // the export says only what the flowi overlay says

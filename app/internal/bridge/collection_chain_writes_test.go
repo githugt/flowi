@@ -5,6 +5,7 @@ package bridge
 import (
 	"testing"
 
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -84,7 +85,7 @@ func TestWritesOf_Given_the_token_address_of_an_oauth_authentication_When_a_requ
 	notOAuth := signInRequest("Basic", "basic", "GET", "{{env.base}}/basic")
 	notOAuth.Versions[0].Auth = &model.Auth{Type: model.AuthBasic, Params: []model.KeyValue{{Key: "token_url", Value: "{{env.base}}/not-a-token-source"}}}
 	c := model.Collection{Auths: []model.NamedAuth{named}, Requests: []model.Request{own, notOAuth}}
-	urls := oauthTokenURLs(c)
+	urls := analysis.OAuthTokenURLs(c)
 	cases := []struct {
 		name string
 		r    model.Request

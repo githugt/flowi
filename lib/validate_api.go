@@ -20,7 +20,9 @@ import (
 
 // Validate returns every problem in the workspace: load diagnostics,
 // cross-file validation and contract warnings, positioned and sorted.
-func (w *Workspace) Validate() diag.List {
+func (fa Maintenance) Validate() diag.List {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return w.positioned(slices.Concat(w.structuralDiags(), w.contractWarnings(w.collections), w.specDiags(w.collections)))
@@ -52,7 +54,9 @@ func (w *Workspace) allDraftDiags() diag.List {
 // ValidateDir validates the collection in dir, mounted or not, with the
 // mounted collections available as dependencies. Only problems in dir's
 // own files are returned.
-func (w *Workspace) ValidateDir(dir string) (diag.List, error) {
+func (fa Maintenance) ValidateDir(dir string) (diag.List, error) {
+	w := fa.w
+
 	c, loadDiags, err := w.store.Load(dir)
 	if errors.Is(err, store.ErrNotCollection) {
 		return nil, diag.List{notCollection(dir)}.Err()

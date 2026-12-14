@@ -84,11 +84,11 @@ func runDrift(cmd *cobra.Command, i do.Injector, ref string, f driftFlags) error
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.FindFlow(ref, f.collection)
+	target, err := s.Workspace.Flows().Find(ref, f.collection)
 	if err != nil {
 		return err
 	}
-	rep, err := s.Workspace.CheckDrift(cmd.Context(), target, flowi.DriftOptions{Env: f.env, Inputs: inputs, Seed: f.seed})
+	rep, err := s.Workspace.Sending().CheckDrift(cmd.Context(), target, flowi.DriftOptions{Env: f.env, Inputs: inputs, Seed: f.seed})
 	if err != nil {
 		return err
 	}
@@ -113,7 +113,7 @@ func runDrift(cmd *cobra.Command, i do.Injector, ref string, f driftFlags) error
 // updateDrift writes the drift the check showed into the stored schemas and says what changed; it goes to standard
 // error so that --output json on standard output stays one document.
 func updateDrift(cmd *cobra.Command, ws *flowi.Workspace, rep flowi.DriftReport, requests []string) error {
-	changes, err := ws.AcceptDrift(rep, requests)
+	changes, err := ws.Sending().AcceptDrift(rep, requests)
 	if err != nil {
 		return err
 	}

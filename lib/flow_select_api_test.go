@@ -17,13 +17,13 @@ func taggedFlows(t *testing.T) (*Workspace, model.ID) {
 	t.Helper()
 	w, c := petsCollection(t)
 	for path, tags := range map[string][]string{"billing/refund": {"slow"}, "billing/invoice": nil, "signup": {"smoke"}} {
-		ft, err := w.NewFlow(c, path)
+		ft, err := w.Flows().New(c, path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, f, _ := w.flowFor(ft)
 		f.Tags = tags
-		if err := w.SaveFlow(ft, f, SaveOptions{}); err != nil {
+		if err := w.Flows().Save(ft, f, SaveOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -60,7 +60,7 @@ func TestSelectFlows_should_narrow_by_folder_tags_and_skipped_tags(t *testing.T)
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := w.SelectFlows(tc.sel)
+			got, err := w.Flows().Select(tc.sel)
 
 			if err != nil {
 				t.Fatal(err)
@@ -77,9 +77,9 @@ func joinSorted(s []string) string { return strings.Join(slices.Sorted(slices.Va
 func TestSelectFlows_Given_nothing_is_left_Then_it_fails_instead_of_passing_with_nothing_run(t *testing.T) {
 	w, _ := taggedFlows(t)
 
-	_, noTag := w.SelectFlows(FlowSelection{Tags: []string{"nightly"}})
-	_, noneLeft := w.SelectFlows(FlowSelection{Tags: []string{"slow"}, SkipTags: []string{"slow"}})
-	_, noFolder := w.SelectFlows(FlowSelection{Folder: "nowhere"})
+	_, noTag := w.Flows().Select(FlowSelection{Tags: []string{"nightly"}})
+	_, noneLeft := w.Flows().Select(FlowSelection{Tags: []string{"slow"}, SkipTags: []string{"slow"}})
+	_, noFolder := w.Flows().Select(FlowSelection{Folder: "nowhere"})
 
 	for name, err := range map[string]error{"no tag": noTag, "skipped all": noneLeft, "no folder": noFolder} {
 		var list *diag.ListError
@@ -96,10 +96,10 @@ func TestSelectFlows_Given_nothing_is_left_Then_it_fails_instead_of_passing_with
 func TestIsFlowFolder_should_tell_a_folder_from_a_flow(t *testing.T) {
 	w, _ := taggedFlows(t)
 
-	if !w.IsFlowFolder("billing", "") || !w.IsFlowFolder("billing/", "") {
+	if !w.Flows().IsFolder("billing", "") || !w.Flows().IsFolder("billing/", "") {
 		t.Error("billing is a folder")
 	}
-	if w.IsFlowFolder("signup", "") || w.IsFlowFolder("billing/refund", "") || w.IsFlowFolder("nowhere", "") || w.IsFlowFolder("", "") {
+	if w.Flows().IsFolder("signup", "") || w.Flows().IsFolder("billing/refund", "") || w.Flows().IsFolder("nowhere", "") || w.Flows().IsFolder("", "") {
 		t.Error("a flow, or nothing, is not a folder")
 	}
 }
