@@ -16,7 +16,7 @@ Instructions for AI coding agents (and a useful checklist for people) working in
   and the bridge turns it into views. The front end renders views and sends user actions; it does not repeat rules.
 - **Run every view-model on the one UI goroutine** (`bridge.Actor`). Calls into `flowi-lib` happen off it, through
   the worker, and report back on it. Tests use `NewInlineActor` and the fake backend in `internal/vm/vmtest`.
-- **Use the design tokens** in `frontend/src/app.css` for every colour, size and radius. `src/lib/tokens.test.ts`
+- **Use the design tokens** in `frontend/src/app.css` for every colour, size and radius. `src/lib/rules/tokens.test.ts`
   fails on a hard-coded colour.
 - **Check what you change on screen.** Build with `go build -tags server -o bin/flowi-server .`,
   start it with a throw-away `FLOWI_CONFIG_DIR` and `WAILS_SERVER_PORT=8731`, open that port in a browser, and look. Say what you could not check in the native
@@ -65,7 +65,7 @@ in-progress edits when any view update arrived. Choose in this order:
 2. **A copy of a prop the person edits: `$derived` that is written to** (a writable derived), or `{#key node}` /
    a child component, so a new node resets it and a view update does not.
 3. **A one-shot fetch or a subscription: `onMount`**, or `live()` for state that follows a Go event.
-4. **Per-node UI state that must survive a tab switch: `lib/nodeui.ts`**, not an effect that saves and restores.
+4. **Per-node UI state that must survive a tab switch: `lib/app/nodeui.ts`**, not an effect that saves and restores.
 5. **A real side effect** (focus, a timer, `localStorage`, the DOM): an effect, and write its cleanup. Read only
    what it needs; `untrack` the rest, so it does not run again for a value it only samples.
 
@@ -83,4 +83,46 @@ Compare the primitive you care about (`view.rev`, `view.node`) and leave the obj
 | `internal/canvas` | the layout of the flow canvas |
 | `internal/preflight` | the Linux start-up check: WebKit's helpers and sandbox tools, and the install command per distribution |
 | `internal/backend`, `internal/uithread` | the adapter to `flowi-lib`, and the UI-goroutine guard |
-| `frontend/src` | Svelte components; `lib/` holds shared TypeScript |
+| `frontend/src` | `App.svelte`, `main.ts`, `app.css`; everything else is in the two folders below |
+| `frontend/src/components/<area>` | Svelte components, one folder per area (listed below) |
+| `frontend/src/lib/<concern>` | shared TypeScript (logic, state, helpers), one folder per concern (listed below) |
+
+### Front-end folders
+
+Components (`src/components/`), 14 areas, no catch-all folder:
+
+| Folder | What it holds |
+|---|---|
+| `ui` | generic controls and overlays: Button, TextInput, Select, Menu, Modal, Popover, Tabs, Splitter… |
+| `display` | generic things that show state: Icon, Mark, Status, Banner, Toasts, Skeleton, Hint, Tip, HoverCard… |
+| `code` | code and tree viewers and editors: CodeEditor, CodeBlock, JsonNode, XmlNode… |
+| `screens` | the screens that open as tabs (`*Screen`) and the pieces only one screen uses |
+| `shell` | the window around the work: sidebar and tree, rail, footer, command palette, activity |
+| `dialogs` | dialogs of the tree and collections: move, place, labels, new collection, sign-in, spec texts |
+| `env` | environments, variables and saved values |
+| `overlays` | spec overlays and versions of a request |
+| `flow` | the flow editor: canvas, step cards, wires, code view |
+| `step` | what edits or shows one step: Inspector, row editors, output dock |
+| `request` | the request editor and its sections |
+| `examples` | a request's examples and the replayer's bar |
+| `response` | the response pane and what hangs off it: results, traffic, messages |
+| `run` | running and what it left: runner, run dock, timeline, matrix |
+
+Shared TypeScript (`src/lib/`), by concern: `app` (window state, events, errors, types), `canvas`, `checks`, `code`
+(languages, completion), `collection`, `env`, `flow`, `footer`, `format` (text for numbers, times, counts), `home`,
+`keys` (keyboard), `menu`, `request`, `response`, `rules`, `run`, `settings`, `testing` (helpers for tests only),
+`tree` (the sidebar tree), `ui` (clipboard, motion, portals and the like).
+
+Rules for the layout:
+
+- **A new component goes in the folder of the area it belongs to; a new module in the folder of its concern.** Do not
+  add a folder for one file, and do not add a "misc" or "utils" folder: if nothing fits, the area is missing.
+- **Import lib modules through the `$lib` alias** (`import { app } from '$lib/app/app.svelte'`): it is set in
+  `vite.config.ts` (also used by vitest) and in `tsconfig.json` (svelte-check). Use `./` only for a file in the
+  same folder, and `../ui/Button.svelte` style paths for a component of another folder. The generated bindings are
+  imported by their relative path (`../../../bindings/…`).
+- **A test sits next to what it tests.** `x.test.ts` is beside `x.ts`; a test of one component (or of components of
+  one folder) is in that component's folder; a test that guards a rule across many components, or across `app.css`,
+  or `package.json` (the design, wording and wiring ratchets), is in `lib/rules/`.
+- **A test that reads a file by path** uses `import.meta.glob(..., { query: '?raw' })` or a `new URL(..., import.meta.url)`
+  relative to the test, so moving a file means moving its tests and fixing these paths: run `npx vitest run`.

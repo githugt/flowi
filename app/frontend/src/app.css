@@ -98,7 +98,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   /* Letter-spacing: none, a hair closed up for a large figure, a hair open for a small caption, and the open one of capitals (.eyebrow) and a spelled-out code. */
   --ls-tight: -0.01em; --ls-wide: 0.03em; --ls-caps: 0.05em; --ls-code: 0.12em;
   /* The two typefaces the app ships (main.ts), with the system's behind them for what they lack. appearance.font and
-     appearance.mono_font replace them (lib/app.svelte.ts). */
+     appearance.mono_font replace them (lib/app/app.svelte.ts). */
   --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* Elevation, three steps, each with its own dark and light strength (light-dark follows the theme's color-scheme, so the
@@ -146,7 +146,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 /* A menu or popover fades in and rises 4 px: one animation for all of them. The reduced-motion rule below makes it instant. */
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px); } }
 .pop-in { animation: pop-in var(--t-fast) var(--ease-out); }
-/* A status that changed (lib/motion.ts `changed`): the row tints in the new status's colour and fades back over --t-wash,
+/* A status that changed (lib/ui/motion.ts `changed`): the row tints in the new status's colour and fades back over --t-wash,
    and the mark inside it (.pingmark) sends out one ring. `data-changed` names the tone; the action restarts the animation. */
 @keyframes wash { 0%, 35% { background-color: var(--wash, color-mix(in srgb, var(--accent) 28%, transparent)); } }
 @keyframes ping { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(3); } }
@@ -239,7 +239,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 [data-send='outline'] { --send-fill: var(--tint-accent); --on-send: var(--accent); --send-glow: color-mix(in srgb, var(--accent) 35%, transparent); --send-edge: inset 0 0 0 1px var(--accent); }
 :root[data-theme='high-contrast'], :root[data-theme='high-contrast'][data-send] { --on-accent: #000; --act-send: var(--accent); --act-receive: var(--accent); --act-both: var(--accent); --on-act: #000; --send-fill: var(--accent); --on-send: #000; --send-glow: transparent; --send-edge: inset 0 0 0 1px var(--text); }
 
-/* Syntax colours for code (bodies, messages, schemas, snippets): lib/highlight.ts and the code editor mark
+/* Syntax colours for code (bodies, messages, schemas, snippets): lib/code/highlight.ts and the code editor mark
    text with tok-* classes. Templates use --literal, as they do in the address field. */
 :root { --syn-key: light-dark(#0b5cad, #79b8ff); --syn-string: light-dark(#2f7d32, #9ece6a); --syn-number: light-dark(#b45309, #ff9e64); --syn-atom: light-dark(#0e7490, #56b6c2); --syn-punct: var(--muted); }
 .tok-propertyName { color: var(--syn-key); }
@@ -343,7 +343,7 @@ body {
 :root { --v-GET: light-dark(#147d57, #35c58a); --v-POST: light-dark(#8a5700, #f4b84a); --v-PUT: light-dark(#245ddb, #60a5fa); --v-PATCH: light-dark(#7042b8, #b59af7); --v-DELETE: light-dark(#c43142, #f06470); --v-QUERY: light-dark(#8e3fb8, #e0b0ff); --v-WS: light-dark(#0f766e, #2dd4bf); --v-SSE: light-dark(#0369a1, #38bdf8); --v-MQTT: light-dark(#b4441a, #ff8a5b); --v-KAFKA: light-dark(#a21caf, #e879f9); --v-AMQP: light-dark(#4d7c0f, #a3e635); --v-NATS: light-dark(#4338ca, #818cf8); --v-GRPC: light-dark(#0f766e, #5eead4); --v-GQL: light-dark(#be185d, #f472b6); --v-SQL: light-dark(#966800, #f2c14e); --v-REDIS: light-dark(#b91c1c, #ff6b6b); --v-SQS: light-dark(#b45309, #fb923c); --v-SNS: light-dark(#be123c, #fb7185); --v-BUS: light-dark(#0b5cad, #4aa8ff); --v-PUBSUB: light-dark(#0e7490, #22d3ee); --v-OTHER: light-dark(#536178, #a7b3c6); --v-POSTGRES: light-dark(#2f5fb8, #6aa3f0); --v-MYSQL: light-dark(#9a5a00, #f0a03c); --v-MARIADB: light-dark(#a8485a, #d4838f); --v-SQLITE: light-dark(#0f766e, #5fd0c5); --v-CSV: light-dark(#2f7d3c, #7bd88f); --v-XLSX: light-dark(#12784a, #3dbb7a); --v-PARQUET: light-dark(#6d3fc4, #b79cf7); }
 
 /* Development statuses (model.StatusColors): a status is drawn in one of these, never in a colour of its own, so every
-   one can be held to 4.5:1 on every theme's frame, pane and panel (lib/devstatus.test.ts). Each is light-dark(light, dark): one definition for the
+   one can be held to 4.5:1 on every theme's frame, pane and panel (lib/tree/devstatus.test.ts). Each is light-dark(light, dark): one definition for the
    system theme and the chosen ones; the light half reads on the light themes. */
 :root { --st-gray: light-dark(#5b6472, #aab2c0); --st-blue: light-dark(#2459c7, #90b4ff); --st-sky: light-dark(#0a6b8f, #5fc3ee); --st-teal: light-dark(#0a7165, #3fc7b5); --st-green: light-dark(#17703f, #4fc58a); --st-amber: light-dark(#8a5a00, #e6b04a); --st-red: light-dark(#b42318, #ff9d93); --st-pink: light-dark(#b3306a, #f693bb); --st-purple: light-dark(#6a3fc0, #c3a9ff); }
 

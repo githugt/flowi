@@ -352,7 +352,7 @@ func TestReferences_should_name_a_hyphenated_variable_whole(t *testing.T) {
 	}
 }
 
-// The window offers these as one-click checks (app/frontend/src/lib/assertstarters.ts); each must compile, and the
+// The window offers these as one-click checks (app/frontend/src/lib/checks/assertstarters.ts); each must compile, and the
 // ones that read the response must hold for it.
 func TestCheck_should_accept_every_check_the_window_offers_from_a_response(t *testing.T) {
 	s := scope(map[string]any{

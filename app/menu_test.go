@@ -50,7 +50,7 @@ func TestBuildMenu_Given_the_areas_of_screens_ts_Then_the_native_menu_groups_the
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts, err := os.ReadFile("frontend/src/lib/screens.ts")
+	ts, err := os.ReadFile("frontend/src/lib/app/screens.ts")
 	if err != nil {
 		t.Fatal(err)
 	}

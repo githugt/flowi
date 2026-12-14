@@ -1,31 +1,31 @@
 <script lang="ts">
-  import { windowPaste } from './lib/paste'
-  import { loadActive, rememberable, saveActive } from './lib/activetab'
-  import { watermarkHints } from './lib/watermark'
-  import { isMac } from './lib/commands'
-  import { createTabSaver } from './lib/tabsave'
-  import Button from './Button.svelte'
-  import { markerAt, slotAmong } from './lib/reorder'
-  import { runnerScreen, screenOf } from './lib/screens'
-  import { pageCollection } from './lib/collectionpage'
+  import { windowPaste } from '$lib/request/paste'
+  import { loadActive, rememberable, saveActive } from '$lib/app/activetab'
+  import { watermarkHints } from '$lib/home/watermark'
+  import { isMac } from '$lib/menu/commands'
+  import { createTabSaver } from '$lib/app/tabsave'
+  import Button from './components/ui/Button.svelte'
+  import { markerAt, slotAmong } from '$lib/ui/reorder'
+  import { runnerScreen, screenOf } from '$lib/app/screens'
+  import { pageCollection } from '$lib/collection/collectionpage'
   import { onMount, tick } from 'svelte'
-  import { on } from './lib/bus'
+  import { on } from '$lib/app/bus'
   import { SessionService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
-  import { closeNotice, closePlan, hasFolder, type CloseMode } from './lib/tabmenu'
-  import { app } from './lib/app.svelte'
-  import Sidebar from './Sidebar.svelte'
-  import Splitter from './Splitter.svelte'
-  import Rail from './Rail.svelte'
-  import ViewSwitch from './ViewSwitch.svelte'
-  import EnvPicker from './EnvPicker.svelte'
-  import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from './lib/sidebar'
-  import Verb from './Verb.svelte'
-  import Icon from './Icon.svelte'
-  import { ui } from './lib/ui.svelte'
-  import { newMenu, promptNewEnvironment, rowDeleter } from './lib/menus'
-  import EnvOffers from './EnvOffers.svelte'
-  import { room } from './lib/motion'
-  import { tabLive, tabLiveWords } from './lib/tablive'
+  import { closeNotice, closePlan, hasFolder, type CloseMode } from '$lib/menu/tabmenu'
+  import { app } from '$lib/app/app.svelte'
+  import Sidebar from './components/shell/Sidebar.svelte'
+  import Splitter from './components/ui/Splitter.svelte'
+  import Rail from './components/shell/Rail.svelte'
+  import ViewSwitch from './components/ui/ViewSwitch.svelte'
+  import EnvPicker from './components/env/EnvPicker.svelte'
+  import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from '$lib/tree/sidebar'
+  import Verb from './components/display/Verb.svelte'
+  import Icon from './components/display/Icon.svelte'
+  import { ui } from '$lib/app/ui.svelte'
+  import { newMenu, promptNewEnvironment, rowDeleter } from '$lib/menu/menus'
+  import EnvOffers from './components/env/EnvOffers.svelte'
+  import { room } from '$lib/ui/motion'
+  import { tabLive, tabLiveWords } from '$lib/app/tablive'
 
   let sidebarWidth = $state(260)
 
@@ -68,32 +68,32 @@
     savePins(store, pins)
     collapsed = true
   }
-  import FlowEditor from './FlowEditor.svelte'
-  import RequestEditor from './RequestEditor.svelte'
-  import Overlays from './Overlays.svelte'
-  import PasteOffer from './PasteOffer.svelte'
-  import HooksEditor from './HooksEditor.svelte'
-  import HomeScreen from './HomeScreen.svelte'
-  import Logo from './Logo.svelte'
-  import WelcomeScreen from './WelcomeScreen.svelte'
-  import Announcements from './Announcements.svelte'
-  import Busy from './Busy.svelte'
-  import EnvEditor from './EnvEditor.svelte'
-  import { crashDetails } from './lib/crashtext'
-  import { copy } from './lib/clip'
-  import Footer from './Footer.svelte'
-  import { runner } from './lib/runnerstate.svelte'
-  import CollectionScreen from './CollectionScreen.svelte'
-  import { changesCollection } from './lib/changes'
-  import IconButton from './IconButton.svelte'
-  import { bandColour, envSwatch } from './lib/envcolours'
-  import { createAltTap, isWindows } from './lib/altmenu'
-  import { actionForKey, pageAnswersShortcuts } from './lib/mainmenu'
-  import { afterClose, stripKey, tabStop } from './stripkeys'
+  import FlowEditor from './components/flow/FlowEditor.svelte'
+  import RequestEditor from './components/request/RequestEditor.svelte'
+  import Overlays from './components/overlays/Overlays.svelte'
+  import PasteOffer from './components/request/PasteOffer.svelte'
+  import HooksEditor from './components/request/HooksEditor.svelte'
+  import HomeScreen from './components/screens/HomeScreen.svelte'
+  import Logo from './components/display/Logo.svelte'
+  import WelcomeScreen from './components/screens/WelcomeScreen.svelte'
+  import Announcements from './components/shell/Announcements.svelte'
+  import Busy from './components/display/Busy.svelte'
+  import EnvEditor from './components/env/EnvEditor.svelte'
+  import { crashDetails } from '$lib/app/crashtext'
+  import { copy } from '$lib/ui/clip'
+  import Footer from './components/shell/Footer.svelte'
+  import { runner } from '$lib/run/runnerstate.svelte'
+  import CollectionScreen from './components/screens/CollectionScreen.svelte'
+  import { changesCollection } from '$lib/collection/changes'
+  import IconButton from './components/ui/IconButton.svelte'
+  import { bandColour, envSwatch } from '$lib/env/envcolours'
+  import { createAltTap, isWindows } from '$lib/menu/altmenu'
+  import { actionForKey, pageAnswersShortcuts } from '$lib/menu/mainmenu'
+  import { afterClose, stripKey, tabStop } from '$lib/keys/stripkeys'
   import { Events } from '@wailsio/runtime'
-  import { loadZoom, saveZoom, zoomForKey } from './lib/zoom'
-  import { windowTitle } from './lib/wintitle'
-  import { windowKeyAction } from './lib/shortcuts'
+  import { loadZoom, saveZoom, zoomForKey } from '$lib/keys/zoom'
+  import { windowTitle } from '$lib/app/wintitle'
+  import { windowKeyAction } from '$lib/keys/shortcuts'
 
   onMount(() => app.init())
 
@@ -207,7 +207,7 @@
     const n = app.environmentNode(name)
     if (n) void app.open(n)
   }
-  // A collection that comes to the front brings up the environment it is pinned to (lib/envpin).
+  // A collection that comes to the front brings up the environment it is pinned to (lib/env/envpin).
   $effect(() => {
     app.active
     app.tree
@@ -420,43 +420,43 @@
       {:else if tab && tab.node === 'screen:welcome'}
         <WelcomeScreen />
       {:else if tab && tab.node === 'screen:about'}
-        {#await import('./AboutScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/AboutScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:telemetry'}
-        {#await import('./TelemetryScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/TelemetryScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:tracing'}
-        {#await import('./TracingScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/TracingScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:settings'}
-        {#await import('./SettingsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/SettingsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:secrets'}
-        {#await import('./SecretsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/SecretsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:auths'}
-        {#await import('./AuthsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/AuthsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:connections'}
-        {#await import('./ConnectionsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/ConnectionsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:blueprints'}
-        {#await import('./BlueprintsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/BlueprintsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:trash'}
-        {#await import('./TrashScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/TrashScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:envmanage'}
-        {#await import('./EnvManageScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/EnvManageScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:envcompare'}
-        {#await import('./EnvCompareScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/EnvCompareScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:checks'}
-        {#await import('./ChecksScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/ChecksScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && changesCollection(tab.node)}
-        {#key tab.node}{#await import('./ChangesScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
+        {#key tab.node}{#await import('./components/screens/ChangesScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && pageCollection(tab.node)}
         {#key tab.node}<CollectionScreen node={tab.node} />{/key}
       {:else if tab && tab.node === runnerScreen.id}
-        {#await import('./RunnerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/RunnerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:replayer'}
-        {#await import('./ReplayerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/ReplayerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:schedules'}
-        {#await import('./SchedulesScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/SchedulesScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:import'}
-        {#await import('./ImportScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/ImportScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:manager'}
-        {#await import('./ManagerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+        {#await import('./components/screens/ManagerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab}
         <div class="empty" role="status"><strong>{tab.label}</strong> cannot be shown in this window.<br /><Button small onclick={() => app.requestClose(tab.node)}>Close tab</Button></div>
       {:else if !app.restored}

@@ -1,0 +1,78 @@
+<script lang="ts">
+  // A section of the sidebar (Requests, Flows, Environments): a heading that folds it away, with how many rows it holds.
+  // It stays as the person left it (lib/ui/foldstate), and `open` is how it starts the first time. The sections are one
+  // scrolling list and their headings are pinned: those above the rows in view stay at the top and those below stay at
+  // the foot, so a long list of requests gets the whole height and Flows and Environments are still one click away.
+  // Before: the tree had no sections; Environments sat among the collections and Flows were inside each one.
+  import { tick, type Snippet } from 'svelte'
+  import { rowsInView, scrollByToRows } from '$lib/tree/sectionscroll'
+  import Icon from '../display/Icon.svelte'
+  import Button from '../ui/Button.svelte'
+  import { readFold, writeFold, type FoldStorage } from '$lib/ui/foldstate'
+
+  let { name, title, count, open = false, index = 0, total = 1, children }: { name: string; title: string; count?: number; open?: boolean; index?: number; total?: number; children: Snippet } = $props()
+
+  function store(): FoldStorage | undefined {
+    try {
+      return localStorage
+    } catch {
+      return undefined
+    }
+  }
+  // svelte-ignore state_referenced_locally
+  let shown = $state(readFold(store(), `sidebar:${name}`, open))
+  const body = $derived(`sidebar-${name}`)
+  // The offset of each pinned heading is the heading's real height, not a guess from a token: with a large font the
+  // heading is taller than the row it was sized from, and the pinned ones would overlap.
+  let headH = $state(0)
+
+  let headEl = $state<HTMLElement>()
+  let bodyEl = $state<HTMLElement>()
+  const place = () => {
+    const list = headEl?.parentElement?.closest<HTMLElement>('[role="tree"]')
+    if (!list || !bodyEl) return null
+    return { list, rows: bodyEl.getBoundingClientRect(), pinned: { list: list.getBoundingClientRect(), index, total, head: headH } }
+  }
+  const seen = () => {
+    const at = place()
+    return !at || rowsInView(at.rows, at.pinned)
+  }
+  const reveal = () => {
+    const at = place()
+    at?.list.scrollBy({ top: scrollByToRows(at.rows, at.pinned), behavior: 'smooth' })
+  }
+  // A click on a heading whose rows are out of sight goes to them; it folds only what can be seen.
+  // Before: Flows under a long Requests list opened or folded far below the view, so the click showed nothing.
+  async function toggle() {
+    if (shown && !seen()) return reveal()
+    shown = !shown
+    writeFold(store(), `sidebar:${name}`, shown)
+    if (!shown) return
+    await tick()
+    if (!seen()) reveal()
+  }
+</script>
+
+<section class="section" class:open={shown}>
+  <div class="head" bind:this={headEl} bind:offsetHeight={headH} style:--i={index} style:--after={total - 1 - index} style:--hh={headH ? `${headH}px` : undefined}>
+    <Button variant="ghost" small aria-expanded={shown} aria-controls={body} data-tree-stop tabindex={-1} onclick={toggle}>
+      <span class="twist" class:open={shown} aria-hidden="true"><Icon name="chevr" size="xs" /></span>
+      <span class="title">{title}</span>
+      {#if count !== undefined}<span class="n num" aria-label="{count} rows">{count}</span>{/if}
+    </Button>
+  </div>
+  {#if shown}<div class="body" bind:this={bodyEl} id={body} role="group" aria-label={title}>{@render children()}</div>{/if}
+</section>
+
+<style>
+  /* The section has no box: its heading and rows are children of the scrolling list, so the heading can stay pinned to
+     its edges for the whole list (a sticky element cannot leave its parent). */
+  .section { display: contents; }
+  .head { --h: var(--hh, calc(var(--row-h-lg) + 1px)); position: sticky; top: calc(var(--i) * var(--h)); bottom: calc(var(--after) * var(--h)); z-index: var(--z-handle); background: var(--chrome); border-top: 1px solid var(--line); }
+  .section:first-child > .head { border-top-color: transparent; } /* the same height as the others, so one measure serves all */
+  .head :global(.ghost) { display: flex; align-items: center; width: 100%; justify-content: flex-start; gap: var(--sp-1-5); min-height: var(--row-h-lg); padding: 0 var(--sp-2); border-radius: 0; font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+  .twist { display: inline-flex; transition: transform var(--t-fast) var(--ease-out); }
+  .twist.open { transform: rotate(90deg); }
+  .n { margin-left: auto; font-weight: var(--fw-strong); letter-spacing: 0; }
+  .body { padding: 0 var(--sp-1-5) var(--sp-1-5); }
+</style>

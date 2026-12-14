@@ -31,7 +31,7 @@ A confirmation says what goes, what stays, and whether **Undo** brings it back:
 - A **branch** is one of the paths of a Route or a Group. Do not say "lane" or "strip" in text.
 - **Drafts** is the place for requests and flows that are not in a collection folder yet.
 - A **request** has **variants** (not "versions"); the footer says "Variant 2"; the build number is in About.
-- Explain a term the first time it matters, from `lib/glossary.ts`: Arazzo, drift, seed, digest.
+- Explain a term the first time it matters, from `lib/home/glossary.ts`: Arazzo, drift, seed, digest.
 
 ## Labels and placeholders
 
@@ -55,4 +55,4 @@ A confirmation says what goes, what stays, and whether **Undo** brings it back:
   Flowi finds wrong. "Check" alone means none of these.
 - **Usage reporting**: what is sent to the project, never "Telemetry".
 - **Build / Environments / Run / Quality**: the four areas of the tools; a tool is named the same in the rail, the
-  menus and the palette (`lib/screens.ts` is the one list).
+  menus and the palette (`lib/app/screens.ts` is the one list).
