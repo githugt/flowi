@@ -4,6 +4,7 @@ package flowi
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -304,19 +305,12 @@ func (w *Workspace) ExampleFromSaved(t RequestTarget, version, saved string, wit
 	if err != nil {
 		return "", err
 	}
-	made.Title, made.Scenario, made.Outcome = with.Title, with.Scenario, cmpOrString(with.Outcome, rec.Outcome)
+	made.Title, made.Scenario, made.Outcome = with.Title, with.Scenario, cmp.Or(with.Outcome, rec.Outcome)
 	data, err := made.Marshal()
 	if err != nil {
 		return "", err
 	}
 	return name, store.Apply([]store.FileChange{{File: engine.ExampleFile(r.File, name), New: data}})
-}
-
-func cmpOrString(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // ExampleSample is a body that stands for an outcome of a request: an example, or a saved response.

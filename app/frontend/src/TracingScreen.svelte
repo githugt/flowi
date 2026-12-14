@@ -124,12 +124,11 @@
   h2 { margin: 0 0 8px; }
   h4 { margin: 24px 0 6px; }
   .expl { line-height: 1.5; }
-  .muted { color: var(--muted); }
   .state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); }
   .state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .state.on { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
   .state.on .dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-t); }
-  .err { color: var(--fail); margin: 6px 0; }
+  .err { color: var(--fail-text); margin: 6px 0; }
   .ok { color: var(--ok); }
   .form { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
   .row { display: flex; flex-direction: column; gap: 6px; }

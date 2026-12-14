@@ -3,15 +3,21 @@
 package vm
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -33,6 +39,8 @@ const (
 	DiagMediaType  = "media-type" // 415
 	DiagTLS        = "tls"        // the server's certificate is outside its dates
 	DiagTimeout    = "timeout"    // no answer in time
+	DiagRefused    = "refused"    // nothing listens at the address
+	DiagDNS        = "dns"        // the host name does not resolve
 )
 
 // The kinds of fix. A fix is an offer: the window decides whether the machinery it needs is there.
@@ -127,7 +135,108 @@ func diagnoseNoAnswer(rec engine.Record, diags diag.List) *Diagnosis {
 	if limit, ok := timeoutOf(diags, err); ok {
 		return diagnoseTimeout(rec, limit)
 	}
-	return diagnoseCertificate(rec, err)
+	if d := diagnoseCertificate(rec, err); d != nil {
+		return d
+	}
+	return diagnoseUnreachable(rec, err)
+}
+
+// connectionRefused and unknownHost are how Go (and Windows) word the two commonest first-run failures.
+var (
+	connectionRefused = regexp.MustCompile(`(?i)connection refused|actively refused it`)
+	unknownHost       = regexp.MustCompile(`(?i)no such host|server misbehaving|name or service not known|temporary failure in name resolution|no address associated with hostname`)
+)
+
+// diagnoseUnreachable explains a send that never reached a server: nothing listens at the address, or the host name does
+// not exist. Both point at the address, so the advice is to check the environment's base URL.
+func diagnoseUnreachable(rec engine.Record, attemptErr string) *Diagnosis {
+	host := hostOf(rec.Request.URL)
+	switch {
+	case connectionRefused.MatchString(attemptErr):
+		return &Diagnosis{
+			Kind: DiagRefused, Tone: "bad",
+			Title: "Nothing is listening at " + hostPortOf(rec.Request.URL),
+			Sub:   "The connection was refused, so the request never reached a server. The server may not be running, or the address or port is wrong.",
+			Evidence: []string{
+				"The connection to " + hostPortOf(rec.Request.URL) + " was refused.",
+				"Check that the server is started, and that the environment's base URL (or this request's address) has the right host and port.",
+			},
+		}
+	case unknownHost.MatchString(attemptErr):
+		return &Diagnosis{
+			Kind: DiagDNS, Tone: "bad",
+			Title: "The host name " + host + " could not be found",
+			Sub:   "The name does not resolve to an address, so the request never left this computer. The address may have a typo, or the network is down.",
+			Evidence: []string{
+				"Looking up " + host + " found no address.",
+				"Check the spelling of the host in the environment's base URL (or this request's address), and that you are online.",
+			},
+		}
+	}
+	return nil
+}
+
+// hostPortOf is "host:port" of a URL, with the scheme's usual port when the address has none.
+func hostPortOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return "the server"
+	}
+	port := u.Port()
+	if port == "" {
+		if u.Scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// plainError says a failure of the network or the disk as a sentence a person can act on, and false for any other
+// error. The Go text ("listen tcp 127.0.0.1:8080: bind: address already in use") is never shown.
+func plainError(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	text := strings.ToLower(err.Error())
+	var perr *fs.PathError
+	var dns *net.DNSError
+	var nerr net.Error
+	switch {
+	case errors.Is(err, syscall.EADDRINUSE) || strings.Contains(text, "address already in use") || strings.Contains(text, "only one usage of each socket address"):
+		return "That address is already in use by another program. Choose a different port, or stop the program that uses it.", true
+	case errors.Is(err, syscall.ECONNREFUSED) || connectionRefused.MatchString(text):
+		return "The connection was refused: nothing is listening there. Check that the server is running and that the address and port are right.", true
+	case errors.As(err, &dns) && dns.IsNotFound, unknownHost.MatchString(text):
+		return "The host name could not be found. Check the address for typos, and that you are online.", true
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &nerr) && nerr.Timeout()) || strings.Contains(text, "i/o timeout") || strings.Contains(text, "timed out"):
+		return "The server did not answer in time. It may be slow or not reachable.", true
+	case errors.Is(err, fs.ErrPermission) || strings.Contains(text, "permission denied") || strings.Contains(text, "access is denied"):
+		if errors.As(err, &perr) {
+			return fmt.Sprintf("Permission was denied for %s. Check that you may use it.", perr.Path), true
+		}
+		return "Permission was denied. Check that you may use that file, folder or port.", true
+	case errors.Is(err, fs.ErrNotExist) || strings.Contains(text, "no such file or directory") || strings.Contains(text, "cannot find the file"):
+		if errors.As(err, &perr) {
+			return fmt.Sprintf("%s was not found. Check the path.", perr.Path), true
+		}
+		return "That file or folder was not found. Check the path.", true
+	}
+	return "", false
+}
+
+// sentence starts a message with a capital letter and ends it with a full stop, for text a library wrote as a clause.
+func sentence(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return msg
+	}
+	msg = strings.ToUpper(msg[:1]) + msg[1:]
+	if !strings.HasSuffix(msg, ".") && !strings.HasSuffix(msg, "?") && !strings.HasSuffix(msg, "!") {
+		msg += "."
+	}
+	return msg
 }
 
 func lastError(rec engine.Record) string {
@@ -428,7 +537,7 @@ func mediaTypesAsked(rec engine.Record) (types []string, source string) {
 	for _, name := range []string{"Accept-Post", "Accept-Patch"} {
 		if v := headerValue(rec.Header, name); v != "" {
 			for _, p := range strings.Split(v, ",") {
-				if m := mediaOf(strings.TrimSpace(p)); m != "" && !contains(types, m) {
+				if m := mediaOf(strings.TrimSpace(p)); m != "" && !slices.Contains(types, m) {
 					types = append(types, m)
 				}
 			}
@@ -442,7 +551,7 @@ func mediaTypesAsked(rec engine.Record) (types []string, source string) {
 		}
 	}
 	for _, m := range mediaToken.FindAllString(strings.ToLower(text), -1) {
-		if !contains(types, m) {
+		if !slices.Contains(types, m) {
 			types = append(types, m)
 		}
 	}
@@ -469,15 +578,6 @@ func headerValue(hs []engine.Header, name string) string {
 		}
 	}
 	return ""
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func clipText(s string, n int) string {

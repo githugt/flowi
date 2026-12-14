@@ -385,5 +385,5 @@
   .lane.named { align-items: center; justify-content: space-between; }
   .line { display: flex; gap: 12px; }
   button.lane.named { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 8px; font: inherit; text-align: left; }
-  .err { color: var(--fail); margin: 0; font-size: var(--fs-sm); }
+  .err { color: var(--fail-text); margin: 0; font-size: var(--fs-sm); }
 </style>

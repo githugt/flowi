@@ -76,5 +76,5 @@
 
 <style>
   code { font-family: var(--mono); }
-  code.fn { color: var(--fail); }
+  code.fn { color: var(--fail-text); }
 </style>

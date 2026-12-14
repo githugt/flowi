@@ -71,7 +71,17 @@ func New(o Options) *Vault { return &Vault{opts: o} }
 // vault and needs no unlock; envName is the environment's name, as users
 // write it in the variable. ok is false when the secret is not set.
 func (v *Vault) Get(e Entry, envName string) (value string, ok bool, err error) {
-	if value, ok := Overridden(v.opts.Environ, envName, e.Name); ok {
+	return v.get(e, envName, Overridden)
+}
+
+// GetCollection is Get for a secret of a collection environment: an environment named like ReservedEnv reads no
+// override, so a collection's "serve" environment cannot read flowi serve's own FLOWI_SECRET_SERVE_… variables.
+func (v *Vault) GetCollection(e Entry, envName string) (value string, ok bool, err error) {
+	return v.get(e, envName, CollectionOverridden)
+}
+
+func (v *Vault) get(e Entry, envName string, override func(environ []string, envName, name string) (string, bool)) (value string, ok bool, err error) {
+	if value, ok := override(v.opts.Environ, envName, e.Name); ok {
 		return value, true, nil
 	}
 	v.mu.Lock()

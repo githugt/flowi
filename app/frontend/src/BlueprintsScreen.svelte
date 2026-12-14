@@ -160,12 +160,11 @@
   .top { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-h); }
   .top strong { white-space: nowrap; }
   .top .muted { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .spacer { flex: 1; }
   .head { display: flex; align-items: flex-start; gap: var(--sp-3); }
   .head .note { flex: 1; }
   .editor { height: 320px; margin: var(--sp-2) 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--sunk); -webkit-user-select: text; user-select: text; }
   .editor :global(.cm-editor) { height: 100%; }
-  .problems { margin: 0 0 var(--sp-2); padding: var(--sp-2); border-radius: var(--r-md); background: var(--fail-t); color: var(--fail); font: var(--fs-sm) var(--mono); white-space: pre-wrap; }
+  .problems { margin: 0 0 var(--sp-2); padding: var(--sp-2); border-radius: var(--r-md); background: var(--fail-t); color: var(--fail-text); font: var(--fs-sm) var(--mono); white-space: pre-wrap; }
   .actions { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
   .tag { flex: none; white-space: nowrap; font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--text); }
   .builtin { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }

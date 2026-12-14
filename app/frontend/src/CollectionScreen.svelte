@@ -825,7 +825,6 @@
   .headline { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   section { margin-top: 12px; }
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .err { color: var(--fail); }
   .counts { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
   .counts div { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 14px; min-width: 96px; }
   .counts dt { color: var(--muted); font-size: var(--fs-xs); }

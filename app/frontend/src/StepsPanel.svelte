@@ -48,7 +48,7 @@
   li.selected { background: var(--tint-sel); border-radius: var(--r-sm); }
   .mark { text-align: center; font-weight: 700; color: var(--muted); transition: color var(--t-base) var(--ease-out); }
   .mark.passed { color: var(--ok); }
-  .mark.failed, .mark.error, .mark.aborted { color: var(--fail); }
+  .mark.failed, .mark.error, .mark.aborted { color: var(--fail-text); }
   .mark.running { color: var(--info); }
   li :global(button) { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .type { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

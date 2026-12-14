@@ -52,6 +52,6 @@ describe('a response that has no answer in it', () => {
 
   it('should dim a response only when it is a previous one that is shown', () => {
     expect(response).toContain('class:stale={previous}')
-    expect(response).toContain('{#if banner.note}<p class="muted">{banner.note}</p>{/if}')
+    expect(response).toContain('{#if banner.note}<p class="muted-note">{banner.note}</p>{/if}')
   })
 })

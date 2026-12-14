@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -17,48 +18,157 @@ import (
 
 const newFileMode fs.FileMode = 0o644
 
-// Apply writes each change atomically: the new content goes to a temporary
-// file in the same directory, which then replaces the target. Existing
-// files keep their permissions; new files get 0644.
+// ErrChangedOnDisk is wrapped by Apply when a change's Old no longer matches the file on disk.
+var ErrChangedOnDisk = errors.New("the file changed on disk")
+
+// Apply writes the changes as one unit. A change with Old set is a
+// compare-and-swap: when the file on disk no longer holds exactly Old, nothing
+// is written and the error wraps ErrChangedOnDisk (Old nil skips the check).
+// Every new content is written to a temporary file in the target's directory
+// and synced first; only then do the renames run, so a failing write leaves
+// every target untouched, and a failing rename puts back the files already
+// replaced. Existing files keep their permissions; new files get 0644.
+//
+// Before: changes were written one after the other, a failure half way left
+// some files new and some old, and Old was never compared, so a concurrent
+// edit was overwritten.
 func Apply(changes []FileChange) error {
-	for _, ch := range changes {
-		if err := writeAtomic(ch.File, ch.New); err != nil {
-			return err
-		}
+	staged, err := stageChanges(changes)
+	if err != nil {
+		return err
 	}
-	return nil
+	defer staged.discard()
+	return staged.commit()
 }
 
-func writeAtomic(file string, data []byte) error {
-	mode := newFileMode
-	if info, err := os.Stat(file); err == nil {
-		mode = info.Mode().Perm()
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("checking %s: %w", file, err)
+// stagedChange is a change whose content sits in a temporary file next to its target.
+type stagedChange struct {
+	file     string
+	tmp      string
+	previous []byte // what the target held, nil when it did not exist
+	mode     fs.FileMode
+}
+
+type stagedChanges []stagedChange
+
+func stageChanges(changes []FileChange) (stagedChanges, error) {
+	var staged stagedChanges
+	for _, ch := range changes {
+		st, err := stageChange(ch)
+		if err != nil {
+			staged.discard()
+			return nil, err
+		}
+		staged = append(staged, st)
 	}
+	return staged, nil
+}
+
+func stageChange(ch FileChange) (stagedChange, error) {
+	st := stagedChange{file: ch.File, mode: newFileMode}
+	current, err := os.ReadFile(ch.File)
+	switch {
+	case err == nil:
+		st.previous = current
+		info, statErr := os.Stat(ch.File)
+		if statErr != nil {
+			return st, fmt.Errorf("checking %s: %w", ch.File, statErr)
+		}
+		st.mode = info.Mode().Perm()
+	case !errors.Is(err, fs.ErrNotExist):
+		return st, fmt.Errorf("checking %s: %w", ch.File, err)
+	}
+	if ch.Old != nil && !bytes.Equal(ch.Old, st.previous) {
+		return st, fmt.Errorf("replacing %s: %w", ch.File, ErrChangedOnDisk)
+	}
+	tmp, err := writeTemp(ch.File, ch.New, st.mode)
+	if err != nil {
+		return st, err
+	}
+	st.tmp = tmp
+	return st, nil
+}
+
+// writeTemp writes data to a synced temporary file in file's directory and returns its name.
+func writeTemp(file string, data []byte, mode fs.FileMode) (string, error) {
 	dir := filepath.Dir(file)
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // collection directories live in user repos and are normally world-readable
-		return fmt.Errorf("creating %s: %w", dir, err)
+		return "", fmt.Errorf("creating %s: %w", dir, err)
 	}
 	tmp, err := os.CreateTemp(dir, ".flowi-*")
 	if err != nil {
-		return fmt.Errorf("creating temporary file for %s: %w", file, err)
+		return "", fmt.Errorf("creating temporary file for %s: %w", file, err)
 	}
-	// Removing the temp file after a successful rename fails harmlessly.
-	defer os.Remove(tmp.Name())
-	if err := writeAndClose(tmp, data, mode); err != nil {
-		return fmt.Errorf("writing %s: %w", file, err)
+	if err := writeSyncClose(tmp, data, mode); err != nil {
+		_ = os.Remove(tmp.Name()) // the write already failed; a leftover temp file is the only harm
+		return "", fmt.Errorf("writing %s: %w", file, err)
 	}
-	if err := os.Rename(tmp.Name(), file); err != nil {
-		return fmt.Errorf("replacing %s: %w", file, err)
+	return tmp.Name(), nil
+}
+
+// commit renames every temporary file over its target, and restores the targets already replaced when one fails.
+func (s stagedChanges) commit() error {
+	for i, st := range s {
+		if err := os.Rename(st.tmp, st.file); err != nil {
+			rollbackErr := s[:i].restore()
+			return errors.Join(fmt.Errorf("replacing %s: %w", st.file, err), rollbackErr)
+		}
+		s[i].tmp = "" // renamed: nothing left to discard
+	}
+	for _, st := range s {
+		syncDir(filepath.Dir(st.file))
 	}
 	return nil
 }
 
-func writeAndClose(f *os.File, data []byte, mode fs.FileMode) error {
+// restore puts back what the replaced targets held before, newest first.
+func (s stagedChanges) restore() error {
+	var errs []error
+	for i := len(s) - 1; i >= 0; i-- {
+		st := s[i]
+		if st.previous == nil {
+			if err := os.Remove(st.file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, fmt.Errorf("rolling back %s: %w", st.file, err))
+			}
+			continue
+		}
+		tmp, err := writeTemp(st.file, st.previous, st.mode)
+		if err == nil {
+			err = os.Rename(tmp, st.file)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("rolling back %s: %w", st.file, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s stagedChanges) discard() {
+	for _, st := range s {
+		if st.tmp != "" {
+			_ = os.Remove(st.tmp) // best effort: the content was never renamed into place
+		}
+	}
+}
+
+// syncDir makes the renames in dir durable. Not every platform can sync a directory, so a failure is ignored.
+func syncDir(dir string) {
+	d, err := os.Open(dir) //nolint:gosec // a directory of the collection being written
+	if err != nil {
+		return
+	}
+	_ = d.Sync()
+	_ = d.Close()
+}
+
+func writeSyncClose(f *os.File, data []byte, mode fs.FileMode) error {
 	_, writeErr := f.Write(data)
+	var syncErr error
+	if writeErr == nil {
+		syncErr = f.Sync()
+	}
 	closeErr := f.Close()
-	if err := errors.Join(writeErr, closeErr); err != nil {
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
 		return err
 	}
 	return os.Chmod(f.Name(), mode)

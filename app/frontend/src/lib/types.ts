@@ -439,6 +439,10 @@ export interface RunView {
   /** The saved report of the run that last finished: what the run inspector reads. Absent before a run. */
   runId?: string
   statuses: Record<string, string>
+  /** A step failed, errored or was aborted: Go's answer (vm.IsFailedStatus), not a comparison of the words here. */
+  failed: boolean
+  /** The steps that did, by id. */
+  failedSteps: string[]
   results: Record<string, string>
   /** The steps the run skipped on purpose (by you, in the flow, or by their when): it went on past them. */
   through?: string[]
@@ -449,6 +453,8 @@ export interface RunView {
 /** A saved run laid out like the live one: what the Steps list and the Timeline need. */
 export interface SavedRunView {
   statuses: Record<string, string>
+  failed: boolean
+  failedSteps: string[]
   results: Record<string, string>
   timeline: TimelineBar[]
 }
@@ -506,6 +512,8 @@ export interface TestView {
 export interface NodeData {
   step: string
   status: string
+  /** The step failed, errored or was aborted (Go decides). */
+  failed: boolean
   instances: number
   duration: string
   input: PartView[]
@@ -521,6 +529,8 @@ export interface NodeData {
 export interface HistoryRow {
   label: string
   status: string
+  /** The run failed, errored or was aborted (Go decides). */
+  failed: boolean
   id: string
   /** A run of the flow itself, not a part of it or a check: only those can be the last green run. */
   counted: boolean
@@ -693,7 +703,7 @@ export interface DiagnosisField {
 
 /** What a failed response means, the evidence for it and what could be done (vm.Diagnosis). */
 export interface Diagnosis {
-  kind: 'auth' | 'validation' | 'rate-limit' | 'media-type' | 'tls' | 'timeout'
+  kind: 'auth' | 'validation' | 'rate-limit' | 'media-type' | 'tls' | 'timeout' | 'refused' | 'dns'
   tone: 'bad' | 'warn'
   title: string
   sub: string

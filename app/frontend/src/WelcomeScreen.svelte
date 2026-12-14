@@ -13,7 +13,12 @@
   import Icon from './Icon.svelte'
   import Logo from './Logo.svelte'
   import Select from './Select.svelte'
-  import { MODEL_LINE, welcomeSteps } from './lib/welcome'
+  import { MODEL_LINE, checkAdded, welcomeSteps } from './lib/welcome'
+  import { startOf } from './lib/home'
+  import { recognise } from './lib/paste'
+  import { ui } from './lib/ui.svelte'
+  import TextInput from './TextInput.svelte'
+  import { WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
 
   interface WelcomeView {
     version: string
@@ -36,9 +41,49 @@
   const firstRequest = $derived(firstOf('request', collections))
   const firstFlow = $derived(firstOf('flow', collections))
 
+  // Steps 3 and 4 read the real state: the journal holds what was sent and run, and a check is one written in a request
+  // (the ones open now, or any added before: markCheckAdded). Before: both were always "not done".
+  let sent = $state(false)
+  const lastSent = $derived(app.panels.history[0]?.id ?? 0)
+  $effect(() => {
+    lastSent
+    app.tree
+    WelcomeService.Journal()
+      .then((v) => (sent = !!(v as unknown as { entries?: unknown[] } | undefined)?.entries?.length))
+      .catch(() => {})
+  })
+  const checked = $derived(checkAdded() || Object.values(app.requests).some((r) => !!r?.current?.Assert?.length))
+
   const steps = $derived(
-    welcomeSteps({ collections: collections.map((c) => c.label), selectedEnv: selected ?? '', environments: environments.length, firstRequest: firstRequest?.label, firstFlow: firstFlow?.label }),
+    welcomeSteps({ collections: collections.map((c) => c.label), selectedEnv: selected ?? '', environments: environments.length, firstRequest: firstRequest?.label, firstFlow: firstFlow?.label, sent, checked }),
   )
+
+  // The start box is Home's: an address or a curl command makes a try-out request, so a first request needs no collection.
+  let typed = $state('')
+  const intent = $derived(startOf(typed))
+  async function startFrom(kind: string, text: string) {
+    try {
+      const secrets = await WorkspaceService.NewScratchFrom(kind, text)
+      typed = ''
+      if (secrets?.length) ui.toast(`A credential in the text was left out. Set ${secrets.join(', ')} in Secrets.`)
+    } catch (e) {
+      ui.fail(e)
+    }
+  }
+  function pasted(e: ClipboardEvent) {
+    const text = e.clipboardData?.getData('text/plain') ?? ''
+    const kind = recognise(text)
+    if (!kind || !(kind.id === 'curl' || kind.id === 'http')) return
+    e.preventDefault()
+    void startFrom(kind.id, text)
+  }
+  function enter() {
+    if (intent === 'url' || intent === 'curl' || intent === 'http') void startFrom(intent, typed)
+  }
+  function newRequest() {
+    if (intent === 'url' || intent === 'curl' || intent === 'http') return void startFrom(intent, typed)
+    WorkspaceService.NewScratchRequest().catch(ui.fail)
+  }
 </script>
 
 <div class="page">
@@ -48,6 +93,13 @@
     <h1>Welcome to Flowi</h1>
     <p class="muted">Version {view?.version ?? ''} · your requests and flows stay on this machine</p>
   </div>
+
+  <!-- The first path needs no collection: paste an address or a curl command, or run the example. -->
+  <div class="start" onpaste={pasted}>
+    <TextInput bind:value={typed} mono label="Send your first request" placeholder="Paste a URL or a curl command" onenter={enter} />
+    <Button variant="primary" onclick={newRequest}>New request</Button>
+  </div>
+  <div class="try"><span class="muted">or</span><Button onclick={() => void tryExample()} title="A small collection with a demo server of its own: its flows run at once">Try the example</Button></div>
 
   <p class="muted model">{MODEL_LINE}</p>
   <h3><span>Get started</span><span class="progress">{steps.filter((x) => x.done).length} of {steps.length}</span></h3>
@@ -60,8 +112,7 @@
           <span class="detail">{s.detail}</span>
         </div>
         {#if i === 0}
-          {#if !s.done}<Button title="A small collection with a demo server of its own: its flows run at once" onclick={() => void tryExample()}>Try the example</Button>{/if}
-          <Button variant={s.done ? 'secondary' : 'primary'} onclick={() => app.openScreen('screen:manager', 'Collections')}>{s.done ? 'Collections' : 'Open…'}</Button>
+          <Button variant="secondary" onclick={() => app.openScreen('screen:manager', 'Collections')}>{s.done ? 'Collections' : 'Open…'}</Button>
         {:else if i === 1 && !s.done}
           {#if environments.length}
             <Select label="Environment" value="" onchange={(e) => app.selectEnvironment(e.currentTarget.value)}>
@@ -80,8 +131,8 @@
 
   <div class="cards">
     <button onclick={() => app.openScreen('screen:import', 'Import')}><span class="sq import"><Icon name="import" size={17} /></span><strong>Import an API</strong><span>OpenAPI, AsyncAPI, Postman, Bruno, Insomnia, Hoppscotch, HAR, curl…</span></button>
-    <button onclick={() => app.openScreen('screen:telemetry', 'Telemetry')}><span class="sq usage"><Icon name="chart" size={17} /></span><strong>Usage reporting</strong><span>Off unless you choose otherwise.</span></button>
   </div>
+  <p class="muted usage">Usage reporting is off unless you choose otherwise. <Button variant="link" onclick={() => app.openScreen('screen:telemetry', 'Telemetry')}>Change</Button></p>
 
   <div class="home"><Button variant="primary" onclick={() => app.openScreen('screen:home', 'Home')}>Go to Home</Button></div>
 
@@ -114,9 +165,13 @@
   .cards button { text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-xl); padding: 14px; font: inherit; display: flex; flex-direction: column; gap: 4px; }
   .sq { width: 32px; height: 32px; border-radius: var(--r-lg); display: grid; place-items: center; margin-bottom: 6px; }
   .cards .sq.import { background: var(--tint-accent); color: var(--accent); }
-  .cards .sq.usage { background: var(--data-t); color: var(--data); }
   .cards button:hover { background: var(--raised-3); }
   .cards span { color: var(--muted); font-size: var(--fs-sm); }
+  .start { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .start :global(.field) { flex: 1; min-width: 0; }
+  .start :global(.field), .start :global(button) { height: 42px; }
+  .try { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); }
+  .usage { margin-top: var(--sp-3); font-size: var(--fs-sm); }
   .home { display: flex; justify-content: center; margin-top: var(--sp-6); }
   .news { margin-top: var(--sp-6); }
   .news summary { cursor: pointer; color: var(--muted); }

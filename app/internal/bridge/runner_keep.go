@@ -61,12 +61,16 @@ func (s *RunnerService) SaveAsFlow(name string) (RunWindow, error) {
 		node string
 		err  error
 	}
+	w := s.app.watch()
 	done := make(chan made, 1)
 	s.app.actor.Do(func() {
 		s.app.workspace.CreateFlowBuilt(coll.Manifest.ID, path, draft, nil,
 			func(node string) { done <- made{node: node} }, func(err error) { done <- made{err: err} })
 	})
-	m := <-done
+	m, werr := await(w, done)
+	if werr != nil {
+		return RunWindow{}, werr
+	}
 	if m.err != nil {
 		return s.refused(m.err)
 	}

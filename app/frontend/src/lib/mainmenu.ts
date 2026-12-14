@@ -20,6 +20,7 @@ export const mainItems: MainItem[] = [
   { label: 'Reopen closed tab', action: 'reopen-tab', shortcut: 'Ctrl+Shift+T' },
   { label: 'Next tab', action: 'next-tab', shortcut: 'Ctrl+Shift+]' },
   { label: 'Previous tab', action: 'previous-tab', shortcut: 'Ctrl+Shift+[' },
+  { label: 'Run flow', action: 'run-flow', separated: true },
   { label: 'Home', action: 'home', separated: true },
   { label: 'Collections…', action: 'collections' },
   { label: 'Import…', action: 'import', shortcut: 'Ctrl+I' },

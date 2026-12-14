@@ -24,6 +24,7 @@ func (w *Workspace) DuplicateRequest(t RequestTarget, path string) (RequestTarge
 // t's own: the original stays where it is. An unknown collection is
 // FLW-WS-005.
 func (w *Workspace) DuplicateRequestTo(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
+	defer w.lockCollection(to)()
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return RequestTarget{}, err
@@ -51,7 +52,7 @@ func (w *Workspace) DuplicateRequestTo(t RequestTarget, to model.ID, path string
 	if err != nil {
 		return RequestTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(to, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(to, file, data, SaveOptions{}); err != nil {
 		return RequestTarget{}, err
 	}
 	w.noteOrigin(to, activityRequest, copied.ID, OriginDuplicated, "copy of "+r.Path)
@@ -73,6 +74,7 @@ func (w *Workspace) DeleteRequest(t RequestTarget) error {
 // id. Path rules are as for NewFlow (FLW-WRITE-002); an unknown flow is
 // FLW-FLOW-002. The canvas layout is not copied: the copy lays itself out.
 func (w *Workspace) DuplicateFlow(t FlowTarget, path string) (FlowTarget, error) {
+	defer w.lockCollection(t.Collection)()
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return FlowTarget{}, err
@@ -97,7 +99,7 @@ func (w *Workspace) DuplicateFlow(t FlowTarget, path string) (FlowTarget, error)
 	if err != nil {
 		return FlowTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(t.Collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(t.Collection, file, data, SaveOptions{}); err != nil {
 		return FlowTarget{}, err
 	}
 	w.noteOrigin(t.Collection, activityFlow, copied.ID, OriginDuplicated, "copy of "+f.Path)

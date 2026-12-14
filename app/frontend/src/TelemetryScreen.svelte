@@ -52,6 +52,5 @@
   .sum { color: var(--muted); font-size: var(--fs-sm); }
   summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
   .none { color: var(--muted); margin: 6px 0 0; }
-  .err { color: var(--fail); }
   pre { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px; font: var(--fs-sm) var(--mono); overflow: auto; -webkit-user-select: text; user-select: text; }
 </style>

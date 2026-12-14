@@ -3,7 +3,8 @@
   // Settings). Pointing at a group opens the whole tree as a floating panel over the canvas (nothing moves); it
   // closes when the pointer leaves, unless pinned open, and stays while a button is held (a request being dragged out
   // of it). "Pin open" puts the sidebar back for this kind of tab.
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import { on } from './lib/bus'
   import { app } from './lib/app.svelte'
   import { isMac } from './lib/commands'
   import { HOVER_OPEN_MS, railTools } from './lib/railtools'
@@ -43,7 +44,7 @@
     { icon: 'variables', title: 'Environments', id: 'environments' as RailGroup },
     { icon: 'flow', title: 'Flows', id: 'flows' as RailGroup },
   ]
-  const groups = $derived(app.advanced ? everyGroup : everyGroup.filter((g) => g.id !== 'flows'))
+  const groups = everyGroup
 
   // Resting the pointer on the rail opens the tree after a moment, so crossing it on the way elsewhere does not; a click
   // (or the keyboard) opens it at once. Before: the tree opened the instant the pointer touched the rail.
@@ -105,17 +106,16 @@
   }
 
   // Cmd/Ctrl+K while the sidebar is folded shows the panel with its Jump to field focused, without pinning it.
-  let seenJump = app.jumpRequests
-  $effect(() => {
-    if (app.jumpRequests === seenJump) return
-    seenJump = app.jumpRequests
-    enter(shown || 'collections')
-    tick().then(() => {
-      const field = wrap?.querySelector<HTMLInputElement>('.jump input')
-      field?.focus()
-      field?.select()
-    })
-  })
+  onMount(() =>
+    on('jump', () => {
+      enter(shown || 'collections')
+      tick().then(() => {
+        const field = wrap?.querySelector<HTMLInputElement>('.jump input')
+        field?.focus()
+        field?.select()
+      })
+    }),
+  )
   // Whatever opened a tab (Enter in the field, a row) puts the panel away.
   let lastActive = app.active
   $effect(() => {

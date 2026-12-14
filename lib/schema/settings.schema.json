@@ -653,6 +653,16 @@
         }
       }
     },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow_outside_collection": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "secrets": {
       "type": "object",
       "additionalProperties": false,

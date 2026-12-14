@@ -176,7 +176,6 @@
   h3 { margin: 22px 0 4px; }
   h4 { margin: 14px 0 4px; color: var(--muted); }
   .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .err { color: var(--fail); }
   .f { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); max-width: 520px; }
   .f span { color: var(--muted); }
   .grid { display: flex; flex-direction: column; gap: 8px; }
@@ -185,7 +184,7 @@
   .num { width: 56px; }
   .totals { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; margin: 8px 0; font-size: var(--fs-sm); }
   .totals.bad { border-color: var(--fail); }
-  .badnote, .badline { color: var(--fail); }
+  .badnote, .badline { color: var(--fail-text); }
   .okline { color: var(--ok); }
   .op { border-bottom: 1px solid var(--line); padding: 6px 2px; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 3px; }
   .op.unused { flex-direction: row; gap: 8px; }

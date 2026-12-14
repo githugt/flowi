@@ -41,7 +41,7 @@
   })
 
   const tabs = $derived(data ? dockTabs(data) : [])
-  const tab = $derived<DockTab | ''>(chosen && tabs.includes(chosen) ? chosen : data ? firstDockTab(tabs, data.status, data.tests.filter((t) => !t.passed).length) : '')
+  const tab = $derived<DockTab | ''>(chosen && tabs.includes(chosen) ? chosen : data ? firstDockTab(tabs, data.failed, data.tests.filter((t) => !t.passed).length) : '')
   const LABELS: Record<DockTab, string> = { input: 'Input', output: 'Output', checks: 'Checks', messages: 'Messages', problems: 'Problems' }
 </script>
 
@@ -50,7 +50,7 @@
 {#if problem || data}
 <div class="shell" in:rise>
 {#if problem}
-  <div class="dock" role="region" aria-label={`What ${step} did`}><div class="body"><p class="muted">Could not load what {step} did: {problem}</p></div></div>
+  <div class="dock" role="region" aria-label={`What ${step} did`}><div class="body"><p class="muted-note">Could not load what {step} did: {problem}</p></div></div>
 {:else if data && data.status}
   {@const d = data}
   <div class="dock" role="region" aria-label={`What ${step} did`}>
@@ -103,11 +103,10 @@
   .foot { display: flex; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
   .status { font-weight: 700; }
   .status.passed { color: var(--ok); }
-  .status.failed, .status.error, .status.aborted { color: var(--fail); }
+  .status.failed, .status.error, .status.aborted { color: var(--fail-text); }
   .test { font-size: var(--fs-sm); color: var(--ok); }
-  .test.fail { color: var(--fail); }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
+  .test.fail { color: var(--fail-text); }
   pre { margin: 2px 0 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
-  .diag { color: var(--fail); }
+  .diag { color: var(--fail-text); }
   .fmt { align-self: flex-end; }
 </style>

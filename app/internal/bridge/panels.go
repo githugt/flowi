@@ -74,11 +74,25 @@ type Panels struct {
 	Opening string `json:"opening"`
 }
 
-func toneNames() map[vm.Tone]string {
-	return map[vm.Tone]string{
-		vm.ToneNone: "none", vm.TonePending: "pending", vm.ToneSuccess: "success", vm.ToneRedirect: "redirect",
-		vm.ToneClientError: "client", vm.ToneServerError: "server", vm.ToneCancelled: "cancelled",
+// toneName is the name the window knows a tone by ("" for one it does not). A switch, not a map built per log line.
+func toneName(t vm.Tone) string {
+	switch t {
+	case vm.ToneNone:
+		return "none"
+	case vm.TonePending:
+		return "pending"
+	case vm.ToneSuccess:
+		return "success"
+	case vm.ToneRedirect:
+		return "redirect"
+	case vm.ToneClientError:
+		return "client"
+	case vm.ToneServerError:
+		return "server"
+	case vm.ToneCancelled:
+		return "cancelled"
 	}
+	return ""
 }
 
 // PanelsService is the run log, the problems and the response history.
@@ -89,7 +103,9 @@ func newPanelsService(a *App) *PanelsService {
 	s := &PanelsService{app: a}
 	// The events carry the whole panel state: the panels are small, and a
 	// run log of 5000 lines is cut to the newest sections.
-	changed := func() { a.emit("panels", s.state()) }
+	// Throttled to about 30 Hz, latest wins: every log line of a run changes the log.
+	t := newThrottle(a.actor, panelsEmitEvery, func() { a.emit("panels", s.state()) })
+	changed := t.Call
 	a.log.OnChange(changed)
 	a.history.OnChange(changed)
 	a.problems.OnChange(changed)
@@ -113,6 +129,7 @@ func (s *PanelsService) IgnoreProblem(collection, code, file, host string) error
 		return errors.New(vm.ErrorText(err))
 	}
 	s.app.actor.Do(func() {
+		s.app.problems.InvalidateIgnored()
 		s.app.problems.DropRun(model.ID(collection), flowi.IgnoreRule{Code: diag.Code(code), File: file, Host: host})
 		s.app.workspace.Load()
 	})
@@ -132,7 +149,10 @@ func (s *PanelsService) DeleteHistory(id int) { s.app.actor.Do(func() { s.app.hi
 // until the files are fixed.
 func (s *PanelsService) ClearProblems() { s.app.actor.Do(s.app.problems.ClearRun) }
 
-const maxLogSections = 30
+const (
+	maxLogSections  = 30
+	panelsEmitEvery = 33 * time.Millisecond
+)
 
 func (s *PanelsService) state() Panels {
 	p := Panels{Log: []LogSection{}, Problems: []ProblemRow{}, History: []HistoryItem{}}
@@ -147,7 +167,7 @@ func (s *PanelsService) state() Panels {
 			if !e.At.IsZero() {
 				at = e.At.Format(time.TimeOnly)
 			}
-			out.Lines = append(out.Lines, LogLine{At: at, Level: e.Level, Step: e.Step, Message: e.Message, Tone: toneNames()[e.Tone], Flow: e.Ref.Flow, StepID: e.Ref.Step})
+			out.Lines = append(out.Lines, LogLine{At: at, Level: e.Level, Step: e.Step, Message: e.Message, Tone: toneName(e.Tone), Flow: e.Ref.Flow, StepID: e.Ref.Step})
 		}
 		p.Log = append(p.Log, out)
 	}

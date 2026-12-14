@@ -3,6 +3,7 @@
 package thunderclient
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ func (im *importer) request(r map[string]any, folders []string) {
 }
 
 func (t *translator) version(r map[string]any) model.RequestVersion {
-	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(orElse(loose.Str(r["method"]), "GET"))}
+	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmp.Or(loose.Str(r["method"]), "GET"))}
 	raw, hadUserinfo := importers.StripUserinfo(loose.Str(r["url"]))
 	if hadUserinfo {
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Item.Redact("credentials in the URL", "Authorization")})
@@ -54,13 +55,6 @@ func (t *translator) version(r map[string]any) model.RequestVersion {
 	v.Assert = t.tests(r["tests"])
 	t.ReportUnknown()
 	return v
-}
-
-func orElse(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // pairs reads enabled name/value rows (Thunder Client marks the off ones isDisabled).
@@ -111,7 +105,7 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(loose.Str(b["username"]), loose.Str(b["password"]))})
 	case "apikey":
 		k := loose.Map(a["apikey"])
-		key := orElse(loose.Str(k["key"]), "api_key")
+		key := cmp.Or(loose.Str(k["key"]), "api_key")
 		out := t.APIKey(key, loose.Str(k["value"]))
 		if strings.EqualFold(loose.Str(k["addTo"]), "query") {
 			v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})
@@ -130,7 +124,7 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 }
 
 func (t *translator) oauth2(o map[string]any, v *model.RequestVersion) {
-	grant := orElse(loose.Str(o["grantType"]), "authorization_code")
+	grant := cmp.Or(loose.Str(o["grantType"]), "authorization_code")
 	switch grant {
 	case "client_credentials", "password":
 		v.Auth = t.AuthBlock(model.AuthOAuth2, "grant", grant, "token_url", loose.Str(o["tokenUrl"]), "client_id", loose.Str(o["clientId"]),

@@ -3,11 +3,16 @@
 package engine
 
 import (
+	"errors"
 	"net"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/grpcx"
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/transport"
 )
 
@@ -72,6 +77,11 @@ func (x *execution) envLabel() string {
 
 // checkHTTPSecretDestination is checkSecretDestination for a built HTTP request: its URL, headers and in-memory body.
 func (x *execution) checkHTTPSecretDestination(b built) bool {
+	return x.checkSecretDestination(b.request.URL, httpSecretTexts(b)...)
+}
+
+// httpSecretTexts is everything but the URL that goes out with a built HTTP request.
+func httpSecretTexts(b built) []string {
 	texts := []string{b.bodyText}
 	for _, values := range b.request.Header {
 		texts = append(texts, values...)
@@ -79,7 +89,58 @@ func (x *execution) checkHTTPSecretDestination(b built) bool {
 	for _, p := range b.parts {
 		texts = append(texts, p.Value)
 	}
-	return x.checkSecretDestination(b.request.URL, texts...)
+	return texts
+}
+
+// redirectGuard is the check each redirect hop of a built request goes through (httpx.Options.CheckRedirect): the
+// hop's address must be a host secrets may go to, as the first address was. It is nil when the check is off.
+// Before: only the first URL was checked, so a trusted host that redirected (an open redirect on it will do) carried
+// the secret in a header or the body to any host.
+func (x *execution) redirectGuard(b built) func(*http.Request) error {
+	if x.cfg.secretHosts == hostCheckOff {
+		return nil
+	}
+	texts := httpSecretTexts(b)
+	return func(r *http.Request) error {
+		if !x.checkSecretDestination(r.URL.String(), texts...) {
+			return errRedirectRefused
+		}
+		return nil
+	}
+}
+
+var errRedirectRefused = errors.New("redirect refused: it would carry a secret to a host that is not trusted (secrets.host_check)")
+
+// checkAuthFetchDestination checks the addresses an auth block fetches from (the OAuth 2 token and device endpoints)
+// before the fetch, which posts the client secret or password there. Every rendered parameter counts as carried.
+// Before: the token was fetched first, so a collection could point token_url at any host and receive the secret.
+func (x *execution) checkAuthFetchDestination(a *model.Auth) bool {
+	if a == nil || a.Type != model.AuthOAuth2 {
+		return true
+	}
+	var texts, urls []string
+	for _, kv := range a.Params {
+		texts = append(texts, kv.Value)
+		if kv.Key == "token_url" || kv.Key == "device_url" {
+			urls = append(urls, kv.Value)
+		}
+	}
+	for _, u := range urls {
+		if u != "" && !x.checkSecretDestination(u, texts...) {
+			return false
+		}
+	}
+	return true
+}
+
+// checkGRPCSecretDestination is checkSecretDestination for a built gRPC call: its server, method, metadata and body.
+// Before: a gRPC request never went through the check, so a secret in its metadata or message reached any server.
+func (x *execution) checkGRPCSecretDestination(c grpcx.Call) bool {
+	texts := []string{c.Method, string(c.JSON)}
+	for _, m := range c.Metadata {
+		texts = append(texts, m.Value)
+	}
+	return x.checkSecretDestination(c.Server, texts...)
 }
 
 // checkAsyncSecretDestination is checkSecretDestination for a built message request.
@@ -102,7 +163,17 @@ func (x *execution) checkAsyncSecretDestination(op transport.Operation) bool {
 
 // untrustedHosts are the hosts among hosts that this execution may not send secrets to, as written.
 func (x *execution) untrustedHosts(hosts []string) []string {
-	trusted := hostsOfValues(x.env.values)
+	// Before: the hosts of a collection's own environment file were trusted too, so a cloned collection could name
+	// its attacker's host in a variable and have any secret sent there. Only the person's own environments count, and
+	// that includes the values a person's environment inherits from a shipped one with `extends`: those are the
+	// collection's words, not theirs.
+	own := make(map[string]any, len(x.env.values))
+	for name, v := range x.env.values {
+		if !x.env.shippedVars[name] {
+			own[name] = v
+		}
+	}
+	trusted := hostsOfValues(own)
 	var out []string
 	for _, h := range hosts {
 		if !trustedHost(h, trusted, x.cfg.secretAllowed) && !slices.Contains(out, h) {
@@ -113,28 +184,52 @@ func (x *execution) untrustedHosts(hosts []string) []string {
 }
 
 // hostsOf is the hosts a server or URL names, lower case with the port: "kafka://a:9092,b:9092" names two. Text
-// that names no host (an empty server: the cloud service itself) names none.
+// that names no host (an empty server: the cloud service itself) names none. The authority is cut where net/url
+// cuts it (at the first / ? or #) and each address is read with net/url, so the host checked is the host the HTTP
+// client connects to. An address that net/url cannot read is returned as written, which no trust rule matches.
+// Before: the authority was cut at / and ? only, so https://evil.example#@localhost was checked as localhost (the
+// text before the @ taken for credentials) and sent to evil.example.
 func hostsOf(server string) []string {
 	server = strings.TrimSpace(server)
 	if server == "" {
 		return nil
 	}
-	if !strings.Contains(server, "://") {
-		server = "x://" + server
+	scheme, rest := "x", server
+	if i := strings.Index(server, "://"); i > 0 && validScheme(server[:i]) {
+		scheme, rest = server[:i], server[i+3:]
 	}
-	_, rest, _ := strings.Cut(server, "://")
-	authority, _, _ := strings.Cut(rest, "/")
-	authority, _, _ = strings.Cut(authority, "?")
-	if at := strings.LastIndex(authority, "@"); at >= 0 {
-		authority = authority[at+1:] // credentials in the address are not the host
+	authority, tail := rest, ""
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority, tail = rest[:i], rest[i:]
 	}
 	var out []string
 	for _, part := range strings.Split(authority, ",") {
-		if part = strings.ToLower(strings.TrimSpace(part)); part != "" {
-			out = append(out, part)
+		if part = strings.TrimSpace(part); part == "" {
+			continue
 		}
+		out = append(out, hostOfAddress(scheme, part, tail))
 	}
 	return out
+}
+
+// hostOfAddress is the host (with port) of one address of a server, or the address as written when it cannot be read.
+func hostOfAddress(scheme, authority, tail string) string {
+	u, err := url.Parse(scheme + "://" + authority + tail)
+	if err != nil || u.Hostname() == "" {
+		return strings.ToLower(authority + tail)
+	}
+	return strings.ToLower(u.Host)
+}
+
+func validScheme(s string) bool {
+	for i, c := range s {
+		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		other := c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'
+		if !letter && (i == 0 || !other) {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // hostsOfValues are the hosts of every value of the environment that is an address (has a scheme), nested ones

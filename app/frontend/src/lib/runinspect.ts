@@ -12,6 +12,8 @@ export interface DiffLine {
 export interface InspectedStep {
   id: string
   status: string
+  /** Go's answer: the step failed, errored or was aborted. */
+  failed: boolean
   startMs: number
   durationMs: number
   baseStatus?: string
@@ -102,6 +104,7 @@ export type DockFilter = 'all' | 'failed' | 'changed'
 export interface DockRow {
   id: string
   status: string
+  failed: boolean
   mark: string
   ran: boolean
   left: number
@@ -116,7 +119,6 @@ export interface DockRow {
   changed: boolean
 }
 
-const BAD = ['failed', 'error', 'aborted']
 
 /** A step that ran: a skipped one, or one the run never reached, did not. */
 const didRun = (status: string) => status !== '' && status !== 'skipped'
@@ -139,6 +141,7 @@ export function dockRows(steps: InspectedStep[], compare: boolean): DockRow[] {
     return {
       id: s.id,
       status: s.status,
+      failed: s.failed,
       mark: statusMark(s.status),
       ran,
       left: ran ? Math.min(share(s.startMs), 99) : 0,
@@ -154,8 +157,8 @@ export function dockRows(steps: InspectedStep[], compare: boolean): DockRow[] {
 
 /** The rows to list: every step, only the ones that went wrong, or those and the ones that differ from the baseline. */
 export function filterDockRows(rows: DockRow[], filter: DockFilter): DockRow[] {
-  if (filter === 'failed') return rows.filter((r) => BAD.includes(r.status))
-  if (filter === 'changed') return rows.filter((r) => r.changed || BAD.includes(r.status))
+  if (filter === 'failed') return rows.filter((r) => r.failed)
+  if (filter === 'changed') return rows.filter((r) => r.changed || r.failed)
   return rows
 }
 

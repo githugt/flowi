@@ -47,7 +47,7 @@
     <EmptyState icon="clock" title="{step} has not run yet" compact />
   {:else}
     <h3>{step} <span class="status {data.status}">{data.status}</span></h3>
-    <p class="muted">{data.instances} {data.instances === 1 ? 'instance' : 'instances'} · {data.duration}</p>
+    <p class="muted-note">{data.instances} {data.instances === 1 ? 'instance' : 'instances'} · {data.duration}</p>
     {#if data.tests.length}
       <h5>Checks</h5>
       {#each data.tests as t}
@@ -81,14 +81,13 @@
   h3 { margin: 0; font-size: var(--fs-md); }
   h4 { margin: 10px 0 2px; font-size: var(--fs-sm); display: flex; justify-content: space-between; align-items: center; }
   h5 { margin: 8px 0 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   .status { font-size: var(--fs-xs); font-weight: 600; margin-left: 6px; }
   .status.passed { color: var(--ok); }
-  .status.failed, .status.error, .status.aborted { color: var(--fail); }
+  .status.failed, .status.error, .status.aborted { color: var(--fail-text); }
   .type { color: var(--muted); font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 6px; }
   .wires { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .test { font-size: var(--fs-sm); color: var(--ok); }
-  .test.fail { color: var(--fail); }
+  .test.fail { color: var(--fail-text); }
   pre { margin: 2px 0 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
-  .diag { color: var(--fail); }
+  .diag { color: var(--fail-text); }
 </style>

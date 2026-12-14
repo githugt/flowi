@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { changedCount, changedInputs, deltaWords, dockRows, filterDockRows, firstChangedLeaf, firstDifferenceWords, pickStep, rerunWords, suggestCheck, variableCount, variableView, type DiffLine, type InspectedStep, type StepInspection, type ValueRow } from './runinspect'
 
 const step = (id: string, status: string, startMs: number, durationMs: number, baseStatus = 'passed', baseStartMs = startMs, baseDurationMs = durationMs, changed = false): InspectedStep => ({
-  id, status, startMs, durationMs, baseStatus, baseStartMs, baseDurationMs, changed,
+  id, status, failed: ['failed', 'error', 'aborted'].includes(status), startMs, durationMs, baseStatus, baseStartMs, baseDurationMs, changed,
 })
 
 const steps = [

@@ -87,7 +87,7 @@ describe('sidebar mode', () => {
   })
 
   it('is wired: the window answers the toggle and tells why it folded', () => {
-    expect(app).toContain('app.sidebarToggles')
+    expect(app).toContain("on('toggle-sidebar'")
     expect(app).toContain('shouldExplainFold(store)')
   })
 })

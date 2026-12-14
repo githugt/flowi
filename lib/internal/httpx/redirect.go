@@ -31,6 +31,11 @@ func redirectPolicy(o Options) func(*http.Request, []*http.Request) error {
 		if len(via) > o.MaxRedirects {
 			return fmt.Errorf("stopped after %d redirects (http.max_redirects)", o.MaxRedirects)
 		}
+		if o.CheckRedirect != nil {
+			if err := o.CheckRedirect(req); err != nil {
+				return err
+			}
+		}
 		forwarded := applyCredentialPolicy(o, via[0], req)
 		if hops, ok := req.Context().Value(hopsKey{}).(*[]Hop); ok && req.Response != nil {
 			*hops = append(*hops, Hop{

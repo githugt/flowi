@@ -20,18 +20,17 @@
     {:else}
       <Field {label}><TextInput secret={f.secret} mono placeholder={f.secret ? (f.suggest || '{{secret.' + f.name + '}}') : ''} value={f.value} ontext={(t) => onparam(f.name, t)} /></Field>
     {/if}
-    {#if f.help}<p class="muted">{f.help}</p>{/if}
-    {#if !f.value && f.emptyNote}<p class="muted">{f.emptyNote}</p>{/if}
+    {#if f.help}<p class="muted-note">{f.help}</p>{/if}
+    {#if !f.value && f.emptyNote}<p class="muted-note">{f.emptyNote}</p>{/if}
     {#if f.secret && !f.value && f.suggest}
-      <p class="muted">Keep it in the vault: <Button variant="link" small onclick={() => onparam(f.name, f.suggest ?? '')}>use {f.suggest}</Button> and Save offers to store its value.</p>
+      <p class="muted-note">Keep it in the vault: <Button variant="link" small onclick={() => onparam(f.name, f.suggest ?? '')}>use {f.suggest}</Button> and Save offers to store its value.</p>
     {/if}
   </div>
 {/each}
-<p class="muted">Every value is a template. Keep credentials out of the file: {'{{secret.name}}'} reads the vault. The request is signed or authenticated as it is sent.</p>
+<p class="muted-note">Every value is a template. Keep credentials out of the file: {'{{secret.name}}'} reads the vault. The request is signed or authenticated as it is sent.</p>
 
 <style>
   .param { display: flex; flex-direction: column; gap: 3px; }
   .choice { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .label { color: var(--muted); font-size: var(--fs-xs); }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
 </style>

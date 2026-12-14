@@ -196,7 +196,6 @@ func (a *App) Start(ctx context.Context) {
 		})
 		a.workspace.Load()
 		a.workspace.Watch(ctx)
-		a.problems.Refresh()
 		a.tracing.vm.Reload() // traces flow from the first send, without the Tracing page being opened
 	})
 	go a.lockVaultWhenIdle(ctx)
@@ -377,15 +376,22 @@ func (a *App) KeepEdits() (lost bool) {
 // KeepFlowEdits stores the unsaved edits of every open flow, which have no edit
 // slot, for the next start (FlowService.Open brings them back). It returns the
 // first failure; the quit then stays cancelled. Call it off the actor.
-func (a *App) KeepFlowEdits() (err error) {
+func (a *App) KeepFlowEdits() error {
+	// The copies are taken on the actor, the writes happen here, off it.
+	var jobs []func() error
 	a.actor.Do(func() {
 		for _, o := range a.flows.docs {
-			if err = o.doc.KeepEdits(); err != nil {
-				return
+			if job := o.doc.KeepEditsJob(); job != nil {
+				jobs = append(jobs, job)
 			}
 		}
 	})
-	return err
+	for _, job := range jobs {
+		if err := job(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DirtyEnvironments counts the environments with unsaved edits: they cannot be

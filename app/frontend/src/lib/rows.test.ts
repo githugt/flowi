@@ -38,14 +38,14 @@ describe('dockTabs', () => {
 
 describe('firstDockTab', () => {
   it('opens a failed step on its problems, and a passed step on the first tab', () => {
-    expect(firstDockTab(['input', 'output', 'problems'], 'failed')).toBe('problems')
-    expect(firstDockTab(['input', 'output', 'problems'], 'passed')).toBe('input')
+    expect(firstDockTab(['input', 'output', 'problems'], true)).toBe('problems')
+    expect(firstDockTab(['input', 'output', 'problems'], false)).toBe('input')
   })
   it('opens on the checks when a check failed and there are no problems', () => {
-    expect(firstDockTab(['input', 'output', 'checks'], 'failed', 1)).toBe('checks')
-    expect(firstDockTab(['input', 'output', 'checks'], 'failed', 0)).toBe('input')
+    expect(firstDockTab(['input', 'output', 'checks'], true, 1)).toBe('checks')
+    expect(firstDockTab(['input', 'output', 'checks'], true, 0)).toBe('input')
   })
   it('gives nothing when there is no tab', () => {
-    expect(firstDockTab([], 'failed')).toBe('')
+    expect(firstDockTab([], true)).toBe('')
   })
 })

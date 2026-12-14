@@ -71,8 +71,7 @@
   .hooks { position: absolute; inset: 0; display: flex; flex-direction: column; }
   header { height: var(--head-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
   .dirty { color: var(--accent); font-size: var(--fs-xs); }
-  .spacer { flex: 1; }
-  .err { margin: 0; padding: 6px 12px; color: var(--fail); }
+  .err { margin: 0; padding: 6px 12px; color: var(--fail-text); }
   .phases { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; }
   section { display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--line); }
   h4 { margin: 0; padding: 6px 12px; font-size: var(--fs-sm); }

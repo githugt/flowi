@@ -130,16 +130,16 @@ describe('the tabs that do not fit', () => {
 describe('the mark on the run inspector\'s tab', () => {
   it('Given no flow or no run Then there is no mark', () => {
     expect(inspectorMark(undefined)).toBe('')
-    expect(inspectorMark({ running: false, statuses: {} })).toBe('')
+    expect(inspectorMark({ running: false, failed: false, statuses: {} })).toBe('')
   })
 
   it('Given a run going on Then it is marked as running, whatever it did so far', () => {
-    expect(inspectorMark({ running: true, runId: 'r1', statuses: { a: 'failed' } })).toBe('run')
+    expect(inspectorMark({ running: true, runId: 'r1', failed: true, statuses: { a: 'failed' } })).toBe('run')
   })
 
   it('Given a finished run Then a failed step makes a failure mark, and otherwise it passed', () => {
-    expect(inspectorMark({ running: false, runId: 'r1', statuses: { a: 'passed', b: 'failed' } })).toBe('fail')
-    expect(inspectorMark({ running: false, runId: 'r1', statuses: { a: 'passed', b: 'error' } })).toBe('fail')
-    expect(inspectorMark({ running: false, runId: 'r1', statuses: { a: 'passed', b: 'skipped' } })).toBe('ok')
+    expect(inspectorMark({ running: false, runId: 'r1', failed: true, statuses: { a: 'passed', b: 'failed' } })).toBe('fail')
+    expect(inspectorMark({ running: false, runId: 'r1', failed: true, statuses: { a: 'passed', b: 'error' } })).toBe('fail')
+    expect(inspectorMark({ running: false, runId: 'r1', failed: false, statuses: { a: 'passed', b: 'skipped' } })).toBe('ok')
   })
 })

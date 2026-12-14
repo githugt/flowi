@@ -4,6 +4,10 @@ export interface WelcomeInput {
   environments: number
   firstRequest?: string
   firstFlow?: string
+  /** A request was sent or a flow run (the journal is not empty). */
+  sent?: boolean
+  /** A check was added to a request. */
+  checked?: boolean
 }
 
 export interface WelcomeStep {
@@ -26,7 +30,28 @@ export function welcomeSteps(i: WelcomeInput): WelcomeStep[] {
       detail: i.collections.length ? i.collections.join(', ') : 'A collection is a folder of YAML files, ideally in your git repo. Open one, or create a new one.',
     },
     { done: !!i.selectedEnv, title: 'Choose an environment', detail: i.selectedEnv ? `Using ${i.selectedEnv}.` : i.environments ? 'Requests read {{env.…}} values from it.' : 'Create one for values like base_url.' },
-    { done: false, title: 'Send a request or run a flow', detail: example },
-    { done: false, title: 'Add a check', detail: 'Open a request, go to the Assert tab, add response.status == 200, and send again. A failed check fails the run.' },
+    // Before: both were hard-coded not done, so the list could never get past 2 of 4.
+    { done: !!i.sent, title: 'Send a request or run a flow', detail: i.sent ? 'Done: see it in the journal on Home.' : example },
+    { done: !!i.checked, title: 'Add a check', detail: 'Open a request, go to the Assert tab, add response.status == 200, and send again. A failed check fails the run.' },
   ]
+}
+
+const CHECK_KEY = 'flowi.welcome.checkAdded'
+
+/** Remembers on this machine that a check was added: the checklist's last step reads it. */
+export function markCheckAdded(): void {
+  try {
+    localStorage.setItem(CHECK_KEY, '1')
+  } catch {
+    // storage may be blocked: the step then stays open
+  }
+}
+
+/** Whether a check was ever added in this app. */
+export function checkAdded(): boolean {
+  try {
+    return localStorage.getItem(CHECK_KEY) === '1'
+  } catch {
+    return false
+  }
 }

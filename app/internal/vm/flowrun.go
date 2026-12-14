@@ -57,25 +57,31 @@ type FlowRun struct {
 	result  engine.RunResult
 	vars    map[string]any // the flow's variables when the last run ended (masked)
 	// seed is a saved run a part run reads in place of this window's results, while RunPartEditedFrom starts one.
-	seed     *flowi.RunDetail
-	err      string
-	hold     bool     // skipped steps keep what the last run gave them
-	breaks   []string // steps to pause before when debugging; not saved in the file
-	dbg      *debugSession
-	paused   string // the step a debug session waits before
-	onStatus []func(node, status string)
-	onChange []func()
-	onPrompt []func(engine.AuthPrompted)
-	log      *RunLog   // where a run's messages go; nil keeps them out of the log
-	logNode  string    // the flow's tree node, so a log line can take the person to its step
-	own      ownership // which steps are this flow's own, for the lines that can open one
-	warnings int       // the warnings of the last run
+	seed        *flowi.RunDetail
+	err         string
+	hold        bool     // skipped steps keep what the last run gave them
+	breaks      []string // steps to pause before when debugging; not saved in the file
+	dbg         *debugSession
+	paused      string // the step a debug session waits before
+	onStatus    []func(node, status string)
+	onSettled   []func() // after a batch of events that changed a status
+	statusMoved bool
+	onChange    []func()
+	onPrompt    []func(engine.AuthPrompted)
+	log         *RunLog   // where a run's messages go; nil keeps them out of the log
+	logNode     string    // the flow's tree node, so a log line can take the person to its step
+	own         ownership // which steps are this flow's own, for the lines that can open one
+	warnings    int       // the warnings of the last run
 	// reported is what the last run warned about, as the engine said it, for the Problems panel; ignored says which
 	// warnings the collection chose not to be told about (read when the run starts), and onWarnings hears the rest.
 	reported   diag.List
 	ignored    func(diag.Diagnostic) bool
 	ignoreFor  func(flowi.FlowTarget) func(diag.Diagnostic) bool
 	onWarnings []func(flowi.FlowTarget, diag.List)
+
+	saved        *savedSeed // the flow's latest saved run, kept by LoadSavedSeed
+	startPending bool       // a part run waits for the saved run to load
+	savedGen     int        // counts forgetSavedSeed calls, so a load that began before one does not store its older result
 }
 
 // NewFlowRun returns the run view-model of doc.
@@ -103,6 +109,11 @@ func (r *FlowRun) Warnings() int { return r.warnings }
 
 // OnStatus registers f to run when a node's shown status changes.
 func (r *FlowRun) OnStatus(f func(node, status string)) { r.onStatus = append(r.onStatus, f) }
+
+// OnStatusSettled registers f to run once after each batch of engine events that changed at least one node's status.
+//
+// Before: a screen that redrew in OnStatus drew once per status, so a batch of 100 events sent 100 whole run views.
+func (r *FlowRun) OnStatusSettled(f func()) { r.onSettled = append(r.onSettled, f) }
 
 // OnChange registers f to run when the run starts, ends or fails.
 func (r *FlowRun) OnChange(f func()) { r.onChange = append(r.onChange, f) }
@@ -207,6 +218,23 @@ func (r *FlowRun) RunPartEdited(env string, inputs map[string]string, node strin
 //
 // edits are variables a part run starts with a changed value (see RunPartEdited); a whole run has none.
 func (r *FlowRun) start(env string, inputs map[string]string, only []string, purpose string, edits map[string]string) {
+	// A part run reads the saved run for the steps this window has no result for; that is read off the UI goroutine
+	// first. Before: it was read here, up to 50 reports from disk with the window frozen.
+	if only != nil && r.saved == nil && !r.w.inline {
+		if r.startPending {
+			return // a click while the saved run loads: the first one starts it
+		}
+		r.startPending = true
+		r.LoadSavedSeed(func() {
+			r.startPending = false
+			r.begin(env, inputs, only, purpose, edits)
+		})
+		return
+	}
+	r.begin(env, inputs, only, purpose, edits)
+}
+
+func (r *FlowRun) begin(env string, inputs map[string]string, only []string, purpose string, edits map[string]string) {
 	opts := flowi.RunOptions{Env: env, Inputs: inputs, Only: only, Trigger: "app", Purpose: purpose}
 	if r.doc.Dirty() {
 		draft := r.doc.Draft() // try the edits without saving them
@@ -350,6 +378,7 @@ func startsOrWaits(e engine.Event) bool {
 
 func (r *FlowRun) finish(o runOutcome) {
 	r.running, r.cancel = false, nil
+	r.forgetSavedSeed()
 	if o.err != nil {
 		r.err = ErrorText(o.err)
 	} else {
@@ -394,80 +423,115 @@ func (r *FlowRun) OnPrompt(f func(engine.AuthPrompted)) { r.onPrompt = append(r.
 
 func (r *FlowRun) apply(events []engine.Event) {
 	hooked := false
+	r.statusMoved = false
 	defer func() {
+		if r.statusMoved {
+			r.statusMoved = false
+			for _, f := range r.onSettled {
+				f()
+			}
+		}
 		if hooked {
 			r.changed() // the hook ticks on the cards are part of the view
 		}
 	}()
 	for _, e := range events {
-		switch ev := e.(type) {
-		case engine.RunStarted:
-			if r.began.IsZero() { // the first one is the run's; a nested run must not move the clock
-				r.began = ev.At
-			}
-		case engine.NodeStarted:
-			d := r.detail(ev.Node)
-			if !ev.At.IsZero() {
-				if r.starts == nil {
-					r.starts = map[string]time.Time{}
-				}
-				r.starts[ev.Path] = ev.At
-				if d.Began.IsZero() || ev.At.Before(d.Began) {
-					d.Began = ev.At
-				}
-			}
-			if d.Status == "" || d.Status == "passed" || d.Status == "skipped" {
-				r.setStatus(ev.Node, "running")
-			}
-		case engine.AuthPrompted:
-			for _, f := range r.onPrompt {
-				f(ev)
-			}
-		case engine.Log:
-			r.logLine(ev.Message, ev.Node)
-		case engine.Digest:
-			for line := range strings.SplitSeq(strings.TrimRight(ev.Text, "\n"), "\n") {
-				r.logLine(line, ev.Node)
-			}
-		case engine.Warning:
-			if r.ignored != nil && r.ignored(ev.Diag) {
-				continue
-			}
-			r.warnings++
-			r.reported = append(r.reported, ev.Diag)
-			if r.log != nil {
-				r.log.Add("⚠ " + string(ev.Diag.Code) + ": " + diag.Text(ev.Diag))
-			}
-		case engine.HookFinished:
+		if r.applyOne(e) {
 			hooked = true
-			node := nodeOfPath(ev.Path)
-			if r.hooks[node] == nil {
-				r.hooks[node] = map[string]string{}
-			}
-			r.hooks[node][HookKey(ev.Phase, ev.Level, ev.Index)] = string(ev.Status)
-		case engine.RecordCaptured:
-			rec := ev.Record
-			r.detail(ev.Node).Record = &rec
-		case engine.NodeFinished:
-			d := r.detail(ev.Node)
-			d.Instances++
-			d.Duration += ev.Duration
-			if at, ok := r.starts[ev.Path]; ok {
-				delete(r.starts, ev.Path)
-				if end := at.Add(ev.Duration); end.After(d.Ended) {
-					d.Ended = end
-				}
-			}
-			d.Outputs = ev.Outputs
-			d.Tries, d.Outcomes, d.Reason = ev.Tries, ev.Outcomes, ev.Reason
-			d.Diags = append(d.Diags, DiagLines(ev.Diags)...)
-			status := string(ev.Status)
-			if d.Status != "running" && statusRank(d.Status) > statusRank(status) {
-				status = d.Status // an earlier instance did worse
-			}
-			r.setStatus(ev.Node, status)
 		}
 	}
+}
+
+// applyOne folds one engine event into the run's state. It reports whether the event was a hook finishing.
+func (r *FlowRun) applyOne(e engine.Event) (hooked bool) {
+	switch ev := e.(type) {
+	case engine.RunStarted:
+		r.applyRunStarted(ev)
+	case engine.NodeStarted:
+		r.applyNodeStarted(ev)
+	case engine.AuthPrompted:
+		for _, f := range r.onPrompt {
+			f(ev)
+		}
+	case engine.Log:
+		r.logLine(ev.Message, ev.Node)
+	case engine.Digest:
+		for line := range strings.SplitSeq(strings.TrimRight(ev.Text, "\n"), "\n") {
+			r.logLine(line, ev.Node)
+		}
+	case engine.Warning:
+		r.applyWarning(ev)
+	case engine.HookFinished:
+		r.applyHookFinished(ev)
+		return true
+	case engine.RecordCaptured:
+		rec := ev.Record
+		r.detail(ev.Node).Record = &rec
+	case engine.NodeFinished:
+		r.applyNodeFinished(ev)
+	}
+	return false
+}
+
+func (r *FlowRun) applyRunStarted(ev engine.RunStarted) {
+	if r.began.IsZero() { // the first one is the run's; a nested run must not move the clock
+		r.began = ev.At
+	}
+}
+
+func (r *FlowRun) applyNodeStarted(ev engine.NodeStarted) {
+	d := r.detail(ev.Node)
+	if !ev.At.IsZero() {
+		if r.starts == nil {
+			r.starts = map[string]time.Time{}
+		}
+		r.starts[ev.Path] = ev.At
+		if d.Began.IsZero() || ev.At.Before(d.Began) {
+			d.Began = ev.At
+		}
+	}
+	if d.Status == "" || d.Status == "passed" || d.Status == "skipped" {
+		r.setStatus(ev.Node, "running")
+	}
+}
+
+func (r *FlowRun) applyWarning(ev engine.Warning) {
+	if r.ignored != nil && r.ignored(ev.Diag) {
+		return
+	}
+	r.warnings++
+	r.reported = append(r.reported, ev.Diag)
+	if r.log != nil {
+		r.log.Add("⚠ " + string(ev.Diag.Code) + ": " + diag.Text(ev.Diag))
+	}
+}
+
+func (r *FlowRun) applyHookFinished(ev engine.HookFinished) {
+	node := nodeOfPath(ev.Path)
+	if r.hooks[node] == nil {
+		r.hooks[node] = map[string]string{}
+	}
+	r.hooks[node][HookKey(ev.Phase, ev.Level, ev.Index)] = string(ev.Status)
+}
+
+func (r *FlowRun) applyNodeFinished(ev engine.NodeFinished) {
+	d := r.detail(ev.Node)
+	d.Instances++
+	d.Duration += ev.Duration
+	if at, ok := r.starts[ev.Path]; ok {
+		delete(r.starts, ev.Path)
+		if end := at.Add(ev.Duration); end.After(d.Ended) {
+			d.Ended = end
+		}
+	}
+	d.Outputs = ev.Outputs
+	d.Tries, d.Outcomes, d.Reason = ev.Tries, ev.Outcomes, ev.Reason
+	d.Diags = append(d.Diags, DiagLines(ev.Diags)...)
+	status := string(ev.Status)
+	if d.Status != "running" && statusRank(d.Status) > statusRank(status) {
+		status = d.Status // an earlier instance did worse
+	}
+	r.setStatus(ev.Node, status)
 }
 
 // logLine writes a message of a step to the run log, with the step to open when it is clicked.
@@ -495,6 +559,7 @@ func (r *FlowRun) setStatus(node, status string) {
 	if d, ok := r.details[node]; ok {
 		d.Status = status
 	}
+	r.statusMoved = true
 	for _, f := range r.onStatus {
 		f(node, status)
 	}
@@ -518,19 +583,12 @@ type ownership struct {
 
 func ownNodes(f model.Flow) ownership {
 	o := ownership{nodes: map[string]bool{}, subflows: map[string]bool{}}
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for _, n := range list {
-			o.nodes[n.ID] = true
-			if n.Type == "subflow" {
-				o.subflows[n.ID] = true
-			}
-			for _, child := range n.Children() {
-				walk(child)
-			}
+	for n := range model.Walk(f.Nodes) {
+		o.nodes[n.ID] = true
+		if n.Type == "subflow" {
+			o.subflows[n.ID] = true
 		}
 	}
-	walk(f.Nodes)
 	return o
 }
 

@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -233,25 +234,16 @@ func pageImpactOf(rep analysis.Report) PageImpact {
 
 // consumerNote says where a broken consumer is and what it cannot find.
 func consumerNote(c analysis.Consumer) string {
-	where := firstNonEmpty(c.Hook, joinNonEmpty(" · ", c.Flow, c.Node), c.File)
+	where := cmp.Or(c.Hook, joinNonEmpty(" · ", c.Flow, c.Node), c.File)
 	if c.Reason != "" {
 		return where + ": " + c.Reason
 	}
 	for _, r := range c.Reads {
 		if r.Status == analysis.Broken {
-			return where + " reads " + firstNonEmpty(r.Target, r.Expr)
+			return where + " reads " + cmp.Or(r.Target, r.Expr)
 		}
 	}
 	return where
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 func joinNonEmpty(sep string, vals ...string) string {
@@ -297,7 +289,7 @@ func pageDriftOf(c model.Collection, runs []flowDrift) map[string]PageDrift {
 					d.Changed++
 				}
 				if len(d.Notes) < maxDriftNotes {
-					d.Notes = append(d.Notes, fmt.Sprintf("%d %s: %s", q.Status, diff.Path, firstNonEmpty(diff.Detail, string(diff.Kind))))
+					d.Notes = append(d.Notes, fmt.Sprintf("%d %s: %s", q.Status, diff.Path, cmp.Or(diff.Detail, string(diff.Kind))))
 				}
 			}
 			if run.at.After(newest[q.Request]) {

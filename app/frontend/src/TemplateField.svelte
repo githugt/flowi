@@ -327,7 +327,7 @@
   .p-variable.v-env, .p-variable.v-value { color: var(--info); background: var(--info-t); }
   .p-variable.v-secret { color: var(--data); background: var(--data-t); }
   .p-variable.v-generator { color: var(--literal); }
-  .p-unknown-variable { color: var(--fail); text-decoration: underline wavy; }
+  .p-unknown-variable { color: var(--fail-text); text-decoration: underline wavy; }
   .p-unknown-variable.v-missing { background: var(--fail-t); border-radius: var(--r-sm); }
   .p-fragment { color: var(--muted); }
   .setchip { cursor: pointer; }

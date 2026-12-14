@@ -303,7 +303,7 @@ func (b *serveBuild) assembleSchedules() {
 		}
 		jobs = append(jobs, job)
 	}
-	so := scheduler.Options{Jobs: jobs, Runs: b.mgr, Await: b.mgr.Await, Now: b.o.Now, Sleep: b.o.Sleep, Logger: b.log}
+	so := scheduler.Options{Jobs: jobs, Runs: b.mgr, Await: b.mgr.Await, Now: b.o.Now, Sleep: b.o.Sleep, Logger: b.log, Environ: b.w.opts.Environ}
 	if b.store != nil {
 		so.Claim = b.store.Claim
 	}

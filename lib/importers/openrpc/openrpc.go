@@ -8,6 +8,7 @@
 package openrpc
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -69,13 +70,13 @@ func (im *importer) environment(root map[string]any) {
 
 func (im *importer) method(m map[string]any) {
 	name := loose.Str(m["name"])
-	it := importers.Item{Name: cmpOr(name, "method"), Source: im.at()}
+	it := importers.Item{Name: cmp.Or(name, "method"), Source: im.at()}
 	if name == "" {
 		it.Skip("the method has no name")
 		im.result.Items = append(im.result.Items, it)
 		return
 	}
-	path := im.taken.Unique(cmpOr(importers.FileName(name), "method"))
+	path := im.taken.Unique(cmp.Or(importers.FileName(name), "method"))
 	it.Name = path
 	byName := loose.Str(m["paramStructure"]) == "by-name"
 	params := paramsOf(loose.List(m["params"]), firstExampleValues(m), byName)
@@ -188,16 +189,9 @@ func (im *importer) examples(path string, m map[string]any) {
 		if result == nil {
 			continue
 		}
-		name := cmpOr(importers.FileName(loose.Str(ex["name"])), fmt.Sprintf("example-%d", i+1))
+		name := cmp.Or(importers.FileName(loose.Str(ex["name"])), fmt.Sprintf("example-%d", i+1))
 		body := map[string]any{"jsonrpc": jsonrpc.Version, "result": result["value"], "id": 1}
 		im.result.Examples = append(im.result.Examples, importers.Example{RequestPath: path, Name: name, Version: "1", Status: 200,
 			Headers: []importers.Header{{Name: "Content-Type", Value: "application/json"}}, Body: body})
 	}
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

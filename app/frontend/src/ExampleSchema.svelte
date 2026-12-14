@@ -50,10 +50,10 @@
     <IconButton icon="close" label="Hide the schema" onclick={onhide} />
   </header>
   {#if !schema.available}
-    <p class="muted">{schema.why}</p>
+    <p class="muted-note">{schema.why}</p>
   {:else}
     <Segmented size="xs" label="Schema mode" value={mode} onpick={(id) => (picked = id as 'inferred' | 'specified')} items={[{ id: 'inferred', label: 'Inferred' }, { id: 'specified', label: 'Specified' }]} />
-    <p class="muted">
+    <p class="muted-note">
       {#if mode === 'inferred'}
         Learned from {schema.examples} {schema.examples === 1 ? 'example' : 'examples'} and {schema.saved} {schema.saved === 1 ? kind.savedNouns[0] : kind.savedNouns[1]}. It follows them as they change.
       {:else}
@@ -107,7 +107,7 @@
         {#if !(mode === 'specified' ? schema.specified : schema.inferred).length}<EmptyState compact icon="schema" title="Nothing to list" hint="The examples of this outcome have no JSON body." />{/if}
       </div>
       {#if mode === 'inferred' && outcomeNote}
-        <p class="muted">Removed fields are gone from this example only; the others still have them, so they stay in the schema but become optional.</p>
+        <p class="muted-note">Removed fields are gone from this example only; the others still have them, so they stay in the schema but become optional.</p>
       {/if}
       {#if mode === 'specified'}
         {#if problems.length}
@@ -115,7 +115,7 @@
             <div>
               <b>{schema.problems.length} {schema.problems.length === 1 ? 'problem' : 'problems'}</b>
               <ul>{#each problems as p, i (i)}<li><b>{p.from}:</b> {p.message}</li>{/each}</ul>
-              {#if schema.problems.length > problems.length}<p class="muted">and {schema.problems.length - problems.length} more</p>{/if}
+              {#if schema.problems.length > problems.length}<p class="muted-note">and {schema.problems.length - problems.length} more</p>{/if}
               {#if schema.newFields}<Button small onclick={() => act(() => ExamplesService.AddNewFields(node, doc))}>Add the new fields</Button>{/if}
             </div>
           </div>
@@ -134,7 +134,6 @@
   .card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); min-width: 0; align-self: start; }
   header { display: flex; align-items: center; }
   h3 { margin: 0; font-size: var(--fs-md); flex: 1; }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   .impact { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warn-t); font-size: var(--fs-sm); }
   .impact ul { margin: 4px 0 0; padding-left: 18px; }
   code { font: var(--fs-sm) var(--mono); }

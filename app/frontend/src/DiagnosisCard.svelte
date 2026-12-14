@@ -181,7 +181,7 @@
   .diag { flex: none; border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); background: var(--panel); border-radius: var(--r-xl); box-shadow: 0 6px 24px color-mix(in srgb, var(--fail) 10%, transparent); overflow: hidden; -webkit-user-select: text; user-select: text; animation: diagin var(--t-slow) var(--ease-out); }
   .diag.warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
   .head { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px 8px; }
-  .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fail-t); color: var(--fail); font-weight: 800; }
+  .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fail-t); color: var(--fail-text); font-weight: 800; }
   .warn .ico { background: var(--warn-t); color: var(--warn); }
   h3 { margin: 0; font-size: var(--fs-lg); font-weight: 650; line-height: 1.35; }
   .sub { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }

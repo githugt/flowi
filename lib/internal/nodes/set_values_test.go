@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/vault"
 )
 
 func setNode(values ...model.SetValue) model.Node {
@@ -79,5 +80,30 @@ func TestSet_Given_a_value_that_is_not_a_number_calc_style_When_run_Then_the_tem
 
 	if len(out.Diags) == 0 {
 		t.Fatalf("want a diagnostic; vars %v", s.Vars.Snapshot())
+	}
+}
+
+// Before: set tok = "{{secret.x}}" with keep: global stored the secret unmasked.
+func TestSet_Given_a_kept_value_that_holds_a_secret_When_run_Then_it_is_not_kept_and_a_diagnostic_says_so(t *testing.T) {
+	s, _, _ := flowState()
+	var kept []string
+	s.Keep = func(_, name string, _ any) bool { kept = append(kept, name); return true }
+	n := setNode(
+		model.SetValue{Name: "tok", From: "literal", Value: "Bearer hunter2", Keep: "global"},
+		model.SetValue{Name: "plain", From: "literal", Value: "fine", Keep: "global"},
+	)
+
+	out := runOutcome(t, n, s)
+
+	if len(out.Diags) != 1 || len(kept) != 1 || kept[0] != "plain" {
+		t.Fatalf("diags %v kept %v", out.Diags, kept)
+	}
+}
+
+func TestHoldsSecret_should_look_inside_maps_and_lists(t *testing.T) {
+	m := vault.NewMasker("hunter2")
+
+	if !HoldsSecret(m, map[string]any{"a": []any{"x hunter2"}}) || HoldsSecret(m, map[string]any{"a": []any{"x"}, "n": 1}) || HoldsSecret(nil, "hunter2") {
+		t.Fatal("wrong answer")
 	}
 }

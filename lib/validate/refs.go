@@ -27,9 +27,9 @@ type refSite struct {
 	pinnedPath string
 }
 
-func refSites(c model.Collection) []refSite {
+func refSites(c model.Collection, all []sites.Located[model.Node]) []refSite {
 	var out []refSite
-	for _, n := range sites.AllNodes(c) {
+	for _, n := range all {
 		switch {
 		case n.Value.Request != nil:
 			out = append(out, refSite{
@@ -50,9 +50,9 @@ func refSites(c model.Collection) []refSite {
 
 // checkOverlayNames reports request steps that name a flowi overlay their
 // request's collection does not have (FLW-OVL-002).
-func checkOverlayNames(ix *index, c model.Collection) diag.List {
+func checkOverlayNames(ix *index, c model.Collection, all []sites.Located[model.Node]) diag.List {
 	var out diag.List
-	for _, n := range sites.AllNodes(c) {
+	for _, n := range all {
 		call := n.Value.Request
 		if call == nil || call.Overlay == "" || call.Request.ID == "" {
 			continue
@@ -70,10 +70,11 @@ func checkOverlayNames(ix *index, c model.Collection) diag.List {
 
 func checkRefs(ix *index) diag.List {
 	var out diag.List
-	for _, c := range ix.collections {
-		out = append(out, checkOverlayNames(ix, c)...)
-		out = append(out, checkConnections(ix, c)...)
-		for _, site := range refSites(c) {
+	for ci, c := range ix.collections {
+		all := ix.nodes[ci]
+		out = append(out, checkOverlayNames(ix, c, all)...)
+		out = append(out, checkConnections(ix, c, all)...)
+		for _, site := range refSites(c, all) {
 			if site.ref.ID == "" {
 				continue // the codec already reported the missing id
 			}

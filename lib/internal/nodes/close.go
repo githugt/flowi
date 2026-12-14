@@ -4,6 +4,7 @@ package nodes
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,14 +47,14 @@ func runClose(_ context.Context, n model.Node, s *State) Outcome {
 	}
 	var closed, notOpen []any
 	what := "closed " + strings.Join(names, ", ")
-	if containsName(names, CloseAll) {
+	if slices.Contains(names, CloseAll) {
 		count := s.Runtime.CloseAllConnections()
 		what = "closed all connections (" + strconv.Itoa(count) + " open)"
 		closed = []any{count}
 	} else {
 		missing := s.Runtime.CloseConnections(names)
 		for _, name := range names {
-			if containsName(missing, name) {
+			if slices.Contains(missing, name) {
 				notOpen = append(notOpen, name)
 				s.Emit.Warn(warning(newDiag(n, diag.CodeAsyncNotOpen, map[string]string{"name": name})))
 				continue
@@ -68,15 +69,6 @@ func runClose(_ context.Context, n model.Node, s *State) Outcome {
 func warning(d diag.Diagnostic) diag.Diagnostic {
 	d.Severity = diag.SeverityWarning
 	return d
-}
-
-func containsName(names []string, name string) bool {
-	for _, n := range names {
-		if n == name {
-			return true
-		}
-	}
-	return false
 }
 
 // connectionNames renders the connections parameter: a string holds names separated by commas, a list one each. A

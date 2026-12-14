@@ -137,14 +137,14 @@
   .head code { font: 650 var(--fs-md) var(--mono); word-break: break-all; }
   code { font-family: var(--mono); font-size: var(--fs-sm); }
   .sub { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
-  .sub.err { color: var(--fail); }
+  .sub.err { color: var(--fail-text); }
   .big { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 6px 10px; background: var(--sunk); border-radius: var(--r-md); word-break: break-all; }
   .big code { font-size: var(--fs-md); }
   table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); margin: 4px 0; }
   th, td { padding: 3px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; vertical-align: top; }
   th { width: 88px; white-space: nowrap; color: var(--muted); padding-right: var(--sp-2); }
   tr.cur th, tr.cur td { color: var(--text); font-weight: 600; }
-  td.none { color: var(--fail); font-style: italic; }
+  td.none { color: var(--fail-text); font-style: italic; }
   td.none code { font-family: inherit; }
   .note { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
   .cand { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; background: var(--raised); border-radius: var(--r-md); font-size: var(--fs-sm); }

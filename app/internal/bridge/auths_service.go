@@ -58,6 +58,7 @@ func (s *AuthsService) State() AuthsView {
 // Before: the screen sent each of these and moved on at once, so a refusal came as a notice somewhere else and the form
 // had already been closed or cleared.
 func (s *AuthsService) settle(start func(done func(error))) error {
+	w := s.app.watch()
 	out := make(chan error, 1)
 	s.app.actor.Do(func() {
 		start(func(err error) {
@@ -67,7 +68,7 @@ func (s *AuthsService) settle(start func(done func(error))) error {
 			out <- err
 		})
 	})
-	return <-out
+	return awaitErr(w, out)
 }
 
 var errNoAuthName = errors.New("give the authentication a name: requests use it by that name")

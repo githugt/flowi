@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -117,7 +118,7 @@ func schemasOf(c model.Collection, in []schemaInput) PageSchemas {
 			where := PageWhere{Request: s.Request, Node: s.Node, Part: label, Where: path}
 			props, _ := node["properties"].(map[string]any)
 			if len(props) >= minSharedFields {
-				key := strings.Join(sortedKeys(props), "\x00")
+				key := strings.Join(slices.Sorted(maps.Keys(props)), "\x00")
 				shapes[key] = append(shapes[key], where)
 			}
 			for name, v := range props {
@@ -217,7 +218,7 @@ func walkSchema(s map[string]any, path string, visit func(path string, node map[
 	}
 	if props, ok := s["properties"].(map[string]any); ok {
 		visit(path, s)
-		for _, name := range sortedKeys(props) {
+		for _, name := range slices.Sorted(maps.Keys(props)) {
 			if sub, ok := props[name].(map[string]any); ok {
 				walkSchema(sub, path+"."+name, visit)
 			}
@@ -258,15 +259,6 @@ func typeKey(s map[string]any) string {
 	return strings.Join(kept, "|")
 }
 
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
 // dedupeWhere drops a place listed twice and puts them in a steady order.
 func dedupeWhere(in []PageWhere) []PageWhere {
 	out := slices.Clone(in)
@@ -296,19 +288,10 @@ func shapeName(where []PageWhere) string {
 		counts[name]++
 	}
 	best, n := "body", 0
-	for _, name := range sortedKeysInt(counts) {
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
 		if counts[name] > n {
 			best, n = name, counts[name]
 		}
 	}
 	return best
-}
-
-func sortedKeysInt(m map[string]int) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

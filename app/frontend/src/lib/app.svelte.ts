@@ -7,6 +7,7 @@ import { onEvent } from './events'
 import { forgetNodeUi } from './nodeui'
 import { forgetKeptEditors } from './keptEditors'
 import { ui } from './ui.svelte'
+import { emit } from './bus'
 import { latest } from './latest'
 import { errorText } from './errors'
 import { live } from './live'
@@ -31,7 +32,7 @@ import { checkNewPassphrase, newPassphraseProblem } from './passphrase'
 import { inkForChosenAccent } from './contrast'
 import { ClosedSet } from './closedset'
 import { copy } from './clip'
-import { sameData } from './same'
+import { sameData, sameRaw } from './same'
 import { holdingReceived, keepResponse, missingResponse } from './received'
 import { helpUrl } from './helplinks'
 import { openExternal } from './openurl'
@@ -55,9 +56,9 @@ export interface Tab {
 const UNDO_MS = 8000
 
 class AppState {
-  tree = $state<Tree | null>(null)
+  tree = $state.raw<Tree | null>(null)
   /** What the sidebar remembers for this person: the starred collections and the recently opened requests and flows. */
-  sidebar = $state<SidebarMemory>({ favourites: [], recent: [] })
+  sidebar = $state.raw<SidebarMemory>({ favourites: [], recent: [] })
   /** The open request uses {{env.…}} values and no environment is selected: set by MissingBar, which the chip reads to turn amber. */
   envWanted = $state(false)
   tabs = $state<Tab[]>([])
@@ -78,7 +79,7 @@ class AppState {
   // Whether the replayer and the schedule runner are working, kept from their events so the footer can say so after
   // their screen is closed. Both start stopped, and only the person starts them.
   services = $state<ServiceState>(structuredClone(noServices))
-  panels = $state<Panels>({ log: [], problems: [], summary: '', history: [], opening: '' })
+  panels = $state.raw<Panels>({ log: [], problems: [], summary: '', history: [], opening: '' })
   error = $state('')
   marked = $state<string[]>([])
   /** The row a dragged row would be put before or after (reordering the tree). */
@@ -86,25 +87,12 @@ class AppState {
   treeDrop = $state<{ id: string; after: boolean; into?: boolean } | null>(null)
   /** Where a Shift-click range of marked rows starts: the row last clicked. */
   markAnchor = $state('')
-  /** Counts the requests to filter the tree (the "Filter the sidebar" command): the open sidebar, or the panel floating from the rail, focuses its Jump to field. */
-  jumpRequests = $state(0)
-  /** Bumped by the palette's Send command; the open request's editor sends when it changes. */
-  sendRequests = $state(0)
-  /** Counts the asks to keep the try-out request in front: its editor shows its Save dialog. */
-  keepRequests = $state(0)
-  /** Counts the asks to run the flow in front, as sendRequests does for a send. */
-  runRequests = $state(0)
   /** The words "Find anything" opens with, once; read when it opens, so it is not reactive. */
   findSeed = ''
-  /** The palette's "Show the code": the section the open request should show, and how many times it was asked. */
-  panelRequests = $state(0)
-  panelWanted = ''
   /** The command palette (Cmd/Ctrl+Shift+P) is open. */
   paletteOpen = $state(false)
   /** The palette is open as "Find anything" (Cmd/Ctrl+K): the workspace's requests, flows, variables and more, grouped. */
   findMode = $state(false)
-  /** Counts the requests to open the Activity panel (the footer chip, "Activity" in Find anything): the chip answers them. */
-  activityRequests = $state(0)
   /** Each flow tab's canvas pan and zoom, so switching tabs does not reset it. Not reactive: only the canvas reads it, on mount. */
   canvasViews: Record<string, { x: number; y: number; k: number }> = {}
   /** True once the last session's tabs are back: before that, the tab list is not worth keeping. */
@@ -113,8 +101,6 @@ class AppState {
   // Go repeats the question until it is answered, and the window also asks when it starts: a repeat
   // must not open the dialog again, which would cancel the one showing.
   /** Text pasted into a request's address that PasteOffer offers to fill the request from or import. */
-  /** Counts the requests to fold or unfold the sidebar (Ctrl+B): the window that owns the sidebar answers them. */
-  sidebarToggles = $state(0)
   /** When the sidebar folds by itself: kept in the browser's storage. */
   sidebarMode = $state<SidebarMode>(loadMode(safeStorage()))
   setSidebarMode(mode: SidebarMode) {
@@ -204,13 +190,13 @@ class AppState {
   async init() {
     // An event that repeats what is held is dropped: replacing a deep $state with an equal copy wakes every reader.
     onEvent('workspace', (data) => {
-      if (!sameData(this.tree, data)) this.tree = data as Tree
+      if (!sameRaw(this.tree, data)) this.tree = data as Tree
       void this.refreshEnvIssues()
     })
     // The vault is read to see which secrets hold a value, so the answer comes after the event, not with it.
     onEvent('secrets', () => void this.refreshEnvIssues())
     onEvent('sidebar', (data) => {
-      if (!sameData(this.sidebar, data)) this.sidebar = data as SidebarMemory
+      if (!sameRaw(this.sidebar, data)) this.sidebar = data as SidebarMemory
     })
     onEvent('flow', (data) => {
       const v = data as unknown as FlowView
@@ -274,7 +260,7 @@ class AppState {
       this.services.schedules = { state: r?.state ?? 'stopped', triggerAddr: r?.triggerAddr ?? '', upcoming: r?.upcoming?.length ?? 0 }
     })
     onEvent('panels', (data) => {
-      if (!sameData(this.panels, data)) this.panels = data as Panels
+      if (!sameRaw(this.panels, data)) this.panels = data as Panels
     })
     // The vault needs its passphrase (no OS keychain holds its key); Go waits for the answer.
     // A question asked before this window listened (a reload) is still open: ask it now.
@@ -367,21 +353,20 @@ class AppState {
     // Cmd/Ctrl+K opens the search of the whole workspace; pressed again it closes. The sidebar's field is still one
     // command away ("Filter the sidebar"). Before: it only moved the cursor to that field.
     if (action === 'jump') return void this.toggleFind()
-    if (action === 'filter-sidebar') return void this.jumpRequests++
-    if (action === 'activity') return void this.activityRequests++
+    if (action === 'filter-sidebar') return void emit('jump')
+    if (action === 'activity') return void emit('activity')
     // The footer's tabs that belong to an editor: the run inspector of a flow, the results of a request.
     if (action === 'show-run-inspector') return void this.showFooterTab('inspector', 'flow', 'Open a flow first: the run inspector shows what its last run did.')
     if (action === 'show-results') return void this.showFooterTab('results', 'request', 'Open a request first: Results show what its checks, extractions and outcomes do with its response.')
-    if (action === 'send') return void this.sendRequests++
-    if (action.startsWith('panel:')) {
-      this.panelWanted = action.slice('panel:'.length)
-      return void this.panelRequests++
-    }
+    // The palette's Send runs the flow when a flow is in front; Run flow says so without a request to send.
+    if (action === 'run-flow') return void (this.flows[this.active] ? emit('run') : ui.toast('Open a flow first: Run flow runs the one in front.'))
+    if (action === 'send') return void (this.flows[this.active] ? emit('run') : emit('send'))
+    if (action.startsWith('panel:')) return void emit('panel', action.slice('panel:'.length))
     // Both name a collection from the open tab (or ask), so they work from the palette with no row to point at.
     if (action === 'build-flow') return void this.forCollection('Build a flow in', (c) => this.buildFlowIn(c))
     if (action === 'review-changes') return void this.forCollection('Review changes of', (c) => this.openScreen(changesNode(c.id), `Changes · ${c.label}`))
     if (action === 'save-all') return void this.saveAll()
-    if (action === 'toggle-sidebar') return void this.sidebarToggles++
+    if (action === 'toggle-sidebar') return void emit('toggle-sidebar')
     if (action.startsWith('sidebar-mode:')) {
       const mode = action.slice('sidebar-mode:'.length)
       if (mode === 'auto' || mode === 'open' || mode === 'manual') this.setSidebarMode(mode)
@@ -593,13 +578,22 @@ class AppState {
     await this.open(n)
   }
 
-  /** The tree node with this id, wherever it is in the tree. */
-  find(id: string, nodes: TreeNode[] = this.tree?.roots ?? []): TreeNode | undefined {
-    for (const n of nodes) {
-      if (n.id === id) return n
-      const inner = n.children && this.find(id, n.children)
-      if (inner) return inner
+  /** Every tree node by id, rebuilt once per tree change: find is called for every tab in derived values. */
+  #byId = $derived.by(() => {
+    const map = new Map<string, TreeNode>()
+    const walk = (nodes: TreeNode[]) => {
+      for (const n of nodes) {
+        if (!map.has(n.id)) map.set(n.id, n)
+        if (n.children) walk(n.children)
+      }
     }
+    walk(this.tree?.roots ?? [])
+    return map
+  })
+
+  /** The tree node with this id, wherever it is in the tree. */
+  find(id: string): TreeNode | undefined {
+    return this.#byId.get(id)
   }
 
   isDirty(id: string): boolean {

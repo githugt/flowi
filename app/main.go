@@ -73,8 +73,14 @@ func run() error {
 	if len(openProblems) > 0 {
 		slog.Warn("the workspace opened with problems", "Event", "WorkspaceOpenProblems", "Count", len(openProblems))
 	}
-	emit := func(name string, data any) { wails.Event.Emit(name, data) }
-	app = bridge.NewApp(backend.New(ws, uithread.NewGuard(false)), bridge.NewActor(ctx), emit,
+	emit := bridge.DedupeEmit(func(name string, data any) { wails.Event.Emit(name, data) })
+	// The guard learns which goroutine is the UI actor, so a library call made on it is caught: it panics when
+	// FLOWI_DEBUG_UITHREAD is set (development), and is logged once per call otherwise.
+	// Before: the guard was never marked, so it checked nothing.
+	guard := uithread.NewGuard(os.Getenv("FLOWI_DEBUG_UITHREAD") != "")
+	actor := bridge.NewActor(ctx)
+	actor.MarkGuard(guard)
+	app = bridge.NewApp(backend.New(ws, guard), actor, emit,
 		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpenProblems(openProblems), bridge.WithWorkspaceFile(ws), bridge.WithSpecOverlays(ws), bridge.WithCollectionVariables(ws))
 
 	wails = application.New(application.Options{
@@ -82,6 +88,7 @@ func run() error {
 		Description: "Flowi",
 		OnShutdown: func() {
 			app.Shutdown()
+			_ = ws.Close() // stops the example's demo server and removes its folder; Close never fails today
 			closeTracing(tracer)
 		},
 		// Cmd+Q and the Quit menu item do not close the window first, so the

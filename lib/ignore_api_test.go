@@ -120,9 +120,40 @@ func TestReadIgnoreFile_Given_hand_written_entries_Then_they_are_read_and_a_typo
 		t.Fatal(err)
 	}
 
-	got, _ := readIgnoreFile(file)
+	got, _, _ := readIgnoreFile(file)
 
 	if len(got) != 2 || got[0].Code != diag.CodeSpecSecurity || got[1].Host != "a.example.test" {
 		t.Fatalf("rules = %v", got)
+	}
+}
+
+// Before: a malformed ignore file read as "no rules" without a word, and the next IgnoreProblem overwrote it.
+func TestIgnoredProblems_Given_a_malformed_file_Then_it_is_an_error_and_a_change_keeps_the_file(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, IgnoredProblemsFile)
+	bad := "ignore:\n  - code: [unclosed\n"
+	if err := os.WriteFile(file, []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	rules, data, err := readIgnoreFile(file)
+	changeErr := (&Workspace{}).applyIgnoreChange(root, func(r []IgnoreRule) []IgnoreRule { return append(r, IgnoreRule{Code: diag.CodeSpecSecurity}) })
+
+	if err == nil || len(rules) != 0 || string(data) != bad {
+		t.Fatalf("rules %v err %v", rules, err)
+	}
+	if changeErr == nil {
+		t.Fatal("a change over a file that was not understood must be refused")
+	}
+	if got, _ := os.ReadFile(file); string(got) != bad {
+		t.Fatalf("the file was rewritten: %q", got)
+	}
+}
+
+func TestReadIgnoreFile_Given_no_file_Then_no_rules_and_no_error(t *testing.T) {
+	rules, data, err := readIgnoreFile(filepath.Join(t.TempDir(), IgnoredProblemsFile))
+
+	if err != nil || rules != nil || data != nil {
+		t.Fatalf("rules %v data %q err %v", rules, data, err)
 	}
 }

@@ -88,7 +88,7 @@ func publish(ctx context.Context, client *awssns.Client, op transport.Operation,
 		return fmt.Errorf("publishing to %s: %w", op.Channel, err)
 	}
 	m := *op.Send
-	m.Direction, m.At = "sent", op.Now()
+	m.Direction, m.At = transport.DirectionSent, op.Now()
 	m.Headers = append(append([]transport.Header(nil), m.Headers...), transport.Header{Name: "message_id", Value: aws.ToString(out.MessageId)})
 	res.Sent = &m
 	return nil

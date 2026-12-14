@@ -26,6 +26,8 @@
   import { activityItems, serviceItems } from './lib/activity'
   import { changesChip, changesNode, type ReviewBrief } from './lib/changes'
   import { untrack } from 'svelte'
+  import { onEvent } from './lib/events'
+  import { keyRows } from './lib/footerkeys'
   import { dock } from './lib/motion'
   import { TAB_LABEL, TAB_TIP, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from './lib/footertabs'
   import { closeFooterPanel, footerDock, openFooterTab } from './lib/footerdock.svelte'
@@ -63,8 +65,8 @@
   // Where the tab in front lives: its collection, the git branch there and, on hover, the folder.
   let where = $state<LocationView>({ name: '', path: '', branch: '', scratch: false, collection: '' })
   // Before: it was read only when the tab in front changed, so after `git switch` in a terminal the footer named the
-  // old branch. It is read again when the window gets the focus back (the usual way back from a terminal), and
-  // every 15 s while it is visible.
+  // old branch. It is read again when the window gets the focus back (the usual way back from a terminal).
+  // Before: that also ran every 15 s while the window was visible, and each run was a git status.
   let refresh = $state(0)
   $effect(() => {
     const node = app.active
@@ -73,29 +75,44 @@
       if (node === app.active) where = v
     })
   })
-  $effect(() => {
-    const again = () => {
-      if (!document.hidden) refresh++
-    }
-    const timer = setInterval(again, 15_000)
-    window.addEventListener('focus', again)
-    document.addEventListener('visibilitychange', again)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', again)
-      document.removeEventListener('visibilitychange', again)
-    }
-  })
 
   // How many items of that collection differ from the last commit: a chip beside the branch that opens the Changes
-  // screen. It shows only when something differs, and is read again whenever the location is.
+  // screen. It shows only when something differs. Before: it was read every 15 s and at every focus change, each time
+  // parsing the collection and running git. Now it is read when the collection in front changes, when the workspace
+  // reloads its files (after a short quiet), and when the window gets the focus back, at most once per BRIEF_FOCUS_GAP.
   let brief = $state<ReviewBrief | undefined>()
+  let briefTick = $state(0)
+  let briefAt = 0
+  const BRIEF_QUIET_MS = 400
+  const BRIEF_FOCUS_GAP_MS = 30_000
+  $effect(() => {
+    let quiet: ReturnType<typeof setTimeout> | undefined
+    const offTree = onEvent('workspace', () => {
+      clearTimeout(quiet)
+      quiet = setTimeout(() => briefTick++, BRIEF_QUIET_MS)
+    })
+    const back = () => {
+      if (document.hidden) return
+      refresh++
+      if (Date.now() - briefAt >= BRIEF_FOCUS_GAP_MS) briefTick++
+    }
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      offTree()
+      clearTimeout(quiet)
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', back)
+    }
+  })
   $effect(() => {
     const c = where.collection
+    void briefTick
     if (!c || where.scratch) {
       brief = undefined
       return
     }
+    briefAt = Date.now()
     CollectionService.ChangesBrief(c).then(
       (v) => {
         if (c === where.collection) brief = v as unknown as ReviewBrief
@@ -263,10 +280,10 @@
         <DetailsPane />
       {:else if open === 'log'}
         {#if !app.panels.log.length}<p class="muted">Sent requests and runs are logged here.</p>{/if}
-        {#each app.panels.log as sec}
+        {#each keyRows(app.panels.log, (sec) => sec.title) as { row: sec, key } (key)}
           <details open>
             <summary>{sec.title || 'Earlier'}</summary>
-            {#each sec.lines as l}
+            {#each keyRows(sec.lines, (l) => `${l.at}|${l.level}|${l.step}|${l.message}`) as { row: l, key } (key)}
               <div class="line {l.tone}"><span class="t">{l.at}</span><span class="lvl {l.level}">{l.level}</span>{#if l.flow && l.stepId}<span class="st"><Button variant="link" small title={`Show the step ${l.step} in its flow`} onclick={() => showStep(l.flow!, l.stepId!)}>{l.step}</Button></span>{:else}<span class="st" title={l.step}>{l.step}</span>{/if}<span>{l.message}</span></div>
             {/each}
           </details>
@@ -283,7 +300,7 @@
       {:else if open === 'problems'}
         {#if app.panels.opening && items}<p class="opening" role="status">{app.panels.opening} Fix the files below; Refresh checks them again.</p>{/if}
         {#if !items}<EmptyState icon="checks" title="No problems" compact />{/if}
-        {#each app.panels.problems as p}
+        {#each keyRows(app.panels.problems, (p) => `${p.code}|${p.node ?? ''}|${p.where}|${p.message}`) as { row: p, key } (key)}
           <!-- A row is text, so it can be selected and copied; a click that selected nothing opens the problem, and the
                Open button does the same for the keyboard.
                Before: the row was one button, whose text cannot be selected. -->
@@ -298,7 +315,7 @@
         {/each}
       {:else}
         {#if !app.panels.history.length}<p class="muted">Responses of this session appear here.</p>{/if}
-        {#each app.panels.history as h}
+        {#each app.panels.history as h (h.id)}
           <div class="hrow">
             <button class="prob" onclick={() => openExchange(h.id, h.node)}><span class="where">{h.at}</span><span class="msg">{h.title}</span>{#if h.detail}<span class="where">{h.detail}</span>{/if}</button>
             <IconButton icon="close" size={12} danger label="Delete this response" hint="Delete this response from the history" onclick={() => ui.confirm('Delete response', `Forget "${h.title}" from this session's history?`, () => PanelsService.DeleteHistory(h.id))} />
@@ -330,7 +347,7 @@
   .dotmark.run { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
   .pillmark { align-self: center; padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 16px; font-variant-numeric: tabular-nums; }
   .pillmark.ok { background: var(--ok-t); color: var(--ok); }
-  .pillmark.bad { background: var(--fail-t); color: var(--fail); }
+  .pillmark.bad { background: var(--fail-t); color: var(--fail-text); }
   .svcs { display: inline-flex; margin-left: auto; }
   .svcs + .where-tab { margin-left: 8px; }
   .svc :global(.dot) { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--ok); }
@@ -345,7 +362,7 @@
   .branch { color: var(--text); }
   .chg { margin-left: 6px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; cursor: pointer; background: var(--info-t); color: var(--info); }
   .chg.warn { background: var(--warn-t); color: var(--warn); }
-  .chg.fail { background: var(--fail-t); color: var(--fail); }
+  .chg.fail { background: var(--fail-t); color: var(--fail-text); }
   .sum { color: var(--muted); font-size: var(--fs-sm); margin-left: 12px; }
   .body { overflow: auto; padding: 6px 12px; border-top: 1px solid var(--line); background: var(--sunk); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; }
   .body.flush { padding: 0; font-family: var(--font, system-ui); }
@@ -358,12 +375,12 @@
   .t, .st { color: var(--muted); }
   .st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .runtext { padding: 0 8px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
-  .lvl.ERROR { color: var(--fail); }
+  .lvl.ERROR { color: var(--fail-text); }
   .lvl.WARN { color: var(--warn); }
   .success { color: var(--ok); }
   .redirect { color: var(--info); }
   .client { color: var(--warn); }
-  .server { color: var(--fail); }
+  .server { color: var(--fail-text); }
   .pending { color: var(--pending); }
   .cancelled { color: var(--muted); }
   .prob { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 3px 0; }

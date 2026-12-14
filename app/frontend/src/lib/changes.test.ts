@@ -89,7 +89,7 @@ describe('the Changes screen wiring', () => {
     const screen = (await import('../ChangesScreen.svelte?raw')).default as string
 
     expect(footer).toContain('changesNode(where.collection)')
-    expect(app).toContain('<ChangesScreen node={tab.node} />')
+    expect(app).toContain("import('./ChangesScreen.svelte')") // lazy: its own chunk
     expect(screen).toContain('CollectionService.Changes(id)')
     expect(screen).not.toMatch(/<Button[^>]*>\s*(Commit|Stage|Revert|Reset|Discard|Checkout)/)
     // Read-only on git. The one write is "Move to secrets" (the request's file and the vault), which asks first and never calls git.

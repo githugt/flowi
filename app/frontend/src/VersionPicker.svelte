@@ -43,6 +43,5 @@
 
 <style>
   .btn { height: 32px; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 8px; font: inherit; white-space: nowrap; }
-  .muted { color: var(--muted); }
   .caret { display: inline-flex; vertical-align: middle; color: var(--muted); }
 </style>

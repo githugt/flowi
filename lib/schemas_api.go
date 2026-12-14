@@ -19,6 +19,7 @@ import (
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
 	"github.com/githugt/flowi/lib/store"
+	"github.com/githugt/flowi/lib/transport"
 )
 
 // SchemaPart names one schema of a request version: the body it sends, the
@@ -145,7 +146,7 @@ func samplesOf(rec engine.Record) []schemaSample {
 	add(SchemaPart{Kind: "request"}, requestJSON(rec))
 	if rec.HasMessages() { // async and gRPC: every message received is a "message"
 		for _, m := range rec.Messages {
-			if m.Direction == "received" {
+			if m.Direction == transport.DirectionReceived {
 				add(SchemaPart{Kind: "message"}, m.Body.JSON)
 			}
 		}
@@ -303,11 +304,11 @@ func (s schemaChecker) Check(c model.Collection, r model.Request, version string
 // request r, without learning from it. found is false when none is kept.
 func (s schemaChecker) Match(c model.Collection, r model.Request, version string, status int, body any) ([]engine.SchemaViolation, bool) {
 	t := RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
-	schema, _, ok := s.w.SchemaFor(t, version, SchemaPart{Kind: "response", Status: status})
+	compiled, ok := s.w.compiledSchemaFor(t, version, SchemaPart{Kind: "response", Status: status})
 	if !ok {
 		return nil, false
 	}
-	vs, err := schemainfer.Validate(schema, body)
+	vs, err := compiled.Validate(body)
 	if err != nil {
 		return nil, false // an unusable stored schema checks nothing
 	}
@@ -322,11 +323,11 @@ func (s schemaChecker) violations(t RequestTarget, version string, part SchemaPa
 	if sample == nil {
 		return nil
 	}
-	schema, _, ok := s.w.SchemaFor(t, version, part)
+	compiled, ok := s.w.compiledSchemaFor(t, version, part)
 	if !ok {
 		return nil
 	}
-	vs, err := schemainfer.Validate(schema, sample)
+	vs, err := compiled.Validate(sample)
 	if err != nil {
 		return nil // an unusable stored schema checks nothing
 	}

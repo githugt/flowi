@@ -247,7 +247,7 @@ func (s *RequestService) openDoc(node string) (func() func(), error) {
 		s.app.workspace.SetLabel(node, shownLabel(s.app.workspace, node, req))
 		s.publish(node, o)
 	})
-	req.OnEdit(o.snip.Refresh)
+	req.OnEdit(o.snip.RefreshSoon)
 	o.snip.OnChange(func() { s.publish(node, o) })
 	o.snip.Refresh()
 	s.reqs[node] = o
@@ -311,9 +311,13 @@ func (s *RequestService) NewVersion(node, label string) error {
 // true, deleting nothing, when the file has comments the rewrite would lose:
 // ask, then call it again with dropComments.
 func (s *RequestService) DeleteVersion(node string, dropComments bool) (needsConfirm bool, err error) {
+	w := s.app.watch()
 	done := make(chan error, 1)
 	s.with(node, func(o *openRequest) { o.req.DeleteVersion(dropComments, func(err error) { done <- err }) })
-	err = <-done // the vm answers on the actor, after the save worker is done; this call is not on the actor
+	err, werr := await(w, done) // the vm answers on the actor, after the save worker is done; this call is not on the actor
+	if werr != nil {
+		return false, werr
+	}
 	if vm.IsDropsComments(err) {
 		return true, nil
 	}
@@ -496,6 +500,7 @@ func (s *RequestService) PinExample(node, name string) (string, error) {
 		file string
 		err  error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
 		ex, ok := s.app.send.LastFor(o.req.Target())
@@ -511,7 +516,10 @@ func (s *RequestService) PinExample(node, name string) (string, error) {
 			ch <- result{file, err}
 		})
 	})
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return "", werr
+	}
 	return r.file, r.err
 }
 
@@ -570,6 +578,7 @@ func (s *RequestService) compare(node string, with int) (ResponseDiffView, error
 		view ResponseDiffView
 		err  error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
 		shown, ok := s.shownExchange(o)
@@ -614,7 +623,10 @@ func (s *RequestService) compare(node string, with int) (ResponseDiffView, error
 			Headers: changeViews(d.Headers), Body: changeViews(d.Body), BodyMode: d.BodyMode, Truncated: d.Truncated, Hidden: d.Hidden, Volatile: d.Volatile,
 		}}
 	})
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return ResponseDiffView{}, werr
+	}
 	return r.view, r.err
 }
 
@@ -631,6 +643,7 @@ func (s *RequestService) BugReport(node string) (BugReportView, error) {
 		view BugReportView
 		err  error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
 		ex, ok := s.app.send.LastFor(o.req.Target())
@@ -645,7 +658,10 @@ func (s *RequestService) BugReport(node string) (BugReportView, error) {
 		rep := bugreport.Build(*ex.Result.Record, opts)
 		ch <- result{view: BugReportView{Text: rep.Markdown, Masked: append([]string{}, rep.Masked...)}}
 	})
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return BugReportView{}, werr
+	}
 	return r.view, r.err
 }
 

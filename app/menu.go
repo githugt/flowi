@@ -43,6 +43,10 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 		menuAction{"Reopen closed tab", "CmdOrCtrl+Shift+T", "reopen-tab"},
 		menuAction{"Next tab", "CmdOrCtrl+Shift+]", "next-tab"},
 		menuAction{"Previous tab", "CmdOrCtrl+Shift+[", "previous-tab"},
+		menuAction{"", "", ""},
+		// No accelerator: Ctrl+Enter is the editor's own key and runs the flow from the page; a menu shortcut as well
+		// would run it twice.
+		menuAction{"Run flow", "", "run-flow"},
 	)
 	addEditMenu(menu)
 	add(menu.AddSubmenu("Workspace"),

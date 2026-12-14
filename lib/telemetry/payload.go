@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 )
 
 // ErrNotInCatalogue is returned for an event, field or value the catalogue
@@ -39,10 +40,10 @@ func (c Client) Sanitised() Client {
 	if !versionPattern.MatchString(c.Version) {
 		c.Version = "unknown"
 	}
-	if !contains(knownOS(), c.OS) {
+	if !slices.Contains(knownOS(), c.OS) {
 		c.OS = "other"
 	}
-	if !contains(knownArch(), c.Arch) {
+	if !slices.Contains(knownArch(), c.Arch) {
 		c.Arch = "other"
 	}
 	return c

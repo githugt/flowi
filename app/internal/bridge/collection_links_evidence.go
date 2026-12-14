@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -55,7 +56,7 @@ func storedValuesOf(records []engine.Record) (recordedValues, []sourceField) {
 func walkValues(v any, path, name string, visit func(path, name string, v any)) {
 	switch x := v.(type) {
 	case map[string]any:
-		for _, k := range sortedKeys(x) {
+		for _, k := range slices.Sorted(maps.Keys(x)) {
 			walkValues(x[k], path+"."+k, k, visit)
 		}
 	case []any:

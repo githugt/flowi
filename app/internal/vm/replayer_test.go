@@ -338,3 +338,46 @@ func TestReplayer_Given_a_restart_Then_call_numbers_do_not_repeat(t *testing.T) 
 		t.Fatalf("call 3 is %+v (found %v), want the new call", got, ok)
 	}
 }
+
+// settleClose runs Close on its own goroutine and acts as the UI goroutine until it returns.
+func (q *uiQueue) settleClose(closeFn func()) {
+	closed := make(chan struct{})
+	go func() { closeFn(); close(closed) }()
+	for {
+		select {
+		case f := <-q.posted:
+			f()
+		case <-closed:
+			return
+		}
+	}
+}
+
+func TestReplayer_Close_Given_it_is_still_starting_Then_the_server_is_stopped_and_it_ends_stopped(t *testing.T) {
+	// Before: the cancel func was stored only once the server ran, so Close during Starting stopped nothing and the
+	// server stayed up; Close also read the field from a goroutine that was not the UI's.
+	b := &vmtest.Backend{}
+	r, q := startReplayer(t, b)
+	r.Start(vm.ReplayerForm{})
+
+	q.settleClose(r.Close)
+	for r.State() != vm.ReplayerStopped {
+		q.run(1)
+	}
+
+	if r.State() != vm.ReplayerStopped {
+		t.Fatalf("state %v", r.State())
+	}
+}
+
+func TestReplayer_Start_Given_it_was_closed_Then_does_not_start(t *testing.T) {
+	b := &vmtest.Backend{}
+	r, q := startReplayer(t, b)
+	q.settleClose(r.Close)
+
+	r.Start(vm.ReplayerForm{})
+
+	if r.State() != vm.ReplayerStopped || len(b.ServedWith) != 0 {
+		t.Fatalf("state %v, served %d times", r.State(), len(b.ServedWith))
+	}
+}

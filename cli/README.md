@@ -52,14 +52,15 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 |---|---|
 | `init`, `workspace mount/ls`, `ls`, `new` | Create and mount collections; list and create requests and flows (`flowi new flow team/chain --from two-calls`); `ls --tag <tag>` or `--status review` lists only what carries the tag or has the [development status](../lib/docs/reference/status-and-tags.md) |
 | `send <request>` | Send one saved request: HTTP, GraphQL (an `errors` list in a 200 answer fails it, exit 1; a subscription collects its events), gRPC, a message (publish to or receive from Kafka, MQTT, NATS, SQS and more) or a database query. `--env`, `--with name=value`, `--prefer-version`, `--flowi-overlay`, `--pin` to keep the answer as an example, `--check` to only test the connection (an HTTP request goes out as a HEAD; a data file is opened and read) |
-| `run <flow>` | Run a flow with a live progress tree. `--tag <tag>` or `--all` runs many flows (`--fail-fast` stops at the first that does not pass). `--input`, `--seed` to repeat generated values, `--matrix env=local,staging` to run every combination, `--data users.csv` to run once per row of a CSV or JSON file (see [data-driven runs](../lib/docs/data-driven-runs.md)), `--overlay`, `--bundle` to keep the run for offline replay, `--report junit=report.xml` (also `json`, `markdown`, `text`, `mermaid`, `har`) |
+| `run <flow>` | Run a flow with a live progress tree. `--tag <tag>` or `--all` runs many flows (`--fail-fast` stops at the first that does not pass). `--input`, `--seed` to repeat generated values, `--matrix env=local,staging` to run every combination, `--data users.csv` to run once per row of a CSV or JSON file (see [data-driven runs](../lib/docs/data-driven-runs.md)), `--overlay`, `--bundle` to keep the run for offline replay, `--report junit=report.xml` (also `json`, `markdown`, `text`, `html` (one page to share), `mermaid`, `har`) |
 | `impact <request>` | List everything that uses a request, and whether each still fits its contract. Exits 1 if something is broken |
 | `diff <flow>` | Show what changed in a flow since a git revision (`--rev main`) or an earlier file (`--against old.arazzo.yaml`): steps added, removed, moved, renamed, retyped or rewired, matched by step id. `--exit-code` exits 1 when anything changed |
 | `migrate [--check]` | Show whether each collection is in the file format this release writes and whether this release satisfies its `min_version`. `--check` exits 1 if not, so CI fails early with a clear reason |
 | `validate`, `fmt` | Check collections for errors; rewrite files in canonical form |
 | `coverage`, `drift`, `access` | How much of an API description the flows use (`coverage --from-report run.json` takes the seen statuses from run reports, for a CI job with no history); whether live responses still match the schemas learned before (`drift --update` accepts what it saw as the new baseline: commit the changed `*.schemas` files); whether another user can reach what a flow made (`access --report junit=access.xml` for a CI report) |
-| `import <kind> <file>` | Bring in OpenAPI, AsyncAPI, `.proto`, Arazzo, Postman, Bruno, HAR, `.http` or curl (a URL works; `-` reads standard input), and Mermaid sketches |
+| `import <kind> <file>` | Bring in OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch, Thunder Client, HAR, `.http` or curl (a URL works; `-` reads standard input), and Mermaid sketches |
 | `export arazzo\|mermaid <flow>` | Write a flow as Arazzo 1.0 or as a Mermaid flowchart for docs |
+| `export openapi\|asyncapi [--collection c] [-o file]` | Write the collection's requests as an OpenAPI description, or its message requests as an AsyncAPI description |
 | `completion bash\|zsh\|fish\|powershell` | Print a shell completion script (for example `source <(flowi completion bash)`) |
 | `serve` | One process for the replayer, HTTP flow triggers and cron schedules (below) |
 | `auth tokens`, `auth forget <id>` | List the OAuth tokens flowi keeps (what each is for, when it expires, whether it renews; never the token) and drop one so the next send signs in again |
@@ -106,6 +107,12 @@ flowi schedule add nightly --flow user-creation --cron '0 3 * * *' --env staging
   that takes a Slack-compatible `{"text": …}` POST, or `env:NAME` to read the address from an environment variable (a
   webhook address is a credential; `workspace.yaml` is not committed, but prefer `env:NAME`). A delivery that fails is logged
   with the host only and never changes the run.
+- **Several instances.** Run more than one `flowi serve` against the same schedules and triggers by pointing them at one
+  Valkey or Redis server: set `serve.valkey_addr` to its `host:port` (or pass `--valkey-addr`), and `serve.valkey_tls` to
+  connect over TLS. Run records and schedule ticks are then seen once across the instances. Store the server's password
+  with `printf '%s' "$PASSWORD" | flowi serve valkey-password`. It goes to the workspace vault, and
+  `FLOWI_SECRET_SERVE_VALKEY_PASSWORD` overrides it (for containers). Leave `serve.valkey_addr` empty to keep each instance
+  on its own. If the server is down, each instance carries on alone.
 - **Health.** `--health-addr 127.0.0.1:8527` serves `GET /healthz` (alive) and `GET /readyz` (503 while it drains or every run slot is in use) with no token, and `--metrics` adds `GET /metrics` in the Prometheus text format. [`deploy/`](deploy/) has a systemd unit, a Dockerfile, a Compose file and a Kubernetes manifest that use them.
 
 ## Environments and secrets

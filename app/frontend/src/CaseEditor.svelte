@@ -45,7 +45,7 @@
   label { display: flex; flex-direction: column; gap: 3px; }
   .label { color: var(--muted); font-size: var(--fs-xs); }
   input { font-family: var(--mono, monospace); }
-  input:focus { border-color: var(--accent); outline: none; }
+  input:focus { border-color: var(--accent); }
   .order { display: flex; gap: 6px; }
   .hint { color: var(--muted); font-size: var(--fs-sm); }
 </style>

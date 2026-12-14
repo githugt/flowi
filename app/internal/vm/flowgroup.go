@@ -110,18 +110,11 @@ func groupRun(list []model.Node, i int) (lo, hi int) {
 // freeGroupName is "Group 1", "Group 2" and so on: the first not used by a step anywhere in the flow.
 func freeGroupName(nodes []model.Node) string {
 	taken := map[string]bool{}
-	var walk func([]model.Node)
-	walk = func(list []model.Node) {
-		for _, n := range list {
-			if n.Group != "" {
-				taken[n.Group] = true
-			}
-			for _, c := range n.Children() {
-				walk(c)
-			}
+	for n := range model.Walk(nodes) {
+		if n.Group != "" {
+			taken[n.Group] = true
 		}
 	}
-	walk(nodes)
 	for i := 1; ; i++ {
 		if name := "Group " + strconv.Itoa(i); !taken[name] {
 			return name

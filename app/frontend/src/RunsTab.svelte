@@ -105,7 +105,7 @@
 
   // When the latest run went wrong, the run to blame is the last one that worked: it is compared at once, and the card
   // says so. It is done once for each latest run, so a comparison the person picks is not replaced.
-  const green = $derived(lastGreenIndex(runs.map((r) => r.status), runs.map((r) => r.counted)))
+  const green = $derived(lastGreenIndex(runs))
   let autoFor = ''
   $effect(() => {
     const latest = runs[0]?.id ?? ''
@@ -189,7 +189,7 @@
             <td>{d.before || '–'}</td>
             <td>→</td>
             <td>{d.after || '–'}</td>
-            <td class="gap">{d.gap}{#if changedBody(d.step)}<span class="chev" title="Its outputs differ: click to see how"><Icon name={open === d.step ? 'chevd' : 'chevr'} size={12} /> outputs</span>{/if}</td>
+            <td class="gap">{d.gap}{#if changedBody(d.step)}<span class="chev"><Button variant="link" small aria-expanded={open === d.step} title="Its outputs differ: click to see how" onclick={(e) => { e.stopPropagation(); open = open === d.step ? null : d.step }}><Icon name={open === d.step ? 'chevd' : 'chevr'} size={12} /> outputs</Button></span>{/if}</td>
           </tr>
           {#if open === d.step && depth?.steps?.[d.step]}
             <tr class="lines"><td colspan="5">
@@ -219,7 +219,6 @@
 
 <style>
   .muted, .last { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .err { color: var(--fail); }
   .since { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); padding: 4px 8px; border-radius: var(--r-md); background: var(--fail-t); }
   .trend { margin: 0 0 var(--sp-2); font-family: var(--mono); font-size: var(--fs-sm); }
   .listhead { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); }
@@ -248,7 +247,7 @@
   }
   .run:hover { background: var(--tint-hover); }
   .run.active { background: var(--tint-sel); }
-  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); color: var(--bg); font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; flex: none; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); color: var(--bg); font-size: var(--fs-xs); font-weight: 700; line-height: 14px; text-align: center; flex: none; }
   .dot.passed { background: var(--ok); }
   .dot.failed, .dot.error, .dot.aborted { background: var(--fail); }
   h5 { margin: 10px 0 4px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
@@ -259,6 +258,6 @@
   .pick { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
   tr.body { cursor: default; }
   tr.body:hover td { background: var(--tint-hover); }
-  .chev { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: 8px; color: var(--accent); }
+  .chev { margin-left: 8px; }
   .val { font-family: var(--mono); word-break: break-all; }
 </style>

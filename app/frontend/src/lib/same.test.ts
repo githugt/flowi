@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { sameData } from './same'
+import { describe, expect, it, vi } from 'vitest'
+import { sameData, sameRaw } from './same'
 
 describe('sameData', () => {
   it('should be true for an equal copy, however deep', () => {
@@ -33,8 +33,32 @@ describe('sameData', () => {
   it('should guard the workspace, panels, flow, environment and history events', async () => {
     const src = (await import('./app.svelte?raw')).default as string
 
-    for (const guard of ['sameData(this.tree, data)', 'sameData(this.panels, data)', 'sameData(this.flows[v.node], v)', 'sameData(this.envs[v.node], v)', 'sameData(this.history[node], runs)']) {
+    for (const guard of ['sameRaw(this.tree, data)', 'sameRaw(this.panels, data)', 'sameData(this.flows[v.node], v)', 'sameData(this.envs[v.node], v)', 'sameData(this.history[node], runs)']) {
       expect(src).toContain(guard)
     }
+  })
+})
+
+describe('sameRaw', () => {
+  it('should say equal copies are the same and different ones are not', () => {
+    const held = { roots: [{ id: 'a' }] }
+
+    expect(sameRaw(held, { roots: [{ id: 'a' }] })).toBe(true)
+    expect(sameRaw(held, { roots: [{ id: 'b' }] })).toBe(false)
+    expect(sameRaw(null, held)).toBe(false)
+    expect(sameRaw(held, held)).toBe(true)
+  })
+
+  it('should stringify the held value once, however many events compare against it', () => {
+    const held = { roots: [{ id: 'a' }] }
+    const spy = vi.spyOn(JSON, 'stringify')
+
+    for (let i = 0; i < 5; i++) sameRaw(held, held)
+    sameRaw(held, { roots: [{ id: 'a' }] })
+    sameRaw(held, { roots: [{ id: 'a' }] })
+    const calls = spy.mock.calls.filter(([v]) => v === held).length
+    spy.mockRestore()
+
+    expect(calls).toBe(1)
   })
 })

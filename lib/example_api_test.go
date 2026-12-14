@@ -103,3 +103,58 @@ func TestOpenExample_should_point_the_demo_environment_at_the_new_port_each_time
 		t.Fatalf("the example was mounted into the workspace file: %d collections", len(reopened.Collections()))
 	}
 }
+
+// Before: nothing called CloseExample, so the demo server and the temporary folder outlived the workspace.
+func TestWorkspaceClose_Given_the_example_is_open_Then_server_and_folder_are_gone(t *testing.T) {
+	w, _ := tokenWorkspace(t)
+	ex, err := w.OpenExample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := w.example.dir
+
+	closeErr := w.Close()
+	again := w.Close()
+
+	if closeErr != nil || again != nil {
+		t.Fatalf("close %v, again %v", closeErr, again)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("the example's folder is still there")
+	}
+	if resp, err := http.Get(ex.ServerURL + "/v1/config"); err == nil { //nolint:noctx // proving the server is gone
+		resp.Body.Close()
+		t.Fatal("the demo server still answers")
+	}
+}
+
+// Before: OpenExample overwrote w.example when the collection had been unmounted, so the old demo server kept
+// listening and its folder stayed.
+func TestOpenExample_Given_the_old_example_was_unmounted_Then_its_server_and_folder_are_released(t *testing.T) {
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(func() { _ = w.Close() })
+	first, err := w.OpenExample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldDir := w.example.dir
+	w.mu.Lock()
+	w.collections = nil // unmounted behind the example's back
+	w.mu.Unlock()
+
+	second, err := w.OpenExample()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(oldDir); err == nil {
+		t.Fatal("the first example's folder is still there")
+	}
+	if resp, err := http.Get(first.ServerURL + "/v1/config"); err == nil { //nolint:noctx // proving the server is gone
+		resp.Body.Close()
+		t.Fatal("the first demo server still answers")
+	}
+	if first.ServerURL == second.ServerURL {
+		t.Fatalf("same server %s", first.ServerURL)
+	}
+}

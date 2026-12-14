@@ -105,7 +105,7 @@
 
 {#if d}
   <Modal title={d.title} width={440} maxHeight="86vh" layer="above" onclose={close} onkeydown={keys}>
-      {#if d.note}<p class="muted">{d.note}</p>{/if}
+      {#if d.note}<p class="muted-note">{d.note}</p>{/if}
       {#if d.name}
         <Field label={`${d.name.label}`}>
           <TextInput bind:el={nameBox} bind:value={name} label={d.name.label} />
@@ -138,10 +138,10 @@
             {query ? t.label : t.label.split(' / ').pop()}{#if t.draft}<span class="tag">draft</span>{/if}
           </button>
         {:else}
-          <p class="muted empty">{all.length ? 'No place matches.' : 'No collection yet. Use New collection above.'}</p>
+          <p class="muted-note empty">{all.length ? 'No place matches.' : 'No collection yet. Use New collection above.'}</p>
         {/each}
       </div>
-      {#if place && d.name}<p class="muted at">Goes to <strong>{place.label}</strong> as <code>{name.trim() || 'untitled'}</code></p>{/if}
+      {#if place && d.name}<p class="muted-note at">Goes to <strong>{place.label}</strong> as <code>{name.trim() || 'untitled'}</code></p>{/if}
     {#snippet actions()}
       <Button type="button" onclick={close}>Cancel</Button>
       <Button type="button" variant="primary" disabled={!ready} onclick={accept}>{d.action}</Button>
@@ -150,7 +150,6 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   .at code { font: var(--fs-xs) var(--mono); }
   input:focus { border-color: var(--accent); }
   .where { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: var(--fs-xs); }

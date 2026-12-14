@@ -198,8 +198,7 @@
   .preview ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
   .preview .ok { color: var(--ok); }
   .preview .warn { color: var(--muted); }
-  .preview .bad { color: var(--fail); }
+  .preview .bad { color: var(--fail-text); }
   .checks { display: flex; gap: 20px; flex-wrap: wrap; }
-  .spacer { flex: 1; }
-  .err { color: var(--fail); margin: 0; }
+  .err { color: var(--fail-text); margin: 0; }
 </style>

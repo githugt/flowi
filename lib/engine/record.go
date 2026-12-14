@@ -24,6 +24,7 @@ import (
 
 	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/transport"
 	"github.com/githugt/flowi/lib/vault"
 )
 
@@ -160,8 +161,8 @@ const (
 	// OutcomeStopped is a message-based run a message hook ended: the messages kept up to
 	// the one that failed its check are the record.
 	OutcomeStopped = "stopped"
-	directionSent  = "sent"
-	directionRecvd = "received"
+	directionSent  = transport.DirectionSent
+	directionRecvd = transport.DirectionReceived
 )
 
 func (m RecordMessage) masked(mk vault.Masker) RecordMessage {
@@ -337,10 +338,7 @@ func responseBody(resp *httpx.Response) Body {
 	} else {
 		b.Base64 = base64.StdEncoding.EncodeToString(resp.Body)
 	}
-	body := resp.Body
-	if ok {
-		body = []byte(text) // a byte-order mark or another charset would break the JSON decoder
-	}
+	body := jsonSource(resp.Body, charset, ok, text)
 	if len(resp.Body) == 0 || !looksJSON(ctype, body) {
 		return b
 	}
@@ -351,6 +349,21 @@ func responseBody(resp *httpx.Response) Body {
 	}
 	b.JSON = parsed
 	return b
+}
+
+// jsonSource is the bytes the JSON decoder reads for a body whose text decodeText gave. A byte-order mark or another
+// charset would break the decoder, so those read the decoded text. Before: the text was always copied back to bytes,
+// a second copy of every JSON response; a plain UTF-8 body (the usual one) is read in place now.
+func jsonSource(raw []byte, charset string, isText bool, text string) []byte {
+	switch {
+	case !isText:
+		return raw
+	case charset != "":
+		return []byte(text)
+	case bytes.HasPrefix(raw, []byte{0xEF, 0xBB, 0xBF}):
+		return raw[3:] //nolint:gosec // HasPrefix above guarantees the three bytes
+	}
+	return raw
 }
 
 // decodeText reads a body as text: UTF-8 (a byte-order mark dropped), UTF-16 by its mark, or the charset the
@@ -420,12 +433,21 @@ func decodeJSON(data []byte) (any, error) {
 // lastScoped is the last body scopeBody converted. The source is kept with it (a tree kept alive cannot have its
 // address reused by another), so a hit means the very same tree. One entry is enough: the conversions that repeat are
 // those of one record in a row, and a few more at the same moment only lose the saving, not correctness.
+//
+// Before: the entry stayed until the next send, so the last response body (source and converted copy, up to hundreds
+// of megabytes) was held for the life of the process. Now it is dropped scopedMemoTTL after it was made, which is
+// longer than the steps of one send read it. The memo cannot live on the record yet: scopeBody is called with the
+// bare tree from several engine files, so tying it to the record means changing their calls.
 var lastScoped struct { //nolint:gochecknoglobals // a one-entry memo guarded by its own mutex
 	mu       sync.Mutex
 	src, out any
 	ptr      uintptr
 	n        int
+	gen      uint64 // which store made the entry, so an old timer never drops a newer one
 }
+
+// scopedMemoTTL is how long the converted body is kept after it was made.
+const scopedMemoTTL = 20 * time.Second
 
 // scopeBody is scopeValue for the decoded body of a record, which several steps of one send read in turn: the send
 // itself, then its checks, extractions, outcomes and reads, again when the window asks what a check would say.
@@ -451,9 +473,22 @@ func scopeBody(v any) any {
 	lastScoped.mu.Unlock()
 	out := scopeValue(v)
 	lastScoped.mu.Lock()
+	lastScoped.gen++
+	gen := lastScoped.gen
 	lastScoped.src, lastScoped.out, lastScoped.ptr, lastScoped.n = v, out, ptr, n
 	lastScoped.mu.Unlock()
+	// Not stopped when the entry is replaced: a timer that finds a newer entry does nothing.
+	time.AfterFunc(scopedMemoTTL, func() { dropScoped(gen) })
 	return out
+}
+
+// dropScoped releases the memo entry made by store gen, unless a later one replaced it.
+func dropScoped(gen uint64) {
+	lastScoped.mu.Lock()
+	defer lastScoped.mu.Unlock()
+	if lastScoped.gen == gen {
+		lastScoped.src, lastScoped.out, lastScoped.ptr, lastScoped.n = nil, nil, 0, 0
+	}
 }
 
 // sameKind says a and b are both maps or both lists.

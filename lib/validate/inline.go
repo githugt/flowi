@@ -52,8 +52,8 @@ func missingForSink(sink, key string) requiredField {
 // time they are errors.
 func checkSetTargets(ix *index) diag.List {
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			if n.Value.Type != "set" {
 				continue
 			}

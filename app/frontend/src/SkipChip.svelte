@@ -38,8 +38,8 @@
 
 <style>
   .chip { border-radius: var(--r-pill); padding: 1px 10px; font: inherit; font-size: var(--fs-xs); background: transparent; border: 1px solid var(--muted); color: var(--muted); white-space: nowrap; }
-  .chip.bad { border-color: var(--fail); color: var(--fail); }
+  .chip.bad { border-color: var(--fail); color: var(--fail-text); }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .problem { margin: 0; color: var(--fail); font-size: var(--fs-sm); }
+  .problem { margin: 0; color: var(--fail-text); font-size: var(--fs-sm); }
   .problem.warn { color: var(--warn); }
 </style>

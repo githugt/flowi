@@ -998,12 +998,9 @@ func calledFlows(c model.Collection, f model.Flow) []model.Flow {
 
 func subflowIDs(nodes []model.Node) []model.ID {
 	var out []model.ID
-	for _, n := range nodes {
+	for n := range model.Walk(nodes) {
 		if n.Subflow != nil && n.Subflow.Flow.Collection == "" {
 			out = append(out, n.Subflow.Flow.ID)
-		}
-		for _, list := range n.Children() {
-			out = append(out, subflowIDs(list)...)
 		}
 	}
 	return out

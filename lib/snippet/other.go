@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/engine"
@@ -86,7 +87,7 @@ func kindOf(r engine.PreviewRequest) string {
 // generateOther renders r in a format of the other kinds; ok is false when f is not one of them.
 func generateOther(f Format, r engine.PreviewRequest) (text string, ok bool, err error) {
 	if text, ok := generateMore(f, r); ok {
-		if !contains(FormatsFor(r), f) {
+		if !slices.Contains(FormatsFor(r), f) {
 			return "", true, fmt.Errorf("%s cannot say this request: it is %s", moreLabels()[f], describeKind(r))
 		}
 		return text, true, nil
@@ -94,7 +95,7 @@ func generateOther(f Format, r engine.PreviewRequest) (text string, ok bool, err
 	if _, known := otherLabels()[f]; !known {
 		return "", false, nil
 	}
-	if !contains(FormatsFor(r), f) {
+	if !slices.Contains(FormatsFor(r), f) {
 		return "", true, fmt.Errorf("%s cannot say this request: it is %s", otherLabels()[f], describeKind(r))
 	}
 	t := splitTarget(r.URL)
@@ -121,15 +122,6 @@ func describeKind(r engine.PreviewRequest) string {
 		return "a " + k + " request"
 	}
 	return "an HTTP request"
-}
-
-func contains(list []Format, f Format) bool {
-	for _, x := range list {
-		if x == f {
-			return true
-		}
-	}
-	return false
 }
 
 // target is a URL taken apart by hand: a template or a secret placeholder in it would fail net/url.

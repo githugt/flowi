@@ -87,6 +87,7 @@ func (w *Workspace) BlueprintSource(t BlueprintTarget) (string, error) {
 // are returned, positioned in text. The blueprint keeps its id, so whatever
 // names it by id still finds it.
 func (w *Workspace) SaveBlueprintSource(t BlueprintTarget, text string) (diag.List, error) {
+	defer w.lockCollection(t.Collection)()
 	current, err := w.Blueprint(t)
 	if err != nil {
 		return nil, err
@@ -101,7 +102,7 @@ func (w *Workspace) SaveBlueprintSource(t BlueprintTarget, text string) (diag.Li
 	if edited.ID != current.ID {
 		return nil, diagErr(diag.CodeBlueprintUse, map[string]string{"blueprint": current.Name, "detail": "the id cannot be changed"})
 	}
-	return diags, w.writeAndReload(t.Collection, current.File, []byte(text), SaveOptions{})
+	return diags, w.writeAndReloadLocked(t.Collection, current.File, []byte(text), SaveOptions{})
 }
 
 // DeleteBlueprint removes the blueprint's file. Flows made from it are not
@@ -119,6 +120,7 @@ func (w *Workspace) DeleteBlueprint(t BlueprintTarget) error {
 // flow's collection (see blueprint.FromFlow for what becomes a parameter).
 // Path rules are as for NewRequest (FLW-WRITE-002).
 func (w *Workspace) CreateBlueprint(flow FlowTarget, path, name string) (BlueprintTarget, error) {
+	defer w.lockCollection(flow.Collection)()
 	c, f, err := w.flowFor(flow)
 	if err != nil {
 		return BlueprintTarget{}, err
@@ -140,7 +142,7 @@ func (w *Workspace) CreateBlueprint(flow FlowTarget, path, name string) (Bluepri
 	if err != nil {
 		return BlueprintTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(c.Manifest.ID, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(c.Manifest.ID, file, data, SaveOptions{}); err != nil {
 		return BlueprintTarget{}, err
 	}
 	return BlueprintTarget{Collection: c.Manifest.ID, Blueprint: bp.ID}, nil
@@ -152,6 +154,7 @@ func (w *Workspace) CreateBlueprint(flow FlowTarget, path, name string) (Bluepri
 // own. The flow is an ordinary flow with no link to the blueprint. Problems
 // with the values are FLW-BP-005; path rules are as for NewFlow.
 func (w *Workspace) NewFlowFromBlueprint(t BlueprintTarget, collection model.ID, path string, values map[string]string) (FlowTarget, error) {
+	defer w.lockCollection(collection)()
 	bp, err := w.Blueprint(t)
 	if err != nil {
 		return FlowTarget{}, err
@@ -178,7 +181,7 @@ func (w *Workspace) NewFlowFromBlueprint(t BlueprintTarget, collection model.ID,
 	if err != nil {
 		return FlowTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(collection, file, data, SaveOptions{}); err != nil {
 		return FlowTarget{}, err
 	}
 	w.noteOrigin(collection, activityFlow, f.ID, OriginCreated, "from the blueprint "+bp.Name)

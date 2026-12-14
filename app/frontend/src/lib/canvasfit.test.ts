@@ -28,11 +28,11 @@ describe('fitView', () => {
   })
 
   it('does not clamp a flow that only just needs less than the minimum', () => {
-    const extent = { x: 0, y: 0, w: 1520 / 0.7, h: 100 }
+    const extent = { x: 0, y: 0, w: 1520 / 0.8, h: 100 }
 
     const v = fitView(extent, W, H)
 
-    expect(v.k).toBeCloseTo(0.7, 5)
+    expect(v.k).toBeCloseTo(0.8, 5)
   })
 
   it('returns the neutral view for an empty flow', () => {

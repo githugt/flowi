@@ -52,12 +52,14 @@ type DraftView struct {
 // Home counts the workspace as it is now. The page asks again when the workspace changes.
 func (s *WelcomeService) Home() HomeView {
 	var v HomeView
+	// The library is read here, off the actor. Before: Collections (twice) and Schedules ran inside actor.Do.
+	a := s.app
+	cols, schedules := a.backend.Collections(), a.backend.Schedules()
 	s.app.actor.Do(func() {
-		a := s.app
-		setup := vm.SetupOf(a.backend.Collections(), a.workspace.IsScratch, a.workspace.Environment(), a.backend.Schedules())
+		setup := vm.SetupOf(cols, a.workspace.IsScratch, a.workspace.Environment(), schedules)
 		setup.TracingOn = a.tracing.vm.View().Running
 		v = homeViewOf(setup)
-		for _, c := range a.backend.Collections() {
+		for _, c := range cols {
 			if !a.workspace.IsScratch(c) {
 				continue
 			}

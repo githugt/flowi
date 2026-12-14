@@ -43,6 +43,6 @@
   .ghost:hover:not(:disabled) { color: var(--text); background: var(--tint-hover); }
   .link { background: none; box-shadow: none; color: var(--accent); padding: 2px 0; min-height: 0; font-weight: inherit; text-align: left; }
   .link:hover:not(:disabled) { background: none; text-decoration: underline; }
-  .danger { color: var(--fail); }
+  .danger { color: var(--fail-text); }
   .danger:hover:not(:disabled) { background: var(--fail-t); }
 </style>

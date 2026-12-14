@@ -4,6 +4,7 @@ package vm
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -166,7 +167,7 @@ func withDraftSample(base []exampleFields, doc ExampleDoc) []exampleFields {
 	out := slices.DeleteFunc(slices.Clone(base), func(f exampleFields) bool { return !f.saved && doc.Name != "" && f.name == doc.Name })
 	if body, ok := bodyJSON(doc.Body); ok {
 		f := exampleFieldsOf(body)
-		f.from, f.name = cmpOrString(doc.Title, "This example"), doc.Name
+		f.from, f.name = cmp.Or(doc.Title, "This example"), doc.Name
 		out = append(out, f)
 	}
 	return out

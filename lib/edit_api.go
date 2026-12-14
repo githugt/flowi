@@ -38,7 +38,8 @@ func (w *Workspace) StoreEditUnder(t RequestTarget, base, overlay string, v mode
 // the base no longer exists); a label adds a new version (FLW-WRITE-004 if
 // it is invalid or taken). No edit is FLW-WRITE-003.
 func (w *Workspace) PromoteEdit(t RequestTarget, asLabel string, o SaveOptions) error {
-	asLabel = version.Normalize(asLabel) // "Version 2" and "v2" are "2", whoever asks
+	asLabel = version.Normalize(asLabel)   // "Version 2" and "v2" are "2", whoever asks
+	defer w.lockCollection(t.Collection)() // the promoted copy is built from this read
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -50,7 +51,7 @@ func (w *Workspace) PromoteEdit(t RequestTarget, asLabel string, o SaveOptions) 
 	if err != nil {
 		return err
 	}
-	return w.SaveRequest(t, next, o)
+	return w.saveRequestLocked(t, next, o)
 }
 
 // DiscardEdit clears the edit slot. Having none is not an error.

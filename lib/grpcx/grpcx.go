@@ -29,6 +29,9 @@ type Call struct {
 	TLS      *tls.Config
 	// Root is the collection directory the Protos and Imports are relative to.
 	Root string
+	// AllowOutsideRoot lets Protos and Imports name files outside Root (the personal setting
+	// files.allow_outside_collection). Off, every one must resolve inside Root.
+	AllowOutsideRoot bool
 	// Protos are .proto files relative to Root. Empty: the schema is asked of the
 	// server by reflection.
 	Protos []string

@@ -201,7 +201,7 @@ func walk(c *collector, path string, a, b any) {
 	switch x := a.(type) {
 	case map[string]any:
 		if y, ok := b.(map[string]any); ok {
-			for _, k := range sortedKeys(x) {
+			for _, k := range slices.Sorted(maps.Keys(x)) {
 				p := path + keyPath(k)
 				if yv, has := y[k]; has {
 					walk(c, p, x[k], yv)
@@ -209,7 +209,7 @@ func walk(c *collector, path string, a, b any) {
 					c.add(Change{Path: p, Kind: Removed, Old: show(x[k])})
 				}
 			}
-			for _, k := range sortedKeys(y) {
+			for _, k := range slices.Sorted(maps.Keys(y)) {
 				if _, has := x[k]; !has && !c.skip() {
 					c.add(Change{Path: path + keyPath(k), Kind: Added, New: show(y[k])})
 				}
@@ -253,8 +253,6 @@ func kindOf(v any) string {
 	}
 	return "number"
 }
-
-func sortedKeys(m map[string]any) []string { return slices.Sorted(maps.Keys(m)) }
 
 // keyPath writes a key as .name, or as ["any key"] when it is not a plain name.
 func keyPath(k string) string {

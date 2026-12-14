@@ -76,12 +76,9 @@ func hookRefs(h model.Hooks) []model.Ref {
 // subflowRefs are the flows the nodes call as subflows, at any depth.
 func subflowRefs(nodes []model.Node) []model.Ref {
 	var refs []model.Ref
-	for _, n := range nodes {
+	for n := range model.Walk(nodes) {
 		if n.Subflow != nil {
 			refs = append(refs, n.Subflow.Flow)
-		}
-		for _, children := range n.Children() {
-			refs = append(refs, subflowRefs(children)...)
 		}
 	}
 	return refs
@@ -125,12 +122,9 @@ func filesNotRun(all []model.Collection, c model.Collection, r model.Request) ma
 // requestRefs are the requests the nodes send, at any depth.
 func requestRefs(nodes []model.Node) []model.Ref {
 	var refs []model.Ref
-	for _, n := range nodes {
+	for n := range model.Walk(nodes) {
 		if n.Request != nil {
 			refs = append(refs, n.Request.Request)
-		}
-		for _, children := range n.Children() {
-			refs = append(refs, requestRefs(children)...)
 		}
 	}
 	return refs

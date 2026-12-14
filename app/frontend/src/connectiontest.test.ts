@@ -18,7 +18,7 @@ describe('Test connection on every kind of request', () => {
 
     expect(button).toContain('role="status"')
     expect(button).toContain('var(--ok)')
-    expect(button).toContain('var(--fail)')
+    expect(button).toContain('var(--fail-text)')
   })
 
   it('should put the whole reason of a failure in the response pane, with a short status in the toolbar', async () => {

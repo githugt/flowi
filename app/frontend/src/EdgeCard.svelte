@@ -73,7 +73,7 @@
   <g transform={`translate(${place.x} ${place.y})`} class="edgecard {role}" role="group" aria-label={title}>
     <rect class="body" width={place.w} height={place.h} rx="14" />
     <rect class="tile" x="12" y="9" width="28" height="28" rx="8" style:fill={`var(${isStart ? '--c-teal' : '--c-purple'})`} />
-    <g class="tileicon" transform="translate(16 13)"><Icon name={isStart ? 'stream' : 'extract'} size={20} /></g>
+    <g class="tileicon" transform="translate(16 13)" style:--ink={isStart ? 'var(--on-c-teal)' : 'var(--on-c-purple)'}><Icon name={isStart ? 'stream' : 'extract'} size={20} /></g>
     <text class="title" x="50" y="28">{title}</text>
     <g transform={`translate(0 ${CARD.header})`}>
       {#if face.badge}
@@ -115,7 +115,7 @@
 <style>
   .body { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; filter: var(--float); }
   .tile { stroke: none; }
-  .tileicon { color: var(--on-tile); pointer-events: none; }
+  .tileicon { color: var(--ink, var(--on-tile)); pointer-events: none; }
   .title { fill: var(--text); font-size: var(--cv-lg); font-weight: 600; pointer-events: none; }
   .badge { fill: color-mix(in srgb, var(--accent) 24%, transparent); }
   .badgetext { fill: var(--accent); font-size: var(--cv-xs); font-weight: 700; letter-spacing: 0.04em; pointer-events: none; }

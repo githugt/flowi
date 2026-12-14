@@ -3,6 +3,7 @@
 package card
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"strings"
@@ -272,7 +273,7 @@ func outputCard(n model.Node, _ Facts) Card {
 	c := Card{Ports: donePorts()}
 	switch n.Type {
 	case "save":
-		c.Subline = "File (" + cmpOr(param(n, "mode"), "overwrite") + ")"
+		c.Subline = "File (" + cmp.Or(param(n, "mode"), "overwrite") + ")"
 	case "digest":
 		c.Subline = digestWhere(param(n, "sink"))
 	default:
@@ -294,17 +295,10 @@ func digestWhere(sink string) string {
 	return "Run log"
 }
 
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}
-
 // stopCard has only a fail port when it stops as failed: the run goes no
 // further either way, so it has no Done to follow.
 func stopCard(n model.Node, _ Facts) Card {
-	status := cmpOr(param(n, "status"), "passed")
+	status := cmp.Or(param(n, "status"), "passed")
 	c := Card{Subline: "as " + status}
 	if status == "failed" {
 		c.Ports = []Port{{ID: "fail", Label: "Fail", Tone: "fail"}}
@@ -366,7 +360,7 @@ func noteCard(n model.Node, _ Facts) Card {
 
 // legacyCallCard is a fetch or webhook step: the url and nothing to open.
 func legacyCallCard(n model.Node, _ Facts) Card {
-	method := strings.ToUpper(cmpOr(param(n, "method"), "GET"))
+	method := strings.ToUpper(cmp.Or(param(n, "method"), "GET"))
 	if n.Type == "webhook" {
 		method = "POST"
 	}

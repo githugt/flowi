@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -137,4 +136,16 @@ func httpPost(ctx context.Context, addr string, body []byte) error {
 	return nil
 }
 
-func defaultGetenv(k string) string { return os.Getenv(k) } //nolint:forbidigo // the one place the scheduler reads the environment, replaced in tests
+// environGetenv reads a variable from environ ("NAME=value" entries, as settings.ProcessEnviron returns them).
+// Before: the scheduler read the process environment itself (os.Getenv), which the library keeps to the settings
+// package, and which tests could only avoid by replacing the whole function.
+func environGetenv(environ []string) func(string) string {
+	return func(name string) string {
+		for _, entry := range environ {
+			if k, v, ok := strings.Cut(entry, "="); ok && k == name {
+				return v
+			}
+		}
+		return ""
+	}
+}

@@ -42,6 +42,7 @@ func (w *Workspace) ReviewChangesWith(ctx context.Context, collection model.ID, 
 	return changes.Review(ctx, c.Root, changes.Options{
 		Git:       g,
 		Load:      st.Load,
+		Known:     &c,
 		Others:    others,
 		Contracts: w.contracts(),
 		Schedules: w.resolvedSchedules(schedules),

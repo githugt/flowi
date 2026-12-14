@@ -135,7 +135,6 @@
   .wait { padding: 16px; }
   .foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--chrome); flex: none; }
   .sp { flex: 1; }
-  .muted { color: var(--muted); }
   .meta { font-size: var(--fs-sm); min-width: 0; line-height: 1.35; }
   .alert { margin: 0; padding: 6px 16px; font-size: var(--fs-sm); line-height: 1.45; flex: none; }
   .alert.fail { border-top: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); background: var(--fail-t); }

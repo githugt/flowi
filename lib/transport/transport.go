@@ -17,10 +17,16 @@ import (
 // Header is one message header (or connection header), kept in order.
 type Header struct{ Name, Value string }
 
+// Message directions: Message.Direction is one of these.
+const (
+	DirectionSent     = "sent"
+	DirectionReceived = "received"
+)
+
 // Message is one message, sent or received. Fields a protocol has no word for
 // stay zero.
 type Message struct {
-	Direction string // "sent" or "received"
+	Direction string // DirectionSent or DirectionReceived
 	At        time.Time
 	Headers   []Header
 	Body      []byte
@@ -75,6 +81,11 @@ type Operation struct {
 	Binding map[string]string
 	TLS     *tls.Config
 	Clock   func() time.Time // nil → time.Now
+	// Root is the collection folder a file named by a binding (Pub/Sub's credentials_json) is read from; "" reads
+	// a path as written. AllowOutsideRoot (the personal setting files.allow_outside_collection) lets such a file
+	// live outside Root.
+	Root             string
+	AllowOutsideRoot bool
 }
 
 // Result is what a run did. It is also returned with ErrTimeout and ErrTooLarge,
@@ -161,6 +172,16 @@ func (op Operation) Now() time.Time {
 		return op.Clock()
 	}
 	return time.Now()
+}
+
+// HeaderValue returns the value of the first message header called name (an exact match), or "".
+func (m Message) HeaderValue(name string) string {
+	for _, h := range m.Headers {
+		if h.Name == name {
+			return h.Value
+		}
+	}
+	return ""
 }
 
 // HeaderValue returns the value of the first connection header called name

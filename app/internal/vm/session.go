@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"mime"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -169,6 +172,9 @@ func (h *History) Export() []StoredExchange {
 			Version: ex.Version, RunID: ex.Result.RunID, Status: ex.Result.Status, Record: ex.Result.Record})
 	}
 	budgetBodies(out, maxStoredBodyBytes, maxStoredBody)
+	for i := range out {
+		out[i].Record = withoutParsedJSON(out[i].Record)
+	}
 	return out
 }
 
@@ -208,6 +214,59 @@ func budgetBodies(items []StoredExchange, budget, one int) {
 	}
 }
 
+// withoutParsedJSON is rec without the parsed copy of a JSON body that its text already holds. The record is copied
+// before it is changed, so the history in memory keeps its parsed tree.
+//
+// Before: Body.JSON was written next to Body.Text and was not counted in the budget, so a JSON body took about twice
+// the room in history.json that the budget allowed for it.
+func withoutParsedJSON(rec *engine.Record) *engine.Record {
+	if rec == nil || (rec.Body.JSON == nil && (rec.Request.Body == nil || rec.Request.Body.JSON == nil)) {
+		return rec
+	}
+	cp := *rec
+	if cp.Body.JSON != nil && cp.Body.Text != "" {
+		cp.Body.JSON = nil
+	}
+	if b := cp.Request.Body; b != nil && b.JSON != nil && b.Text != "" {
+		nb := *b
+		nb.JSON = nil
+		cp.Request.Body = &nb
+	}
+	return &cp
+}
+
+// reparseJSON puts back the parsed tree of a JSON body that was stored as text only. History files of older versions
+// carry the tree; they are left as they are.
+func reparseJSON(rec *engine.Record) {
+	if rec == nil {
+		return
+	}
+	restoreJSON(&rec.Body, rec.Body.ContentType)
+	if b := rec.Request.Body; b != nil {
+		restoreJSON(b, b.ContentType)
+	}
+}
+
+func restoreJSON(b *engine.Body, contentType string) {
+	if b.JSON != nil || b.Text == "" || b.ParseErr != "" || b.Dropped != "" {
+		return
+	}
+	media, _, err := mime.ParseMediaType(contentType)
+	if err != nil || (media != "application/json" && !strings.HasSuffix(media, "+json")) {
+		return
+	}
+	dec := json.NewDecoder(strings.NewReader(b.Text))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return
+	}
+	b.JSON = v
+}
+
 // Restore adds stored exchanges, newest first, behind what the history
 // holds (they are older), at most MaxStoredHistory in all. They get new ids
 // after the ones already used, so none collides with an exchange sent while
@@ -218,6 +277,7 @@ func (h *History) Restore(stored []StoredExchange) {
 	restored := make([]Exchange, len(stored))
 	for i := len(stored) - 1; i >= 0; i-- { // oldest first, so ids grow with age
 		st := stored[i]
+		reparseJSON(st.Record)
 		h.nextID++
 		restored[i] = Exchange{ID: h.nextID, At: st.At, Title: st.Title, Target: flowi.RequestTarget{Collection: st.Collection, Request: st.Request},
 			Version: st.Version, Result: engine.SendResult{RunID: st.RunID, Status: st.Status, Record: st.Record}}

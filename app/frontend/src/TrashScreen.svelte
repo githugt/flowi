@@ -82,8 +82,6 @@
 <style>
   .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
   .bar { display: flex; align-items: center; margin: 10px 0 6px; }
-  .spacer { flex: 1; }
-  .err { color: var(--fail); }
   .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
   .kind { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
   .at { white-space: nowrap; }

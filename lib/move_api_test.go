@@ -159,3 +159,35 @@ func TestMoveFlow_Given_the_same_path_Then_nothing_changes(t *testing.T) {
 		t.Fatalf("got %+v err %v", got, err)
 	}
 }
+
+// Before: when the old file could not be removed the move returned with both files in place, and the next load
+// reported two flows with the same id.
+func TestMoveFlow_Given_the_old_file_cannot_be_removed_Then_the_copy_is_taken_back(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root removes files from a read-only folder")
+	}
+	w := demoWorkspace(t)
+	target, source := userCreation(t, w)
+	dir := filepath.Dir(source.File)
+	dest := filepath.Join(dir, "journeys")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil { // the old file cannot be unlinked; the new folder is still writable
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	_, err := w.MoveFlow(target, "journeys/signup")
+
+	if err == nil {
+		t.Fatal("want the removal error")
+	}
+	if _, statErr := os.Stat(source.File); statErr != nil {
+		t.Fatalf("the original is gone: %v", statErr)
+	}
+	left, _ := filepath.Glob(filepath.Join(dest, "signup*"))
+	if len(left) != 0 {
+		t.Fatalf("the copy was left behind: %v", left)
+	}
+}

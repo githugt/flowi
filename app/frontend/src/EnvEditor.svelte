@@ -230,10 +230,9 @@
   header { height: var(--head-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
   .inuse { color: var(--ok); font-size: var(--fs-xs); font-weight: 600; }
   .dirty { color: var(--accent); font-size: var(--fs-xs); }
-  .spacer { flex: 1; }
   .body { padding: 12px 16px; overflow: auto; display: flex; flex-direction: column; gap: 6px; max-width: 900px; }
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .err { margin: 0; padding: 6px 12px; color: var(--fail); }
+  .err { margin: 0; padding: 6px 12px; color: var(--fail-text); }
   .head, .row { display: grid; grid-template-columns: 24px 1fr 1.6fr 96px 70px 24px; gap: 6px; align-items: center; }
   .find { max-width: 280px; }
   .row > :global(.iconbtn:first-child) { cursor: grab; touch-action: none; }

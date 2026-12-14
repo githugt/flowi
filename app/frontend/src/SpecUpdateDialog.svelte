@@ -112,10 +112,9 @@
 <style>
   h4 { margin: 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
-  h4.bad { color: var(--fail); }
+  h4.bad { color: var(--fail-text); }
   .breaks li { font-size: var(--fs-sm); }
   .notes li { color: var(--muted); font-size: var(--fs-sm); }
   code { font-size: var(--fs-xs); }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .err { color: var(--fail); }
 </style>

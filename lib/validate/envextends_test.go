@@ -175,3 +175,41 @@ func TestValidate_Given_the_default_token_beside_a_name_and_a_base_that_has_both
 		t.Fatalf("got %v", codesOf(got))
 	}
 }
+
+// Before: an environment named "serve" and two secrets that read one FLOWI_SECRET_ variable were refused or reported
+// by the vault package alone, so `flowi validate` passed a collection whose secrets silently could not be set from
+// the process environment.
+func TestValidate_Given_an_environment_named_like_the_reserved_one_Then_it_is_warned_about(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	c := f.collection("app")
+	c.Environments = []model.Environment{{Meta: model.Meta{ID: f.ids.New(), Name: "Serve"}, File: "serve.yaml"}}
+
+	// Act
+	got := Validate(Target{Collections: []model.Collection{c}})
+
+	// Assert
+	d := only(t, got, diag.CodeRequestEnvReserved)
+	if d.File != "serve.yaml" || d.Severity != diag.SeverityWarning {
+		t.Fatalf("diagnostic %+v", d)
+	}
+}
+
+func TestValidate_Given_two_secrets_that_share_an_override_variable_Then_the_clash_is_warned_about_once(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	c := f.collection("app")
+	c.Environments = []model.Environment{
+		{Meta: model.Meta{ID: f.ids.New(), Name: "prod_db"}, File: "prod_db.yaml", Vars: []model.EnvVar{{Name: "password", Secret: true}}},
+		{Meta: model.Meta{ID: f.ids.New(), Name: "prod"}, File: "prod.yaml", Vars: []model.EnvVar{{Name: "db_password", Secret: true}, {Name: "other", Secret: true}}},
+	}
+
+	// Act
+	got := Validate(Target{Collections: []model.Collection{c, f.collection("second")}})
+
+	// Assert
+	d := only(t, got, diag.CodeRequestOverrideClash)
+	if d.File != "prod.yaml" || d.Severity != diag.SeverityWarning {
+		t.Fatalf("diagnostic %+v", d)
+	}
+}

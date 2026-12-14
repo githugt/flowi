@@ -158,7 +158,7 @@ describe('the code button beside Send', () => {
 
     expect(button).toContain("chosen = 'Code'")
     expect(button).not.toContain('copyOut')
-    expect(editor).toContain('app.panelRequests')
-    expect(editor).toContain('sections.includes(app.panelWanted)')
+    expect(editor).toContain("on('panel'")
+    expect(editor).toContain('sections.includes(section)')
   })
 })

@@ -39,7 +39,7 @@
   table.grid th, table.grid td { border: 1px solid var(--line); padding: 4px 12px; text-align: center; }
   table.grid th { color: var(--muted); font-weight: 600; }
   .passed { color: var(--ok); }
-  .failed { color: var(--fail); }
+  .failed { color: var(--fail-text); }
   .error { color: var(--warn); }
   .cancelled { color: var(--muted); }
   .why { margin: 2px 0; font-size: var(--fs-sm); color: var(--muted); }

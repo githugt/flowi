@@ -4,6 +4,7 @@ package validate
 
 import (
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/sites"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -12,9 +13,11 @@ type entityKey struct{ collection, id model.ID }
 // index gives every check fast lookup of collections, requests and flows.
 type index struct {
 	collections []model.Collection
-	byID        map[model.ID]int
-	requests    map[entityKey]model.Request
-	flows       map[entityKey]model.Flow
+	// nodes[i] is every node of collections[i], flattened once: most checks walk them.
+	nodes    [][]sites.Located[model.Node]
+	byID     map[model.ID]int
+	requests map[entityKey]model.Request
+	flows    map[entityKey]model.Flow
 	// allowWrites is Target.AllowDatasetWrites.
 	allowWrites bool
 	// readOnly is Target.DatasetReadOnly.
@@ -24,12 +27,14 @@ type index struct {
 func buildIndex(cs []model.Collection) *index {
 	ix := &index{
 		collections: cs,
+		nodes:       make([][]sites.Located[model.Node], len(cs)),
 		byID:        map[model.ID]int{},
 		requests:    map[entityKey]model.Request{},
 		flows:       map[entityKey]model.Flow{},
 	}
 	for i, c := range cs {
 		cid := c.Manifest.ID
+		ix.nodes[i] = sites.AllNodes(c)
 		ix.byID[cid] = i
 		for _, r := range c.Requests {
 			ix.requests[entityKey{cid, r.ID}] = r

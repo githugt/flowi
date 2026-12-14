@@ -35,8 +35,8 @@ func checkNodes(ix *index) diag.List {
 	known := model.NodeTypes()
 	required := requiredFields()
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci, c := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			out = append(out, checkNodeShape(n, known, required)...)
 		}
 		for _, l := range sites.NodeLists(c) {

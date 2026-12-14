@@ -95,7 +95,7 @@ func run311(ctx context.Context, op transport.Operation, level uint) (transport.
 			return res, fmt.Errorf("publishing to %s: %w", op.Channel, err)
 		}
 		m := *op.Send
-		m.Direction, m.At = "sent", op.Now()
+		m.Direction, m.At = transport.DirectionSent, op.Now()
 		res.Sent = &m
 	}
 	if op.Receive != nil {
@@ -182,5 +182,5 @@ func waitFor(ctx context.Context, t paho311.Token) error {
 }
 
 func received311(m paho311.Message, at time.Time) transport.Message {
-	return transport.Message{Direction: "received", At: at, Body: m.Payload(), Type: m.Topic(), Headers: []transport.Header{{Name: "topic", Value: m.Topic()}}}
+	return transport.Message{Direction: transport.DirectionReceived, At: at, Body: m.Payload(), Type: m.Topic(), Headers: []transport.Header{{Name: "topic", Value: m.Topic()}}}
 }

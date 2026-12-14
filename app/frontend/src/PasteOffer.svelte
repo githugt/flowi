@@ -233,8 +233,8 @@
   .chev { display: inline-flex; color: var(--muted); }
   .item { border-left: 2px solid var(--line); padding: 2px 10px; font-size: var(--fs-sm); }
   .item.skipped { border-color: var(--fail); }
-  .tag { margin-left: 8px; color: var(--fail); font-size: var(--fs-xs); }
-  .prob.error { color: var(--fail); }
+  .tag { margin-left: 8px; color: var(--fail-text); font-size: var(--fs-xs); }
+  .prob.error { color: var(--fail-text); }
   .prob.warning { color: var(--warn); }
   .note.ok { color: var(--ok); }
   .note.warn { color: var(--warn); }
@@ -242,7 +242,7 @@
   .result { padding: 8px 12px; border-radius: var(--r-md); border: 1px solid var(--ok); background: var(--ok-t); font-size: var(--fs-sm); }
   .result.warn { border-color: var(--warn); background: var(--warn-t); }
   .result ul { margin: 4px 0 0; padding-left: 18px; }
-  .err { color: var(--fail); font-size: var(--fs-sm); }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); }
   .actions { display: flex; align-items: center; gap: 8px; }
   .grow { flex: 1; }
 </style>

@@ -232,7 +232,7 @@ func (s *session) publish(ctx context.Context) (*transport.Message, error) {
 		return nil, errors.New("the broker did not accept the message")
 	}
 	m := *s.op.Send
-	m.Direction, m.At = "sent", s.op.Now()
+	m.Direction, m.At = transport.DirectionSent, s.op.Now()
 	return &m, nil
 }
 
@@ -263,7 +263,7 @@ func deliveryType(d amqp091.Delivery) string {
 // received turns a delivery into a message: the exchange, routing key and
 // message id become headers, then the AMQP headers.
 func received(d amqp091.Delivery, at time.Time) transport.Message {
-	m := transport.Message{Direction: "received", At: at, Body: d.Body, Type: deliveryType(d)}
+	m := transport.Message{Direction: transport.DirectionReceived, At: at, Body: d.Body, Type: deliveryType(d)}
 	add := func(name, value string) {
 		if value != "" {
 			m.Headers = append(m.Headers, transport.Header{Name: name, Value: value})

@@ -331,7 +331,7 @@
           {#if selectedStep}
             {#if verbOf(selected)}<Verb verb={verbOf(selected)} compact short />{/if}
             <strong>{selected}</strong>
-            <span class="chip" class:fail={['failed', 'error', 'aborted'].includes(selectedStep.status)} class:ok={selectedStep.status === 'passed'}>{selectedStep.status || 'not run'}</span>
+            <span class="chip" class:fail={selectedStep.failed} class:ok={selectedStep.status === 'passed'}>{selectedStep.status || 'not run'}</span>
             {#if selectedRow?.ran}<span class="muted">{selectedRow.duration}</span>{/if}
           {/if}
           <span class="grow"></span>
@@ -486,20 +486,19 @@
   .head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); }
   .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
-  .chip.fail { background: var(--fail-t); color: var(--fail); }
+  .chip.fail { background: var(--fail-t); color: var(--fail-text); }
   .grow { flex: 1; }
-  .muted { color: var(--muted); }
   .run { font-size: var(--fs-sm); }
   .cmp { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; max-width: 100%; min-width: 0; }
   .cmp :global(select) { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
   .note { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
-  .note.err { color: var(--fail); }
+  .note.err { color: var(--fail-text); }
   .hint { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
   /* The verdict band: the sentence, the lines of the first difference beside it and what to do, across the panel. */
   .callout { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ok) 9%, var(--bg)); max-height: 118px; overflow: auto; }
   .callout.bad { background: color-mix(in srgb, var(--fail) 9%, var(--bg)); }
   .callout .mark { font-weight: 700; color: var(--ok); }
-  .callout.bad .mark { color: var(--fail); }
+  .callout.bad .mark { color: var(--fail-text); }
   .callout .txt { flex: 1 1 280px; min-width: 0; line-height: 1.5; }
   .callout p { margin: 0 0 var(--sp-1); }
   .callout .what { font-weight: 600; }
@@ -526,7 +525,7 @@
   .status { position: relative; text-align: center; font-weight: 700; color: var(--muted); background: var(--bg); border-radius: 50%; line-height: 18px; }
   .srow.sel .status { background: transparent; }
   .status.passed { color: var(--ok); }
-  .status.failed, .status.error, .status.aborted { color: var(--fail); }
+  .status.failed, .status.error, .status.aborted { color: var(--fail-text); }
   .track { position: relative; height: 10px; background: color-mix(in srgb, var(--muted) 10%, transparent); border-radius: var(--r-sm); }
   .bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--muted); }
   .bar.passed { background: var(--ok); }
@@ -565,11 +564,11 @@
   .acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .acts code { font: var(--fs-xs) var(--mono); }
   .check { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ok); }
-  .check.fail { color: var(--fail); }
+  .check.fail { color: var(--fail-text); }
   .check code { font: var(--fs-xs) var(--mono); color: var(--text); }
   .edbar { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 9%, var(--panel)); font-size: var(--fs-sm); }
   input { width: 100%; min-width: 120px; padding: 2px 6px; font: var(--fs-sm) var(--mono); }
-  .problem { margin: var(--sp-1) 0 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; color: var(--fail); }
+  .problem { margin: var(--sp-1) 0 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; color: var(--fail-text); }
   /* A narrow panel stacks what the step sent over what it received, and the steps over the step. */
   @container (max-width: 760px) {
     .split { flex-direction: column; }

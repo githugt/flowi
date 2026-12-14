@@ -69,19 +69,6 @@ func NewFlowDoc(b Backend, w *Worker, c model.Collection, f model.Flow) *FlowDoc
 	return d
 }
 
-// loadSum reads the flow file's sum in the background: the version a later save must find on disk.
-func (d *FlowDoc) loadSum() {
-	target := d.target
-	Run(d.w, func() string {
-		sum, _ := d.b.FlowSum(target) // no sum, no check: the save then behaves as it did before
-		return sum
-	}, func(sum string) { d.sum = sum })
-}
-
-// KeepMine accepts that the next save overwrites a change made to the file outside Flowi (the person chose "Keep
-// mine" on the banner), so that save is no longer refused.
-func (d *FlowDoc) KeepMine() { d.sum = "" }
-
 // FlowIOnlySteps are the steps of the flow in its Arazzo file that only
 // Flowi can run, as "id (type)": other Arazzo tools cannot run them.
 func (d *FlowDoc) FlowIOnlySteps() []string { return d.onlyFlowI }
@@ -230,20 +217,8 @@ func (d *FlowDoc) Collapsed(unit string) bool { return d.collapsed[unit] }
 // Dirty reports unsaved changes (flow or layout).
 func (d *FlowDoc) Dirty() bool { return d.dirty || d.layoutDue }
 
-// ChangedOnDisk reports a change on disk while there were edits.
-func (d *FlowDoc) ChangedOnDisk() bool { return d.onDisk }
-
-// NeedsDropConfirm reports that saving would drop the file's comments.
-func (d *FlowDoc) NeedsDropConfirm() bool { return d.confirm }
-
 // Err is the last problem, or "".
 func (d *FlowDoc) Err() string { return d.err }
-
-// CanUndo and CanRedo report whether there is something to undo or redo.
-func (d *FlowDoc) CanUndo() bool { return len(d.undo) > 0 }
-
-// CanRedo reports whether there is something to redo.
-func (d *FlowDoc) CanRedo() bool { return len(d.redo) > 0 }
 
 // command applies a structural change: it remembers the draft for undo,
 // clears redo, and refreshes. A change that fails leaves the draft as it
@@ -272,33 +247,6 @@ func (d *FlowDoc) mergedCommand(merge string, change func(f *model.Flow) error) 
 	d.relayout()
 	d.changed()
 	return nil
-}
-
-// Undo restores the draft before the last command.
-func (d *FlowDoc) Undo() {
-	if len(d.undo) == 0 {
-		return
-	}
-	d.redo = append(d.redo, d.draft)
-	d.draft, d.undo = d.undo[len(d.undo)-1], d.undo[:len(d.undo)-1]
-	d.lastMerge = "" // typing after an undo starts a new step
-	d.rev++
-	d.dirty = true
-	d.relayout()
-	d.changed()
-}
-
-// Redo re-applies the last undone command.
-func (d *FlowDoc) Redo() {
-	if len(d.redo) == 0 {
-		return
-	}
-	d.undo = append(d.undo, d.draft)
-	d.draft, d.redo = d.redo[len(d.redo)-1], d.redo[:len(d.redo)-1]
-	d.rev++
-	d.dirty = true
-	d.relayout()
-	d.changed()
 }
 
 // Insert adds a node of type typ at index of the list at listPath (an
@@ -485,82 +433,6 @@ func (d *FlowDoc) moveRun(id string, count int, listPath string, index int, chan
 	})
 }
 
-// ForwardNeeds lists the needs of the flow that name a node later in the same
-// list, as "c needs b". Such a flow has a dependency cycle: the validator
-// reports it and a run fails.
-func ForwardNeeds(list []model.Node) []string {
-	var out []string
-	later := map[string]bool{}
-	for _, n := range list {
-		later[n.ID] = true
-	}
-	for i := range list {
-		delete(later, list[i].ID)
-		for _, id := range list[i].Needs {
-			if later[id] {
-				out = append(out, list[i].ID+" needs "+id)
-			}
-		}
-		for _, id := range list[i].AfterFailureOf {
-			if later[id] {
-				out = append(out, list[i].ID+" runs after the failure of "+id)
-			}
-		}
-		for _, entry := range list[i].AfterOutcome {
-			if step, _, _ := strings.Cut(entry, ":"); later[step] {
-				out = append(out, list[i].ID+" runs after "+entry)
-			}
-		}
-		for _, child := range list[i].Children() {
-			out = append(out, ForwardNeeds(child)...)
-		}
-	}
-	return out
-}
-
-// ForwardNeeds are the draft's needs that name a later node.
-func (d *FlowDoc) ForwardNeeds() []string { return ForwardNeeds(d.draft.Nodes) }
-
-// RepairNeeds drops the needs that name a later node, so each such node follows
-// the one before it again (one undoable edit).
-func (d *FlowDoc) RepairNeeds() {
-	_ = d.command(func(f *model.Flow) error { // the change cannot fail
-		dropForwardNeeds(f.Nodes)
-		return nil
-	})
-}
-
-// dropForwardNeeds removes the needs that name a node later in the same list.
-// A move can leave one (c needing b, then b moved behind c): nothing could be
-// waited for there, and the canvas drew the chain broken at that node.
-func dropForwardNeeds(list []model.Node) {
-	later := map[string]bool{}
-	for _, n := range list {
-		later[n.ID] = true
-	}
-	for i := range list {
-		delete(later, list[i].ID) // what is left in later is what comes after node i
-		var kept []string
-		for _, id := range list[i].Needs {
-			if !later[id] {
-				kept = append(kept, id)
-			}
-		}
-		list[i].Needs = kept
-		list[i].AfterFailureOf = slices.DeleteFunc(list[i].AfterFailureOf, func(id string) bool { return later[id] })
-		if len(list[i].AfterFailureOf) == 0 {
-			list[i].AfterFailureOf = nil
-		}
-		list[i].AfterOutcome = slices.DeleteFunc(list[i].AfterOutcome, func(entry string) bool { step, _, _ := strings.Cut(entry, ":"); return later[step] })
-		if len(list[i].AfterOutcome) == 0 {
-			list[i].AfterOutcome = nil
-		}
-		for _, child := range list[i].Children() {
-			dropForwardNeeds(child)
-		}
-	}
-}
-
 // shiftAfterRemoval fixes a list path computed before the count nodes at index
 // i of list from were removed: a path through a later sibling of that list
 // now has that sibling count indexes lower.
@@ -576,16 +448,6 @@ func shiftAfterRemoval(path, from string, i, count int) string {
 		return path
 	}
 	return prefix + strconv.Itoa(k-count) + rest[end:]
-}
-
-// SetNeeds replaces node id's needs. A needs that only names the node right
-// before id is dropped: a node follows its predecessor without being told to.
-func (d *FlowDoc) SetNeeds(id string, needs []string) {
-	needs = slices.Clone(needs)
-	if n, ok := d.Node(id); ok && len(needs) == 1 && needs[0] == d.Previous(id) && len(n.AfterFailureOf)+len(n.AfterOutcome) == 0 {
-		needs = nil // with no other arrow, success from the step before is what a step does without being told
-	}
-	d.EditNode(id, func(n *model.Node) { n.Needs = needs })
 }
 
 // SetArrow sets which outcomes of step `from` take the arrow into step `to`: success, failure, any named
@@ -732,34 +594,6 @@ func (d *FlowDoc) siblings(id string) ([]model.Node, int) {
 	return *list, i
 }
 
-// AddNeed makes node id wait for node need as well. Naming the node right
-// before id, or a node id already waits for, changes nothing and reports false.
-func (d *FlowDoc) AddNeed(id, need string) bool {
-	n, ok := d.Node(id)
-	if ok && n.Unlinked && need != id && slices.Contains(d.EarlierIDs(id), need) {
-		// No arrow into it: the step before it is not a redundant wait, it is the arrow that was taken away.
-		return d.ConnectOutcome(need, id, model.OutcomeSuccess) == nil
-	}
-	if !ok || need == id || slices.Contains(n.Needs, need) || (len(n.Needs)+len(n.AfterFailureOf)+len(n.AfterOutcome) == 0 && need == d.Previous(id)) {
-		return false
-	}
-	base := slices.Clone(n.Needs)
-	if len(n.Needs)+len(n.AfterFailureOf)+len(n.AfterOutcome) == 0 && !n.Unlinked && d.Previous(id) != "" {
-		base = []string{d.Previous(id)} // the arrow from the step before it was implied: written down, so it is kept
-	}
-	d.SetNeeds(id, append(base, need))
-	return true
-}
-
-// RemoveNeed stops node id waiting for node need.
-func (d *FlowDoc) RemoveNeed(id, need string) {
-	n, ok := d.Node(id)
-	if !ok {
-		return
-	}
-	d.SetNeeds(id, slices.DeleteFunc(slices.Clone(n.Needs), func(x string) bool { return x == need }))
-}
-
 // EditNode changes node id.
 func (d *FlowDoc) EditNode(id string, change func(n *model.Node)) {
 	_ = d.command(func(f *model.Flow) error {
@@ -870,63 +704,6 @@ func (d *FlowDoc) OpenConnections() []string {
 	set := map[string]bool{}
 	openedConnections(d.draft.Nodes, set)
 	return slices.Sorted(maps.Keys(set))
-}
-
-// AddBranch adds an empty branch with a free id to parallel node id.
-func (d *FlowDoc) AddBranch(id string) {
-	d.EditNode(id, func(n *model.Node) {
-		taken := map[string]bool{}
-		allIDs(d.draft.Nodes, taken)
-		n.Branches = append(n.Branches, model.Branch{ID: freeID("branch", taken)})
-	})
-}
-
-// RemoveCase removes case i of condition id, if its lane is empty: removing a
-// case with steps in it would delete the steps, so those are moved out first.
-func (d *FlowDoc) RemoveCase(id string, i int) {
-	d.EditNode(id, func(n *model.Node) {
-		if i >= 0 && i < len(n.Cases) && len(n.Cases[i].Nodes) == 0 {
-			n.Cases = slices.Delete(n.Cases, i, i+1)
-		}
-	})
-}
-
-// MoveCase moves case i of condition id by delta places (-1 earlier, +1 later), with the steps in its lane. The
-// first case that is true wins, so the order is part of what the condition does. Out of range is no change.
-//
-// Before: cases could be added and removed but not reordered, so putting a narrower test first meant rebuilding both.
-func (d *FlowDoc) MoveCase(id string, i, delta int) {
-	d.EditNode(id, func(n *model.Node) {
-		j := i + delta
-		if i < 0 || i >= len(n.Cases) || j < 0 || j >= len(n.Cases) {
-			return
-		}
-		n.Cases[i], n.Cases[j] = n.Cases[j], n.Cases[i]
-	})
-}
-
-// RemoveBranch removes branch i of parallel id, if its lane is empty.
-func (d *FlowDoc) RemoveBranch(id string, i int) {
-	d.EditNode(id, func(n *model.Node) {
-		if i >= 0 && i < len(n.Branches) && len(n.Branches[i].Nodes) == 0 {
-			n.Branches = slices.Delete(n.Branches, i, i+1)
-		}
-	})
-}
-
-// AddCase adds an empty case (to be given a condition) to node id: an "else
-// if" after the cases it has. A condition that is still a plain if/else
-// becomes a chain first, its check and its "then" steps being the first case,
-// so what it does does not change.
-func (d *FlowDoc) AddCase(id string) {
-	d.EditNode(id, func(n *model.Node) {
-		if len(n.Cases) == 0 {
-			n.Cases = []model.Case{{When: ParamText(*n, "check"), Nodes: n.Then}}
-			n.Then = nil
-			n.Params = DropParam(n.Params, "check")
-		}
-		n.Cases = append(n.Cases, model.Case{})
-	})
 }
 
 // EditFlow changes the flow's own properties.
@@ -1075,140 +852,6 @@ func (d *FlowDoc) Relayout(units []string) {
 	d.changed()
 }
 
-// Save writes the flow (if edited) and then the layout (if changed).
-func (d *FlowDoc) Save(dropComments bool) {
-	draft, flowDue, layoutDue := cloneFlow(d.draft), d.dirty, d.layoutDue
-	rev, layoutRev := d.rev, d.layoutRev
-	layout := model.Layout{Flow: d.target.Flow, Nodes: maps.Clone(d.positions), Collapsed: slices.Sorted(maps.Keys(d.collapsed))}
-	target := d.target
-	expect := d.sum
-	Run(d.w, func() error {
-		if flowDue {
-			if err := d.b.SaveFlow(target, draft, dropComments, expect); err != nil {
-				return err
-			}
-		}
-		if layoutDue {
-			return d.b.SaveFlowLayout(target, layout)
-		}
-		return nil
-	}, func(err error) { d.saved(draft, flowDue, layoutDue, rev, layoutRev, err) })
-}
-
-// SaveThen is Save, and calls done on the UI goroutine once the write has been tried, whether or not it worked: the
-// caller reads Dirty and Err to see which. A change from outside the flow editor (a request adding an arrow to a
-// flow) uses it to say what happened.
-func (d *FlowDoc) SaveThen(dropComments bool, done func()) {
-	d.afterSave = append(d.afterSave, done)
-	d.Save(dropComments)
-}
-
-func (d *FlowDoc) tellSaved() {
-	tell := d.afterSave
-	d.afterSave = nil
-	for _, f := range tell {
-		f()
-	}
-}
-
-// saved records a save's outcome. Edits made while it ran (a newer
-// revision) stay unsaved.
-func (d *FlowDoc) saved(draft model.Flow, flowDue, layoutDue bool, rev, layoutRev int, err error) {
-	defer d.tellSaved()
-	d.confirm, d.err = false, ""
-	switch {
-	case hasCode(err, diag.CodeWriteDropsComments):
-		d.confirm = true
-		d.changed()
-		for _, f := range d.onDrop {
-			f()
-		}
-		return
-	case hasCode(err, diag.CodeWriteChangedOnDisk):
-		// Before: the save overwrote the change. Now it waits, and the banner offers Load from disk or Keep mine.
-		d.onDisk = true
-		d.changed()
-		return
-	case err != nil:
-		d.err = ErrorText(err)
-		d.changed()
-		return
-	}
-	if flowDue {
-		d.disk, d.dirty, d.onDisk = draft, d.rev != rev, false
-		d.loadSum() // the file is ours now: the next save expects what this one wrote
-	}
-	if layoutDue {
-		d.layoutDue = d.layoutRev != layoutRev
-	}
-	d.changed()
-	if flowDue {
-		d.loadCompatibility() // a saved edit may add or remove a Flowi-only step
-	}
-}
-
-// Snapshot is a copy of the draft and its revision, for a write done
-// elsewhere (a hook editor puts its nodes into the request); MarkSavedAt
-// says it was written.
-func (d *FlowDoc) Snapshot() (model.Flow, int) { return cloneFlow(d.draft), d.rev }
-
-// MarkSavedAt records that the snapshot taken at revision rev is now what is
-// on disk. Edits made since stay unsaved.
-func (d *FlowDoc) MarkSavedAt(snapshot model.Flow, rev int) {
-	d.disk, d.dirty, d.onDisk = snapshot, d.rev != rev, false
-	d.changed()
-}
-
-// ConfirmDrop saves again, dropping the flow file's comments.
-func (d *FlowDoc) ConfirmDrop() { d.Save(true) }
-
-// DeclineDrop gives up the save that would drop comments.
-func (d *FlowDoc) DeclineDrop() {
-	d.confirm = false
-	d.changed()
-}
-
-// Reloaded tells the document its file was reloaded; found is false when
-// the flow no longer exists. Unsaved edits are kept and flagged.
-func (d *FlowDoc) Reloaded(c model.Collection, f model.Flow, found bool) {
-	d.coll = c
-	switch {
-	case !found:
-		d.err = "this flow was removed or its file no longer loads (see Problems)"
-	case d.dirty && sameFlowBesidesLabels(f, d.disk):
-		// Only the tags or the status changed, set from the sidebar or the flow panel, which write at once. Before: that
-		// counted as a change on disk, so a flow with edits was refused its next save.
-		d.disk.Tags, d.disk.Status = f.Tags, f.Status
-		d.draft.Tags, d.draft.Status = f.Tags, f.Status
-		for _, history := range [][]model.Flow{d.undo, d.redo} {
-			for i := range history { // an undo restores a whole copy of the flow: it must not bring the old labels back
-				history[i].Tags, history[i].Status = f.Tags, f.Status
-			}
-		}
-		d.loadSum()
-	case d.dirty:
-		d.disk, d.onDisk = f, true
-	default:
-		d.load(f)
-		d.loadSum()
-	}
-	d.changed()
-}
-
-// sameFlowBesidesLabels reports whether two loads of a flow differ in nothing but their tags and status.
-func sameFlowBesidesLabels(a, b model.Flow) bool {
-	a.Tags, a.Status, b.Tags, b.Status = nil, "", nil, ""
-	return reflect.DeepEqual(a, b)
-}
-
-// Revert drops the edits and shows the flow as on disk.
-func (d *FlowDoc) Revert() {
-	d.load(d.disk)
-	d.loadSum()
-	d.err = ""
-	d.changed()
-}
-
 // Source shows the draft, unsaved edits included, as text: flow is the
 // flow's own data (what the code view edits), file the Arazzo document that
 // saving would write.
@@ -1329,34 +972,4 @@ func problemLines(diags diag.List) []string {
 		lines = append(lines, line)
 	}
 	return lines
-}
-
-// KeepEdits stores the unsaved edits, to come back with RestoreKept on the next
-// start. It writes at once, not on the worker: a quit waits for it.
-func (d *FlowDoc) KeepEdits() error {
-	if !d.dirty {
-		return nil
-	}
-	return d.b.KeepFlowEdits(d.target, d.draft)
-}
-
-// RestoreKept brings back the edits KeepEdits stored, as one edit that can be
-// undone, and says whether there were any. Kept text that no longer reads is
-// dropped: the file on disk is the flow then.
-func (d *FlowDoc) RestoreKept(done func(restored bool)) {
-	t := d.target
-	type kept struct {
-		text string
-		ok   bool
-	}
-	Run(d.w, func() kept {
-		text, ok, _ := d.b.KeptFlowEdits(t) // an unreadable store is as good as none
-		return kept{text, ok}
-	}, func(k kept) {
-		if !k.ok {
-			done(false)
-			return
-		}
-		d.ApplySource(k.text, func(problems, _ []string) { done(len(problems) == 0) }, func(error) { done(false) })
-	})
 }

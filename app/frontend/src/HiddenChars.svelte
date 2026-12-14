@@ -35,7 +35,7 @@
 <style>
   /* The popover is outside .host: a transformed parent would make its fixed position relative to the parent. */
   .host { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); z-index: 5; }
-  .hid { background: color-mix(in srgb, var(--warn) 18%, var(--panel)); color: var(--warn); border: 1px solid var(--warn); border-radius: var(--r-pill); padding: 0 7px; font: 600 10px/16px inherit; cursor: pointer; }
+  .hid { background: color-mix(in srgb, var(--warn) 18%, var(--panel)); color: var(--warn); border: 1px solid var(--warn); border-radius: var(--r-pill); padding: 0 7px; font: 600 var(--fs-xs)/16px var(--font, system-ui); cursor: pointer; }
   p { margin: 0 0 4px; }
   ul { margin: 0 0 6px; padding-left: 16px; max-height: 120px; overflow: auto; }
   code { font: var(--fs-xs) var(--mono); }

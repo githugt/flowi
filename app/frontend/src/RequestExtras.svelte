@@ -96,7 +96,7 @@
   {#if view.snippet.error}<p class="err">{view.snippet.error}</p>{/if}
   <Code text={view.snippet.text} />
 {:else if which === 'usedby'}
-  {#if !used}<p class="muted">Looking…</p>
+  {#if !used}<p class="muted-note">Looking…</p>
   {:else}
     {#if used.error}<p class="err">{used.error}</p>{/if}
     {#if !used.rows.length}<EmptyState icon="usedby" title="Nothing uses this request yet" compact />{/if}
@@ -104,7 +104,7 @@
       {#if r.header}<h5>{r.header}</h5>
       {:else}
         <button class="row" disabled={!r.opens} onclick={() => openRow(r.row)}>
-          <span>{r.text}</span>{#if r.detail}<span class="muted">{r.detail}</span>{/if}
+          <span>{r.text}</span>{#if r.detail}<span class="muted-note">{r.detail}</span>{/if}
         </button>
       {/if}
     {/each}
@@ -118,7 +118,7 @@
     <Button disabled={!add} onclick={async () => { await RequestService.AddSetting(node, add); add = ''; await loadSettings() }}>Add</Button>
   </div>
   {#if rows.length}
-    <p class="muted">Settings this version sets for itself; everything else comes from the layers above (collection, workspace, you).</p>
+    <p class="muted-note">Settings this version sets for itself; everything else comes from the layers above (collection, workspace, you).</p>
   {:else}
     <EmptyState icon="settings" title="No settings of its own" hint="Everything comes from the collection, the workspace and your own settings. Add one above to change it for this version only." compact />
   {/if}
@@ -129,7 +129,7 @@
         <code>{r.key}</code>
         <IconButton icon="close" size={12} danger label="Remove setting" hint="Remove this setting" onclick={() => { rows.splice(i, 1); pushRows() }} />
       </div>
-      {#if spec}<p class="muted">{spec.description}</p>{/if}
+      {#if spec}<p class="muted-note">{spec.description}</p>{/if}
       {#if spec?.choices?.length}
         <Select fill bind:value={r.raw} onchange={pushRows} label={r.key}>{#each spec.choices as c}<option value={c}>{c}</option>{/each}</Select>
       {:else}
@@ -142,42 +142,40 @@
   {#if schemas && !schemas.length}
     <EmptyState icon="schema" title="No schema yet" hint="A send learns one from the request and response bodies while “Learn schemas from sends” is on (Settings → Requests), and checks later sends against it." compact />
   {:else}
-    <p class="muted">What a send learned about this version's request and responses, or what a spec said. Contracts are used to check what flows read from them.</p>
+    <p class="muted-note">What a send learned about this version's request and responses, or what a spec said. Contracts are used to check what flows read from them.</p>
   {/if}
   {#each schemas ?? [] as sc}
     <div class="schema">
-      <div class="bar"><strong>{sc.title}</strong><span class="muted">{sc.source}</span><span class="spacer"></span>
+      <div class="bar"><strong>{sc.title}</strong><span class="muted-note">{sc.source}</span><span class="spacer"></span>
         <Button onclick={async () => { await RequestService.DeleteSchema(node, sc.kind, sc.status); loadSchemas() }}>Delete</Button></div>
       <Code text={sc.text} lang="json" />
     </div>
   {/each}
 {:else}
   <div class="bar">
-    <span class="muted">Saved cookies of this collection</span><span class="spacer"></span>
+    <span class="muted-note">Saved cookies of this collection</span><span class="spacer"></span>
     <Button disabled={!cookies?.cookies.length} onclick={() => ui.confirm('Clear all cookies?', `Remove all ${cookies?.cookies.length ?? 0} saved cookies of this collection? Signed-in sessions end.`, async () => { await RequestService.ClearCookies(node); loadCookies() }, 'Clear all')}>Clear all</Button>
   </div>
   {#if cookies?.error}<p class="err">{cookies.error}</p>{/if}
   {#if cookies && !cookies.cookies.length}<EmptyState icon="cookie" title="The jar is empty" hint="Cookies a server sets are kept here for later sends." compact />{/if}
   {#each cookies?.cookies ?? [] as c (c.key)}
     <div class="cookie">
-      <div><strong>{c.name}</strong> <span class="muted">{c.domain}{c.path}</span>
+      <div><strong>{c.name}</strong> <span class="muted-note">{c.domain}{c.path}</span>
         <IconButton icon="close" size={12} danger label="Delete cookie" onclick={async () => { await RequestService.DeleteCookie(node, c.key); loadCookies() }} /></div>
       <div class="valrow">
         <code>{revealed.has(c.key) ? c.value : maskValue(c.value)}</code>
         {#if c.value}<Button small onclick={() => reveal(c.key)}>{revealed.has(c.key) ? 'Hide' : 'Show 15 s'}</Button>{/if}
       </div>
-      <div class="muted">expires {c.expires}{c.secure ? ' · secure' : ''}{c.httpOnly ? ' · http-only' : ''}</div>
+      <div class="muted-note">expires {c.expires}{c.secure ? ' · secure' : ''}{c.httpOnly ? ' · http-only' : ''}</div>
     </div>
   {/each}
 {/if}
 
 <style>
   .bar { display: flex; align-items: center; gap: 10px; }
-  .spacer { flex: 1; }
   button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 10px; min-height: var(--ctl-h); font: inherit; font-weight: 500; }
   button:disabled { opacity: var(--op-disabled); }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .err { color: var(--fail); margin: 0; }
+  .err { color: var(--fail-text); margin: 0; }
   h5 { margin: 8px 0 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
   .row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: none; border: 0; padding: 3px 0; }
   .row:enabled:hover { background: var(--tint-hover); }

@@ -61,13 +61,13 @@ func (n secretNamespace) Lookup(name string) (any, bool) {
 	n.t.mu.Lock()
 	defer n.t.mu.Unlock()
 	if n.t.lockErr != nil {
-		if value, ok := vault.Overridden(n.t.environ, n.env.name, name); ok {
+		if value, ok := vault.CollectionOverridden(n.t.environ, n.env.name, name); ok {
 			n.t.masker = n.t.masker.With(value)
 			return value, true
 		}
 		return nil, false
 	}
-	value, ok, err := n.t.vault.Get(vault.Entry{Collection: n.scope(), Environment: n.env.id, Name: name}, n.env.name)
+	value, ok, err := n.t.vault.GetCollection(vault.Entry{Collection: n.scope(), Environment: n.env.id, Name: name}, n.env.name)
 	if err != nil {
 		n.t.lockErr = err
 		return nil, false

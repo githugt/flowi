@@ -101,7 +101,7 @@
 {#if loadError}
   <p class="err">{loadError}</p>
 {:else if !list}
-  <p class="muted">Loading the examples…</p>
+  <p class="muted-note">Loading the examples…</p>
 {:else}
   {@const k = list.kind}
   <div class="wrap">
@@ -116,7 +116,7 @@
   </div>
   <div class="head">
     <h3>Examples</h3>
-    <span class="muted">Kept in the collection and committed. The star is the one served when nothing else decides.</span>
+    <span class="muted-note">Kept in the collection and committed. The star is the one served when nothing else decides.</span>
     <span class="spacer"></span>
     <Button aria-haspopup="menu" aria-expanded={menu} onclick={openMenu}>New example <Icon name="chevd" size={12} /></Button>
     {#if menu}<Menu {at} minWidth={260} label="New example" {items} onclose={() => (menu = false)} />{/if}
@@ -149,7 +149,7 @@
 
   <div class="sect">
     <Button small variant="ghost" aria-expanded={shown} title={`Show ${k.savedNouns[1]}`} disabled={app.advanced} onclick={() => (savedOpen = !savedOpen)}><span class="chv" class:open={shown}><Icon name="chevr" size={12} /></span>{k.fromLabel}</Button>
-    <span class="muted">{list.saved.length} {list.saved.length === 1 ? k.savedNouns[0] : k.savedNouns[1]} · kept in your workspace, not committed</span>
+    <span class="muted-note">{list.saved.length} {list.saved.length === 1 ? k.savedNouns[0] : k.savedNouns[1]} · kept in your workspace, not committed</span>
   </div>
   {#if shown}
     {#each list.saved as r (r.version + r.name)}
@@ -166,7 +166,7 @@
         </div>
       </div>
     {/each}
-    {#if !list.saved.length}<p class="muted">A send saves its response here; the setting responses.save chooses which.</p>{/if}
+    {#if !list.saved.length}<p class="muted-note">A send saves its response here; the setting responses.save chooses which.</p>{/if}
   {/if}
 
   {#if app.advanced && k.served}<ExampleTry {node} kind={k} />{/if}
@@ -181,9 +181,7 @@
     .row { flex-wrap: wrap; }
     .name { flex: 1; }
   }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .err { color: var(--fail); margin: 0; }
-  .spacer { flex: 1; }
+  .err { color: var(--fail-text); margin: 0; }
   .strip { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--sunk); font-size: var(--fs-sm); margin-bottom: var(--sp-3); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
   .warn { color: var(--warn); }
@@ -198,7 +196,7 @@
   .pill { padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 20px; background: color-mix(in srgb, var(--muted) 20%, transparent); white-space: nowrap; }
   .pill.ok { background: var(--ok-t); color: var(--ok); }
   .pill.warn { background: var(--warn-t); color: var(--warn); }
-  .pill.bad { background: var(--fail-t); color: var(--fail); }
+  .pill.bad { background: var(--fail-t); color: var(--fail-text); }
   .sect { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0 var(--sp-1); }
   .chv { display: inline-grid; place-items: center; margin-right: 4px; }
   .chv :global(svg) { transition: transform var(--t-fast) var(--ease-out); }

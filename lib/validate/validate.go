@@ -31,6 +31,7 @@ func checks() []check {
 		checkDuplicateIDs,
 		checkDefaultVersions,
 		checkEnvironmentExtends,
+		checkEnvironmentSecrets,
 		checkStatuses,
 		checkRefs,
 		checkNodes,

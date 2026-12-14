@@ -48,7 +48,7 @@
   .chips { display: flex; gap: 6px; flex: none; }
   .chip { position: relative; }
   .chip > button { white-space: nowrap; border-radius: var(--r-pill); padding: 1px 10px; font: inherit; font-size: var(--fs-xs); background: transparent; border: 1px solid var(--line); color: var(--muted); }
-  .error, .needs { color: var(--fail) !important; border-color: var(--fail) !important; }
+  .error, .needs { color: var(--fail-text) !important; border-color: var(--fail) !important; }
   .warning, .disk { color: var(--warn) !important; border-color: var(--warn) !important; }
   .unsaved { color: var(--accent) !important; }
   p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }

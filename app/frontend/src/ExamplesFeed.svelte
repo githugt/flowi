@@ -77,9 +77,8 @@
 <style>
   .feed { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); }
   header { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
-  .spacer { flex: 1; }
   .muted { color: var(--muted); font-size: var(--fs-xs); }
-  .err { color: var(--fail); margin: 0; }
+  .err { color: var(--fail-text); margin: 0; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   li { display: flex; align-items: center; gap: var(--sp-2); padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: var(--fs-sm); }
   li.kept { opacity: 0.8; }

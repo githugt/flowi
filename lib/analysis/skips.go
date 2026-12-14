@@ -3,6 +3,8 @@
 package analysis
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/internal/sites"
@@ -26,14 +28,7 @@ type SkipReader struct {
 
 // Named gives the two steps as a message names them: their name and id, or just the id when no name is known.
 func (s SkipReader) Named() (reader, skipped string) {
-	return cmpOr(s.ReaderName, s.Reader), cmpOr(s.SkippedName, s.Skipped)
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
+	return cmp.Or(s.ReaderName, s.Reader), cmp.Or(s.SkippedName, s.Skipped)
 }
 
 // SkipReaders lists, in flow order, every step that reads the output of a
@@ -65,7 +60,7 @@ func SkipReaders(f model.Flow, skip []string) []SkipReader {
 // skippedIDs marks the ids in skip and everything nested inside them.
 func skippedIDs(list []model.Node, skip []string, inside bool, into map[string]bool) map[string]bool {
 	for _, n := range list {
-		hit := inside || n.Skipped || contains(skip, n.ID)
+		hit := inside || n.Skipped || slices.Contains(skip, n.ID)
 		if hit {
 			into[n.ID] = true
 		}
@@ -74,15 +69,6 @@ func skippedIDs(list []model.Node, skip []string, inside bool, into map[string]b
 		}
 	}
 	return into
-}
-
-func contains(ids []string, id string) bool {
-	for _, x := range ids {
-		if x == id {
-			return true
-		}
-	}
-	return false
 }
 
 // readersIn is what n reads from skipped steps, given the steps before it.

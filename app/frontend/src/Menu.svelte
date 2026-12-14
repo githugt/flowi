@@ -120,7 +120,7 @@
   button:hover:not(:disabled), button:focus-visible { background: var(--tint-sel); }
   button:disabled { opacity: var(--op-disabled); }
   button.on { color: var(--accent); }
-  button.danger { color: var(--fail); }
+  button.danger { color: var(--fail-text); }
   button.danger:hover:not(:disabled), button.danger:focus-visible { background: var(--fail-t); }
   .hint { margin-left: auto; padding-left: 24px; color: var(--muted); font-size: var(--fs-xs); }
   .hd { color: var(--muted); font-size: var(--fs-xs); padding: 6px 10px 2px; }

@@ -74,6 +74,7 @@ func (s *RequestService) AddSetting(node, key string) {
 
 // Schemas lists the schemas learned from (or imported for) the version.
 func (s *RequestService) Schemas(node string) []SchemaView {
+	w := s.app.watch()
 	ch := make(chan *vm.Schemas, 1)
 	s.with(node, func(o *openRequest) {
 		sc := vm.NewSchemas(s.app.backend, s.app.worker, o.req)
@@ -85,7 +86,10 @@ func (s *RequestService) Schemas(node string) []SchemaView {
 		})
 		sc.Load()
 	})
-	sc := <-ch
+	sc, werr := await(w, ch)
+	if werr != nil {
+		return []SchemaView{}
+	}
 	out := []SchemaView{}
 	s.app.actor.Do(func() {
 		for _, it := range sc.Items() {

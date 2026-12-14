@@ -211,5 +211,5 @@
   label { font-weight: 500; display: block; margin-bottom: 4px; }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
   .unit { color: var(--muted); font-size: var(--fs-sm); }
-  .problem { color: var(--fail); margin: 4px 0 0; font-size: var(--fs-sm); }
+  .problem { color: var(--fail-text); margin: 4px 0 0; font-size: var(--fs-sm); }
 </style>

@@ -219,6 +219,6 @@
   .themesample .bar { left: 0; top: 0; bottom: 0; width: 18px; background: var(--panel); border-right: 1px solid var(--line); }
   .themesample .line { left: 26px; top: 12px; width: 34px; height: 5px; border-radius: var(--r-pill); background: var(--text); opacity: 0.7; }
   .themesample .dot { left: 26px; top: 26px; width: 22px; height: 8px; border-radius: var(--r-pill); background: var(--accent); }
-  .problem { color: var(--fail); margin: 4px 0 0; font-size: var(--fs-sm); }
+  .problem { color: var(--fail-text); margin: 4px 0 0; font-size: var(--fs-sm); }
   .posture { list-style: none; padding: 0; font-size: var(--fs-sm); }
 </style>

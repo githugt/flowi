@@ -229,14 +229,9 @@ func (rt *nodeRuntime) CheckSchema(step string) nodes.SchemaCheck {
 
 // findStep is the node with id among list and everything nested in it.
 func findStep(list []model.Node, id string) (model.Node, bool) {
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		if n.ID == id {
 			return n, true
-		}
-		for _, child := range n.Children() {
-			if found, ok := findStep(child, id); ok {
-				return found, true
-			}
 		}
 	}
 	return model.Node{}, false

@@ -100,22 +100,6 @@
 {#if view}
   <ScreenPage width={860} column>
     <p class="note">Import an API description or a collection from another tool. Choose or paste it and the preview shows what would be imported; nothing is written until you press Import.</p>
-    <div class="grid">
-      <Field label="Kind">
-        <Select value={view.kind} onchange={(e) => ImportService.SetKind(e.currentTarget.value)}>
-          {#each groupKinds(view.kinds) as g (g.title)}
-            <optgroup label={g.title}>{#each g.kinds as k (k.id)}<option value={k.id}>{k.label}</option>{/each}</optgroup>
-          {/each}
-        </Select>
-      </Field>
-      <div class="f"><span>Into</span>
-        <button type="button" class="choose" onclick={chooseTarget} title="Choose a collection or a folder in it, or make a new one" aria-label={`Import into: ${view.target || 'choose a place'}`}>
-          {view.target || 'Choose a collection…'}<span class="chev"><Icon name="chevd" size={12} /></span>
-        </button>
-      </div>
-    </div>
-
-    {#if view.detected}<p class="note" role="status">Recognised {view.detected}: the kind is set to match. Change it above if that is wrong.</p>{/if}
     {#if view.pasted}
       <div class="pasted">
         <span>Importing the text you pasted.</span>
@@ -134,6 +118,22 @@
         {#if pasteHint}<span class="muted" role="status">{pasteHint}</span>{/if}
       </div>
     {/if}
+    <div class="grid">
+      <Field label="Kind">
+        <Select value={view.kind} onchange={(e) => ImportService.SetKind(e.currentTarget.value)}>
+          {#each groupKinds(view.kinds) as g (g.title)}
+            <optgroup label={g.title}>{#each g.kinds as k (k.id)}<option value={k.id}>{k.label}</option>{/each}</optgroup>
+          {/each}
+        </Select>
+      </Field>
+      <div class="f"><span>Into</span>
+        <button type="button" class="choose" onclick={chooseTarget} title="Choose a collection or a folder in it, or make a new one" aria-label={`Import into: ${view.target || 'choose a place'}`}>
+          {view.target || 'Choose a collection…'}<span class="chev"><Icon name="chevd" size={12} /></span>
+        </button>
+      </div>
+    </div>
+
+    {#if view.detected}<p class="note" role="status">Recognised {view.detected}: the kind is set to match. Change it above if that is wrong.</p>{/if}
     {#if kind?.overlay}
       <Field label="Overlay (fixes applied before the import): file(s) or URL(s), separated by ;">
         <TextInput bind:value={overlay} label="Overlay" oninput={() => ImportService.SetOverlay(overlay)} />
@@ -252,8 +252,8 @@
   .enote.muted { color: var(--muted); }
   .item { border-left: 2px solid var(--line); padding: 2px 10px; margin: 4px 0; font-size: var(--fs-sm); }
   .item.skipped { border-color: var(--fail); }
-  .tag { margin-left: 8px; color: var(--fail); font-size: var(--fs-xs); }
-  .prob.error { color: var(--fail); }
+  .tag { margin-left: 8px; color: var(--fail-text); font-size: var(--fs-xs); }
+  .prob.error { color: var(--fail-text); }
   .prob.warning { color: var(--warn); }
   pre { margin: 2px 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; }
   .all summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }

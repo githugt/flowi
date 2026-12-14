@@ -257,7 +257,7 @@
   .band.bad { background: color-mix(in srgb, var(--fail) 9%, var(--bg)); }
   .band .mark { font-weight: 700; color: var(--muted); }
   .band.ok .mark { color: var(--ok); }
-  .band.bad .mark { color: var(--fail); }
+  .band.bad .mark { color: var(--fail-text); }
   .said { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-3); }
   .said strong { font-size: var(--fs-md); }
   .chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); }
@@ -265,7 +265,7 @@
   .at { flex: none; max-width: 28%; color: var(--muted); font-size: var(--fs-xs); text-align: right; }
   .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
-  .chip.bad { background: var(--fail-t); color: var(--fail); }
+  .chip.bad { background: var(--fail-t); color: var(--fail-text); }
   .chip.none { background: var(--warn-t); color: var(--warn); }
   .seg { display: none; flex: none; min-height: var(--tabbar-h); padding: 0 var(--sp-2); border-bottom: 1px solid var(--line); }
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -284,7 +284,7 @@
   .tick { text-align: center; font-weight: 700; color: var(--muted); }
   .tick.matches { color: var(--ok); }
   .tick.data { color: var(--data); }
-  .tick.bad, .tick.error { color: var(--fail); }
+  .tick.bad, .tick.error { color: var(--fail-text); }
   .tick.unknown { color: var(--warn); }
   .main { min-width: 0; }
   .top { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }

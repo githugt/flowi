@@ -138,7 +138,7 @@ func sentMessages(in []*dynamicpb.Message, c Call) ([]transport.Message, error) 
 		if err != nil {
 			return nil, err
 		}
-		msg := transport.Message{Direction: "sent", At: c.now(), Body: body, Type: typeOf(m)}
+		msg := transport.Message{Direction: transport.DirectionSent, At: c.now(), Body: body, Type: typeOf(m)}
 		if i == 0 {
 			msg.Headers = c.sentHeaders()
 		}
@@ -240,7 +240,7 @@ func runUnary(ctx context.Context, conn *grpc.ClientConn, path string, md protor
 	res.Code, res.Message = statusOf(err)
 	if err == nil {
 		if body, jerr := jsonOf(reply); jerr == nil {
-			res.Messages = append(res.Messages, transport.Message{Direction: "received", At: c.now(), Body: body, Headers: res.Header, Type: typeOf(reply)})
+			res.Messages = append(res.Messages, transport.Message{Direction: transport.DirectionReceived, At: c.now(), Body: body, Headers: res.Header, Type: typeOf(reply)})
 		}
 	}
 }
@@ -312,7 +312,7 @@ func runClientStream(ctx context.Context, conn *grpc.ClientConn, path string, md
 		return
 	}
 	if body, jerr := jsonOf(reply); jerr == nil {
-		res.Messages = append(res.Messages, transport.Message{Direction: "received", At: c.now(), Body: body, Headers: res.Header, Type: typeOf(reply)})
+		res.Messages = append(res.Messages, transport.Message{Direction: transport.DirectionReceived, At: c.now(), Body: body, Headers: res.Header, Type: typeOf(reply)})
 	}
 }
 
@@ -410,7 +410,7 @@ func readStream(ctx context.Context, stream grpc.ClientStream, md protoreflect.M
 			return
 		}
 		select {
-		case incoming <- transport.Message{Direction: "received", At: now(), Body: body, Type: typeOf(reply)}:
+		case incoming <- transport.Message{Direction: transport.DirectionReceived, At: now(), Body: body, Type: typeOf(reply)}:
 		case <-ctx.Done():
 			return
 		}

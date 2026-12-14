@@ -6,7 +6,11 @@ export const CANVAS_GESTURES = [
   'Drag a step into empty space: place it freely',
   'Drag from a port to a step: add a connection',
   'Shift-click: select several steps',
-  'Delete: remove the selected steps',
+  'Delete: remove the selected steps (it turns Edit on)',
+  '/ : add a step (it turns Edit on)',
+  'Ctrl+G: group the selected steps',
+  'Ctrl+A, Ctrl+C, Ctrl+V: select all, copy and paste steps',
+  'Ctrl+Z, Ctrl+Shift+Z: undo and redo',
   'Double-click a strip: fold or unfold it',
   'Scroll wheel or pinch: zoom',
   'Ctrl+scroll or two-finger scroll: move the view (Shift+scroll sideways)',
@@ -17,6 +21,8 @@ export function shortcutSheet(mac: boolean): string {
   const key = (s: string) => (mac ? s.replace('Ctrl+Shift+', '⇧⌘').replace('Ctrl+', '⌘') : s)
   const lines = mainItems.filter((i) => i.shortcut).map((i) => `${key(i.shortcut!)}   ${i.label}`)
   lines.push(`${mac ? '⌘' : 'Ctrl+'}Enter   Send the request`)
+  lines.push(`${mac ? '⌘' : 'Ctrl+'}Enter   With a flow in front: run the flow`)
+  lines.push(`${mac ? '⌘' : 'Ctrl+'}S   Save the request, flow or environment in front`)
   lines.push(`${mac ? '⌘' : 'Ctrl+'}1 … 9   Go to the first to ninth tab`)
   lines.push('Ctrl+Tab, Ctrl+Shift+Tab   Next and previous tab')
   lines.push(`${mac ? '⌘' : 'Ctrl+'}L   Go to the address of the request`)

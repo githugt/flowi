@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { screens } from './screens'
 import { mainItems } from './mainmenu'
 import { commandList } from './commands'
+import { helpUrl } from './helplinks'
 
 async function nativeMenuActions(): Promise<Set<string>> {
   // @ts-ignore
@@ -30,5 +31,18 @@ describe('screens, menus and the palette', () => {
     const native = await nativeMenuActions()
 
     expect(mainItems.map((i) => i.action).filter((a) => !native.has(a) && !['docs', 'shortcuts', 'report'].includes(a))).toEqual([])
+  })
+
+  it('handles every native menu action in App.onMenu', async () => {
+    // Before: a menu item could be added in Go with no case in onMenu, and clicking it did nothing.
+    // @ts-ignore
+    const { readFileSync } = (await import('node:fs')) as { readFileSync: (url: URL, enc: string) => string }
+    const app = readFileSync(new URL('./app.svelte.ts', import.meta.url), 'utf8')
+    const native = await nativeMenuActions()
+
+    const unhandled = [...native].filter((a) => !screens.some((s) => s.menu === a) && !helpUrl(a) && !app.includes(`'${a}'`))
+
+    expect(unhandled).toEqual([])
+    expect(native.has('run-flow')).toBe(true)
   })
 })

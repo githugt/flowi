@@ -5,7 +5,8 @@
   import { debounced } from './lib/debounce'
   import { isMac } from './lib/commands'
   import { isEnter } from './lib/enterkey'
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import { on } from './lib/bus'
   import { clamp } from './lib/clamp'
   import { markableRows, rangeBetween, tabStop, treeKeyAction } from './lib/treekeys'
   import { app } from './lib/app.svelte'
@@ -43,12 +44,11 @@
   let jumpField = $state<HTMLInputElement>()
   // Cmd/Ctrl+K focuses the field of the sidebar that is open. The peeking one (floating from the rail) is focused
   // by Rail, which opens it first; only a request made since this sidebar appeared counts.
-  let seenJump = app.jumpRequests
-  $effect(() => {
-    if (app.jumpRequests === seenJump) return
-    seenJump = app.jumpRequests
-    if (!peek) tick().then(() => (jumpField?.focus(), jumpField?.select()))
-  })
+  onMount(() =>
+    on('jump', () => {
+      if (!peek) tick().then(() => (jumpField?.focus(), jumpField?.select()))
+    }),
+  )
   // The tree filters 80 ms after the last keystroke, not on each one: in a collection of thousands of rows every
   // letter re-walked the whole tree. Emptying the field and Enter do not wait.
   let filterQuery = $state('')

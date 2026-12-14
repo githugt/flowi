@@ -163,7 +163,7 @@ func outgoing(op transport.Operation, props sendProperties) *azservicebus.Messag
 
 func sentMessage(op transport.Operation, props sendProperties) *transport.Message {
 	m := *op.Send
-	m.Direction, m.At = "sent", op.Now()
+	m.Direction, m.At = transport.DirectionSent, op.Now()
 	m.Headers = append(append([]transport.Header(nil), m.Headers...), transport.Header{Name: "message_id", Value: props.messageID})
 	return &m
 }
@@ -199,7 +199,7 @@ func receive(ctx context.Context, client *azservicebus.Client, op transport.Oper
 		}
 		return settleLocks(ctx, receiver, kept, others)
 	}
-	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return headerValue(m, "message_id") }, pump, settle)
+	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, pump, settle)
 }
 
 func openReceiver(client *azservicebus.Client, target entity) (*azservicebus.Receiver, error) {
@@ -324,18 +324,9 @@ func received(m *azservicebus.ReceivedMessage, at time.Time) transport.Message {
 	for _, name := range names {
 		headers = append(headers, transport.Header{Name: name, Value: fmt.Sprint(m.ApplicationProperties[name])})
 	}
-	msg := transport.Message{Direction: "received", At: at, Headers: headers, Body: m.Body}
+	msg := transport.Message{Direction: transport.DirectionReceived, At: at, Headers: headers, Body: m.Body}
 	if m.Subject != nil {
 		msg.Type = *m.Subject
 	}
 	return msg
-}
-
-func headerValue(m transport.Message, name string) string {
-	for _, h := range m.Headers {
-		if h.Name == name {
-			return h.Value
-		}
-	}
-	return ""
 }

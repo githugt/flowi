@@ -17,9 +17,13 @@
   } = $props()
 </script>
 
-<div class="page" class:column style:max-width={width === null ? undefined : `${width}px`}>{@render children()}</div>
+<!-- The scroller is the whole tab, so its scrollbar sits at the window's edge; the width limit is on the wrapper inside. -->
+<div class="page">
+  <div class="inner" class:column style:max-width={width === null ? undefined : `${width}px`}>{@render children()}</div>
+</div>
 
 <style>
   .page { position: absolute; inset: 0; overflow: auto; padding: 28px 32px 56px; }
+  .inner { min-width: 0; }
   .column { display: flex; flex-direction: column; gap: 10px; }
 </style>

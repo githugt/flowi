@@ -4,7 +4,10 @@ package flowi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -58,6 +61,11 @@ func (w *Workspace) FlowRuns(t FlowTarget, limit int) []RunSummary {
 	dir := filepath.Join(w.DataDir(t.Collection), "runs", string(t.Flow))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) { // a flow that never ran has no folder, and that is not worth a word
+			// Before: any error returned an empty list, so a folder that could not be read looked like a flow that
+			// never ran.
+			slog.Warn("the saved runs of a flow could not be listed", "Event", "RunsListFailed", "Dir", dir, "Error", err)
+		}
 		return nil
 	}
 	// Run ids are time-ordered, so the names sort oldest first.
@@ -84,6 +92,7 @@ func (w *Workspace) FlowRuns(t FlowTarget, limit int) []RunSummary {
 func readRunSummary(file string) (RunSummary, bool) {
 	data, err := os.ReadFile(file)
 	if err != nil {
+		slog.Warn("a saved run could not be read and is left out", "Event", "RunReadFailed", "File", file, "Error", err)
 		return RunSummary{}, false
 	}
 	var raw struct {
@@ -104,7 +113,8 @@ func readRunSummary(file string) (RunSummary, bool) {
 			DurationMS int64  `json:"duration_ms"`
 		} `json:"nodes"`
 	}
-	if json.Unmarshal(data, &raw) != nil || raw.ID == "" {
+	if err := json.Unmarshal(data, &raw); err != nil || raw.ID == "" {
+		slog.Warn("a saved run is not a run report and is left out", "Event", "RunParseFailed", "File", file, "Error", err)
 		return RunSummary{}, false
 	}
 	s := RunSummary{File: file, ID: raw.ID, Env: raw.Env, Trigger: raw.Trigger, Partial: raw.Partial, Purpose: raw.Purpose, Status: raw.Status, Seed: raw.Seed, Started: raw.Started,

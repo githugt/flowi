@@ -100,7 +100,7 @@
   button.on { color: var(--text); border-bottom-color: var(--accent); }
   button:disabled { opacity: var(--op-disabled); cursor: default; }
   .count { color: var(--text); font-size: var(--fs-xs); padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); }
-  .count.fail { background: var(--fail-t); color: var(--fail); font-weight: 700; }
+  .count.fail { background: var(--fail-t); color: var(--fail-text); font-weight: 700; }
   .grow { flex: 1; }
   .tabs.vertical { flex-direction: column; align-items: stretch; border-bottom: 0; }
   .vertical button { align-items: center; justify-content: space-between; padding: 5px var(--sp-2); margin-bottom: 0; border-bottom: 0; border-radius: var(--r-md); text-align: left; }

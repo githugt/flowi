@@ -398,6 +398,10 @@ func parsedJSON(text string) (any, bool) {
 // (transport failure, or cancellation).
 func (x *execution) send(ctx context.Context, b built) (*httpx.Response, bool) {
 	x.r.addTraceparent(b.request.Header, x.c.path)
+	// Before authenticate: it fetches OAuth 2 tokens, posting the client secret to the token URL.
+	if !x.checkAuthFetchDestination(b.auth) {
+		return nil, false
+	}
 	signer, ok := x.authenticate(ctx, &b)
 	if !ok {
 		return nil, false
@@ -409,6 +413,7 @@ func (x *execution) send(ctx context.Context, b built) (*httpx.Response, bool) {
 	if !ok {
 		return nil, false
 	}
+	opts.CheckRedirect = x.redirectGuard(b)
 	client, err := httpx.NewClient(opts)
 	if err != nil {
 		x.fail(StatusError, diag.List{diag.New(diag.CodeHTTPFailed, diag.Location{}, map[string]string{"detail": err.Error()})})
@@ -481,7 +486,9 @@ func (x *execution) extractOutputs() {
 			x.record.Outputs = map[string]any{}
 		}
 		x.record.Outputs[e.Name] = v
-		if e.Keep != "" {
+		if e.Keep != "" && nodes.HoldsSecret(x.r.secrets.current(), v) {
+			x.fail(StatusFailed, diag.List{diag.New(diag.CodeRunExtractEmpty, diag.Location{}, map[string]string{"name": e.Name, "detail": "not kept: the value holds a secret, and saved values are stored in the clear"})})
+		} else if e.Keep != "" {
 			x.r.deps.Saved.Keep(e.Keep, x.c.collection.Manifest.ID, x.c.request.ID, e.Name, v)
 		}
 	}

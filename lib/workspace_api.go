@@ -102,10 +102,15 @@ type Workspace struct {
 	cookieMem sync.Map // model.ID → *httpx.MemoryStore: the jars of cookies.storage "memory"
 	vault     *vault.Vault
 
-	learned schemaMemo // the body shapes the stored schemas already hold
+	learned  schemaMemo      // the body shapes the stored schemas already hold
+	compiled compiledSchemas // the stored schemas checks use, compiled
 
 	lintMu   sync.Mutex             // guards lintMemo
 	lintMemo map[lintKeyT]diag.List // what linting a kept description found, by its inputs
+
+	// writeLocks holds one *sync.Mutex per collection (model.ID). A save holds it from reading what it edits to
+	// reloading the result, so two saves of the same collection cannot both start from the same snapshot.
+	writeLocks sync.Map
 
 	exampleMu sync.Mutex    // guards example
 	example   *exampleState // the example collection and demo server this workspace opened, nil when none
@@ -142,6 +147,37 @@ type Workspace struct {
 	// git, so overwriting it could lose the user's data for good.
 	modelProblems diag.List
 	userProblems  diag.List
+}
+
+// lockCollection serialises the writes of collection: it returns the function that releases the lock. Take it before
+// reading the state a write is built from, and never while holding w.mu. It is not re-entrant: code that holds it
+// calls writeAndReloadLocked.
+func (w *Workspace) lockCollection(collection model.ID) (unlock func()) {
+	m, _ := w.writeLocks.LoadOrStore(collection, &sync.Mutex{})
+	mu := m.(*sync.Mutex) //nolint:forcetypeassert // only *sync.Mutex is ever stored
+	mu.Lock()
+	return mu.Unlock
+}
+
+// lockCollections takes the write locks of two collections (one when they are the same), always in the same order so
+// that two moves in opposite directions cannot wait on each other. It returns the function that releases both.
+func (w *Workspace) lockCollections(a, b model.ID) (unlock func()) {
+	if a == b {
+		return w.lockCollection(a)
+	}
+	if b < a {
+		a, b = b, a
+	}
+	unlockA := w.lockCollection(a)
+	unlockB := w.lockCollection(b)
+	return func() { unlockB(); unlockA() }
+}
+
+// Close releases what the workspace owns outside its files: the example collection's demo server and temporary
+// folder. Call it when the program ends. It is safe to call more than once.
+func (w *Workspace) Close() error {
+	w.CloseExample()
+	return nil
 }
 
 // OpenWorkspace opens (creating on first use) a workspace and loads every

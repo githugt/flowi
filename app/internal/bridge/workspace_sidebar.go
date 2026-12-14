@@ -111,7 +111,7 @@ func (s *WorkspaceService) sidebarView() SidebarView {
 	sb := s.sidebar()
 	view := SidebarView{Favourites: sb.Favourites(), Recent: []RecentRow{}}
 	for _, r := range sb.Recent() {
-		view.Recent = append(view.Recent, RecentRow{ID: r.ID, Label: r.Label, Kind: kindNames()[r.Kind], Method: r.Method, Type: r.Type, TypeName: r.TypeName, Where: r.Where})
+		view.Recent = append(view.Recent, RecentRow{ID: r.ID, Label: r.Label, Kind: kindName(r.Kind), Method: r.Method, Type: r.Type, TypeName: r.TypeName, Where: r.Where})
 	}
 	return view
 }

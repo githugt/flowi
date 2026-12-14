@@ -185,7 +185,7 @@
   code { font-size: var(--fs-xs); }
   .actions { display: flex; gap: 8px; align-items: center; }
   .grow { flex: 1; }
-  .err { color: var(--fail); font-size: var(--fs-sm); }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); }
   button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 12px; min-height: var(--ctl-h); font: inherit; font-weight: 500; }
   button:hover:not(:disabled) { background: var(--raised-3); }
   button:disabled { opacity: var(--op-disabled); }

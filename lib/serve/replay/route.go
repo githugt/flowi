@@ -3,6 +3,8 @@
 package replay
 
 import (
+	"cmp"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -93,7 +95,7 @@ func buildIndex(cs []model.Collection) *index {
 
 func newRoute(c model.Collection, req model.Request, v model.RequestVersion, order int) route {
 	path, rawQuery := splitURL(v.URL)
-	r := route{coll: c, req: req, ver: v, method: strings.ToUpper(cmpOr(v.Method, "GET")), order: order,
+	r := route{coll: c, req: req, ver: v, method: strings.ToUpper(cmp.Or(v.Method, "GET")), order: order,
 		isDefault: req.Default == v.Label || (req.Default == "" && len(req.Versions) > 0 && req.Versions[0].Label == v.Label)}
 	for _, part := range splitPath(path) {
 		seg := compileSegment(part)
@@ -105,13 +107,6 @@ func newRoute(c model.Collection, req model.Request, v model.RequestVersion, ord
 	}
 	r.query = literalQuery(rawQuery, v.Query)
 	return r
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // splitURL cuts a URL template into its path and raw query. The scheme and
@@ -264,7 +259,7 @@ func (ix *index) find(method string, parts []string, q url.Values) lookup {
 	}
 	sort.SliceStable(l.candidates, func(i, j int) bool { return better(l.candidates[i], l.candidates[j]) })
 	if len(l.candidates) == 0 {
-		l.allow = sortedKeys(allow)
+		l.allow = slices.Sorted(maps.Keys(allow))
 	}
 	return l
 }
@@ -283,15 +278,6 @@ func better(a, b candidate) bool {
 		return a.isDefault
 	}
 	return a.order < b.order
-}
-
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // PathOf is the path the replayer answers a request's URL on: the URL without

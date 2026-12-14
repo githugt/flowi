@@ -89,13 +89,8 @@ func (w *Workspace) SaveFlowLayout(t FlowTarget, l model.Layout) error {
 
 func flowNodeIDs(list []model.Node) map[string]bool {
 	out := map[string]bool{}
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		out[n.ID] = true
-		for _, child := range n.Children() {
-			for id := range flowNodeIDs(child) {
-				out[id] = true
-			}
-		}
 	}
 	return out
 }
@@ -104,6 +99,12 @@ func flowNodeIDs(list []model.Node) map[string]bool {
 // reloads it. Problems are as for SaveRequest (FLW-WRITE-001 when the
 // file has comments and o.DropComments is false).
 func (w *Workspace) SaveFlow(t FlowTarget, f model.Flow, o SaveOptions) error {
+	defer w.lockCollection(t.Collection)()
+	return w.saveFlowLocked(t, f, o)
+}
+
+// saveFlowLocked is SaveFlow for a caller that holds lockCollection(t.Collection).
+func (w *Workspace) saveFlowLocked(t FlowTarget, f model.Flow, o SaveOptions) error {
 	c, current, err := w.flowFor(t)
 	if err != nil {
 		return err
@@ -113,7 +114,7 @@ func (w *Workspace) SaveFlow(t FlowTarget, f model.Flow, o SaveOptions) error {
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", f.File, err)
 	}
-	return w.writeAndReload(t.Collection, f.File, data, o)
+	return w.writeAndReloadLocked(t.Collection, f.File, data, o)
 }
 
 // NewUntitledFlow creates an empty flow in collection named untitled,
@@ -141,6 +142,7 @@ func (w *Workspace) NewUntitledFlow(collection model.ID) (FlowTarget, error) {
 // NewFlow creates flows/<path>.arazzo.yaml in collection with a fresh id and
 // no nodes, and loads it. Path rules are as for NewRequest (FLW-WRITE-002).
 func (w *Workspace) NewFlow(collection model.ID, path string) (FlowTarget, error) {
+	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -162,7 +164,7 @@ func (w *Workspace) NewFlow(collection model.ID, path string) (FlowTarget, error
 	if err != nil {
 		return FlowTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(collection, file, data, SaveOptions{}); err != nil {
 		return FlowTarget{}, err
 	}
 	w.noteOrigin(collection, activityFlow, f.ID, OriginCreated, "")

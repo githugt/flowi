@@ -3,6 +3,8 @@
 package flowi
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
@@ -57,5 +59,39 @@ func TestSetCollectionDetails_should_write_the_name_and_description_and_refuse_a
 	}
 	if err != nil || c.Manifest.Name != "Pet store v2" || c.Manifest.Description != "What the shop calls." || empty == nil || twoLines == nil {
 		t.Fatalf("err %v, name %q, description %q, empty %v, two lines %v", err, c.Manifest.Name, c.Manifest.Description, empty, twoLines)
+	}
+}
+
+// Before: each save encoded the manifest from a snapshot taken before the write, so concurrent saves of different
+// parts of flowi.yaml (variables, details) overwrote one another.
+func TestCollectionSaves_Given_concurrent_saves_of_variables_and_details_Then_neither_is_lost(t *testing.T) {
+	w := demoWorkspace(t)
+	target, _ := overlayLoginTarget(t, w)
+	id := target.Collection
+	opts := SaveOptions{DropComments: true}
+	var wg sync.WaitGroup
+	errs := make(chan error, 40)
+
+	for i := range 20 {
+		wg.Go(func() { errs <- w.SetCollectionVariables(id, []model.KeyValue{{Key: "region", Value: "eu"}}, opts) })
+		wg.Go(func() { errs <- w.SetCollectionDetails(id, fmt.Sprintf("Name %d", i), "described", opts) })
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	vars, _ := w.CollectionVariables(id)
+	var desc string
+	for _, c := range w.Collections() {
+		if c.Manifest.ID == id {
+			desc = c.Manifest.Description
+		}
+	}
+	if len(vars) != 1 || desc != "described" {
+		t.Fatalf("vars %+v description %q: a save dropped the other's change", vars, desc)
 	}
 }

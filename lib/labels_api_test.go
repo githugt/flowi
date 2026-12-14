@@ -4,10 +4,12 @@ package flowi
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -209,5 +211,54 @@ func TestTagsInUse_should_list_what_the_collection_carries(t *testing.T) {
 
 	if err != nil || !slices.Equal(got, []model.TagUse{{Tag: "alpha", Count: 1}, {Tag: "zeta", Count: 1}}) {
 		t.Fatalf("got %+v %v", got, err)
+	}
+}
+
+// Before: relabelling a flow and creating flows in the same collection at the same time each worked from its own
+// snapshot of the collection, so one write could land on a file the other had just changed, or a created flow could
+// be lost; now every write of a collection takes its lock before it reads what it writes from.
+func TestSetFlowLabels_Given_concurrent_saves_in_one_collection_Then_none_is_lost(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, f := userCreation(t, w)
+	const writers = 6
+	errs := make(chan error, 2*writers)
+	var wg sync.WaitGroup
+
+	// Act
+	for i := range writers {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			errs <- w.SetFlowLabels(target, []string{fmt.Sprintf("t%d", i)}, "", SaveOptions{DropComments: true})
+		}()
+		go func() {
+			defer wg.Done()
+			_, err := w.NewFlow(target.Collection, fmt.Sprintf("concurrent-%d", i))
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	// Assert
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, ok := w.loadedCollection(target.Collection)
+	if !ok {
+		t.Fatal("the collection is gone")
+	}
+	for i := range writers {
+		path := fmt.Sprintf("concurrent-%d", i)
+		if !slices.ContainsFunc(c.Flows, func(f model.Flow) bool { return f.Path == path }) {
+			t.Errorf("the flow %s was lost", path)
+		}
+	}
+	_, got, _ := w.flowFor(target)
+	if len(got.Tags) != 1 || len(got.Nodes) != len(f.Nodes) {
+		t.Fatalf("tags %q, nodes %d (want 1 tag and %d nodes)", got.Tags, len(got.Nodes), len(f.Nodes))
 	}
 }

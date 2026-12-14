@@ -23,7 +23,9 @@ var paramName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func Check(bp model.Blueprint) diag.List {
 	c := checker{bp: bp, declared: map[string]model.Param{}, used: map[string]bool{}}
 	c.checkParams()
-	walkNodes(bp.Body.Nodes, c.checkNode)
+	for n := range model.Walk(bp.Body.Nodes) {
+		c.checkNode(n)
+	}
 	c.reportUnused()
 	return c.diags
 }

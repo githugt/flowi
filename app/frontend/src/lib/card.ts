@@ -97,8 +97,8 @@ export type DockTab = 'input' | 'output' | 'checks' | 'messages' | 'problems'
  * click away. A step that did not pass opens on Problems, or on Checks when a check failed and nothing else was
  * reported.
  */
-export function firstDockTab(tabs: DockTab[], status: string, failedChecks = 0): DockTab | '' {
-  if (['failed', 'error', 'aborted'].includes(status)) {
+export function firstDockTab(tabs: DockTab[], failed: boolean, failedChecks = 0): DockTab | '' {
+  if (failed) {
     if (tabs.includes('problems')) return 'problems'
     if (failedChecks > 0 && tabs.includes('checks')) return 'checks'
   }

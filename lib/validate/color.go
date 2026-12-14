@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
-	"github.com/githugt/flowi/lib/internal/sites"
 	"github.com/githugt/flowi/lib/internal/yamlpath"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -15,8 +14,8 @@ import (
 // checkColors reports a step colour that is not one the canvas draws.
 func checkColors(ix *index) diag.List {
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			if n.Value.Color == "" || slices.Contains(model.NodeColors(), n.Value.Color) {
 				continue
 			}

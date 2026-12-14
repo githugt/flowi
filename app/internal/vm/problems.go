@@ -4,6 +4,7 @@ package vm
 
 import (
 	"fmt"
+	"log/slog"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -48,6 +49,10 @@ type Problems struct {
 	run      map[runKey][]Problem // what each request's last send and each flow's last run reported
 	runDiags map[runKey]diag.List // the same, as the engine reported it, to take one out when it is ignored
 	onChange []func()
+
+	refreshing     bool // a validation is running
+	refreshPending bool // another was asked for meanwhile; one more run covers every such ask
+	ignored        map[model.ID][]flowi.IgnoreRule
 }
 
 // NewProblems returns the panel's view-model; it refreshes whenever ws
@@ -55,6 +60,7 @@ type Problems struct {
 func NewProblems(b Backend, w *Worker, ws *Workspace) *Problems {
 	p := &Problems{b: b, w: w, ws: ws, run: map[runKey][]Problem{}, runDiags: map[runKey]diag.List{}}
 	ws.OnChange(p.Refresh)
+	ws.OnFileChanged(func(string) { p.InvalidateIgnored() }) // the ignore file may be what changed
 	return p
 }
 
@@ -62,16 +68,66 @@ func NewProblems(b Backend, w *Worker, ws *Workspace) *Problems {
 func (p *Problems) OnChange(f func()) { p.onChange = append(p.onChange, f) }
 
 // Refresh validates the workspace in the background.
+//
+// Before: every change started its own full validation, so a burst of them ran many at once, each finishing in any
+// order. Now at most one runs and one more waits; the waiting one starts when the running one is done, so the last
+// answer always comes from the newest workspace.
 func (p *Problems) Refresh() {
-	Run(p.w, p.b.Validate, func(l diag.List) {
-		p.items = make([]Problem, len(l))
-		for i, d := range l {
-			p.items[i] = p.problemOf(d)
+	if p.refreshing {
+		p.refreshPending = true
+		return
+	}
+	p.refreshing = true
+	type result struct {
+		l  diag.List
+		ok bool
+	}
+	validate := func() (r result) {
+		defer func() {
+			if v := recover(); v != nil { // Run drops a panicking call without telling done: keep the panel from stalling
+				slog.Error("validation panicked", "panic", v)
+				r = result{}
+			}
+		}()
+		return result{l: p.b.Validate(), ok: true}
+	}
+	Run(p.w, validate, func(r result) {
+		p.refreshing = false
+		if r.ok {
+			p.items = make([]Problem, len(r.l))
+			for i, d := range r.l {
+				p.items[i] = p.problemOf(d)
+			}
+			for _, f := range p.onChange {
+				f()
+			}
 		}
-		for _, f := range p.onChange {
-			f()
+		if p.refreshPending {
+			p.refreshPending = false
+			p.Refresh()
 		}
 	})
+}
+
+// InvalidateIgnored forgets the ignore rules read so far; call it when a collection's ignore file may have changed.
+func (p *Problems) InvalidateIgnored() { p.ignored = nil }
+
+// ignoredRules returns the collection's ignore rules, reading the file once until InvalidateIgnored.
+//
+// Before: the file was read on the UI goroutine after every send.
+func (p *Problems) ignoredRules(c model.ID) []flowi.IgnoreRule {
+	if rules, ok := p.ignored[c]; ok {
+		return rules
+	}
+	rules, err := p.b.IgnoredProblems(c)
+	if err != nil {
+		return nil // not cached: the next ask tries again
+	}
+	if p.ignored == nil {
+		p.ignored = map[model.ID][]flowi.IgnoreRule{}
+	}
+	p.ignored[c] = rules
+	return rules
 }
 
 func (p *Problems) problemOf(d diag.Diagnostic) Problem {
@@ -191,7 +247,7 @@ func (p *Problems) SetFlowRun(t flowi.FlowTarget, l diag.List) { p.setReported(f
 func (p *Problems) IgnoredFor(t flowi.FlowTarget) func(diag.Diagnostic) bool {
 	k := flowKey(t)
 	root, file, _ := p.place(k)
-	rules, _ := p.b.IgnoredProblems(t.Collection)
+	rules := p.ignoredRules(t.Collection)
 	if root == "" || len(rules) == 0 {
 		return func(diag.Diagnostic) bool { return false }
 	}
@@ -206,7 +262,7 @@ func (p *Problems) setReported(k runKey, l diag.List) {
 	var kept diag.List
 	var rules []flowi.IgnoreRule
 	if root != "" {
-		rules, _ = p.b.IgnoredProblems(k.collection)
+		rules = p.ignoredRules(k.collection)
 	}
 	for _, d := range l {
 		if d.Severity != diag.SeverityError && d.File == "" {
@@ -243,6 +299,7 @@ func (p *Problems) setRun(k runKey, diags diag.List) {
 
 // DropRun takes out of what the sends and runs reported the problems a collection has just chosen to ignore.
 func (p *Problems) DropRun(collection model.ID, rule flowi.IgnoreRule) {
+	p.InvalidateIgnored()                          // the rules just changed
 	for k, diags := range maps.Clone(p.runDiags) { // a copy: setRun changes the map
 		if k.collection != collection {
 			continue

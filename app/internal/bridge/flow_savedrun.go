@@ -18,8 +18,11 @@ import (
 // each step's status and result line, and the bars on the run's clock.
 type SavedRunView struct {
 	Statuses map[string]string `json:"statuses"`
-	Results  map[string]string `json:"results"`
-	Timeline []TimelineBar     `json:"timeline"`
+	// Failed says a step failed, errored or was aborted (vm.IsFailedStatus); FailedSteps names them.
+	Failed      bool              `json:"failed"`
+	FailedSteps []string          `json:"failedSteps"`
+	Results     map[string]string `json:"results"`
+	Timeline    []TimelineBar     `json:"timeline"`
 }
 
 // RunSteps reads the saved run id of the flow step by step.
@@ -28,6 +31,7 @@ func (s *FlowService) RunSteps(node, id string) (SavedRunView, error) {
 		steps flowi.RunSteps
 		err   error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	if err := s.edit(node, func(o *openFlow) error {
 		o.history.Steps(id, func(r flowi.RunSteps, err error) { done <- result{r, err} })
@@ -35,7 +39,10 @@ func (s *FlowService) RunSteps(node, id string) (SavedRunView, error) {
 	}); err != nil {
 		return SavedRunView{}, err
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return SavedRunView{}, werr
+	}
 	if r.err != nil {
 		return SavedRunView{}, r.err
 	}
@@ -50,6 +57,7 @@ func (s *FlowService) SavedStepData(node, id, step string) (NodeData, error) {
 		run vm.SavedRun
 		err error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	if err := s.edit(node, func(o *openFlow) error {
 		o.history.Read(id, func(r vm.SavedRun, err error) { done <- result{r, err} })
@@ -57,7 +65,10 @@ func (s *FlowService) SavedStepData(node, id, step string) (NodeData, error) {
 	}); err != nil {
 		return NodeData{}, err
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return NodeData{}, werr
+	}
 	if r.err != nil {
 		return NodeData{}, r.err
 	}
@@ -79,6 +90,7 @@ func savedStepDataOf(run vm.SavedRun, id string) NodeData {
 		return data
 	}
 	data.Status = d.Status
+	data.Failed = vm.IsFailedStatus(d.Status)
 	if len(d.Outputs) > 0 {
 		if pretty, err := json.MarshalIndent(d.Outputs, "", "  "); err == nil {
 			data.Output = append(data.Output, PartView{Heading: "Outputs", Kind: "code", Code: string(pretty), Lang: vm.LangJSON})
@@ -97,7 +109,7 @@ func savedStepDataOf(run vm.SavedRun, id string) NodeData {
 // savedRunViewOf lays the steps of a saved run out for the Steps list and the Timeline. A step with no start time
 // (a report from before steps carried one) is listed but has no bar.
 func savedRunViewOf(r flowi.RunSteps) SavedRunView {
-	v := SavedRunView{Statuses: map[string]string{}, Results: map[string]string{}, Timeline: []TimelineBar{}}
+	v := SavedRunView{Statuses: map[string]string{}, FailedSteps: []string{}, Results: map[string]string{}, Timeline: []TimelineBar{}}
 	for _, st := range r.Steps {
 		v.Statuses[st.ID] = st.Status
 		v.Results[st.ID] = savedResultLine(st)
@@ -105,6 +117,8 @@ func savedRunViewOf(r flowi.RunSteps) SavedRunView {
 			v.Timeline = append(v.Timeline, TimelineBar{Step: st.ID, Status: st.Status, StartMs: ms(st.Start), EndMs: ms(max(st.End, st.Start))})
 		}
 	}
+	v.FailedSteps = vm.FailedSteps(v.Statuses)
+	v.Failed = len(v.FailedSteps) > 0
 	slices.SortStableFunc(v.Timeline, func(a, b TimelineBar) int { return int(a.StartMs - b.StartMs) })
 	return v
 }

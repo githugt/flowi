@@ -125,7 +125,6 @@
 
 <style>
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .err { color: var(--fail); }
   code { font-size: var(--fs-xs); }
   .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .pick :global(select) { flex: 2 1 220px; min-width: 0; }

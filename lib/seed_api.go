@@ -29,6 +29,7 @@ const (
 // that is not found, or has parameters (nothing could fill them), is an error
 // and nothing is written.
 func (w *Workspace) SeedRequestHooks(t RequestTarget) error {
+	defer w.lockCollection(t.Collection)() // the request is saved as read here
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -63,7 +64,7 @@ func (w *Workspace) SeedRequestHooks(t RequestTarget) error {
 	}
 	r.Hooks = hooks
 	fresh := w.requestIsFresh(t)
-	if err := w.SaveRequest(t, r, SaveOptions{}); err != nil {
+	if err := w.saveRequestLocked(t, r, SaveOptions{}); err != nil {
 		return err
 	}
 	if fresh {
@@ -89,6 +90,7 @@ func addSeedStep(hooks *model.Hooks, own model.Hooks, bp model.Blueprint) {
 // collection, so that other requests can start with them (see
 // SeedRequestHooks). Path rules are as for NewRequest (FLW-WRITE-002).
 func (w *Workspace) CreateHookBlueprint(collection model.ID, path, name, phase string, nodes []model.Node) (BlueprintTarget, error) {
+	defer w.lockCollection(collection)()
 	if phase != "pre" && phase != "post" {
 		return BlueprintTarget{}, diagErr(diag.CodeBlueprintUse, map[string]string{"blueprint": name, "detail": `the phase is "pre" or "post"`})
 	}
@@ -111,7 +113,7 @@ func (w *Workspace) CreateHookBlueprint(collection model.ID, path, name, phase s
 	if err != nil {
 		return BlueprintTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(collection, file, data, SaveOptions{}); err != nil {
 		return BlueprintTarget{}, err
 	}
 	return BlueprintTarget{Collection: collection, Blueprint: bp.ID}, nil
@@ -164,6 +166,7 @@ func DefaultBlueprintPath(kind, phase string) string { return "defaults/" + kind
 // default of a kind and phase, at DefaultBlueprintPath, and returns it. New
 // requests of that kind in the collection start with the copy from then on.
 func (w *Workspace) CustomizeDefault(collection model.ID, kind, phase string) (BlueprintTarget, error) {
+	defer w.lockCollection(collection)()
 	path := DefaultBlueprintPath(kind, phase)
 	i := slices.IndexFunc(DefaultBlueprints(kind), func(b model.Blueprint) bool { return (b.Phase == "pre") == (phase == "pre") })
 	if !slices.Contains(DefaultKinds(), kind) || i < 0 {
@@ -185,7 +188,7 @@ func (w *Workspace) CustomizeDefault(collection model.ID, kind, phase string) (B
 	if err != nil {
 		return BlueprintTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(collection, file, data, SaveOptions{}); err != nil {
 		return BlueprintTarget{}, err
 	}
 	return BlueprintTarget{Collection: collection, Blueprint: bp.ID}, nil

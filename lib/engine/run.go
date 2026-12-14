@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -163,8 +164,11 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	res.Report.Outputs = r.finalOutputs()
 	res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
 	if res.ReportFile != "" {
-		// Reports beyond run.keep go; a report that stays is harmless and the next run tries again, so this is not an error.
-		_, _ = pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, os.Remove)
+		// Reports beyond run.keep go; a report that stays is harmless and the next run tries again, so this is logged, not
+		// returned.
+		if _, err := pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, os.Remove); err != nil {
+			slog.Warn("old run reports could not be pruned", "Event", "RunPruneFailed", "Error", err)
+		}
 	}
 	return res
 }

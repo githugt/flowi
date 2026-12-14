@@ -282,20 +282,13 @@ func (l *layouter) failEdges(nodes []model.Node) {
 			unitOf[n] = u.ID
 		}
 	}
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for _, n := range list {
-			target, ok := strings.CutPrefix(n.OnError, "goto:")
-			from, to := unitOf[n.ID], unitOf[strings.TrimSpace(target)]
-			if ok && from != "" && to != "" && from != to {
-				l.edges = append(l.edges, Edge{From: from, To: to, Fail: true, Goto: true})
-			}
-			for _, child := range n.Children() {
-				walk(child)
-			}
+	for n := range model.Walk(nodes) {
+		target, ok := strings.CutPrefix(n.OnError, "goto:")
+		from, to := unitOf[n.ID], unitOf[strings.TrimSpace(target)]
+		if ok && from != "" && to != "" && from != to {
+			l.edges = append(l.edges, Edge{From: from, To: to, Fail: true, Goto: true})
 		}
 	}
-	walk(nodes)
 }
 
 // listResult is a laid-out node list: its size and its first and last

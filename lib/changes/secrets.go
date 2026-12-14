@@ -29,20 +29,23 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/credname"
 )
 
-// shapes are credentials that can be told by how they look. why completes "the text looks like …".
-func shapes() []struct {
+type shape struct {
 	re  *regexp.Regexp
 	why string
-} {
-	return []struct {
-		re  *regexp.Regexp
-		why string
-	}{
+}
+
+// shapes are credentials that can be told by how they look. why completes "the text looks like …". Compiled once and
+// only read afterwards. Before: eleven patterns were compiled on every call, and looksSecret runs for every value.
+var shapes = sync.OnceValue(buildShapes) //nolint:gochecknoglobals // a read-only table built once
+
+func buildShapes() []shape {
+	return []shape{
 		{regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`), "a private key"},
 		{regexp.MustCompile(`\b[sr]k_(live|test)_[0-9A-Za-z]{16,}`), "a Stripe secret key"},
 		{regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`), "an AWS access key id"},

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import { on } from './lib/bus'
   import Checkbox from './Checkbox.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
@@ -45,12 +47,11 @@
 
   // Run asked from elsewhere (the Home journal's "Run again"): only the editor that is showing runs, and through the
   // same questions as the button.
-  let seenRun = app.runRequests
-  $effect(() => {
-    if (app.runRequests === seenRun) return
-    seenRun = app.runRequests
-    if (app.active === node && !view.run.running && !disabled) void launch('all', false)
-  })
+  onMount(() =>
+    on('run', () => {
+      if (app.active === node && !view.run.running && !disabled) void launch('all', false)
+    }),
+  )
 
   /** Runs a part of the flow around step (the card's menu): it becomes the selected step first. */
   export async function runPart(step: string, scope: 'only' | 'until' | 'from') {
@@ -271,12 +272,12 @@
   .run .primary:only-child { border-radius: var(--r-md); }
   .run .more { display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--send-fill); color: var(--on-send); box-shadow: var(--send-edge), 0 2px 6px var(--send-glow); border-left: 1px solid var(--shade); }
   .run .more:hover:not(:disabled) { background: var(--send-fill); filter: brightness(1.1); }
-  .err { color: var(--fail); font-size: var(--fs-sm); }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); }
   .inrow { display: flex; flex-direction: column; gap: 3px; }
   .emptybox { display: flex; align-items: center; gap: 4px; }
   .inrow label { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: var(--fs-xs); }
   .req { font-size: var(--fs-xs); color: var(--muted); }
-  .req.todo { color: var(--fail); }
+  .req.todo { color: var(--fail-text); }
   .inrow input {
     background: var(--bg);
     color: var(--text);

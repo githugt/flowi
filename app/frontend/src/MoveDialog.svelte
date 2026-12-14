@@ -58,7 +58,7 @@
 
 {#if ids}
   <Modal {title} onclose={close} onkeydown={keys}>
-      <p class="muted">{flows ? 'To its collection, or a folder of the flows. A flow stays in its collection: its steps refer to requests there.' : 'To a collection, or a folder of its requests. Each request keeps its name.'}</p>
+      <p class="muted-note">{flows ? 'To its collection, or a folder of the flows. A flow stays in its collection: its steps refer to requests there.' : 'To a collection, or a folder of its requests. Each request keeps its name.'}</p>
       <SearchField bind:el={filter} bind:value={query} label="Filter places" />
       <div class="list" role="listbox" aria-label="Places">
         {#each shown as t (t.row)}
@@ -78,7 +78,6 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   .list { flex: 1; min-height: 120px; max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px; background: var(--bg); }
   .list button { width: 100%; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; padding-block: 4px; padding-right: 10px; }
   .list button:hover { background: var(--tint-hover); }

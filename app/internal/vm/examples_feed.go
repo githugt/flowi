@@ -3,6 +3,7 @@
 package vm
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/githugt/flowi/lib/model"
@@ -96,7 +97,7 @@ func badgeOf(v model.RequestVersion, shape string) string {
 	case ShapeDataset:
 		return "SQL"
 	}
-	return strings.ToUpper(cmpOrString(v.Method, "GET"))
+	return strings.ToUpper(cmp.Or(v.Method, "GET"))
 }
 
 // GenerateMissing makes an example for every HTTP request that has none and a schema to make one from, and returns

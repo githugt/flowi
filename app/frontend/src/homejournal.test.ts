@@ -5,6 +5,7 @@ import { fake } from './lib/fakewails'
 import HomeScreen from './HomeScreen.svelte'
 import PlaceDialog from './PlaceDialog.svelte'
 import { app } from './lib/app.svelte'
+import { on } from './lib/bus'
 import type { Draft, Home, JournalEntry } from './lib/home'
 import { ui } from './lib/ui.svelte'
 import runMenu from './RunMenu.svelte?raw'
@@ -58,17 +59,19 @@ describe('Home: the journal', () => {
 
   it('Given an entry When Send again is pressed Then the request opens and its editor is asked to send', async () => {
     show([entry()])
-    const before = app.sendRequests
+    const asked = vi.fn()
+    const off = on('send', asked)
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Send Create an order again' }))
 
-    await waitFor(() => expect(app.sendRequests).toBe(before + 1))
+    await waitFor(() => expect(asked).toHaveBeenCalledTimes(1))
+    off()
     expect(app.active).toBe('r:C1:R1')
     expect(fake.called('RequestService.Send')).toBe(false) // the editor sends, with its questions
   })
 
   it('Given a flow editor is showing When a run is asked for Then it goes through the same questions as the Run button', () => {
-    expect(runMenu).toMatch(/app\.runRequests === seenRun/)
+    expect(runMenu).toContain("on('run'")
     expect(runMenu).toMatch(/app\.active === node && !view\.run\.running && !disabled\) void launch\('all', false\)/)
   })
 
@@ -195,13 +198,15 @@ describe('Home: drafts', () => {
     app.tree!.roots = roots
     fake.answer('RequestService.Open', () => ({ node: 'r:SCRATCH:R2' }))
     show([], { drafts: [draft()] })
-    const before = app.keepRequests
+    const asked = vi.fn()
+    const off = on('keep', asked)
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Save it…' }))
 
-    await waitFor(() => expect(app.keepRequests).toBe(before + 1))
+    await waitFor(() => expect(asked).toHaveBeenCalledTimes(1))
+    off()
     expect(app.active).toBe('r:SCRATCH:R2')
-    expect(requestEditor).toMatch(/app\.keepRequests === seenKeep/)
+    expect(requestEditor).toContain("on('keep'")
     expect(requestEditor).toMatch(/app\.active === node && view\.inScratch\) void saveTo\(app\.tree\?\.roots\.find\(\(n\) => n\.scratch\)\?\.id\)/)
   })
 

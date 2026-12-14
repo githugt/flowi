@@ -3,6 +3,7 @@
 package settings
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -24,7 +25,7 @@ type LayerValues struct {
 func FromBlock(schema []Key, layer Layer, source string, raw map[string]any) (LayerValues, diag.List) {
 	lv := LayerValues{Layer: layer, Source: source, Values: model.Settings{}}
 	var diags diag.List
-	for _, name := range sortedKeys(raw) {
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		loc := diag.Location{File: source, Path: blockPath(layer, name)}
 		k, ok := Lookup(schema, name)
 		if !ok {
@@ -50,15 +51,6 @@ func blockPath(layer Layer, name string) string {
 		return "$." + name
 	}
 	return "$.settings." + name
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // Value is a resolved setting and where it came from.

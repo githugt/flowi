@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/githugt/flowi/lib/vault"
 )
@@ -178,4 +180,39 @@ func TestScopeBody_should_be_safe_to_read_from_many_goroutines(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestScopeBody_should_let_go_of_the_last_body_after_a_while(t *testing.T) {
+	// Before: the last converted body (and its source) was held until the process ended.
+	synctest.Test(t, func(t *testing.T) {
+		tree := map[string]any{"n": json.Number("7")}
+		scopeBody(tree)
+		lastScoped.mu.Lock()
+		held := lastScoped.src != nil
+		lastScoped.mu.Unlock()
+
+		time.Sleep(scopedMemoTTL + time.Second)
+
+		lastScoped.mu.Lock()
+		defer lastScoped.mu.Unlock()
+		if !held || lastScoped.src != nil || lastScoped.out != nil {
+			t.Fatalf("held after the send %v, still held after the wait %v", held, lastScoped.src != nil)
+		}
+	})
+}
+
+func TestScopeBody_Given_a_newer_body_Then_the_older_timer_does_not_drop_it(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		scopeBody(map[string]any{"n": json.Number("1")})
+		time.Sleep(scopedMemoTTL / 2)
+		scopeBody(map[string]any{"n": json.Number("2")})
+
+		time.Sleep(scopedMemoTTL/2 + time.Second) // the first timer has fired, the second has not
+
+		lastScoped.mu.Lock()
+		defer lastScoped.mu.Unlock()
+		if lastScoped.src == nil {
+			t.Fatal("a newer entry was dropped by the timer of an older one")
+		}
+	})
 }

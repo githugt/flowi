@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/githugt/flowi/lib/model"
 
@@ -42,6 +43,11 @@ type EnvView struct {
 type EnvironmentService struct {
 	app  *App
 	envs map[string]*vm.Environment // by tree node id; used on the actor only
+
+	usedMu  sync.Mutex
+	usedGen uint64 // the workspace generation usedNames was worked out for
+	usedOK  bool
+	used    []string
 }
 
 // Open opens the environment of a tree node, or returns the one already
@@ -157,11 +163,13 @@ func (s *EnvironmentService) States() []EnvStateView {
 	envs := s.app.backend.Environments()
 	infos, err := s.app.backend.Secrets()
 	var selected string
-	var used []string
+	var cols []model.Collection
+	var gen uint64
 	s.app.actor.Do(func() {
 		selected = s.app.workspace.SelectedEnv()
-		used = namesInUse(s.app.workspace.Collections())
+		cols, gen = s.app.workspace.Collections(), s.app.workspace.Generation()
 	})
+	used := s.namesInUse(cols, gen)
 	out := []EnvStateView{}
 	for _, st := range vm.EnvironmentStates(envs, infos, selected, err == nil, used) {
 		v := EnvStateView{File: st.File, Name: st.Name, Active: st.Active, Issues: []EnvIssueView{}}
@@ -171,4 +179,16 @@ func (s *EnvironmentService) States() []EnvStateView {
 		out = append(out, v)
 	}
 	return out
+}
+
+// namesInUse scans every templated text, off the actor, once per workspace generation.
+//
+// Before: the scan ran on the UI goroutine each time the window asked, which is after every change.
+func (s *EnvironmentService) namesInUse(cols []model.Collection, gen uint64) []string {
+	s.usedMu.Lock()
+	defer s.usedMu.Unlock()
+	if !s.usedOK || s.usedGen != gen {
+		s.used, s.usedGen, s.usedOK = namesInUse(cols), gen, true
+	}
+	return s.used
 }

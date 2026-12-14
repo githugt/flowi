@@ -117,6 +117,7 @@ func (w *Workspace) SaveAsOverlay(t RequestTarget, in SaveOverlayInput, o SaveOp
 	if err := flowioverlay.CheckName(in.Name); err != nil {
 		return diagErr(diag.CodeOverlayName, map[string]string{"name": in.Name, "detail": err.Error()})
 	}
+	defer w.lockCollection(t.Collection)()
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -135,7 +136,7 @@ func (w *Workspace) SaveAsOverlay(t RequestTarget, in SaveOverlayInput, o SaveOp
 	own = slices.DeleteFunc(own, func(op model.OverlayOp) bool { return alreadyShared(ov.Shared, op) })
 	ov.Shared = joinOps(ov.Shared, shared)
 	ov.Requests = withRequestPart(ov.Requests, model.RequestOverlay{Request: r.ID, Path: r.Path, Ops: own})
-	return w.WriteOverlay(t.Collection, ov, o)
+	return w.writeOverlayLocked(t.Collection, ov, o)
 }
 
 func overlayNamed(c model.Collection, name string) model.Overlay {
@@ -189,6 +190,12 @@ func withRequestPart(parts []model.RequestOverlay, part model.RequestOverlay) []
 // replacing the overlay of that name if there is one. An operation no version
 // could take is FLW-OVL-001.
 func (w *Workspace) WriteOverlay(collection model.ID, ov model.Overlay, o SaveOptions) error {
+	defer w.lockCollection(collection)()
+	return w.writeOverlayLocked(collection, ov, o)
+}
+
+// writeOverlayLocked is WriteOverlay for a caller that holds lockCollection(collection).
+func (w *Workspace) writeOverlayLocked(collection model.ID, ov model.Overlay, o SaveOptions) error {
 	if err := flowioverlay.CheckName(ov.Name); err != nil {
 		return diagErr(diag.CodeOverlayName, map[string]string{"name": ov.Name, "detail": err.Error()})
 	}
@@ -206,7 +213,7 @@ func (w *Workspace) WriteOverlay(collection model.ID, ov model.Overlay, o SaveOp
 		return err
 	}
 	file := filepath.Join(c.Root, "overlays", ov.Name+flowioverlay.Suffix)
-	return w.writeAndReload(collection, file, data, o)
+	return w.writeAndReloadLocked(collection, file, data, o)
 }
 
 func checkOverlayOps(ov model.Overlay) error {
@@ -277,6 +284,7 @@ func (w *Workspace) OverlayText(collection model.ID, name string) (string, error
 // its comments stay. Problems are FLW-OVL-001 (with the file's own
 // diagnostics) and FLW-OVL-005 (the name).
 func (w *Workspace) WriteOverlayText(collection model.ID, name, text string) error {
+	defer w.lockCollection(collection)()
 	if err := flowioverlay.CheckName(name); err != nil {
 		return diagErr(diag.CodeOverlayName, map[string]string{"name": name, "detail": err.Error()})
 	}
@@ -294,7 +302,7 @@ func (w *Workspace) WriteOverlayText(collection model.ID, name, text string) err
 		return diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
 	}
 	file := filepath.Join(c.Root, "overlays", name+flowioverlay.Suffix)
-	return w.writeAndReload(collection, file, []byte(text), SaveOptions{DropComments: true})
+	return w.writeAndReloadLocked(collection, file, []byte(text), SaveOptions{DropComments: true})
 }
 
 // NewOverlayText is the text the overlay editor starts a new overlay with.

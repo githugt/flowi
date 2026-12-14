@@ -4,6 +4,9 @@ package flowi
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -116,26 +119,42 @@ func (w *Workspace) readActivity(collection model.ID, kind string, id model.ID) 
 	return a, true
 }
 
-// writeActivity stores a through a temporary file. A failure is dropped: the facts are a convenience, and a send
-// or an edit must not fail because they could not be kept.
+// writeActivity stores a through a temporary file. A failure is logged and otherwise dropped: the facts are a
+// convenience, and a send or an edit must not fail because they could not be kept.
+// Before: every failure returned silently, so a full disk or a read-only data folder lost the facts without a trace.
 func (w *Workspace) writeActivity(collection model.ID, a Activity) {
 	file := w.activityFile(collection, a.Kind, a.ID)
 	if file == "" {
 		return
 	}
+	if err := writeActivityFile(file, a); err != nil {
+		slog.Warn("the activity of a request or flow could not be kept", "Event", "ActivityWriteFailed", "File", file, "Error", err)
+	}
+}
+
+func writeActivityFile(file string, a Activity) error {
 	data, err := json.MarshalIndent(a, "", "  ")
-	if err != nil || os.MkdirAll(filepath.Dir(file), 0o750) != nil {
-		return
+	if err != nil {
+		return fmt.Errorf("encoding: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+		return fmt.Errorf("creating the folder: %w", err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(file), ".activity-*")
 	if err != nil {
-		return
+		return fmt.Errorf("creating a temporary file: %w", err)
 	}
 	_, werr := tmp.Write(data)
 	cerr := tmp.Close()
-	if werr != nil || cerr != nil || os.Rename(tmp.Name(), file) != nil {
-		_ = os.Remove(tmp.Name())
+	err = errors.Join(werr, cerr)
+	if err == nil {
+		err = os.Rename(tmp.Name(), file)
 	}
+	if err != nil {
+		_ = os.Remove(tmp.Name()) // the write failed already; the leftover temp file is the only harm
+		return fmt.Errorf("writing: %w", err)
+	}
+	return nil
 }
 
 // noteOrigin records where a request or flow came from, replacing what was there: the entity was just made.

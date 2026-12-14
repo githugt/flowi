@@ -33,7 +33,8 @@ func (s *ManagerService) Variables(collection string) ([]model.KeyValue, error) 
 	}
 	var rows []model.KeyValue
 	var err error
-	s.app.actor.Do(func() { rows, err = s.app.variables.CollectionVariables(model.ID(collection)) })
+	// Off the actor: the library reads the collection file. Before: this ran inside actor.Do.
+	rows, err = s.app.variables.CollectionVariables(model.ID(collection))
 	if rows == nil {
 		rows = []model.KeyValue{}
 	}
@@ -46,9 +47,7 @@ func (s *ManagerService) SetVariables(collection string, rows []model.KeyValue, 
 	if s.app.variables == nil {
 		return false, errNoVariables
 	}
-	s.app.actor.Do(func() {
-		err = s.app.variables.SetCollectionVariables(model.ID(collection), rows, flowi.SaveOptions{DropComments: dropComments})
-	})
+	err = s.app.variables.SetCollectionVariables(model.ID(collection), rows, flowi.SaveOptions{DropComments: dropComments})
 	if vm.IsDropsComments(err) {
 		return true, nil
 	}
@@ -62,9 +61,7 @@ func (s *ManagerService) SetVariables(collection string, rows []model.KeyValue, 
 // has comments that writing would drop: ask, then call again with dropComments.
 // Before: the name and the description needed a hand edit of flowi.yaml.
 func (s *ManagerService) SetDetails(collection, name, description string, dropComments bool) (needsConfirm bool, err error) {
-	s.app.actor.Do(func() {
-		err = s.app.backend.SetCollectionDetails(model.ID(collection), name, description, flowi.SaveOptions{DropComments: dropComments})
-	})
+	err = s.app.backend.SetCollectionDetails(model.ID(collection), name, description, flowi.SaveOptions{DropComments: dropComments})
 	if vm.IsDropsComments(err) {
 		return true, nil
 	}
@@ -77,12 +74,10 @@ func (s *ManagerService) SetDetails(collection, name, description string, dropCo
 // RenameCollection changes the name of a collection and keeps its description. See SetDetails for needsConfirm.
 func (s *ManagerService) RenameCollection(collection, name string, dropComments bool) (needsConfirm bool, err error) {
 	var description string
-	s.app.actor.Do(func() {
-		for _, c := range s.app.backend.Collections() {
-			if c.Manifest.ID == model.ID(collection) {
-				description = c.Manifest.Description
-			}
+	for _, c := range s.app.backend.Collections() {
+		if c.Manifest.ID == model.ID(collection) {
+			description = c.Manifest.Description
 		}
-	})
+	}
 	return s.SetDetails(collection, name, description, dropComments)
 }

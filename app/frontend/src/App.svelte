@@ -9,6 +9,7 @@
   import { runnerScreen, screenOf } from './lib/screens'
   import { pageCollection } from './lib/collectionpage'
   import { onMount, tick } from 'svelte'
+  import { on } from './lib/bus'
   import { SessionService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { closeNotice, closePlan, hasFolder, type CloseMode } from './lib/tabmenu'
   import { app } from './lib/app.svelte'
@@ -52,13 +53,7 @@
     if (!was && collapsed && app.restored && app.sidebarMode === 'auto' && shouldExplainFold(store)) ui.toast(FOLD_NOTE)
   })
   // Ctrl+B and the palette fold or unfold it.
-  let seenToggles = app.sidebarToggles
-  $effect(() => {
-    const n = app.sidebarToggles
-    if (n === seenToggles) return
-    seenToggles = n
-    collapsed = !collapsed
-  })
+  onMount(() => on('toggle-sidebar', () => (collapsed = !collapsed)))
   // Pinning is for the kind of tab in front (a screen counts as a request tab).
   function pinOpen() {
     const kind = kindOf(app.active) === 'flow' ? 'flow' : 'request'
@@ -80,31 +75,14 @@
   import HomeScreen from './HomeScreen.svelte'
   import Logo from './Logo.svelte'
   import WelcomeScreen from './WelcomeScreen.svelte'
-  import AboutScreen from './AboutScreen.svelte'
-  import TelemetryScreen from './TelemetryScreen.svelte'
-  import TracingScreen from './TracingScreen.svelte'
   import Announcements from './Announcements.svelte'
   import Busy from './Busy.svelte'
   import EnvEditor from './EnvEditor.svelte'
   import { crashDetails } from './lib/crashtext'
   import { copy } from './lib/clip'
   import Footer from './Footer.svelte'
-  import SettingsScreen from './SettingsScreen.svelte'
-  import SecretsScreen from './SecretsScreen.svelte'
-  import ManagerScreen from './ManagerScreen.svelte'
-  import ImportScreen from './ImportScreen.svelte'
-  import SchedulesScreen from './SchedulesScreen.svelte'
-  import ReplayerScreen from './ReplayerScreen.svelte'
-  import RunnerScreen from './RunnerScreen.svelte'
   import { runner } from './lib/runnerstate.svelte'
-  import BlueprintsScreen from './BlueprintsScreen.svelte'
-  import AuthsScreen from './AuthsScreen.svelte'
-  import TrashScreen from './TrashScreen.svelte'
-  import EnvCompareScreen from './EnvCompareScreen.svelte'
-  import EnvManageScreen from './EnvManageScreen.svelte'
-  import ChecksScreen from './ChecksScreen.svelte'
   import CollectionScreen from './CollectionScreen.svelte'
-  import ChangesScreen from './ChangesScreen.svelte'
   import { changesCollection } from './lib/changes'
   import IconButton from './IconButton.svelte'
   import { bandColour, envSwatch } from './lib/envcolours'
@@ -336,6 +314,11 @@
   }
 </script>
 
+<!-- A screen that is not on the first paint is its own chunk; this shows for the moment it takes to load. -->
+{#snippet loading()}
+  <div class="opening" role="status" aria-busy="true"><span>Loading…</span></div>
+{/snippet}
+
 <svelte:window onpagehide={() => saveTabs.flush()} onpaste={onWindowPaste} />
 
 <div class="shell">
@@ -431,41 +414,41 @@
       {:else if tab && tab.node === 'screen:welcome'}
         <WelcomeScreen />
       {:else if tab && tab.node === 'screen:about'}
-        <AboutScreen />
+        {#await import('./AboutScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:telemetry'}
-        <TelemetryScreen />
+        {#await import('./TelemetryScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:tracing'}
-        <TracingScreen />
+        {#await import('./TracingScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:settings'}
-        <SettingsScreen />
+        {#await import('./SettingsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:secrets'}
-        <SecretsScreen />
+        {#await import('./SecretsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:auths'}
-        <AuthsScreen />
+        {#await import('./AuthsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:blueprints'}
-        <BlueprintsScreen />
+        {#await import('./BlueprintsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:trash'}
-        <TrashScreen />
+        {#await import('./TrashScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:envmanage'}
-        <EnvManageScreen />
+        {#await import('./EnvManageScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:envcompare'}
-        <EnvCompareScreen />
+        {#await import('./EnvCompareScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:checks'}
-        <ChecksScreen />
+        {#await import('./ChecksScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && changesCollection(tab.node)}
-        {#key tab.node}<ChangesScreen node={tab.node} />{/key}
+        {#key tab.node}{#await import('./ChangesScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && pageCollection(tab.node)}
         {#key tab.node}<CollectionScreen node={tab.node} />{/key}
       {:else if tab && tab.node === runnerScreen.id}
-        <RunnerScreen />
+        {#await import('./RunnerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:replayer'}
-        <ReplayerScreen />
+        {#await import('./ReplayerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:schedules'}
-        <SchedulesScreen />
+        {#await import('./SchedulesScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:import'}
-        <ImportScreen />
+        {#await import('./ImportScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:manager'}
-        <ManagerScreen />
+        {#await import('./ManagerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab}
         <div class="empty" role="status"><strong>{tab.label}</strong> cannot be shown in this window.<br /><Button small onclick={() => app.requestClose(tab.node)}>Close tab</Button></div>
       {:else if !app.restored}
@@ -563,7 +546,7 @@
   @keyframes livepulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(3); opacity: 0; } }
   .tab .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The edited dot's room is always kept, so editing never resizes a tab. */
-  .dirty { width: 8px; font-size: 8px; color: var(--dirty); visibility: hidden; }
+  .dirty { width: 8px; font-size: var(--fs-xs); color: var(--dirty); visibility: hidden; }
   .dirty.on { visibility: visible; }
   /* Close shows on the open tab, under the pointer and with the keyboard in the tab; its room is always kept, so
      pointing at a tab never resizes it. Before: every tab drew its own cross. */
@@ -590,5 +573,5 @@
   .watermark dd { margin: 0; }
   .watermark kbd { font-family: var(--mono); padding: 1px 6px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
   .opening { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); margin-top: 20vh; color: var(--muted); }
-  .err { position: absolute; left: 16px; bottom: 16px; color: var(--fail); display: flex; align-items: center; gap: 8px; }
+  .err { position: absolute; left: 16px; bottom: 16px; color: var(--fail-text); display: flex; align-items: center; gap: 8px; }
 </style>

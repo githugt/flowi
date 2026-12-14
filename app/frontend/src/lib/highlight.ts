@@ -125,8 +125,8 @@ function markHttp(text: string, mark: Mark) {
   endBody(text.length)
 }
 
-/** Above this many characters a text is shown plain: colouring a very large body costs more than it is worth. */
-export const HIGHLIGHT_LIMIT = 200_000
+/** Above this many characters a text is shown plain: colouring a body this large puts tens of thousands of spans in one <pre>. Before: 200_000. */
+export const HIGHLIGHT_LIMIT = 50_000
 
 /**
  * Splits text into runs that share one set of classes. Each character holds the number of its class in a typed array

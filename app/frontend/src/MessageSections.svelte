@@ -144,7 +144,7 @@
       {#if timeoutBad}<p class="err">Write the timeout as a duration like 500ms, 30s or 2m.</p>{/if}
     {/if}
     <TemplateField label="Only if" help="message.filter" placeholder={'body.type == "order"'} value={receive.Match} oninput={(t) => putReceive((r) => (r.Match = t))} vocabulary={requestVocabulary('message.filter', node, view.response, view.kind)} />
-    <p class="muted">{receive.Count < 0 ? (receive.NoTimeout ? 'Keeps every message that arrives until you press Stop, then ends with them.' : 'Keeps every message that arrives until the timeout passes, then ends. Raise the timeout to listen for longer.') : 'Stops after this many messages, or fails when the timeout passes.'} Only messages the filter accepts count.</p>
+    <p class="muted-note">{receive.Count < 0 ? (receive.NoTimeout ? 'Keeps every message that arrives until you press Stop, then ends with them.' : 'Keeps every message that arrives until the timeout passes, then ends. Raise the timeout to listen for longer.') : 'Stops after this many messages, or fails when the timeout passes.'} Only messages the filter accepts count.</p>
   {/if}
 {:else if section === 'Credentials' && a}
   {#if a.cloud}
@@ -161,7 +161,7 @@
     {#each credentialNames as name}
       <Field label={name}><TextInput mono secret={sensitiveName(name)} placeholder={'{{secret.' + name + '}}'} value={credentials.find((c) => c.Key === name)?.Value ?? ''} ontext={(t) => setCredential(name, t)} /></Field>
     {/each}
-    <p class="muted">Keep credentials out of the file: use <code>{'{{secret.name}}'}</code>.</p>
+    <p class="muted-note">Keep credentials out of the file: use <code>{'{{secret.name}}'}</code>.</p>
   {/if}
 {:else if section === 'Binding' && a}
   {#if a.block.Protocol === 'servicebus'}
@@ -172,16 +172,16 @@
       </Select>
     </Field>
     {#if readMode === 'lock'}
-      <p class="muted">Receiving removes the kept messages from the queue. Every other message it sees counts as a delivery, and a message delivered too often goes to the dead-letter queue.</p>
+      <p class="muted-note">Receiving removes the kept messages from the queue. Every other message it sees counts as a delivery, and a message delivered too often goes to the dead-letter queue.</p>
     {:else}
-      <p class="muted">Nothing is locked, removed or counted as delivered. A later run sees the same messages again.</p>
+      <p class="muted-note">Nothing is locked, removed or counted as delivered. A later run sees the same messages again.</p>
     {/if}
   {/if}
-  {#if options.length}<p class="muted">The protocol's own options. Known names: {suggestedNames.join(', ') || 'none'}.{credentialNames.length ? ' Sign-in values are in the Credentials tab.' : ''}</p>{/if}
+  {#if options.length}<p class="muted-note">The protocol's own options. Known names: {suggestedNames.join(', ') || 'none'}.{credentialNames.length ? ' Sign-in values are in the Credentials tab.' : ''}</p>{/if}
   <KVRows rows={options} keyLabel="option" suggestKeys={suggestedNames} onchange={(rows) => putBinding(rows, authMode, credentials)}
     empty={{ icon: 'binding', title: 'No protocol options', hint: suggestedNames.length ? `The protocol's own options, such as ${suggestedNames.join(', ')}.` : 'This protocol takes no options of its own.', add: 'Add option' }} />
 {:else if section === 'Proto' && g}
-  <p class="muted">Schema: {g.source === 'files' ? 'the .proto files below' : 'the server’s reflection (no files listed)'}.</p>
+  <p class="muted-note">Schema: {g.source === 'files' ? 'the .proto files below' : 'the server’s reflection (no files listed)'}.</p>
   <AreaField label=".proto files, relative to the collection (one per line)" rows={4} value={lines(g.block.Proto)} oninput={(t) => putGRPC((b) => (b.Proto = splitLines(t)))}
     empty={{ icon: 'proto', title: 'Using reflection', hint: 'Click to list .proto files instead of asking the server.' }} />
   <AreaField label="Import roots (one per line)" rows={3} value={lines(g.block.Import)} oninput={(t) => putGRPC((b) => (b.Import = splitLines(t)))} />
@@ -191,7 +191,6 @@
 <style>
   .line { display: flex; gap: 12px; align-items: center; }
   .radio { display: flex; gap: 6px; align-items: center; }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .err { color: var(--fail); font-size: var(--fs-sm); margin: 0; }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); margin: 0; }
   code { font-family: var(--mono); }
 </style>

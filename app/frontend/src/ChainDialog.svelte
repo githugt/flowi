@@ -527,7 +527,6 @@
   .rbody > * { flex: none; max-width: 720px; }
   .foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--chrome); flex: none; }
   .sp { flex: 1; }
-  .muted { color: var(--muted); }
   .fine { font-size: var(--fs-sm); margin: 0; }
   .fileabout { margin-top: 2px; max-width: 56ch; }
   .shape { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
@@ -549,7 +548,7 @@
   .lit { display: flex; gap: 6px; align-items: center; }
   .looks { grid-column: 3 / -1; display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-sm); }
   .sent { margin: 0; padding: 6px 10px 0; color: var(--muted); font: var(--fs-xs)/1.4 var(--mono); overflow-wrap: anywhere; }
-  .why { margin: 0; padding: 6px 10px 0; color: var(--fail); font-size: var(--fs-sm); line-height: 1.45; }
+  .why { margin: 0; padding: 6px 10px 0; color: var(--fail-text); font-size: var(--fs-sm); line-height: 1.45; }
   .val { grid-column: 3 / -1; color: var(--muted); font: var(--fs-xs)/1.4 var(--mono); overflow-wrap: anywhere; }
   .val.miss { font-style: italic; }
   .box { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }

@@ -126,7 +126,7 @@
   .new { margin-left: var(--sp-1); padding: 0 5px; border-radius: var(--r-pill); background: var(--info-t); color: var(--info); font: 600 var(--fs-xs) / 16px var(--font, system-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
-  .chip.fail { background: var(--fail-t); color: var(--fail); }
+  .chip.fail { background: var(--fail-t); color: var(--fail-text); }
 
   /* What is over is a still dot: green when it went well, red when it failed (the working and held-open marks are LiveMark). */
   .dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }

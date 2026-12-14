@@ -162,6 +162,7 @@ func (s *RequestService) RouteOutcome(node, outcome, flowNode, from, to string) 
 	if outcome == "" {
 		return errors.New("choose the outcome to route")
 	}
+	w := s.app.watch()
 	done := make(chan error, 1) // buffered: with an inline actor the save answers before this call waits
 	s.app.actor.Do(func() {
 		if _, open := s.reqs[node]; !open {
@@ -170,7 +171,7 @@ func (s *RequestService) RouteOutcome(node, outcome, flowNode, from, to string) 
 		}
 		s.app.flows.addArrow(flowNode, from, to, outcome, done)
 	})
-	return <-done
+	return awaitErr(w, done)
 }
 
 // addArrow edits and saves the flow of flowNode (opening it if it is not open) and reports the result on done.

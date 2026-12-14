@@ -200,17 +200,17 @@
     display: flex; align-items: center; gap: 8px; padding: 6px 8px;
     background: var(--bg); border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--r-md);
   }
-  .reason { margin: -2px 0 2px 27px; font-size: var(--fs-xs); color: var(--fail); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+  .reason { margin: -2px 0 2px 27px; font-size: var(--fs-xs); color: var(--fail-text); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
   .reason.soft { color: var(--muted); }
   .card.passed { border-left-color: var(--ok); }
   .card.failed, .card.error { border-left-color: var(--fail); }
   .tick { flex: none; width: 16px; text-align: center; color: var(--muted); }
   .passed .tick { color: var(--ok); }
-  .failed .tick, .error .tick { color: var(--fail); }
+  .failed .tick, .error .tick { color: var(--fail-text); }
   .c { flex: 1; min-width: 0; }
   .c :global(input) { outline: 0; font: var(--fs-sm) var(--mono); }
   .card:focus-within { border-color: var(--accent); }
-  .x:hover { color: var(--fail); }
+  .x:hover { color: var(--fail-text); }
   .tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .hint { color: var(--muted); font-size: var(--fs-xs); }
   textarea {

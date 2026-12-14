@@ -11,6 +11,8 @@
   import ActivityList from './ActivityList.svelte'
   import LiveMark from './LiveMark.svelte'
   import { app } from './lib/app.svelte'
+  import { onMount } from 'svelte'
+  import { on } from './lib/bus'
   import type { ActivityItem } from './lib/activity'
   import { createActivityHub, type ActivityHub } from './lib/activityhub.svelte'
 
@@ -33,15 +35,14 @@
 
   // "Activity" in Find anything (and the Activity command) opens the panel over the chip, as a click on it does.
   let chipEl = $state<HTMLElement>()
-  let seenRequests = app.activityRequests
-  $effect(() => {
-    if (app.activityRequests === seenRequests) return
-    seenRequests = app.activityRequests
-    const r = chipEl?.getBoundingClientRect()
-    if (!r) return
-    at = { x: r.left, y: r.top }
-    open = true
-  })
+  onMount(() =>
+    on('activity', () => {
+      const r = chipEl?.getBoundingClientRect()
+      if (!r) return
+      at = { x: r.left, y: r.top }
+      open = true
+    }),
+  )
 
   function openScreen(id: string, title: string) {
     open = false

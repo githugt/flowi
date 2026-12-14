@@ -81,6 +81,6 @@
   .url { word-break: break-all; font-size: var(--fs-sm); color: var(--muted); }
   .host { overflow-wrap: anywhere; }
   .left { text-align: center; color: var(--muted); font-size: var(--fs-sm); }
-  .left.gone { color: var(--fail); }
+  .left.gone { color: var(--fail-text); }
   .newhost { color: var(--warn); font-size: var(--fs-sm); }
 </style>

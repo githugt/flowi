@@ -42,9 +42,9 @@ beforeEach(() => {
   // What the inspector was set to is kept by flow (so the footer finds it as left): each test starts from the defaults.
   setDockPrefs(NODE, { compare: 'green', filter: 'all', tab: 'io' })
   app.history[NODE] = [
-    { id: 'r2', status: 'failed', label: 'failed · 12:41:07', counted: true },
-    { id: 'part', status: 'passed', label: 'passed · 12:30:00 · part of the flow', counted: false },
-    { id: 'r1', status: 'passed', label: 'passed · yesterday', counted: true },
+    { id: 'r2', status: 'failed', failed: true, label: 'failed · 12:41:07', counted: true },
+    { id: 'part', status: 'passed', failed: false, label: 'passed · 12:30:00 · part of the flow', counted: false },
+    { id: 'r1', status: 'passed', failed: false, label: 'passed · yesterday', counted: true },
   ]
   fake.answer('FlowService.InspectRun', (_node: string, _id: string, baseline: string) => inspection(baseline))
   fake.answer('FlowService.InspectStep', () => ({ sent: [line('same', 'GET https://x.test/list')], received: [line('del', '  "sku": "MUG-01"'), line('add', '  "sku": "TEE-XL"')], checks: [], problems: [], vars: [], hasVars: false, sentFull: false, hasRequest: false, outcomes: [{ name: 'created', to: ['pay'], dangling: false }], extracted: [] }))
@@ -203,7 +203,7 @@ describe('edit and re-run from a step', () => {
   })
 
   it('Given a part run Then the dock says it never counts as a green run, and the editor wires the re-run to the menu', async () => {
-    app.history[NODE] = [{ id: 'r2', status: 'passed', label: 'passed · part of the flow', counted: false }, ...app.history[NODE].slice(1)]
+    app.history[NODE] = [{ id: 'r2', status: 'passed', failed: false, label: 'passed · part of the flow', counted: false }, ...app.history[NODE].slice(1)]
     render(RunDock, { view: view(), run: LIVE, onselect: () => {} })
 
     await screen.findByText('This run covered part of the flow, so it never counts as a green run.')

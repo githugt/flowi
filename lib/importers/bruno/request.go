@@ -3,6 +3,7 @@
 package bruno
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -60,7 +61,7 @@ func (b requestBuilder) build() (model.Request, bool) {
 	v.Assert = b.asserts()
 	v.Extract = b.extracts()
 	b.report()
-	req := model.Request{Meta: model.Meta{Name: cmpOr(meta.value("name"), b.it.Name)}, Versions: []model.RequestVersion{v}}
+	req := model.Request{Meta: model.Meta{Name: cmp.Or(meta.value("name"), b.it.Name)}, Versions: []model.RequestVersion{v}}
 	if docs, ok := find(b.blocks, "docs"); ok {
 		req.Description = strings.TrimSpace(docs.text)
 	}
@@ -118,7 +119,7 @@ func (b requestBuilder) auth(mode string, v *model.RequestVersion) {
 	case "basic":
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: b.t.Basic(param(a, "username"), param(a, "password"))})
 	case "apikey":
-		key := cmpOr(param(a, "key"), "api_key")
+		key := cmp.Or(param(a, "key"), "api_key")
 		value := b.t.APIKey(key, param(a, "value"))
 		if param(a, "placement") == "queryparams" {
 			v.Query = append(v.Query, model.KeyValue{Key: key, Value: value})

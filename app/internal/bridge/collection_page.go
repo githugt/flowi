@@ -646,26 +646,21 @@ func flowsCalling(c model.Collection) map[model.ID][]string {
 		byPath[r.Path] = r.ID
 	}
 	out := map[model.ID][]string{}
-	var walk func(flow string, nodes []model.Node)
-	walk = func(flow string, nodes []model.Node) {
-		for _, n := range nodes {
-			if n.Request != nil {
-				ref := n.Request.Request
-				id := ref.ID
-				if id == "" {
-					id = byPath[ref.Path]
-				}
-				if id != "" && !slices.Contains(out[id], flow) {
-					out[id] = append(out[id], flow)
-				}
+	for _, f := range c.Flows {
+		flow := pageFlowLabel(f)
+		for n := range model.Walk(f.Nodes) {
+			if n.Request == nil {
+				continue
 			}
-			for _, children := range n.Children() {
-				walk(flow, children)
+			ref := n.Request.Request
+			id := ref.ID
+			if id == "" {
+				id = byPath[ref.Path]
+			}
+			if id != "" && !slices.Contains(out[id], flow) {
+				out[id] = append(out[id], flow)
 			}
 		}
-	}
-	for _, f := range c.Flows {
-		walk(pageFlowLabel(f), f.Nodes)
 	}
 	return out
 }

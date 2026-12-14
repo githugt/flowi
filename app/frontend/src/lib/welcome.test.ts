@@ -23,4 +23,9 @@ describe('welcomeSteps', () => {
     expect(MODEL_LINE.indexOf('Request')).toBeLessThan(MODEL_LINE.indexOf('Flow'))
     expect(MODEL_LINE.indexOf('Flow')).toBeLessThan(MODEL_LINE.indexOf('Check'))
   })
+  // Before: steps 3 and 4 were hard-coded not done, so the checklist could never get past 2 of 4.
+  it('marks sending and checking from what happened', () => {
+    const steps = welcomeSteps({ ...none, sent: true, checked: true })
+    expect(steps.map((s) => s.done)).toEqual([false, false, true, true])
+  })
 })

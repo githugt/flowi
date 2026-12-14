@@ -33,9 +33,9 @@
   .banner { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 6px 12px; font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
   .info { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
   .warn { background: color-mix(in srgb, var(--warn) 15%, var(--panel)); }
-  .fail { background: color-mix(in srgb, var(--fail) 10%, var(--panel)); color: var(--fail); }
+  .fail { background: color-mix(in srgb, var(--fail) 10%, var(--panel)); color: var(--fail-text); }
   .icon { color: var(--warn); }
-  .fail .icon { color: var(--fail); }
+  .fail .icon { color: var(--fail-text); }
   .text { flex: 1; min-width: 0; }
   .banner.quiet { flex-wrap: wrap; padding: var(--sp-1) var(--sp-4); background: none; border-bottom: 0; color: var(--muted); }
   .quiet .text { flex: 0 1 auto; }

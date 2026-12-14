@@ -104,15 +104,9 @@ func TestFlowActivity_Given_a_flow_run_Then_the_run_is_counted(t *testing.T) {
 		}
 		run.Wait()
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	var a Activity
-	for time.Now().Before(deadline) {
-		a, _ = w.FlowActivity(target)
-		if a.Runs > 0 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	// OnRun is called by the run's goroutine before it closes Events and releases Wait (engine.StartRun), so the
+	// activity is written once the drain above returns: no polling.
+	a, _ := w.FlowActivity(target)
 
 	if err == nil && a.Runs != 1 {
 		t.Fatalf("activity %+v", a)
@@ -162,7 +156,8 @@ func TestRunFlow_Given_a_run_made_for_a_purpose_Then_it_is_labelled_and_not_coun
 			if engine.Counted(res.Report) != tt.counted {
 				t.Fatalf("report partial %v purpose %q", res.Report.Partial, res.Report.Purpose)
 			}
-			time.Sleep(50 * time.Millisecond) // the activity is noted by a hook as the run ends
+			// The hook runs synchronously in the run's goroutine before Events closes (engine.StartRun), so the
+			// activity is already written here. Before: a 50ms sleep waited for something that cannot be late.
 			a, _ := w.FlowActivity(target)
 			if tt.counted && a.Runs != 1 || !tt.counted && a.Runs != 0 {
 				t.Fatalf("activity %+v, counted %v", a, tt.counted)
@@ -183,4 +178,18 @@ func firstNodeOf(t *testing.T, w *Workspace, target FlowTarget) string {
 	}
 	t.Fatal("the flow has no steps")
 	return ""
+}
+
+// Before: writeActivity dropped every error without a trace. It still must not fail the caller, but it now says so.
+func TestWriteActivityFile_Given_an_unwritable_folder_Then_it_returns_the_error(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := writeActivityFile(filepath.Join(blocker, "sub", "a.json"), Activity{Kind: activityFlow, ID: "x"})
+
+	if err == nil {
+		t.Fatal("want an error when the folder cannot be made")
+	}
 }

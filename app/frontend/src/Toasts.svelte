@@ -45,7 +45,7 @@
   .code { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); font-family: var(--mono); }
   .count { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
   .glyph { flex: none; width: 1em; text-align: center; font-weight: 700; color: var(--accent); }
-  .error .glyph { color: var(--fail); }
+  .error .glyph { color: var(--fail-text); }
   .warn .glyph { color: var(--warn); }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 </style>

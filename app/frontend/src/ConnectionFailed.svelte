@@ -20,7 +20,7 @@
 <style>
   .failed { flex: none; display: flex; flex-direction: column; gap: 2px; max-height: 40%; overflow: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--fail-t); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); -webkit-user-select: text; user-select: text; }
   p { margin: 0; }
-  .err { color: var(--fail); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .err { color: var(--fail-text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .muted { color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
   .again { align-self: flex-start; }
 </style>

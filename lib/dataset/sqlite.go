@@ -44,6 +44,11 @@ func sqlitePath(q Query) (string, error) {
 	if strings.TrimSpace(server) == "" {
 		return "", errors.New("the server is empty: give the path of the SQLite file")
 	}
+	// Before: the path went into the URI as it was, so "app.db?mode=rw&x=#" added its own options and cut off the
+	// read-only ones this source sets.
+	if strings.ContainsAny(server, "?#") {
+		return "", errors.New("the SQLite path cannot contain ? or #: give the path of the file only")
+	}
 	if !filepath.IsAbs(server) && q.Root != "" {
 		server = filepath.Join(q.Root, server)
 	}

@@ -159,11 +159,11 @@
   <p class="err">{loadError}</p>
   <Button onclick={onclose}>Back to the examples</Button>
 {:else if !doc || !kind || !edit}
-  <p class="muted">Opening the example…</p>
+  <p class="muted-note">Opening the example…</p>
 {:else}
   <div class="top">
     <Button small onclick={back}>← Examples</Button>
-    <span class="muted">Editing an example of <b>{view.name}</b></span>
+    <span class="muted-note">Editing an example of <b>{view.name}</b></span>
     {#if dirty}<span class="pill" role="status">unsaved</span>{/if}
     <span class="spacer"></span>
     {#if dirty}<Button small onclick={discard}>Discard</Button>{/if}
@@ -190,10 +190,10 @@
 
       {#if kind.callCard && app.advanced}
         <div class="card">
-          <div class="head"><h4>{kind.callTitle}</h4><span class="muted">Used to pick this example, and shown in the docs.</span></div>
+          <div class="head"><h4>{kind.callTitle}</h4><span class="muted-note">Used to pick this example, and shown in the docs.</span></div>
           <AreaField mono label="Sample call" rows={4} value={doc.callBody} oninput={(t) => change({ callBody: t })} />
           {#if kind.conditions}
-            <div class="lb muted">Used when the {kind.callNoun}…</div>
+            <div class="lb muted-note">Used when the {kind.callNoun}…</div>
             {#each doc.when as w, i (i)}
               <div class="cond">
                 <TextInput mono label="Field" value={w.path} ontext={(t) => setWhen(i, { path: t })} />
@@ -206,12 +206,12 @@
                 <IconButton icon="close" label="Remove the condition" onclick={() => change({ when: doc!.when.filter((_, j) => j !== i) })} />
               </div>
             {/each}
-            {#if !doc.when.length}<p class="muted">Nothing: it is used when no other example decides.</p>{/if}
+            {#if !doc.when.length}<p class="muted-note">Nothing: it is used when no other example decides.</p>{/if}
             <div><Button small onclick={addWhen}>+ Add a condition</Button></div>
           {/if}
         </div>
       {:else if kind.conditions && edit.used}
-        <div class="note">Used when the {kind.callNoun}’s <b>{edit.used}</b>. <span class="muted">Change this in Advanced.</span></div>
+        <div class="note">Used when the {kind.callNoun}’s <b>{edit.used}</b>. <span class="muted-note">Change this in Advanced.</span></div>
       {/if}
 
       <div class="card">
@@ -239,12 +239,12 @@
           <div class="state" role="status">
             {#if schema?.body.kind === 'invalid'}<span class="bad">✗ Not valid JSON: {schema.body.message}</span>
             {:else if schema?.body.kind === 'json'}<span class="ok">✓ Valid JSON</span>
-            {:else if schema?.body.kind === 'text'}<span class="muted">Plain text</span>
-            {:else if schema?.body.kind === 'empty'}<span class="muted">Empty: nothing comes back</span>{/if}
+            {:else if schema?.body.kind === 'text'}<span class="muted-note">Plain text</span>
+            {:else if schema?.body.kind === 'empty'}<span class="muted-note">Empty: nothing comes back</span>{/if}
             {#if !app.advanced && schema?.body.kind === 'json'}
               {#if schema.available && schema.hasSpec}
                 {#if schema.draftProblems}· <span class="bad">{schema.draftProblems} {schema.draftProblems === 1 ? 'problem' : 'problems'} with the schema</span>{:else}· <span class="ok">matches the schema</span>{/if}
-              {:else}· <span class="muted">the schema follows your examples</span>{/if}
+              {:else}· <span class="muted-note">the schema follows your examples</span>{/if}
             {/if}
           </div>
           {#if rows}
@@ -252,7 +252,7 @@
               <table><thead><tr>{#each columns as c (c)}<th scope="col">{c}</th>{/each}</tr></thead>
                 <tbody>{#each rows.slice(0, 4) as r, n (n)}<tr>{#each columns as c (c)}<td>{String(r[c])}</td>{/each}</tr>{/each}</tbody></table>
             </div>
-            <p class="muted">{rows.length} {rows.length === 1 ? 'row' : 'rows'}, shown as the app will show them.</p>
+            <p class="muted-note">{rows.length} {rows.length === 1 ? 'row' : 'rows'}, shown as the app will show them.</p>
           {/if}
         {:else if shownPart === 'headers'}
           {#each doc.headers as h, i (i)}
@@ -269,10 +269,10 @@
             <Field label="Apart (ms)"><TextInput mono inputmode="numeric" value={String(doc.everyMs)} disabled={noBody} ontext={(t) => change({ everyMs: Number(t) || 0 })} /></Field>
             <Field label="First one after (ms)"><TextInput mono inputmode="numeric" value={String(doc.delayMs)} ontext={(t) => change({ delayMs: Number(t) || 0 })} /></Field>
           </div>
-          <p class="muted">Each message is the payload above, with its values filled in again.</p>
+          <p class="muted-note">Each message is the payload above, with its values filled in again.</p>
         {:else}
           <div class="narrow"><Field label="Wait before answering (ms)"><TextInput mono inputmode="numeric" value={String(doc.delayMs)} ontext={(t) => change({ delayMs: Number(t) || 0 })} /></Field></div>
-          <p class="muted">Useful for trying loading states and time-outs. The replayer’s own latency setting adds to it.</p>
+          <p class="muted-note">Useful for trying loading states and time-outs. The replayer’s own latency setting adds to it.</p>
         {/if}
       </div>
     </div>
@@ -283,9 +283,6 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .err { color: var(--fail); }
-  .spacer { flex: 1; }
   .top { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
   .pill { padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 20px; background: var(--warn-t); color: var(--warn); }
   .wrap { container-type: inline-size; }
@@ -308,7 +305,7 @@
   .code { height: 260px; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--bg); }
   .state { font-size: var(--fs-sm); display: flex; gap: 6px; }
   .ok { color: var(--ok); }
-  .bad { color: var(--fail); }
+  .bad { color: var(--fail-text); }
   .note { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--sunk); font-size: var(--fs-sm); }
   .narrow { max-width: 260px; }
   .table { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); }

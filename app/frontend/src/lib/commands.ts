@@ -85,6 +85,7 @@ export function commandList(onMenu: (action: string) => void, ctx: PaletteContex
     ...(ctx.canSend ? [act('send', 'Send the request', shortcut('⌘↵', 'Ctrl+Enter'), 'send')] : []),
     ...(ctx.canSend ? [act('panel:Code', 'Show the code of the request', '', 'code')] : []),
     ...(ctx.canSend ? [act('show-results', 'Show results: what the checks, extractions and outcomes do with the response', '', 'checks')] : []),
+    ...(ctx.canInspect ? [act('run-flow', 'Run flow', shortcut('⌘↵', 'Ctrl+Enter'), 'send')] : []),
     ...(ctx.canInspect ? [act('show-run-inspector', 'Show run inspector: what the last run did, step by step', '', 'search')] : []),
     act('build-flow', 'Build a flow that reaches a request…', '', 'flow'),
     act('review-changes', 'Review changes: what differs from the last commit', '', 'checks'),

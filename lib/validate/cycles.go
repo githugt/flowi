@@ -170,19 +170,12 @@ func (ix *index) flowLabel(v flowVertex, home int) string {
 // subflowTargets lists the flows f calls through subflow nodes at any depth.
 func (ix *index) subflowTargets(c model.Collection, f model.Flow) []entityKey {
 	var out []entityKey
-	var walk func(nodes []model.Node)
-	walk = func(nodes []model.Node) {
-		for _, n := range nodes {
-			if n.Subflow != nil {
-				if target, code, _ := ix.targetCollection(c, n.Subflow.Flow.Collection); code == "" {
-					out = append(out, entityKey{target, n.Subflow.Flow.ID})
-				}
-			}
-			for _, child := range n.Children() {
-				walk(child)
+	for n := range model.Walk(f.Nodes) {
+		if n.Subflow != nil {
+			if target, code, _ := ix.targetCollection(c, n.Subflow.Flow.Collection); code == "" {
+				out = append(out, entityKey{target, n.Subflow.Flow.ID})
 			}
 		}
 	}
-	walk(f.Nodes)
 	return out
 }

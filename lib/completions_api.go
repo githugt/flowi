@@ -118,19 +118,12 @@ func readableBefore(chain []frame) []model.Node {
 func visibleNodes(n model.Node) []model.Node {
 	ids := sites.VisibleDescendants(n)
 	var out []model.Node
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for _, c := range list {
+	for _, list := range n.Children() {
+		for c := range model.Walk(list) {
 			if ids[c.ID] {
 				out = append(out, c)
 			}
-			for _, child := range c.Children() {
-				walk(child)
-			}
 		}
-	}
-	for _, child := range n.Children() {
-		walk(child)
 	}
 	return out
 }

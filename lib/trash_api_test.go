@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/workspace"
 )
 
 // scratchRequestAged makes a try-out request in Scratch and sets its file's age.
@@ -372,7 +373,7 @@ func TestTrashDraft_should_keep_the_collection_and_its_data_and_mount_it_again_o
 
 	item, err := w.TrashDraft(draft.ID)
 
-	if err != nil || item.Kind != TrashCollection || item.Name != "Sketch" || w.IsDraft(draft.ID) || dirExists(root) || dirExists(w.DataDir(draft.ID)) {
+	if err != nil || item.Kind != TrashCollection || item.Name != "Sketch" || w.IsDraft(draft.ID) || workspace.DirExists(root) || workspace.DirExists(w.DataDir(draft.ID)) {
 		t.Fatalf("err %v item %+v", err, item)
 	}
 	name, err := w.RestoreFromTrash(item.ID)
@@ -397,7 +398,7 @@ func TestTrashDraft_Given_a_collection_in_a_folder_of_the_users_Then_refuses_and
 
 	_, err := w.TrashDraft(c.Manifest.ID)
 
-	if !errors.Is(err, ErrNotDraft) || !dirExists(c.Root) {
+	if !errors.Is(err, ErrNotDraft) || !workspace.DirExists(c.Root) {
 		t.Fatalf("err %v", err)
 	}
 }

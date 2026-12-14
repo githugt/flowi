@@ -4,15 +4,13 @@ import type { RunView } from './types'
 
 export type RowResult = 'passed' | 'failed' | ''
 
-const BAD = ['failed', 'error', 'aborted']
 
 /** How the last run of a flow went: failed when it ended with an error or any step failed; "" while it runs or before one. */
-export function flowResult(run: Pick<RunView, 'running' | 'error' | 'statuses'> | undefined): RowResult {
+export function flowResult(run: Pick<RunView, 'running' | 'error' | 'statuses' | 'failed'> | undefined): RowResult {
   if (!run || run.running) return ''
   if (run.error) return 'failed'
-  const all = Object.values(run.statuses ?? {})
-  if (all.length === 0) return ''
-  return all.some((s) => BAD.includes(s)) ? 'failed' : 'passed'
+  if (Object.keys(run.statuses ?? {}).length === 0) return ''
+  return run.failed ? 'failed' : 'passed'
 }
 
 /** How the last send of a request went: its checks decide, as the response pane's title does. */

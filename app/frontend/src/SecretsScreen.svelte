@@ -178,7 +178,6 @@
 <style>
   .note { color: var(--muted); margin-top: 0; }
   .vault { display: flex; align-items: center; gap: 8px; }
-  .err { color: var(--fail); }
   h3 { margin: 20px 0 6px; font-size: var(--fs-lg); font-weight: 600; }
   .row { display: grid; grid-template-columns: 160px 90px 1fr auto auto auto auto; gap: 8px; align-items: center; margin: 6px 0; }
   code { font: var(--fs-sm) var(--mono); }

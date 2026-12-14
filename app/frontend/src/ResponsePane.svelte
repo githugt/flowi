@@ -87,8 +87,8 @@
   const hookFailed = $derived(hookSteps.filter((p) => p.state === 'failed').length)
   type RespTab = 'received' | 'sent' | 'timing' | 'messages' | 'pipeline'
   let pickedTab = $state<RespTab>((kept.respTab || 'received') as RespTab)
-  // Simple has the response and, when a send went wrong in a hook, the hooks: the other tabs are not drawn at all.
-  const tab = $derived<RespTab>(app.advanced || pickedTab === 'received' || pickedTab === 'messages' || (pickedTab === 'pipeline' && hookFailed > 0) ? pickedTab : 'received')
+  // Simple has the response, the request sent and, when a send went wrong in a hook, the hooks: the other tabs are not drawn at all.
+  const tab = $derived<RespTab>(app.advanced || pickedTab === 'received' || pickedTab === 'sent' || pickedTab === 'messages' || (pickedTab === 'pipeline' && hookFailed > 0) ? pickedTab : 'received')
   let section = $state(kept.respSection)
   let headerQuery = $state('')
   const r = $derived(view.response)
@@ -132,7 +132,7 @@
   })
   const tabs = $derived<TabItem[]>([
     { id: 'received', label: 'Response' },
-    ...(app.advanced ? [{ id: 'sent', label: 'Request sent' }] : []),
+    { id: 'sent', label: 'Request sent' },
     ...(view.kind === 'async' || r?.messages.length ? [{ id: 'messages', label: 'Messages', count: r?.messages.length || undefined }] : []),
     ...(app.advanced && view.kind === 'http' ? [{ id: 'timing', label: 'Timing' }] : []),
     ...(app.advanced || hookFailed > 0 ? [{ id: 'pipeline', label: 'Hooks' }] : []),
@@ -263,7 +263,8 @@
     { id: 'json', label: 'Pretty' },
     { id: 'tree', label: 'Tree' },
     ...(entries ? [{ id: 'status', label: 'Multi-status' }] : []),
-    ...(app.advanced ? [{ id: 'text', label: 'Text' }, { id: 'raw', label: 'Raw' }] : []),
+    ...(app.advanced ? [{ id: 'text', label: 'Text' }] : []),
+    { id: 'raw', label: 'Raw' },
   ])
   const statusList = $derived(shape === 'status' && !!entries)
   const rowsShown = $derived(shape === 'rows' && !!r?.table)
@@ -626,7 +627,7 @@
                 <span class="tick" aria-label={row.state}>{#if row.state === 'passed'}✓{:else if row.state === 'failed'}✗{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size={10} />{:else}○{/if}</span>
                 <div class="what">
                   <span class="st">{row.title}</span>{#if row.kind === 'builtin'}<span class="tag">built in</span>{/if}{#if row.kind === 'builtin' && row.state === 'not-run'}<span class="tag paused">paused</span>{/if}
-                  <span class="muted">{row.kind === 'api' ? (row.method ?? '') + ' ' + (row.tip ?? '') : row.detail}</span>
+                  <span class="muted-note">{row.kind === 'api' ? (row.method ?? '') + ' ' + (row.tip ?? '') : row.detail}</span>
                   {#if row.reason}<div class="err" class:off={row.state === 'not-run'}>{row.reason}</div>{/if}
                 </div>
                 {#if row.kind === 'builtin'}
@@ -670,7 +671,7 @@
           {hookSteps.length} {hookSteps.length === 1 ? 'hook' : 'hooks'}
           {#if hookPassed}<span class="okc">✓ {hookPassed}</span>{/if}
           {#if hookFailed}<span class="badc">✗ {hookFailed}</span>{/if}
-          {#if hookWaiting}<span class="muted">○ {hookWaiting} not run</span>{/if}
+          {#if hookWaiting}<span class="muted-note">○ {hookWaiting} not run</span>{/if}
         </p>
       {/if}
       {#if hookSteps.length}
@@ -686,7 +687,7 @@
     </div>
   {:else if view.sending}
     <!-- The stage Go reports while the request is in flight: where a slow send is spending its time. -->
-    <p class="muted" role="status">{isPhase(view.sendPhase) ? `Sending: ${phaseWords[view.sendPhase]}…` : 'Sending…'}</p>
+    <p class="muted-note" role="status">{isPhase(view.sendPhase) ? `Sending: ${phaseWords[view.sendPhase]}…` : 'Sending…'}</p>
     <!-- The body's place is held, so the pane does not go blank and then jump when the answer arrives. -->
     {#if view.live.length}<MessageFeed messages={view.live} live />{:else}<Skeleton rows={5} label="Waiting for the response" />{/if}
   {:else if !r && view.sendError}
@@ -700,7 +701,7 @@
     {#if banner}
       <div class="refused" class:quiet={!banner.error} role={banner.error ? 'alert' : undefined}>
         {#if banner.error}<p class="err sel"><strong>{banner.heading}</strong> <Problem text={banner.error} /></p>{/if}
-        {#if banner.note}<p class="muted">{banner.note}</p>{/if}
+        {#if banner.note}<p class="muted-note">{banner.note}</p>{/if}
       </div>
     {/if}
     <!-- Why a failed send failed: only for a response Flowi can explain (Go leaves the diagnosis out when the send was
@@ -759,13 +760,13 @@
           <Button small variant="ghost" aria-label="Newer response" title="Newer response" disabled={exchangeAt <= 0} onclick={() => showExchange(exchangeAt - 1)}>→</Button>
         </span>
       {/if}
-      {#if app.advanced && r.origin}<span class="muted">{r.origin}</span>{/if}
+      {#if app.advanced && r.origin}<span class="muted-note">{r.origin}</span>{/if}
       {#if app.advanced && r.facts}
         {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size={12} /></Button>
         {:else}<span class="meta" title="How the response came">{r.facts}</span>{/if}
       {/if}
       <!-- The picker's label already says the time. -->
-      {#if app.advanced && exchanges.length < 2}<span class="muted">{r.at}</span>{/if}
+      {#if app.advanced && exchanges.length < 2}<span class="muted-note">{r.at}</span>{/if}
       {#if app.advanced && tab === 'received' && marks}
         <span class="chg" class:same={isSame(marks)} role="status" title={[compact ? changeSummary(marks) + '.' : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{isSame(marks) ? '✓ ' : ''}{compact ? shortSummary(marks) : changeSummary(marks)}</span>
         <Button small variant="ghost" pressed={diffOn && tree} title={diffOn && tree ? 'Showing what changed in the headers and body: click for the plain response' : 'Mark what changed in the headers and body against the last good response'} onclick={showChanges}>{compact ? 'Changes' : 'Show changes'}</Button>
@@ -784,10 +785,8 @@
       {#if tab === 'received' && !noReply}
         <span class="grow"></span>
         {#if !compact}<Button small variant="ghost" onclick={copyBody}>Copy body</Button>{/if}
-        {#if app.advanced}
         <span class="acts"><Button small variant={compact ? 'ghost' : 'secondary'} aria-haspopup="menu" aria-expanded={!!actionsAt} aria-label={compact ? 'Actions on this response' : undefined} title={compact ? 'Actions on this response' : undefined} onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}>{#if compact}<Icon name="more" size={14} />{:else}Actions <Icon name="chevd" size={12} />{/if}</Button></span>
         {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
-        {/if}
       {/if}
     </header>
     {#if tab === 'received' && !headersShown && factParts.length}<div class="facts"><Parts parts={factParts} /></div>{/if}
@@ -807,7 +806,7 @@
           <h5>Body</h5>
           <ul>{#each compared.body as c}<li class={c.kind}><span class="mark" aria-hidden="true">{kindMark(c.kind)}</span><code>{c.path}</code> {#if c.old}<span class="old">{c.old}</span>{/if}{#if c.old && c.new} → {/if}{#if c.new}<span class="new">{c.new}</span>{/if}</li>{/each}</ul>
         {/if}
-        {#each diffNotes(compared) as note}<p class="muted">{note}</p>{/each}
+        {#each diffNotes(compared) as note}<p class="muted-note">{note}</p>{/each}
       </section>
     {/if}
     {#if showHops && r.hops.length}<ol class="hops" aria-label="Redirects">{#each r.hops as h (h)}<li>{h}</li>{/each}</ol>{/if}
@@ -829,7 +828,7 @@
           {#if tree || prettyShown || xmlTree}
             <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
             {#if query && !xmlTree}
-              <span class="muted hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
+              <span class="muted-note hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
               <Button small variant="ghost" disabled={!hits.length} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
               <Button small variant="ghost" disabled={!hits.length} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
             {/if}
@@ -882,6 +881,7 @@
         {#key fold.epoch}
           <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} deep={smallBody} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
         {/key}
+        {#if !picked}<p class="legend hint">Click a value to check or extract it.</p>{/if}
         {#if treeMarks && marks && marks.total}<p class="legend">Marks: <b class="m-chg">~</b> changed · <b class="m-add">+</b> new · <b class="m-del">−</b> gone. Hover a changed value to see what it was.</p>{/if}
       </div>
       {/if}
@@ -893,7 +893,7 @@
             {#if valueView.pretty}<CopyButton small variant="ghost" text={valueView.pretty} what="the value, laid out" label="Copy laid out" />{/if}
           </header>
           {#if valueView.jwt}
-            <p class="muted">A JSON Web Token, read open. Its signature is not checked here.</p>
+            <p class="muted-note">A JSON Web Token, read open. Its signature is not checked here.</p>
             <pre class="vtext">{JSON.stringify(valueView.jwt.header, null, 2)}</pre>
             <pre class="vtext">{JSON.stringify(valueView.jwt.payload, null, 2)}</pre>
           {:else}
@@ -907,7 +907,7 @@
       </div>
     {:else if tab === 'received' && statusList && entries}
       <div class="body">
-        <p class="muted">{entries.length} {entries.length === 1 ? 'resource' : 'resources'} in the answer</p>
+        <p class="muted-note">{entries.length} {entries.length === 1 ? 'resource' : 'resources'} in the answer</p>
         {#each entries as e}
           <div class="ms">
             <div class="mshead"><code class="mshref">{e.href}</code>{#if e.status}<span class="mstat bad">{e.status}</span>{/if}</div>
@@ -948,7 +948,7 @@
   .fig b.slow { color: var(--warn); }
   .fig b.verySlow { color: var(--fail-text); }
   .fig b.ok { color: var(--ok); }
-  .fig b.bad { color: var(--fail); }
+  .fig b.bad { color: var(--fail-text); }
   @keyframes statuspop { from { transform: scale(0.82); opacity: 0; } 60% { transform: scale(1.06); } }
   /* What changed since the last good response, in the header: the words carry the meaning, the tint only helps. */
   .chg { padding: 1px 10px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font: 600 var(--fs-sm)/18px var(--font, system-ui); font-variant-numeric: tabular-nums; }
@@ -958,7 +958,7 @@
   .legend { margin: 10px 0 0 4px; font: var(--fs-sm) var(--font, system-ui); color: var(--muted); }
   .legend .m-chg { color: var(--warn); }
   .legend .m-add { color: var(--ok); }
-  .legend .m-del { color: var(--fail); }
+  .legend .m-del { color: var(--fail-text); }
   .went { flex: none; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--ok-t); color: var(--ok); font-size: var(--fs-sm); }
   .note-large { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warn-t); color: var(--warn); font-size: var(--fs-sm); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -979,10 +979,9 @@
   .preview { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); color-scheme: light; background: Canvas; }
   .meta { padding: 1px 8px; border-radius: var(--r-pill); background: var(--tint-hover); color: var(--text); font: 600 var(--fs-xs)/16px var(--mono); font-variant-numeric: tabular-nums; }
   .ok { color: var(--ok); }
-  .bad { color: var(--fail); }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
+  .bad { color: var(--fail-text); }
   .hops { margin: 0 0 var(--sp-2); padding-left: var(--sp-6); color: var(--muted); font: var(--fs-sm) var(--mono); }
-  .err { color: var(--fail); margin: 0; }
+  .err { color: var(--fail-text); margin: 0; }
   .refused { flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--fail-t); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); -webkit-user-select: text; user-select: text; }
   .refused .err { white-space: pre-wrap; }
   /* Only the line about the older response, under the card that gives the reason: no red box for a fact told once. */
@@ -1019,7 +1018,7 @@
   .mskey { color: var(--accent); font-family: var(--mono); flex: none; }
   .msval { flex: 1 0 100%; order: 3; font-family: var(--mono); overflow-wrap: anywhere; color: var(--text); }
   .mstat { color: var(--muted); font-size: var(--fs-xs); margin-left: auto; text-align: right; }
-  .mstat.bad { color: var(--fail); }
+  .mstat.bad { color: var(--fail-text); }
   .viewbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); min-height: var(--ctl-h); border-bottom: 1px solid var(--line); }
   .viewbar input { flex: 1; min-width: 120px; padding: 3px 8px; margin-bottom: var(--sp-1); }
   .viewbar input.narrow { flex: 0 1 190px; }
@@ -1036,7 +1035,7 @@
   .pms { color: var(--muted); text-align: right; font: var(--fs-xs) var(--mono); }
   .sum { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--muted); display: flex; gap: 10px; }
   .okc { color: var(--ok); font-weight: 600; }
-  .badc { color: var(--fail); font-weight: 600; }
+  .badc { color: var(--fail-text); font-weight: 600; }
   /* The hooks as cards, one per heading: a tick for each step on a line that joins the steps of that card only. */
   .cards { position: relative; display: flex; flex-direction: column; gap: 8px; }
   /* The run's line: centred on the ticks (measured), over the card backgrounds and the headings, and under
@@ -1084,9 +1083,9 @@
   .compare li { padding: 1px 0; overflow-wrap: anywhere; }
   .compare .mark { display: inline-block; width: 1.2em; font-weight: 600; }
   .compare .added .mark, .compare .added .new { color: var(--ok); }
-  .compare .removed .mark, .compare .removed .old { color: var(--fail); }
+  .compare .removed .mark, .compare .removed .old { color: var(--fail-text); }
   .compare .changed .mark { color: var(--warn); }
   .hist { margin: 0; padding: 4px 8px; font-size: var(--fs-sm); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: var(--r-md); }
   h5 { margin: 8px 0 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
-  .diag { color: var(--fail); font-size: var(--fs-sm); margin: 2px 0; }
+  .diag { color: var(--fail-text); font-size: var(--fs-sm); margin: 2px 0; }
 </style>

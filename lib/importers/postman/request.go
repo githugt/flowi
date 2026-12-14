@@ -3,6 +3,7 @@
 package postman
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -142,7 +143,7 @@ func (t *translator) authorizationCode(a *auth, v *model.RequestVersion) {
 // apiKey adds the key as a header (default) or query entry. The value is
 // always treated as a credential.
 func (t *translator) apiKey(a *auth, v *model.RequestVersion) {
-	key := cmpOr(a.param("key"), "api_key")
+	key := cmp.Or(a.param("key"), "api_key")
 	out := t.APIKey(key, a.param("value"))
 	if a.param("in") == "query" {
 		v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})

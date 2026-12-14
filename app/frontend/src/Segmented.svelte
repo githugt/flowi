@@ -42,7 +42,7 @@
   .seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
   button { background: none; border: 0; border-radius: 0; color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 0 10px; cursor: pointer; }
   .sm button { height: var(--ctl-h-sm); }
-  .xs button { height: 20px; font-size: var(--fs-xs); }
+  .xs button { height: 24px; font-size: var(--fs-xs); }
   button + button { border-left: 1px solid var(--line); }
   button:hover:not(:disabled):not(.on) { color: var(--text); background: var(--tint-hover); }
   button.on { background: var(--tint-sel); color: var(--text); }

@@ -5,6 +5,7 @@
   // other ways in. The welcome page, with the get-started steps, stays a click away.
   // Before: counts, schedules and feature ideas, so someone who sends requests by hand saw nothing of their own work.
   import { onMount, tick } from 'svelte'
+  import { emit } from './lib/bus'
   import Button from './Button.svelte'
   import RunStrip from './RunStrip.svelte'
   import Verb from './Verb.svelte'
@@ -210,7 +211,7 @@
     if (!n) return
     await app.open(n)
     await tick()
-    if (app.active === node) app.keepRequests++
+    if (app.active === node) emit('keep')
   }
   function keepAll() {
     const ids = savable.map((d) => d.node)
@@ -239,8 +240,8 @@
     await app.open(n)
     await tick() // the editor has to be on screen to hear it
     if (app.active !== e.node) return
-    if (e.kind === 'flow') app.runRequests++
-    else app.sendRequests++
+    if (e.kind === 'flow') emit('run')
+    else emit('send')
   }
 </script>
 
@@ -424,7 +425,7 @@
   /* What happened since the last visit: one chip for each fact, tinted by how much it matters. */
   .sum { display: flex; gap: var(--sp-2); margin: 12px 0 18px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 22px; white-space: nowrap; }
-  .chip.fail { background: var(--fail-t); color: var(--fail); }
+  .chip.fail { background: var(--fail-t); color: var(--fail-text); }
   .chip.warn { background: var(--warn-t); color: var(--warn); }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
   .going { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
@@ -438,7 +439,7 @@
   .need + .need { border-top: 1px solid var(--line); }
   /* A cross for a failure and an exclamation mark for a warning, so the two differ by shape and not only by colour. */
   .sym { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; background: var(--tint-hover); color: var(--muted); }
-  .need.fail .sym { background: var(--fail-t); color: var(--fail); }
+  .need.fail .sym { background: var(--fail-t); color: var(--fail-text); }
   .need.warn .sym { background: var(--warn-t); color: var(--warn); }
   .what { min-width: 0; }
   .line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); font-weight: 650; }
@@ -478,12 +479,12 @@
   .name :global(.link) { color: var(--text); font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
   .where { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
   .status { padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--mark) 16%, transparent); color: var(--mark); font-size: var(--fs-sm); font-weight: 600; line-height: 20px; white-space: nowrap; }
-  .why { margin: 0; padding: 6px var(--sp-3); border-top: 1px solid var(--line); background: var(--fail-t); color: var(--fail); font: var(--fs-sm) var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .why { margin: 0; padding: 6px var(--sp-3); border-top: 1px solid var(--line); background: var(--fail-t); color: var(--fail-text); font: var(--fs-sm) var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
   .none { margin: 22px 2px 0; color: var(--muted); }
   .more { text-align: center; margin: var(--sp-2) 0 0; }
   .sched { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
   .sched .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sched .what span { color: var(--muted); font-size: var(--fs-sm); }
-  .sched .what .bad { color: var(--fail); }
+  .sched .what .bad { color: var(--fail-text); }
   .foot { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: var(--sp-6); font-size: var(--fs-sm); }
 </style>

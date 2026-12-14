@@ -13,7 +13,7 @@
 
 <style>
   .sev { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-  .error { color: var(--fail); }
+  .error { color: var(--fail-text); }
   .warning { color: var(--warn); }
   .note { color: var(--info); }
   .word { font-size: var(--fs-xs); font-weight: 600; }

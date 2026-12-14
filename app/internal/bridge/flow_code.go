@@ -25,6 +25,7 @@ func (s *FlowService) Source(node string) (FlowSourceView, error) {
 		v   FlowSourceView
 		err error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	err := s.edit(node, func(o *openFlow) error {
 		comments := vm.StepComments(o.doc.Collection(), o.doc.Draft())
@@ -37,7 +38,10 @@ func (s *FlowService) Source(node string) (FlowSourceView, error) {
 	if err != nil {
 		return FlowSourceView{}, err
 	}
-	r := <-ch // waits off the actor: the worker posts the answer to it
+	r, werr := await(w, ch) // waits off the actor: the worker posts the answer to it
+	if werr != nil {
+		return FlowSourceView{}, werr
+	}
 	return r.v, r.err
 }
 
@@ -56,6 +60,7 @@ func (s *FlowService) ApplySource(node, text string) (SourceApplied, error) {
 		problems, notes []string
 		err             error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	err := s.edit(node, func(o *openFlow) error {
 		o.doc.ApplySource(text,
@@ -67,7 +72,10 @@ func (s *FlowService) ApplySource(node, text string) (SourceApplied, error) {
 	if err != nil {
 		return SourceApplied{}, err
 	}
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return SourceApplied{}, werr
+	}
 	return SourceApplied{Problems: nonNil(r.problems), Notes: nonNil(r.notes)}, r.err
 }
 
@@ -87,6 +95,7 @@ func (s *FlowService) StandaloneArazzo(node string) (StandaloneView, error) {
 		v   StandaloneView
 		err error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	err := s.edit(node, func(o *openFlow) error {
 		unsaved := o.doc.Dirty()
@@ -101,7 +110,10 @@ func (s *FlowService) StandaloneArazzo(node string) (StandaloneView, error) {
 	if err != nil {
 		return StandaloneView{}, err
 	}
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return StandaloneView{}, werr
+	}
 	return r.v, r.err
 }
 

@@ -87,5 +87,5 @@
   input:not([type]) { padding: 3px 8px; }
   .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .actions .muted { margin-right: auto; }
-  .bad { color: var(--fail); margin: 2px 0; }
+  .bad { color: var(--fail-text); margin: 2px 0; }
 </style>

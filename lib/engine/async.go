@@ -195,6 +195,7 @@ func (x *execution) renderAsync(lenient bool) (builtAsync, diag.List) {
 	}
 	b.op.TLS = tlsCfg
 	b.op.Clock = x.r.deps.Clock
+	b.op.Root, b.op.AllowOutsideRoot = x.c.collection.Root, x.cfg.filesOutside
 	if rc := b.op.Receive; rc != nil && !lenient {
 		rc.Match = x.matcher(x.version.Async.Receive.Match)
 	}

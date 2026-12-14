@@ -119,7 +119,7 @@ func (f runFlags) checkTarget(args []string) error {
 	case len(f.matrix) > 0 && (f.tag != "" || len(args) == 1 && (flowi.IsArazzoRef(args[0]) || flowi.IsBundleRef(args[0]))):
 		return &UsageError{Err: errors.New("--matrix runs one saved flow; it does not combine with --tag, an Arazzo file or a bundle")}
 	case f.data != "" && (f.tag != "" || f.all || len(f.matrix) > 0 || len(args) == 1 && (flowi.IsArazzoRef(args[0]) || flowi.IsBundleRef(args[0]))):
-		return &UsageError{Err: errors.New("--data runs one saved flow; it does not combine with --tag, --all, --matrix, an Arazzo file or a bundle")}
+		return &UsageError{Err: errors.New("--data runs one saved flow once per row of the file, so it cannot be combined with --tag, --all, --matrix, an Arazzo file or a bundle; name a single saved flow, or run the data-driven flows one command each")}
 	case len(f.matrix) > 0 && (f.env != "" || f.overlay != ""):
 		return &UsageError{Err: errors.New("--matrix sets the environment and the overlay itself; leave --env and --overlay out, or list them as dimensions")}
 	case len(args) == 1 && f.tag != "":

@@ -47,6 +47,11 @@ type Reader struct {
 type Options struct {
 	Git  Git
 	Load Loader
+	// Known is the collection as the caller already holds it. When nothing differs from the last commit the review
+	// names the collection from it and does not read the folder again. Nil reads the folder with Load.
+	// Before: the folder was parsed in full before the review knew whether anything had changed, which is the common
+	// case, and the footer asks often.
+	Known *model.Collection
 	// Others are the workspace's other collections, so that a flow of another collection that runs a changed request is
 	// found. Nil when there are none.
 	Others []model.Collection
@@ -70,6 +75,9 @@ func Review(ctx context.Context, root string, o Options) (Report, error) {
 		if inCollection(f) {
 			changed[f] = true
 		}
+	}
+	if len(changed) == 0 && o.Known != nil {
+		return Report{Collection: o.Known.Manifest.Name, Root: o.Known.Root, Unborn: status.Unborn}, nil
 	}
 	now, _, err := o.Load(root)
 	if err != nil {

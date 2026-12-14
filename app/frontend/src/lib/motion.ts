@@ -3,6 +3,7 @@
 // prefers-reduced-motion app.css sets every --t-* to 0ms, so a transition here reads 0 and does not run: there is no
 // second reduced-motion rule to keep in step.
 import type { TransitionConfig } from 'svelte/transition'
+import { isFailedStatus } from './stepstatus'
 
 /** A duration token of app.css in milliseconds ('--t-base' gives 180), 0 when it is zeroed or unknown. */
 export function tokenMs(name: string, root: Element = document.documentElement): number {
@@ -158,7 +159,7 @@ export function fold(node: HTMLElement, params: { quiet?: boolean } = {}): Trans
 /** The tone of a status word for the wash of a change: green for a pass, red for a failure, the accent for the rest. */
 export function statusTone(status: string): 'ok' | 'bad' | '' {
   if (['passed', 'ok', 'success', 'succeeded', 'done'].includes(status)) return 'ok'
-  if (['failed', 'error', 'aborted', 'fail', 'bad'].includes(status)) return 'bad'
+  if (isFailedStatus(status) || status === 'fail' || status === 'bad') return 'bad'
   return ''
 }
 

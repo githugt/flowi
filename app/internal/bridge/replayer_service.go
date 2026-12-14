@@ -79,11 +79,23 @@ type ReplayerView struct {
 
 const maxTrafficShown = 300
 
-func replayerStates() map[vm.ReplayerState]string {
-	return map[vm.ReplayerState]string{
-		vm.ReplayerStopped: "stopped", vm.ReplayerStarting: "starting", vm.ReplayerRunning: "running", vm.ReplayerStopping: "stopping",
+// replayerStateName is the name the window knows a replayer state by.
+func replayerStateName(s vm.ReplayerState) string {
+	switch s {
+	case vm.ReplayerStopped:
+		return "stopped"
+	case vm.ReplayerStarting:
+		return "starting"
+	case vm.ReplayerRunning:
+		return "running"
+	case vm.ReplayerStopping:
+		return "stopping"
 	}
+	return ""
 }
+
+// replayerEmitEvery is the shortest time between two replayer views.
+const replayerEmitEvery = 33 * time.Millisecond
 
 // ReplayerService runs the replayer of `flowi serve` inside the app and
 // shows its traffic.
@@ -96,9 +108,11 @@ type ReplayerService struct {
 // newReplayerService builds the service for the replayer.
 func newReplayerService(a *App) *ReplayerService {
 	s := &ReplayerService{app: a, vm: vm.NewReplayer(a.backend, a.worker), first: newFirstLoad()}
+	// Throttled to about 30 Hz, latest wins: each proxied call changes the view.
+	t := newThrottle(a.actor, replayerEmitEvery, func() { a.emit("replayer", s.view()) })
 	s.vm.OnChange(func() {
 		s.first.mark()
-		a.emit("replayer", s.view())
+		t.Call()
 	})
 	return s
 }
@@ -159,7 +173,7 @@ func (s *ReplayerService) Close() { s.vm.Close() }
 func (s *ReplayerService) view() ReplayerView {
 	f := s.vm.Form()
 	v := ReplayerView{
-		State: replayerStates()[s.vm.State()], Addr: s.vm.Addr(), Error: s.vm.Err(), Notes: nonNil(s.vm.Notes()),
+		State: replayerStateName(s.vm.State()), Addr: s.vm.Addr(), Error: s.vm.Err(), Notes: nonNil(s.vm.Notes()),
 		Form: ReplayerForm(f), Targets: s.targets(), Traffic: []TrafficRow{},
 	}
 	entries := s.vm.Entries()

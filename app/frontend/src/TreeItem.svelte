@@ -311,8 +311,8 @@
   .star.on :global(.iconbtn) { color: var(--warn); }
   .twist { flex: none; width: 12px; height: 12px; color: var(--muted); display: grid; place-items: center; transition: transform var(--t-base) var(--ease-out); }
   .twist.open { transform: rotate(90deg); }
-  .row.broken .label { color: var(--fail); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fail) 50%, transparent); }
-  .unmerged { color: var(--fail); font-size: var(--fs-xs); white-space: nowrap; }
+  .row.broken .label { color: var(--fail-text); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fail) 50%, transparent); }
+  .unmerged { color: var(--fail-text); font-size: var(--fs-xs); white-space: nowrap; }
   .label mark { background: none; color: var(--accent); font-weight: 700; }
   .dirtydot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: var(--sp-1); }
   /* An environment row: a green "Active" flag for the one sends use, and what is unresolved in it, at the row's end. */
@@ -321,7 +321,7 @@
   .active + .issues { margin-left: var(--sp-1); }
   .result { flex: none; font-size: var(--fs-xs); margin-left: var(--sp-1); transition: color var(--t-base) var(--ease-out); }
   .result.passed { color: var(--ok); }
-  .result.failed { color: var(--fail); }
+  .result.failed { color: var(--fail-text); }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Wide enough for the longest short verb (KAFKA, PATCH) so the names after the pills line up. */
   .method { flex: none; min-width: 48px; display: inline-flex; }

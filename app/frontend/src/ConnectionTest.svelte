@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Test" for any request: a message or database connects, signs in and disconnects; an HTTP request goes out as a
+  // "Check connection" for any request: a message or database connects, signs in and disconnects; an HTTP request goes out as a
   // HEAD; a gRPC call connects and sends its metadata; a data file is opened and read for its tables. Nothing is
   // sent, read or changed. The verdict stays beside the address until the address or the credentials change.
   // Before: only a message or a database request had it.
@@ -13,17 +13,17 @@
   let { node, info, kind = 'connect' }: { node: string; info: ConnectionInfo; kind?: ConnectionKind } = $props()
 
   const tips = {
-    connect: "Connect and sign in with this request's credentials, without sending or reading anything",
-    http: 'Ask the address with a HEAD request, using the headers and authentication but no body: it shows whether the server is there and accepts the sign-in',
-    grpc: 'Connect to the server and sign in with the metadata, without calling a method',
-    file: 'Check that the file or folder exists and reads as its format, without running the query',
+    connect: "Check the connection: connect and sign in with this request's credentials, without sending or reading anything",
+    http: 'Check the connection (nothing is sent): ask the address with a HEAD request, using the headers and authentication but no body: it shows whether the server is there and accepts the sign-in',
+    grpc: 'Check the connection: connect to the server and sign in with the metadata, without calling a method',
+    file: 'Check the connection: the file or folder exists and reads as its format, without running the query',
   }
 
   const verdict = $derived(connectionVerdict(info, kind))
 </script>
 
 <span class="conn">
-  <Button variant="ghost" small loading={info.busy} title={tips[kind]} onclick={() => RequestService.TestConnection(node)}>Test</Button>
+  <Button variant="ghost" small loading={info.busy} title={tips[kind]} aria-label="Check connection" onclick={() => RequestService.TestConnection(node)}>Check connection</Button>
   {#if verdict.words}
     <!-- The live region holds the whole text for a screen reader; the eye gets the short words and the pane. -->
     <span class="verdict" class:compact={kind !== 'connect'} class:ok={verdict.tone === 'ok'} class:bad={verdict.tone === 'bad'} role="status" title={verdict.full}>
@@ -38,5 +38,5 @@
   /* An HTTP, gRPC or file address is the part of the row that matters most, so its verdict stays short; the tooltip has the rest. */
   .verdict.compact { max-width: 11em; }
   .verdict.ok { color: var(--ok); }
-  .verdict.bad { color: var(--fail); }
+  .verdict.bad { color: var(--fail-text); }
 </style>

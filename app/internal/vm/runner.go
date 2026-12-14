@@ -679,14 +679,9 @@ func FlowsReaching(c model.Collection, request model.ID, skip model.ID) []FlowRe
 }
 
 func sends(nodes []model.Node, request model.ID) bool {
-	for _, n := range nodes {
+	for n := range model.Walk(nodes) {
 		if n.Request != nil && n.Request.Request.ID == request {
 			return true
-		}
-		for _, children := range n.Children() {
-			if sends(children, request) {
-				return true
-			}
 		}
 	}
 	return false

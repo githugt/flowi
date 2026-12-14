@@ -23,6 +23,12 @@ linters:
           msg: use slog or an injected io.Writer
         - pattern: '^os\.(Getenv|LookupEnv|Environ)$'
           msg: read environment variables only in the flowi-lib settings package
+        - pattern: '^(cmpOr|cmpOrString|orElse)$'
+          msg: use cmp.Or from the standard library
+        - pattern: '^sortedKeys$'
+          msg: use slices.Sorted(maps.Keys(m))
+        - pattern: '^containsName$'
+          msg: use slices.Contains
   exclusions:
     presets:
       - std-error-handling

@@ -90,16 +90,9 @@ func stepName(n model.Node) string {
 // indexSteps maps the id of every step, those inside containers too, to the step.
 func indexSteps(list []model.Node) map[string]model.Node {
 	out := map[string]model.Node{}
-	var walk func([]model.Node)
-	walk = func(l []model.Node) {
-		for _, n := range l {
-			out[n.ID] = n
-			for _, c := range n.Children() {
-				walk(c)
-			}
-		}
+	for n := range model.Walk(list) {
+		out[n.ID] = n
 	}
-	walk(list)
 	return out
 }
 

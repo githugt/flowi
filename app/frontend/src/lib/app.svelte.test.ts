@@ -15,7 +15,8 @@ async function freshWindow() {
   vi.resetModules() // a new `app` and `ui`, so listeners and tabs of the last test are gone
   const { app } = await import('./app.svelte')
   const { ui } = await import('./ui.svelte')
-  return { app, ui }
+  const { on } = await import('./bus')
+  return { app, ui, on }
 }
 
 beforeEach(() => {
@@ -543,11 +544,13 @@ describe('Find anything and the command palette', () => {
   it('should open Find anything with Cmd/Ctrl+K, close it with the same key, and leave the sidebar field to its own command', async () => {
     // Before: Cmd/Ctrl+K only moved the cursor into the sidebar's filter field.
     // Arrange
-    const { app } = await freshWindow()
+    const { app, on } = await freshWindow()
+    const jumped = vi.fn()
+    const off = on('jump', jumped)
 
     // Act
     app.onMenu('jump')
-    const opened = [app.paletteOpen, app.findMode, app.jumpRequests]
+    const opened = [app.paletteOpen, app.findMode, jumped.mock.calls.length]
     app.onMenu('jump')
     const closed = [app.paletteOpen, app.findMode]
     app.onMenu('filter-sidebar')
@@ -555,7 +558,8 @@ describe('Find anything and the command palette', () => {
     // Assert
     expect(opened).toEqual([true, true, 0])
     expect(closed).toEqual([false, false])
-    expect(app.jumpRequests).toBe(1)
+    expect(jumped).toHaveBeenCalledTimes(1)
+    off()
   })
 
   it('should switch between Find anything and the commands without closing, and open the commands plain after a find was closed', async () => {

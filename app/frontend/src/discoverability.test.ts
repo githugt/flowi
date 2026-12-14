@@ -57,7 +57,7 @@ describe('Home by name', () => {
 
 describe('Activity from anywhere', () => {
   it('Given the window When asked for Activity Then the chip is told, and the command list names it', () => {
-    expect(state).toContain("if (action === 'activity') return void this.activityRequests++")
+    expect(state).toContain("if (action === 'activity') return void emit('activity')")
     expect(commands).toContain("act('activity',")
   })
 })

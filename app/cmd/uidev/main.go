@@ -21,6 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/githugt/flowi/app/internal/bridge"
+	"github.com/githugt/flowi/app/internal/preflight"
 	"github.com/githugt/flowi/app/internal/uidev"
 )
 
@@ -28,6 +29,10 @@ func main() {
 	dist := flag.String("dist", "frontend/dist", "the built front end (npm run build in frontend/)")
 	port := flag.Int("port", 5173, "the port to listen on, on localhost")
 	flag.Parse()
+	// The environment can override Host, so an address off this machine is refused here, before anything is served.
+	if err := preflight.CheckServerHost(os.Getenv(preflight.ServerHostEnv)); err != nil {
+		log.Fatal(err)
+	}
 	if _, err := os.Stat(*dist + "/index.html"); err != nil {
 		log.Fatalf("no built front end in %s: run `npm run build` in frontend/ first (or `just uidev`)", *dist)
 	}
@@ -41,7 +46,7 @@ func run(dist string, port int) error {
 	defer stop()
 
 	var wails *application.App
-	emit := func(name string, data any) { wails.Event.Emit(name, data) }
+	emit := bridge.DedupeEmit(func(name string, data any) { wails.Event.Emit(name, data) })
 	backend := uidev.New()
 	defer func() { _ = backend.Close() }() // the import sandbox's folder in the temp directory
 	app := bridge.NewApp(backend, bridge.NewActor(ctx), emit, bridge.WithCollectionVariables(backend), bridge.WithSpecOverlays(uidev.NewSpecs()))

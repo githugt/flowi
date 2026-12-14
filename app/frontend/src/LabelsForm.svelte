@@ -201,5 +201,5 @@
   .tag { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; height: 22px; border-radius: var(--r-pill); background: var(--tint-accent); color: var(--text); font-size: var(--fs-sm); }
   .tag.fromfolder { padding: 0 8px; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
   .add { width: 140px; flex: none; }
-  .err { margin: 0; color: var(--fail); font-size: var(--fs-sm); }
+  .err { margin: 0; color: var(--fail-text); font-size: var(--fs-sm); }
 </style>

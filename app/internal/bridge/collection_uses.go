@@ -167,22 +167,16 @@ type flowStep struct {
 // reaches into.
 func flowSteps(c model.Collection) []flowStep {
 	var out []flowStep
-	var walk func(label string, nodes []model.Node)
-	walk = func(label string, nodes []model.Node) {
-		for _, n := range nodes {
+	for _, f := range c.Flows {
+		label := pageFlowLabel(f)
+		for n := range model.Walk(f.Nodes) {
 			switch {
 			case n.Request != nil:
 				out = append(out, flowStep{flow: label, overlay: n.Request.Overlay, into: n.Request.Request.Collection})
 			case n.Subflow != nil:
 				out = append(out, flowStep{flow: label, into: n.Subflow.Flow.Collection})
 			}
-			for _, children := range n.Children() {
-				walk(label, children)
-			}
 		}
-	}
-	for _, f := range c.Flows {
-		walk(pageFlowLabel(f), f.Nodes)
 	}
 	return out
 }

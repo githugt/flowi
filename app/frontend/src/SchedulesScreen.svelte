@@ -261,7 +261,6 @@
 
 <style>
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .err { color: var(--fail); }
   /* The Remove button's text: --fail gave 3.2:1 on the red hover tint of the dark theme; --fail-text keeps 4.5:1. */
   .acts :global(button.danger) { color: var(--fail-text); }
   h3 { margin: 22px 0 8px; font-size: var(--fs-lg); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
@@ -294,7 +293,7 @@
   .what strong { font-size: var(--fs-md); }
   .result { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
   .result strong { color: var(--muted); font-weight: 600; transition: color var(--t-base) var(--ease-out); }
-  .result.bad strong { color: var(--fail); }
+  .result.bad strong { color: var(--fail-text); }
   .result.warn { color: var(--warn); }
   .result.running strong { color: var(--pending); }
   .result.running .dot { background: var(--pending); }

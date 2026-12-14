@@ -1364,7 +1364,7 @@
   }
   .lanelabel { fill: var(--accent); font-size: var(--cv-xs); font-weight: 600; pointer-events: none; }
   .hk { fill: none; stroke: var(--muted); stroke-width: 1.5; }
-  .hklabel { fill: var(--muted); font-size: 9.5px; letter-spacing: 0.03em; }
+  .hklabel { fill: var(--muted); font-size: var(--cv-xs); letter-spacing: 0.03em; }
   .hkbar { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
   .hk.passed { fill: var(--ok); stroke: var(--ok); }
   .hk.failed, .hk.error { fill: var(--fail); stroke: var(--fail); }
@@ -1384,7 +1384,7 @@
   .data.hot { opacity: 1; stroke-width: 2; stroke-dasharray: 6 4; }
   .datalabel { fill: var(--data); font-size: var(--cv-xs); opacity: 0; pointer-events: none; transition: opacity var(--t-base) var(--ease-out); }
   .datalabel.hot { opacity: 1; font-weight: 600; }
-  .edgelabel { fill: var(--muted); font-size: 10px; font-style: italic; pointer-events: none; }
+  .edgelabel { fill: var(--muted); font-size: var(--cv-xs); font-style: italic; pointer-events: none; }
   .branchlabel { fill: var(--accent); font-size: var(--cv-xs); font-weight: 600; pointer-events: none; }
   .edge.branch { stroke-dasharray: none; }
   .lane { fill: none; stroke: var(--line); stroke-dasharray: 6 5; pointer-events: none; }
@@ -1464,7 +1464,7 @@
   .dot.passed { fill: var(--ok); }
   .dot.failed, .dot.error, .dot.aborted { fill: var(--fail); }
   .dot.running { fill: var(--accent); animation: pulse-soft 1.1s ease-in-out infinite; }
-  .result { fill: var(--muted); font-size: 10px; }
+  .result { fill: var(--muted); font-size: var(--cv-xs); }
   .result.failed, .result.error { fill: var(--fail); }
   .port { fill: var(--bg); stroke: var(--muted); stroke-width: 1.6; opacity: 0; cursor: crosshair; transition: opacity 0.15s; }
   .unit:hover .port, .unit.selected .port { opacity: 1; }
@@ -1475,7 +1475,7 @@
   .kind { fill: var(--muted); font-size: var(--cv-xs); }
   .id { fill: var(--text); font-size: var(--cv-md); font-weight: 600; }
   .slot { fill: var(--accent); pointer-events: none; }
-  .slotlabel { fill: var(--accent); font-size: 10px; pointer-events: none; }
+  .slotlabel { fill: var(--accent); font-size: var(--cv-xs); pointer-events: none; }
   .ghost { pointer-events: none; opacity: 0.85; }
   .ghost rect { fill: var(--accent); }
   .ghost text { fill: var(--on-accent); font-size: var(--cv-xs); font-weight: 600; }

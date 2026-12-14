@@ -4,6 +4,7 @@ package vm
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,15 +153,8 @@ func (e *Examples) Duplicate(tg ExamplesTarget, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f.Title, f.Default = cmpOrString(f.Title, name)+" copy", false
+	f.Title, f.Default = cmp.Or(f.Title, name)+" copy", false
 	return e.be.SaveExample(tg.Target, "", f)
-}
-
-func cmpOrString(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // SetDefault marks an example as the default, or (an example that already is) clears the mark.

@@ -131,14 +131,11 @@ func InspectRuns(baseline, run SavedRun) RunInspection {
 	if hasBase {
 		out.Vars = varChanges(baseline.Detail.Vars, run.Detail.Vars)
 		if out.First != nil {
-			out.First.Failing = slices.Contains(BadStatuses(), run.Detail.Steps[out.First.Step].Status)
+			out.First.Failing = IsFailedStatus(run.Detail.Steps[out.First.Step].Status)
 		}
 	}
 	return out
 }
-
-// BadStatuses are the statuses of a step or a run that went wrong: the same set the front end calls bad.
-func BadStatuses() []string { return []string{"failed", "error", "aborted"} }
 
 // stepDifference says what differs at step between baseline and run: "" when nothing does, or when the step did not
 // run in one of them (a step the failure cut off is not a difference to chase).
@@ -189,7 +186,7 @@ func firstDifferenceOf(baseline, run flowi.RunDetail, step, what string) *FirstD
 func failureOf(run SavedRun) *FailedStep {
 	for _, st := range run.Steps.Steps {
 		d := run.Detail.Steps[st.ID]
-		if !slices.Contains(BadStatuses(), d.Status) {
+		if !IsFailedStatus(d.Status) {
 			continue
 		}
 		text := st.ID + " failed"

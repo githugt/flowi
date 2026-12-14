@@ -50,6 +50,7 @@ type config struct {
 	userAgent       string   // "" → the client's own
 	datasetWrites   bool     // datasets.allow_writes
 	datasetOutside  bool     // datasets.allow_outside_collection
+	filesOutside    bool     // files.allow_outside_collection (mtls certs, .proto files)
 	datasetReadOnly bool     // datasets.read_only
 	defaultAuth     string   // auth.default
 	secretHosts     string   // secrets.host_check: off | warn | block
@@ -81,7 +82,7 @@ func newConfig(r settings.Resolved) config {
 		keepRuns: int(setting[int64](r, "run.keep")), keepFailed: int(setting[int64](r, "run.keep_failed")),
 		cookies:        setting[string](r, "http.cookies"),
 		defaultHeaders: setting[[]string](r, "http.default_headers"), userAgent: setting[string](r, "http.user_agent"),
-		datasetWrites: setting[bool](r, "datasets.allow_writes"), datasetOutside: setting[bool](r, "datasets.allow_outside_collection"), datasetReadOnly: setting[bool](r, "datasets.read_only"), defaultAuth: setting[string](r, "auth.default"),
+		datasetWrites: setting[bool](r, "datasets.allow_writes"), datasetOutside: setting[bool](r, "datasets.allow_outside_collection"), filesOutside: setting[bool](r, "files.allow_outside_collection"), datasetReadOnly: setting[bool](r, "datasets.read_only"), defaultAuth: setting[string](r, "auth.default"),
 		secretHosts: setting[string](r, "secrets.host_check"), secretAllowed: setting[[]string](r, "secrets.allowed_hosts"),
 	}
 }
@@ -192,9 +193,13 @@ type environment struct {
 	name    string
 	id      model.ID
 	scope   model.ID        // vault scope; empty means the collection
-	shipped bool            // the collection's own file, with no vault entries (see model.Environment.Shipped)
+	shipped bool            // the selected environment is the collection's own file, with no vault entries (see model.Environment.Shipped)
 	values  map[string]any  // non-secret variables
 	secrets map[string]bool // names of secret variables
+	// shippedVars names the variables whose value comes from a collection's own environment file (see
+	// model.Environment.Shipped), whether the selected environment is that file or inherits from it with `extends`.
+	// Such a value is not the person's choice, so it does not make a host trusted (see untrustedHosts).
+	shippedVars map[string]bool
 }
 
 // selectEnvironment picks the environment by name, or the
@@ -203,7 +208,7 @@ func selectEnvironment(c model.Collection, name, fallback string) (environment, 
 	if name == "" {
 		name = fallback
 	}
-	env := environment{values: map[string]any{}, secrets: map[string]bool{}}
+	env := environment{values: map[string]any{}, secrets: map[string]bool{}, shippedVars: map[string]bool{}}
 	if name == "" {
 		return env, nil
 	}
@@ -231,6 +236,7 @@ func applyEnvironment(env *environment, e model.Environment, selected bool) erro
 			if selected {
 				env.secrets[v.Name] = true
 				delete(env.values, v.Name)
+				delete(env.shippedVars, v.Name)
 			}
 			continue
 		}
@@ -240,6 +246,11 @@ func applyEnvironment(env *environment, e model.Environment, selected bool) erro
 		}
 		env.values[v.Name] = typed
 		delete(env.secrets, v.Name)
+		if e.Shipped {
+			env.shippedVars[v.Name] = true
+		} else {
+			delete(env.shippedVars, v.Name) // the person's own environment has the last word on this variable
+		}
 	}
 	return nil
 }

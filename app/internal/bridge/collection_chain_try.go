@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -174,7 +175,7 @@ func (s *CollectionService) TryChain(collection, request string, choices ChainCh
 	}
 	var protected bool
 	s.app.actor.Do(func() {
-		env = firstNonEmpty(env, s.app.workspace.SelectedEnv())
+		env = cmp.Or(env, s.app.workspace.SelectedEnv())
 		protected = slices.Contains(s.app.workspace.ProtectedEnvs(), env)
 	})
 	if err := s.refuseUnconfirmed(w.Collection.Manifest.ID, flow, env, protected, confirmed); err != nil {
@@ -277,7 +278,7 @@ func (s *CollectionService) RunChainCleanup(collection, request string, choices 
 	case memo.res.Status == string(engine.StatusPassed):
 		return ChainTry{}, tryRefusal("The try went all the way, so its cleanup step already ran.")
 	}
-	env = firstNonEmpty(env, memo.env)
+	env = cmp.Or(env, memo.env)
 	if err := s.refuseUnconfirmedCleanup(w.Collection.Manifest.ID, flow, ids, env, confirmed); err != nil {
 		return ChainTry{}, err
 	}
@@ -396,7 +397,7 @@ func (s *CollectionService) LookChain(collection, request, path string, choices 
 	}
 	var protected bool
 	s.app.actor.Do(func() {
-		env = firstNonEmpty(env, s.app.workspace.SelectedEnv())
+		env = cmp.Or(env, s.app.workspace.SelectedEnv())
 		protected = slices.Contains(s.app.workspace.ProtectedEnvs(), env)
 	})
 	if err := s.refuseUnconfirmed(w.Collection.Manifest.ID, flow, env, protected, confirmed); err != nil {

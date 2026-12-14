@@ -82,14 +82,13 @@
   h3, h4 { margin: 0; font-size: var(--fs-md); }
   h4 { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .spacer { flex: 1; }
   .grid { display: grid; grid-template-columns: 1fr 260px; gap: var(--sp-3); align-items: start; }
   .steer { display: flex; flex-direction: column; gap: var(--sp-2); }
-  .err { color: var(--fail); margin: 0; }
+  .err { color: var(--fail-text); margin: 0; }
   .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
   .steps li { display: flex; gap: 8px; }
   .steps .yes .mk { color: var(--ok); }
-  .steps .no .mk { color: var(--fail); }
+  .steps .no .mk { color: var(--fail-text); }
   .steps .none { color: var(--muted); }
   .result { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--ok-t); font-size: var(--fs-sm); }
   .result.warn { background: var(--warn-t); }

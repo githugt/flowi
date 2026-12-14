@@ -3,6 +3,7 @@
 package insomnia
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -15,7 +16,7 @@ import (
 // request imports one request into folders.
 func (im *importer) request(r map[string]any, folders []string) {
 	name := str(r["name"])
-	path := strings.Join(append(slices.Clone(folders), cmpOr(importers.FileName(name), "request")), "/")
+	path := strings.Join(append(slices.Clone(folders), cmp.Or(importers.FileName(name), "request")), "/")
 	rep := importers.Item{Name: path, Source: im.at()}
 	if str(r["url"]) == "" {
 		rep.Skip("the request has no URL")
@@ -37,13 +38,6 @@ func reportScripts(rep *importers.Item, r map[string]any) {
 			rep.Unmapped("script "+key, "left out", "scripts are JavaScript; use hooks and extract or assert nodes instead")
 		}
 	}
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 type translator struct {
@@ -73,7 +67,7 @@ func (t *translator) credential(where, name, value string) string {
 }
 
 func (t *translator) version(r map[string]any) model.RequestVersion {
-	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmpOr(str(r["method"]), "GET"))}
+	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmp.Or(str(r["method"]), "GET"))}
 	raw, hadUserinfo := importers.StripUserinfo(str(r["url"]))
 	if hadUserinfo {
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Item.Redact("credentials in the URL", "Authorization")})
@@ -169,7 +163,7 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	case "basic":
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(t.unref(str(a["username"])), t.unref(str(a["password"])))})
 	case "apikey":
-		key := cmpOr(str(a["key"]), "api_key")
+		key := cmp.Or(str(a["key"]), "api_key")
 		out := t.APIKey(key, t.unref(str(a["value"])))
 		if str(a["addTo"]) == "queryParams" {
 			v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})
@@ -199,7 +193,7 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 func (t *translator) unref(s string) string { return templateRef.ReplaceAllString(s, "{{$1}}") }
 
 func (t *translator) oauth2(a map[string]any, v *model.RequestVersion) {
-	grant := cmpOr(str(a["grantType"]), "authorization_code")
+	grant := cmp.Or(str(a["grantType"]), "authorization_code")
 	switch grant {
 	case "client_credentials", "password":
 		clientAuth := "basic"

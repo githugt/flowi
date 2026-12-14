@@ -63,7 +63,7 @@
 
 <style>
   input { padding: 7px 10px; }
-  input:focus { border-color: var(--accent); outline: none; }
+  input:focus { border-color: var(--accent); }
   .list { overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   h4 { margin: 8px 4px 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; }
   .item { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; color: var(--text); border: 0; border-radius: var(--r-lg); padding: 6px 8px; font: inherit; }

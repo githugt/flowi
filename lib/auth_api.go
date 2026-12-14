@@ -68,6 +68,7 @@ func (w *Workspace) authFor(t AuthTarget) (model.Collection, model.NamedAuth, er
 // what requests write in auth: {use: <name>}, so it must be a plain file
 // name that no other authentication of the collection has (FLW-WRITE-002).
 func (w *Workspace) NewNamedAuth(collection model.ID, name, description string, auth model.Auth) (AuthTarget, error) {
+	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -83,7 +84,7 @@ func (w *Workspace) NewNamedAuth(collection model.ID, name, description string, 
 	if err != nil {
 		return AuthTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(collection, file, data, SaveOptions{}); err != nil {
 		return AuthTarget{}, err
 	}
 	return AuthTarget{Collection: collection, Auth: a.ID}, nil
@@ -93,6 +94,7 @@ func (w *Workspace) NewNamedAuth(collection model.ID, name, description string, 
 // authentication. Its id, file and name stay as they are: requests use it by
 // name, so a rename would silently detach them.
 func (w *Workspace) SaveNamedAuth(t AuthTarget, a model.NamedAuth, o SaveOptions) error {
+	defer w.lockCollection(t.Collection)()
 	_, current, err := w.authFor(t)
 	if err != nil {
 		return err
@@ -102,7 +104,7 @@ func (w *Workspace) SaveNamedAuth(t AuthTarget, a model.NamedAuth, o SaveOptions
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", a.File, err)
 	}
-	return w.writeAndReload(t.Collection, a.File, data, o)
+	return w.writeAndReloadLocked(t.Collection, a.File, data, o)
 }
 
 // DeleteNamedAuth removes the authentication's file. Requests that use it
@@ -143,6 +145,7 @@ func plainAuth(a model.Auth) model.Auth { return model.Auth{Type: a.Type, Params
 // taken or not a plain file name is FLW-WRITE-008; a request file with comments needs o.DropComments, as a save does.
 // The auth.default settings of the collection and its folders are not rewritten: check them after a rename.
 func (w *Workspace) RenameNamedAuth(t AuthTarget, name string, o SaveOptions) error {
+	defer w.lockCollection(t.Collection)()
 	c, a, err := w.authFor(t)
 	if err != nil {
 		return err

@@ -30,6 +30,7 @@ func (w *Workspace) SetCollectionVariables(collection model.ID, vars []model.Key
 	if err := checkVariableNames(vars); err != nil {
 		return err
 	}
+	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -42,7 +43,7 @@ func (w *Workspace) SetCollectionVariables(collection model.ID, vars []model.Key
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", man.File, err)
 	}
-	return w.writeAndReload(collection, man.File, data, o)
+	return w.writeAndReloadLocked(collection, man.File, data, o)
 }
 
 var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -69,6 +70,7 @@ func (w *Workspace) SetCollectionDetails(collection model.ID, name, description 
 	if name == "" || strings.ContainsAny(name, "\r\n") {
 		return fmt.Errorf("a collection needs a name on one line")
 	}
+	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -81,5 +83,5 @@ func (w *Workspace) SetCollectionDetails(collection model.ID, name, description 
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", man.File, err)
 	}
-	return w.writeAndReload(collection, man.File, data, o)
+	return w.writeAndReloadLocked(collection, man.File, data, o)
 }

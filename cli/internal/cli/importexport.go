@@ -4,8 +4,10 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -345,7 +347,13 @@ func newExportCommand(i do.Injector) *cobra.Command {
 	}
 	arazzoCmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to look in")
 	arazzoCmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
-	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i))
+	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i),
+		newExportDescriptionCommand(i, "openapi", "OpenAPI", flowi.ExportGenerated,
+			"Write the collection's requests as an OpenAPI description, one operation per request, as Flowi\n"+
+				"keeps it in the collection (requests.openapi.yaml)"),
+		newExportDescriptionCommand(i, "asyncapi", "AsyncAPI", flowi.ExportGeneratedAsync,
+			"Write the collection's message requests as an AsyncAPI description, as Flowi keeps it in the\n"+
+				"collection (requests.asyncapi.yaml); a collection without message requests has none"))
 	return cmd
 }
 
@@ -375,6 +383,41 @@ func newExportMermaidCommand(i do.Injector) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to look in")
+	cmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
+	return cmd
+}
+
+func newExportDescriptionCommand(i do.Injector, use, title, item, long string) *cobra.Command {
+	var collection, outFile string
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: "Export a collection's requests as an " + title + " description",
+		Long:  long + ".\nWrites to standard output, or to the file given with -o.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := session(cmd, i)
+			if err != nil {
+				return err
+			}
+			id, err := s.Workspace.FindCollection(collection)
+			if err != nil {
+				return err
+			}
+			// The description is derived and kept on disk; bring it up to date with the requests as they are now.
+			if err := s.Workspace.RegenerateDescription(id); err != nil {
+				return err
+			}
+			data, err := s.Workspace.ExportDescription(id, item)
+			if err != nil {
+				if errors.Is(err, flowi.ErrNoExport) || errors.Is(err, fs.ErrNotExist) {
+					return &UsageError{Err: fmt.Errorf("this collection has no %s description to export (it has no requests of that kind)", title)}
+				}
+				return err
+			}
+			return writeExport(cmd, do.MustInvoke[Env](i).Cwd, outFile, data)
+		},
+	}
+	cmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to export (default: the only one)")
 	cmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
 	return cmd
 }

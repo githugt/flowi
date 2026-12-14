@@ -9380,6 +9380,14 @@ export class InspectedStepView {
              */
             this["status"] = "";
         }
+        if (!("failed" in $$source)) {
+            /**
+             * vm.IsFailedStatus(Status)
+             * @member
+             * @type {boolean}
+             */
+            this["failed"] = false;
+        }
         if (!("startMs" in $$source)) {
             /**
              * StartMs and DurationMs are on this run's clock; the Base ones are the baseline's, 0 when it had no such step.
@@ -11334,6 +11342,14 @@ export class NodeData {
              */
             this["status"] = "";
         }
+        if (!("failed" in $$source)) {
+            /**
+             * vm.IsFailedStatus(Status)
+             * @member
+             * @type {boolean}
+             */
+            this["failed"] = false;
+        }
         if (!("instances" in $$source)) {
             /**
              * @member
@@ -11418,30 +11434,30 @@ export class NodeData {
      * @returns {NodeData}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType195;
         const $$createField5_0 = $$createType195;
-        const $$createField6_0 = $$createType197;
-        const $$createField7_0 = $$createType8;
-        const $$createField10_0 = $$createType199;
-        const $$createField11_0 = $$createType201;
+        const $$createField6_0 = $$createType195;
+        const $$createField7_0 = $$createType197;
+        const $$createField8_0 = $$createType8;
+        const $$createField11_0 = $$createType199;
+        const $$createField12_0 = $$createType201;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("input" in $$parsedSource) {
-            $$parsedSource["input"] = $$createField4_0($$parsedSource["input"]);
+            $$parsedSource["input"] = $$createField5_0($$parsedSource["input"]);
         }
         if ("output" in $$parsedSource) {
-            $$parsedSource["output"] = $$createField5_0($$parsedSource["output"]);
+            $$parsedSource["output"] = $$createField6_0($$parsedSource["output"]);
         }
         if ("tests" in $$parsedSource) {
-            $$parsedSource["tests"] = $$createField6_0($$parsedSource["tests"]);
+            $$parsedSource["tests"] = $$createField7_0($$parsedSource["tests"]);
         }
         if ("diags" in $$parsedSource) {
-            $$parsedSource["diags"] = $$createField7_0($$parsedSource["diags"]);
+            $$parsedSource["diags"] = $$createField8_0($$parsedSource["diags"]);
         }
         if ("messages" in $$parsedSource) {
-            $$parsedSource["messages"] = $$createField10_0($$parsedSource["messages"]);
+            $$parsedSource["messages"] = $$createField11_0($$parsedSource["messages"]);
         }
         if ("table" in $$parsedSource) {
-            $$parsedSource["table"] = $$createField11_0($$parsedSource["table"]);
+            $$parsedSource["table"] = $$createField12_0($$parsedSource["table"]);
         }
         return new NodeData(/** @type {Partial<NodeData>} */($$parsedSource));
     }
@@ -17882,6 +17898,21 @@ export class RunView {
              */
             this["statuses"] = {};
         }
+        if (!("failed" in $$source)) {
+            /**
+             * Failed says a step failed, errored or was aborted (vm.IsFailedStatus); FailedSteps names them, by step id.
+             * @member
+             * @type {boolean}
+             */
+            this["failed"] = false;
+        }
+        if (!("failedSteps" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["failedSteps"] = [];
+        }
         if (!("results" in $$source)) {
             /**
              * by step id: "passed · 120ms"
@@ -17918,21 +17949,25 @@ export class RunView {
      */
     static createFrom($$source = {}) {
         const $$createField5_0 = $$createType52;
-        const $$createField6_0 = $$createType52;
-        const $$createField7_0 = $$createType357;
-        const $$createField8_0 = $$createType8;
+        const $$createField7_0 = $$createType8;
+        const $$createField8_0 = $$createType52;
+        const $$createField9_0 = $$createType357;
+        const $$createField10_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("statuses" in $$parsedSource) {
             $$parsedSource["statuses"] = $$createField5_0($$parsedSource["statuses"]);
         }
+        if ("failedSteps" in $$parsedSource) {
+            $$parsedSource["failedSteps"] = $$createField7_0($$parsedSource["failedSteps"]);
+        }
         if ("results" in $$parsedSource) {
-            $$parsedSource["results"] = $$createField6_0($$parsedSource["results"]);
+            $$parsedSource["results"] = $$createField8_0($$parsedSource["results"]);
         }
         if ("timeline" in $$parsedSource) {
-            $$parsedSource["timeline"] = $$createField7_0($$parsedSource["timeline"]);
+            $$parsedSource["timeline"] = $$createField9_0($$parsedSource["timeline"]);
         }
         if ("through" in $$parsedSource) {
-            $$parsedSource["through"] = $$createField8_0($$parsedSource["through"]);
+            $$parsedSource["through"] = $$createField10_0($$parsedSource["through"]);
         }
         return new RunView(/** @type {Partial<RunView>} */($$parsedSource));
     }
@@ -19240,6 +19275,21 @@ export class SavedRunView {
              */
             this["statuses"] = {};
         }
+        if (!("failed" in $$source)) {
+            /**
+             * Failed says a step failed, errored or was aborted (vm.IsFailedStatus); FailedSteps names them.
+             * @member
+             * @type {boolean}
+             */
+            this["failed"] = false;
+        }
+        if (!("failedSteps" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["failedSteps"] = [];
+        }
         if (!("results" in $$source)) {
             /**
              * @member
@@ -19265,17 +19315,21 @@ export class SavedRunView {
      */
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType52;
-        const $$createField1_0 = $$createType52;
-        const $$createField2_0 = $$createType357;
+        const $$createField2_0 = $$createType8;
+        const $$createField3_0 = $$createType52;
+        const $$createField4_0 = $$createType357;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("statuses" in $$parsedSource) {
             $$parsedSource["statuses"] = $$createField0_0($$parsedSource["statuses"]);
         }
+        if ("failedSteps" in $$parsedSource) {
+            $$parsedSource["failedSteps"] = $$createField2_0($$parsedSource["failedSteps"]);
+        }
         if ("results" in $$parsedSource) {
-            $$parsedSource["results"] = $$createField1_0($$parsedSource["results"]);
+            $$parsedSource["results"] = $$createField3_0($$parsedSource["results"]);
         }
         if ("timeline" in $$parsedSource) {
-            $$parsedSource["timeline"] = $$createField2_0($$parsedSource["timeline"]);
+            $$parsedSource["timeline"] = $$createField4_0($$parsedSource["timeline"]);
         }
         return new SavedRunView(/** @type {Partial<SavedRunView>} */($$parsedSource));
     }

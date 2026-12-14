@@ -26,7 +26,7 @@ fill in a form, check the result. Flowi keeps a library of **requests** and chai
 |---|---|---|
 | Model and storage | `model`, `store`, `workspace`, `validate`, `schema` | Collections, requests, flows and environments as YAML; validation with positioned diagnostics (`FLW-…` codes); JSON Schemas for editors |
 | Requests | `engine`, `template`, `transport`, `grpcx`, `graphqlx`, `snippet` | HTTP, GraphQL (query, mutation and subscription; POST or GET; with variables), gRPC and message requests (Kafka, MQTT, AMQP, NATS, Redis, SQS, SNS, Pub/Sub, Service Bus, WebSocket, SSE); `{{templates}}` and generators; cookies, retries, HTTP/3; code snippets (curl and more) |
-| Flows | `engine`, `blueprint`, `analysis` | Flow runtime with 20+ node types (extract, assert, condition, batch, parallel, run_till, subflow, …); reports (JUnit, JSON, Markdown); templates; impact analysis |
+| Flows | `engine`, `blueprint`, `analysis` | Flow runtime with 20+ node types (extract, assert, condition, batch, parallel, run_till, subflow, …); reports (JUnit, JSON, Markdown, HTML, text, Mermaid); templates; impact analysis |
 | Secrets | `vault` | Encrypted vault with the key in the OS keychain; secrets are masked everywhere |
 | Interop | `openapi`, `asyncapi`, `arazzo`, `importers/*`, `mermaid`, `specoverlay` | Import and export, with a per-item report; nothing is guessed |
 | Serving | `serve/*` | The replayer (saved responses as a fake API, or record from a real one), HTTP flow triggers and cron schedules, with a clean shutdown |
@@ -58,7 +58,9 @@ fmt.Println(run.Wait().Status) // run.Events() streams progress while it runs
 ## Try it
 
 `examples/user-creation` is a complete collection, and `examples/demoserver` is the small API it talks to.
-With the [CLI](https://github.com/githugt/flowi/tree/master/cli) installed:
+In the desktop app, **Try the example** does all of this in one click: it starts the demo server, mounts the collection
+and selects its `demo` environment. The steps below are for the command line, with the
+[CLI](https://github.com/githugt/flowi/tree/master/cli) installed:
 
 ```bash
 go run ./examples/demoserver/cmd/flowi-demo-server &   # http://127.0.0.1:8080, password "demo"

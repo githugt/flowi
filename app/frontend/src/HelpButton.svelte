@@ -14,7 +14,7 @@
 <style>
   .q {
     flex: none; box-sizing: border-box; width: 15px; height: 15px; padding: 0; margin: 0; border-radius: 50%; border: 1px solid var(--line);
-    background: transparent; color: var(--muted); font: 600 10px/1 var(--font, system-ui); cursor: help; vertical-align: middle;
+    background: transparent; color: var(--muted); font: 600 var(--fs-xs)/1 var(--font, system-ui); cursor: help; vertical-align: middle;
     /* centred by the box, not by line height: the font's metrics put the mark low on Linux */
     display: inline-grid; place-items: center;
   }

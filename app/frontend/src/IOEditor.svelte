@@ -70,7 +70,7 @@
 <style>
   .top { display: flex; align-items: center; justify-content: space-between; }
   h4 { margin: 0; font-size: var(--fs-md); }
-  .err { color: var(--fail); font-size: var(--fs-sm); margin: 0; }
-  input:focus { border-color: var(--accent); outline: none; }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); margin: 0; }
+  input:focus { border-color: var(--accent); }
   .actions { display: flex; justify-content: space-between; gap: 8px; }
 </style>

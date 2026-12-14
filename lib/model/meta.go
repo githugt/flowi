@@ -97,14 +97,9 @@ func NodeLabel(list []Node, id string) string {
 
 // FindNode looks for the step with this id in list and in the lists nested in it.
 func FindNode(list []Node, id string) (Node, bool) {
-	for _, n := range list {
+	for n := range Walk(list) {
 		if n.ID == id {
 			return n, true
-		}
-		for _, child := range n.Children() {
-			if found, ok := FindNode(child, id); ok {
-				return found, true
-			}
 		}
 	}
 	return Node{}, false

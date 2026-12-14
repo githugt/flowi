@@ -213,15 +213,12 @@
   .advice p { margin: 4px 0 0; }
   h3 { margin: 24px 0 8px; font-size: var(--fs-lg); font-weight: 600; }
   h3:first-of-type { margin-top: 0; }
-  .err { color: var(--fail); }
   .card { border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); padding: 10px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
   .top { display: flex; align-items: center; gap: 8px; }
-  .spacer { flex: 1; }
   .path { color: var(--muted); font: var(--fs-sm) var(--mono); }
   .tag { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
-  .tag.bad, .bad { color: var(--fail); }
+  .tag.bad, .bad { color: var(--fail-text); }
   .ok { color: var(--ok); }
-  .muted { color: var(--muted); }
   .dep { font-size: var(--fs-sm); }
   .vars summary { cursor: default; font-size: var(--fs-sm); }
   .vars p { margin: 4px 0; font-size: var(--fs-sm); }

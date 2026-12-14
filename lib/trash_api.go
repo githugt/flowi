@@ -603,17 +603,12 @@ func (w *Workspace) TrashDraft(id model.ID) (TrashedItem, error) {
 	if err := os.Rename(root, filepath.Join(files, "collection")); err != nil {
 		return TrashedItem{}, fmt.Errorf("moving the draft to the trash: %w", err)
 	}
-	if data := w.DataDir(id); dirExists(data) {
+	if data := w.DataDir(id); workspace.DirExists(data) {
 		if err := os.Rename(data, filepath.Join(files, "data")); err != nil {
 			return item, fmt.Errorf("moving the draft's data to the trash: %w", err)
 		}
 	}
 	return item, w.writeTrashed(item)
-}
-
-func dirExists(dir string) bool {
-	info, err := os.Stat(dir)
-	return err == nil && info.IsDir()
 }
 
 // restoreDraft puts a trashed draft collection back among the drafts, with its data, and mounts it. It returns the
@@ -623,7 +618,7 @@ func (w *Workspace) restoreDraft(item TrashedItem) (string, error) {
 	defer w.draftsMu.Unlock()
 	from := filepath.Join(w.trashDir(), item.ID, "files")
 	dir := filepath.Join(w.draftsDir(), item.DraftDir)
-	for n := 2; dirExists(dir); n++ {
+	for n := 2; workspace.DirExists(dir); n++ {
 		dir = filepath.Join(w.draftsDir(), fmt.Sprintf("%s-restored-%d", item.DraftDir, n))
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o750); err != nil {
@@ -632,7 +627,7 @@ func (w *Workspace) restoreDraft(item TrashedItem) (string, error) {
 	if err := os.Rename(filepath.Join(from, "collection"), dir); err != nil {
 		return "", fmt.Errorf("restoring %s: %w", item.Name, err)
 	}
-	if data := filepath.Join(from, "data"); dirExists(data) && !dirExists(w.DataDir(item.Collection)) {
+	if data := filepath.Join(from, "data"); workspace.DirExists(data) && !workspace.DirExists(w.DataDir(item.Collection)) {
 		if err := os.MkdirAll(filepath.Dir(w.DataDir(item.Collection)), 0o750); err != nil {
 			return "", fmt.Errorf("restoring the data of %s: %w", item.Name, err)
 		}

@@ -3,6 +3,7 @@
 package bugreport
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -72,7 +73,7 @@ func BuildRun(in RunInput, o Options) Report {
 	}
 	b.sb.WriteString("**Steps**\n\n")
 	for _, st := range in.Steps {
-		fmt.Fprintf(&b.sb, "- %s: %s\n", st.ID, firstNonEmpty(st.Status, "not run"))
+		fmt.Fprintf(&b.sb, "- %s: %s\n", st.ID, cmp.Or(st.Status, "not run"))
 	}
 	b.sb.WriteString("\n")
 	for _, st := range in.Steps {
@@ -90,7 +91,7 @@ func BuildRun(in RunInput, o Options) Report {
 
 // step writes one step's section.
 func (b *builder) step(st RunStep) {
-	fmt.Fprintf(&b.sb, "#### %s (%s)\n\n", st.ID, firstNonEmpty(st.Status, "not run"))
+	fmt.Fprintf(&b.sb, "#### %s (%s)\n\n", st.ID, cmp.Or(st.Status, "not run"))
 	if st.Sent != "" {
 		method, raw, _ := strings.Cut(st.Sent, " ")
 		b.sb.WriteString("**Sent** `" + method + " " + b.url(raw) + "`\n\n")
@@ -140,11 +141,4 @@ func dropTime(outputs map[string]any) map[string]any {
 		}
 	}
 	return out
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

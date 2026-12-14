@@ -61,7 +61,7 @@
             {#each flows as b}<option value={b.key}>{b.name}{view.collections.length > 1 ? ` · ${b.collectionName}` : ''}</option>{/each}
           </Select>
         </label>
-        {#if chosen?.description}<p class="muted">{chosen.description}</p>{/if}
+        {#if chosen?.description}<p class="muted-note">{chosen.description}</p>{/if}
         <label><span>Collection</span>
           <Select bind:value={collection}>{#each view.collections as c}<option value={c.id}>{c.label}</option>{/each}</Select>
         </label>
@@ -69,12 +69,12 @@
         {#each Object.keys(values) as name}
           {@const spec = chosen?.params.find((p) => p.name === name)}
           <label><span>{name}{spec && spec.default === '' ? ' *' : ''}</span><TextInput bind:value={values[name]} label={name} /></label>
-          {#if spec?.description}<p class="muted">{spec.description}</p>{/if}
+          {#if spec?.description}<p class="muted-note">{spec.description}</p>{/if}
         {/each}
         {#if chosen?.steps.length}
-          <p class="muted">Makes {chosen.steps.length} {chosen.steps.length === 1 ? 'step' : 'steps'}: {chosen.steps.map((x) => x.name).join(' → ')}</p>
+          <p class="muted-note">Makes {chosen.steps.length} {chosen.steps.length === 1 ? 'step' : 'steps'}: {chosen.steps.map((x) => x.name).join(' → ')}</p>
         {/if}
-        {#if missing.length}<p class="muted" role="note">Fill in {missing.join(', ')} first.</p>{/if}
+        {#if missing.length}<p class="muted-note" role="note">Fill in {missing.join(', ')} first.</p>{/if}
       {/if}
     {#snippet actions()}
       <Button type="button" onclick={() => (ui.blueprint = null)}>Cancel</Button>
@@ -84,6 +84,5 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); }
 </style>

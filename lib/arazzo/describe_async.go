@@ -5,6 +5,7 @@ package arazzo
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -222,7 +223,7 @@ func asyncServers(ops []asyncOperation) yaml.MapSlice {
 	for _, op := range ops {
 		byName[op.server.name] = op.server
 	}
-	names := sortedKeys(byName)
+	names := slices.Sorted(maps.Keys(byName))
 	var out yaml.MapSlice
 	for _, n := range names {
 		s := byName[n]
@@ -240,15 +241,6 @@ func asyncServers(ops []asyncOperation) yaml.MapSlice {
 		out = append(out, yaml.MapItem{Key: n, Value: item})
 	}
 	return out
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 func asyncChannels(ops []asyncOperation, schemas AsyncSchemaLookup) yaml.MapSlice {
@@ -270,11 +262,11 @@ func asyncChannels(ops []asyncOperation, schemas AsyncSchemaLookup) yaml.MapSlic
 		}
 	}
 	var out yaml.MapSlice
-	for _, id := range sortedKeys(byID) {
+	for _, id := range slices.Sorted(maps.Keys(byID)) {
 		ch := byID[id]
 		item := yaml.MapSlice{{Key: "address", Value: ch.address}}
 		var msgs yaml.MapSlice
-		for _, m := range sortedKeys(ch.messages) {
+		for _, m := range slices.Sorted(maps.Keys(ch.messages)) {
 			msgs = append(msgs, yaml.MapItem{Key: m, Value: ch.messages[m]})
 		}
 		item = append(item, yaml.MapItem{Key: "messages", Value: msgs})

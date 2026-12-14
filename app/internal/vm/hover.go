@@ -220,7 +220,7 @@ func (ws *Workspace) hoverCollection(card *HoverCard, n TreeNode, c model.Collec
 	switch {
 	case n.Scratch:
 		card.Kind = "Drafts"
-		card.Description = "Try-outs that are not saved to a folder yet. Unused drafts are moved to the trash after a while."
+		card.Description = "Try-outs that are not saved to a folder yet. They stay until you delete or save them; Settings can move unused ones to the trash after a number of days."
 	case n.Draft:
 		card.Facts = append(card.Facts, HoverFact{"Saved", "not to a folder yet"})
 	case c.Root != "":

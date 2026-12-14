@@ -116,7 +116,7 @@
   .mono { font: var(--fs-sm) var(--mono, ui-monospace, monospace); }
   .field:focus { border-color: var(--accent); }
   .field.invalid { border-color: var(--fail); }
-  .errmsg { display: block; margin-top: 2px; color: var(--fail); font-size: var(--fs-xs); }
+  .errmsg { display: block; margin-top: 2px; color: var(--fail-text); font-size: var(--fs-xs); }
   .field:disabled { opacity: var(--op-disabled-field); }
   .field::placeholder { color: var(--muted); }
 </style>

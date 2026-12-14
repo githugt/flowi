@@ -101,6 +101,6 @@
   .tree { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow: auto; }
   .sample { color: var(--muted); max-width: 12ch; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
   .hint { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .err { color: var(--fail); font-size: var(--fs-sm); margin: 0; }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); margin: 0; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

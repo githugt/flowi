@@ -318,14 +318,14 @@
   table.grid th, table.grid td { border: 1px solid var(--line); padding: 4px 12px; text-align: center; }
   table.grid th { color: var(--muted); font-weight: 600; }
   .passed, .denied { color: var(--ok); }
-  .failed, .allowed, .bad { color: var(--fail); }
+  .failed, .allowed, .bad { color: var(--fail-text); }
   .error, .unclear { color: var(--warn); }
   .cancelled { color: var(--muted); }
   .ok { color: var(--ok); margin: 2px 0; }
   .rowact { margin-top: 4px; }
   .ci { display: block; margin-top: 4px; font: var(--fs-xs) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
   .drift { border-bottom: 1px solid var(--line); padding: 4px 0; font-size: var(--fs-sm); }
-  .diff.fails { color: var(--fail); }
+  .diff.fails { color: var(--fail-text); }
   .diff { padding-left: 14px; }
   code { font: var(--fs-xs) var(--mono); }
   .diagram { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px; background: var(--bg); }

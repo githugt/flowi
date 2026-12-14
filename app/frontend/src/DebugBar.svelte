@@ -104,5 +104,5 @@
   button:disabled { opacity: var(--op-disabled); }
   button:hover:not(:disabled) { background: var(--raised-3); }
   .strip { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
-  .chip { border-radius: var(--r-pill); padding: 0 10px; font-size: var(--fs-xs); color: var(--fail); border-color: var(--fail); }
+  .chip { border-radius: var(--r-pill); padding: 0 10px; font-size: var(--fs-xs); color: var(--fail-text); border-color: var(--fail); }
 </style>

@@ -225,20 +225,13 @@ func (ws *Workspace) flowEntry(n TreeNode, f model.Flow) SearchEntry {
 	e := SearchEntry{ID: n.ID, Kind: SearchFlow, Title: ws.Display(n.ID), Type: n.Type, Status: n.Status.Name, Tags: n.Tags, Where: n.Where, Node: n.ID}
 	e.Fields = appendField(e.Fields, "Path", f.Path)
 	steps := 0
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for _, step := range list {
-			if steps == maxSearchSteps {
-				return
-			}
-			steps++
-			e.Fields = appendField(e.Fields, "Step", firstNonEmpty(step.Name, step.ID))
-			for _, children := range step.Children() {
-				walk(children)
-			}
+	for step := range model.Walk(f.Nodes) {
+		if steps == maxSearchSteps {
+			break
 		}
+		steps++
+		e.Fields = appendField(e.Fields, "Step", firstNonEmpty(step.Name, step.ID))
 	}
-	walk(f.Nodes)
 	e.Uses = usesOf(f, nil)
 	return e
 }

@@ -354,7 +354,7 @@
   .end { margin-left: auto; display: flex; gap: 5px; align-items: center; }
   .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 18px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); white-space: nowrap; }
   .chip.good { background: var(--ok-t); color: var(--ok); }
-  .chip.bad { background: var(--fail-t); color: var(--fail); }
+  .chip.bad { background: var(--fail-t); color: var(--fail-text); }
   .chip.data { background: var(--data-t); color: var(--data); }
   .snip { display: grid; grid-template-columns: 70px 1fr; gap: 8px; margin-top: 2px; font: var(--fs-xs)/1.55 var(--mono); color: var(--muted); overflow: hidden; }
   .snip .f { text-align: right; }

@@ -84,7 +84,7 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 		return res, err
 	}
 	sent := *op.Send
-	sent.Direction, sent.At, sent.Type = "sent", op.Now(), "subscribe"
+	sent.Direction, sent.At, sent.Type = transport.DirectionSent, op.Now(), "subscribe"
 	res.Sent = &sent
 
 	rd := startReader(ctx, conn, op)
@@ -299,7 +299,7 @@ func startReader(ctx context.Context, conn *websocket.Conn, op transport.Operati
 					body = []byte("null")
 				}
 				select {
-				case rd.messages <- transport.Message{Direction: "received", At: op.Now(), Body: body, Type: "next"}:
+				case rd.messages <- transport.Message{Direction: transport.DirectionReceived, At: op.Now(), Body: body, Type: "next"}:
 				case <-ctx.Done():
 					return
 				}

@@ -105,7 +105,7 @@ func readEvents(resp *http.Response, op transport.Operation, push func(transport
 		if len(data) == 0 || (op.Channel != "" && eventType(event) != op.Channel) {
 			return true
 		}
-		m := transport.Message{Direction: "received", At: op.Now(), Body: []byte(strings.Join(data, "\n")), Type: eventType(event)}
+		m := transport.Message{Direction: transport.DirectionReceived, At: op.Now(), Body: []byte(strings.Join(data, "\n")), Type: eventType(event)}
 		if id != "" {
 			m.Headers = append(m.Headers, transport.Header{Name: "id", Value: id})
 		}

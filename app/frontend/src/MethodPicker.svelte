@@ -213,10 +213,9 @@
   .name { font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .tick { margin-left: auto; color: var(--accent); }
   .note { margin: 0; padding: 10px 12px; color: var(--muted); }
-  .note.err { color: var(--fail); white-space: pre-wrap; }
+  .note.err { color: var(--fail-text); white-space: pre-wrap; }
   .foot { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
   .grow { flex: 1; }
-  .muted { color: var(--muted); }
   .icon { display: grid; place-items: center; background: none; border: 0; color: var(--muted); padding: 3px; border-radius: var(--r-sm); }
   .icon:hover { color: var(--text); background: var(--tint-hover); }
 </style>

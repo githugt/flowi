@@ -118,8 +118,13 @@ func ChildLists(n model.Node, p string) []NodeList {
 
 // AllNodes flattens NodeLists into individual nodes with their paths.
 func AllNodes(c model.Collection) []Located[model.Node] {
-	var out []Located[model.Node]
-	for _, l := range NodeLists(c) {
+	lists := NodeLists(c)
+	total := 0
+	for _, l := range lists {
+		total += len(l.Value)
+	}
+	out := make([]Located[model.Node], 0, total)
+	for _, l := range lists {
 		for i, n := range l.Value {
 			out = append(out, Located[model.Node]{l.File, yamlpath.Index(l.Path, i), n})
 		}

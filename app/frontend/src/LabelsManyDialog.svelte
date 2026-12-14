@@ -81,5 +81,5 @@
 {/if}
 
 <style>
-  .err { color: var(--fail); margin: var(--sp-2) 0 0; }
+  .err { color: var(--fail-text); margin: var(--sp-2) 0 0; }
 </style>

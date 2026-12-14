@@ -68,5 +68,5 @@
   .in { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; }
   .in label { color: var(--muted); font-size: var(--fs-xs); }
   .req { color: var(--muted); }
-  .req.todo { color: var(--fail); }
+  .req.todo { color: var(--fail-text); }
 </style>

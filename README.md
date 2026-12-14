@@ -12,9 +12,9 @@ your own git repository, and secrets never leave your machine.
 |---|---|---|---|---|---|
 | GET | Query | Unary | WebSocket | PostgreSQL | CSV |
 | POST | Mutation | Server streaming | Server-Sent Events | MySQL | XLSX |
-| PUT | Subscription | gRPC-Web | MQTT | MariaDB | Parquet |
-| PATCH | Variables | | Kafka | SQLite | Folder of files |
-| DELETE | Named operations | | AMQP 0-9-1 | | |
+| PUT | Subscription | Client streaming | MQTT | MariaDB | Parquet |
+| PATCH | Variables | Bidirectional streaming | Kafka | SQLite | Folder of files |
+| DELETE | Named operations | gRPC-Web | AMQP 0-9-1 | | |
 | HEAD | POST or GET | | AMQP 1.0 | | |
 | OPTIONS | | | NATS | | |
 | QUERY | | | Redis | | |
@@ -30,8 +30,8 @@ events you set, and shows them like any other message request.
 gRPC methods come from server reflection or `.proto` files. Databases and data files are queried with SQL, with values
 passed as parameters, and queries only read unless you allow writes.
 
-You can bring in what you already have: OpenAPI, AsyncAPI, `.proto`, Arazzo, Postman, Bruno, Insomnia, HAR, `.http` files and curl
-commands.
+You can bring in what you already have: OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch,
+Thunder Client, HAR, `.http` files and curl commands.
 
 ## Why Flowi
 
@@ -148,6 +148,9 @@ Keep a growing collection in order, and catch mistakes while you work.
 
 - **Named authentication.** Define "staging admin" or "partner API" once in the collection's `auths` folder and pick it
   on any request, including a WebSocket or SSE one.
+- **Authentication schemes.** Besides bearer tokens, basic auth and API keys, a request can sign in with OAuth 1.0a or
+  2.0, a JWT, Digest, AWS Signature v4, Hawk, NTLM, DPoP, an HTTP message signature (RFC 9421) or a client certificate
+  (mTLS).
 - **Environment comparison.** See every variable of several environments side by side, with differences and gaps
   marked. A secret shows only whether it has a value, never the value.
 - **Schema generation.** Flowi writes an OpenAPI or AsyncAPI description from your requests and the schemas it learned.
@@ -300,13 +303,15 @@ Download the package for your system from the [releases page](https://github.com
 The command is `flowi-app`. To build it yourself, see the [app README](app/README.md), which also lists what the
 window needs on Linux.
 
-To try it with data, mount the example collection in [`lib/examples`](lib/examples) (the folder icon in the sidebar)
-and start its demo server.
+To try it with data, choose **Try the example** on the welcome or home screen, or in the sidebar. Flowi opens a small
+collection, starts its demo server and selects its environment, so its flows run at once. The server stops when the app
+quits. From the command line, mount the example collection in [`lib/examples`](lib/examples) and start its demo server
+by hand, as the [library README](lib/README.md) describes.
 
 ## Command line and library
 
 **[`cli/`](cli)** is the `flowi` command, one static binary. It runs the same collections and flows in CI or on a server:
-`flowi send` and `flowi run` (with JUnit, JSON and Markdown reports), `flowi drift`, `flowi impact`, `flowi coverage`,
+`flowi send` and `flowi run` (with JUnit, JSON, Markdown and HTML reports), `flowi drift`, `flowi impact`, `flowi coverage`,
 `flowi access`, `flowi secret check` to fail early on a missing secret, `flowi import` and `flowi export`, `flowi serve`
 for schedules, triggers and the replayer, and `flowi merge-driver install` so that git can merge flow files.
 

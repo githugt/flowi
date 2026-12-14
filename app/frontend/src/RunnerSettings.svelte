@@ -208,7 +208,7 @@
   .keep :global(input) { flex: 1; min-width: 0; }
   .days { display: flex; gap: 4px; }
   .hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
-  .hint.bad { color: var(--fail); }
+  .hint.bad { color: var(--fail-text); }
   .note { margin: 0; padding: 10px 12px; display: flex; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); line-height: 1.45; }
   .note.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: var(--warn-t); }
   .note.ok { border-color: color-mix(in srgb, var(--ok) 55%, transparent); background: var(--ok-t); }

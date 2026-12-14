@@ -30,6 +30,7 @@ func TestCheck_should_accept_statements_that_only_read(t *testing.T) {
 		"SELECT\tid FROM t",
 		"SELECT\r\n id FROM t",
 		"WITH\n x AS (SELECT 1)\nSELECT * FROM x",
+		"WITH t AS (SELECT 'delete me' AS note, updated_at FROM x) SELECT * FROM t",
 	} {
 		t.Run(statement, func(t *testing.T) {
 			err := readonly.Check(statement)
@@ -59,6 +60,10 @@ func TestCheck_should_refuse_anything_that_could_change_data(t *testing.T) {
 		{"", readonly.ErrEmptyStatement},
 		{"   -- nothing\n ", readonly.ErrEmptyStatement},
 		{"SELECT 1 /* never closed", readonly.ErrNotReadOnly},
+		// Before: a WITH passed whatever it held; only the store's read-only transaction refused these.
+		{"WITH d AS (DELETE FROM users RETURNING *) SELECT * FROM d", readonly.ErrNotReadOnly},
+		{"with i as (insert into t values (1) returning id) select id from i", readonly.ErrNotReadOnly},
+		{"WITH u AS (UPDATE t SET a = 1 RETURNING a) SELECT a FROM u", readonly.ErrNotReadOnly},
 	}
 	for _, c := range cases {
 		t.Run(c.statement, func(t *testing.T) {

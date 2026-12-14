@@ -244,7 +244,7 @@
   h1 { margin: 0; font-size: var(--fs-lg); font-weight: 650; }
   .sp { flex: 1; }
   .muted { color: var(--muted); margin: 0; }
-  .err { color: var(--fail); margin: 0; }
+  .err { color: var(--fail-text); margin: 0; }
   .solo { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px 24px; max-width: 820px; }
   .cols { flex: 1; min-height: 0; display: flex; }
   .lcol { width: 360px; flex: none; border-right: 1px solid var(--line); overflow: auto; display: flex; flex-direction: column; }
@@ -270,16 +270,16 @@
   .st { width: 20px; height: 18px; margin-top: 1px; display: grid; place-items: center; border-radius: var(--r-sm); font: 700 var(--fs-xs) var(--mono); }
   .st.M { background: var(--warn-t); color: var(--warn); }
   .st.A { background: var(--ok-t); color: var(--ok); }
-  .st.D { background: var(--fail-t); color: var(--fail); }
+  .st.D { background: var(--fail-t); color: var(--fail-text); }
   .st.R { background: var(--info-t); color: var(--info); }
   .fb { min-width: 0; display: flex; flex-direction: column; }
   .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; }
   .nt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .flag { flex: none; display: inline-flex; color: var(--fail); }
+  .flag { flex: none; display: inline-flex; color: var(--fail-text); }
   .fb .sum { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; margin-top: 1px; font-weight: 400; }
   .chip { display: inline-flex; align-items: center; flex: none; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 18px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); white-space: nowrap; font-weight: 400; }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
-  .chip.fail { background: var(--fail-t); color: var(--fail); }
+  .chip.fail { background: var(--fail-t); color: var(--fail-text); }
   .chip.warn { background: var(--warn-t); color: var(--warn); }
   .chip.info { background: var(--info-t); color: var(--info); }
   .hdr2 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; max-width: 820px; }
@@ -299,7 +299,7 @@
   .imp.info { background: var(--info-t); }
   .imp .body { display: flex; flex-direction: column; min-width: 0; }
   .badge { flex: none; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-  .imp.fail .badge, .imp.fail > :global(svg) { color: var(--fail); }
+  .imp.fail .badge, .imp.fail > :global(svg) { color: var(--fail-text); }
   .imp.warn .badge, .imp.warn > :global(svg) { color: var(--warn); }
   .imp.info .badge { color: var(--info); }
   .users { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); }

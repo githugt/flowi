@@ -100,7 +100,7 @@
   table { border-collapse: collapse; width: 100%; }
   th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 8px 2px 0; }
   td { padding: 2px 8px 2px 0; vertical-align: top; font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
-  .disk { color: var(--fail); }
+  .disk { color: var(--fail-text); }
   .mine { color: var(--ok); }
   .none { color: var(--muted); font-style: italic; }
 </style>

@@ -3,6 +3,7 @@
 package authx
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -150,7 +151,7 @@ func (o *oauth2) deviceCode(ctx context.Context) (token, error) {
 	if err != nil {
 		return token{}, err
 	}
-	link := cmpOrString(da.VerificationURIComplete, cmpOrString(da.VerificationURI, da.VerificationURL))
+	link := cmp.Or(da.VerificationURIComplete, da.VerificationURI, da.VerificationURL)
 	validFor := lifetimeOr(da.ExpiresIn, approvalWait)
 	o.env.prompt(Prompt{Kind: PromptDevice, URL: link, Code: da.UserCode, Expires: o.env.now().Add(validFor)})
 	interval := lifetimeOr(da.Interval, defaultPollInterval)
@@ -259,13 +260,6 @@ func (o *oauth2) post(ctx context.Context, target string, form url.Values) ([]by
 		return nil, 0, fmt.Errorf("reading the response: %w", err)
 	}
 	return data, resp.StatusCode, nil
-}
-
-func cmpOrString(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // lifetimeOr reads a number of seconds, or def when it is absent or not positive.

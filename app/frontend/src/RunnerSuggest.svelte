@@ -85,7 +85,6 @@
   .role { color: var(--muted); font-size: var(--fs-xs); flex: 1; white-space: nowrap; }
   .in { color: var(--ok); font-size: var(--fs-xs); white-space: nowrap; }
   .acts { display: flex; gap: 8px; }
-  .muted { color: var(--muted); }
   .fine { font-size: var(--fs-sm); margin: 0; }
-  .fail { margin: 0; color: var(--fail); font-size: var(--fs-sm); }
+  .fail { margin: 0; color: var(--fail-text); font-size: var(--fs-sm); }
 </style>

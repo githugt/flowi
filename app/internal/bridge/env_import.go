@@ -210,15 +210,12 @@ func workspaceTexts(cols []model.Collection) []string {
 }
 
 func appendNodeTexts(texts []string, nodes []model.Node) []string {
-	for _, n := range nodes {
+	for n := range model.Walk(nodes) {
 		texts = appendFieldTexts(texts, n.Params)
 		if n.Request != nil {
 			for _, kv := range n.Request.With {
 				texts = append(texts, kv.Value)
 			}
-		}
-		for _, list := range n.Children() {
-			texts = appendNodeTexts(texts, list)
 		}
 	}
 	return texts

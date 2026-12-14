@@ -5,7 +5,9 @@
   import { extractKeeps, extractKeepHelp } from './lib/keep'
   import SavedValues from './SavedValues.svelte'
   import { modalOpen } from './lib/modal'
-  import { tick, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
+  import { on } from './lib/bus'
+  import { markCheckAdded } from './lib/welcome'
   import { nodeUi, setNodeUi } from './lib/nodeui'
   import { bodyWrap, setBodyWrap } from './lib/bodywrap.svelte'
   import { headerWord, sectionTitle } from './lib/sectiontitle'
@@ -134,9 +136,13 @@
           ? ['Message', 'Headers', 'Receive', 'Credentials', 'Auth', 'Extract', 'Assert']
           : ['Params', 'Headers', 'Body', 'Auth', 'Extract', 'Assert'],
   )
-  // Simple shows the few sections most sends use, as words; everything else is under More. Advanced is the icon row it always was.
+  // Simple shows the sections the send-and-check loop uses (Assert included), as words; everything else is under More. Advanced is the icon row it always was.
   const simpleMain = $derived(
-    view.kind === 'dataset' ? ['Query', 'Values'] : view.kind === 'grpc' || view.kind === 'async' ? ['Message', 'Headers', 'Auth'] : ['Body', 'Headers', 'Auth'],
+    view.kind === 'dataset'
+      ? ['Query', 'Values', 'Assert']
+      : view.kind === 'grpc' || view.kind === 'async'
+        ? ['Message', 'Headers', 'Auth', 'Assert']
+        : ['Params', 'Body', 'Headers', 'Auth', 'Assert'],
   )
   const ICON_TAB_W = 37 // an icon tab and the gap after it
   const LABEL_W = 90 // room for the open tab's name
@@ -168,6 +174,9 @@
     return [...shown.slice(0, -1), section]
   })
   const moreSecs = $derived(ordered.filter((s) => !mainSecs.includes(s)))
+  // Advanced shows every tab's name when the row is wide enough for all of them, and only the open one's when it is not.
+  const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
+  const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
   // A gRPC request's message is its Body and what it waits for is a Stream.
   const titleOf = (s: string) => sectionTitle(view.kind, s)
   const iconOf = (s: string) =>
@@ -619,31 +628,35 @@
   }
 
   // The palette's Send command: only the editor that is showing sends.
-  let seenSend = app.sendRequests
-  $effect(() => {
-    if (app.sendRequests === seenSend) return
-    seenSend = app.sendRequests
-    if (app.active === node) send()
-  })
+  onMount(() =>
+    on('send', () => {
+      if (app.active === node) send()
+    }),
+  )
 
   // "Save…" on a draft elsewhere (the Home journal): the editor that is showing asks where to keep it.
-  let seenKeep = app.keepRequests
-  $effect(() => {
-    if (app.keepRequests === seenKeep) return
-    seenKeep = app.keepRequests
-    // Asked from outside the editor, it is to get the request into a collection, so Drafts is not offered.
-    if (app.active === node && view.inScratch) void saveTo(app.tree?.roots.find((n) => n.scratch)?.id)
-  })
+  onMount(() =>
+    on('keep', () => {
+      // Asked from outside the editor, it is to get the request into a collection, so Drafts is not offered.
+      if (app.active === node && view.inScratch) void saveTo(app.tree?.roots.find((n) => n.scratch)?.id)
+    }),
+  )
 
   // The palette's Show the code: only the editor that is showing opens the panel, and only when this kind of request has it.
-  let seenPanel = app.panelRequests
-  $effect(() => {
-    if (app.panelRequests === seenPanel) return
-    seenPanel = app.panelRequests
-    if (app.active === node && sections.includes(app.panelWanted)) chosen = app.panelWanted
-  })
+  onMount(() =>
+    on('panel', (section) => {
+      if (app.active === node && sections.includes(section)) chosen = section
+    }),
+  )
 
   let headerEl = $state<HTMLElement>()
+  // A new request opens with the caret in its empty address, so the next keys are the URL. Before: Ctrl+N left the focus where it was.
+  onMount(() => {
+    if (app.active !== node || view.fullUrl || view.kind !== 'http') return
+    void tick().then(() => {
+      if (!document.activeElement?.matches('input, textarea, [contenteditable]')) headerEl?.querySelector<HTMLElement>('.url input, .url2 input')?.focus()
+    })
+  })
   let rightEl = $state<HTMLElement>()
   // The section tabs take the arrow keys: one stop for the row, the arrows move between the tabs.
   function sectionKeys(e: KeyboardEvent) {
@@ -693,7 +706,7 @@
 <!-- The engine's own steps after the hooks (schema learning), which no hook names. -->
 {#snippet builtIns()}
   {#each view.pipeline.filter((p) => p.kind === 'builtin') as b}
-    <p class="muted builtin">Built in, after the hooks: <strong>{b.title}</strong> {b.state === 'not-run' ? `is off (${b.reason})` : `— ${b.detail}`}</p>
+    <p class="muted-note builtin">Built in, after the hooks: <strong>{b.title}</strong> {b.state === 'not-run' ? `is off (${b.reason})` : `— ${b.detail}`}</p>
   {/each}
 {/snippet}
 
@@ -851,7 +864,7 @@
           {#each mainSecs as sec}
             <!-- Icons keep six tabs and More in a narrow pane; the open tab also shows its name, the others say it on hover. -->
             <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} onclick={() => (chosen = sec)}>
-              <Icon name={iconOf(sec)} size={15} />{#if section === sec || !app.advanced}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
+              <Icon name={iconOf(sec)} size={15} />{#if section === sec || labelled}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
             </button>
           {/each}
           </div>
@@ -875,7 +888,7 @@
             {#if app.advanced && view.bodyKind === 'text' && view.bodyFormat === 'json'}
               {#if view.jsonrpc}
                 <span class="rpc" title="This body is a JSON-RPC 2.0 call. Its parameters are edited above.">
-                  <span class="muted">JSON-RPC</span>
+                  <span class="muted-note">JSON-RPC</span>
                   <input class="mini" aria-label="JSON-RPC method" placeholder="method" value={view.jsonrpc.method} onchange={(e) => RequestService.SetJSONRPC(node, 'method', e.currentTarget.value)} />
                   <input class="mini id" aria-label="JSON-RPC id" placeholder="id" title="The call's id. Empty makes it a notification: no id, no answer." value={view.jsonrpc.id} onchange={(e) => RequestService.SetJSONRPC(node, 'id', e.currentTarget.value)} />
                 </span>
@@ -898,23 +911,23 @@
           {:else if ['Query', 'Values'].includes(section)}
             <DatasetSections {view} {section} />
           {:else if section === 'Params'}
-            <p class="muted fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
+            <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
               empty={{ icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
           {:else if section === 'Headers'}
-            <p class="muted fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
+            <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             {@const sendHeaders = view.async && !view.async.headersAreConnection}
             <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
               empty={{ icon: 'headers', title: `No ${headerWord(view.kind)}s`, hint: view.kind === 'grpc' ? 'Metadata travels with the call, the way headers do for HTTP. Credentials go in Auth.' : headersHint(view.async ? (sendHeaders ? 'send' : 'connect') : 'http'), add: `Add ${headerWord(view.kind)}` }} />
             {#if view.kind === 'http' && !view.async}
               {@const implicit = implicitHeaders({ body: v.Body, method: v.Method, subscription: view.graphql?.kind === 'subscription', headers: (v.Headers ?? []).filter((h) => !h.Disabled).map((h) => h.Key), hasAuth: ['bearer', 'basic', 'header'].includes(view.auth.kind) })}
               {#each implicit as h (h.name)}
-                <p class="muted implicit"><code>{h.name}: {h.value}</code> <span>Sent by Flowi, {h.source}. Add a header of the same name to replace it.</span></p>
+                <p class="muted-note implicit"><code>{h.name}: {h.value}</code> <span>Sent by Flowi, {h.source}. Add a header of the same name to replace it.</span></p>
               {/each}
             {/if}
           {:else if section === 'Body'}
             {@const bodyFrom = origin?.fields.find((f) => f.section === 'body')}
-            {#if bodyFrom}<p class="muted overlaynote">The example comes from the overlay <code>{bodyFrom.file}</code>.</p>{/if}
+            {#if bodyFrom}<p class="muted-note overlaynote">The example comes from the overlay <code>{bodyFrom.file}</code>.</p>{/if}
             {#if view.bodyKind === 'text'}
               <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => RequestService.SetBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
                 suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>}
@@ -946,9 +959,9 @@
             {:else if view.auth.kind === 'use'}
               <div class="pickrow"><Dropdown title="Named authentication" options={namedOptions} value={view.auth.use} onpick={(n) => RequestService.SetAuthUse(node, n)} /><Button onclick={openAuths}>Edit authentications…</Button></div>
               {#if view.auth.useMissing}
-                <p class="muted">This collection has no authentication named {view.auth.use}. The request cannot be sent until you pick another or add it again.</p>
+                <p class="muted-note">This collection has no authentication named {view.auth.use}. The request cannot be sent until you pick another or add it again.</p>
               {:else}
-                <p class="muted">The request is sent with the collection's authentication {view.auth.use}. Its values are kept in one place: change them under Authentications.</p>
+                <p class="muted-note">The request is sent with the collection's authentication {view.auth.use}. Its values are kept in one place: change them under Authentications.</p>
               {/if}
             {:else if isScheme}
               <AuthFields fields={view.auth.fields} onparam={(name, t) => RequestService.SetAuthParam(node, name, t)} />
@@ -958,7 +971,7 @@
               </div>
             {:else}
               <Field label={view.auth.kind === 'bearer' ? 'Token' : view.auth.kind === 'basic' ? 'Base64 credentials or a template' : 'Authorization header value'}><TextInput mono secret value={view.auth.value} ontext={(t) => RequestService.SetAuth(node, view.auth.kind, t)} /></Field>
-              <p class="muted">Keep credentials out of the file: use {'{{secret.name}}'}.</p>
+              <p class="muted-note">Keep credentials out of the file: use {'{{secret.name}}'}.</p>
               {#if view.auth.kind === 'basic'}
                 {@const login = basicLogin(view.auth.value)}
                 <div class="keepauth">
@@ -973,7 +986,7 @@
               <Button onclick={() => extract.push(newExtraction())}>Add extraction</Button>
             </EmptyState>
           {:else if section === 'Extract'}
-            <p class="muted">Take a value out of the response into a variable, for later requests and steps.{#if view.kind !== 'http'} <ExprHelp context={checkContext} />{/if}</p>
+            <p class="muted-note">Take a value out of the response into a variable, for later requests and steps.{#if view.kind !== 'http'} <ExprHelp context={checkContext} />{/if}</p>
             {#each extract as e, i}
               <div class="row">
                 <input class="k" placeholder="variable" bind:value={e.Name} oninput={() => RequestService.SetExtract(node, extract)} spellcheck="false" />
@@ -1015,15 +1028,15 @@
                 {#if expectProblem}<span class="expect-problem" role="alert">{expectProblem}</span>{/if}
               </label>
             {/if}
-            <p class="muted">One card per check, for example <code>{checkExample}</code>. A failing check fails the send. <ExprHelp context={checkContext} /></p>
+            <p class="muted-note">One card per check, for example <code>{checkExample}</code>. A failing check fails the send. <ExprHelp context={checkContext} /></p>
             <AssertCards checks={v.Assert ?? []} outcome={view.response ?? undefined} example={checkExample} starters={view.kind === 'http' ? startersFor(view.response, requestJson(v.Body?.JSON)) : []}
               vocabulary={requestVocabulary(checkContext, node, view.response, view.kind, v.Body?.JSON)}
               evaluate={view.kind === 'http' ? (lines) => RequestService.EvalChecks(node, lines) : undefined}
-              onchange={(c) => RequestService.SetAssert(node, c)} />
+              onchange={(c) => (RequestService.SetAssert(node, c), c.length && markCheckAdded())} />
           {:else if section === 'Outcomes'}
             <OutcomesEditor outcomes={v.Outcomes} live={view.kind === 'http' ? resultTry(node) : null} ruleKind={view.kind === 'dataset' ? 'dataset' : view.kind === 'http' ? 'http' : 'message'} onchange={(rows) => RequestService.SetOutcomes(node, rows)} />
           {:else if section === 'Variables'}
-            {#if v.Variables?.length}<p class="muted">Default values, read as {'{{name}}'} or {'{{vars.name}}'}; the environment's variable of the same name wins.</p>{/if}
+            {#if v.Variables?.length}<p class="muted-note">Default values, read as {'{{name}}'} or {'{{vars.name}}'}; the environment's variable of the same name wins.</p>{/if}
             <KVRows rows={v.Variables} describe onchange={(r) => RequestService.SetRows(node, 'variables', r)}
               empty={{ icon: 'variables', title: 'No variables', hint: "Defaults read as {{name}}; the environment's variable of the same name wins.", add: 'Add variable' }} />
             {#key view.response?.at}<SavedValues {node} />{/key}
@@ -1037,7 +1050,7 @@
             </EmptyState>
             {@render builtIns()}
           {:else if section === 'Hooks'}
-            <p class="muted">Steps that run before the request is sent and after its response, from this request and the levels above it.</p>
+            <p class="muted-note">Steps that run before the request is sent and after its response, from this request and the levels above it.</p>
             <ol class="chain">{#each view.hookChain as h}<li>{h}</li>{/each}</ol>
             <Button variant="link" onclick={() => app.openHooks(node, view.name)}>Edit this request's hooks…</Button>
             {@render builtIns()}
@@ -1123,9 +1136,9 @@
   .expect { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--fs-sm); color: var(--muted); }
   .expect .mini { width: 120px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px 6px; font: inherit; font-size: var(--fs-sm); }
   .expect > span:first-child { white-space: nowrap; }
-  .expect-problem { color: var(--fail); }
+  .expect-problem { color: var(--fail-text); }
   .overlaynote { margin: 0 0 6px; font-size: var(--fs-xs); }
-  .err { color: var(--fail); background: color-mix(in srgb, var(--fail) 12%, transparent); }
+  .err { color: var(--fail-text); background: color-mix(in srgb, var(--fail) 12%, transparent); }
   .namewarn { margin: 0 0 6px; font-size: var(--fs-xs); color: var(--warn); }
   .panels { flex: 1; min-height: 0; display: flex; }
   /* In a narrow window (a big text size or a high zoom) the request and the response stand one above the other, each the
@@ -1195,7 +1208,6 @@
   /* The button stays dark; the disk takes the accent colour while there is something to save. */
   .savegrp .pending { color: var(--accent); }
   .section { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   .row { display: flex; flex-wrap: wrap; gap: 4px; }
   .keepline { flex: 1 0 100%; display: flex; gap: 6px; align-items: center; }
   .row input {
@@ -1205,7 +1217,7 @@
   .row .k { flex: 0 0 28%; }
   .xchip { flex: none; align-self: center; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: var(--r-pill); font: var(--fs-xs) var(--mono); cursor: default; }
   .xchip.ok { background: var(--ok-t); color: var(--ok); }
-  .xchip.none { background: var(--fail-t); color: var(--fail); }
+  .xchip.none { background: var(--fail-t); color: var(--fail-text); }
   .x { border: 0; color: var(--muted); }
   code { font-family: var(--mono); }
   .builtin { border-top: 1px solid var(--line); padding-top: 8px; }

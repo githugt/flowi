@@ -14,6 +14,6 @@
 <style>
   .iconbtn { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; flex: none; border: 0; border-radius: var(--r-md); background: none; color: var(--muted); font: inherit; }
   .iconbtn:hover:not(:disabled) { color: var(--text); background: var(--tint-hover); }
-  .danger:hover:not(:disabled) { color: var(--fail); background: var(--fail-t); }
+  .danger:hover:not(:disabled) { color: var(--fail-text); background: var(--fail-t); }
   .iconbtn:disabled { opacity: var(--op-disabled); }
 </style>

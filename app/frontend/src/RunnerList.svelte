@@ -152,7 +152,6 @@
   .srch { padding: 0 16px 8px; flex: none; }
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
   .pad { padding: 8px 16px; margin: 0; }
-  .muted { color: var(--muted); }
   .lst { list-style: none; margin: 0; padding: 0 8px 8px; display: flex; flex-direction: column; }
   .rw, .grp { display: grid; grid-template-columns: 24px 20px 22px auto minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; border-radius: var(--r-md); border-top: 2px solid transparent; }
   .rw:hover { background: var(--tint-hover); }
@@ -172,9 +171,9 @@
   .lane { color: var(--muted); }
   .st { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
   .st.ok { color: var(--ok); }
-  .st.bad { color: var(--fail); }
+  .st.bad { color: var(--fail-text); }
   .st.info { background: var(--info); width: 8px; height: 8px; justify-self: center; }
-  .why { margin: 0 8px 4px 56px; color: var(--fail); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+  .why { margin: 0 8px 4px 56px; color: var(--fail-text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
   .note { margin: 4px 16px 16px; padding: 10px 12px; display: flex; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); line-height: 1.45; flex: none; }
   .note.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: var(--warn-t); }
   .note :global(svg) { flex: none; margin-top: 2px; color: var(--warn); }

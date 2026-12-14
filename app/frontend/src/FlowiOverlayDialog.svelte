@@ -102,5 +102,5 @@
   .tag { margin-left: auto; padding: 1px 6px; border-radius: var(--r-sm); font-size: var(--fs-xs); color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); white-space: nowrap; }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
   .small { font-size: var(--fs-xs); }
-  .err { color: var(--fail); font-size: var(--fs-sm); }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); }
 </style>

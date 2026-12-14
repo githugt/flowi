@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -301,7 +302,7 @@ func walkLeaves(s map[string]any, path string, visit func(path, name, typ string
 		walkLeaves(items, path+"[]", visit)
 	}
 	props, _ := s["properties"].(map[string]any)
-	for _, name := range sortedKeys(props) {
+	for _, name := range slices.Sorted(maps.Keys(props)) {
 		sub, _ := props[name].(map[string]any)
 		switch t := typeKey(sub); {
 		case t == "string" || t == "number" || t == "boolean" || t == "number|string" || t == "string|number":
@@ -334,21 +335,14 @@ func wiredLinks(c model.Collection, byPath map[string]model.Request) map[[2]stri
 		label := pageFlowLabel(f)
 		requests := map[string]model.Request{} // node id → the request it calls
 		var steps []model.Node
-		var walk func(nodes []model.Node)
-		walk = func(nodes []model.Node) {
-			for _, n := range nodes {
-				if n.Request != nil {
-					if r, ok := resolve(n.Request.Request); ok && n.ID != "" {
-						requests[n.ID] = r
-					}
-					steps = append(steps, n)
+		for n := range model.Walk(f.Nodes) {
+			if n.Request != nil {
+				if r, ok := resolve(n.Request.Request); ok && n.ID != "" {
+					requests[n.ID] = r
 				}
-				for _, children := range n.Children() {
-					walk(children)
-				}
+				steps = append(steps, n)
 			}
 		}
-		walk(f.Nodes)
 		for _, n := range steps {
 			target, ok := resolve(n.Request.Request)
 			if !ok {

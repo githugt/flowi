@@ -11,7 +11,7 @@ export interface FitView {
 }
 
 /** Fit never zooms out further than this, so step names stay readable; the minimap still shows the whole flow. */
-export const FIT_MIN_K = 0.6
+export const FIT_MIN_K = 0.75
 /** Fit never zooms in further than this. */
 export const FIT_MAX_K = 3
 /** The margin Fit leaves round the flow, in screen points. */

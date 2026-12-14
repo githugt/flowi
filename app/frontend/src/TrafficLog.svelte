@@ -108,6 +108,6 @@
   .match { flex: none; width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .took { flex: none; width: 58px; text-align: right; color: var(--muted); font-family: var(--mono); }
   .took.slow { color: var(--warn); }
-  .took.verySlow { color: var(--fail); }
+  .took.verySlow { color: var(--fail-text); }
   .none { color: var(--muted); font-size: var(--fs-sm); margin: 8px 0; }
 </style>

@@ -110,7 +110,7 @@ func send(ctx context.Context, conn *websocket.Conn, op transport.Operation) (*t
 		return nil, fmt.Errorf("sending: %w", err)
 	}
 	m := *op.Send
-	m.Direction, m.At, m.Type = "sent", op.Now(), frameName(kind)
+	m.Direction, m.At, m.Type = transport.DirectionSent, op.Now(), frameName(kind)
 	return &m, nil
 }
 
@@ -137,7 +137,7 @@ func startReader(ctx context.Context, conn *websocket.Conn, op transport.Operati
 				return
 			}
 			select {
-			case rd.messages <- transport.Message{Direction: "received", At: op.Now(), Body: data, Type: frameName(kind)}:
+			case rd.messages <- transport.Message{Direction: transport.DirectionReceived, At: op.Now(), Body: data, Type: frameName(kind)}:
 			case <-ctx.Done():
 				return
 			}

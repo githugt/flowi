@@ -72,6 +72,12 @@ func (w *Workspace) sumOf(file string) (string, error) {
 // reloads it. Problems are *diag.ListError: FLW-REQ-001 (unknown request),
 // FLW-WRITE-001 (the file has comments and o.DropComments is false).
 func (w *Workspace) SaveRequest(t RequestTarget, r model.Request, o SaveOptions) error {
+	defer w.lockCollection(t.Collection)()
+	return w.saveRequestLocked(t, r, o)
+}
+
+// saveRequestLocked is SaveRequest for a caller that holds lockCollection(t.Collection).
+func (w *Workspace) saveRequestLocked(t RequestTarget, r model.Request, o SaveOptions) error {
 	_, current, err := w.requestFor(t)
 	if err != nil {
 		return err
@@ -81,7 +87,7 @@ func (w *Workspace) SaveRequest(t RequestTarget, r model.Request, o SaveOptions)
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", r.File, err)
 	}
-	if err := w.writeAndReload(t.Collection, r.File, data, o); err != nil {
+	if err := w.writeAndReloadLocked(t.Collection, r.File, data, o); err != nil {
 		return err
 	}
 	// The file is saved; now the working copy, which a promotion or a discard clears. After, so that a refused save
@@ -271,6 +277,7 @@ func (w *Workspace) newBlankRequest(collection model.ID, path string, version mo
 }
 
 func (w *Workspace) newRequestWith(collection model.ID, path string, version model.RequestVersion) (RequestTarget, error) {
+	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -293,7 +300,7 @@ func (w *Workspace) newRequestWith(collection model.ID, path string, version mod
 	if err != nil {
 		return RequestTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(collection, file, data, SaveOptions{}); err != nil {
 		return RequestTarget{}, err
 	}
 	w.noteOrigin(collection, activityRequest, r.ID, OriginCreated, "")
@@ -334,6 +341,7 @@ func pathForName(path string) (string, string) {
 // put in it. path is slash-separated, each part a plain name; a bad path,
 // an unknown tree or an existing folder is FLW-WRITE-002.
 func (w *Workspace) NewFolder(collection model.ID, tree, path string) error {
+	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -366,7 +374,7 @@ func (w *Workspace) NewFolder(collection model.ID, tree, path string) error {
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", file, err)
 	}
-	return w.writeAndReload(collection, file, data, SaveOptions{})
+	return w.writeAndReloadLocked(collection, file, data, SaveOptions{})
 }
 
 func requestPathProblem(path string) string {
@@ -382,8 +390,19 @@ func requestPathProblem(path string) string {
 }
 
 // writeAndReload writes data to file atomically, refusing to drop
-// comments unless allowed, then reloads the file into its collection.
+// comments unless allowed, then reloads the file into its collection. It holds
+// the collection's write lock; a caller that built data from a snapshot of the
+// collection takes the lock before the snapshot and calls writeAndReloadLocked.
+//
+// Before: saves of one collection ran side by side, each encoding from the
+// snapshot it took earlier, so the later write dropped the earlier change.
 func (w *Workspace) writeAndReload(collection model.ID, file string, data []byte, o SaveOptions) error {
+	defer w.lockCollection(collection)()
+	return w.writeAndReloadLocked(collection, file, data, o)
+}
+
+// writeAndReloadLocked is writeAndReload for a caller that holds lockCollection(collection).
+func (w *Workspace) writeAndReloadLocked(collection model.ID, file string, data []byte, o SaveOptions) error {
 	old, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("reading %s: %w", file, err)
@@ -434,6 +453,7 @@ func (w *Workspace) reloadEntity(collection model.ID, file string) error {
 // of the tree. The order is kept in the folder's _folder.yaml, which is created
 // when it is not there yet, so it travels with the collection.
 func (w *Workspace) SetFolderOrder(collection model.ID, tree, dir string, order []string, o SaveOptions) error {
+	defer w.lockCollection(collection)()
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -466,5 +486,5 @@ func (w *Workspace) SetFolderOrder(collection model.ID, tree, dir string, order 
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", folder.File, err)
 	}
-	return w.writeAndReload(collection, folder.File, data, o)
+	return w.writeAndReloadLocked(collection, folder.File, data, o)
 }

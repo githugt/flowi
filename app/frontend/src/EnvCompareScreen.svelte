@@ -104,9 +104,8 @@
 
 <style>
   .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .err { color: var(--fail); font-size: var(--fs-sm); }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); }
   .bar { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0 var(--sp-2); }
-  .spacer { flex: 1; }
   .scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); }
   table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
   th, td { text-align: left; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); vertical-align: top; }

@@ -5,6 +5,8 @@ package engine
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,8 +24,13 @@ func pruneRuns(dir string, keep, keepFailed int, statusOf func(file string) stri
 		return 0, nil
 	}
 	entries, err := os.ReadDir(dir)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil // no folder, no reports
+	}
+	if err != nil {
+		// Before: any error (a permission problem, a file where the folder should be) read as "no folder", so the
+		// history was never pruned and nobody was told.
+		return 0, fmt.Errorf("listing the saved runs in %s: %w", dir, err)
 	}
 	var names []string
 	for _, e := range entries {

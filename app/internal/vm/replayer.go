@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -73,7 +74,7 @@ type ReplayerForm struct {
 type Replayer struct {
 	b  Backend
 	w  *Worker
-	wg sync.WaitGroup
+	wg tracker
 
 	state    ReplayerState
 	form     ReplayerForm
@@ -83,8 +84,23 @@ type Replayer struct {
 	entries  []replay.Entry
 	seqBase  int // the last number given before this run: each run's log counts from 1, so its numbers are shifted
 	lastSeq  int
+	cancelMu sync.Mutex // Close reads cancel off the UI goroutine
 	cancel   context.CancelFunc
+	closed   atomic.Bool
 	onChange []func()
+}
+
+// setCancel stores the func that stops the server, or nil; cancelFunc reads it from any goroutine.
+func (r *Replayer) setCancel(c context.CancelFunc) {
+	r.cancelMu.Lock()
+	r.cancel = c
+	r.cancelMu.Unlock()
+}
+
+func (r *Replayer) cancelFunc() context.CancelFunc {
+	r.cancelMu.Lock()
+	defer r.cancelMu.Unlock()
+	return r.cancel
 }
 
 // NewReplayer returns a stopped replayer.
@@ -149,35 +165,39 @@ func (r *Replayer) LoadDefaults() {
 // Start starts the replayer with the form's values. Starting twice, or
 // while stopping, does nothing.
 func (r *Replayer) Start(form ReplayerForm) {
-	if r.state != ReplayerStopped {
+	if r.state != ReplayerStopped || r.closed.Load() {
 		return
 	}
 	r.form, r.err = form, ""
 	latency, err := parseLatency(form.Latency)
 	if err != nil {
-		r.err = err.Error()
+		r.err = sentence(err.Error())
 		r.changed()
 		return
 	}
 	if err := checkForward(form); err != nil {
-		r.err = err.Error()
+		r.err = sentence(err.Error())
 		r.changed()
 		return
 	}
 	faults, err := parseFaults(form)
 	if err != nil {
-		r.err = err.Error()
+		r.err = sentence(err.Error())
 		r.changed()
 		return
 	}
 	r.state = ReplayerStarting
 	r.changed()
 	ctx, cancel := context.WithCancel(context.Background())
+	// Before: the cancel func was stored only once the server ran, so Close while it was starting could not stop it.
+	r.setCancel(cancel)
 	type started struct {
 		srv Serving
 		err error
 	}
-	Run(r.w, func() started {
+	r.wg.Add(1) // Close waits for the start to finish
+	RunFail(r.w, func() started {
+		defer r.wg.Done()
 		o := r.b.ServeDefaults()
 		if a := strings.TrimSpace(form.Addr); a != "" {
 			o.ReplayAddr = a
@@ -191,17 +211,33 @@ func (r *Replayer) Start(form ReplayerForm) {
 		o.Forward, o.ForwardTo, o.ForwardOnly, o.ForwardEnv = form.Forward, strings.TrimSpace(form.ForwardTo), splitList(form.ForwardOnly), form.Env
 		o.CaptureCalls = true // the screen opens a call to show what it carried
 		srv, err := r.b.Serve(ctx, o)
+		if err == nil && r.closed.Load() {
+			cancel()
+			_ = srv.Wait()
+			return started{err: errReplayerClosed}
+		}
 		return started{srv, err}
 	}, func(s started) {
 		if s.err != nil {
 			cancel()
-			r.state, r.err = ReplayerStopped, ErrorText(s.err)
+			r.setCancel(nil)
+			r.state = ReplayerStopped
+			if !errors.Is(s.err, errReplayerClosed) {
+				r.err = ErrorText(s.err)
+			}
 			r.changed()
 			return
 		}
 		r.running(ctx, cancel, s.srv)
+	}, func(err error) {
+		cancel()
+		r.setCancel(nil)
+		r.state, r.err = ReplayerStopped, ErrorText(err)
+		r.changed()
 	})
 }
+
+var errReplayerClosed = errors.New("the replayer was closed")
 
 // checkForward refuses what forwarding cannot do, with a plainer message than the library's.
 func checkForward(form ReplayerForm) error {
@@ -262,7 +298,8 @@ func (r *Replayer) running(ctx context.Context, cancel context.CancelFunc, srv S
 	// Before: a restarted server numbered its calls from 1 again, so old and new calls shared numbers and opening
 	// one showed the other's headers and body.
 	r.seqBase = r.lastSeq
-	r.state, r.cancel, r.addr, r.notes = ReplayerRunning, cancel, srv.ReplayAddr(), srv.Notes()
+	r.state, r.addr, r.notes = ReplayerRunning, srv.ReplayAddr(), srv.Notes()
+	r.setCancel(cancel)
 	r.changed()
 	traffic := srv.Traffic().Subscribe(ctx)
 	r.wg.Go(func() {
@@ -274,6 +311,9 @@ func (r *Replayer) running(ctx context.Context, cancel context.CancelFunc, srv S
 		err := srv.Wait()
 		r.w.Post(func() { r.stopped(err) })
 	})
+	if r.closed.Load() {
+		r.Stop() // closed while starting: the server just started is not wanted
+	}
 }
 
 func (r *Replayer) add(e replay.Entry) {
@@ -287,7 +327,8 @@ func (r *Replayer) add(e replay.Entry) {
 }
 
 func (r *Replayer) stopped(err error) {
-	r.state, r.cancel, r.addr, r.notes = ReplayerStopped, nil, "", nil
+	r.state, r.addr, r.notes = ReplayerStopped, "", nil
+	r.setCancel(nil)
 	// A forced stop is not a failure of the replayer: its work was cut off
 	// at the shutdown timeout, which is what that setting is for.
 	if err != nil && !errors.Is(err, flowi.ErrShutdownTimeout) {
@@ -298,18 +339,20 @@ func (r *Replayer) stopped(err error) {
 
 // Stop asks the running replayer to stop; calls in progress finish first.
 func (r *Replayer) Stop() {
-	if r.state != ReplayerRunning || r.cancel == nil {
+	cancel := r.cancelFunc()
+	if r.state != ReplayerRunning || cancel == nil {
 		return
 	}
 	r.state = ReplayerStopping
-	r.cancel()
+	cancel()
 	r.changed()
 }
 
 // Close stops the replayer and waits for it; the app calls it on shutdown,
 // off the UI goroutine.
 func (r *Replayer) Close() {
-	if c := r.cancel; c != nil {
+	r.closed.Store(true)
+	if c := r.cancelFunc(); c != nil {
 		c()
 	}
 	r.wg.Wait()

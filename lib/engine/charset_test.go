@@ -84,3 +84,23 @@ func TestResponseBody_Given_a_decoded_content_encoding_Then_it_is_recorded(t *te
 		t.Fatalf("%+v", b)
 	}
 }
+
+func TestJsonSource_should_read_a_plain_or_marked_UTF8_body_in_place_and_convert_the_rest(t *testing.T) {
+	// Before: every JSON body was copied from the text back into bytes before it was parsed.
+	plain := []byte(`{"a":1}`)
+	marked := append([]byte{0xEF, 0xBB, 0xBF}, plain...)
+
+	gotPlain := jsonSource(plain, "", true, string(plain))
+	gotMarked := jsonSource(marked, "", true, string(plain))
+	gotLatin := jsonSource([]byte{0xE9}, "windows-1252", true, "é")
+
+	if &gotPlain[0] != &plain[0] {
+		t.Error("a plain UTF-8 body was copied")
+	}
+	if string(gotMarked) != string(plain) || &gotMarked[0] != &marked[3] {
+		t.Errorf("a body with a byte-order mark: %q", gotMarked)
+	}
+	if string(gotLatin) != "é" {
+		t.Errorf("a converted body: %q", gotLatin)
+	}
+}

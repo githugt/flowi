@@ -200,22 +200,24 @@ const (
 	CodeSecretHost            Code = "FLW-SEC-005" //nolint:gosec // see above
 	CodeSecretShipped         Code = "FLW-SEC-006" //nolint:gosec // see above
 
-	CodeRequestNotFound     Code = "FLW-REQ-001"
-	CodeRequestAmbiguous    Code = "FLW-REQ-002"
-	CodeRequestFileOutside  Code = "FLW-REQ-003"
-	CodeRequestEnvUnknown   Code = "FLW-REQ-004"
-	CodeRequestHeader       Code = "FLW-REQ-005"
-	CodeRequestFileRead     Code = "FLW-REQ-006"
-	CodeRequestExampleName  Code = "FLW-REQ-007"
-	CodeRequestEnvExtends   Code = "FLW-REQ-008"
-	CodeRequestMethod       Code = "FLW-REQ-009"
-	CodeRequestMethodCase   Code = "FLW-REQ-010"
-	CodeRequestEnvShipped   Code = "FLW-REQ-011"
-	CodeRequestEnvGroup     Code = "FLW-REQ-012"
-	CodeRequestEnvGroupBase Code = "FLW-REQ-013"
-	CodeRequestEnvGroupUse  Code = "FLW-REQ-014"
-	CodeRequestEnvColour    Code = "FLW-REQ-015"
-	CodeRequestKeep         Code = "FLW-REQ-016"
+	CodeRequestNotFound      Code = "FLW-REQ-001"
+	CodeRequestAmbiguous     Code = "FLW-REQ-002"
+	CodeRequestFileOutside   Code = "FLW-REQ-003"
+	CodeRequestEnvUnknown    Code = "FLW-REQ-004"
+	CodeRequestHeader        Code = "FLW-REQ-005"
+	CodeRequestFileRead      Code = "FLW-REQ-006"
+	CodeRequestExampleName   Code = "FLW-REQ-007"
+	CodeRequestEnvExtends    Code = "FLW-REQ-008"
+	CodeRequestMethod        Code = "FLW-REQ-009"
+	CodeRequestMethodCase    Code = "FLW-REQ-010"
+	CodeRequestEnvShipped    Code = "FLW-REQ-011"
+	CodeRequestEnvGroup      Code = "FLW-REQ-012"
+	CodeRequestEnvGroupBase  Code = "FLW-REQ-013"
+	CodeRequestEnvGroupUse   Code = "FLW-REQ-014"
+	CodeRequestEnvColour     Code = "FLW-REQ-015"
+	CodeRequestKeep          Code = "FLW-REQ-016"
+	CodeRequestEnvReserved   Code = "FLW-REQ-017"
+	CodeRequestOverrideClash Code = "FLW-REQ-018"
 
 	CodeRunAssertFailed   Code = "FLW-RUN-001"
 	CodeRunAssertWarning  Code = "FLW-RUN-002"
@@ -453,26 +455,28 @@ func codeTable() map[Code]codeInfo {
 		CodeSecretMissing:         {e, `secret "{name}" is not set for environment "{env}"` + hintMarker + "set it with `flowi secret set {env} {name}`"},
 		CodeSecretLocked:          {e, "cannot unlock the vault: {detail}"},
 		CodeSecretHost:            {e, `{request} would send a secret to "{host}", which is not trusted with secrets in environment "{env}"` + hintMarker + "if {host} is the right place, allow it with `flowi secret allow-host {host}`, or in the app under Settings > Secrets (your own settings: a collection cannot allow it), or point a variable of the environment at it"},
-		CodeSecretShipped:         {e, `secret "{name}" is not set for environment "{env}", which the collection ships` + hintMarker + "set {var} in the environment of the run (CI), or run `flowi env import {env}` and then `flowi secret set {env} {name}` to keep it in the vault"},
+		CodeSecretShipped:         {e, `secret "{name}" is not set for environment "{env}", which the collection ships` + hintMarker + "set {var} in the environment of the run (CI), or copy the environment into your workspace (the Environments screen, or `flowi env import {env}`) and set {name} in its Secrets to keep it in the vault"},
 		CodeSecretFromEnvironment: {e, `secret "{name}" of environment "{env}" is provided by an environment variable, not stored` + hintMarker + "read it from where that variable is set"},
 		CodeSecretUndeclared:      {e, `"{name}" is not a secret variable of environment "{env}"` + hintMarker + "declare it as `{name}: { secret: true }` in environments/{env}.yaml"},
 
-		CodeRequestNotFound:     {e, `no request matches "{ref}"`},
-		CodeRequestAmbiguous:    {e, `"{ref}" matches requests in {count} collections` + hintMarker + "use --collection"},
-		CodeRequestFileOutside:  {e, `file "{path}" is outside the collection`},
-		CodeRequestEnvShipped:   {e, `environment "{env}" comes with the collection "{collection}" and is not in the workspace yet` + hintMarker + "copy it with `flowi env import {env}`, then try again"},
-		CodeRequestEnvGroup:     {e, `environment "{env}" has groups that cannot be used: {detail}` + hintMarker + "change the `groups:` line of the environment file, or remove it to put the environment in the default group"},
-		CodeRequestEnvGroupBase: {w, `environment "{env}" is in {group} but builds on "{base}", which is in {baseGroup}` + hintMarker + "put the base in {group} as well, or Compare environments for it will show values inherited from an environment it does not list"},
-		CodeRequestKeep:         {e, `{what} "{name}": "{keep}" is not a place a value can be kept` + hintMarker + "use {allowed}, or leave it out to keep the value for this send only"},
-		CodeRequestEnvColour:    {e, `environment "{env}": "{colour}" is not a colour an environment can have` + hintMarker + "choose one of the colours the Manage environments screen offers, or none for the default"},
-		CodeRequestEnvGroupUse:  {e, `environment group "{group}": {detail}` + hintMarker + "see the groups on the Manage environments screen"},
-		CodeRequestEnvUnknown:   {e, `environment "{env}" not found` + hintMarker + "see `flowi env ls`"},
-		CodeRequestHeader:       {e, "invalid header {name}: {detail}"},
-		CodeRequestFileRead:     {e, `file "{path}" cannot be read: {detail}`},
-		CodeRequestEnvExtends:   {e, `environment "{env}" cannot be built: {detail}` + hintMarker + "check the `extends:` line and the variables of the environment file"},
-		CodeRequestMethod:       {e, `"{method}" cannot be sent as an HTTP method` + hintMarker + "a method is one word of letters, digits and !#$%&'*+-.^_`|~: GET, QUERY, PROPFIND, PURGE or your own"},
-		CodeRequestMethodCase:   {w, `method "{method}" is not written as {spelling}` + hintMarker + "method names are case-sensitive on the wire: a server that knows {spelling} will not know {method}"},
-		CodeRequestExampleName:  {e, `invalid example name "{name}"` + hintMarker + "use letters, digits, '.', '_' and '-', not starting with '.'"},
+		CodeRequestNotFound:      {e, `no request matches "{ref}"`},
+		CodeRequestAmbiguous:     {e, `"{ref}" matches requests in {count} collections` + hintMarker + "use --collection"},
+		CodeRequestFileOutside:   {e, `file "{path}" is outside the collection`},
+		CodeRequestEnvShipped:    {e, `environment "{env}" comes with the collection "{collection}" and is not in the workspace yet` + hintMarker + "copy it with `flowi env import {env}`, then try again"},
+		CodeRequestEnvGroup:      {e, `environment "{env}" has groups that cannot be used: {detail}` + hintMarker + "change the `groups:` line of the environment file, or remove it to put the environment in the default group"},
+		CodeRequestEnvGroupBase:  {w, `environment "{env}" is in {group} but builds on "{base}", which is in {baseGroup}` + hintMarker + "put the base in {group} as well, or Compare environments for it will show values inherited from an environment it does not list"},
+		CodeRequestKeep:          {e, `{what} "{name}": "{keep}" is not a place a value can be kept` + hintMarker + "use {allowed}, or leave it out to keep the value for this send only"},
+		CodeRequestEnvReserved:   {w, `the environment name "{env}" is reserved for flowi serve, so its secrets cannot be set with FLOWI_SECRET_ variables` + hintMarker + "rename the environment (its file and its `name:`)"},
+		CodeRequestOverrideClash: {w, `the secrets {a} and {b} both read the variable {variable}, so setting it would set both` + hintMarker + "rename one of the environments or secrets so the variable tells them apart"},
+		CodeRequestEnvColour:     {e, `environment "{env}": "{colour}" is not a colour an environment can have` + hintMarker + "choose one of the colours the Manage environments screen offers, or none for the default"},
+		CodeRequestEnvGroupUse:   {e, `environment group "{group}": {detail}` + hintMarker + "see the groups on the Manage environments screen"},
+		CodeRequestEnvUnknown:    {e, `environment "{env}" not found` + hintMarker + "see `flowi env ls`"},
+		CodeRequestHeader:        {e, "invalid header {name}: {detail}"},
+		CodeRequestFileRead:      {e, `file "{path}" cannot be read: {detail}`},
+		CodeRequestEnvExtends:    {e, `environment "{env}" cannot be built: {detail}` + hintMarker + "check the `extends:` line and the variables of the environment file"},
+		CodeRequestMethod:        {e, `"{method}" cannot be sent as an HTTP method` + hintMarker + "a method is one word of letters, digits and !#$%&'*+-.^_`|~: GET, QUERY, PROPFIND, PURGE or your own"},
+		CodeRequestMethodCase:    {w, `method "{method}" is not written as {spelling}` + hintMarker + "method names are case-sensitive on the wire: a server that knows {spelling} will not know {method}"},
+		CodeRequestExampleName:   {e, `invalid example name "{name}"` + hintMarker + "use letters, digits, '.', '_' and '-', not starting with '.'"},
 
 		CodeRunAssertFailed:   {e, "assertion failed: {check}{message}"},
 		CodeRunAssertWarning:  {w, "assertion failed: {check}{message}"},

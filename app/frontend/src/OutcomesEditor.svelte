@@ -225,7 +225,7 @@
   .grow { flex: 1; }
   .live { flex: none; padding: 1px 8px; border-radius: var(--r-pill); background: var(--tint-hover); color: var(--muted); font: 600 var(--fs-xs)/16px var(--font, system-ui); cursor: default; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .live.yes { background: var(--ok-t); color: var(--ok); }
-  .live.bad { background: var(--fail-t); color: var(--fail); }
+  .live.bad { background: var(--fail-t); color: var(--fail-text); }
   .card.off .name, .card.off .rule, .card.off .desc, .card.off .said { opacity: 0.45; }
   .grip { all: unset; box-sizing: border-box; display: grid; place-items: center; padding: 4px 3px; border-radius: var(--r-sm); color: var(--muted); fill: currentColor; cursor: grab; touch-action: none; }
   .grip:hover { color: var(--text); background: var(--tint-hover); }
@@ -252,7 +252,7 @@
   .swatch { all: unset; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
   .swatch:hover { transform: scale(1.12); }
   .swatch.chosen { border-color: var(--text); }
-  .problem { margin: 0; color: var(--fail); font-size: var(--fs-sm); }
+  .problem { margin: 0; color: var(--fail-text); font-size: var(--fs-sm); }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
   .actions button { display: inline-flex; gap: 5px; align-items: center; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 10px; cursor: pointer; font-size: var(--fs-md); }
   .actions button:hover { background: var(--tint-hover); }

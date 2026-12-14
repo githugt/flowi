@@ -115,7 +115,7 @@ describe('status and syntax colours', () => {
   it('reach 4.5:1 on the light background and panel', () => {
     const colours = { ...hexes(blockAfter(":root[data-mode='light'] {\n  --ok")), ...hexes(blockAfter(":root[data-mode='light'] {\n  --syn-key")) }
 
-    expect(lowOn(colours, { bg: '#ffffff', panel: '#f7f8fa' })).toEqual([])
+    expect(lowOn(colours, { bg: '#ffffff', panel: '#f5f6f8' })).toEqual([])
   })
 })
 
@@ -180,5 +180,103 @@ describe('every theme on every surface', () => {
     }
 
     expect(low).toEqual([])
+  })
+  // Before: only --fail on bg and panel was held to 4.5:1, so the failure text of a Button or Status (on --raised, or on its own
+  // 16% tint) was 3.8 to 4.1:1. Text uses --fail-text, a mix of --fail and --text; fills and dots keep --fail.
+  // The share of the status colour in --X-text, read from app.css (the rest is --text).
+  const textMix = (n: string) => Number(sheet.match(new RegExp(`--${n}-text: color-mix\\(in srgb, var\\(--${n}\\) (\\d+)%, var\\(--text\\)\\)`))![1])
+
+  it('keeps --fail-text at 4.5:1 on every surface of every theme and on the failure tint', () => {
+    const low: string[] = []
+    for (const [name, t] of Object.entries(themes())) {
+      const on = surfaces(t, name)
+      const text = mix(t.fail, t.text, textMix('fail'))
+      for (const [surface, bg] of Object.entries(on)) {
+        const c = contrastRatio(text, bg)
+        if (c < 4.5) low.push(`${name}: fail-text ${text} on ${surface} ${bg} is ${c.toFixed(2)}:1`)
+        const tint = mix(t.fail, bg, 16)
+        const ct = contrastRatio(text, tint)
+        if (ct < 4.5) low.push(`${name}: fail-text ${text} on fail-t over ${surface} ${tint} is ${ct.toFixed(2)}:1`)
+      }
+    }
+
+    expect(low).toEqual([])
+  })
+
+  it('keeps the status -text colours (Status pills) at 4.5:1 on their own 16% tint over the panel and raised surface', () => {
+    const low: string[] = []
+    for (const [name, t] of Object.entries(themes())) {
+      const on = surfaces(t, name)
+      for (const n of ['ok', 'warn', 'info', 'data']) {
+        for (const surface of ['panel', 'raised']) {
+          const tint = mix(t[n], on[surface], 16)
+          const text = mix(t[n], t.text, textMix(n))
+          const c = contrastRatio(text, tint)
+          if (c < 4.5) low.push(`${name}: ${n}-text ${text} on its tint over ${surface} ${tint} is ${c.toFixed(2)}:1`)
+        }
+      }
+    }
+
+    expect(low).toEqual([])
+  })
+
+  it('keeps the accent at 4.5:1 on the raised surface, and 3:1 on a selected row, of every light theme', () => {
+    const low: string[] = []
+    for (const [name, t] of Object.entries(themes())) {
+      if (!lightThemes.has(name)) continue
+      const raised = surfaces(t, name).raised
+      const sel = mix(t.accent, raised, 18)
+      for (const [what, bg, need] of [['raised', raised, 4.5], ['tint-sel', sel, 3]] as const) {
+        const c = contrastRatio(t.accent, bg)
+        if (c < need) low.push(`${name}: accent ${t.accent} on ${what} ${bg} is ${c.toFixed(2)}:1`)
+      }
+    }
+
+    expect(low).toEqual([])
+  })
+})
+
+describe('ink on coloured fills', () => {
+  // Before: white text on the Send gradient and on the step tiles was 2.1 to 4.1:1 (sky tile 2.09, amber 2.66, orange Send 4.13).
+  const at = (marker: string) => sheet.slice(sheet.indexOf(marker), sheet.indexOf('}', sheet.indexOf(marker)))
+  const hex6 = (body: string) => Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{3,6})\b/g)].map((m) => [m[1], expand(m[2])]))
+
+  it('keeps white text at 4.5:1 on both stops of every Send colour', () => {
+    const low: string[] = []
+    const stops: Record<string, Record<string, string>> = { orange: hex6(at(':root, [data-send] {')) }
+    for (const m of sheet.matchAll(/\[data-send='(violet|emerald|cyan)'\] \{([^}]*)\}/g)) stops[m[1]] = hex6(m[2])
+    for (const [name, s] of Object.entries(stops)) {
+      for (const stop of ['send-a', 'send-b']) {
+        const c = contrastRatio(s[stop], '#ffffff')
+        if (c < 4.5) low.push(`${name} ${stop} ${s[stop]} is ${c.toFixed(2)}:1`)
+      }
+    }
+
+    expect(Object.keys(stops)).toHaveLength(4)
+    expect(low).toEqual([])
+  })
+
+  it('gives every step tile an ink: 4.5:1 for the badge text, and so 3:1 for the icon', () => {
+    const vars = hex6(at(':root {\n  /* The flowi mark'))
+    const low: string[] = []
+    const tiles = Object.keys(vars).filter((k) => k.startsWith('c-'))
+
+    for (const t of tiles) {
+      const ink = vars['on-' + t]
+      const c = ink ? contrastRatio(vars[t], ink) : 0
+      if (c < 4.5) low.push(`${t} ${vars[t]} with ${ink} is ${c.toFixed(2)}:1`)
+    }
+
+    expect(tiles).toHaveLength(9)
+    expect(low).toEqual([])
+  })
+
+  it('keeps the on-accent ink of the light themes at 4.5:1 on the accent', () => {
+    const light = hex6(at(":root {\n    --bg: #ffffff") || '')
+    const media = sheet.slice(sheet.indexOf('@media (prefers-color-scheme: light) {\n  :root {'))
+    const accent = media.match(/--accent:\s*(#[0-9a-fA-F]{6})/)![1]
+
+    expect(contrastRatio(accent, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    expect(light).toBeDefined()
   })
 })

@@ -13,6 +13,7 @@
   import Button from './Button.svelte'
   import Toggle from './Toggle.svelte'
   import { tick, untrack } from 'svelte'
+  import { emit } from './lib/bus'
   import { confirmDeleteSteps } from './lib/flowDelete'
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { DiskDiff } from './lib/diskdiff'
@@ -72,13 +73,10 @@
 
   // Viewing leaves the whole window to the graph; Edit brings the palette and lets steps be moved and linked.
   // A flow without steps starts in Edit, the hook editors (embedded) are always editing.
-  let editMode = $state(false)
-  let seen = ''
-  $effect(() => {
-    if (seen !== view.node) {
-      seen = view.node
-      editMode = view.diagram.units.length === 0
-    }
+  // Written to by the toggle; a new node resets it, a view update of the same node does not.
+  let editMode = $derived.by(() => {
+    void node
+    return untrack(() => view.diagram.units.length === 0)
   })
   const editing = $derived(embedded || editMode)
   // Typed code in the Code view that is not applied yet counts: Save applies it first.
@@ -92,11 +90,7 @@
   const statuses = $derived(shown ? (shownRun?.statuses ?? {}) : view.run.statuses)
   const results = $derived(shown ? (shownRun?.results ?? {}) : view.run.results)
   const through = $derived(shown ? [] : view.run.through)
-  const failedSteps = $derived(
-    Object.entries(statuses)
-      .filter(([, s]) => ['failed', 'error', 'aborted'].includes(s))
-      .map(([id]) => id),
-  )
+  const failedSteps = $derived(shown ? (shownRun?.failedSteps ?? []) : view.run.failedSteps)
   let failIndex = 0
   // The run's waterfall: offered when a finished run has at least two steps to compare.
   // The steps as a list: for a long flow whose canvas is thousands of pixels wide.
@@ -269,8 +263,9 @@
     const target = e.target as HTMLElement
     const typing = target?.matches?.('input, textarea, select') || target?.isContentEditable
     const clip = mod ? clipAction(e, { typing: !!typing, editing, selected: view.selection.length, textSelected: !!window.getSelection()?.toString() }) : null
-    if (e.key === '/' && !mod && !typing && editing && !popup) {
+    if (e.key === '/' && !mod && !typing && mode === 'canvas' && !popup) {
       e.preventDefault()
+      editMode = true
       openPopup(window.innerWidth / 2 - 180, 120, null)
     } else if (mod && isLetter(e, 'z') && !typing) {
       e.preventDefault()
@@ -281,14 +276,19 @@
     } else if (mod && isLetter(e, 'g') && !typing && editing && view.selection.length > 1) {
       e.preventDefault()
       void groupSelected()
+    } else if (mod && e.key === 'Enter' && !e.shiftKey && !e.altKey && !embedded) {
+      // Before: a flow had no run key; Send's Ctrl+Enter did nothing here. Held down it repeats: that is not a second run.
+      e.preventDefault()
+      if (!e.repeat) emit('run')
     } else if (mod && isLetter(e, 's') && !embedded) {
       e.preventDefault()
       void app.save(node)
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && view.selection.length && !typing) {
       // It deleted only in Edit, and silently did nothing otherwise; now it asks, or says why it cannot.
       e.preventDefault()
-      if (editing) confirmDeleteSteps(node, view.selection)
-      else ui.toast('Turn on Edit to delete steps.')
+      // Before: with Edit off it only said "Turn on Edit to delete steps". Starting to delete turns Edit on.
+      if (!editing) editMode = true
+      confirmDeleteSteps(node, view.selection)
     }
   }
 
@@ -368,15 +368,18 @@
 
   // A Start or End row opened for editing: the input or output behind it, and where it was clicked.
   let io = $state<{ role: 'start' | 'end'; index: number; x: number; y: number } | null>(null)
-  // Moving a step or opening a row with Edit off did nothing and said nothing; say so, at most once in a while.
+  // Moving a step or opening a row with Edit off did nothing but say "Turn on Edit"; now the gesture turns Edit on
+  // (Edit stays a switch), and the toast, at most once in a while, says what changed.
   let lockedAt = 0
   function tellLocked() {
+    if (embedded || mode !== 'canvas') return
+    editMode = true
     if (Date.now() - lockedAt < 4000) return
     lockedAt = Date.now()
-    ui.toast('Turn on Edit to change the flow.')
+    ui.toast('Edit is on: you can change the flow now.')
   }
   function openIO(role: 'start' | 'end', key: string, e: MouseEvent) {
-    if (!editing) return tellLocked()
+    if (!editing) tellLocked()
     const list = role === 'start' ? view.inputs : view.outputs
     const index = list.findIndex((i) => key === (role === 'start' ? 'input:' : 'output:') + i.name)
     if (index >= 0) io = { role, index, x: e.clientX, y: e.clientY }
@@ -683,7 +686,7 @@
 
 <style>
   .live { display: contents; }
-  .failed { border-radius: var(--r-pill); padding: 1px 10px; font: inherit; font-size: var(--fs-xs); background: transparent; border: 1px solid var(--fail); color: var(--fail); white-space: nowrap; }
+  .failed { border-radius: var(--r-pill); padding: 1px 10px; font: inherit; font-size: var(--fs-xs); background: transparent; border: 1px solid var(--fail); color: var(--fail-text); white-space: nowrap; }
   .editor { position: absolute; inset: 0; display: flex; flex-direction: column; }
   /* The bar wraps onto a second row in a narrow window (a big text size or a high zoom), so Run and Save stay reachable. */
   header {
@@ -701,7 +704,6 @@
   .work { flex: 1; min-height: 0; display: flex; }
   .views { display: flex; margin-left: 12px; }
   .work[hidden] { display: none; }
-  .spacer { flex: 1; }
   .center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
   .canvas { flex: 1; min-height: 0; position: relative; }
   .blank { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 420px; text-align: center; padding: var(--sp-4) var(--sp-6); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); display: flex; flex-direction: column; gap: var(--sp-2); }

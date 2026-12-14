@@ -90,7 +90,8 @@ export flows as Arazzo or as a Mermaid diagram for docs.
 
 ### Import what you have
 
-Bring in OpenAPI, AsyncAPI, `.proto`, Arazzo, Postman, Bruno, HAR, `.http` files and curl commands. You see a
+Bring in OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch, Thunder Client, HAR, `.http`
+files and curl commands. You see a
 preview of every file first, and nothing is written until you confirm. Credentials are turned into secrets, never
 copied into files.
 
@@ -150,7 +151,9 @@ description would break). Responses with `Deprecation` or `Sunset` headers are f
 **Environments** hold plain variables and secrets. Compare several side by side: a value that differs is tinted, a
 missing one is marked, and a secret only shows whether it has a value in the vault, never the value. Secrets live in an
 encrypted local vault with the key in the operating system's keychain, and they are masked wherever they could show.
-**Named authentications** (kept in the collection's `auths` folder) define how to sign in once, for any request to use. A WebSocket or SSE request has the same Auth tab as an HTTP one,
+**Named authentications** (kept in the collection's `auths` folder) define how to sign in once, for any request to use.
+The Auth tab of an HTTP request offers none, bearer, basic, API key, Digest, OAuth 1.0a and 2.0, JWT bearer, AWS Signature v4,
+Hawk, Windows (NTLM), DPoP, HTTP message signature (RFC 9421) and client certificate (mTLS). A WebSocket or SSE request has the same Auth tab as an HTTP one,
 limited to the schemes that work when a connection opens (API key, OAuth 2.0, JWT, client certificate).
 
 ![Two environments compared: a secret only shows whether it has a value](docs/images/env-compare.png)
@@ -208,9 +211,13 @@ just build        # or build a binary into ./bin/flowi-app
 `go install` does not work for this app: the web front end is built from source and embedded in the binary.
 
 `FLOWI_CONFIG_DIR` points the app at another config folder, so you can try it without touching your own
-workspace. To see it with data, mount the example collection in
-[the library's examples](../lib/examples) (the folder icon in the sidebar) and start
-its demo server.
+workspace.
+
+To see it with data, choose **Try the example** on the welcome or home screen, or in the sidebar. Flowi opens the
+example collection, starts its demo server on a free port and selects the `demo` environment, so its flows run at once.
+The server stops when the app quits. To do it by hand from the command line, mount the example collection in
+[the library's examples](../lib/examples) (the folder icon in the sidebar) and start its demo server, as the
+[library README](../lib/README.md) describes.
 
 ## Develop
 

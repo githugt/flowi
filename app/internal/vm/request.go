@@ -1005,24 +1005,28 @@ func diagsText(diags diag.List) string {
 	return ErrorText(&diag.ListError{List: diags})
 }
 
-// ErrorText renders an error for the user: diagnostics through the
-// English catalogue with their codes, anything else as is.
+// ErrorText renders an error for the user: diagnostics through the English catalogue, the sentence first and its code
+// last ("… [FLW-WRITE-005]"); a network or disk failure as a plain sentence; anything else as is.
+// Before: the code came first, and "listen tcp …: address already in use" reached the screen as Go wrote it.
 func ErrorText(err error) string {
 	if err == nil {
 		return ""
 	}
 	var le *diag.ListError
 	if !errors.As(err, &le) {
+		if msg, ok := plainError(err); ok {
+			return msg
+		}
 		return err.Error()
 	}
 	var lines []string
 	for _, d := range le.List {
 		msg, hint := diag.English().Message(d)
-		line := string(d.Code) + ": " + msg
+		line := msg
 		if hint != "" {
 			line += " (" + hint + ")"
 		}
-		lines = append(lines, line)
+		lines = append(lines, line+" ["+string(d.Code)+"]")
 	}
 	return strings.Join(lines, "\n")
 }

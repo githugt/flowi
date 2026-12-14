@@ -50,7 +50,7 @@
   .arrow.reply line { stroke-dasharray: 5 3; color: var(--muted); }
   .arrow text { fill: var(--text); font-size: 11px; }
   .arrow.reply text { fill: var(--muted); }
-  .arrow.failed line { color: var(--fail); stroke: var(--fail); }
+  .arrow.failed line { color: var(--fail-text); stroke: var(--fail); }
   .arrow.failed text { fill: var(--fail); }
   .note rect { fill: color-mix(in srgb, var(--warn) 12%, transparent); stroke: var(--warn); }
   .note.failed rect { fill: color-mix(in srgb, var(--fail) 12%, transparent); stroke: var(--fail); }

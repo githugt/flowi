@@ -50,6 +50,7 @@ type Tracing struct {
 	t        Tracer
 	version  string
 	view     TracingView
+	traceURL string // the otel.trace_url setting, as the last Reload read it
 	onChange []func()
 }
 
@@ -75,15 +76,19 @@ func (t *Tracing) View() TracingView {
 }
 
 // Load reads the settings and applies them.
-func (t *Tracing) Load() {
-	Run(t.w, func() struct{} { return struct{}{} }, func(struct{}) { t.Reload() })
-}
+func (t *Tracing) Load() { t.Reload() }
 
 // Reload reads the otel.* settings, applies them to the exporter and
 // refreshes what the page shows. A malformed setting is shown as the
 // problem and leaves the running exporter as it was.
+//
+// Before: the settings were read on the UI goroutine (the library reads and merges the settings files).
 func (t *Tracing) Reload() {
-	r := t.b.Settings("")
+	Run(t.w, func() settings.Resolved { return t.b.Settings("") }, t.apply)
+}
+
+func (t *Tracing) apply(r settings.Resolved) {
+	t.traceURL = traceURLTemplate(r)
 	t.view.Endpoint, t.view.HeaderNames, t.view.Propagate = readTracingSettings(r)
 	cfg, on, err := otel.ConfigFrom(r, t.version)
 	t.view.Problem = ""
@@ -132,7 +137,11 @@ func (t *Tracing) afterSave(err error) {
 // Test sends one small trace to the collector now configured and records
 // whether it was accepted.
 func (t *Tracing) Test() {
-	cfg, on, err := otel.ConfigFrom(t.b.Settings(""), t.version)
+	Run(t.w, func() settings.Resolved { return t.b.Settings("") }, t.test)
+}
+
+func (t *Tracing) test(r settings.Resolved) {
+	cfg, on, err := otel.ConfigFrom(r, t.version)
 	switch {
 	case err != nil:
 		t.view.Test = TraceTest{State: "failed", Message: ErrorText(err)}
@@ -159,12 +168,15 @@ func (t *Tracing) Test() {
 
 // TraceURL is the address of a run's trace in the person's tracing tool, from the otel.trace_url setting; "" when
 // the setting is empty or has no {trace_id} in it.
-func (t *Tracing) TraceURL(runID string) string {
+// The template is the one the last Reload read, so this does no library call on the UI goroutine.
+func (t *Tracing) TraceURL(runID string) string { return otel.TraceURL(t.traceURL, runID) }
+
+func traceURLTemplate(r settings.Resolved) string {
 	template := ""
-	if v, ok := t.b.Settings("").Get("otel.trace_url"); ok {
+	if v, ok := r.Get("otel.trace_url"); ok {
 		template, _ = v.Value.(string)
 	}
-	return otel.TraceURL(template, runID)
+	return template
 }
 
 // readTracingSettings returns the endpoint, the header names (never the

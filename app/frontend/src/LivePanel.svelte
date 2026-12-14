@@ -82,7 +82,6 @@
 <style>
   .live { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
-  .spacer { flex: 1; }
   .status { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
   .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.open { background: var(--ok); }

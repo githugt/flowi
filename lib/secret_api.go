@@ -45,7 +45,7 @@ func (w *Workspace) Secrets() ([]SecretInfo, error) {
 }
 
 func overridden(environ []string, env, name string) bool {
-	_, ok := vault.Overridden(environ, env, name)
+	_, ok := vault.CollectionOverridden(environ, env, name)
 	return ok
 }
 

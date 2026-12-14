@@ -16,6 +16,7 @@
   import { outcomeNameProblem } from './lib/outcomename'
   import { checkFromValue, outcomeNameFrom } from './lib/resultlane'
   import { ui } from './lib/ui.svelte'
+  import { markCheckAdded } from './lib/welcome'
   import type { RequestView } from './lib/types'
 
   let {
@@ -47,6 +48,7 @@
     const checks = v.Assert ?? []
     if (checks.includes(fromValue.line)) return void ui.toast(`${fromValue.line} is already a check.`)
     RequestService.SetAssert(view.node, [...checks, fromValue.line])
+    markCheckAdded()
     ui.toast(`Check added: ${fromValue.line}`)
     onadded?.('checks')
   }

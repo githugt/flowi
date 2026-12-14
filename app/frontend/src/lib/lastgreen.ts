@@ -1,6 +1,3 @@
-/** Statuses that count as a run that went wrong. */
-const BAD = ['failed', 'error', 'aborted']
-
 /**
  * The run to compare the newest one with: the newest run that passed, when the newest itself went wrong. Runs are
  * newest first. -1 when there is nothing to compare (no runs, the newest passed or was only cancelled, or no run ever
@@ -10,14 +7,16 @@ const BAD = ['failed', 'error', 'aborted']
  * flow that passed is not green: it holds the outputs of the steps it ran and nothing else. Before: re-running from a
  * step and passing made that part run the "last green run" the next failure was compared with.
  */
-export function lastGreenIndex(statuses: readonly string[], counted: readonly (boolean | undefined)[] = []): number {
-  if (!statuses.length || !BAD.includes(statuses[0])) return -1
-  return statuses.findIndex((s, i) => i > 0 && s === 'passed' && counted[i] !== false)
+export function lastGreenIndex(history: readonly HistoryEntry[]): number {
+  if (!history.length || !history[0].failed) return -1
+  return history.findIndex((r, i) => i > 0 && r.status === 'passed' && r.counted !== false)
 }
 
 /** A saved run as the history lists it. */
 export interface HistoryEntry {
   status: string
+  /** Go's answer: the run failed, errored or was aborted. */
+  failed: boolean
   counted?: boolean
 }
 
@@ -28,8 +27,7 @@ export interface HistoryEntry {
  */
 export function baselineIndex(history: readonly HistoryEntry[], at: number): number {
   if (at < 0 || at >= history.length) return -1
-  const rest = history.slice(at)
-  const found = lastGreenIndex(rest.map((r) => r.status), rest.map((r) => r.counted))
+  const found = lastGreenIndex(history.slice(at))
   return found < 0 ? -1 : found + at
 }
 
