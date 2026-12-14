@@ -302,6 +302,9 @@ type Backend interface {
 	PreflightFlow(t flowi.FlowTarget, env string, draft *model.Flow) ([]flowi.Need, error)
 	// AuthTokens lists the OAuth tokens the workspace holds, never the tokens themselves.
 	AuthTokens() []flowi.AuthToken
+	// TryFlowAuth runs the flow of a flow authentication of the collection (model.AuthFlow) and says what it would put on a
+	// request, masked, sending nothing and keeping nothing. It makes the calls the flow makes, so call it off the UI goroutine.
+	TryFlowAuth(ctx context.Context, collection model.ID, name, env string) (engine.FlowAuthTrial, error)
 	// ForgetAuthToken drops the token with that id (or the start of it), so the next send signs in again.
 	ForgetAuthToken(id string) error
 	// FlowWrites lists the steps of the flow (the draft, when given) that change data, subflows included.

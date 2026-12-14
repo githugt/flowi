@@ -61,6 +61,9 @@ export interface PaletteContext {
   /** Secrets are blurred on screen. Both fields are left out where the window cannot say. */
   hideSensitive?: boolean
   setHideSensitive?: (on: boolean) => void
+  /** The view now, and how to change it: the palette can always say "Switch to Advanced", even with the switch hidden. */
+  advanced?: boolean
+  setView?: (v: 'simple' | 'advanced') => void
 }
 
 function environmentCommands(ctx: PaletteContext): Command[] {
@@ -102,6 +105,9 @@ export function commandList(onMenu: (action: string) => void, ctx: PaletteContex
     act('previous-tab', 'Previous tab', shortcut('⇧⌘[', 'Ctrl+Shift+['), 'up'),
     ...(ctx.setHideSensitive
       ? [{ id: 'hide-sensitive', title: ctx.hideSensitive ? 'Show secrets on screen again' : 'Blur secrets on screen (talk or screenshot mode)', keys: '', icon: 'auth', run: () => ctx.setHideSensitive?.(!ctx.hideSensitive) }]
+      : []),
+    ...(ctx.setView
+      ? [{ id: 'view', title: ctx.advanced ? 'Switch to the Simple view' : 'Switch to the Advanced view', keys: '', icon: 'settings', run: () => ctx.setView?.(ctx.advanced ? 'simple' : 'advanced') }]
       : []),
     ...environmentCommands(ctx),
     ...themeCommands(ctx),

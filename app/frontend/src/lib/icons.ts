@@ -88,6 +88,10 @@ export const ICONS: Record<string, string> = {
   // Production's icon: a shield with a tick (it was a rocket, whose outline was misread). The rocket is gone from the offered icons.
   shield: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z M9 12l2 2 4-4',
   flag: 'M5 21V4 M5 4h11l-2 4 2 4H5',
+  // A push-pin: what is pinned (an environment kept as a collection's default).
+  pin: 'M9 4h6 M10 4v6l-3 4h10l-3-4V4 M12 14v6',
+  // Two columns side by side: what is compared.
+  compare: 'M4 5h6v14H4z M14 5h6v14h-6z',
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
   bug: 'M9 7a3 3 0 0 1 6 0 M8 9h8v5a4 4 0 0 1-8 0z M12 9v9 M4 11l4 1 M20 11l-4 1 M4 19l4-2 M20 19l-4-2 M3 15h5 M16 15h5',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',

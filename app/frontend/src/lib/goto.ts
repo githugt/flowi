@@ -32,6 +32,7 @@ const WORDS: Record<string, Words> = {
   'screen:checks': { detail: 'The assertions that decide whether a run passed', also: 'assertions tests coverage' },
   'screen:tracing': { detail: 'Follow a call through your services', also: 'trace opentelemetry otel spans' },
   'screen:auths': { detail: 'Saved ways to sign in', also: 'authentication auth oauth bearer basic token login' },
+  'screen:connections': { detail: 'Named services: write the address once, start requests with it', also: 'connection service base url server host database postgres endpoint' },
   'screen:blueprints': { detail: 'Starting points for new requests and flows', also: 'templates blueprint starter' },
   'screen:welcome': { detail: 'The first steps, and what Flowi does', also: 'getting started tutorial first steps' },
   'screen:about': { detail: 'The version and the licences', also: 'version licence license credits' },

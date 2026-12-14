@@ -17,10 +17,11 @@
   import Splitter from './Splitter.svelte'
   import Rail from './Rail.svelte'
   import ViewSwitch from './ViewSwitch.svelte'
+  import EnvPicker from './EnvPicker.svelte'
   import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from './lib/sidebar'
   import Verb from './Verb.svelte'
   import Icon from './Icon.svelte'
-  import { ui, type MenuItem } from './lib/ui.svelte'
+  import { ui } from './lib/ui.svelte'
   import { newMenu, promptNewEnvironment, rowDeleter } from './lib/menus'
   import EnvOffers from './EnvOffers.svelte'
   import { room } from './lib/motion'
@@ -200,13 +201,18 @@
   // The picker takes the colour of the environment it shows, so a production one cannot be mistaken for a test one.
   const selectedSwatch = $derived(envSwatch(app.tree?.envColours?.[app.tree?.selected ?? '']))
   const band = $derived(bandColour(app.tree))
-  // The environment chip's menu: "No environment", each environment (the current one ticked), then a way to make one.
-  function environmentMenu(): MenuItem[] {
-    const selected = app.tree?.selected ?? ''
-    const choices = ['', ...(app.tree?.environments ?? [])]
-    const items: MenuItem[] = choices.map((name) => ({ label: name || 'No environment', checked: name === selected, run: () => app.selectEnvironment(name) }))
-    return [...items, { label: '', separator: true, run: () => {} }, { label: 'New environment…', run: promptNewEnvironment }, { label: 'Manage environments…', run: () => app.openScreen('screen:envmanage', 'Manage environments') }, { label: 'Compare environments…', run: () => app.openScreen('screen:envcompare', 'Compare environments') }]
+  // The environment chip's panel (EnvPicker): where it opens, when it is open.
+  let envPicker = $state<{ x: number; y: number } | null>(null)
+  const openEnvironment = (name: string) => {
+    const n = app.environmentNode(name)
+    if (n) void app.open(n)
   }
+  // A collection that comes to the front brings up the environment it is pinned to (lib/envpin).
+  $effect(() => {
+    app.active
+    app.tree
+    if (app.restored) app.followPin()
+  })
 
   // Tabs are reordered by dragging with the pointer (the browser's own drag and drop
   // is not reliable in the window's web view). A press only becomes a drag after a few pixels.
@@ -375,11 +381,11 @@
       {/if}
       <div class="fixed">
         <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu({ x: r.left, y: r.bottom + 4 })) }}><Icon name="plus" /></button>
-        <ViewSwitch />
+        {#if app.settings?.appearance.viewSwitch !== false}<ViewSwitch />{/if}
         {#if app.tree}
           <!-- Always shown, even with no environments yet: it is where a new user learns they need one. -->
-          <button class="envsel" class:none={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="menu"
-            onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, environmentMenu()) }}>
+          <button class="envsel" class:none={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="dialog"
+            onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); envPicker = { x: r.right, y: r.bottom + 4 } }}>
             <span class="envdot" aria-hidden="true"></span>
             <span class="envname">{app.tree.selected || 'No environment'}</span>
             <svg class="envchev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
@@ -425,6 +431,8 @@
         {#await import('./SecretsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:auths'}
         {#await import('./AuthsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:connections'}
+        {#await import('./ConnectionsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:blueprints'}
         {#await import('./BlueprintsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:trash'}
@@ -477,6 +485,11 @@
     <Footer />
   </section>
 </div>
+{#if envPicker && app.tree}
+  <EnvPicker x={envPicker.x} y={envPicker.y} names={app.tree.environments} colours={app.tree.envColours ?? {}} selected={app.tree.selected} pinned={app.envPins[app.activeCollection] ?? ''} collection={app.activeCollectionLabel}
+    onselect={(n) => app.selectEnvironment(n)} onopen={openEnvironment} onpin={(n) => app.pinEnvironment(n)} onunpin={() => app.unpinEnvironment()} onnew={promptNewEnvironment}
+    onmanage={() => app.openScreen('screen:envmanage', 'Manage environments')} oncompare={() => app.openScreen('screen:envcompare', 'Compare environments')} onclose={() => (envPicker = null)} />
+{/if}
 <Overlays />
 <PasteOffer />
 

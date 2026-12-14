@@ -121,6 +121,8 @@ type Workspace struct {
 	// authTokens keeps OAuth 2.0 tokens between sends for as long as the
 	// workspace is open.
 	authTokens *authx.TokenCache
+	// flowAuth keeps what flow authentications produced (see model.AuthFlow) between sends, in memory.
+	flowAuth *engine.FlowAuthCache
 
 	// saved holds the values extract and set steps keep (keep:) for as long as the workspace is open.
 	saved *engine.Saved
@@ -194,6 +196,7 @@ func OpenWorkspace(ctx context.Context, o WorkspaceOptions) (*Workspace, diag.Li
 		ids: ids.NewSource(time.Now, rand.Reader),
 	}
 	w.authTokens = authx.NewPersistentTokenCache(vaultTokens{w})
+	w.flowAuth = engine.NewFlowAuthCache()
 	w.saved = engine.NewSaved()
 	w.store.SetRunning(o.Version)
 	ws, diags, err := workspace.LoadOrCreate(o.Paths, o.Name, codec, w.ids)

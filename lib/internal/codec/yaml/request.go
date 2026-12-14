@@ -85,18 +85,19 @@ func (c *Codec) editVersion(d *decoder, m *mapping) *model.RequestVersion {
 
 func (c *Codec) requestVersion(d *decoder, m *mapping, label string) model.RequestVersion {
 	v := model.RequestVersion{
-		Label:    label,
-		Name:     m.str("name"),
-		Method:   m.str("method"),
-		URL:      m.str("url"),
-		Query:    m.keyValues("query"),
-		Headers:  m.keyValues("headers"),
-		Body:     m.body(),
-		Extract:  m.extractions(),
-		Assert:   m.strings("assert"),
-		Expect:   m.lenient("expect"),
-		Outcomes: m.outcomes(),
-		Docs:     m.str("docs"), Variables: m.keyValues("variables"),
+		Label:      label,
+		Name:       m.str("name"),
+		Method:     m.str("method"),
+		URL:        m.str("url"),
+		Connection: m.str("connection"),
+		Query:      m.keyValues("query"),
+		Headers:    m.keyValues("headers"),
+		Body:       m.body(),
+		Extract:    m.extractions(),
+		Assert:     m.strings("assert"),
+		Expect:     m.lenient("expect"),
+		Outcomes:   m.outcomes(),
+		Docs:       m.str("docs"), Variables: m.keyValues("variables"),
 	}
 	m.describe(&v)
 	m.switchedOff(&v)
@@ -408,6 +409,7 @@ func (c *Codec) encodeVersion(v model.RequestVersion) yaml.MapSlice {
 	o.put("name", v.Name)
 	o.put("method", v.Method)
 	o.put("url", v.URL)
+	o.put("connection", v.Connection)
 	if v.Async != nil {
 		o.putAlways("async", encodeAsync(v.Async))
 	}

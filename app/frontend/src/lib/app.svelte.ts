@@ -21,7 +21,7 @@ import { changesNode } from './changes'
 import { needsNote, type NeedsYouItem } from './home'
 import { readDismissedNeeds } from './needsdismissed'
 import type { PastedKind } from './paste'
-import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
 import type { EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from './theme'
 import { rememberTheme } from './themecache'
@@ -45,6 +45,8 @@ import { activeToRestore, loadActive, rememberable, saveActive } from './activet
 import { openFooterTab } from './footerdock.svelte'
 import { editorKind } from './footertabs'
 import { trashRules } from './trashsettings'
+import { collectionOfAnyRow, envOnEntering, loadPins, pinCaution, savePins, withPin, type Pins } from './envpin'
+import { collectionOfTab } from './reach'
 
 export interface Tab {
   node: string
@@ -554,6 +556,9 @@ class AppState {
       ui.toast(`Run finished: ${headline(v.result)}`, failed(v.result) ? 'error' : 'info', { action: { label: 'Show', run: () => this.openScreen(id, runnerScreen.title) } })
     }
     await runner.open(row, mode)
+    // It starts in the collection's environment, not in whatever the last tab left selected.
+    const env = this.environmentForRun(row)
+    if (env !== undefined && runner.view && runner.view.env !== env) await runner.call(RunnerService.SetEnv(env))
     const tab = this.tabs.find((t) => t.node === id)
     if (tab && runner.view) tab.label = tabTitle(runner.view.title)
   }
@@ -758,8 +763,66 @@ class AppState {
     if (this.active === node) this.active = this.tabs[Math.max(0, i - 1)]?.node ?? ''
   }
 
+  /** The environment each collection is pinned to: a choice of this machine (lib/envpin). */
+  envPins = $state<Pins>(loadPins(safeStorage()))
+  /** The environment chosen for a pinned collection since the window opened: it is used until the window closes, so a request is not put back on the pin. */
+  private envOfSession: Pins = {}
+  private envCollection = ''
+
+  /** The collection the open tab is about; '' for a screen. */
+  get activeCollection(): string {
+    return collectionOfTab(this.active)
+  }
+
+  /** The open collection's name for the picker; '' when no tab belongs to one. */
+  get activeCollectionLabel(): string {
+    const id = this.activeCollection
+    return id ? (this.tree?.roots.find((r) => r.kind === 'collection' && r.id === 'c:' + id)?.label ?? '') : ''
+  }
+
+  /** Chooses the environment for sends; in a pinned collection the choice also stands for it until the window closes. */
   selectEnvironment(name: string) {
+    const c = this.activeCollection
+    if (c && this.envPins[c]) this.envOfSession[c] = name
     return WorkspaceService.SelectEnvironment(name)
+  }
+
+  /** Brings the pinned environment up when another collection comes to the front (see lib/envpin). */
+  followPin() {
+    const c = this.activeCollection
+    if (!c || c === this.envCollection || !this.tree) return
+    this.envCollection = c
+    const want = envOnEntering(c, this.envPins, this.envOfSession, this.tree.environments, this.tree.selected)
+    if (want !== undefined) void WorkspaceService.SelectEnvironment(want)
+  }
+
+  /** Pins `name` to the open collection and switches to it; a protected one asks first, since it would be the one on every opening. */
+  pinEnvironment(name: string) {
+    const c = this.activeCollection
+    if (!c) return
+    const caution = pinCaution(name, this.tree?.protected ?? [], this.activeCollectionLabel || 'the collection')
+    const pin = () => {
+      this.envPins = withPin(this.envPins, c, name)
+      savePins(safeStorage(), this.envPins)
+      this.envOfSession[c] = name
+      void WorkspaceService.SelectEnvironment(name)
+    }
+    if (caution) ui.confirm(`Pin ${name}?`, caution, pin, 'Pin')
+    else pin()
+  }
+
+  unpinEnvironment() {
+    const c = this.activeCollection
+    if (!c) return
+    this.envPins = withPin(this.envPins, c, '')
+    delete this.envOfSession[c]
+    savePins(safeStorage(), this.envPins)
+  }
+
+  /** The environment a run of `row` starts in: its collection's (the pin, or what was chosen for it this session), else the one in use. */
+  environmentForRun(row: string): string | undefined {
+    const c = collectionOfAnyRow(row)
+    return c && this.tree ? envOnEntering(c, this.envPins, this.envOfSession, this.tree.environments) : undefined
   }
 
   /** What the palette needs to know to offer environments, themes and Send. */
@@ -776,6 +839,8 @@ class AppState {
       setTheme: (n) => void SettingsService.Set('appearance.theme', n),
       hideSensitive: !!this.settings?.appearance.hideSensitive,
       setHideSensitive: (on) => void SettingsService.Set('ui.hide_sensitive', String(on)),
+      advanced: this.advanced,
+      setView: (v) => this.setView(v),
     }
   }
 }

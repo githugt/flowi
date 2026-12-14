@@ -67,6 +67,8 @@ type Appearance struct {
 	RequestLayout string `json:"requestLayout"`
 	// View is how much the window shows: simple or advanced.
 	View string `json:"view"`
+	// ViewSwitch shows the Simple | Advanced switch in the tab bar (appearance.view_switch).
+	ViewSwitch bool `json:"viewSwitch"`
 	// Density is how much room rows and controls take: comfortable or compact.
 	Density string `json:"density"`
 	Font    string `json:"font"`
@@ -183,6 +185,8 @@ func (s *SettingsService) fillAppearance(a *Appearance, f vm.SettingField) {
 		a.RequestLayout = f.Value
 	case "appearance.view":
 		a.View = f.Value
+	case "appearance.view_switch":
+		a.ViewSwitch = f.Value != "false"
 	case "appearance.density":
 		a.Density = f.Value
 	case "appearance.font":

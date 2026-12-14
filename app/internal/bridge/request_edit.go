@@ -72,7 +72,7 @@ func authSchemeLabels() map[string]string {
 	return map[string]string{
 		model.AuthAPIKey: "API key", model.AuthBasic: "Basic (user name and password)", model.AuthDigest: "Digest", model.AuthOAuth2: "OAuth 2.0", model.AuthOAuth1: "OAuth 1.0a",
 		model.AuthAWSSigV4: "AWS Signature v4", model.AuthJWT: "JWT bearer", model.AuthHawk: "Hawk", model.AuthMutualTLS: "Client certificate (mTLS)", model.AuthNTLM: "Windows (NTLM)",
-		model.AuthHTTPSig: "HTTP message signature (RFC 9421)", model.AuthDPoP: "DPoP proof (RFC 9449)",
+		model.AuthHTTPSig: "HTTP message signature (RFC 9421)", model.AuthDPoP: "DPoP proof (RFC 9449)", model.AuthFlow: "Flow (sign in by running a flow)",
 	}
 }
 

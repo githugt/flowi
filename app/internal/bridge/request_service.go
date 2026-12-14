@@ -88,6 +88,7 @@ type RequestView struct {
 	Error          string               `json:"error,omitempty"`
 	Current        model.RequestVersion `json:"current"`
 	FullURL        string               `json:"fullUrl"`    // the URL with its query rows, as typed in the URL bar
+	LinkedWith     string               `json:"linkedWith"` // the connection the address starts with, "" for none (see model.Connection)
 	ReplayPath     string               `json:"replayPath"` // the path the replayer answers this request on (HTTP only)
 	HookChain      []string             `json:"hookChain"`
 	BodyKind       string               `json:"bodyKind"`   // none, text, form, file or graphql
@@ -381,6 +382,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(vm.WithOwnQuery(r.Current())), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
 		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendPhase: s.app.send.TraceFor(t).Phase(), SendError: s.app.send.ErrFor(t),
 	}
+	v.LinkedWith = s.linkedConnection(o)
 	v.FlowiOverlay, v.FlowiOverlays, v.FlowiOverlayNotes = r.OverlayName(), flowiOverlaysOf(r), nonNil(r.OverlayNotes())
 	v.FlowiOverlayMarks = flowiOverlayMarksOf(r)
 	v.Parts = multipartPartsOf(r)

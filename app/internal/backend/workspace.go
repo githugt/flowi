@@ -808,6 +808,12 @@ func (b *Workspace) AuthTokens() []flowi.AuthToken {
 	return b.ws.AuthTokens()
 }
 
+// TryFlowAuth runs a flow authentication's flow to show what it would send.
+func (b *Workspace) TryFlowAuth(ctx context.Context, collection model.ID, name, env string) (engine.FlowAuthTrial, error) {
+	b.guard.Check("TryFlowAuth")
+	return b.ws.TryFlowAuth(ctx, collection, name, env)
+}
+
 func (b *Workspace) ForgetAuthToken(id string) error {
 	b.guard.Check("ForgetAuthToken")
 	return b.ws.ForgetAuthToken(id)

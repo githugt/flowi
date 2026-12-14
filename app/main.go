@@ -81,7 +81,7 @@ func run() error {
 	actor := bridge.NewActor(ctx)
 	actor.MarkGuard(guard)
 	app = bridge.NewApp(backend.New(ws, guard), actor, emit,
-		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpenProblems(openProblems), bridge.WithWorkspaceFile(ws), bridge.WithSpecOverlays(ws), bridge.WithCollectionVariables(ws))
+		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpenProblems(openProblems), bridge.WithWorkspaceFile(ws), bridge.WithSpecOverlays(ws), bridge.WithCollectionVariables(ws), bridge.WithConnections(ws))
 
 	wails = application.New(application.Options{
 		Name:        "Flowi",
@@ -110,6 +110,7 @@ func run() error {
 			application.NewService(app.Examples()),
 			application.NewService(app.Blueprints()),
 			application.NewService(app.Auths()),
+			application.NewService(app.Connections()),
 			application.NewService(app.Trash()),
 			application.NewService(app.Checks()),
 			application.NewService(app.Collection()),

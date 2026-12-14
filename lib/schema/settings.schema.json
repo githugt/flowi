@@ -441,8 +441,13 @@
             "simple",
             "advanced"
           ],
-          "default": "simple",
-          "description": "How much the GUI shows: simple (the default: what you need to send a request and read the answer) or advanced (every control and every detail)."
+          "default": "advanced",
+          "description": "How much the GUI shows: advanced (the default: every control and every detail) or simple (what you need to send a request and read the answer)."
+        },
+        "view_switch": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Simple | Advanced switch in the tab bar. Turn it off to keep the view without the switch."
         },
         "density": {
           "type": "string",

@@ -126,6 +126,10 @@
           "type": "string",
           "description": "A short title for this version, shown beside its label."
         },
+        "connection": {
+          "type": "string",
+          "description": "The connection (flowi.yaml or workspace.yaml) the start of the address is taken from. The address is written out in full; this only lets Flowi change that start when the connection changes."
+        },
         "docs": {
           "type": "string",
           "description": "Documentation of this version, in Markdown."

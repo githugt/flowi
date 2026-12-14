@@ -146,8 +146,11 @@ func (r *runner) prepare(c call) (*execution, diag.List) {
 	}
 	v, overlayNotes := laidOver(c, v)
 	cfg := newConfig(r.deps.Lookup.Settings(c.collection.Manifest.ID, folderOf(c.request), v.Settings))
+	conns := r.connections(c.collection)
 	inherited := v.Auth == nil && cfg.defaultAuth != ""
-	if inherited {
+	if name := connectionAuth(conns, v); v.Auth == nil && name != "" {
+		v.Auth, inherited = &model.Auth{Use: name}, true // the service's own, unless the request has its own
+	} else if inherited {
 		v.Auth = &model.Auth{Use: cfg.defaultAuth} // inherited from the collection or a folder, unless the request has its own
 	}
 	v, diags = withNamedAuth(c.collection, v)

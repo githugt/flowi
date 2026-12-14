@@ -455,8 +455,8 @@ func (w *Workspace) engineDeps() engine.Deps {
 	return engine.Deps{
 		Lookup: engineLookup{w}, Schemas: schemaChecker{w}, Vault: w.secrets(), Environ: w.opts.Environ,
 		DataDir: w.DataDir, CookieStore: w.cookieStore, Clock: time.Now, NewID: func() string { return string(w.newID()) },
-		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, Saved: w.saved,
-		Phases: w.opts.Phases,
+		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, FlowAuth: w.flowAuth, Saved: w.saved,
+		Phases: w.opts.Phases, Connections: func() []model.Connection { return w.Model().Connections },
 	}
 }
 

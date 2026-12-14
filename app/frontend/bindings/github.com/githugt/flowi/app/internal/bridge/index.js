@@ -6,6 +6,7 @@ import * as AuthsService from "./authsservice.js";
 import * as BlueprintsService from "./blueprintsservice.js";
 import * as ChecksService from "./checksservice.js";
 import * as CollectionService from "./collectionservice.js";
+import * as ConnectionsService from "./connectionsservice.js";
 import * as EnvironmentService from "./environmentservice.js";
 import * as ExamplesService from "./examplesservice.js";
 import * as FlowService from "./flowservice.js";
@@ -31,6 +32,7 @@ export {
     BlueprintsService,
     ChecksService,
     CollectionService,
+    ConnectionsService,
     EnvironmentService,
     ExamplesService,
     FlowService,
@@ -107,7 +109,10 @@ export {
     Choice,
     CollectionPage,
     CollectionView,
+    ConnectionChoice,
+    ConnectionScopeView,
     ConnectionView,
+    ConnectionsView,
     CookieView,
     CookiesView,
     CoverageView,
@@ -155,6 +160,8 @@ export {
     FlowForm,
     FlowIO,
     FlowSourceView,
+    FlowTrialItemView,
+    FlowTrialView,
     FlowView,
     FlowiOverlayDiffView,
     FlowiOverlayMark,
@@ -216,6 +223,7 @@ export {
     MoveTargetView,
     MultipartPartView,
     NamedAuthView,
+    NamedConnectionView,
     NeedsYouItemView,
     NeedsYouView,
     NodeData,

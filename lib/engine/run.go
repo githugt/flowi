@@ -131,6 +131,7 @@ const (
 	PurposeMatrix = "matrix" // one cell of a matrix check
 	PurposeAccess = "access" // one attempt of an access check
 	PurposeDrift  = "drift"  // the run a drift check made
+	PurposeAuth   = "auth"   // the run of a flow authentication: a sign-in made for a request
 )
 
 // Counted says whether a report is a run of the flow itself, the kind that counts for its trend, its "last passed" and its

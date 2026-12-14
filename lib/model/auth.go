@@ -17,6 +17,8 @@ const (
 	AuthNTLM      = "ntlm"
 	AuthHTTPSig   = "httpsig" // RFC 9421 HTTP Message Signatures
 	AuthDPoP      = "dpop"    // RFC 9449 proof of possession
+	// AuthFlow signs in by running one of the collection's flows (a login, a token refresh) and uses what it returns.
+	AuthFlow = "flow"
 )
 
 // Auth is a version's authentication scheme and its parameters, in file
@@ -52,7 +54,7 @@ func (c Collection) NamedAuth(name string) (NamedAuth, bool) {
 
 // AuthTypes lists the schemes in documentation order.
 func AuthTypes() []string {
-	return []string{AuthAPIKey, AuthBasic, AuthDigest, AuthOAuth2, AuthOAuth1, AuthAWSSigV4, AuthJWT, AuthHawk, AuthMutualTLS, AuthNTLM, AuthHTTPSig, AuthDPoP}
+	return []string{AuthAPIKey, AuthBasic, AuthDigest, AuthOAuth2, AuthOAuth1, AuthAWSSigV4, AuthJWT, AuthHawk, AuthMutualTLS, AuthNTLM, AuthHTTPSig, AuthDPoP, AuthFlow}
 }
 
 // AsyncAuthTypes are the schemes of the auth block a message request of protocol p can use: the ones that add a
@@ -111,6 +113,8 @@ func AuthParams(authType string) []string {
 		return []string{"algorithm", "key_id", "secret", "private_key", "components", "label", "include_alg", "expires_in", "nonce", "tag", "digest"}
 	case AuthDPoP:
 		return []string{"private_key", "algorithm", "access_token", "nonce"}
+	case AuthFlow:
+		return []string{"flow", "refresh", "header", "value", "cookie", "expires", "recover_on"}
 	}
 	return nil
 }

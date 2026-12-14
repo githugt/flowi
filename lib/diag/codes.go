@@ -123,6 +123,12 @@ const (
 	// CodeAuthDefaultUnused is a note: the default authentication of a collection or folder is of a scheme the request
 	// cannot use, so it goes without.
 	CodeAuthDefaultUnused Code = "FLW-AUTH-005"
+	// CodeAuthFlowRetried is a warning (it says a sign-in was renewed): the server refused the request (a status the flow authentication recovers on), so the
+	// sign-in flow ran again and the request was sent once more.
+	CodeAuthFlowRetried Code = "FLW-AUTH-006"
+
+	// CodeConnInvalid: a connection cannot be used (see model.Connection.Problem).
+	CodeConnInvalid Code = "FLW-CONN-001"
 
 	CodeOverlayInvalid    Code = "FLW-OVL-001"
 	CodeOverlayNotFound   Code = "FLW-OVL-002"
@@ -373,7 +379,9 @@ func codeTable() map[Code]codeInfo {
 		CodeAuthUnknown:       {e, `auth uses "{name}", but the collection has no authentication with that name` + hintMarker + "add auths/{name}.auth.yaml, or pick another one"},
 		CodeAuthNotFound:      {e, `no authentication named "{name}"`},
 		CodeAuthToken:         {e, `{detail}` + hintMarker + "run `flowi auth tokens` to see the saved tokens and their ids"},
+		CodeAuthFlowRetried:   {w, `the server answered {status}, so the authentication {flow} ran again and the request was sent once more`},
 		CodeAuthDefaultUnused: {w, `the default authentication ({scheme}) is not used by this {what}` + hintMarker + "a {what} signs in with {allowed}: give it an authentication of its own, or choose one of those as the default"},
+		CodeConnInvalid:       {e, `connection "{name}": {detail}` + hintMarker + "open Connections and fix it"},
 		CodeOverlayInvalid:    {e, "flowi overlay is not valid: {detail}"},
 		CodeOverlayNotFound:   {e, `no flowi overlay named "{name}"` + hintMarker + "list them with: flowi overlay ls"},
 		CodeOverlayNotFitting: {w, `flowi overlay "{overlay}": {detail} was left out: {reason}`},

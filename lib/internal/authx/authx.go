@@ -134,6 +134,8 @@ func New(a model.Auth, env Env) (Signer, error) {
 		return newHTTPSig(p, env)
 	case model.AuthDPoP:
 		return newDPoP(p, env)
+	case model.AuthFlow:
+		return nil, fmt.Errorf("a flow authentication is applied by the engine, which runs the flow")
 	case "":
 		return nil, fmt.Errorf("the auth block has no type (one of %s)", strings.Join(model.AuthTypes(), ", "))
 	}

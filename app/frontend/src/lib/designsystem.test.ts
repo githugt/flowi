@@ -25,6 +25,7 @@ const BASELINE: Record<string, [number, number, number]> = {
   'FileTree.svelte': [1, 0, 0],
   'FlowEditor.svelte': [1, 0, 0],
   'FlowTools.svelte': [1, 0, 0],
+  'EnvPicker.svelte': [5, 0, 0], // a row that carries its own icons (two pick buttons, with and without a pin), and the three tools under the list
   'FlowiOverlayEditor.svelte': [2, 0, 0],
   'Footer.svelte': [4, 0, 0],
   'HiddenChars.svelte': [1, 0, 1],

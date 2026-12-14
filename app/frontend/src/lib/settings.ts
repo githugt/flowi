@@ -59,6 +59,7 @@ const LABELS: Record<string, string> = {
   'appearance.send_button': 'Send button colour',
   'appearance.density': 'Spacing',
   'appearance.view': 'View',
+  'appearance.view_switch': 'Show the Simple | Advanced switch',
   'ui.default_section': 'Request section opened first',
   'ui.suggestions_max': 'Suggestions shown while typing',
   'ui.drafts_trash_after': 'Clean up Scratch automatically: move unused requests to the Trash after (days)',

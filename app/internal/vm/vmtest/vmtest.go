@@ -182,15 +182,16 @@ type Backend struct {
 	BlueprintDiags diag.List
 	SeedErr        error // SeedRequestHooks fails with it
 
-	GRPCMethodList  []grpcx.Method      // what GRPCMethods returns
-	GRPCMethodsErr  error               // GRPCMethods fails with it
-	SchemaOf        graphqlx.Schema     // what GraphQLSchema returns
-	SchemaErr       error               // GraphQLSchema fails with it
-	KeptConn        *engine.Kept        // what OpenConnection returns
-	KeptErr         error               // OpenConnection fails with it
-	GeneratedGRPC   flowi.GeneratedGRPC // what GenerateGRPCRequests returns
-	ConnectionProbe engine.Probe        // what TestConnection returns
-	ConnectionErr   error               // TestConnection fails with it
+	GRPCMethodList  []grpcx.Method       // what GRPCMethods returns
+	GRPCMethodsErr  error                // GRPCMethods fails with it
+	SchemaOf        graphqlx.Schema      // what GraphQLSchema returns
+	SchemaErr       error                // GraphQLSchema fails with it
+	KeptConn        *engine.Kept         // what OpenConnection returns
+	KeptErr         error                // OpenConnection fails with it
+	GeneratedGRPC   flowi.GeneratedGRPC  // what GenerateGRPCRequests returns
+	FlowTrial       engine.FlowAuthTrial // what TryFlowAuth returns
+	ConnectionProbe engine.Probe         // what TestConnection returns
+	ConnectionErr   error                // TestConnection fails with it
 
 	ScheduleList []model.Schedule        // Schedules lists these; the schedule calls change them
 	ScheduleErr  error                   // AddSchedule, SaveSchedule and RemoveSchedule fail with it
@@ -1225,6 +1226,12 @@ func (f *Backend) OpenConnection(_ context.Context, _ flowi.RequestTarget, _ mod
 func (f *Backend) GraphQLSchema(_ context.Context, _ flowi.RequestTarget, _ model.RequestVersion, _ flowi.SendOptions) (graphqlx.Schema, error) {
 	f.record("GraphQLSchema")
 	return f.SchemaOf, f.SchemaErr
+}
+
+// TryFlowAuth records the call and returns FlowTrial.
+func (f *Backend) TryFlowAuth(_ context.Context, _ model.ID, _, _ string) (engine.FlowAuthTrial, error) {
+	f.record("TryFlowAuth")
+	return f.FlowTrial, nil
 }
 
 // TestConnection records the call and returns ConnectionProbe, or ConnectionErr when it is set.

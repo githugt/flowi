@@ -1716,6 +1716,15 @@ export class RequestVersion {
              */
             this["URL"] = "";
         }
+        if (!("Connection" in $$source)) {
+            /**
+             * Connection names the connection (flowi.yaml or workspace.yaml) the start of the address is taken from. It is a note
+             * for Flowi: the address itself is written out above, so the file means the same without it (see Connection).
+             * @member
+             * @type {string}
+             */
+            this["Connection"] = "";
+        }
         if (!("Query" in $$source)) {
             /**
              * @member
@@ -1857,62 +1866,62 @@ export class RequestVersion {
      * @returns {RequestVersion}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType5;
         const $$createField5_0 = $$createType5;
-        const $$createField6_0 = $$createType6;
-        const $$createField7_0 = $$createType32;
-        const $$createField8_0 = $$createType13;
-        const $$createField10_0 = $$createType30;
-        const $$createField11_0 = $$createType33;
-        const $$createField12_0 = $$createType35;
-        const $$createField13_0 = $$createType5;
-        const $$createField15_0 = $$createType37;
-        const $$createField16_0 = $$createType39;
-        const $$createField17_0 = $$createType41;
-        const $$createField18_0 = $$createType43;
-        const $$createField19_0 = $$createType45;
+        const $$createField6_0 = $$createType5;
+        const $$createField7_0 = $$createType6;
+        const $$createField8_0 = $$createType32;
+        const $$createField9_0 = $$createType13;
+        const $$createField11_0 = $$createType30;
+        const $$createField12_0 = $$createType33;
+        const $$createField13_0 = $$createType35;
+        const $$createField14_0 = $$createType5;
+        const $$createField16_0 = $$createType37;
+        const $$createField17_0 = $$createType39;
+        const $$createField18_0 = $$createType41;
+        const $$createField19_0 = $$createType43;
+        const $$createField20_0 = $$createType45;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Query" in $$parsedSource) {
-            $$parsedSource["Query"] = $$createField4_0($$parsedSource["Query"]);
+            $$parsedSource["Query"] = $$createField5_0($$parsedSource["Query"]);
         }
         if ("Headers" in $$parsedSource) {
-            $$parsedSource["Headers"] = $$createField5_0($$parsedSource["Headers"]);
+            $$parsedSource["Headers"] = $$createField6_0($$parsedSource["Headers"]);
         }
         if ("Body" in $$parsedSource) {
-            $$parsedSource["Body"] = $$createField6_0($$parsedSource["Body"]);
+            $$parsedSource["Body"] = $$createField7_0($$parsedSource["Body"]);
         }
         if ("Extract" in $$parsedSource) {
-            $$parsedSource["Extract"] = $$createField7_0($$parsedSource["Extract"]);
+            $$parsedSource["Extract"] = $$createField8_0($$parsedSource["Extract"]);
         }
         if ("Assert" in $$parsedSource) {
-            $$parsedSource["Assert"] = $$createField8_0($$parsedSource["Assert"]);
+            $$parsedSource["Assert"] = $$createField9_0($$parsedSource["Assert"]);
         }
         if ("Outcomes" in $$parsedSource) {
-            $$parsedSource["Outcomes"] = $$createField10_0($$parsedSource["Outcomes"]);
+            $$parsedSource["Outcomes"] = $$createField11_0($$parsedSource["Outcomes"]);
         }
         if ("Settings" in $$parsedSource) {
-            $$parsedSource["Settings"] = $$createField11_0($$parsedSource["Settings"]);
+            $$parsedSource["Settings"] = $$createField12_0($$parsedSource["Settings"]);
         }
         if ("Hooks" in $$parsedSource) {
-            $$parsedSource["Hooks"] = $$createField12_0($$parsedSource["Hooks"]);
+            $$parsedSource["Hooks"] = $$createField13_0($$parsedSource["Hooks"]);
         }
         if ("Variables" in $$parsedSource) {
-            $$parsedSource["Variables"] = $$createField13_0($$parsedSource["Variables"]);
+            $$parsedSource["Variables"] = $$createField14_0($$parsedSource["Variables"]);
         }
         if ("Auth" in $$parsedSource) {
-            $$parsedSource["Auth"] = $$createField15_0($$parsedSource["Auth"]);
+            $$parsedSource["Auth"] = $$createField16_0($$parsedSource["Auth"]);
         }
         if ("Async" in $$parsedSource) {
-            $$parsedSource["Async"] = $$createField16_0($$parsedSource["Async"]);
+            $$parsedSource["Async"] = $$createField17_0($$parsedSource["Async"]);
         }
         if ("GRPC" in $$parsedSource) {
-            $$parsedSource["GRPC"] = $$createField17_0($$parsedSource["GRPC"]);
+            $$parsedSource["GRPC"] = $$createField18_0($$parsedSource["GRPC"]);
         }
         if ("Dataset" in $$parsedSource) {
-            $$parsedSource["Dataset"] = $$createField18_0($$parsedSource["Dataset"]);
+            $$parsedSource["Dataset"] = $$createField19_0($$parsedSource["Dataset"]);
         }
         if ("File" in $$parsedSource) {
-            $$parsedSource["File"] = $$createField19_0($$parsedSource["File"]);
+            $$parsedSource["File"] = $$createField20_0($$parsedSource["File"]);
         }
         return new RequestVersion(/** @type {Partial<RequestVersion>} */($$parsedSource));
     }

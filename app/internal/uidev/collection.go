@@ -234,3 +234,55 @@ func madeUpExports() ([]flowi.ExportItem, map[string]string) {
 		"proto:shop.proto":          "syntax = \"proto3\";\npackage shop;\n",
 	}
 }
+
+// WorkspaceConnections are the connections of the workspace, kept in memory; it starts with one, so the screen has
+// something to show.
+func (b *Backend) WorkspaceConnections() []model.Connection {
+	b.connMu.Lock()
+	defer b.connMu.Unlock()
+	if b.conns == nil {
+		b.conns = []model.Connection{{Name: "local-db", Description: "The database on this machine", URL: "postgres://postgres@localhost:5432/postgres"}}
+	}
+	return slices.Clone(b.conns)
+}
+
+// SetWorkspaceConnections replaces them.
+func (b *Backend) SetWorkspaceConnections(conns []model.Connection, _ flowi.SaveOptions) error {
+	if err := checkMadeUpConnections(conns); err != nil {
+		return err
+	}
+	b.WorkspaceConnections() // the starting one is gone once the page has changed them
+	b.connMu.Lock()
+	b.conns = slices.Clone(conns)
+	b.connMu.Unlock()
+	return nil
+}
+
+// SetCollectionConnections replaces a collection's, in its manifest, so the page reads what was typed.
+func (b *Backend) SetCollectionConnections(id model.ID, conns []model.Connection, _ flowi.SaveOptions) error {
+	if err := checkMadeUpConnections(conns); err != nil {
+		return err
+	}
+	b.Mu.Lock()
+	defer b.Mu.Unlock()
+	for i := range b.Cols {
+		if b.Cols[i].Manifest.ID == id {
+			b.Cols[i].Manifest.Connections = slices.Clone(conns)
+		}
+	}
+	return nil
+}
+
+func checkMadeUpConnections(conns []model.Connection) error {
+	seen := map[string]bool{}
+	for _, c := range conns {
+		if p := c.Problem(); p != "" {
+			return errors.New(p)
+		}
+		if seen[c.Name] {
+			return errors.New("there is already a connection called " + c.Name)
+		}
+		seen[c.Name] = true
+	}
+	return nil
+}

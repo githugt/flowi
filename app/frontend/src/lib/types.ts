@@ -798,6 +798,8 @@ export interface RequestView {
   error?: string
   current: RequestVersion
   fullUrl: string
+  /** The connection the address starts with ('' for none). */
+  linkedWith?: string
   hookChain: string[]
   bodyKind: 'none' | 'text' | 'form' | 'file' | 'graphql'
   bodyFormat: 'json' | 'xml' | 'yaml' | 'raw'
@@ -952,6 +954,8 @@ export interface SettingsView {
     requestLayout: string
     /** simple or advanced: how much the window shows (appearance.view). */
     view?: string
+    /** The Simple | Advanced switch is in the tab bar (appearance.view_switch). */
+    viewSwitch?: boolean
     density: string
     font: string
     /** The font of URLs, code and values; "" for the system monospace. */
@@ -1173,6 +1177,23 @@ export interface NamedAuth {
   fields: AuthField[]
   /** The requests that use it. */
   uses: string[]
+}
+
+/** One thing a flow authentication would put on a request; the value is masked. */
+export interface FlowTrialItem {
+  where: string
+  name: string
+  value: string
+}
+
+/** What trying a flow authentication found (AuthsService.Try). */
+export interface FlowTrial {
+  ok: boolean
+  items: FlowTrialItem[]
+  /** RFC 3339; empty when the sign-in is used until the server refuses it. */
+  expires: string
+  detail: string
+  tookMs: number
 }
 
 /** An OAuth token the app holds; never the token itself. */
@@ -1902,4 +1923,37 @@ export interface ExamplesFeed {
   ready: number
   missing: number
   generable: number
+}
+
+/** A named service. A request that uses it holds the address as text and notes the name. */
+export interface NamedConnection {
+  name: string
+  description: string
+  url: string
+  auth: string
+  /** The requests that use it; filled in by Go, ignored when saving. */
+  uses: string[]
+}
+
+/** The connections of one place: the workspace ('workspace'), or a collection. */
+export interface ConnectionScope {
+  scope: string
+  label: string
+  connections: NamedConnection[]
+  /** The named authentications a connection here can name. */
+  auths: string[]
+}
+
+export interface ConnectionsView {
+  scopes: ConnectionScope[]
+}
+
+/** A connection offered where an address is typed. */
+export interface ConnectionChoice {
+  name: string
+  description: string
+  /** The address, as written. */
+  url: string
+  /** The collection it belongs to; '' for the workspace's. */
+  where: string
 }

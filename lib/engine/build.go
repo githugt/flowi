@@ -133,6 +133,11 @@ func (b *builder) auth() *model.Auth {
 	if a == nil {
 		return nil
 	}
+	if a.Type == model.AuthFlow {
+		// Its templates read what the flow returns ({{outputs.token}}), which does not exist until the flow has run:
+		// the engine renders them itself, after it (see flowSigner).
+		return &model.Auth{Type: a.Type, Params: slices.Clone(a.Params)}
+	}
 	out := model.Auth{Type: a.Type, Params: make([]model.KeyValue, 0, len(a.Params))}
 	for _, kv := range a.Params {
 		if v, ok := b.text("auth "+kv.Key, "auth:"+kv.Key, kv.Value); ok {

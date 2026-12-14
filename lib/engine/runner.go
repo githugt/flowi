@@ -106,6 +106,9 @@ func newRunState(d Deps, seed uint64, events chan<- Event) *runner {
 		laneJars: "isolated",
 	}
 	r.conns.onUncollected = r.warnUncollected
+	if r.deps.FlowAuth == nil {
+		r.deps.FlowAuth = NewFlowAuthCache()
+	}
 	if r.deps.Saved == nil {
 		r.deps.Saved = NewSaved() // kept values reach later steps of this run, and end with it
 	}

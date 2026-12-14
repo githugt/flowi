@@ -126,6 +126,11 @@ type Deps struct {
 	// AuthTokens keeps OAuth 2.0 tokens between sends (nil: every send asks
 	// the token endpoint again).
 	AuthTokens *authx.TokenCache
+	// FlowAuth keeps what flow authentications produced between sends (nil: each run of the engine has its own, so a flow
+	// that signs in runs again for every send).
+	FlowAuth *FlowAuthCache
+	// Connections returns the workspace's named services (nil: only the collection's are known): see model.Connection.
+	Connections func() []model.Connection
 	// Saved keeps the values extract and set steps keep beyond a send or run (nil: a run keeps them only for its own
 	// steps, so a flow can use them but nothing outlives it).
 	Saved *Saved

@@ -31,6 +31,7 @@ export const mainItems: MainItem[] = [
   { label: 'Replayer…', action: 'replayer' },
   { label: 'Checks…', action: 'checks' },
   { label: 'Authentications…', action: 'auths' },
+  { label: 'Connections…', action: 'connections' },
   { label: 'Blueprints…', action: 'blueprints' },
   { label: 'Tracing…', action: 'tracing' },
   { label: 'Trash…', action: 'trash' },

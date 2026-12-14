@@ -23,24 +23,26 @@ type Emit func(name string, data any)
 // window registers them from the main goroutine while the actor already
 // reaches them, so none may be created on first use.
 type App struct {
-	actor     *Actor
-	backend   vm.Backend
-	worker    *vm.Worker
-	workspace *vm.Workspace
-	send      *vm.Send
-	log       *vm.RunLog
-	history   *vm.History
-	problems  *vm.Problems
-	scheduler vm.Scheduler // autosave timers
-	pickers   Pickers
-	wsFile    WorkspaceFile       // nil when the app was built without one (tests)
-	specs     SpecOverlays        // nil when the app was built without them (tests)
-	variables CollectionVariables // nil when the app was built without them (tests)
-	quit      func()
-	treeReady *firstLoad // the workspace tree has loaded once
-	emit      Emit
-	logger    *slog.Logger // for what the app cannot report in the window
-	changelog string       // CHANGELOG.md as it was when the app was built, for the welcome screen
+	actor              *Actor
+	backend            vm.Backend
+	worker             *vm.Worker
+	workspace          *vm.Workspace
+	send               *vm.Send
+	log                *vm.RunLog
+	history            *vm.History
+	problems           *vm.Problems
+	scheduler          vm.Scheduler // autosave timers
+	pickers            Pickers
+	wsFile             WorkspaceFile       // nil when the app was built without one (tests)
+	specs              SpecOverlays        // nil when the app was built without them (tests)
+	variables          CollectionVariables // nil when the app was built without them (tests)
+	connections        Connections         // nil when the app was built without them (tests)
+	connectionsService *ConnectionsService
+	quit               func()
+	treeReady          *firstLoad // the workspace tree has loaded once
+	emit               Emit
+	logger             *slog.Logger // for what the app cannot report in the window
+	changelog          string       // CHANGELOG.md as it was when the app was built, for the welcome screen
 	// openProblems is what opening the workspace reported, for the
 	// Problems panel's notice; set once, in NewApp.
 	openProblems diag.List
@@ -82,6 +84,7 @@ type appOptions struct {
 	wsFile       WorkspaceFile
 	specs        SpecOverlays
 	variables    CollectionVariables
+	connections  Connections
 	changelog    string
 	tracer       vm.Tracer
 }
@@ -126,7 +129,7 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	ws := vm.NewWorkspace(b, w)
 	log, history := vm.NewRunLog(), vm.NewHistory()
 	a := &App{actor: actor, backend: b, worker: w, workspace: ws, emit: emit, log: log, history: history,
-		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, specs: o.specs, variables: o.variables}
+		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, specs: o.specs, variables: o.variables, connections: o.connections}
 	a.send.OnResult(a.problems.SetRun)
 	a.send.OnPrompt(a.promptPerson)
 	a.scheduler = vm.NewTimerScheduler(actor.Post)
@@ -168,6 +171,7 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.examples = newExamplesService(a)
 	a.blueprints = newBlueprintsService(a)
 	a.auths = newAuthsService(a)
+	a.connectionsService = newConnectionsService(a)
 	a.trash = &TrashService{app: a}
 	a.checks = &ChecksService{app: a}
 	a.collection = &CollectionService{app: a}
@@ -262,6 +266,9 @@ func (a *App) Blueprints() *BlueprintsService { return a.blueprints }
 
 // Auths is the service for the Authentications screen.
 func (a *App) Auths() *AuthsService { return a.auths }
+
+// Connections is the service for the Connections screen.
+func (a *App) Connections() *ConnectionsService { return a.connectionsService }
 
 // Trash is the service for the trash.
 func (a *App) Trash() *TrashService { return a.trash }

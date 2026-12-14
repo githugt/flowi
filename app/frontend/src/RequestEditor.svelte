@@ -45,6 +45,7 @@
   import TemplateField from './TemplateField.svelte'
   import KVRows from './KVRows.svelte'
   import ConnectionTest from './ConnectionTest.svelte'
+  import ConnectionPicker from './ConnectionPicker.svelte'
   import ResponsePane from './ResponsePane.svelte'
   import SendLine from './SendLine.svelte'
   import ResolvedAddress from './ResolvedAddress.svelte'
@@ -193,6 +194,17 @@
   const section = $derived(sections.includes(chosen) ? chosen : sections[0])
   // The open menu: the Send button's (how to send) or the Save button's (versions).
   let menu = $state<'send' | 'save' | null>(null)
+  // What is in the address box decides what the bar offers: named connections while it is empty, and, once there is an address,
+  // the buttons that need one (check the connection, the code, the chain builder), which do nothing for an empty box.
+  const address = $derived(view.kind === 'http' ? view.fullUrl : view.async ? view.async.block.Server : view.dataset ? view.dataset.block.Server : view.grpc ? view.grpc.block.Server : '')
+  const hasAddress = $derived(!!address?.trim())
+  // A connection is a place to send to: a file source (a path in the collection) has none.
+  const offersConnections = $derived(!view.dataset || (!isFileDriver(view.dataset.block.Driver) && view.dataset.block.Driver !== 'sqlite'))
+  // The connection's address goes into the box as text, and the request notes the name; the box takes the keyboard to carry on with the path.
+  function startWith(name: string) {
+    void RequestService.UseConnection(node, name)
+    setTimeout(() => headerEl?.querySelector<HTMLInputElement>('.url input, .url2 input')?.focus(), 80)
+  }
   let menuAt = $state<MenuAt>({ x: 0, y: 0 })
   function openMenu(which: 'send' | 'save', e: MouseEvent) {
     menuAt = anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true })
@@ -718,6 +730,7 @@
     <div class="addr">
     {#if view.kind === 'http'}
       <Dropdown pill title="Method" options={methodOptions} value={v.Method} width="108px" onpick={pickMethod} />
+      {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url">
         <TemplateField
           value={view.fullUrl}
@@ -732,7 +745,7 @@
       <!-- On demand, not a row: shown only when the URL has a {{variable}} or cannot be worked out. -->
       {#if app.advanced}
         <ResolvedAddress {view} />
-        {#if view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
+        {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
       {/if}
       {#if serverHasPassword(view.fullUrl)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}>⚠ Password in the URL</span>
@@ -740,17 +753,19 @@
     {:else if view.async}
       {@const ab = view.async.block}
       <Dropdown pill title="Protocol" options={protocolOptions} value={ab.Protocol} width="110px" onpick={(p) => RequestService.SetProtocol(node, p)} />
+      {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
         <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t } as never)} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
       </div>
-      {#if view.connection}<ConnectionTest {node} info={view.connection} />{/if}
+      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} />{/if}
     {:else if view.dataset}
       {@const db = view.dataset.block}
       {@const fileSource = isFileDriver(db.Driver)}
       <!-- A file source switches only between file types, and a database only between databases: they are different kinds of source. -->
       <Dropdown pill title={fileSource ? 'File type' : 'Database'} options={view.dataset.drivers.filter((x) => isFileDriver(x.id) === fileSource).map((x) => ({ value: x.id, label: x.label, tone: protocolVerb(x.id) }))} value={db.Driver} width="130px"
         onpick={(id) => RequestService.SetDataset(node, { ...db, Driver: id } as never)} />
+      {#if !hasAddress && offersConnections}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url">
         <TemplateField aria="Server" value={db.Server} placeholder={fileSource ? 'data/sales.csv (a file or a folder in the collection)' : db.Driver === 'sqlite' ? 'shop.db (a file in the collection)' : view.dataset.serverExample}
           oninput={(t) => RequestService.SetDataset(node, { ...db, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
@@ -761,28 +776,33 @@
           {#if fileSource}<Button type="button" title="Choose a folder of data files" onclick={() => pickDataPath(true)}>Folder…</Button>{/if}
         </span>
       {/if}
-      {#if view.connection}<ConnectionTest {node} info={view.connection} kind={fileSource ? 'file' : 'connect'} />{/if}
+      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind={fileSource ? 'file' : 'connect'} />{/if}
       {#if !fileSource && serverHasPassword(db.Server)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}>⚠ Password in the file</span>
       {/if}
     {:else if view.grpc}
       {@const gb = view.grpc.block}
       <Verb verb="GRPC" />
+      {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={gb.Server} placeholder={'grpc://{{env.host}}:50051'} oninput={(t) => RequestService.SetGRPC(node, { ...gb, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
         <MethodPicker {node} info={view.grpc} />
       </div>
-      {#if view.connection}<ConnectionTest {node} info={view.connection} kind="grpc" />{/if}
+      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="grpc" />{/if}
+    {/if}
+    {#if view.linkedWith}
+      <!-- The address starts with this connection: changing the connection changes it here. -->
+      <span class="hookbadge"><Button small variant="ghost" title={`The address starts with the connection ${view.linkedWith}: change that connection and the start of this address follows. Open Connections.`} onclick={() => app.openScreen('screen:connections', 'Connections')}><Icon name="globe" size={12} /> {view.linkedWith}</Button></span>
     {/if}
     {#if hookBadge(hooks)}
       {@const badge = hookBadge(hooks)!}
       <span class="hookbadge"><Button small title={badge.title} onclick={() => (hooks = 'all')}><Icon name="hooks" size={12} /> {badge.text}</Button></span>
     {/if}
-    {#if app.advanced && view.snippet.text}
+    {#if app.advanced && hasAddress && view.snippet.text}
       <IconButton icon="code" label={showCodeLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} />
     {/if}
     <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
-    {#if app.advanced && buildTarget}
+    {#if app.advanced && hasAddress && buildTarget}
       <IconButton icon="flow" size={15} label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} />
     {/if}
     <div class="send" class:cancel={view.sending} data-tone={view.sending ? 'send' : action.tone} style:--act={`var(--act-${action.tone})`}>

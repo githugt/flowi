@@ -94,6 +94,21 @@ describe('commandList', () => {
     expect(titles(ctx())).not.toContain('Blur secrets on screen (talk or screenshot mode)')
   })
 
+  // Before: with the Simple | Advanced switch hidden, only the settings page could change the view.
+  it('offers to switch the view to the one not in use, even with the switch hidden', () => {
+    const calls: string[] = []
+    const set = (v: 'simple' | 'advanced') => calls.push(v)
+
+    const fromAdvanced = commandList(() => {}, ctx({ advanced: true, setView: set })).find((x) => x.id === 'view')
+    const fromSimple = commandList(() => {}, ctx({ advanced: false, setView: set })).find((x) => x.id === 'view')
+    fromAdvanced?.run()
+    fromSimple?.run()
+
+    expect(fromAdvanced?.title).toMatch(/Simple/)
+    expect(fromSimple?.title).toMatch(/Advanced/)
+    expect(calls).toEqual(['simple', 'advanced'])
+  })
+
   it('offers sending only when a request is open', () => {
     expect(titles(ctx())).toContain('Send the request')
     expect(titles(ctx({ canSend: false }))).not.toContain('Send the request')

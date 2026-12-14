@@ -1492,6 +1492,18 @@ export function URLSpans(node, text) {
 }
 
 /**
+ * UseConnection starts the address of the request with the connection called name: its address is written into the
+ * request, as text, and the name is noted beside it. The request is the file's own from then on (it works where the
+ * connection is not defined); the note only lets a later change of the connection reach it.
+ * @param {string} node
+ * @param {string} name
+ * @returns {$CancellablePromise<void>}
+ */
+export function UseConnection(node, name) {
+    return $Call.ByID(2949732897, node, name);
+}
+
+/**
  * UsedBy runs impact analysis for the request: where it is called from.
  * @param {string} node
  * @returns {$CancellablePromise<$models.UsedByView>}

@@ -133,6 +133,19 @@ func PreviewAuth(kind, value string, params map[string]string) AuthPreview {
 			lines = append(lines, "Authorization: DPoP "+cred("access_token"))
 		}
 		return AuthPreview{Lines: lines}
+	case model.AuthFlow:
+		var lines []string
+		if strings.TrimSpace(params["value"]) != "" || strings.TrimSpace(params["cookie"]) == "" {
+			lines = append(lines, or("header", "Authorization")+": "+plain("value"))
+		}
+		if c := strings.TrimSpace(params["cookie"]); c != "" {
+			lines = append(lines, "Cookie: "+c)
+		}
+		note := "The first send runs the flow " + plain("flow") + " and keeps what it returns; the next sends reuse it."
+		if strings.TrimSpace(params["expires"]) != "" {
+			note += " It is used for " + plain("expires") + ", then the flow runs again."
+		}
+		return AuthPreview{Lines: lines, Note: note + " When the server answers " + or("recover_on", "401") + " the flow runs again and the request is sent once more."}
 	}
 	return AuthPreview{}
 }

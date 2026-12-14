@@ -904,7 +904,8 @@
             "mtls",
             "ntlm",
             "httpsig",
-            "dpop"
+            "dpop",
+            "flow"
           ]
         },
         "use": false

@@ -21,6 +21,7 @@ func (c *Codec) DecodeManifest(file string, data []byte) (model.Manifest, diag.L
 	man := model.Manifest{Format: int(m.integer("format")), Meta: m.meta(), MinVersion: m.str("min_version"), File: file}
 	man.DependsOn = m.dependencies()
 	man.Variables = m.keyValues("variables")
+	man.Connections = m.connections()
 	man.Statuses = m.statuses()
 	man.Settings = c.settingsChild(d, m, settings.LayerCollection)
 	man.Hooks = m.hooks()
@@ -57,6 +58,7 @@ func (c *Codec) EncodeManifest(man model.Manifest) ([]byte, error) {
 	o.put("min_version", man.MinVersion)
 	o.put("depends_on", encodeDependencies(man.DependsOn))
 	o.put("variables", keyValues(man.Variables))
+	o.put("connections", encodeConnections(man.Connections))
 	o.put("statuses", encodeStatuses(man.Statuses))
 	o.put("settings", c.encodeSettings(man.Settings))
 	o.put("hooks", encodeHooks(man.Hooks))

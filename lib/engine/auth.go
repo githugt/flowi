@@ -27,7 +27,13 @@ func (x *execution) authenticate(ctx context.Context, b *built) (authx.Signer, b
 	if b.auth == nil || b.auth.Type == model.AuthMutualTLS {
 		return nil, true
 	}
-	signer, err := authx.New(*b.auth, x.authEnv())
+	var signer authx.Signer
+	var err error
+	if b.auth.Type == model.AuthFlow {
+		signer, err = x.newFlowSigner(*b.auth)
+	} else {
+		signer, err = authx.New(*b.auth, x.authEnv())
+	}
 	if err != nil {
 		x.failAuth(err)
 		return nil, false
@@ -102,15 +108,34 @@ func withQueryParam(raw, name, value string) string {
 	return u.String()
 }
 
+// recoverer is a Signer that can renew its credentials when a send was refused, and says so (a flow authentication).
+type recoverer interface {
+	authx.Signer
+	Recover(ctx context.Context, resp *httpx.Response) (bool, error)
+}
+
 // answerChallenge sends the request again, with credentials, when the
 // scheme answers a 401 (Digest) and the response to the first send is one.
 func (x *execution) answerChallenge(ctx context.Context, client *httpx.Client, signer authx.Signer, b *built, attempts []httpx.Attempt) ([]httpx.Attempt, error) {
-	ch, ok := signer.(authx.Challenger)
-	if !ok || len(attempts) == 0 {
+	if len(attempts) == 0 {
 		return attempts, nil
 	}
 	last := attempts[len(attempts)-1]
-	if last.Response == nil || !ch.Challenge(last.Response) {
+	switch s := signer.(type) {
+	case authx.Challenger:
+		if last.Response == nil || !s.Challenge(last.Response) {
+			return attempts, nil
+		}
+	case recoverer:
+		again, err := s.Recover(ctx, last.Response)
+		if err != nil {
+			x.failAuth(err)
+			return attempts, nil
+		}
+		if !again {
+			return attempts, nil
+		}
+	default:
 		return attempts, nil
 	}
 	if err := x.applyAuth(ctx, signer, b); err != nil {

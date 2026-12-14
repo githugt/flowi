@@ -13,7 +13,8 @@
   import EmptyState from './EmptyState.svelte'
   import TextInput from './TextInput.svelte'
   import Field from './Field.svelte'
-  import type { AuthField, AuthPreview as AuthPreviewView, AuthsView, NamedAuth, TokenView } from './lib/types'
+  import type { AuthField, AuthPreview as AuthPreviewView, AuthsView, FlowTrial, NamedAuth, TokenView } from './lib/types'
+  import { trialSummary } from './lib/flowtrial'
 
   let view = $state<AuthsView>({ auths: [], collections: [], schemes: [], forms: {} })
 
@@ -75,6 +76,22 @@
   function open(a: NamedAuth) {
     opened = a.key
     draft = draftOf(a)
+    trial = null
+  }
+
+  // "Try it" of a flow authentication: runs the saved flow for real (it makes its calls) and shows what it would send.
+  let trial = $state<FlowTrial | null>(null)
+  let trying = $state(false)
+  async function tryIt(a: NamedAuth) {
+    trying = true
+    trial = null
+    try {
+      trial = (await AuthsService.Try(a.key, app.tree?.selected ?? '')) as unknown as FlowTrial
+    } catch (e) {
+      ui.toast(String((e as Error)?.message ?? e).replace(/^Error: /, ''), 'error')
+    } finally {
+      trying = false
+    }
   }
 
   // Closing the form, or opening another authentication's, asks first when the form holds edits that are not saved.
@@ -249,6 +266,19 @@
           <Field label="Description"><TextInput value={draft.description} ontext={(t) => (draft.description = t)} /></Field>
           <AuthFields fields={fieldsOf(a)} onparam={(n, t) => (draft.values[n] = t)} />
           <AuthPreview {preview} />
+          {#if a.scheme === 'scheme:flow' && draft.scheme === 'scheme:flow'}
+            <div class="try">
+              <Button disabled={trying || dirty} title={dirty ? 'Save first: it tries the saved authentication' : 'Run the flow and show what it would send'} onclick={() => tryIt(a)}>{trying ? 'Signing in…' : 'Try it'}</Button>
+              {#if dirty}<span class="muted">Save to try the changes.</span>{/if}
+            </div>
+            {#if trial}
+              <div class="trial" class:bad={!trial.ok} role="status">
+                <strong>{trial.ok ? 'Signed in' : 'Did not sign in'}</strong>
+                <span class="muted">{trialSummary(trial)}</span>
+                {#each trial.items as it}<code>{it.where === 'cookie' ? 'Cookie: ' + it.name + '=' + it.value : it.where === 'query' ? '?' + it.name + '=' + it.value : it.name + ': ' + it.value}</code>{/each}
+              </div>
+            {/if}
+          {/if}
           {#if a.uses.length}<p class="muted">Used by {a.uses.join(', ')}.</p>{/if}
           <div class="actions"><Button variant="primary" onclick={() => saveAndClose(a)}>Save</Button>{#if dirty}<span class="muted" role="status">Unsaved changes</span>{/if}</div>
         </div>
@@ -280,6 +310,10 @@
   .new { display: flex; align-items: flex-end; gap: 10px; margin: 12px 0; }
   .grow { flex: 1; min-width: 0; }
   .form { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; }
+  .try { display: flex; align-items: center; gap: 10px; }
+  .trial { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); }
+  .trial.bad strong { color: var(--warn); }
+  .trial code { overflow-wrap: anywhere; }
   .typebar, .actions { display: flex; align-items: center; gap: 10px; }
   .typebar { flex-direction: column; align-items: flex-start; gap: 3px; }
   .label { color: var(--muted); font-size: var(--fs-xs); }

@@ -135,17 +135,31 @@ func TestSettingsService_State_Given_no_choice_When_read_Then_density_is_comfort
 	}
 }
 
-func TestSettingsService_State_Given_no_choice_When_read_Then_the_view_is_simple_and_a_choice_is_kept(t *testing.T) {
+func TestSettingsService_State_Given_no_choice_When_read_Then_the_view_is_advanced_and_a_choice_is_kept(t *testing.T) {
 	app, _ := fixture(t)
 	svc := app.Settings()
 
 	before := svc.State().Appearance.View
-	svc.Set("appearance.view", "advanced")
+	svc.Set("appearance.view", "simple")
 	after := svc.State().Appearance.View
 
 	// Before: the window had one view, with every control; there was no way to ask for fewer.
-	if before != "simple" || after != "advanced" {
-		t.Fatalf("view before %q, after %q; want simple then advanced", before, after)
+	if before != "advanced" || after != "simple" {
+		t.Fatalf("view before %q, after %q; want advanced then simple", before, after)
+	}
+}
+
+func TestSettingsService_State_Given_no_choice_When_read_Then_the_view_switch_is_shown_and_can_be_hidden(t *testing.T) {
+	app, _ := fixture(t)
+	svc := app.Settings()
+
+	before := svc.State().Appearance.ViewSwitch
+	svc.Set("appearance.view_switch", "false")
+	after := svc.State().Appearance.ViewSwitch
+
+	// Before: the Simple | Advanced switch was always in the tab bar, for people who never use it too.
+	if !before || after {
+		t.Fatalf("view switch before %v, after %v; want shown then hidden", before, after)
 	}
 }
 

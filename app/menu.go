@@ -62,6 +62,7 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 		menuAction{"Replayer…", "", "replayer"},
 		menuAction{"Checks…", "", "checks"},
 		menuAction{"Authentications…", "", "auths"},
+		menuAction{"Connections…", "", "connections"},
 		menuAction{"Blueprints…", "", "blueprints"},
 		menuAction{"Tracing…", "", "tracing"},
 		menuAction{"Trash…", "", "trash"},
