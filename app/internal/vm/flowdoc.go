@@ -31,7 +31,7 @@ const maxUndo = 200
 // construction, which matters more here than memory (flows are small).
 type FlowDoc struct {
 	graphView bool // draw branches as arrows to lanes and attached actions with their request
-	b         Backend
+	b         FlowsBackend
 	w         *Worker
 	coll      model.Collection
 	target    flowi.FlowTarget
@@ -59,7 +59,7 @@ type FlowDoc struct {
 }
 
 // NewFlowDoc opens flow f of collection c and loads its layout.
-func NewFlowDoc(b Backend, w *Worker, c model.Collection, f model.Flow) *FlowDoc {
+func NewFlowDoc(b FlowsBackend, w *Worker, c model.Collection, f model.Flow) *FlowDoc {
 	d := &FlowDoc{b: b, w: w, coll: c, target: flowi.FlowTarget{Collection: c.Manifest.ID, Flow: f.ID},
 		positions: map[string]model.Point{}, collapsed: map[string]bool{}}
 	d.load(f)

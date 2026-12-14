@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import editor from '../FlowEditor.svelte?raw'
-import types from './types.ts?raw'
+import models from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js?raw'
 
 import { withShortcut } from './shortcuttip'
 
@@ -9,8 +9,9 @@ describe('undo and redo labels', () => {
     // Before: the buttons showed only on or off; the text comes from Go (vm.DescribeChange).
     expect(editor).toContain('withShortcut(view.undoLabel')
     expect(editor).toContain('withShortcut(view.redoLabel')
-    expect(types).toContain('undoLabel: string')
-    expect(types).toContain('redoLabel: string')
+    // types.ts aliases the generated FlowView, so these fields exist when Go has them.
+    expect(models).toContain('this["undoLabel"]')
+    expect(models).toContain('this["redoLabel"]')
   })
 
   it('names the shortcut in the tooltip, for the platform', () => {

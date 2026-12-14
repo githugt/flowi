@@ -36,7 +36,7 @@
     let stale = false
     RequestService.SendsTo(view.node).then((s) => {
       if (stale) return
-      const got = s as unknown as SendsTo
+      const got = s
       changed = lastEnv !== undefined && lastEnv !== got.environment
       lastEnv = got.environment
       sends = got

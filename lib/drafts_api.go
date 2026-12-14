@@ -144,9 +144,9 @@ func (w *Workspace) SaveDraft(id model.ID, dir string) error {
 	return nil
 }
 
-// DiscardDraft unmounts draft id and deletes its files and its data
+// discardDraft unmounts draft id and deletes its files and its data
 // (history, saved responses, cookies). User folders are never touched.
-func (w *Workspace) DiscardDraft(id model.ID) error {
+func (w *Workspace) discardDraft(id model.ID) error {
 	w.draftsMu.Lock()
 	defer w.draftsMu.Unlock()
 	root, ok := w.draftRoot(id)

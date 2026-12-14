@@ -313,7 +313,7 @@ func (r *Record) Rows() (count int, truncated bool) {
 	if r.Kind != KindDataset {
 		return 0, false
 	}
-	body, ok := r.Body.JSON.(map[string]any)
+	body, ok := r.Body.Parsed().(map[string]any)
 	if !ok {
 		return 0, false
 	}

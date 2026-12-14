@@ -13,6 +13,7 @@
   import TemplateField from './TemplateField.svelte'
   import { requestVocabulary } from './lib/vocabulary'
   import KVRows from './KVRows.svelte'
+  import KafkaSchemaFields from './KafkaSchemaFields.svelte'
   import EmptyState from './EmptyState.svelte'
   import { parseDuration, showDuration } from './lib/duration'
   import { mergeBinding, optionNames } from './lib/binding'
@@ -38,12 +39,12 @@
   function putAsync(change: (b: AsyncBlock) => void) {
     const b = structuredClone($state.snapshot(a!.block)) as AsyncBlock
     change(b)
-    RequestService.SetAsync(node, b as never)
+    RequestService.SetAsync(node, b)
   }
   function putGRPC(change: (b: GRPCBlock) => void) {
     const b = structuredClone($state.snapshot(g!.block)) as GRPCBlock
     change(b)
-    RequestService.SetGRPC(node, b as never)
+    RequestService.SetGRPC(node, b)
   }
   const putReceive = (change: (r: Receive) => void) => {
     const edit = (b: { Receive: Receive | null }) => {
@@ -65,11 +66,11 @@
   const msgText = $derived(msg.JSON || msg.Text)
   function setMessage(text: string, json = isJSON) {
     const body = json ? { JSON: text, Text: '' } : { JSON: '', Text: text }
-    if (a) putAsync((b) => ((b.Send ??= { Body: { JSON: '', Text: '', File: '', Form: null, Multipart: null }, Headers: null }), (b.Send.Body = { ...b.Send.Body, ...body })))
+    if (a) putAsync((b) => ((b.Send ??= { Body: { JSON: '', Text: '', File: '', Form: [], Multipart: [], GraphQL: null }, Headers: [] }), (b.Send.Body = { ...b.Send.Body, ...body })))
     else putGRPC((b) => (b.Body = { ...b.Body, ...body }))
   }
   async function prettify() {
-    const [pretty, ok] = (await RequestService.PrettyJSON(msgText)) as unknown as [string, boolean]
+    const [pretty, ok] = (await RequestService.PrettyJSON(msgText))
     if (ok) setMessage(pretty)
     else ui.toast('The message is not valid JSON, so it cannot be formatted. A template must be inside a string to count as JSON.', 'error')
   }
@@ -78,13 +79,27 @@
   const AUTH = 'auth'
   const binding = $derived(a?.block.Binding ?? [])
   const credentialNames = $derived(a?.credentials ?? [])
-  const options = $derived(binding.filter((kv) => kv.Key !== AUTH && !credentialNames.includes(kv.Key)))
+  const allOptions = $derived(binding.filter((kv) => kv.Key !== AUTH && !credentialNames.includes(kv.Key)))
+  // A Kafka request's Schema Registry bindings have a form of their own, so the generic option table leaves them out.
+  const isKafka = $derived(a?.block.Protocol === 'kafka')
+  const registryKeys = ['value.format', 'value.subject', 'value.schema_id', 'value.message', 'registry.url', 'registry.username', 'registry.password']
+  const managed = $derived(isKafka ? allOptions.filter((kv) => registryKeys.includes(kv.Key)) : [])
+  const options = $derived(allOptions.filter((kv) => !managed.includes(kv)))
+  const registryFormat = $derived(binding.find((kv) => kv.Key === 'value.format')?.Value || 'none')
+  const registryValue = (key: string) => binding.find((kv) => kv.Key === key)?.Value ?? ''
+  function setRegistry(key: string, value: string) {
+    if (key === 'registry.password') return setCredential(key, value)
+    const rest = allOptions.filter((kv) => kv.Key !== key)
+    putBinding(value === '' ? rest : [...rest, { Key: key, Value: value, Description: '', Disabled: false }], authMode, credentials)
+  }
+  // The credentials the Credentials tab lists: a Kafka request's registry password is in the Schema Registry form.
+  const shownCredentialNames = $derived(isKafka ? credentialNames.filter((n) => n !== 'registry.password') : credentialNames)
   const credentials = $derived(binding.filter((kv) => credentialNames.includes(kv.Key)))
   const authMode = $derived(binding.find((kv) => kv.Key === AUTH)?.Value || 'default')
   // Azure Service Bus: look at the queue, or receive and remove what is kept.
   const readMode = $derived(options.find((kv) => kv.Key === 'read')?.Value || 'lock')
   function setReadMode(mode: string) {
-    putBinding([...options.filter((kv) => kv.Key !== 'read'), { Key: 'read', Value: mode, Description: '' }], authMode, credentials)
+    putBinding([...options.filter((kv) => kv.Key !== 'read'), { Key: 'read', Value: mode, Description: '', Disabled: false }], authMode, credentials)
   }
   // Each key is written once, and an option named like a sign-in value goes to Credentials (and says so),
   // so the two tabs never drop or double each other's rows.
@@ -99,7 +114,7 @@
   const suggestedNames = $derived(optionNames(a?.bindings ?? [], credentialNames))
   const setCredential = (name: string, value: string) => {
     const others = credentials.filter((c) => c.Key !== name)
-    putBinding(options, authMode, value ? [...others, { Key: name, Value: value, Description: '' }] : others)
+    putBinding(options, authMode, value ? [...others, { Key: name, Value: value, Description: '', Disabled: false }] : others)
   }
 
   // ---- gRPC schema files
@@ -158,7 +173,7 @@
   {#if a.cloud && authMode !== 'explicit'}
     <EmptyState icon="auth" title="The provider's own credentials" hint="Found the provider's usual way (its environment variables, profile or signed-in session). Pick “Credentials written here” above to set them for this request." compact />
   {:else}
-    {#each credentialNames as name}
+    {#each shownCredentialNames as name}
       <Field label={name}><TextInput mono secret={sensitiveName(name)} placeholder={'{{secret.' + name + '}}'} value={credentials.find((c) => c.Key === name)?.Value ?? ''} ontext={(t) => setCredential(name, t)} /></Field>
     {/each}
     <p class="muted-note">Keep credentials out of the file: use <code>{'{{secret.name}}'}</code>.</p>
@@ -177,8 +192,9 @@
       <p class="muted-note">Nothing is locked, removed or counted as delivered. A later run sees the same messages again.</p>
     {/if}
   {/if}
+  {#if isKafka}<KafkaSchemaFields format={registryFormat} valueOf={registryValue} onset={setRegistry} />{/if}
   {#if options.length}<p class="muted-note">The protocol's own options. Known names: {suggestedNames.join(', ') || 'none'}.{credentialNames.length ? ' Sign-in values are in the Credentials tab.' : ''}</p>{/if}
-  <KVRows rows={options} keyLabel="option" suggestKeys={suggestedNames} onchange={(rows) => putBinding(rows, authMode, credentials)}
+  <KVRows rows={options} keyLabel="option" suggestKeys={suggestedNames} onchange={(rows) => putBinding([...managed, ...rows], authMode, credentials)}
     empty={{ icon: 'binding', title: 'No protocol options', hint: suggestedNames.length ? `The protocol's own options, such as ${suggestedNames.join(', ')}.` : 'This protocol takes no options of its own.', add: 'Add option' }} />
 {:else if section === 'Proto' && g}
   <p class="muted-note">Schema: {g.source === 'files' ? 'the .proto files below' : 'the server’s reflection (no files listed)'}.</p>

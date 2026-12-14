@@ -43,7 +43,7 @@ type SettingRow struct {
 //
 // All methods run on the UI goroutine; Save runs the write on the worker.
 type Request struct {
-	b          Backend
+	b          RequestBackend
 	w          *Worker
 	schemas    *Schemas       // made by Schemas on first use
 	methods    []grpcx.Method // the methods of a gRPC request's schema, as last loaded
@@ -102,7 +102,7 @@ type writeJob struct {
 }
 
 // NewRequest returns the view-model for request r of collection c.
-func NewRequest(b Backend, w *Worker, c model.Collection, r model.Request) *Request {
+func NewRequest(b RequestBackend, w *Worker, c model.Collection, r model.Request) *Request {
 	vm := &Request{b: b, w: w, coll: c, target: flowi.RequestTarget{Collection: c.Manifest.ID, Request: r.ID}}
 	vm.load(r)
 	return vm
@@ -1042,9 +1042,9 @@ type AvailableSetting struct {
 }
 
 // httpOnlySetting reports whether a setting only means something to an HTTP request: redirects, cookies, the HTTP
-// version, default headers and the download threshold.
+// version, default headers, the download threshold and the check of responses against an OpenAPI description.
 func httpOnlySetting(key string) bool {
-	return strings.HasPrefix(key, "http.") || strings.HasPrefix(key, "downloads.")
+	return strings.HasPrefix(key, "http.") || strings.HasPrefix(key, "downloads.") || key == "validate_responses"
 }
 
 // AvailableSettings lists the settings that may be written in a request
@@ -1095,4 +1095,12 @@ func (r *Request) RelativeToRoot(path string) (rel string, ok bool) {
 		return "", false
 	}
 	return filepath.ToSlash(rel), true
+}
+
+// RequestBackend is what Request uses of the workspace.
+type RequestBackend interface {
+	OverlaysBackend
+	PreferencesBackend
+	RequestsBackend
+	SchemaStoreBackend
 }

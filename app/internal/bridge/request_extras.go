@@ -359,7 +359,7 @@ const bigPin = 1 << 20
 // Before: a binary response pinned as an empty body and a 10 MiB JSON body was committed, and neither was said.
 func pinBodyNote(b engine.Body) string {
 	switch {
-	case b.Size > 0 && b.Text == "" && b.JSON == nil:
+	case b.Size > 0 && b.Text == "" && b.Parsed() == nil:
 		return "The body is binary or too large to keep as text, so only the headers are pinned."
 	case b.Size >= bigPin:
 		return "The body is " + vm.SizeText(b.Size) + ", and it is committed with the collection."

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -42,48 +43,48 @@ type typedInput struct {
 
 // chainFacts is what is known of the responses of a collection's requests.
 type chainFacts struct {
-	fields []sourceField
-	values recordedValues // (request, field) → the values seen there
+	fields []analysis.SourceField
+	values analysis.RecordedValues // (request, field) → the values seen there
 	seen   map[string]bool
 }
 
 // factsOf gathers the fields of the stored response schemas, of the stored responses (rows of a query included) and of
 // the bodies learned by sending a request from the builder.
 func factsOf(c model.Collection, schemas []schemaInput, records []engine.Record, learned map[string]any) chainFacts {
-	f := chainFacts{fields: sourceFieldsOf(schemas), values: recordedValues{}, seen: map[string]bool{}}
+	f := chainFacts{fields: sourceFieldsOf(schemas), values: analysis.RecordedValues{}, seen: map[string]bool{}}
 	for _, s := range f.fields {
-		f.seen[s.request] = true
+		f.seen[s.Request] = true
 	}
 	add := func(request string, body any) {
-		walkValues(body, "$", "", func(path, name string, v any) {
+		analysis.WalkValues(body, "$", "", func(path, name string, v any) {
 			f.seen[request] = true
 			key := [2]string{request, path}
 			if f.values[key] == nil {
 				f.values[key] = map[string]bool{}
 			}
-			f.values[key][scalarText(v)] = true
-			if !slices.ContainsFunc(f.fields, func(s sourceField) bool { return s.request == request && s.field == path }) {
+			f.values[key][analysis.ScalarText(v)] = true
+			if !slices.ContainsFunc(f.fields, func(s analysis.SourceField) bool { return s.Request == request && s.Field == path }) {
 				typ := "string"
 				if _, isNumber := v.(float64); isNumber {
 					typ = "number"
 				}
-				f.fields = append(f.fields, sourceField{request: request, field: path, name: name, typ: typ})
+				f.fields = append(f.fields, analysis.SourceField{Request: request, Field: path, Name: name, Type: typ})
 			}
 		})
 	}
 	for _, rec := range records {
-		if rec.Body.JSON == nil || (rec.Kind == "" && (rec.Status < 200 || rec.Status > 299)) {
+		if rec.Body.Parsed() == nil || (rec.Kind == "" && (rec.Status < 200 || rec.Status > 299)) {
 			continue
 		}
-		add(rec.RequestPath, rec.Body.JSON)
+		add(rec.RequestPath, rec.Body.Parsed())
 	}
 	for _, path := range slices.Sorted(maps.Keys(learned)) {
 		add(path, learned[path])
 	}
 	byPath := requestsByPath(c)
 	for i := range f.fields {
-		if r, ok := byPath[f.fields[i].request]; ok && f.fields[i].node == "" {
-			f.fields[i].node = linkRequestNode(c, r)
+		if r, ok := byPath[f.fields[i].Request]; ok && f.fields[i].Node == "" {
+			f.fields[i].Node = linkRequestNode(c, r)
 		}
 	}
 	return f
@@ -116,7 +117,7 @@ func thingsOf(r model.Request) []string {
 	}
 	if v.Async != nil {
 		out = append(out, resourceWords(v.Async.Channel)...)
-	} else if res := resourceOf(r); res != "" {
+	} else if res := analysis.ResourceOf(r); res != "" {
 		out = append(out, resourceWords(res)...)
 	}
 	return out
@@ -154,13 +155,13 @@ func isTokenName(name string) bool {
 
 // matchesValue ranks how well a field of a request's response supplies a typed value: 3 it held that very value, 2 it
 // is named like it, 1 it is the id of a request about the same thing, 0 it does not.
-func matchesValue(s sourceField, r model.Request, t typedValue, facts chainFacts) int {
-	switch name := compactName(s.name); {
-	case distinctive(t.Literal) && facts.values[[2]string{s.request, s.field}][t.Literal]:
+func matchesValue(s analysis.SourceField, r model.Request, t typedValue, facts chainFacts) int {
+	switch name := compactName(s.Name); {
+	case analysis.Distinctive(t.Literal) && facts.values[[2]string{s.Request, s.Field}][t.Literal]:
 		return 3
 	case name == compactName(t.Name) || (t.Thing != "" && name == compactName(t.Thing)+"id") || (t.key != "" && t.spot != spotChannel && name == compactName(t.key)):
 		return 2
-	case name == "id" && shallowID(s.field) && isAbout(r, t.Thing):
+	case name == "id" && shallowID(s.Field) && isAbout(r, t.Thing):
 		return 1
 	}
 	return 0
@@ -186,8 +187,8 @@ func sourcesFor(c model.Collection, request string, t typedValue, facts chainFac
 		if t.Token {
 			source := PageLinkSource{From: r.Path, Node: linkRequestNode(c, r), Status: linkAssumed, how: howSign, Reasons: []string{"it signs in"}}
 			for _, s := range facts.fields {
-				if s.request == r.Path && isTokenName(s.name) {
-					source.Field, source.Status = s.field, linkSuggested
+				if s.Request == r.Path && isTokenName(s.Name) {
+					source.Field, source.Status = s.Field, linkSuggested
 					break
 				}
 			}
@@ -216,25 +217,25 @@ func sourcesFor(c model.Collection, request string, t typedValue, facts chainFac
 		} else if needs(r.Path, t.Thing) {
 			continue // "get an order" needs the order id it would be asked for
 		}
-		best, bestRank := sourceField{}, 0
+		best, bestRank := analysis.SourceField{}, 0
 		for _, s := range facts.fields {
-			if s.request != r.Path {
+			if s.Request != r.Path {
 				continue
 			}
 			rank := matchesValue(s, r, t, facts)
 			if how == howMake && rank == 2 && !isAbout(r, t.Thing) {
 				rank = 0 // creating a payment is no way to get the order id it was given
 			}
-			if rank > bestRank || (rank == bestRank && rank > 0 && len(s.field) < len(best.field)) {
+			if rank > bestRank || (rank == bestRank && rank > 0 && len(s.Field) < len(best.Field)) {
 				best, bestRank = s, rank
 			}
 		}
-		source := PageLinkSource{From: r.Path, Node: linkRequestNode(c, r), Field: best.field, Type: best.typ, Status: linkSuggested, how: how}
+		source := PageLinkSource{From: r.Path, Node: linkRequestNode(c, r), Field: best.Field, Type: best.Type, Status: linkSuggested, how: how}
 		switch {
 		case bestRank == 3:
 			source.Status, source.Reasons = linkSeen, []string{"a response of it held " + t.Literal}
 		case bestRank > 0:
-			source.Reasons = []string{"its response has " + best.field}
+			source.Reasons = []string{"its response has " + best.Field}
 		case facts.seen[r.Path] || !isAbout(r, t.Thing):
 			continue
 		case how == howMake:

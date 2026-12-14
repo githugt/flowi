@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -269,32 +270,35 @@ func TestRunner_Start_Given_a_flow_Then_it_runs_as_that_flow_with_the_unticked_s
 
 // Before: nothing ended a run from the window.
 func TestRunner_Cancel_Given_the_window_is_closed_while_a_run_goes_Then_the_run_is_cancelled(t *testing.T) {
-	// Arrange
-	app, b, _ := runShop(t)
-	hold := make(chan struct{})
-	b.NextRun = &vmtest.Running{Hold: hold, Result: engine.RunResult{Status: engine.StatusCancelled}}
-	_, _ = app.Run().Open("c:C1", "")
-	_, _ = app.Run().Start(false)
-	tried := func() context.Context {
-		b.Mu.Lock()
-		defer b.Mu.Unlock()
-		return b.LastTryContext
-	}
-	for tried() == nil {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		app, b, _ := runShop(t)
+		hold := make(chan struct{})
+		b.NextRun = &vmtest.Running{Hold: hold, Result: engine.RunResult{Status: engine.StatusCancelled}}
+		_, _ = app.Run().Open("c:C1", "")
+		_, _ = app.Run().Start(false)
+		tried := func() context.Context {
+			b.Mu.Lock()
+			defer b.Mu.Unlock()
+			return b.LastTryContext
+		}
+		synctest.Wait() // the run goroutine has reached its backend call
+		if tried() == nil {
+			t.Fatal("the run never reached the backend")
+		}
 
-	// Act
-	app.Run().Cancel()
-	<-tried().Done()
-	close(hold)
-	app.Run().WaitRun()
-	v, _ := app.Run().View()
+		// Act
+		app.Run().Cancel()
+		<-tried().Done()
+		close(hold)
+		app.Run().WaitRun()
+		v, _ := app.Run().View()
 
-	// Assert
-	if v.Result == nil || v.Result.Status != "cancelled" {
-		t.Fatalf("result %+v", v.Result)
-	}
+		// Assert
+		if v.Result == nil || v.Result.Status != "cancelled" {
+			t.Fatalf("result %+v", v.Result)
+		}
+	})
 }
 
 // Before: a window that was not open answered with a Go error string.
@@ -343,43 +347,44 @@ func TestRunner_Open_Given_a_request_row_and_a_folder_row_Then_the_window_lists_
 // Before: an update that came within 33 ms of the last one was dropped, so while a slow step ran the window still showed
 // the step before it as unfinished.
 func TestRunner_Start_Given_steps_that_end_in_quick_succession_before_a_slow_one_Then_the_window_still_hears_of_them(t *testing.T) {
-	// Arrange
-	app, b, pub := runShop(t)
-	hold := make(chan struct{})
-	b.NextRun = &vmtest.Running{Hold: hold, Result: engine.RunResult{Status: engine.StatusPassed}, EventList: []engine.Event{
-		engine.NodeStarted{Node: "create"}, engine.NodeFinished{Node: "create", Status: engine.StatusPassed},
-		engine.NodeStarted{Node: "get"},
-	}}
-	_, _ = app.Run().Open("c:C1", "")
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		app, b, pub := runShop(t)
+		hold := make(chan struct{})
+		b.NextRun = &vmtest.Running{Hold: hold, Result: engine.RunResult{Status: engine.StatusPassed}, EventList: []engine.Event{
+			engine.NodeStarted{Node: "create"}, engine.NodeFinished{Node: "create", Status: engine.StatusPassed},
+			engine.NodeStarted{Node: "get"},
+		}}
+		_, _ = app.Run().Open("c:C1", "")
 
-	// Act
-	_, _ = app.Run().Start(false)
+		// Act
+		_, _ = app.Run().Start(false)
 
-	// Assert
-	states := func() string {
-		pub.mu.Lock()
-		defer pub.mu.Unlock()
-		v, _ := pub.last["runner"].(bridge.RunWindow)
-		var out []string
-		for _, g := range v.Groups {
-			for _, r := range g.Steps {
-				if r.Result != nil {
-					out = append(out, r.ID+" "+r.Result.State)
+		// Assert
+		states := func() string {
+			pub.mu.Lock()
+			defer pub.mu.Unlock()
+			v, _ := pub.last["runner"].(bridge.RunWindow)
+			var out []string
+			for _, g := range v.Groups {
+				for _, r := range g.Steps {
+					if r.Result != nil {
+						out = append(out, r.ID+" "+r.Result.State)
+					}
 				}
 			}
+			return strings.Join(out, ", ")
 		}
-		return strings.Join(out, ", ")
-	}
-	want := "orders/create passed, orders/get running"
-	for until := time.Now().Add(2 * time.Second); states() != want && time.Now().Before(until); {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if got := states(); got != want {
-		t.Errorf("while the run goes the window shows %q, want %q", got, want)
-	}
-	if _, err := app.Run().Open("c:C1", ""); err == nil {
-		t.Error("opening another run while one goes should be refused, not cancel it")
-	}
-	close(hold)
-	app.Run().WaitRun()
+		want := "orders/create passed, orders/get running"
+		time.Sleep(time.Second) // fake time: lets the update throttle fire
+		synctest.Wait()
+		if got := states(); got != want {
+			t.Errorf("while the run goes the window shows %q, want %q", got, want)
+		}
+		if _, err := app.Run().Open("c:C1", ""); err == nil {
+			t.Error("opening another run while one goes should be refused, not cancel it")
+		}
+		close(hold)
+		app.Run().WaitRun()
+	})
 }

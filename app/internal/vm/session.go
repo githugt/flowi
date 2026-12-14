@@ -198,7 +198,8 @@ func budgetBodies(items []StoredExchange, budget, one int) {
 			continue
 		}
 		cp := *rec
-		cp.Body.Text, cp.Body.Base64, cp.Body.JSON, cp.Body.Dropped = "", "", nil, why
+		cp.Body = cp.Body.WithoutTree()
+		cp.Body.Text, cp.Body.Base64, cp.Body.Dropped = "", "", why
 		items[i].Record = &cp
 	}
 }
@@ -209,16 +210,15 @@ func budgetBodies(items []StoredExchange, budget, one int) {
 // Before: Body.JSON was written next to Body.Text and was not counted in the budget, so a JSON body took about twice
 // the room in history.json that the budget allowed for it.
 func withoutParsedJSON(rec *engine.Record) *engine.Record {
-	if rec == nil || (rec.Body.JSON == nil && (rec.Request.Body == nil || rec.Request.Body.JSON == nil)) {
+	if rec == nil {
 		return rec
 	}
 	cp := *rec
-	if cp.Body.JSON != nil && cp.Body.Text != "" {
-		cp.Body.JSON = nil
+	if cp.Body.Text != "" {
+		cp.Body = cp.Body.WithoutTree() // a received body's tree is lazy: asking whether it has one would parse it
 	}
-	if b := cp.Request.Body; b != nil && b.JSON != nil && b.Text != "" {
-		nb := *b
-		nb.JSON = nil
+	if b := cp.Request.Body; b != nil && b.Text != "" {
+		nb := b.WithoutTree()
 		cp.Request.Body = &nb
 	}
 	return &cp
@@ -237,7 +237,7 @@ func reparseJSON(rec *engine.Record) {
 }
 
 func restoreJSON(b *engine.Body, contentType string) {
-	if b.JSON != nil || b.Text == "" || b.ParseErr != "" || b.Dropped != "" {
+	if b.Parsed() != nil || b.Text == "" || b.ParseErr != "" || b.Dropped != "" {
 		return
 	}
 	media, _, err := mime.ParseMediaType(contentType)

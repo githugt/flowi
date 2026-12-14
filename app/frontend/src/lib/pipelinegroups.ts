@@ -4,7 +4,6 @@ export interface PipelineStep {
   kind: string
   title: string
   state: string
-  [key: string]: unknown
 }
 export interface PipelineGroup<T extends PipelineStep = PipelineStep> {
   title: string

@@ -180,7 +180,7 @@ func TestSaveStatuses_should_write_the_manifest_and_make_the_status_usable(t *te
 	if err != nil || use != nil {
 		t.Fatal(err, use)
 	}
-	list, _ := w.Statuses(c.Manifest.ID)
+	list, _ := w.statuses(c.Manifest.ID)
 	if len(list) != 6 || list[5] != (model.Status{Name: "needs-design", Color: "pink", Icon: "bookmark"}) {
 		t.Fatalf("list %+v", list)
 	}
@@ -207,7 +207,7 @@ func TestTagsInUse_should_list_what_the_collection_carries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := w.TagsInUse(target.Collection)
+	got, err := w.tagsInUse(target.Collection)
 
 	if err != nil || !slices.Equal(got, []model.TagUse{{Tag: "alpha", Count: 1}, {Tag: "zeta", Count: 1}}) {
 		t.Fatalf("got %+v %v", got, err)

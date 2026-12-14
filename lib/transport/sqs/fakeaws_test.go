@@ -192,7 +192,7 @@ func (f *fakeSQS) receiveMessage(ctx context.Context, in map[string]any) map[str
 		if msgs := f.takeVisible(in); len(msgs) > 0 || time.Now().After(deadline) {
 			return map[string]any{"Messages": msgs}
 		}
-		time.Sleep(2 * time.Millisecond)
+		time.Sleep(2 * time.Millisecond) // the fake emulates SQS long polling over a real socket
 	}
 }
 

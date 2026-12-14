@@ -12,7 +12,7 @@ import (
 
 func writeTestOverlay(t *testing.T, w *Workspace, c model.ID, ov model.Overlay) {
 	t.Helper()
-	if err := w.WriteOverlay(c, ov, SaveOptions{}); err != nil {
+	if err := w.writeOverlay(c, ov, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -176,9 +176,9 @@ func (w *Workspace) MoveFolder(collection model.ID, tree, from, to string) error
 	return err
 }
 
-// DeleteFolder removes the folder path under tree of collection and
+// deleteFolder removes the folder path under tree of collection and
 // everything in it. Callers ask first when it holds anything.
-func (w *Workspace) DeleteFolder(collection model.ID, tree, path string) error {
+func (w *Workspace) deleteFolder(collection model.ID, tree, path string) error {
 	c, dir, err := w.folderDir(diag.CodeWriteFolderPath, collection, tree, path)
 	if err != nil {
 		return err

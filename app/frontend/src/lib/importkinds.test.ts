@@ -4,7 +4,9 @@ import wizard from '../ImportScreen.svelte?raw'
 import offer from '../PasteOffer.svelte?raw'
 
 const ids = ['openapi', 'asyncapi', 'proto', 'arazzo', 'postman', 'bruno', 'insomnia', 'thunderclient', 'hoppscotch', 'openrpc', 'har', 'http', 'curl', 'mermaid']
-const kinds = ids.map((id) => ({ id, label: id }))
+const groupOf: Record<string, string> = { openapi: 'Descriptions', asyncapi: 'Descriptions', proto: 'Descriptions', arazzo: 'Descriptions', openrpc: 'Descriptions',
+  postman: 'Other tools', bruno: 'Other tools', insomnia: 'Other tools', thunderclient: 'Other tools', hoppscotch: 'Other tools', har: 'Captures', http: 'Captures', curl: 'Captures', mermaid: 'Sketches' }
+const kinds = ids.map((id) => ({ id, label: id, group: groupOf[id] }))
 
 describe('import kinds', () => {
   it('groups the 14 kinds and loses none', () => {
@@ -15,8 +17,8 @@ describe('import kinds', () => {
     expect(groups.flatMap((g) => g.kinds.map((k) => k.id)).sort()).toEqual([...ids].sort())
   })
 
-  it('puts a kind it does not know in More, and skips an empty group', () => {
-    const groups = groupKinds([{ id: 'curl', label: 'curl' }, { id: 'new-thing', label: 'New' }])
+  it('puts a kind with no group in More, and skips an empty group', () => {
+    const groups = groupKinds([{ id: 'curl', label: 'curl', group: 'Captures' }, { id: 'new-thing', label: 'New' }])
 
     expect(groups.map((g) => g.title)).toEqual(['Captures', 'More'])
   })

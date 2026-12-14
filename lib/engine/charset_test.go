@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/internal/httpx"
@@ -51,8 +53,8 @@ func TestResponseBody_Given_a_json_body_with_a_bom_Then_it_is_parsed(t *testing.
 
 	b := bodyOf("application/json", raw)
 
-	if b.JSON == nil || b.ParseErr != "" {
-		t.Fatalf("JSON=%v ParseErr=%q, want it parsed", b.JSON, b.ParseErr)
+	if b.Parsed() == nil || b.ParseError() != "" {
+		t.Fatalf("JSON=%v ParseErr=%q, want it parsed", b.Parsed(), b.ParseError())
 	}
 }
 
@@ -85,22 +87,26 @@ func TestResponseBody_Given_a_decoded_content_encoding_Then_it_is_recorded(t *te
 	}
 }
 
-func TestJsonSource_should_read_a_plain_or_marked_UTF8_body_in_place_and_convert_the_rest(t *testing.T) {
-	// Before: every JSON body was copied from the text back into bytes before it was parsed.
-	plain := []byte(`{"a":1}`)
-	marked := append([]byte{0xEF, 0xBB, 0xBF}, plain...)
+func TestResponseBody_should_parse_a_marked_or_converted_JSON_body_on_first_use(t *testing.T) {
+	// Before: every JSON body was parsed (and copied from text to bytes) when it was received, read or not.
+	h := http.Header{"Content-Type": {"application/json"}}
+	marked := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"a":1}`)...)
+	latin := []byte("{\"a\":\"\xe9\"}")
+	hl := http.Header{"Content-Type": {"application/json; charset=windows-1252"}}
 
-	gotPlain := jsonSource(plain, "", true, string(plain))
-	gotMarked := jsonSource(marked, "", true, string(plain))
-	gotLatin := jsonSource([]byte{0xE9}, "windows-1252", true, "é")
+	gotMarked := responseBody(&httpx.Response{Header: h, Body: marked, Size: int64(len(marked))})
+	gotLatin := responseBody(&httpx.Response{Header: hl, Body: latin, Size: int64(len(latin))})
 
-	if &gotPlain[0] != &plain[0] {
-		t.Error("a plain UTF-8 body was copied")
+	if gotMarked.JSON != nil || gotLatin.JSON != nil {
+		t.Error("the body was parsed before anything read it")
 	}
-	if string(gotMarked) != string(plain) || &gotMarked[0] != &marked[3] {
-		t.Errorf("a body with a byte-order mark: %q", gotMarked)
+	if m, ok := gotMarked.Parsed().(map[string]any); !ok || m["a"] != json.Number("1") {
+		t.Errorf("a body with a byte-order mark: %v", gotMarked.Parsed())
 	}
-	if string(gotLatin) != "é" {
-		t.Errorf("a converted body: %q", gotLatin)
+	if m, ok := gotLatin.Parsed().(map[string]any); !ok || m["a"] != "é" {
+		t.Errorf("a converted body: %v", gotLatin.Parsed())
+	}
+	if out, err := json.Marshal(gotMarked); err != nil || !strings.Contains(string(out), `"json":{"a":1}`) {
+		t.Errorf("an unread body must still be saved with its tree: %s %v", out, err)
 	}
 }

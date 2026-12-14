@@ -46,15 +46,15 @@ describe('wheelReader', () => {
 })
 
 // @ts-ignore
-import canvas from '../Canvas.svelte?raw'
+import canvas from './canvasgestures.svelte.ts?raw'
 
 describe('canvas pointer', () => {
   // Before: a right click on the background started a pan and cleared the selection.
   it('ignores a right click on the background', () => {
-    expect(canvas).toMatch(/function onbackground\(e: PointerEvent\) \{\s*if \(e\.button === 2\) return/)
+    expect(canvas).toMatch(/onbackground = \(e: PointerEvent\) => \{\s*if \(e\.button === 2\) return/)
   })
   it('reads wheel events through wheelReader', () => {
-    expect(canvas).toContain('readWheel(e)')
+    expect(canvas).toContain('#readWheel(e)')
     expect(canvas).not.toContain('Math.exp(-e.deltaY')
   })
 })

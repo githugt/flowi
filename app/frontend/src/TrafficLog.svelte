@@ -34,6 +34,7 @@
       ['Matched request', t.request],
       ['Version', t.version],
       ['Answered with', t.example ? `${t.example}${t.source ? ` (${t.source})` : ''}` : ''],
+      ['About this answer', t.sourceNote],
       ['Delay added', t.delay],
       ['Time to answer', t.duration],
       ['From', t.remote],
@@ -63,7 +64,7 @@
       <span class="v"><Verb verb={t.method} short /></span>
       <span class="path" title={t.path}>{t.path}</span>
       <span class="code"><Status block tone={tone(t.status)}>{t.status}</Status></span>
-      <span class="match" title="How the call was answered">{t.match}{t.request ? ' · ' + t.request : ''}</span>
+      <span class="match" title="How the call was answered">{t.match}{t.request ? ' · ' + t.request : ''}{#if t.synthesized}<span class="synth" title={t.sourceNote}>synthesized</span>{/if}</span>
       <span class="took num {tookTone(t.duration)}">{t.duration}</span>
     </button>
     {#if open === t.seq}
@@ -106,6 +107,7 @@
   .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
   /* Fixed widths, so the rows of 200 and 404 line up whatever the status and how it was answered say. */
   .match { flex: none; width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .synth { margin-left: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--tint-accent); color: var(--accent); font-size: var(--fs-sm); }
   .took { flex: none; width: 58px; text-align: right; color: var(--muted); font-family: var(--mono); }
   .took.slow { color: var(--warn); }
   .took.verySlow { color: var(--fail-text); }

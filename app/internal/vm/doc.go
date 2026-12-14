@@ -6,4 +6,7 @@
 // that the Worker's poster delivers on the UI goroutine. Screens in
 // package ui only bind these to widgets, so the behaviour is tested here
 // headlessly.
+//
+// Backend is split by role (backend_*.go: RequestsBackend, FlowsBackend, VaultBackend…). A view-model takes the roles it
+// uses, not Backend, and the fake in vmtest and the adapter in internal/backend keep one file per role.
 package vm

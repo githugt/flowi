@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -170,7 +171,7 @@ func roleOf(r model.Request) string {
 			return role
 		}
 	}
-	switch methodOf(r) {
+	switch analysis.MethodOf(r) {
 	case "POST":
 		return roleCreate
 	case "PUT", "PATCH":

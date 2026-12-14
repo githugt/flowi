@@ -206,17 +206,3 @@ func TestLinksOf_Given_a_decision_whose_field_is_gone_When_built_Then_it_is_kept
 		t.Fatalf("stale = %+v", l.Stale)
 	}
 }
-
-func TestScoreLink_Given_only_a_common_name_matching_When_scored_Then_it_is_weak(t *testing.T) {
-	// Arrange
-	target := linkRequest("a", "a", "GET", "{{env.base}}/pets/{{id}}")
-	source := linkRequest("b", "b", "POST", "{{env.base}}/owners")
-
-	// Act
-	score, reasons := scoreLink("id", target, sourceField{name: "id"}, source, false)
-
-	// Assert
-	if bandOf(score) != "weak" || len(reasons) != 1 {
-		t.Fatalf("score %d, reasons %v", score, reasons)
-	}
-}

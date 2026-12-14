@@ -50,7 +50,7 @@
     lastSent
     app.tree
     WelcomeService.Journal()
-      .then((v) => (sent = !!(v as unknown as { entries?: unknown[] } | undefined)?.entries?.length))
+      .then((v) => (sent = !!(v)?.entries?.length))
       .catch(() => {})
   })
   const checked = $derived(checkAdded() || Object.values(app.requests).some((r) => !!r?.current?.Assert?.length))

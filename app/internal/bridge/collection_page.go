@@ -17,7 +17,6 @@ import (
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
-	"github.com/githugt/flowi/lib/template"
 )
 
 // CollectionService backs the page of one collection: what it is about, its state, what it uses and how it is set up.
@@ -584,12 +583,7 @@ func pageEndpointsOf(in pageInput) []PageEndpoint {
 }
 
 // pageDefaultVersion is the index of the version a request opens on: the one named by its default, else the first.
-func pageDefaultVersion(r model.Request) int {
-	if i := slices.IndexFunc(r.Versions, func(v model.RequestVersion) bool { return v.Label == r.Default }); i >= 0 {
-		return i
-	}
-	return 0
-}
+func pageDefaultVersion(r model.Request) int { return analysis.DefaultVersion(r) }
 
 // pageFolder is the folder a request path is in, "" for the top.
 func pageFolder(p string) string {
@@ -600,25 +594,7 @@ func pageFolder(p string) string {
 }
 
 // pageURLPath is the path of a request's URL without its host, its template base ({{env.base_url}}) or its query.
-func pageURLPath(u string) string {
-	u, _, _ = template.CutOutside(u, '?')
-	if strings.HasPrefix(u, "{{") {
-		if _, rest, ok := strings.Cut(u, "}}"); ok {
-			u = rest
-		}
-	}
-	if _, rest, ok := strings.Cut(u, "://"); ok {
-		_, path, found := strings.Cut(rest, "/")
-		u = "/" + path
-		if !found {
-			u = "/"
-		}
-	}
-	if !strings.HasPrefix(u, "/") {
-		u = "/" + u
-	}
-	return u
-}
+func pageURLPath(u string) string { return analysis.URLPath(u) }
 
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")

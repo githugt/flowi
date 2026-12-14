@@ -2,52 +2,19 @@
 // popover on a variable. Go renders the pieces (the engine's own resolver) and says where each came from; this holds the
 // shapes it sends and the few words and colours the screen adds. Nothing here decides a value.
 import { bodyPath, type ChainPlan } from './chain'
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
 
-export type SendSource = 'text' | 'env' | 'secret' | 'generator' | 'value' | 'missing'
+export type SendSource = string // text, env, secret, generator, value or missing
 
-/** One part of the line: literal text, or what one {{placeholder}} gives. A secret's text is the mask. */
-export interface SendPiece {
-  text: string
-  /** The placeholder between the braces; '' for literal text. */
-  expr: string
-  source: SendSource
-}
+export type SendPiece = bridge.SendPieceView
 
-export interface SendsTo {
-  environment: string
-  pieces: SendPiece[]
-  /** The line as text, for copying: a secret is the mask, a missing value is ⟨name⟩. */
-  text: string
-  error: string
-}
+export type SendsTo = bridge.SendsToView
 
-export interface VarRow {
-  environment: string
-  /** set, inherited, missing, secret or secret-unset. */
-  state: string
-  value: string
-  /** For an inherited value: the environment it comes from. */
-  source: string
-  current: boolean
-}
+export type VarRow = bridge.VarRowView
 
-export type CardKind = 'env' | 'secret' | 'generator' | 'runtime' | 'expression'
+export type CardKind = string // env, secret, generator, runtime or expression
 
-export interface VarCard {
-  expr: string
-  name: string
-  kind: CardKind
-  environment: string
-  /** What the variable is now, in a sentence: Go words it. */
-  text: string
-  /** A secret in the selected environment: hidden, and set through the vault. */
-  secret: boolean
-  value: string
-  set: boolean
-  rows: VarRow[]
-  canSet: boolean
-  error: string
-}
+export type VarCard = bridge.VarCardView
 
 /** Whether any part of the address is a {{variable}}. */
 export function hasVariable(s: SendsTo | null): boolean {

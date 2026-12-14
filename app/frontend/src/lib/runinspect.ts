@@ -3,34 +3,14 @@
 // Before: a failed run showed its failing step and nothing about the earlier step that began the trouble.
 import { formatSpan } from './timeline'
 import { statusMark } from './statusmark'
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
+import type { Opt } from './types'
 
-export interface DiffLine {
-  kind: 'same' | 'add' | 'del'
-  text: string
-}
+export type DiffLine = bridge.BodyLineView
 
-export interface InspectedStep {
-  id: string
-  status: string
-  /** Go's answer: the step failed, errored or was aborted. */
-  failed: boolean
-  startMs: number
-  durationMs: number
-  baseStatus?: string
-  baseStartMs: number
-  baseDurationMs: number
-  changed: boolean
-}
+export type InspectedStep = Opt<bridge.InspectedStepView, 'baseStatus'>
 
-export interface FirstDifference {
-  step: string
-  what: 'status' | 'sent' | 'received'
-  /** Follows the step's name: "it got something else back". */
-  text: string
-  lines: DiffLine[]
-  /** The step is the one that failed: nothing before it differs. */
-  failing: boolean
-}
+export type FirstDifference = bridge.FirstDifferenceView
 
 /** A named value (a variable, an extracted value, a declared output) beside the same value of the baseline run. */
 export interface ValueRow {
@@ -43,49 +23,13 @@ export interface ValueRow {
   gone: boolean
 }
 
-export interface OutcomeRow {
-  name: string
-  /** The steps the outcome leads to; none when it leads nowhere. */
-  to: string[]
-  /** A named outcome fired with no step connected to it. */
-  dangling: boolean
-}
+export type OutcomeRow = bridge.OutcomeRowView
 
-export interface RunInspection {
-  runId: string
-  baselineId: string
-  steps: InspectedStep[]
-  first?: FirstDifference
-  failure?: { step: string; text: string }
-  vars: { name: string; before: string; after: string; hadBefore: boolean; hadAfter: boolean }[]
-  /** The flow's declared outputs as the run ended. */
-  produced: ValueRow[]
-}
+export type RunInspection = Opt<bridge.RunInspectionView, 'first' | 'failure'>
 
-export interface StepInspection {
-  sent: DiffLine[]
-  received: DiffLine[]
-  checks: { name: string; detail?: string; passed: boolean }[]
-  problems: string[]
-  /** The flow's variables as the step left them, beside the baseline's; `hasVars` says the run kept them for the step. */
-  vars: ValueRow[]
-  hasVars: boolean
-  /** Both runs kept the request's headers and body, so `sent` compares them. */
-  sentFull: boolean
-  /** This run kept the request's headers and body for the step. */
-  hasRequest: boolean
-  outcomes: OutcomeRow[]
-  extracted: ValueRow[]
-}
+export type StepInspection = bridge.StepInspectionView
 
-/** A variable a re-run from a step would read from the last run, offered for a change. */
-export interface PartInput {
-  name: string
-  value: string
-  /** The last run's value held a secret, which a run does not keep. */
-  masked?: boolean
-  readers: string[]
-}
+export type PartInput = Opt<bridge.PartInputView, 'masked'>
 
 /** The variables the person changed, by name: only those whose text differs from what the last run ended with. */
 export function changedInputs(inputs: PartInput[], draft: Record<string, string>): Record<string, string> {
@@ -163,7 +107,7 @@ export function filterDockRows(rows: DockRow[], filter: DockFilter): DockRow[] {
 }
 
 /** The step the dock opens on: the canvas selection when the run has it, else the step that failed, else the first. */
-export function pickStep(steps: InspectedStep[], selected: string, failure?: { step: string }): string {
+export function pickStep(steps: InspectedStep[], selected: string, failure?: { step: string } | null): string {
   if (steps.some((s) => s.id === selected)) return selected
   if (failure && steps.some((s) => s.id === failure.step)) return failure.step
   return steps[0]?.id ?? ''

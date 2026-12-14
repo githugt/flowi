@@ -58,7 +58,7 @@ type Exchange struct {
 
 // Send sends requests and keeps the latest exchange.
 type Send struct {
-	b         Backend
+	b         SendBackend
 	w         *Worker
 	ws        *Workspace
 	log       *RunLog
@@ -86,7 +86,7 @@ type flight struct {
 
 // NewSend returns the send view-model. Sends use ws's selected
 // environment, log their events to log and add results to history.
-func NewSend(b Backend, w *Worker, ws *Workspace, log *RunLog, history *History) *Send {
+func NewSend(b SendBackend, w *Worker, ws *Workspace, log *RunLog, history *History) *Send {
 	return &Send{b: b, w: w, ws: ws, log: log, history: history, shown: map[flowi.RequestTarget]*Exchange{}, flights: map[flowi.RequestTarget]*flight{}, errs: map[flowi.RequestTarget]string{}, refused: map[flowi.RequestTarget]bool{}}
 }
 
@@ -745,7 +745,7 @@ func exchangeBytes(ex Exchange) int {
 // heldBytes is a body's content, and for JSON its parsed form too, which takes about three times the text again.
 func heldBytes(b engine.Body) int {
 	n := len(b.Text) + len(b.Base64)
-	if b.JSON != nil {
+	if b.Parsed() != nil {
 		n += 3 * len(b.Text)
 	}
 	return n
@@ -830,4 +830,11 @@ func promptLine(p engine.AuthPrompted) string {
 		return "open " + p.URL + " and enter the code " + p.Code
 	}
 	return "open " + p.URL + " to sign in"
+}
+
+// SendBackend is what Send uses of the workspace.
+type SendBackend interface {
+	ProtocolsBackend
+	RequestsBackend
+	ResponsesBackend
 }

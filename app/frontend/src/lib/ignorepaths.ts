@@ -1,18 +1,18 @@
 // Fields the ambient comparison leaves out: the ones that change on every send (an id, a timestamp), so the marks that
 // are left mean something. A field is ignored by pattern: a place in the body with every list position written [*],
-// so ignoring $.items[0].id ignores the id of every item, not only the first.
+// so ignoring $.items[0].id ignores the id of every item, not only the first. The Go side (lib/respdiff) reads the
+// patterns and leaves the fields out of the comparison (RequestService.CompareIgnoring); this file only writes them
+// and keeps them in the browser's storage.
 // Before: a field that always changed would have been marked on every send, and people learn to stop looking at marks.
 import { childPath } from './jsonpath'
 
-/** Any position of a list in a pattern. */
-const ANY = Symbol('any index')
-export type Step = string | number | typeof ANY
+export type Step = string | number
 
 /** The most patterns kept for one request: a list longer than that is a body that should be compared another way. */
 export const MAX_IGNORED = 50
 
-/** The steps of a path written the way childPath writes it ($.a['x-id'][0]), or of a pattern ($.a[*]); null for anything else. */
-export function parseSteps(path: string, pattern = false): Step[] | null {
+/** The steps of a path written the way childPath writes it ($.a['x-id'][0]); null for anything else. */
+export function parseSteps(path: string): Step[] | null {
   if (!path.startsWith('$')) return null
   const out: Step[] = []
   let i = 1
@@ -32,9 +32,6 @@ export function parseSteps(path: string, pattern = false): Step[] | null {
       if (j >= path.length) return null
       out.push(name)
       i = j + 2
-    } else if (pattern && path.startsWith('[*]', i)) {
-      out.push(ANY)
-      i += 3
     } else {
       const m = /^\[(\d+)\]/.exec(path.slice(i))
       if (!m) return null
@@ -103,19 +100,6 @@ export function ignorePattern(path: string): string | null {
   return steps.reduce<string>((p, s) => (typeof s === 'number' ? `${p}[*]` : childPath(p, s as string)), '$')
 }
 
-/** Whether a pattern covers a path. */
-export function patternMatches(pattern: string, path: string): boolean {
-  const want = parseSteps(pattern, true)
-  const have = parseSteps(path)
-  if (!want || !have || want.length !== have.length) return false
-  return want.every((w, i) => (w === ANY ? typeof have[i] === 'number' : w === have[i]))
-}
-
-/** Whether any of the patterns covers the path. */
-export function isIgnored(path: string, patterns: readonly string[]): boolean {
-  return patterns.some((p) => patternMatches(p, path))
-}
-
 /** The patterns after one more is added: no duplicate, no more than MAX_IGNORED. */
 export function withPattern(patterns: readonly string[], pattern: string): string[] {
   if (patterns.includes(pattern)) return [...patterns]
@@ -136,7 +120,7 @@ export function parseIgnored(raw: string | null): Record<string, string[]> {
     const out: Record<string, string[]> = {}
     for (const [node, list] of Object.entries(v)) {
       if (!Array.isArray(list)) continue
-      const keep = list.filter((p): p is string => typeof p === 'string' && parseSteps(p, true) !== null).slice(0, MAX_IGNORED)
+      const keep = list.filter((p): p is string => typeof p === 'string' && p.startsWith('$')).slice(0, MAX_IGNORED)
       if (keep.length) out[node] = keep
     }
     return out

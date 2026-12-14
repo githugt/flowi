@@ -381,3 +381,27 @@ func TestReplayer_Start_Given_it_was_closed_Then_does_not_start(t *testing.T) {
 		t.Fatalf("state %v, served %d times", r.State(), len(b.ServedWith))
 	}
 }
+
+// Before: the replayer screen had no Strict switch, so a call that broke the API description was answered as usual.
+func TestReplayer_Start_Given_strict_Then_it_is_served_strict(t *testing.T) {
+	b := &vmtest.Backend{}
+	r, q := startReplayer(t, b)
+
+	r.Start(vm.ReplayerForm{Addr: "127.0.0.1:0", Strict: true})
+	q.run(1)
+
+	if len(b.ServedWith) != 1 || !b.ServedWith[0].Strict {
+		t.Fatalf("served with %+v", b.ServedWith)
+	}
+}
+
+func TestReplayer_Start_Given_strict_with_forwarding_Then_says_so_and_does_not_start(t *testing.T) {
+	b := &vmtest.Backend{}
+	r, _ := startReplayer(t, b)
+
+	r.Start(vm.ReplayerForm{Strict: true, Forward: "pass", ForwardTo: "https://api.example.com"})
+
+	if r.State() != vm.ReplayerStopped || r.Err() == "" || len(b.ServedWith) != 0 {
+		t.Fatalf("state %v err %q served %d", r.State(), r.Err(), len(b.ServedWith))
+	}
+}

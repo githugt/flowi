@@ -91,8 +91,8 @@ func responseOf(rec engine.Record, req *http.Request) *http.Response {
 
 func bodyBytes(b engine.Body) []byte {
 	switch {
-	case b.JSON != nil:
-		data, err := json.Marshal(b.JSON)
+	case b.Parsed() != nil:
+		data, err := json.Marshal(b.Parsed())
 		if err != nil {
 			return nil
 		}

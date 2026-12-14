@@ -32,7 +32,7 @@
     const mine = ++asked
     const want = group
     try {
-      const v = (await EnvironmentService.Compare(want)) as unknown as EnvCompareView
+      const v = (await EnvironmentService.Compare(want))
       if (mine !== asked) return
       view = v
       load = READY

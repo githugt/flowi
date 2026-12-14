@@ -38,6 +38,9 @@ type ReplayerForm struct {
 	Latency  string // a duration such as 250ms; blank uses the serve.latency setting
 	Sequence bool
 	CORS     bool
+	// Strict answers a call that breaks the API description (unknown path or method, bad parameters, an invalid
+	// body) with a 400 problem document. It cannot be combined with forwarding.
+	Strict bool
 	// Forward is what happens to a call no saved response can answer: "" answers it as not found, "pass" sends it to
 	// a real API and relays the answer, "save" also saves the answer so the next such call is replayed.
 	Forward string
@@ -72,7 +75,7 @@ type ReplayerForm struct {
 // and one waiting for the server to finish; both end when the server has
 // stopped. Close waits for them.
 type Replayer struct {
-	b  Backend
+	b  ServingBackend
 	w  *Worker
 	wg tracker
 
@@ -104,7 +107,7 @@ func (r *Replayer) cancelFunc() context.CancelFunc {
 }
 
 // NewReplayer returns a stopped replayer.
-func NewReplayer(b Backend, w *Worker) *Replayer { return &Replayer{b: b, w: w} }
+func NewReplayer(b ServingBackend, w *Worker) *Replayer { return &Replayer{b: b, w: w} }
 
 // OnChange registers f to run (on the UI goroutine) after anything changes.
 func (r *Replayer) OnChange(f func()) { r.onChange = append(r.onChange, f) }
@@ -206,7 +209,7 @@ func (r *Replayer) Start(form ReplayerForm) {
 			o.Latency = latency
 		}
 		o.RecordFolder = strings.TrimSpace(form.RecordFolder)
-		o.Sequence, o.CORS, o.RecordTo, o.NoTriggers, o.NoSchedules = form.Sequence, form.CORS, form.RecordTo, true, true
+		o.Sequence, o.CORS, o.Strict, o.RecordTo, o.NoTriggers, o.NoSchedules = form.Sequence, form.CORS, form.Strict, form.RecordTo, true, true
 		o.RecordHAR, o.Faults = strings.TrimSpace(form.RecordHAR), faults
 		o.Forward, o.ForwardTo, o.ForwardOnly, o.ForwardEnv = form.Forward, strings.TrimSpace(form.ForwardTo), splitList(form.ForwardOnly), form.Env
 		o.CaptureCalls = true // the screen opens a call to show what it carried
@@ -241,6 +244,9 @@ var errReplayerClosed = errors.New("the replayer was closed")
 
 // checkForward refuses what forwarding cannot do, with a plainer message than the library's.
 func checkForward(form ReplayerForm) error {
+	if form.Strict && form.Forward != "" {
+		return errors.New("strict mode refuses the calls the API description does not have, and forwarding sends them on: turn one of them off")
+	}
 	switch form.Forward {
 	case "":
 		if strings.TrimSpace(form.ForwardTo) != "" || strings.TrimSpace(form.ForwardOnly) != "" {

@@ -11,10 +11,10 @@ const style = (text: string) => /<style[^>]*>([\s\S]*?)<\/style>/.exec(text)?.[1
 describe('the response pane marks a response against the last good one', () => {
   it('asks the comparison the Actions menu already has, for the baseline that skips errors', () => {
     // Before: the comparison was only on demand and took the send right before, an error included.
-    expect(pane).toContain('RequestService.CompareWith(node, id)')
+    expect(pane).toContain('RequestService.CompareIgnoring(node, id, ignore)')
     expect(pane).toContain('pickBaseline(exchanges, pickedBaseline || null)')
     expect(pane).toContain('isBaselineCode(r?.code)')
-    expect(pane).toContain('buildMarks(diffed.diff, baselineAt, ignored)')
+    expect(pane).toContain('buildMarks(diffed.diff, baselineAt)')
   })
 
   it('does not ask Go again for an event that changed nothing it uses', () => {

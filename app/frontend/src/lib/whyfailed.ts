@@ -18,7 +18,7 @@ export function pinLines(d: Diagnosis | undefined, bodyText: string): (number | 
 }
 
 /** The marks for the body editor: one for each rejected field that has a line. Nothing for another kind of failure. */
-export function fieldMarks(d: Diagnosis | undefined, bodyText: string): FieldMark[] {
+export function fieldMarks(d: Diagnosis | null | undefined, bodyText: string): FieldMark[] {
   if (d?.kind !== 'validation') return []
   const lines = pinLines(d, bodyText)
   const out: FieldMark[] = []

@@ -35,7 +35,7 @@ func TestOrderDesk_Given_two_sends_When_answered_Then_the_id_differs_and_the_ord
 	first, _ := d.answer(engine.Record{Status: 201})
 	second, _ := d.answer(engine.Record{Status: 201})
 
-	a, b := first.Body.JSON.(map[string]any), second.Body.JSON.(map[string]any)
+	a, b := first.Body.Parsed().(map[string]any), second.Body.Parsed().(map[string]any)
 	if a["id"] == b["id"] {
 		t.Fatalf("both sends answered with id %v: an id that never changes cannot be ignored", a["id"])
 	}

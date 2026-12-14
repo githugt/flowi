@@ -23,6 +23,7 @@ export function serveCommand(f: ReplayerView['form']): string {
   words.push(...flag('replay-addr', f.addr), ...flag('latency', f.latency))
   if (f.sequence) words.push('--sequence')
   if (f.cors) words.push('--cors')
+  if (f.strict) words.push('--strict')
   if (f.forward) {
     words.push(...flag('forward', f.forward), ...flag('forward-to', f.forwardTo))
     for (const api of splitList(f.forwardOnly)) words.push(...flag('forward-only', api))

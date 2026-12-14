@@ -23,7 +23,7 @@ export function setFollowRun(on: boolean) {
 }
 
 /** The step a run is at: the last one that is running, in the order the run listed them; '' when none is. */
-export function runningStep(statuses: Record<string, string>): string {
+export function runningStep(statuses: Record<string, string | undefined>): string {
   let at = ''
   for (const [id, s] of Object.entries(statuses)) if (s === 'running') at = id
   return at

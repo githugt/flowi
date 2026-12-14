@@ -74,7 +74,7 @@ func accessWorkspace(t *testing.T, srv *httptest.Server) (*Workspace, FlowTarget
 	}
 	for user, name := range map[string]string{"a": "alice", "b": "bob"} {
 		ov := model.Overlay{Name: name, Shared: []model.OverlayOp{{Verb: model.OverlaySet, Path: "headers.X-User", Value: user}}}
-		if err := w.WriteOverlay(m.ID, ov, SaveOptions{}); err != nil {
+		if err := w.writeOverlay(m.ID, ov, SaveOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}

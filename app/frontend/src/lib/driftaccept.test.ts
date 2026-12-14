@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { acceptLabel, canAccept, pending, settledNote } from './driftaccept'
 import type { DriftView } from './types'
 
-const diff = { path: '$.region', kind: 'new' as const, fails: false }
+const diff = { path: '$.region', kind: 'new' as const, fails: false, detail: '' }
 const row = (o: Partial<DriftView['requests'][number]>): DriftView['requests'][number] => ({ request: 'pets/get', version: '1', status: 200, noSchema: false, accepted: false, differences: [], ...o })
 const view = (requests: DriftView['requests']): DriftView => ({ runStatus: 'passed', failing: false, ci: '', requests })
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { credentialVariable, fieldFixedBody, fieldMarks, headerRowsWith, msUntil, pinLines, secondsLeft, settingRowsWith, whereWords } from './whyfailed'
-import type { Diagnosis, DiagnosisField, KV } from './types'
+import type { Diagnosis, DiagnosisField, DiagnosisFix, KV } from './types'
 
 const body = '{\n  "customer_id": "cus_9999",\n  "items": [\n    { "sku": "MUG-01", "qty": 0 }\n  ]\n}'
 
-const field = (over: Partial<DiagnosisField>): DiagnosisField => ({ field: 'x', message: 'bad', where: 'body', path: ['x'], ...over })
+const field = (over: Partial<DiagnosisField>): DiagnosisField => ({ field: 'x', message: 'bad', where: 'body', path: ['x'], ...over }) as DiagnosisField
 const diagnosis = (fields: DiagnosisField[], kind: Diagnosis['kind'] = 'validation'): Diagnosis => ({ kind, tone: 'bad', title: 't', sub: '', evidence: [], fields, fixes: [], reason: ['t'] })
 
 describe('pinLines', () => {
@@ -42,7 +42,7 @@ describe('fieldMarks', () => {
 })
 
 describe('fieldFixedBody', () => {
-  const fix = { kind: 'set-value' as const, label: 'Set to 1', value: '1' }
+  const fix = { kind: 'set-value' as const, label: 'Set to 1', value: '1' } as DiagnosisFix
 
   it('sets the number and keeps the rest of the text', () => {
     const f = field({ path: ['items', '0', 'qty'], fix })
@@ -62,7 +62,7 @@ describe('fieldFixedBody', () => {
 })
 
 describe('headerRowsWith', () => {
-  const kv = (Key: string, Value: string, Disabled?: boolean): KV => ({ Key, Value, Description: '', Disabled })
+  const kv = (Key: string, Value: string, Disabled?: boolean): KV => ({ Key, Value, Description: '', Disabled: Disabled ?? false })
 
   it('changes the row of that name whatever its case, and switches it on', () => {
     const got = headerRowsWith([kv('Accept', 'x'), kv('content-type', 'text/plain', true)], 'Content-Type', 'application/json')
@@ -111,7 +111,7 @@ describe('the wait', () => {
 })
 
 describe('credentialVariable', () => {
-  const h = (Key: string, Value: string, Disabled = false): KV => ({ Key, Value, Description: '', Disabled })
+  const h = (Key: string, Value: string, Disabled = false): KV => ({ Key, Value, Description: '', Disabled: Disabled ?? false })
 
   it.each([
     ['a bearer token from a variable', [h('Authorization', 'Bearer {{token}}')], undefined, 'token'],

@@ -15,6 +15,7 @@ import (
 	"github.com/githugt/flowi/lib/internal/nodes"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/settings"
+	"github.com/githugt/flowi/lib/template"
 	"github.com/githugt/flowi/lib/transport"
 	"github.com/githugt/flowi/lib/vault"
 )
@@ -101,6 +102,9 @@ type Deps struct {
 	// Dataset runs dataset queries (nil → the real stores, dataset.Default); tests pass fakes.
 	Dataset DatasetRunner
 	Vault   *vault.Vault
+	// Exprs keeps the compiled expressions of templates between sends and runs (nil: each is compiled every time). The
+	// owner of the Deps makes one with template.NewCache and keeps it as long as the Deps.
+	Exprs *template.Cache
 	// SecretProviders are the entries of the personal setting secrets.providers, which a secret declared with a
 	// provider and a reference is read through (nil: none defined). SecretRunner runs a provider's command (nil → a
 	// real command, without a shell); tests pass a fake.

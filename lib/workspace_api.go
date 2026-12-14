@@ -23,6 +23,7 @@ import (
 	"github.com/githugt/flowi/lib/serve/tokens"
 	"github.com/githugt/flowi/lib/settings"
 	"github.com/githugt/flowi/lib/store"
+	"github.com/githugt/flowi/lib/template"
 	"github.com/githugt/flowi/lib/vault"
 	"github.com/githugt/flowi/lib/workspace"
 )
@@ -129,6 +130,8 @@ type Workspace struct {
 	// last one opened (http.fresh_connections turns that off). It is reset when settings change and closed with the
 	// workspace; a flow run has a pool of its own.
 	sendPool *httpx.Pool
+	// exprs keeps the compiled template expressions of the sends and runs made from here.
+	exprs *template.Cache
 
 	// saved holds the values extract and set steps keep (keep:) for as long as the workspace is open.
 	saved *engine.Saved
@@ -206,6 +209,7 @@ func OpenWorkspace(ctx context.Context, o WorkspaceOptions) (*Workspace, diag.Li
 	w.flowAuth = engine.NewFlowAuthCache()
 	w.saved = engine.NewSaved()
 	w.sendPool = &httpx.Pool{}
+	w.exprs = template.NewCache()
 	w.store.SetRunning(o.Version)
 	ws, diags, err := workspace.LoadOrCreate(o.Paths, o.Name, codec, w.ids)
 	if err != nil {

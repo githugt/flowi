@@ -83,7 +83,7 @@
       (v) => {
         if (mine !== latest) return
         problem = ''
-        inspection = v as unknown as RunInspection
+        inspection = v
       },
       (e) => {
         if (mine !== latest) return
@@ -124,7 +124,7 @@
     const mine = ++detailLatest
     FlowService.InspectStep(node, runId, baselineId, step).then(
       (v) => {
-        if (mine === detailLatest) detail = v as unknown as StepInspection
+        if (mine === detailLatest) detail = v
       },
       (e) => {
         if (mine === detailLatest) {
@@ -151,7 +151,7 @@
     const step = selected
     try {
       const got = isLast ? await FlowService.PartInputs(node, step, 'from') : await FlowService.SavedPartInputs(node, runId, step)
-      editInputs = (got ?? []) as unknown as PartInput[]
+      editInputs = (got ?? [])
     } catch (e) {
       problem = errorText(e)
       return
@@ -176,7 +176,7 @@
   const baseLabel = $derived(baseline ? `${baseWord} (${baseline.label})` : '')
   async function copyReport() {
     try {
-      const report = (await FlowService.RunBugReport(node, runId, baselineId, baseLabel)) as unknown as { text: string; masked: string[] }
+      const report = (await FlowService.RunBugReport(node, runId, baselineId, baseLabel))
       await copy(report.text, 'for a bug report', bugReportNote(report.masked))
     } catch (e) {
       ui.toast(errorText(e), 'error')
@@ -207,7 +207,7 @@
     FlowService.InspectStep(node, runId, baselineId, step).then(
       (v) => {
         if (mine !== suggestLatest) return
-        const got = suggestCheck((v as unknown as StepInspection).received)
+        const got = suggestCheck((v).received)
         suggestion = got ? { step, ...got } : null
       },
       () => {

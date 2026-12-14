@@ -6,6 +6,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/githugt/flowi/app/internal/bridge"
@@ -63,7 +64,7 @@ func startHeldRun(t *testing.T) (*bridge.App, *vmtest.Backend, string, chan stru
 // runContext waits until the backend has been asked to run the flow, and returns the context it was given.
 func runContext(t *testing.T, b *vmtest.Backend) context.Context {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) { // real polling outside a synctest bubble; the backend call has no hook
 		b.Mu.Lock()
 		ctx := b.LastRunContext
 		b.Mu.Unlock()
@@ -105,19 +106,21 @@ func TestFlowServiceClose_Given_a_running_flow_When_its_tab_closes_Then_the_run_
 
 func TestFlowServiceClose_Given_a_closed_tab_When_a_late_event_arrives_Then_nothing_is_published(t *testing.T) {
 	// Before: a late run event re-created the flow in the page after its tab was closed.
-	app, b, node, hold, pub := startHeldRun(t)
-	runContext(t, b)
-	app.Flows().Close(node)
-	pub.reset()
+	synctest.Test(t, func(t *testing.T) {
+		app, b, node, hold, pub := startHeldRun(t)
+		runContext(t, b)
+		app.Flows().Close(node)
+		pub.reset()
 
-	close(hold) // the run's event channel ends after the tab is gone
+		close(hold)     // the run's event channel ends after the tab is gone
+		synctest.Wait() // every goroutine of the run and the actor has finished what it could do: a late publish would be in the log
 
-	time.Sleep(50 * time.Millisecond)
-	for _, n := range pub.seen() {
-		if n == "flow" || n == "flowrun" {
-			t.Fatalf("published %q for a closed tab", n)
+		for _, n := range pub.seen() {
+			if n == "flow" || n == "flowrun" {
+				t.Fatalf("published %q for a closed tab", n)
+			}
 		}
-	}
+	})
 }
 
 func TestAppShutdown_Given_a_running_flow_Then_the_run_is_cancelled(t *testing.T) {

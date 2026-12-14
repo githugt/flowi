@@ -34,7 +34,7 @@
   async function reload() {
     const mine = ++asked
     try {
-      const v = (await EnvironmentService.Manage()) as unknown as EnvManageView
+      const v = (await EnvironmentService.Manage())
       if (mine === asked) (view = v), (load = READY)
     } catch (e) {
       if (mine === asked) load = failed(e)
@@ -49,8 +49,8 @@
 
   // A change that would delete the comments of a file asks first, naming the environment; the same call with `drop`
   // set goes ahead. A call that fails rejects, so a prompt shows why and keeps what was typed.
-  async function perform(call: (drop: boolean) => Promise<unknown>, drop = false): Promise<void> {
-    const res = (await call(drop)) as unknown as EnvMoveView
+  async function perform(call: (drop: boolean) => Promise<{ refused: string }>, drop = false): Promise<void> {
+    const res = (await call(drop))
     if (res.refused) {
       ui.confirm(`Rewrite ${res.refused}?`, `The file of ${res.refused} has comments. Changing it rewrites the file without them.`, () => perform(call, true), 'Rewrite')
       return

@@ -2,35 +2,14 @@
 // string, a string that holds JSON laid out, and a JWT read open. The tree clips a value to one line.
 // Before: a long value ended in "…" and the only way to read it was to copy it out.
 import { contains } from './fold'
+import { parseSteps } from './ignorepaths'
 
 /** The value at a path written the way childPath writes it ($.a.b[0]['x-id']); undefined when the path leads nowhere. */
 export function valueAt(root: unknown, path: string): unknown {
-  if (!path.startsWith('$')) return undefined
+  const steps = parseSteps(path)
+  if (!steps) return undefined
   let cur = root
-  let i = 1
-  while (i < path.length) {
-    let key: string | number
-    if (path[i] === '.') {
-      const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(path.slice(i + 1))
-      if (!m) return undefined
-      key = m[0]
-      i += 1 + m[0].length
-    } else if (path.startsWith("['", i)) {
-      let j = i + 2
-      let name = ''
-      while (j < path.length && !(path[j] === "'" && path[j + 1] === ']')) {
-        if (path[j] === '\\' && path[j + 1] === "'") j++
-        name += path[j++]
-      }
-      if (j >= path.length) return undefined
-      key = name
-      i = j + 2
-    } else if (path[i] === '[') {
-      const m = /^\[(\d+)\]/.exec(path.slice(i))
-      if (!m) return undefined
-      key = Number(m[1])
-      i += m[0].length
-    } else return undefined
+  for (const key of steps) {
     if (cur === null || typeof cur !== 'object') return undefined
     cur = (cur as Record<string | number, unknown>)[key]
   }

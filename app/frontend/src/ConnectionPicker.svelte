@@ -16,7 +16,7 @@
   let { node, onpick }: { node: string; onpick: (name: string) => void } = $props()
 
   let choices = $state<ConnectionChoice[]>([])
-  const refresh = () => ConnectionsService.ForRequest(node).then((c) => (choices = (c ?? []) as unknown as ConnectionChoice[]), () => (choices = []))
+  const refresh = () => ConnectionsService.ForRequest(node).then((c) => (choices = (c ?? [])), () => (choices = []))
   onMount(() => {
     void refresh()
     return onEvent('connections', () => void refresh())

@@ -125,7 +125,7 @@ func TestSaveAsOverlay_should_keep_other_requests_parts_when_the_overlay_exists(
 	w := demoWorkspace(t)
 	target, base := overlayLoginTarget(t, w)
 	existing := model.Overlay{Name: "slow", Requests: []model.RequestOverlay{{Request: "other", Path: "other/req", Ops: []model.OverlayOp{{Verb: model.OverlaySet, Path: "url", Value: "x"}}}}}
-	if err := w.WriteOverlay(target.Collection, existing, SaveOptions{}); err != nil {
+	if err := w.writeOverlay(target.Collection, existing, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	edited := base
@@ -151,7 +151,7 @@ func TestWriteOverlay_should_refuse_an_operation_no_version_could_take(t *testin
 	bad := model.Overlay{Name: "bad", Shared: []model.OverlayOp{{Verb: model.OverlaySet, Path: "colour", Value: "red"}}}
 
 	// Act
-	err := w.WriteOverlay(target.Collection, bad, SaveOptions{})
+	err := w.writeOverlay(target.Collection, bad, SaveOptions{})
 
 	// Assert
 	var le *diag.ListError
@@ -164,7 +164,7 @@ func TestDeleteOverlay_should_remove_the_file(t *testing.T) {
 	// Arrange
 	w := demoWorkspace(t)
 	target, _ := overlayLoginTarget(t, w)
-	if err := w.WriteOverlay(target.Collection, model.Overlay{Name: "tmp", Shared: []model.OverlayOp{{Verb: model.OverlaySet, Path: "url", Value: "x"}}}, SaveOptions{}); err != nil {
+	if err := w.writeOverlay(target.Collection, model.Overlay{Name: "tmp", Shared: []model.OverlayOp{{Verb: model.OverlaySet, Path: "url", Value: "x"}}}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	ov, _ := w.Overlay(target.Collection, "tmp")
@@ -189,7 +189,7 @@ func TestSaveAsOverlay_should_not_repeat_shared_changes_in_the_request_part(t *t
 	w := demoWorkspace(t)
 	target, base := overlayLoginTarget(t, w)
 	tier := model.OverlayOp{Verb: model.OverlaySet, Path: "headers.X-Tier", Value: "vip"}
-	if err := w.WriteOverlay(target.Collection, model.Overlay{Name: "vip", Shared: []model.OverlayOp{tier}}, SaveOptions{}); err != nil {
+	if err := w.writeOverlay(target.Collection, model.Overlay{Name: "vip", Shared: []model.OverlayOp{tier}}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	edited := base

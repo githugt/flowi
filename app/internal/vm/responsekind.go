@@ -48,9 +48,9 @@ func imageTypes() map[string]bool {
 func ResponseKindOf(b engine.Body) ResponseKind {
 	media := mediaType(b.ContentType)
 	switch {
-	case b.Size == 0 && b.Text == "" && b.Base64 == "" && b.JSON == nil && b.File == "":
+	case b.Size == 0 && b.Text == "" && b.Base64 == "" && b.Parsed() == nil && b.File == "":
 		return RespNone
-	case b.JSON != nil:
+	case b.Parsed() != nil:
 		return RespJSON
 	case media == "application/pdf":
 		return RespPDF

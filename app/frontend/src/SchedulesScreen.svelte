@@ -24,7 +24,7 @@
   import { cronPreviewLine } from './lib/cronpreview'
   import { debounced } from './lib/debounce'
 
-  let view = $state<SchedulesView>({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '' }, schedules: [], flows: [], environments: [], triggerAddr: '', hasToken: false })
+  let view = $state<SchedulesView>({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '', error: '' }, schedules: [], flows: [], environments: [], triggerAddr: '', hasToken: false })
   // The first answer is not an empty list, and the schedules that come with it are not "added": they are not eased in.
   // `settled` is set after that first answer was drawn, so a schedule added after it is.
   let arrived = $state(false)
@@ -39,7 +39,7 @@
   let previewSeq = 0
   const askPreview = debounced(async (cron: string, tz: string) => {
     const mine = ++previewSeq
-    const p = (await SchedulesService.PreviewCron(cron, tz)) as unknown as CronPreview
+    const p = (await SchedulesService.PreviewCron(cron, tz))
     if (mine === previewSeq) preview = p
   }, 250)
   $effect(() => {

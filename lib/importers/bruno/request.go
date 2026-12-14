@@ -115,17 +115,11 @@ func (b requestBuilder) auth(mode string, v *model.RequestVersion) {
 	switch mode {
 	case "", "none":
 	case "bearer":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: b.t.Bearer(param(a, "token"))})
+		b.t.SetBearer(v, param(a, "token"))
 	case "basic":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: b.t.Basic(param(a, "username"), param(a, "password"))})
+		b.t.SetBasic(v, param(a, "username"), param(a, "password"))
 	case "apikey":
-		key := cmp.Or(param(a, "key"), "api_key")
-		value := b.t.APIKey(key, param(a, "value"))
-		if param(a, "placement") == "queryparams" {
-			v.Query = append(v.Query, model.KeyValue{Key: key, Value: value})
-			return
-		}
-		v.Headers = append(v.Headers, model.KeyValue{Key: key, Value: value})
+		b.t.SetAPIKey(v, param(a, "key"), param(a, "value"), param(a, "placement") == "queryparams")
 	default:
 		b.it.Unmapped("auth mode "+mode, "left out", "set the credentials up with headers or a pre-hook")
 	}

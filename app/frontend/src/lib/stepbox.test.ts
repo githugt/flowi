@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CLICK_SLOP, boxShown, dismissedFor, selectionKey, wasClick } from './stepbox'
 import canvas from '../Canvas.svelte?raw'
+// @ts-ignore
+import gestures from './canvasgestures.svelte.ts?raw'
 import editor from '../FlowEditor.svelte?raw'
 
 // The box under a selected step (what it took in and gave out) and the click on the empty canvas that closes it.
@@ -55,17 +57,17 @@ describe('whether the box of a step shows', () => {
 
 describe('the canvas and the editor', () => {
   it('Given a click on the empty canvas Then it never calls onselect: only the box is let go of', () => {
-    const background = canvas.slice(canvas.indexOf('function onbackground'), canvas.indexOf('// The cell of node i in a request block'))
+    const background = canvas.slice(canvas.indexOf('function backgroundClicked'), canvas.indexOf('// The arrow picked by a click'))
 
     expect(background).not.toContain('onselect(')
     expect(background).toContain('dismissedSel = dismissedFor(selection)')
   })
 
   it('Given a press on the empty canvas Then it starts a pan and decides on release, by how far it went', () => {
-    expect(canvas).toContain('dragging: true, background: true')
-    expect(canvas).toContain("if (p?.kind === 'pan' && p.background && wasClick(p.sx, p.sy, e.clientX, e.clientY, DRAG_THRESHOLD)) backgroundClicked()")
+    expect(gestures).toContain('dragging: true, background: true')
+    expect(gestures).toContain("if (p?.kind === 'pan' && p.background && wasClick(p.sx, p.sy, e.clientX, e.clientY, DRAG_THRESHOLD)) this.#d.backgroundClicked()")
     // The pointer-down no longer closes anything, so panning the view cannot.
-    const down = canvas.slice(canvas.indexOf('function onbackground'), canvas.indexOf('// A click on the empty canvas closes'))
+    const down = gestures.slice(gestures.indexOf('onbackground = '), gestures.indexOf('/** A press on a card'))
     expect(down).not.toContain('open = null')
     expect(down).not.toContain('dismissedSel')
   })

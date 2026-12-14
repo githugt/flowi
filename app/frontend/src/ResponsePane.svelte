@@ -40,15 +40,15 @@
   import { copy } from './lib/clip'
   import { sendAnnouncement } from './lib/announce'
   import { SEND_FAILED } from './lib/whyfailed'
-  import { bannerOver, showsPrevious } from './sendbanner'
-  import { failedTest } from './connectionverdict'
-  import ConnectionFailed from './ConnectionFailed.svelte'
+  import { bannerOver } from './sendbanner'
+    import ConnectionFailed from './ConnectionFailed.svelte'
   import { ui } from './lib/ui.svelte'
   import { replaceExampleText } from './lib/pinexample'
   import { app } from './lib/app.svelte'
   import { mediaKinds, pickShape, shapeIsFormat } from './lib/bodyshape'
   import BodyMedia from './BodyMedia.svelte'
   import DiagnosisCard from './DiagnosisCard.svelte'
+  import ConformanceNotes from './ConformanceNotes.svelte'
   import PickBar from './PickBar.svelte'
   import { markValueHintSeen, valueHint } from './lib/valuehint.svelte'
   import Checkbox from './Checkbox.svelte'
@@ -84,9 +84,10 @@
   // Before: the response tab, the body format, the search, the picked node and the scroll all started over.
   const kept = untrack(() => nodeUi(view.node))
   // The hook steps (the request itself is not one) and how they went.
+  // Go counts them and picks the Hooks tab's dot (vm.SummariseHooks).
   const hookSteps = $derived(view.pipeline.filter((p) => p.kind === 'node'))
-  const hookPassed = $derived(hookSteps.filter((p) => p.state === 'passed').length)
-  const hookFailed = $derived(hookSteps.filter((p) => p.state === 'failed').length)
+  const hookPassed = $derived(view.hooks.passed)
+  const hookFailed = $derived(view.hooks.failed)
   type RespTab = 'received' | 'sent' | 'timing' | 'messages' | 'pipeline'
   let pickedTab = $state<RespTab>((kept.respTab || 'received') as RespTab)
   // Simple has the response, the request sent and, when a send went wrong in a hook, the hooks: the other tabs are not drawn at all.
@@ -101,11 +102,11 @@
   // A send that did not go through: its reason, unless the "Why it failed" card is showing and says it already. It
   // speaks of "the previous response" only when an older response is really shown under it (Go says so: `older`).
   const banner = $derived(bannerOver(view.sendError, tab === 'received' && !!r?.diagnosis, r))
-  const previous = $derived(showsPrevious(r))
+  const previous = $derived(!!r?.showsPrevious)
   // A send that failed and left nothing of an answer shows why, and none of the empty result card, timings or toolbar.
   const noReply = $derived(!!r?.noReply)
   // The connection test of a message, database, file, HTTP or gRPC request, when it failed: the whole reason.
-  const testFailed = $derived(failedTest(view.connection))
+  const testFailed = $derived(view.connection?.failed ? view.connection : null)
   const announced = $derived(sendAnnouncement(view.sending, r, view.sendError ?? ''))
   // How the body is shown. Until one is picked, a dataset's rows are read as a table, a small JSON body as text and any
   // other response as a tree.
@@ -122,25 +123,20 @@
   }
   // Go ends the pipeline with the engine's own steps under a "Built in" heading (schema learning):
   // they run with every send, hooks or not, so they are drawn apart from the hooks.
-  const builtInAt = $derived(view.pipeline.findIndex((p, i) => p.kind === 'section' && view.pipeline[i + 1]?.kind === 'builtin'))
+  const builtInAt = $derived(view.hooks.builtInAt)
   const ownRows = $derived(builtInAt < 0 ? view.pipeline : view.pipeline.slice(0, builtInAt))
   const builtInRows = $derived(builtInAt < 0 ? [] : view.pipeline.slice(builtInAt))
   // The Hooks tab's dot: how the last send's hooks went.
-  const pipeTone = $derived.by(() => {
-    const steps = ownRows.filter((p) => p.kind !== 'section')
-    if (steps.some((p) => p.state === 'failed')) return 'bad'
-    if (steps.some((p) => p.state === 'running')) return 'run'
-    return steps.some((p) => p.state === 'passed') ? 'ok' : ''
-  })
+  const pipeTone = $derived(view.hooks.tone)
   const tabs = $derived<TabItem[]>([
     { id: 'received', label: 'Response' },
     { id: 'sent', label: 'Request sent' },
-    ...(view.kind === 'async' || r?.messages.length ? [{ id: 'messages', label: 'Messages', count: r?.messages.length || undefined }] : []),
+    ...(view.showsMessages ? [{ id: 'messages', label: 'Messages', count: r?.messages.length || undefined }] : []),
     ...(app.advanced && view.kind === 'http' ? [{ id: 'timing', label: 'Timing' }] : []),
     ...(app.advanced || hookFailed > 0 ? [{ id: 'pipeline', label: 'Hooks' }] : []),
   ])
   // The hook steps (the request itself is not one) and how they went.
-  const hookWaiting = $derived(hookSteps.filter((p) => !['passed', 'failed', 'running'].includes(p.state)).length)
+  const hookWaiting = $derived(view.hooks.waiting)
   // One line runs behind every tick, from the first to the last, so the steps read as one run across the cards.
   // It is measured, not computed from the CSS, because a step's height depends on how its text wraps.
   let cardsEl = $state<HTMLElement>()
@@ -278,7 +274,7 @@
   // The headers (and a gRPC call's trailers) are a tab beside the body, in every shape of the body.
   // Before: a line "2 headers" above the body unfolded into a table that pushed the body down.
   const headerTables = $derived((r?.received ?? []).filter((p) => p.kind === 'table' && (p.heading === 'Headers' || p.heading === 'Trailers')))
-  const headerCount = $derived(headerTables.reduce((n, p) => n + (p.rows?.length ?? 0), 0))
+  const headerCount = $derived(r?.headerCount ?? 0)
   const headersShown = $derived(tab === 'received' && section === 'headers' && headerTables.length > 0)
   // What the Response tab lists. The tree shows the body itself, and the Timing tab the timings, so neither
   // is listed again here; the headers are in their own tab.
@@ -407,7 +403,7 @@
   })
   async function comparePrevious(id = 0) {
     try {
-      compared = (await (id ? RequestService.CompareWith(view.node, id) : RequestService.ComparePrevious(view.node))) as unknown as ResponseDiff
+      compared = (await (id ? RequestService.CompareWith(view.node, id) : RequestService.ComparePrevious(view.node)))
     } catch (e) {
       ui.toast(errorText(e), 'error')
     }
@@ -470,23 +466,27 @@
   // What an error response says instead of marks: which send the next good response will be compared with.
   const lastGood = $derived(view.kind === 'http' && (tree || prettyShown) && r && !isBaselineCode(r.code) ? pickBaseline(exchanges) : null)
   let diffed = $state<{ shown: number; baseline: number; diff: ResponseDiff } | null>(null)
+  // As text, so a new view of the same request does not ask again: only a changed list of ignored fields does.
+  const ignored = $derived(ignoredFor(view.node))
+  const ignoredKey = $derived(JSON.stringify(ignored))
   $effect(() => {
     const node = nodeId
     const shown = shownId
     const id = baselineId
+    const ignore = JSON.parse(ignoredKey) as string[]
     if (!shown || !id) return
     let current = true
-    // A send that cannot be compared (it is gone from the history): then there are simply no marks.
-    RequestService.CompareWith(node, id).then(
-      (d) => current && (diffed = { shown, baseline: id, diff: d as unknown as ResponseDiff }),
+    // A send that cannot be compared (it is gone from the history): then there are simply no marks. Go leaves the
+    // ignored fields out, so a field ignored (or taken back) asks again.
+    RequestService.CompareIgnoring(node, id, ignore).then(
+      (d) => current && (diffed = { shown, baseline: id, diff: d }),
       () => current && (diffed = null),
     )
     return () => {
       current = false
     }
   })
-  const ignored = $derived(ignoredFor(view.node))
-  const marks = $derived(baselineId && baselineAt && diffed?.shown === shownId && diffed.baseline === baselineId ? buildMarks(diffed.diff, baselineAt, ignored) : null)
+  const marks = $derived(baselineId && baselineAt && diffed?.shown === shownId && diffed.baseline === baselineId ? buildMarks(diffed.diff, baselineAt) : null)
   let onlyChanges = $state(kept.respOnlyChanges)
   $effect(() => setNodeUi(view.node, { respOnlyChanges: onlyChanges }))
   // The view is the person's choice (lib/diffview, off at first): the comparison is always made, so the chip can say how
@@ -749,6 +749,7 @@
     {/if}
     <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
     <div class="chrome">
+    {#if !noReply}<ConformanceNotes findings={r.conformance} />{/if}
     {#if r.diags.length && !noReply}
       <details class="note" open={r.diags.length < 4}>
         <summary>{r.diags.length} {r.diags.length === 1 ? 'note' : 'notes'} on this response</summary>

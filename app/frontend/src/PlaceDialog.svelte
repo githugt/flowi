@@ -48,7 +48,7 @@
   const ready = $derived(!!place && (!d?.name?.required || name.trim() !== ''))
 
   async function load(pick: string) {
-    const offered = (await WorkspaceService.PlaceTargets(d?.tree ?? 'requests')) as unknown as MoveTarget[]
+    const offered = (await WorkspaceService.PlaceTargets(d?.tree ?? 'requests'))
     const list = without(offered, d?.omit)
     all = list
     const there = (row: string) => list.some((t) => t.row === row)

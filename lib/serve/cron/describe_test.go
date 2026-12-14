@@ -1,10 +1,10 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-package vm
+package cron
 
 import "testing"
 
-func TestDescribeCron_Given_common_schedules_When_described_Then_reads_as_a_sentence(t *testing.T) {
+func TestDescribe_Given_common_schedules_When_described_Then_reads_as_a_sentence(t *testing.T) {
 	cases := []struct {
 		cron string
 		want string
@@ -27,20 +27,20 @@ func TestDescribeCron_Given_common_schedules_When_described_Then_reads_as_a_sent
 
 	for _, c := range cases {
 		t.Run(c.cron, func(t *testing.T) {
-			got := DescribeCron(c.cron)
+			got := Describe(c.cron)
 
 			if got != c.want {
-				t.Fatalf("DescribeCron(%q) = %q, want %q", c.cron, got, c.want)
+				t.Fatalf("Describe(%q) = %q, want %q", c.cron, got, c.want)
 			}
 		})
 	}
 }
 
-func TestDescribeCron_Given_a_pattern_it_does_not_know_When_described_Then_says_nothing(t *testing.T) {
+func TestDescribe_Given_a_pattern_it_does_not_know_When_described_Then_says_nothing(t *testing.T) {
 	// A wrong sentence is worse than none: the screen then shows the cron text on its own.
 	for _, cron := range []string{"", "nonsense", "0 3,15 * * *", "0 3 * 6 *", "*/7 3 * * *", "0 3 * * 1,3", "0 25 * * *", "61 * * * *"} {
-		if got := DescribeCron(cron); got != "" {
-			t.Fatalf("DescribeCron(%q) = %q, want no description", cron, got)
+		if got := Describe(cron); got != "" {
+			t.Fatalf("Describe(%q) = %q, want no description", cron, got)
 		}
 	}
 }

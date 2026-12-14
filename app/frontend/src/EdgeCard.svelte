@@ -55,7 +55,7 @@
       const to = dropIndex(d.from, d.dy, k, rows.length)
       if (to !== d.from) onmove?.(d.from, to)
     } else {
-      onrow?.(rows[d.from].key, e as unknown as MouseEvent)
+      onrow?.(rows[d.from].key, e)
     }
   }
 </script>

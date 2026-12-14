@@ -87,8 +87,8 @@ func stepValues(d NodeDetail) map[string]any {
 
 // bodyValue is the parsed JSON of a body, else its text.
 func bodyValue(b engine.Body) any {
-	if b.JSON != nil {
-		return b.JSON
+	if b.Parsed() != nil {
+		return b.Parsed()
 	}
 	return b.Text
 }

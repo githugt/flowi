@@ -51,8 +51,8 @@ func bodyBytes(b engine.Body) ([]byte, error) {
 		return data, nil
 	case b.Text != "":
 		return []byte(b.Text), nil
-	case b.JSON != nil:
-		return json.MarshalIndent(b.JSON, "", "  ")
+	case b.Parsed() != nil:
+		return json.MarshalIndent(b.Parsed(), "", "  ")
 	}
 	return nil, errors.New("the response has no body to save")
 }

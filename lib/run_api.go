@@ -101,10 +101,10 @@ func (w *Workspace) findFlow(ref, collection string) (FlowTarget, error) {
 	return FlowTarget{}, diagErr(diag.CodeFlowAmbiguous, map[string]string{"ref": ref, "count": strconv.Itoa(len(found))})
 }
 
-// FindFlowsTagged lists the flows that carry tag, from every collection or only the one collection names, in
+// findFlowsTagged lists the flows that carry tag, from every collection or only the one collection names, in
 // collection and file order. A tag nothing carries is FLW-FLOW-004, so a misspelt tag in CI fails instead of
 // passing with nothing run.
-func (w *Workspace) FindFlowsTagged(tag, collection string) ([]FlowTarget, error) {
+func (w *Workspace) findFlowsTagged(tag, collection string) ([]FlowTarget, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)
@@ -123,9 +123,9 @@ func (w *Workspace) FindFlowsTagged(tag, collection string) ([]FlowTarget, error
 	return found, nil
 }
 
-// FindAllFlows lists every saved flow, from every collection or only the one collection names, in file order. It
+// findAllFlows lists every saved flow, from every collection or only the one collection names, in file order. It
 // fails with FLW-FLOW-005 when there is none, so "run everything" never passes by running nothing.
-func (w *Workspace) FindAllFlows(collection string) ([]FlowTarget, error) {
+func (w *Workspace) findAllFlows(collection string) ([]FlowTarget, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)

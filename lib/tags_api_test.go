@@ -20,8 +20,8 @@ func TestFindFlowsTagged_Given_a_saved_tag_Then_the_flow_is_found_and_other_tags
 	}
 
 	// Act
-	found, err := w.FindFlowsTagged("smoke", "")
-	_, missing := w.FindFlowsTagged("nightly", "")
+	found, err := w.findFlowsTagged("smoke", "")
+	_, missing := w.findFlowsTagged("nightly", "")
 
 	// Assert
 	if err != nil || len(found) != 1 || found[0] != target {
@@ -39,8 +39,8 @@ func TestFindAllFlows_Given_a_workspace_Then_every_flow_is_listed_and_an_empty_o
 	target, _ := userCreation(t, w)
 
 	// Act
-	all, err := w.FindAllFlows("")
-	_, none := w.FindAllFlows("no-such-collection")
+	all, err := w.findAllFlows("")
+	_, none := w.findAllFlows("no-such-collection")
 
 	// Assert
 	if err != nil || !slices.Contains(all, target) {

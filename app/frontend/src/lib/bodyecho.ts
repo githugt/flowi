@@ -6,7 +6,7 @@ import { RequestService } from '../../bindings/github.com/githugt/flowi/app/inte
 
 interface Echo {
   node: string
-  bodyKept?: 'json' | 'text'
+  bodyKept?: string | null
   current: { Body: { JSON: string; Text: string } }
 }
 

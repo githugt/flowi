@@ -19,7 +19,7 @@
 
   async function load() {
     try {
-      feed = (await ExamplesService.Feed()) as unknown as ExamplesFeed
+      feed = (await ExamplesService.Feed())
       loadError = ''
     } catch (e) {
       loadError = errorText(e)

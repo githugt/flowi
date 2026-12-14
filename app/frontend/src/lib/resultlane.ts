@@ -3,6 +3,7 @@
 // into. Before: the checks were tried on the response, but an extraction or an outcome rule was learned by sending.
 import type { Starter } from './assertstarters'
 import { valueCheck } from './assertstarters'
+import { parseSteps } from './ignorepaths'
 import type { BodyRead } from './readmarks'
 
 /** The sections of a request's results: its checks, what it extracts, and its outcomes. */
@@ -108,18 +109,12 @@ export function laneVerdict(t: ResultTry): string {
  * tree's (an XML one), which has no such reading.
  */
 export function bodyPathOf(picked: string): string {
-  if (!picked.startsWith('$')) return ''
-  let out = 'body'
-  let rest = picked.slice(1)
-  while (rest) {
-    let m = /^\.([A-Za-z_][A-Za-z0-9_]*)/.exec(rest)
-    if (m) out += `.${m[1]}`
-    else if ((m = /^\[(\d+)\]/.exec(rest))) out += `[${m[1]}]`
-    else if ((m = /^\['((?:[^'\\]|\\.)*)'\]/.exec(rest))) out += `[${JSON.stringify(m[1].replace(/\\'/g, "'"))}]`
-    else return ''
-    rest = rest.slice(m[0].length)
-  }
-  return out
+  const steps = parseSteps(picked)
+  if (!steps) return ''
+  return steps.reduce<string>((out, s) => {
+    if (typeof s === 'number') return `${out}[${s}]`
+    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? `${out}.${s}` : `${out}[${JSON.stringify(s)}]`
+  }, 'body')
 }
 
 /** The check a clicked value suggests ("body.items[0].sku == \"A1\""), or null for a value with no body path. */

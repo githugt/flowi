@@ -11,7 +11,7 @@ export interface Rollup {
 }
 
 /** How a group's steps went, from the status of each of its steps. */
-export function rollup(steps: readonly string[], statuses: Readonly<Record<string, string>>): Rollup {
+export function rollup(steps: readonly string[], statuses: Readonly<Record<string, string | undefined>>): Rollup {
   let worst = ''
   let passed = 0
   let failed = 0

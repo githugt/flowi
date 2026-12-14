@@ -4,7 +4,7 @@ import type { NamedAuth } from './types'
 
 const auth = (): NamedAuth => ({
   key: 'C1/A1', collection: 'C1', collectionName: 'Shop', name: 'partner', description: 'The key', scheme: 'scheme:apikey', schemeLabel: 'API key', uses: [],
-  fields: [{ name: 'name', value: 'X-Api-Key', secret: false, known: true }, { name: 'value', value: '', secret: true, known: true }],
+  fields: [{ name: 'name', value: 'X-Api-Key', secret: false, known: true }, { name: 'value', value: '', secret: true, known: true }] as NamedAuth['fields'],
 })
 
 describe('authDirty', () => {

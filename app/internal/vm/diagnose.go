@@ -545,8 +545,8 @@ func mediaTypesAsked(rec engine.Record) (types []string, source string) {
 		}
 	}
 	text := rec.Body.Text
-	if text == "" && rec.Body.JSON != nil {
-		if raw, err := json.Marshal(rec.Body.JSON); err == nil {
+	if text == "" && rec.Body.Parsed() != nil {
+		if raw, err := json.Marshal(rec.Body.Parsed()); err == nil {
 			text = string(raw)
 		}
 	}
@@ -562,7 +562,7 @@ func bodyIsJSON(b *engine.Body) bool {
 	if b == nil {
 		return false
 	}
-	if b.JSON != nil {
+	if b.Parsed() != nil {
 		return true
 	}
 	t := strings.TrimSpace(b.Text)
@@ -590,7 +590,7 @@ func clipText(s string, n int) string {
 // serverMessage is the one sentence a JSON error body gives (message, error_description, detail, title or error),
 // when there is one and it is short enough to quote.
 func serverMessage(b engine.Body) string {
-	obj, ok := b.JSON.(map[string]any)
+	obj, ok := b.Parsed().(map[string]any)
 	if !ok {
 		return ""
 	}

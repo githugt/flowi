@@ -30,7 +30,7 @@ export async function introspect(node: string): Promise<void> {
   if (entries[node]?.asking) return
   entries[node] = { schema: entries[node]?.schema ?? null, asking: true, problem: '' }
   try {
-    entries[node] = { schema: (await RequestService.IntrospectGraphQL(node)) as unknown as GraphQLSchemaView, asking: false, problem: '' }
+    entries[node] = { schema: (await RequestService.IntrospectGraphQL(node)), asking: false, problem: '' }
   } catch (e) {
     entries[node] = { schema: entries[node]?.schema ?? null, asking: false, problem: errorText(e) }
   }

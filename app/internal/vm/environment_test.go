@@ -385,3 +385,52 @@ func TestEnvVM_Given_the_rows_were_reordered_When_saved_Then_the_file_keeps_that
 		t.Fatalf("the secret lost its flag or leaked its value: %+v", v)
 	}
 }
+
+// Before: a secret could only be kept in the vault; the editor had no way to name a provider and a reference.
+func TestEnvVM_Given_a_secret_with_a_provider_When_saved_Then_the_file_names_it_and_nothing_goes_to_the_vault(t *testing.T) {
+	env, b, w := newEnvVM(t)
+	rows := append(env.Rows(), vm.EnvVarRow{Name: "api_key", Value: "typed-by-mistake", Secret: true, Provider: "op", Ref: " op://Shared/pay/key "})
+
+	env.SetRows(rows)
+	env.Save(false)
+	w.Wait()
+
+	saved := b.SavedEnvs[0]
+	i := slices.IndexFunc(saved.Vars, func(v model.EnvVar) bool { return v.Name == "api_key" })
+	if i < 0 || saved.Vars[i].Provider != "op" || saved.Vars[i].Ref != "op://Shared/pay/key" || saved.Vars[i].Value != "" || b.Called("SetSecret staging/api_key") {
+		t.Fatalf("saved %+v calls %v", saved.Vars, b.CallLog())
+	}
+}
+
+func TestEnvVM_Given_a_provider_without_a_reference_or_a_plain_variable_When_saved_Then_it_is_refused(t *testing.T) {
+	cases := map[string]vm.EnvVarRow{
+		"no reference": {Name: "k", Secret: true, Provider: "op"},
+		"no provider":  {Name: "k", Secret: true, Ref: "op://x"},
+		"not a secret": {Name: "k", Provider: "op", Ref: "op://x"},
+		"option":       {Name: "k", Secret: true, Provider: "op", Ref: "--help"},
+	}
+	for name, row := range cases {
+		env, b, w := newEnvVM(t)
+
+		env.SetRows(append(env.Rows(), row))
+		env.Save(false)
+		w.Wait()
+
+		if env.Err() == "" || len(b.SavedEnvs) != 0 {
+			t.Errorf("%s: err %q saved %d", name, env.Err(), len(b.SavedEnvs))
+		}
+	}
+}
+
+func TestSecretProviderNames_Given_the_personal_setting_When_listed_Then_only_names_come_back(t *testing.T) {
+	b := &vmtest.Backend{Values: map[string]any{"secrets.providers": []any{"vault@30s=vault kv get -field=value", "op=op read", "broken"}}}
+
+	names := vm.SecretProviderNames(b)
+
+	if !slices.Equal(names, []string{"op", "vault"}) {
+		t.Fatalf("names %v", names)
+	}
+	if note := vm.SecretProvidersNote(nil); !strings.Contains(note, "personal settings") || !strings.Contains(note, "No provider") {
+		t.Fatalf("note %q", note)
+	}
+}

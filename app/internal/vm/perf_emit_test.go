@@ -19,34 +19,54 @@ import (
 
 // queueWorker is a worker whose posted results wait until the test runs them: the test is the UI goroutine.
 type queueWorker struct {
-	mu sync.Mutex
-	q  []func()
+	mu   sync.Mutex
+	q    []func()
+	wake chan struct{} // holds a token when something was posted since the last take
 }
 
 func (q *queueWorker) post(f func()) {
 	q.mu.Lock()
 	q.q = append(q.q, f)
+	if q.wake == nil {
+		q.wake = make(chan struct{}, 1)
+	}
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
 	q.mu.Unlock()
+}
+
+// next pops the oldest posted func; with none posted it waits for a post (or the deadline) and returns nil.
+func (q *queueWorker) next(wait time.Duration) func() {
+	q.mu.Lock()
+	if len(q.q) > 0 {
+		f := q.q[0]
+		q.q = q.q[1:]
+		q.mu.Unlock()
+		return f
+	}
+	if q.wake == nil {
+		q.wake = make(chan struct{}, 1)
+	}
+	wake := q.wake
+	q.mu.Unlock()
+	select {
+	case <-wake:
+	case <-time.After(wait):
+	}
+	return nil
 }
 
 // drain runs what is posted, waiting up to a second for n results.
 func (q *queueWorker) drain(t *testing.T, n int) {
 	t.Helper()
 	for deadline := time.Now().Add(time.Second); n > 0; {
-		q.mu.Lock()
-		var f func()
-		if len(q.q) > 0 {
-			f, q.q = q.q[0], q.q[1:]
-		}
-		q.mu.Unlock()
-		switch {
-		case f != nil:
+		if f := q.next(time.Until(deadline)); f != nil {
 			f()
 			n--
-		case time.Now().After(deadline):
+		} else if time.Now().After(deadline) {
 			t.Fatalf("%d results never arrived", n)
-		default:
-			time.Sleep(time.Millisecond) // polling for a goroutine's post
 		}
 	}
 }
@@ -137,19 +157,10 @@ func TestWorkspace_Given_many_changes_waiting_When_watched_Then_one_snapshot_is_
 		b.Changes <- flowi.Change{File: f, Op: flowi.ChangeModified}
 	}
 	for deadline := time.Now().Add(time.Second); files.Load() < 3; {
-		q.mu.Lock()
-		var f func()
-		if len(q.q) > 0 {
-			f, q.q = q.q[0], q.q[1:]
-		}
-		q.mu.Unlock()
-		switch {
-		case f != nil:
+		if f := q.next(time.Until(deadline)); f != nil {
 			f()
-		case time.Now().After(deadline):
+		} else if time.Now().After(deadline) {
 			t.Fatalf("files told %d", files.Load())
-		default:
-			time.Sleep(time.Millisecond) // polling for the watch goroutine's post
 		}
 	}
 
@@ -208,15 +219,15 @@ func TestHistory_Given_a_json_body_When_exported_and_restored_Then_the_tree_is_n
 
 	_ = s.AppendExchange(vm.StoredOf(h.Items()[0]))
 	stored, _ := s.LoadHistory()
-	storedJSON := stored[0].Record.Body.JSON // before Restore, which puts the tree back
+	storedJSON := stored[0].Record.Body.Parsed() // before Restore, which puts the tree back
 	again := vm.NewHistory()
 	again.Restore(stored)
 
-	if storedJSON != nil || rec.Body.JSON == nil {
-		t.Fatalf("stored %v, memory %v", storedJSON, rec.Body.JSON)
+	if storedJSON != nil || rec.Body.Parsed() == nil {
+		t.Fatalf("stored %v, memory %v", storedJSON, rec.Body.Parsed())
 	}
-	got, ok := again.Items()[0].Result.Record.Body.JSON.(map[string]any)
+	got, ok := again.Items()[0].Result.Record.Body.Parsed().(map[string]any)
 	if !ok || got["a"] == nil {
-		t.Fatalf("restored %#v", again.Items()[0].Result.Record.Body.JSON)
+		t.Fatalf("restored %#v", again.Items()[0].Result.Record.Body.Parsed())
 	}
 }

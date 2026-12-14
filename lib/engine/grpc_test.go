@@ -108,7 +108,7 @@ func TestSend_GRPC_should_call_the_method_and_record_the_response(t *testing.T) 
 	if rec.Kind != KindGRPC || rec.Request.Method != "GRPC" || rec.Request.URL != "grpc://api:50051/acme.Orders/Get" || rec.Outcome != OutcomeOK || rec.GRPCCode != "OK" {
 		t.Fatalf("record kind %q request %+v outcome %q code %q", rec.Kind, rec.Request, rec.Outcome, rec.GRPCCode)
 	}
-	if len(rec.Messages) != 2 || rec.Body.JSON == nil || len(rec.Trailers) != 1 || len(rec.Header) != 1 {
+	if len(rec.Messages) != 2 || rec.Body.Parsed() == nil || len(rec.Trailers) != 1 || len(rec.Header) != 1 {
 		t.Fatalf("messages %d body %+v trailers %v headers %v", len(rec.Messages), rec.Body, rec.Trailers, rec.Header)
 	}
 	got := runner.got

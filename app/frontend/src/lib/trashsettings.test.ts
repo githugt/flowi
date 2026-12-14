@@ -3,9 +3,10 @@ import settingsScreen from '../SettingsScreen.svelte?raw'
 import trashScreen from '../TrashScreen.svelte?raw'
 import trashSettings from '../TrashSettings.svelte?raw'
 import { ageParts, ageText, ageWords, cleanupMode, durationHours, emptyMode, trashFields, trashRules, wholeNumber } from './trashsettings'
-import type { SettingView, SettingsView } from './types'
+import { SettingView } from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
+import type { SettingsView } from './types'
 
-const field = (name: string, value: string): SettingView => ({ name, description: '', kind: 'string', value, source: 'default', userSet: false })
+const field = (name: string, value: string): SettingView => new SettingView({ name, description: '', kind: 'string', value, source: 'default', userSet: false })
 const view = (...fields: SettingView[]) => ({ groups: [{ name: 'Appearance', fields }], appearance: {} }) as unknown as SettingsView
 
 describe('the trash settings', () => {

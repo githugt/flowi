@@ -12,8 +12,8 @@ import (
 	"github.com/githugt/flowi/lib/model"
 )
 
-// Statuses lists the development statuses of collection: the defaults, then its own (model.Manifest.StatusList).
-func (w *Workspace) Statuses(collection model.ID) ([]model.Status, error) {
+// statuses lists the development statuses of collection: the defaults, then its own (model.Manifest.StatusList).
+func (w *Workspace) statuses(collection model.ID) ([]model.Status, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, ok := w.collection(collection)
@@ -23,8 +23,8 @@ func (w *Workspace) Statuses(collection model.ID) ([]model.Status, error) {
 	return c.Manifest.StatusList(), nil
 }
 
-// TagsInUse lists the tags collection uses, most used first, for a picker that suggests the ones already there.
-func (w *Workspace) TagsInUse(collection model.ID) ([]model.TagUse, error) {
+// tagsInUse lists the tags collection uses, most used first, for a picker that suggests the ones already there.
+func (w *Workspace) tagsInUse(collection model.ID) ([]model.TagUse, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, ok := w.collection(collection)

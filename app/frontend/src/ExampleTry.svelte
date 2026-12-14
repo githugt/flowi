@@ -28,7 +28,7 @@
     const mine = ++latest
     const timer = setTimeout(async () => {
       try {
-        const got = (await ExamplesService.Try(node, call.body, '', call.example, call.status, call.sequence)) as unknown as ExampleTry
+        const got = (await ExamplesService.Try(node, call.body, '', call.example, call.status, call.sequence))
         if (mine === latest) [answer, problem] = [got, '']
       } catch (e) {
         if (mine === latest) problem = errorText(e)
@@ -37,7 +37,7 @@
     return () => clearTimeout(timer)
   })
 
-  const mark = { yes: '✓', no: '✗', none: '–' } as const
+  const mark: Record<string, string> = { yes: '✓', no: '✗', none: '–' } as const
 </script>
 
 <section class="try" aria-label={kind.tryTitle}>

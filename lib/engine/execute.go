@@ -173,7 +173,7 @@ func (r *runner) prepare(c call) (*execution, diag.List) {
 	}
 	x := &execution{r: r, c: c, version: v, source: source, cfg: cfg, env: env, status: StatusPassed,
 		memo: newGenMemo(r.gen), diags: overlayNotes}
-	x.state = &nodes.State{Vars: nodes.NewVars(nil), Request: &nodes.MutableRequest{}, Emit: emitter{x}, Masker: r.secrets,
+	x.state = &nodes.State{Exprs: r.deps.Exprs, Vars: nodes.NewVars(nil), Request: &nodes.MutableRequest{}, Emit: emitter{x}, Masker: r.secrets,
 		Scope: func() template.Scope { return x.scope(false) }, Secret: r.secrets.derived}
 	with, diags := x.renderWith()
 	x.with = with
@@ -189,7 +189,7 @@ func (x *execution) renderWith() (map[string]any, diag.List) {
 	out := map[string]any{}
 	var diags diag.List
 	for k, src := range x.c.with {
-		tpl, err := template.Parse(src)
+		tpl, err := x.r.deps.Exprs.Parse(src)
 		if err == nil {
 			var r template.Result
 			r, err = tpl.Eval(x.scope(false))
@@ -245,7 +245,7 @@ func (x *execution) scope(lenient bool) template.Scope {
 	if resp := x.state.Response; resp != nil {
 		values["response"], values["status"] = resp.Values(), resp.Status
 	}
-	return template.Scope{Values: values, Bare: []string{"with", "vars", "inputs", "env", "var", "saved"}, Gen: x.r.gen, Lenient: lenient}
+	return template.Scope{Values: values, Bare: []string{"with", "vars", "inputs", "env", "var", "saved"}, Gen: x.r.gen, Lenient: lenient, Cache: x.r.deps.Exprs}
 }
 
 // checkScope is scope plus body and headers of the response as plain names, as the help for
@@ -471,8 +471,8 @@ func (x *execution) newRecord(b built, attempts []httpx.Attempt) *Record {
 // post-hooks; the request can no longer be changed.
 func (x *execution) observe(b built, resp *httpx.Response) {
 	var body any = x.record.Body.Text
-	if x.record.Body.JSON != nil {
-		body = scopeBody(x.record.Body.JSON)
+	if x.record.Body.Parsed() != nil {
+		body = x.record.Body.Scoped()
 	}
 	x.state.Response = &nodes.Response{Status: resp.Status, Header: resp.Header, Body: body, Text: string(resp.Body), Time: resp.Timings.Total}
 	x.state.Request = nil

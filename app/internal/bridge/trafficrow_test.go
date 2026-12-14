@@ -157,3 +157,15 @@ func TestRecordedOf_Given_the_scratch_draft_and_a_folder_When_counted_Then_the_t
 		t.Fatalf("recorded %+v", got)
 	}
 }
+
+// Before: an answer built from the API description looked like any saved answer in the traffic log.
+func TestTrafficRowOf_Given_a_synthesized_answer_When_converted_Then_it_is_labelled(t *testing.T) {
+	synth := replay.Entry{Method: "GET", Path: "/pets", Status: 200, Source: replay.SourceSynthesized}
+	saved := replay.Entry{Method: "GET", Path: "/pets", Status: 200, Source: replay.SourceSaved}
+
+	a, b := trafficRowOf(synth), trafficRowOf(saved)
+
+	if !a.Synthesized || a.SourceNote == "" || b.Synthesized || b.SourceNote != "" {
+		t.Fatalf("rows = %+v / %+v", a, b)
+	}
+}

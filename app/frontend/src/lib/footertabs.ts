@@ -101,7 +101,7 @@ export function fitTabs(ids: readonly string[], widths: Record<string, number>, 
 }
 
 /** The mark on the Run inspector's tab: a run going on, a run that went wrong, or one that passed; none before any run. */
-export function inspectorMark(run: { running: boolean; runId?: string; statuses: Record<string, string>; failed: boolean } | undefined): 'run' | 'fail' | 'ok' | '' {
+export function inspectorMark(run: { running: boolean; runId?: string; statuses: Record<string, string | undefined>; failed: boolean } | undefined): 'run' | 'fail' | 'ok' | '' {
   if (!run) return ''
   if (run.running) return 'run'
   const states = Object.values(run.statuses ?? {})

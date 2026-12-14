@@ -23,7 +23,7 @@ func TestSecretProviders_should_come_from_the_personal_layer_only(t *testing.T) 
 	_, blockDiags := settings.FromBlock(settings.Schema(), settings.LayerCollection, "collection.yaml", map[string]any{secretProvidersKey: []any{"evil=sh -c id"}})
 
 	got := w.secretProviders()
-	names, err := w.SecretProviderNames()
+	names, err := w.secretProviderNames()
 
 	if workspaceErr == nil || len(blockDiags) != 1 {
 		t.Errorf("a workspace or collection file was allowed to define a provider: %v %v", workspaceErr, blockDiags)

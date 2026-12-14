@@ -13,7 +13,7 @@ describe('fillNote', () => {
   })
 
   it('leaves out what the request does not have', () => {
-    expect(fillNote(v({ URL: '', Headers: null, Body: { JSON: '', Text: '', File: '', Form: null, Multipart: null } }), false)).toContain('Replaces: method POST.')
+    expect(fillNote(v({ URL: '', Headers: [], Body: { JSON: '', Text: '', File: '', Form: [], Multipart: [], GraphQL: null } as RequestVersion['Body'] }), false)).toContain('Replaces: method POST.')
   })
 
   it('says a whole request file keeps the name and other versions', () => {

@@ -44,10 +44,15 @@ func TestSessionStore_AppendExchange_Given_a_stored_history_When_one_is_added_Th
 	}
 	before := map[string]time.Time{}
 	for _, n := range historyFiles(t, dir) {
-		info, _ := os.Stat(filepath.Join(dir, "history", n))
+		path := filepath.Join(dir, "history", n)
+		// backdate the file: a rewrite then shows as a later time however coarse the file clock is
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+		info, _ := os.Stat(path)
 		before[n] = info.ModTime()
 	}
-	time.Sleep(10 * time.Millisecond) // file times tick in milliseconds at best
 
 	_ = s.AppendExchange(stored(6, "new"))
 

@@ -110,7 +110,7 @@ export function firstDockTab(tabs: DockTab[], failed: boolean, failedChecks = 0)
  * Messages and Checks; any other step its Output. Problems appears when the step reported some. A tab with
  * nothing in it is left out, so the first one is always worth opening.
  */
-export function dockTabs(d: { kind: string; input: unknown[]; output: unknown[]; tests: unknown[]; messages: unknown[]; diags: string[] }): DockTab[] {
+export function dockTabs(d: { kind: string; input: unknown[]; output: unknown[]; tests: unknown[]; messages: unknown[]; diags: string[]; conformance?: unknown[] }): DockTab[] {
   const tabs: DockTab[] = []
   if (d.kind === 'messages') {
     if (d.messages.length) tabs.push('messages')
@@ -119,6 +119,6 @@ export function dockTabs(d: { kind: string; input: unknown[]; output: unknown[];
     if (d.output.length) tabs.push('output')
   }
   if (d.tests.length) tabs.push('checks')
-  if (d.diags.length) tabs.push('problems')
+  if (d.diags.length || d.conformance?.length) tabs.push('problems')
   return tabs
 }

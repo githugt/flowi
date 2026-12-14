@@ -38,7 +38,7 @@ type BodyRead struct {
 // that order. A reader that reads a place the body does not have marks nothing; a reader that reads a whole branch
 // (body.items, then calls len on it) marks the branch. A body that is not JSON has no values to mark.
 func BodyReads(rec Record, v model.RequestVersion) []BodyRead {
-	if rec.Body.JSON == nil {
+	if rec.Body.Parsed() == nil {
 		return nil
 	}
 	body := responseOf(rec).Body

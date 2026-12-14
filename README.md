@@ -318,6 +318,8 @@ by hand, as the [library README](lib/README.md) describes.
 `flowi access`, `flowi secret check` to fail early on a missing secret, `flowi import` and `flowi export`, `flowi serve`
 for schedules, triggers and the replayer, and `flowi merge-driver install` so that git can merge flow files.
 
+**[`editors/vscode/`](editors/vscode)** is a thin VS Code extension over the CLI: Send and Run CodeLens, validation problems from `flowi validate`, and the JSON Schemas for YAML completion.
+
 ```bash
 go install github.com/githugt/flowi/cli/cmd/flowi@latest
 flowi run user-creation --env staging --report junit=report.xml

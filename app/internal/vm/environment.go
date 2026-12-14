@@ -26,11 +26,15 @@ type EnvVarRow struct {
 	Override  bool // FLOWI_SECRET_<ENV>_<NAME> overrides it
 	// Kind is how Value is read: text (""), number, boolean or json (an object or list as JSON text).
 	Kind model.VarKind
+	// Provider and Ref say that a secret's value is read from an external provider (one of the personal
+	// secrets.providers) with Ref as its reference, instead of from the vault. Both or neither.
+	Provider string
+	Ref      string
 }
 
 // Environment edits one environment file and its secrets (design §10.4).
 type Environment struct {
-	b        Backend
+	b        EnvironmentBackend
 	w        *Worker
 	envs     []model.Environment
 	file     string
@@ -52,7 +56,7 @@ type Environment struct {
 
 // NewEnvironment returns the editor for the environment in file, one of
 // envs (the workspace's environments), and loads its secret states.
-func NewEnvironment(b Backend, w *Worker, envs []model.Environment, file string) *Environment {
+func NewEnvironment(b EnvironmentBackend, w *Worker, envs []model.Environment, file string) *Environment {
 	e := &Environment{b: b, w: w, envs: envs, file: file}
 	e.load(envs)
 	e.loadSecrets()
@@ -72,7 +76,7 @@ func (e *Environment) load(envs []model.Environment) {
 	e.protect = e.disk.Protected
 	e.rows = make([]EnvVarRow, len(e.disk.Vars))
 	for j, v := range e.disk.Vars {
-		e.rows[j] = EnvVarRow{Name: v.Name, Value: v.Value, Secret: v.Secret, Kind: v.Kind}
+		e.rows[j] = EnvVarRow{Name: v.Name, Value: v.Value, Secret: v.Secret, Kind: v.Kind, Provider: v.Provider, Ref: v.Ref}
 	}
 	e.dirty, e.onDisk, e.confirm = false, false, false
 }
@@ -241,10 +245,16 @@ func (e *Environment) Save(dropComments bool) {
 		v := model.EnvVar{Name: r.Name, Value: r.Value, Secret: r.Secret, Kind: r.Kind}
 		if r.Secret {
 			v.Value, v.Kind = "", model.VarString
+			v.Provider, v.Ref = strings.TrimSpace(r.Provider), strings.TrimSpace(r.Ref)
 		}
 		env.Vars = append(env.Vars, v)
 	}
 	if err := checkEnvNames(e.rows); err != nil {
+		e.err = err.Error()
+		e.changed()
+		return
+	}
+	if err := checkProviders(e.rows); err != nil {
 		e.err = err.Error()
 		e.changed()
 		return
@@ -316,7 +326,7 @@ func (e *Environment) write(env model.Environment, rows []EnvVarRow, wasSecret m
 	}
 	var errs []error
 	for _, r := range rows {
-		if r.Secret && r.Value != "" {
+		if r.Secret && r.Value != "" && strings.TrimSpace(r.Provider) == "" { // a provider's secret is not kept in the vault
 			errs = append(errs, e.b.SetSecret(env.Name, r.Name, r.Value))
 		}
 	}
@@ -399,4 +409,31 @@ func checkKinds(vars []model.EnvVar) error {
 		}
 	}
 	return nil
+}
+
+// checkProviders refuses a provider with no reference, a reference with no provider, a provider on a variable that is
+// not a secret, and a reference that starts with "-" (it would read as an option of the provider's command).
+func checkProviders(rows []EnvVarRow) error {
+	for i, r := range rows {
+		provider, ref := strings.TrimSpace(r.Provider), strings.TrimSpace(r.Ref)
+		switch {
+		case provider == "" && ref == "":
+		case !r.Secret:
+			return fmt.Errorf("row %d: only a secret can be read from a provider: tick Secret, or clear the provider", i+1)
+		case provider == "":
+			return fmt.Errorf("row %d: a reference needs a provider: choose one, or clear the reference", i+1)
+		case ref == "":
+			return fmt.Errorf("row %d: the provider %s needs a reference to read", i+1, provider)
+		case strings.HasPrefix(ref, "-"):
+			return fmt.Errorf("row %d: a reference cannot start with \"-\"", i+1)
+		}
+	}
+	return nil
+}
+
+// EnvironmentBackend is what Environment uses of the workspace.
+type EnvironmentBackend interface {
+	EnvironmentsBackend
+	VaultBackend
+	PreferencesBackend // the secret providers of the personal settings
 }

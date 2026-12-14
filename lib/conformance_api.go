@@ -63,10 +63,10 @@ func conformContentType(r model.Request, label, status string, rec engine.Record
 // conformBody validates a JSON body against the response schema of its status, when the description has one.
 func (s schemaChecker) conformBody(r model.Request, label, version string, rec engine.Record) diag.List {
 	compiled, ok := s.w.specSchemaFor(r.File, version, rec.Status)
-	if !ok || rec.Body.JSON == nil {
+	if !ok || rec.Body.Parsed() == nil {
 		return nil
 	}
-	violations, err := compiled.Validate(rec.Body.JSON)
+	violations, err := compiled.Validate(rec.Body.Parsed())
 	if err != nil {
 		return nil // an unusable schema checks nothing
 	}

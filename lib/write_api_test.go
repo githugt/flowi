@@ -221,10 +221,10 @@ func TestDeleteFolder_should_remove_the_folder_and_everything_in_it(t *testing.T
 	w := demoWorkspace(t)
 	c := w.Collections()[0]
 
-	err := w.DeleteFolder(c.Manifest.ID, "requests", "auth")
+	err := w.deleteFolder(c.Manifest.ID, "requests", "auth")
 
 	_, found := w.FindRequest("auth/login", "")
-	bad := w.DeleteFolder(c.Manifest.ID, "requests", "../x")
+	bad := w.deleteFolder(c.Manifest.ID, "requests", "../x")
 	if err != nil || found == nil || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteFolderPath}) {
 		t.Fatalf("err %v find %v bad %v", err, found, bad)
 	}
@@ -241,7 +241,7 @@ func TestNewFolder_Given_the_same_name_in_requests_and_flows_Then_both_exist_and
 	inRequests := w.NewFolder(c.Manifest.ID, "requests", "billing")
 	inFlows := w.NewFolder(c.Manifest.ID, "flows", "billing")
 	bothMade := has("requests/billing") && has("flows/billing")
-	deleted := w.DeleteFolder(c.Manifest.ID, "requests", "billing")
+	deleted := w.deleteFolder(c.Manifest.ID, "requests", "billing")
 
 	if inRequests != nil || inFlows != nil || !bothMade {
 		t.Fatalf("requests %v flows %v folders %+v", inRequests, inFlows, w.Collections()[0].Folders)

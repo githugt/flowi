@@ -33,40 +33,12 @@
   import { latest } from './lib/latest'
   import { environmentNode, nodeById } from './lib/treewalk'
   import type { KeptSpec, KV } from './lib/types'
+  import type * as bridge from '../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
   import { ui } from './lib/ui.svelte'
   import { CollectionService, ManagerService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
 
   interface Count { label: string; count: number }
-  interface Page {
-    id: string
-    endpoints: Endpoint[]
-    about: { name: string; description: string; documents: PageDocument[]; counts: Count[]; notIncluded: { what: string; count: number; why: string }[] }
-    state: {
-      statusesSeen: number
-      statusesTotal: number
-      requestsUncalled: number
-      requestsTotal: number
-      problems: PageItem[]
-      notExercised: PageItem[]
-      flows: { name: string; node: string; status: string; env: string; ran: string }[]
-      neverRan: number
-      failing: number
-      broken: string[]
-      spec: FindingGroup[]
-      impactBroken: number
-      driftMoved: number
-      specTotal: number
-      specErrors: number
-      specNotes: number
-    }
-    schemas: PageSchemas
-    uses: { auths: PageAuth[]; blueprints: PageBlueprint[]; overlays: PageOverlay[]; dependsOn: PageDependency[]; files: PageFiles }
-    setup: {
-      variables: { name: string; value: string; description: string; perEnv: { env: string; value: string; secret: boolean }[] }[]
-      environments: { name: string; overrides: number }[]
-      own: { name: string; have: boolean }[]
-    }
-  }
+  type Page = bridge.CollectionPage
 
   interface NameRow {
     name: string
@@ -108,11 +80,11 @@
     const current = load()
     error = ''
     try {
-      const got = (await CollectionService.Page(id)) as unknown as Page
-      const vars = withVariables ? ((await ManagerService.Variables(id)) as unknown as KV[]) : null
-      const got2 = (await CollectionService.SpecRules(id)) as unknown as SpecRule[]
-      const got3 = (await CollectionService.IgnoredProblems(id)) as unknown as typeof ignored
-      const got4 = (await CollectionService.VariableTable(id, app.tree?.selected ?? '')) as unknown as NamesPage
+      const got = (await CollectionService.Page(id))
+      const vars = withVariables ? ((await ManagerService.Variables(id))) : null
+      const got2 = (await CollectionService.SpecRules(id))
+      const got3 = (await CollectionService.IgnoredProblems(id))
+      const got4 = (await CollectionService.VariableTable(id, app.tree?.selected ?? ''))
       if (!current()) return
       page = got
       names = got4
@@ -151,7 +123,7 @@
   $effect(() => {
     if (!id) return
     void page // read again after a reload: an update changes what is kept
-    ManagerService.KeptSpecs(id).then((k) => (kept = k as unknown as KeptSpec[]), () => (kept = []))
+    ManagerService.KeptSpecs(id).then((k) => (kept = k), () => (kept = []))
   })
   // The workspace tree changes when a file does: read the page again so it does not show what is gone.
   $effect(() => {
@@ -180,11 +152,11 @@
   const save = debounced(async (rows: KV[]) => {
     variableError = ''
     try {
-      const needsConfirm = await ManagerService.SetVariables(id, rows.filter((r) => r.Key) as never, false)
+      const needsConfirm = await ManagerService.SetVariables(id, rows.filter((r) => r.Key), false)
       if (needsConfirm) {
         ui.confirm('Comments will be lost', 'The collection file has comments; saving rewrites it without them. Save anyway?', async () => {
           try {
-            await ManagerService.SetVariables(id, rows.filter((r) => r.Key) as never, true)
+            await ManagerService.SetVariables(id, rows.filter((r) => r.Key), true)
             await reload()
           } catch (e) {
             variableError = errorText(e)
@@ -205,7 +177,7 @@
 
   async function copyIn() {
     try {
-      const names = (await WorkspaceService.ImportEnvironments(id)) as unknown as string[]
+      const names = (await WorkspaceService.ImportEnvironments(id))
       ui.toast(names.length ? `Copied ${names.join(', ')} into the workspace` : 'Nothing to copy')
       await reload()
     } catch (e) {
@@ -237,7 +209,7 @@
   async function checkDrift(flow: string) {
     drifting = flow || '*'
     try {
-      const run = (await CollectionService.CheckDrift(id, flow)) as unknown as { checked: number; problems: string[] }
+      const run = (await CollectionService.CheckDrift(id, flow))
       await reload()
       const done = `Checked ${run.checked} ${run.checked === 1 ? 'flow' : 'flows'}`
       if (run.problems.length) ui.toast(`${done}. ${run.problems[0]}${run.problems.length > 1 ? ` (and ${run.problems.length - 1} more)` : ''}`, 'error')
@@ -252,7 +224,7 @@
   async function askFlowCheck(flow: string, name: string) {
     let lines: string[] | null
     try {
-      lines = ((await CollectionService.DriftWrites(id, flow)) as unknown as string[]) ?? []
+      lines = ((await CollectionService.DriftWrites(id, flow))) ?? []
     } catch {
       lines = null
     }
@@ -267,7 +239,7 @@
   async function checkRequest(e: Endpoint) {
     checking = e.node
     try {
-      const sent = (await CollectionService.CheckRequestDrift(id, e.node)) as unknown as { status: string; compared: number }
+      const sent = (await CollectionService.CheckRequestDrift(id, e.node))
       await reload()
       ui.toast(checkedText(e.path, sent.status, sent.compared))
     } catch (err) {

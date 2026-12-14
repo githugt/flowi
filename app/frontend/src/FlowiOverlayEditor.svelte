@@ -74,7 +74,7 @@
   async function exportSpec() {
     problem = ''
     try {
-      exported = (await RequestService.ExportFlowiOverlay(node, loaded)) as unknown as SpecExport
+      exported = (await RequestService.ExportFlowiOverlay(node, loaded))
     } catch (e) {
       problem = errorText(e)
     }

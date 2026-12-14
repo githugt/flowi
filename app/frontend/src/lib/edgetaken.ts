@@ -26,4 +26,4 @@ export function edgeTaken(edge: { fail?: boolean }, from: string, to: string): b
 export const throughStatus = (status: string, skippedOnPurpose: boolean): string => (status === 'skipped' && skippedOnPurpose ? 'passed' : status)
 
 /** Whether a run is going, so only then do the taken arrows move. */
-export const running = (statuses: Record<string, string>): boolean => Object.values(statuses).includes('running')
+export const running = (statuses: Record<string, string | undefined>): boolean => Object.values(statuses).includes('running')

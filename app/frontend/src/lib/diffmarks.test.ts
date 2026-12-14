@@ -15,7 +15,7 @@ const diff = (body: Change[], extra: Partial<ResponseDiff> = {}): ResponseDiff =
   hidden: 0,
   volatile: 0,
   ...extra,
-})
+}) as ResponseDiff
 const changed = (path: string, old = '1', now = '2'): Change => ({ path, kind: 'changed', old, new: now })
 const added = (path: string, now = '1'): Change => ({ path, kind: 'added', old: '', new: now })
 const removed = (path: string, old = '1'): Change => ({ path, kind: 'removed', old, new: '' })
@@ -56,19 +56,14 @@ describe('buildMarks', () => {
     expect([...(m?.marks.keys() ?? [])]).toEqual(["$['x id']", "$['x-id']"])
   })
 
-  it('leaves out an ignored field, and says how many it left out', () => {
-    // Before: an id that changes on every send was marked on every send, so the marks stopped being read.
-    const m = buildMarks(diff([changed('$.id'), changed('$.items[0].created_at'), changed('$.items[1].created_at'), changed('$.status')]), '10:00:00', ['$.id', '$.items[*].created_at'])
+  it('says how many changes Go left out because their field is ignored', () => {
+    // Before: an id that changes on every send was marked on every send, so the marks stopped being read. The
+    // patterns are matched by Go (lib/respdiff) now: the list it sends has no ignored field and says how many.
+    const m = buildMarks(diff([changed('$.status')], { ignored: 3 }), '10:00:00')
 
     expect([...(m?.marks.keys() ?? [])]).toEqual(['$.status'])
     expect([m?.total, m?.ignored]).toEqual([1, 3])
     expect(Object.fromEntries(m?.below ?? [])).toEqual({ $: 1 })
-  })
-
-  it('leaves out an ignored gone field too', () => {
-    const m = buildMarks(diff([removed('$.items[0].tmp')]), '10:00:00', ['$.items[*].tmp'])
-
-    expect([m?.gone.size, m?.total, m?.ignored]).toEqual([0, 0, 1])
   })
 
   it('has no marks for a body that is not compared by path', () => {
@@ -105,7 +100,7 @@ describe('changeSummary', () => {
 
   it('says when nothing differs', () => {
     expect(changeSummary(buildMarks(diff([]), '12:38:41')!)).toBe('Same as 12:38:41')
-    expect(changeSummary(buildMarks(diff([changed('$.id')]), '12:38:41', ['$.id'])!)).toBe('Same as 12:38:41')
+    expect(changeSummary(buildMarks(diff([], { ignored: 1 }), '12:38:41')!)).toBe('Same as 12:38:41')
   })
 
   it('says "200+" when Go found more changes than it lists, not a count that is not on screen', () => {
@@ -116,11 +111,11 @@ describe('changeSummary', () => {
   })
 
   it('does not claim a count when every listed change is ignored', () => {
-    expect(changeSummary(buildMarks(diff([changed('$.id')], { truncated: 9 }), '12:38:41', ['$.id'])!)).toBe('~ more changes since 12:38:41')
+    expect(changeSummary(buildMarks(diff([], { truncated: 9, ignored: 1 }), '12:38:41')!)).toBe('~ more changes since 12:38:41')
   })
 
   it('tells how many are not marked', () => {
-    const m = buildMarks(diff([changed('$.a'), changed('$.b')], { truncated: 5 }), '12:38:41', ['$.b'])!
+    const m = buildMarks(diff([changed('$.a')], { truncated: 5, ignored: 1 }), '12:38:41')!
 
     expect(moreNote(m)).toBe('5 more changes are not marked: only the first 2 are listed.')
     expect(moreNote(buildMarks(diff([changed('$.a')]), '12:38:41')!)).toBe('')

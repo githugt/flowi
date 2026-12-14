@@ -16,7 +16,7 @@ import (
 // failed fetch all simply leave the list empty (or showing the last good
 // feed), because a notice board must never get in the way.
 type Announcements struct {
-	b        Backend
+	b        AnnouncementsBackend
 	w        *Worker
 	items    []announce.Item
 	onChange []func()
@@ -25,7 +25,9 @@ type Announcements struct {
 }
 
 // NewAnnouncements returns the list's view-model; call Load.
-func NewAnnouncements(b Backend, w *Worker) *Announcements { return &Announcements{b: b, w: w} }
+func NewAnnouncements(b AnnouncementsBackend, w *Worker) *Announcements {
+	return &Announcements{b: b, w: w}
+}
 
 // OnChange registers f to run when the items change.
 func (a *Announcements) OnChange(f func()) { a.onChange = append(a.onChange, f) }
@@ -69,7 +71,7 @@ func (a *Announcements) show(items []announce.Item) {
 const dismissedKey = "announcements_dismissed"
 
 // dismissedIDs reads the dismissed ids; it blocks, so call it from a worker.
-func dismissedIDs(b Backend) []string {
+func dismissedIDs(b AnnouncementsBackend) []string {
 	v, ok := b.Settings("").Get(dismissedKey)
 	if !ok {
 		return nil
@@ -122,4 +124,10 @@ func (a *Announcements) TurnOff() {
 			a.show(nil)
 		}
 	})
+}
+
+// AnnouncementsBackend is what Announcements uses of the workspace.
+type AnnouncementsBackend interface {
+	NewsBackend
+	PreferencesBackend
 }

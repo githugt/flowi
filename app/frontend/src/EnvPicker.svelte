@@ -15,7 +15,7 @@
     x: number
     y: number
     names: string[]
-    colours: Record<string, string>
+    colours: Record<string, string | undefined>
     selected: string
     /** The environment the open collection is pinned to; '' when it has none. */
     pinned: string

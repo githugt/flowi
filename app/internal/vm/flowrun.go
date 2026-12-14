@@ -33,7 +33,9 @@ type NodeDetail struct {
 	Began, Ended time.Time
 	Outputs      map[string]any // the last finished instance's, masked by the engine
 	Diags        []string
-	Record       *engine.Record // the last instance's request and response, for a request node
+	// Conformance is what the response check said about the step's responses, apart from Diags.
+	Conformance []ConformanceFinding
+	Record      *engine.Record // the last instance's request and response, for a request node
 	// Tries is how many times the last instance ran (more than 1 only for a step with retries), and Outcomes the
 	// names of the outcomes it ended with: which exit of the step the run took.
 	Tries    int
@@ -45,7 +47,7 @@ type NodeDetail struct {
 
 // FlowRun runs a flow from the canvas and tracks node statuses.
 type FlowRun struct {
-	b       Backend
+	b       FlowRunBackend
 	w       *Worker
 	doc     *FlowDoc
 	running bool
@@ -85,7 +87,7 @@ type FlowRun struct {
 }
 
 // NewFlowRun returns the run view-model of doc.
-func NewFlowRun(b Backend, w *Worker, doc *FlowDoc) *FlowRun {
+func NewFlowRun(b FlowRunBackend, w *Worker, doc *FlowDoc) *FlowRun {
 	return &FlowRun{b: b, w: w, doc: doc, details: map[string]*NodeDetail{}, hooks: map[string]map[string]string{}}
 }
 
@@ -526,7 +528,9 @@ func (r *FlowRun) applyNodeFinished(ev engine.NodeFinished) {
 	}
 	d.Outputs = ev.Outputs
 	d.Tries, d.Outcomes, d.Reason = ev.Tries, ev.Outcomes, ev.Reason
-	d.Diags = append(d.Diags, DiagLines(ev.Diags)...)
+	rest, conform := SplitConformance(ev.Diags)
+	d.Diags = append(d.Diags, DiagLines(rest)...)
+	d.Conformance = append(d.Conformance, conform...)
 	status := string(ev.Status)
 	if d.Status != "running" && statusRank(d.Status) > statusRank(status) {
 		status = d.Status // an earlier instance did worse
@@ -634,4 +638,10 @@ func nodeOfPath(path string) string {
 	last := path[strings.LastIndex(path, "/")+1:]
 	id, _, _ := strings.Cut(last, "[")
 	return id
+}
+
+// FlowRunBackend is what FlowRun uses of the workspace.
+type FlowRunBackend interface {
+	RunnerBackend
+	SavedRunsBackend
 }

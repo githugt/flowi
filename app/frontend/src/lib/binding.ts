@@ -24,7 +24,7 @@ export function mergeBinding(options: KV[], mode: string, creds: KV[], credentia
     }
   }
   const list = [...lastWins(plain)]
-  if (mode && mode !== 'default') list.push({ Key: AUTH, Value: mode, Description: '' })
+  if (mode && mode !== 'default') list.push({ Key: AUTH, Value: mode, Description: '', Disabled: false })
   list.push(...signIn.values())
   return { list, moved }
 }

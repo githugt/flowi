@@ -135,6 +135,8 @@ type NodeData struct {
 	Output    []PartView `json:"output"`
 	Tests     []TestView `json:"tests"`
 	Diags     []string   `json:"diags"`
+	// Conformance is what the response check (validate_responses) said, shown apart from the other problems.
+	Conformance []vm.ConformanceFinding `json:"conformance"`
 	// Kind tells the dock which tabs to offer: "request" (Input, Output, Checks), "messages"
 	// (Messages, Checks) or "step" (Output).
 	Kind     string        `json:"kind"`
@@ -368,14 +370,14 @@ func (s *FlowService) NodeData(node, step, format string) (NodeData, error) {
 		}
 		d, ran := o.run.Detail(step)
 		if !ran {
-			data = NodeData{Step: step, Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Messages: []StepMessage{}}
+			data = NodeData{Step: step, Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Messages: []StepMessage{}}
 			return nil
 		}
 		f := map[string]vm.ViewFormat{"json": vm.ViewJSON, "text": vm.ViewText, "raw": vm.ViewRaw}[format]
 		data = NodeData{
 			Step: step, Status: d.Status, Failed: vm.IsFailedStatus(d.Status), Instances: d.Instances, Duration: d.Duration.Round(time.Millisecond).String(),
 			Input: partsOf(vm.InputParts(n, d)), Output: partsOf(vm.OutputParts(n, d, f)),
-			Tests: testsOf(vm.TestRows(n, d)), Diags: append([]string{}, d.Diags...),
+			Tests: testsOf(vm.TestRows(n, d)), Diags: append([]string{}, d.Diags...), Conformance: append([]vm.ConformanceFinding{}, d.Conformance...),
 			Kind: dataKind(d), Size: vm.RecordSize(d), Messages: stepMessagesOf(vm.MessageRows(d), d), Table: stepTable(d),
 		}
 		return nil

@@ -2,7 +2,7 @@
 // Before: the screen was one long form with Start at the bottom, and the faults block vanished while forwarding with
 // nothing to say why.
 
-export type ReplayerState = 'stopped' | 'starting' | 'running' | 'stopping'
+export type ReplayerState = string // stopped, starting, running or stopping
 
 export interface Headline {
   text: string

@@ -33,7 +33,7 @@
     const mine = ++asked
     const timer = setTimeout(() => {
       FlowService.WirePreview(node, from, path.trim()).then(
-        (p) => mine === asked && (preview = p as unknown as WirePreview),
+        (p) => mine === asked && (preview = p),
         () => mine === asked && (preview = null),
       )
     }, 200)

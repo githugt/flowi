@@ -22,8 +22,8 @@ export interface LabelQuery {
 /** What an item carries that a search can match. */
 export interface Labelled {
   id?: string
-  status?: StatusMark
-  tags?: string[]
+  status?: StatusMark | null
+  tags?: string[] | null
   /** The kind of request: http, grpc, message, db, file; flow for a flow. */
   type?: string
   /** "Collection / folder": where it lives. */

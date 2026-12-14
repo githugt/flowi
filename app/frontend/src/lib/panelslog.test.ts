@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { appendLog, capLog, MAX_LOG_LINES, MAX_LOG_SECTIONS } from './panelslog'
 import type { LogLine, LogSection, Panels } from './types'
 
-const line = (message: string): LogLine => ({ at: '', level: 'INFO', step: '-', message, tone: 'none' })
+const line = (message: string): LogLine => ({ at: '', level: 'INFO', step: '-', message, tone: 'none', flow: '', stepId: '' })
 const panels = (log: LogSection[], logSeq: number): Panels => ({ log, logSeq, problems: [], summary: '', history: [], opening: '' })
 
 describe('appendLog', () => {

@@ -13,7 +13,7 @@ import (
 // RunHistory is the list of a flow's saved runs, newest first, and the
 // comparison of any of them with the newest.
 type RunHistory struct {
-	b        Backend
+	b        SavedRunsBackend
 	w        *Worker
 	target   flowi.FlowTarget
 	runs     []flowi.RunSummary
@@ -21,7 +21,7 @@ type RunHistory struct {
 }
 
 // NewRunHistory returns the history of the flow doc holds. Call Load to fill it.
-func NewRunHistory(b Backend, w *Worker, doc *FlowDoc) *RunHistory {
+func NewRunHistory(b SavedRunsBackend, w *Worker, doc *FlowDoc) *RunHistory {
 	return &RunHistory{b: b, w: w, target: doc.Target()}
 }
 

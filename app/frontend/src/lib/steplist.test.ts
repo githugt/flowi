@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { filterRows, stepRows } from './steplist'
 import type { Unit } from './types'
 
-const unit = (id: string, nodes: string[], types: string[], parent?: string): Unit => ({ id, kind: 'card', nodes, types, path: '', x: 0, y: 0, w: 0, h: 0, parent })
+const unit = (id: string, nodes: string[], types: string[], parent?: string): Unit => ({ id, kind: 'card', nodes, types, path: '', x: 0, y: 0, w: 0, h: 0, parent }) as Unit
 
 describe('the step outline', () => {
   const units = [unit('u1', ['login'], ['request']), unit('u2', ['each'], ['batch']), unit('u3', ['create', 'check'], ['request', 'assert'], 'u2')]

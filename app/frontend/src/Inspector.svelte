@@ -257,7 +257,7 @@
       {:else if section === 'outcomes' && step.call?.kind === 'request'}
         <h4>Outcomes<Hint>The ways this request ends, which the arrows leaving it follow. {step.call.outcomesOwn ? 'This step has its own list, used in this flow only.' : "These are the request's. Change one and this step gets its own list, used in this flow only."}</Hint></h4>
         <OutcomesEditor outcomes={step.call.outcomes} ruleKind={step.call.ruleKind} resetLabel="Use the request's" hideReset={!step.call.outcomesOwn}
-          onchange={(rows) => FlowService.SetStepOutcomes(node, step.id, rows as never).catch(ui.fail)}>
+          onchange={(rows) => FlowService.SetStepOutcomes(node, step.id, rows).catch(ui.fail)}>
           {#snippet footer()}
             <Button title="Write this list into the request, so every flow that uses it has these outcomes" disabled={!step.call?.outcomesOwn}
               onclick={() => FlowService.SaveStepOutcomesToRequest(node, step.id).then(() => ui.toast('Saved to the request.')).catch(ui.fail)}>Save to the request</Button>

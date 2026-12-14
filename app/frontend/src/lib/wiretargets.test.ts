@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { blockedUnits, hintOf } from './wiretargets'
 import canvas from '../Canvas.svelte?raw'
+// @ts-ignore
+import actionsSrc from './canvasactions.ts?raw'
 import editor from '../FlowEditor.svelte?raw'
 
 const units = [
@@ -30,7 +32,7 @@ describe('wire targets', () => {
   })
 
   it('is asked when a drag starts, dims what is refused, and the refusal reaches the person as a toast', () => {
-    expect(canvas).toContain('wireTargets?:')
+    expect(actionsSrc).toContain('wireTargets?:')
     expect(canvas).toContain('class:blocked=')
     expect(editor).toContain('FlowService.WireTargets(node, from, kind)')
     expect(editor).toContain('FlowService.Connect(node, from, to).catch(ui.fail)')

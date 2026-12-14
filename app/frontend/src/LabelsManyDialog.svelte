@@ -27,7 +27,7 @@
     if (!nodes?.length) return
     add = remove = error = ''
     status = 'keep'
-    WorkspaceService.Labels(nodes[0]).then((v) => (statuses = (v as unknown as LabelsView).statuses.map((s) => s.name)), () => (statuses = []))
+    WorkspaceService.Labels(nodes[0]).then((v) => (statuses = (v).statuses.map((s) => s.name)), () => (statuses = []))
   })
 
   const change = $derived<LabelChange>({ add: cleanTags(add.split(',')), remove: cleanTags(remove.split(',')), status: status === 'keep' ? undefined : status === 'none' ? '' : status })
@@ -39,7 +39,7 @@
     error = ''
     try {
       for (const node of nodes) {
-        const own = (await WorkspaceService.Labels(node)) as unknown as LabelsView
+        const own = (await WorkspaceService.Labels(node))
         const next = applyLabelChange({ tags: own.tags, status: own.status }, change)
         if (next.tags.join() === own.tags.join() && next.status === own.status) continue
         if (await WorkspaceService.SetLabels(node, next.tags, next.status, drop)) {

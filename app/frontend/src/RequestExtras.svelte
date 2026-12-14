@@ -55,22 +55,22 @@
   let add = $state('')
 
   async function loadSettings() {
-    settings = (await RequestService.Settings(node)) as unknown as SettingsView
+    settings = (await RequestService.Settings(node))
     rows = settings.rows.map((r) => ({ ...r }))
   }
   async function pushRows() {
     problems = (await RequestService.SetSettings(node, $state.snapshot(rows))) as string[]
   }
   async function loadSchemas() {
-    schemas = (await RequestService.Schemas(node)) as unknown as SchemaView[]
+    schemas = (await RequestService.Schemas(node))
   }
 
   async function loadCookies() {
-    cookies = (await RequestService.Cookies(node)) as unknown as CookiesView
+    cookies = (await RequestService.Cookies(node))
   }
 
   $effect(() => {
-    if (which === 'usedby') RequestService.UsedBy(node).then((v) => (used = v as unknown as UsedByView))
+    if (which === 'usedby') RequestService.UsedBy(node).then((v) => (used = v))
     if (which === 'cookies') loadCookies()
     if (which === 'settings') loadSettings()
     if (which === 'schema') loadSchemas()

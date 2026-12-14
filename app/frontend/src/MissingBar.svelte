@@ -26,7 +26,7 @@
     void bump
     let stale = false
     RequestService.Missing(view.node).then((m) => {
-      if (!stale) missing = m as unknown as MissingView
+      if (!stale) missing = m
     })
     return () => (stale = true)
   })

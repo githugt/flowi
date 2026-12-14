@@ -416,8 +416,8 @@ func scopeMessage(m RecordMessage) map[string]any {
 		headers[strings.ToLower(h.Name)] = h.Value
 	}
 	var body any = m.Body.Text
-	if m.Body.JSON != nil {
-		body = scopeBody(m.Body.JSON)
+	if m.Body.Parsed() != nil {
+		body = m.Body.Scoped()
 	}
 	return map[string]any{"direction": m.Direction, "headers": headers, "body": body, "text": m.Body.Text,
 		"key": m.Key, "partition": int(m.Partition), "offset": int(m.Offset), "sequence": int(m.Sequence)} //nolint:gosec // stream sequences fit an int on the 64-bit targets we build for

@@ -60,9 +60,9 @@
       diff = []
       return
     }
-    diff = (await FlowService.CompareRuns(view.node, a, b)) as unknown as DiffView[]
+    diff = (await FlowService.CompareRuns(view.node, a, b))
     try {
-      depth = (await FlowService.CompareRunDetail(view.node, a, b)) as unknown as RunComparison
+      depth = (await FlowService.CompareRunDetail(view.node, a, b))
     } catch (e) {
       problem = errorText(e)
     }
@@ -191,9 +191,10 @@
             <td>{d.after || '–'}</td>
             <td class="gap">{d.gap}{#if changedBody(d.step)}<span class="chev"><Button variant="link" small aria-expanded={open === d.step} title="Its outputs differ: click to see how" onclick={(e) => { e.stopPropagation(); open = open === d.step ? null : d.step }}><Icon name={open === d.step ? 'chevd' : 'chevr'} size="xs" /> outputs</Button></span>{/if}</td>
           </tr>
-          {#if open === d.step && depth?.steps?.[d.step]}
+          {@const lines = depth?.steps?.[d.step]}
+          {#if open === d.step && lines}
             <tr class="lines"><td colspan="5">
-              <DiffLines lines={depth.steps[d.step]} label={`Outputs of ${d.name || d.step}, line by line`} />
+              <DiffLines {lines} label={`Outputs of ${d.name || d.step}, line by line`} />
             </td></tr>
           {/if}
         {/each}

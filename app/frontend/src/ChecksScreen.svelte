@@ -31,7 +31,7 @@
   let failUnder = $state(0)
 
   onMount(async () => {
-    targets = (await ChecksService.Targets()) as unknown as { id: string; label: string }[]
+    targets = (await ChecksService.Targets())
     if (targets.length) collection = targets[0].id
   })
 
@@ -67,7 +67,7 @@
     coverageBusy = true
     coverageError = ''
     try {
-      const got = (await ChecksService.Coverage(collection)) as unknown as CoverageView
+      const got = (await ChecksService.Coverage(collection))
       if (!current()) return
       coverage = got
       measuredFor = label
@@ -85,7 +85,7 @@
     changeBusy = true
     changeError = ''
     try {
-      const got = (await ChecksService.SpecChange(collection, spec, newSpec)) as unknown as SpecChangeView
+      const got = (await ChecksService.SpecChange(collection, spec, newSpec))
       if (!current()) return
       change = got
     } catch (e) {
@@ -124,6 +124,7 @@
         <div><strong>{coverage.operationsUsed} of {coverage.operationsTotal}</strong> operations used by a flow ({pct(coverage.operationsUsed, coverage.operationsTotal)}%)</div>
         <div><strong>{coverage.statusesSeen} of {coverage.statusesTotal}</strong> documented statuses seen in a run ({pct(coverage.statusesSeen, coverage.statusesTotal)}%)</div>
         <div><strong>{coverage.fieldsRead} of {coverage.fieldsTotal}</strong> response fields read by a flow ({pct(coverage.fieldsRead, coverage.fieldsTotal)}%)</div>
+        <div class:badnote={coverage.undocumentedStatuses > 0}><strong>{coverage.undocumentedStatuses}</strong> {coverage.undocumentedStatuses === 1 ? 'undocumented status' : 'undocumented statuses'} seen in a run{#if coverage.undocumentedStatuses}: the API answered with something its description does not document{/if}</div>
         {#if belowThreshold}<div class="badnote">Below {failUnder}% of operations used.</div>{/if}
       </div>
       {#each used as op (op.request + op.version)}
@@ -132,6 +133,7 @@
           <div class="statuses">
             {#each op.statuses as s (s.status)}<span class="chip" class:seen={s.seen} title={s.seen ? 'a saved run got this status' : 'no saved run got this status'}>{s.status} <Mark g={s.seen ? '✓' : '✗'} /></span>{/each}
           </div>
+          {#if op.undocumented.length}<div class="undoc" role="note"><Mark g="⚠" /> Undocumented status seen: {op.undocumented.join(', ')}. The description does not list {op.undocumented.length === 1 ? 'it' : 'them'}.</div>{/if}
           <div class="muted">fields: {op.read.length} of {op.read.length + op.unread.length} read{#if op.unread.length} · unread: {op.unread.slice(0, 6).join(', ')}{op.unread.length > 6 ? ` and ${op.unread.length - 6} more` : ''}{/if}</div>
         </div>
       {/each}
@@ -187,6 +189,7 @@
   .totals { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-0-5); margin: var(--sp-2) 0; font-size: var(--fs-sm); }
   .totals.bad { border-color: var(--fail); }
   .badnote, .badline { color: var(--fail-text); }
+  .undoc { color: var(--warn-text); font-size: var(--fs-sm); }
   .okline { color: var(--ok); }
   .op { border-bottom: 1px solid var(--line); padding: var(--sp-1-5) var(--sp-0-5); font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--sp-1); }
   .op.unused { flex-direction: row; gap: var(--sp-2); }

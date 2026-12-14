@@ -2,24 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { completeGraphQL } from './graphqlcomplete'
 import type { GraphQLSchemaView } from './types'
 
-const f = (name: string, type: string, args: { name: string; type: string }[] = []) => ({ name, type, of: type.replace(/[[\]!]/g, ''), args })
+const f = (name: string, type: string, args: { name: string; type: string }[] = []) => ({ name, type, description: '', of: type.replace(/[[\]!]/g, ''), args: args.map((a) => ({ ...a, description: '' })) })
 const schema: GraphQLSchemaView = {
   query: 'Query',
   mutation: 'Mutation',
   subscription: '',
   directives: [
-    { name: 'include', description: 'Include it.', args: [{ name: 'if', type: 'Boolean!' }] },
-    { name: 'skip', args: [{ name: 'if', type: 'Boolean!' }] },
+    { name: 'include', description: 'Include it.', args: [{ name: 'if', type: 'Boolean!', description: '' }] },
+    { name: 'skip', description: '', args: [{ name: 'if', type: 'Boolean!', description: '' }] },
   ],
   types: {
-    Query: { kind: 'OBJECT', fields: [f('orders', '[Order!]!', [{ name: 'first', type: 'Int' }, { name: 'status', type: 'Status' }, { name: 'filter', type: 'OrderFilter' }]), f('viewer', 'User')], values: [] },
-    Mutation: { kind: 'OBJECT', fields: [f('cancel', 'Order')], values: [] },
-    Order: { kind: 'OBJECT', fields: [f('id', 'ID!'), f('total', 'Float'), f('buyer', 'User')], values: [] },
-    User: { kind: 'OBJECT', fields: [f('name', 'String'), f('email', 'String')], values: [] },
-    OrderFilter: { kind: 'INPUT_OBJECT', fields: [f('status', 'Status'), f('minTotal', 'Float'), f('statuses', '[Status!]'), f('buyer', 'BuyerFilter')], values: [] },
-    BuyerFilter: { kind: 'INPUT_OBJECT', fields: [f('email', 'String')], values: [] },
-    Status: { kind: 'ENUM', fields: [], values: [{ name: 'OPEN' }, { name: 'SHIPPED' }] },
-    __Type: { kind: 'OBJECT', fields: [f('name', 'String')], values: [] },
+    Query: { kind: 'OBJECT', description: '', fields: [f('orders', '[Order!]!', [{ name: 'first', type: 'Int' }, { name: 'status', type: 'Status' }, { name: 'filter', type: 'OrderFilter' }]), f('viewer', 'User')], values: [] },
+    Mutation: { kind: 'OBJECT', description: '', fields: [f('cancel', 'Order')], values: [] },
+    Order: { kind: 'OBJECT', description: '', fields: [f('id', 'ID!'), f('total', 'Float'), f('buyer', 'User')], values: [] },
+    User: { kind: 'OBJECT', description: '', fields: [f('name', 'String'), f('email', 'String')], values: [] },
+    OrderFilter: { kind: 'INPUT_OBJECT', description: '', fields: [f('status', 'Status'), f('minTotal', 'Float'), f('statuses', '[Status!]'), f('buyer', 'BuyerFilter')], values: [] },
+    BuyerFilter: { kind: 'INPUT_OBJECT', description: '', fields: [f('email', 'String')], values: [] },
+    Status: { kind: 'ENUM', description: '', fields: [], values: [{ name: 'OPEN', description: '' }, { name: 'SHIPPED', description: '' }] },
+    __Type: { kind: 'OBJECT', description: '', fields: [f('name', 'String')], values: [] },
   },
 }
 

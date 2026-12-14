@@ -6,7 +6,7 @@ const users = import.meta.glob('../{TrafficLog,ResponsePane,ReplayerScreen,Secre
 
 describe('Status', () => {
   it('is a dot with the words, so a status never rests on colour alone, in four tones and as a pill or plain', () => {
-    expect(status).toContain("tone?: '' | 'ok' | 'warn' | 'bad' | 'info'")
+    expect(status).toContain('tone?: string')
     expect(status).toContain('::before')
     expect(status).toContain('<Icon name="check"')
     expect(status).toContain('plain')

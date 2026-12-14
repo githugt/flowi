@@ -73,7 +73,7 @@
   }
   // A row added takes the focus, so typing can start at once: the new row is the last key box.
   async function addRow() {
-    local.push({ Key: '', Value: '', Description: '' })
+    local.push({ Key: '', Value: '', Description: '', Disabled: false })
     await tick()
     const keys = box?.querySelectorAll<HTMLInputElement>('.k')
     keys?.[keys.length - 1]?.focus()

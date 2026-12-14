@@ -88,7 +88,7 @@
     text = query = value
     open = true
     active = 0
-    RequestService.SetGRPC(node, { ...info.block, Method: value } as never)
+    RequestService.SetGRPC(node, { ...info.block, Method: value })
   }
   function keys(e: KeyboardEvent) {
     if (e.key === 'Escape' && open) {

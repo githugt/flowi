@@ -1,51 +1,31 @@
-<script lang="ts" module>
-  export interface DragInfo {
-    unit: string // the dragged unit
-    step: string // the dragged step: the lifted card, or the unit's first step
-    lift: boolean // one card lifted out of a strip
-    x: number // pointer, canvas units
-    y: number
-    snap: number // how close a drop must be to a connector, canvas units
-    atX: number // where the unit's top-left corner would be put
-    atY: number
-  }
-</script>
-
 <script lang="ts">
   import { modalOpen } from './lib/modal'
-  // The canvas renders a laid-out Diagram as SVG. Pan, pinch-zoom and drag
-  // happen here, locally; the Go side hears of a drop once, on release, and
-  // answers every pointer move of a drag with the slot to mark.
-  import { wheelReader } from './lib/wheel'
-  import { clamp } from './lib/clamp'
+  // The canvas renders a laid-out Diagram as SVG. Pan, pinch-zoom and drag happen locally (lib/canvasgestures); the Go
+  // side hears of a drop once, on release, and answers every pointer move of a drag with the slot to mark. The arrows'
+  // geometry is lib/canvasgeom; the parent is told what happened through one `actions` object (lib/canvasactions).
   import { fitView, FIT_MIN_K } from './lib/canvasfit'
-  import { minimapView, minimapWorthIt } from './lib/minimap'
   import { footerShows } from './lib/footerdock.svelte'
   import { untrack, type Snippet } from 'svelte'
   import { innermost } from './lib/hit'
-  import { blockedUnits, hintOf, type WireKind, type WireTarget } from './lib/wiretargets'
+  import { hintOf } from './lib/wiretargets'
   import { paintOrder } from './lib/zorder'
   import { DETAIL_FROM, detailLevel, portRadius, zoomLevel } from './lib/detail'
   import { hiddenInOverview, rollup } from './lib/groups'
   import { edgeTaken, running, throughStatus } from './lib/edgetaken'
   import type { Card, DataEdge, Diagram, Edge, Face, GroupBox, Lane, Slot, Unit } from './lib/types'
-  import { STACK, downPoints, roundedPath, routeCentre, squarePoints, turnsBack } from './lib/stackpath'
+  import { STACK } from './lib/stackpath'
   import StepCard from './StepCard.svelte'
   import EdgeCard from './EdgeCard.svelte'
   import GroupFrame from './GroupFrame.svelte'
+  import CanvasMinimap from './CanvasMinimap.svelte'
   import { edgeCards, keepStart } from './lib/edgecards'
-  import { debounced } from './lib/debounce'
   import { arrowEdges, arrowKey, arrowMarker, arrowOutcomes, outcomeOfPort, outcomesOfCard, toggled } from './lib/arrows'
-  import { CARD, COLOUR_NAMES, openAfterClick, portLine, type OpenRow } from './lib/card'
-  import { boxShown, dismissedFor, selectionKey, wasClick } from './lib/stepbox'
-
-  export type GroupOp = 'fold' | 'rename' | 'colour' | 'note' | 'ungroup' | 'add' | 'skip' | 'delete'
-
-  export interface CanvasView {
-    x: number
-    y: number
-    k: number
-  }
+  import { CARD, COLOUR_NAMES, openAfterClick, type OpenRow } from './lib/card'
+  import { boxShown, dismissedFor, selectionKey } from './lib/stepbox'
+  import type { CanvasActions, CanvasView } from './lib/canvasactions'
+  import { curve, edgeGeometry } from './lib/canvasgeom'
+  import { ACTION_W, STRIP_PAD, cell, coreOf, isBlock, neighbour, stacked, stepAt } from './lib/canvasnav'
+  import { Gestures, Viewport, liftsOut } from './lib/canvasgestures.svelte'
 
   let {
     diagram,
@@ -57,40 +37,12 @@
     through = [],
     slot,
     editable = true,
-    onselect,
-    onconnect,
-    onfail,
-    onoutcome,
-    onaddon,
-    onarrow,
-    onlocked,
-    oncollapse,
-    onopen,
-    onaddcase,
-    onaddinlane,
-    oncontext,
-    onadd,
-    ontoolbar,
-    oncolour,
-    onarrows,
-    oncase,
-    onnote,
-    ongroup,
-    ondrag,
-    ondrop,
-    oncancel,
     initialView = null,
-    onviewchange,
     panel,
-    ondata,
-    wireTargets,
     dock,
     start = null,
     end = null,
-    onedgerow,
-    onmoveinput,
-    onaddinput,
-    onaddoutput,
+    actions,
   }: {
     diagram: Diagram
     cards: Record<string, Card>
@@ -101,108 +53,54 @@
     through?: string[] // steps the run skipped on purpose: it went on past them, so their arrows count as taken
     slot: Slot | null
     editable?: boolean // structure changes (move, lift, connect) need Edit; pan and select do not
-    onselect: (step: string, additive: boolean) => void
-    onconnect: (from: string, to: string) => void | Promise<unknown>
-    /** A Fail port was dragged onto a step (or an arrow from it deleted, target ""): `step` goes on at `target` when it fails. */
-    onfail?: (step: string, target: string) => void
-    /** An outcome port (success, failure or a named outcome) was dragged onto a step: `to` runs when `from` ends with it. */
-    onoutcome?: (from: string, outcome: string, to: string) => void
-    /** The + beside an outcome port was clicked: a step is to be added that runs on that outcome of `step`. */
-    onaddon?: (step: string, outcome: string, clientX: number, clientY: number) => void
-    /** The person switched the outcomes that take the arrow from step `from` to step `to`: its success, its failure, both or neither. */
-    onarrow?: (from: string, to: string, outcomes: string[]) => void
-    /** The person tried to change the flow (move a step, open a row) while Edit is off. */
-    onlocked?: () => void
-    oncollapse: (unit: string, collapsed: boolean) => void
-    /** A double-click on a request or flow card: open what the step calls. */
-    onopen?: (step: string) => void
-    onaddcase?: (condition: string) => void // the "+ else if" under a condition (editing only)
-    onaddinlane?: (container: string, lane: number, e: MouseEvent) => void // the "+ Add a step" in an empty lane (editing only)
-    oncontext?: (step: string, e: MouseEvent) => void // a right-click on a card
-    /** A + was clicked: a new step goes right before or after `near.step`; near is null for the + of an empty flow. */
-    onadd?: (clientX: number, clientY: number, near: { step: string; before: boolean } | null) => void
-    ontoolbar?: (tool: 'add' | 'skip' | 'break' | 'duplicate' | 'delete', step: string, e: MouseEvent) => void // the selected card's toolbar
-    oncolour?: (step: string, colour: string) => void
-    onarrows?: (step: string, style: string) => void // the selected card's arrows tool: '' for square, 'curved'
-    oncase?: (step: string, index: number, e: MouseEvent) => void // a Route's case port label (Edit only)
-    onnote?: (step: string, text: string) => void // the selected card's note was typed; '' removes it
-    /** What was done to a group (see model.Node.Group): fold it, rename it, colour or note it, take it apart, add a step after it, skip or delete its steps. */
-    ongroup?: (op: GroupOp, g: GroupBox, arg: string, e?: MouseEvent) => void
-    ondrag: (info: DragInfo) => void
-    ondrop: (info: DragInfo) => void
-    oncancel: () => void
     initialView?: CanvasView | null // where the canvas was the last time this flow was shown
-    onviewchange?: (v: CanvasView) => void
     /** What opens under a card when one of its rows is clicked (Edit only); given the row and how to close it. */
     panel?: Snippet<[string, () => void]>
-    /** A value wire was dropped from one step onto another (Edit only); where it was released, in client points. */
-    ondata?: (from: string, to: string, clientX: number, clientY: number) => void
-    /** Asked when a link starts: which steps may it end on? The others are dimmed and the reason shows under the pointer. */
-    wireTargets?: (from: string, kind: WireKind) => Promise<WireTarget[]>
     /** What a step did in the last run, shown under its card while it is selected or pinned; given the step and its pin. */
     dock?: Snippet<[string, boolean, () => void]>
     /** The Start card (the flow's inputs) and the End card (its outputs; null without outputs). */
     start?: Face | null
     end?: Face | null
-    onedgerow?: (role: 'start' | 'end', key: string, e: MouseEvent) => void
-    onmoveinput?: (from: number, to: number) => void
-    onaddinput?: () => void
-    onaddoutput?: () => void
+    /** What the canvas tells its parent; an action left out is a thing the canvas does not offer. */
+    actions: CanvasActions
   } = $props()
 
-  const MIN_K = 0.15
-  const MAX_K = 3
+  const {
+    onselect, onfail, onaddon, onarrow, onlocked, oncollapse, onopen, onaddcase, onaddinlane, oncontext, onadd, ontoolbar,
+    oncolour, onarrows, oncase, onnote, ongroup, ondata, onedgerow, onmoveinput, onaddinput, onaddoutput,
+  } = $derived(actions)
+
   // A flow opens no further out than this, so its step names stay readable (Fit goes out to FIT_MIN_K).
   const READABLE_K = 0.8
-  const SNAP_PX = 24 // screen points
-  const DRAG_THRESHOLD = 4 // screen points before a press becomes a drag
-  const ACTION_W = 120 // keep in step with canvas.ActionW / StripPad
-  const STRIP_PAD = 20
   const ADD_GAP = 34 // from a card's right edge to the + after it, clear of its port
   const HOOK_X = 36 // where a card's hook dots start, after their "hooks" label
-  const ATTACH_W = 100 // canvas.attachedW
-  const REQUEST_W = 220
-  // A step name that fits its cell.
   // Text that fits a cell this wide (about 6.5 units a character).
   const fitText = (t: string, w: number) => (t.length * 6.5 > w - 16 ? t.slice(0, Math.max(3, Math.floor((w - 16) / 6.5) - 1)) + '…' : t)
   const clip = (id: string) => (id.length > 14 ? id.slice(0, 13) + '…' : id)
   const selectedSteps = $derived(new Set(selection))
 
-  let view = $state<CanvasView>(untrack(() => initialView) ?? { x: 40, y: 60, k: 1 })
-  $effect(() => onviewchange?.({ x: view.x, y: view.y, k: view.k }))
   let svg = $state<SVGSVGElement>() as SVGSVGElement
-  // The unit being moved (not a lifted card) and how far.
-  let moving = $state<{ id: string; dx: number; dy: number } | null>(null)
-  // True while the view pans or zooms, and for a moment after: the cards drop their shadows (a filter the browser
-  // repaints per frame, per card) and get them back once the view is still.
-  let viewMoving = $state(false)
-  const stillAfterMoving = debounced(() => (viewMoving = false), 160)
-  $effect(() => {
-    view.x, view.y, view.k
-    viewMoving = true
-    stillAfterMoving()
+  const vp = new Viewport(
+    () => svg,
+    untrack(() => initialView),
+    () => actions.onviewchange,
+  )
+  const view = $derived(vp.view)
+  const pointer = new Gestures({
+    svg: () => svg,
+    vp,
+    actions: () => actions,
+    editable: () => editable,
+    diagram: () => diagram,
+    byId: () => byId,
+    unitAt: (x, y) => unitAt(x, y),
+    backgroundClicked: () => backgroundClicked(),
   })
-  // A lifted card follows the pointer as a ghost.
-  let ghost = $state<{ step: string; x: number; y: number } | null>(null)
-  // A needs link being drawn from a unit's port to the pointer; a value wire (kind data) is drawn the same way.
-  let link = $state<{ from: string; x: number; y: number; data?: boolean; port?: string; ports?: string[] } | null>(null)
-  // The units the link being drawn would be refused on, with why: asked of Go when the link starts.
-  let blocked = $state<Record<string, string>>({})
-  async function askTargets(u: Unit, port: string | undefined, data: boolean) {
-    blocked = {}
-    if (!wireTargets) return
-    // The same steps the drop will name: a plain port waits for the unit's last step, an outcome port for its core.
-    const fromNode = data ? u.nodes[0] : port && port !== 'done' ? coreOf(u) : u.nodes[u.nodes.length - 1]
-    try {
-      const targets = await wireTargets(fromNode, data ? 'data' : 'wait')
-      if (link?.from === u.id) blocked = blockedUnits(units, targets, u.id)
-    } catch {
-      blocked = {} // no answer: nothing is dimmed, and Go still refuses the drop
-    }
-  }
-  $effect(() => {
-    if (!link) blocked = {}
-  })
+  // The drag in progress, as the gestures hold it.
+  const moving = $derived(pointer.moving)
+  const ghost = $derived(pointer.ghost)
+  const link = $derived(pointer.link)
+  const blocked = $derived(pointer.blocked)
   const linkHint = $derived.by(() => {
     if (!link) return ''
     const over = unitAt(link.x, link.y)
@@ -211,24 +109,6 @@
   })
   // Outcome ports picked together (shift-click) on one card: dragging any of them takes them all to the step it is dropped on.
   let pickedPorts = $state<{ unit: string; ports: string[] }>({ unit: '', ports: [] })
-  // Where a unit was dropped, until Go's new layout arrives. The layout may put the unit somewhere else (a drop
-  // that reorders, or into a lane, is placed by the layout, not by the pointer), so any newer layout replaces it.
-  let pending = $state<Record<string, { x: number; y: number }>>({})
-  let pendingBase: unknown = null
-  let pendingTimer: ReturnType<typeof setTimeout> | undefined
-  function holdDrop(id: string, at: { x: number; y: number }) {
-    pending[id] = at
-    pendingBase = diagram
-    clearTimeout(pendingTimer)
-    pendingTimer = setTimeout(() => (pending = {}), 1000) // a drop Go refused changes no layout
-  }
-  $effect(() => {
-    const d = diagram
-    if (pendingBase !== null && d !== pendingBase) {
-      pending = {}
-      pendingBase = null
-    }
-  })
 
   const units = $derived(diagram.units)
   // Start and End are views of the flow, placed beside its first and last card.
@@ -241,233 +121,40 @@
     const kept = untrack(() => startKept)
     if (!kept || kept.x !== s.x || kept.y !== s.y) startKept = { x: s.x, y: s.y }
   })
-  const curve = (x1: number, y1: number, x2: number, y2: number) => {
-    const mid = (x1 + x2) / 2
-    return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`
-  }
   const byId = $derived(new Map(units.map((u) => [u.id, u])))
 
+  /** Where a unit is drawn now: moved by a drag, held where it was dropped until the layout answers, or where the layout put it. */
   function at(u: Unit) {
     const m = moving
     if (m && m.id === u.id) return { x: u.x + m.dx, y: u.y + m.dy }
-    return pending[u.id] ?? { x: u.x, y: u.y }
+    return pointer.droppedAt(u.id) ?? { x: u.x, y: u.y }
   }
 
-  function portY(u: Unit): number {
-    if (u.card) return at(u).y + CARD.inPort
-    return at(u).y + (u.kind === 'container' ? (u.headW ? 32 : 20) : u.kind === 'request' ? (u.above ?? 0) + 32 : 24)
-  }
-
-  /** The y of a card's port `id` (the in port's line for a unit that is not a card or has no such port). */
-  function portYOf(u: Unit, id?: string): number {
-    return u.card && id ? portLine(at(u).y, u.ports, id) : portY(u)
-  }
-
-  /** The x the arrows that leave a unit start from: its right edge, or a loop's card's (the box under it is wider). */
-  const exitX = (u: Unit) => at(u).x + (u.boxed ? (u.headW ?? u.w) : u.w)
-
-  /** The corners of an arrow between two steps stacked in a loop's box. */
-  function downRoute(e: Edge): { x: number; y: number }[] | null {
-    const a = byId.get(e.from)
-    const b = byId.get(e.to)
-    if (!a || !b) return null
-    const port = Math.max(a.ports?.indexOf(e.fromPort ?? '') ?? 0, 0)
-    return downPoints({ x: exitX(a), y: portYOf(a, e.fromPort) }, { x: at(b).x, y: portY(b) }, at(a).y + a.h, at(b).y, port)
-  }
-
-  /** Whether the arrows that leave a step are drawn as curves: the person chose it for the step; square is the default. */
-  const curved = (u: Unit) => cards[u.id]?.arrowStyle === 'curved'
-
-  /** The arrow's ends, its cards and its port as the square routes want them. */
-  function ends(e: Edge) {
-    const a = byId.get(e.from)
-    const b = byId.get(e.to)
-    if (!a || !b || (e.fail && !a.card)) return null
-    const span = (u: Unit) => ({ top: at(u).y, bottom: at(u).y + u.h })
-    return { a, b, from: { x: exitX(a), y: portYOf(a, e.fromPort) }, to: { x: at(b).x, y: portY(b) }, sa: span(a), sb: span(b), port: Math.max(a.ports?.indexOf(e.fromPort ?? '') ?? 0, 0) }
-  }
-
-  // Several arrows into one step would run down the same line beside it. Each takes a lane of its own, ordered so that
-  // none crosses another: for an arrow that steps up or down to a step on its right, the arrow from furthest away takes
-  // the lane by the step (a nearer one's level run would cross it otherwise); for one that goes round the cards, the
-  // nearest does (its way back crosses the others' otherwise). They join only on the short stretch into the port.
-  const lanes = $derived.by(() => {
-    const into = new Map<string, { e: Edge; dist: number; back: boolean }[]>()
-    for (const e of diagram.edges) {
-      const g = !e.into && !e.down && ends(e)
-      if (!g || curved(g.a)) continue
-      const route = squarePoints(g.from, g.to, g.sa, g.sb, g.port)
-      if (route.length < 4) continue // straight: nothing runs beside the step
-      const back = turnsBack(g.from.x, g.to.x)
-      const dist = Math.abs((back ? route[2].y : g.from.y) - g.to.y)
-      into.set(e.to, [...(into.get(e.to) ?? []), { e, dist, back }])
-    }
-    const out = new Map<Edge, number>()
-    for (const list of into.values()) {
-      const order = (x: { dist: number; back: boolean }, y: { dist: number; back: boolean }) => (x.back ? x.dist - y.dist : y.dist - x.dist)
-      const stepped = list.filter((x) => !x.back).sort(order)
-      const round = list.filter((x) => x.back).sort(order)
-      for (const [i, x] of [...stepped, ...round].entries()) out.set(x.e, i)
-    }
-    return out
-  })
-
-  /**
-   * The corners of an arrow that is drawn with square corners instead of a curve: one between steps stacked in a loop's
-   * box, and by default every other (the person can choose curves for a step's arrows, which are then null here). A step
-   * put behind or beside the one it follows gets a way round the cards, since a curve there swings out and back through
-   * them. Decided from where the cards are now, so dragging a step reshapes its arrows as it goes.
-   */
-  function routeOf(e: Edge): { x: number; y: number }[] | null {
-    if (e.down) return downRoute(e)
-    const g = ends(e)
-    if (!g || curved(g.a)) return null
-    return squarePoints(g.from, g.to, g.sa, g.sb, g.port, lanes.get(e) ?? 0)
-  }
-
-  /** Where the middle of an arrow is: on its middle stretch for a squared one, halfway along the way else. */
-  function routeMid(e: Edge, a: Unit, b: Unit): { x: number; y: number } {
-    const route = routeOf(e)
-    if (route) return routeCentre(route)
-    return { x: (exitX(a) + at(b).x) / 2, y: (portY(a) + portY(b)) / 2 }
-  }
-
+  // The arrows' geometry, from where the cards are drawn now (see lib/canvasgeom.ts).
+  const geom = $derived(
+    edgeGeometry({
+      units,
+      edges: diagram.edges,
+      lanes: diagram.lanes ?? [],
+      pos: new Map(units.map((u) => [u.id, at(u)])),
+      curved: new Set(units.filter((u) => cards[u.id]?.arrowStyle === 'curved').map((u) => u.id)),
+    }),
+  )
+  const { portY, portYOf, exitX, routeMid, edgePath, edgeMid, edgeCentre } = $derived(geom)
   // A container drawn as a card has an arrow to each of its lanes, labelled with what takes it.
-  const branchArrows = $derived.by(() => {
-    const out: { d: string; label: string; lx: number; ly: number }[] = []
-    for (const l of diagram.lanes ?? []) {
-      const c = byId.get(l.container)
-      if (!c?.headW || c.boxed) continue // a loop's steps are in a box under its card: no arrow beside it
-      const x1 = at(c).x + c.headW
-      const y1 = portYOf(c, l.port)
-      const x2 = l.x
-      const y2 = l.portY
-      const mid = Math.max(20, Math.abs(x2 - x1) / 2)
-      out.push({ d: `M${x1},${y1} C${x1 + mid},${y1} ${x2 - mid},${y2} ${x2},${y2}`, label: c.card ? '' : l.label.length > 22 ? l.label.slice(0, 21) + '…' : l.label, lx: x1 + 8, ly: y2 - 8 })
-    }
-    return out
-  })
-
-  // Data edges: a value one card makes and another reads, drawn as a dotted
-  // arc under the cards so it is not mistaken for the run order.
+  const branchArrows = $derived(geom.branchArrows(diagram.lanes ?? []))
+  // Data edges are drawn as a dotted arc under the cards so they are not mistaken for the run order.
   let showData = $state(true)
-  const dataArcs = $derived.by(() => {
-    const out: { d: string; label: string; lx: number; ly: number; hot: boolean }[] = []
-    for (const e of showData ? data : []) {
-      const a = byId.get(e.from)
-      const b = byId.get(e.to)
-      if (!a || !b) continue
-      const x1 = at(a).x + a.w / 2
-      const y1 = at(a).y + a.h
-      const x2 = at(b).x + b.w / 2
-      const y2 = at(b).y + b.h
-      const drop = 36 + Math.min(60, Math.abs(x2 - x1) / 8)
-      const hot = a.nodes.some((n) => selectedSteps.has(n)) || b.nodes.some((n) => selectedSteps.has(n))
-      out.push({ d: `M${x1},${y1} C${x1},${y1 + drop} ${x2},${y2 + drop} ${x2},${y2 + 4}`, label: e.label, lx: (x1 + x2) / 2, ly: Math.max(y1, y2) + drop * 0.75 + 4, hot })
-    }
-    return out
-  })
-
-  // Where the label of an edge goes: halfway along it.
-  function edgeMid(e: Edge): { x: number; y: number } | null {
-    const a = byId.get(e.from)
-    const b = byId.get(e.to)
-    if (!a || !b) return null
-    const m = routeMid(e, a, b)
-    return { x: m.x, y: m.y - 7 }
-  }
+  const dataArcs = $derived(geom.dataArcs(showData ? data : [], selectedSteps))
 
   // Cards with a failure route show a port at the bottom edge; the route leaves from it, so it is not
   // taken for a step that follows.
   const failSources = $derived(new Set(diagram.edges.filter((e) => e.fail && !byId.get(e.from)?.card).map((e) => e.from)))
 
-  function failPath(e: Edge): string {
-    const a = byId.get(e.from)
-    const b = byId.get(e.to)
-    if (!a || !b) return ''
-    const x1 = at(a).x + a.w / 2
-    const y1 = at(a).y + a.h
-    const x2 = at(b).x
-    const y2 = portY(b)
-    const drop = Math.max(36, Math.abs(y2 - y1) / 2)
-    const lead = Math.max(30, Math.abs(x2 - x1) / 3)
-    return `M${x1},${y1} C${x1},${y1 + drop} ${x2 - lead},${y2} ${x2},${y2}`
-  }
-
-  function edgePath(e: Edge): string {
-    const a = byId.get(e.from)
-    const b = byId.get(e.to)
-    if (!a || !b) return ''
-    if (e.fail && !a.card) return failPath(e)
-    const route = routeOf(e)
-    if (route) return roundedPath(route)
-    const x1 = exitX(a)
-    const y1 = portYOf(a, e.fromPort)
-    const x2 = at(b).x
-    const y2 = portY(b)
-    const mid = Math.max(30, Math.abs(x2 - x1) / 2)
-    return `M${x1},${y1} C${x1 + mid},${y1} ${x2 - mid},${y2} ${x2},${y2}`
-  }
-
-  function zoomAt(cx: number, cy: number, factor: number) {
-    const k = Math.min(MAX_K, Math.max(MIN_K, view.k * factor))
-    const f = k / view.k
-    view = { k, x: cx - (cx - view.x) * f, y: cy - (cy - view.y) * f }
-  }
-
-  function local(e: { clientX: number; clientY: number }) {
-    const r = svg.getBoundingClientRect()
-    return { x: e.clientX - r.left, y: e.clientY - r.top }
-  }
-
   /** Canvas coordinates of a client point, or null when it is outside the canvas. */
   export function toCanvas(clientX: number, clientY: number): { x: number; y: number; snap: number } | null {
-    const r = svg.getBoundingClientRect()
-    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null
-    return { x: (clientX - r.left - view.x) / view.k, y: (clientY - r.top - view.y) / view.k, snap: SNAP_PX / view.k }
+    return vp.toCanvas(clientX, clientY)
   }
-
-  // A mouse wheel zooms and Ctrl+wheel pans. Trackpad pinch arrives as a wheel event with ctrlKey set (Chromium,
-  // WebView2) and zooms; two-finger scroll is a plain wheel event and pans. See lib/wheel.ts.
-  const readWheel = wheelReader()
-  function onwheel(e: WheelEvent) {
-    e.preventDefault()
-    const act = readWheel(e)
-    if (act.kind === 'zoom') {
-      const p = local(e)
-      zoomAt(p.x, p.y, act.factor)
-    } else {
-      view = { ...view, x: view.x - act.dx, y: view.y - act.dy }
-    }
-  }
-
-  // WebKit (macOS WKWebView) sends gesture events for pinch instead.
-  let gestureStart = 1
-  function ongesturestart(e: any) {
-    e.preventDefault()
-    gestureStart = view.k
-  }
-  function ongesturechange(e: any) {
-    e.preventDefault()
-    const p = local(e)
-    zoomAt(p.x, p.y, (gestureStart * e.scale) / view.k)
-  }
-
-  type Press = {
-    kind: 'pan' | 'unit'
-    sx: number
-    sy: number
-    vx: number
-    vy: number
-    unit?: Unit
-    step?: string
-    lift?: boolean
-    dragging: boolean
-    locked?: boolean // Edit is off: dragging pans, and says so once
-    told?: boolean
-    background?: boolean // the press began on the empty canvas: if it ends where it began, it is a click on it
-  }
-  let press: Press | null = null
 
   // The row of a card that is open, and so the card it opens under: one at a time.
   let open = $state<OpenRow | null>(null)
@@ -520,13 +207,6 @@
     else if (openSeen) open = null
   })
 
-  // A press on the empty canvas starts a pan and decides nothing yet: whether it was a click (it ended where it began) or a
-  // drag is known on release. A drag moves the view and leaves the open box and the selection alone.
-  function onbackground(e: PointerEvent) {
-    if (e.button === 2) return // a right click is for a menu, not a pan
-    press = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, dragging: true, background: true }
-    svg.setPointerCapture(e.pointerId)
-  }
   // A click on the empty canvas closes what is open over it and the box of the selected step, not the selection.
   function backgroundClicked() {
     open = null
@@ -535,39 +215,6 @@
     pickedPorts = { unit: '', ports: [] }
     dismissedSel = dismissedFor(selection)
   }
-
-  // The cell of node i in a request block with attached actions, as the layout put it: beside the
-  // request, or in a stack above or below it.
-  function cell(u: Unit, i: number): { x: number; y: number; w: number; h: number } {
-    const c = u.cells?.[i]
-    if (c) return c
-    const core = u.core ?? 0
-    if (i < core) return { x: i * ATTACH_W, y: 0, w: ATTACH_W, h: u.h }
-    if (i === core) return { x: core * ATTACH_W, y: 0, w: REQUEST_W, h: u.h }
-    return { x: core * ATTACH_W + REQUEST_W + (i - core - 1) * ATTACH_W, y: 0, w: ATTACH_W, h: u.h }
-  }
-  // A block with a stack above or below its request is drawn as the request's row and a card for each stacked action.
-  const stacked = (u: Unit, i: number) => isBlock(u) && i !== (u.core ?? 0) && cell(u, i).h < (u.cells?.[u.core ?? 0]?.h ?? u.h)
-  const isBlock = (u: Unit) => u.kind === 'request' && u.nodes.length > 1
-
-  // Which card of a strip the pointer is on.
-  function stepAt(u: Unit, canvasX: number, canvasY = 0): string {
-    if (isBlock(u)) {
-      const x = canvasX - u.x
-      const y = canvasY - u.y
-      const i = u.nodes.findIndex((_, k) => {
-        const c = cell(u, k)
-        return x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h
-      })
-      return u.nodes[i < 0 ? (u.core ?? 0) : i]
-    }
-    if (u.kind !== 'strip' || u.collapsed) return u.nodes[0]
-    const i = Math.floor((canvasX - u.x - STRIP_PAD / 2) / ACTION_W)
-    return u.nodes[clamp(i, 0, u.nodes.length - 1)]
-  }
-
-  /** The step a unit's card is for (the request of a block, else its first step). */
-  const coreOf = (u: Unit) => u.nodes[u.core ?? 0]
 
   // The arrow picked by a click says when its step runs: when the one before succeeds, when it fails, or either
   // way. Two switches on it change that; switching both off (or Delete) takes the arrow away, which Go refuses
@@ -642,9 +289,9 @@
     if (modalOpen()) return
     // Esc lets go of a drag in progress (a card, a lifted step or a new arrow) as if it had never started: the
     // pointer-up that follows finds nothing to drop. Before, the only way out was to drop it somewhere harmless.
-    if (ev.key === 'Escape' && (link || ghost || moving || press?.dragging)) {
+    if (ev.key === 'Escape' && pointer.active) {
       ev.preventDefault()
-      oncancelPointer()
+      pointer.cancel()
       return
     }
     // With nothing in progress, Esc closes the box of the selected step, as a click on the empty canvas does; the step stays
@@ -661,17 +308,6 @@
       editable ? removeEdge() : onlocked?.()
     }
   }
-  // The middle of an arrow, where its switches go: a curve with level ends passes through the average of them.
-  function edgeCentre(e: Edge): { x: number; y: number } | null {
-    const a = byId.get(e.from)
-    const b = byId.get(e.to)
-    if (!a || !b) return null
-    if (routeOf(e)) return routeMid(e, a, b)
-    const failFromStrip = e.fail && !a.card
-    const x1 = failFromStrip ? at(a).x + a.w / 2 : exitX(a)
-    const y1 = failFromStrip ? at(a).y + a.h : portYOf(a, e.fromPort)
-    return { x: (x1 + at(b).x) / 2, y: (y1 + portY(b)) / 2 }
-  }
 
   // Keyboard: one card is in the tab order (the selected one, else the first); the arrow keys move to the nearest card in that
   // direction and select it, Enter opens it (as a double-click does) and Space selects it. Keys of a control inside a card are its own.
@@ -681,29 +317,12 @@
     if (u.kind === 'strip' && (u.nodes.length > 1 || u.collapsed)) oncollapse(u.id, !u.collapsed)
     else if (onopen && (u.kind === 'request' || u.kind === 'card')) onopen(u.nodes[u.core ?? 0])
   }
-  /** The nearest other card in a direction: it must lie that way from the centre, and across-the-way distance counts double. */
-  function neighbour(from: Unit, key: string): Unit | undefined {
-    const centre = (u: Unit) => ({ x: at(u).x + u.w / 2, y: at(u).y + u.h / 2 })
-    const c = centre(from)
-    let best: Unit | undefined
-    let bestScore = Infinity
-    for (const u of painted) {
-      if (u.id === from.id) continue
-      const o = centre(u)
-      const along = key === 'ArrowRight' ? o.x - c.x : key === 'ArrowLeft' ? c.x - o.x : key === 'ArrowDown' ? o.y - c.y : c.y - o.y
-      if (along <= 0) continue
-      const across = key === 'ArrowRight' || key === 'ArrowLeft' ? Math.abs(o.y - c.y) : Math.abs(o.x - c.x)
-      const score = along + across * 2
-      if (score < bestScore) { best = u; bestScore = score }
-    }
-    return best
-  }
   function onunitkey(e: KeyboardEvent, u: Unit) {
     if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'Enter') { e.preventDefault(); openUnitNow(u) }
     else if (e.key === ' ') { e.preventDefault(); onselect(u.nodes[u.core ?? 0], e.shiftKey) }
     else if (e.key.startsWith('Arrow')) {
-      const next = neighbour(u, e.key)
+      const next = neighbour(u, e.key, painted, at)
       if (!next) return
       e.preventDefault()
       onselect(next.nodes[next.core ?? 0], e.shiftKey)
@@ -725,27 +344,8 @@
     if (!selection.includes(step)) onselect(step, false)
     // A right-click selects the card and opens its menu (oncontextmenu); it neither drags it nor pans the view.
     if (e.button === 2) return
-    if (!editable) {
-      press = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, dragging: false, locked: true }
-      svg.setPointerCapture(e.pointerId)
-      return
-    }
-    press = {
-      kind: 'unit', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, unit: u, step,
-      // One card of a strip (or an action of a request block) is lifted out; a single card, the request itself and Alt move the whole unit.
-      lift: !e.altKey && ((u.kind === 'strip' && !u.collapsed && u.nodes.length > 1) || (isBlock(u) && step !== u.nodes[u.core ?? 0])), dragging: false,
-    }
-    svg.setPointerCapture(e.pointerId)
-  }
-
-  function info(e: PointerEvent, p: Press): DragInfo {
-    const c = toCanvas(e.clientX, e.clientY) ?? { x: 0, y: 0, snap: SNAP_PX / view.k }
-    const dx = (e.clientX - p.sx) / view.k
-    const dy = (e.clientY - p.sy) / view.k
-    return {
-      unit: p.unit!.id, step: p.step!, lift: !!p.lift, x: c.x, y: c.y, snap: c.snap,
-      atX: Math.round(p.unit!.x + dx), atY: Math.round(p.unit!.y + dy),
-    }
+    // One card of a strip (or an action of a request block) is lifted out; a single card, the request itself and Alt move the whole unit.
+    pointer.pressUnit(e, u, step, liftsOut(u, step, e.altKey))
   }
 
   function onport(e: PointerEvent, u: Unit, port = 'done') {
@@ -758,84 +358,17 @@
     }
     const together = pickedPorts.unit === u.id && pickedPorts.ports.includes(port) ? pickedPorts.ports : [port]
     pickedPorts = { unit: '', ports: [] }
-    const c = toCanvas(e.clientX, e.clientY)!
-    link = { from: u.id, x: c.x, y: c.y, port, ports: together }
-    void askTargets(u, port, false)
-    svg.setPointerCapture(e.pointerId)
+    pointer.startLink(e, u, port, together)
   }
 
   function ondataport(e: PointerEvent, u: Unit) {
     e.stopPropagation()
     if (!editable || !ondata) return
-    const c = toCanvas(e.clientX, e.clientY)!
-    link = { from: u.id, x: c.x, y: c.y, data: true }
-    void askTargets(u, undefined, true)
-    svg.setPointerCapture(e.pointerId)
+    pointer.startWire(e, u)
   }
 
   function unitAt(x: number, y: number): Unit | undefined {
     return innermost(units, x, y)
-  }
-
-  function onmovePointer(e: PointerEvent) {
-    if (link) {
-      const c = toCanvas(e.clientX, e.clientY)
-      if (c) link = { ...link, x: c.x, y: c.y }
-      return
-    }
-    const p = press
-    if (!p) return
-    const dx = e.clientX - p.sx
-    const dy = e.clientY - p.sy
-    if (p.kind === 'pan') {
-      if (p.locked && !p.told && Math.hypot(dx, dy) >= DRAG_THRESHOLD) {
-        p.told = true
-        onlocked?.()
-      }
-      view = { ...view, x: p.vx + dx, y: p.vy + dy }
-      return
-    }
-    if (!p.dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
-    p.dragging = true
-    const i = info(e, p)
-    if (p.lift) ghost = { step: p.step!, x: i.x, y: i.y }
-    else moving = { id: p.unit!.id, dx: dx / view.k, dy: dy / view.k }
-    ondrag(i)
-  }
-
-  function onrelease(e: PointerEvent) {
-    if (link) {
-      const target = unitAt(link.x, link.y)
-      const wire = link.data
-      const from = link.from
-      const port = link.port
-      const ports = link.ports ?? (port ? [port] : [])
-      link = null
-      if (target && target.id !== from) {
-        if (wire) ondata?.(byId.get(from)!.nodes[0], target.nodes[0], e.clientX, e.clientY)
-        else if ((port && port !== 'done') || ports.length > 1) for (const p of ports) onoutcome?.(coreOf(byId.get(from)!), outcomeOfPort(p), target.nodes[0])
-        else void onconnect(from, target.id)
-      }
-      return
-    }
-    const p = press
-    press = null
-    if (p?.kind === 'pan' && p.background && wasClick(p.sx, p.sy, e.clientX, e.clientY, DRAG_THRESHOLD)) backgroundClicked()
-    if (p?.kind === 'unit' && p.dragging) {
-      const i = info(e, p)
-      if (!p.lift) holdDrop(p.unit!.id, { x: i.atX, y: i.atY })
-      ondrop(i)
-    }
-    moving = null
-    ghost = null
-  }
-
-  function oncancelPointer() {
-    link = null
-    press = null
-    moving = null
-    ghost = null
-    oncancel()
   }
 
   /** Shows the whole flow when that stays readable; otherwise minK (FIT_MIN_K) from the flow's left end. See lib/canvasfit.ts. */
@@ -848,7 +381,7 @@
     const minY = Math.min(...units.map((u) => u.y))
     const maxX = Math.max(...units.map((u) => u.x + u.w), edge.end ? edge.end.x + edge.end.w : -Infinity) + pad
     const maxY = Math.max(...units.map((u) => u.y + u.h))
-    view = fitView({ x: minX, y: minY, w: maxX - minX, h: maxY - minY }, r.width, r.height, minK)
+    vp.set(fitView({ x: minX, y: minY, w: maxX - minX, h: maxY - minY }, r.width, r.height, minK))
   }
 
   // The unit whose step is being pointed at, for a moment, so the eye finds it.
@@ -872,7 +405,7 @@
     if (!u) return
     const r = svg.getBoundingClientRect()
     const k = Math.max(view.k, 0.6)
-    view = { k, x: r.width / 2 - (u.x + u.w / 2) * k, y: r.height / 2 - (u.y + u.h / 2) * k }
+    vp.set({ k, x: r.width / 2 - (u.x + u.w / 2) * k, y: r.height / 2 - (u.y + u.h / 2) * k })
     pulse = u.id
     clearTimeout(pulseTimer)
     pulseTimer = setTimeout(() => (pulse = ''), 2400)
@@ -885,15 +418,6 @@
     if (!fitted && units.length && svg.clientWidth > 0) {
       fitted = true
       fit(READABLE_K)
-    }
-  })
-
-  $effect(() => {
-    svg.addEventListener('gesturestart', ongesturestart)
-    svg.addEventListener('gesturechange', ongesturechange)
-    return () => {
-      svg.removeEventListener('gesturestart', ongesturestart)
-      svg.removeEventListener('gesturechange', ongesturechange)
     }
   })
 
@@ -930,27 +454,15 @@
     return !!u && flowStatus(u) === 'passed'
   })
 
-  // The minimap: the flow's extent, and the part of it the canvas shows.
-  const bounds = $derived.by(() => {
-    const minX = Math.min(...units.map((u) => u.x))
-    const minY = Math.min(...units.map((u) => u.y))
-    return { x: minX, y: minY, w: Math.max(...units.map((u) => u.x + u.w)) - minX, h: Math.max(...units.map((u) => u.y + u.h)) - minY }
-  })
-  let size = $state({ w: 800, h: 500 })
-  $effect(() => {
-    const ro = new ResizeObserver(() => (size = { w: svg.clientWidth, h: svg.clientHeight }))
-    ro.observe(svg)
-    return () => ro.disconnect()
-  })
   // The step in hand is brought back into what the inspector leaves of the canvas; shutting the inspector puts the
   // view back, unless it was moved meanwhile.
   let moved: { was: CanvasView; to: CanvasView } | null = null
   $effect(() => {
-    const height = size.h
+    const height = vp.size.h
     const on = inspecting
     untrack(() => {
       if (!on) {
-        if (moved && view.x === moved.to.x && view.y === moved.to.y && view.k === moved.to.k) view = moved.was
+        if (moved && view.x === moved.to.x && view.y === moved.to.y && view.k === moved.to.k) vp.set(moved.was)
         moved = null
         return
       }
@@ -960,27 +472,6 @@
       if (view.x !== was.x || view.y !== was.y) moved = { was: moved?.was ?? was, to: { ...view } }
     })
   })
-  const shown = $derived({ x: -view.x / view.k, y: -view.y / view.k, w: size.w / view.k, h: size.h / view.k })
-  const mini = $derived(minimapView(shown, bounds))
-  // The minimap only earns its place when part of the flow is out of view.
-  const clipped = $derived(bounds.x < shown.x || bounds.y < shown.y || bounds.x + bounds.w > shown.x + shown.w || bounds.y + bounds.h > shown.y + shown.h)
-
-  // Clicking or dragging on the minimap moves the view there.
-  function minimapPan(e: PointerEvent) {
-    const m = e.currentTarget as SVGSVGElement
-    const move = (ev: PointerEvent) => {
-      const r = m.getBoundingClientRect()
-      const vb = m.viewBox.baseVal
-      const cx = vb.x + ((ev.clientX - r.left) / r.width) * vb.width
-      const cy = vb.y + ((ev.clientY - r.top) / r.height) * vb.height
-      view = { ...view, x: size.w / 2 - cx * view.k, y: size.h / 2 - cy * view.k }
-    }
-    move(e)
-    m.setPointerCapture(e.pointerId)
-    m.onpointermove = move
-    m.onpointerup = () => (m.onpointermove = m.onpointerup = null)
-    e.stopPropagation()
-  }
 
   const selectedUnits = $derived(new Set(units.filter((u) => u.nodes.some((n) => selection.includes(n))).map((u) => u.id)))
   // The selected cards and the dragged one are drawn last, so they sit over the card they overlap.
@@ -1009,7 +500,7 @@
   /** Zooms in on a group so its steps are cards again: a click on its block at the overview. */
   function zoomToGroup(g: GroupBox) {
     const r = svg.getBoundingClientRect()
-    view = fitView({ x: g.x, y: g.y, w: g.w, h: g.h }, r.width, r.height, DETAIL_FROM)
+    vp.set(fitView({ x: g.x, y: g.y, w: g.w, h: g.h }, r.width, r.height, DETAIL_FROM))
   }
   // A + on each side of a card: on the selected one, else the right + after the last card (the one
   // reaching furthest right) and the left + before the first. There was only the right one, so a step
@@ -1064,15 +555,16 @@
 
 <svg
   bind:this={svg}
+  {@attach vp.attach}
   class:readonly={!editable}
-  class:view-moving={viewMoving}
+  class:view-moving={vp.moving}
   role="application"
   aria-label="Flow canvas"
-  onwheel={onwheel}
-  onpointerdown={onbackground}
-  onpointermove={onmovePointer}
-  onpointerup={onrelease}
-  onpointercancel={oncancelPointer}
+  onwheel={vp.onwheel}
+  onpointerdown={pointer.onbackground}
+  onpointermove={pointer.onmove}
+  onpointerup={pointer.onrelease}
+  onpointercancel={pointer.cancel}
 >
   <defs>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"
@@ -1377,17 +869,12 @@
   {/each}
 {/if}
 
-{#if minimapWorthIt(clipped, units.length, inspecting)}
-  <svg class="minimap" viewBox={`${bounds.x - 40} ${bounds.y - 40} ${bounds.w + 80} ${bounds.h + 80}`} role="presentation" onpointerdown={minimapPan}>
-    {#each units as u (u.id)}<rect x={u.x} y={u.y} width={u.w} height={u.h} class={u.kind} />{/each}
-    <rect class="view" x={mini.x} y={mini.y} width={mini.w} height={mini.h} />
-  </svg>
-{/if}
+<CanvasMinimap {units} {vp} {inspecting} />
 
 <div class="bar">
-  <button onclick={() => zoomAt(svg.clientWidth / 2, svg.clientHeight / 2, 1 / 1.25)}>−</button>
+  <button onclick={() => vp.zoomCentre(1 / 1.25)}>−</button>
   <span>{Math.round(view.k * 100)}%</span>
-  <button onclick={() => zoomAt(svg.clientWidth / 2, svg.clientHeight / 2, 1.25)}>+</button>
+  <button onclick={() => vp.zoomCentre(1.25)}>+</button>
   <button onclick={() => fit()}>Fit</button>
   {#if data.length}<button class:on={showData} aria-pressed={showData} title="Show the values each step passed on" onclick={() => (showData = !showData)}>Show data</button>{/if}
 </div>
@@ -1532,20 +1019,6 @@
     box-shadow: var(--shadow);
   }
   .dockbox { position: absolute; z-index: 4; box-sizing: border-box; }
-  .minimap {
-    position: absolute;
-    left: 16px;
-    bottom: 16px;
-    width: 150px;
-    height: 90px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    box-shadow: var(--shadow);
-    cursor: pointer;
-  }
-  .minimap rect { fill: var(--muted); opacity: 0.55; rx: 6; }
-  .minimap rect.view { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 2px; vector-effect: non-scaling-stroke; opacity: 1; rx: 0; }
   .bar {
     position: absolute;
     right: 16px;

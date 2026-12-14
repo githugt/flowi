@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/model"
 
@@ -402,7 +403,7 @@ func (w *chainWalk) addCleanups(out *Chain, ids map[string]string) {
 func (w *chainWalk) cleanupsFor(writer string) []ChainCleanup {
 	var out []ChainCleanup
 	for _, r := range w.in.Collection.Requests {
-		if r.Path == writer || methodOf(r) != "DELETE" {
+		if r.Path == writer || analysis.MethodOf(r) != "DELETE" {
 			continue
 		}
 		for _, li := range w.inputs[r.Path] {
@@ -416,7 +417,7 @@ func (w *chainWalk) cleanupsFor(writer string) []ChainCleanup {
 				continue
 			}
 			c := li.Candidates[i]
-			out = append(out, ChainCleanup{Request: r.Path, Node: linkRequestNode(w.in.Collection, r), Method: methodOf(r), Undoes: writer,
+			out = append(out, ChainCleanup{Request: r.Path, Node: linkRequestNode(w.in.Collection, r), Method: analysis.MethodOf(r), Undoes: writer,
 				Reasons: "it reads " + li.Name + ", which " + writer + " returns as " + c.Field})
 			break
 		}

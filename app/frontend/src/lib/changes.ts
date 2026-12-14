@@ -1,6 +1,7 @@
 // The Changes screen of a collection: what differs from the last git commit, in the window's words. Go reviews
 // (lib/changes); this is how the screen and the footer name what came back.
 import { plural } from './plural'
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
 
 /** The node of a collection's Changes tab: screen:changes:<id>, one tab for each collection. */
 export const CHANGES_PREFIX = 'screen:changes:'
@@ -10,88 +11,21 @@ export const changesNode = (collection: string): string => CHANGES_PREFIX + coll
 /** The collection a Changes tab belongs to; '' for any other node. */
 export const changesCollection = (node: string): string => (node.startsWith(CHANGES_PREFIX) ? node.slice(CHANGES_PREFIX.length) : '')
 
-export interface ReviewChange {
-  section: string
-  version: string
-  label: string
-  before: string
-  after: string
-  detail: string
-}
+export type ReviewChange = bridge.ReviewChangeView
 
-export interface ReviewUser {
-  kind: string
-  name: string
-  step: string
-  node: string
-}
+export type ReviewUser = bridge.ReviewUserView
 
-export interface ReviewImpact {
-  /** breaks, changes or info. */
-  level: string
-  text: string
-  users: ReviewUser[]
-}
+export type ReviewImpact = bridge.ReviewImpactView
 
-export interface ReviewFinding {
-  /** high or medium. */
-  level: string
-  where: string
-  why: string
-  hint: string
-  /** "Move to secrets" can act on it: a header, query parameter, form field or variable of a request. */
-  movable: boolean
-  name: string
-  version: string
-  list: string
-  /** The name the secret would get. */
-  secret: string
-}
+export type ReviewFinding = bridge.ReviewFindingView
 
-export interface ReviewItem {
-  /** The item's id: the request a "Move to secrets" names. */
-  id: string
-  kind: string
-  kindLabel: string
-  /** added, modified, deleted or renamed. */
-  state: string
-  stateLabel: string
-  name: string
-  file: string
-  oldFile: string
-  node: string
-  summary: string
-  formatOnly: boolean
-  problem: string
-  changes: ReviewChange[]
-  impact: ReviewImpact[]
-  secrets: ReviewFinding[]
-}
+export type ReviewItem = bridge.ReviewItemView
 
-export interface ReviewGate {
-  /** ok, fail or info. */
-  level: string
-  title: string
-  detail: string
-}
+export type ReviewGate = bridge.ReviewGateView
 
-export interface Review {
-  /** ok, not-repository, no-git or failed. */
-  state: string
-  message: string
-  collection: string
-  headline: string
-  unborn: boolean
-  gates: ReviewGate[]
-  items: ReviewItem[]
-}
+export type Review = bridge.ReviewView
 
-export interface ReviewBrief {
-  state: string
-  changed: number
-  secrets: number
-  breaks: number
-}
+export type ReviewBrief = bridge.ReviewBriefView
 
 /** What the footer chip says: how many items differ, and the worst thing in them. '' when there is nothing to say. */
 export function changesChip(b: ReviewBrief | undefined): { text: string; tone: 'fail' | 'warn' | 'info'; title: string } | undefined {

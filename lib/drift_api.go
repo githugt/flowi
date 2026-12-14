@@ -96,7 +96,7 @@ func (w *Workspace) CheckRequestDrift(ctx context.Context, t RequestTarget, o Se
 
 // addDrift compares one call's response with its schema and merges the result into the report.
 func (w *Workspace) addDrift(rep *DriftReport, c model.Collection, rec engine.Record) {
-	if rec.HasMessages() || rec.Status == 0 || rec.Body.JSON == nil {
+	if rec.HasMessages() || rec.Status == 0 || rec.Body.Parsed() == nil {
 		return // only a JSON response has a schema to compare with
 	}
 	_, r, err := w.requestFor(RequestTarget{Collection: c.Manifest.ID, Request: rec.RequestID})
@@ -113,7 +113,7 @@ func (w *Workspace) addDrift(rep *DriftReport, c model.Collection, rec engine.Re
 	if !found {
 		entry.NoSchema = true
 	} else {
-		entry.Differences = schemainfer.Drift(schema, rec.Body.JSON)
+		entry.Differences = schemainfer.Drift(schema, rec.Body.Parsed())
 	}
 	rep.merge(entry)
 }
@@ -152,7 +152,7 @@ func (w *Workspace) AcceptDrift(rep DriftReport, requests []string) ([]SchemaCha
 			continue
 		}
 		part := SchemaPart{Kind: "response", Status: rec.Status}
-		got, err := learnOne(r.File, rec.Version, part, rec.Body.JSON, mayWiden(part))
+		got, err := learnOne(r.File, rec.Version, part, rec.Body.Parsed(), mayWiden(part))
 		if err != nil {
 			return out, err
 		}

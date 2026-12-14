@@ -140,7 +140,7 @@ func TestRun_should_skip_its_own_message_and_return_the_reply(t *testing.T) {
 	go func() {
 		deadline := time.Now().Add(5 * time.Second)
 		for len(f.snapshot("orders")) == 0 && time.Now().Before(deadline) {
-			time.Sleep(time.Millisecond)
+			time.Sleep(time.Millisecond) // polls the fake queue until the request is in it
 		}
 		f.put("orders", "reply")
 	}()

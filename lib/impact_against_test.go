@@ -15,7 +15,7 @@ func petsWithFlow(t *testing.T) (*Workspace, model.ID) {
 	t.Helper()
 	w, c := petsCollection(t)
 	importPetstore(t, w, c)
-	plan, err := w.PreviewImport(ImportArazzo, []byte(fetchNameWorkflow), c)
+	plan, err := w.previewImport(ImportArazzo, []byte(fetchNameWorkflow), c)
 	if err != nil {
 		t.Fatal(err)
 	}

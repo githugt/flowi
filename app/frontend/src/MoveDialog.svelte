@@ -26,7 +26,7 @@
     query = ''
     chosen = ''
     // A flow stays in its collection (its steps refer to requests there): it is offered that collection and its flow folders.
-    ;(flows ? WorkspaceService.FlowPlaces(ids[0]) : WorkspaceService.MoveTargets()).then((t) => (targets = t as unknown as MoveTarget[]))
+    ;(flows ? WorkspaceService.FlowPlaces(ids[0]) : WorkspaceService.MoveTargets()).then((t) => (targets = t))
     queueMicrotask(() => filter?.focus())
   })
 

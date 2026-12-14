@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/githugt/flowi/lib/schema/environment.schema.json",
+  "title": "Flowi environment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/ulid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "colour": {
+      "enum": [
+        "red",
+        "orange",
+        "yellow",
+        "lime",
+        "green",
+        "aqua",
+        "blue",
+        "purple",
+        "gray"
+      ]
+    },
+    "groups": {
+      "type": "array",
+      "description": "The groups of environments this one belongs to, such as one set of environments for each set of services. Omit it for the default group alone; the entry \"default\" keeps the environment in the default group as well as in the named ones. The apps compare the environments of one group at a time.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "pattern": "^\\S(.*\\S)?$",
+        "not": {
+          "pattern": "^(D[Ee][Ff][Aa][Uu][Ll][Tt]|dE[Ff][Aa][Uu][Ll][Tt]|deF[Aa][Uu][Ll][Tt]|defA[Uu][Ll][Tt]|defaU[Ll][Tt]|defauL[Tt]|defaulT)$"
+        }
+      },
+      "uniqueItems": true
+    },
+    "extends": {
+      "type": "string",
+      "description": "The environment this one builds on. Its plain variables apply unless this one sets the same name; secrets are not inherited."
+    },
+    "protected": {
+      "type": "boolean",
+      "description": "The apps ask for confirmation before they send a request that changes data (anything but GET, HEAD or OPTIONS) with this environment."
+    },
+    "vars": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "secret"
+            ],
+            "properties": {
+              "secret": {
+                "const": true
+              },
+              "provider": {
+                "type": "string",
+                "description": "A secret provider defined in your own settings (secrets.providers). The value is read from it instead of the vault."
+              },
+              "ref": {
+                "type": "string",
+                "description": "The reference handed to the provider as one argument (for 1Password, op://vault/item/field). A file never holds a command."
+              }
+            }
+          },
+          {
+            "type": "array"
+          }
+        ]
+      },
+      "description": "A scalar keeps its type: 5 is a number, true a boolean, \"5\" text. An object or a list is an object value; {secret: true} marks a secret whose value is in the vault."
+    }
+  }
+}

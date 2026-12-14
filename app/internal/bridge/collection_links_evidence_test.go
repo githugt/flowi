@@ -7,7 +7,6 @@ import (
 
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
-	"github.com/githugt/flowi/lib/vault"
 )
 
 func response(request string, json any) engine.Record {
@@ -76,40 +75,6 @@ func TestLinksOf_Given_a_value_that_matches_and_a_name_that_fits_When_built_Then
 	// Assert
 	if c := got.Candidates[0]; c.Band != "strong" || len(c.Reasons) != 2 {
 		t.Fatalf("candidate = %+v", c)
-	}
-}
-
-func TestSentValues_Given_query_header_and_body_reads_When_read_Then_each_comes_from_its_own_place(t *testing.T) {
-	// Arrange
-	r := linkRequest("r", "a", "POST", "{{env.base}}/a")
-	r.Versions[0].Body.JSON = `{"order": {"ref": "{{ref}}"}, "note": "hi"}`
-	rec := sent("a", "https://x.test/a?page=pg_88213", []engine.Header{{Name: "X-Ref", Value: "hdr_77122"}}, map[string]any{"order": map[string]any{"ref": "bdy_55231"}, "note": "hi"})
-	in := PageLinkInput{Name: "ref", Where: []string{"query page", "header X-Ref", "body"}}
-
-	// Act
-	got := sentValues(rec, r, in)
-
-	// Assert
-	for _, want := range []string{"pg_88213", "hdr_77122", "bdy_55231"} {
-		if !got[want] {
-			t.Fatalf("missing %q in %v", want, got)
-		}
-	}
-	if got["hi"] {
-		t.Fatalf("a value the template does not read as the input: %v", got)
-	}
-}
-
-func TestDistinctive_Given_values_of_different_kinds_When_asked_Then_only_rare_ones_count(t *testing.T) {
-	cases := map[string]bool{"42": false, "true": false, "abc": false, "12345": true, "ord_91f3": true, "pending": true, vault.Mask: false, "": false, "----": false}
-	for in, want := range cases {
-		// Act
-		got := distinctive(in)
-
-		// Assert
-		if got != want {
-			t.Errorf("distinctive(%q) = %v, want %v", in, got, want)
-		}
 	}
 }
 

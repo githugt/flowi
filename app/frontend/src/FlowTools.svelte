@@ -83,7 +83,7 @@
 
   // The last check of this flow comes back with its form, so closing the dialog or restarting the app does not lose it.
   async function restoreAccess() {
-    const kept = (await FlowService.LastAccess(node)) as unknown as AccessView
+    const kept = (await FlowService.LastAccess(node))
     if (!kept.owner) return
     access = kept
     const c = choicesOf(kept)
@@ -100,7 +100,7 @@
     values = { ...kept.values }
     empty = kept.empty
     try {
-      if (t !== 'sequence') choices = (await FlowService.CheckChoices(node)) as unknown as ChecksChoices
+      if (t !== 'sequence') choices = (await FlowService.CheckChoices(node))
       if (t === 'access') await restoreAccess()
       if (t === 'sequence') await draw()
     } catch (e) {
@@ -163,18 +163,18 @@
 
   const runMatrix = () =>
     guarded(checkEnvs(byEnv, selectedEnv), `${matrixCells(dims)} ${matrixCells(dims) === 1 ? 'time' : 'times'}`, () =>
-      run(() => FlowService.RunMatrix(node, dims, given()), (v) => (matrix = v as unknown as MatrixView)),
+      run(() => FlowService.RunMatrix(node, dims, given()), (v) => (matrix = v)),
     )
   const runAccess = () =>
     guarded([selectedEnv], 'once as the owner, then again for each step tried as each other identity', () =>
-      run(() => FlowService.CheckAccess(node, owner, others, stepsChosen, given()), (v) => (access = v as unknown as AccessView)),
+      run(() => FlowService.CheckAccess(node, owner, others, stepsChosen, given()), (v) => (access = v)),
     )
   const runDrift = () =>
     guarded([selectedEnv], 'once', () =>
-      run(() => FlowService.CheckDrift(node, '', failNew ? ['new', 'missing', 'changed'] : ['missing', 'changed'], given()), (v) => (drift = v as unknown as DriftView)),
+      run(() => FlowService.CheckDrift(node, '', failNew ? ['new', 'missing', 'changed'] : ['missing', 'changed'], given()), (v) => (drift = v)),
     )
-  const accept = (requests: string[]) => run(() => FlowService.AcceptDrift(node, requests), (v) => (drift = v as unknown as DriftView))
-  const draw = () => run(() => FlowService.Sequence(node, quiet), (v) => (sequence = v as unknown as SequenceView))
+  const accept = (requests: string[]) => run(() => FlowService.AcceptDrift(node, requests), (v) => (drift = v))
+  const draw = () => run(() => FlowService.Sequence(node, quiet), (v) => (sequence = v))
 
   async function copy() {
     if (!sequence) return

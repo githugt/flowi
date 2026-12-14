@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rowsToText, textToRows } from './bulk'
 
-const kv = (Key: string, Value: string, Description = '') => ({ Key, Value, Description })
+const kv = (Key: string, Value: string, Description = '') => ({ Key, Value, Description, Disabled: false })
 
 describe('textToRows', () => {
   it.each([

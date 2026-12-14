@@ -5,14 +5,14 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
-	"testing/synctest"
-	"time"
 
+	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/vault"
 )
 
@@ -133,46 +133,36 @@ func TestScopeValue_should_not_allocate_an_error_for_a_fractional_number(t *test
 	}
 }
 
-func TestScopeBody_should_convert_one_tree_once_and_another_tree_again(t *testing.T) {
-	// Before: the send and each of its checks, extractions and reads copied the whole body for itself.
-	first := map[string]any{"n": json.Number("7"), "list": []any{json.Number("1.5")}}
-	second := map[string]any{"n": json.Number("8")}
+func lazyJSONBody(t *testing.T, text string) Body {
+	t.Helper()
+	h := http.Header{"Content-Type": {"application/json"}}
+	return responseBody(&httpx.Response{Header: h, Body: []byte(text), Size: int64(len(text))})
+}
 
-	a := scopeBody(first)
-	b := scopeBody(first)
-	c := scopeBody(second)
-	d := scopeBody(first)
+func TestBodyScoped_should_convert_a_body_once_and_per_body(t *testing.T) {
+	// Before: a process-wide one-entry memo held the last converted body for 20 seconds, and each step of a send
+	// that missed it copied the whole tree.
+	first := lazyJSONBody(t, `{"n":7,"list":[1.5]}`)
+	second := lazyJSONBody(t, `{"n":8}`)
 
-	if reflect.ValueOf(a).Pointer() != reflect.ValueOf(b).Pointer() {
-		t.Error("the same tree twice in a row was converted twice")
+	a, b, c, d := first.Scoped(), first.Scoped(), second.Scoped(), first.Scoped()
+
+	if reflect.ValueOf(a).Pointer() != reflect.ValueOf(b).Pointer() || reflect.ValueOf(a).Pointer() != reflect.ValueOf(d).Pointer() {
+		t.Error("one body was converted more than once")
 	}
-	if c.(map[string]any)["n"] != 8 || a.(map[string]any)["n"] != 7 || d.(map[string]any)["n"] != 7 {
-		t.Errorf("wrong values: %v %v %v", a, c, d)
-	}
-	if !reflect.DeepEqual(a, scopeValue(first)) {
-		t.Errorf("the memo differs from a fresh conversion: %v", a)
+	if c.(map[string]any)["n"] != 8 || a.(map[string]any)["n"] != 7 {
+		t.Errorf("wrong values: %v %v", a, c)
 	}
 }
 
-func TestScopeBody_should_not_mix_up_two_lists_of_different_length(t *testing.T) {
-	backing := []any{json.Number("1"), json.Number("2"), json.Number("3")}
-
-	long := scopeBody(backing).([]any)
-	short := scopeBody(backing[:2]).([]any)
-
-	if len(long) != 3 || len(short) != 2 {
-		t.Fatalf("lengths %d and %d", len(long), len(short))
-	}
-}
-
-func TestScopeBody_should_be_safe_to_read_from_many_goroutines(t *testing.T) {
-	trees := []map[string]any{{"n": json.Number("1")}, {"n": json.Number("2")}, {"n": json.Number("3")}}
+func TestBodyScoped_should_be_safe_to_read_from_many_goroutines(t *testing.T) {
+	bodies := []Body{lazyJSONBody(t, `{"n":1}`), lazyJSONBody(t, `{"n":2}`), lazyJSONBody(t, `{"n":3}`)}
 	var wg sync.WaitGroup
 	for g := range 16 {
 		wg.Go(func() {
 			for range 200 {
 				want := g%3 + 1
-				if got := scopeBody(trees[g%3]).(map[string]any)["n"]; got != want {
+				if got := bodies[g%3].Scoped().(map[string]any)["n"]; got != want {
 					t.Errorf("got %v, want %v", got, want)
 					return
 				}
@@ -182,37 +172,19 @@ func TestScopeBody_should_be_safe_to_read_from_many_goroutines(t *testing.T) {
 	wg.Wait()
 }
 
-func TestScopeBody_should_let_go_of_the_last_body_after_a_while(t *testing.T) {
-	// Before: the last converted body (and its source) was held until the process ended.
-	synctest.Test(t, func(t *testing.T) {
-		tree := map[string]any{"n": json.Number("7")}
-		scopeBody(tree)
-		lastScoped.mu.Lock()
-		held := lastScoped.src != nil
-		lastScoped.mu.Unlock()
+func TestBodyMasked_should_mask_an_unread_body_when_it_is_first_read(t *testing.T) {
+	// Before: Masked parsed and walked every JSON body, though most are never read again.
+	b := lazyJSONBody(t, `{"token":"s3cret","n":1}`)
 
-		time.Sleep(scopedMemoTTL + time.Second)
+	m := b.masked(vault.NewMasker("s3cret"))
 
-		lastScoped.mu.Lock()
-		defer lastScoped.mu.Unlock()
-		if !held || lastScoped.src != nil || lastScoped.out != nil {
-			t.Fatalf("held after the send %v, still held after the wait %v", held, lastScoped.src != nil)
-		}
-	})
-}
-
-func TestScopeBody_Given_a_newer_body_Then_the_older_timer_does_not_drop_it(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		scopeBody(map[string]any{"n": json.Number("1")})
-		time.Sleep(scopedMemoTTL / 2)
-		scopeBody(map[string]any{"n": json.Number("2")})
-
-		time.Sleep(scopedMemoTTL/2 + time.Second) // the first timer has fired, the second has not
-
-		lastScoped.mu.Lock()
-		defer lastScoped.mu.Unlock()
-		if lastScoped.src == nil {
-			t.Fatal("a newer entry was dropped by the timer of an older one")
-		}
-	})
+	if m.JSON != nil {
+		t.Error("the masked copy was parsed before anyone read it")
+	}
+	if got := m.Parsed().(map[string]any)["token"]; got == "s3cret" {
+		t.Errorf("secret not masked: %v", got)
+	}
+	if b.Parsed().(map[string]any)["token"] != "s3cret" {
+		t.Error("masking changed the original")
+	}
 }

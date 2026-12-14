@@ -17,6 +17,15 @@ describe('hand-written types against the generated bindings', () => {
   })
 })
 
+describe('types.ts and the generated classes', () => {
+  it('does not write out a type Go already publishes: it aliases the generated class', () => {
+    // Before: ~100 views were written twice, by hand in types.ts and by Go, and a Go change was met with casts.
+    const twice = [...interfaceFields(types).keys()].filter((name) => bindingFields(models).has(name) && !NOT_THE_SAME.has(name))
+
+    expect(twice).toEqual([])
+  })
+})
+
 describe('bindingFields', () => {
   it('lists the fields of each generated class, optional ones too', () => {
     const text = [

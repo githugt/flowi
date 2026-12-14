@@ -43,7 +43,7 @@ func stopMessage(n model.Node, s *State) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
-	tpl, err := template.Parse(raw)
+	tpl, err := s.Exprs.Parse(raw)
 	if err != nil {
 		return "", err
 	}

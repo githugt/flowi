@@ -116,7 +116,7 @@ type GroupMove struct {
 // environments leave. A file with comments is refused unless dropComments is set (see GroupMove).
 //
 // Before: environments had no group to move between, and then at most one.
-func MoveEnvironments(b Backend, envs []model.Environment, files []string, groups []string, dropComments bool) (GroupMove, error) {
+func MoveEnvironments(b EnvironmentsBackend, envs []model.Environment, files []string, groups []string, dropComments bool) (GroupMove, error) {
 	groups = model.NormaliseGroups(groups)
 	named := slices.DeleteFunc(slices.Clone(groups), func(g string) bool { return g == model.DefaultGroupToken })
 	for _, g := range named {
@@ -139,7 +139,7 @@ func MoveEnvironments(b Backend, envs []model.Environment, files []string, group
 // A file with comments is refused unless dropComments is set (see GroupMove).
 //
 // Before: a colour was set in the environment's own editor, one environment at a time.
-func ColourEnvironments(b Backend, envs []model.Environment, files []string, colour string, dropComments bool) (GroupMove, error) {
+func ColourEnvironments(b EnvironmentsBackend, envs []model.Environment, files []string, colour string, dropComments bool) (GroupMove, error) {
 	if colour != "" && !slices.Contains(model.EnvColours(), colour) {
 		return GroupMove{}, fmt.Errorf("%s is not a colour an environment can have", colour)
 	}
@@ -149,7 +149,7 @@ func ColourEnvironments(b Backend, envs []model.Environment, files []string, col
 // AddGroup makes a group with no environment in it.
 //
 // Before: a group existed only while an environment was in it, so it could not be made first and filled afterwards.
-func AddGroup(b Backend, name string) error {
+func AddGroup(b EnvironmentsBackend, name string) error {
 	if name == "" {
 		return errors.New("give the group a name")
 	}
@@ -167,7 +167,7 @@ func AddGroup(b Backend, name string) error {
 
 // RenameGroup gives the group from the name to, with its environments. Renaming into a group that exists is refused:
 // it would merge the two, which is a move, and should be one. The default group cannot be renamed.
-func RenameGroup(b Backend, envs []model.Environment, from, to string, dropComments bool) (GroupMove, error) {
+func RenameGroup(b EnvironmentsBackend, envs []model.Environment, from, to string, dropComments bool) (GroupMove, error) {
 	groups := b.EnvironmentGroups()
 	switch {
 	case from == "":
@@ -189,7 +189,7 @@ func RenameGroup(b Backend, envs []model.Environment, from, to string, dropComme
 
 // DeleteGroup removes a group: its environments move to the default group and none is deleted. The default group
 // cannot be deleted.
-func DeleteGroup(b Backend, envs []model.Environment, group string, dropComments bool) (GroupMove, error) {
+func DeleteGroup(b EnvironmentsBackend, envs []model.Environment, group string, dropComments bool) (GroupMove, error) {
 	switch {
 	case group == "":
 		return GroupMove{}, errors.New("the default group cannot be deleted")

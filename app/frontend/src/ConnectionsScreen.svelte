@@ -32,14 +32,14 @@
   async function write(s: ConnectionScope, rows: NamedConnection[], done?: string): Promise<boolean> {
     const send = async (drop: boolean): Promise<boolean> => {
       try {
-        const confirm = (await ConnectionsService.Save(s.scope, rows, drop)) as unknown as boolean
+        const confirm = (await ConnectionsService.Save(s.scope, rows, drop))
         if (confirm) {
           ui.confirm('Rewrite files with comments?', 'A file this change writes has comments (flowi.yaml, or a request that uses the connection). Writing it drops them.', () => void send(true), 'Rewrite')
           return false
         }
         if (done) ui.toast(done)
         // The mock backend and a failed reload send no event, so the screen asks again.
-        view = (await ConnectionsService.State()) as unknown as ConnectionsView
+        view = (await ConnectionsService.State())
         return true
       } catch (e) {
         ui.toast(String((e as Error)?.message ?? e).replace(/^Error: /, ''), 'error')

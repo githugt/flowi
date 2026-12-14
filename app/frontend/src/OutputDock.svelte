@@ -13,6 +13,7 @@
   import Tabs from './Tabs.svelte'
   import MessageFeed from './MessageFeed.svelte'
   import ResultGrid from './ResultGrid.svelte'
+  import ConformanceNotes from './ConformanceNotes.svelte'
 
   // `saved` is the id of the saved run the canvas shows: the box then tells what that run recorded at the step.
   let { view, step, pinned = false, onpin, saved = null }: { view: FlowView; step: string; pinned?: boolean; onpin: () => void; saved?: string | null } = $props()
@@ -33,7 +34,7 @@
       (d) => {
         if (mine !== latest) return
         problem = ''
-        data = d as unknown as NodeData
+        data = d
       },
       (e) => {
         if (mine === latest) problem = String(e)
@@ -76,6 +77,7 @@
           <div class="test" class:fail={!t.passed}><Mark g={t.passed ? '✓' : '✗'} /> {t.name}{#if t.detail}<pre>{t.detail}</pre>{/if}</div>
         {/each}
       {:else if tab === 'problems'}
+        <ConformanceNotes findings={data.conformance} />
         {#each data.diags as d}<pre class="diag">{d}</pre>{/each}
       {:else}
         <EmptyState icon="note" title="{step} has nothing to show" hint="It ran, but made no output." compact />

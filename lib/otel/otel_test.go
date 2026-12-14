@@ -434,7 +434,7 @@ func waitForExports(t *testing.T, e *Exporter, want int64) Status {
 		if s := e.Status(); s.Sent+s.Failed >= want {
 			return s
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond) // polls the exporter's real HTTP round trip; the status has no hook
 	}
 	t.Fatalf("exports did not finish: %+v", e.Status())
 	return Status{}

@@ -24,7 +24,7 @@
   import { faultCount, faultsGate, headline, serveUrl } from './lib/replayerhead'
 
   let view = $state<ReplayerView | null>(null)
-  let form = $state<ReplayerView['form']>({ addr: '', latency: '', sequence: false, cors: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' })
+  let form = $state<ReplayerView['form']>({ addr: '', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' })
   let seeded = false
   // Every change is kept for the replay bar and for the next time this tab is shown.
   $effect(() => {
@@ -116,6 +116,7 @@
           </div>
           <div class="checks">
             <Toggle checked={form.sequence} disabled={running} onchange={(on) => (form.sequence = on)} title="When one request has several saved responses, answer the first call with the first, the second call with the second, and so on, instead of always the same one.">Answer repeated calls with the saved responses in turn</Toggle>
+            <Toggle checked={form.strict} disabled={running || !!form.forward} onchange={(on) => (form.strict = on)} title="A call that breaks the API description (an unknown path or method, a bad parameter, an invalid body) is answered with a 400 and a problem document, instead of a 404, a 405 or the saved answer. It needs forwarding to be off.">Strict: refuse calls that break the API description</Toggle>
             <Toggle checked={form.cors} disabled={running} onchange={(on) => (form.cors = on)}>Allow browsers (CORS)</Toggle>
           </div>
         {:else if tab === 'faults'}

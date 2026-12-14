@@ -29,7 +29,7 @@
     preview = null
     busy = true
     try {
-      preview = (await ManagerService.PreviewSpecUpdate(collection, spec.name, from === 'kept' ? '' : source)) as unknown as SpecUpdate
+      preview = (await ManagerService.PreviewSpecUpdate(collection, spec.name, from === 'kept' ? '' : source))
     } catch (e) {
       error = errorText(e)
     } finally {

@@ -262,7 +262,7 @@ func (s *WorkspaceService) usesOfDeleted(ids []string) []deleteUse {
 }
 
 // placesRunning is what runs the requests and flows named, except the places skip says go too.
-func placesRunning(b vm.Backend, targets []flowi.RequestTarget, names map[flowi.RequestTarget]string, flowTargets []flowi.FlowTarget, flowNames map[flowi.FlowTarget]string, skip func(analysis.Caller) bool) []deleteUse {
+func placesRunning(b vm.ChangesBackend, targets []flowi.RequestTarget, names map[flowi.RequestTarget]string, flowTargets []flowi.FlowTarget, flowNames map[flowi.FlowTarget]string, skip func(analysis.Caller) bool) []deleteUse {
 	var out []deleteUse
 	if len(targets) > 0 {
 		callers := b.Callers(targets)

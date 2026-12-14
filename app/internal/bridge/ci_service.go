@@ -70,3 +70,12 @@ func hasCIFlow(list []vm.CIFlow, collection, path string) bool {
 	}
 	return false
 }
+
+// PlanTest is the `flowi test` plan for the environment env and the options chosen in the dialog.
+func (s *CIService) PlanTest(env string, opts vm.CITestOptions) (vm.CITestPlan, error) {
+	infos, err := s.app.backend.Secrets()
+	if err != nil {
+		infos = nil
+	}
+	return vm.PlanCITest(env, opts, vm.CISecrets(infos, env)), nil
+}

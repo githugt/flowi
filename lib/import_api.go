@@ -23,15 +23,6 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/grpcx"
 	"github.com/githugt/flowi/lib/importers"
-	"github.com/githugt/flowi/lib/importers/bruno"
-	"github.com/githugt/flowi/lib/importers/curl"
-	"github.com/githugt/flowi/lib/importers/har"
-	"github.com/githugt/flowi/lib/importers/hoppscotch"
-	"github.com/githugt/flowi/lib/importers/httpfile"
-	"github.com/githugt/flowi/lib/importers/insomnia"
-	"github.com/githugt/flowi/lib/importers/openrpc"
-	"github.com/githugt/flowi/lib/importers/postman"
-	"github.com/githugt/flowi/lib/importers/thunderclient"
 	"github.com/githugt/flowi/lib/internal/names"
 	"github.com/githugt/flowi/lib/internal/respdocs"
 	"github.com/githugt/flowi/lib/internal/textenc"
@@ -162,14 +153,14 @@ type ApplyOptions struct {
 	SkipExisting bool // leave them and write only the new files
 }
 
-// PreviewImport turns an OpenAPI or Arazzo document into the files it
+// previewImport turns an OpenAPI or Arazzo document into the files it
 // would add to collection, writing nothing. A document that is not one
 // is FLW-IMPORT-002. Arazzo steps call the collection's requests by their
 // operation (see Request.Operation), so import OpenAPI first.
 //
 // Files that already hold a request or flow keep its id, so re-importing
 // does not break references to it.
-func (w *Workspace) PreviewImport(kind ImportKind, data []byte, collection model.ID) (ImportPlan, error) {
+func (w *Workspace) previewImport(kind ImportKind, data []byte, collection model.ID) (ImportPlan, error) {
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -179,7 +170,7 @@ func (w *Workspace) PreviewImport(kind ImportKind, data []byte, collection model
 	return w.previewIn(c, ImportSource{Kind: kind, Data: data})
 }
 
-// PreviewImportSource is PreviewImport for a named source, so the report
+// PreviewImportSource is previewImport for a named source, so the report
 // can say where each problem is.
 func (w *Workspace) PreviewImportSource(src ImportSource, collection model.ID) (ImportPlan, error) {
 	w.mu.RLock()
@@ -191,10 +182,10 @@ func (w *Workspace) PreviewImportSource(src ImportSource, collection model.ID) (
 	return w.previewIn(c, src)
 }
 
-// PreviewImportNew plans an import into a collection not created yet at
+// previewImportNew plans an import into a collection not created yet at
 // dir, for a dry run before InitCollection. The plan cannot be applied:
 // create the collection, then preview into it.
-func (w *Workspace) PreviewImportNew(kind ImportKind, data []byte, dir string) (ImportPlan, error) {
+func (w *Workspace) previewImportNew(kind ImportKind, data []byte, dir string) (ImportPlan, error) {
 	return w.PreviewImportSourceNew(ImportSource{Kind: kind, Data: data}, dir)
 }
 
@@ -782,44 +773,6 @@ func overlayTarget(src ImportSource) string {
 		return ""
 	}
 	return src.Name
-}
-
-// importerFor returns the transform for kinds that produce an
-// importers.Result; OpenAPI and Arazzo have their own planning.
-func importerFor(kind ImportKind) (importer, bool) {
-	f, ok := map[ImportKind]importer{
-		ImportCurl: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return curl.Import(s.Data, s.Name)
-		},
-		ImportHAR: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return har.Import(s.Data, s.Name)
-		},
-		ImportHTTP: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return httpfile.Import(s.Data, s.Name)
-		},
-		ImportPostman: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return postman.Import(s.Data, s.Name)
-		},
-		ImportBruno: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return bruno.Import(os.DirFS(s.Dir), cmp.Or(s.Name, s.Dir))
-		},
-		ImportInsomnia: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return insomnia.Import(s.Data, s.Name)
-		},
-		ImportThunderClient: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return thunderclient.Import(s.Data, s.Name)
-		},
-		ImportHoppscotch: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return hoppscotch.Import(s.Data, s.Name)
-		},
-		ImportOpenRPC: func(s ImportSource, _ model.Collection) (importers.Result, diag.List) {
-			return openrpc.Import(s.Data, s.Name)
-		},
-		ImportMermaid: func(s ImportSource, c model.Collection) (importers.Result, diag.List) {
-			return mermaid.Import(s.Data, s.Name, pathResolver{c: c})
-		},
-	}[kind]
-	return f, ok
 }
 
 // importer is a transform that produces an importers.Result; Mermaid

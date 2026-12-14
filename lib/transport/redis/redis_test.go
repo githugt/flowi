@@ -56,7 +56,7 @@ func publishWhenSubscribed(t *testing.T, m *miniredis.Miniredis, channel string,
 	go func() {
 		deadline := time.Now().Add(5 * time.Second)
 		for m.PubSubNumSub(channel)[channel] == 0 && m.PubSubNumPat() == 0 && time.Now().Before(deadline) {
-			time.Sleep(time.Millisecond)
+			time.Sleep(time.Millisecond) // polls miniredis, which has no subscribe hook
 		}
 		for _, msg := range messages {
 			m.Publish(channel, msg)
@@ -104,7 +104,7 @@ func TestRun_should_subscribe_to_a_pattern_when_asked(t *testing.T) {
 	go func() {
 		deadline := time.Now().Add(5 * time.Second)
 		for m.PubSubNumPat() == 0 && time.Now().Before(deadline) {
-			time.Sleep(time.Millisecond)
+			time.Sleep(time.Millisecond) // polls miniredis, which has no subscribe hook
 		}
 		m.Publish("orders.eu", "pattern hit")
 	}()
@@ -206,7 +206,7 @@ func TestRun_should_skip_its_own_entry_and_return_the_reply_on_a_stream(t *testi
 				_, _ = m.XAdd("orders", "*", []string{"body", "reply"})
 				return
 			}
-			time.Sleep(time.Millisecond)
+			time.Sleep(time.Millisecond) // polls miniredis, which has no subscribe hook
 		}
 	}()
 

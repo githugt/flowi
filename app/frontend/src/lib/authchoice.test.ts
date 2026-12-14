@@ -29,7 +29,7 @@ describe('choiceOf', () => {
 
   it('should stay a text box for a parameter that has no list', () => {
     const menu = choiceOf({ name: 'value', value: '', secret: true, known: true, options: [] })
-    const none = choiceOf({ name: 'value', value: '', secret: true, known: true, options: null })
+    const none = choiceOf({ name: 'value', value: '', secret: true, known: true, options: undefined })
 
     expect(menu).toBeNull()
     expect(none).toBeNull()

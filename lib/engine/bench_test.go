@@ -134,8 +134,8 @@ func BenchmarkSaveRecord_marshalIndent(b *testing.B) {
 	}
 }
 
-// BenchmarkResponseBody_big is recording a received 320 KB JSON body: the copies and the parse after the transport.
-func BenchmarkResponseBody_big(b *testing.B) {
+// bigResponse is a received 320 KB JSON body.
+func bigResponse(b *testing.B) *httpx.Response {
 	api := benchAPI(b)
 	res, err := http.Get(api.URL + "/big") //nolint:noctx // a benchmark fixture on a local server
 	if err != nil {
@@ -146,13 +146,32 @@ func BenchmarkResponseBody_big(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	resp := &httpx.Response{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: raw, Size: int64(len(raw))}
+	return &httpx.Response{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: raw, Size: int64(len(raw))}
+}
+
+// BenchmarkResponseBody_big is recording a received 320 KB JSON body and reading its tree once: the copies and the
+// parse after the transport. The body is parsed on first read, so this is the whole cost when something reads it.
+func BenchmarkResponseBody_big(b *testing.B) {
+	resp := bigResponse(b)
 	b.ReportAllocs()
-	b.SetBytes(int64(len(raw)))
+	b.SetBytes(int64(len(resp.Body)))
 	b.ResetTimer()
 	for range b.N {
-		if got := responseBody(resp); got.JSON == nil {
+		if got := responseBody(resp); got.Parsed() == nil {
 			b.Fatal("not parsed")
+		}
+	}
+}
+
+// BenchmarkResponseBody_bigUnread is the same body when nothing reads it: what a send costs that only shows the text.
+func BenchmarkResponseBody_bigUnread(b *testing.B) {
+	resp := bigResponse(b)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(resp.Body)))
+	b.ResetTimer()
+	for range b.N {
+		if got := responseBody(resp); got.Text == "" {
+			b.Fatal("no text")
 		}
 	}
 }

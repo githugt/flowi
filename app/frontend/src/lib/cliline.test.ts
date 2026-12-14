@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { percentAsShare, runCommand, serveCommand, shellWord } from './cliline'
 import type { ReplayerView } from './types'
 
-const blank: ReplayerView['form'] = { addr: '', latency: '', sequence: false, cors: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' }
+const blank: ReplayerView['form'] = { addr: '', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' }
 
 describe('shellWord', () => {
   it('leaves a plain word and quotes the rest', () => {

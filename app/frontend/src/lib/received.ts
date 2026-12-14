@@ -8,7 +8,7 @@ const RECEIVED: object = Object.create(Object.prototype)
 
 /** A view that names a response by number instead of carrying it, because it was sent before. */
 interface Naming {
-  response?: { rev?: number }
+  response?: { rev?: number } | null
   responseKept?: number
 }
 

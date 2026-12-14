@@ -1,67 +1,19 @@
 // The chain builder's dialog: "Build a flow that reaches this request". Go works the chain out (collection_chain.go); this
 // holds the shapes it sends and the few words and choices the dialog adds. Nothing here decides where a value comes from.
 import { plural } from './plural'
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
 
-/** One place an input of a step can take its value from. */
-export interface ChainSource {
-  key: string
-  kind: '' | 'step' | 'row' | 'flow' | 'literal'
-  from: string
-  node: string
-  field: string
-  status: string
-  band: string
-  reasons: string[]
-  /** The request's name, for a step or a row source. */
-  name: string
-  /** What a step source does for the value: make, find or sign. */
-  how: string
-}
+export type ChainSource = bridge.ChainSource
 
-export interface ChainInput {
-  name: string
-  where: string[]
-  state: string
-  options: ChainSource[]
-  chosen: ChainSource
-  choose: boolean
-  guess: boolean
-  value: string
-  expr: string
-  /** The value typed into the request ("" for one read by name); a token arrives masked. */
-  typed: string
-  token: boolean
-  /** Requests that could supply it once they have been sent. */
-  unseen: ChainOption[]
-}
+export type ChainInput = bridge.ChainInput
 
-export interface ChainStep {
-  id: string
-  request: string
-  node: string
-  name: string
-  method: string
-  writes: string
-  goal: boolean
-  /** A related request the person added to run before the goal. */
-  extra: boolean
-  cleanup: boolean
-  undoes: string
-  inputs: ChainInput[]
-  /** What the step is for: "Sign in", "Find an order", "Check it". */
-  role: string
-  /** It runs once for each row. */
-  loop: boolean
-  /** It only starts listening; a later step waits on the same connection. */
-  listen: boolean
-  over: string
-}
+export type ChainStep = bridge.ChainStep
 
 /** A request offered for a place in the recipe: the check, what causes a message, the rows to run over. */
 export interface ChainOption { request: string; node: string; name: string; method: string; chosen: boolean; columns: string[] }
 
 /** What a flow is for. */
-export type GoalKind = 'look' | 'change' | 'wait'
+export type GoalKind = string // look, change or wait
 
 /** A request a flow can be built to reach. */
 export interface ChainGoal { request: string; path: string; node: string; name: string; method: string; kind: GoalKind; group: string }
@@ -75,69 +27,16 @@ export interface ChainLook { fields: number; problem: string }
 export interface ChainFlowInput { name: string; steps: string[]; default: string }
 export interface ChainCleanup { request: string; node: string; method: string; undoes: string; chosen: boolean; reasons: string }
 
-/** A request whose name says it belongs with the goal, offered as a step to run before it (no variable links them). */
-export interface ChainRelated {
-  request: string
-  node: string
-  name: string
-  method: string
-  /** create, read or update: what its name says it does to the resource. */
-  role: string
-  score: number
-  /** "same resource: order". */
-  reason: string
-  chosen: boolean
-  writes: boolean
-}
+export type ChainRelated = bridge.ChainRelated
 
-export interface Chain {
-  goal: string
-  steps: ChainStep[]
-  flowInputs: ChainFlowInput[]
-  cleanups: ChainCleanup[]
-  related: ChainRelated[]
-  writes: string[]
-  guesses: number
-  choices: number
-  notes: string[]
-  kind: GoalKind
-  checks: ChainOption[]
-  triggers: ChainOption[]
-  rows: ChainOption[]
-  /** The request whose rows the chain runs once for, "" for a single run. */
-  each: string
-}
+export type Chain = bridge.Chain
 
-export interface ChainPlan {
-  chain: Chain
-  collection: string
-  collectionName: string
-  environment: string
-  name: string
-  file: string
-  source: string
-  problems: string[]
-  blocked: string
-  edits: ChainEdit[]
-}
+export type ChainPlan = bridge.ChainPlan
 
 /** A person's choice of where one input comes from; the same shape Go takes. */
 export interface ChainPick { request: string; input: string; source: 'step' | 'row' | 'flow' | 'literal'; from: string; field: string; value: string }
 
-/** What the dialog sends with every ask: the plan is worked out again from it. */
-export interface ChainChoices {
-  picks: ChainPick[]
-  cleanups: string[]
-  extras: string[]
-  inputs: Record<string, string>
-  name: string
-  /** Run once for each row of this request; "" for a single run. */
-  each: string
-  /** What checks a change: a request, "none", or "" for the builder's pick. */
-  check: string
-  /** What causes what is waited for, in the same way. */
-  trigger: string
-}
+export type ChainChoices = bridge.ChainChoices
 
 export const noChoices = (): ChainChoices => ({ picks: [], cleanups: [], extras: [], inputs: {}, name: '', each: '', check: '', trigger: '' })
 
@@ -265,30 +164,9 @@ export const canCreate = (p: ChainPlan | null): boolean => !!p && !p.blocked && 
 /** The value one input of a step took from the run. A masked value is hidden: a credential, or a secret the run knows. */
 export interface ChainTryValue { input: string; from: string; value: string; masked: boolean; seen: boolean }
 
-export interface ChainTryStep {
-  id: string
-  request: string
-  name: string
-  status: '' | 'running' | 'passed' | 'failed' | 'error' | 'skipped' | 'cancelled'
-  millis: number
-  sent: string
-  http: number
-  problem: string
-  code: string
-  values: ChainTryValue[]
-  writes: string
-  cleanup: boolean
-}
+export type ChainTryStep = bridge.ChainTryStep
 
-export interface ChainTry {
-  key: string
-  environment: string
-  status: string
-  millis: number
-  steps: ChainTryStep[]
-  stopped: string
-  note: string
-}
+export type ChainTry = bridge.ChainTry
 
 /**
  * Whether a try left data behind that the chain's cleanup step would undo, and the run stopped before it: a step that

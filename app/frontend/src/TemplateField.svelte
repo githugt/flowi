@@ -118,7 +118,7 @@
       return
     }
     // The request knows this name itself (its own default, or a value another send keeps): the environment cannot say.
-    const hint = chip.note ? { text: chip.note, known: true, environment: '', name: '', secret: false } : ((await RequestService.VariableHint(exprOfChip(chip.text))) as unknown as VariableHint)
+    const hint = chip.note ? { text: chip.note, known: true, environment: '', name: '', secret: false } : ((await RequestService.VariableHint(exprOfChip(chip.text))))
     if (mine !== hovered) return
     tip = { hint, left: Math.max(0, chip.left - (wrap?.getBoundingClientRect().left ?? 0)) }
   }

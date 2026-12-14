@@ -92,6 +92,12 @@ func (t *translator) queryParams(inline string, rows any) []model.KeyValue {
 }
 
 // auth maps Thunder Client's auth block ({type, <type>: {...}}).
+// thunderAWSRule is the AWS signature auth block, with the Thunder Client field each parameter comes from.
+func thunderAWSRule() importers.AuthRule {
+	return importers.AuthRule{Scheme: model.AuthAWSSigV4, Fields: []importers.AuthField{{Key: "access_key_id", Src: "accessKeyId"},
+		{Key: "secret_access_key", Src: "secretAccessKey"}, {Key: "session_token", Src: "sessionToken"}, {Key: "region", Src: "region"}, {Key: "service", Src: "service"}}}
+}
+
 func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	if a == nil {
 		return
@@ -99,25 +105,18 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	switch typ := loose.Str(a["type"]); typ {
 	case "", "none":
 	case "bearer":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Bearer(loose.Str(a["bearer"]))})
+		t.SetBearer(v, loose.Str(a["bearer"]))
 	case "basic":
 		b := loose.Map(a["basic"])
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(loose.Str(b["username"]), loose.Str(b["password"]))})
+		t.SetBasic(v, loose.Str(b["username"]), loose.Str(b["password"]))
 	case "apikey":
 		k := loose.Map(a["apikey"])
-		key := cmp.Or(loose.Str(k["key"]), "api_key")
-		out := t.APIKey(key, loose.Str(k["value"]))
-		if strings.EqualFold(loose.Str(k["addTo"]), "query") {
-			v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})
-		} else {
-			v.Headers = append(v.Headers, model.KeyValue{Key: key, Value: out})
-		}
+		t.SetAPIKey(v, loose.Str(k["key"]), loose.Str(k["value"]), strings.EqualFold(loose.Str(k["addTo"]), "query"))
 	case "oauth2":
 		t.oauth2(loose.Map(a["oauth2"]), v)
 	case "aws":
 		x := loose.Map(a["aws"])
-		v.Auth = t.AuthBlock(model.AuthAWSSigV4, "access_key_id", loose.Str(x["accessKeyId"]), "secret_access_key", loose.Str(x["secretAccessKey"]),
-			"session_token", loose.Str(x["sessionToken"]), "region", loose.Str(x["region"]), "service", loose.Str(x["service"]))
+		t.SetAuthBlock(v, thunderAWSRule(), func(src string, _ bool) string { return loose.Str(x[src]) })
 	default:
 		t.Item.Unmapped("auth type "+typ, "left out", "set the credentials up with headers or a pre-hook")
 	}

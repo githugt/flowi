@@ -1,26 +1,10 @@
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
 // How the pane words a comparison of two responses (RequestService.ComparePrevious).
 // Before: the pane could not say how a response differed from the one before it.
 
-export interface Change {
-  path: string
-  kind: string
-  old: string
-  new: string
-}
+export type Change = bridge.ChangeView
 
-export interface ResponseDiff {
-  older: string
-  newer: string
-  same: boolean
-  oldStatus: number
-  newStatus: number
-  headers: Change[]
-  body: Change[]
-  bodyMode: string
-  truncated: number
-  hidden: number
-  volatile: number
-}
+export type ResponseDiff = bridge.ResponseDiffView
 
 const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 

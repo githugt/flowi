@@ -1,20 +1,19 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-package bridge
+package flowi
 
 import (
 	"testing"
 
-	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 )
 
-func namesFixture() (model.Collection, []flowi.VariableRead, []model.Environment) {
+func namesFixture() (model.Collection, []VariableRead, []model.Environment) {
 	c := model.Collection{Manifest: model.Manifest{Variables: []model.KeyValue{
 		{Key: "region", Value: "eu", Description: "where it runs"},
 		{Key: "spare", Value: "x"},
 	}}}
-	reads := []flowi.VariableRead{
+	reads := []VariableRead{
 		{Namespace: "collection_var", Name: "region", Kind: "request", Owner: "orders/list"},
 		{Namespace: "collection_var", Name: "typo", Kind: "request", Owner: "orders/list"},
 		{Namespace: "env", Name: "base_url", Kind: "request", Owner: "orders/list"},
@@ -32,7 +31,7 @@ func namesFixture() (model.Collection, []flowi.VariableRead, []model.Environment
 	return c, reads, envs
 }
 
-func nameNamed(t *testing.T, got PageVariables, ns, name string) PageName {
+func nameNamed(t *testing.T, got VariableTable, ns, name string) VariableName {
 	t.Helper()
 	for _, n := range got.Names {
 		if n.Namespace == ns && n.Name == name {
@@ -40,22 +39,22 @@ func nameNamed(t *testing.T, got PageVariables, ns, name string) PageName {
 		}
 	}
 	t.Fatalf("no %s.%s in %+v", ns, name, got.Names)
-	return PageName{}
+	return VariableName{}
 }
 
 // Before: Setup listed the variables and the environments apart, and never said which value a send would read.
 func TestVariableTableOf_Given_an_environment_Then_each_name_shows_the_value_it_comes_to_and_where_from(t *testing.T) {
 	c, reads, envs := namesFixture()
 
-	got := variableTableOf(c, reads, envs, "staging")
+	got := VariableTableOf(c, reads, envs, "staging")
 
-	if n := nameNamed(t, got, "env", "base_url"); n.Value != "https://staging" || n.Source != "staging" || n.State != nameOK || len(n.Uses) != 2 {
+	if n := nameNamed(t, got, "env", "base_url"); n.Value != "https://staging" || n.Source != "staging" || n.State != NameOK || len(n.Uses) != 2 {
 		t.Errorf("base_url %+v", n)
 	}
 	if n := nameNamed(t, got, "collection_var", "region"); n.Value != "us" || n.Source != "base" || len(n.Overrides) != 2 {
 		t.Errorf("region comes from the environment it extends: %+v", n)
 	}
-	if n := nameNamed(t, got, "secret", "api_key"); !n.Secret || n.Value != "" || n.Source != "staging" || n.State != nameOK {
+	if n := nameNamed(t, got, "secret", "api_key"); !n.Secret || n.Value != "" || n.Source != "staging" || n.State != NameOK {
 		t.Errorf("api_key %+v", n)
 	}
 }
@@ -63,21 +62,21 @@ func TestVariableTableOf_Given_an_environment_Then_each_name_shows_the_value_it_
 func TestVariableTableOf_should_flag_what_is_read_and_not_defined_and_what_is_defined_and_not_read(t *testing.T) {
 	c, reads, envs := namesFixture()
 
-	got := variableTableOf(c, reads, envs, "staging")
+	got := VariableTableOf(c, reads, envs, "staging")
 
-	if n := nameNamed(t, got, "env", "token_url"); n.State != nameUndefined || n.Note == "" {
+	if n := nameNamed(t, got, "env", "token_url"); n.State != NameUndefined || n.Note == "" {
 		t.Errorf("token_url %+v", n)
 	}
-	if n := nameNamed(t, got, "env", "retries"); n.State != nameOK || n.Note == "" {
+	if n := nameNamed(t, got, "env", "retries"); n.State != NameOK || n.Note == "" {
 		t.Errorf("a name only read with a default is not an error: %+v", n)
 	}
-	if n := nameNamed(t, got, "collection_var", "typo"); n.State != nameUndefined {
+	if n := nameNamed(t, got, "collection_var", "typo"); n.State != NameUndefined {
 		t.Errorf("a collection variable the collection does not declare: %+v", n)
 	}
-	if n := nameNamed(t, got, "collection_var", "spare"); n.State != nameUnused {
+	if n := nameNamed(t, got, "collection_var", "spare"); n.State != NameUnused {
 		t.Errorf("spare %+v", n)
 	}
-	if n := nameNamed(t, got, "secret", "inherited"); n.State != nameUndefined {
+	if n := nameNamed(t, got, "secret", "inherited"); n.State != NameUndefined {
 		t.Errorf("a secret is not inherited from the environment it extends: %+v", n)
 	}
 }
@@ -85,9 +84,9 @@ func TestVariableTableOf_should_flag_what_is_read_and_not_defined_and_what_is_de
 func TestVariableTableOf_Given_no_environment_Then_a_missing_value_is_not_called_an_error(t *testing.T) {
 	c, reads, envs := namesFixture()
 
-	got := variableTableOf(c, reads, envs, "")
+	got := VariableTableOf(c, reads, envs, "")
 
-	if n := nameNamed(t, got, "env", "base_url"); n.State != nameNoEnv || n.Value != "" {
+	if n := nameNamed(t, got, "env", "base_url"); n.State != NameNoEnv || n.Value != "" {
 		t.Errorf("base_url %+v", n)
 	}
 	if n := nameNamed(t, got, "collection_var", "region"); n.Value != "eu" || n.Source != "the collection" {
@@ -98,9 +97,9 @@ func TestVariableTableOf_Given_no_environment_Then_a_missing_value_is_not_called
 func TestVariableTableOf_Given_an_unknown_environment_Then_it_says_so(t *testing.T) {
 	c, reads, envs := namesFixture()
 
-	got := variableTableOf(c, reads, envs, "gone")
+	got := VariableTableOf(c, reads, envs, "gone")
 
-	if n := nameNamed(t, got, "env", "base_url"); n.State != nameUndefined || n.Note == "" {
+	if n := nameNamed(t, got, "env", "base_url"); n.State != NameUndefined || n.Note == "" {
 		t.Errorf("base_url %+v", n)
 	}
 }
@@ -111,7 +110,7 @@ func TestVariableTableOf_Given_an_environment_secret_with_a_variables_name_Then_
 	c := model.Collection{Manifest: model.Manifest{Variables: []model.KeyValue{{Key: "region", Value: "eu"}}}}
 	envs := []model.Environment{{Meta: model.Meta{Name: "prod"}, Vars: []model.EnvVar{{Name: "region", Secret: true}}}}
 
-	got := variableTableOf(c, nil, envs, "prod")
+	got := VariableTableOf(c, nil, envs, "prod")
 
 	if n := nameNamed(t, got, "collection_var", "region"); n.Value != "eu" || n.Source != "the collection" || n.Secret {
 		t.Errorf("region %+v", n)

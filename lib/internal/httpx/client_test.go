@@ -255,7 +255,7 @@ func TestClient_should_fill_timings(t *testing.T) {
 	// A local request can finish inside one tick of the clock (Windows ticks about every 0.5 to 15 ms), which would
 	// read as zero. The server waits a little so the first byte is measurably later than the send.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(30 * time.Millisecond)
+		time.Sleep(30 * time.Millisecond) // real wall-clock latency: the test measures the client's real timings
 		protoHandler().ServeHTTP(w, r)
 	}))
 	defer srv.Close()

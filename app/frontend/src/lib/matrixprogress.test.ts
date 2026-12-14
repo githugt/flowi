@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gridComplete, runningText, stoppedNote } from './matrixprogress'
 
-const cell = (status: 'passed' | 'cancelled') => ({ labels: ['x'], status })
+const cell = (status: 'passed' | 'cancelled') => ({ labels: ['x'], status, why: '', detail: '' })
 const dims = [{ name: 'env', values: ['a', 'b'] }, { name: 'overlay', values: ['x', 'y', 'z'] }]
 
 describe('runningText', () => {

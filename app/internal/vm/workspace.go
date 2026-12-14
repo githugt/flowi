@@ -83,7 +83,7 @@ type snapshot struct {
 // State changes happen on the UI goroutine only (through the worker's
 // poster); the watch goroutine reads the backend and posts.
 type Workspace struct {
-	b              Backend
+	b              WorkspaceBackend
 	w              *Worker
 	snap           snapshot
 	env            string
@@ -112,7 +112,7 @@ func (ws *Workspace) build(seq uint64) snapshot {
 }
 
 // NewWorkspace returns an empty workspace view-model; call Load.
-func NewWorkspace(b Backend, w *Worker) *Workspace {
+func NewWorkspace(b WorkspaceBackend, w *Worker) *Workspace {
 	return &Workspace{b: b, w: w, watchRetry: 2 * time.Second, touched: map[string]time.Time{}, labels: map[string]string{}, snap: snapshot{nodes: map[string]TreeNode{}, children: map[string][]string{}}}
 }
 
@@ -500,7 +500,7 @@ func (ws *Workspace) Generation() uint64 { return ws.applied }
 func (ws *Workspace) Collections() []model.Collection { return ws.snap.collections }
 
 // buildSnapshot reads the backend; it runs off the UI goroutine.
-func buildSnapshot(b Backend) snapshot {
+func buildSnapshot(b WorkspaceBackend) snapshot {
 	s := snapshot{collections: b.Collections(), drafts: map[model.ID]bool{}, nodes: map[string]TreeNode{}, children: map[string][]string{}}
 	add := func(parent string, n TreeNode) {
 		s.nodes[n.ID] = n
@@ -758,4 +758,19 @@ func WhereOf(collection, itemPath string) string {
 		parts = append(parts, strings.Split(dir, "/")...)
 	}
 	return strings.Join(parts, " / ")
+}
+
+// WorkspaceBackend is what Workspace uses of the workspace.
+type WorkspaceBackend interface {
+	AuthBackend
+	BlueprintsBackend
+	CollectionsBackend
+	EnvironmentsBackend
+	FlowsBackend
+	OverlaysBackend
+	PreferencesBackend
+	ProtocolsBackend
+	RequestsBackend
+	SchemaStoreBackend
+	TreeBackend
 }

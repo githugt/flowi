@@ -4,6 +4,7 @@ package vm_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -387,5 +388,43 @@ func TestExamples_GenerateMissing_Given_requests_with_and_without_a_schema_When_
 
 	if err != nil || made != 1 {
 		t.Fatalf("made %d, %v", made, err)
+	}
+}
+
+// Before: saving an example wiped the value of every condition but "equals", so contains, regex and JSONPath conditions
+// came back from the file with no value, and a malformed regex or JSONPath was saved to be skipped by the replayer.
+func TestExamples_Save_Given_contains_regex_and_jsonpath_conditions_When_saved_and_opened_Then_their_values_stay(t *testing.T) {
+	e, _, tg := examplesFor(t, postService())
+	doc := vm.ExampleDoc{Title: "Fluffy", Outcome: "200", Body: `{}`,
+		When: []examplefile.When{
+			{Path: "body", Test: examplefile.TestContains, Value: "fluffy"},
+			{Path: "header.x-trace", Test: examplefile.TestRegex, Value: "^t-[0-9]+$"},
+			{Path: "body", Test: examplefile.TestJSONPath, Expr: "$.filters[0].tag", Value: "fluffy"},
+			{Path: "query.page", Test: examplefile.TestEquals, Value: "2", Expr: "$.left.over"},
+		}}
+
+	name, err := e.Save(tg, doc)
+	got, err2 := e.Open(tg, name)
+
+	if err != nil || err2 != nil {
+		t.Fatal(err, err2)
+	}
+	w := got.Doc.When
+	if len(w) != 4 || w[0].Value != "fluffy" || w[1].Value != "^t-[0-9]+$" || w[2].Expr != "$.filters[0].tag" || w[2].Value != "fluffy" || w[3].Expr != "" {
+		t.Fatalf("when %+v", w)
+	}
+}
+
+func TestExamples_Save_Given_a_bad_regex_or_jsonpath_When_saved_Then_it_is_refused(t *testing.T) {
+	e, _, tg := examplesFor(t, postService())
+	for _, w := range []examplefile.When{
+		{Path: "body", Test: examplefile.TestRegex, Value: "("},
+		{Path: "body", Test: examplefile.TestJSONPath, Expr: "$[", Value: "x"},
+	} {
+		_, err := e.Save(tg, vm.ExampleDoc{Title: "Bad", Outcome: "200", Body: `{}`, When: []examplefile.When{w}})
+
+		if !errors.Is(err, vm.ErrExampleWhen) {
+			t.Fatalf("%s: err = %v", w.Test, err)
+		}
 	}
 }

@@ -24,7 +24,7 @@ type SettingField struct {
 // Settings is the settings page (design §8.1): every setting the user
 // layer may set, generated from the schema, edited at the user layer.
 type Settings struct {
-	b            Backend
+	b            PreferencesBackend
 	w            *Worker
 	fields       []SettingField
 	notes        map[string]string // advice shown under a field that is not a refused value
@@ -33,7 +33,7 @@ type Settings struct {
 }
 
 // NewSettings returns the page's view-model; call Load.
-func NewSettings(b Backend, w *Worker) *Settings {
+func NewSettings(b PreferencesBackend, w *Worker) *Settings {
 	return &Settings{b: b, w: w, notes: map[string]string{}}
 }
 

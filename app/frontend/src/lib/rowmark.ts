@@ -6,7 +6,7 @@ export type RowResult = 'passed' | 'failed' | ''
 
 
 /** How the last run of a flow went: failed when it ended with an error or any step failed; "" while it runs or before one. */
-export function flowResult(run: Pick<RunView, 'running' | 'error' | 'statuses' | 'failed'> | undefined): RowResult {
+export function flowResult(run: (Pick<RunView, 'running' | 'statuses' | 'failed'> & { error?: string | null }) | undefined): RowResult {
   if (!run || run.running) return ''
   if (run.error) return 'failed'
   if (Object.keys(run.statuses ?? {}).length === 0) return ''
@@ -14,7 +14,7 @@ export function flowResult(run: Pick<RunView, 'running' | 'error' | 'statuses' |
 }
 
 /** How the last send of a request went: its checks decide, as the response pane's title does. */
-export function requestResult(response: { passed: boolean } | undefined): RowResult {
+export function requestResult(response: { passed: boolean } | null | undefined): RowResult {
   if (!response) return ''
   return response.passed ? 'passed' : 'failed'
 }

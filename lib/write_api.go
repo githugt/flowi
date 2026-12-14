@@ -51,15 +51,6 @@ func (w *Workspace) FlowSum(t FlowTarget) (string, error) {
 	return w.sumOf(f.File)
 }
 
-// RequestSum is the FileSum of request t's file as it is on disk now.
-func (w *Workspace) RequestSum(t RequestTarget) (string, error) {
-	_, r, err := w.requestFor(t)
-	if err != nil {
-		return "", err
-	}
-	return w.sumOf(r.File)
-}
-
 func (w *Workspace) sumOf(file string) (string, error) {
 	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

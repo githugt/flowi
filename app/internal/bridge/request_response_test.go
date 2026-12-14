@@ -19,6 +19,7 @@ import (
 type requestEvents struct {
 	mu    sync.Mutex
 	views []bridge.RequestView
+	got   chan struct{} // holds a token when a view came since the last wait
 }
 
 func (e *requestEvents) emit(name string, data any) {
@@ -26,6 +27,10 @@ func (e *requestEvents) emit(name string, data any) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		e.views = append(e.views, v)
+		select {
+		case e.got <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -48,15 +53,19 @@ func sentAndSettled(t *testing.T, app *bridge.App, events *requestEvents, node s
 	t.Helper()
 	app.Requests().Send(node, "")
 	var got []bridge.RequestView
-	for range 500 {
+	timeout := time.After(10 * time.Second)
+	for {
 		got = append(got, events.take()...)
 		if n := len(got); n > 0 && !got[n-1].Sending && answeredWith(got, status) {
 			return got
 		}
-		time.Sleep(2 * time.Millisecond)
+		select {
+		case <-events.got:
+		case <-timeout:
+			t.Fatalf("the send did not finish: %d views", len(got))
+			return nil
+		}
 	}
-	t.Fatalf("the send did not finish: %d views", len(got))
-	return nil
 }
 
 func answeredWith(views []bridge.RequestView, status int) bool {
@@ -72,7 +81,7 @@ func openForSending(t *testing.T) (*bridge.App, *vmtest.Backend, *requestEvents,
 	t.Helper()
 	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}
 	b.Values = map[string]any{"defaults.environment": "staging"}
-	events := &requestEvents{}
+	events := &requestEvents{got: make(chan struct{}, 1)}
 	app := bridge.NewApp(b, bridge.NewInlineActor(), events.emit)
 	app.Start(t.Context())
 	var node string

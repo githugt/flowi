@@ -21,7 +21,7 @@
   $effect(() => {
     RequestService.PreviewOverlay(node)
       .then((p) => {
-        preview = p as unknown as OverlayPreview
+        preview = p
         chosen = preview.changes.map(() => true)
       })
       .catch((e) => (error = errorText(e)))

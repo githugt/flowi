@@ -27,13 +27,13 @@ type Completion struct {
 // contractDepth is how deep body fields from contract samples are offered.
 const contractDepth = 2
 
-// Completions lists what templates of the node at nodePath (its YAML path,
+// completions lists what templates of the node at nodePath (its YAML path,
 // e.g. "$.nodes[3]") can read: flow inputs, environment keys and secret
 // names, variables written by nodes that run before it, and outputs of
 // those nodes, including body fields from request contracts (pinned
 // examples or the last saved response). Nodes are assumed to run in list
 // order (a concurrent node sees the same nodes as a serial one).
-func (w *Workspace) Completions(t FlowTarget, nodePath string) ([]Completion, error) {
+func (w *Workspace) completions(t FlowTarget, nodePath string) ([]Completion, error) {
 	_, f, err := w.flowFor(t)
 	if err != nil {
 		return nil, err

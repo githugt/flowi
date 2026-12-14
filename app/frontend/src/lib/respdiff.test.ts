@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { diffNotes, diffSummary, kindMark, type ResponseDiff } from './respdiff'
+import { ResponseDiffView } from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
 import pane from '../ResponsePane.svelte?raw'
 
-const base: ResponseDiff = { older: '14:00:00 · 200', newer: '14:01:00 · 404', same: false, oldStatus: 200, newStatus: 404, headers: [], body: [], bodyMode: 'json', truncated: 0, hidden: 0, volatile: 0 }
+const base: ResponseDiff = new ResponseDiffView({ older: '14:00:00 · 200', newer: '14:01:00 · 404', same: false, oldStatus: 200, newStatus: 404, headers: [], body: [], bodyMode: 'json', truncated: 0, hidden: 0, volatile: 0 })
 const change = { path: '$.a', kind: 'changed', old: '1', new: '2' }
 
 describe('diffSummary', () => {

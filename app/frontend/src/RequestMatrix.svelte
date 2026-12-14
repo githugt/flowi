@@ -23,7 +23,7 @@
   let error = $state('')
 
   $effect(() => {
-    RequestService.MatrixChoices(node).then((c) => (choices = c as unknown as RequestMatrixChoices), (e) => (error = errorText(e)))
+    RequestService.MatrixChoices(node).then((c) => (choices = c), (e) => (error = errorText(e)))
   })
 
   const toggle = (list: string[], v: string): string[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
@@ -42,7 +42,7 @@
     error = ''
     matrix = null
     try {
-      matrix = (await RequestService.RunMatrix(node, dims)) as unknown as MatrixView
+      matrix = (await RequestService.RunMatrix(node, dims))
     } catch (e) {
       error = errorText(e)
     } finally {

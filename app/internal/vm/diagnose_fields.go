@@ -20,7 +20,7 @@ const maxFieldErrors = 20
 // diagnoseValidation reads a 400 or 422 body that lists the fields the server rejected. A 400 or 422 whose body is not
 // one of the shapes below gets no diagnosis: "bad request" with no field named says nothing the response does not.
 func diagnoseValidation(rec engine.Record) *Diagnosis {
-	found, shape := fieldErrorsOf(rec.Body.JSON)
+	found, shape := fieldErrorsOf(rec.Body.Parsed())
 	if len(found) == 0 {
 		return nil
 	}
@@ -253,7 +253,7 @@ func boundFix(f rawField, sent *engine.Body) *Fix {
 	if sent == nil || len(f.path) == 0 {
 		return nil
 	}
-	have, ok := numberAt(sent.JSON, f.path)
+	have, ok := numberAt(sent.Parsed(), f.path)
 	if !ok {
 		return nil
 	}

@@ -124,7 +124,7 @@ func cannedField(draft model.Flow, node, path string) (any, bool) {
 		if st != engine.StatusPassed {
 			return nil, false
 		}
-		cur := rec.Body.JSON
+		cur := rec.Body.Parsed()
 		for _, part := range strings.Split(path, ".") {
 			name, index, hasIndex := strings.Cut(part, "[")
 			m, isMap := cur.(map[string]any)

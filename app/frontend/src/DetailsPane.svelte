@@ -13,7 +13,7 @@
     void stamp
     const node = app.active
     PanelsService.Details(node).then((v) => {
-      if (node === app.active) d = v as unknown as DetailsView
+      if (node === app.active) d = v
     })
   })
 </script>

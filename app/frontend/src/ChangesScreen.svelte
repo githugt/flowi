@@ -29,7 +29,7 @@
     const mine = stamp()
     busy = true
     try {
-      const v = (await CollectionService.Changes(id)) as unknown as Review
+      const v = (await CollectionService.Changes(id))
       if (!mine()) return
       view = v
       failed = ''
@@ -86,7 +86,7 @@
       q.title,
       q.text,
       async () => {
-        const moved = (await CollectionService.MoveToSecret(id, it.id, f.version, f.list, f.name, f.secret)) as unknown as { secret: string; environment: string; reference: string }
+        const moved = (await CollectionService.MoveToSecret(id, it.id, f.version, f.list, f.name, f.secret))
         ui.toast(`Moved to the secret ${moved.secret} in ${moved.environment}. The request now reads ${moved.reference}.`)
         await read()
       },

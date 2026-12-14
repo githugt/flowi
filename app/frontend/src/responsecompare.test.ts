@@ -15,6 +15,7 @@ beforeEach(() => {
   fake.reset()
   // The Actions menu and the comparison are Advanced: Simple keeps the response quiet.
   app.settings = { appearance: { view: 'advanced' } } as never
+  fake.answer('RequestService.CompareIgnoring', () => ({ headers: [], body: [], bodyMode: 'json', same: true }))
   fake.answer('RequestService.CompareWith', () => ({ headers: [], body: [], bodyMode: 'json', same: true }))
 })
 afterEach(cleanup)
@@ -27,10 +28,10 @@ function view(more: Record<string, unknown> = {}): RequestView {
     { id: 2, label: '10:00:02 · 200', version: '1', current: true },
     { id: 1, label: '10:00:01 · 200', version: '1', current: false },
   ]
-  return { node: 'r:A', kind: 'http', selected: '1', pipeline: [], exchanges, response, sending: false, showingHistory: false, ...more } as unknown as RequestView
+  return { node: 'r:A', kind: 'http', selected: '1', pipeline: [], hooks: { count: 0, passed: 0, failed: 0, waiting: 0, tone: '', builtInAt: -1 }, showsMessages: false, exchanges, response, sending: false, showingHistory: false, ...more } as unknown as RequestView
 }
 
-const asked = () => fake.calls.filter((c) => c.name === 'RequestService.CompareWith').length
+const asked = () => fake.calls.filter((c) => c.name === 'RequestService.CompareIgnoring' || c.name === 'RequestService.CompareWith').length
 
 describe('the comparison behind the change marks', () => {
   it('is made once for a response, however many updates follow', async () => {

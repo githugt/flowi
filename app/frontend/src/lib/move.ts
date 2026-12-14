@@ -24,7 +24,7 @@ export async function saveDrafts(ids: string[], into: string) {
 type Mover = (ids: string[], into: string) => Promise<unknown>
 
 async function askThenMove(ids: string[], into: string, move: Mover) {
-  const q = (await WorkspaceService.MoveQuestion(ids, into)) as unknown as { text: string; title: string; action: string }
+  const q = (await WorkspaceService.MoveQuestion(ids, into))
   if (q.text) ui.confirm(q.title || 'Move', q.text, () => void moveNow(ids, into, move), q.action || 'Move')
   else await moveNow(ids, into, move)
 }

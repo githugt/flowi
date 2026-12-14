@@ -41,7 +41,7 @@ func waitFor(t *testing.T, cond func() bool) {
 		if time.Now().After(deadline) {
 			t.Fatal("condition not reached")
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond) // polls the exporter's real HTTP round trip
 	}
 }
 
@@ -97,7 +97,7 @@ func TestHolder_Apply_Given_off_Then_exporting_stops(t *testing.T) {
 
 	_ = h.Apply(otel.Config{}, false)
 	finishedRun(h, "R1")
-	time.Sleep(50 * time.Millisecond) // nothing is expected; there is no event to wait for
+	_ = h.Close(t.Context()) // waits for every exporter to flush: an export still on its way would be counted now
 
 	if _, on := h.Status(); on || got.Load() != 0 {
 		t.Fatalf("on %v, exports %d", on, got.Load())

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { modeLoss } from './modeloss'
 import type { AsyncBlock } from './types'
 
-const block = (over: Partial<AsyncBlock> = {}): AsyncBlock => ({ Protocol: 'kafka', Server: '', Channel: '', Send: null, Receive: null, Binding: null, ...over })
-const send = (text: string) => ({ Body: { JSON: '', Text: text, File: '', Form: null, Multipart: null }, Headers: null })
+const block = (over: Partial<AsyncBlock> = {}): AsyncBlock => ({ Protocol: 'kafka', Server: '', Channel: '', Send: null, Receive: null, Binding: [], ...over })
+const send = (text: string) => ({ Body: { JSON: '', Text: text, File: '', Form: [], Multipart: [], GraphQL: null }, Headers: [] }) as NonNullable<AsyncBlock['Send']>
 
 describe('modeLoss', () => {
   // Before: choosing Receive deleted the written message, and choosing Send deleted the count, time limit and filter, silently.

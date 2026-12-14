@@ -29,7 +29,7 @@ func TestSendRequest_Given_UseEdit_Then_the_edit_replaces_its_base_version(t *te
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	base := requestOf(t, w, target).Versions[0].Label
-	_ = w.StoreEdit(target, base, editOf("http://sent-from-edit.example"), SaveOptions{})
+	_ = w.storeEdit(target, base, editOf("http://sent-from-edit.example"), SaveOptions{})
 	c, r, _ := w.requestFor(target)
 
 	with, _ := sendInput(c, r, SendOptions{UseEdit: true})

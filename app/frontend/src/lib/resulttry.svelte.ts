@@ -29,7 +29,7 @@ export function tryKey(view: RequestView): string {
 
 async function ask(node: string, key: string) {
   try {
-    const t = (await RequestService.TryResult(node)) as unknown as ResultTry
+    const t = (await RequestService.TryResult(node))
     if (asked.get(node) === key) store[node] = t.at ? t : null
   } catch {
     if (asked.get(node) === key) store[node] = null

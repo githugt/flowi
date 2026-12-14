@@ -28,7 +28,7 @@ export function environmentNode(roots: TreeNode[] | undefined, name: string): Tr
 }
 
 /** The row with this id, wherever the tree puts it. */
-export function nodeById(nodes: TreeNode[] | undefined, id: string): TreeNode | undefined {
+export function nodeById(nodes: TreeNode[] | null | undefined, id: string): TreeNode | undefined {
   for (const n of nodes ?? []) {
     if (n.id === id) return n
     const inner = nodeById(n.children, id)

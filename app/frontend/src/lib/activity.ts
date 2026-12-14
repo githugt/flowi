@@ -68,7 +68,7 @@ export function hostOf(target: string | undefined): string {
 }
 
 /** "3 steps done" for the steps of a run that have finished; empty before the first one has. */
-export function flowProgress(statuses: Record<string, string> | undefined): string {
+export function flowProgress(statuses: Record<string, string | undefined> | undefined): string {
   const done = Object.values(statuses ?? {}).filter((s) => s && s !== 'running' && s !== 'pending' && s !== 'waiting').length
   return done ? plural(done, 'step') + ' done' : ''
 }

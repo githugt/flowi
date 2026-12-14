@@ -23,7 +23,7 @@
   $effect(() => {
     RequestService.FlowiOverlayDiff(node)
       .then((d) => {
-        diff = d as unknown as FlowiOverlayDiff
+        diff = d
         name = diff.open
         shared = {}
       })

@@ -222,8 +222,8 @@ func TestDiscardDraft_should_unmount_and_delete_only_drafts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	errDraft := w.DiscardDraft(draft.ID)
-	errMine := w.DiscardDraft(mine.ID)
+	errDraft := w.discardDraft(draft.ID)
+	errMine := w.discardDraft(mine.ID)
 
 	if errDraft != nil {
 		t.Fatal(errDraft)
@@ -268,7 +268,7 @@ func TestNewScratchRequest_Given_concurrent_calls_Then_one_Scratch_and_distinct_
 	if len(again.Collections()) != 1 || len(again.Collections()[0].Requests) != calls {
 		t.Fatalf("collections %+v", again.Collections())
 	}
-	if err := again.DiscardDraft(again.Collections()[0].Manifest.ID); err != nil {
+	if err := again.discardDraft(again.Collections()[0].Manifest.ID); err != nil {
 		t.Fatalf("scratch unusable after reopen: %v", err)
 	}
 }

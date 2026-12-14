@@ -35,7 +35,7 @@
 
   onMount(async () => {
     try {
-      card = (await RequestService.VariableCard(expr)) as unknown as VarCard
+      card = (await RequestService.VariableCard(expr))
     } catch (e) {
       failed = errorText(e)
       return
@@ -47,7 +47,7 @@
 
   async function askCandidates(r: { collection: string; id: string }, name: string) {
     try {
-      candidates = candidatesFor((await CollectionService.PlanChain(r.collection, r.id, noChoices())) as unknown as ChainPlan, name)
+      candidates = candidatesFor((await CollectionService.PlanChain(r.collection, r.id, noChoices())), name)
     } catch {
       candidates = [] // the offer is a help; the card still works without it
     }

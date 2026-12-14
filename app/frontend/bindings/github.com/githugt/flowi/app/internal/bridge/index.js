@@ -387,6 +387,7 @@ export {
     TestView,
     TimelineBar,
     TokenView,
+    TraceChecksView,
     TraceTestView,
     TracingView,
     TrafficRow,

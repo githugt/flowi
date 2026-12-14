@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { PageState } from './collectionpage'
 import { type Drift, type Endpoint, type Impact, collectionOfRow, driftText, impactText, endpointMatches, groupCount, groupEndpoints, headline, headlineChips, headlineParts, kindSummary, levelChoices, levelShown, documentOrigin, documentOriginHint, namesSummary, pageCollection, problemBadge, pageNode, runTone, usesText, fixableByWording, findingHint, findingTone, placeAt, authUseText, blueprintText, dependencyText, overlayUseText, fileKind, filesSummary, fileStateText, type PageFile, type PageSchemas, type LinkInput, type LinkSource, candidateWhy, linkState, linksSummary, schemaSource, schemasSummary, shapeFields, variantsText, whereText } from './collectionpage'
 
-const state = (o: Partial<Parameters<typeof headline>[0]> = {}) => ({ requestsUncalled: 0, requestsTotal: 0, problems: [], notExercised: [], failing: 0, neverRan: 0, broken: [], specTotal: 0, specErrors: 0, impactBroken: 0, driftMoved: 0, ...o })
+const state = (o: Partial<Parameters<typeof headline>[0]> = {}) => ({ requestsUncalled: 0, requestsTotal: 0, problems: [], notExercised: [], failing: 0, neverRan: 0, broken: [], specTotal: 0, specErrors: 0, impactBroken: 0, driftMoved: 0, ...o }) as PageState
 
 describe('page node', () => {
   it('names one tab for each collection and reads the collection back', () => {
@@ -79,7 +80,7 @@ describe('groupEndpoints', () => {
   const list = [
     ep({ path: 'a', where: '/otp', verb: 'GET', tags: ['test'], folder: 'otp' }),
     ep({ path: 'b', where: '/otp', verb: 'POST', tags: ['generate', 'mobile'] }),
-    ep({ path: 'c', where: '/mobile', verb: 'POST', status: { name: 'review', color: '', icon: '' } }),
+    ep({ path: 'c', where: '/mobile', verb: 'POST', status: { name: 'review', color: '', icon: '', from: '', inherited: false, unknown: false } }),
   ]
   it('groups by URL path, so the methods of one path sit together', () => {
     const g = groupEndpoints(list, 'path')

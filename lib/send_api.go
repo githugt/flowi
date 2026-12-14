@@ -47,7 +47,7 @@ type SendOptions struct {
 	// kept and listed under it. Nothing is applied; Overlay wins if both are set.
 	OverlayLabel string
 
-	// UseEdit sends the request's dirty edit (see StoreEdit) in place of
+	// UseEdit sends the request's dirty edit (see storeEdit) in place of
 	// the saved version it started from, when the version asked for
 	// (Version, or the default) is that base. Flow runs, serve and the CLI
 	// never set it.
@@ -455,7 +455,7 @@ func (w *Workspace) engineDeps() engine.Deps {
 	return engine.Deps{
 		Lookup: engineLookup{w}, Schemas: schemaChecker{w}, Vault: w.secrets(), SecretProviders: w.secretProviders(), Environ: w.opts.Environ,
 		DataDir: w.DataDir, CookieStore: w.cookieStore, Clock: time.Now, NewID: func() string { return string(w.newID()) },
-		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, FlowAuth: w.flowAuth, Saved: w.saved, SendPool: w.sendPool,
+		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, FlowAuth: w.flowAuth, Saved: w.saved, SendPool: w.sendPool, Exprs: w.exprs,
 		Phases: w.opts.Phases, Connections: func() []model.Connection { return w.Model().Connections },
 	}
 }

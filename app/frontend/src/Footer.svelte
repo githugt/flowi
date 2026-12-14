@@ -115,7 +115,7 @@
     briefAt = Date.now()
     CollectionService.ChangesBrief(c).then(
       (v) => {
-        if (c === where.collection) brief = v as unknown as ReviewBrief
+        if (c === where.collection) brief = v
       },
       () => (brief = undefined),
     )

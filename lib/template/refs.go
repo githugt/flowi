@@ -21,7 +21,12 @@ type Reference struct {
 // duplicates (a path used both guarded and unguarded is unguarded). expression says src is a bare expression (an assert check,
 // a when) rather than a {{…}} template. Syntax errors are *SyntaxError.
 func References(src string, expression bool) ([]Reference, error) {
-	chains, err := chainsOf(src, expression)
+	return (*Cache)(nil).References(src, expression)
+}
+
+// References is the package-level References with c's compiled expressions reused (c may be nil).
+func (c *Cache) References(src string, expression bool) ([]Reference, error) {
+	chains, err := c.chainsOf(src, expression)
 	if err != nil {
 		return nil, err
 	}
@@ -41,15 +46,15 @@ func References(src string, expression bool) ([]Reference, error) {
 	return out, nil
 }
 
-func chainsOf(src string, expression bool) ([]chain, error) {
+func (c *Cache) chainsOf(src string, expression bool) ([]chain, error) {
 	if expression {
-		e, err := compileCheck(src)
+		e, err := c.compileCheck(src)
 		if err != nil {
 			return nil, &SyntaxError{Detail: err.Error()}
 		}
 		return e.chains, nil
 	}
-	t, err := Parse(src)
+	t, err := c.Parse(src)
 	if err != nil {
 		return nil, err
 	}

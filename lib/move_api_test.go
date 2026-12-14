@@ -19,7 +19,7 @@ func TestMoveRequest_should_move_a_request_to_another_collection_keeping_its_id_
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = w.StoreEdit(target, source.Versions[0].Label, editOf("http://kept-edit"), SaveOptions{})
+	_ = w.storeEdit(target, source.Versions[0].Label, editOf("http://kept-edit"), SaveOptions{})
 
 	moved, err := w.MoveRequest(target, other.ID, "users/signin")
 

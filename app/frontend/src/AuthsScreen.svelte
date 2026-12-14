@@ -25,7 +25,7 @@
   let tokens = $state<TokenView[]>([])
   async function loadTokens() {
     try {
-      tokens = ((await AuthsService.Tokens()) as unknown as TokenView[]) ?? []
+      tokens = ((await AuthsService.Tokens())) ?? []
     } catch {
       tokens = []
     }
@@ -86,7 +86,7 @@
     trying = true
     trial = null
     try {
-      trial = (await AuthsService.Try(a.key, app.tree?.selected ?? '')) as unknown as FlowTrial
+      trial = (await AuthsService.Try(a.key, app.tree?.selected ?? ''))
     } catch (e) {
       ui.toast(String((e as Error)?.message ?? e).replace(/^Error: /, ''), 'error')
     } finally {
@@ -116,7 +116,7 @@
     const values = valuesOf(a)
     const seq = ++previewSeq
     AuthsService.Preview(scheme, values).then(
-      (p) => seq === previewSeq && (preview = p as unknown as AuthPreviewView),
+      (p) => seq === previewSeq && (preview = p),
       () => seq === previewSeq && (preview = null),
     )
   })

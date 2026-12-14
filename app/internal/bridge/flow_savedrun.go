@@ -78,7 +78,7 @@ func (s *FlowService) SavedStepData(node, id, step string) (NodeData, error) {
 // savedStepDataOf lays one step of a saved run out as the box under a card shows a live one. A step the run did not
 // reach has no status, so the box says it did not run.
 func savedStepDataOf(run vm.SavedRun, id string) NodeData {
-	data := NodeData{Step: id, Kind: "step", Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Messages: []StepMessage{}}
+	data := NodeData{Step: id, Kind: "step", Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Messages: []StepMessage{}}
 	for _, st := range run.Steps.Steps {
 		if st.ID == id {
 			data.Instances = st.Instances

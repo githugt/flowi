@@ -20,7 +20,7 @@
 
   let { view, node }: { view: RequestView; node: string } = $props()
 
-  const body = $derived(view.current.Body.GraphQL ?? { Query: '', Variables: '', Operation: '' })
+  const body = $derived(view.current.Body.GraphQL ?? { Query: '', Variables: '', ConnectionParams: '', Operation: '', Receive: null })
   const info = $derived(view.graphql)
   // Naming an operation is only needed when the query has more than one; an operation already named stays pickable.
   const operations = $derived<DropOption[]>(
@@ -56,7 +56,7 @@
   const putReceive = (change: (r: { Count: number; Timeout: number; NoTimeout: boolean; Match: string }) => void) => {
     const next = { ...$state.snapshot(receive) }
     change(next)
-    RequestService.SetGraphQLReceive(node, next as never)
+    RequestService.SetGraphQLReceive(node, next)
   }
 </script>
 

@@ -186,15 +186,15 @@ func withRequestPart(parts []model.RequestOverlay, part model.RequestOverlay) []
 	return out
 }
 
-// WriteOverlay validates ov and writes it as overlays/<name>.flowi-overlay.yaml,
+// writeOverlay validates ov and writes it as overlays/<name>.flowi-overlay.yaml,
 // replacing the overlay of that name if there is one. An operation no version
 // could take is FLW-OVL-001.
-func (w *Workspace) WriteOverlay(collection model.ID, ov model.Overlay, o SaveOptions) error {
+func (w *Workspace) writeOverlay(collection model.ID, ov model.Overlay, o SaveOptions) error {
 	defer w.lockCollection(collection)()
 	return w.writeOverlayLocked(collection, ov, o)
 }
 
-// writeOverlayLocked is WriteOverlay for a caller that holds lockCollection(collection).
+// writeOverlayLocked is writeOverlay for a caller that holds lockCollection(collection).
 func (w *Workspace) writeOverlayLocked(collection model.ID, ov model.Overlay, o SaveOptions) error {
 	if err := flowioverlay.CheckName(ov.Name); err != nil {
 		return diagErr(diag.CodeOverlayName, map[string]string{"name": ov.Name, "detail": err.Error()})

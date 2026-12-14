@@ -173,7 +173,7 @@ type savedSeed struct {
 
 // readSavedSeed reads it from the library, which parses up to 50 run reports: call it off the UI goroutine. found is
 // false when the flow has no saved run, and detail is then empty (never nil maps).
-func readSavedSeed(b Backend, target flowi.FlowTarget) *savedSeed {
+func readSavedSeed(b SavedRunsBackend, target flowi.FlowTarget) *savedSeed {
 	none := &savedSeed{detail: flowi.RunDetail{Outputs: map[string]map[string]any{}}}
 	for _, run := range b.FlowRuns(target, 0) {
 		if !run.Counted() {

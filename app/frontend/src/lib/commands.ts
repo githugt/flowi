@@ -17,8 +17,8 @@ export interface Command {
   /** Where an item lives ("Petstore › Pets"), matched by the query but shown quietly beside the title. */
   detail?: string
   /** A request or flow: its development status and tags (its folders' included), which a search reads too. */
-  status?: StatusMark
-  tags?: string[]
+  status?: StatusMark | null
+  tags?: string[] | null
   /** The kind of request (http, grpc, message, db, file) or flow, for `type:`. */
   type?: string
   /** "Collection / folder", for `in:`. */

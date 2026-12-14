@@ -111,13 +111,13 @@ func FlowOptionsOf(cols []model.Collection) []FlowOption {
 
 // ScheduleStandings reads where each schedule stands. It reads run reports, so call it off the UI goroutine. Two
 // schedules of one flow share one read of its runs.
-func ScheduleStandings(b Backend, schedules []model.Schedule, cols []model.Collection) []ScheduleStanding {
+func ScheduleStandings(b ScheduleStandingBackend, schedules []model.Schedule, cols []model.Collection) []ScheduleStanding {
 	return ScheduleStandingsAt(b, schedules, cols, time.Now())
 }
 
 // ScheduleStandingsAt is ScheduleStandings with the clock given, which decides whether a run without an ending is still
 // going or was cut off.
-func ScheduleStandingsAt(b Backend, schedules []model.Schedule, cols []model.Collection, now time.Time) []ScheduleStanding {
+func ScheduleStandingsAt(b ScheduleStandingBackend, schedules []model.Schedule, cols []model.Collection, now time.Time) []ScheduleStanding {
 	flows := FlowOptionsOf(cols)
 	runs := map[model.ID][]flowi.RunSummary{}
 	secretsKnown, secretsRead := false, false
@@ -161,7 +161,7 @@ func ScheduleStandingsAt(b Backend, schedules []model.Schedule, cols []model.Col
 // checkEnvOf is the environment to check a schedule's flow against. A schedule that names one gets that one. One that names
 // none runs in the defaults.environment setting; when there is none the run uses no environment at all, and the engine does
 // not pick "the only one" for it, so guessing one here would report values a real run never looks in. The note says which.
-func checkEnvOf(b Backend, sc model.Schedule, f FlowOption) (env string, fromDefault bool, note string) {
+func checkEnvOf(b ScheduleStandingBackend, sc model.Schedule, f FlowOption) (env string, fromDefault bool, note string) {
 	if sc.Env != "" {
 		return sc.Env, false, ""
 	}
@@ -215,7 +215,7 @@ const unattendedLooks = 3
 // something other than this window (a trigger call, the command line, a schedule that was removed) and went wrong
 // within the last `within`. The limit keeps a failure from last quarter from sitting on the Home page for ever. It
 // reads run reports, so call it off the UI goroutine.
-func UnattendedFailures(b Backend, cols []model.Collection, schedules []model.Schedule, now time.Time, within time.Duration) []UnattendedRun {
+func UnattendedFailures(b ScheduleStandingBackend, cols []model.Collection, schedules []model.Schedule, now time.Time, within time.Duration) []UnattendedRun {
 	flows := FlowOptionsOf(cols)
 	covered := map[int]bool{}
 	for _, sc := range schedules {
@@ -388,4 +388,13 @@ func RunTookText(d time.Duration) string {
 		return fmt.Sprintf("%d m %d s", int(d.Minutes()), int(d.Seconds())%60)
 	}
 	return fmt.Sprintf("%d h %d m", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// ScheduleStandingBackend is what ScheduleStanding uses of the workspace.
+type ScheduleStandingBackend interface {
+	EnvironmentsBackend
+	FlowsBackend
+	PreferencesBackend
+	SavedRunsBackend
+	VaultBackend
 }

@@ -57,7 +57,7 @@ func readFixture(t *testing.T, path string) []byte {
 
 func importPetstore(t *testing.T, w *Workspace, c model.ID) {
 	t.Helper()
-	plan, err := w.PreviewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
+	plan, err := w.previewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestCollectionResolver_should_know_the_operation_only_of_calls_certain_to_r
 func TestPreviewImport_openapi_should_plan_requests_schemas_and_flows_without_writing(t *testing.T) {
 	w, c := petsCollection(t)
 
-	plan, err := w.PreviewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
+	plan, err := w.previewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestApplyImport_Given_existing_files_Then_FLW_IMPORT_003_unless_overwrite_o
 	if err := w.SaveRequest(RequestTarget{Collection: c, Request: edited.ID}, edited, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := w.PreviewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
+	plan, err := w.previewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestImportArazzo_should_resolve_operations_from_the_collection(t *testing.T
 	w, c := petsCollection(t)
 	importPetstore(t, w, c)
 
-	plan, err := w.PreviewImport(ImportArazzo, []byte(fetchNameWorkflow), c)
+	plan, err := w.previewImport(ImportArazzo, []byte(fetchNameWorkflow), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func flowAt(t *testing.T, w *Workspace, c model.ID, path string) model.Flow {
 func TestImport_Given_a_field_removed_from_the_schema_Then_its_consumer_is_broken(t *testing.T) {
 	w, c := petsCollection(t)
 	importPetstore(t, w, c)
-	plan, _ := w.PreviewImport(ImportArazzo, []byte(fetchNameWorkflow), c)
+	plan, _ := w.previewImport(ImportArazzo, []byte(fetchNameWorkflow), c)
 	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestExportArazzo_should_export_a_flow_and_the_subflows_it_calls(t *testing.
         parameters:
           - {name: petId, value: $inputs.id}
 `
-	plan, _ := w.PreviewImport(ImportArazzo, []byte(doc), c)
+	plan, _ := w.previewImport(ImportArazzo, []byte(doc), c)
 	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestPreviewImportNew_should_plan_into_a_directory_without_creating_it(t *te
 	w := newEnv(t).open(t)
 	dir := filepath.Join(t.TempDir(), "new")
 
-	plan, err := w.PreviewImportNew(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), dir)
+	plan, err := w.previewImportNew(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), dir)
 
 	if err != nil || !slices.Contains(relsOf(plan), "requests/pets/getPet.req.yaml") {
 		t.Fatalf("err %v rels %v", err, relsOf(plan))
@@ -378,7 +378,7 @@ func TestApplyImport_Given_overwrite_Then_schemas_the_document_no_longer_has_are
 		t.Fatal(err)
 	}
 
-	plan, err := w.PreviewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
+	plan, err := w.previewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,10 +559,10 @@ func TestApplyImport_Overwrite_should_keep_the_dirty_edit_slot(t *testing.T) {
 	importPetstore(t, w, c)
 	r := requestAt(t, w, c, "pets/getPet")
 	target := RequestTarget{Collection: c, Request: r.ID}
-	if err := w.StoreEdit(target, r.Versions[0].Label, editOf("http://my-edit.example"), SaveOptions{}); err != nil {
+	if err := w.storeEdit(target, r.Versions[0].Label, editOf("http://my-edit.example"), SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := w.PreviewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
+	plan, err := w.previewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/petstore30.yaml"), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,7 +584,7 @@ func TestPreviewImportSource_openapi_should_keep_the_document_in_descriptions(t 
 	if err != nil || !slices.Contains(relsOf(plan), "descriptions/Pet-Store.openapi.yaml") {
 		t.Fatalf("files %v, err %v", relsOf(plan), err)
 	}
-	if plain, _ := w.PreviewImport(ImportOpenAPI, data, c); !slices.Contains(relsOf(plain), "descriptions/imported.openapi.yaml") {
+	if plain, _ := w.previewImport(ImportOpenAPI, data, c); !slices.Contains(relsOf(plain), "descriptions/imported.openapi.yaml") {
 		t.Fatalf("an unnamed source: %v", relsOf(plain))
 	}
 }

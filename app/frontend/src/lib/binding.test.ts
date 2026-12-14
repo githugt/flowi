@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bindingValues, bulkSuggestions, completeBulk, mergeBinding, optionNames } from './binding'
 
-const kv = (Key: string, Value: string, Description = '') => ({ Key, Value, Description })
+const kv = (Key: string, Value: string, Description = '') => ({ Key, Value, Description, Disabled: false })
 const CREDS = ['username', 'password', 'token']
 
 describe('mergeBinding', () => {

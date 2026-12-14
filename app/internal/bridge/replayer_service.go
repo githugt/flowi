@@ -17,6 +17,8 @@ type ReplayerForm struct {
 	Latency  string `json:"latency"`
 	Sequence bool   `json:"sequence"`
 	CORS     bool   `json:"cors"`
+	// Strict answers a call that breaks the API description with a 400 problem document; not with forwarding.
+	Strict bool `json:"strict"`
 	// Forward is what happens to a call no saved response can answer: "" not found, "pass" send it to a real API,
 	// "save" also save the real answer.
 	Forward string `json:"forward"`
@@ -51,7 +53,11 @@ type TrafficRow struct {
 	Version string `json:"version"`
 	Example string `json:"example"`
 	Source  string `json:"source"`
-	Delay   string `json:"delay"`
+	// Synthesized says the answer was built from the API description, not taken from an example or a saved response;
+	// SourceNote says so in words ("" for any other answer).
+	Synthesized bool   `json:"synthesized"`
+	SourceNote  string `json:"sourceNote"`
+	Delay       string `json:"delay"`
 }
 
 // RecordedView is what the replayer saved as new requests while it forwarded calls no saved request matched.
@@ -215,6 +221,9 @@ func trafficRowOf(e replay.Entry) TrafficRow {
 		Seq: e.Seq, At: e.At.Local().Format(time.TimeOnly), Method: e.Method, Path: e.Path, Status: e.Status, Match: e.Match,
 		Request: e.Request, Duration: e.Duration.Round(time.Millisecond).String(), Remote: e.Remote,
 		Version: e.Version, Example: e.Example, Source: e.Source,
+	}
+	if e.Source == replay.SourceSynthesized {
+		row.Synthesized, row.SourceNote = true, "Made up from the API description: no example or saved response had this status"
 	}
 	if e.Latency > 0 {
 		row.Delay = e.Latency.Round(time.Millisecond).String()

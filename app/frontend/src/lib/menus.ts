@@ -21,7 +21,7 @@ const needsTabsClosed = ['rename', 'delete', 'discardDraft']
 export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
   const ids = app.marked.includes(id) ? [...app.marked] : [as]
   if (!app.marked.includes(id)) app.marked = []
-  const entries = (await WorkspaceService.Menu(ids)) as unknown as MenuEntry[]
+  const entries = (await WorkspaceService.Menu(ids))
   const items: MenuItem[] = entries.map((e) => ({ label: e.label, run: () => run(e, ids) }))
   // A collection's row also opens its page: what it is about, how it stands, what it uses and how it is set up.
   const collection = ids.length === 1 ? collectionOfRow(app.find(id)) : ''
@@ -37,7 +37,7 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
   // Wherever a flow can be made, it can also be made from a blueprint, there.
   const at = items.findIndex((_, i) => entries[i].action === 'newFlow')
   if (at >= 0 && ids.length === 1) {
-    const where = (await BlueprintsService.Where(ids[0])) as unknown as { collection: string; folder: string }
+    const where = (await BlueprintsService.Where(ids[0]))
     items.splice(at + 1, 0, { label: 'New flow from blueprint…', run: () => (ui.blueprint = where) })
   }
   // A request can go into an open flow of its collection as a step.
@@ -116,7 +116,7 @@ async function relocateMissing(collection: string, name: string) {
 }
 
 async function unmountMissing(collection: string, name: string) {
-  const view = (await ManagerService.State()) as unknown as { collections: { name: string; deps: { name: string }[] }[] }
+  const view = (await ManagerService.State())
   const open = tabsIn(collectionRoot(app.tree?.roots, collection), app.tabs)
   ui.confirm(`Unmount ${name || collection}?`, unmountNote(name || collection, open, dependentsOf(name, view.collections)), () => ManagerService.Unmount(collection), 'Unmount')
 }
@@ -128,7 +128,7 @@ async function unmountMissing(collection: string, name: string) {
  * Before: the request editor had its own "Delete this request…" that asked a bare "Delete X?" and skipped the warning.
  */
 export async function rowDeleter(id: string): Promise<{ label: string; run: () => void } | null> {
-  const entries = (await WorkspaceService.Menu([id])) as unknown as MenuEntry[]
+  const entries = (await WorkspaceService.Menu([id]))
   const e = entries.find((x) => x.action === 'delete')
   return e ? { label: e.label, run: () => void run(e, [id]) } : null
 }

@@ -4,24 +4,24 @@
 export interface KindLike {
   id: string
   label: string
+  /** The menu section, from the Go table of import kinds. */
+  group?: string
 }
 
-const GROUPS: { title: string; ids: string[] }[] = [
-  { title: 'Descriptions', ids: ['openapi', 'asyncapi', 'proto', 'openrpc', 'arazzo'] },
-  { title: 'Other tools', ids: ['postman', 'bruno', 'insomnia', 'thunderclient', 'hoppscotch'] },
-  { title: 'Captures', ids: ['har', 'http', 'curl'] },
-  { title: 'Sketches', ids: ['mermaid'] },
-]
-
-/** The kinds in groups, in the order of GROUPS; a kind in no group goes in "More" so none is lost. */
+/** The kinds in sections, in the order the sections first appear; a kind with no group goes in "More". */
 export function groupKinds<T extends KindLike>(kinds: T[]): { title: string; kinds: T[] }[] {
-  const placed = new Set<string>()
-  const out = GROUPS.map((g) => ({
-    title: g.title,
-    kinds: g.ids.flatMap((id) => kinds.filter((k) => k.id === id)).map((k) => (placed.add(k.id), k)),
-  })).filter((g) => g.kinds.length)
-  const rest = kinds.filter((k) => !placed.has(k.id))
-  return rest.length ? [...out, { title: 'More', kinds: rest }] : out
+  const out: { title: string; kinds: T[] }[] = []
+  const more: T[] = []
+  for (const k of kinds) {
+    if (!k.group) {
+      more.push(k)
+      continue
+    }
+    const g = out.find((x) => x.title === k.group)
+    if (g) g.kinds.push(k)
+    else out.push({ title: k.group, kinds: [k] })
+  }
+  return more.length ? [...out, { title: 'More', kinds: more }] : out
 }
 
 /** What to do with a file the import would write when it already exists: keep mine, add only the new ones. */

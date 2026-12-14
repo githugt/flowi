@@ -63,14 +63,14 @@
     for (const c of view.collections) {
       if (c.missing || variables[c.id]) continue
       ManagerService.Variables(c.id)
-        .then((rows) => (variables[c.id] = rows as unknown as KV[]))
+        .then((rows) => (variables[c.id] = rows))
         .catch(() => (variables[c.id] = []))
     }
   })
   async function saveVariables(id: string, rows: KV[], drop = false) {
     variableError[id] = ''
     try {
-      const needsConfirm = await ManagerService.SetVariables(id, rows.filter((r) => r.Key) as never, drop)
+      const needsConfirm = await ManagerService.SetVariables(id, rows.filter((r) => r.Key), drop)
       if (needsConfirm) {
         ui.confirm('Comments will be lost', 'The collection file has comments; saving rewrites it without them. Save anyway?', () => saveVariables(id, rows, true), 'Save')
         return
@@ -111,7 +111,7 @@
   // The question names what runs the draft's requests and flows from other collections, as the tree's Delete does.
   // Before: the same fixed question for every collection, whatever used it.
   async function discard(id: string) {
-    const q = (await ManagerService.DiscardQuestion(id)) as unknown as { text: string; title: string; action: string }
+    const q = (await ManagerService.DiscardQuestion(id))
     ui.confirm(q.title || 'Delete collection', q.text, () => ManagerService.Discard(id), q.action || 'Delete')
   }
 
@@ -122,7 +122,7 @@
     for (const c of view.collections) {
       if (c.missing) continue
       ManagerService.KeptSpecs(c.id)
-        .then((k) => (specs[c.id] = k as unknown as KeptSpec[]))
+        .then((k) => (specs[c.id] = k))
         .catch(() => (specs[c.id] = [])) // a folder that cannot be read offers no update
     }
   })

@@ -17,6 +17,7 @@
   import Menu, { type MenuItem } from './Menu.svelte'
   import Tabs, { type TabItem } from './Tabs.svelte'
   import TemplateField from './TemplateField.svelte'
+  import TraceResults from './TraceResults.svelte'
   import { startersFor } from './lib/assertstarters'
   import { debounced } from './lib/debounce'
   import { resultsSection, showResultsSection } from './lib/footerdock.svelte'
@@ -100,7 +101,7 @@
   async function routeIt(e: MouseEvent, outcome: string) {
     const at = anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { above: true })
     try {
-      const entries = routeEntries((await RequestService.RouteChoices(view.node, outcome)) as unknown as RouteChoice[], outcome)
+      const entries = routeEntries((await RequestService.RouteChoices(view.node, outcome)), outcome)
       if (!entries.length) return void ui.toast(NO_ROUTE)
       routeItems = entries.map((en) => ({ label: en.label, heading: en.heading, title: en.title, onselect: () => void addRoute(outcome, en.choice) }))
       routeAt = at
@@ -181,6 +182,7 @@
           evaluate={(lines) => RequestService.EvalChecks(view.node, lines)}
           onchange={(c) => RequestService.SetAssert(view.node, c)}
         />
+        <TraceResults results={r?.checkResults} />
       </div>
     </section>
 

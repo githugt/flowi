@@ -30,7 +30,7 @@ export function textToRows(text: string, before: KV[], toggle = false): KV[] {
     const key = (colon < 0 ? line : line.slice(0, colon)).trim()
     if (key === '') continue
     const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '')
-    out.push({ Key: key, Value: value, Description: described.get(key) ?? '', ...(disabled ? { Disabled: true } : {}) })
+    out.push({ Key: key, Value: value, Description: described.get(key) ?? '', Disabled: disabled })
   }
   return out
 }

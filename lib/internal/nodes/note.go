@@ -19,7 +19,7 @@ func noteSpec() Spec {
 
 // runNote renders text for the report's notes.
 func runNote(_ context.Context, n model.Node, s *State) Outcome {
-	tpl, err := template.Parse(stringParam(n, "text"))
+	tpl, err := s.Exprs.Parse(stringParam(n, "text"))
 	if err == nil {
 		var r template.Result
 		r, err = tpl.Render(s.Scope())

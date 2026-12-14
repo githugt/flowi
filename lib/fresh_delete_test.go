@@ -91,7 +91,7 @@ func TestDeleteRequestToTrash_Given_a_fresh_request_with_an_unsaved_working_copy
 	target, _ := w.NewScratchRequest()
 	v := requestOf(t, w, target).Versions[0]
 	v.URL = "https://example.test/typed-not-saved"
-	if err := w.StoreEdit(target, "1", v, SaveOptions{}); err != nil {
+	if err := w.storeEdit(target, "1", v, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 

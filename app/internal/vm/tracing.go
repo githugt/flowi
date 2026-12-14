@@ -45,7 +45,7 @@ type TracingView struct {
 // writes the otel.* settings, and Reload applies whatever they hold, so
 // editing them on the settings page has the same effect.
 type Tracing struct {
-	b        Backend
+	b        PreferencesBackend
 	w        *Worker
 	t        Tracer
 	version  string
@@ -55,7 +55,7 @@ type Tracing struct {
 }
 
 // NewTracing returns the page's view-model; call Load.
-func NewTracing(b Backend, w *Worker, t Tracer, version string) *Tracing {
+func NewTracing(b PreferencesBackend, w *Worker, t Tracer, version string) *Tracing {
 	return &Tracing{b: b, w: w, t: t, version: version}
 }
 

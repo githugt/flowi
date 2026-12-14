@@ -2,7 +2,7 @@
 // comparison the Go side already makes (RequestService.CompareWith, the one behind "Compare with previous"): this file
 // turns its list of changes into marks the tree can look up by row, leaving out the fields the person ignored.
 // Before: the comparison was a separate list, asked for from a menu, that nobody opened after a send.
-import { fromSteps, isIgnored, parseDiffPath, treePathOf } from './ignorepaths'
+import { fromSteps, parseDiffPath, treePathOf } from './ignorepaths'
 import type { ResponseDiff } from './respdiff'
 
 export type MarkKind = 'changed' | 'added' | 'removed'
@@ -47,9 +47,9 @@ const KIND: Record<string, MarkKind> = { added: 'added', removed: 'removed' }
 
 /**
  * The marks of a comparison, or null when the body is not compared by path (text, binary, no body): there is no row to
- * put a mark on. `ignore` are the patterns of fields to leave out (lib/ignorepaths).
+ * put a mark on. The fields the person ignored are already left out by Go (diff.ignored says how many).
  */
-export function buildMarks(diff: ResponseDiff, since: string, ignore: readonly string[] = []): DiffMarks | null {
+export function buildMarks(diff: ResponseDiff, since: string): DiffMarks | null {
   if (diff.bodyMode !== 'json') return null
   const out: DiffMarks = {
     since,
@@ -61,7 +61,7 @@ export function buildMarks(diff: ResponseDiff, since: string, ignore: readonly s
     removed: 0,
     total: 0,
     more: diff.truncated,
-    ignored: 0,
+    ignored: diff.ignored ?? 0,
     headers: diff.headers.length,
   }
   const inside = (steps: readonly (string | number)[]) => {
@@ -74,10 +74,6 @@ export function buildMarks(diff: ResponseDiff, since: string, ignore: readonly s
     const steps = parseDiffPath(c.path)
     const path = treePathOf(c.path)
     if (!steps || !path) continue
-    if (isIgnored(path, ignore)) {
-      out.ignored++
-      continue
-    }
     const mark: FieldMark = { kind: KIND[c.kind] ?? 'changed', was: c.old, now: c.new }
     if (mark.kind === 'removed' && steps.length > 0) {
       const parent = fromSteps(steps.slice(0, -1))

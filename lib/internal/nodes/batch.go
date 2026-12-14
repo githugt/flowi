@@ -110,7 +110,7 @@ func batchLabels(n model.Node, s *State, items []any) ([]string, Outcome) {
 		}
 		return labels, Outcome{}
 	}
-	tpl, err := template.Parse(text)
+	tpl, err := s.Exprs.Parse(text)
 	if err != nil {
 		return nil, Outcome{Diags: templateDiags(n, "label", err)}
 	}

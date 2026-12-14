@@ -3,143 +3,32 @@
 import { millisText } from './chain'
 import { runCommand } from './cliline'
 import { plural } from './plural'
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
+import type { Opt } from './types'
 
-export interface RunnerRowResult {
-  state: 'running' | 'passed' | 'failed' | 'skipped'
-  millis: number
-  passed: number
-  failed: number
-  problem: string
-  code: string
-  lane: string
-  /** While it runs: when its call started, in milliseconds since 1970. */
-  since?: number
-}
+export type RunnerRowResult = Opt<bridge.RunnerRowResult, 'since'>
 
-export interface RunnerRow {
-  id: string
-  name: string
-  verb: string
-  on: boolean
-  pos: number
-  warn: string
-  write: boolean
-  result: RunnerRowResult | null
-}
+export type RunnerRow = bridge.RunnerRow
 
-export interface RunnerGroup {
-  name: string
-  first: string
-  ticked: number
-  steps: RunnerRow[]
-}
+export type RunnerGroup = bridge.RunnerGroup
 
-export interface RunnerWarning {
-  step: string
-  setter: string
-  text: string
-  fix: string
-}
+export type RunnerWarning = bridge.RunnerWarningView
 
-export interface RunnerInput {
-  name: string
-  value: string
-  required: boolean
-}
+export type RunnerInput = bridge.RunnerInput
 
-export interface RunnerKept {
-  saved: boolean
-  name: string
-  path: string
-  node: string
-  own: boolean
-  dirty: boolean
-}
+export type RunnerKept = bridge.RunnerKept
 
-export interface RunnerSchedule {
-  name: string
-  every: string
-  at: string
-  days: number[]
-  cron: string
-  words: string
-  error: string
-}
+export type RunnerSchedule = bridge.RunnerSchedule
 
-export interface RunnerResult {
-  status: string
-  done: number
-  total: number
-  passed: number
-  failed: number
-  skipped: number
-  millis: number
-  /** While the run goes: when it started, in milliseconds since 1970. */
-  since?: number
-  problem: string
-  saved: string[]
-  rounds: number
-  stopped: string
-}
+export type RunnerResult = Opt<bridge.RunnerResultView, 'since'>
 
-export interface RunnerAction {
-  kind: 'start' | 'stop' | 'rerun' | 'schedule' | 'copy'
-  label: string
-  enabled: boolean
-  reason: string
-}
+export type RunnerAction = bridge.RunnerAction
 
-export interface RunWindow {
-  rev: number
-  scope: 'collection' | 'folder' | 'request' | 'flow'
-  title: string
-  collection: string
-  collectionName: string
-  phase: 'setup' | 'running' | 'finished'
-  method: 'here' | 'schedule' | 'cli'
-  groups: RunnerGroup[]
-  ticked: number
-  total: number
-  canMove: boolean
-  warnings: RunnerWarning[]
-  inputs: RunnerInput[]
-  env: string
-  envs: string[]
-  protected: boolean
-  fail: 'stop' | 'folder' | 'go'
-  retries: number
-  iterations: number
-  timeout: number
-  wait: number
-  writes: number
-  summary: string
-  kept: RunnerKept
-  schedule: RunnerSchedule
-  result: RunnerResult | null
-  offer: { host: string; reason: string } | null
-  goal: string
-  offers: number
-  notice: string
-  info: string
-  action: RunnerAction
-}
+export type RunWindow = bridge.RunWindow
 
-export interface RunnerNeed {
-  path: string
-  name: string
-  verb: string
-  role: string
-  in: boolean
-}
+export type RunnerNeed = bridge.RunnerNeed
 
-export interface RunnerSuggestions {
-  goal: string
-  goals: { path: string; name: string; verb: string }[]
-  needs: RunnerNeed[]
-  done: boolean
-  flows: { node: string; name: string; steps: number }[]
-  note: string
-}
+export type RunnerSuggestions = bridge.RunnerSuggestions
 
 /** Where the window was opened from: a tree row and the way to run it first ("here", "schedule" or "cli"). */
 export interface RunAsk {

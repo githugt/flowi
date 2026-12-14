@@ -130,7 +130,7 @@ func stringParam(n model.Node, key string) string {
 func eval(raw any, s *State) (any, error) {
 	switch v := raw.(type) {
 	case string:
-		tpl, err := template.Parse(v)
+		tpl, err := s.Exprs.Parse(v)
 		if err != nil {
 			return nil, err
 		}

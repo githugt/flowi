@@ -24,7 +24,7 @@
     e.preventDefault()
     if (open) return void (open = false)
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    help = (await SystemService.ExpressionHelp(context)) as unknown as ExprHelpView
+    help = (await SystemService.ExpressionHelp(context))
     tab = 'names'
     at = { x: r.left, y: r.bottom }
     open = true

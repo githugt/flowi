@@ -64,8 +64,8 @@ func redactedHeaderValue(h Header) string {
 // note for what it cannot hold.
 func savedBody(body Body) (text, note string) {
 	switch {
-	case body.JSON != nil:
-		clean, _ := importers.RedactJSON(body.JSON)
+	case body.Parsed() != nil:
+		clean, _ := importers.RedactJSON(body.Parsed())
 		if pretty, err := json.MarshalIndent(clean, "", "  "); err == nil {
 			text = string(pretty)
 		}

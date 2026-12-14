@@ -161,7 +161,7 @@ class AppState {
   async refreshEnvIssues() {
     const asked = ++this.#envIssuesAsked
     try {
-      const states = (await EnvironmentService.States()) as unknown as EnvState[]
+      const states = (await EnvironmentService.States())
       if (asked !== this.#envIssuesAsked) return
       const next: Record<string, number> = {}
       for (const s of states) if (s.issues.length) next['e:' + s.file] = s.issues.length
@@ -180,7 +180,7 @@ class AppState {
     if (this.#fetching.has(node)) return
     this.#fetching.add(node)
     try {
-      const response = (await RequestService.Response(node)) as unknown as RequestView['response']
+      const response = await RequestService.Response(node)
       const view = this.requests[node]
       // A newer update may have brought its own response meanwhile.
       if (view && response && missingResponse(view)) this.requests[node] = holdingReceived({ ...view, response })
@@ -198,7 +198,7 @@ class AppState {
     if (this.#reloadingPanels) return
     this.#reloadingPanels = true
     try {
-      const p = (await PanelsService.State()) as unknown as Panels
+      const p = (await PanelsService.State())
       if (p.logSeq >= this.panels.logSeq) this.panels = p
     } catch {
       // the next whole view or log event brings it right
@@ -220,7 +220,7 @@ class AppState {
       if (!sameRaw(this.sidebar, data)) this.sidebar = data as SidebarMemory
     })
     onEvent('flow', (data) => {
-      const v = data as unknown as FlowView
+      const v = data
       if (this.#closed.accepts(v.node) && !sameData(this.flows[v.node], v)) this.flows[v.node] = v
     })
     onEvent('open', (data) => {
@@ -315,9 +315,9 @@ class AppState {
     // Before: they ran one after the other, and a rejection ended init() with nothing but a console error.
     try {
       const [panels, tree, sidebar] = await Promise.all([PanelsService.State(), WorkspaceService.Tree(), WorkspaceService.Sidebar()])
-      this.panels = panels as unknown as Panels
-      this.tree = tree as unknown as Tree
-      this.sidebar = sidebar as unknown as SidebarMemory
+      this.panels = panels
+      this.tree = tree
+      this.sidebar = sidebar
       startVisitTracking(workspaceKey(this.tree)) // reads the moment of the last visit before it writes this one: Home says what happened since
       void this.refreshEnvIssues() // reads the vault: not waited for
       await this.restoreSession()
@@ -472,7 +472,7 @@ class AppState {
    */
   private async noteNeedsYou() {
     try {
-      const items = ((await WelcomeService.NeedsYou()) as unknown as { items?: NeedsYouItem[] } | undefined)?.items ?? []
+      const items = ((await WelcomeService.NeedsYou()))?.items ?? []
       const note = needsNote(items, readDismissedNeeds())
       if (note) ui.toast(note, 'info', { action: { label: 'Open Home', run: () => this.openScreen('screen:home', 'Home') } })
     } catch {
@@ -548,7 +548,7 @@ class AppState {
       if (!a.custom) return
       for (const name of this.customVars) root.style.removeProperty(name)
       this.customVars = Object.keys(a.custom.vars)
-      for (const [name, value] of Object.entries(a.custom.vars)) root.style.setProperty(name, value)
+      for (const [name, value] of Object.entries(a.custom.vars)) root.style.setProperty(name, value ?? null)
       root.dataset.theme = a.custom.base
       root.dataset.mode = themeMode(a.custom.base)
       this.rainbow = a.custom.rainbow
@@ -598,11 +598,11 @@ class AppState {
   async addEnvironmentRows(name: string, vars: { name: string; secret: boolean }[]) {
     const n = this.environmentNode(name)
     if (!n) return
-    const v = (await EnvironmentService.Open(n.id)) as unknown as EnvView
+    const v = (await EnvironmentService.Open(n.id))
     const have = new Set(v.rows.map((r) => r.name))
     const added = vars
       .filter((x) => x.name && !have.has(x.name))
-      .map((x) => ({ name: x.name, value: '', secret: x.secret, secretSet: false, override: false, kind: '' as const }))
+      .map((x) => ({ name: x.name, value: '', secret: x.secret, secretSet: false, override: false, kind: '' as const, provider: '', ref: '' }))
     // Awaited: calls can reach Go in any order, and an Open answered before the
     // new rows would show the environment without them.
     if (added.length) await EnvironmentService.SetRows(n.id, [...v.rows, ...added])
@@ -647,14 +647,14 @@ class AppState {
     this.#closed.reopen(n.id)
     if (n.kind === 'flow') {
       try {
-        this.flows[n.id] = (await FlowService.Open(n.id)) as unknown as FlowView
+        this.flows[n.id] = (await FlowService.Open(n.id))
       } catch (e) {
         this.error = errorText(e)
         return
       }
     } else if (n.kind === 'request') {
       try {
-        this.requests[n.id] = holdingReceived((await RequestService.Open(n.id)) as unknown as RequestView)
+        this.requests[n.id] = holdingReceived((await RequestService.Open(n.id)))
       } catch (e) {
         this.error = errorText(e)
         return
@@ -662,7 +662,7 @@ class AppState {
     } else if (n.kind === 'environment') {
       try {
         await PassphraseService.Unlock() // the user turns to secrets: a cancelled passphrase may be asked again
-        this.envs[n.id] = (await EnvironmentService.Open(n.id)) as unknown as EnvView
+        this.envs[n.id] = (await EnvironmentService.Open(n.id))
       } catch (e) {
         this.error = errorText(e)
         return
@@ -679,11 +679,11 @@ class AppState {
   /** Opens the hooks editor of an open request as a tab of its own. */
   async openHooks(request: string, label: string) {
     try {
-      const v = (await HooksService.Open(request)) as unknown as HooksView
+      const v = (await HooksService.Open(request))
       this.hooks[request] = v
       for (const row of [v.pre, v.post]) {
         this.#closed.reopen(row)
-        this.flows[row] = (await FlowService.Open(row)) as unknown as FlowView
+        this.flows[row] = (await FlowService.Open(row))
       }
     } catch (e) {
       ui.fail(e)

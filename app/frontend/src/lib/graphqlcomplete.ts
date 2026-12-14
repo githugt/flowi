@@ -156,7 +156,7 @@ export function completeGraphQL(text: string, caret: number, schema: GraphQLSche
     const shown = items.filter((x) => x.insert.toLowerCase().startsWith(want) && x.insert !== typed)
     return shown.length ? { from, to: caret, items: shown } : null
   }
-  const typeNames = () => Object.keys(schema.types).filter((n) => !n.startsWith('__')).sort().map((n) => ({ insert: n, detail: schema.types[n].kind.toLowerCase().replace('_', ' '), info: schema.types[n].description }))
+  const typeNames = () => Object.keys(schema.types).filter((n) => !n.startsWith('__')).sort().map((n) => ({ insert: n, detail: (schema.types[n]?.kind ?? '').toLowerCase().replace('_', ' '), info: schema.types[n]?.description }))
   const enumValues = (type: string | null) => {
     const values = type ? schema.types[type]?.values : undefined
     return values?.length ? done(values.map((v) => ({ insert: v.name, detail: 'value', info: v.description }))) : null

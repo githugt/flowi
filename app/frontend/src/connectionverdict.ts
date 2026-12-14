@@ -14,11 +14,6 @@ export interface Verdict {
   tone: 'ok' | 'bad' | ''
 }
 
-/** The pane's banner is for a test that ended in a failure; a test still running or not tried has none. */
-export function failedTest(info: ConnectionInfo | undefined): ConnectionInfo | null {
-  return info && !info.busy && info.status === 'failed' ? info : null
-}
-
 /** The toolbar's verdict: short for a pass and for a failure; the reason of a failure is in `full` and in the pane. */
 export function connectionVerdict(info: ConnectionInfo, kind: ConnectionKind): Verdict {
   const detail = info.detail ?? ''

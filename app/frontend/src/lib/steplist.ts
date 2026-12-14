@@ -20,7 +20,7 @@ export interface StepRow {
  * The steps of the flow as a list, in the canvas's order: what a long flow needs when its canvas is thousands of
  * pixels wide. Before: the only way to find step 19 was to scroll the canvas to it.
  */
-export function stepRows(units: Unit[], statuses: Record<string, string>, results: Record<string, string>, bars: TimelineBar[]): StepRow[] {
+export function stepRows(units: Unit[], statuses: Record<string, string | undefined>, results: Record<string, string | undefined>, bars: TimelineBar[]): StepRow[] {
   const total = bars.reduce((end, b) => Math.max(end, b.endMs), 0)
   const barOf = new Map(bars.map((b) => [b.step, b]))
   const parentOf = new Map(units.map((u) => [u.id, u.parent]))

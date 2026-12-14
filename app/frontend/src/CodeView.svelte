@@ -44,7 +44,7 @@
     tab = 'standalone'
     standaloneError = ''
     try {
-      standalone = (await FlowService.StandaloneArazzo(view.node)) as unknown as StandaloneView
+      standalone = (await FlowService.StandaloneArazzo(view.node))
     } catch (e) {
       standaloneError = errorText(e)
     }

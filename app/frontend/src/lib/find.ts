@@ -12,9 +12,10 @@ import { agoText } from './ago'
 import { fold } from './fold'
 import { hasLabelTerms, labelsMatch, parseQuery, type FilterContext } from './devstatus'
 import type { TreeNode } from './types'
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
 
 /** `goto` is a screen or panel of the window (lib/goto), not something the workspace holds. */
-export type FindKind = 'goto' | 'request' | 'flow' | 'environment' | 'variable' | 'auth' | 'schedule' | 'response' | 'run'
+export type FindKind = string // goto, request, flow, environment, variable, auth, schedule, response or run
 
 export interface FindField {
   label: string
@@ -61,20 +62,7 @@ export interface PastInfo {
   run: string
 }
 
-/** A saved response or run, as Go lists it. */
-export interface HistoryHit {
-  id: string
-  kind: 'response' | 'run'
-  title: string
-  detail: string
-  status: string
-  bad: boolean
-  at: string
-  snippet: string
-  snippetLabel: string
-  node: string
-  run: string
-}
+export type HistoryHit = bridge.HistoryHitView
 
 /** A stretch of a text, [from, to) in its characters. */
 export type Range = [number, number]

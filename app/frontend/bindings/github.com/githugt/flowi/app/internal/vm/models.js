@@ -50,6 +50,44 @@ export class BodyCheck {
 }
 
 /**
+ * CIExit is one line of the exit-code table.
+ */
+export class CIExit {
+    /**
+     * Creates a new CIExit instance.
+     * @param {Partial<CIExit>} [$$source = {}] - The source object to create the CIExit.
+     */
+    constructor($$source = {}) {
+        if (!("code" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["code"] = 0;
+        }
+        if (!("meaning" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["meaning"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CIExit instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CIExit}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CIExit(/** @type {Partial<CIExit>} */($$parsedSource));
+    }
+}
+
+/**
  * CIPlan is the dialog's content: the commands, the same with a JUnit report, the secrets and the two job files. It holds
  * names only: no secret value is ever in it.
  */
@@ -144,6 +182,217 @@ export class CIPlan {
 }
 
 /**
+ * CITestOptions are the choices of the "flowi test" tab of the "Run in CI…" dialog. Every field is optional.
+ */
+export class CITestOptions {
+    /**
+     * Creates a new CITestOptions instance.
+     * @param {Partial<CITestOptions>} [$$source = {}] - The source object to create the CITestOptions.
+     */
+    constructor($$source = {}) {
+        if (!("jobs" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["jobs"] = 0;
+        }
+        if (!("tags" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["tags"] = [];
+        }
+        if (!("skipTags" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["skipTags"] = [];
+        }
+        if (!("validateResponses" in $$source)) {
+            /**
+             * "", "warn" or "error"
+             * @member
+             * @type {string}
+             */
+            this["validateResponses"] = "";
+        }
+        if (!("failUnder" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["failUnder"] = 0;
+        }
+        if (!("failUndocumented" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["failUndocumented"] = false;
+        }
+        if (!("drift" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["drift"] = false;
+        }
+        if (!("failFast" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["failFast"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CITestOptions instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CITestOptions}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tags" in $$parsedSource) {
+            $$parsedSource["tags"] = $$createField1_0($$parsedSource["tags"]);
+        }
+        if ("skipTags" in $$parsedSource) {
+            $$parsedSource["skipTags"] = $$createField2_0($$parsedSource["skipTags"]);
+        }
+        return new CITestOptions(/** @type {Partial<CITestOptions>} */($$parsedSource));
+    }
+}
+
+/**
+ * CITestPlan is what the dialog shows for `flowi test`: the command, the same with the merged reports, the job files that
+ * use the setup action, and the exit codes.
+ */
+export class CITestPlan {
+    /**
+     * Creates a new CITestPlan instance.
+     * @param {Partial<CITestPlan>} [$$source = {}] - The source object to create the CITestPlan.
+     */
+    constructor($$source = {}) {
+        if (!("command" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["command"] = "";
+        }
+        if (!("reports" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["reports"] = "";
+        }
+        if (!("github" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["github"] = "";
+        }
+        if (!("gitlab" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["gitlab"] = "";
+        }
+        if (!("exits" in $$source)) {
+            /**
+             * @member
+             * @type {CIExit[]}
+             */
+            this["exits"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CITestPlan instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CITestPlan}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("exits" in $$parsedSource) {
+            $$parsedSource["exits"] = $$createField4_0($$parsedSource["exits"]);
+        }
+        return new CITestPlan(/** @type {Partial<CITestPlan>} */($$parsedSource));
+    }
+}
+
+/**
+ * ConformanceFinding is what the response check (validate_responses, lib/docs/response-conformance.md) said about one
+ * response: a documented status, content type or body that it did not meet. The screens show these apart from the
+ * other notes on a step.
+ */
+export class ConformanceFinding {
+    /**
+     * Creates a new ConformanceFinding instance.
+     * @param {Partial<ConformanceFinding>} [$$source = {}] - The source object to create the ConformanceFinding.
+     */
+    constructor($$source = {}) {
+        if (!("code" in $$source)) {
+            /**
+             * FLW-CONF-001 to 004
+             * @member
+             * @type {string}
+             */
+            this["code"] = "";
+        }
+        if (!("severity" in $$source)) {
+            /**
+             * Severity is "failure" (validate_responses: error, the step failed), "warning" (warn) or "notice" (the request
+             * has no documentation to check against, which never fails).
+             * @member
+             * @type {string}
+             */
+            this["severity"] = "";
+        }
+        if (!("label" in $$source)) {
+            /**
+             * what kind of mismatch: "Undocumented status"
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("text" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ConformanceFinding instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ConformanceFinding}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ConformanceFinding(/** @type {Partial<ConformanceFinding>} */($$parsedSource));
+    }
+}
+
+/**
  * Diagnosis is what a failed response means, the evidence for it and what could be done.
  */
 export class Diagnosis {
@@ -232,8 +481,8 @@ export class Diagnosis {
      */
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType0;
-        const $$createField5_0 = $$createType2;
-        const $$createField6_0 = $$createType4;
+        const $$createField5_0 = $$createType4;
+        const $$createField6_0 = $$createType6;
         const $$createField8_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("evidence" in $$parsedSource) {
@@ -249,6 +498,64 @@ export class Diagnosis {
             $$parsedSource["reason"] = $$createField8_0($$parsedSource["reason"]);
         }
         return new Diagnosis(/** @type {Partial<Diagnosis>} */($$parsedSource));
+    }
+}
+
+/**
+ * EditorSections are the sections of a request's editor: every one, the ones drawn as tabs (the rest are under "More")
+ * and the ones Simple mode names in words.
+ */
+export class EditorSections {
+    /**
+     * Creates a new EditorSections instance.
+     * @param {Partial<EditorSections>} [$$source = {}] - The source object to create the EditorSections.
+     */
+    constructor($$source = {}) {
+        if (!("all" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["all"] = [];
+        }
+        if (!("main" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["main"] = [];
+        }
+        if (!("simple" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["simple"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EditorSections instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {EditorSections}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType0;
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("all" in $$parsedSource) {
+            $$parsedSource["all"] = $$createField0_0($$parsedSource["all"]);
+        }
+        if ("main" in $$parsedSource) {
+            $$parsedSource["main"] = $$createField1_0($$parsedSource["main"]);
+        }
+        if ("simple" in $$parsedSource) {
+            $$parsedSource["simple"] = $$createField2_0($$parsedSource["simple"]);
+        }
+        return new EditorSections(/** @type {Partial<EditorSections>} */($$parsedSource));
     }
 }
 
@@ -364,8 +671,8 @@ export class ExampleDoc {
      * @returns {ExampleDoc}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType6;
-        const $$createField8_0 = $$createType8;
+        const $$createField6_0 = $$createType8;
+        const $$createField8_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("when" in $$parsedSource) {
             $$parsedSource["when"] = $$createField6_0($$parsedSource["when"]);
@@ -418,8 +725,8 @@ export class ExampleEdit {
      * @returns {ExampleEdit}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType9;
-        const $$createField1_0 = $$createType10;
+        const $$createField0_0 = $$createType11;
+        const $$createField1_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("doc" in $$parsedSource) {
             $$parsedSource["doc"] = $$createField0_0($$parsedSource["doc"]);
@@ -690,7 +997,7 @@ export class ExampleKind {
      * @returns {ExampleKind}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType12;
+        const $$createField1_0 = $$createType14;
         const $$createField4_0 = $$createType0;
         const $$createField17_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -1024,7 +1331,7 @@ export class ExampleTryView {
      * @returns {ExampleTryView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -1081,9 +1388,9 @@ export class ExamplesList {
      * @returns {ExamplesList}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType10;
-        const $$createField1_0 = $$createType16;
-        const $$createField2_0 = $$createType18;
+        const $$createField0_0 = $$createType12;
+        const $$createField1_0 = $$createType18;
+        const $$createField2_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kind" in $$parsedSource) {
             $$parsedSource["kind"] = $$createField0_0($$parsedSource["kind"]);
@@ -1227,7 +1534,7 @@ export class FeedRow {
      * @returns {FeedRow}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType20;
+        const $$createField6_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("examples" in $$parsedSource) {
             $$parsedSource["examples"] = $$createField6_0($$parsedSource["examples"]);
@@ -1292,7 +1599,7 @@ export class FeedView {
      * @returns {FeedView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType22;
+        const $$createField0_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField0_0($$parsedSource["rows"]);
@@ -1360,7 +1667,7 @@ export class FieldError {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType0;
-        const $$createField4_0 = $$createType23;
+        const $$createField4_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("path" in $$parsedSource) {
             $$parsedSource["path"] = $$createField3_0($$parsedSource["path"]);
@@ -1492,7 +1799,7 @@ export class GraphQLInfo {
      * @returns {GraphQLInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType25;
+        const $$createField0_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("operations" in $$parsedSource) {
             $$parsedSource["operations"] = $$createField0_0($$parsedSource["operations"]);
@@ -1538,6 +1845,230 @@ export class GraphQLOp {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new GraphQLOp(/** @type {Partial<GraphQLOp>} */($$parsedSource));
+    }
+}
+
+/**
+ * HookSummary is how the hooks of the last send went.
+ */
+export class HookSummary {
+    /**
+     * Creates a new HookSummary instance.
+     * @param {Partial<HookSummary>} [$$source = {}] - The source object to create the HookSummary.
+     */
+    constructor($$source = {}) {
+        if (!("count" in $$source)) {
+            /**
+             * the hook steps (the request itself and the engine's own steps are not hooks)
+             * @member
+             * @type {number}
+             */
+            this["count"] = 0;
+        }
+        if (!("passed" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["passed"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["failed"] = 0;
+        }
+        if (!("waiting" in $$source)) {
+            /**
+             * not run (yet): neither passed, failed nor running
+             * @member
+             * @type {number}
+             */
+            this["waiting"] = 0;
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * Tone colours the Hooks tab's dot: bad, run, ok, or "" when nothing ran.
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("builtInAt" in $$source)) {
+            /**
+             * BuiltInAt is where the engine's own steps ("Built in" heading) begin in the pipeline, -1 when there are none.
+             * @member
+             * @type {number}
+             */
+            this["builtInAt"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HookSummary instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {HookSummary}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new HookSummary(/** @type {Partial<HookSummary>} */($$parsedSource));
+    }
+}
+
+/**
+ * KafkaChoice is one entry of the format select.
+ */
+export class KafkaChoice {
+    /**
+     * Creates a new KafkaChoice instance.
+     * @param {Partial<KafkaChoice>} [$$source = {}] - The source object to create the KafkaChoice.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * "none", "avro", "protobuf" or "json"
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new KafkaChoice instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {KafkaChoice}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new KafkaChoice(/** @type {Partial<KafkaChoice>} */($$parsedSource));
+    }
+}
+
+/**
+ * KafkaField is one field of the Schema Registry form, bound to the binding named Key.
+ */
+export class KafkaField {
+    /**
+     * Creates a new KafkaField instance.
+     * @param {Partial<KafkaField>} [$$source = {}] - The source object to create the KafkaField.
+     */
+    constructor($$source = {}) {
+        if (!("key" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["key"] = "";
+        }
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("help" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["help"] = "";
+        }
+        if (!("placeholder" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["placeholder"] = "";
+        }
+        if (!("secret" in $$source)) {
+            /**
+             * Secret is a credential: shown as dots, written as {{secret.name}}.
+             * @member
+             * @type {boolean}
+             */
+            this["secret"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new KafkaField instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {KafkaField}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new KafkaField(/** @type {Partial<KafkaField>} */($$parsedSource));
+    }
+}
+
+/**
+ * KafkaSchemaForm is the Schema Registry part of a Kafka request's Binding tab for the chosen value format.
+ */
+export class KafkaSchemaForm {
+    /**
+     * Creates a new KafkaSchemaForm instance.
+     * @param {Partial<KafkaSchemaForm>} [$$source = {}] - The source object to create the KafkaSchemaForm.
+     */
+    constructor($$source = {}) {
+        if (!("formats" in $$source)) {
+            /**
+             * @member
+             * @type {KafkaChoice[]}
+             */
+            this["formats"] = [];
+        }
+        if (!("fields" in $$source)) {
+            /**
+             * Fields are the fields that matter for the format; none for "none".
+             * @member
+             * @type {KafkaField[]}
+             */
+            this["fields"] = [];
+        }
+        if (!("registryNote" in $$source)) {
+            /**
+             * RegistryNote says where the registry address comes from when the request leaves registry.url empty.
+             * @member
+             * @type {string}
+             */
+            this["registryNote"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new KafkaSchemaForm instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {KafkaSchemaForm}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType29;
+        const $$createField1_0 = $$createType31;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("formats" in $$parsedSource) {
+            $$parsedSource["formats"] = $$createField0_0($$parsedSource["formats"]);
+        }
+        if ("fields" in $$parsedSource) {
+            $$parsedSource["fields"] = $$createField1_0($$parsedSource["fields"]);
+        }
+        return new KafkaSchemaForm(/** @type {Partial<KafkaSchemaForm>} */($$parsedSource));
     }
 }
 
@@ -1939,12 +2470,12 @@ export class SchemaView {
      * @returns {SchemaView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType27;
-        const $$createField4_0 = $$createType27;
-        const $$createField6_0 = $$createType29;
-        const $$createField7_0 = $$createType31;
-        const $$createField8_0 = $$createType32;
-        const $$createField13_0 = $$createType33;
+        const $$createField3_0 = $$createType33;
+        const $$createField4_0 = $$createType33;
+        const $$createField6_0 = $$createType35;
+        const $$createField7_0 = $$createType37;
+        const $$createField8_0 = $$createType38;
+        const $$createField13_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("inferred" in $$parsedSource) {
             $$parsedSource["inferred"] = $$createField3_0($$parsedSource["inferred"]);
@@ -1968,38 +2499,163 @@ export class SchemaView {
     }
 }
 
+/**
+ * TraceAttr is one attribute a span must carry.
+ */
+export class TraceAttr {
+    /**
+     * Creates a new TraceAttr instance.
+     * @param {Partial<TraceAttr>} [$$source = {}] - The source object to create the TraceAttr.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TraceAttr instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {TraceAttr}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TraceAttr(/** @type {Partial<TraceAttr>} */($$parsedSource));
+    }
+}
+
+/**
+ * TraceRow is one `trace:` entry as the editor shows it: every field is text the person types, so a half-written entry
+ * survives the round trip. Exists is "" (the span must be there, unless Count says otherwise), "yes" or "no".
+ */
+export class TraceRow {
+    /**
+     * Creates a new TraceRow instance.
+     * @param {Partial<TraceRow>} [$$source = {}] - The source object to create the TraceRow.
+     */
+    constructor($$source = {}) {
+        if (!("span" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["span"] = "";
+        }
+        if (!("exists" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["exists"] = "";
+        }
+        if (!("count" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["count"] = "";
+        }
+        if (!("maxDuration" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["maxDuration"] = "";
+        }
+        if (!("attributes" in $$source)) {
+            /**
+             * @member
+             * @type {TraceAttr[]}
+             */
+            this["attributes"] = [];
+        }
+        if (!("noErrors" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["noErrors"] = false;
+        }
+        if (!("problem" in $$source)) {
+            /**
+             * Problem says what is wrong with the row ("" for a row that can run); it is filled in when rows are read.
+             * @member
+             * @type {string}
+             */
+            this["problem"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TraceRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {TraceRow}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType41;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("attributes" in $$parsedSource) {
+            $$parsedSource["attributes"] = $$createField4_0($$parsedSource["attributes"]);
+        }
+        return new TraceRow(/** @type {Partial<TraceRow>} */($$parsedSource));
+    }
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = FieldError.createFrom;
+const $$createType1 = CIExit.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = Fix.createFrom;
+const $$createType3 = FieldError.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = examplefile$0.When.createFrom;
+const $$createType5 = Fix.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = ExampleHeader.createFrom;
+const $$createType7 = examplefile$0.When.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = ExampleDoc.createFrom;
-const $$createType10 = ExampleKind.createFrom;
-const $$createType11 = ExampleOutcome.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = ExampleTryStep.createFrom;
+const $$createType9 = ExampleHeader.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = ExampleDoc.createFrom;
+const $$createType12 = ExampleKind.createFrom;
+const $$createType13 = ExampleOutcome.createFrom;
 const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = ExampleRow.createFrom;
+const $$createType15 = ExampleTryStep.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = SavedRow.createFrom;
+const $$createType17 = ExampleRow.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = FeedExample.createFrom;
+const $$createType19 = SavedRow.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = FeedRow.createFrom;
+const $$createType21 = FeedExample.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = $Create.Nullable($$createType3);
-const $$createType24 = GraphQLOp.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = SchemaRow.createFrom;
+const $$createType23 = FeedRow.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = $Create.Nullable($$createType5);
+const $$createType26 = GraphQLOp.createFrom;
 const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = SchemaChange.createFrom;
+const $$createType28 = KafkaChoice.createFrom;
 const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = SchemaProblem.createFrom;
+const $$createType30 = KafkaField.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = $Create.Map($Create.Any, $Create.Any);
-const $$createType33 = BodyCheck.createFrom;
+const $$createType32 = SchemaRow.createFrom;
+const $$createType33 = $Create.Array($$createType32);
+const $$createType34 = SchemaChange.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = SchemaProblem.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = $Create.Map($Create.Any, $Create.Any);
+const $$createType39 = BodyCheck.createFrom;
+const $$createType40 = TraceAttr.createFrom;
+const $$createType41 = $Create.Array($$createType40);

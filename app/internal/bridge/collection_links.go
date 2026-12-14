@@ -36,15 +36,6 @@ const (
 	inputNothing   = "nothing" // nothing is known to produce it
 )
 
-// isGenericField says whether a field name is one that turns up in nearly every response, so matching one alone says little.
-func isGenericField(f string) bool {
-	switch f {
-	case "id", "uuid", "name", "data", "value", "type", "status", "code", "key", "total", "count", "message", "result", "items":
-		return true
-	}
-	return false
-}
-
 // maxSuggestions is how many suggestions an input shows. More than a few is noise.
 const maxSuggestions = 3
 
@@ -101,15 +92,6 @@ type linksInput struct {
 	Records    []engine.Record // the responses stored for the collection's requests, with the requests as sent
 }
 
-// sourceField is a scalar field of a response that a request's input could be filled from.
-type sourceField struct {
-	request string
-	node    string
-	field   string // $.a.b
-	name    string // the last part, as written
-	typ     string
-}
-
 // wiredSource is a field a flow feeds an input from.
 type wiredSource struct {
 	from, field string
@@ -134,8 +116,8 @@ func linksOf(in linksInput) PageLinks {
 	for _, r := range c.Requests {
 		byPath[r.Path] = r
 	}
-	values, recorded := storedValuesOf(in.Records)
-	sources := withRecordedFields(c, sourceFieldsOf(in.Schemas), recorded)
+	values, recorded := analysis.StoredValuesOf(in.Records)
+	sources := analysis.WithRecordedFields(c, sourceFieldsOf(in.Schemas), recorded)
 	wired := wiredLinks(c, byPath)
 	exists := map[[2]string]bool{} // request, input
 	index := map[[2]string]int{}   // request, input → position in out.Inputs
@@ -186,14 +168,14 @@ func linksOf(in linksInput) PageLinks {
 		}
 		var guesses []guess
 		target := byPath[li.Request]
-		seen := evidenceFor(in.Records, values, target, *li)
+		seen := analysis.EvidenceFor(in.Records, values, target, li.Name, li.Where)
 		for _, s := range sources {
-			if s.request == li.Request || taken[[2]string{s.request, s.field}] {
+			if s.Request == li.Request || taken[[2]string{s.Request, s.Field}] {
 				continue
 			}
-			if score, reasons := scoreLink(li.Name, target, s, byPath[s.request], seen[[2]string{s.request, s.field}]); score > 0 {
-				guesses = append(guesses, guess{score: score, source: PageLinkSource{From: s.request, Node: s.node, Field: s.field, Type: s.typ,
-					Status: linkSuggested, Band: bandOf(score), Reasons: reasons, Flows: []string{}}})
+			if score, reasons := analysis.ScoreLink(li.Name, target, s, byPath[s.Request], seen[[2]string{s.Request, s.Field}]); score > 0 {
+				guesses = append(guesses, guess{score: score, source: PageLinkSource{From: s.Request, Node: s.Node, Field: s.Field, Type: s.Type,
+					Status: linkSuggested, Band: analysis.BandOf(score), Reasons: reasons, Flows: []string{}}})
 			}
 		}
 		sort.SliceStable(guesses, func(a, b int) bool {
@@ -210,7 +192,7 @@ func linksOf(in linksInput) PageLinks {
 	}
 	fields := map[[2]string]bool{}
 	for _, s := range sources {
-		fields[[2]string{s.request, s.field}] = true
+		fields[[2]string{s.Request, s.Field}] = true
 	}
 	for _, d := range in.Decisions {
 		why := ""
@@ -270,10 +252,10 @@ func inputStateOf(cands []PageLinkSource, ambiguous bool) string {
 	return inputNothing
 }
 
-func fieldType(sources []sourceField, request, field string) string {
+func fieldType(sources []analysis.SourceField, request, field string) string {
 	for _, s := range sources {
-		if s.request == request && s.field == field {
-			return s.typ
+		if s.Request == request && s.Field == field {
+			return s.Type
 		}
 	}
 	return ""
@@ -281,15 +263,15 @@ func fieldType(sources []sourceField, request, field string) string {
 
 // sourceFieldsOf lists the scalar fields of the success responses (2xx) in the stored schemas: what an input could be
 // filled from.
-func sourceFieldsOf(in []schemaInput) []sourceField {
-	var out []sourceField
+func sourceFieldsOf(in []schemaInput) []analysis.SourceField {
+	var out []analysis.SourceField
 	for _, s := range in {
 		if s.Part.Kind != "response" || s.Part.Status < 200 || s.Part.Status > 299 {
 			continue
 		}
 		walkLeaves(s.Schema, "$", func(path, name, typ string) {
-			if !slices.ContainsFunc(out, func(f sourceField) bool { return f.request == s.Request && f.field == path }) {
-				out = append(out, sourceField{request: s.Request, node: s.Node, field: path, name: name, typ: typ})
+			if !slices.ContainsFunc(out, func(f analysis.SourceField) bool { return f.Request == s.Request && f.Field == path }) {
+				out = append(out, analysis.SourceField{Request: s.Request, Node: s.Node, Field: path, Name: name, Type: typ})
 			}
 		})
 	}
@@ -423,86 +405,6 @@ func bodyPath(steps []string) string {
 	return out
 }
 
-// scoreLink says how well a response field fits as the source of an input, with the reasons. Either the name fits or a
-// stored value was seen in both places for anything to be suggested; the resource and the verb only add to it.
-func scoreLink(input string, target model.Request, s sourceField, source model.Request, seen bool) (int, []string) {
-	n, f := normalName(input), normalName(s.name)
-	resource := resourceOf(source)
-	score := 0
-	var reasons []string
-	switch {
-	case n == f && !isGenericField(f):
-		score, reasons = 3, []string{"the name matches: " + s.name}
-	case n == f:
-		score, reasons = 1, []string{"only a common name matches (" + s.name + ")"}
-	case (f == "id" || f == "uuid") && resource != "" && n == resource+f:
-		score, reasons = 3, []string{"its resource, " + resource + ", returns " + s.name}
-	case len(f) >= 4 && !isGenericField(f) && strings.HasSuffix(n, f):
-		score, reasons = 2, []string{"the name ends with " + s.name}
-	}
-	if seen {
-		score += evidencePoints
-		reasons = append(reasons, "a value it was sent with turned up in a stored response of this request")
-	}
-	if score == 0 {
-		return 0, nil
-	}
-	if tr, inPath := inputResource(target, input); tr != "" && tr == resource {
-		score++
-		reasons = append(reasons, "same resource: "+resource)
-		if inPath && methodOf(source) == "POST" {
-			score++
-			reasons = append(reasons, "POST creates what this request reads")
-		}
-	}
-	return score, reasons
-}
-
-func bandOf(score int) string {
-	switch {
-	case score >= 5:
-		return "strong"
-	case score >= 3:
-		return "likely"
-	}
-	return "weak"
-}
-
-// normalName reduces userId, user_id and UserID to one form.
-func normalName(s string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(s) {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-func methodOf(r model.Request) string {
-	if len(r.Versions) == 0 {
-		return ""
-	}
-	return strings.ToUpper(r.Versions[pageDefaultVersion(r)].Method)
-}
-
-// resourceOf is what a request is about, from its URL: the last part of the path that is not itself a parameter,
-// singular and normalised (/v1/orders/{{id}} is "order").
-func resourceOf(r model.Request) string {
-	if len(r.Versions) == 0 {
-		return ""
-	}
-	segments := strings.Split(pageURLPath(r.Versions[pageDefaultVersion(r)].URL), "/")
-	for i := len(segments) - 1; i >= 0; i-- {
-		s := segments[i]
-		if s == "" || strings.ContainsAny(s, "{}:") {
-			continue
-		}
-		return singularName(s)
-	}
-	return ""
-}
-
 // schemasWithLinks is the Schemas tab: what is stored, and where the inputs of the requests could come from.
 func schemasWithLinks(in pageInput) PageSchemas {
 	out := schemasOf(in.Collection, in.Schemas)
@@ -544,37 +446,4 @@ func (s *CollectionService) ForgetLinkDecision(collection, request, input, from,
 		return errors.New(vm.ErrorText(err))
 	}
 	return nil
-}
-
-// inputResource is what the target request's input is about, and whether it sits in the path: the part of the path just
-// before the placeholder that reads it (/orders/{{orderId}}/pay is "order", not "pay"), else what the request is about.
-func inputResource(target model.Request, input string) (resource string, inPath bool) {
-	if len(target.Versions) == 0 {
-		return "", false
-	}
-	segments := strings.Split(pageURLPath(target.Versions[pageDefaultVersion(target)].URL), "/")
-	for i, seg := range segments {
-		if !strings.ContainsAny(seg, "{:") || !strings.Contains(strings.ToLower(seg), strings.ToLower(input)) {
-			continue
-		}
-		for j := i - 1; j >= 0; j-- {
-			if segments[j] != "" && !strings.ContainsAny(segments[j], "{}:") {
-				return singularName(segments[j]), true
-			}
-		}
-		return "", true
-	}
-	return resourceOf(target), false
-}
-
-// singularName is a path segment as one thing: orders is "order", categories "category".
-func singularName(s string) string {
-	n := normalName(s)
-	switch {
-	case strings.HasSuffix(n, "ies") && len(n) > 3:
-		return n[:len(n)-3] + "y"
-	case strings.HasSuffix(n, "s") && !strings.HasSuffix(n, "ss") && len(n) > 1:
-		return n[:len(n)-1]
-	}
-	return n
 }

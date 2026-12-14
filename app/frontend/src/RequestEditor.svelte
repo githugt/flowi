@@ -17,8 +17,7 @@
   import Select from './Select.svelte'
   import Toggle from './Toggle.svelte'
   import { headersHint } from './lib/headershint'
-  import { asyncSections } from './lib/asyncsections'
-  import IconButton from './IconButton.svelte'
+    import IconButton from './IconButton.svelte'
   import Segmented from './Segmented.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
@@ -108,6 +107,7 @@
   import FlowiOverlayEditor from './FlowiOverlayEditor.svelte'
   import FlowiOverlayWarning from './FlowiOverlayWarning.svelte'
   import GraphQLBody from './GraphQLBody.svelte'
+  import TraceChecksSection from './TraceChecksSection.svelte'
 
   let { view }: { view: RequestView } = $props()
   // What the rules do with the response on screen, kept current for the Extract and Outcomes sections (and the lane and tree).
@@ -117,47 +117,25 @@
   const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'QUERY']
   // The registered WebDAV, CalDAV and other methods are not listed: they go through Custom…, which keeps their registered spelling.
   const CUSTOM = '\u0000custom'
-  const httpSections = ['Params', 'Headers', 'Body', 'Auth', 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Examples', 'Used by', 'Cookies']
   type Section = string
-  // What a check or an extract on this kind of request can read, and the example its help gives.
-  const checkContext = $derived(view.kind === 'http' ? 'request.check' : view.kind === 'dataset' ? 'dataset.check' : 'message.check')
-  const checkExample = $derived(view.kind === 'http' ? 'status == 200' : view.kind === 'dataset' ? 'row_count >= 1' : 'received >= 1')
-  // Databases that take a login in the connection URL; a file or an SQLite path has none.
-  const urlDriver = $derived(['postgres', 'mysql', 'mariadb'].includes(view.dataset?.block.Driver ?? ''))
-  const allSections = $derived.by(() => {
-    if (view.kind === 'dataset') return ['Query', 'Values', ...(urlDriver ? ['Credentials'] : []), 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Docs', 'Code', 'Examples', 'Used by']
-    if (view.kind === 'grpc') return ['Message', 'Headers', 'Receive', 'Auth', 'Proto', 'Variables', 'Extract', 'Assert', 'Outcomes', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Examples', 'Used by']
-    if (view.kind === 'async') return asyncSections(view)
-    return httpSections
-  })
+  // The sections of the editor and what a check can read come from Go (vm.Sections, vm.CheckHelp).
+  const checkContext = $derived(view.checkContext)
+  const checkExample = $derived(view.checkExample)
+  const allSections = $derived(view.sections.all)
   const kept = untrack(() => nodeUi(view.node))
   let chosen = $state<Section>(kept.section)
   // Outcomes is a flow concept: it shows when a flow calls this request or the request has outcomes already.
   let usedInFlow = $state(false)
   onMount(() => {
     // After the first paint: the answer is only a help for the tab row, and the lookup reads the flows.
-    const id = setTimeout(() => RequestService.UsedBy(node).then((u) => (usedInFlow = (u as unknown as UsedByView).rows.some((r) => !!r.flow))).catch(() => {}), 0)
+    const id = setTimeout(() => RequestService.UsedBy(node).then((u) => (usedInFlow = (u).rows.some((r) => !!r.flow))).catch(() => {}), 0)
     return () => clearTimeout(id)
   })
   const sections = $derived(offeredSections(allSections, { usedInFlow, hasOutcomes: (v.Outcomes?.length ?? 0) > 0, outcomesOpen: chosen === 'Outcomes' }))
   // The sections shown as tabs: what most sends need. The rest are under "More", in their usual order.
-  const mainOf = $derived(
-    view.kind === 'dataset'
-      ? ['Query', 'Values', ...(urlDriver ? ['Credentials'] : []), 'Extract', 'Assert']
-      : view.kind === 'grpc'
-        ? ['Message', 'Headers', 'Receive', 'Auth', 'Extract', 'Assert']
-        : view.kind === 'async'
-          ? ['Message', 'Headers', 'Receive', 'Credentials', 'Auth', 'Extract', 'Assert']
-          : ['Params', 'Headers', 'Body', 'Auth', 'Extract', 'Assert'],
-  )
+  const mainOf = $derived(view.sections.main)
   // Simple shows the sections the send-and-check loop uses (Assert included), as words; everything else is under More. Advanced is the icon row it always was.
-  const simpleMain = $derived(
-    view.kind === 'dataset'
-      ? ['Query', 'Values', 'Assert']
-      : view.kind === 'grpc' || view.kind === 'async'
-        ? ['Message', 'Headers', 'Auth', 'Assert']
-        : ['Params', 'Body', 'Headers', 'Auth', 'Assert'],
-  )
+  const simpleMain = $derived(view.sections.simple)
   const ICON_TAB_W = 37 // an icon tab and the gap after it
   const LABEL_W = 90 // room for the open tab's name
   const MORE_W = 84 // the More button before it is measured
@@ -197,7 +175,7 @@
   // A gRPC request's message is its Body and what it waits for is a Stream.
   const titleOf = (s: string) => sectionTitle(view.kind, s)
   const iconOf = (s: string) =>
-    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Outcomes: 'checks', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
+    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Trace: 'checks', Outcomes: 'checks', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
   const configured = (s: string) => sectionConfigured(view, s)
   // The count badge: how many rows the section holds. Sections that are not lists keep the dot.
@@ -246,7 +224,7 @@
   let updating = $state<KeptSpec | null>(null)
   function askOrigin(forNode: string) {
     RequestService.SpecOrigin(forNode).then((o) => {
-      if (forNode === node) origin = o as unknown as SpecOrigin
+      if (forNode === node) origin = o
     })
   }
   $effect(() => {
@@ -278,7 +256,7 @@
   async function openUpdate() {
     if (!origin) return
     try {
-      const specs = (await ManagerService.KeptSpecs(origin.collection)) as unknown as KeptSpec[]
+      const specs = (await ManagerService.KeptSpecs(origin.collection))
       updating = specs.find((k) => k.name === origin?.name) ?? null
     } catch (e) {
       fail(e)
@@ -307,7 +285,7 @@
   // A JSON body is checked the same way, and Beautify indents it.
   const jsonBad = $derived(view.bodyFormat === 'json' && view.bodyKind === 'text' ? jsonProblem(bodyText) : null)
   async function beautifyBody() {
-    const [pretty, ok] = (await RequestService.PrettyJSON(bodyText)) as unknown as [string, boolean]
+    const [pretty, ok] = (await RequestService.PrettyJSON(bodyText))
     if (ok) setBodyText(node, pretty)
     else ui.toast('The body is not valid JSON, so it cannot be formatted. A template must be inside a string to count as JSON.', 'error')
   }
@@ -327,7 +305,7 @@
   const bodyKindOptions: DropOption[] = [['none', 'None'], ['text', 'Text'], ['form', 'Form'], ['file', 'File'], ['graphql', 'GraphQL']].map(([value, label]) => ({ value, label }))
   // Simple: four choices. Raw takes every other text format (XML, YAML, plain), so none is out of reach; Advanced has them all.
   const simpleBodyItems = [{ id: 'json', label: 'JSON' }, { id: 'form', label: 'Form' }, { id: 'file', label: 'File' }, { id: 'raw', label: 'Raw' }]
-  const simpleBody = $derived(view.bodyKind === 'text' ? (view.bodyFormat === 'json' ? 'json' : 'raw') : view.bodyKind === 'none' ? '' : view.bodyKind)
+  const simpleBody = $derived(view.simpleBody)
   async function pickSimpleBody(id: string) {
     if (id === 'form' || id === 'file') return void RequestService.SetBodyKind(node, id)
     if (view.bodyKind !== 'text') await RequestService.SetBodyKind(node, 'text')
@@ -447,7 +425,7 @@
     try {
       const picked = await RequestService.PickDataPath(node, folder)
       const db = view.dataset?.block
-      if (picked && db) RequestService.SetDataset(node, { ...db, Server: picked } as never)
+      if (picked && db) RequestService.SetDataset(node, { ...db, Server: picked })
     } catch (e) {
       fail(e)
     }
@@ -460,7 +438,7 @@
     if (problem) return ui.toast(problem, 'error')
     const block = structuredClone($state.snapshot(view.dataset!.block))
     block.Server = moved.server
-    await RequestService.SetDataset(node, block as never)
+    await RequestService.SetDataset(node, block)
     ui.toast(`The password is now the secret "${name}" of "${env}".`)
     askBreaking()
   }
@@ -752,8 +730,8 @@
           oninput={(t) => RequestService.SetURL(node, t)}
           onenter={() => send()}
           cardNode={node}
-          spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>}
-          suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>}
+          spans={(t) => RequestService.URLSpans(node, t)}
+          suggest={(t, c) => RequestService.Suggest(node, t, c)}
         />
       </div>
       <!-- On demand, not a row: shown only when the URL has a {{variable}} or cannot be worked out. -->
@@ -769,8 +747,8 @@
       <Dropdown pill title="Protocol" options={protocolOptions} value={ab.Protocol} width="110px" onpick={(p) => RequestService.SetProtocol(node, p)} />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url2">
-        <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
-        <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t } as never)} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
+        <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
+        <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t })} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
       </div>
       {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} />{/if}
     {:else if view.dataset}
@@ -778,11 +756,11 @@
       {@const fileSource = isFileDriver(db.Driver)}
       <!-- A file source switches only between file types, and a database only between databases: they are different kinds of source. -->
       <Dropdown pill title={fileSource ? 'File type' : 'Database'} options={view.dataset.drivers.filter((x) => isFileDriver(x.id) === fileSource).map((x) => ({ value: x.id, label: x.label, tone: protocolVerb(x.id) }))} value={db.Driver} width="130px"
-        onpick={(id) => RequestService.SetDataset(node, { ...db, Driver: id } as never)} />
+        onpick={(id) => RequestService.SetDataset(node, { ...db, Driver: id })} />
       {#if !hasAddress && offersConnections}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url">
         <TemplateField aria="Server" value={db.Server} placeholder={fileSource ? 'data/sales.csv (a file or a folder in the collection)' : db.Driver === 'sqlite' ? 'shop.db (a file in the collection)' : view.dataset.serverExample}
-          oninput={(t) => RequestService.SetDataset(node, { ...db, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
+          oninput={(t) => RequestService.SetDataset(node, { ...db, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
       </div>
       {#if fileSource || db.Driver === 'sqlite'}
         <span class="pick">
@@ -799,7 +777,7 @@
       <Verb verb="GRPC" />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url2">
-        <TemplateField cardNode={node} aria="Server" value={gb.Server} placeholder={'grpc://{{env.host}}:50051'} oninput={(t) => RequestService.SetGRPC(node, { ...gb, Server: t } as never)} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} />
+        <TemplateField cardNode={node} aria="Server" value={gb.Server} placeholder={'grpc://{{env.host}}:50051'} oninput={(t) => RequestService.SetGRPC(node, { ...gb, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
         <MethodPicker {node} info={view.grpc} />
       </div>
       {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="grpc" />{/if}
@@ -958,12 +936,12 @@
             <DatasetSections {view} {section} />
           {:else if section === 'Params'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
-            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
               empty={{ icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
           {:else if section === 'Headers'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             {@const sendHeaders = view.async && !view.async.headersAreConnection}
-            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
               empty={{ icon: 'headers', title: `No ${headerWord(view.kind)}s`, hint: view.kind === 'grpc' ? 'Metadata travels with the call, the way headers do for HTTP. Credentials go in Auth.' : headersHint(view.async ? (sendHeaders ? 'send' : 'connect') : 'http'), add: `Add ${headerWord(view.kind)}` }} />
             {#if view.kind === 'http' && !view.async}
               {@const implicit = implicitHeaders({ body: v.Body, method: v.Method, subscription: view.graphql?.kind === 'subscription', headers: (v.Headers ?? []).filter((h) => !h.Disabled).map((h) => h.Key), hasAuth: ['bearer', 'basic', 'header'].includes(view.auth.kind) })}
@@ -976,7 +954,7 @@
             {#if bodyFrom}<p class="muted-note overlaynote">The example comes from the OpenAPI Overlay <code>{bodyFrom.file}</code>.</p>{/if}
             {#if view.bodyKind === 'text'}
               <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => setBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
-                suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>}
+                suggest={(t, c) => RequestService.Suggest(node, t, c)} spans={(t) => RequestService.TemplateSpans(node, t)}
                 empty={{ icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
               <!-- Always in the page, so a change in the text is announced (a region that appears with its text is not). -->
               <div class="statuslines" role="status">
@@ -986,10 +964,10 @@
               {:else if view.bodyFormat === 'json' && bodyText.trim()}<p class="xmlnote">Valid JSON <Button type="button" variant="ghost" small onclick={beautifyBody}>Beautify</Button></p>{/if}
               </div>
             {:else if view.bodyKind === 'form' && !view.multipart}
-              <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>} suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
+              <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
                 empty={{ icon: 'list', title: 'No form fields', hint: 'Each field is sent as name=value.', add: 'Add field' }} />
             {:else if view.bodyKind === 'form'}
-              <PartsEditor parts={view.parts} onchange={(p) => RequestService.SetParts(node, p as never)} />
+              <PartsEditor parts={view.parts} onchange={(p) => RequestService.SetParts(node, p)} />
             {:else if view.bodyKind === 'graphql'}
               <GraphQLBody {view} {node} />
             {:else if view.bodyKind === 'file'}
@@ -1079,6 +1057,8 @@
               vocabulary={requestVocabulary(checkContext, node, view.response, view.kind, v.Body?.JSON)}
               evaluate={view.kind === 'http' ? (lines) => RequestService.EvalChecks(node, lines) : undefined}
               onchange={(c) => (RequestService.SetAssert(node, c), c.length && markCheckAdded())} />
+          {:else if section === 'Trace'}
+            {#key node}<TraceChecksSection {node} results={view.response?.checkResults} />{/key}
           {:else if section === 'Outcomes'}
             <OutcomesEditor outcomes={v.Outcomes} live={view.kind === 'http' ? resultTry(node) : null} ruleKind={view.kind === 'dataset' ? 'dataset' : view.kind === 'http' ? 'http' : 'message'} onchange={(rows) => RequestService.SetOutcomes(node, rows)} />
           {:else if section === 'Variables'}

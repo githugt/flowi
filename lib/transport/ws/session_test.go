@@ -152,7 +152,7 @@ func TestSession_Unread_should_count_the_messages_no_receive_has_taken(t *testin
 	_, sendErr := s.Send(t.Context(), transport.Message{Body: []byte("ping")})
 	deadline := time.Now().Add(5 * time.Second)
 	for unread.Unread() < 1 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond) // real socket: the reader goroutine buffers frames with no hook
 	}
 
 	// Assert

@@ -147,13 +147,13 @@ func samplesOf(rec engine.Record) []schemaSample {
 	if rec.HasMessages() { // async and gRPC: every message received is a "message"
 		for _, m := range rec.Messages {
 			if m.Direction == transport.DirectionReceived {
-				add(SchemaPart{Kind: "message"}, m.Body.JSON)
+				add(SchemaPart{Kind: "message"}, m.Body.Parsed())
 			}
 		}
 		return out
 	}
 	if rec.Status != 0 {
-		add(SchemaPart{Kind: "response", Status: rec.Status}, rec.Body.JSON)
+		add(SchemaPart{Kind: "response", Status: rec.Status}, rec.Body.Parsed())
 	}
 	return out
 }
@@ -166,8 +166,8 @@ func requestJSON(rec engine.Record) any {
 	if b == nil {
 		return nil
 	}
-	if b.JSON != nil {
-		return b.JSON
+	if b.Parsed() != nil {
+		return b.Parsed()
 	}
 	text := strings.TrimSpace(b.Text)
 	if text == "" || (text[0] != '{' && text[0] != '[') {

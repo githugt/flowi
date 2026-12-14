@@ -78,7 +78,7 @@ Compare the primitive you care about (`view.rev`, `view.node`) and leave the obj
 |---|---|
 | `main.go`, `menu.go` | the Wails application and its menu |
 | `internal/bridge` | one Go service per area (workspace, flows, requests, settings…); Svelte calls their methods |
-| `internal/vm` | screen logic, tested without a window; `vmtest` is a fake backend |
+| `internal/vm` | screen logic, tested without a window; `Backend` is split by role (`backend_*.go`), each view-model takes only the roles it uses; `vmtest` is a fake backend with one file per role |
 | `internal/uidev`, `cmd/uidev` | a made-up workspace and canned sends and runs, and the server that shows the front end over them in a browser: `just uidev` (build tag `server`, localhost only, nothing saved) |
 | `internal/canvas` | the layout of the flow canvas |
 | `internal/preflight` | the Linux start-up check: WebKit's helpers and sandbox tools, and the install command per distribution |

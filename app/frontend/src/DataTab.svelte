@@ -7,6 +7,7 @@
   import Select from './Select.svelte'
   import Hint from './Hint.svelte'
   import Button from './Button.svelte'
+  import ConformanceNotes from './ConformanceNotes.svelte'
 
   let { view }: { view: FlowView } = $props()
   let data = $state<NodeData | null>(null)
@@ -26,7 +27,7 @@
       data = null
       return
     }
-    FlowService.NodeData(view.node, step, format).then((d) => (data = d as unknown as NodeData))
+    FlowService.NodeData(view.node, step, format).then((d) => (data = d))
   })
 </script>
 
@@ -70,6 +71,7 @@
       </h4>
       <Parts parts={data.output} />
     {/if}
+    <ConformanceNotes findings={data.conformance} />
     {#if data.diags.length}
       <h4>Diagnostics</h4>
       {#each data.diags as d}<pre class="diag">{d}</pre>{/each}

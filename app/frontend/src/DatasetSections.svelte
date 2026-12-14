@@ -27,7 +27,7 @@
   function put(change: (b: DatasetBlock) => void) {
     const b = structuredClone($state.snapshot(block)) as DatasetBlock
     change(b)
-    RequestService.SetDataset(node, b as never)
+    RequestService.SetDataset(node, b)
   }
   const setParam = (i: number, text: string) => put((b) => ((b.Params ??= []), (b.Params[i] = text)))
   const addParam = () => put((b) => ((b.Params ??= []), b.Params.push('')))

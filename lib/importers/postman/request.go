@@ -3,7 +3,6 @@
 package postman
 
 import (
-	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -71,9 +70,9 @@ func (t *translator) auth(a *auth, v *model.RequestVersion) {
 	switch a.Type {
 	case "", "noauth":
 	case "bearer":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Bearer(a.param("token"))})
+		t.SetBearer(v, a.param("token"))
 	case "basic":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(a.param("username"), a.param("password"))})
+		t.SetBasic(v, a.param("username"), a.param("password"))
 	case "apikey":
 		t.apiKey(a, v)
 	case "digest", "hawk", "oauth1", "awsv4", "oauth2":
@@ -83,23 +82,27 @@ func (t *translator) auth(a *auth, v *model.RequestVersion) {
 	}
 }
 
+// postmanAuthRules are the auth types that become an auth block, with the Postman parameter each field comes from.
+func postmanAuthRules() map[string]importers.AuthRule {
+	return map[string]importers.AuthRule{
+		"digest": {Scheme: model.AuthDigest, Fields: []importers.AuthField{{Key: "username", Src: "username"}, {Key: "password", Src: "password"}}},
+		"hawk": {Scheme: model.AuthHawk, Fields: []importers.AuthField{{Key: "id", Src: "authId"}, {Key: "key", Src: "authKey"},
+			{Key: "algorithm", Src: "algorithm", Algorithm: true}, {Key: "ext", Src: "extraData"}, {Key: "app", Src: "app"}, {Key: "dlg", Src: "delegation"}}},
+		"oauth1": {Scheme: model.AuthOAuth1, Fields: []importers.AuthField{{Key: "consumer_key", Src: "consumerKey"}, {Key: "consumer_secret", Src: "consumerSecret"},
+			{Key: "token", Src: "token"}, {Key: "token_secret", Src: "tokenSecret"}, {Key: "signature_method", Src: "signatureMethod"},
+			{Key: "realm", Src: "realm"}, {Key: "verifier", Src: "verifier"}, {Key: "callback", Src: "callback"}}},
+		"awsv4": {Scheme: model.AuthAWSSigV4, Fields: []importers.AuthField{{Key: "access_key_id", Src: "accessKey"}, {Key: "secret_access_key", Src: "secretKey"},
+			{Key: "session_token", Src: "sessionToken"}, {Key: "region", Src: "region"}, {Key: "service", Src: "service"}}},
+	}
+}
+
 // authBlock maps the schemes Flowi signs or negotiates itself to an auth
 // block. An OAuth 2.0 token already fetched, or a grant that needs a browser,
 // has no block and is reported.
 func (t *translator) authBlock(a *auth, v *model.RequestVersion) {
 	switch a.Type {
-	case "digest":
-		v.Auth = t.AuthBlock(model.AuthDigest, "username", a.param("username"), "password", a.param("password"))
-	case "hawk":
-		v.Auth = t.AuthBlock(model.AuthHawk, "id", a.param("authId"), "key", a.param("authKey"),
-			"algorithm", strings.ToLower(strings.ReplaceAll(a.param("algorithm"), "-", "")), "ext", a.param("extraData"), "app", a.param("app"), "dlg", a.param("delegation"))
-	case "oauth1":
-		v.Auth = t.AuthBlock(model.AuthOAuth1, "consumer_key", a.param("consumerKey"), "consumer_secret", a.param("consumerSecret"),
-			"token", a.param("token"), "token_secret", a.param("tokenSecret"), "signature_method", a.param("signatureMethod"),
-			"realm", a.param("realm"), "verifier", a.param("verifier"), "callback", a.param("callback"))
-	case "awsv4":
-		v.Auth = t.AuthBlock(model.AuthAWSSigV4, "access_key_id", a.param("accessKey"), "secret_access_key", a.param("secretKey"),
-			"session_token", a.param("sessionToken"), "region", a.param("region"), "service", a.param("service"))
+	case "digest", "hawk", "oauth1", "awsv4":
+		t.SetAuthBlock(v, postmanAuthRules()[a.Type], func(src string, _ bool) string { return a.param(src) })
 	case "oauth2":
 		t.oauth2(a, v)
 	}
@@ -143,13 +146,7 @@ func (t *translator) authorizationCode(a *auth, v *model.RequestVersion) {
 // apiKey adds the key as a header (default) or query entry. The value is
 // always treated as a credential.
 func (t *translator) apiKey(a *auth, v *model.RequestVersion) {
-	key := cmp.Or(a.param("key"), "api_key")
-	out := t.APIKey(key, a.param("value"))
-	if a.param("in") == "query" {
-		v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})
-		return
-	}
-	v.Headers = append(v.Headers, model.KeyValue{Key: key, Value: out})
+	t.SetAPIKey(v, a.param("key"), a.param("value"), a.param("in") == "query")
 }
 
 func (t *translator) body(b *body, v *model.RequestVersion) model.Body {

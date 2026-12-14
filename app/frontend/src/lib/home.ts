@@ -2,33 +2,11 @@
 // about schedules, and how to say what kinds of request there are.
 
 import { recognise } from './paste'
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
 
-export interface Home {
-  collections: number
-  requests: number
-  http: number
-  messaging: number
-  grpc: number
-  datasets: number
-  flows: number
-  environments: number
-  secretVars: number
-  schedules: number
-  blueprints: number
-  overlays: number
-  withHooks: number
-  tracingOn: boolean
-  /** The try-out requests and flows, kept in no collection and so not counted above. */
-  drafts: Draft[]
-}
+export type Home = bridge.HomeView
 
-/** A try-out request or flow. */
-export interface Draft {
-  node: string
-  kind: 'request' | 'flow'
-  verb: string
-  title: string
-}
+export type Draft = bridge.DraftView
 
 /** "12 HTTP · 2 messaging": the kinds of request there are, skipping the kinds there are none of. */
 export function breakdownText(h: Pick<Home, 'http' | 'messaging' | 'grpc' | 'datasets'>): string {
@@ -36,32 +14,9 @@ export function breakdownText(h: Pick<Home, 'http' | 'messaging' | 'grpc' | 'dat
   return parts.filter(([n]) => n > 0).map(([n, name]) => `${n} ${name}`).join(' · ')
 }
 
-/** A value a schedule's flow reads that its environment lacks. */
-export interface MissingValue {
-  name: string
-  secret: boolean
-  /** The environment has the row already and only the value is missing: there is nothing to add, only to type. */
-  declared: boolean
-}
+export type MissingValue = bridge.MissingValueView
 
-/** One thing that needs the person, as Go words it. */
-export interface NeedsYouItem {
-  /** The same while the same thing is wrong, so a dismissal holds until something new happens. */
-  id: string
-  kind: 'failed' | 'unfinished' | 'missing' | 'no-flow'
-  level: 'fail' | 'warn'
-  title: string
-  detail: string
-  /** When the run started, local time ("2026-10-22 03:00"); "" for what is not a run. */
-  at: string
-  schedule: string
-  /** The flow's tree node, "" when none. */
-  node: string
-  /** The run to open in the run inspector, "" when none. */
-  run: string
-  env: string
-  missing: MissingValue[]
-}
+export type NeedsYouItem = bridge.NeedsYouItemView
 
 /** The items not dismissed, in Go's order (worst first). */
 export function visibleNeeds(items: NeedsYouItem[], dismissed: Set<string>): NeedsYouItem[] {
@@ -78,14 +33,7 @@ export function rowsToAdd(item: Pick<NeedsYouItem, 'missing'>): { name: string; 
   return item.missing.filter((m) => !m.declared).map((m) => ({ name: m.name, secret: m.secret }))
 }
 
-/** What the flows did since the person was last here, as Go counts and words it. */
-export interface Since {
-  /** The moment asked about, local time; "" when none is known. */
-  at: string
-  /** No run was saved since. */
-  quiet: boolean
-  chips: { text: string; level: 'fail' | 'warn' | 'ok' | '' }[]
-}
+export type Since = bridge.SinceView
 
 /**
  * The nodes whose flow is running, after one more update from Go. Returns the same array when nothing changed, so a run's
@@ -114,26 +62,7 @@ export function needsNote(items: NeedsYouItem[], dismissed: Set<string>): string
   return `${open.length} things need you: ${open[0].title}, and ${open.length - 1} more.`
 }
 
-/** One send or flow run of the journal, as Go words it. */
-export interface JournalEntry {
-  id: string
-  kind: 'request' | 'flow'
-  /** The heading it stands under: "Today", "Yesterday", "Saturday", "2 December". */
-  day: string
-  /** Local time, "15:42". */
-  time: string
-  verb: string
-  title: string
-  where: string
-  status: string
-  level: 'ok' | 'warn' | 'fail'
-  /** Why it went wrong; "" when it did not. */
-  reason: string
-  /** The tree node of the request or flow. */
-  node: string
-  /** The run to open in the run inspector; "" for a send. */
-  run: string
-}
+export type JournalEntry = bridge.JournalEntryView
 
 /** The entries under their day headings, in the order given (newest first). */
 export function journalDays(entries: JournalEntry[]): { day: string; entries: JournalEntry[] }[] {

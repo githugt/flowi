@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -236,30 +237,32 @@ func TestStartRun_Given_a_stop_as_failed_Then_the_run_fails_with_the_message(t *
 
 func TestFinalEmit_Given_an_emit_blocked_on_a_full_buffer_and_no_reader_Then_the_closing_event_does_not_hang(t *testing.T) {
 	// Before: the blocked emit held emitMu, so the closing event waited on the lock for good.
-	events := make(chan Event, 1)
-	r := newRunState(Deps{Clock: time.Now, NewID: func() string { return "r1" }}, 1, events)
-	r.abortedSendWait = 20 * time.Millisecond
-	r.emit(Warning{}) // fills the buffer
-	blocked := make(chan struct{})
-	go func() {
-		r.emit(Warning{}) // waits for room
-		close(blocked)
-	}()
-	time.Sleep(20 * time.Millisecond)
-	finished := make(chan struct{})
+	synctest.Test(t, func(t *testing.T) {
+		events := make(chan Event, 1)
+		r := newRunState(Deps{Clock: time.Now, NewID: func() string { return "r1" }}, 1, events)
+		r.abortedSendWait = 20 * time.Millisecond
+		r.emit(Warning{}) // fills the buffer
+		blocked := make(chan struct{})
+		go func() {
+			r.emit(Warning{}) // waits for room
+			close(blocked)
+		}()
+		synctest.Wait() // the second emit is parked on the full buffer
+		finished := make(chan struct{})
+		go func() {
+			r.finalEmit(RunAborted{RunID: "r1"})
+			close(finished)
+		}()
 
-	go func() {
-		r.finalEmit(RunAborted{RunID: "r1"})
-		close(finished)
-	}()
-
-	for name, done := range map[string]chan struct{}{"the blocked emit": blocked, "the closing event": finished} {
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("%s is still waiting with nobody reading events", name)
+		// Fake time: the wait for room ends after abortedSendWait, the five seconds are never really spent.
+		for name, done := range map[string]chan struct{}{"the blocked emit": blocked, "the closing event": finished} {
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s is still waiting with nobody reading events", name)
+			}
 		}
-	}
+	})
 }
 
 // Before: NodeStarted carried no time, so a consumer could not place a step on a timeline of the run.

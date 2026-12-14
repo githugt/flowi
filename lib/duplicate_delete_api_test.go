@@ -15,7 +15,7 @@ func TestDuplicateRequest_should_copy_the_request_with_a_new_id_and_no_edit(t *t
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
-	_ = w.StoreEdit(target, source.Versions[0].Label, editOf("http://unsaved"), SaveOptions{})
+	_ = w.storeEdit(target, source.Versions[0].Label, editOf("http://unsaved"), SaveOptions{})
 
 	copied, err := w.DuplicateRequest(target, "auth/login-copy")
 

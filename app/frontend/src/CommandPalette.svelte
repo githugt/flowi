@@ -69,7 +69,7 @@
     reachingPast = true
     const timer = setTimeout(() => {
       WorkspaceService.SearchHistory(ask)
-        .then((found) => current && (past = (found ?? []) as unknown as HistoryHit[]))
+        .then((found) => current && (past = (found ?? [])))
         .catch(ui.fail)
         .finally(() => current && (reachingPast = false))
     }, 200)
@@ -136,7 +136,7 @@
     let current = true
     reading = true
     WorkspaceService.SearchIndex()
-      .then((list) => current && (entries = list as unknown as FindEntry[]))
+      .then((list) => current && (entries = list))
       .catch(ui.fail)
       .finally(() => current && (reading = false))
     return () => {

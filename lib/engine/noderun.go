@@ -228,7 +228,7 @@ func (r *runner) shownOutputs(t model.NodeType, outputs map[string]any) map[stri
 // state is what node n sees when it runs in frame f.
 func (f *frame) state(r *runner, n model.Node, path string) *nodes.State {
 	s := &nodes.State{
-		Phase: f.fs.phase, Path: path, Vars: f.vars, Scope: func() template.Scope { return f.scope(r) },
+		Phase: f.fs.phase, Path: path, Exprs: r.deps.Exprs, Vars: f.vars, Scope: func() template.Scope { return f.scope(r) },
 		Emit: nodeEmitter{r: r, path: path, node: n.ID}, Masker: r.secrets, Secret: r.secrets.derived,
 		Runtime: &nodeRuntime{r: r, f: f, node: n, path: path},
 		Keep: func(scope, name string, v any) bool {

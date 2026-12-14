@@ -29,7 +29,7 @@
 
   async function read() {
     try {
-      texts = (await CollectionService.SpecTexts(collection, spec.name)) as unknown as SpecText[]
+      texts = (await CollectionService.SpecTexts(collection, spec.name))
     } catch (e) {
       error = errorText(e)
     } finally {

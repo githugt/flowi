@@ -65,7 +65,7 @@ const snippetSide = 40
 
 // SearchHistory finds saved responses and runs. It reads files, so call it off the UI goroutine. With no word and no
 // token it finds nothing.
-func SearchHistory(b Backend, cols []model.Collection, q HistoryQuery, now time.Time) []HistoryHit {
+func SearchHistory(b HistorySearchBackend, cols []model.Collection, q HistoryQuery, now time.Time) []HistoryHit {
 	words := foldedWords(q.Words)
 	if len(words) == 0 && len(q.Response) == 0 && len(q.Last) == 0 {
 		return nil
@@ -129,7 +129,7 @@ func statusFits(word, status string, bad bool) bool {
 	return status == word || (word == "failed" && bad && status != "unfinished" && status != "aborted" && status != "error")
 }
 
-func searchRuns(b Backend, cols []model.Collection, words []string, newestOnly bool, span time.Duration, statuses []string, now time.Time) []HistoryHit {
+func searchRuns(b HistorySearchBackend, cols []model.Collection, words []string, newestOnly bool, span time.Duration, statuses []string, now time.Time) []HistoryHit {
 	var out []HistoryHit
 	for _, f := range FlowOptionsOf(cols) {
 		limit := 20
@@ -202,7 +202,7 @@ func statusWord(status string) string {
 	return ""
 }
 
-func searchResponses(b Backend, cols []model.Collection, words, statusTerms []string, newestOnly bool, span time.Duration, statuses []string, now time.Time) []HistoryHit {
+func searchResponses(b HistorySearchBackend, cols []model.Collection, words, statusTerms []string, newestOnly bool, span time.Duration, statuses []string, now time.Time) []HistoryHit {
 	var out []HistoryHit
 	for _, c := range cols {
 		recs, err := b.StoredRecords(c.Manifest.ID)
@@ -298,8 +298,8 @@ func responseHit(c model.Collection, rec engine.Record, title, status string, ba
 // recordBody is the text of a saved response, with credential-like runs cut out; "" for a binary or dropped body.
 func recordBody(rec engine.Record) string {
 	text := rec.Body.Text
-	if text == "" && rec.Body.JSON != nil {
-		if raw, err := json.Marshal(rec.Body.JSON); err == nil {
+	if text == "" && rec.Body.Parsed() != nil {
+		if raw, err := json.Marshal(rec.Body.Parsed()); err == nil {
 			text = string(raw)
 		}
 	}
@@ -364,4 +364,10 @@ func newest(hits []HistoryHit) []HistoryHit {
 		hits = hits[:maxHistoryHits]
 	}
 	return hits
+}
+
+// HistorySearchBackend is what HistorySearch uses of the workspace.
+type HistorySearchBackend interface {
+	ResponsesBackend
+	SavedRunsBackend
 }

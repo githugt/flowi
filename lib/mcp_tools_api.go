@@ -215,9 +215,9 @@ func bodyView(b engine.Body) (any, string) {
 	switch {
 	case b.Dropped != "" || b.Base64 != "" || b.File != "":
 		return nil, fmt.Sprintf("%s, %d bytes, not shown", cmpString(b.ContentType, "binary"), b.Size)
-	case b.JSON != nil:
-		if data, err := json.Marshal(b.JSON); err == nil && len(data) <= maxMCPBody {
-			return b.JSON, ""
+	case b.Parsed() != nil:
+		if data, err := json.Marshal(b.Parsed()); err == nil && len(data) <= maxMCPBody {
+			return b.Parsed(), ""
 		}
 	}
 	text := b.Text

@@ -15,7 +15,7 @@
     large = false,
     children,
   }: {
-    tone?: '' | 'ok' | 'warn' | 'bad' | 'info'
+    tone?: string
     plain?: boolean
     /** Fills the width it is given and centres the words, for a column of codes. */
     block?: boolean

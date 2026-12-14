@@ -5,7 +5,7 @@ import { isRetryableStatus } from './stepstatus'
  * has them). "" when no step failed. Before, retrying meant: select the failed card, open the Run menu, choose
  * "Run from the selected step".
  */
-export function firstFailed(statuses: Record<string, string> | undefined, order: string[]): string {
+export function firstFailed(statuses: Record<string, string | undefined> | undefined, order: string[]): string {
   if (!statuses) return ''
   const seen = order.find((id) => isRetryableStatus(statuses[id]))
   if (seen) return seen

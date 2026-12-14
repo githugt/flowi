@@ -215,6 +215,28 @@ type environment struct {
 	// model.Environment.Shipped), whether the selected environment is that file or inherits from it with `extends`.
 	// Such a value is not the person's choice, so it does not make a host trusted (see untrustedHosts).
 	shippedVars map[string]bool
+	// given is, for each variable (a secret too), the one that is in force and the environment of the chain it comes
+	// from: what EnvironmentLayout shows people.
+	given map[string]EnvGiven
+}
+
+// EnvGiven is a variable of the selected environment as the engine reads it, and the environment of the chain it comes
+// from (the selected one, or one it extends).
+type EnvGiven struct {
+	Var  model.EnvVar
+	From string
+}
+
+// EnvironmentLayout is what selecting the environment name gives, by variable name: each environment of the chain, base
+// first, sets its plain variables over the ones before it, and a secret counts only for the selected environment
+// itself. It is the layering a send applies (selectEnvironment), so a screen that lists the values shows what a send
+// reads. A secret is in the map as a variable whose Var.Secret is set.
+func EnvironmentLayout(envs []model.Environment, name string) (map[string]EnvGiven, error) {
+	env, diags := selectEnvironment(model.Collection{Environments: envs}, name, "")
+	if diags.HasErrors() {
+		return nil, diags.Err()
+	}
+	return env.given, nil
 }
 
 // selectEnvironment picks the environment by name, or the
@@ -223,7 +245,7 @@ func selectEnvironment(c model.Collection, name, fallback string) (environment, 
 	if name == "" {
 		name = fallback
 	}
-	env := environment{values: map[string]any{}, secrets: map[string]bool{}, providers: map[string]secretSource{}, shippedVars: map[string]bool{}}
+	env := environment{values: map[string]any{}, secrets: map[string]bool{}, providers: map[string]secretSource{}, shippedVars: map[string]bool{}, given: map[string]EnvGiven{}}
 	if name == "" {
 		return env, nil
 	}
@@ -249,6 +271,7 @@ func applyEnvironment(env *environment, e model.Environment, selected bool) erro
 	for _, v := range e.Vars {
 		if v.Secret {
 			if selected {
+				env.given[v.Name] = EnvGiven{Var: v, From: e.Name}
 				env.secrets[v.Name] = true
 				delete(env.providers, v.Name)
 				if v.Provider != "" {
@@ -264,6 +287,7 @@ func applyEnvironment(env *environment, e model.Environment, selected bool) erro
 			return err
 		}
 		env.values[v.Name] = typed
+		env.given[v.Name] = EnvGiven{Var: v, From: e.Name}
 		delete(env.secrets, v.Name)
 		if e.Shipped {
 			env.shippedVars[v.Name] = true

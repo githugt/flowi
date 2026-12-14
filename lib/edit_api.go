@@ -10,16 +10,16 @@ import (
 	"github.com/githugt/flowi/lib/version"
 )
 
-// StoreEdit replaces the request's one dirty edit with v, started from the
+// storeEdit replaces the request's one dirty edit with v, started from the
 // version labelled base. Saved versions are untouched, and runs, serve and
 // the CLI never read the edit. The edit is kept in the workspace's data
 // directory, not in the request file (see edit_store.go), so the file is not
 // written and o has no effect: a commented file is no problem for an autosave.
-func (w *Workspace) StoreEdit(t RequestTarget, base string, v model.RequestVersion, o SaveOptions) error {
+func (w *Workspace) storeEdit(t RequestTarget, base string, v model.RequestVersion, o SaveOptions) error {
 	return w.StoreEditUnder(t, base, "", v, o)
 }
 
-// StoreEditUnder is StoreEdit for an edit made with the flowi overlay
+// StoreEditUnder is storeEdit for an edit made with the flowi overlay
 // overlay laid over the base version: v already shows the overlay, and the
 // file remembers its name so that the overlay is chosen again with the edit
 // and the edit is not mistaken for a plain change of the version.
@@ -33,11 +33,11 @@ func (w *Workspace) StoreEditUnder(t RequestTarget, base, overlay string, v mode
 	return w.keepEdit(t.Collection, r)
 }
 
-// PromoteEdit turns the edit into a saved version and clears the slot in
+// promoteEdit turns the edit into a saved version and clears the slot in
 // one write. An empty asLabel overwrites the base version (FLW-WRITE-004 if
 // the base no longer exists); a label adds a new version (FLW-WRITE-004 if
 // it is invalid or taken). No edit is FLW-WRITE-003.
-func (w *Workspace) PromoteEdit(t RequestTarget, asLabel string, o SaveOptions) error {
+func (w *Workspace) promoteEdit(t RequestTarget, asLabel string, o SaveOptions) error {
 	asLabel = version.Normalize(asLabel)   // "Version 2" and "v2" are "2", whoever asks
 	defer w.lockCollection(t.Collection)() // the promoted copy is built from this read
 	_, r, err := w.requestFor(t)

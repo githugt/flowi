@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/expr-lang/expr"
 	"github.com/expr-lang/expr/ast"
@@ -97,43 +96,6 @@ func Undefined(err error) []string {
 		walk(err)
 	}
 	return names
-}
-
-// compileCheck is compile for a bare expression (an assert check, a when): a placeholder inside one of its string
-// literals is replaced by its value first (see interpolate).
-func compileCheck(src string) (*expression, error) { return compile(interpolate(src)) }
-
-// maxCompiled bounds the compile cache. A workspace has a few thousand placeholders at most; the bound only keeps a
-// program that generates its own expressions from growing the cache for ever.
-const maxCompiled = 4096
-
-// compiled keeps compiled expressions by their source, so a step that runs again (a loop turn, a retry, the next send)
-// does not parse and compile the same text again: that cost about thirty times what evaluating it does.
-var compiled struct { //nolint:gochecknoglobals // a process-wide cache, guarded by its own mutex
-	mu sync.RWMutex
-	m  map[string]expression
-}
-
-// compile returns the compiled form of one expression. The result is a copy of the cached one, so the caller can set
-// src on it; the program and the chains are never changed after compiling, and several runs may share them.
-func compile(src string) (*expression, error) {
-	compiled.mu.RLock()
-	hit, ok := compiled.m[src]
-	compiled.mu.RUnlock()
-	if ok {
-		return &hit, nil
-	}
-	e, err := compileUncached(src)
-	if err != nil {
-		return nil, err // a typo is not kept: it is reported once and fixed
-	}
-	compiled.mu.Lock()
-	if compiled.m == nil || len(compiled.m) >= maxCompiled {
-		compiled.m = make(map[string]expression, 64)
-	}
-	compiled.m[src] = *e
-	compiled.mu.Unlock()
-	return e, nil
 }
 
 // compileUncached rewrites and compiles one expression.

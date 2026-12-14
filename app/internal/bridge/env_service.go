@@ -21,6 +21,10 @@ type EnvRow struct {
 	Override  bool   `json:"override"`
 	// Kind is how Value is read: "" text, "number", "boolean" or "json" (an object or list).
 	Kind string `json:"kind"`
+	// Provider and Ref: a secret read from an external provider (a name from the personal secrets.providers) with this
+	// reference, instead of from the vault. Both or neither.
+	Provider string `json:"provider"`
+	Ref      string `json:"ref"`
 }
 
 // EnvView is an open environment as its screen shows it.
@@ -37,6 +41,11 @@ type EnvView struct {
 	OnDisk    bool     `json:"onDisk"`
 	NeedsDrop bool     `json:"needsDrop"`
 	Error     string   `json:"error,omitempty"`
+	// Providers are the names defined in the personal setting secrets.providers, which a secret may be read from. They
+	// are defined only there: no screen of a collection or an environment defines or changes one.
+	Providers []string `json:"providers"`
+	// ProvidersNote says where providers are defined, and that none is yet when the list is empty.
+	ProvidersNote string `json:"providersNote"`
 }
 
 // EnvironmentService is the set of environments open in the window.
@@ -105,7 +114,7 @@ func (s *EnvironmentService) SetRows(node string, rows []EnvRow) {
 	s.with(node, func(e *vm.Environment) {
 		out := make([]vm.EnvVarRow, len(rows))
 		for i, r := range rows {
-			out[i] = vm.EnvVarRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: model.VarKind(r.Kind)}
+			out[i] = vm.EnvVarRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: model.VarKind(r.Kind), Provider: r.Provider, Ref: r.Ref}
 		}
 		e.SetRows(out)
 	})
@@ -134,9 +143,9 @@ func (s *EnvironmentService) Revert(node string) {
 func envViewOf(node string, e *vm.Environment) EnvView {
 	rows := make([]EnvRow, 0)
 	for _, r := range e.Rows() {
-		rows = append(rows, EnvRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: string(r.Kind)})
+		rows = append(rows, EnvRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: string(r.Kind), Provider: r.Provider, Ref: r.Ref})
 	}
-	return EnvView{Node: node, Name: e.Name(), Rows: rows, Colour: e.Colour(), Protected: e.Protected(), Colours: model.EnvColours(), Extends: e.Extends(), Bases: bases(e), Dirty: e.Dirty(), OnDisk: e.ChangedOnDisk(), NeedsDrop: e.NeedsDropConfirm(), Error: e.Err()}
+	return EnvView{Node: node, Name: e.Name(), Rows: rows, Colour: e.Colour(), Protected: e.Protected(), Colours: model.EnvColours(), Extends: e.Extends(), Bases: bases(e), Dirty: e.Dirty(), OnDisk: e.ChangedOnDisk(), NeedsDrop: e.NeedsDropConfirm(), Error: e.Err(), Providers: e.Providers(), ProvidersNote: e.ProvidersNote()}
 }
 
 // bases is never nil, so the front end can loop over it.

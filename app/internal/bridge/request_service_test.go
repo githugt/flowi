@@ -320,6 +320,32 @@ func TestRequestService_CompareWith_should_compare_the_shown_response_with_a_pic
 	}
 }
 
+// Before: the ignored fields were matched in the window's TypeScript; Go now leaves them out and says how many.
+func TestRequestService_CompareIgnoring_should_leave_out_the_ignored_fields_and_count_them(t *testing.T) {
+	reqs, v, pub, b := openLogin(t)
+	reqs.Send(v.Node, "")
+	b.NextSend = &vmtest.Sending{Result: engine.SendResult{Status: engine.StatusFailed, Seed: 8,
+		Record: &engine.Record{Status: 404, Version: "1", RequestPath: "auth/login", Body: engine.Body{JSON: map[string]any{"ok": false}}}}}
+	reqs.Send(v.Node, "")
+	var first int
+	for _, e := range pub.last["request"].(bridge.RequestView).Exchanges {
+		if !e.Current {
+			first = e.ID
+		}
+	}
+	all, _ := reqs.CompareWith(v.Node, first)
+	var patterns []string
+	for _, c := range all.Body {
+		patterns = append(patterns, c.Path)
+	}
+
+	got, err := reqs.CompareIgnoring(v.Node, first, patterns)
+
+	if err != nil || len(all.Body) == 0 || len(got.Body) != 0 || got.Ignored != len(all.Body) {
+		t.Errorf("err %v: %d changes, then %+v", err, len(all.Body), got)
+	}
+}
+
 // Before: a check being written could only be tried by sending again, which made another record for a POST.
 func TestRequestService_EvalChecks_should_judge_checks_on_the_shown_response_without_sending(t *testing.T) {
 	reqs, v, _, b := openLogin(t)

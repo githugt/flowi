@@ -51,7 +51,7 @@ func TestNewNamedAuth_Given_a_name_and_a_scheme_When_created_Then_the_file_is_wr
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := w.NamedAuths(c.Manifest.ID)
+	list, err := w.namedAuths(c.Manifest.ID)
 	if err != nil || len(list) != 1 || list[0].ID != target.Auth || list[0].Name != "partner-key" || list[0].Auth.Type != model.AuthAPIKey || len(list[0].Auth.Params) != 3 {
 		t.Fatalf("list %+v err %v", list, err)
 	}
@@ -93,7 +93,7 @@ func TestSaveNamedAuth_Given_new_parameters_When_saved_Then_they_are_kept_and_th
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := w.NamedAuth(target)
+	a, err := w.namedAuth(target)
 	if err != nil || a.Name != "partner-key" || a.Description != "now digest" || a.Auth.Type != model.AuthDigest || a.Auth.Params[0].Value != "ada" {
 		t.Fatalf("auth %+v err %v", a, err)
 	}
@@ -105,7 +105,7 @@ func TestDeleteNamedAuth_Given_a_request_uses_it_When_deleted_Then_uses_were_rep
 	c := w.Collections()[0]
 	target, _ := w.NewNamedAuth(c.Manifest.ID, "partner-key", "", apiKeyAuth("k"))
 	req := echoWithAuth(t, w, &model.Auth{Use: "partner-key"})
-	uses, err := w.NamedAuthUses(target)
+	uses, err := w.namedAuthUses(target)
 	if err != nil || len(uses) != 1 || uses[0].Request != req || uses[0].Path != "named/echo" || uses[0].Version != "1" {
 		t.Fatalf("uses %+v err %v", uses, err)
 	}
@@ -115,7 +115,7 @@ func TestDeleteNamedAuth_Given_a_request_uses_it_When_deleted_Then_uses_were_rep
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.NamedAuth(target); err == nil {
+	if _, err := w.namedAuth(target); err == nil {
 		t.Fatal("the authentication is still there")
 	}
 	var found bool
@@ -177,11 +177,11 @@ func TestRenameNamedAuth_Given_requests_use_it_When_renamed_Then_they_follow_the
 		t.Fatal(err)
 	}
 	_, r, _ := w.requestFor(req)
-	uses, usesErr := w.NamedAuthUses(target)
+	uses, usesErr := w.namedAuthUses(target)
 	if r.Versions[0].Auth == nil || r.Versions[0].Auth.Use != "partner" || usesErr != nil || len(uses) != 1 {
 		t.Fatalf("auth %+v, uses %v (%v)", r.Versions[0].Auth, uses, usesErr)
 	}
-	if _, err := w.NamedAuth(target); err != nil {
+	if _, err := w.namedAuth(target); err != nil {
 		t.Fatalf("the id no longer resolves: %v", err)
 	}
 	if err := w.RenameNamedAuth(target, "a/b", SaveOptions{}); err == nil {
@@ -202,7 +202,7 @@ func TestNewNamedAuth_Given_a_name_with_a_space_Then_it_is_made_unless_names_spa
 	if _, err := os.Stat(filepath.Join(c.Root, "auths", "Example api-key.auth.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	if a, err := w.NamedAuth(target); err != nil || a.Name != "Example api-key" {
+	if a, err := w.namedAuth(target); err != nil || a.Name != "Example api-key" {
 		t.Fatalf("%+v %v", a, err)
 	}
 

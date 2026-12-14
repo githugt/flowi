@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { connectionVerdict, failedTest } from './connectionverdict'
+import { connectionVerdict } from './connectionverdict'
 import type { ConnectionInfo } from './lib/types'
 
 const reason = 'FLW-ASYNC-004: connecting to kafka://localhost:9092: dial tcp 127.0.0.1:9092: connect: connection refused (is the broker running?)'
-const failed: ConnectionInfo = { busy: false, status: 'failed', target: 'kafka://localhost:9092', detail: reason, tookMs: 12 }
+const failed: ConnectionInfo = { busy: false, status: 'failed', failed: true, target: 'kafka://localhost:9092', detail: reason, tookMs: 12 }
 
 describe('the toolbar verdict of a connection test', () => {
   // Before: `Failed: connecting to kafka://localhost:9092:…`, clipped, with the rest only in a tooltip.
@@ -19,7 +19,7 @@ describe('the toolbar verdict of a connection test', () => {
   })
 
   it('should keep a success short', () => {
-    const ok: ConnectionInfo = { busy: false, status: 'ok', detail: '3 tables', tookMs: 40 }
+    const ok: ConnectionInfo = { busy: false, status: 'ok', failed: false, detail: '3 tables', tookMs: 40 }
 
     expect(connectionVerdict(ok, 'connect').words).toBe('Connected · 40 ms')
     expect(connectionVerdict(ok, 'grpc').words).toBe('Connected · 40 ms')
@@ -29,21 +29,12 @@ describe('the toolbar verdict of a connection test', () => {
 
   it('should say a test is running, and nothing before one was tried', () => {
     expect(connectionVerdict({ ...failed, busy: true }, 'connect').words).toBe('Testing…')
-    expect(connectionVerdict({ busy: false, status: '', tookMs: 0 }, 'connect')).toEqual({ words: '', full: '', tone: '' })
+    expect(connectionVerdict({ busy: false, status: '', failed: false, tookMs: 0 }, 'connect')).toEqual({ words: '', full: '', tone: '' })
   })
 
   it('should say why a kind of request has no test', () => {
-    const none: ConnectionInfo = { busy: false, status: 'unsupported', detail: 'gRPC-Web has no connection test.', tookMs: 0 }
+    const none: ConnectionInfo = { busy: false, status: 'unsupported', failed: false, detail: 'gRPC-Web has no connection test.', tookMs: 0 }
 
     expect(connectionVerdict(none, 'grpc').words).toBe('gRPC-Web has no connection test.')
-  })
-})
-
-describe('the pane banner of a failed connection test', () => {
-  it('should be there for a finished failure and for nothing else', () => {
-    expect(failedTest(failed)).toBe(failed)
-    expect(failedTest({ ...failed, busy: true })).toBeNull()
-    expect(failedTest({ ...failed, status: 'ok' })).toBeNull()
-    expect(failedTest(undefined)).toBeNull()
   })
 })

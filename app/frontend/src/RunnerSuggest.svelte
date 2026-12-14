@@ -24,7 +24,7 @@
   async function ask(g: string) {
     const mine = ++latest
     try {
-      const s = (await RunnerService.Suggest(g)) as unknown as RunnerSuggestions
+      const s = (await RunnerService.Suggest(g))
       if (mine !== latest) return
       found = s
       goal = s.goal

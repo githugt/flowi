@@ -214,7 +214,7 @@ func (r textReport) body(res engine.SendResult) {
 		r.line("body streamed to %s (%s, sha256 %s)", displayPath(r.cwd, b.File), humanSize(b.Size), b.SHA256)
 	case b.Base64 != "":
 		r.line("binary body (%s, %s) not printed", humanSize(b.Size), b.ContentType)
-	case b.JSON != nil:
+	case b.Parsed() != nil:
 		// Indent the received text rather than re-encoding the parsed value,
 		// which would reorder keys and could round large numbers.
 		var buf bytes.Buffer

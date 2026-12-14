@@ -1,5 +1,6 @@
 <script lang="ts">
   import Banner from './Banner.svelte'
+  import { dense } from './lib/dense'
   import { modalOpen } from './lib/modal'
   import { SKIP_LABEL } from './lib/skipwords'
   import { codeEdits } from './lib/codeedits.svelte'
@@ -23,7 +24,8 @@
   import type { FlowView, GroupBox, SavedRunView, Slot, StepChoice, WireChoices } from './lib/types'
   import { LIVE, backToLive, closeRunPanel, inspectorOpen, openRunPanel, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel } from './lib/runpanels.svelte'
   import { registerFlowActions } from './lib/flowactions'
-  import Canvas, { type DragInfo, type GroupOp } from './Canvas.svelte'
+  import Canvas from './Canvas.svelte'
+  import type { CanvasActions, DragInfo, GroupOp } from './lib/canvasactions'
   import { copy, paste } from './lib/clip'
   import { pasteNote } from './lib/pastenote'
   import { addedSteps, followRun, runningStep, setFollowRun } from './lib/canvasfollow.svelte'
@@ -66,7 +68,7 @@
   let wire = $state<{ from: string; to: string; x: number; y: number; choices: WireChoices } | null>(null)
   async function onData(from: string, to: string, x: number, y: number) {
     try {
-      const choices = (await FlowService.WireChoices(node, from, to)) as unknown as WireChoices
+      const choices = (await FlowService.WireChoices(node, from, to))
       if (choices.reason) ui.toast(choices.reason)
       else wire = { from, to, x, y, choices }
     } catch (e) {
@@ -106,7 +108,7 @@
       if (!id || id === LIVE || asked.has(id)) continue
       asked.add(id)
       FlowService.RunSteps(node, id)
-        .then((r) => (savedRuns[id] = r as unknown as SavedRunView))
+        .then((r) => (savedRuns[id] = r))
         .catch((e) => {
           asked.delete(id)
           for (const p of ['steps', 'timeline'] as const) if (panels[p] === id) closeRunPanel(node, p)
@@ -531,6 +533,39 @@
     else if (near) FlowService.AddStepNear(node, s.type, near.step, near.before)
     else FlowService.AddStep(node, s.type, 0, 0, 0, false)
   }
+
+  // What the canvas tells this editor. Without Edit the canvas offers no way to add, restyle or rewire.
+  const actions: CanvasActions = $derived({
+    onselect: selectOnCanvas,
+    onconnect: (from, to) => FlowService.Connect(node, from, to).catch(ui.fail),
+    wireTargets: editing ? (from, kind) => FlowService.WireTargets(node, from, kind) : undefined,
+    onfail: (step) => FlowService.RouteFailure(node, step, '').catch(ui.fail),
+    onoutcome: (from, outcome, to) => FlowService.ConnectOutcome(node, from, outcome, to).catch(ui.fail),
+    onaddon: openPopupOn,
+    onarrow: (from, to, outcomes) => FlowService.SetArrow(node, from, to, outcomes).catch(ui.fail),
+    onlocked: tellLocked,
+    oncollapse: (unit, on) => FlowService.Collapse(node, unit, on),
+    onopen: (step) => openStepTarget(node, step),
+    onaddcase: (id) => FlowService.AddCaseTo(node, id),
+    onaddinlane: openPopupInLane,
+    oncontext: stepMenu,
+    onadd: editing ? openPopup : undefined,
+    ontoolbar: editing ? onTool : undefined,
+    oncolour: editing ? onColour : undefined,
+    onarrows: editing ? onArrows : undefined,
+    oncase: editing ? openCase : undefined,
+    onnote: editing ? onNote : undefined,
+    ongroup: editing ? onGroup : undefined,
+    onedgerow: openIO,
+    onmoveinput: editing ? (from, to) => FlowService.MoveInput(node, from, to).catch(ui.fail) : undefined,
+    onaddinput: editing ? addInput : undefined,
+    onaddoutput: editing ? addOutput : undefined,
+    ondrag: onDrag,
+    ondrop: onDrop,
+    oncancel: () => (slot = null),
+    onviewchange: (v) => (app.canvasViews[node] = v),
+    ondata: editing ? onData : undefined,
+  })
 </script>
 
 {#snippet outputDock(step: string, pinned: boolean, pin: () => void)}
@@ -607,48 +642,20 @@
       <Canvas
         bind:this={canvas}
         diagram={view.diagram}
-        cards={view.cards}
+        cards={dense(view.cards)}
         data={view.data}
         selection={view.selection}
-        {statuses}
-        {results}
+        statuses={dense(statuses)}
+        results={dense(results)}
         {through}
         {slot}
         editable={editing}
-        onselect={selectOnCanvas}
-        onconnect={(from, to) => FlowService.Connect(node, from, to).catch(ui.fail)}
-        wireTargets={editing ? (from, kind) => FlowService.WireTargets(node, from, kind) : undefined}
-        onfail={(step) => FlowService.RouteFailure(node, step, '').catch(ui.fail)}
-        onoutcome={(from, outcome, to) => FlowService.ConnectOutcome(node, from, outcome, to).catch(ui.fail)}
-        onaddon={openPopupOn}
-        onarrow={(from, to, outcomes) => FlowService.SetArrow(node, from, to, outcomes).catch(ui.fail)}
-        onlocked={tellLocked}
-        oncollapse={(unit, on) => FlowService.Collapse(node, unit, on)}
-        onopen={(step) => openStepTarget(node, step)}
-        onaddcase={(id) => FlowService.AddCaseTo(node, id)}
-        onaddinlane={openPopupInLane}
-        oncontext={stepMenu}
-        onadd={editing ? openPopup : undefined}
-        ontoolbar={editing ? onTool : undefined}
-        oncolour={editing ? onColour : undefined}
-        onarrows={editing ? onArrows : undefined}
-        oncase={editing ? openCase : undefined}
-        onnote={editing ? onNote : undefined}
-        ongroup={editing ? onGroup : undefined}
         start={view.start}
         end={view.end}
-        onedgerow={openIO}
-        onmoveinput={editing ? (from, to) => FlowService.MoveInput(node, from, to).catch(ui.fail) : undefined}
-        onaddinput={editing ? addInput : undefined}
-        onaddoutput={editing ? addOutput : undefined}
-        ondrag={onDrag}
-        ondrop={onDrop}
-        oncancel={() => (slot = null)}
         initialView={app.canvasViews[node] ?? null}
-        onviewchange={(v) => (app.canvasViews[node] = v)}
         panel={editing ? rowPanel : undefined}
-        ondata={editing ? onData : undefined}
         dock={outputDock}
+        {actions}
       />
       {#if showWrapBar(editing, view.selection.length)}<WrapBar {node} count={view.selection.length} />{/if}
       {#if editing && view.diagram.units.length === 0}

@@ -66,8 +66,8 @@ func messagesOf(in []engine.RecordMessage) []MessageView {
 	out := []MessageView{}
 	for _, m := range in {
 		body := m.Body.Text
-		if body == "" && m.Body.JSON != nil {
-			body = jsonText(m.Body.JSON)
+		if body == "" && m.Body.Parsed() != nil {
+			body = jsonText(m.Body.Parsed())
 		}
 		kind := messageKind(m.Body)
 		hex := ""
@@ -90,7 +90,7 @@ func messageKind(b engine.Body) string {
 	switch {
 	case b.Base64 != "":
 		return "binary"
-	case b.JSON != nil:
+	case b.Parsed() != nil:
 		return "json"
 	case b.Text != "":
 		return "text"

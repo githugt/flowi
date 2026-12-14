@@ -10,7 +10,7 @@ export interface RowNode extends TreeNode {
   groupId?: string
   /** Which section shows this collection: the same collection row is in more than one. */
   section?: 'requests' | 'flows'
-  children?: RowNode[]
+  children?: RowNode[] | null
 }
 
 export type SectionId = 'requests' | 'flows' | 'environments'

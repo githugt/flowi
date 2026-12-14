@@ -26,7 +26,7 @@ describe('context menus of tabs and JSON rows', () => {
   it('Given a flow card When right-clicked Then it selects the card and offers open, skip and, when editing, the edits', () => {
     expect(canvas).toContain('oncontextmenu={(e) =>')
     expect(canvas).toContain('if (e.button === 2) return')
-    expect(flow).toContain('oncontext={stepMenu}')
+    expect(flow).toContain('oncontext: stepMenu')
     expect(flow).toContain("'Open request' : 'Open flow'")
     expect(flow).toMatch(/if \(editing\) \{\s*items\.push\(\{ label: SKIP_LABEL/)
     // A breakpoint is kept with the open flow, not in the file, so the pause item is offered without Edit.

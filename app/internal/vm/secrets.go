@@ -45,7 +45,7 @@ func SecretKey(s flowi.SecretInfo) string {
 // with whether it has a value, and setting or clearing
 // that value in the vault. Values are never read back.
 type Secrets struct {
-	b        Backend
+	b        VaultBackend
 	w        *Worker
 	ws       *Workspace
 	rows     []SecretRow
@@ -56,7 +56,7 @@ type Secrets struct {
 }
 
 // NewSecrets returns the explorer; call Load.
-func NewSecrets(b Backend, w *Worker, ws *Workspace) *Secrets {
+func NewSecrets(b VaultBackend, w *Worker, ws *Workspace) *Secrets {
 	return &Secrets{b: b, w: w, ws: ws}
 }
 

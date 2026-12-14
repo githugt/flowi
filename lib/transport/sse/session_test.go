@@ -115,7 +115,7 @@ func TestSession_Unread_should_count_the_events_no_receive_has_taken(t *testing.
 	_, recvErr := sess.Receive(t.Context(), transport.Receive{Count: 1, Timeout: 5 * time.Second})
 	deadline := time.Now().Add(5 * time.Second)
 	for unread.Unread() < 2 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond) // real socket: the reader goroutine buffers events with no hook
 	}
 
 	// Assert

@@ -31,6 +31,8 @@ type OperationView struct {
 	Statuses   []StatusView `json:"statuses"`
 	Read       []string     `json:"read"`   // response fields a flow reads
 	Unread     []string     `json:"unread"` // response fields no flow reads
+	// Undocumented are the statuses a run got that the description does not document.
+	Undocumented []int `json:"undocumented"`
 }
 
 // CoverageView is the coverage of the flows against the descriptions, with its totals.
@@ -42,6 +44,8 @@ type CoverageView struct {
 	StatusesTotal   int             `json:"statusesTotal"`
 	FieldsRead      int             `json:"fieldsRead"`
 	FieldsTotal     int             `json:"fieldsTotal"`
+	// UndocumentedStatuses counts the statuses runs got that no description documents.
+	UndocumentedStatuses int `json:"undocumentedStatuses"`
 }
 
 // ReadView is one read a change breaks, and why.
@@ -91,7 +95,7 @@ func (s *ChecksService) Coverage(collection string) (CoverageView, error) {
 	}
 	v := CoverageView{Operations: []OperationView{}}
 	for _, op := range cov.Operations {
-		o := OperationView{Collection: op.Collection, Request: op.Request, Version: op.Version, Used: nonNil(op.Used), Read: nonNil(op.Read), Unread: nonNil(op.Unread), Statuses: []StatusView{}}
+		o := OperationView{Collection: op.Collection, Request: op.Request, Version: op.Version, Used: nonNil(op.Used), Read: nonNil(op.Read), Unread: nonNil(op.Unread), Undocumented: append([]int{}, op.Undocumented...), Statuses: []StatusView{}}
 		for _, st := range op.Statuses {
 			o.Statuses = append(o.Statuses, StatusView{Status: st.Status, Seen: st.Seen})
 		}
@@ -99,6 +103,7 @@ func (s *ChecksService) Coverage(collection string) (CoverageView, error) {
 	}
 	t := cov.Totals()
 	v.OperationsUsed, v.OperationsTotal, v.StatusesSeen, v.StatusesTotal, v.FieldsRead, v.FieldsTotal = t.Used, t.Operations, t.SeenStatuses, t.Statuses, t.ReadFields, t.Fields
+	v.UndocumentedStatuses = t.UndocumentedStatuses
 	return v, nil
 }
 

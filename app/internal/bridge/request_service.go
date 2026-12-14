@@ -32,25 +32,27 @@ type ResponseView struct {
 	Size  string `json:"size"` // the body's size, "" when unknown
 	// Facts is the line about how the response came ("HTTP/2 · gzip 12 KB → 340 KB · 2 redirects"), and Hops the redirects it
 	// passed through, one line each.
-	Facts        string          `json:"facts"`
-	Hops         []string        `json:"hops"`
-	Passed       bool            `json:"passed"`
-	Status       string          `json:"status"` // the engine's status: passed, failed, error…
-	Code         string          `json:"code"`   // what the Response tab shows after its name: the HTTP status, the gRPC code, or the engine's status
-	Reason       string          `json:"reason"` // the HTTP status in words ("Not Found"); "" for another kind of code
-	Origin       string          `json:"origin"` // where a response that was not sent just now came from; "" otherwise
-	Sent         []PartView      `json:"sent"`
-	Received     []PartView      `json:"received"`
-	Diags        []string        `json:"diags"`
-	CheckResults []CheckEvalView `json:"checkResults"`       // what the send itself said about each check it ran, in order
-	Checks       []string        `json:"checks"`             // the checks (assert lines) this response judged; ones added or edited since are untried
-	Extracted    []ExtractedView `json:"extracted"`          // what each extraction the send tried took from the response; ones added or renamed since are absent
-	BodyJSON     any             `json:"bodyJson,omitempty"` // the parsed JSON body, for the tree; absent for other bodies and large ones
-	BodyXML      string          `json:"bodyXml,omitempty"`  // the body text of an XML response (not HTML), for the tree and the multi-status list; absent otherwise and when large
-	Phases       []PhaseView     `json:"phases"`
-	Messages     []MessageView   `json:"messages"`
-	Table        *TableView      `json:"table,omitempty"`    // the rows of a dataset response
-	BodyNote     string          `json:"bodyNote,omitempty"` // why no body shows: it was large and went to a file
+	Facts    string     `json:"facts"`
+	Hops     []string   `json:"hops"`
+	Passed   bool       `json:"passed"`
+	Status   string     `json:"status"` // the engine's status: passed, failed, error…
+	Code     string     `json:"code"`   // what the Response tab shows after its name: the HTTP status, the gRPC code, or the engine's status
+	Reason   string     `json:"reason"` // the HTTP status in words ("Not Found"); "" for another kind of code
+	Origin   string     `json:"origin"` // where a response that was not sent just now came from; "" otherwise
+	Sent     []PartView `json:"sent"`
+	Received []PartView `json:"received"`
+	Diags    []string   `json:"diags"`
+	// Conformance is what the response check (validate_responses) said about this response, apart from Diags.
+	Conformance  []vm.ConformanceFinding `json:"conformance"`
+	CheckResults []CheckEvalView         `json:"checkResults"`       // what the send itself said about each check it ran, in order
+	Checks       []string                `json:"checks"`             // the checks (assert lines) this response judged; ones added or edited since are untried
+	Extracted    []ExtractedView         `json:"extracted"`          // what each extraction the send tried took from the response; ones added or renamed since are absent
+	BodyJSON     any                     `json:"bodyJson,omitempty"` // the parsed JSON body, for the tree; absent for other bodies and large ones
+	BodyXML      string                  `json:"bodyXml,omitempty"`  // the body text of an XML response (not HTML), for the tree and the multi-status list; absent otherwise and when large
+	Phases       []PhaseView             `json:"phases"`
+	Messages     []MessageView           `json:"messages"`
+	Table        *TableView              `json:"table,omitempty"`    // the rows of a dataset response
+	BodyNote     string                  `json:"bodyNote,omitempty"` // why no body shows: it was large and went to a file
 	// BodyKind says what the body is, for picking a viewer: none, json, xml, html, image, pdf, text or binary; ""
 	// for a response with no single body (messages, gRPC, a query). ContentType is the type it came as.
 	BodyKind    string `json:"bodyKind"`
@@ -67,6 +69,11 @@ type ResponseView struct {
 	// Older is set when the send after this response was refused or failed without a response of its own, so this one
 	// is the previous response, kept on screen.
 	Older bool `json:"older,omitempty"`
+	// ShowsPrevious is set when the response under a failed send's banner is an older one that is really shown (Older, and
+	// with something to see): the banner then speaks of "the previous response" and the response is dimmed.
+	ShowsPrevious bool `json:"showsPrevious,omitempty"`
+	// HeaderCount is how many header rows the response lists (the headers, and a gRPC call's trailers).
+	HeaderCount int `json:"headerCount"`
 }
 
 // RequestView is an open request as its screen shows it.
@@ -125,6 +132,14 @@ type RequestView struct {
 	FlowiOverlays     []FlowiOverlayView `json:"flowiOverlays"`     // those of the collection
 	FlowiOverlayNotes []string           `json:"flowiOverlayNotes"` // what the chosen one does not fit or has drifted from
 	FlowiOverlayMarks []FlowiOverlayMark `json:"flowiOverlayMarks"` // the header and query rows the chosen overlays set
+
+	// What the editor and the response pane decide from this request, worked out in vm (requestrules.go).
+	Sections      vm.EditorSections `json:"sections"`      // the sections it has: all, the ones drawn as tabs, the ones Simple names
+	CheckContext  string            `json:"checkContext"`  // what a check or an extract on it can read
+	CheckExample  string            `json:"checkExample"`  // the example the checks' help gives
+	SimpleBody    string            `json:"simpleBody"`    // the choice Simple mode's body picker shows
+	Hooks         vm.HookSummary    `json:"hooks"`         // how the hooks of the last send went
+	ShowsMessages bool              `json:"showsMessages"` // the response pane has a Messages tab
 }
 
 // ExchangeChoice is one send of the request in the response picker.
@@ -406,6 +421,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	v.Exchanges = exchangesOf(s.app.history.Items(), t, o.shown)
 	hasPost := slices.ContainsFunc(v.Pipeline, func(p PipelineRowView) bool { return p.Kind == "section" && strings.EqualFold(p.Title, postHooksTitle) })
 	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(s.app.backend, t.Collection, r.Current()), last, hasPost)...)
+	s.decide(&v)
 	switch ex, ok := s.app.send.LastFor(t); {
 	case o.shown != nil:
 		v.Response = s.responseFor(o, *o.shown, true, false)
@@ -440,12 +456,14 @@ func isXMLType(contentType string) bool {
 func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 	rv := &ResponseView{
 		Title: ex.Title, At: ex.At.Local().Format(time.TimeOnly), Passed: ex.Result.Status == engine.StatusPassed,
-		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
+		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
 	}
 	for _, e := range vm.ExtractedOf(ex) {
 		rv.Extracted = append(rv.Extracted, ExtractedView{Name: e.Name, Value: e.Value, Found: e.Found})
 	}
-	rv.Diags = append(rv.Diags, vm.DiagLines(ex.Result.Diags)...)
+	rest, conform := vm.SplitConformance(ex.Result.Diags)
+	rv.Diags = append(rv.Diags, vm.DiagLines(rest)...)
+	rv.Conformance = append(rv.Conformance, conform...)
 	for _, c := range ex.Result.Checks {
 		rv.CheckResults = append(rv.CheckResults, CheckEvalView{Line: c.Line, Verdict: c.Verdict, Note: c.Note})
 	}
@@ -454,8 +472,8 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 		rv.Code = codeOf(rec, rv.Code)
 		rv.Reason = reasonOf(rec)
 		detail := vm.NodeDetail{Status: "sent", Record: rec}
-		if rec.Body.JSON != nil && rec.Body.Size <= maxTreeBody {
-			rv.BodyJSON = rec.Body.JSON
+		if rec.Body.Parsed() != nil && rec.Body.Size <= maxTreeBody {
+			rv.BodyJSON = rec.Body.Parsed()
 		}
 		if isXMLType(rec.Body.ContentType) && rec.Body.Text != "" && rec.Body.Size <= maxTreeBody {
 			rv.BodyXML = rec.Body.Text
@@ -481,6 +499,7 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 		}
 		rv.NoReply = vm.NoReply(rec, ex.Result.Status)
 	}
+	rv.HeaderCount = headerCountOf(rv.Received)
 	return rv
 }
 
@@ -557,6 +576,7 @@ type ResponseDiffView struct {
 	Truncated    int          `json:"truncated"`
 	Hidden       int          `json:"hidden"`   // credential-named values left out of the comparison
 	Volatile     int          `json:"volatile"` // headers that change on every send, skipped
+	Ignored      int          `json:"ignored"`  // changes left out because their field is ignored
 }
 
 func changeViews(cs []respdiff.Change) []ChangeView {
@@ -570,7 +590,7 @@ func changeViews(cs []respdiff.Change) []ChangeView {
 // ComparePrevious compares the response the request shows with the one sent before it (the same request and
 // version, from this session's history): the status, the headers, and the body by JSON path or by line.
 func (s *RequestService) ComparePrevious(node string) (ResponseDiffView, error) {
-	return s.compare(node, 0)
+	return s.compare(node, 0, nil)
 }
 
 // CompareWith compares the response the request shows with another send of the same request, by its id in the
@@ -578,11 +598,17 @@ func (s *RequestService) ComparePrevious(node string) (ResponseDiffView, error) 
 // the request: the person picked it, to see what a version changed in the answer. Without an id the comparison is
 // with the send before, of the same version, as it always was.
 func (s *RequestService) CompareWith(node string, id int) (ResponseDiffView, error) {
-	return s.compare(node, id)
+	return s.compare(node, id, nil)
+}
+
+// CompareIgnoring is CompareWith that leaves out the fields of the body that ignore names, as JSONPath patterns
+// ($.items[*].id): the fields that change on every send. The library parses the patterns and counts what it left out.
+func (s *RequestService) CompareIgnoring(node string, id int, ignore []string) (ResponseDiffView, error) {
+	return s.compare(node, id, ignore)
 }
 
 // compare diffs the shown response with the send before it (with == 0) or with the send called with.
-func (s *RequestService) compare(node string, with int) (ResponseDiffView, error) {
+func (s *RequestService) compare(node string, with int, ignore []string) (ResponseDiffView, error) {
 	type result struct {
 		view ResponseDiffView
 		err  error
@@ -623,13 +649,13 @@ func (s *RequestService) compare(node string, with int) (ResponseDiffView, error
 		if newer.ID != 0 && older.ID > newer.ID {
 			older, newer = newer, older
 		}
-		d := respdiff.Compare(*older.Result.Record, *newer.Result.Record, respdiff.Options{})
+		d := respdiff.Compare(*older.Result.Record, *newer.Result.Record, respdiff.Options{Ignore: ignore})
 		label := func(ex vm.Exchange) string {
 			return ex.At.Format("15:04:05") + " · " + strconv.Itoa(ex.Result.Record.Status)
 		}
 		ch <- result{view: ResponseDiffView{
 			Older: label(older), Newer: label(newer), OlderVersion: older.Version, NewerVersion: newer.Version, Same: d.Same(), OldStatus: d.OldStatus, NewStatus: d.NewStatus,
-			Headers: changeViews(d.Headers), Body: changeViews(d.Body), BodyMode: d.BodyMode, Truncated: d.Truncated, Hidden: d.Hidden, Volatile: d.Volatile,
+			Headers: changeViews(d.Headers), Body: changeViews(d.Body), BodyMode: d.BodyMode, Truncated: d.Truncated, Hidden: d.Hidden, Volatile: d.Volatile, Ignored: d.Ignored,
 		}}
 	})
 	r, werr := await(w, ch)

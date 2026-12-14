@@ -55,6 +55,8 @@ type Diff struct {
 	// Hidden counts credential-named values left out of the comparison, and Volatile the headers that change on
 	// every send (Date, a request id) and were skipped.
 	Hidden, Volatile int
+	// Ignored counts the changes of a JSON body left out because their path is ignored (Options.Ignore).
+	Ignored int
 }
 
 // Same reports whether the two responses do not differ in anything compared.
@@ -66,6 +68,9 @@ func (d Diff) Same() bool {
 type Options struct {
 	// MaxChanges is how many changes of the body are listed; 0 means 200.
 	MaxChanges int
+	// Ignore are the places of a JSON body to leave out (see Pattern); text that is not a pattern is skipped. A
+	// change at an ignored path is not listed and is counted in Diff.Ignored.
+	Ignore []string
 }
 
 const (
@@ -93,7 +98,8 @@ func Compare(older, newer engine.Record, o Options) Diff {
 	}
 	d := Diff{OldStatus: older.Status, NewStatus: newer.Status}
 	d.Headers = compareHeaders(older.Header, newer.Header, &d)
-	compareBodies(older.Body, newer.Body, o.MaxChanges, &d)
+	ignore, _ := ParsePatterns(o.Ignore)
+	compareBodies(older.Body, newer.Body, o.MaxChanges, ignore, &d)
 	return d
 }
 
@@ -138,17 +144,17 @@ func compareHeaders(a, b []engine.Header, d *Diff) []Change {
 	return out
 }
 
-func compareBodies(a, b engine.Body, limit int, d *Diff) {
+func compareBodies(a, b engine.Body, limit int, ignore []Pattern, d *Diff) {
 	switch {
-	case a.JSON != nil && b.JSON != nil:
+	case a.Parsed() != nil && b.Parsed() != nil:
 		d.BodyMode = "json"
-		ra, na := importers.RedactJSONShared(a.JSON) // only read below
-		rb, nb := importers.RedactJSONShared(b.JSON)
+		ra, na := importers.RedactJSONShared(a.Parsed()) // only read below
+		rb, nb := importers.RedactJSONShared(b.Parsed())
 		d.Hidden += max(na, nb)
 		var c collector
-		c.max = limit
+		c.max, c.ignore = limit, ignore
 		walk(&c, "$", ra, rb)
-		d.Body, d.Truncated = c.out, c.over
+		d.Body, d.Truncated, d.Ignored = c.out, c.over, c.ignored
 	case textOf(a) != "" || textOf(b) != "":
 		d.BodyMode = "text"
 		d.Body, d.Truncated = lineChanges(textOf(a), textOf(b), limit)
@@ -164,8 +170,8 @@ func textOf(b engine.Body) string {
 	if b.Text != "" {
 		return b.Text
 	}
-	if b.JSON != nil {
-		if p, err := json.MarshalIndent(b.JSON, "", "  "); err == nil {
+	if b.Parsed() != nil {
+		if p, err := json.MarshalIndent(b.Parsed(), "", "  "); err == nil {
 			return string(p)
 		}
 	}
@@ -176,6 +182,9 @@ type collector struct {
 	out  []Change
 	over int
 	max  int
+	// ignore are the paths left out, and ignored how many changes were.
+	ignore  []Pattern
+	ignored int
 }
 
 func (c *collector) add(ch Change) {
@@ -186,8 +195,14 @@ func (c *collector) add(ch Change) {
 	c.out = append(c.out, ch)
 }
 
-// skip counts a change beyond the limit, and reports that it need not be written out.
-func (c *collector) skip() bool {
+// skip reports that the change at path need not be written out: it is ignored, or beyond the limit (and counted).
+func (c *collector) skip(path string) bool {
+	for _, p := range c.ignore {
+		if p.Matches(path) {
+			c.ignored++
+			return true
+		}
+	}
 	if len(c.out) < c.max {
 		return false
 	}
@@ -205,12 +220,12 @@ func walk(c *collector, path string, a, b any) {
 				p := path + keyPath(k)
 				if yv, has := y[k]; has {
 					walk(c, p, x[k], yv)
-				} else if !c.skip() {
+				} else if !c.skip(p) {
 					c.add(Change{Path: p, Kind: Removed, Old: show(x[k])})
 				}
 			}
 			for _, k := range slices.Sorted(maps.Keys(y)) {
-				if _, has := x[k]; !has && !c.skip() {
+				if _, has := x[k]; !has && !c.skip(path+keyPath(k)) {
 					c.add(Change{Path: path + keyPath(k), Kind: Added, New: show(y[k])})
 				}
 			}
@@ -223,7 +238,7 @@ func walk(c *collector, path string, a, b any) {
 				switch {
 				case i < len(x) && i < len(y):
 					walk(c, p, x[i], y[i])
-				case c.skip():
+				case c.skip(p):
 				case i < len(x):
 					c.add(Change{Path: p, Kind: Removed, Old: show(x[i])})
 				default:
@@ -233,7 +248,7 @@ func walk(c *collector, path string, a, b any) {
 			return
 		}
 	}
-	if !same(a, b) && !c.skip() {
+	if !same(a, b) && !c.skip(path) {
 		c.add(Change{Path: path, Kind: Changed, Old: show(a), New: show(b)})
 	}
 }

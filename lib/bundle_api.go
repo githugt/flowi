@@ -362,8 +362,8 @@ type replayOf struct {
 	records []engine.Record
 }
 
-// IsReplayCollection says whether the collection was opened from a run bundle.
-func (w *Workspace) IsReplayCollection(id model.ID) bool {
+// isReplayCollection says whether the collection was opened from a run bundle.
+func (w *Workspace) isReplayCollection(id model.ID) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	_, ok := w.replays[id]

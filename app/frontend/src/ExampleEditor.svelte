@@ -37,7 +37,7 @@
 
   onMount(async () => {
     try {
-      const got = (await ExamplesService.Open(node, name)) as unknown as ExampleEdit
+      const got = (await ExamplesService.Open(node, name))
       edit = got
       saved = JSON.stringify(got.doc)
       doc = draft ? { ...draft } : { ...got.doc }
@@ -64,7 +64,7 @@
     const mine = ++latest
     const timer = setTimeout(async () => {
       try {
-        const got = (await ExamplesService.Schema(node, d, true)) as unknown as SchemaView
+        const got = (await ExamplesService.Schema(node, d, true))
         if (mine === latest) schema = got
       } catch {
         if (mine === latest) schema = null
@@ -77,7 +77,7 @@
     if (!doc) return
     try {
       await ExamplesService.Save(node, $state.snapshot(doc))
-      const fresh = (await ExamplesService.Open(node, name)) as unknown as ExampleEdit
+      const fresh = (await ExamplesService.Open(node, name))
       edit = fresh
       saved = JSON.stringify(fresh.doc)
       doc = { ...fresh.doc }
@@ -197,7 +197,7 @@
             {#each doc.when as w, i (i)}
               <div class="cond">
                 <TextInput mono label="Field" value={w.path} ontext={(t) => setWhen(i, { path: t })} />
-                <Select size="sm" label="Test" value={w.test} onchange={(e) => setWhen(i, { test: e.currentTarget.value as ExampleTest })}>
+                <Select size="sm" label="Test" value={w.test} onchange={(e) => setWhen(i, { test: e.currentTarget.value as ExampleTest, ...(e.currentTarget.value === 'jsonpath' ? { path: 'body' } : {}) })}>
                   <option value="missing">is missing</option>
                   <option value="present">is present</option>
                   <option value="equals">equals</option>

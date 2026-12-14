@@ -404,7 +404,7 @@ func TestRun_Given_a_named_consumer_When_the_run_ends_Then_no_message_is_left_in
 		if time.Now().After(deadline) {
 			t.Fatalf("%d messages are still in flight after the run ended", info.NumAckPending)
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond) // polls the in-process NATS server for its ack state; no hook
 	}
 }
 

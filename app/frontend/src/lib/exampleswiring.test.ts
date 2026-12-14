@@ -7,17 +7,15 @@ import schema from '../ExampleSchema.svelte?raw'
 import tryout from '../ExampleTry.svelte?raw'
 import feed from '../ExamplesFeed.svelte?raw'
 import replayer from '../ReplayerScreen.svelte?raw'
-import { asyncSections } from './asyncsections'
 import { nodeUi, setNodeUi } from './nodeui'
-import type { RequestView } from './types'
 
 describe('examples wiring', () => {
   it('should show the Examples tab where the stored responses were, for every kind of request', () => {
     // Before: the tab was called Responses and listed saved files with no way to write an example.
-    expect(editor.match(/'Examples'/g)?.length).toBeGreaterThanOrEqual(3)
+    // The sections of every kind come from Go (vm.Sections), whose test checks each has Examples.
+    expect(editor).toContain('view.sections.all')
     expect(editor).not.toContain("'Responses'")
     expect(editor).toContain('<ExamplesTab {view} />')
-    expect(asyncSections({ async: { block: { Protocol: 'kafka' }, credentials: [] } } as unknown as RequestView)).toContain('Examples')
   })
 
   it('should keep the open example and what was typed in it for the node, across a tab switch', () => {

@@ -139,7 +139,7 @@ func (f *frame) scope(r *runner) template.Scope {
 	if f.hasItem {
 		values["item"], values["index"] = f.item, f.index
 	}
-	return template.Scope{Values: values, Bare: []string{"vars", "inputs", "env", "saved"}, Gen: r.gen}
+	return template.Scope{Values: values, Bare: []string{"vars", "inputs", "env", "saved"}, Gen: r.gen, Cache: r.deps.Exprs}
 }
 
 // outputs holds nodes.<id> for one frame layer: written once per id,

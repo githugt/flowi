@@ -60,7 +60,7 @@ type JournalEntry struct {
 //
 // A response saved by a step of a flow is part of that run's entry and gets none of its own. A request or flow that
 // no longer exists is left out: there is nothing to open.
-func Journal(b Backend, cols []model.Collection, drafts map[model.ID]bool, sent []Exchange, now time.Time) []JournalEntry {
+func Journal(b JournalBackend, cols []model.Collection, drafts map[model.ID]bool, sent []Exchange, now time.Time) []JournalEntry {
 	out, runs := journalRuns(b, cols, drafts, now)
 	seen := map[string]bool{} // record ids already listed
 	for _, ex := range sent {
@@ -106,7 +106,7 @@ func Journal(b Backend, cols []model.Collection, drafts map[model.ID]bool, sent 
 
 // journalRuns are the entries of the saved flow runs, and the ids of every run read (part runs and checks included),
 // whose saved responses are not sends of their own.
-func journalRuns(b Backend, cols []model.Collection, drafts map[model.ID]bool, now time.Time) ([]JournalEntry, map[string]bool) {
+func journalRuns(b JournalBackend, cols []model.Collection, drafts map[model.ID]bool, now time.Time) ([]JournalEntry, map[string]bool) {
 	var out []JournalEntry
 	ids := map[string]bool{}
 	for _, f := range FlowOptionsOf(cols) {
@@ -144,7 +144,7 @@ func journalRuns(b Backend, cols []model.Collection, drafts map[model.ID]bool, n
 }
 
 // runReason names the first step of a run that failed, and what it answered.
-func runReason(b Backend, target flowi.FlowTarget, r flowi.RunSummary) string {
+func runReason(b JournalBackend, target flowi.FlowTarget, r flowi.RunSummary) string {
 	i := slices.IndexFunc(r.Nodes, func(n flowi.RunNodeSummary) bool { return n.Status == "failed" || n.Status == "error" })
 	if i < 0 {
 		return ""
@@ -300,4 +300,10 @@ func JournalDay(at, now time.Time) string {
 		return at.Format("2 January")
 	}
 	return at.Format("2 January 2006")
+}
+
+// JournalBackend is what Journal uses of the workspace.
+type JournalBackend interface {
+	ResponsesBackend
+	SavedRunsBackend
 }

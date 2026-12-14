@@ -26,7 +26,7 @@ const schedule = (patch: Partial<ScheduleView> = {}): ScheduleView => ({
 })
 const failedLast = () => ({ status: 'failed', bad: true, run: 'R2', at: ago(9), took: '6 m 12 s', trigger: 'schedule nightly', env: 'staging' })
 
-const view = (schedules: ScheduleView[]): SchedulesView => ({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '' }, schedules, flows: [], environments: [], triggerAddr: '', hasToken: false })
+const view = (schedules: ScheduleView[]): SchedulesView => ({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '', error: '' }, schedules, flows: [], environments: [], triggerAddr: '', hasToken: false })
 
 function show(schedules: ScheduleView[]) {
   fake.answer('SchedulesService.State', () => view(schedules))

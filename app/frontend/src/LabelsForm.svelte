@@ -32,7 +32,7 @@
   const sig = $derived(JSON.stringify([row?.status, row?.tags]))
   const load = () =>
     WorkspaceService.Labels(node)
-      .then((v) => (view = v as unknown as LabelsView))
+      .then((v) => (view = v))
       .catch((e) => (error = errorText(e)))
   onMount(() => void load())
   $effect(() => {

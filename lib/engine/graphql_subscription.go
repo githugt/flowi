@@ -154,8 +154,8 @@ func (x *execution) checkSubscriptionErrors() {
 	}
 	var events []any
 	for _, m := range x.record.Messages {
-		if m.Direction == directionRecvd && m.Body.JSON != nil {
-			events = append(events, m.Body.JSON)
+		if m.Direction == directionRecvd && m.Body.Parsed() != nil {
+			events = append(events, m.Body.Parsed())
 		}
 	}
 	x.reportGraphQLErrors(events, "")

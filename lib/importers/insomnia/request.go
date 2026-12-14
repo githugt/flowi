@@ -159,32 +159,36 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	switch typ := str(a["type"]); typ {
 	case "", "none":
 	case "bearer":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Bearer(t.unref(str(a["token"])))})
+		t.SetBearer(v, t.unref(str(a["token"])))
 	case "basic":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(t.unref(str(a["username"])), t.unref(str(a["password"])))})
+		t.SetBasic(v, t.unref(str(a["username"])), t.unref(str(a["password"])))
 	case "apikey":
-		key := cmp.Or(str(a["key"]), "api_key")
-		out := t.APIKey(key, t.unref(str(a["value"])))
-		if str(a["addTo"]) == "queryParams" {
-			v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})
-		} else {
-			v.Headers = append(v.Headers, model.KeyValue{Key: key, Value: out})
-		}
+		t.SetAPIKey(v, str(a["key"]), t.unref(str(a["value"])), str(a["addTo"]) == "queryParams")
 	case "oauth2":
 		t.oauth2(a, v)
-	case "digest":
-		v.Auth = t.AuthBlock(model.AuthDigest, "username", t.unref(str(a["username"])), "password", t.unref(str(a["password"])))
-	case "hawk":
-		v.Auth = t.AuthBlock(model.AuthHawk, "id", t.unref(str(a["id"])), "key", t.unref(str(a["key"])), "algorithm", strings.ToLower(strings.ReplaceAll(str(a["algorithm"]), "-", "")), "ext", str(a["ext"]))
-	case "oauth1":
-		v.Auth = t.AuthBlock(model.AuthOAuth1, "consumer_key", t.unref(str(a["consumerKey"])), "consumer_secret", t.unref(str(a["consumerSecret"])),
-			"token", t.unref(str(a["tokenKey"])), "token_secret", t.unref(str(a["tokenSecret"])), "signature_method", str(a["signatureMethod"]),
-			"realm", str(a["realm"]), "verifier", str(a["verifier"]), "callback", str(a["callback"]))
-	case "iam":
-		v.Auth = t.AuthBlock(model.AuthAWSSigV4, "access_key_id", t.unref(str(a["accessKeyId"])), "secret_access_key", t.unref(str(a["secretAccessKey"])),
-			"session_token", t.unref(str(a["sessionToken"])), "region", str(a["region"]), "service", str(a["service"]))
+	case "digest", "hawk", "oauth1", "iam":
+		t.SetAuthBlock(v, insomniaAuthRules()[typ], func(src string, plain bool) string {
+			if plain {
+				return str(a[src])
+			}
+			return t.unref(str(a[src]))
+		})
 	default:
 		t.Item.Unmapped("auth type "+typ, "left out", "set the credentials up with headers or a pre-hook")
+	}
+}
+
+// insomniaAuthRules are the auth types that become an auth block, with the Insomnia field each parameter comes from.
+func insomniaAuthRules() map[string]importers.AuthRule {
+	return map[string]importers.AuthRule{
+		"digest": {Scheme: model.AuthDigest, Fields: []importers.AuthField{{Key: "username", Src: "username"}, {Key: "password", Src: "password"}}},
+		"hawk": {Scheme: model.AuthHawk, Fields: []importers.AuthField{{Key: "id", Src: "id"}, {Key: "key", Src: "key"},
+			{Key: "algorithm", Src: "algorithm", Plain: true, Algorithm: true}, {Key: "ext", Src: "ext", Plain: true}}},
+		"oauth1": {Scheme: model.AuthOAuth1, Fields: []importers.AuthField{{Key: "consumer_key", Src: "consumerKey"}, {Key: "consumer_secret", Src: "consumerSecret"},
+			{Key: "token", Src: "tokenKey"}, {Key: "token_secret", Src: "tokenSecret"}, {Key: "signature_method", Src: "signatureMethod", Plain: true},
+			{Key: "realm", Src: "realm", Plain: true}, {Key: "verifier", Src: "verifier", Plain: true}, {Key: "callback", Src: "callback", Plain: true}}},
+		"iam": {Scheme: model.AuthAWSSigV4, Fields: []importers.AuthField{{Key: "access_key_id", Src: "accessKeyId"}, {Key: "secret_access_key", Src: "secretAccessKey"},
+			{Key: "session_token", Src: "sessionToken"}, {Key: "region", Src: "region", Plain: true}, {Key: "service", Src: "service", Plain: true}}},
 	}
 }
 

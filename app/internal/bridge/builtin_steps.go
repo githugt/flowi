@@ -74,7 +74,7 @@ func (s *RequestService) SetSchemasInfer(node string, on bool) {
 
 // schemasOn says whether schemas.infer is on for a request version: its own
 // setting when it has one, else what the collection resolves to.
-func schemasOn(b vm.Backend, collection model.ID, v model.RequestVersion) bool {
+func schemasOn(b vm.PreferencesBackend, collection model.ID, v model.RequestVersion) bool {
 	if own, ok := v.Settings[schemaSetting].(bool); ok {
 		return own
 	}

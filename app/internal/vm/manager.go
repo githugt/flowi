@@ -29,7 +29,7 @@ type CollectionRow struct {
 // Manager is the workspace manager (design §10.4): mount, unmount, locate
 // missing collections, create new ones, and see dependency status.
 type Manager struct {
-	b        Backend
+	b        ManagerBackend
 	w        *Worker
 	ws       *Workspace
 	rows     []CollectionRow
@@ -38,7 +38,7 @@ type Manager struct {
 }
 
 // NewManager returns the manager; ws is reloaded after every action.
-func NewManager(b Backend, w *Worker, ws *Workspace) *Manager {
+func NewManager(b ManagerBackend, w *Worker, ws *Workspace) *Manager {
 	return &Manager{b: b, w: w, ws: ws}
 }
 
@@ -65,7 +65,7 @@ func (m *Manager) Load() {
 	})
 }
 
-func managerRows(b Backend) []CollectionRow {
+func managerRows(b ManagerBackend) []CollectionRow {
 	cs, paths := b.Collections(), b.MountedPaths()
 	loaded := map[model.ID]bool{}
 	for _, c := range cs {
@@ -223,4 +223,10 @@ func (m *Manager) NewCollectionThen(name, location string, done func(error)) {
 		return
 	}
 	m.settle(func() error { _, err := m.b.InitCollection(location, name); return err }, done)
+}
+
+// ManagerBackend is what Manager uses of the workspace.
+type ManagerBackend interface {
+	CollectionsBackend
+	PreferencesBackend
 }

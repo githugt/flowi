@@ -25,6 +25,7 @@ export function sectionCounts(view: RequestView): Record<string, number> {
     Variables: size(view.current.Variables),
     Extract: size(view.current.Extract),
     Assert: size(view.current.Assert),
+    Trace: size(view.current.Trace),
     Hooks: size(view.hookChain),
   }
 }
@@ -56,6 +57,7 @@ export function sectionConfigured(view: RequestView, section: string): boolean {
     case 'Settings': return hasValue(v.Settings)
     case 'Extract': return size(v.Extract) > 0
     case 'Assert': return size(v.Assert) > 0
+    case 'Trace': return size(v.Trace) > 0
     case 'Outcomes': return size(v.Outcomes) > 0
   }
   return false

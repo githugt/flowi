@@ -47,6 +47,7 @@ func (s *RequestService) responseFor(o *openRequest, ex vm.Exchange, history, re
 		rv.Diagnosis = nil // what is on screen is not what failed
 		rv.Older = true
 	}
+	rv.ShowsPrevious = vm.ShowsPreviousResponse(rv.Older, rv.NoReply)
 	s.responses++
 	rv.Rev = s.responses
 	o.rendered = renderedResponse{key: key, view: rv}

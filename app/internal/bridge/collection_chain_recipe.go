@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -96,7 +97,7 @@ func thingOf(r model.Request) string {
 		return folder[len(folder)-1]
 	}
 	if len(name) == 0 {
-		if res := resourceWords(resourceOf(r)); len(res) > 0 {
+		if res := resourceWords(analysis.ResourceOf(r)); len(res) > 0 {
 			return res[len(res)-1]
 		}
 		return ""
@@ -170,12 +171,12 @@ func checkOptions(c model.Collection, goal model.Request, tokenURLs map[string]b
 // none, because reading what was deleted answers "not found", which a step takes as a failure.
 func defaultCheck(c model.Collection, goal model.Request, links PageLinks, tokenURLs map[string]bool) string {
 	v := defaultVersionOf(goal)
-	if goalKind(goal, tokenURLs) != goalChange || v.Async != nil || v.SQL() != nil || methodOf(goal) == "DELETE" {
+	if goalKind(goal, tokenURLs) != goalChange || v.Async != nil || v.SQL() != nil || analysis.MethodOf(goal) == "DELETE" {
 		return ""
 	}
 	thing := thingOf(goal)
 	for _, r := range checkOptions(c, goal, tokenURLs) {
-		if methodOf(r) != "GET" {
+		if analysis.MethodOf(r) != "GET" {
 			continue
 		}
 		takesID := slices.ContainsFunc(links.Inputs, func(li PageLinkInput) bool {
@@ -220,8 +221,8 @@ func rowsOf(facts chainFacts, request string) (list string, columns []string) {
 	byList := map[string][]string{}
 	var order []string
 	for _, f := range facts.fields {
-		l, column, ok := listField(f.field)
-		if f.request != request || !ok {
+		l, column, ok := listField(f.Field)
+		if f.Request != request || !ok {
 			continue
 		}
 		if _, seen := byList[l]; !seen {

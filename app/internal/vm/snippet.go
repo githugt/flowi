@@ -23,7 +23,7 @@ const secretPlaceholder = "<secret>"
 // library without sending, as one of the snippet formats. With secrets
 // excluded (the default) their values never leave the library.
 type Snippet struct {
-	b        Backend
+	b        RequestsBackend
 	w        *Worker
 	ws       *Workspace
 	req      *Request
@@ -42,7 +42,7 @@ type Snippet struct {
 
 // NewSnippet returns the snippet view-model of req. excludeSecrets is the
 // starting state of the exclude toggle (ui.snippet_exclude_secrets).
-func NewSnippet(b Backend, w *Worker, ws *Workspace, req *Request, excludeSecrets bool) *Snippet {
+func NewSnippet(b RequestsBackend, w *Worker, ws *Workspace, req *Request, excludeSecrets bool) *Snippet {
 	s := &Snippet{b: b, w: w, ws: ws, req: req, format: snippet.Curl, exclude: excludeSecrets}
 	ws.OnChange(s.EnvironmentChanged)
 	return s

@@ -23,7 +23,7 @@ func echoed(t *testing.T, rec *Record) map[string]any {
 	if rec == nil {
 		t.Fatal("no record")
 	}
-	m, ok := rec.Body.JSON.(map[string]any)
+	m, ok := rec.Body.Parsed().(map[string]any)
 	if !ok {
 		t.Fatalf("body is not JSON: %+v", rec.Body)
 	}
@@ -463,7 +463,7 @@ func TestSend_Given_non_utf8_and_invalid_json_and_204_Then_recorded_and_saved(t 
 		check func(b Body) bool
 	}{
 		{"/binary", func(b Body) bool { return b.Base64 != "" && b.Text == "" }},
-		{"/badjson", func(b Body) bool { return b.ParseErr != "" && b.Text == "{not json" && b.JSON == nil }},
+		{"/badjson", func(b Body) bool { return b.ParseError() != "" && b.Text == "{not json" && b.Parsed() == nil }},
 		{"/nocontent", func(b Body) bool { return b.Size == 0 && b.Text == "" }},
 	}
 	for _, tt := range tests {
@@ -738,7 +738,7 @@ func TestSend_Given_large_integers_in_json_Then_kept_exact_in_record_extracts_an
 	if res.Status != StatusPassed {
 		t.Fatalf("status %s %v", res.Status, res.Diags)
 	}
-	data, _ := json.Marshal(res.Record.Body.JSON)
+	data, _ := json.Marshal(res.Record.Body.Parsed())
 	if !strings.Contains(string(data), `"id":9007199254740993`) {
 		t.Fatalf("record body %s", data)
 	}

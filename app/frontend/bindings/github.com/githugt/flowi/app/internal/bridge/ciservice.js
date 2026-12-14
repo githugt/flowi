@@ -30,5 +30,18 @@ export function Plan(nodes, env) {
     }));
 }
 
+/**
+ * PlanTest is the `flowi test` plan for the environment env and the options chosen in the dialog.
+ * @param {string} env
+ * @param {vm$0.CITestOptions} opts
+ * @returns {$CancellablePromise<vm$0.CITestPlan>}
+ */
+export function PlanTest(env, opts) {
+    return $Call.ByID(4197854596, env, opts).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
 // Private type creation functions
 const $$createType0 = vm$0.CIPlan.createFrom;
+const $$createType1 = vm$0.CITestPlan.createFrom;

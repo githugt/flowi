@@ -59,7 +59,7 @@ const bodyShowLimit = 256 * 1024
 func RenderBody(b engine.Body, f ViewFormat) (text, lang string, ok bool) {
 	switch f {
 	case ViewJSON:
-		if b.JSON == nil {
+		if b.Parsed() == nil {
 			return "", "", false
 		}
 		// Before: the view was json.MarshalIndent of the parsed map, which sorts keys, writes & and < as \u0026 and \u003c
@@ -79,7 +79,7 @@ func RenderBody(b engine.Body, f ViewFormat) (text, lang string, ok bool) {
 		enc := json.NewEncoder(&out)
 		enc.SetEscapeHTML(false)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(b.JSON); err != nil {
+		if err := enc.Encode(b.Parsed()); err != nil {
 			return "", "", false
 		}
 		return capText(strings.TrimRight(out.String(), "\n")), LangJSON, true

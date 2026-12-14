@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { childPath } from './jsonpath'
-import { ignorePattern, isIgnored, MAX_IGNORED, parseDiffPath, parseIgnored, parseSteps, patternMatches, treePathOf, withoutPattern, withPattern } from './ignorepaths'
+import { ignorePattern, MAX_IGNORED, parseDiffPath, parseIgnored, parseSteps, treePathOf, withoutPattern, withPattern } from './ignorepaths'
 
 describe('treePathOf', () => {
   it('writes a plain name and an index the way the tree does', () => {
@@ -57,42 +57,6 @@ describe('ignorePattern', () => {
   })
 })
 
-describe('patternMatches', () => {
-  it('matches the same place', () => {
-    expect(patternMatches('$.meta.created_at', '$.meta.created_at')).toBe(true)
-    expect(patternMatches('$.meta.created_at', '$.meta.updated_at')).toBe(false)
-  })
-
-  it('matches any position of a list at [*], and only a position', () => {
-    expect(patternMatches('$.items[*].id', '$.items[0].id')).toBe(true)
-    expect(patternMatches('$.items[*].id', '$.items[41].id')).toBe(true)
-    expect(patternMatches('$.items[*].id', "$.items['0'].id")).toBe(false)
-  })
-
-  it('does not match a field below or above the pattern', () => {
-    expect(patternMatches('$.items[*]', '$.items[0].id')).toBe(false)
-    expect(patternMatches('$.items[*].id', '$.items[0]')).toBe(false)
-    expect(patternMatches('$.items[*].id', '$.other[0].id')).toBe(false)
-  })
-
-  it('treats a key named * as a key, not as a wildcard', () => {
-    expect(patternMatches("$['*']", '$.a')).toBe(false)
-    expect(patternMatches("$['*']", "$['*']")).toBe(true)
-  })
-
-  it('does not match a pattern it cannot read', () => {
-    expect(patternMatches('nonsense', '$.a')).toBe(false)
-  })
-})
-
-describe('isIgnored', () => {
-  it('is true when any pattern covers the path', () => {
-    const patterns = ['$.id', '$.items[*].created_at']
-
-    expect([isIgnored('$.id', patterns), isIgnored('$.items[3].created_at', patterns), isIgnored('$.items[3].qty', patterns), isIgnored('$.id', [])]).toEqual([true, true, false, false])
-  })
-})
-
 describe('withPattern and withoutPattern', () => {
   it('adds a pattern once', () => {
     expect(withPattern(withPattern([], '$.id'), '$.id')).toEqual(['$.id'])
@@ -134,9 +98,8 @@ describe('parseIgnored', () => {
 })
 
 describe('parseSteps', () => {
-  it('reads the steps of a path and of a pattern', () => {
+  it('reads the steps of a path, and not those of a pattern (Go reads patterns)', () => {
     expect(parseSteps("$.a[1]['b c']")).toEqual(['a', 1, 'b c'])
     expect(parseSteps('$.a[*]')).toBeNull()
-    expect(parseSteps('$.a[*]', true)).toHaveLength(2)
   })
 })

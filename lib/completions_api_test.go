@@ -17,7 +17,7 @@ func completionTexts(t *testing.T, w *Workspace, flow, nodePath string) []string
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := w.Completions(target, nodePath)
+	got, err := w.completions(target, nodePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestCompletions_Given_unknown_node_path_Then_error(t *testing.T) {
 	w := demoWorkspace(t)
 	target, _ := w.FindFlow("user-creation", "")
 
-	_, err := w.Completions(target, "$.nodes[99]")
+	_, err := w.completions(target, "$.nodes[99]")
 
 	if err == nil {
 		t.Fatal("no error")

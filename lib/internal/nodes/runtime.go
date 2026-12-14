@@ -228,7 +228,9 @@ type State struct {
 	// Scope returns the template scope for the current state (vars,
 	// request, response, env, secrets, …); it is rebuilt by the engine on
 	// each call so nodes always see the latest values.
-	Scope  func() template.Scope
+	Scope func() template.Scope
+	// Exprs keeps compiled template expressions across node runs (nil: compile each time).
+	Exprs  *template.Cache
 	Emit   Emitter
 	Masker Masker
 	// Secret registers a value derived from a secret (a template result

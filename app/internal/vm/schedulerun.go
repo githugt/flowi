@@ -39,7 +39,7 @@ type UpcomingRun struct {
 // launches one goroutine that waits for the server to finish; Close waits for
 // it.
 type ScheduleRunner struct {
-	b  Backend
+	b  ServingBackend
 	w  *Worker
 	wg tracker
 
@@ -56,7 +56,9 @@ type ScheduleRunner struct {
 }
 
 // NewScheduleRunner returns a stopped runner.
-func NewScheduleRunner(b Backend, w *Worker) *ScheduleRunner { return &ScheduleRunner{b: b, w: w} }
+func NewScheduleRunner(b ServingBackend, w *Worker) *ScheduleRunner {
+	return &ScheduleRunner{b: b, w: w}
+}
 
 // OnChange registers f to run (on the UI goroutine) after anything changes.
 func (r *ScheduleRunner) OnChange(f func()) { r.onChange = append(r.onChange, f) }

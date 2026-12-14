@@ -49,7 +49,7 @@ type TryResult struct {
 // the draft's order. progress is called (on the caller's goroutine) with a step each time it starts or ends, so a
 // window can show where the run is; it may be nil. It returns when the run has ended, also when ctx was cancelled (the
 // result is then what had happened by then). An error is a refusal to start: nothing ran.
-func RunTry(ctx context.Context, b Backend, collection model.ID, draft model.Flow, o flowi.RunOptions, progress func(TryStep)) (TryResult, error) {
+func RunTry(ctx context.Context, b RunnerBackend, collection model.ID, draft model.Flow, o flowi.RunOptions, progress func(TryStep)) (TryResult, error) {
 	running, err := b.TryFlow(ctx, collection, draft, o)
 	if err != nil {
 		return TryResult{}, err
@@ -74,7 +74,7 @@ func RunTry(ctx context.Context, b Backend, collection model.ID, draft model.Flo
 		case engine.RecordCaptured:
 			if i, ok := topLevel(at, ev.Depth, ev.Path, ev.Node); ok {
 				steps[i].Method, steps[i].URL, steps[i].HTTP = ev.Record.Request.Method, withoutQuery(ev.Record.Request.URL), ev.Record.Status
-				bodies[ev.Node] = ev.Record.Body.JSON
+				bodies[ev.Node] = ev.Record.Body.Parsed()
 			}
 		case engine.NodeFinished:
 			if i, ok := topLevel(at, ev.Depth, ev.Path, ev.Node); ok {

@@ -38,7 +38,7 @@ const sinceLooks = 50
 
 // SinceSummary counts what happened in the flows of cols after `since`. It reads run reports, so call it off the UI
 // goroutine. A report that started in the future of `now` (a clock that went back) is counted: it is still after `since`.
-func SinceSummary(b Backend, cols []model.Collection, schedules []model.Schedule, since, now time.Time) Since {
+func SinceSummary(b SavedRunsBackend, cols []model.Collection, schedules []model.Schedule, since, now time.Time) Since {
 	var out Since
 	for _, sc := range schedules {
 		if !sc.Disabled {

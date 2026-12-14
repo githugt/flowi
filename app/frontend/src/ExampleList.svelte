@@ -27,7 +27,7 @@
 
   async function load() {
     try {
-      list = (await ExamplesService.List(node, app.advanced)) as unknown as ExamplesList
+      list = (await ExamplesService.List(node, app.advanced))
       loadError = ''
     } catch (e) {
       loadError = errorText(e)

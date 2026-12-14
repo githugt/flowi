@@ -42,7 +42,7 @@ type IgnoreTarget struct {
 // Problems is the Problems panel: workspace validation, refreshed after
 // loads and saves.
 type Problems struct {
-	b        Backend
+	b        ProblemsBackend
 	w        *Worker
 	ws       *Workspace
 	items    []Problem            // validation problems
@@ -57,7 +57,7 @@ type Problems struct {
 
 // NewProblems returns the panel's view-model; it refreshes whenever ws
 // changes.
-func NewProblems(b Backend, w *Worker, ws *Workspace) *Problems {
+func NewProblems(b ProblemsBackend, w *Worker, ws *Workspace) *Problems {
 	p := &Problems{b: b, w: w, ws: ws, run: map[runKey][]Problem{}, runDiags: map[runKey]diag.List{}}
 	ws.OnChange(p.Refresh)
 	ws.OnFileChanged(func(string) { p.InvalidateIgnored() }) // the ignore file may be what changed
@@ -429,4 +429,10 @@ func plural(n int, word string) string {
 		return "1 " + word
 	}
 	return fmt.Sprintf("%d %ss", n, word)
+}
+
+// ProblemsBackend is what Problems uses of the workspace.
+type ProblemsBackend interface {
+	CollectionsBackend
+	SpecsBackend
 }

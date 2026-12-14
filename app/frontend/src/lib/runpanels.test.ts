@@ -134,7 +134,7 @@ describe('the run drawn on the canvas', () => {
   })
 
   it('Given the wiring Then the canvas takes the run, the box asks for its record, the Runs tab offers it and Run waits', () => {
-    expect(editor).toContain('        {statuses}\n        {results}')
+    expect(editor).toContain('        statuses={dense(statuses)}\n        results={dense(results)}')
     expect(editor).toContain('saved={shown}')
     expect(editor).toContain('Back to live')
     expect(editor).toContain('disabled={!!shown}')

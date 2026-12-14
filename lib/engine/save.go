@@ -135,8 +135,8 @@ func PinExample(rec Record, requestFile, name string) (string, error) {
 		return "", fmt.Errorf("pinning %q: %w", name, ErrExampleName)
 	}
 	var body any = rec.Body.Text
-	if rec.Body.JSON != nil {
-		body = rec.Body.JSON
+	if rec.Body.Parsed() != nil {
+		body = rec.Body.Parsed()
 	}
 	// Before: only the values of known vault secrets were masked, so a login response put its access_token,
 	// refresh_token and Set-Cookie into the repository. The importers' rule for credential names (the one that keeps
@@ -162,7 +162,7 @@ const pinLargeBody = 256 << 10
 // Before: a binary response pinned as an empty body and a 10 MiB JSON was committed, with no word on either.
 func PinWarning(rec Record) string {
 	b := rec.Body
-	if b.Text == "" && b.JSON == nil && (b.Base64 != "" || b.File != "" || b.Size > 0) {
+	if b.Text == "" && b.Parsed() == nil && (b.Base64 != "" || b.File != "" || b.Size > 0) {
 		return "The body is binary or a file, so the example keeps the headers and no body."
 	}
 	if b.Size > pinLargeBody {

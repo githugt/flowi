@@ -275,7 +275,7 @@ func TestClient_Given_mdns_only_host_When_sent_Then_name_resolves_through_the_sy
 		t.Fatal(err)
 	}
 	defer func() { _ = reg.Process.Kill(); _ = reg.Wait() }() // the registration process is ours; its exit status is a kill
-	time.Sleep(2 * time.Second)                               // mDNSResponder needs a moment to publish the record
+	time.Sleep(2 * time.Second)                               // external mDNSResponder process: needs a moment to publish the record
 	c := newClient(t, defaultOptions())
 
 	a := send(t, c, Request{Method: http.MethodGet, URL: fmt.Sprintf("http://%s:%d/", host, port), Header: http.Header{}})

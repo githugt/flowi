@@ -16,7 +16,6 @@ import (
 	"github.com/githugt/flowi/lib/internal/schemareg"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/settings"
-	"github.com/githugt/flowi/lib/template"
 )
 
 // extraConfig is the settings of the trace assertions and the Kafka Schema Registry.
@@ -76,7 +75,7 @@ func (x *execution) renderHeaderSetting(entries []string) (h http.Header, texts 
 		if name = strings.TrimSpace(name); !ok || name == "" {
 			return nil, nil, fmt.Errorf("the header %q is not written Name=value", entry)
 		}
-		tpl, err := template.Parse(strings.TrimSpace(value))
+		tpl, err := x.r.deps.Exprs.Parse(strings.TrimSpace(value))
 		if err != nil {
 			return nil, nil, fmt.Errorf("the header %s: %w", name, err)
 		}

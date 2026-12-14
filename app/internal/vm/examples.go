@@ -82,6 +82,10 @@ func docOf(k ExampleKind, name string, f examplefile.File) ExampleDoc {
 // ErrExampleBody is returned for a body that starts like JSON and is not.
 var ErrExampleBody = errors.New("the body is not valid JSON")
 
+// ErrExampleWhen is returned for a "used when" condition that is malformed: a regular expression that does not
+// compile or a JSONPath that does not parse. The replayer would skip a file that held one.
+var ErrExampleWhen = errors.New("a “used when” condition cannot work")
+
 func fileOf(k ExampleKind, d ExampleDoc) (examplefile.File, error) {
 	body := strings.TrimSpace(d.Body)
 	if body != "" && (body[0] == '{' || body[0] == '[') && !json.Valid([]byte(body)) {
@@ -103,8 +107,16 @@ func fileOf(k ExampleKind, d ExampleDoc) (examplefile.File, error) {
 		if strings.TrimSpace(w.Path) == "" {
 			continue
 		}
-		if w.Test != examplefile.TestEquals {
+		// missing and present have no value, and only a JSONPath test has an expression: a value left over from a
+		// test the person changed away from is dropped, the ones contains, regex and jsonpath compare are kept.
+		if w.Test == examplefile.TestMissing || w.Test == examplefile.TestPresent {
 			w.Value = ""
+		}
+		if w.Test != examplefile.TestJSONPath {
+			w.Expr = ""
+		}
+		if err := examplefile.Check(w); err != nil {
+			return examplefile.File{}, fmt.Errorf("%w: %w", ErrExampleWhen, err)
 		}
 		f.When = append(f.When, w)
 	}

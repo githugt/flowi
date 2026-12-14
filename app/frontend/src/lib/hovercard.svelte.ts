@@ -32,7 +32,7 @@ class HoverState {
 
   async #show(row: HTMLElement, id: string) {
     try {
-      const card = (await WorkspaceService.Hover(id)) as unknown as HoverCardView
+      const card = (await WorkspaceService.Hover(id))
       if (this.#row !== id || !card.title) return // the pointer moved on while it was being fetched
       const r = row.getBoundingClientRect()
       const side = row.closest('aside')?.getBoundingClientRect()

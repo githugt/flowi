@@ -67,7 +67,7 @@
 
   async function setTimeoutFix(fix: DiagnosisFix) {
     await edit(fix.label, async () => {
-      const now = (await RequestService.Settings(node)) as unknown as { rows: { key: string; raw: string }[] }
+      const now = (await RequestService.Settings(node))
       const problems = (await RequestService.SetSettings(node, settingRowsWith(now.rows, 'timeout', fix.value ?? ''))) as string[]
       if (problems.length) throw new Error(problems.join('; '))
     })

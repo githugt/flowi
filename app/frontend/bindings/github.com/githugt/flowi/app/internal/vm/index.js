@@ -4,8 +4,13 @@
 
 export {
     BodyCheck,
+    CIExit,
     CIPlan,
+    CITestOptions,
+    CITestPlan,
+    ConformanceFinding,
     Diagnosis,
+    EditorSections,
     ExampleDoc,
     ExampleEdit,
     ExampleHeader,
@@ -22,9 +27,15 @@ export {
     Fix,
     GraphQLInfo,
     GraphQLOp,
+    HookSummary,
+    KafkaChoice,
+    KafkaField,
+    KafkaSchemaForm,
     SavedRow,
     SchemaChange,
     SchemaProblem,
     SchemaRow,
-    SchemaView
+    SchemaView,
+    TraceAttr,
+    TraceRow
 } from "./models.js";

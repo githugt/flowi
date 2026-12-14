@@ -201,7 +201,7 @@ func TestKeepBundle_Given_a_run_started_the_ordinary_way_in_a_bundles_collection
 	if name := other.Collections()[0].Manifest.Name; !strings.Contains(name, "replay") || !strings.Contains(name, original.Report.FlowName) && !strings.Contains(name, "User creation") {
 		t.Errorf("a replay collection must not look like the original: %q", name)
 	}
-	if !other.IsReplayCollection(opened.Target.Collection) {
+	if !other.isReplayCollection(opened.Target.Collection) {
 		t.Errorf("the collection should be known as a replay")
 	}
 }

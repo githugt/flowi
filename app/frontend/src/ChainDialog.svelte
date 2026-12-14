@@ -54,7 +54,7 @@
     const mine = ++latest
     if (!goal) return
     try {
-      const p = (await CollectionService.PlanChain(ask.collection, goal, choices())) as unknown as ChainPlan
+      const p = (await CollectionService.PlanChain(ask.collection, goal, choices()))
       if (mine !== latest) return
       plan = p
       failed = ''
@@ -66,7 +66,7 @@
   }
   async function loadGoals() {
     try {
-      goals = ((await CollectionService.ChainGoals(ask.collection)) ?? []) as unknown as ChainGoal[]
+      goals = ((await CollectionService.ChainGoals(ask.collection)) ?? [])
       kind = goals.find((g) => g.request === goal)?.kind ?? goals[0]?.kind ?? 'look'
     } catch (e) {
       failed = errorText(e)
@@ -118,7 +118,7 @@
     looking = path
     lookFailed = ''
     try {
-      const found = (await CollectionService.LookChain(ask.collection, goal, path, choices(), tryEnv, confirmed)) as unknown as ChainLook
+      const found = (await CollectionService.LookChain(ask.collection, goal, path, choices(), tryEnv, confirmed))
       lookFailed = found.problem
       await refresh()
     } catch (e) {
@@ -223,7 +223,7 @@
     live = {}
     const asked = sig
     try {
-      const a = (await CollectionService.TryChain(ask.collection, goal, choices(), tryEnv, confirmed)) as unknown as ChainTry
+      const a = (await CollectionService.TryChain(ask.collection, goal, choices(), tryEnv, confirmed))
       tried = { answer: a, sig: asked }
     } catch (e) {
       tryFailed = errorText(e)
@@ -258,7 +258,7 @@
     tryFailed = ''
     const asked = sig
     try {
-      const a = (await CollectionService.RunChainCleanup(ask.collection, goal, choices(), env, confirmed)) as unknown as ChainTry
+      const a = (await CollectionService.RunChainCleanup(ask.collection, goal, choices(), env, confirmed))
       tried = { answer: a, sig: asked }
     } catch (e) {
       tryFailed = errorText(e)

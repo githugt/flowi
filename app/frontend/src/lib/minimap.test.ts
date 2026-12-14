@@ -33,8 +33,9 @@ describe('the canvas', () => {
     // @ts-ignore node module in a vitest-only test
     const { readFileSync } = await import('node:fs')
     const canvas = readFileSync(new URL('../Canvas.svelte', import.meta.url), 'utf8') as string
-    expect(canvas).toContain('vector-effect: non-scaling-stroke')
-    expect(canvas).toContain('x={mini.x}')
+    const minimap = readFileSync(new URL('../CanvasMinimap.svelte', import.meta.url), 'utf8') as string
+    expect(minimap).toContain('vector-effect: non-scaling-stroke')
+    expect(minimap).toContain('x={mini.x}')
     // Before: Esc cleared the selection (`onselect('', false)`), so the card, the inspector and the side panel lost the step with the box.
     expect(canvas).toContain('dismissedSel = dismissedFor(selection)\n      return')
   })

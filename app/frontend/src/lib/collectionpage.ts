@@ -1,3 +1,5 @@
+import type * as bridge from '../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
+import type { Opt } from './types'
 // The page of one collection: which tab node it has, and the words it uses for what the library measured.
 
 /** The node of a collection's page in the tab strip: screen:collection:<id>, one tab for each collection. */
@@ -12,32 +14,9 @@ export const pageCollection = (node: string): string => (node.startsWith(PAGE_PR
 export const collectionOfRow = (row: { id: string; kind: string } | undefined): string =>
   row?.kind === 'collection' ? row.id.replace(/^c:/, '') : ''
 
-/** One line of the Health tab: a thing and why it is listed. */
-export interface PageItem {
-  /** file, flow, contract or drift for a problem; flow or request for what is not exercised. */
-  kind: string
-  subject: string
-  /** The tree row that opens it; '' for a file. */
-  node: string
-  why: string
-  notes: string[]
-}
+export type PageItem = bridge.PageItem
 
-/** One API document of a collection: imported, a .proto file, or written by Flowi from the requests. */
-export interface PageDocument {
-  name: string
-  kind: string
-  origin: 'imported' | 'protobuf' | 'generated'
-  file: string
-  covers: string
-  /** Requests an imported document makes; -1 when that is not known. */
-  requests: number
-  /** An imported document no request uses any more. */
-  orphan: boolean
-  /** What saves it as a file; '' when it cannot be saved from here. */
-  export: string
-  removable: boolean
-}
+export type PageDocument = bridge.PageDocument
 
 /** The word a document row wears for where it came from. */
 export function documentOrigin(origin: string): string {
@@ -51,23 +30,7 @@ export function documentOriginHint(origin: string): string {
   return 'Kept at import, so an update can be compared with it'
 }
 
-export interface PageState {
-  /** Requests no flow calls (0 when the collection has no flow at all) of all of them. */
-  requestsUncalled: number
-  requestsTotal: number
-  /** What needs attention, worst first; and what nothing has put to the test, which is not a problem. */
-  problems: PageItem[]
-  notExercised: PageItem[]
-  failing: number
-  neverRan: number
-  broken: string[]
-  specTotal: number
-  specErrors: number
-  /** Suggestions (notes) of the rules: not problems, so they never make the page look bad. */
-  specNotes?: number
-  impactBroken: number
-  driftMoved: number
-}
+export type PageState = Opt<bridge.PageState, 'specNotes'>
 
 export interface Headline {
   text: string
@@ -198,9 +161,8 @@ export function levelChoices(rule: SpecRule): { value: string; label: string }[]
   ]
 }
 
-export interface FindingPlace { what: string; file: string; line: number; path: string; node: string }
-export interface FindingGroup { rule: string; about: string; hint: string; severity: string; count: number; places: FindingPlace[] }
-
+export type FindingPlace = bridge.PageFindingPlace
+export type FindingGroup = bridge.PageFindingGroup
 /** The rules "Edit wording…" puts right: it changes the API's description and each operation's summary and description. */
 const WORDING_RULES = ['info-description', 'operation-description']
 export const fixableByWording = (rule: string): boolean => WORDING_RULES.includes(rule)
@@ -261,28 +223,7 @@ export function driftText(d: Drift): { text: string; tone: Tone } {
   return { text: `${moved} moved: ${parts.join(', ')}`, tone: d.missing + d.changed > 0 ? 'bad' : 'warn' }
 }
 
-export interface Endpoint {
-  node: string
-  path: string
-  name: string
-  summary: string
-  verb: string
-  where: string
-  folder: string
-  tags: string[]
-  status?: { name: string; color: string; icon: string; from?: string; inherited?: boolean; unknown?: boolean }
-  operation: string
-  versions: string[]
-  used: string[]
-  statuses: { status: number; seen: boolean }[]
-  unread: number
-  impact: Impact
-  drift: Drift
-  /** How sending it changes data ("POST", "GraphQL mutation"); '' when it only reads. */
-  writes: string
-  /** A drift check can send it and compare the response. */
-  checkable: boolean
-}
+export type Endpoint = Opt<bridge.PageEndpoint, 'status'>
 
 export type GroupBy = 'path' | 'tags' | 'folder' | 'status'
 
@@ -339,11 +280,10 @@ export function usesText(uses: { name: string }[]): string {
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 
-export interface PageAuth { name: string; kind: string; requests: string[]; defaultFor: string[]; inherits: number }
-export interface PageBlueprint { name: string; params: number }
-export interface PageOverlay { name: string; requests: number; shared: number; flows: string[] }
-export interface PageDependency { name: string; repo: string; mounted: boolean; reaches: string[] }
-
+export type PageAuth = bridge.PageAuth
+export type PageBlueprint = bridge.PageBlueprint
+export type PageOverlay = bridge.PageOverlay
+export type PageDependency = bridge.PageDependency
 /** "a, b and c" for a few names. */
 const andList = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
@@ -376,9 +316,8 @@ export function dependencyText(d: PageDependency): string {
   return d.reaches.length ? `reached by ${andList(d.reaches)}` : 'no flow reaches into it'
 }
 
-export interface PageFile { path: string; kind: string; state: 'found' | 'missing' | 'outside'; requests: string[] }
-export interface PageFiles { files: PageFile[]; unchecked: number }
-
+export type PageFile = bridge.PageFile
+export type PageFiles = bridge.PageFiles
 const FILE_KINDS: Record<string, string> = { body: 'request body', upload: 'upload', proto: '.proto file', import: '.proto import folder', data: 'data file' }
 export const fileKind = (kind: string): string => FILE_KINDS[kind] ?? kind
 
@@ -402,15 +341,8 @@ export function filesSummary(f: PageFiles): string {
   return parts.length ? `${plural(f.files.length, 'file')}: ${parts.join(', ')}.` : `${plural(f.files.length, 'file')}, all there.`
 }
 
-export interface PageWhere { request: string; node: string; part: string; where: string }
-export interface PageSchemas {
-  total: number; inferred: number; document: number; edited: number
-  requests: { request: string; node: string; parts: { label: string; source: string; fields: number }[] }[]
-  without: { name: string; node: string }[]
-  shapes: { name: string; fields: string[]; requests: number; where: PageWhere[] }[]
-  conflicts: { field: string; variants: { type: string; where: PageWhere[] }[] }[]
-  links: PageLinks
-}
+export type PageWhere = bridge.PageWhere
+export type PageSchemas = bridge.PageSchemas
 
 const SCHEMA_SOURCES: Record<string, string> = { inferred: 'learned from sends', openapi: 'from an API document', user: 'edited by hand' }
 export const schemaSource = (source: string): string => SCHEMA_SOURCES[source] ?? source
@@ -440,11 +372,10 @@ export function variantsText(variants: { type: string; where: unknown[] }[]): st
   return variants.map((v) => `${v.type} in ${plural(v.where.length, 'place')}`).join(', ')
 }
 
-export interface LinkSource { from: string; node: string; field: string; type: string; status: 'wired' | 'confirmed' | 'suggested' | 'rejected'; band: string; reasons: string[]; flows: string[] }
-export interface LinkInput { request: string; node: string; name: string; where: string[]; state: string; candidates: LinkSource[]; rejected: LinkSource[] }
-export interface LinkStale { request: string; input: string; from: string; field: string; rejected: boolean; why: string }
-export interface PageLinks { inputs: LinkInput[]; stale: LinkStale[] }
-
+export type LinkSource = bridge.PageLinkSource
+export type LinkInput = bridge.PageLinkInput
+export type LinkStale = bridge.PageLinkStale
+export type PageLinks = bridge.PageLinks
 type LinkTone = '' | 'ok' | 'info' | 'warn'
 // text is the chip on an input; count is how the summary counts it.
 const LINK_STATES: Record<string, { text: string; count: string; tone: LinkTone }> = {

@@ -16,7 +16,7 @@
     value: string
   }
   let values = $state<Saved[]>([])
-  const load = async () => (values = (await RequestService.SavedValues(node)) as unknown as Saved[])
+  const load = async () => (values = (await RequestService.SavedValues(node)))
   onMount(load)
 
   async function forget(v: Saved) {

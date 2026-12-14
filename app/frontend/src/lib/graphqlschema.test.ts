@@ -16,7 +16,7 @@ describe('introspecting a GraphQL schema', () => {
   })
 
   it('Given a schema Then its type count leaves out the introspection types', () => {
-    const t = { kind: 'OBJECT', fields: [], values: [] }
+    const t = { kind: 'OBJECT', description: '', fields: [], values: [] }
 
     expect(typeCount({ query: 'Q', mutation: '', subscription: '', directives: [], types: { Q: t, User: t, __Type: t } })).toBe(2)
   })

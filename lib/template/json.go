@@ -16,7 +16,7 @@ import (
 //   - inside a longer string literal ("Bearer {{x}}"): the text is escaped;
 //   - outside any string ({"n": {{x}}}): the value is JSON-encoded.
 func RenderJSON(src string, s Scope) (Result, error) {
-	t, err := Parse(src)
+	t, err := s.Cache.Parse(src)
 	if err != nil {
 		return Result{}, err
 	}

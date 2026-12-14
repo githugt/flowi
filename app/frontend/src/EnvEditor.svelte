@@ -11,6 +11,7 @@
   import type { EnvRow, EnvView, MissingVar } from './lib/types'
   import FileBanner from './FileBanner.svelte'
   import Hint from './Hint.svelte'
+  import EnvSecretSource from './EnvSecretSource.svelte'
   import { envSwatch } from './lib/envcolours'
   import { secretLike } from './lib/secretname'
   import { envRowMatches, FILTER_FROM } from './lib/envfilter'
@@ -50,7 +51,7 @@
     if (shareOpen) return void (shareOpen = false)
     const at = anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true })
     try {
-      const targets = (await EnvironmentService.ShareTargets()) as unknown as { id: string; label: string }[]
+      const targets = (await EnvironmentService.ShareTargets())
       shareItems = targets.length
         ? targets.map((t) => ({ label: t.label, onselect: () => share(t.id, t.label, false) }))
         : [{ label: 'Open a collection first', onselect: () => {}, disabled: true }]
@@ -80,11 +81,11 @@
     const n = node
     void view.rows
     EnvironmentService.Unset(n).then((u) => {
-      if (n === node) unset = u as unknown as MissingVar[]
+      if (n === node) unset = u
     })
   })
   function addRows(vars: MissingVar[]) {
-    for (const v of vars) rows.push({ name: v.name, value: '', secret: v.secret, secretSet: false, override: false, kind: '' })
+    for (const v of vars) rows.push({ name: v.name, value: '', secret: v.secret, secretSet: false, override: false, kind: '', provider: '', ref: '' })
     push()
   }
 
@@ -196,7 +197,8 @@
         <span class="cell sensitive">
           <input
             type={r.secret ? 'password' : 'text'}
-            placeholder={r.secret ? (r.secretSet ? '•••••• (stored; type to replace)' : 'value (stored in the vault)') : 'value'}
+            placeholder={r.provider ? 'read from the provider when used' : r.secret ? (r.secretSet ? '•••••• (stored; type to replace)' : 'value (stored in the vault)') : 'value'}
+            disabled={!!r.provider}
             bind:value={r.value}
             oninput={push}
             spellcheck="false"
@@ -212,7 +214,9 @@
         <span class="secret"><Checkbox bind:checked={r.secret} onchange={push} label="Secret: {r.name || 'variable'}" title={r.override ? 'Overridden by an environment variable' : ''}>{r.override ? 'override' : 'secret'}</Checkbox></span>
         <IconButton icon="close" size="xs" danger label="Remove variable" onclick={() => { rows.splice(i, 1); push() }} />
       </div>
-      {#if !r.secret}
+      {#if r.secret}
+        <EnvSecretSource bind:provider={r.provider} bind:ref={r.ref} providers={view.providers ?? []} note={view.providersNote ?? ''} name={r.name} onchange={push} />
+      {:else}
         {@const why = secretLike(r.name, r.value)}
         {#if why}
           <p class="looks"><Icon name="alert" size="xs" /> {why} It is saved in the file as plain text. <Button variant="link" onclick={() => { r.secret = true; push() }}>Make secret</Button></p>
@@ -220,7 +224,7 @@
       {/if}
       {/if}
     {/each}
-    <Button variant="link" onclick={() => rows.push({ name: '', value: '', secret: false, secretSet: false, override: false, kind: '' })}>+ Add variable</Button>
+    <Button variant="link" onclick={() => rows.push({ name: '', value: '', secret: false, secretSet: false, override: false, kind: '', provider: '', ref: '' })}>+ Add variable</Button>
   </div>
 </div>
 

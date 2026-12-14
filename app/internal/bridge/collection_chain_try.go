@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 
@@ -422,7 +423,7 @@ func (s *CollectionService) LookChain(collection, request, path string, choices 
 	}
 	body := res.Outputs[chain.Steps[i].ID]["body"]
 	fields := 0
-	walkValues(body, "$", "", func(string, string, any) { fields++ })
+	analysis.WalkValues(body, "$", "", func(string, string, any) { fields++ })
 	if fields == 0 {
 		return ChainLook{Problem: chain.Steps[i].Name + " answered with nothing to take a value from."}, nil
 	}

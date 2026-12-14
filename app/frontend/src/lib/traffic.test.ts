@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { filterTraffic, statusTone, type TrafficRow } from './traffic'
 
 const row = (seq: number, method: string, path: string, status: number, match = 'exact', request = ''): TrafficRow =>
-  ({ seq, at: '10:00:00', method, path, status, match, request, duration: '1ms', remote: '', version: '', example: '', source: '', delay: '' })
+  ({ seq, at: '10:00:00', method, path, status, match, request, duration: '1ms', remote: '', version: '', example: '', source: '', synthesized: false, sourceNote: '', delay: '' })
 
 const rows = [row(1, 'GET', '/users/1', 200, 'exact', 'Get user'), row(2, 'POST', '/orders', 503, 'fault'), row(3, 'GET', '/missing', 404, 'none')]
 
@@ -36,7 +36,7 @@ describe('filterTraffic', () => {
 })
 
 describe('filterTraffic by mode', () => {
-  const mk = (seq: number, status: number, match = 'example'): TrafficRow => ({ seq, at: '', method: 'GET', path: '/x', status, match, request: '', duration: '', remote: '', version: '', example: '', source: '', delay: '' })
+  const mk = (seq: number, status: number, match = 'example'): TrafficRow => ({ seq, at: '', method: 'GET', path: '/x', status, match, request: '', duration: '', remote: '', version: '', example: '', source: '', synthesized: false, sourceNote: '', delay: '' })
   const calls = [mk(1, 200), mk(2, 404), mk(3, 503), mk(4, 500, 'fault')]
 
   it('keeps the 4xx, the 5xx or the injected faults', () => {

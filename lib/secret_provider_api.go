@@ -30,9 +30,9 @@ func (w *Workspace) secretProviders() []string {
 	return nil
 }
 
-// SecretProviderNames lists the providers defined in the person's settings, in the order written. An entry that
+// secretProviderNames lists the providers defined in the person's settings, in the order written. An entry that
 // cannot be read is an error naming it.
-func (w *Workspace) SecretProviderNames() ([]string, error) {
+func (w *Workspace) secretProviderNames() ([]string, error) {
 	entries := w.secretProviders()
 	if _, err := secretcmd.ParseProviders(entries); err != nil {
 		return nil, err

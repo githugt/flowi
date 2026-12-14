@@ -177,7 +177,7 @@ func (b *builder) field(desc string) string { return desc + " of " + b.in.label 
 // eval renders one field's template; ok is false when it failed (and a
 // diagnostic was added).
 func (b *builder) eval(desc, key, src string) (any, bool) {
-	tpl, err := template.Parse(src)
+	tpl, err := b.in.scope.Cache.Parse(src)
 	if err != nil {
 		return b.unrendered(desc, src, err)
 	}
@@ -270,7 +270,7 @@ func (b *builder) queryDesc(k string) string { return "query parameter " + k }
 // never its value, and escape (the query's encoding) is applied to every other piece. A template that does
 // not parse stays as written.
 func (b *builder) piecesOf(desc, src string, escape func(string) string) []template.Piece {
-	tpl, err := template.Parse(src)
+	tpl, err := b.in.scope.Cache.Parse(src)
 	if err != nil {
 		return []template.Piece{{Text: src}}
 	}

@@ -47,7 +47,7 @@
   function readNeeds() {
     WelcomeService.NeedsYou()
       .then((v) => {
-        needs = (v as unknown as { items: NeedsYouItem[] }).items
+        needs = (v).items
         needsLoaded = true
         openedAt = new Date()
       })
@@ -62,7 +62,7 @@
   function readJournal() {
     WelcomeService.Journal()
       .then((v) => {
-        entries = (v as unknown as { entries: JournalEntry[] } | undefined)?.entries ?? []
+        entries = (v)?.entries ?? []
         journalLoaded = true
       })
       .catch(ui.fail)
@@ -96,7 +96,7 @@
     askedSince = true
     const prev = previousVisit(key)
     if (!wasAway(prev, Date.now())) return
-    WelcomeService.Since(prev).then((v) => (since = v as unknown as Since)).catch(ui.fail)
+    WelcomeService.Since(prev).then((v) => (since = v)).catch(ui.fail)
   })
   // The schedules, for the one line about them under the journal: the same answer the Schedules screen reads.
   let schedules = $state<SchedulesView | undefined>()

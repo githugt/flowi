@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import response from './ResponsePane.svelte?raw'
-import { bannerOver, showsPrevious } from './sendbanner'
+import { bannerOver } from './sendbanner'
 
 const error = 'FLW-DATASET-002: the path is outside the workspace (pick a file inside it)'
 
@@ -8,32 +8,29 @@ describe('the banner over a send that did not go through', () => {
   // Before: it always said "Below is the previous response, from 10:42." even when the response below was the failed
   // send's own record, and dimmed it as an old one.
   it('should give the reason, code and hint and no line about a previous response when the response is the failed send own', () => {
-    const banner = bannerOver(error, false, { at: '10:42:01', older: false, noReply: true })
+    const banner = bannerOver(error, false, { at: '10:42:01', showsPrevious: false })
 
     expect(banner).toEqual({ heading: 'This send did not go through.', error, note: '' })
   })
 
   it('should name the previous response only when an older one is shown', () => {
-    const banner = bannerOver(error, false, { at: '10:42:01', older: true, noReply: false })
+    const banner = bannerOver(error, false, { at: '10:42:01', showsPrevious: true })
 
     expect(banner?.error).toBe(error)
     expect(banner?.note).toBe('Below is the previous response, from 10:42:01.')
   })
 
-  it('should not call a response previous when it is an older one with nothing to show', () => {
-    expect(showsPrevious({ at: '10:42:01', older: true, noReply: true })).toBe(false)
-    expect(showsPrevious({ at: '10:42:01', older: true, noReply: false })).toBe(true)
-    expect(showsPrevious({ at: '10:42:01', older: false, noReply: false })).toBe(false)
-    expect(showsPrevious(null)).toBe(false)
+  it('should read whether the response is previous from Go, which decides it (vm.ShowsPreviousResponse)', () => {
+    expect(response).toContain('const previous = $derived(!!r?.showsPrevious)')
   })
 
   it('should show nothing when the last send did not fail, or the card already says why and no older response is shown', () => {
-    expect(bannerOver(undefined, false, { at: '10:42', older: true })).toBeNull()
-    expect(bannerOver(error, true, { at: '10:42', older: false })).toBeNull()
+    expect(bannerOver(undefined, false, { at: '10:42', showsPrevious: true })).toBeNull()
+    expect(bannerOver(error, true, { at: '10:42', showsPrevious: false })).toBeNull()
   })
 
   it('should keep the line about the older response under the card', () => {
-    const banner = bannerOver(error, true, { at: '10:42', older: true })
+    const banner = bannerOver(error, true, { at: '10:42', showsPrevious: true })
 
     expect(banner).toEqual({ heading: '', error: '', note: 'Below is the previous response, from 10:42.' })
   })

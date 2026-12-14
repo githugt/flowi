@@ -15,14 +15,16 @@
   // about this flow. Before: every flow with a Route or a Group wore it in the header.
   const shown = $derived(view.chips.filter((c) => c.kind !== 'warning'))
 
-  const label = (c: Chip) =>
-    ({
+  const label = (c: Chip) => {
+    const words: Record<string, string> = {
       error: 'Error',
       needs: 'Steps out of order',
       warning: `${c.steps?.length ?? 0} Flowi steps`,
       disk: 'Changed on disk',
       unsaved: 'Unsaved',
-    })[c.kind]
+    }
+    return words[c.kind] ?? ''
+  }
 </script>
 
 <div class="chips">

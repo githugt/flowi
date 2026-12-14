@@ -19,6 +19,7 @@ import (
 
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/settings"
+	"github.com/githugt/flowi/lib/template"
 	"github.com/githugt/flowi/lib/transport"
 	"github.com/githugt/flowi/lib/vault"
 )
@@ -348,7 +349,7 @@ func (f *fixture) deps() Deps {
 		DataDir: func(id model.ID) string { return filepath.Join(f.dataDir, string(id)) },
 		Clock:   time.Now, Transports: f.transports, GRPC: f.grpc, Dataset: f.dataset,
 		NewID: func() string { return fmt.Sprintf("01JC%022d", f.seq.Add(1)) },
-		Saved: f.saved,
+		Saved: f.saved, Exprs: template.NewCache(),
 	}
 }
 

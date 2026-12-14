@@ -25,7 +25,7 @@ export function guardDrop(e: DropLike): boolean {
 
 /** Installs the guard on a window; returns what removes it. */
 export function installDropGuard(win: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
-  const on = (e: Event) => void guardDrop(e as unknown as DropLike)
+  const on = (e: Event) => void guardDrop(e)
   win.addEventListener('dragover', on)
   win.addEventListener('drop', on)
   return () => {

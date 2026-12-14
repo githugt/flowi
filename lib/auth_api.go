@@ -32,9 +32,9 @@ type AuthUse struct {
 	Version string // the version's label
 }
 
-// NamedAuths lists the collection's named authentications in file order. An
+// namedAuths lists the collection's named authentications in file order. An
 // unknown collection is FLW-WS-005.
-func (w *Workspace) NamedAuths(collection model.ID) ([]model.NamedAuth, error) {
+func (w *Workspace) namedAuths(collection model.ID) ([]model.NamedAuth, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, ok := w.collection(collection)
@@ -44,8 +44,8 @@ func (w *Workspace) NamedAuths(collection model.ID) ([]model.NamedAuth, error) {
 	return slices.Clone(c.Auths), nil
 }
 
-// NamedAuth returns one named authentication; an unknown one is FLW-AUTH-003.
-func (w *Workspace) NamedAuth(t AuthTarget) (model.NamedAuth, error) {
+// namedAuth returns one named authentication; an unknown one is FLW-AUTH-003.
+func (w *Workspace) namedAuth(t AuthTarget) (model.NamedAuth, error) {
 	_, a, err := w.authFor(t)
 	return a, err
 }
@@ -109,7 +109,7 @@ func (w *Workspace) SaveNamedAuth(t AuthTarget, a model.NamedAuth, o SaveOptions
 
 // DeleteNamedAuth removes the authentication's file. Requests that use it
 // are not touched: they fail validation (FLW-AUTH-002) until they name
-// another one, so ask NamedAuthUses first.
+// another one, so ask namedAuthUses first.
 func (w *Workspace) DeleteNamedAuth(t AuthTarget) error {
 	_, a, err := w.authFor(t)
 	if err != nil {
@@ -118,9 +118,9 @@ func (w *Workspace) DeleteNamedAuth(t AuthTarget) error {
 	return w.removeFile(t.Collection, a.File)
 }
 
-// NamedAuthUses lists the request versions of the collection that use the
+// namedAuthUses lists the request versions of the collection that use the
 // named authentication, in request order.
-func (w *Workspace) NamedAuthUses(t AuthTarget) ([]AuthUse, error) {
+func (w *Workspace) namedAuthUses(t AuthTarget) ([]AuthUse, error) {
 	c, a, err := w.authFor(t)
 	if err != nil {
 		return nil, err
