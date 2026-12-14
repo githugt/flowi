@@ -16,5 +16,5 @@
 </span>
 
 <style>
-  .hint { display: inline-flex; vertical-align: middle; margin-left: var(--sp-1); font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .hint { display: inline-flex; vertical-align: middle; margin-left: var(--sp-1); font-weight: var(--fw-normal); text-transform: none; letter-spacing: 0; }
 </style>

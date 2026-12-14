@@ -23,7 +23,7 @@
 </label>
 
 <style>
-  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
+  .field { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
   .wide { grid-column: 1 / -1; }
 </style>

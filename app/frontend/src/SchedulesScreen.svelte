@@ -260,39 +260,39 @@
 </ScreenPage>
 
 <style>
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
+  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
   /* The Remove button's text: --fail gave 3.2:1 on the red hover tint of the dark theme; --fail-text keeps 4.5:1. */
   .acts :global(button.danger) { color: var(--fail-text); }
-  h3 { margin: 22px 0 8px; font-size: var(--fs-lg); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  h3 { margin: calc(var(--sp-5) + var(--sp-0-5)) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-strong); display: flex; justify-content: space-between; align-items: center; }
   h4 { margin: 0; }
-  .head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+  .head { display: flex; align-items: center; gap: calc(var(--sp-3) + var(--sp-0-5)); margin-bottom: var(--sp-3); flex-wrap: wrap; }
   .who { flex: 1; min-width: 260px; }
-  .who h2 { margin: 0; font-size: var(--fs-xl); font-weight: 650; }
-  .who .muted { margin: 4px 0 0; max-width: 74ch; line-height: 1.5; }
+  .who h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-strong); }
+  .who .muted { margin: var(--sp-1) 0 0; max-width: 74ch; line-height: 1.5; }
   /* A table of schedules: a column head, then a line for each with its status dot, when, last result, strip and next run. */
   .list { border-radius: var(--r-lg); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-  .th, .line { display: grid; grid-template-columns: 18px minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(150px, 1.3fr) 96px minmax(120px, 1fr) minmax(100px, 0.9fr); gap: 10px; align-items: center; }
-  .th { padding: 6px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font: 700 var(--fs-xs) var(--font, system-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+  .th, .line { display: grid; grid-template-columns: 18px minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(150px, 1.3fr) 96px minmax(120px, 1fr) minmax(100px, 0.9fr); gap: var(--sp-2-5); align-items: center; }
+  .th { padding: var(--sp-1-5) calc(var(--sp-3) + var(--sp-0-5)); border-bottom: 1px solid var(--line); color: var(--muted); font: var(--fw-bold) var(--fs-xs) var(--font, system-ui); letter-spacing: var(--ls-caps); text-transform: uppercase; }
   .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); justify-self: center; transition: background-color var(--t-base) var(--ease-out); }
   .lamp.good { background: var(--ok); }
   .lamp.bad { background: var(--fail); }
-  .flow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: var(--fs-sm); }
+  .flow { display: flex; align-items: center; gap: var(--sp-1-5); flex-wrap: wrap; margin: 0; font-size: var(--fs-sm); }
   .c-strip { min-height: 18px; }
   .tell code { font-size: var(--fs-sm); overflow-wrap: anywhere; }
-  .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-sm); line-height: 18px; white-space: nowrap; }
   .chip.warn { background: var(--warn-t); color: var(--warn); }
-  .under { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 6px; padding-left: 28px; }
-  .notes { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .under { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-1-5); padding-left: calc(var(--sp-6) + var(--sp-1)); }
+  .notes { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .tokenacts { display: flex; gap: var(--sp-2); }
-  .row { padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .row { padding: var(--sp-2) calc(var(--sp-3) + var(--sp-0-5)); border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
   .row:hover { background: var(--tint-hover); }
   .row.off { opacity: 0.6; }
-  .acts { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-  .what { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .acts { display: flex; align-items: center; gap: var(--sp-1-5); margin-left: auto; }
+  .what { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .what strong { font-size: var(--fs-md); }
-  .result { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
-  .result strong { color: var(--muted); font-weight: 600; transition: color var(--t-base) var(--ease-out); }
+  .result { display: flex; align-items: center; gap: var(--sp-1-5); font-size: var(--fs-sm); color: var(--muted); }
+  .result strong { color: var(--muted); font-weight: var(--fw-strong); transition: color var(--t-base) var(--ease-out); }
   .result.bad strong { color: var(--fail-text); }
   .result.warn { color: var(--warn); }
   .result.running strong { color: var(--pending); }
@@ -300,27 +300,27 @@
   .result .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); transition: background-color var(--t-base) var(--ease-out); }
   /* A warning is a ring and a failure a filled dot, so the two differ by shape and not only by colour. */
   .result .ring { flex: none; width: 7px; height: 7px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--warn); }
-  .when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: var(--fs-md); }
+  .when { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-0-5) var(--sp-2); font-size: var(--fs-md); }
   .when code { color: var(--muted); font-size: var(--fs-sm); }
-  .next { display: flex; align-items: center; gap: 7px; font-size: var(--fs-sm); color: var(--muted); }
+  .next { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
   .next i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
   /* A row with no next run is told by its grey dot, not by fading its words: faded muted text fell under 4.5:1. */
-  .strip-card { padding: 14px 16px; border-radius: var(--r-xl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .strip-card { padding: calc(var(--sp-3) + var(--sp-0-5)) var(--sp-4); border-radius: var(--r-xl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
   .strip { position: relative; height: 34px; border-radius: var(--r-md); background: var(--sunk); overflow: hidden; }
   .tick { position: absolute; top: 9px; width: 2px; height: 16px; border-radius: 1px; opacity: 0.8; }
   .tick.rare { top: 3px; width: 3px; height: 28px; opacity: 1; box-shadow: 0 0 0 1px var(--sunk); }
-  .axis { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font: var(--fs-xs) var(--mono); }
-  .legend { display: flex; gap: 14px; margin-top: 10px; font-size: var(--fs-sm); color: var(--muted); }
-  .legend span { display: flex; align-items: center; gap: 6px; }
-  .legend small { font: var(--fs-xs) var(--mono); }
+  .axis { display: flex; justify-content: space-between; margin-top: var(--sp-2); color: var(--muted); font: var(--fs-sm) var(--mono); }
+  .legend { display: flex; gap: calc(var(--sp-3) + var(--sp-0-5)); margin-top: var(--sp-2-5); font-size: var(--fs-sm); color: var(--muted); }
+  .legend span { display: flex; align-items: center; gap: var(--sp-1-5); }
+  .legend small { font: var(--fs-sm) var(--mono); }
   .legend i { width: 8px; height: 8px; border-radius: 2px; }
   code, pre { font: var(--fs-sm) var(--mono); }
-  pre { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px; -webkit-user-select: text; user-select: text; }
-  .edit { border: 1px solid var(--accent); border-radius: var(--r-lg); padding: 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
-  label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2); -webkit-user-select: text; user-select: text; }
+  .edit { border: 1px solid var(--accent); border-radius: var(--r-lg); padding: var(--sp-3); margin: var(--sp-2-5) 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+  label { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
   textarea { min-height: 70px; font: var(--fs-sm) var(--mono); }
-  .actions { display: flex; gap: 8px; justify-content: flex-end; }
-  .runner { display: flex; align-items: center; gap: 10px; flex: none; }
-  .cli { margin: 8px 0; font-size: var(--fs-sm); }
+  .actions { display: flex; gap: var(--sp-2); justify-content: flex-end; }
+  .runner { display: flex; align-items: center; gap: var(--sp-2-5); flex: none; }
+  .cli { margin: var(--sp-2) 0; font-size: var(--fs-sm); }
   .cli summary { cursor: default; color: var(--accent); }
 </style>

@@ -59,7 +59,7 @@
 
 <div class="dd" style:width>
   <button type="button" class="btn" class:pill aria-label={spoken} title={hint ?? title} aria-haspopup="menu" aria-expanded={open} bind:this={button} onclick={toggle}>
-    {#if icon && current?.icon}<Icon name={current.icon} size={14} />{/if}
+    {#if icon && current?.icon}<Icon name={current.icon} size="sm" />{/if}
     <!-- The button shows the bare verb (AMQP), which fits its pill; the menu names it in full (AMQP (RabbitMQ)). -->
     {#if current?.tone}<Verb verb={current.tone} {pill} />{:else}<span class="t">{current?.label ?? label}</span>{/if}
     <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -70,8 +70,8 @@
 <style>
   .dd { display: inline-block; }
   .btn {
-    display: inline-flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box;
-    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; padding: 5px 8px;
+    display: inline-flex; align-items: center; gap: var(--sp-1-5); width: 100%; box-sizing: border-box;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; padding: var(--sp-1-5) var(--sp-2);
   }
   .btn:hover { background: var(--raised-3); }
   .t { flex: 1; text-align: left; white-space: nowrap; }

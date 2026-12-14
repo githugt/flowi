@@ -64,7 +64,7 @@
       <span class="path" title={t.path}>{t.path}</span>
       <span class="code"><Status block tone={tone(t.status)}>{t.status}</Status></span>
       <span class="match" title="How the call was answered">{t.match}{t.request ? ' · ' + t.request : ''}</span>
-      <span class="took {tookTone(t.duration)}">{t.duration}</span>
+      <span class="took num {tookTone(t.duration)}">{t.duration}</span>
     </button>
     {#if open === t.seq}
       <dl class="det">
@@ -84,20 +84,20 @@
 
 <style>
   .log { display: flex; flex-direction: column; gap: 1px; }
-  .bar { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
+  .bar { display: flex; align-items: center; gap: var(--sp-2); padding-bottom: var(--sp-1-5); }
   .find { flex: 1; max-width: 280px; }
   .code { flex: none; width: 54px; }
   .count-note { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
-  .r { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; gap: 12px; height: var(--row-h-lg); padding: 0 10px; border-radius: var(--r-sm); font-size: var(--fs-sm); }
+  .r { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; gap: var(--sp-3); height: var(--row-h-lg); padding: 0 var(--sp-2-5); border-radius: var(--r-sm); font-size: var(--fs-sm); }
   .r:hover, .r.open { background: var(--tint-hover); }
   .r:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .copyrow { padding: 2px 12px 4px 88px; background: var(--sunk); }
-  .det { margin: 0; padding: 8px 12px 10px 88px; display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; font-size: var(--fs-sm); background: var(--sunk); border-radius: 0 0 var(--r-md) var(--r-md); }
+  .copyrow { padding: var(--sp-0-5) var(--sp-3) var(--sp-1) calc(var(--sp-8) * 2 + var(--sp-6)); background: var(--sunk); }
+  .det { margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-2-5) calc(var(--sp-8) * 2 + var(--sp-6)); display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sm); background: var(--sunk); border-radius: 0 0 var(--r-md) var(--r-md); }
   .det dt { color: var(--muted); }
-  .msgs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px 10px 88px; background: var(--sunk); border-radius: 0 0 var(--r-md) var(--r-md); margin: -6px 0 6px; }
-  .msgs h5 { margin: 0 0 4px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
-  .msgs section { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .hdr { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; font-size: var(--fs-xs); }
+  .msgs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-2-5) calc(var(--sp-8) * 2 + var(--sp-6)); background: var(--sunk); border-radius: 0 0 var(--r-md) var(--r-md); margin: calc(var(--sp-1-5) * -1) 0 var(--sp-1-5); }
+  .msgs h5 { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .msgs section { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .hdr { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-0-5) var(--sp-3); font-size: var(--fs-sm); }
   .hdr dt { color: var(--muted); }
   .hdr dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
   .det dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
@@ -109,5 +109,5 @@
   .took { flex: none; width: 58px; text-align: right; color: var(--muted); font-family: var(--mono); }
   .took.slow { color: var(--warn); }
   .took.verySlow { color: var(--fail-text); }
-  .none { color: var(--muted); font-size: var(--fs-sm); margin: 8px 0; }
+  .none { color: var(--muted); font-size: var(--fs-sm); margin: var(--sp-2) 0; }
 </style>

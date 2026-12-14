@@ -41,7 +41,7 @@
           <code class="n">{v.name}</code>
           <span class="scope">{scopeLabel(v.scope)}</span>
           <code class="v" title={v.value}>{v.value}</code>
-          <IconButton icon="close" size={12} danger label={`Forget ${v.name}`} onclick={() => forget(v)} />
+          <IconButton icon="close" size="xs" danger label={`Forget ${v.name}`} onclick={() => forget(v)} />
         </li>
       {/each}
     </ul>
@@ -51,12 +51,12 @@
 </section>
 
 <style>
-  .saved { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
-  h4 { margin: 0 0 6px; font-size: var(--fs-sm); }
-  ul { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .saved { margin-top: calc(var(--sp-4) + var(--sp-0-5)); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+  h4 { margin: 0 0 var(--sp-1-5); font-size: var(--fs-sm); }
+  ul { list-style: none; margin: 0 0 var(--sp-1-5); padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+  li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
   .n { font-family: var(--mono); font-size: var(--fs-sm); }
-  .scope { font-size: var(--fs-xs); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 6px; white-space: nowrap; }
+  .scope { font-size: var(--fs-sm); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--sp-1-5); white-space: nowrap; }
   .v { font-family: var(--mono); font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
-  .muted { color: var(--muted); font-size: var(--fs-xs); margin: 0 0 6px; }
+  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
 </style>

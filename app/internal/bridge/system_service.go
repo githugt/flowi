@@ -20,6 +20,8 @@ type Pickers struct {
 	Save func(title, name string) (string, error)
 	// Reveal shows a folder in the system's file manager (Finder).
 	Reveal func(folder string) error
+	// OpenFile opens a file with the application the system has chosen for it (a text editor, for a YAML file).
+	OpenFile func(path string) error
 }
 
 // SystemService is what the window needs from the operating system.

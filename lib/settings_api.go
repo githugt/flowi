@@ -114,6 +114,7 @@ func settingError(code diag.Code, key string, args map[string]string) error {
 func (w *Workspace) updateLayer(layer settings.Layer, change func(model.Settings)) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	defer w.sendPool.Reset() // a setting changed may change the transports; the next send builds what it needs
 	if layer == settings.LayerWorkspace {
 		next := w.model
 		next.Settings = maps.Clone(next.Settings)

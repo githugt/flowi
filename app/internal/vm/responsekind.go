@@ -106,7 +106,13 @@ func BodyHex(b engine.Body) string {
 	if b.Base64 == "" {
 		return ""
 	}
-	data, err := base64.StdEncoding.DecodeString(b.Base64)
+	// Before: all the base64 was decoded (a copy of the whole body) and then cut to HexBytes. Four characters make three
+	// bytes, so only the characters of the shown bytes are decoded; a stray character past them goes unnoticed.
+	encoded := b.Base64
+	if shown := (HexBytes + 2) / 3 * 4; len(encoded) > shown {
+		encoded = encoded[:shown]
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return ""
 	}

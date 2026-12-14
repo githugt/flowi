@@ -1042,6 +1042,9 @@ export function SetBodyKind(node, kind) {
 
 /**
  * SetBodyText sets the text of a text body, in the chosen format's field.
+ * 
+ * The view that follows leaves the text out (BodyKept): the window sent it and holds it. Before: every keystroke sent
+ * the whole body to Go and the whole body back, about 3 to 4 MB of JSON for a 1 MB body.
  * @param {string} node
  * @param {string} text
  * @returns {$CancellablePromise<void>}

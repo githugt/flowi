@@ -12,9 +12,9 @@
 <span class="sev {severity === 'error' || severity === 'note' ? severity : 'warning'}"><span aria-hidden="true">{shape}</span><span class={word ? 'word' : 'sr-only'}>{name}</span></span>
 
 <style>
-  .sev { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+  .sev { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
   .error { color: var(--fail-text); }
   .warning { color: var(--warn); }
   .note { color: var(--info); }
-  .word { font-size: var(--fs-xs); font-weight: 600; }
+  .word { font-size: var(--fs-xs); font-weight: var(--fw-strong); }
 </style>

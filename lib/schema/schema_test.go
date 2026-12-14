@@ -466,3 +466,25 @@ func TestManifestSchema_should_take_statuses_and_offer_exactly_the_colours_and_i
 		}
 	}
 }
+
+func TestSchemas_should_describe_the_example_file_with_its_match_predicates(t *testing.T) {
+	// Before: the example file format had no schema, and the contains, regex and jsonpath tests did not exist.
+	sch := compile(t, "example")
+	valid := `{"status": 200, "default": true, "when": [
+		{"path": "body.q", "test": "contains", "value": "cat"}, {"path": "header.x-id", "test": "regex", "value": "^a"},
+		{"path": "body", "test": "jsonpath", "expr": "$.a[0]", "value": "1"}], "headers": [{"name": "X", "value": "{{request.method}}"}], "body": {"a": 1}}`
+	for name, text := range map[string]string{
+		"valid":                 valid,
+		"unknown test":          `{"status": 200, "when": [{"path": "a", "test": "nope"}], "body": null}`,
+		"jsonpath without expr": `{"status": 200, "when": [{"path": "body", "test": "jsonpath", "value": "1"}], "body": null}`,
+		"status out of range":   `{"status": 99, "body": null}`,
+	} {
+		v, err := jsonschema.UnmarshalJSON(strings.NewReader(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sch.Validate(v); (got == nil) != (name == "valid") {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

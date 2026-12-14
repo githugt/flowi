@@ -25,7 +25,7 @@ describe('the round "?" help button', () => {
     const button = files.find((f) => f.file === 'HelpButton.svelte')?.text ?? ''
 
     expect(button).toContain('place-items: center')
-    expect(button).toMatch(/font: 600 var\(--fs-xs\)\/1 var\(--font, system-ui\)/)
+    expect(button).toMatch(/font: var\(--fw-strong\) var\(--fs-xs\)\/1 var\(--font, system-ui\)/)
     expect(button).not.toMatch(/font:[^;]*\binherit\b/)
   })
 

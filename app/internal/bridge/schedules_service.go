@@ -119,7 +119,7 @@ type SchedulesService struct {
 
 // newSchedulesService builds the service for the scheduler.
 func newSchedulesService(a *App) *SchedulesService {
-	s := &SchedulesService{app: a, vm: vm.NewSchedules(a.backend, a.worker, a.workspace), runner: vm.NewScheduleRunner(a.backend, a.worker), first: newFirstLoad()}
+	s := &SchedulesService{app: a, vm: vm.NewSchedules(a.backend, a.worker, a.workspace), runner: vm.NewScheduleRunner(a.backend, a.worker), first: newFirstLoad(a.opened)}
 	s.vm.OnChange(func() {
 		s.first.mark()
 		a.emit("schedules", s.view())

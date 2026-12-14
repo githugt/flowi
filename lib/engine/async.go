@@ -66,7 +66,7 @@ func (x *execution) finishAsync(ctx context.Context, post []HookRef, b builtAsyn
 		x.fail(StatusError, diag.List{diag.New(diag.CodeAsyncProtocol, diag.Location{}, map[string]string{"protocol": b.protocol})})
 		return
 	}
-	if !x.checkAsyncSecretDestination(b.op) {
+	if !x.attachSchemaRegistry(&b) || !x.checkAsyncSecretDestination(b.op) {
 		return
 	}
 	x.emitAsyncSent(b)
@@ -152,6 +152,11 @@ func (x *execution) failAsync(err error, res transport.Result, rc model.AsyncRec
 	if errors.Is(err, transport.ErrTimeout) {
 		x.fail(StatusError, diag.List{diag.New(diag.CodeAsyncTimeout, diag.Location{}, map[string]string{
 			"got": itoa(len(res.Received)), "want": itoa(rc.Count), "timeout": rc.Timeout.String()})})
+		return
+	}
+	var codecErr *transport.CodecError
+	if errors.As(err, &codecErr) {
+		x.registryFailure(codecErr.Error())
 		return
 	}
 	var se *graphqlws.ServerError

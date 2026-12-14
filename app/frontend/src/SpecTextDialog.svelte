@@ -125,11 +125,11 @@
 
 <style>
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  code { font-size: var(--fs-xs); }
-  .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  code { font-size: var(--fs-sm); }
+  .pick { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; }
   .pick :global(select) { flex: 2 1 220px; min-width: 0; }
-  .fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .fields { display: flex; flex-direction: column; gap: var(--sp-2-5); min-width: 0; }
   h3 { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
-  .one { display: flex; flex-direction: column; gap: 2px; }
-  .was { margin: 0; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+  .one { display: flex; flex-direction: column; gap: var(--sp-0-5); }
+  .was { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 </style>

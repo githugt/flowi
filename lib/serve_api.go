@@ -40,6 +40,9 @@ type ServeOptions struct {
 	Faults   replay.Faults
 	Sequence bool // replay a request's responses one call at a time
 	CORS     bool // let browsers call the replayer
+	// Strict answers a call that breaks the API description with 400 and an RFC 9457 problem document (see
+	// replay.Options.Strict). Refused with Record, Forward and PassThrough, which exist to answer calls nothing knows.
+	Strict bool
 	// PassThrough is an upstream base URL for the calls nothing saved can answer: they are forwarded there and the
 	// answer relayed, without saving anything. Calls a saved response can answer are still replayed.
 	PassThrough string
@@ -166,6 +169,8 @@ func validateServe(o ServeOptions) error {
 		return fmt.Errorf("%w: --cors with --record would let any web page read the real API through your network position", ErrInvalidServeOptions)
 	case o.CORS && (o.Forward != "" || o.PassThrough != ""):
 		return fmt.Errorf("%w: browsers (CORS) together with forwarding would let any web page read the real API through your network position", ErrInvalidServeOptions)
+	case o.Strict && (o.Record != "" || o.Forward != "" || o.PassThrough != ""):
+		return fmt.Errorf("%w: strict mode refuses the calls the API description does not have; forwarding and recording send them on", ErrInvalidServeOptions)
 	case faultsErr != nil:
 		return fmt.Errorf("%w: %w", ErrInvalidServeOptions, faultsErr)
 	case o.Faults.Active() && o.Record != "":

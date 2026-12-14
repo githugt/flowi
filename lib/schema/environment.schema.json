@@ -73,6 +73,14 @@
             "properties": {
               "secret": {
                 "const": true
+              },
+              "provider": {
+                "type": "string",
+                "description": "A secret provider defined in your own settings (secrets.providers). The value is read from it instead of the vault."
+              },
+              "ref": {
+                "type": "string",
+                "description": "The reference handed to the provider as one argument (for 1Password, op://vault/item/field). A file never holds a command."
               }
             }
           },

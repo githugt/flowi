@@ -71,46 +71,49 @@ type ResponseView struct {
 
 // RequestView is an open request as its screen shows it.
 type RequestView struct {
-	Node           string               `json:"node"`
-	Name           string               `json:"name"`
-	Path           string               `json:"path"`
-	Kind           string               `json:"kind"`  // http, async, grpc or dataset
-	Type           string               `json:"type"`  // the id of its type in Types: http, grpc, async:ws, db:postgres, file:csv
-	Types          []TypeChoice         `json:"types"` // every type it can be switched to
-	Verb           string               `json:"verb"`  // GET, POST …, or the protocol (MQTT, GRPC …): what the tab and pickers colour
-	Versions       []string             `json:"versions"`
-	VersionNames   []string             `json:"versionNames"` // each version's title, "" when it has none; in the order of Versions
-	Selected       string               `json:"selected"`
-	Default        string               `json:"default"`
-	Dirty          bool                 `json:"dirty"`
-	OnDisk         bool                 `json:"onDisk"` // the file changed on disk
-	NeedsDrop      bool                 `json:"needsDrop"`
-	Error          string               `json:"error,omitempty"`
-	Current        model.RequestVersion `json:"current"`
-	FullURL        string               `json:"fullUrl"`    // the URL with its query rows, as typed in the URL bar
-	LinkedWith     string               `json:"linkedWith"` // the connection the address starts with, "" for none (see model.Connection)
-	ReplayPath     string               `json:"replayPath"` // the path the replayer answers this request on (HTTP only)
-	HookChain      []string             `json:"hookChain"`
-	BodyKind       string               `json:"bodyKind"`   // none, text, form, file or graphql
-	BodyFormat     string               `json:"bodyFormat"` // json, xml, yaml or raw
-	Multipart      bool                 `json:"multipart"`
-	Auth           AuthView             `json:"auth"`
-	Sending        bool                 `json:"sending"`
-	SendPhase      string               `json:"sendPhase"` // while sending: where the request is (dns, connect, tls, waiting, receiving); "" when not known
-	SendError      string               `json:"sendError,omitempty"`
-	Response       *ResponseView        `json:"response,omitempty"`
-	ResponseKept   int                  `json:"responseKept,omitempty"` // in an event: the rev of the response left out because it was sent before
-	Snippet        SnippetView          `json:"snippet"`
-	Pipeline       []PipelineRowView    `json:"pipeline"`
-	Live           []MessageView        `json:"live"`           // messages received so far by a running request
-	ShowingHistory bool                 `json:"showingHistory"` // the response is an earlier exchange, not the latest send
-	Exchanges      []ExchangeChoice     `json:"exchanges"`      // this request's sends of the session, newest first, for the response picker
-	InScratch      bool                 `json:"inScratch"`      // a try-out request in the Scratch draft: saving it asks where to keep it
-	Async          *AsyncInfo           `json:"async,omitempty"`
-	GRPC           *GRPCInfo            `json:"grpc,omitempty"`
-	Dataset        *DatasetInfo         `json:"dataset,omitempty"`
-	GraphQL        *vm.GraphQLInfo      `json:"graphql,omitempty"`    // for a GraphQL body: its operations, the one that runs and what is wrong
-	Connection     *ConnectionView      `json:"connection,omitempty"` // for a message or database request: the Test connection button and its last result
+	Node         string               `json:"node"`
+	Name         string               `json:"name"`
+	Path         string               `json:"path"`
+	Kind         string               `json:"kind"`  // http, async, grpc or dataset
+	Type         string               `json:"type"`  // the id of its type in Types: http, grpc, async:ws, db:postgres, file:csv
+	Types        []TypeChoice         `json:"types"` // every type it can be switched to
+	Verb         string               `json:"verb"`  // GET, POST …, or the protocol (MQTT, GRPC …): what the tab and pickers colour
+	Versions     []string             `json:"versions"`
+	VersionNames []string             `json:"versionNames"` // each version's title, "" when it has none; in the order of Versions
+	Selected     string               `json:"selected"`
+	Default      string               `json:"default"`
+	Dirty        bool                 `json:"dirty"`
+	OnDisk       bool                 `json:"onDisk"` // the file changed on disk
+	NeedsDrop    bool                 `json:"needsDrop"`
+	Error        string               `json:"error,omitempty"`
+	Current      model.RequestVersion `json:"current"`
+	FullURL      string               `json:"fullUrl"`    // the URL with its query rows, as typed in the URL bar
+	LinkedWith   string               `json:"linkedWith"` // the connection the address starts with, "" for none (see model.Connection)
+	ReplayPath   string               `json:"replayPath"` // the path the replayer answers this request on (HTTP only)
+	HookChain    []string             `json:"hookChain"`
+	BodyKind     string               `json:"bodyKind"`   // none, text, form, file or graphql
+	BodyFormat   string               `json:"bodyFormat"` // json, xml, yaml or raw
+	Multipart    bool                 `json:"multipart"`
+	Auth         AuthView             `json:"auth"`
+	Sending      bool                 `json:"sending"`
+	SendPhase    string               `json:"sendPhase"` // while sending: where the request is (dns, connect, tls, waiting, receiving); "" when not known
+	SendError    string               `json:"sendError,omitempty"`
+	Response     *ResponseView        `json:"response,omitempty"`
+	ResponseKept int                  `json:"responseKept,omitempty"` // in an event: the rev of the response left out because it was sent before
+	// BodyKept is "json" or "text" in the echo of an edit of the body's text: Current's body text is left out, because
+	// the window sent it a moment ago and holds it. Every other view carries the body.
+	BodyKept       string            `json:"bodyKept,omitempty"`
+	Snippet        SnippetView       `json:"snippet"`
+	Pipeline       []PipelineRowView `json:"pipeline"`
+	Live           []MessageView     `json:"live"`           // messages received so far by a running request
+	ShowingHistory bool              `json:"showingHistory"` // the response is an earlier exchange, not the latest send
+	Exchanges      []ExchangeChoice  `json:"exchanges"`      // this request's sends of the session, newest first, for the response picker
+	InScratch      bool              `json:"inScratch"`      // a try-out request in the Scratch draft: saving it asks where to keep it
+	Async          *AsyncInfo        `json:"async,omitempty"`
+	GRPC           *GRPCInfo         `json:"grpc,omitempty"`
+	Dataset        *DatasetInfo      `json:"dataset,omitempty"`
+	GraphQL        *vm.GraphQLInfo   `json:"graphql,omitempty"`    // for a GraphQL body: its operations, the one that runs and what is wrong
+	Connection     *ConnectionView   `json:"connection,omitempty"` // for a message or database request: the Test connection button and its last result
 
 	// Parts are the parts of a multipart form body, for its editor.
 	Parts []MultipartPartView `json:"parts"`
@@ -167,6 +170,7 @@ type openRequest struct {
 	shown  *vm.Exchange // an exchange of the history the user opened, instead of the latest send
 	live   *vm.Live     // the connection kept open from the screen of a message request
 
+	echoBody  string           // "json" or "text" while the body text just typed is applied: its echo leaves the text out
 	rendered  renderedResponse // the response last rendered
 	published int              // the rev of the response last sent to the window
 }
@@ -383,6 +387,9 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendPhase: s.app.send.TraceFor(t).Phase(), SendError: s.app.send.ErrFor(t),
 	}
 	v.LinkedWith = s.linkedConnection(o)
+	if o.echoBody != "" {
+		v.BodyKept, v.Current.Body.JSON, v.Current.Body.Text = o.echoBody, "", ""
+	}
 	v.FlowiOverlay, v.FlowiOverlays, v.FlowiOverlayNotes = r.OverlayName(), flowiOverlaysOf(r), nonNil(r.OverlayNotes())
 	v.FlowiOverlayMarks = flowiOverlayMarksOf(r)
 	v.Parts = multipartPartsOf(r)

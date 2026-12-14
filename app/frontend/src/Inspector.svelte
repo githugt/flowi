@@ -173,7 +173,7 @@
             <div class="lane">
               {#if onaddinside}<Button small variant="ghost" title={`Add a step to ${c.label}`} onclick={(e) => onaddinside(i, e)}>+ step</Button>{/if}
               <TemplateField label={`${c.label} (a test, no braces)`} help="flow.check" placeholder="nodes.login.status == 404" value={c.when ?? ''} oninput={(v) => FlowService.SetCaseWhen(node, i, v)} vocabulary={vocabulary('flow.check')} />
-              <IconButton icon="close" size={12} danger disabled={!c.empty} label="Remove this case" hint={c.empty ? 'Remove this case' : 'Move its steps out first'} onclick={() => FlowService.RemoveLane(node, i)} />
+              <IconButton icon="close" size="xs" danger disabled={!c.empty} label="Remove this case" hint={c.empty ? 'Remove this case' : 'Move its steps out first'} onclick={() => FlowService.RemoveLane(node, i)} />
             </div>
           {/each}
         {:else}
@@ -199,18 +199,18 @@
           <div class="lane named">
             <span>{b.label}</span>
             {#if onaddinside}<Button small variant="ghost" title={`Add a step to ${b.label}`} onclick={(e) => onaddinside(i, e)}>+ step</Button>{/if}
-            <IconButton icon="close" size={12} danger disabled={!b.empty} label="Remove this branch" hint={b.empty ? 'Remove' : 'Move its steps out first'} onclick={() => FlowService.RemoveLane(node, i)} />
+            <IconButton icon="close" size="xs" danger disabled={!b.empty} label="Remove this branch" hint={b.empty ? 'Remove' : 'Move its steps out first'} onclick={() => FlowService.RemoveLane(node, i)} />
           </div>
         {/each}
         <Button variant="link" onclick={() => FlowService.AddLane(node)}>Add branch</Button>
       {/if}
 
       {:else if section === 'send' && step.call?.kind === 'request'}
-        <Field label="Version (empty: resolved)"><TextInput value={step.call.version ?? ''} ontext={(v) => text('version', v)} /></Field>
+        <Field label="Variant (empty: resolved)"><TextInput value={step.call.version ?? ''} ontext={(v) => text('version', v)} /></Field>
         {@const stack = step.call.overlay ? step.call.overlay.split('+') : []}
         {@const spare = (step.call.overlays ?? []).filter((o) => !stack.includes(o))}
-        <Field label="Flowi overlay">
-          <Select value={stack[0] ?? ''} onchange={(e) => text('overlay', [e.currentTarget.value, ...stack.slice(1)].filter(Boolean).join('+'))} title="Changes laid over the version when this step sends: the request as a VIP customer, a slow one…">
+        <Field label="Scenario">
+          <Select value={stack[0] ?? ''} onchange={(e) => text('overlay', [e.currentTarget.value, ...stack.slice(1)].filter(Boolean).join('+'))} title="Changes laid over the variant when this step sends: the request as a VIP customer, a slow one…">
             <option value="">None</option>
             {#each step.call.overlays ?? [] as o}<option value={o}>{o}</option>{/each}
             {#if stack[0] && !(step.call.overlays ?? []).includes(stack[0])}<option value={stack[0]}>{stack[0]} (not found)</option>{/if}
@@ -220,12 +220,12 @@
           <div class="field inline">
             <span class="label">then</span>
             <span class="grow">{n}{#if !(step.call.overlays ?? []).includes(n)} (not found){/if}</span>
-            <IconButton icon="close" size={12} label={`Take ${n} off`} onclick={() => text('overlay', stack.filter((x) => x !== n).join('+'))} />
+            <IconButton icon="close" size="xs" label={`Take ${n} off`} onclick={() => text('overlay', stack.filter((x) => x !== n).join('+'))} />
           </div>
         {/each}
         {#if stack.length && spare.length}
           <Field label="">
-            <Select value="" onchange={(e) => { const x = e.currentTarget.value; e.currentTarget.value = ''; if (x) text('overlay', [...stack, x].join('+')) }} label="Stack another flowi overlay" title="Lay another overlay over this one; the later one wins where both set a field">
+            <Select value="" onchange={(e) => { const x = e.currentTarget.value; e.currentTarget.value = ''; if (x) text('overlay', [...stack, x].join('+')) }} label="Stack another scenario" title="Lay another scenario over this one; the later one wins where both set a field">
               <option value="">+ stack another</option>
               {#each spare as o}<option value={o}>{o}</option>{/each}
             </Select>
@@ -275,7 +275,7 @@
       {#each step.needs as id}
         <div class="line">
           {#if readonly}<span class="lane named">also waits for {id}</span>{:else}<button class="lane named" onclick={() => FlowService.Select(node, id)}>also waits for {id}</button>{/if}
-          <IconButton icon="close" size={12} label="Stop waiting for {id}" onclick={() => FlowService.RemoveNeed(node, id)} />
+          <IconButton icon="close" size="xs" label="Stop waiting for {id}" onclick={() => FlowService.RemoveNeed(node, id)} />
         </div>
       {/each}
       {#if waitChoices.length}
@@ -328,7 +328,7 @@
       <h3>Flow</h3>
       <Field label="Name"><TextInput value={flow.name} ontext={(v) => text('flowName', v)} /></Field>
       <Field label="Description"><TextInput value={flow.description} ontext={(v) => text('flowDescription', v)} /></Field>
-      <Field label="Prefer version"><TextInput value={flow.preferVersion} ontext={(v) => text('preferVersion', v)} /></Field>
+      <Field label="Prefer variant"><TextInput value={flow.preferVersion} ontext={(v) => text('preferVersion', v)} /></Field>
       <!-- A request's hooks are edited as flows but are not a row of the tree, so they have no tags or status to read:
            asking for them failed in the log on every open ("only a request, a flow or a folder has tags and a status"). -->
       {#if !node.startsWith('hooks:')}
@@ -354,36 +354,36 @@
 
 <style>
   .open-target { align-self: flex-start; font-size: var(--fs-sm); }
-  .nav { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 16px 16px; font-size: var(--fs-sm); }
+  .nav { display: flex; flex-wrap: wrap; gap: var(--sp-1) calc(var(--sp-3) + var(--sp-0-5)); padding: 0 var(--sp-4) var(--sp-4); font-size: var(--fs-sm); }
   .nav:empty { display: none; }
   .inspector { display: flex; flex-direction: column; }
   /* The step's name and the section strip stay in view while the section under them scrolls. */
-  .pin { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 0; background: var(--bg); }
+  .pin { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--sp-2); padding: calc(var(--sp-3) + var(--sp-0-5)) var(--sp-4) 0; background: var(--bg); }
   /* The two fieldsets only carry disabled: they look like the boxes they replace. */
   fieldset { min-width: 0; margin: 0; border: 0; display: flex; flex-direction: column; }
-  .bar { padding: 0; gap: 8px; }
-  .pane { padding: 12px 16px 20px; gap: 10px; }
+  .bar { padding: 0; gap: var(--sp-2); }
+  .pane { padding: var(--sp-3) var(--sp-4) var(--sp-5); gap: var(--sp-2-5); }
   h3 { margin: 0; font-size: var(--fs-md); }
   /* The step's kind as a pill, its name beside it, and the two things done to it, kept quiet, at the right. */
-  .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .head h3 { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); font-weight: 600; }
-  .kind { flex: none; padding: 0 9px; line-height: 20px; border-radius: var(--r-pill); background: var(--tint-accent); color: var(--accent); font-size: var(--fs-xs); font-weight: 600; }
+  .head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+  .head h3 { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-strong); }
+  .kind { flex: none; padding: 0 var(--sp-2); line-height: 20px; border-radius: var(--r-pill); background: var(--tint-accent); color: var(--accent); font-size: var(--fs-xs); font-weight: var(--fw-strong); }
   .stepname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .head button { white-space: nowrap; }
-  .skip { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 2px 6px; }
+  .skip { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: var(--sp-0-5) var(--sp-1-5); }
   .skip:hover { color: var(--text); background: var(--tint-hover); }
   .skip.on { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
-  h4 { margin: 8px 0 0; font-size: var(--fs-sm); }
+  h4 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
   .summary, .hint { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field { display: flex; flex-direction: column; gap: var(--sp-1); }
   .label { color: var(--muted); font-size: var(--fs-sm); }
   .field.inline { flex-direction: row; align-items: center; }
   .field.inline .grow { flex: 1; }
   .mode { align-self: flex-start; }
-  .lane { display: flex; align-items: flex-end; gap: 4px; }
+  .lane { display: flex; align-items: flex-end; gap: var(--sp-1); }
   .lane :global(.field) { flex: 1; }
   .lane.named { align-items: center; justify-content: space-between; }
-  .line { display: flex; gap: 12px; }
-  button.lane.named { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 8px; font: inherit; text-align: left; }
+  .line { display: flex; gap: var(--sp-3); }
+  button.lane.named { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1) var(--sp-2); font: inherit; text-align: left; }
   .err { color: var(--fail-text); margin: 0; font-size: var(--fs-sm); }
 </style>

@@ -152,15 +152,15 @@
 </div>
 
 <style>
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 4px; }
-  .scope { margin: 18px 0 4px; font-size: var(--fs-md); }
-  .new { display: flex; align-items: flex-end; gap: 10px; margin: 12px 0; }
+  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1); }
+  .scope { margin: calc(var(--sp-4) + var(--sp-0-5)) 0 var(--sp-1); font-size: var(--fs-md); }
+  .new { display: flex; align-items: flex-end; gap: var(--sp-2-5); margin: var(--sp-3) 0; }
   .grow { flex: 1; min-width: 0; }
   .small { width: 150px; flex: none; }
   .addr { font: var(--fs-sm) var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .form { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; }
-  .actions { display: flex; align-items: center; gap: 10px; }
-  .typebar { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
-  code { font: var(--fs-xs) var(--mono); }
+  .form { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2-5) 0 var(--sp-1); }
+  .actions { display: flex; align-items: center; gap: var(--sp-2-5); }
+  .typebar { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
+  code { font: var(--fs-sm) var(--mono); }
 </style>

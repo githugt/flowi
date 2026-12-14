@@ -73,17 +73,17 @@
 {/each}
 
 <style>
-  section { margin-bottom: 8px; }
-  h5 { margin: 0 0 3px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  section { margin-bottom: var(--sp-2); }
+  h5 { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-strong); text-transform: uppercase; letter-spacing: var(--ls-caps); }
   .line { font-family: var(--mono); font-size: var(--fs-sm); word-break: break-all; }
   table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
   /* Names and values are selected like text, to copy only what is needed. Before: the window's no-select rule covered
      them, so the one way out was a button that copied every header. */
   table, .line { -webkit-user-select: text; user-select: text; cursor: text; }
-  td { padding: 2px 6px 2px 0; vertical-align: top; word-break: break-all; }
-  .tools { display: flex; margin: 4px 0; }
+  td { padding: var(--sp-0-5) var(--sp-1-5) var(--sp-0-5) 0; vertical-align: top; word-break: break-all; }
+  .tools { display: flex; margin: var(--sp-1) 0; }
   .tools input { flex: 1; min-width: 0; }
-  .attr { display: inline-block; margin: 0 4px 0 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-sm, 4px); color: var(--muted); font-size: var(--fs-xs); }
+  .attr { display: inline-block; margin: 0 var(--sp-1) 0 var(--sp-1-5); padding: 0 var(--sp-1-5); border: 1px solid var(--line); border-radius: var(--r-sm, 4px); color: var(--muted); font-size: var(--fs-sm); }
   .k { color: var(--muted); white-space: nowrap; }
   /* The marks of the body tree: a symbol in the margin and a tint, amber changed, green new, red gone. The symbol and
      the old value are not part of what a selection copies. */
@@ -91,10 +91,10 @@
   tr[data-mark='added'] { --mark: var(--ok); }
   tr[data-mark='removed'] { --mark: var(--fail); }
   tr[data-mark] { background: color-mix(in srgb, var(--mark) 9%, transparent); }
-  table.marks .k { padding-left: 14px; position: relative; }
-  .mk { position: absolute; left: 1px; width: 12px; text-align: center; font-weight: 700; color: var(--mark); }
+  table.marks .k { padding-left: calc(var(--sp-3) + var(--sp-0-5)); position: relative; }
+  .mk { position: absolute; left: 1px; width: 12px; text-align: center; font-weight: var(--fw-bold); color: var(--mark); }
   .mk, .was { -webkit-user-select: none; user-select: none; }
-  .was { margin-left: 8px; color: var(--muted); font-size: var(--fs-xs); text-decoration: line-through; }
+  .was { margin-left: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); text-decoration: line-through; }
   tr[data-mark='removed'] td { text-decoration: line-through; text-decoration-color: var(--fail); color: var(--muted); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); user-select: none; }
   /* The Headers tab: the name column is as wide as the longest name, so a value sits beside its name. */

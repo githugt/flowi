@@ -4,6 +4,7 @@
 
 export {
     BodyCheck,
+    CIPlan,
     Diagnosis,
     ExampleDoc,
     ExampleEdit,

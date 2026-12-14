@@ -40,18 +40,18 @@
 
 <style>
   .seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-  button { background: none; border: 0; border-radius: 0; color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 0 10px; cursor: pointer; }
+  button { background: none; border: 0; border-radius: 0; color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 0 var(--sp-2-5); cursor: pointer; }
   .sm button { height: var(--ctl-h-sm); }
-  .xs button { height: 24px; font-size: var(--fs-xs); }
+  .xs button { height: 24px; font-size: var(--fs-sm); }
   button + button { border-left: 1px solid var(--line); }
   button:hover:not(:disabled):not(.on) { color: var(--text); background: var(--tint-hover); }
   button.on { background: var(--tint-sel); color: var(--text); }
   button:disabled { opacity: var(--op-disabled); cursor: default; }
   /* The pill: equal sides, and the thumb is one shape that moves (a transform, so no layout) instead of each side filling in. */
-  .pill { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; gap: 0; overflow: visible; border: 0; border-radius: var(--r-pill); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+  .pill { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: var(--sp-1); gap: 0; overflow: visible; border: 0; border-radius: var(--r-pill); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
   .pill::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: var(--r-pill); background: var(--accent); box-shadow: var(--shadow-soft); transform: translateX(calc(var(--at) * 100%)); transition: transform 0.22s cubic-bezier(0.3, 0.8, 0.3, 1); }
   /* The height follows the type size only: the same in Simple and Advanced, so the switch does not jump under the pointer. */
-  .pill button { position: relative; height: max(22px, calc(var(--font-size, 13px) * 1.7)); border-radius: var(--r-pill); padding: 0 14px; font-weight: 600; transition: color 0.2s; }
+  .pill button { position: relative; height: max(22px, calc(var(--font-size, 13px) * 1.7)); border-radius: var(--r-pill); padding: 0 calc(var(--sp-3) + var(--sp-0-5)); font-weight: var(--fw-strong); transition: color 0.2s; }
   .pill button + button { border-left: 0; }
   .pill button:hover:not(:disabled):not(.on) { background: none; }
   .pill button.on { background: none; color: var(--on-accent); }

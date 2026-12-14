@@ -50,6 +50,100 @@ export class BodyCheck {
 }
 
 /**
+ * CIPlan is the dialog's content: the commands, the same with a JUnit report, the secrets and the two job files. It holds
+ * names only: no secret value is ever in it.
+ */
+export class CIPlan {
+    /**
+     * Creates a new CIPlan instance.
+     * @param {Partial<CIPlan>} [$$source = {}] - The source object to create the CIPlan.
+     */
+    constructor($$source = {}) {
+        if (!("scope" in $$source)) {
+            /**
+             * Scope says in words what runs: "the flow checkout", "3 flows", "every flow of Petstore".
+             * @member
+             * @type {string}
+             */
+            this["scope"] = "";
+        }
+        if (!("commands" in $$source)) {
+            /**
+             * Commands are the `flowi run` lines for the choice; JUnit is each with a JUnit report written beside it.
+             * @member
+             * @type {string[]}
+             */
+            this["commands"] = [];
+        }
+        if (!("junit" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["junit"] = [];
+        }
+        if (!("reportFiles" in $$source)) {
+            /**
+             * ReportFiles are the files the JUnit lines write.
+             * @member
+             * @type {string[]}
+             */
+            this["reportFiles"] = [];
+        }
+        if (!("secrets" in $$source)) {
+            /**
+             * Secrets are the environment variables that give the environment's secrets to the job (FLOWI_SECRET_<ENV>_<NAME>).
+             * @member
+             * @type {string[]}
+             */
+            this["secrets"] = [];
+        }
+        if (!("github" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["github"] = "";
+        }
+        if (!("gitlab" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["gitlab"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CIPlan instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CIPlan}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("commands" in $$parsedSource) {
+            $$parsedSource["commands"] = $$createField1_0($$parsedSource["commands"]);
+        }
+        if ("junit" in $$parsedSource) {
+            $$parsedSource["junit"] = $$createField2_0($$parsedSource["junit"]);
+        }
+        if ("reportFiles" in $$parsedSource) {
+            $$parsedSource["reportFiles"] = $$createField3_0($$parsedSource["reportFiles"]);
+        }
+        if ("secrets" in $$parsedSource) {
+            $$parsedSource["secrets"] = $$createField4_0($$parsedSource["secrets"]);
+        }
+        return new CIPlan(/** @type {Partial<CIPlan>} */($$parsedSource));
+    }
+}
+
+/**
  * Diagnosis is what a failed response means, the evidence for it and what could be done.
  */
 export class Diagnosis {

@@ -63,7 +63,7 @@ func pruneRuns(dir string, keep, keepFailed int, statusOf func(file string) stri
 // reportStatus is the status a saved report file says the run ended with; "" for a file that cannot be read, which
 // counts as not passed and so is kept among the failures rather than deleted unseen.
 func reportStatus(file string) string {
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) //nolint:gosec // file is a name listed from the runs folder, joined to it
 	if err != nil {
 		return ""
 	}

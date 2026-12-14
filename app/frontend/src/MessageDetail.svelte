@@ -60,18 +60,18 @@
 </div>
 
 <style>
-  .det { margin: 0 0 6px; padding: 10px 16px 12px 40px; border-radius: 0 0 var(--r-md) var(--r-md); background: var(--sunk); }
-  .bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
-  .modes { display: flex; gap: 4px; }
+  .det { margin: 0 0 var(--sp-1-5); padding: var(--sp-2-5) var(--sp-4) var(--sp-3) calc(var(--sp-8) + var(--sp-2)); border-radius: 0 0 var(--r-md) var(--r-md); background: var(--sunk); }
+  .bar { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+  .modes { display: flex; gap: var(--sp-1); }
   .grow { flex: 1; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-  .chip { padding: 0 8px; border-radius: var(--r-pill); border: 1px solid var(--line); font: var(--fs-xs) var(--mono); line-height: 18px; word-break: break-all; }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); margin: 0 0 var(--sp-2); }
+  .chip { padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); font: var(--fs-sm) var(--mono); line-height: 18px; word-break: break-all; }
   .cl { color: var(--muted); }
-  .hdrs { border-collapse: collapse; margin: 0 0 8px; font: var(--fs-xs) var(--mono); }
-  .hdrs td { padding: 1px 12px 1px 0; vertical-align: top; word-break: break-all; }
+  .hdrs { border-collapse: collapse; margin: 0 0 var(--sp-2); font: var(--fs-sm) var(--mono); }
+  .hdrs td { padding: 1px var(--sp-3) 1px 0; vertical-align: top; word-break: break-all; }
   .hk { color: var(--muted); white-space: nowrap; }
-  .tree { padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm)/1.45 var(--mono); overflow: auto; max-height: 420px; }
-  .hex { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-xs)/1.45 var(--mono); overflow: auto; max-height: 420px; -webkit-user-select: text; user-select: text; }
-  .note { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
-  .note code { font: var(--fs-xs) var(--mono); }
+  .tree { padding: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm)/1.45 var(--mono); overflow: auto; max-height: 420px; }
+  .hex { margin: 0; padding: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm)/1.45 var(--mono); overflow: auto; max-height: 420px; -webkit-user-select: text; user-select: text; }
+  .note { margin: var(--sp-1-5) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+  .note code { font: var(--fs-sm) var(--mono); }
 </style>

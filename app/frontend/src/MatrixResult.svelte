@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   // The outcome of a matrix run: how many passed, a grid when two things vary (a list otherwise), and why each cell that
   // did not pass did not. Shared by the flow's matrix and the request's.
   import { gridComplete, stoppedNote } from './lib/matrixprogress'
@@ -24,23 +25,23 @@
     <thead><tr><th scope="col">{matrix.dims[0].name} ↓ · {matrix.dims[1].name} →</th>{#each grid.cols as c}<th scope="col">{c}</th>{/each}</tr></thead>
     <tbody>
       {#each grid.rows as r, ri}
-        <tr><th scope="row">{r}</th>{#each grid.cols as _, ci}{@const cell = grid.at(ri, ci)}<td class={cell.status} title={cell.why ?? ''}><span class="sr-only">{cell.status}: </span>{mark(cell.status)}{cell.detail ? ' ' + cell.detail : ''}</td>{/each}</tr>
+        <tr><th scope="row">{r}</th>{#each grid.cols as _, ci}{@const cell = grid.at(ri, ci)}<td class={cell.status} title={cell.why ?? ''}><span class="sr-only">{cell.status}: </span><Mark g={mark(cell.status)} />{cell.detail ? ' ' + cell.detail : ''}</td>{/each}</tr>
       {/each}
     </tbody>
   </table>
 {:else}
-  {#each matrix.cells as c}<div class="cell"><span class={c.status}>{mark(c.status)}</span> {c.labels.join(' · ')}{c.detail ? ' · ' + c.detail : ''}</div>{/each}
+  {#each matrix.cells as c}<div class="cell"><span class={c.status}><Mark g={mark(c.status)} /></span> {c.labels.join(' · ')}{c.detail ? ' · ' + c.detail : ''}</div>{/each}
 {/if}
 {#each matrix.cells.filter((c) => c.status !== 'passed' && c.why) as c}<p class="why"><strong>{c.labels.join(' · ')}</strong>: {c.why}</p>{/each}
 
 <style>
-  .result { margin: 4px 0 0; font-weight: 600; }
-  table.grid { border-collapse: collapse; font-size: var(--fs-sm); margin: 4px 0; }
-  table.grid th, table.grid td { border: 1px solid var(--line); padding: 4px 12px; text-align: center; }
-  table.grid th { color: var(--muted); font-weight: 600; }
+  .result { margin: var(--sp-1) 0 0; font-weight: var(--fw-strong); }
+  table.grid { border-collapse: collapse; font-size: var(--fs-sm); margin: var(--sp-1) 0; }
+  table.grid th, table.grid td { border: 1px solid var(--line); padding: var(--sp-1) var(--sp-3); text-align: center; }
+  table.grid th { color: var(--muted); font-weight: var(--fw-strong); }
   .passed { color: var(--ok); }
   .failed { color: var(--fail-text); }
   .error { color: var(--warn); }
   .cancelled { color: var(--muted); }
-  .why { margin: 2px 0; font-size: var(--fs-sm); color: var(--muted); }
+  .why { margin: var(--sp-0-5) 0; font-size: var(--fs-sm); color: var(--muted); }
 </style>

@@ -151,17 +151,21 @@
       tabindex={selected === path || (!selected && depth === 0) ? 0 : -1} data-path={path} data-depth={depth} style:padding-left={`${depth * 14}px`}
       onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onpick(path) } }}>
       {#if mark && depth > 0}<span class="mk" aria-hidden="true">{markSymbol[mark.kind]}</span>{/if}
-      <button class="twist" tabindex="-1" onclick={() => { open = !open; onfold?.(path, open) }} disabled={!container} aria-label={open ? 'Collapse' : 'Expand'}>{#if container}<Icon name={shown ? 'chevd' : 'chevr'} size={12} />{/if}</button>
+      <button class="twist" tabindex="-1" onclick={() => { open = !open; onfold?.(path, open) }} disabled={!container} aria-label={open ? 'Collapse' : 'Expand'}>{#if container}<Icon name={shown ? 'chevd' : 'chevr'} size="xs" />{/if}</button>
       <button class="label" tabindex="-1" onclick={() => onpick(path)} oncontextmenu={menu}>
         <span class="key">{name}</span><span class="colon">:</span>
         <span class="val {kind}">{preview}</span>
-        {#if readers.length}<span class="reads" title={readTitle(readers)}><Icon name="eye" size={11} /></span><span class="sr">({readTitle(readers)})</span>{:else if !shown && readsInside}<span class="reads below" title="{plural(readsInside, 'value')} in here read by the request"><Icon name="eye" size={11} /></span>{/if}
+        {#if readers.length}<span class="reads" title={readTitle(readers)}><Icon name="eye" size="xs" /></span><span class="sr">({readTitle(readers)})</span>{:else if !shown && readsInside}<span class="reads below" title="{plural(readsInside, 'value')} in here read by the request"><Icon name="eye" size="xs" /></span>{/if}
         {#if !shown && inside}<span class="inside" title="{plural(inside, 'change')} inside">~ {inside}</span>{/if}
         {#if mark?.kind === 'changed' && mark.was}<span class="was" aria-hidden="true" title="The value in the last good response">was {mark.was}</span>{/if}
         {#if mark}<span class="sr">({markWords[mark.kind]}{mark.kind === 'changed' && mark.was ? `, was ${mark.was}` : ''})</span>{/if}
       </button>
+      {#if !container && selected !== path}
+        <!-- The way in to a check or an extraction, shown with the row's hover or focus: it picks the value, which opens the actions under it. -->
+        <span class="try"><Button small variant="ghost" tabindex={-1} aria-label={`Check or extract ${path}`} style="min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-xs)" title="Check or extract this value: add an assertion, take it into a variable, or add an outcome" onclick={() => onpick(path)}>+ check / extract</Button></span>
+      {/if}
       {#if own && onignore}
-        <span class="ign"><Button small variant="ghost" tabindex={-1} aria-label={`Ignore ${path}`} style="min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-xs)" title="Ignore this field: leave it out of the marks from now on (an id or a time that changes on every send)" onclick={() => onignore(path)}>Ignore</Button></span>
+        <span class="ign"><Button small variant="ghost" tabindex={-1} aria-label={`Ignore ${path}`} style="min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-sm)" title="Ignore this field: leave it out of the marks from now on (an id or a time that changes on every send)" onclick={() => onignore(path)}>Ignore</Button></span>
       {/if}
     </div>
     {#if actions && selected === path}<div class="actions" role="none" style:padding-left={`${depth * 14}px`}>{@render actions()}</div>{/if}
@@ -181,7 +185,7 @@
               <span class="mk" aria-hidden="true">{markSymbol.removed}</span>
               <span class="twist"></span>
               <span class="label"><span class="key">{g.key}</span><span class="colon">:</span><span class="val">{g.mark.was}</span><span class="sr">({markWords.removed})</span></span>
-              {#if onignore}<span class="ign"><Button small variant="ghost" tabindex={-1} aria-label={`Ignore ${g.path}`} style="min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-xs)" title="Ignore this field: leave it out of the marks from now on" onclick={() => onignore(g.path)}>Ignore</Button></span>{/if}
+              {#if onignore}<span class="ign"><Button small variant="ghost" tabindex={-1} aria-label={`Ignore ${g.path}`} style="min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-sm)" title="Ignore this field: leave it out of the marks from now on" onclick={() => onignore(g.path)}>Ignore</Button></span>{/if}
             </div>
           {/each}
         {/if}
@@ -197,9 +201,9 @@
 {/if}
 
 <style>
-  .more { display: flex; gap: 12px; padding-top: 2px; }
+  .more { display: flex; gap: var(--sp-3); padding-top: var(--sp-0-5); }
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .row { position: relative; display: flex; align-items: baseline; gap: 2px; border-radius: var(--r-sm); }
+  .row { position: relative; display: flex; align-items: baseline; gap: var(--sp-0-5); border-radius: var(--r-sm); }
   .row.sel { background: var(--tint-sel); }
   /* A change since the last good response: a symbol in the margin (so it never rests on colour alone), and a quiet tint. */
   .row[data-mark='changed'] { --mark: var(--warn); }
@@ -213,23 +217,26 @@
   .row.fresh { animation: lnin var(--t-slow) var(--ease-out) both, markwash var(--t-wash) var(--ease-out); animation-delay: calc(var(--i, 0) * 28ms), 0s; }
   @keyframes lnin { from { opacity: 0; transform: translateY(5px); } }
   @keyframes markwash { from, 45% { background: color-mix(in srgb, var(--mark) var(--peak), transparent); } }
-  .mk { position: absolute; left: 1px; width: 12px; text-align: center; font-weight: 700; color: var(--mark); }
+  .mk { position: absolute; left: 1px; width: 12px; text-align: center; font-weight: var(--fw-bold); color: var(--mark); }
   .gone .label { text-decoration: line-through; text-decoration-color: var(--fail); opacity: 0.75; }
   .gone .val { color: var(--muted); }
-  .fold { padding: 1px 0; color: var(--muted); font-size: var(--fs-xs); font-style: italic; }
+  .fold { padding: 1px 0; color: var(--muted); font-size: var(--fs-sm); font-style: italic; }
   /* Something reads this value (an extraction, a check, an outcome rule): a quiet eye after it, so the marks of a change keep the margin. */
   .reads { flex: none; align-self: center; display: inline-flex; color: var(--accent); }
   .reads.below { opacity: 0.55; }
-  .inside { flex: none; color: var(--warn); font: 600 var(--fs-xs) var(--font, system-ui); }
-  .was { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-xs); text-decoration: line-through; opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
+  .inside { flex: none; color: var(--warn); font: var(--fw-strong) var(--fs-xs) var(--font, system-ui); }
+  .was { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); text-decoration: line-through; opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
   .row:hover .was, .row:focus-within .was, .row.sel .was { opacity: 1; }
   /* The one-click Ignore: shown with the row's hover or focus, and taking no height of its own. */
   .ign { flex: none; align-self: center; display: flex; align-items: center; height: 0; opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
   .row:hover .ign, .row:focus-within .ign { opacity: 1; }
+  /* The "+ check / extract" of a value: shown with the row's hover or focus, taking no height of its own. */
+  .try { flex: none; align-self: center; display: flex; align-items: center; height: 0; opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
+  .row:hover .try, .row:focus-within .try { opacity: 1; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   button { background: none; border: 0; color: inherit; font: inherit; padding: 0; text-align: left; }
   .twist { display: inline-flex; align-items: center; justify-content: center; width: 14px; color: var(--muted); }
-  .label { display: flex; gap: 6px; flex: 1; min-width: 0; }
+  .label { display: flex; gap: var(--sp-1-5); flex: 1; min-width: 0; }
   .key { color: var(--accent); }
   .colon { color: var(--muted); }
   .val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

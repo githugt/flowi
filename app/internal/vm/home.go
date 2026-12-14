@@ -117,7 +117,7 @@ func featureRules() []featureRule {
 			func(s Setup) bool { return s.Flows > 0 && s.Schedules == 0 }},
 		{FeatureIdea{"secrets", "Keep tokens out of your files", "Mark a variable as secret and its value is kept in Flowi's encrypted vault on this machine, never written to the collection.", "screen:secrets", "Secrets"},
 			func(s Setup) bool { return s.Environments > 0 && s.SecretVars == 0 }},
-		{FeatureIdea{"overlays", "Try a request with changes, without editing it", "An overlay lays changes (another user, a bad input) over a request and leaves the original alone.", "open-request", "Open a request"},
+		{FeatureIdea{"overlays", "Try a request with changes, without editing it", "A scenario lays changes (another user, a bad input) over a request and leaves the original alone.", "open-request", "Open a request"},
 			func(s Setup) bool { return s.Requests >= 3 && s.Overlays == 0 }},
 		{FeatureIdea{"blueprints", "Reuse a flow as a blueprint", "Turn a flow you like into a template with blanks, and start new flows from it.", "screen:blueprints", "Blueprints"},
 			func(s Setup) bool { return s.Flows > 0 && s.Blueprints == 0 }},

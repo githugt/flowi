@@ -40,7 +40,7 @@ describe('Menu on a layer, like Popover', () => {
     expect(menu).toContain('if (!item.multi) onclose()')
     expect(menu).toContain('menuitemcheckbox')
     expect(callers['../VersionPicker.svelte']).toContain("multi: g === 'Overlays'")
-    expect(callers['../VersionPicker.svelte']).toContain('heading: n === 0 ? g : undefined')
+    expect(callers['../VersionPicker.svelte']).toContain('heading: n === 0 ? GROUP_NAMES[g] : undefined')
     expect(callers['../RequestEditor.svelte']).toContain("heading: i === 0 ? 'When sending'")
   })
 })

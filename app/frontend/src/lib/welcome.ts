@@ -17,7 +17,7 @@ export interface WelcomeStep {
 }
 
 /** The model the product is built on, said once on the welcome screen. */
-export const MODEL_LINE = 'Request (one call) → Flow (calls in order, passing values along) → Check (fails the run when something is off)'
+export const MODEL_LINE = 'Request (one call) → Flow (calls in order, passing values along) → Assertion (fails the run when something is off)'
 
 /** The first-run checklist. The last step adds a check: before, the list never mentioned checks at all. */
 export function welcomeSteps(i: WelcomeInput): WelcomeStep[] {
@@ -32,7 +32,7 @@ export function welcomeSteps(i: WelcomeInput): WelcomeStep[] {
     { done: !!i.selectedEnv, title: 'Choose an environment', detail: i.selectedEnv ? `Using ${i.selectedEnv}.` : i.environments ? 'Requests read {{env.…}} values from it.' : 'Create one for values like base_url.' },
     // Before: both were hard-coded not done, so the list could never get past 2 of 4.
     { done: !!i.sent, title: 'Send a request or run a flow', detail: i.sent ? 'Done: see it in the journal on Home.' : example },
-    { done: !!i.checked, title: 'Add a check', detail: 'Open a request, go to the Assert tab, add response.status == 200, and send again. A failed check fails the run.' },
+    { done: !!i.checked, title: 'Add an assertion', detail: 'Open a request, go to the Assertions tab, add response.status == 200, and send again. A failed assertion fails the run.' },
   ]
 }
 

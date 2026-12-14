@@ -27,6 +27,6 @@
   .pic { max-width: 100%; max-height: 100%; object-fit: contain; background: var(--raised); border-radius: var(--r-md); }
   .card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raised); }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .hex { margin: var(--sp-2) 0 0; font: var(--fs-xs) / 1.5 var(--mono); white-space: pre; overflow: auto; }
+  .hex { margin: var(--sp-2) 0 0; font: var(--fs-sm) / 1.5 var(--mono); white-space: pre; overflow: auto; }
   summary { color: var(--muted); font-size: var(--fs-sm); }
 </style>

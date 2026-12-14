@@ -104,7 +104,7 @@
   <p class="note">New requests start with the built-in hooks of their kind. Edit one and the collection keeps its own version, which its new requests use from then on; Reset brings the built-in back. The setting <code>requests.seed_blueprint</code> can name other blueprints, or turn this off.</p>
   {#each sections as s (s.group)}
     {@const list = of(s.group)}
-    <h2 style:--tone={`var(${s.tone})`}><span class="sicon"><Icon name={s.icon} size={15} /></span>{s.title}<span class="count">{list.length}</span></h2>
+    <h2 style:--tone={`var(${s.tone})`}><span class="sicon"><Icon name={s.icon} size="md" /></span>{s.title}<span class="count">{list.length}</span></h2>
     <p class="note">{s.note}</p>
     {#if !list.length}<EmptyState icon={s.icon} title="None yet" hint="Edit a built-in one above, or make one from a flow's menu, and it shows here." compact />{/if}
     {#each list as b (b.key)}
@@ -141,7 +141,7 @@
           <summary>{b.nodes} {b.nodes === 1 ? 'step' : 'steps'}</summary>
           <ol>
             {#each b.steps as step}
-              <li><span class="type" style:--tone={`var(${stepTone(step.type)})`}><Icon name={typeIcon(step.type)} size={12} />{typeLabel(step.type)}</span><span class="name">{step.name}</span>{#if step.detail}<code title={step.detail}>{step.detail}</code>{/if}</li>
+              <li><span class="type" style:--tone={`var(${stepTone(step.type)})`}><Icon name={typeIcon(step.type)} size="xs" />{typeLabel(step.type)}</span><span class="name">{step.name}</span>{#if step.detail}<code title={step.detail}>{step.detail}</code>{/if}</li>
             {/each}
           </ol>
         </details>
@@ -151,13 +151,13 @@
 </ScreenPage>
 
 <style>
-  h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 24px 0 2px; font-size: var(--fs-lg); font-weight: 600; }
+  h2 { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-6) 0 var(--sp-0-5); font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   h2 .count { margin-left: 0; }
   .sicon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-md); background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); }
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 4px; }
+  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1); }
   /* A card wears its section's colour as a bar on its leading edge. */
-  .card { border: 1px solid var(--line); border-left: 3px solid color-mix(in srgb, var(--tone) 70%, transparent); border-radius: var(--r-xl); background: var(--panel); padding: 8px 12px; margin: 8px 0; }
-  .top { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-h); }
+  .card { border: 1px solid var(--line); border-left: 3px solid color-mix(in srgb, var(--tone) 70%, transparent); border-radius: var(--r-xl); background: var(--panel); padding: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; }
+  .top { display: flex; align-items: center; gap: var(--sp-2-5); min-height: var(--ctl-h); }
   .top strong { white-space: nowrap; }
   .top .muted { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .head { display: flex; align-items: flex-start; gap: var(--sp-3); }
@@ -166,18 +166,18 @@
   .editor :global(.cm-editor) { height: 100%; }
   .problems { margin: 0 0 var(--sp-2); padding: var(--sp-2); border-radius: var(--r-md); background: var(--fail-t); color: var(--fail-text); font: var(--fs-sm) var(--mono); white-space: pre-wrap; }
   .actions { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
-  .tag { flex: none; white-space: nowrap; font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--text); }
+  .tag { flex: none; white-space: nowrap; font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-2); color: var(--text); }
   .builtin { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .phase { color: var(--ok); border-color: transparent; background: var(--ok-t); }
   .phase.pre { color: var(--info); background: var(--info-t); }
   .edited { color: var(--dirty); border-color: color-mix(in srgb, var(--dirty) 45%, transparent); }
   .params { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-1) 0; }
-  code { font: var(--fs-xs) var(--mono); }
+  code { font: var(--fs-sm) var(--mono); }
   summary { color: var(--muted); font-size: var(--fs-sm); cursor: pointer; width: fit-content; }
   summary:hover { color: var(--text); }
   ol { list-style: none; margin: var(--sp-2) 0 var(--sp-1); padding: 0; display: grid; gap: var(--sp-1); }
   li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-sm); }
-  .type { flex: none; display: inline-flex; align-items: center; gap: 5px; min-width: 64px; box-sizing: border-box; border-radius: var(--r-sm); padding: 0 7px; background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); font: 600 var(--fs-xs)/18px var(--mono); }
+  .type { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1-5); min-width: 64px; box-sizing: border-box; border-radius: var(--r-sm); padding: 0 var(--sp-2); background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); font: var(--fw-strong) var(--fs-xs)/18px var(--mono); }
   .name { flex: none; }
   li code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 </style>

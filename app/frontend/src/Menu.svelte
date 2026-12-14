@@ -33,6 +33,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
+  import Mark from './Mark.svelte'
   import Verb from './Verb.svelte'
   import { menuPlace, type MenuAt } from './lib/menuanchor'
 
@@ -101,7 +102,7 @@
     {#if item.separated}<hr />{/if}
     {#if item.heading}<div class="hd" role="presentation">{item.heading}</div>{/if}
     <button role={item.checked === undefined ? 'menuitem' : item.multi ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={item.checked} class:on={item.active} class:danger={item.danger} disabled={item.disabled} title={item.title} onclick={() => choose(item)}>
-      {#if hasChecks}<span class="tick" aria-hidden="true">{item.checked ? '✓' : ''}</span>{/if}{#if item.icon}<Icon name={item.icon} size={15} />{/if}
+      {#if hasChecks}<span class="tick" aria-hidden="true"><Mark g={item.checked ? '✓' : ''} /></span>{/if}{#if item.icon}<Icon name={item.icon} size="md" />{/if}
       {#if item.detail || item.tone || item.count || item.dot}
         <span class="grow">{#if item.tone}<Verb verb={item.tone} text={item.label} pill={false} />{:else}{item.label}{/if}{#if item.detail}<small>{item.detail}</small>{/if}</span>
         {#if item.count}<span class="count">{item.count}</span>{:else if item.dot}<span class="dot" aria-hidden="true"></span>{/if}
@@ -112,8 +113,8 @@
 
 <style>
   .layer { position: fixed; inset: 0; z-index: var(--z-popup); --wails-draggable: no-drag; }
-  .menu { position: fixed; z-index: calc(var(--z-popup) + 1); width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto; display: flex; flex-direction: column; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); --wails-draggable: no-drag; }
-  button { display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; text-align: left; padding: 5px 10px; white-space: nowrap; }
+  .menu { position: fixed; z-index: calc(var(--z-popup) + 1); width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto; display: flex; flex-direction: column; padding: var(--sp-1); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); --wails-draggable: no-drag; }
+  button { display: flex; align-items: center; gap: var(--sp-2); background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; text-align: left; padding: var(--sp-1-5) var(--sp-2-5); white-space: nowrap; }
   .tick { flex: none; width: 1em; color: var(--accent); }
   /* The tint alone is 1.25-1.6:1 against the menu in every theme; the window's focus ring (app.css, kept in forced-colours
      mode) is what shows where the focus is, and fits in the menu's 4px padding. Before: `outline: none` removed both. */
@@ -122,10 +123,10 @@
   button.on { color: var(--accent); }
   button.danger { color: var(--fail-text); }
   button.danger:hover:not(:disabled), button.danger:focus-visible { background: var(--fail-t); }
-  .hint { margin-left: auto; padding-left: 24px; color: var(--muted); font-size: var(--fs-xs); }
-  .hd { color: var(--muted); font-size: var(--fs-xs); padding: 6px 10px 2px; }
+  .hint { margin-left: auto; padding-left: var(--sp-6); color: var(--muted); font-size: var(--fs-sm); }
+  .hd { color: var(--muted); font-size: var(--fs-sm); padding: var(--sp-1-5) var(--sp-2-5) var(--sp-0-5); }
   .grow { flex: 1; }
-  small { display: block; color: var(--muted); font-size: var(--fs-xs); }
+  small { display: block; color: var(--muted); font-size: var(--fs-sm); }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
-  hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: var(--sp-1) 0; }
 </style>

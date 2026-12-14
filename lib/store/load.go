@@ -9,8 +9,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/githugt/flowi/lib/arazzo"
 	"github.com/githugt/flowi/lib/diag"
@@ -44,15 +47,80 @@ func (s *Store) Load(root string) (model.Collection, diag.List, error) {
 		return c, nil, err
 	}
 	diags = append(diags, walkDiags...)
-	for _, f := range files {
-		var fileDiags diag.List
-		c, fileDiags, err = s.loadFile(c, f)
-		if err != nil {
-			return c, nil, err
-		}
-		diags = append(diags, fileDiags...)
+	loaded, err := s.loadFiles(files)
+	if err != nil {
+		return c, nil, err
+	}
+	for _, l := range loaded {
+		c = mergeEntities(c, l.entities)
+		diags = append(diags, l.diags...)
 	}
 	return c, diags, nil
+}
+
+// loadedFile is what one discovered file gave: the entities it holds (at most one) and its diagnostics.
+type loadedFile struct {
+	entities model.Collection
+	diags    diag.List
+	err      error
+}
+
+// loadFiles decodes files with a bounded group of workers and returns the results in the order of files, so the
+// collection and its diagnostics come out the same as from a serial pass.
+//
+// A flow is decoded against the requests that were loaded before it in that order (its resolver and the generated
+// description depend on them), so flows run in a second round, each with the requests of the files that precede it.
+// Before: every file was decoded one after the other, on one core.
+func (s *Store) loadFiles(files []discovered) ([]loadedFile, error) {
+	out := make([]loadedFile, len(files))
+	runBounded(len(files), func(i int) {
+		if files[i].kind != kindFlow {
+			out[i] = s.loadOne(model.Collection{}, files[i])
+		}
+	})
+	var requests []model.Request
+	before := make([]int, len(files)) // before[i] is how many of requests come from files[:i]
+	for i := range files {
+		before[i] = len(requests)
+		requests = append(requests, out[i].entities.Requests...)
+	}
+	runBounded(len(files), func(i int) {
+		if files[i].kind == kindFlow {
+			out[i] = s.loadOne(model.Collection{Requests: requests[:before[i]:before[i]]}, files[i])
+		}
+	})
+	for _, l := range out {
+		if l.err != nil {
+			return nil, l.err
+		}
+	}
+	return out, nil
+}
+
+// runBounded calls fn for 0..n-1 on at most GOMAXPROCS goroutines and returns when all are done.
+func runBounded(n int, fn func(int)) {
+	var g errgroup.Group
+	g.SetLimit(runtime.GOMAXPROCS(0))
+	for i := range n {
+		g.Go(func() error {
+			fn(i)
+			return nil
+		})
+	}
+	_ = g.Wait() // fn reports its own errors; the group only bounds the workers
+}
+
+// mergeEntities appends the entities of add to c.
+func mergeEntities(c, add model.Collection) model.Collection {
+	c.Environments = append(c.Environments, add.Environments...)
+	c.Requests = append(c.Requests, add.Requests...)
+	c.Flows = append(c.Flows, add.Flows...)
+	c.Folders = append(c.Folders, add.Folders...)
+	c.Blueprints = append(c.Blueprints, add.Blueprints...)
+	c.Auths = append(c.Auths, add.Auths...)
+	c.Overlays = append(c.Overlays, add.Overlays...)
+	c.Broken = append(c.Broken, add.Broken...)
+	return c
 }
 
 func resolveRoot(root string) (string, error) {
@@ -104,21 +172,31 @@ func (s *Store) loadManifest(root string) (model.Manifest, diag.List, error) {
 
 // loadFile decodes one discovered file into the collection.
 func (s *Store) loadFile(c model.Collection, f discovered) (model.Collection, diag.List, error) {
+	l := s.loadOne(c, f)
+	return mergeEntities(c, l.entities), l.diags, l.err
+}
+
+// loadOne reads and decodes one file. view is the collection a flow is decoded against; the entities come back in
+// the result and are not added to view.
+func (s *Store) loadOne(view model.Collection, f discovered) loadedFile {
 	if f.kind == kindUnrecognised {
 		d := diag.New(diag.CodeFileUnrecognised, diag.Location{File: f.abs}, map[string]string{"name": path.Base(f.rel)})
-		return c, diag.List{d}, nil
+		return loadedFile{diags: diag.List{d}}
 	}
 	data, err := os.ReadFile(f.abs)
 	if err != nil {
 		// A dangling symlink or unreadable file is that file's problem only.
-		return c, diag.List{unreadable(f.abs, err)}, nil
+		return loadedFile{diags: diag.List{unreadable(f.abs, err)}}
 	}
 	s.remember(f.abs, data)
-	c, diags := s.decodeInto(c, f, data)
-	return c, diags, nil
+	entities, diags := s.decodeInto(view, f, data)
+	return loadedFile{entities: entities, diags: diags}
 }
 
-func (s *Store) decodeInto(c model.Collection, f discovered, data []byte) (model.Collection, diag.List) {
+// decodeInto decodes data as the file f says and returns the entity it holds as a collection of its own. view is
+// the collection a flow's resolver reads.
+func (s *Store) decodeInto(view model.Collection, f discovered, data []byte) (model.Collection, diag.List) {
+	var c model.Collection
 	var diags diag.List
 	switch f.kind {
 	case kindEnvironment:
@@ -141,7 +219,7 @@ func (s *Store) decodeInto(c model.Collection, f discovered, data []byte) (model
 		}
 	case kindFlow:
 		var fl model.Flow
-		fl, diags = arazzo.DecodeFlow(f.abs, entityPath(f.rel, "flows", flowSuffix), data, s.flowOptions(c, entityPath(f.rel, "flows", flowSuffix)))
+		fl, diags = arazzo.DecodeFlow(f.abs, entityPath(f.rel, "flows", flowSuffix), data, s.flowOptions(view, entityPath(f.rel, "flows", flowSuffix)))
 		if fl.ID != "" {
 			c.Flows = append(c.Flows, fl)
 		} else {

@@ -3,7 +3,7 @@
   import TextInput from './TextInput.svelte'
   import Button from './Button.svelte'
   import Checkbox from './Checkbox.svelte'
-  // Save as flowi overlay: the changes of the working copy against its saved version, each with a
+  // Save as scenario: the changes of the working copy against its saved version, each with a
   // choice. Ticked changes go to the overlay's shared part (every request that uses it gets them);
   // the others stay with this request. An existing overlay keeps what it holds for other requests.
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -39,7 +39,7 @@
     try {
       const needsConfirm = await RequestService.SaveAsFlowiOverlay(node, name, description, sharedIndexes, drop)
       if (needsConfirm) {
-        ui.confirm('Comments will be lost', 'The overlay file has comments; saving rewrites it without them. Save anyway?', () => save(true), 'Save')
+        ui.confirm('Comments will be lost', 'The scenario file has comments; saving rewrites it without them. Save anyway?', () => save(true), 'Save')
         return
       }
       onclose()
@@ -49,16 +49,16 @@
   }
 </script>
 
-<Modal title="Save as flowi overlay" width={540} maxHeight="82vh" scroll {onclose} onsubmit={() => save()}>
+<Modal title="Save as scenario" width={540} maxHeight="82vh" scroll {onclose} onsubmit={() => save()}>
     {#if error}
       <p class="err">{error}</p>
     {:else if !diff}
-      <p class="muted">Comparing with the saved version…</p>
+      <p class="muted">Comparing with the saved variant…</p>
     {:else}
-      <p class="muted">An overlay is the same request with some changes laid over it when it is sent: as a VIP customer, slow, with a bad token. The saved version stays as it is.</p>
+      <p class="muted">A scenario is the same request with some changes laid over it when it is sent: as a VIP customer, slow, with a bad token. The saved variant stays as it is.</p>
       <label class="field">
-        <span>Overlay</span>
-        <TextInput list="flowi-overlay-names" bind:value={name} placeholder="vip" label="Overlay name" />
+        <span>Scenario</span>
+        <TextInput list="flowi-overlay-names" bind:value={name} placeholder="vip" label="Scenario name" />
         <datalist id="flowi-overlay-names">{#each diff.names as n}<option value={n}></option>{/each}</datalist>
       </label>
       {#if nameProblem}<p class="err">{nameProblem}</p>{/if}
@@ -66,9 +66,9 @@
         <span>About</span>
         <TextInput bind:value={description} placeholder={exists ? 'unchanged' : 'The VIP customer'} label="Description" />
       </label>
-      <h4>Changes from the saved version</h4>
+      <h4>Changes from the saved variant</h4>
       {#if diff.ops.length}
-        <p class="muted small">Tick a change to share it: every request that uses this overlay gets it. The rest stay with this request.</p>
+        <p class="muted small">Tick a change to share it: every request that uses this scenario gets it. The rest stay with this request.</p>
         <ul class="changes">
           {#each diff.ops as op}
             <li>
@@ -83,7 +83,7 @@
         <p class="muted">Nothing differs from the saved version, so there is nothing to save.</p>
       {/if}
       {#if diff.unsupported.length}
-        <h4>Not kept in an overlay</h4>
+        <h4>Not kept in a scenario</h4>
         <ul class="notes">{#each diff.unsupported as u}<li>{u}</li>{/each}</ul>
       {/if}
     {/if}
@@ -94,13 +94,13 @@
 </Modal>
 
 <style>
-  h4 { margin: 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  h4 { margin: 0; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-strong); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
   .notes li { color: var(--muted); font-size: var(--fs-sm); }
-  label { display: flex; align-items: center; gap: 8px; }
+  label { display: flex; align-items: center; gap: var(--sp-2); }
   .field span { width: 64px; color: var(--muted); font-size: var(--fs-sm); }
-  .tag { margin-left: auto; padding: 1px 6px; border-radius: var(--r-sm); font-size: var(--fs-xs); color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); white-space: nowrap; }
+  .tag { margin-left: auto; padding: 1px var(--sp-1-5); border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); white-space: nowrap; }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .small { font-size: var(--fs-xs); }
+  .small { font-size: var(--fs-sm); }
   .err { color: var(--fail-text); font-size: var(--fs-sm); }
 </style>

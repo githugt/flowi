@@ -14,7 +14,7 @@
 </span>
 
 <style>
-  .strip14 { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; vertical-align: middle; }
+  .strip14 { display: inline-flex; align-items: flex-end; gap: var(--sp-0-5); height: 18px; vertical-align: middle; }
   .mark { flex: none; width: 5px; height: 16px; border-radius: var(--r-sm); background: var(--ok); opacity: 0.75; }
   .mark.bad { background: var(--fail); opacity: 1; }
   .mark.warn { height: 9px; background: var(--warn); opacity: 1; }

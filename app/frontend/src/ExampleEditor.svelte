@@ -21,7 +21,7 @@
   import { app } from './lib/app.svelte'
   import { ui } from './lib/ui.svelte'
   import { ExamplesService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
-  import type { ExampleDoc, ExampleEdit, ExampleSchema as SchemaView, RequestView } from './lib/types'
+  import type { ExampleDoc, ExampleEdit, ExampleTest, ExampleSchema as SchemaView, RequestView } from './lib/types'
 
   let { view, name, draft, ondraft, onclose }: { view: RequestView; name: string; draft: ExampleDoc | null; ondraft: (d: ExampleDoc | null) => void; onclose: () => void } = $props()
   const node = $derived(view.node)
@@ -150,7 +150,7 @@
   })
   const columns = $derived(rows ? Object.keys(rows[0]) : [])
 
-  const addWhen = () => change({ when: [...(doc?.when ?? []), { path: 'body.name', test: 'missing', value: '' }] })
+  const addWhen = () => change({ when: [...(doc?.when ?? []), { path: 'body.name', test: 'missing', value: '', expr: undefined }] })
   const setWhen = (i: number, patch: Partial<ExampleDoc['when'][number]>) => change({ when: doc!.when.map((w, j) => (j === i ? { ...w, ...patch } : w)) })
   const setHeader = (i: number, patch: Partial<ExampleDoc['headers'][number]>) => change({ headers: doc!.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) })
 </script>
@@ -197,12 +197,16 @@
             {#each doc.when as w, i (i)}
               <div class="cond">
                 <TextInput mono label="Field" value={w.path} ontext={(t) => setWhen(i, { path: t })} />
-                <Select size="sm" label="Test" value={w.test} onchange={(e) => setWhen(i, { test: e.currentTarget.value as 'missing' | 'present' | 'equals' })}>
+                <Select size="sm" label="Test" value={w.test} onchange={(e) => setWhen(i, { test: e.currentTarget.value as ExampleTest })}>
                   <option value="missing">is missing</option>
                   <option value="present">is present</option>
                   <option value="equals">equals</option>
+                  <option value="contains">contains</option>
+                  <option value="regex">matches (regex)</option>
+                  <option value="jsonpath">JSONPath equals</option>
                 </Select>
-                <TextInput mono label="Value" value={w.value ?? ''} disabled={w.test !== 'equals'} ontext={(t) => setWhen(i, { value: t })} />
+                {#if w.test === 'jsonpath'}<TextInput mono label="JSONPath" value={w.expr ?? ''} ontext={(t) => setWhen(i, { expr: t })} />{/if}
+                <TextInput mono label="Value" value={w.value ?? ''} disabled={w.test === 'missing' || w.test === 'present'} ontext={(t) => setWhen(i, { value: t })} />
                 <IconButton icon="close" label="Remove the condition" onclick={() => change({ when: doc!.when.filter((_, j) => j !== i) })} />
               </div>
             {/each}
@@ -225,7 +229,7 @@
           <span class="spacer"></span>
           {#if shownPart === 'body' && !noBody}
             {#if app.advanced}
-              <Button small aria-haspopup="menu" aria-expanded={menu} onclick={openInsert}>Insert value <Icon name="chevd" size={12} /></Button>
+              <Button small aria-haspopup="menu" aria-expanded={menu} onclick={openInsert}>Insert value <Icon name="chevd" size="xs" /></Button>
               {#if menu}<Menu {at} minWidth={240} label="Insert value" items={insertItems} onclose={() => (menu = false)} />{/if}
             {/if}
             <Button small onclick={beautify}>Beautify</Button>
@@ -237,8 +241,8 @@
         {:else if shownPart === 'body'}
           <div class="code"><CodeEditor bind:this={editor} value={doc.body} lang="json" label={kind.bodyTab} holdWhileFocused onchange={(t) => change({ body: t })} keep={`example:${node}:${name}`} /></div>
           <div class="state" role="status">
-            {#if schema?.body.kind === 'invalid'}<span class="bad">✗ Not valid JSON: {schema.body.message}</span>
-            {:else if schema?.body.kind === 'json'}<span class="ok">✓ Valid JSON</span>
+            {#if schema?.body.kind === 'invalid'}<span class="bad"><Icon name="close" size="xs" /> Not valid JSON: {schema.body.message}</span>
+            {:else if schema?.body.kind === 'json'}<span class="ok"><Icon name="check" size="xs" /> Valid JSON</span>
             {:else if schema?.body.kind === 'text'}<span class="muted-note">Plain text</span>
             {:else if schema?.body.kind === 'empty'}<span class="muted-note">Empty: nothing comes back</span>{/if}
             {#if !app.advanced && schema?.body.kind === 'json'}
@@ -284,7 +288,7 @@
 
 <style>
   .top { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
-  .pill { padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 20px; background: var(--warn-t); color: var(--warn); }
+  .pill { padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-sm); line-height: 20px; background: var(--warn-t); color: var(--warn); }
   .wrap { container-type: inline-size; }
   .ed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
   /* Side by side only when the editor is wide enough for both; otherwise the schema goes under the answer. */
@@ -297,19 +301,19 @@
   h4 { margin: 0; font-size: var(--fs-md); }
   .row3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); }
   .def { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); }
-  .def small { display: block; color: var(--muted); font-size: var(--fs-xs); }
+  .def small { display: block; color: var(--muted); font-size: var(--fs-sm); }
   .lb { margin-top: var(--sp-1); }
   .cond { display: grid; grid-template-columns: minmax(0, 1.4fr) 120px minmax(0, 1fr) 24px; gap: var(--sp-2); align-items: center; }
   .kv { display: grid; grid-template-columns: 1fr 1.6fr 24px; gap: var(--sp-2); align-items: center; }
   .tools { display: flex; align-items: center; gap: var(--sp-2); }
   .code { height: 260px; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--bg); }
-  .state { font-size: var(--fs-sm); display: flex; gap: 6px; }
+  .state { font-size: var(--fs-sm); display: flex; gap: var(--sp-1-5); }
   .ok { color: var(--ok); }
   .bad { color: var(--fail-text); }
   .note { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--sunk); font-size: var(--fs-sm); }
   .narrow { max-width: 260px; }
   .table { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); }
   table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
-  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-family: var(--mono); font-size: var(--fs-xs); }
-  th { color: var(--muted); font-weight: 500; }
+  th, td { text-align: left; padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-family: var(--mono); font-size: var(--fs-sm); }
+  th { color: var(--muted); font-weight: var(--fw-strong); }
 </style>

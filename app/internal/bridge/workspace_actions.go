@@ -203,18 +203,11 @@ func (s *WorkspaceService) deleteQuestion(n vm.TreeNode, ids []string) DeleteQue
 	uses := s.usesOfDeleted(ids)
 	if n.Kind == vm.NodeFolder {
 		requests, flows := ws.ContentsOf(n.ID)
-		var what []string
-		if requests > 0 {
-			what = append(what, fmt.Sprintf("%d requests", requests))
-		}
-		if flows > 0 {
-			what = append(what, fmt.Sprintf("%d flows", flows))
-		}
-		if len(what) == 0 {
-			return DeleteQuestion{} // an empty folder just goes
-		}
-		text := fmt.Sprintf("Delete the folder %s and everything in it (%s)? It goes to the Trash as one item, and Undo brings it back.", ws.Display(n.ID), strings.Join(what, ", "))
-		return withUses(DeleteQuestion{Text: text}, uses, "")
+		// A folder goes to the Trash as one item and a toast offers Undo, so it is not asked about as well: a question and
+		// an Undo for the same delete was both. It asks only when the delete would leave flow steps pointing at nothing.
+		// Before: "Delete the folder X and everything in it (3 requests)? ... Undo brings it back."
+		_, _ = requests, flows
+		return withUses(DeleteQuestion{}, uses, " Undo brings the folder back.")
 	}
 	var envs, effects []string
 	others := 0

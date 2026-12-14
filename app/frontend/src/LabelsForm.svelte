@@ -122,15 +122,15 @@
       <span class="label">Status</span>
       <div class="chips">
         <Button small pressed={view.status === ''} onclick={() => pickStatus('')} title={view.inherited ? `Use the status of the folder ${view.inherited.from?.split('/').slice(1).join('/')}` : 'No status'}>
-          {#if view.inherited}<StatusIcon mark={view.inherited} size={13} />{/if}{view.inherited ? `${statusWords(view.inherited.name)} (folder)` : 'None'}
+          {#if view.inherited}<StatusIcon mark={view.inherited} size="sm" />{/if}{view.inherited ? `${statusWords(view.inherited.name)} (folder)` : 'None'}
         </Button>
         {#each view.statuses as s (s.name)}
-          <Button small pressed={view.status === s.name} onclick={() => pickStatus(s.name)}><StatusIcon mark={s} size={13} />{statusWords(s.name)}</Button>
+          <Button small pressed={view.status === s.name} onclick={() => pickStatus(s.name)}><StatusIcon mark={s} size="sm" />{statusWords(s.name)}</Button>
         {/each}
         {#if !known}
-          <Button small pressed><StatusIcon mark={{ name: view.status, color: 'gray', icon: 'alert', unknown: true }} size={13} />{statusWords(view.status)}</Button>
+          <Button small pressed><StatusIcon mark={{ name: view.status, color: 'gray', icon: 'alert', unknown: true }} size="sm" />{statusWords(view.status)}</Button>
         {/if}
-        <Button small variant="ghost" aria-expanded={making} onclick={() => (making = !making)}><Icon name="plus" size={13} />New status</Button>
+        <Button small variant="ghost" aria-expanded={making} onclick={() => (making = !making)}><Icon name="plus" size="sm" />New status</Button>
       </div>
     </div>
 
@@ -151,14 +151,14 @@
           <span class="label">Icon</span>
           <div class="swatches">
             {#each view.icons as i (i)}
-              <Button small pressed={icon === i} aria-label={i} title={i} style={`color: ${statusColor(color)}`} onclick={() => (icon = i)}><Icon name={i} size={15} /></Button>
+              <Button small pressed={icon === i} aria-label={i} title={i} style={`color: ${statusColor(color)}`} onclick={() => (icon = i)}><Icon name={i} size="md" /></Button>
             {/each}
           </div>
         </div>
         <div class="row">
           <Button small variant="primary" disabled={!cleanName} onclick={() => void makeStatus()}>{taken ? 'Change status' : 'Add status'}</Button>
           <Button small variant="ghost" onclick={() => (making = false)}>Cancel</Button>
-          <span class="preview"><StatusIcon mark={{ name: cleanName || 'status', color, icon }} size={14} />{statusWords(cleanName)}</span>
+          <span class="preview"><StatusIcon mark={{ name: cleanName || 'status', color, icon }} size="sm" />{statusWords(cleanName)}</span>
         </div>
       </div>
     {/if}
@@ -168,14 +168,14 @@
       <div class="tags">
         {#each view.folderTags as t (t)}<span class="tag fromfolder" title="From a folder above; change it on the folder">#{t}</span>{/each}
         {#each view.tags as t (t)}
-          <span class="tag"><span>#{t}</span><IconButton icon="close" size={10} label={`Remove the tag ${t}`} onclick={() => removeTag(t)} /></span>
+          <span class="tag"><span>#{t}</span><IconButton icon="close" size="xs" label={`Remove the tag ${t}`} onclick={() => removeTag(t)} /></span>
         {/each}
         <span class="add"><TextInput bind:value={typed} placeholder="Add a tag" label="Add a tag" oninput={tagInput} onkeydown={tagKeys} onblur={() => addTags([typed])} /></span>
       </div>
       {#if suggestions.length}
         <div class="chips" role="group" aria-label="Tags in use in this collection">
           {#each suggestions as s (s.tag)}
-            <Button small variant="ghost" title={`${s.count} ${s.count === 1 ? 'item uses' : 'items use'} it`} onclick={() => addTags([s.tag])}><Icon name="plus" size={12} />{s.tag}</Button>
+            <Button small variant="ghost" title={`${s.count} ${s.count === 1 ? 'item uses' : 'items use'} it`} onclick={() => addTags([s.tag])}><Icon name="plus" size="xs" />{s.tag}</Button>
           {/each}
         </div>
       {/if}
@@ -188,18 +188,18 @@
 
 <style>
   .labels { display: flex; flex-direction: column; gap: var(--sp-3); }
-  .group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
-  .chips, .swatches, .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .group { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
+  .chips, .swatches, .tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
   .chips :global(svg) { flex: none; }
-  .chips :global(button) { display: inline-flex; align-items: center; gap: 5px; }
+  .chips :global(button) { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
   .making { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); background: var(--panel); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
   .swatch { display: block; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
-  .swatches :global(button) { display: inline-grid; place-items: center; padding: 0 6px; }
-  .row { display: flex; align-items: center; gap: 6px; }
-  .preview { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--fs-sm); }
-  .tag { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; height: 22px; border-radius: var(--r-pill); background: var(--tint-accent); color: var(--text); font-size: var(--fs-sm); }
-  .tag.fromfolder { padding: 0 8px; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+  .swatches :global(button) { display: inline-grid; place-items: center; padding: 0 var(--sp-1-5); }
+  .row { display: flex; align-items: center; gap: var(--sp-1-5); }
+  .preview { margin-left: auto; display: inline-flex; align-items: center; gap: var(--sp-1-5); color: var(--muted); font-size: var(--fs-sm); }
+  .tag { display: inline-flex; align-items: center; gap: var(--sp-0-5); padding: 0 var(--sp-0-5) 0 var(--sp-2); height: 22px; border-radius: var(--r-pill); background: var(--tint-accent); color: var(--text); font-size: var(--fs-sm); }
+  .tag.fromfolder { padding: 0 var(--sp-2); background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
   .add { width: 140px; flex: none; }
   .err { margin: 0; color: var(--fail-text); font-size: var(--fs-sm); }
 </style>

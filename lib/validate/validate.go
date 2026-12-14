@@ -62,6 +62,7 @@ func checks() []check {
 		checkGraphQL,
 		checkOutcomes,
 		checkExpect,
+		checkTrace,
 		checkAuth,
 		checkBlueprints,
 	}

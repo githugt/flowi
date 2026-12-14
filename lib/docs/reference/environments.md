@@ -21,6 +21,10 @@ vars:
     secret: true           # the value is in the vault, never in the file
 ```
 
+A secret can be read from another tool instead of the vault: `api_key: { secret: true, provider: op, ref: "op://vault/item/field" }`.
+`provider` names an entry of the personal setting `secrets.providers` (`name=command`, see the CLI README); `ref` is passed to that
+command as one argument, never through a shell. Both or neither must be given. A file never holds a command.
+
 ## Variable types
 
 A scalar keeps its type: `30` is a number, `true` a boolean, `"30"` text; an object or a list is held as JSON. A

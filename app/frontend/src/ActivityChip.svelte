@@ -68,12 +68,12 @@
 
 <style>
   .chip { display: inline-flex; }
-  .chip :global(button) { padding: 2px var(--sp-2); font-size: var(--fs-sm); color: var(--text); }
+  .chip :global(button) { padding: var(--sp-0-5) var(--sp-2); font-size: var(--fs-sm); color: var(--text); }
   .chip :global(button[aria-expanded='true']) { background: var(--tint-hover); }
-  .groups { display: inline-flex; align-items: center; gap: 10px; }
-  .g { display: inline-flex; align-items: center; gap: 5px; }
+  .groups { display: inline-flex; align-items: center; gap: var(--sp-2-5); }
+  .g { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
   .idle { color: var(--muted); }
-  .pophead { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); font-weight: 600; }
-  .pophead .what { color: var(--muted); font-weight: 400; }
+  .pophead { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); font-weight: var(--fw-strong); }
+  .pophead .what { color: var(--muted); font-weight: var(--fw-normal); }
   .pophead .flex { flex: 1; }
 </style>

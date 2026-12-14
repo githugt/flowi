@@ -11,7 +11,7 @@ describe('welcomeSteps', () => {
   it('ends with a step that adds a check', () => {
     const steps = welcomeSteps(none)
     expect(steps).toHaveLength(4)
-    expect(steps[3].title).toBe('Add a check')
+    expect(steps[3].title).toBe('Add an assertion')
   })
   it('marks the first two steps from the state', () => {
     const steps = welcomeSteps({ collections: ['Shop'], selectedEnv: 'staging', environments: 1, firstRequest: 'Login', firstFlow: 'Signup' })
@@ -19,9 +19,9 @@ describe('welcomeSteps', () => {
     expect(steps[0].detail).toBe('Shop')
     expect(steps[2].detail).toBe('For example Login or the Signup flow.')
   })
-  it('states the model: request, flow, check', () => {
+  it('states the model: request, flow, assertion', () => {
     expect(MODEL_LINE.indexOf('Request')).toBeLessThan(MODEL_LINE.indexOf('Flow'))
-    expect(MODEL_LINE.indexOf('Flow')).toBeLessThan(MODEL_LINE.indexOf('Check'))
+    expect(MODEL_LINE.indexOf('Flow')).toBeLessThan(MODEL_LINE.indexOf('Assertion'))
   })
   // Before: steps 3 and 4 were hard-coded not done, so the checklist could never get past 2 of 4.
   it('marks sending and checking from what happened', () => {

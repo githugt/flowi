@@ -62,20 +62,20 @@
 {/if}
 
 <style>
-  .bar { display: flex; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+  .bar { display: flex; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-2-5); border-top: 1px solid var(--line); background: var(--panel); }
   button {
     background: none;
     color: var(--muted);
     border: 1px solid var(--line);
     border-radius: var(--r-pill);
-    padding: 2px 10px;
+    padding: var(--sp-0-5) var(--sp-2-5);
     font: inherit;
     font-size: var(--fs-sm);
   }
   button:hover { border-color: var(--accent); color: var(--text); }
   .warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
   .val { color: var(--muted); word-break: break-all; }
-  .uses { display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center; padding: 2px 0 6px 10px; font-size: var(--fs-xs); }
+  .uses { display: flex; flex-wrap: wrap; gap: var(--sp-0-5) var(--sp-1); align-items: center; padding: var(--sp-0-5) 0 var(--sp-1-5) var(--sp-2-5); font-size: var(--fs-sm); }
   .lbl { color: var(--muted); }
   .list { font: var(--fs-sm) var(--mono); overflow: auto; }
 </style>

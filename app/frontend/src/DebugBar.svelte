@@ -86,23 +86,23 @@
   <div class="strip" role="region" aria-label="Breakpoints">
     <span>{debug.breaks.length} breakpoint{debug.breaks.length > 1 ? 's' : ''}:</span>
     {#each debug.breaks as id (id)}
-      <button class="chip" title="Remove this breakpoint" onclick={() => FlowService.ToggleBreak(node, id).catch(ui.fail)}>{id} <Icon name="close" size={10} /></button>
+      <button class="chip" title="Remove this breakpoint" onclick={() => FlowService.ToggleBreak(node, id).catch(ui.fail)}>{id} <Icon name="close" size="xs" /></button>
     {/each}
     <span class="hint">Choose Debug in the Run menu to pause before each.</span>
   </div>
 {/if}
 
 <style>
-  .bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 9%, var(--panel)); }
-  .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .vars { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
-  .var { display: flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-  .var input { width: 150px; padding: 2px 6px; font: var(--fs-sm) var(--mono); }
+  .bar { flex: none; display: flex; flex-direction: column; gap: var(--sp-1-5); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 9%, var(--panel)); }
+  .line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+  .vars { display: flex; flex-wrap: wrap; gap: var(--sp-1-5) var(--sp-3); align-items: center; }
+  .var { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); }
+  .var input { width: 150px; padding: var(--sp-0-5) var(--sp-1-5); font: var(--fs-sm) var(--mono); }
   .var.new input { width: 130px; }
-  .hint { color: var(--muted); font-size: var(--fs-xs); }
-  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 12px; min-height: var(--ctl-h-sm); font: inherit; font-weight: 500; }
+  .hint { color: var(--muted); font-size: var(--fs-sm); }
+  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 var(--sp-3); min-height: var(--ctl-h-sm); font: inherit; font-weight: var(--fw-strong); }
   button:disabled { opacity: var(--op-disabled); }
   button:hover:not(:disabled) { background: var(--raised-3); }
-  .strip { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
-  .chip { border-radius: var(--r-pill); padding: 0 10px; font-size: var(--fs-xs); color: var(--fail-text); border-color: var(--fail); }
+  .strip { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); flex-wrap: wrap; padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
+  .chip { border-radius: var(--r-pill); padding: 0 var(--sp-2-5); font-size: var(--fs-sm); color: var(--fail-text); border-color: var(--fail); }
 </style>

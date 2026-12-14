@@ -77,12 +77,12 @@
 <style>
   .feed { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); }
   header { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
-  .muted { color: var(--muted); font-size: var(--fs-xs); }
+  .muted { color: var(--muted); font-size: var(--fs-sm); }
   .err { color: var(--fail-text); margin: 0; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  li { display: flex; align-items: center; gap: var(--sp-2); padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: var(--fs-sm); }
+  li { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: var(--fs-sm); }
   li.kept { opacity: 0.8; }
   .req { display: flex; flex-direction: column; align-items: flex-start; min-width: 150px; max-width: 260px; }
-  .req small { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1; min-width: 0; }
+  .req small { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; flex: 1; min-width: 0; }
 </style>

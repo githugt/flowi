@@ -77,7 +77,7 @@
 
 <style>
   p { margin: 0; }
-  .code { font: 600 28px/1.2 var(--mono); letter-spacing: 0.12em; text-align: center; padding: 8px 0; -webkit-user-select: text; user-select: text; }
+  .code { font: var(--fw-strong) 28px/1.2 var(--mono); letter-spacing: var(--ls-code); text-align: center; padding: var(--sp-2) 0; -webkit-user-select: text; user-select: text; }
   .url { word-break: break-all; font-size: var(--fs-sm); color: var(--muted); }
   .host { overflow-wrap: anywhere; }
   .left { text-align: center; color: var(--muted); font-size: var(--fs-sm); }

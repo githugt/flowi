@@ -32,6 +32,6 @@
 </details>
 
 <style>
-  details { display: flex; flex-direction: column; gap: 8px; }
-  summary { cursor: default; font-weight: 600; font-size: var(--fs-sm); margin-bottom: 4px; }
+  details { display: flex; flex-direction: column; gap: var(--sp-2); }
+  summary { cursor: default; font-weight: var(--fw-strong); font-size: var(--fs-sm); margin-bottom: var(--sp-1); }
 </style>

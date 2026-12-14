@@ -29,7 +29,7 @@ const WORDS: Record<string, Words> = {
   'screen:manager': { detail: 'Open, add and remove collections', also: 'collections folders workspace projects' },
   'screen:import': { detail: 'Bring in OpenAPI, Postman, HAR, curl and more', also: 'openapi swagger postman bruno insomnia har curl spec' },
   'screen:envcompare': { detail: 'See what differs between two environments', also: 'environments diff difference compare variables' },
-  'screen:checks': { detail: 'The assertions that decide whether a run passed', also: 'assertions tests coverage' },
+  'screen:checks': { detail: 'Which API operations your flows use, and what a changed description would break', also: 'checks coverage contract spec change drift quality' },
   'screen:tracing': { detail: 'Follow a call through your services', also: 'trace opentelemetry otel spans' },
   'screen:auths': { detail: 'Saved ways to sign in', also: 'authentication auth oauth bearer basic token login' },
   'screen:connections': { detail: 'Named services: write the address once, start requests with it', also: 'connection service base url server host database postgres endpoint' },

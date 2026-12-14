@@ -1,7 +1,7 @@
 // The command palette's list: what the window's menu can do, by name, so it can be reached from the keyboard
 // without knowing where it lives. Each command runs through app.onMenu, the one place a menu item is handled.
 import { collectionOfRow } from './collectionpage'
-import { screens } from './screens'
+import { areaTitle, screens } from './screens'
 import { fold } from './fold'
 import { SIDEBAR_MODES } from './sidebar'
 import { hasLabelTerms, labelText, labelsMatch, parseQuery, type FilterContext } from './devstatus'
@@ -81,17 +81,18 @@ function themeCommands(ctx: PaletteContext): Command[] {
 /** The commands, built each time the palette opens so the shortcuts read right for the platform. */
 export function commandList(onMenu: (action: string) => void, ctx: PaletteContext): Command[] {
   const act = (id: string, title: string, keys: string, icon: string): Command => ({ id, title, keys, icon, run: () => onMenu(id) })
-  const opens = screens.map((s) => act(s.menu, `Open ${s.title}`, s.menu === 'import' ? shortcut('⌘I', 'Ctrl+I') : s.menu === 'settings' ? shortcut('⌘,', 'Ctrl+,') : '', s.icon))
+  const opens = screens.map((s) => act(s.menu, s.area ? areaTitle(s) : `Open ${s.title}`, s.menu === 'import' ? shortcut('⌘I', 'Ctrl+I') : s.menu === 'settings' ? shortcut('⌘,', 'Ctrl+,') : '', s.icon))
   return [
     act('new-request', 'New request', shortcut('⌘N', 'Ctrl+N'), 'plus'),
     act('new-flow', 'New flow', shortcut('⇧⌘N', 'Ctrl+Shift+N'), 'plus'),
     ...(ctx.canSend ? [act('send', 'Send the request', shortcut('⌘↵', 'Ctrl+Enter'), 'send')] : []),
     ...(ctx.canSend ? [act('panel:Code', 'Show the code of the request', '', 'code')] : []),
     ...(ctx.canSend ? [act('show-results', 'Show results: what the checks, extractions and outcomes do with the response', '', 'checks')] : []),
+    act('run-in-ci', 'Run in CI…: the command, a JUnit report, GitHub Actions and GitLab CI', '', 'play'),
     ...(ctx.canInspect ? [act('run-flow', 'Run flow', shortcut('⌘↵', 'Ctrl+Enter'), 'send')] : []),
     ...(ctx.canInspect ? [act('show-run-inspector', 'Show run inspector: what the last run did, step by step', '', 'search')] : []),
     act('build-flow', 'Build a flow that reaches a request…', '', 'flow'),
-    act('review-changes', 'Review changes: what differs from the last commit', '', 'checks'),
+    act('review-changes', 'Quality: Review changes (what differs from the last commit)', '', 'checks'),
     act('activity', 'Activity: what is running now, and what just finished', '', 'bolt'),
     act('jump', 'Find anything: requests, flows, variables, schedules', shortcut('⌘K', 'Ctrl+K'), 'search'),
     act('filter-sidebar', 'Filter the sidebar', '', 'search'),

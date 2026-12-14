@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import EmptyState from './EmptyState.svelte'
   import { radiogroup } from './lib/radiogroup'
   import { acceptsText, defaultNote } from './lib/settinghint'
@@ -8,8 +9,7 @@
   import { TRASH_SETTINGS } from './lib/trashsettings'
   import TextInput from './TextInput.svelte'
   import Toggle from './Toggle.svelte'
-  import { SettingsService, WelcomeService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
-  import { onMount } from 'svelte'
+  import { SettingsService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from './lib/app.svelte'
   import { SECTIONS, labelOf, matches, modifiedFields, sectionOf, type Section } from './lib/settings'
   import Button from './Button.svelte'
@@ -18,11 +18,8 @@
   import { settingAnnouncement } from './lib/settingsaid'
   import type { SettingView } from './lib/types'
 
-  // The version, at the foot of the side list. Before: it sat in the window's footer on every screen.
-  let version = $state('')
-  onMount(() => {
-    WelcomeService.State().then((v) => (version = (v as { version: string }).version)).catch(() => {})
-  })
+  // About Flowi, at the foot of the side list: the build number is on that page, not here.
+  // Before: the list said "Flowi v1.4", a number beside the settings of a request's versions.
 
   let query = $state('')
   // The last change, said once to a screen reader: settings apply as a field changes or loses focus.
@@ -149,7 +146,7 @@
 
 <div class="page">
   <p class="sr-only" aria-live="polite" role="status">{announced}</p>
-  <nav class="tabbar"><Tabs label="Settings sections" vertical active={searching ? null : tab} items={SECTIONS.map((s) => ({ id: s, label: s, count: hits(s) > 0 ? hits(s) : undefined }))} onpick={(s) => { query = ''; onlyModified = false; pick(s as Section) }} />{#if version}<span class="version"><Button variant="link" small title="About Flowi: the version of this application" onclick={() => app.openScreen('screen:about', 'About')}>Flowi v{version}</Button></span>{/if}</nav>
+  <nav class="tabbar"><Tabs label="Settings sections" vertical active={searching ? null : tab} items={SECTIONS.map((s) => ({ id: s, label: s, count: hits(s) > 0 ? hits(s) : undefined }))} onpick={(s) => { query = ''; onlyModified = false; pick(s as Section) }} /><span class="version"><Button variant="link" small title="About Flowi: the build number and the licence" onclick={() => app.openScreen('screen:about', 'About')}>About Flowi</Button></span></nav>
   <div class="scroll" bind:this={scroller}>
   <div class="content">
   <header>
@@ -164,7 +161,7 @@
       {#if s.name === 'Security'}
         <ul class="posture" aria-label="Security posture">
           {#each posture(all) as p (p.name)}
-            <li class:weak={!p.ok}><span aria-hidden="true">{p.ok ? '✓' : '!'}</span> {p.text}{#if !p.ok} <Button small onclick={() => SettingsService.Set(p.name, p.safe)}>Fix</Button>{/if}</li>
+            <li class:weak={!p.ok}><span aria-hidden="true"><Mark g={p.ok ? '✓' : '!'} /></span> {p.text}{#if !p.ok} <Button small onclick={() => SettingsService.Set(p.name, p.safe)}>Fix</Button>{/if}</li>
           {/each}
         </ul>
         {#if weakLines(posture(all)).length > 1}
@@ -191,13 +188,13 @@
   .tabbar { flex: none; display: flex; flex-direction: column; width: 168px; overflow: auto; padding: var(--sp-4) var(--sp-2) var(--sp-3); border-right: 1px solid var(--line); background: var(--panel); }
   .version { margin-top: auto; padding: var(--sp-3) var(--sp-2) 0; }
   .scroll { flex: 1; min-width: 0; overflow: auto; }
-  .content { max-width: 720px; padding: var(--sp-4) var(--sp-6) 48px; }
+  .content { max-width: 720px; padding: var(--sp-4) var(--sp-6) calc(var(--sp-8) + var(--sp-4)); }
   header { display: flex; align-items: center; gap: var(--sp-3); }
   h2 { margin: 0; font-size: var(--fs-lg); flex: 1; }
   .note { color: var(--muted); margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
-  h3, summary { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: 600; }
+  h3, summary { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   summary { cursor: pointer; display: flex; align-items: center; gap: var(--sp-2); }
-  .sub summary { font-weight: 500; margin-top: var(--sp-4); }
+  .sub summary { font-weight: var(--fw-strong); margin-top: var(--sp-4); }
   /* A narrow window puts the control under its explanation by itself. */
   .field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
   .about { flex: 1 1 260px; min-width: 0; }
@@ -206,19 +203,19 @@
   .wide .about, .wide .control { flex: 1 1 100%; }
   .wide .control { align-items: flex-start; }
   .head { display: flex; align-items: baseline; gap: var(--sp-2); }
-  label { font-weight: 500; }
-  .desc { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
-  .control .desc { margin-top: 4px; }
+  label { font-weight: var(--fw-strong); }
+  .desc { margin: var(--sp-0-5) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+  .control .desc { margin-top: var(--sp-1); }
   .swatches { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-  .swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--muted); font: inherit; font-size: var(--fs-xs); text-transform: capitalize; }
+  .swatch { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1-5); padding: var(--sp-2-5) calc(var(--sp-3) + var(--sp-0-5)); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-transform: capitalize; }
   .swatch.on { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 3px var(--tint-accent); }
-  .sample { display: inline-block; padding: 0 14px; line-height: 26px; border-radius: var(--r-md); background: var(--send-fill); color: var(--on-send); box-shadow: var(--send-edge), 0 4px 14px var(--send-glow); font-size: var(--fs-sm); font-weight: 600; text-transform: none; }
+  .sample { display: inline-block; padding: 0 calc(var(--sp-3) + var(--sp-0-5)); line-height: 26px; border-radius: var(--r-md); background: var(--send-fill); color: var(--on-send); box-shadow: var(--send-edge), 0 4px 14px var(--send-glow); font-size: var(--fs-sm); font-weight: var(--fw-strong); text-transform: none; }
   .themeswatch { background: var(--panel); }
   .themesample { position: relative; display: block; width: 72px; height: 44px; border-radius: var(--r-md); background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
   .themesample i { position: absolute; display: block; }
   .themesample .bar { left: 0; top: 0; bottom: 0; width: 18px; background: var(--panel); border-right: 1px solid var(--line); }
   .themesample .line { left: 26px; top: 12px; width: 34px; height: 5px; border-radius: var(--r-pill); background: var(--text); opacity: 0.7; }
   .themesample .dot { left: 26px; top: 26px; width: 22px; height: 8px; border-radius: var(--r-pill); background: var(--accent); }
-  .problem { color: var(--fail-text); margin: 4px 0 0; font-size: var(--fs-sm); }
+  .problem { color: var(--fail-text); margin: var(--sp-1) 0 0; font-size: var(--fs-sm); }
   .posture { list-style: none; padding: 0; font-size: var(--fs-sm); }
 </style>

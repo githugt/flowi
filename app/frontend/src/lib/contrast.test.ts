@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { contrastRatio, inkForChosenAccent, readableInk } from './contrast'
 
 // The accent of each theme is written in app.css, with its --on-accent (white when a theme gives none).
-// The test runner leaves a ?raw CSS import empty, so the file is read from disk (the project has no Node typings).
-// @ts-ignore
-const { readFileSync } = (await import('node:fs')) as { readFileSync: (url: URL, enc: string) => string }
-const sheet = readFileSync(new URL('../app.css', import.meta.url), 'utf8')
+// A token with one definition for both schemes is light-dark(light, dark): darkSheet and lightSheet are the sheet with each resolved to one side.
+import { sheet, darkSheet, lightSheet } from './sheetread'
 
 /** The themes that set --accent in one block: theme name -> its accent and the ink on it. */
 function themeInks(): Record<string, { accent: string; ink: string }> {
@@ -86,12 +84,12 @@ describe('theme text', () => {
 })
 
 describe('status and syntax colours', () => {
-  // The dark set is the :root default over the dark bg and panel; the light set is data-mode='light' over the light theme's.
+  // Each token is one light-dark() in :root: the dark half sits over the dark bg and panel, the light half over the light theme's.
   // Before: only text, muted, accent and fail were checked, so a status or syntax colour could drop below 4.5:1 unseen.
   const hexes = (body: string) => Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2]]))
-  const blockAfter = (marker: string) => {
-    const at = sheet.indexOf(marker)
-    return sheet.slice(at, sheet.indexOf('}', at))
+  const blockAfter = (marker: string, css = darkSheet) => {
+    const at = css.indexOf(marker)
+    return css.slice(at, css.indexOf('}', at))
   }
   const names = ['ok', 'warn', 'dirty', 'info', 'literal', 'pending', 'data', 'syn-key', 'syn-string', 'syn-number', 'syn-atom']
 
@@ -107,13 +105,13 @@ describe('status and syntax colours', () => {
   }
 
   it('reach 4.5:1 on the dark background and panel', () => {
-    const colours = { ...hexes(sheet.slice(sheet.indexOf(':root {\n  --ok:'), sheet.indexOf('}', sheet.indexOf(':root {\n  --ok:')))), ...hexes(blockAfter(':root { --syn-key')) }
+    const colours = { ...hexes(blockAfter(':root {\n  --ok:')), ...hexes(blockAfter(':root { --syn-key')) }
 
     expect(lowOn(colours, { bg: '#131519', panel: '#1a1d22' })).toEqual([])
   })
 
   it('reach 4.5:1 on the light background and panel', () => {
-    const colours = { ...hexes(blockAfter(":root[data-mode='light'] {\n  --ok")), ...hexes(blockAfter(":root[data-mode='light'] {\n  --syn-key")) }
+    const colours = { ...hexes(blockAfter(':root {\n  --ok:', lightSheet)), ...hexes(blockAfter(':root { --syn-key', lightSheet)) }
 
     expect(lowOn(colours, { bg: '#ffffff', panel: '#f5f6f8' })).toEqual([])
   })
@@ -128,12 +126,12 @@ describe('every theme on every surface', () => {
     return '#' + [0, 1, 2].map((i) => Math.round((ch(a, i) * pctA + ch(b, i) * (100 - pctA)) / 100).toString(16).padStart(2, '0')).join('')
   }
   const lightThemes = new Set(['light', 'flowi-light', 'solarized-light', 'anuppuccin-light'])
-  const block = (marker: string) => {
-    const at = sheet.indexOf(marker)
-    return sheet.slice(at, sheet.indexOf('}', at))
+  const block = (marker: string, css = sheet) => {
+    const at = css.indexOf(marker)
+    return css.slice(at, css.indexOf('}', at))
   }
-  const dark = { ...hex6(block(':root {\n  /* The flowi mark')), ...hex6(block(':root {\n  --ok:')) }
-  const lightStatus = hex6(block(":root[data-mode='light'] {\n  --ok"))
+  const dark = { ...hex6(block(':root {\n  /* The flowi mark')), ...hex6(block(':root {\n  --ok:', darkSheet)) }
+  const lightStatus = hex6(block(':root {\n  --ok:', lightSheet))
   const names = ['ok', 'warn', 'dirty', 'info', 'literal', 'pending', 'data']
 
   function themes(): Record<string, Record<string, string>> {

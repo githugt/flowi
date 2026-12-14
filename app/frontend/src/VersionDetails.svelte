@@ -29,6 +29,6 @@
 </Modal>
 
 <style>
-  label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); }
+  label { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
   textarea { resize: vertical; }
 </style>

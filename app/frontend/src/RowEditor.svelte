@@ -97,9 +97,9 @@
 {/if}
 
 <style>
-  .rowedit { display: flex; flex-direction: column; gap: 8px; }
+  .rowedit { display: flex; flex-direction: column; gap: var(--sp-2); }
   .top { display: flex; align-items: center; justify-content: space-between; }
   h4 { margin: 0; font-size: var(--fs-md); }
   .hint { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
 </style>

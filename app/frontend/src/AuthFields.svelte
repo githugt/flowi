@@ -30,7 +30,7 @@
 <p class="muted-note">Every value is a template. Keep credentials out of the file: {'{{secret.name}}'} reads the vault. The request is signed or authenticated as it is sent.</p>
 
 <style>
-  .param { display: flex; flex-direction: column; gap: 3px; }
-  .choice { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
+  .param { display: flex; flex-direction: column; gap: var(--sp-1); }
+  .choice { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
 </style>

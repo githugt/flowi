@@ -228,3 +228,18 @@ func TestGraphQLSchema_Given_a_request_that_is_not_graphql_Then_it_is_refused(t 
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestReflectGRPC_should_list_the_methods_the_server_offers_and_refuse_a_template(t *testing.T) {
+	w := demoWorkspace(t)
+	addr := startReflectingServer(t)
+
+	methods, err := w.ReflectGRPC(t.Context(), "grpc://"+addr)
+	_, templated := w.ReflectGRPC(t.Context(), "{{env.grpc_server}}")
+
+	if err != nil || len(methods) != 1 || methods[0].Full() != "shop.Shop/Get" || methods[0].Example != `{"id":""}` {
+		t.Fatalf("methods %+v err %v", methods, err)
+	}
+	if templated == nil {
+		t.Error("a server written as a template was accepted: nothing renders it here")
+	}
+}

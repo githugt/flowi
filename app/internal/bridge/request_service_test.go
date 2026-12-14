@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -99,7 +100,7 @@ func TestRequestService_setters_should_edit_the_selected_version(t *testing.T) {
 	if !slices.Equal(got.Auth.Preview.Lines, []string{"Authorization: Bearer {{secret.token}}"}) {
 		t.Fatalf("preview %+v", got.Auth.Preview) // Before: the Auth section showed a sentence made in the front end
 	}
-	if got.Auth.Kind != "bearer" || got.Auth.Value != "{{secret.token}}" || got.BodyKind != "text" || got.Current.Body.JSON != `{"a":1}` {
+	if got.Auth.Kind != "bearer" || got.Auth.Value != "{{secret.token}}" || got.BodyKind != "text" || got.BodyKept != "json" || got.Current.Body.JSON != "" {
 		t.Fatalf("auth %+v, body kind %q, body %+v", got.Auth, got.BodyKind, got.Current.Body)
 	}
 }
@@ -836,5 +837,41 @@ func TestRequestService_should_carry_what_the_send_said_about_each_check(t *test
 	got := pub.last["request"].(bridge.RequestView).Response.CheckResults
 	if len(got) != 2 || got[0].Verdict != "passed" || got[1].Verdict != "failed" || got[1].Note != "status = 200" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestRequestService_SetBodyText_Given_a_typed_body_Then_its_echo_leaves_the_text_out_and_later_views_carry_it(t *testing.T) {
+	// Before: every keystroke came back with the whole body, 3 to 4 MB of JSON for a 1 MB body.
+	reqs, v, pub, _ := openLogin(t)
+	reqs.SetBodyKind(v.Node, "text")
+	big := `{"k":"` + strings.Repeat("x", 1<<20) + `"}`
+
+	reqs.SetBodyText(v.Node, big)
+	echo := pub.last["request"].(bridge.RequestView)
+	reqs.SelectVersion(v.Node, echo.Selected) // any later change: a view that is not the echo of a keystroke
+	later := pub.last["request"].(bridge.RequestView)
+
+	echoJSON, _ := json.Marshal(echo)
+	laterJSON, _ := json.Marshal(later)
+	t.Logf("echo of a keystroke in a 1 MB body: %d bytes; the next view, with the body: %d bytes", len(echoJSON), len(laterJSON))
+	if echo.BodyKept != "json" || echo.Current.Body.JSON != "" || len(echoJSON) > 100<<10 {
+		t.Fatalf("echo keeps %q, body %d bytes, view %d bytes", echo.BodyKept, len(echo.Current.Body.JSON), len(echoJSON))
+	}
+	if later.BodyKept != "" || later.Current.Body.JSON != big || !later.Dirty {
+		t.Fatalf("later view keeps %q, body %d bytes, dirty %v", later.BodyKept, len(later.Current.Body.JSON), later.Dirty)
+	}
+}
+
+func TestRequestService_SetBodyText_Given_a_typed_body_When_the_edit_is_discarded_Then_the_view_carries_the_saved_body(t *testing.T) {
+	reqs, v, pub, _ := openLogin(t)
+	saved := v.Current.Body.JSON
+	reqs.SetBodyKind(v.Node, "text")
+	reqs.SetBodyText(v.Node, `{"typed":true}`)
+
+	reqs.DiscardEdit(v.Node)
+	got := pub.last["request"].(bridge.RequestView)
+
+	if got.BodyKept != "" || got.Current.Body.JSON != saved || got.Dirty {
+		t.Fatalf("keeps %q, body %q (saved %q), dirty %v", got.BodyKept, got.Current.Body.JSON, saved, got.Dirty)
 	}
 }

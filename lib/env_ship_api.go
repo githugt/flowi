@@ -115,7 +115,7 @@ func (w *Workspace) copyEnvironment(e model.Environment, have []string) error {
 	}
 	created.Vars = make([]model.EnvVar, len(e.Vars))
 	for i, v := range e.Vars {
-		created.Vars[i] = model.EnvVar{Name: v.Name, Value: v.Value, Secret: v.Secret, Kind: v.Kind}
+		created.Vars[i] = model.EnvVar{Name: v.Name, Value: v.Value, Secret: v.Secret, Kind: v.Kind, Provider: v.Provider, Ref: v.Ref}
 	}
 	return w.SaveEnvironment(created, SaveOptions{DropComments: true}) // the file was created a moment ago: it has none
 }

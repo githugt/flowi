@@ -56,9 +56,9 @@
 <section class="section" class:open={shown}>
   <div class="head" bind:this={headEl} bind:offsetHeight={headH} style:--i={index} style:--after={total - 1 - index} style:--hh={headH ? `${headH}px` : undefined}>
     <Button variant="ghost" small aria-expanded={shown} aria-controls={body} data-tree-stop tabindex={-1} onclick={toggle}>
-      <span class="twist" class:open={shown} aria-hidden="true"><Icon name="chevr" size={12} /></span>
+      <span class="twist" class:open={shown} aria-hidden="true"><Icon name="chevr" size="xs" /></span>
       <span class="title">{title}</span>
-      {#if count !== undefined}<span class="n" aria-label="{count} rows">{count}</span>{/if}
+      {#if count !== undefined}<span class="n num" aria-label="{count} rows">{count}</span>{/if}
     </Button>
   </div>
   {#if shown}<div class="body" bind:this={bodyEl} id={body} role="group" aria-label={title}>{@render children()}</div>{/if}
@@ -70,9 +70,9 @@
   .section { display: contents; }
   .head { --h: var(--hh, calc(var(--row-h-lg) + 1px)); position: sticky; top: calc(var(--i) * var(--h)); bottom: calc(var(--after) * var(--h)); z-index: var(--z-handle); background: var(--chrome); border-top: 1px solid var(--line); }
   .section:first-child > .head { border-top-color: transparent; } /* the same height as the others, so one measure serves all */
-  .head :global(.ghost) { display: flex; align-items: center; width: 100%; justify-content: flex-start; gap: 6px; min-height: var(--row-h-lg); padding: 0 8px; border-radius: 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+  .head :global(.ghost) { display: flex; align-items: center; width: 100%; justify-content: flex-start; gap: var(--sp-1-5); min-height: var(--row-h-lg); padding: 0 var(--sp-2); border-radius: 0; font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; }
   .twist { display: inline-flex; transition: transform var(--t-fast) var(--ease-out); }
   .twist.open { transform: rotate(90deg); }
-  .n { margin-left: auto; font-weight: 600; letter-spacing: 0; }
-  .body { padding: 0 6px 6px; }
+  .n { margin-left: auto; font-weight: var(--fw-strong); letter-spacing: 0; }
+  .body { padding: 0 var(--sp-1-5) var(--sp-1-5); }
 </style>

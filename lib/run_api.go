@@ -51,6 +51,9 @@ type RunOptions struct {
 	// SkipSchemas stops the run from checking and learning response schemas, so it leaves the stored ones exactly
 	// as they are (a drift check compares against them).
 	SkipSchemas bool
+	// ValidateResponses (off, warn or error) overrides the validate_responses setting for this run: what a response
+	// that strays from the OpenAPI description of its request does. "" leaves it to the setting.
+	ValidateResponses string
 	// Transport, when set, sends every HTTP call instead of the network: a run played back from a recording
 	// (see OpenBundle).
 	Transport http.RoundTripper
@@ -178,6 +181,7 @@ func (w *Workspace) RunFlow(ctx context.Context, t FlowTarget, o RunOptions) (*e
 	if o.SkipSchemas {
 		deps.Schemas = nil
 	}
+	deps.ValidateResponses = o.ValidateResponses
 	if len(o.Secrets) > 0 {
 		// A vault of its own, without a file: the secrets the options give win, and nothing else is read.
 		deps.Vault = vault.New(vault.Options{WorkspaceID: w.Model().ID, Environ: environ})

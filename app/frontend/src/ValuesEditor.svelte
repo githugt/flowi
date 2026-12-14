@@ -37,7 +37,7 @@
         <Select label="Where the value comes from" bind:value={row.from} onchange={commit}>
           {#each SOURCES as [id, label]}<option value={id}>{label}</option>{/each}
         </Select>
-        <IconButton icon="close" size={12} danger label="Remove this value" onclick={() => { local.splice(i, 1); commit() }} />
+        <IconButton icon="close" size="xs" danger label="Remove this value" onclick={() => { local.splice(i, 1); commit() }} />
       </div>
       {#if row.from === 'response'}
         <div class="line">
@@ -67,10 +67,10 @@
 </div>
 
 <style>
-  .values { display: flex; flex-direction: column; gap: 10px; }
-  .row { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .values { display: flex; flex-direction: column; gap: var(--sp-2-5); }
+  .row { display: flex; flex-direction: column; gap: var(--sp-1); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--line); }
   .row:last-of-type { border-bottom: 0; }
-  .line { display: flex; gap: 4px; align-items: center; }
+  .line { display: flex; gap: var(--sp-1); align-items: center; }
   input { flex: 1; min-width: 0; font: var(--fs-md) var(--mono); }
   input:focus { border-color: var(--accent); }
   .k { flex: 0 0 34%; }

@@ -11,17 +11,17 @@
 <span class="verb" class:pill class:compact style:--v={`var(--v-${key})`}>{text}</span>
 
 <style>
-  .verb { color: var(--v); font-weight: 700; font-size: var(--fs-xs); letter-spacing: 0.02em; white-space: nowrap; }
+  .verb { color: var(--v); font-weight: var(--fw-bold); font-size: var(--fs-xs); letter-spacing: var(--ls-wide); white-space: nowrap; }
   .pill {
     display: inline-block;
     min-width: 3.2em;
     box-sizing: border-box;
     text-align: center;
-    padding: 1px 6px;
+    padding: 1px var(--sp-1-5);
     border-radius: var(--r-md);
     background: color-mix(in srgb, var(--v) 16%, transparent);
     border: 1px solid color-mix(in srgb, var(--v) 50%, transparent);
     box-shadow: 0 0 6px color-mix(in srgb, var(--v) 30%, transparent);
   }
-  .pill.compact { min-width: 3.4em; padding: 0 5px; line-height: 1.5; box-shadow: none; }
+  .pill.compact { min-width: 3.4em; padding: 0 var(--sp-1-5); line-height: 1.5; box-shadow: none; }
 </style>

@@ -228,7 +228,7 @@ describe('toasts', () => {
     expect(toasts).toContain('out:row={{ gap: 8, slide: 16 }}')
     expect(toasts).toContain('onpointerenter={() => ui.pause(t.id)}')
     expect(toasts).toContain('onfocusin={() => ui.pause(t.id)}')
-    expect(style(toasts)).toContain('gap: 8px')
+    expect(style(toasts)).toContain('gap: var(--sp-2)')
   })
 })
 

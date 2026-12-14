@@ -10,7 +10,7 @@ describe('destructive actions ask the same question wherever they start', () => 
   it('should not have its own delete in the Save menu, but offer the tree menu\'s in the tab menu', () => {
     // Before: the editor's "Delete this request…" asked a bare "Delete X?" and skipped the in-use warning.
     expect(editor).not.toContain('Delete this request')
-    expect(editor).toContain("label: 'Delete this version…'")
+    expect(editor).toContain("label: 'Delete this variant…'")
     expect(menus).toContain('export async function rowDeleter')
     expect(app).toContain('await rowDeleter(node)')
     expect(app).toContain('...(deleter ? [{ separator: true, label: \'\', run: () => {} }, deleter] : [])')

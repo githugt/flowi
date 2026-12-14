@@ -110,11 +110,11 @@
 </Modal>
 
 <style>
-  h4 { margin: 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-  ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+  h4 { margin: 0; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-strong); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  ul { margin: 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); display: flex; flex-direction: column; gap: var(--sp-0-5); }
   h4.bad { color: var(--fail-text); }
   .breaks li { font-size: var(--fs-sm); }
   .notes li { color: var(--muted); font-size: var(--fs-sm); }
-  code { font-size: var(--fs-xs); }
+  code { font-size: var(--fs-sm); }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
 </style>

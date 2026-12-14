@@ -128,15 +128,15 @@
   /* A tab is as wide as the window leaves it (the sidebar takes its share), so the two columns follow the tab's own width. */
   .runner { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; container: runner / inline-size; }
   .head, .foot, .alert { box-sizing: border-box; }
-  .head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex: none; }
-  .head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 650; }
+  .head { display: flex; align-items: center; gap: var(--sp-2-5); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); flex: none; }
+  .head h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   .crumb { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cols { flex: 1; min-height: 0; display: flex; }
-  .wait { padding: 16px; }
-  .foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--chrome); flex: none; }
+  .wait { padding: var(--sp-4); }
+  .foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2-5) var(--sp-4); border-top: 1px solid var(--line); background: var(--chrome); flex: none; }
   .sp { flex: 1; }
   .meta { font-size: var(--fs-sm); min-width: 0; line-height: 1.35; }
-  .alert { margin: 0; padding: 6px 16px; font-size: var(--fs-sm); line-height: 1.45; flex: none; }
+  .alert { margin: 0; padding: var(--sp-1-5) var(--sp-4); font-size: var(--fs-sm); line-height: 1.45; flex: none; }
   .alert.fail { border-top: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); background: var(--fail-t); }
   @container runner (max-width: 760px) { .cols { flex-direction: column; overflow: auto; } }
 </style>

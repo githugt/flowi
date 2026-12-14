@@ -138,7 +138,7 @@
       oninput={(e) => type(e.currentTarget.value)}
       onkeydown={keys}
     />
-    <button class="toggle" type="button" aria-label="Choose a method" title="Choose a method" onclick={() => (open ? (open = false) : show())}><Icon name="chevd" size={12} /></button>
+    <button class="toggle" type="button" aria-label="Choose a method" title="Choose a method" onclick={() => (open ? (open = false) : show())}><Icon name="chevd" size="xs" /></button>
   </div>
   {#if open}
     <div class="pop pop-in" id="grpc-methods" role="listbox" bind:this={list}>
@@ -167,9 +167,9 @@
                 onpointerenter={() => (active = shown.indexOf(m))}
                 onclick={() => pick(m)}
               >
-                <span class="kind" title={k[1]}><Icon name={k[0]} size={15} /></span>
+                <span class="kind" title={k[1]}><Icon name={k[0]} size="md" /></span>
                 <span class="name">{m.name}</span>
-                {#if m.full === info.block.Method}<span class="tick" aria-hidden="true">✓</span>{/if}
+                {#if m.full === info.block.Method}<span class="tick" aria-hidden="true"><Icon name="check" size="xs" /></span>{/if}
               </button>
             {/each}
           {/each}
@@ -177,7 +177,7 @@
       </div>
       <div class="foot">
         <span class="muted">{sourceText}</span>
-        <button type="button" class="icon" title="Reload methods" aria-label="Reload methods" onclick={load}><Icon name="refresh" size={14} /></button>
+        <button type="button" class="icon" title="Reload methods" aria-label="Reload methods" onclick={load}><Icon name="refresh" size="sm" /></button>
         <span class="grow"></span>
         <Button type="button" variant="link" disabled={!info.methods.length} title="Make a request for each method, under grpc/" onclick={generate}>Generate collection</Button>
       </div>
@@ -192,30 +192,30 @@
     background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md);
   }
   .field.focus { border-color: var(--accent); }
-  input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); padding: 5px 8px; font: inherit; -webkit-user-select: text; user-select: text; }
+  input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); padding: var(--sp-1-5) var(--sp-2); font: inherit; -webkit-user-select: text; user-select: text; }
   input.mono { font-family: var(--mono); font-size: var(--fs-sm); }
-  .toggle { display: inline-flex; align-items: center; background: none; border: 0; color: var(--muted); padding: 0 8px; align-self: stretch; }
+  .toggle { display: inline-flex; align-items: center; background: none; border: 0; color: var(--muted); padding: 0 var(--sp-2); align-self: stretch; }
   .toggle:hover { color: var(--text); }
   .pop {
     position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: max(100%, 380px);
     display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--line);
     border-radius: var(--r-lg); box-shadow: var(--shadow);
   }
-  .rows { max-height: 380px; overflow: auto; padding: 4px; }
-  .service { padding: 8px 8px 4px; font-size: var(--fs-xs); color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
+  .rows { max-height: 380px; overflow: auto; padding: var(--sp-1); }
+  .service { padding: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--fs-sm); color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
   .rows button {
-    width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; text-align: left;
+    width: 100%; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2) var(--sp-1-5) var(--sp-3); text-align: left;
     background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit;
   }
   .rows button.on { background: var(--tint-sel); }
-  .rows button.current .name { font-weight: 600; }
+  .rows button.current .name { font-weight: var(--fw-strong); }
   .kind { display: grid; place-items: center; color: var(--accent); flex: none; }
   .name { font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .tick { margin-left: auto; color: var(--accent); }
-  .note { margin: 0; padding: 10px 12px; color: var(--muted); }
+  .note { margin: 0; padding: var(--sp-2-5) var(--sp-3); color: var(--muted); }
   .note.err { color: var(--fail-text); white-space: pre-wrap; }
-  .foot { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+  .foot { display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-2); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
   .grow { flex: 1; }
-  .icon { display: grid; place-items: center; background: none; border: 0; color: var(--muted); padding: 3px; border-radius: var(--r-sm); }
+  .icon { display: grid; place-items: center; background: none; border: 0; color: var(--muted); padding: var(--sp-1); border-radius: var(--r-sm); }
   .icon:hover { color: var(--text); background: var(--tint-hover); }
 </style>

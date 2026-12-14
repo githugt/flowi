@@ -28,9 +28,9 @@
 <style>
   /* A quiet bar: the address is what the screen is about, so this one is shorter, smaller and its controls are borderless until
      hovered; a thin line under it separates it from the section tabs, with muted words. Its controls draw an edge only when pointed at or focused. */
-  .bar { display: flex; align-items: center; gap: 6px; padding: 0 16px 3px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); --bar-h: 24px; }
+  .bar { display: flex; align-items: center; gap: var(--sp-1-5); padding: 0 var(--sp-4) var(--sp-1); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); --bar-h: 24px; }
   .name { flex: 1; min-width: 0; }
-  .bar :global(.btn), .bar :global(input), .bar :global(.acts button) { min-height: var(--bar-h); height: var(--bar-h); box-sizing: border-box; font-size: var(--fs-sm); background: transparent; border-color: transparent; color: var(--muted); font-weight: 500; }
+  .bar :global(.btn), .bar :global(input), .bar :global(.acts button) { min-height: var(--bar-h); height: var(--bar-h); box-sizing: border-box; font-size: var(--fs-sm); background: transparent; border-color: transparent; color: var(--muted); font-weight: var(--fw-strong); }
   .bar :global(.btn:hover), .bar :global(.acts button:hover:not(:disabled)) { background: var(--raised-3); border-color: var(--line); color: var(--text); }
   .bar :global(input) { color: var(--text); }
   .bar :global(input:hover) { border-color: var(--line); }
@@ -38,7 +38,7 @@
   /* The placeholder keeps the muted colour at full strength: at 0.7 it was ~2.9:1. */
   .bar :global(input::placeholder) { color: var(--muted); opacity: 1; }
   .type :global(.btn svg:first-child) { color: var(--accent); }
-  .acts { display: flex; align-items: center; gap: 4px; flex: none; }
+  .acts { display: flex; align-items: center; gap: var(--sp-1); flex: none; }
   .acts :global(.send) { align-items: center; }
   .bar .acts :global(button.pending) { color: var(--accent); }
 </style>

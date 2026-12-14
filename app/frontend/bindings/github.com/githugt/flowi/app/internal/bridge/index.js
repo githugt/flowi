@@ -4,12 +4,14 @@
 
 import * as AuthsService from "./authsservice.js";
 import * as BlueprintsService from "./blueprintsservice.js";
+import * as CIService from "./ciservice.js";
 import * as ChecksService from "./checksservice.js";
 import * as CollectionService from "./collectionservice.js";
 import * as ConnectionsService from "./connectionsservice.js";
 import * as EnvironmentService from "./environmentservice.js";
 import * as ExamplesService from "./examplesservice.js";
 import * as FlowService from "./flowservice.js";
+import * as GitService from "./gitservice.js";
 import * as HooksService from "./hooksservice.js";
 import * as ImportService from "./importservice.js";
 import * as ManagerService from "./managerservice.js";
@@ -30,12 +32,14 @@ import * as WorkspaceService from "./workspaceservice.js";
 export {
     AuthsService,
     BlueprintsService,
+    CIService,
     ChecksService,
     CollectionService,
     ConnectionsService,
     EnvironmentService,
     ExamplesService,
     FlowService,
+    GitService,
     HooksService,
     ImportService,
     ManagerService,
@@ -109,6 +113,7 @@ export {
     Choice,
     CollectionPage,
     CollectionView,
+    ConflictView,
     ConnectionChoice,
     ConnectionScopeView,
     ConnectionView,
@@ -138,6 +143,7 @@ export {
     DriftSent,
     DriftView,
     DriverChoice,
+    DriverView,
     EnvCellView,
     EnvCompareRowView,
     EnvCompareView,
@@ -156,6 +162,7 @@ export {
     ExtractedView,
     FailedStepView,
     FirstDifferenceView,
+    FlowCatalogs,
     FlowChoice,
     FlowForm,
     FlowIO,

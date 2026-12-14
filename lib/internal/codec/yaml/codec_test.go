@@ -504,3 +504,23 @@ func TestDecodeWorkspace_should_read_and_round_trip_environment_groups(t *testin
 		t.Fatalf("not written back:\n%s", out)
 	}
 }
+
+func TestDecodeEnvironment_should_round_trip_a_secret_with_a_provider_and_reject_half_of_it(t *testing.T) {
+	c := newCodec()
+	data := []byte("id: 01J9ZE3M4N5P6Q7R8S9T0VWXYZ\nvars:\n  token:\n    secret: true\n    provider: op\n    ref: op://vault/item/field\n")
+
+	env, diags := c.DecodeEnvironment("e.yaml", data)
+	requireNoDiagnostics(t, diags)
+	out, err := c.EncodeEnvironment(env)
+	_, half := c.DecodeEnvironment("e.yaml", []byte("id: 01J9ZE3M4N5P6Q7R8S9T0VWXYZ\nvars:\n  token:\n    secret: true\n    provider: op\n"))
+
+	if err != nil || env.Vars[0].Provider != "op" || env.Vars[0].Ref != "op://vault/item/field" || !env.Vars[0].Secret {
+		t.Fatalf("vars %+v err %v", env.Vars, err)
+	}
+	if !strings.Contains(string(out), "provider: op") || !strings.Contains(string(out), "ref: op://vault/item/field") {
+		t.Errorf("encoded:\n%s", out)
+	}
+	if len(half) != 1 || half[0].Code != diag.CodeYAMLType {
+		t.Errorf("a provider without a reference: %+v", half)
+	}
+}

@@ -90,7 +90,7 @@
       <g class="foldbtn" role="button" tabindex="-1" aria-label={`Unfold ${g.name}`} onpointerdown={(e) => e.stopPropagation()} onclick={onfold} onkeydown={() => {}}>
         <title>Unfold the group</title>
         <rect x={g.x + g.w - 34} y={g.y + 8} width="26" height="26" rx="7" />
-        <g class="ficon" transform={`translate(${g.x + g.w - 31} ${g.y + 11})`}><Icon name="chevr" size={16} /></g>
+        <g class="ficon" transform={`translate(${g.x + g.w - 31} ${g.y + 11})`}><Icon name="chevr" size="md" /></g>
       </g>
     {/if}
   {:else}
@@ -100,7 +100,7 @@
       <g class="foldbtn" role="button" tabindex="-1" aria-label={`Fold ${g.name}`} onpointerdown={(e) => e.stopPropagation()} onclick={onfold} onkeydown={() => {}}>
         <title>Fold the group into one block</title>
         <rect x={g.x + 6} y={g.y + 4} width="26" height="26" rx="7" />
-        <g class="ficon" transform={`translate(${g.x + 9} ${g.y + 7})`}><Icon name="chevd" size={16} /></g>
+        <g class="ficon" transform={`translate(${g.x + 9} ${g.y + 7})`}><Icon name="chevd" size="md" /></g>
       </g>
     {/if}
     {#if editing === 'name'}
@@ -119,7 +119,7 @@
       <g class="noteX" role="button" tabindex="-1" aria-label="Remove the note" onpointerdown={(e) => e.stopPropagation()} onclick={() => onnote('')} onkeydown={() => {}}>
         <title>Remove the note</title>
         <circle cx={g.x + Math.min(g.w, 20 + g.note.length * 6.4) + 4} cy={g.y - 21} r="9" />
-        <g class="xicon" transform={`translate(${g.x + Math.min(g.w, 20 + g.note.length * 6.4) - 2} ${g.y - 27})`}><Icon name="close" size={12} /></g>
+        <g class="xicon" transform={`translate(${g.x + Math.min(g.w, 20 + g.note.length * 6.4) - 2} ${g.y - 27})`}><Icon name="close" size="xs" /></g>
       </g>
     {/if}
   {/if}
@@ -131,7 +131,7 @@
         <g class="tool" class:on={t.id === 'colour' && swatches} role="button" tabindex="-1" aria-label={t.label} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => tool(t.id, e)} onkeydown={() => {}}>
           <title>{t.label}</title>
           <rect x={6 + i * BTN} y="4" width={BTN} height="32" rx="8" />
-          <g class="toolicon" transform={`translate(${6 + i * BTN + 8} 12)`}><Icon name={t.icon} size={16} /></g>
+          <g class="toolicon" transform={`translate(${6 + i * BTN + 8} 12)`}><Icon name={t.icon} size="md" /></g>
         </g>
       {/each}
       {#if swatches}
@@ -162,9 +162,9 @@
   .stripe { fill: var(--gc); pointer-events: none; }
   .hit { fill: transparent; cursor: pointer; }
   .zoombtn { fill: transparent; cursor: zoom-in; }
-  .gname { fill: var(--text); font-size: var(--cv-tile); font-weight: 700; pointer-events: none; }
-  .gname.small { font-size: var(--cv-lg); font-weight: 600; }
-  .gsub { fill: var(--muted); font-size: var(--cv-md); font-weight: 600; pointer-events: none; }
+  .gname { fill: var(--text); font-size: var(--cv-tile); font-weight: var(--fw-bold); pointer-events: none; }
+  .gname.small { font-size: var(--cv-lg); font-weight: var(--fw-strong); }
+  .gsub { fill: var(--muted); font-size: var(--cv-md); font-weight: var(--fw-strong); pointer-events: none; }
   .gsub.passed { fill: var(--ok); }
   .gsub.failed, .gsub.error, .gsub.aborted { fill: var(--fail-text, var(--fail)); }
   .group:has(.gsub.failed) .frame, .group:has(.gsub.error) .frame { stroke: var(--fail); }

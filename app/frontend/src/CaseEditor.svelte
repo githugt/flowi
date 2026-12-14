@@ -42,10 +42,10 @@
 </Popover>
 
 <style>
-  label { display: flex; flex-direction: column; gap: 3px; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
+  label { display: flex; flex-direction: column; gap: var(--sp-1); }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
   input { font-family: var(--mono, monospace); }
   input:focus { border-color: var(--accent); }
-  .order { display: flex; gap: 6px; }
+  .order { display: flex; gap: var(--sp-1-5); }
   .hint { color: var(--muted); font-size: var(--fs-sm); }
 </style>

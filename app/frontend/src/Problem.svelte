@@ -26,5 +26,5 @@
 <style>
   .problem { -webkit-user-select: text; user-select: text; }
   code { font-family: var(--mono); font-size: 0.95em; }
-  .code { margin-left: 0.5em; color: var(--muted); font-size: var(--fs-xs); font-family: var(--mono); white-space: nowrap; }
+  .code { margin-left: 0.5em; color: var(--muted); font-size: var(--fs-sm); font-family: var(--mono); white-space: nowrap; }
 </style>

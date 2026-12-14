@@ -166,7 +166,7 @@
       {:else}
         <div class="f"><span>Into</span>
           <button type="button" class="choose" onclick={() => chooseTarget(preview!.targetRow)} title="Choose a collection or a folder in it, or make a new one">
-            {preview.target || 'Choose a collection…'}<span class="chev"><Icon name="chevd" size={12} /></span>
+            {preview.target || 'Choose a collection…'}<span class="chev"><Icon name="chevd" size="xs" /></span>
           </button>
         </div>
         {#if preview.done}
@@ -223,26 +223,26 @@
 <style>
   p { margin: 0; line-height: 1.45; }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  ul.muted { margin: 0; padding-left: 18px; }
+  ul.muted { margin: 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); }
   .text { max-height: 180px; overflow: auto; border-radius: var(--r-md); }
-  .files { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm) var(--mono); white-space: pre-wrap; word-break: break-all; -webkit-user-select: text; user-select: text; }
-  .sum { font-weight: 600; }
-  .f { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); }
-  .choose { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; width: 100%; box-sizing: border-box; background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 12px; min-height: var(--ctl-h); font: inherit; font-weight: 500; }
+  .files { margin: 0; padding: var(--sp-2) var(--sp-2-5); max-height: 180px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm) var(--mono); white-space: pre-wrap; word-break: break-all; -webkit-user-select: text; user-select: text; }
+  .sum { font-weight: var(--fw-strong); }
+  .f { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+  .choose { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); text-align: left; width: 100%; box-sizing: border-box; background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 var(--sp-3); min-height: var(--ctl-h); font: inherit; font-weight: var(--fw-strong); }
   .choose:hover { background: var(--raised-3); }
   .chev { display: inline-flex; color: var(--muted); }
-  .item { border-left: 2px solid var(--line); padding: 2px 10px; font-size: var(--fs-sm); }
+  .item { border-left: 2px solid var(--line); padding: var(--sp-0-5) var(--sp-2-5); font-size: var(--fs-sm); }
   .item.skipped { border-color: var(--fail); }
-  .tag { margin-left: 8px; color: var(--fail-text); font-size: var(--fs-xs); }
+  .tag { margin-left: var(--sp-2); color: var(--fail-text); font-size: var(--fs-sm); }
   .prob.error { color: var(--fail-text); }
   .prob.warning { color: var(--warn); }
   .note.ok { color: var(--ok); }
   .note.warn { color: var(--warn); }
   .note.muted { color: var(--muted); }
-  .result { padding: 8px 12px; border-radius: var(--r-md); border: 1px solid var(--ok); background: var(--ok-t); font-size: var(--fs-sm); }
+  .result { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--ok); background: var(--ok-t); font-size: var(--fs-sm); }
   .result.warn { border-color: var(--warn); background: var(--warn-t); }
-  .result ul { margin: 4px 0 0; padding-left: 18px; }
+  .result ul { margin: var(--sp-1) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); }
   .err { color: var(--fail-text); font-size: var(--fs-sm); }
-  .actions { display: flex; align-items: center; gap: 8px; }
+  .actions { display: flex; align-items: center; gap: var(--sp-2); }
   .grow { flex: 1; }
 </style>

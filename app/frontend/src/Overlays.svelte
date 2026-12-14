@@ -23,6 +23,9 @@
   import CommandPalette from './CommandPalette.svelte'
   import BlueprintDialog from './BlueprintDialog.svelte'
   import ChainDialog from './ChainDialog.svelte'
+  import RunInCiDialog from './RunInCiDialog.svelte'
+  import ConflictDialog from './ConflictDialog.svelte'
+  import ShortcutsDialog from './ShortcutsDialog.svelte'
   import MoveDialog from './MoveDialog.svelte'
   import NewCollectionDialog from './NewCollectionDialog.svelte'
   import LabelsDialog from './LabelsDialog.svelte'
@@ -108,6 +111,9 @@
 
 <BlueprintDialog />
 {#if ui.chain}<ChainDialog ask={ui.chain} />{/if}
+{#if ui.shortcuts}<ShortcutsDialog onclose={() => (ui.shortcuts = false)} />{/if}
+{#if ui.conflict}<ConflictDialog node={ui.conflict} onclose={() => (ui.conflict = null)} />{/if}
+{#if ui.runInCi}<RunInCiDialog nodes={ui.runInCi.nodes} env={ui.runInCi.env} onclose={() => (ui.runInCi = null)} />{/if}
 <MoveDialog />
 <NewCollectionDialog />
 <LabelsDialog />
@@ -120,7 +126,7 @@
 
 <style>
   /* Positioned by the code above so the menu stays inside the window; Menu draws it. */
-  .failed { margin: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--fail) 10%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
-  .warning { margin: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
+  .failed { margin: 0; padding: var(--sp-1-5) var(--sp-2); border: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--fail) 10%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
+  .warning { margin: 0; padding: var(--sp-1-5) var(--sp-2); border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
   .dtext { margin: 0; line-height: 1.45; white-space: pre-line; max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }
 </style>

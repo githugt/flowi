@@ -124,7 +124,7 @@ describe('the results as the footer lays them out', () => {
   it('is a verdict band over three columns side by side, Checks, Extract and Outcomes, with the sections it had', () => {
     // Before: one section at a time under tabs, in a drawer a third of the pane high.
     expect(lane).toContain('class="band {tone}"')
-    expect(lane).toContain('aria-label="Checks"')
+    expect(lane).toContain('aria-label="Assertions"')
     expect(lane).toContain('aria-label="Extract"')
     expect(lane).toContain('aria-label="Outcomes"')
     expect(lane).toMatch(/<AssertCards\s+rows/)
@@ -175,11 +175,13 @@ describe('the response chrome gives the body the room', () => {
     expect(pane).toContain('RequestService.ExtractAsVariable(view.node, name, path)')
   })
 
-  it('gives way to the pane width: a narrow pane drops the secondary words and folds Copy body into Actions', () => {
+  it('gives way to the pane width: a narrow pane drops the secondary words, and every action is in the one ⋯ menu', () => {
     expect(pane).toContain('bind:clientWidth={paneW}')
     expect(pane).toContain('const compact = $derived(paneW > 0 && paneW < 600)')
-    expect(pane).toContain("...(compact && tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : [])")
-    expect(pane).toContain('{#if !compact}<Button small variant="ghost" onclick={copyBody}>Copy body</Button>{/if}')
+    // Before: Copy body was a ghost button and Actions a secondary one with a label; now the menu holds Copy body, and its button is a ghost ⋯.
+    expect(pane).toContain("...(tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : [])")
+    expect(pane).not.toContain('>Copy body</Button>')
+    expect(pane).toContain('<Icon name="more" size="md" />')
     expect(pane).toContain("label: 'Expand all'")
     expect(pane).not.toContain('<Button small variant="ghost" onclick={() => foldAll(true)}>Expand all</Button>')
   })

@@ -46,16 +46,16 @@
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
   li { display: grid; grid-template-columns: 18px minmax(120px, 200px) 90px 1fr minmax(80px, 160px); align-items: center; gap: var(--sp-2); box-sizing: border-box; }
   li.selected { background: var(--tint-sel); border-radius: var(--r-sm); }
-  .mark { text-align: center; font-weight: 700; color: var(--muted); transition: color var(--t-base) var(--ease-out); }
+  .mark { text-align: center; font-weight: var(--fw-bold); color: var(--muted); transition: color var(--t-base) var(--ease-out); }
   .mark.passed { color: var(--ok); }
   .mark.failed, .mark.error, .mark.aborted { color: var(--fail-text); }
   .mark.running { color: var(--info); }
   li :global(button) { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .type { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .type { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track { position: relative; height: 8px; background: color-mix(in srgb, var(--muted) 10%, transparent); border-radius: var(--r-sm); }
   .bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--muted); transition: background-color var(--t-base) var(--ease-out); }
   .bar.passed { background: var(--ok); }
   .bar.running { background: var(--info); }
   .bar.failed, .bar.error, .bar.aborted { background: var(--fail); }
-  .result { color: var(--muted); font-size: var(--fs-xs); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .result { color: var(--muted); font-size: var(--fs-sm); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

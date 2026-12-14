@@ -12,7 +12,7 @@ import (
 )
 
 // benchWorkspace writes a collection of requests and flows to a temporary directory, as a team's repository would hold.
-func benchWorkspace(b *testing.B, requests, flows int) (string, *Store) {
+func benchWorkspace(b testing.TB, requests, flows int) (string, *Store) {
 	b.Helper()
 	s := newStore()
 	dir := b.TempDir()

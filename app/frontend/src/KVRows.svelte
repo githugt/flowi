@@ -165,7 +165,7 @@
         <input class="d" placeholder="description" bind:value={row.Description} oninput={commit} />
       {/if}
       {#if marks[row.Key]}<Tip text={marks[row.Key]}><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="mark" tabindex="0">overlay</span></Tip>{/if}
-      <IconButton icon="close" size={12} danger label="Remove row" onclick={() => { local.splice(i, 1); commit() }} />
+      <IconButton icon="close" size="xs" danger label="Remove row" onclick={() => { local.splice(i, 1); commit() }} />
     </div>
   {/each}
   {#if suggestKeys.length}<datalist id={`${uid}-k`}>{#each suggestKeys as n}<option value={n}></option>{/each}</datalist>{/if}
@@ -177,8 +177,8 @@
 
 <style>
   .rows[hidden] { display: none; }
-  .rows { display: flex; flex-direction: column; gap: 6px; }
-  .row { display: flex; gap: 6px; align-items: center; }
+  .rows { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .row { display: flex; gap: var(--sp-1-5); align-items: center; }
   .row.off .k, .row.off .cell, .row.off .d { opacity: 0.55; }
   .row.off .k, .row.off .v { text-decoration: line-through; text-decoration-color: var(--muted); }
   input {
@@ -188,7 +188,7 @@
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    padding: 5px 8px;
+    padding: var(--sp-1-5) var(--sp-2);
     min-height: var(--row-h-lg);
     box-sizing: border-box;
     font: var(--fs-sm) var(--mono);
@@ -200,21 +200,21 @@
   input:focus { border-color: var(--accent); }
   .k { flex: 0 0 30%; }
   button { background: none; border: 0; color: var(--muted); font: inherit; }
-  .ghost { min-height: var(--row-h-lg); padding: 4px 10px; border: 1px dashed var(--line); border-radius: var(--r-md); text-align: left; color: var(--muted); }
+  .ghost { min-height: var(--row-h-lg); padding: var(--sp-1) var(--sp-2-5); border: 1px dashed var(--line); border-radius: var(--r-md); text-align: left; color: var(--muted); }
   .ghost:hover, .ghost:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--tint-hover); }
-  .tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tools { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
   .tools.end { justify-content: flex-end; }
-  .hint { color: var(--muted); font-size: var(--fs-xs); }
+  .hint { color: var(--muted); font-size: var(--fs-sm); }
   .bulk {
     resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md);
-    padding: 6px 8px; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text;
+    padding: var(--sp-1-5) var(--sp-2); font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text;
   }
   .bulk:focus { border-color: var(--accent); }
-  .suggest { display: flex; flex-wrap: wrap; gap: 4px; }
-  .suggest button { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px 10px; color: var(--text); font: var(--fs-xs) var(--mono); }
+  .suggest { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+  .suggest button { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px var(--sp-2-5); color: var(--text); font: var(--fs-sm) var(--mono); }
   .suggest button:hover { border-color: var(--accent); color: var(--accent); }
   .mark {
-    align-self: center; flex: none; padding: 1px 6px; border-radius: var(--r-sm); font-size: var(--fs-xs);
+    align-self: center; flex: none; padding: 1px var(--sp-1-5); border-radius: var(--r-sm); font-size: var(--fs-sm);
     color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); cursor: help;
   }
 </style>

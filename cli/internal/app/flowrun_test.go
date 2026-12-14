@@ -34,7 +34,7 @@ func TestRun_exit_codes(t *testing.T) {
 		{"server down", []string{"run", "user-creation", "--env", "staging"}, 4, []string{"FLW-HTTP-001"}},
 		{"bad report flag", []string{"run", "user-creation", "--report", "pdf=x.pdf"}, 2, []string{"--report"}},
 		{"unwritable report", []string{"run", "user-creation", "--env", "local", "--report", "junit=" + unwritable}, 4, []string{"out.xml"}},
-		{"missing argument", []string{"run"}, 2, []string{"a flow, --tag <tag> or --all"}},
+		{"missing argument", []string{"run"}, 2, []string{"a flow, a folder, --tag <tag> or --all"}},
 		{"all with a flow name", []string{"run", "user-creation", "--all"}, 2, []string{"--all runs every flow"}},
 		{"fail-fast alone", []string{"run", "user-creation", "--fail-fast"}, 2, []string{"--fail-fast needs"}},
 		{"flow and tag together", []string{"run", "user-creation", "--tag", "nightly"}, 2, []string{"not both"}},
@@ -118,10 +118,16 @@ func TestRun_Given_a_tag_Then_every_flow_with_it_runs_and_the_worst_outcome_is_t
 	if code != 1 {
 		t.Fatalf("exit %d, want 1\n%s\n%s", code, out, errOut)
 	}
-	for _, flow := range []string{"fails", "quiet"} {
-		if _, err := os.Stat(filepath.Join(filepath.Dir(report), "out-"+flow+".xml")); err != nil {
-			t.Errorf("a report per flow was expected: %v", err)
-		}
+	// Before: junit was one file per flow (out-fails.xml, out-quiet.xml), so a CI server saw many reports and no total.
+	data, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatalf("one merged report was expected: %v", err)
+	}
+	if strings.Count(string(data), "<testsuite ") != 2 || strings.Contains(string(data), "<testsuites name=\"\"") {
+		t.Errorf("a suite per flow under one root:\n%s", data)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(report), "out-fails.xml")); err == nil {
+		t.Error("no per-flow junit file is written for several flows")
 	}
 }
 

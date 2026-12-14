@@ -51,7 +51,7 @@
       </Select>
       <input class="value" aria-label={p.file ? 'File path' : 'Text'} placeholder={p.file ? 'path/in/the/collection.csv' : 'value'} bind:value={p.value} onchange={send} spellcheck="false" />
       {#if p.file}<input class="type" aria-label="Content type" placeholder="content type" bind:value={p.contentType} onchange={send} spellcheck="false" />{/if}
-      <IconButton icon="close" size={12} danger label="Remove part" hint="Remove the part" onclick={() => remove(i)} />
+      <IconButton icon="close" size="xs" danger label="Remove part" hint="Remove the part" onclick={() => remove(i)} />
     </div>
   {/each}
   <div class="add">
@@ -61,12 +61,12 @@
 </div>
 
 <style>
-  .parts { display: flex; flex-direction: column; gap: 6px; }
+  .parts { display: flex; flex-direction: column; gap: var(--sp-1-5); }
   /* Name, kind and remove on one line; the text or path, and a file's content type, each on a line of their own. */
-  .row { display: grid; grid-template-columns: minmax(80px, 1fr) auto auto; gap: 6px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: minmax(80px, 1fr) auto auto; gap: var(--sp-1-5); align-items: center; padding-bottom: var(--sp-2); border-bottom: 1px solid var(--line); }
   .row :global(.iconbtn) { grid-column: 3; grid-row: 1; }
   .name { min-width: 0; }
   .value, .type { grid-column: 1 / -1; min-width: 0; }
   .value { font-family: var(--mono); font-size: var(--fs-sm); }
-  .add { display: flex; gap: 6px; }
+  .add { display: flex; gap: var(--sp-1-5); }
 </style>

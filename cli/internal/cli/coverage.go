@@ -18,9 +18,10 @@ import (
 )
 
 type coverageFlags struct {
-	collection string
-	failUnder  int
-	reports    []string
+	collection       string
+	failUnder        int
+	failUndocumented bool
+	reports          []string
 }
 
 func newCoverageCommand(i do.Injector) *cobra.Command {
@@ -33,6 +34,8 @@ func newCoverageCommand(i do.Injector) *cobra.Command {
 			"Statuses come from the run history, so a flow that never ran leaves its statuses unseen.\n\n" +
 			"--from-report reads the statuses from run reports (the JSON of `flowi run --report json=run.json`, or a folder of\n" +
 			"them) instead of the saved history, which a CI job does not have.\n\n" +
+			"A status a run got that the description does not document is listed as undocumented; --fail-undocumented\n" +
+			"exits 1 when there is one.\n\n" +
 			"--fail-under N exits 1 when fewer than N percent of the operations are used by a flow.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return runCoverage(cmd, i, f) },
@@ -41,6 +44,7 @@ func newCoverageCommand(i do.Injector) *cobra.Command {
 	fl.StringVar(&f.collection, "collection", "", "collection (name or id) to measure (default: all mounted)")
 	fl.StringArrayVar(&f.reports, "from-report", nil, "JSON run report (or a folder of them) to take the seen statuses from, instead of the saved history (repeatable)")
 	fl.IntVar(&f.failUnder, "fail-under", 0, "exit 1 when fewer than this percent of the operations are used by a flow (0 turns the check off)")
+	fl.BoolVar(&f.failUndocumented, "fail-undocumented", false, "exit 1 when a run got a status the OpenAPI description does not document")
 	return cmd
 }
 
@@ -83,6 +87,9 @@ func runCoverage(cmd *cobra.Command, i do.Injector, f coverageFlags) error {
 		writeCoverage(cmd.OutOrStdout(), cov)
 	}
 	if t := cov.Totals(); f.failUnder > 0 && t.Operations > 0 && percent(t.Used, t.Operations) < f.failUnder {
+		return Exit(ExitFailed)
+	}
+	if f.failUndocumented && cov.Totals().UndocumentedStatuses > 0 {
 		return Exit(ExitFailed)
 	}
 	return nil
@@ -139,6 +146,9 @@ func writeCoverage(w io.Writer, cov analysis.Coverage) {
 		}
 		fmt.Fprintf(w, "%s (version %s)  used by %s\n", op.Request, op.Version, strings.Join(op.Used, ", "))
 		fmt.Fprintf(w, "    statuses  %s\n", seenStatuses(op.Statuses))
+		if len(op.Undocumented) > 0 {
+			fmt.Fprintf(w, "    undocumented status seen  %s\n", joinInts(op.Undocumented))
+		}
 		fmt.Fprintf(w, "    fields    %d of %d read%s\n", len(op.Read), len(op.Read)+len(op.Unread), unreadNote(op.Unread))
 	}
 	if len(unused) > 0 {
@@ -150,6 +160,9 @@ func writeCoverage(w io.Writer, cov analysis.Coverage) {
 	t := cov.Totals()
 	fmt.Fprintf(w, "\n%d of %d operations used by a flow (%d%%)\n", t.Used, t.Operations, percent(t.Used, t.Operations))
 	fmt.Fprintf(w, "%d of %d documented statuses seen in a run (%d%%)\n", t.SeenStatuses, t.Statuses, percent(t.SeenStatuses, t.Statuses))
+	if t.UndocumentedStatuses > 0 {
+		fmt.Fprintf(w, "%d undocumented status(es) seen in runs\n", t.UndocumentedStatuses)
+	}
 	fmt.Fprintf(w, "%d of %d response fields read by a flow (%d%%)\n", t.ReadFields, t.Fields, percent(t.ReadFields, t.Fields))
 }
 

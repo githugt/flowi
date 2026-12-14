@@ -14,17 +14,17 @@
 </span>{/each}</pre>
 
 <style>
-  pre { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-xs) var(--mono); overflow: auto; -webkit-user-select: text; user-select: text; }
+  pre { margin: 0 0 var(--sp-1-5); padding: var(--sp-1-5) var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm) var(--mono); overflow: auto; -webkit-user-select: text; user-select: text; }
   span { display: block; white-space: pre; }
   .add { background: color-mix(in srgb, var(--ok) 18%, transparent); }
   .del { background: color-mix(in srgb, var(--fail) 18%, transparent); }
   pre.flush { padding: 0; background: none; font: var(--fs-sm)/1.6 var(--mono); margin: 0; }
-  .flush span { padding: 0 10px; }
+  .flush span { padding: 0 var(--sp-2-5); }
   .flush .add { background: var(--ok-t); }
   .flush .del { background: var(--fail-t); }
   /* The run inspector's lines: no frame, a bar at the left, the removed line struck through. */
   pre.rail { padding: 0; background: none; border: 0; border-radius: 0; font: var(--fs-sm)/1.6 var(--mono); }
-  .rail span { padding: 0 8px; border-left: 3px solid transparent; }
+  .rail span { padding: 0 var(--sp-2); border-left: 3px solid transparent; }
   .rail .add { background: color-mix(in srgb, var(--ok) 14%, transparent); border-left-color: var(--ok); }
   .rail .del { background: color-mix(in srgb, var(--fail) 14%, transparent); border-left-color: var(--fail); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fail) 50%, transparent); }
   i { font-style: normal; }
@@ -32,5 +32,5 @@
   i.s { color: var(--syn-string); }
   i.n { color: var(--syn-number); }
   i.a { color: var(--syn-atom); }
-  i.b { font-weight: 700; }
+  i.b { font-weight: var(--fw-bold); }
 </style>

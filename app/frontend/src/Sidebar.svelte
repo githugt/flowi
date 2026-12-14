@@ -13,7 +13,7 @@
   import { ui } from './lib/ui.svelte'
   import { rowMenu } from './lib/menus'
   import { hasCollections, tryExample } from './lib/example'
-  import { railTools } from './lib/railtools'
+  import { areaHeading, areaTitle, railTools } from './lib/railtools'
   import { errorText } from './lib/errors'
   import { WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import TreeItem from './TreeItem.svelte'
@@ -233,21 +233,21 @@
   // Only macOS draws its window buttons over the sidebar's top-left corner (a hidden inset title bar): elsewhere the
   // room kept for them is just empty space before the workspace selector.
   const onMac = isMac()
-  const moreItems = $derived<MenuItem[]>(more.map((t) => ({ label: t.title, icon: t.icon, active: app.active === t.id, onselect: () => app.openScreen(t.id, t.title) })))
+  const moreItems = $derived<MenuItem[]>(more.map((t, i) => ({ label: t.title, heading: areaHeading(more, i), icon: t.icon, active: app.active === t.id, onselect: () => app.openScreen(t.id, t.title) })))
 </script>
 
 <aside style:width={`${width}px`}>
   <div class="head" class:peeking={peek} class:mac={onMac}>
     {#if !peek}<MainMenuButton />{/if}
     <button class="ws" aria-haspopup="menu" aria-expanded={wsOpen} title="Workspace" onclick={(e) => { wsAt = anchorAt(e.currentTarget.getBoundingClientRect(), { gap: -4 }); wsOpen = !wsOpen }}>
-      <span class="avatar" aria-hidden="true">{(app.tree?.name ?? '?').slice(0, 1).toUpperCase()}</span><span class="wsname">{app.tree?.name ?? ''}</span><span class="caret" aria-hidden="true"><Icon name="chevd" size={12} /></span>
+      <span class="avatar" aria-hidden="true">{(app.tree?.name ?? '?').slice(0, 1).toUpperCase()}</span><span class="wsname">{app.tree?.name ?? ''}</span><span class="caret" aria-hidden="true"><Icon name="chevd" size="xs" /></span>
     </button>
     {#if wsOpen}
       <Menu at={wsAt} minWidth={200} label="Workspace" items={wsItems} onclose={() => (wsOpen = false)} />
     {/if}
     <!-- The way into Find anything, beside the workspace: a small magnifier, the key on hover. Floating from the folded rail, the rail has its own. -->
     {#if !peek}
-      <span class="searchbtn"><IconButton icon="search" size={14} label="Search" hint="Search · {isMac() ? '⌘K' : 'Ctrl+K'}" onclick={() => app.onMenu('jump')} /></span>
+      <span class="searchbtn"><IconButton icon="search" size="sm" label="Search" hint="Search · {isMac() ? '⌘K' : 'Ctrl+K'}" onclick={() => app.onMenu('jump')} /></span>
     {/if}
     {#if peek}
       <button class="pin" title="Keep the sidebar open for this kind of tab" onclick={(e) => { e.stopPropagation(); onpin?.() }}>Pin open</button>
@@ -261,11 +261,11 @@
         <!-- Home, as an icon beside +: its logo in the tab bar is easy to take for decoration. Floating from the folded rail,
              the rail's own Home button is beside it. Before: a row of its own, with the word, above these tabs. -->
         {#if !peek}
-          <span class:on={app.active === 'screen:home'}><IconButton icon="home" size={14} label="Home" hint="Home: what needs you, and what ran while you were away" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')} /></span>
+          <span class:on={app.active === 'screen:home'}><IconButton icon="home" size="sm" label="Home" hint="Home: what needs you, and what ran while you were away" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')} /></span>
         {/if}
-        <IconButton icon="plus" size={14} label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
-        <span class:on={view === 'tree'}><IconButton icon="tree" size={14} label="Tree view" hint="Show as a tree" aria-pressed={view === 'tree'} onclick={() => pickView('tree')} /></span>
-        <span class:on={view === 'list'}><IconButton icon="list" size={14} label="List view" hint="Show as a list, with where each one lives" aria-pressed={view === 'list'} onclick={() => pickView('list')} /></span>
+        <IconButton icon="plus" size="sm" label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
+        <span class:on={view === 'tree'}><IconButton icon="tree" size="sm" label="Tree view" hint="Show as a tree" aria-pressed={view === 'tree'} onclick={() => pickView('tree')} /></span>
+        <span class:on={view === 'list'}><IconButton icon="list" size="sm" label="List view" hint="Show as a list, with where each one lives" aria-pressed={view === 'list'} onclick={() => pickView('list')} /></span>
       </span>
     </Tabs>
   {/if}
@@ -328,7 +328,7 @@
   {#if !peek}
   <nav class="rail" aria-label="Tools">
     {#each tools as t}
-      <button title={t.title} aria-label={t.title} class:on={app.active === t.id} onclick={() => app.openScreen(t.id, t.title)}><Icon name={t.icon} /></button>
+      <button title={areaTitle(t)} aria-label={t.title} class:on={app.active === t.id} onclick={() => app.openScreen(t.id, t.title)}><Icon name={t.icon} /></button>
     {/each}
     <button class="morebtn" class:on={moreActive || moreOpen} title="More tools" aria-label="More tools" aria-haspopup="menu" aria-expanded={moreOpen} onclick={(e) => { moreAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true, above: true, gap: -2 }); moreOpen = !moreOpen }}>⋯</button>
     {#if settings}
@@ -349,22 +349,22 @@
     background: var(--chrome);
     min-height: 0;
   }
-  .head { position: relative; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; --wails-draggable: drag; }
-  .head.mac { padding-left: 84px; }
-  .head.mac.peeking { padding-left: 52px; }
+  .head { position: relative; height: 44px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); --wails-draggable: drag; }
+  .head.mac { padding-left: calc(var(--sp-8) * 2 + var(--sp-5)); }
+  .head.mac.peeking { padding-left: calc(var(--sp-8) + var(--sp-5)); }
   .ws {
-    --wails-draggable: no-drag; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 3px 6px; margin-left: -6px;
-    background: none; border: 0; border-radius: var(--r-md); color: var(--text); font: inherit; font-weight: 600;
+    --wails-draggable: no-drag; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-1-5); margin-left: calc(var(--sp-1-5) * -1);
+    background: none; border: 0; border-radius: var(--r-md); color: var(--text); font: inherit; font-weight: var(--fw-strong);
   }
   .ws:hover, .ws[aria-expanded='true'] { background: var(--tint-hover); }
-  .avatar { flex: none; width: 22px; height: 22px; border-radius: var(--r-md); display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--data)); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 700; }
+  .avatar { flex: none; width: 22px; height: 22px; border-radius: var(--r-md); display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--data)); color: var(--on-accent); font-size: var(--fs-xs); font-weight: var(--fw-bold); }
   .wsname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .caret { display: inline-flex; color: var(--muted); }
   .searchbtn { --wails-draggable: no-drag; flex: none; display: inline-flex; }
-  .pin { --wails-draggable: no-drag; margin-left: auto; white-space: nowrap; flex: none; background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 1px 8px; }
+  .pin { --wails-draggable: no-drag; margin-left: auto; white-space: nowrap; flex: none; background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 1px var(--sp-2); }
   .pin:hover { color: var(--text); border-color: var(--accent); }
-  .jump { margin: 6px 8px; display: flex; align-items: center; gap: 2px; }
-  :global(aside > .tabs) { margin: 0 8px; }
+  .jump { margin: var(--sp-1-5) var(--sp-2); display: flex; align-items: center; gap: var(--sp-0-5); }
+  :global(aside > .tabs) { margin: 0 var(--sp-2); }
   .views { display: inline-flex; gap: 1px; }
   .views > span { display: inline-flex; border-radius: var(--r-md); }
   .views > span.on { background: var(--tint-sel); }
@@ -373,26 +373,26 @@
   .filterbtn { position: relative; display: inline-flex; }
   .filterbtn.on :global(.iconbtn) { color: var(--accent); }
   .filterbtn.on::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); pointer-events: none; }
-  .recenthead { display: flex; align-items: center; justify-content: space-between; height: var(--row-h-lg); padding: 0 8px; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
-  .recenthead :global(.link) { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: var(--fs-sm); }
-  .firstrun { margin: 8px; }
-  .empty { margin: 2px 8px 6px 26px; color: var(--muted); font-size: var(--fs-sm); }
+  .recenthead { display: flex; align-items: center; justify-content: space-between; height: var(--row-h-lg); padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+  .recenthead :global(.link) { text-transform: none; letter-spacing: 0; font-weight: var(--fw-strong); font-size: var(--fs-sm); }
+  .firstrun { margin: var(--sp-2); }
+  .empty { margin: var(--sp-0-5) var(--sp-2) var(--sp-1-5) calc(var(--sp-6) + var(--sp-0-5)); color: var(--muted); font-size: var(--fs-sm); }
   .jump > :global(:first-child) { flex: 1; min-width: 0; }
   /* The tools sit in a strip at the foot, out of the way of the tree; their menu opens upward. */
-  .rail { position: relative; flex: none; display: flex; gap: 2px; padding: 6px 8px; border-top: 1px solid var(--line); }
+  .rail { position: relative; flex: none; display: flex; gap: var(--sp-0-5); padding: var(--sp-1-5) var(--sp-2); border-top: 1px solid var(--line); }
   .rail .end { margin-left: auto; }
   .rail .morebtn { font-size: var(--fs-md, 15px); line-height: 1; min-width: 28px; }
-  .rail button { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: 5px 7px; display: grid; place-items: center; }
+  .rail button { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1-5) var(--sp-2); display: grid; place-items: center; }
   .rail button:hover { color: var(--text); background: var(--tint-hover); }
   .rail button.on { color: var(--accent); background: var(--tint-sel); }
   /* The sections are one scrolling list with pinned headings (SidebarSection); so is the Recent tab. */
   .tree { flex: 1; min-height: 0; overflow: auto; }
-  .scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 12px; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-1-5) var(--sp-3); }
   .selbar {
-    display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--line);
+    display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-2-5); border-top: 1px solid var(--line);
     font-size: var(--fs-sm); background: color-mix(in srgb, var(--accent) 8%, var(--panel));
   }
   .selbar .grow { flex: 1; }
-  .selbar button { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); font: inherit; padding: 2px 10px; }
+  .selbar button { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); font: inherit; padding: var(--sp-0-5) var(--sp-2-5); }
   .selbar button:hover { background: var(--raised-3); }
 </style>

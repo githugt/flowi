@@ -23,9 +23,10 @@ describe('the window frame', () => {
     expect(editor).toMatch(/\.tab \{[^}]*background: none/)
   })
 
-  it('gives the app version in Settings and not in the footer', () => {
+  it('gives the build number in About and not in the footer or in Settings', () => {
     // Before: "Flowi v…" was in the footer of every screen.
     expect(footer).not.toContain('Flowi v{')
-    expect(settings).toContain('Flowi v{version}')
+    expect(settings).not.toContain('Flowi v{version}')
+    expect(settings).toContain('>About Flowi<')
   })
 })

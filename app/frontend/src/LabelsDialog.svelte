@@ -23,5 +23,5 @@
 {/if}
 
 <style>
-  .note { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-xs); }
+  .note { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-sm); }
 </style>

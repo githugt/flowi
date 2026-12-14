@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import { tick } from 'svelte'
   import Button from './Button.svelte'
   import Checkbox from './Checkbox.svelte'
@@ -102,12 +103,12 @@
               ondragover={(e) => { if (dragging) { e.preventDefault(); over = r.id } }} ondrop={(e) => { e.preventDefault(); drop(r.id) }}>
             {#if setup}
               {#if reorder}
-                <IconButton icon="grip" size={12} label={`Move ${r.name}: arrow keys change its place`} hint="Drag to change the order, or use the arrow keys" data-handle={r.id} onkeydown={(e: KeyboardEvent) => void nudge(e, r)} />
+                <IconButton icon="grip" size="xs" label={`Move ${r.name}: arrow keys change its place`} hint="Drag to change the order, or use the arrow keys" data-handle={r.id} onkeydown={(e: KeyboardEvent) => void nudge(e, r)} />
               {:else}<span></span>{/if}
               <Checkbox checked={r.on} label={`Include ${r.name}`} onchange={() => act(RunnerService.Toggle(r.id))} />
               <span class="no">{r.pos || ''}</span>
             {:else}
-              <span class="st {resultTone(res?.state ?? '')}" role="img" aria-label={res?.state ?? 'waiting'}>{res?.state === 'passed' ? '✓' : res?.state === 'failed' ? '✗' : res?.state === 'skipped' ? '–' : ''}</span>
+              <span class="st {resultTone(res?.state ?? '')}" role="img" aria-label={res?.state ?? 'waiting'}><Mark g={res?.state === 'passed' ? '✓' : res?.state === 'failed' ? '✗' : res?.state === 'skipped' ? '–' : ''} /></span>
               <span></span>
               <span class="no">{r.pos}</span>
             {/if}
@@ -115,7 +116,7 @@
             <span class="nm" title={r.name}>{r.name}</span>
             <span class="bd">
               {#if setup}
-                {#if r.warn}<span class="wi" role="img" aria-label={r.warn} title={r.warn}><Icon name="alert" size={13} /></span>{/if}
+                {#if r.warn}<span class="wi" role="img" aria-label={r.warn} title={r.warn}><Icon name="alert" size="sm" /></span>{/if}
                 {#if r.write && app.advanced}<span class="pill" title="This step changes data">changes data</span>{/if}
               {:else if res}
                 {#if res.lane}<span class="lane">{res.lane}</span>{/if}
@@ -130,7 +131,7 @@
 
     {#if setup && warning}
       <div class="note warn" role="note">
-        <Icon name="alert" size={14} />
+        <Icon name="alert" size="sm" />
         <div>
           <b>{plural(view.warnings.length, 'step needs', 'steps need')} a value that is not set before it.</b>
           {warning.text}
@@ -146,37 +147,37 @@
 
 <style>
   .left { width: min(460px, 52%); flex: none; border-right: 1px solid var(--line); background: var(--chrome); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-  .lh { display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex: none; }
+  .lh { display: flex; align-items: center; gap: var(--sp-2-5); padding: var(--sp-2-5) var(--sp-4); flex: none; }
   .cnt { color: var(--muted); font-size: var(--fs-sm); }
   .sp { flex: 1; }
-  .srch { padding: 0 16px 8px; flex: none; }
+  .srch { padding: 0 var(--sp-4) var(--sp-2); flex: none; }
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
-  .pad { padding: 8px 16px; margin: 0; }
-  .lst { list-style: none; margin: 0; padding: 0 8px 8px; display: flex; flex-direction: column; }
-  .rw, .grp { display: grid; grid-template-columns: 24px 20px 22px auto minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; border-radius: var(--r-md); border-top: 2px solid transparent; }
+  .pad { padding: var(--sp-2) var(--sp-4); margin: 0; }
+  .lst { list-style: none; margin: 0; padding: 0 var(--sp-2) var(--sp-2); display: flex; flex-direction: column; }
+  .rw, .grp { display: grid; grid-template-columns: 24px 20px 22px auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1-5); min-height: 30px; padding: 0 var(--sp-2); border-radius: var(--r-md); border-top: 2px solid transparent; }
   .rw:hover { background: var(--tint-hover); }
   .rw.now { background: var(--tint-sel); }
-  .rw.ind { padding-left: 20px; }
+  .rw.ind { padding-left: var(--sp-5); }
   .rw.off .nm, .rw.off :global(.verb) { opacity: 0.55; }
   .rw.dragged { opacity: 0.5; }
   .rw.above { border-top-color: var(--accent); }
-  .grp { grid-template-columns: 24px 20px minmax(0, 1fr) auto; margin-top: 8px; font-weight: 650; }
+  .grp { grid-template-columns: 24px 20px minmax(0, 1fr) auto; margin-top: var(--sp-2); font-weight: var(--fw-strong); }
   .grp.res { grid-template-columns: minmax(0, 1fr) auto; }
   .gn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .no { color: var(--muted); font: var(--fs-xs) var(--mono); text-align: right; }
+  .no { color: var(--muted); font: var(--fs-sm) var(--mono); text-align: right; }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bd { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; justify-self: end; }
+  .bd { display: inline-flex; align-items: center; gap: var(--sp-1-5); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; justify-self: end; }
   .wi { color: var(--warn); display: inline-flex; }
-  .pill { padding: 0 6px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--text); font-size: var(--fs-xs); }
+  .pill { padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--warn-t); color: var(--text); font-size: var(--fs-sm); }
   .lane { color: var(--muted); }
-  .st { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+  .st { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--muted); }
   .st.ok { color: var(--ok); }
   .st.bad { color: var(--fail-text); }
   .st.info { background: var(--info); width: 8px; height: 8px; justify-self: center; }
-  .why { margin: 0 8px 4px 56px; color: var(--fail-text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
-  .note { margin: 4px 16px 16px; padding: 10px 12px; display: flex; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); line-height: 1.45; flex: none; }
+  .why { margin: 0 var(--sp-2) var(--sp-1) calc(var(--sp-8) + var(--sp-6)); color: var(--fail-text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+  .note { margin: var(--sp-1) var(--sp-4) var(--sp-4); padding: var(--sp-2-5) var(--sp-3); display: flex; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); line-height: 1.45; flex: none; }
   .note.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: var(--warn-t); }
-  .note :global(svg) { flex: none; margin-top: 2px; color: var(--warn); }
-  .acts { display: flex; gap: 8px; margin-top: 8px; }
+  .note :global(svg) { flex: none; margin-top: var(--sp-0-5); color: var(--warn); }
+  .acts { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
   @container runner (max-width: 760px) { .left { width: auto; border-right: 0; border-bottom: 1px solid var(--line); flex: none; max-height: 55%; } }
 </style>

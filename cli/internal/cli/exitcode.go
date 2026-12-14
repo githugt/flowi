@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/store"
@@ -18,6 +19,14 @@ const (
 	ExitUsage     = 2 // invalid usage, input files or configuration
 	ExitCancelled = 3 // interrupted or aborted
 	ExitSystem    = 4 // I/O, network or other system failure
+
+	// The codes below say which part of a multi-flow run or of `flowi test` went wrong, so one failure does not hide
+	// another: before, a run of many flows ended with the highest code, and a network error (4) hid every failed
+	// assertion (1).
+
+	ExitMixed    = 5 // some flows failed (1) and others hit a system error (4)
+	ExitCoverage = 6 // the coverage gate failed: too few operations used, or an undocumented status seen
+	ExitDrift    = 7 // a response drifted from the schema learned before
 )
 
 // StoppedError ends a long-running command that was asked to stop (a
@@ -92,4 +101,23 @@ func IsReported(err error) bool {
 	var exit *ExitError
 	var stopped *StoppedError
 	return errors.As(err, &exit) || errors.As(err, &stopped)
+}
+
+// combineExits is the exit code of several flows run together. A cancelled run (3) wins, since what follows it is
+// not a result. Failures (1) and system errors (4) together are 5, so neither hides the other. Any other mix keeps
+// the highest code, as usage errors (2) end a run before it starts.
+func combineExits(codes []int) int {
+	failed, system, worst := false, false, ExitOK
+	for _, c := range codes {
+		failed = failed || c == ExitFailed
+		system = system || c == ExitSystem
+		worst = max(worst, c)
+	}
+	switch {
+	case slices.Contains(codes, ExitCancelled):
+		return ExitCancelled
+	case failed && system:
+		return ExitMixed
+	}
+	return worst
 }

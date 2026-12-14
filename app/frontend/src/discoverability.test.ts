@@ -38,7 +38,7 @@ describe('search in plain sight', () => {
 
 describe('Home by name', () => {
   it('Given the sidebar When read Then Home is a named icon beside New collection, marked when it is the page in front', () => {
-    const home = sidebar.indexOf('icon="home" size={14} label="Home"')
+    const home = sidebar.indexOf('icon="home" size="sm" label="Home"')
 
     // Before: "Home" had a full row of its own between the workspace and the tabs.
     expect(home).toBeGreaterThan(sidebar.indexOf('<Tabs size="sm" label="Sidebar"'))

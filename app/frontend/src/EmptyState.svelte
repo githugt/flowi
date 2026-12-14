@@ -47,11 +47,11 @@
 </div>
 
 <style>
-  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 24px; min-height: 0; }
-  .disc { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); margin-bottom: 6px; }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1-5); text-align: center; padding: var(--sp-6); min-height: 0; }
+  .disc { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); margin-bottom: var(--sp-1-5); }
   .compact .disc { width: 56px; height: 56px; }
-  strong { color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
+  strong { color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   .compact strong { font-size: var(--fs-md); }
   .hint { color: var(--muted); font-size: var(--fs-sm); max-width: 320px; line-height: 1.45; }
-  .act { margin-top: 6px; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+  .act { margin-top: var(--sp-1-5); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
 </style>

@@ -3,6 +3,7 @@
 package bridge_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -51,12 +52,34 @@ func TestFlowService_ConvertStep_Given_an_unknown_step_Then_it_is_refused(t *tes
 	}
 }
 
-func TestFlowView_Steps_Then_the_popup_gets_the_thirteen_entries(t *testing.T) {
-	_, v, _ := openSignup(t)
+func TestFlowService_Catalogs_Then_the_popup_gets_the_thirteen_entries_and_the_palette_every_type(t *testing.T) {
+	flows, _, _ := openSignup(t)
 
-	if len(v.Steps) != 13 || v.Steps[0].Name != "Request" || v.Steps[0].Description == "" {
-		t.Fatalf("steps %+v", v.Steps)
+	c := flows.Catalogs()
+
+	if len(c.Steps) != 13 || c.Steps[0].Name != "Request" || c.Steps[0].Description == "" || len(c.Palette) == 0 {
+		t.Fatalf("catalogs %+v", c)
 	}
+}
+
+// Before: every FlowView carried the palette and the step popup's list, and a view goes out on every edit.
+func TestFlowView_Given_an_open_flow_Then_it_carries_no_static_catalog(t *testing.T) {
+	flows, v, _ := openSignup(t)
+
+	view, _ := json.Marshal(v)
+	catalogs, _ := json.Marshal(flows.Catalogs())
+
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(view, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := keys["palette"]; has {
+		t.Fatal("the view still carries the palette")
+	}
+	if _, has := keys["steps"]; has {
+		t.Fatal("the view still carries the step list")
+	}
+	t.Logf("each flow view is %d bytes smaller: that is the size of the catalogs", len(catalogs))
 }
 
 func TestFlowService_SetColor_Given_a_colour_Then_the_card_carries_it_and_undo_takes_it_back(t *testing.T) {

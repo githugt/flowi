@@ -31,9 +31,9 @@
 {/if}
 
 <style>
-  h4 { margin: 0 0 6px; font-size: var(--fs-md); }
-  .kind { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); margin-left: 6px; }
-  dl { display: grid; grid-template-columns: 120px 1fr; gap: 3px 12px; margin: 0; }
+  h4 { margin: 0 0 var(--sp-1-5); font-size: var(--fs-md); }
+  .kind { color: var(--muted); font-weight: var(--fw-normal); font-size: var(--fs-sm); margin-left: var(--sp-1-5); }
+  dl { display: grid; grid-template-columns: 120px 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
   .muted { color: var(--muted); font-family: inherit; }

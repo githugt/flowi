@@ -49,7 +49,7 @@
 <style>
   .portal { display: contents; }
   .layer { position: fixed; inset: 0; z-index: var(--z-popup); }
-  .popover { position: fixed; z-index: calc(var(--z-popup) + 1); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: auto; }
+  .popover { position: fixed; z-index: calc(var(--z-popup) + 1); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: auto; }
   /* `flush`: no padding or gap, for a panel whose rows and header pad themselves and run edge to edge (the Activity list). */
   .popover.flush { gap: 0; padding: 0; background: var(--panel); border-color: var(--line-strong); border-radius: var(--r-lg); }
   /* A panel about the flow's data wires has the data colour for its edge (after flush, so a flush panel keeps it too). */

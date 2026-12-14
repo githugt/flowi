@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
   import Checkbox from './Checkbox.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
   import IconButton from './IconButton.svelte'
@@ -181,7 +182,7 @@
       <div class="row" class:lifted={dragging === i}>
         <IconButton
           icon="grip"
-          size={14}
+          size="sm"
           label="Move {r.name || 'variable'}"
           hint={filter ? 'Clear the filter to reorder' : 'Drag to reorder (or use the up and down arrows)'}
           disabled={!!filter}
@@ -209,12 +210,12 @@
           <option value="json">object</option>
         </Select>
         <span class="secret"><Checkbox bind:checked={r.secret} onchange={push} label="Secret: {r.name || 'variable'}" title={r.override ? 'Overridden by an environment variable' : ''}>{r.override ? 'override' : 'secret'}</Checkbox></span>
-        <IconButton icon="close" size={12} danger label="Remove variable" onclick={() => { rows.splice(i, 1); push() }} />
+        <IconButton icon="close" size="xs" danger label="Remove variable" onclick={() => { rows.splice(i, 1); push() }} />
       </div>
       {#if !r.secret}
         {@const why = secretLike(r.name, r.value)}
         {#if why}
-          <p class="looks">⚠ {why} It is saved in the file as plain text. <Button variant="link" onclick={() => { r.secret = true; push() }}>Make secret</Button></p>
+          <p class="looks"><Icon name="alert" size="xs" /> {why} It is saved in the file as plain text. <Button variant="link" onclick={() => { r.secret = true; push() }}>Make secret</Button></p>
         {/if}
       {/if}
       {/if}
@@ -225,33 +226,33 @@
 
 <style>
   .env { position: absolute; inset: 0; display: flex; flex-direction: column; }
-  .base { display: flex; align-items: center; gap: 6px; margin-right: 12px; font-size: var(--fs-sm); color: var(--muted); }
-  .colours { margin-right: 8px; }
-  header { height: var(--head-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
-  .inuse { color: var(--ok); font-size: var(--fs-xs); font-weight: 600; }
-  .dirty { color: var(--accent); font-size: var(--fs-xs); }
-  .body { padding: 12px 16px; overflow: auto; display: flex; flex-direction: column; gap: 6px; max-width: 900px; }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .err { margin: 0; padding: 6px 12px; color: var(--fail-text); }
-  .head, .row { display: grid; grid-template-columns: 24px 1fr 1.6fr 96px 70px 24px; gap: 6px; align-items: center; }
+  .base { display: flex; align-items: center; gap: var(--sp-1-5); margin-right: var(--sp-3); font-size: var(--fs-sm); color: var(--muted); }
+  .colours { margin-right: var(--sp-2); }
+  header { height: var(--head-h); flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); }
+  .inuse { color: var(--ok); font-size: var(--fs-xs); font-weight: var(--fw-strong); }
+  .dirty { color: var(--accent); font-size: var(--fs-sm); }
+  .body { padding: var(--sp-3) var(--sp-4); overflow: auto; display: flex; flex-direction: column; gap: var(--sp-1-5); max-width: 900px; }
+  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
+  .err { margin: 0; padding: var(--sp-1-5) var(--sp-3); color: var(--fail-text); }
+  .head, .row { display: grid; grid-template-columns: 24px 1fr 1.6fr 96px 70px 24px; gap: var(--sp-1-5); align-items: center; }
   .find { max-width: 280px; }
   .row > :global(.iconbtn:first-child) { cursor: grab; touch-action: none; }
   .row.lifted > :global(.iconbtn:first-child) { cursor: grabbing; color: var(--text); }
   .row.lifted { background: var(--tint-hover); border-radius: var(--r-md); }
-  .head { color: var(--muted); font-size: var(--fs-xs); }
+  .head { color: var(--muted); font-size: var(--fs-sm); }
   input[type='text'], input[type='password'], input:not([type]) {
-    min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 8px;
+    min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5) var(--sp-2);
     font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text;
   }
   input:focus { border-color: var(--accent); }
   .cell { position: relative; display: flex; min-width: 0; }
   .cell input { flex: 1; min-width: 0; }
-  .secret { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); }
-  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 12px; min-height: var(--ctl-h); font: inherit; font-weight: 500; }
+  .secret { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
+  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 var(--sp-3); min-height: var(--ctl-h); font: inherit; font-weight: var(--fw-strong); }
   button:hover:not(:disabled) { background: var(--raised-3); }
   button:disabled { opacity: var(--op-disabled); }
-  .looks { margin: -2px 0 2px; font-size: var(--fs-xs); color: var(--warn); display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+  .looks { margin: calc(var(--sp-0-5) * -1) 0 var(--sp-0-5); font-size: var(--fs-sm); color: var(--warn); display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   .unset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 8%, transparent); font-size: var(--fs-sm); }
-  .chip { font-family: var(--mono); font-size: var(--fs-xs); border-radius: var(--r-pill); padding: 1px 10px; }
+  .chip { font-family: var(--mono); font-size: var(--fs-sm); border-radius: var(--r-pill); padding: 1px var(--sp-2-5); }
   .chip:hover { border-color: var(--accent); }
 </style>

@@ -95,11 +95,11 @@
 <style>
 
 
-  .diff { padding: 6px 12px 8px; font-size: var(--fs-sm); background: color-mix(in srgb, var(--warn) 8%, transparent); border-bottom: 1px solid var(--line); max-height: 40vh; overflow: auto; }
-  .note { margin: 0 0 6px; color: var(--muted); }
+  .diff { padding: var(--sp-1-5) var(--sp-3) var(--sp-2); font-size: var(--fs-sm); background: color-mix(in srgb, var(--warn) 8%, transparent); border-bottom: 1px solid var(--line); max-height: 40vh; overflow: auto; }
+  .note { margin: 0 0 var(--sp-1-5); color: var(--muted); }
   table { border-collapse: collapse; width: 100%; }
-  th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 8px 2px 0; }
-  td { padding: 2px 8px 2px 0; vertical-align: top; font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+  th { text-align: left; font-weight: var(--fw-strong); color: var(--muted); padding: var(--sp-0-5) var(--sp-2) var(--sp-0-5) 0; }
+  td { padding: var(--sp-0-5) var(--sp-2) var(--sp-0-5) 0; vertical-align: top; font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .disk { color: var(--fail-text); }
   .mine { color: var(--ok); }
   .none { color: var(--muted); font-style: italic; }

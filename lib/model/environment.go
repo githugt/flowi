@@ -23,6 +23,13 @@ type EnvVar struct {
 	// Kind says what Value is read as. "" is text. A number, a boolean or an object keeps its type when
 	// the variable is used on its own, so {"n": {{env.count}}} sends a number and not "5".
 	Kind VarKind
+	// Provider and Ref say that a secret's value comes from an external provider instead of the vault: Provider
+	// names a provider the person defined in their own settings (secrets.providers), Ref is the reference handed to
+	// it, as one argument and never through a shell (for `op read` the reference is op://vault/item/field). Only a
+	// Secret may have them. The file names a provider and a reference, never a command, so a collection cannot
+	// make Flowi run anything.
+	Provider string
+	Ref      string
 }
 
 // VarKind is the type of a variable's value.

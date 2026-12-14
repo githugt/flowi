@@ -62,6 +62,6 @@
 </label>
 
 <style>
-  .inline { display: flex; flex-direction: column; gap: 3px; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
+  .inline { display: flex; flex-direction: column; gap: var(--sp-1); }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
 </style>

@@ -60,6 +60,7 @@ export const ICONS: Record<string, string> = {
   // What the step kinds and the controls used to share: each has its own now.
   stop: 'M6 6h12v12H6z',
   close: 'M6 6l12 12 M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7',
   more: 'M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   graphql: 'M12 3l8 4.6v8.8L12 21l-8-4.6V7.6z M12 3l8 13.4H4z',
   grpc: 'M4 8h13 M13 4l4 4-4 4 M20 16H7 M11 12l-4 4 4 4',

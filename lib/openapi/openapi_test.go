@@ -82,7 +82,8 @@ func TestImport_should_keep_response_schemas_with_refs_inlined_and_cycles_cut(t 
 	s := r.Schemas["pets/getPet"]["1"]["200"]
 	data, _ := json.Marshal(s)
 
-	if s == nil || len(r.Schemas["pets/getPet"]["1"]) != 2 || r.Schemas["pets/getPet"]["2"]["200"] == nil {
+	// Before: only the responses were kept; the operation's contract (the "spec" entry) came with strict mode.
+	if s == nil || len(r.Schemas["pets/getPet"]["1"]) != 3 || r.Schemas["pets/getPet"]["2"]["200"] == nil {
 		t.Fatalf("schemas %v", r.Schemas["pets/getPet"])
 	}
 	if string(data) == "" || len(data) > 20000 {

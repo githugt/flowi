@@ -81,13 +81,14 @@ func importKinds() []importKind {
 func newImportCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "import",
-		Short: "Import requests and flows from OpenAPI, AsyncAPI, .proto, Arazzo, Postman, Bruno, Insomnia, Thunder Client, Hoppscotch, HAR, .http, curl or Mermaid",
+		Short: "Import requests and flows from OpenAPI, AsyncAPI, .proto, Arazzo, Postman, Bruno, Insomnia, Thunder Client, Hoppscotch, HAR, .http, curl, Mermaid or a gRPC server's reflection",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	for _, k := range importKinds() {
 		cmd.AddCommand(newImportKindCommand(i, k))
 	}
+	cmd.AddCommand(newImportGRPCCommand(i))
 	return cmd
 }
 
@@ -347,7 +348,7 @@ func newExportCommand(i do.Injector) *cobra.Command {
 	}
 	arazzoCmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to look in")
 	arazzoCmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
-	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i),
+	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i), newExportK6Command(i),
 		newExportDescriptionCommand(i, "openapi", "OpenAPI", flowi.ExportGenerated,
 			"Write the collection's requests as an OpenAPI description, one operation per request, as Flowi\n"+
 				"keeps it in the collection (requests.openapi.yaml)"),

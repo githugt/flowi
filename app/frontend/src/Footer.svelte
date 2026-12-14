@@ -252,7 +252,7 @@
       {/each}
     </span>
     {#if app.settings?.appearance.hideSensitive}<Button variant="ghost" small title="Secrets are blurred on screen. Click to show them again." onclick={() => SettingsService.Set('ui.hide_sensitive', 'false')}>Secrets hidden</Button>{/if}
-    {#if app.advanced && verLabel}<span class="ver-tab" title="A request can keep several versions, different shapes of the same call. This is the one open here, and the overlays laid over it.">{verLabel}</span>{/if}
+    {#if app.advanced && verLabel}<span class="ver-tab" title="A request can keep several variants, different shapes of the same call. This is the one open here, and the scenarios laid over it.">{verLabel}</span>{/if}
     {#if where.name}
       {#if where.scratch}
         <span class="where-tab" title="Drafts: not in a collection folder yet. Save one to keep it.">Drafts</span>
@@ -318,7 +318,7 @@
         {#each app.panels.history as h (h.id)}
           <div class="hrow">
             <button class="prob" onclick={() => openExchange(h.id, h.node)}><span class="where">{h.at}</span><span class="msg">{h.title}</span>{#if h.detail}<span class="where">{h.detail}</span>{/if}</button>
-            <IconButton icon="close" size={12} danger label="Delete this response" hint="Delete this response from the history" onclick={() => ui.confirm('Delete response', `Forget "${h.title}" from this session's history?`, () => PanelsService.DeleteHistory(h.id))} />
+            <IconButton icon="close" size="xs" danger label="Delete this response" hint="Delete this response from the history" onclick={() => ui.confirm('Delete response', `Forget "${h.title}" from this session's history?`, () => PanelsService.DeleteHistory(h.id))} />
           </div>
         {/each}
       {/if}
@@ -338,43 +338,43 @@
 
 <style>
   footer { flex: none; background: var(--chrome); display: flex; flex-direction: column; border-top: 2px solid var(--env, transparent); }
-  .row { display: flex; align-items: center; gap: 2px; padding: 0 8px; height: var(--ctl-h); }
+  .row { display: flex; align-items: center; gap: var(--sp-0-5); padding: 0 var(--sp-2); height: var(--ctl-h); }
   /* Everything after the tabs: the panel's own buttons, the services, the request's version and where the tab in front lives. */
-  .rest { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; }
+  .rest { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--sp-0-5); }
   .panel { display: flex; flex-direction: column; }
   .dotmark { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   .dotmark.fail { background: var(--fail); }
   .dotmark.run { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
-  .pillmark { align-self: center; padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 16px; font-variant-numeric: tabular-nums; }
+  .pillmark { align-self: center; padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 16px; font-variant-numeric: tabular-nums; }
   .pillmark.ok { background: var(--ok-t); color: var(--ok); }
   .pillmark.bad { background: var(--fail-t); color: var(--fail-text); }
   .svcs { display: inline-flex; margin-left: auto; }
-  .svcs + .where-tab { margin-left: 8px; }
-  .svc :global(.dot) { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--ok); }
+  .svcs + .where-tab { margin-left: var(--sp-2); }
+  .svc :global(.dot) { display: inline-block; width: 7px; height: 7px; margin-right: var(--sp-1-5); border-radius: 50%; background: var(--ok); }
   .svc.busy :global(.dot) { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
   @keyframes svcblink { 50% { opacity: 0.3; } }
   @media (prefers-reduced-motion: reduce) { .svc.busy :global(.dot), .dotmark.run { animation: none; } }
-  .ver-tab { margin-left: auto; color: var(--text); font-size: var(--fs-sm); padding: 4px 12px 2px 10px; margin-right: 2px; border-right: 1px solid var(--line); white-space: nowrap; }
-  .ver-tab + .where-tab { margin-left: 8px; }
-  .where-tab { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); padding: 4px 4px 2px 0; white-space: nowrap; cursor: default; }
+  .ver-tab { margin-left: auto; color: var(--text); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-3) var(--sp-0-5) var(--sp-2-5); margin-right: var(--sp-0-5); border-right: 1px solid var(--line); white-space: nowrap; }
+  .ver-tab + .where-tab { margin-left: var(--sp-2); }
+  .where-tab { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-1) var(--sp-0-5) 0; white-space: nowrap; cursor: default; }
   .where-link { background: none; border: 0; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
   .where-link:hover { color: var(--text); text-decoration: underline; }
   .branch { color: var(--text); }
-  .chg { margin-left: 6px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; cursor: pointer; background: var(--info-t); color: var(--info); }
+  .chg { margin-left: var(--sp-1-5); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-sm); line-height: 18px; white-space: nowrap; cursor: pointer; background: var(--info-t); color: var(--info); }
   .chg.warn { background: var(--warn-t); color: var(--warn); }
   .chg.fail { background: var(--fail-t); color: var(--fail-text); }
-  .sum { color: var(--muted); font-size: var(--fs-sm); margin-left: 12px; }
-  .body { overflow: auto; padding: 6px 12px; border-top: 1px solid var(--line); background: var(--sunk); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; }
+  .sum { color: var(--muted); font-size: var(--fs-sm); margin-left: var(--sp-3); }
+  .body { overflow: auto; padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); background: var(--sunk); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; }
   .body.flush { padding: 0; font-family: var(--font, system-ui); }
   /* The inspector and Results lay themselves out and scroll inside: the body only holds them, and never takes more than most of a short window. */
   .body.tall { overflow: hidden; max-height: 62vh; }
   .muted { color: var(--muted); font-family: inherit; }
-  summary { color: var(--muted); cursor: default; padding: 3px 0; }
+  summary { color: var(--muted); cursor: default; padding: var(--sp-1) 0; }
   .opening { margin: 0 0 var(--sp-2); color: var(--warn); }
-  .line { display: grid; grid-template-columns: 64px 48px 64px 1fr; gap: 8px; padding: 1px 0; white-space: pre-wrap; }
+  .line { display: grid; grid-template-columns: 64px 48px 64px 1fr; gap: var(--sp-2); padding: 1px 0; white-space: pre-wrap; }
   .t, .st { color: var(--muted); }
   .st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .runtext { padding: 0 8px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+  .runtext { padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
   .lvl.ERROR { color: var(--fail-text); }
   .lvl.WARN { color: var(--warn); }
   .success { color: var(--ok); }
@@ -383,11 +383,13 @@
   .server { color: var(--fail-text); }
   .pending { color: var(--pending); }
   .cancelled { color: var(--muted); }
-  .prob { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 3px 0; }
+  .prob { display: flex; gap: var(--sp-2-5); width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: var(--sp-1) 0; }
   .prob:enabled:hover, .prob.go:hover { background: var(--tint-hover); }
   .prob.go { cursor: pointer; }
   div.prob { align-items: baseline; -webkit-user-select: text; user-select: text; }
   .hrow { display: flex; align-items: center; }
+  /* The lists are bounded (log 5000 lines in 30 sections, history 500, keyed rows) but long: rows out of view are not laid out or painted. */
+  .line, .prob, .hrow { content-visibility: auto; contain-intrinsic-size: auto 22px; }
   .code { color: var(--muted); }
   .msg { flex: 1; }
   .where { color: var(--muted); }

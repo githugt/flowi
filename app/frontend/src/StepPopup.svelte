@@ -51,7 +51,7 @@
       {#each g.items as s (s.name)}
         {@const i = indexOf(s)}
         <button class="item" class:on={i === at} role="option" aria-selected={i === at} onpointermove={() => (at = i)} onclick={() => onpick(s)}>
-          <span class="tile" style:background={`var(${colourToken(s.type)})`}><Icon name={typeIcon(s.type)} size={18} /></span>
+          <span class="tile" style:background={`var(${colourToken(s.type)})`}><Icon name={typeIcon(s.type)} size="lg" /></span>
           <span class="text"><span class="name">{s.name}</span><span class="desc">{s.description}</span><span class="type" title="How this step is written in the flow file">type: {s.type}</span></span>
         </button>
       {/each}
@@ -62,16 +62,16 @@
 </Popover>
 
 <style>
-  input { padding: 7px 10px; }
+  input { padding: var(--sp-2) var(--sp-2-5); }
   input:focus { border-color: var(--accent); }
-  .list { overflow: auto; display: flex; flex-direction: column; gap: 2px; }
-  h4 { margin: 8px 4px 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; }
-  .item { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; color: var(--text); border: 0; border-radius: var(--r-lg); padding: 6px 8px; font: inherit; }
+  .list { overflow: auto; display: flex; flex-direction: column; gap: var(--sp-0-5); }
+  h4 { margin: var(--sp-2) var(--sp-1) var(--sp-0-5); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .item { display: flex; align-items: center; gap: var(--sp-2-5); text-align: left; background: transparent; color: var(--text); border: 0; border-radius: var(--r-lg); padding: var(--sp-1-5) var(--sp-2); font: inherit; }
   .item.on { background: var(--tint-hover); }
   .tile { flex: none; width: 30px; height: 30px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--text); }
   .text { display: flex; flex-direction: column; min-width: 0; }
-  .name { font-weight: 600; font-size: var(--fs-md); }
+  .name { font-weight: var(--fw-strong); font-size: var(--fs-md); }
   .desc { color: var(--muted); font-size: var(--fs-sm); }
-  .type { color: var(--muted); font-size: var(--fs-xs); font-family: var(--mono); opacity: 0.8; }
-  .none { color: var(--muted); margin: 8px 4px; }
+  .type { color: var(--muted); font-size: var(--fs-sm); font-family: var(--mono); opacity: 0.8; }
+  .none { color: var(--muted); margin: var(--sp-2) var(--sp-1); }
 </style>

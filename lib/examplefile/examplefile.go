@@ -31,14 +31,18 @@ const (
 	TestMissing = "missing"
 	TestPresent = "present"
 	TestEquals  = "equals"
+	// TestContains, TestRegex and TestJSONPath are in match.go.
 )
 
-// When is one condition of "used when": the value at Path of the call (body.name, query.page, header.x-token) is
-// missing, present or equals Value.
+// When is one condition of "used when": the value at Path of the call (body.name, query.page, header.x-token,
+// path.id) is missing, present, equals Value, contains it, matches it as a regular expression, or (Test jsonpath, Path
+// body) holds a value at the JSONPath Expr that equals Value. Path "body" alone is the whole body as text.
 type When struct {
 	Path  string `json:"path"`
 	Test  string `json:"test"`
 	Value string `json:"value,omitempty"`
+	// Expr is the JSONPath of the jsonpath test, such as $.items[0].id.
+	Expr string `json:"expr,omitempty"`
 }
 
 // Call is a sample of the call an example answers: what a person sends to get it. It is kept for the docs and for
@@ -126,11 +130,17 @@ func BodyRaw(text string) json.RawMessage {
 }
 
 // CallData is what a condition or a template can read from a call: its JSON body (nil when it has none), its query
-// and its headers.
+// and its headers, and, when the replayer fills it in, the path parameters of the route, the method and the body text.
 type CallData struct {
 	Body   any
 	Query  url.Values
 	Header http.Header
+	// Path holds the values of the route's path parameters ({{id}} in its URL), read as path.id.
+	Path map[string]string
+	// Method is the call's HTTP method.
+	Method string
+	// Raw is the body as the caller sent it; "body" with no field reads it, so a condition can search the text.
+	Raw []byte
 }
 
 // Value reads the value at path: "body.name", "body.items.0.id", "query.page" or "header.x-token". ok is false when
@@ -139,7 +149,15 @@ func (c CallData) Value(path string) (string, bool) {
 	kind, rest, _ := strings.Cut(strings.TrimSpace(path), ".")
 	switch strings.ToLower(kind) {
 	case "body":
+		if rest == "" && c.Raw != nil {
+			return string(c.Raw), len(c.Raw) > 0
+		}
 		return textOf(walk(c.Body, rest))
+	case "path":
+		v, ok := c.Path[rest]
+		return v, ok
+	case "method":
+		return c.Method, c.Method != ""
 	case "query":
 		if v, ok := c.Query[rest]; ok && len(v) > 0 {
 			return v[0], true
@@ -202,22 +220,7 @@ func Matches(when []When, c CallData) bool {
 		return false
 	}
 	for _, w := range when {
-		v, ok := c.Value(w.Path)
-		present := ok && v != ""
-		switch w.Test {
-		case TestMissing:
-			if present {
-				return false
-			}
-		case TestPresent:
-			if !present {
-				return false
-			}
-		case TestEquals:
-			if !ok || v != w.Value {
-				return false
-			}
-		default:
+		if !holds(w, c) {
 			return false
 		}
 	}
@@ -228,14 +231,7 @@ func Matches(when []When, c CallData) bool {
 func Describe(when []When) string {
 	parts := make([]string, len(when))
 	for i, w := range when {
-		switch w.Test {
-		case TestMissing:
-			parts[i] = w.Path + " is missing"
-		case TestPresent:
-			parts[i] = w.Path + " is present"
-		default:
-			parts[i] = w.Path + " = “" + w.Value + "”"
-		}
+		parts[i] = describeOne(w)
 	}
 	return strings.Join(parts, " and ")
 }

@@ -30,7 +30,7 @@
         <div class="track">
           <span class="bar {r.status}" style:left="{r.left}%" style:width="{r.width}%" title="{r.step}: {r.status}, {r.duration}"></span>
         </div>
-        <span class="dur">{r.duration}</span>
+        <span class="dur num">{r.duration}</span>
       </li>
     {/each}
   </ul>
@@ -39,7 +39,7 @@
 <style>
   .timeline { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); max-height: 40%; overflow: auto; flex: none; }
   .head { margin: 0 0 var(--sp-2); display: flex; gap: var(--sp-2); align-items: baseline; font-size: var(--fs-sm); }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
   li, .axis { display: grid; grid-template-columns: 140px 1fr 72px; align-items: center; gap: var(--sp-2); }
   li :global(button) { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .track { position: relative; height: 12px; background: color-mix(in srgb, var(--muted) 10%, transparent); border-radius: var(--r-sm); }
@@ -48,8 +48,8 @@
   .bar.running { background: var(--info); }
   .bar.skipped, .bar.cancelled { background: var(--muted); opacity: 0.6; }
   .bar.failed, .bar.error, .bar.aborted { background: var(--fail); }
-  .dur { color: var(--muted); font-size: var(--fs-xs); text-align: right; font-variant-numeric: tabular-nums; }
-  .ticks { position: relative; height: 1.4em; font-size: var(--fs-xs); color: var(--muted); }
+  .dur { color: var(--muted); font-size: var(--fs-sm); text-align: right; font-variant-numeric: tabular-nums; }
+  .ticks { position: relative; height: 1.4em; font-size: var(--fs-sm); color: var(--muted); }
   .tick { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .tick:first-child { transform: none; }
   .tick:last-child { transform: translateX(-100%); }

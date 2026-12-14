@@ -30,6 +30,7 @@ const (
 type segment struct {
 	text    string
 	pattern *regexp.Regexp // nil for a literal segment
+	names   []string       // the parameter each placeholder of the pattern fills, in order
 }
 
 func (s segment) matches(part string) bool {
@@ -160,16 +161,47 @@ func compileSegment(part string) segment {
 		return segment{text: part}
 	}
 	var b strings.Builder
+	var names []string
 	b.WriteString("^")
 	last := 0
 	for _, l := range locs {
 		b.WriteString(regexp.QuoteMeta(part[last:l[0]]))
-		b.WriteString(".+")
+		b.WriteString("(.+)")
+		names = append(names, paramName(part[l[0]:l[1]]))
 		last = l[1]
 	}
 	b.WriteString(regexp.QuoteMeta(part[last:]))
 	b.WriteString("$")
-	return segment{text: part, pattern: regexp.MustCompile(b.String())}
+	return segment{text: part, pattern: regexp.MustCompile(b.String()), names: names}
+}
+
+// paramName is the name inside a placeholder: "{{ id ?? 1 }}" is "id".
+func paramName(placeholder string) string {
+	inner := strings.TrimSuffix(strings.TrimPrefix(placeholder, "{{"), "}}")
+	inner, _, _ = strings.Cut(inner, "??")
+	return strings.TrimSpace(inner)
+}
+
+// params reads the values of the route's path parameters from the call's path segments, the way match aligned them
+// (a base URL with a path prefix puts extra segments in front).
+func (r route) params(parts []string) map[string]string {
+	extra := len(parts) - len(r.segs)
+	if extra < 0 {
+		return nil
+	}
+	out := map[string]string{}
+	for i, s := range r.segs {
+		if s.pattern == nil {
+			continue
+		}
+		m := s.pattern.FindStringSubmatch(parts[extra+i])
+		for j, name := range s.names {
+			if name != "" && j+1 < len(m) {
+				out[name] = m[j+1]
+			}
+		}
+	}
+	return out
 }
 
 // literalQuery collects the query params that have a fixed value, from the

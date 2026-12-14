@@ -32,7 +32,7 @@
       <h3 id="flt-status">Status</h3>
       <div class="chips">
         {#each choices.statuses as s (s.name)}
-          <Button small pressed={hasTerm(query, `status:${s.name}`)} onclick={() => toggle(`status:${s.name}`)}><span class="with"><StatusIcon mark={s} size={12} />{s.name.replace(/[-_]+/g, ' ')}</span></Button>
+          <Button small pressed={hasTerm(query, `status:${s.name}`)} onclick={() => toggle(`status:${s.name}`)}><span class="with"><StatusIcon mark={s} size="xs" />{s.name.replace(/[-_]+/g, ' ')}</span></Button>
         {/each}
       </div>
     </section>
@@ -42,7 +42,7 @@
       <h3 id="flt-tag">Tag</h3>
       <div class="chips scroll">
         {#each choices.tags as t (t.tag)}
-          <Button small pressed={hasTerm(query, `tag:${t.tag}`)} onclick={() => toggle(`tag:${t.tag}`)}>{t.tag} <span class="n">{t.count}</span></Button>
+          <Button small pressed={hasTerm(query, `tag:${t.tag}`)} onclick={() => toggle(`tag:${t.tag}`)}>{t.tag} <span class="n num">{t.count}</span></Button>
         {/each}
       </div>
     </section>
@@ -52,7 +52,7 @@
       <h3 id="flt-coll">Collection</h3>
       <div class="chips scroll">
         {#each choices.collections as c (c.name)}
-          <Button small pressed={hasTerm(query, `in:${c.term}`)} onclick={() => toggle(`in:${c.term}`)}>{c.name} <span class="n">{c.count}</span></Button>
+          <Button small pressed={hasTerm(query, `in:${c.term}`)} onclick={() => toggle(`in:${c.term}`)}>{c.name} <span class="n num">{c.count}</span></Button>
         {/each}
       </div>
     </section>
@@ -67,12 +67,12 @@
 </Popover>
 
 <style>
-  section { display: flex; flex-direction: column; gap: 6px; }
-  h3 { margin: 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  section { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  h3 { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); }
   .scroll { max-height: 96px; overflow: auto; }
-  .with { display: inline-flex; align-items: center; gap: 5px; }
-  .n { color: var(--muted); font-size: var(--fs-xs); }
-  .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
-  .note { color: var(--muted); font-size: var(--fs-xs); }
+  .with { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+  .n { color: var(--muted); font-size: var(--fs-sm); }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-top: var(--sp-1-5); border-top: 1px solid var(--line); }
+  .note { color: var(--muted); font-size: var(--fs-sm); }
 </style>

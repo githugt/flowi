@@ -63,7 +63,7 @@
       </div>
 
       {#if view.protected && view.writes > 0}
-        <div class="note warn" role="note"><Icon name="alert" size={14} /><div><b>{view.env}.</b> {plural(view.writes, 'step changes', 'steps change')} data. You will be asked to confirm before it starts.</div></div>
+        <div class="note warn" role="note"><Icon name="alert" size="sm" /><div><b>{view.env}.</b> {plural(view.writes, 'step changes', 'steps change')} data. You will be asked to confirm before it starts.</div></div>
       {/if}
 
       {#if view.inputs.length}
@@ -178,11 +178,11 @@
         <div class="stat"><div><small>Passed</small><b class="okc">{result.passed}</b></div><div><small>Failed</small><b>{result.failed}</b></div><div><small>Not run</small><b>{result.skipped}</b></div><div><small>Time</small><b>{millisText(result.millis)}</b></div></div>
       </div>
       {#if result.problem && !result.failed}<p class="note warn" role="alert">{result.problem}</p>{/if}
-      {#if result.stopped}<div class="note warn" role="note"><Icon name="alert" size={14} /><div>{result.stopped} <Button type="button" variant="link" onclick={() => void keepGoing()}>Run again and keep going</Button> to see the rest.</div></div>{/if}
+      {#if result.stopped}<div class="note warn" role="note"><Icon name="alert" size="sm" /><div>{result.stopped} <Button type="button" variant="link" onclick={() => void keepGoing()}>Run again and keep going</Button> to see the rest.</div></div>{/if}
       {#if result.saved.length}<div class="note" role="note"><div>This run used saved answers for <b>{result.saved.join(', ')}</b>.</div></div>{/if}
       {#if view.offer}
         <div class="note warn" role="note">
-          <Icon name="alert" size={14} />
+          <Icon name="alert" size="sm" />
           <div>
             <b>{view.offer.reason}</b> Run it again with that server answered from saved responses, to check the rest.
             <div class="acts"><Button type="button" small onclick={() => void startSaved(view.offer?.host ?? '')}>Run again, using saved answers</Button></div>
@@ -195,35 +195,35 @@
 
 <style>
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-  .rbody { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .rbody { flex: 1; min-height: 0; overflow: auto; padding: calc(var(--sp-3) + var(--sp-0-5)) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-4); }
   .rbody > * { flex: none; max-width: 640px; }
-  .sec { display: flex; flex-direction: column; gap: 8px; }
-  .sec h4 { margin: 0; font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-  .grid.adv { margin-top: 6px; }
-  .step { display: flex; gap: 6px; align-items: center; }
+  .sec { display: flex; flex-direction: column; gap: var(--sp-2); }
+  .sec h4 { margin: 0; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); }
+  .grid.adv { margin-top: var(--sp-1-5); }
+  .step { display: flex; gap: var(--sp-1-5); align-items: center; }
   .step :global(input) { width: 64px; text-align: center; }
-  .ask { display: grid; grid-template-columns: 140px 1fr; gap: 8px; align-items: center; font-size: var(--fs-sm); }
-  .keep { display: flex; gap: 8px; align-items: center; }
+  .ask { display: grid; grid-template-columns: 140px 1fr; gap: var(--sp-2); align-items: center; font-size: var(--fs-sm); }
+  .keep { display: flex; gap: var(--sp-2); align-items: center; }
   .keep :global(input) { flex: 1; min-width: 0; }
-  .days { display: flex; gap: 4px; }
+  .days { display: flex; gap: var(--sp-1); }
   .hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
   .hint.bad { color: var(--fail-text); }
-  .note { margin: 0; padding: 10px 12px; display: flex; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); line-height: 1.45; }
+  .note { margin: 0; padding: var(--sp-2-5) var(--sp-3); display: flex; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); line-height: 1.45; }
   .note.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: var(--warn-t); }
   .note.ok { border-color: color-mix(in srgb, var(--ok) 55%, transparent); background: var(--ok-t); }
-  .note :global(svg) { flex: none; margin-top: 2px; color: var(--warn); }
-  .acts { display: flex; gap: 8px; margin-top: 8px; }
-  .big { font-size: var(--fs-xl, 22px); font-weight: 650; }
+  .note :global(svg) { flex: none; margin-top: var(--sp-0-5); color: var(--warn); }
+  .acts { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+  .big { font-size: var(--fs-xl, 22px); font-weight: var(--fw-strong); }
   .big.bad { color: var(--fail-text); }
   .okc { color: var(--ok); }
   .bar { display: flex; height: 6px; border-radius: var(--r-pill); background: var(--sunk); overflow: hidden; }
   .bar i { display: block; height: 100%; }
   .bar .ok { background: var(--ok); }
   .bar .fail { background: var(--fail); }
-  .stat { display: flex; gap: 24px; }
+  .stat { display: flex; gap: var(--sp-6); }
   .stat div { display: flex; flex-direction: column; }
-  .stat small { color: var(--muted); font-size: var(--fs-xs); }
+  .stat small { color: var(--muted); font-size: var(--fs-sm); }
   .stat b { font-size: var(--fs-lg); }
   code { font-family: var(--mono); font-size: 0.92em; }
 </style>

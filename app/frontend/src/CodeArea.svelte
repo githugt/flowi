@@ -72,8 +72,8 @@
 {#if card}<VariableCard expr={card.expr} node={cardNode} at={card.at} onclose={() => (card = null)} />{/if}
 
 <style>
-  .f { display: flex; flex-direction: column; gap: 3px; flex: 1; min-height: 0; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
+  .f { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1; min-height: 0; }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
   .box { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
   .box.focus { border-color: var(--accent); }
   .inside { position: absolute; inset: 0; display: flex; background: var(--bg); border: 0; padding: 0; color: inherit; font: inherit; cursor: text; }

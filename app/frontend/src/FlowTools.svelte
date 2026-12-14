@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Status from './Status.svelte'
+  import Mark from './Mark.svelte'
   import Checkbox from './Checkbox.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
@@ -45,7 +47,7 @@
   ])
   let tool = $state<Tool>('')
   const TITLES: Record<string, string> = { matrix: 'Run a matrix', access: 'Check access', drift: 'Check drift', sequence: 'Sequence diagram of the last run' }
-  const toolTitle = $derived(TITLES[tool ?? ''] ?? 'Flow checks')
+  const toolTitle = $derived(TITLES[tool ?? ''] ?? 'Analyze the flow')
   let choices = $state<ChecksChoices>({ envs: [], overlays: [], inputs: [], steps: [] })
   let busy = $state(false)
   let error = $state('')
@@ -188,8 +190,8 @@
 </script>
 
 <div class="tools">
-  <button class="more" aria-haspopup="menu" aria-expanded={menu} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); menu = !menu }}>Checks <Icon name="chevd" size={12} /></button>
-  {#if menu}<Menu at={menuAt} minWidth={250} label="Checks" items={menuItems} onclose={() => (menu = false)} />{/if}
+  <button class="more" aria-haspopup="menu" aria-expanded={menu} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); menu = !menu }}>Analyze <Icon name="chevd" size="xs" /></button>
+  {#if menu}<Menu at={menuAt} minWidth={250} label="Analyze" items={menuItems} onclose={() => (menu = false)} />{/if}
 </div>
 
 {#if tool}
@@ -202,7 +204,7 @@
         {#each choices.envs as e}<span class="opt"><Checkbox checked={byEnv.includes(e)} onchange={() => (byEnv = toggle(byEnv, e))}>{e}</Checkbox></span>{/each}
         {#if !choices.envs.length}<span class="muted">none yet</span>{/if}
       </div>
-      <div class="group"><strong>Overlays</strong> <span class="muted">laid over every step that names none</span>
+      <div class="group"><strong>Scenarios</strong> <span class="muted">laid over every step that names none</span>
         {#each choices.overlays as o}<span class="opt"><Checkbox checked={byOverlay.includes(o)} onchange={() => (byOverlay = toggle(byOverlay, o))}>{o}</Checkbox></span>{/each}
         {#if !choices.overlays.length}<span class="muted">this collection has none</span>{/if}
       </div>
@@ -225,14 +227,14 @@
       {/if}
 
     {:else if tool === 'access'}
-      <p class="note">Runs the flow as the <strong>owner</strong>, then tries its steps as every other identity, standing on what the owner made. A step another identity can reach is a broken access rule. An identity is a flowi overlay that makes the request that user's (it sets the Authorization header, a cookie or an API key).</p>
+      <p class="note">Runs the flow as the <strong>owner</strong>, then tries its steps as every other identity, standing on what the owner made. A step another identity can reach is a broken access rule. An identity is a scenario that makes the request that user's (it sets the Authorization header, a cookie or an API key).</p>
       <CheckHeader envs={[selectedEnv]} selected={selectedEnv} {protectedEnvs} inputs={flowInputs} bind:values bind:empty />
       <div class="group"><strong>Owner</strong>
         <Select bind:value={owner}><option value="">choose…</option>{#each choices.overlays as o}<option value={o}>{o}</option>{/each}</Select>
       </div>
       <div class="group"><strong>Try as</strong>
         {#each choices.overlays.filter((o) => o !== owner) as o}<span class="opt"><Checkbox checked={others.includes(o)} onchange={() => (others = toggle(others, o))}>{o}</Checkbox></span>{/each}
-        {#if !choices.overlays.length}<span class="muted">this collection has no overlays: save a request edit as a flowi overlay first</span>{/if}
+        {#if !choices.overlays.length}<span class="muted">this collection has no scenarios: save a request edit as a scenario first</span>{/if}
       </div>
       <div class="group"><strong>Steps</strong> <span class="muted">none chosen: the ones that read what an earlier step made</span>
         {#each choices.steps as s}<span class="opt"><Checkbox checked={stepsChosen.includes(s)} onchange={() => (stepsChosen = toggle(stepsChosen, s))}>{s}</Checkbox></span>{/each}
@@ -247,12 +249,12 @@
           <thead><tr><th scope="col">step</th><th scope="col">{access.owner} (owner)</th>{#each access.steps[0]?.attempts ?? [] as a}<th scope="col">{a.identity}</th>{/each}</tr></thead>
           <tbody>
             {#each access.steps as s}
-              <tr><th scope="row">{s.id}</th><td>{s.owner}</td>{#each s.attempts as a}{@const v = verdictText(a.verdict, a.status)}<td class={a.verdict} title={v.title}>{v.mark} {v.text}</td>{/each}</tr>
+              <tr><th scope="row">{s.id}</th><td>{s.owner}</td>{#each s.attempts as a}{@const v = verdictText(a.verdict, a.status)}<td class={a.verdict} title={v.title}><Mark g="{v.mark} {v.text}" /></td>{/each}</tr>
             {/each}
           </tbody>
         </table>
         {#if access.checked}<p class="muted" role="status">{checkedText(access.checked, new Date())}{#if isStale(access.checked, new Date())}. This is old: the server or the flow may have changed since. Check again.{/if}</p>{/if}
-        <p class={access.exposed ? 'bad' : 'ok'}>{access.exposed ? 'Another identity reached what the owner made: the access rule is broken for the steps marked ✗.' : 'No other identity reached what the owner made.'}</p>
+        <p class={access.exposed ? 'bad' : 'ok'}><Status tone={access.exposed ? 'bad' : 'ok'} plain>{access.exposed ? 'Another identity reached what the owner made: the access rule is broken for the steps marked with a cross.' : 'No other identity reached what the owner made.'}</Status></p>
       {/if}
 
     {:else if tool === 'drift'}
@@ -267,14 +269,14 @@
         <p class="muted">The run {drift.runStatus}.</p>
         {#each drift.requests as q}
           <div class="drift"><strong>{q.request}</strong> <span class="muted">version {q.version} · {q.status}</span>
-            {#if q.accepted}<div class="ok">accepted: the stored schema matches this response now</div>
+            {#if q.accepted}<div class="ok"><Status tone="ok" plain>accepted: the stored schema matches this response now</Status></div>
             {:else if q.noSchema}<div class="muted">No schema is stored for this response yet: learn one from this response.</div>
-            {:else if !q.differences.length}<div class="ok">no drift</div>{/if}
-            {#each q.differences as d}<div class="diff" class:fails={d.fails}>{d.fails ? '✗' : '!'} <strong>{d.kind}</strong> <code>{d.path}</code> <span class="muted">{d.detail ?? ''}</span></div>{/each}
+            {:else if !q.differences.length}<div class="ok"><Status tone="ok" plain>no drift</Status></div>{/if}
+            {#each q.differences as d}<div class="diff" class:fails={d.fails}><Status tone={d.fails ? 'bad' : 'warn'} plain><strong>{d.kind}</strong></Status> <code>{d.path}</code> <span class="muted">{d.detail ?? ''}</span></div>{/each}
             {#if canAccept(q)}<div class="rowact"><Button small disabled={busy} title="Bring the stored schema up to date with this response; nothing is run again" onclick={() => accept([q.request])}>{acceptLabel(q)}</Button></div>{/if}
           </div>
         {/each}
-        <p class={drift.failing ? 'bad' : 'ok'}>{drift.failing ? 'This check fails.' : 'This check passes.'}</p>
+        <p class={drift.failing ? 'bad' : 'ok'}><Status tone={drift.failing ? 'bad' : 'ok'} plain>{drift.failing ? 'This check fails.' : 'This check passes.'}</Status></p>
         {#if settledNote(drift)}<p class="muted" role="status">{settledNote(drift)}</p>{/if}
         {#if drift.note}<p class="muted" role="status">{drift.note}</p>{/if}
         <div class="actions">
@@ -303,30 +305,30 @@
 
 <style>
   .tools { position: relative; }
-  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 12px; min-height: var(--ctl-h); font: inherit; font-weight: 500; }
+  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 var(--sp-3); min-height: var(--ctl-h); font: inherit; font-weight: var(--fw-strong); }
   button:hover:not(:disabled) { background: var(--raised-3); }
   button:disabled { opacity: var(--op-disabled); }
-  .primary { background: var(--send-fill); color: var(--on-send); border: 0; font-weight: 600; box-shadow: var(--send-edge), 0 4px 14px var(--send-glow); }
+  .primary { background: var(--send-fill); color: var(--on-send); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 4px 14px var(--send-glow); }
   .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--fs-sm); }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) calc(var(--sp-3) + var(--sp-0-5)); font-size: var(--fs-sm); }
   .group > strong { min-width: 90px; }
-  .opt { display: flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-  input:not([type]) { padding: 3px 8px; }
-  .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .opt { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); }
+  input:not([type]) { padding: var(--sp-1) var(--sp-2); }
+  .actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-1); }
   .actions .muted { margin-right: auto; }
-  table.grid { border-collapse: collapse; font-size: var(--fs-sm); margin: 4px 0; }
-  table.grid th, table.grid td { border: 1px solid var(--line); padding: 4px 12px; text-align: center; }
-  table.grid th { color: var(--muted); font-weight: 600; }
+  table.grid { border-collapse: collapse; font-size: var(--fs-sm); margin: var(--sp-1) 0; }
+  table.grid th, table.grid td { border: 1px solid var(--line); padding: var(--sp-1) var(--sp-3); text-align: center; }
+  table.grid th { color: var(--muted); font-weight: var(--fw-strong); }
   .passed, .denied { color: var(--ok); }
   .failed, .allowed, .bad { color: var(--fail-text); }
   .error, .unclear { color: var(--warn); }
   .cancelled { color: var(--muted); }
-  .ok { color: var(--ok); margin: 2px 0; }
-  .rowact { margin-top: 4px; }
-  .ci { display: block; margin-top: 4px; font: var(--fs-xs) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-  .drift { border-bottom: 1px solid var(--line); padding: 4px 0; font-size: var(--fs-sm); }
+  .ok { color: var(--ok); margin: var(--sp-0-5) 0; }
+  .rowact { margin-top: var(--sp-1); }
+  .ci { display: block; margin-top: var(--sp-1); font: var(--fs-sm) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .drift { border-bottom: 1px solid var(--line); padding: var(--sp-1) 0; font-size: var(--fs-sm); }
   .diff.fails { color: var(--fail-text); }
-  .diff { padding-left: 14px; }
-  code { font: var(--fs-xs) var(--mono); }
-  .diagram { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px; background: var(--bg); }
+  .diff { padding-left: calc(var(--sp-3) + var(--sp-0-5)); }
+  code { font: var(--fs-sm) var(--mono); }
+  .diagram { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5); background: var(--bg); }
 </style>

@@ -43,14 +43,14 @@
 {/if}
 
 <style>
-  h2 { margin: 0 0 8px; }
+  h2 { margin: 0 0 var(--sp-2); }
   .expl { white-space: pre-wrap; line-height: 1.5; }
-  .levels { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
-  .card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 4px 12px 8px; }
+  .levels { display: flex; flex-direction: column; gap: var(--sp-2-5); margin: var(--sp-3) 0; }
+  .card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-1) var(--sp-3) var(--sp-2); }
   .card.on { border-color: var(--accent); background: var(--tint-sel); }
-  .pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 0 4px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; }
+  .pick { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-0-5); width: 100%; padding: var(--sp-2) 0 var(--sp-1); background: none; border: 0; color: var(--text); font: inherit; text-align: left; }
   .sum { color: var(--muted); font-size: var(--fs-sm); }
   summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
-  .none { color: var(--muted); margin: 6px 0 0; }
-  pre { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px; font: var(--fs-sm) var(--mono); overflow: auto; -webkit-user-select: text; user-select: text; }
+  .none { color: var(--muted); margin: var(--sp-1-5) 0 0; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2-5); font: var(--fs-sm) var(--mono); overflow: auto; -webkit-user-select: text; user-select: text; }
 </style>

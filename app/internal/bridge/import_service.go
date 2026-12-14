@@ -114,7 +114,7 @@ type ImportService struct {
 
 // newImportService builds the service for the import wizard.
 func newImportService(a *App) *ImportService {
-	s := &ImportService{app: a, vm: vm.NewImportWizard(a.backend, a.worker, a.workspace), first: newFirstLoad()}
+	s := &ImportService{app: a, vm: vm.NewImportWizard(a.backend, a.worker, a.workspace), first: newFirstLoad(a.opened)}
 	s.vm.SetScheduler(a.scheduler)
 	sweepPasted(os.TempDir(), stalePasteAge, time.Now())
 	s.vm.OnChange(func() {

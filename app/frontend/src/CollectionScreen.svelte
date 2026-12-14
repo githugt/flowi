@@ -136,7 +136,7 @@
     const made = d.requests > 0 ? ` The ${plural(d.requests, 'request')} it made stay.` : ''
     ui.confirm(
       `Remove ${d.name}?`,
-      `Its file, its overlays, Flowi's edits to it and the files kept with it are deleted from the collection folder. This cannot be undone.${made}`,
+      `Its file, its OpenAPI Overlays, Flowi's edits to it and the files kept with it are deleted from the collection folder. This cannot be undone.${made}`,
       () => void CollectionService.RemoveDescription(id, d.file).then(() => reload(), ui.fail),
       'Remove',
     )
@@ -370,7 +370,7 @@
                 <summary>
                   <Verb verb={e.verb || '—'} short />
                   <span class="where">{groupBy === 'path' ? e.name || e.path : e.where}</span>
-                  {#if e.status}<StatusIcon mark={e.status} size={13} />{/if}
+                  {#if e.status}<StatusIcon mark={e.status} size="sm" />{/if}
                   <span class="sum">{e.summary}</span>
                 </summary>
                 <div class="body">
@@ -378,7 +378,7 @@
                     <dt>Request</dt><dd><Button variant="link" onclick={() => open(e.node)}>{e.path}</Button></dd>
                     {#if e.where !== e.path}<dt>Address</dt><dd><code>{e.where}</code></dd>{/if}
                     {#if e.operation}<dt>Operation</dt><dd><code>{e.operation}</code></dd>{/if}
-                    {#if e.versions.length > 1}<dt>Versions</dt><dd>{e.versions.join(', ')}</dd>{/if}
+                    {#if e.versions.length > 1}<dt>Variants</dt><dd>{e.versions.join(', ')}</dd>{/if}
                     {#if e.tags.length}<dt>Tags</dt><dd>{e.tags.join(', ')}</dd>{/if}
                     <dt>Flows</dt><dd>{#if e.used.length}{e.used.join(', ')}{:else}<span class="muted">no flow calls it</span>{/if}</dd>
                     {@render reading(e.impact, e.drift)}
@@ -478,10 +478,10 @@
         {:else}<p class="muted">This collection has no blueprint.</p>{/if}
         <p class="muted">A blueprint is a flow template or a set of hooks. Make a flow one from its ⋯ menu with "Save as blueprint…", or start a hook blueprint on the Blueprints screen.</p>
         <Button small onclick={() => app.openScreen('screen:blueprints', 'Blueprints')}>Open Blueprints</Button>
-        <h3>Overlays</h3>
+        <h3>Scenarios</h3>
         {#if page.uses.overlays.length}
           <ul class="rows">{#each page.uses.overlays as o (o.name)}<li><span>{o.name}</span><span class="muted" title={o.flows.join('\n')}>{overlayUseText(o)}</span></li>{/each}</ul>
-        {:else}<p class="muted">This collection has no overlay.</p>{/if}
+        {:else}<p class="muted">This collection has no scenario.</p>{/if}
         <h3>Files it reads</h3>
         <p class="muted">{filesSummary(page.uses.files)}</p>
         {#if page.uses.files.files.length}
@@ -729,7 +729,7 @@
         <li>
           {#if p.node}<Button variant="link" title="Open the request made from this operation" onclick={() => open(p.node)}>{p.what}</Button>{:else}<span>{p.what}</span>{/if}
           <code class="at" title={p.path ? `${p.file}, at ${p.path}` : p.file}>{placeAt(p)}</code>
-          {#if k}<span class="acts"><Button small title="Change the API's title and description and each operation's summary and description, in an overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button></span>{/if}
+          {#if k}<span class="acts"><Button small title="Change the API's title and description and each operation's summary and description, in an OpenAPI Overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button></span>{/if}
         </li>
       {/each}
     </ul>
@@ -797,8 +797,8 @@
           <span class="kind" title={documentOriginHint(d.origin)}>{documentOrigin(d.origin)}</span>
           {#if d.orphan}<span class="kind orphan" title="No request of this collection has a path this document produces: they were deleted, or renamed (a renamed request is not recognised). It still serves for updating, comparing and saving. Removing it deletes none of your requests.">no request uses it</span>{:else if d.covers}<span class="muted">{d.covers}</span>{:else if d.requests > 0}<span class="muted" title="Requests of this collection whose path this document produces">{plural(d.requests, 'request')}</span>{/if}
           <span class="acts">
-            {#if k}<Button small title="Change the API's title and description and each operation's summary and description, in an overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button><Button small title="Import this document again, from the kept copy or a newer version of it" onclick={() => (updating = k)}>Update…</Button>{/if}
-            {#if d.export}<Button small loading={exporting === d.export} disabled={!!exporting} title={d.origin === 'imported' ? "Save it as a file, with its overlays and Flowi's own edits applied" : `Save ${d.file}`} onclick={() => saveExport(d.export)}>Save…</Button>{/if}
+            {#if k}<Button small title="Change the API's title and description and each operation's summary and description, in an OpenAPI Overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button><Button small title="Import this document again, from the kept copy or a newer version of it" onclick={() => (updating = k)}>Update…</Button>{/if}
+            {#if d.export}<Button small loading={exporting === d.export} disabled={!!exporting} title={d.origin === 'imported' ? "Save it as a file, with its OpenAPI Overlays and Flowi's own edits applied" : `Save ${d.file}`} onclick={() => saveExport(d.export)}>Save…</Button>{/if}
             {#if d.removable}<Button small variant="ghost" title="Delete this document and what belongs to it from the collection; the requests made from it stay" onclick={() => removeDescription(d)}>Remove…</Button>{/if}
           </span>
         </li>
@@ -820,56 +820,56 @@
 {/snippet}
 
 <style>
-  h2 { margin: 0 0 6px; }
-  h3 { margin: 22px 0 4px; }
-  .headline { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-  section { margin-top: 12px; }
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .counts { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
-  .counts div { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 14px; min-width: 96px; }
-  .counts dt { color: var(--muted); font-size: var(--fs-xs); }
-  .counts dd { margin: 0; font-size: var(--fs-lg, 1.25em); font-weight: 600; }
-  .rows { list-style: none; padding: 0; margin: 6px 0; }
-  .rows li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+  h2 { margin: 0 0 var(--sp-1-5); }
+  h3 { margin: calc(var(--sp-5) + var(--sp-0-5)) 0 var(--sp-1); }
+  .headline { margin: 0 0 var(--sp-3); display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+  section { margin-top: var(--sp-3); }
+  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
+  .counts { display: flex; flex-wrap: wrap; gap: var(--sp-2-5); margin: calc(var(--sp-3) + var(--sp-0-5)) 0; }
+  .counts div { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2) calc(var(--sp-3) + var(--sp-0-5)); min-width: 96px; }
+  .counts dt { color: var(--muted); font-size: var(--fs-sm); }
+  .counts dd { margin: 0; font-size: var(--fs-lg, 1.25em); font-weight: var(--fw-strong); }
+  .rows { list-style: none; padding: 0; margin: var(--sp-1-5) 0; }
+  .rows li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2-5); padding: var(--sp-1-5) var(--sp-0-5); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
   .rows li .muted { margin: 0; }
-  .rows li .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-  .kind { font-size: var(--fs-xs); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 0 var(--sp-2); }
+  .rows li .acts { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); margin-left: auto; }
+  .kind { font-size: var(--fs-sm); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 0 var(--sp-2); }
   .kind.orphan { color: var(--warn); border-color: var(--warn); }
-  .names { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
-  .names th { text-align: left; font-weight: 600; font-size: var(--fs-xs); color: var(--muted); padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+  .names { width: 100%; border-collapse: collapse; margin: var(--sp-1-5) 0 var(--sp-3); }
+  .names th { text-align: left; font-weight: var(--fw-strong); font-size: var(--fs-xs); color: var(--muted); padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; border-bottom: 1px solid var(--line); }
   .names td { padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
-  .group { margin: 18px 0 6px; font-size: var(--fs-md, 1em); }
-  .group .muted { margin-left: 6px; font-weight: 400; }
-  .ep { border: 1px solid var(--line); border-radius: var(--r-lg); margin: 4px 0; }
-  .ep summary { display: flex; align-items: center; gap: 10px; padding: 7px 12px; cursor: pointer; list-style: none; font-size: var(--fs-sm); }
+  .bar { display: flex; align-items: center; gap: var(--sp-2-5); margin: var(--sp-1-5) 0 var(--sp-3); }
+  .group { margin: calc(var(--sp-4) + var(--sp-0-5)) 0 var(--sp-1-5); font-size: var(--fs-md, 1em); }
+  .group .muted { margin-left: var(--sp-1-5); font-weight: var(--fw-normal); }
+  .ep { border: 1px solid var(--line); border-radius: var(--r-lg); margin: var(--sp-1) 0; }
+  .ep summary { display: flex; align-items: center; gap: var(--sp-2-5); padding: var(--sp-2) var(--sp-3); cursor: pointer; list-style: none; font-size: var(--fs-sm); }
   .ep summary::-webkit-details-marker { display: none; }
   .ep summary::before { content: '›'; color: var(--muted); width: 8px; transition: transform 0.12s; }
   .ep[open] summary::before { transform: rotate(90deg); }
   .rows li.input { align-items: baseline; }
-  .cand { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; padding-left: 14px; }
-  .cand .acts { display: flex; gap: 6px; margin-left: auto; }
-  .ep > .rows, .ep > .muted { margin-left: 12px; margin-right: 12px; }
-  .where { font-weight: 600; }
+  .cand { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); width: 100%; padding-left: calc(var(--sp-3) + var(--sp-0-5)); }
+  .cand .acts { display: flex; gap: var(--sp-1-5); margin-left: auto; }
+  .ep > .rows, .ep > .muted { margin-left: var(--sp-3); margin-right: var(--sp-3); }
+  .where { font-weight: var(--fw-strong); }
   summary .where { min-width: 0 }
   summary .sum { flex-shrink: 0; overflow: visible }
   .sum { margin-left: auto; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .body { padding: 4px 14px 10px 30px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
-  .body dl { display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; margin: 8px 0 0; }
+  .body { padding: var(--sp-1) calc(var(--sp-3) + var(--sp-0-5)) var(--sp-2-5) calc(var(--sp-6) + var(--sp-1-5)); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+  .body dl { display: grid; grid-template-columns: 90px 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0 0; }
   .body dt { color: var(--muted); }
   .body dd { margin: 0; }
-  .codes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .chip { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; font-size: var(--fs-xs); color: var(--muted); }
+  .codes { display: flex; gap: var(--sp-1-5); flex-wrap: wrap; align-items: center; }
+  .chip { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
   .chip.seen { color: var(--text); border-color: var(--accent); }
-  .rules { margin: 8px 0; }
+  .rules { margin: var(--sp-2) 0; }
   .rules summary { cursor: pointer; }
-  .rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
-  .what { display: flex; flex-direction: column; gap: 2px; }
-  .over { font-size: var(--fs-sm); color: var(--muted); margin: 4px 0; }
-  code { font: var(--fs-xs) var(--mono); }
+  .rule { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1-5) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+  .what { display: flex; flex-direction: column; gap: var(--sp-0-5); }
+  .over { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-1) 0; }
+  code { font: var(--fs-sm) var(--mono); }
   .at { margin-left: auto; color: var(--muted); }
   .rows li .at + .acts { margin-left: 0 }
   .notes.wide { flex-basis: 100%; }
   .kind.writes { color: var(--warn); border-color: var(--warn); }
-  .notes { margin: 2px 0 0; padding-left: 16px; color: var(--muted); font-size: var(--fs-xs); }
+  .notes { margin: var(--sp-0-5) 0 0; padding-left: var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
 </style>

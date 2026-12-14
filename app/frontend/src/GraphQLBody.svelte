@@ -118,19 +118,19 @@
 </div>
 
 <style>
-  .gql { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
+  .gql { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--sp-2); }
   /* The query gets the room; each box keeps a height it can be used at, so neither collapses into the other. */
   .pane { display: flex; flex-direction: column; min-height: 0; }
   .query { flex: 3 1 0; min-height: 160px; }
   .vars { flex: 1 1 0; min-height: 110px; }
   .params { flex: 0 0 auto; min-height: 84px; }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-  .kind { padding: 1px 8px; border-radius: var(--r-sm); border: 1px solid var(--line); color: var(--v-GQL); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.02em; }
-  .hint { font-size: var(--fs-xs); }
-  .stream { display: flex; flex-direction: column; gap: 6px; }
-  .row { display: grid; grid-template-columns: 120px 120px minmax(0, 1fr); gap: 8px; align-items: end; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5) var(--sp-2-5); }
+  .kind { padding: 1px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--line); color: var(--v-GQL); font-size: var(--fs-xs); font-weight: var(--fw-strong); letter-spacing: var(--ls-wide); }
+  .hint { font-size: var(--fs-sm); }
+  .stream { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .row { display: grid; grid-template-columns: 120px 120px minmax(0, 1fr); gap: var(--sp-2); align-items: end; }
   /* Empty, the region stays in the page (so it can announce) but takes no room. */
   .notes:not(:has(.note)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .note { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+  .note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
   .note.bad { color: var(--warn); }
 </style>

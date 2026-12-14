@@ -10,6 +10,8 @@
   import { markCheckAdded } from './lib/welcome'
   import { nodeUi, setNodeUi } from './lib/nodeui'
   import { bodyWrap, setBodyWrap } from './lib/bodywrap.svelte'
+  import { advancedSections, setAdvancedSections } from './lib/advancedsections.svelte'
+  import { advancedShown, isAdvancedSection, offeredSections } from './lib/requestsections'
   import { headerWord, sectionTitle } from './lib/sectiontitle'
   import { isLetter } from './lib/keymatch'
   import Select from './Select.svelte'
@@ -38,7 +40,7 @@
   import Button from './Button.svelte'
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { DiskDiff } from './lib/diskdiff'
-  import type { Extraction, RequestView } from './lib/types'
+  import type { Extraction, RequestView, UsedByView } from './lib/types'
   import { extractChip } from './lib/extractchip'
   import TextInput from './TextInput.svelte'
   import Field from './Field.svelte'
@@ -91,6 +93,7 @@
   import { AuthsService, SecretsService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   const PASSWORD_NOTE = "The password is saved in this request's file, which is often committed. Put it in a secret and write {{secret.name}} in its place."
   import { recognise } from './lib/paste'
+  import { setBodyText } from './lib/bodyecho'
   import AuthFields from './AuthFields.svelte'
   import AuthPreview from './AuthPreview.svelte'
   import type { DropOption } from './lib/types'
@@ -121,12 +124,22 @@
   const checkExample = $derived(view.kind === 'http' ? 'status == 200' : view.kind === 'dataset' ? 'row_count >= 1' : 'received >= 1')
   // Databases that take a login in the connection URL; a file or an SQLite path has none.
   const urlDriver = $derived(['postgres', 'mysql', 'mariadb'].includes(view.dataset?.block.Driver ?? ''))
-  const sections = $derived.by(() => {
+  const allSections = $derived.by(() => {
     if (view.kind === 'dataset') return ['Query', 'Values', ...(urlDriver ? ['Credentials'] : []), 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Docs', 'Code', 'Examples', 'Used by']
     if (view.kind === 'grpc') return ['Message', 'Headers', 'Receive', 'Auth', 'Proto', 'Variables', 'Extract', 'Assert', 'Outcomes', 'Settings', 'Hooks', 'Schema', 'Docs', 'Code', 'Examples', 'Used by']
     if (view.kind === 'async') return asyncSections(view)
     return httpSections
   })
+  const kept = untrack(() => nodeUi(view.node))
+  let chosen = $state<Section>(kept.section)
+  // Outcomes is a flow concept: it shows when a flow calls this request or the request has outcomes already.
+  let usedInFlow = $state(false)
+  onMount(() => {
+    // After the first paint: the answer is only a help for the tab row, and the lookup reads the flows.
+    const id = setTimeout(() => RequestService.UsedBy(node).then((u) => (usedInFlow = (u as unknown as UsedByView).rows.some((r) => !!r.flow))).catch(() => {}), 0)
+    return () => clearTimeout(id)
+  })
+  const sections = $derived(offeredSections(allSections, { usedInFlow, hasOutcomes: (v.Outcomes?.length ?? 0) > 0, outcomesOpen: chosen === 'Outcomes' }))
   // The sections shown as tabs: what most sends need. The rest are under "More", in their usual order.
   const mainOf = $derived(
     view.kind === 'dataset'
@@ -167,14 +180,17 @@
   // The height of the response under the request, when it goes there.
   let belowHeight = $state(320)
   let moreWidth = $state(0)
-  const fitting = $derived(app.advanced ? tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length) : simpleMain.filter((x) => sections.includes(x)).length)
+  const fitting = $derived(app.advanced ? tabsThatFit(navWidth, moreWidth || MORE_W, ordered.filter((s) => !isAdvancedSection(s)).length) : simpleMain.filter((x) => sections.includes(x)).length)
+  // The rarely used sections are not tabs and not under More: they are behind the Advanced disclosure.
+  const tabbable = $derived(ordered.filter((s) => !isAdvancedSection(s)))
+  const advancedSecs = $derived(ordered.filter(isAdvancedSection))
   const mainSecs = $derived.by(() => {
-    const shown = ordered.slice(0, fitting)
+    const shown = tabbable.slice(0, fitting)
     if (shown.includes(section) || !shown.length) return shown
     if (!app.advanced) return [...shown, section]
     return [...shown.slice(0, -1), section]
   })
-  const moreSecs = $derived(ordered.filter((s) => !mainSecs.includes(s)))
+  const moreSecs = $derived(tabbable.filter((s) => !mainSecs.includes(s)))
   // Advanced shows every tab's name when the row is wide enough for all of them, and only the open one's when it is not.
   const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
   const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
@@ -188,10 +204,9 @@
   const counts = $derived(sectionCounts(view))
   const moreOptions = $derived<DropOption[]>(moreSecs.map((s) => ({ value: s, label: titleOf(s), icon: iconOf(s), dot: configured(s), count: counts[s] })))
   // The section, the hook mode and the replay bar are kept per node, so a tab switch (which remounts this) leaves them.
-  const kept = untrack(() => nodeUi(view.node))
-  let chosen = $state<Section>(kept.section)
   let expectProblem = $state('') // what is wrong with the text typed in Expected status; '' when nothing is
   const section = $derived(sections.includes(chosen) ? chosen : sections[0])
+  const advancedOn = $derived(advancedShown(advancedSections.open, sections, section))
   // The open menu: the Send button's (how to send) or the Save button's (versions).
   let menu = $state<'send' | 'save' | null>(null)
   // What is in the address box decides what the bar offers: named connections while it is empty, and, once there is an address,
@@ -247,14 +262,14 @@
       offTree()
     }
   })
-  /** The rows an overlay sets in a section, by name: the tooltip names the overlay. Spec overlays and
-   *  flowi overlays both tag rows; a header matches whatever case the row is written in. */
+  /** The rows an OpenAPI Overlay or a scenario sets in a section, by name: the tooltip names it. OpenAPI Overlays and
+   *  scenarios both tag rows; a header matches whatever case the row is written in. */
   function overlayMarks(section: 'query' | 'header', rows: { Key: string }[] | null = null): Record<string, string> {
-    const marks: Record<string, string> = Object.fromEntries((origin?.fields ?? []).filter((f) => f.section === section).map((f) => [f.key, `Set by the overlay ${f.file}`]))
+    const marks: Record<string, string> = Object.fromEntries((origin?.fields ?? []).filter((f) => f.section === section).map((f) => [f.key, `Set by the OpenAPI Overlay ${f.file}`]))
     for (const m of view.flowiOverlayMarks) {
       if (m.section !== section) continue
       const row = (rows ?? []).find((r) => r.Key.toLowerCase() === m.key.toLowerCase())
-      marks[row?.Key ?? m.key] = `Set by the flowi overlay ${m.overlay}`
+      marks[row?.Key ?? m.key] = `Set by the scenario ${m.overlay}`
     }
     return marks
   }
@@ -293,7 +308,7 @@
   const jsonBad = $derived(view.bodyFormat === 'json' && view.bodyKind === 'text' ? jsonProblem(bodyText) : null)
   async function beautifyBody() {
     const [pretty, ok] = (await RequestService.PrettyJSON(bodyText)) as unknown as [string, boolean]
-    if (ok) RequestService.SetBodyText(node, pretty)
+    if (ok) setBodyText(node, pretty)
     else ui.toast('The body is not valid JSON, so it cannot be formatted. A template must be inside a string to count as JSON.', 'error')
   }
   const codeLangOf = (format: string): CodeLang => (format === 'json' ? 'json' : format === 'yaml' ? 'yaml' : format === 'xml' ? 'xml' : 'text')
@@ -376,7 +391,7 @@
   const hookModes: [string, string][] = [['all', 'Run all hooks'], ['none', 'Run no hooks'], ['skip-pre', 'Skip the hooks before'], ['skip-post', 'Skip the hooks after']]
 
   const fail = (e: unknown) => ui.toast(errorText(e), 'error')
-  // Writes the working copy over the saved version. With a flowi overlay laid over it, that includes the overlay.
+  // Writes the working copy over the saved version. With a scenario laid over it, that includes the overlay.
   function saveVersion() {
     const server = view.dataset?.block.Server ?? ''
     if (view.kind === 'dataset' && !isFileDriver(view.dataset?.block.Driver ?? '') && serverHasPassword(server)) return askPasswordMove(server)
@@ -449,14 +464,14 @@
     ui.toast(`The password is now the secret "${name}" of "${env}".`)
     askBreaking()
   }
-  // Save (the button, ⌘S): with a flowi overlay open, the edit belongs to the overlay.
+  // Save (the button, ⌘S): with a scenario open, the edit belongs to the overlay.
   async function save() {
     await settleEdits() // Ctrl+S in a field that writes when it is left saves what is typed in it
     if (view.flowiOverlay && view.dirty && !view.inScratch) saveOverlayOpen = true
     else saveVersion()
   }
 
-  // Flowi overlays: laid over the open version beside the version picker. What does not fit shows once
+  // Scenarios: laid over the open version beside the version picker. What does not fit shows once
   // for each overlay and version, as a popup; the bar below the header keeps the list.
   let saveOverlayOpen = $state(false)
   let overlaysOpen = $state(false)
@@ -479,12 +494,12 @@
     RequestService.SelectFlowiOverlay(node, stack.filter((n) => n !== name).join('+'))
   }
   function newVersion() {
-    ui.prompt({ title: 'New version', label: 'Label', initial: '', done: (label) => RequestService.NewVersion(node, label).catch(fail) })
+    ui.prompt({ title: 'New variant', label: 'Label', initial: '', done: (label) => RequestService.NewVersion(node, label).catch(fail) })
   }
   async function deleteVersion(drop = false) {
     try {
       if (await RequestService.DeleteVersion(node, drop)) {
-        ui.confirm('Comments will be lost', 'The request file has comments; rewriting it without this version removes them. Delete anyway?', () => deleteVersion(true), 'Delete')
+        ui.confirm('Comments will be lost', 'The request file has comments; rewriting it without this variant removes them. Delete anyway?', () => deleteVersion(true), 'Delete')
       }
     } catch (e) {
       fail(e)
@@ -516,7 +531,7 @@
     out.push({
       label: 'Run a matrix…',
       disabled: blocked,
-      title: blocked ? 'Save the request first: a matrix sends the file on disk' : 'Send it once for every combination of environments, overlays and values',
+      title: blocked ? 'Save the request first: a matrix sends the file on disk' : 'Send it once for every combination of environments, scenarios and values',
       onselect: () => (matrixOpen = true),
       separated: view.kind !== 'http',
     })
@@ -527,24 +542,23 @@
   const saveItems = $derived.by<MenuItem[]>(() => {
     const out: MenuItem[] = []
     if (view.flowiOverlay) {
-      out.push({ label: `Save to flowi overlay ${view.flowiOverlay}…`, hint: '⌘S', disabled: !view.dirty, onselect: () => (saveOverlayOpen = true) })
-      out.push({ label: 'Save into the version, with the overlay', title: "Writes the overlay's changes into the version itself", onselect: saveVersion })
+      out.push({ label: `Save to scenario ${view.flowiOverlay}…`, hint: '⌘S', disabled: !view.dirty, onselect: () => (saveOverlayOpen = true) })
+      out.push({ label: 'Save into the variant, with the scenario', title: "Writes the scenario's changes into the variant itself", onselect: saveVersion })
     } else {
-      out.push({ label: 'Save current version', hint: '⌘S', onselect: saveVersion })
+      out.push({ label: 'Save current variant', hint: '⌘S', onselect: saveVersion })
     }
-    out.push({ label: 'Save as new version…', onselect: newVersion })
+    out.push({ label: 'Save as new variant…', onselect: newVersion })
     if (!view.inScratch) {
       out.push({ label: 'Save as new request…', title: 'Copies the request as saved, under a new name or in another place', onselect: saveAsNew })
-      out.push({ label: 'Save as flowi overlay…', disabled: !view.dirty && !view.flowiOverlay, title: 'Keeps the changes apart from the version, to lay over it when sending', onselect: () => (saveOverlayOpen = true) })
+      out.push({ label: 'Save as scenario…', disabled: !view.dirty && !view.flowiOverlay, title: 'Keeps the changes apart from the variant, to lay over it when sending', onselect: () => (saveOverlayOpen = true) })
     }
-    if (origin?.spec) out.push({ label: "Save to the API spec's overlay file…", title: `Also write what the spec can say to an overlay on ${origin.spec}`, onselect: () => (overlayOpen = true) })
-    out.push({ label: 'Set as default version', onselect: () => RequestService.SetDefault(node) })
-    out.push({ label: 'Version title and description…', onselect: () => (detailsOpen = true) })
+    out.push({ label: 'Set as default variant', onselect: () => RequestService.SetDefault(node) })
+    out.push({ label: 'Variant title and description…', onselect: () => (detailsOpen = true) })
     out.push({
-      label: 'Delete this version…',
+      label: 'Delete this variant…',
       danger: true,
       separated: true,
-      onselect: () => ui.confirm('Delete version?', `Version ${view.selected} is removed from the request file. This cannot be undone.`, () => deleteVersion(), 'Delete'),
+      onselect: () => ui.confirm('Delete variant?', `Variant ${view.selected} is removed from the request file. This cannot be undone.`, () => deleteVersion(), 'Delete'),
     })
     return out
   })
@@ -748,7 +762,7 @@
         {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
       {/if}
       {#if serverHasPassword(view.fullUrl)}
-        <span class="pwwarn" role="note" title={PASSWORD_NOTE}>⚠ Password in the URL</span>
+        <span class="pwwarn" role="note" title={PASSWORD_NOTE}><Icon name="alert" size="xs" /> Password in the URL</span>
       {/if}
     {:else if view.async}
       {@const ab = view.async.block}
@@ -778,7 +792,7 @@
       {/if}
       {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind={fileSource ? 'file' : 'connect'} />{/if}
       {#if !fileSource && serverHasPassword(db.Server)}
-        <span class="pwwarn" role="note" title={PASSWORD_NOTE}>⚠ Password in the file</span>
+        <span class="pwwarn" role="note" title={PASSWORD_NOTE}><Icon name="alert" size="xs" /> Password in the file</span>
       {/if}
     {:else if view.grpc}
       {@const gb = view.grpc.block}
@@ -792,18 +806,18 @@
     {/if}
     {#if view.linkedWith}
       <!-- The address starts with this connection: changing the connection changes it here. -->
-      <span class="hookbadge"><Button small variant="ghost" title={`The address starts with the connection ${view.linkedWith}: change that connection and the start of this address follows. Open Connections.`} onclick={() => app.openScreen('screen:connections', 'Connections')}><Icon name="globe" size={12} /> {view.linkedWith}</Button></span>
+      <span class="hookbadge"><Button small variant="ghost" title={`The address starts with the connection ${view.linkedWith}: change that connection and the start of this address follows. Open Connections.`} onclick={() => app.openScreen('screen:connections', 'Connections')}><Icon name="globe" size="xs" /> {view.linkedWith}</Button></span>
     {/if}
     {#if hookBadge(hooks)}
       {@const badge = hookBadge(hooks)!}
-      <span class="hookbadge"><Button small title={badge.title} onclick={() => (hooks = 'all')}><Icon name="hooks" size={12} /> {badge.text}</Button></span>
+      <span class="hookbadge"><Button small title={badge.title} onclick={() => (hooks = 'all')}><Icon name="hooks" size="xs" /> {badge.text}</Button></span>
     {/if}
     {#if app.advanced && hasAddress && view.snippet.text}
       <IconButton icon="code" label={showCodeLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} />
     {/if}
     <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
     {#if app.advanced && hasAddress && buildTarget}
-      <IconButton icon="flow" size={15} label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} />
+      <IconButton icon="flow" size="md" label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} />
     {/if}
     <div class="send" class:cancel={view.sending} data-tone={view.sending ? 'send' : action.tone} style:--act={`var(--act-${action.tone})`}>
       <!-- One button for both, so its colour can change in place (a new element would have to appear at once). It keeps the
@@ -811,27 +825,27 @@
       <button class="act main" aria-label={view.sending ? `Cancel the send, running for ${elapsedText(sendMs)}${isPhase(view.sendPhase) ? `, ${phaseWords[view.sendPhase]}` : ''}` : undefined} disabled={!view.sending && pending} aria-busy={!view.sending && pending} onclick={() => (view.sending ? sendMs >= 400 && RequestService.Cancel(node) : void send())}>
         {#if view.sending}<span class="stop" aria-hidden="true"></span>Cancel<span class="elapsed">{elapsedText(sendMs)}</span>{:else}{action.label}<kbd>{isMac() ? '⌘↵' : 'Ctrl+↵'}</kbd>{/if}
       </button>
-      {#if app.advanced}<button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size={14} /></button>{/if}
+      {#if app.advanced}<button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size="sm" /></button>{/if}
       {#if menu === 'send'}<Menu at={menuAt} minWidth={150} label="Send options" items={sendItems} onclose={() => (menu = null)} />{/if}
     </div>
     <SendLine {node} sending={view.sending} newest={view.exchanges?.[0]?.id} answered={!!view.exchanges?.[0] && isAnswered(view.exchanges[0].label)} phases={view.response?.phases ?? []} stage={view.sendPhase ?? ''} />
     </div>
   </header>
   <RequestTypeBar {view} {node} onmanage={() => (overlaysOpen = true)} onnew={newVersion}>
-    <!-- The pill and Discard keep their room while the version is clean, so the header does not shift when an edit begins. -->
+    <!-- The pill and Discard keep their room while the variant is clean, so the header does not shift when an edit begins. -->
     <span class="edited" class:clean={!view.dirty} aria-hidden={!view.dirty} inert={!view.dirty}>
       <span class="pill" role="status">● Edited</span>
-      <Button small variant="ghost" title="Throw away the unsaved changes" onclick={() => ui.confirm('Discard changes', 'Throw away the unsaved changes of this version?', () => RequestService.DiscardEdit(node), 'Discard')}>Discard</Button>
+      <Button small variant="ghost" title="Throw away the unsaved changes" onclick={() => ui.confirm('Discard changes', 'Throw away the unsaved changes of this variant?', () => RequestService.DiscardEdit(node), 'Discard')}>Discard</Button>
     </span>
-    <!-- Saving as a new version, and the other version actions, sat at the end of the Send menu where
+    <!-- Saving as a new variant, and the other variant actions, sat at the end of the Send menu where
          nobody looked for them; they open from the Save button now. -->
     <div class="send savegrp">
       {#if view.inScratch}
-        <button class="saveicon main pending" title="Save to a collection…" aria-label="Save to a collection" onclick={() => void saveTo()}><Icon name="save" size={15} /></button>
+        <button class="saveicon main pending" title="Save to a collection…" aria-label="Save to a collection" onclick={() => void saveTo()}><Icon name="save" size="md" /></button>
       {:else}
-        <button class="saveicon main" class:pending={view.dirty} title={view.flowiOverlay ? `Save to the flowi overlay ${view.flowiOverlay} (⌘S)` : 'Save (⌘S)'} aria-label="Save" disabled={!view.dirty} onclick={save}><Icon name="save" size={15} /><span class="savetext">Save</span></button>
+        <button class="saveicon main" class:pending={view.dirty} title={view.flowiOverlay ? `Save to the scenario ${view.flowiOverlay} (⌘S)` : 'Save (⌘S)'} aria-label="Save" disabled={!view.dirty} onclick={save}><Icon name="save" size="md" /><span class="savetext">Save</span></button>
       {/if}
-      <button class="more" aria-label="Save options" aria-haspopup="menu" aria-expanded={menu === 'save'} onclick={(e) => openMenu('save', e)}><Icon name="chevd" size={14} /></button>
+      <button class="more" aria-label="Save options" aria-haspopup="menu" aria-expanded={menu === 'save'} onclick={(e) => openMenu('save', e)}><Icon name="chevd" size="sm" /></button>
       {#if menu === 'save'}<Menu at={menuAt} minWidth={150} label="Save options" items={saveItems} onclose={() => (menu = null)} />{/if}
     </div>
   </RequestTypeBar>
@@ -854,10 +868,10 @@
   {#if view.flowiOverlay}
     {@const info = stack.length === 1 ? view.flowiOverlays.find((o) => o.name === view.flowiOverlay) : undefined}
     <p class="bar overlaybar">
-      Flowi {stack.length > 1 ? 'overlays' : 'overlay'}
-      {#each stack as n, i}{#if i}<span class="then">&nbsp;then&nbsp;</span>{/if}<strong>{n}</strong>{#if stack.length > 1}<IconButton icon="close" size={12} danger label={`Take ${n} off`} onclick={() => unstackOverlay(n)} />{/if}{/each}
-      {stack.length > 1 ? 'are' : 'is'} laid over version {view.selected}{#if info} · {info.shared} shared {info.shared === 1 ? 'change' : 'changes'}{info.used ? `, ${info.own} for this request` : ''}{/if}.
-      Sends use the request as shown; their responses are kept apart from the version's.
+      {stack.length > 1 ? 'Scenarios' : 'Scenario'}
+      {#each stack as n, i}{#if i}<span class="then">&nbsp;then&nbsp;</span>{/if}<strong>{n}</strong>{#if stack.length > 1}<IconButton icon="close" size="xs" danger label={`Take ${n} off`} onclick={() => unstackOverlay(n)} />{/if}{/each}
+      {stack.length > 1 ? 'are' : 'is'} laid over variant {view.selected}{#if info} · {info.shared} shared {info.shared === 1 ? 'change' : 'changes'}{info.used ? `, ${info.own} for this request` : ''}{/if}.
+      Sends use the request as shown; their responses are kept apart from the variant's.
       {#if view.flowiOverlayNotes.length}<Button variant="link" onclick={() => (warningOpen = true)}>{view.flowiOverlayNotes.length} not applied in full</Button>{/if}
       · <Button variant="link" onclick={() => RequestService.SelectFlowiOverlay(node, '')}>Take it off</Button>
     </p>
@@ -867,9 +881,10 @@
     <p class="bar specbar">
       From the spec <code>{origin.spec}</code>
       {#if overlayFields.length}
-        · <span title={origin.fields.map((f) => `${f.key ? `${f.section} ${f.key}` : f.section}: ${f.file}`).join('\n')}>{overlayFields.length} {overlayFields.length === 1 ? 'field' : 'fields'} set by overlays: {overlayFields.join(', ')}</span>
+        · <span title={origin.fields.map((f) => `${f.key ? `${f.section} ${f.key}` : f.section}: ${f.file}`).join('\n')}>{overlayFields.length} {overlayFields.length === 1 ? 'field' : 'fields'} set by OpenAPI Overlays: {overlayFields.join(', ')}</span>
       {/if}
       · <Button variant="link" onclick={openUpdate}>Update from spec…</Button>
+      · <Button variant="link" title={`Also write what the spec can say to an OpenAPI Overlay on ${origin.spec}`} onclick={() => (overlayOpen = true)}>Write to the OpenAPI Overlay…</Button>
     </p>
   {/if}
   {#if matrixOpen}<RequestMatrix {node} onclose={() => (matrixOpen = false)} />{/if}
@@ -884,7 +899,7 @@
           {#each mainSecs as sec}
             <!-- Icons keep six tabs and More in a narrow pane; the open tab also shows its name, the others say it on hover. -->
             <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} onclick={() => (chosen = sec)}>
-              <Icon name={iconOf(sec)} size={15} />{#if section === sec || labelled}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
+              <Icon name={iconOf(sec)} size="md" />{#if section === sec || labelled}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
             </button>
           {/each}
           </div>
@@ -893,7 +908,18 @@
               <Dropdown icon title="More sections" label="More" options={moreOptions} value={moreSecs.includes(section) ? section : ''} onpick={(sec) => (chosen = sec)} />
             </span>
           {/if}
+          {#if advancedSecs.length}
+            <!-- Variables, Settings, Hooks, Schema and Cookies: seldom needed, one click away, and the choice is remembered. -->
+            <span class="advbtn"><Button small variant="ghost" aria-expanded={advancedOn} aria-controls="advanced-sections" title="Variables, settings, hooks, schema and cookies of this request" onclick={() => setAdvancedSections(!advancedOn)}>Advanced <Icon name={advancedOn ? 'chevd' : 'chevr'} size="xs" /></Button></span>
+          {/if}
         </div>
+        {#if advancedOn}
+          <div class="advstrip" id="advanced-sections" role="group" aria-label="Advanced sections">
+            {#each advancedSecs as sec (sec)}
+              <Button small variant="ghost" pressed={section === sec} title={titleOf(sec)} onclick={() => (chosen = sec)}><Icon name={iconOf(sec)} size="sm" />{titleOf(sec)}{#if counts[sec]}<span class="count">{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}</Button>
+            {/each}
+          </div>
+        {/if}
         {#if section === 'Body'}
           <div class="typebar">
             {#if app.advanced}
@@ -947,9 +973,9 @@
             {/if}
           {:else if section === 'Body'}
             {@const bodyFrom = origin?.fields.find((f) => f.section === 'body')}
-            {#if bodyFrom}<p class="muted-note overlaynote">The example comes from the overlay <code>{bodyFrom.file}</code>.</p>{/if}
+            {#if bodyFrom}<p class="muted-note overlaynote">The example comes from the OpenAPI Overlay <code>{bodyFrom.file}</code>.</p>{/if}
             {#if view.bodyKind === 'text'}
-              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => RequestService.SetBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
+              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => setBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
                 suggest={(t, c) => RequestService.Suggest(node, t, c) as unknown as Promise<any>} spans={(t) => RequestService.TemplateSpans(node, t) as unknown as Promise<any>}
                 empty={{ icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
               <!-- Always in the page, so a change in the text is announced (a region that appears with its text is not). -->
@@ -1020,7 +1046,7 @@
                 {#if e.From === 'body' || e.From === 'header'}
                   <input class="rx" aria-label="Regex" placeholder="regex (optional)" title={e.From === 'body' ? 'A regular expression over the body text; the first group (or the whole match) is kept. When it is set the path is not used.' : 'A regular expression over the header value; the first group (or the whole match) is kept.'} value={e.Regex} oninput={(ev) => { e.Regex = ev.currentTarget.value; RequestService.SetExtract(node, extract) }} spellcheck="false" />
                 {/if}
-                <IconButton icon="close" size={12} danger label="Remove" onclick={() => { extract.splice(i, 1); RequestService.SetExtract(node, extract) }} />
+                <IconButton icon="close" size="xs" danger label="Remove" onclick={() => { extract.splice(i, 1); RequestService.SetExtract(node, extract) }} />
                 <!-- Before: the keep select and the chip shared the row with the path and the regex, which left both inputs a few pixels wide. -->
                 <div class="keepline">
                   <Select fill label="Where to keep the value" title={extractKeepHelp} bind:value={e.Keep} onchange={() => RequestService.SetExtract(node, extract)}>
@@ -1048,7 +1074,7 @@
                 {#if expectProblem}<span class="expect-problem" role="alert">{expectProblem}</span>{/if}
               </label>
             {/if}
-            <p class="muted-note">One card per check, for example <code>{checkExample}</code>. A failing check fails the send. <ExprHelp context={checkContext} /></p>
+            <p class="muted-note">One card per assertion, for example <code>{checkExample}</code>. A failing assertion fails the send. <ExprHelp context={checkContext} /></p>
             <AssertCards checks={v.Assert ?? []} outcome={view.response ?? undefined} example={checkExample} starters={view.kind === 'http' ? startersFor(view.response, requestJson(v.Body?.JSON)) : []}
               vocabulary={requestVocabulary(checkContext, node, view.response, view.kind, v.Body?.JSON)}
               evaluate={view.kind === 'http' ? (lines) => RequestService.EvalChecks(node, lines) : undefined}
@@ -1112,20 +1138,20 @@
 
 <style>
   .statuslines:not(:has(.xmlnote)) { height: 0; overflow: hidden; } /* empty but in the page, so it can announce */
-  .xmlnote { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+  .xmlnote { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--muted); }
   .xmlnote.bad { color: var(--warn); }
   .req { position: absolute; inset: 0; display: flex; flex-direction: column; }
   /* The save buttons go under the address when there is no room beside it (a big text size or zoom). */
-  header { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 4px; align-items: center; }
+  header { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-1); align-items: center; }
   .addr { position: relative; flex: 1 1 320px; min-width: 0; display: flex; align-items: center; height: var(--addr-h); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out); }
   .addr:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint-accent); }
   /* The fields inside draw no edge of their own: the bar does. */
   .addr :global(input), .addr :global(.field), .addr :global(.box) { background: none; border: 0; box-shadow: none; min-height: 0; }
   .addr :global(.dd .btn) { background: none; border: 0; border-right: 1px solid var(--line); border-radius: var(--r-lg) 0 0 var(--r-lg); min-height: 36px; }
-  .addr > .url2 { padding-right: 6px; }
+  .addr > .url2 { padding-right: var(--sp-1-5); }
   .url { flex: 1; min-width: 0; }
-  .pick { display: flex; gap: 4px; padding-right: 6px; }
-  .url2 { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pick { display: flex; gap: var(--sp-1); padding-right: var(--sp-1-5); }
+  .url2 { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1-5); }
   .url2 :global(input) { width: 100%; box-sizing: border-box; }
   .url :global(input) { width: 100%; box-sizing: border-box; }
   button {
@@ -1135,31 +1161,31 @@
     border-radius: var(--r-md);
     font: inherit;
     /* The toolbar's controls share one height, so the method, the address and the buttons sit on one line. */
-    padding: 0 12px; min-height: var(--addr-h); box-sizing: border-box; font-weight: 500;
+    padding: 0 var(--sp-3); min-height: var(--addr-h); box-sizing: border-box; font-weight: var(--fw-strong);
   }
   header :global(input) { min-height: var(--addr-h-sm); box-sizing: border-box; }
   button:hover:not(:disabled) { background: var(--raised-3); }
   button:disabled { opacity: var(--op-disabled); }
-  .send { position: relative; display: flex; gap: 2px; --act-fill: linear-gradient(135deg, color-mix(in srgb, var(--act) 78%, white), var(--act)); --act-glow: color-mix(in srgb, var(--act) 34%, transparent); --act-ink: var(--on-act); }
+  .send { position: relative; display: flex; gap: var(--sp-0-5); --act-fill: linear-gradient(135deg, color-mix(in srgb, var(--act) 78%, white), var(--act)); --act-glow: color-mix(in srgb, var(--act) 34%, transparent); --act-ink: var(--on-act); }
   .hookbadge { flex: none; }
-  .hookbadge :global(button) { color: var(--warn); background: var(--warn-t); border-radius: var(--r-pill); font-size: var(--fs-xs); }
-  .more { padding: 0 8px; min-height: var(--addr-h); }
-  .bar { margin: 0; padding: 6px 12px; font-size: var(--fs-sm); }
+  .hookbadge :global(button) { color: var(--warn); background: var(--warn-t); border-radius: var(--r-pill); font-size: var(--fs-sm); }
+  .more { padding: 0 var(--sp-2); min-height: var(--addr-h); }
+  .bar { margin: 0; padding: var(--sp-1-5) var(--sp-3); font-size: var(--fs-sm); }
   .specbar, .overlaybar { color: var(--muted); border-bottom: 1px solid var(--line); }
   .overlaybar { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-  .overlaybar strong { color: var(--text); font-weight: 600; }
+  .overlaybar strong { color: var(--text); font-weight: var(--fw-strong); }
   .overlaybar .then { color: var(--muted); }
-  .specbar code, .overlaynote code { font-size: var(--fs-xs); }
-  .rpc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
-  .rpc .mini { width: 110px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px 6px; font: inherit; font-size: var(--fs-sm); }
+  .specbar code, .overlaynote code { font-size: var(--fs-sm); }
+  .rpc { display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; min-width: 0; }
+  .rpc .mini { width: 110px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-0-5) var(--sp-1-5); font: inherit; font-size: var(--fs-sm); }
   .rpc .mini.id { width: 64px; }
-  .expect { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--fs-sm); color: var(--muted); }
-  .expect .mini { width: 120px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px 6px; font: inherit; font-size: var(--fs-sm); }
+  .expect { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+  .expect .mini { width: 120px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-0-5) var(--sp-1-5); font: inherit; font-size: var(--fs-sm); }
   .expect > span:first-child { white-space: nowrap; }
   .expect-problem { color: var(--fail-text); }
-  .overlaynote { margin: 0 0 6px; font-size: var(--fs-xs); }
+  .overlaynote { margin: 0 0 var(--sp-1-5); font-size: var(--fs-sm); }
   .err { color: var(--fail-text); background: color-mix(in srgb, var(--fail) 12%, transparent); }
-  .namewarn { margin: 0 0 6px; font-size: var(--fs-xs); color: var(--warn); }
+  .namewarn { margin: 0 0 var(--sp-1-5); font-size: var(--fs-sm); color: var(--warn); }
   .panels { flex: 1; min-height: 0; display: flex; }
   /* In a narrow window (a big text size or a high zoom) the request and the response stand one above the other, each the
      height of the area, instead of the request running off to the right where Send cannot be reached. */
@@ -1169,51 +1195,53 @@
   .panels.stacked > .right { flex: none; max-height: calc(100% - 140px); }
   .left { flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   .right { flex: 1; min-height: 0; min-width: 0; }
-  .secnav { display: flex; align-items: flex-end; height: var(--tabbar-h); box-sizing: border-box; padding: 0 8px; border-bottom: 1px solid var(--line); flex: none; }
-  .sectabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .secnav { display: flex; align-items: flex-end; height: var(--tabbar-h); box-sizing: border-box; padding: 0 var(--sp-2); border-bottom: 1px solid var(--line); flex: none; }
+  .sectabs { display: flex; align-items: flex-end; gap: var(--sp-0-5); min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .sectabs::-webkit-scrollbar { display: none; }
   /* The icons stand on the bar itself and only the open one is underlined. Before: each kept the platform's button
      fill, so the row read as eight boxes. */
-  .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 8px 10px 6px; white-space: nowrap; }
+  .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--sp-1-5); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: var(--sp-2) var(--sp-2-5) var(--sp-1-5); white-space: nowrap; }
   .cdot { position: absolute; top: 6px; right: 5px; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
   /* The badge sits on the icon's corner, so an icon-only tab keeps its width. */
-  .tabcount { position: absolute; top: 1px; right: -2px; min-width: 14px; margin: 0; padding: 0 4px; font-size: var(--fs-xs); line-height: 14px; }
-  .tab.on .tabcount { position: static; margin-left: 2px; }
+  .tabcount { position: absolute; top: 1px; right: -2px; min-width: 14px; margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-sm); line-height: 14px; }
+  .tab.on .tabcount { position: static; margin-left: var(--sp-0-5); }
   .tab:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--line); }
   .tab.on, .tab.on:hover:not(:disabled) { color: var(--text); border-bottom-color: var(--accent); }
   /* Simple: words, and the open one a filled shape rather than a thin underline. */
   /* The filled shape sits inside the bar, centred, at a fixed height. Before: the shape was the platform button's 32px minimum plus
      padding plus a 4px margin, taller than the 38px bar, so it stuck up over the row above. */
   :global(:root[data-view='simple']) .secnav, :global(:root[data-view='simple']) .sectabs { align-items: center; }
-  :global(:root[data-view='simple']) .tab { height: calc(var(--tabbar-h) - 10px); min-height: 0; padding: 0 12px; border-bottom: 0; border-radius: var(--r-sm); }
+  :global(:root[data-view='simple']) .tab { height: calc(var(--tabbar-h) - 10px); min-height: 0; padding: 0 var(--sp-3); border-bottom: 0; border-radius: var(--r-sm); }
   :global(:root[data-view='simple']) .tab :global(svg) { display: none; }
-  :global(:root[data-view='simple']) .tab.on, :global(:root[data-view='simple']) .tab.on:hover:not(:disabled) { background: var(--tint-accent); font-weight: 600; }
-  .more-secs { flex: none; margin: 0 0 4px auto; padding-left: 6px; }
+  :global(:root[data-view='simple']) .tab.on, :global(:root[data-view='simple']) .tab.on:hover:not(:disabled) { background: var(--tint-accent); font-weight: var(--fw-strong); }
+  .advbtn { flex: none; margin: 0 0 var(--sp-1) var(--sp-1); }
+  .advstrip { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); flex: none; }
+  .more-secs { flex: none; margin: 0 0 var(--sp-1) auto; padding-left: var(--sp-1-5); }
   :global(:root[data-view='simple']) .more-secs { margin: 0 0 0 auto; }
   .more-secs.on :global(.btn) { border-color: var(--accent); }
-  .labelsbox { flex: none; padding: 2px 2px var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
-  .docsbar { flex: none; display: flex; gap: 2px; padding: 0 0 6px; }
-  .docsview { flex: 1; min-height: 0; overflow: auto; padding: 4px 2px; }
-  .typebar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
-  .pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .labelsbox { flex: none; padding: var(--sp-0-5) var(--sp-0-5) var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
+  .docsbar { flex: none; display: flex; gap: var(--sp-0-5); padding: 0 0 var(--sp-1-5); }
+  .docsview { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-0-5); }
+  .typebar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5) var(--sp-2-5); padding: var(--sp-1-5) var(--sp-2-5); border-bottom: 1px solid var(--line); }
+  .pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5) var(--sp-2-5); }
   /* Every main action is a gradient with a soft glow: Send in the colour chosen in Settings, listening and the
      two-way modes in their own, so the mode still reads at a glance. */
   .send[data-tone='send'] { --act-fill: var(--send-fill); --act-glow: var(--send-glow); --act-ink: var(--on-send); }
-  .act { background: var(--act-fill); color: var(--act-ink); border: 0; font-weight: 600; box-shadow: var(--send-edge), 0 2px 6px var(--act-glow); }
+  .act { background: var(--act-fill); color: var(--act-ink); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 2px 6px var(--act-glow); }
   .act:hover:not(:disabled) { background: var(--act-fill); filter: brightness(1.1); }
   .act:active:not(:disabled) { filter: brightness(0.95); }
   /* The floppy disk is the save everyone knows; the words stay as the tooltip and the name read aloud. */
-  .saveicon { display: flex; align-items: center; gap: 5px; padding-inline: 9px; }
+  .saveicon { display: flex; align-items: center; gap: var(--sp-1-5); padding-inline: var(--sp-2); }
   .savetext { font-size: var(--fs-sm); }
   .edited { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
   .edited.clean { visibility: hidden; }
-  .edited .pill { color: var(--dirty); font-size: var(--fs-xs); white-space: nowrap; }
-  .send .main { border-radius: var(--r-md) 0 0 var(--r-md); white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; position: relative; isolation: isolate; }
-  .send .main kbd { font: 500 var(--fs-xs) var(--font, system-ui); padding: 0 5px; border-radius: var(--r-sm); background: var(--shine); color: inherit; text-shadow: none; }
+  .edited .pill { color: var(--dirty); font-size: var(--fs-sm); white-space: nowrap; }
+  .send .main { border-radius: var(--r-md) 0 0 var(--r-md); white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-2); position: relative; isolation: isolate; }
+  .send .main kbd { font: var(--fw-strong) var(--fs-sm) var(--font, system-ui); padding: 0 var(--sp-1-5); border-radius: var(--r-sm); background: var(--shine); color: inherit; text-shadow: none; }
   /* Inside the address bar the buttons are shorter than the bar, so it frames them. */
   .send .more { border-radius: 0 var(--r-md) var(--r-md) 0; display: inline-flex; align-items: center; justify-content: center; }
   .send .act.more { border-left: 1px solid var(--shade); }
-  .addr .send { margin-right: 4px; }
+  .addr .send { margin-right: var(--sp-1); }
   .addr .send button { min-height: var(--ctl-h); }
   .send:not(.savegrp) { gap: 0; }
   /* While a send runs the button is a stop button: the danger colour, a square, and the time so far. */
@@ -1224,27 +1252,27 @@
   .send .main::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--fail); opacity: 0; pointer-events: none; transition: opacity var(--t-fast) var(--ease-out); }
   .send.cancel .main::before { opacity: 1; }
   .stop { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
-  .elapsed { font: 500 var(--fs-xs) var(--mono); opacity: 0.85; }
+  .elapsed { font: var(--fw-strong) var(--fs-sm) var(--mono); opacity: 0.85; }
   /* The button stays dark; the disk takes the accent colour while there is something to save. */
   .savegrp .pending { color: var(--accent); }
-  .section { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .row { display: flex; flex-wrap: wrap; gap: 4px; }
-  .keepline { flex: 1 0 100%; display: flex; gap: 6px; align-items: center; }
+  .section { flex: 1; overflow: auto; padding: calc(var(--sp-3) + var(--sp-0-5)) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2-5); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+  .keepline { flex: 1 0 100%; display: flex; gap: var(--sp-1-5); align-items: center; }
   .row input {
-    flex: 1; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 8px;
+    flex: 1; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5) var(--sp-2);
     font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text;
   }
   .row .k { flex: 0 0 28%; }
-  .xchip { flex: none; align-self: center; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: var(--r-pill); font: var(--fs-xs) var(--mono); cursor: default; }
+  .xchip { flex: none; align-self: center; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px var(--sp-2); border-radius: var(--r-pill); font: var(--fs-sm) var(--mono); cursor: default; }
   .xchip.ok { background: var(--ok-t); color: var(--ok); }
   .xchip.none { background: var(--fail-t); color: var(--fail-text); }
   .x { border: 0; color: var(--muted); }
   code { font-family: var(--mono); }
-  .builtin { border-top: 1px solid var(--line); padding-top: 8px; }
-  .chain { margin: 0; padding-left: 18px; font: var(--fs-sm) var(--mono); }
-  .keepauth { margin-top: 8px; }
-  .fieldnote { margin: 0 0 6px; }
-  .implicit { margin: 4px 0 0; font-size: var(--fs-xs); }
-  .implicit code { font-size: var(--fs-xs); }
-  .pwwarn { flex: none; color: var(--warn); font-size: var(--fs-xs); white-space: nowrap; margin-right: 10px; }
+  .builtin { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
+  .chain { margin: 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); font: var(--fs-sm) var(--mono); }
+  .keepauth { margin-top: var(--sp-2); }
+  .fieldnote { margin: 0 0 var(--sp-1-5); }
+  .implicit { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); }
+  .implicit code { font-size: var(--fs-sm); }
+  .pwwarn { flex: none; color: var(--warn); font-size: var(--fs-sm); white-space: nowrap; margin-right: var(--sp-2-5); }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   // "Try a call": a sample call, and which example the replayer would answer it with, and why. The choosing is done by
   // the replayer's own code (Go), so what is shown here is never a second, different opinion.
   import AreaField from './AreaField.svelte'
@@ -63,7 +64,7 @@
   {#if answer}
     <h4>How it picked</h4>
     <ul class="steps">
-      {#each answer.steps as s, i (i)}<li class={s.mark}><span class="mk" aria-hidden="true">{mark[s.mark]}</span><span>{s.text}</span></li>{/each}
+      {#each answer.steps as s, i (i)}<li class={s.mark}><span class="mk" aria-hidden="true"><Mark g={mark[s.mark]} /></span><span>{s.text}</span></li>{/each}
     </ul>
     {#if answer.found}
       <p class="result" role="status">
@@ -80,13 +81,13 @@
   .try { margin-top: var(--sp-4); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); display: flex; flex-direction: column; gap: var(--sp-2); }
   header { display: flex; align-items: center; gap: var(--sp-2); }
   h3, h4 { margin: 0; font-size: var(--fs-md); }
-  h4 { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
+  h4 { font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-strong); }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
   .grid { display: grid; grid-template-columns: 1fr 260px; gap: var(--sp-3); align-items: start; }
   .steer { display: flex; flex-direction: column; gap: var(--sp-2); }
   .err { color: var(--fail-text); margin: 0; }
-  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
-  .steps li { display: flex; gap: 8px; }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+  .steps li { display: flex; gap: var(--sp-2); }
   .steps .yes .mk { color: var(--ok); }
   .steps .no .mk { color: var(--fail-text); }
   .steps .none { color: var(--muted); }

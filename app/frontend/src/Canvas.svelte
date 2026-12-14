@@ -673,6 +673,43 @@
     return { x: (x1 + at(b).x) / 2, y: (y1 + portY(b)) / 2 }
   }
 
+  // Keyboard: one card is in the tab order (the selected one, else the first); the arrow keys move to the nearest card in that
+  // direction and select it, Enter opens it (as a double-click does) and Space selects it. Keys of a control inside a card are its own.
+  // Before: every card was tabindex -1, so the canvas could not be reached or walked without a pointer.
+  const unitLabel = (u: Unit, title?: string) => `${title || u.nodes[u.core ?? 0] || 'Step'}${u.nodes.length > 1 && u.kind === 'strip' ? `, ${u.nodes.length} steps` : ''}`
+  function openUnitNow(u: Unit) {
+    if (u.kind === 'strip' && (u.nodes.length > 1 || u.collapsed)) oncollapse(u.id, !u.collapsed)
+    else if (onopen && (u.kind === 'request' || u.kind === 'card')) onopen(u.nodes[u.core ?? 0])
+  }
+  /** The nearest other card in a direction: it must lie that way from the centre, and across-the-way distance counts double. */
+  function neighbour(from: Unit, key: string): Unit | undefined {
+    const centre = (u: Unit) => ({ x: at(u).x + u.w / 2, y: at(u).y + u.h / 2 })
+    const c = centre(from)
+    let best: Unit | undefined
+    let bestScore = Infinity
+    for (const u of painted) {
+      if (u.id === from.id) continue
+      const o = centre(u)
+      const along = key === 'ArrowRight' ? o.x - c.x : key === 'ArrowLeft' ? c.x - o.x : key === 'ArrowDown' ? o.y - c.y : c.y - o.y
+      if (along <= 0) continue
+      const across = key === 'ArrowRight' || key === 'ArrowLeft' ? Math.abs(o.y - c.y) : Math.abs(o.x - c.x)
+      const score = along + across * 2
+      if (score < bestScore) { best = u; bestScore = score }
+    }
+    return best
+  }
+  function onunitkey(e: KeyboardEvent, u: Unit) {
+    if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.key === 'Enter') { e.preventDefault(); openUnitNow(u) }
+    else if (e.key === ' ') { e.preventDefault(); onselect(u.nodes[u.core ?? 0], e.shiftKey) }
+    else if (e.key.startsWith('Arrow')) {
+      const next = neighbour(u, e.key)
+      if (!next) return
+      e.preventDefault()
+      onselect(next.nodes[next.core ?? 0], e.shiftKey)
+      svg.querySelector<SVGGElement>(`[data-unit="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true })
+    }
+  }
   function onunit(e: PointerEvent, u: Unit) {
     e.stopPropagation()
     if (open && open.unit !== u.id) open = null
@@ -956,6 +993,7 @@
   // At the overview a group is one block that stands for its steps; a folded group is one unit already.
   const hidden = $derived(level === 'overview' ? hiddenInOverview(groups) : new Set<string>())
   const painted = $derived(paintOrder(units, selectedUnits, moving?.id, (u) => !!u.card).filter((u) => !hidden.has(u.id) && u.kind !== 'folded'))
+  const rovingId = $derived((units.find((u) => selectedUnits.has(u.id) && !hidden.has(u.id)) ?? painted[0])?.id ?? '')
   const resultOfGroup = (g: GroupBox) => rollup(g.steps, statuses)
   // The group whose toolbar shows: picked on its header, let go of when a step is picked.
   let pickedGroup = $state('')
@@ -1151,7 +1189,7 @@
       {@const card = cards[u.id]}
       {@const status = statusOf(u)}
       <g class="unit {u.kind} {status}" class:selected={selectedUnits.has(u.id)} class:pulse={pulse === u.id} class:dragging={moving?.id === u.id} class:blocked={!!link && blocked[u.id] !== undefined}
-        transform={`translate(${p.x} ${p.y})`} onpointerdown={(e) => onunit(e, u)} oncontextmenu={(e) => { const c = toCanvas(e.clientX, e.clientY); if (!oncontext || !c) return; e.preventDefault(); oncontext(stepAt(u, c.x, c.y), e) }} ondblclick={() => (u.kind === 'strip' && (u.nodes.length > 1 || u.collapsed) ? oncollapse(u.id, !u.collapsed) : onopen && (u.kind === 'request' || u.kind === 'card') && onopen(u.nodes[u.core ?? 0]))} role="button" tabindex="-1">
+        transform={`translate(${p.x} ${p.y})`} onpointerdown={(e) => onunit(e, u)} oncontextmenu={(e) => { const c = toCanvas(e.clientX, e.clientY); if (!oncontext || !c) return; e.preventDefault(); oncontext(stepAt(u, c.x, c.y), e) }} ondblclick={() => openUnitNow(u)} onkeydown={(e) => onunitkey(e, u)} data-unit={u.id} role="button" tabindex={u.id === rovingId ? 0 : -1} aria-label={unitLabel(u, card?.title)}>
         {#if u.card && card?.face}
           <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} skipped={card.skipped} breakpoint={card.break} paused={card.paused} note={card.skipNote} colour={card.color || undefined}
             toolbar={!!ontoolbar && editable && selection.length === 1 && selectedUnits.has(u.id) && !moving && !link}
@@ -1362,9 +1400,9 @@
     cursor: grab;
     touch-action: none;
   }
-  .lanelabel { fill: var(--accent); font-size: var(--cv-xs); font-weight: 600; pointer-events: none; }
+  .lanelabel { fill: var(--accent); font-size: var(--cv-xs); font-weight: var(--fw-strong); pointer-events: none; }
   .hk { fill: none; stroke: var(--muted); stroke-width: 1.5; }
-  .hklabel { fill: var(--muted); font-size: var(--cv-xs); letter-spacing: 0.03em; }
+  .hklabel { fill: var(--muted); font-size: var(--cv-sm); letter-spacing: var(--ls-wide); }
   .hkbar { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
   .hk.passed { fill: var(--ok); stroke: var(--ok); }
   .hk.failed, .hk.error { fill: var(--fail); stroke: var(--fail); }
@@ -1376,16 +1414,16 @@
   .addstub { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 4; }
   .addcase { cursor: pointer; }
   .addcase rect { fill: var(--panel); stroke: var(--accent); stroke-dasharray: 3 3; }
-  .addcase text { fill: var(--accent); font-size: var(--cv-xs); pointer-events: none; }
+  .addcase text { fill: var(--accent); font-size: var(--cv-sm); pointer-events: none; }
   .addcase:hover rect { fill: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
   /* Quiet until a step is selected: every value arc at full strength was a tangle, and the ones of the selected
      step are the ones being asked about. A quiet arc is still drawn solid and visible, so it is found, not lost. */
   .data { fill: none; stroke: var(--data); stroke-width: 1.4; opacity: 0.3; pointer-events: none; transition: opacity var(--t-base) var(--ease-out), stroke-width var(--t-base) var(--ease-out); }
   .data.hot { opacity: 1; stroke-width: 2; stroke-dasharray: 6 4; }
-  .datalabel { fill: var(--data); font-size: var(--cv-xs); opacity: 0; pointer-events: none; transition: opacity var(--t-base) var(--ease-out); }
-  .datalabel.hot { opacity: 1; font-weight: 600; }
-  .edgelabel { fill: var(--muted); font-size: var(--cv-xs); font-style: italic; pointer-events: none; }
-  .branchlabel { fill: var(--accent); font-size: var(--cv-xs); font-weight: 600; pointer-events: none; }
+  .datalabel { fill: var(--data); font-size: var(--cv-sm); opacity: 0; pointer-events: none; transition: opacity var(--t-base) var(--ease-out); }
+  .datalabel.hot { opacity: 1; font-weight: var(--fw-strong); }
+  .edgelabel { fill: var(--muted); font-size: var(--cv-sm); font-style: italic; pointer-events: none; }
+  .branchlabel { fill: var(--accent); font-size: var(--cv-xs); font-weight: var(--fw-strong); pointer-events: none; }
   .edge.branch { stroke-dasharray: none; }
   .lane { fill: none; stroke: var(--line); stroke-dasharray: 6 5; pointer-events: none; }
   /* A loop's box: a solid, softly filled outline, so what is in it reads as grouped under the loop. */
@@ -1403,7 +1441,7 @@
   .edgex path { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
   .switch { cursor: pointer; }
   .switch rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; filter: var(--float); }
-  .switch text { fill: var(--muted); font-size: var(--cv-sm); font-weight: 600; pointer-events: none; }
+  .switch text { fill: var(--muted); font-size: var(--cv-sm); font-weight: var(--fw-strong); pointer-events: none; }
   .switch .tick { fill: none; stroke: transparent; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .switch.on text { fill: var(--text); }
   .switch.on rect { stroke: var(--chip, var(--accent)); }
@@ -1447,6 +1485,8 @@
   /* While a link is drawn, a step it would be refused on is dimmed. */
   .unit.blocked { opacity: 0.35; }
   .slotlabel.refused { fill: var(--fail); }
+  /* The keyboard's place on the canvas: a ring of glow around the whole card (an outline does not draw on an SVG group in every engine). */
+  .unit:focus-visible { outline: none; filter: drop-shadow(0 0 1.5px var(--accent)) drop-shadow(0 0 1.5px var(--accent)) drop-shadow(0 0 4px var(--accent)); }
   .unit.selected rect { stroke: var(--accent); stroke-width: 2.5; filter: drop-shadow(0 0 10px var(--accent)); }
   .unit.dragging rect { stroke: var(--accent); }
   .unit text { pointer-events: none; }
@@ -1464,7 +1504,7 @@
   .dot.passed { fill: var(--ok); }
   .dot.failed, .dot.error, .dot.aborted { fill: var(--fail); }
   .dot.running { fill: var(--accent); animation: pulse-soft 1.1s ease-in-out infinite; }
-  .result { fill: var(--muted); font-size: var(--cv-xs); }
+  .result { fill: var(--muted); font-size: var(--cv-sm); }
   .result.failed, .result.error { fill: var(--fail); }
   .port { fill: var(--bg); stroke: var(--muted); stroke-width: 1.6; opacity: 0; cursor: crosshair; transition: opacity 0.15s; }
   .unit:hover .port, .unit.selected .port { opacity: 1; }
@@ -1472,20 +1512,20 @@
   .port:hover { fill: var(--accent); stroke: var(--accent); }
   .linking.wire { stroke: var(--data); }
   .linking { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; fill: none; pointer-events: none; }
-  .kind { fill: var(--muted); font-size: var(--cv-xs); }
-  .id { fill: var(--text); font-size: var(--cv-md); font-weight: 600; }
+  .kind { fill: var(--muted); font-size: var(--cv-sm); }
+  .id { fill: var(--text); font-size: var(--cv-md); font-weight: var(--fw-strong); }
   .slot { fill: var(--accent); pointer-events: none; }
-  .slotlabel { fill: var(--accent); font-size: var(--cv-xs); pointer-events: none; }
+  .slotlabel { fill: var(--accent); font-size: var(--cv-sm); pointer-events: none; }
   .ghost { pointer-events: none; opacity: 0.85; }
   .ghost rect { fill: var(--accent); }
-  .ghost text { fill: var(--on-accent); font-size: var(--cv-xs); font-weight: 600; }
+  .ghost text { fill: var(--on-accent); font-size: var(--cv-xs); font-weight: var(--fw-strong); }
   .rowpanel {
     position: absolute;
     z-index: 5;
     box-sizing: border-box;
     max-height: 60%;
     overflow: auto;
-    padding: 12px;
+    padding: var(--sp-3);
     background: var(--raised);
     border: 1px solid var(--accent);
     border-radius: var(--r-xl);
@@ -1512,8 +1552,8 @@
     bottom: 16px;
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 3px;
+    gap: var(--sp-0-5);
+    padding: var(--sp-1);
     background: var(--raised);
     border: 1px solid var(--line);
     border-radius: var(--r-pill);
@@ -1521,13 +1561,13 @@
   }
   .bar button.on { color: var(--accent); background: var(--tint-accent); }
   .bar span { min-width: 44px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .bar button { min-height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-pill); color: var(--text); background: none; font: inherit; }
+  .bar button { min-height: 26px; padding: 0 var(--sp-2-5); border: 0; border-radius: var(--r-pill); color: var(--text); background: none; font: inherit; }
   button {
     background: transparent;
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    padding: 3px 10px;
+    padding: var(--sp-1) var(--sp-2-5);
     font: inherit;
   }
   button:hover:not(:disabled) { background: var(--raised-3); }

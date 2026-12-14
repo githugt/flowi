@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import EmptyState from './EmptyState.svelte'
   import { dock as rise } from './lib/motion'
   // What a step did in the last run, under its card: tabs by kind of step (Input, Output and Checks for a request,
@@ -72,7 +73,7 @@
         <MessageFeed messages={data.messages} />
       {:else if tab === 'checks'}
         {#each data.tests as t}
-          <div class="test" class:fail={!t.passed}>{t.passed ? '✓' : '✗'} {t.name}{#if t.detail}<pre>{t.detail}</pre>{/if}</div>
+          <div class="test" class:fail={!t.passed}><Mark g={t.passed ? '✓' : '✗'} /> {t.name}{#if t.detail}<pre>{t.detail}</pre>{/if}</div>
         {/each}
       {:else if tab === 'problems'}
         {#each data.diags as d}<pre class="diag">{d}</pre>{/each}
@@ -94,19 +95,19 @@
 
 <style>
   .dock { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: hidden; max-height: 320px; }
-  .tabbar { padding: 6px 8px 0; }
-  .tabs { display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
-  .pin { background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); border-radius: var(--r-md); border: 1px solid var(--line); padding: 1px 8px; margin-bottom: 4px; }
+  .tabbar { padding: var(--sp-1-5) var(--sp-2) 0; }
+  .tabs { display: flex; align-items: center; gap: var(--sp-0-5); padding: var(--sp-1-5) var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+  .pin { background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); border-radius: var(--r-md); border: 1px solid var(--line); padding: 1px var(--sp-2); margin-bottom: var(--sp-1); }
   .pin.on { color: var(--accent); border-color: var(--accent); }
   .grow { flex: 1; }
-  .body { padding: 8px 12px; overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-  .foot { display: flex; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
-  .status { font-weight: 700; }
+  .body { padding: var(--sp-2) var(--sp-3); overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .foot { display: flex; gap: var(--sp-3); padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
+  .status { font-weight: var(--fw-bold); }
   .status.passed { color: var(--ok); }
   .status.failed, .status.error, .status.aborted { color: var(--fail-text); }
   .test { font-size: var(--fs-sm); color: var(--ok); }
   .test.fail { color: var(--fail-text); }
-  pre { margin: 2px 0 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+  pre { margin: var(--sp-0-5) 0 0; font: var(--fs-sm) var(--mono); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
   .diag { color: var(--fail-text); }
   .fmt { align-self: flex-end; }
 </style>

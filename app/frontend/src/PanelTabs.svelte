@@ -50,6 +50,6 @@
 
 <Tabs {label} size="sm" bare items={shown} {active} {onpick} {after} />
 {#if hidden.length}
-  <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!at} aria-label="More panels: {hidden.map((t) => t.label).join(', ')}" title="More panels: {hidden.map((t) => t.label).join(', ')}" onclick={(e) => (at = at ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { above: true }))}>More <Icon name="chevu" size={12} /></Button>
+  <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!at} aria-label="More panels: {hidden.map((t) => t.label).join(', ')}" title="More panels: {hidden.map((t) => t.label).join(', ')}" onclick={(e) => (at = at ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { above: true }))}>More <Icon name="chevu" size="xs" /></Button>
   {#if at}<Menu {at} minWidth={170} label="More panels" items={menu} onclose={() => (at = null)} />{/if}
 {/if}

@@ -28,12 +28,12 @@
 
 <span class="conn">
   <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!at} title="Start the address with a named connection" onclick={(e) => (at = anchorAt(e.currentTarget.getBoundingClientRect()))}>
-    <Icon name="globe" size={14} /> Connections <Icon name="chevd" size={12} />
+    <Icon name="globe" size="sm" /> Connections <Icon name="chevd" size="xs" />
   </Button>
   {#if at}<Menu {at} minWidth={260} label="Connections" {items} onclose={() => (at = null)} />{/if}
 </span>
 
 <style>
   /* One of the segments of the address field, set apart from the next by the same hairline as the method. */
-  .conn { display: flex; align-items: center; align-self: stretch; flex: none; padding: 0 4px; border-right: 1px solid var(--line); white-space: nowrap; }
+  .conn { display: flex; align-items: center; align-self: stretch; flex: none; padding: 0 var(--sp-1); border-right: 1px solid var(--line); white-space: nowrap; }
 </style>

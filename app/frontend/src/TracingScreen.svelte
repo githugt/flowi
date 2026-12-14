@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
   import ScreenPage from './ScreenPage.svelte'
   // Where flowi's traces go: the address of the person's own OpenTelemetry collector. This is their data sent to
   // their own server, so it is kept apart from Usage reporting, which says what is sent to the project.
@@ -104,7 +105,7 @@
         {#if view.test.state === 'testing'}
           <span class="muted">Sending…</span>
         {:else if view.test.state === 'ok'}
-          <span class="ok">✓ {view.test.message}</span>
+          <span class="ok"><Icon name="check" size="xs" /> {view.test.message}</span>
         {:else if view.test.state === 'failed'}
           <span class="err">{view.test.message}</span>
         {/if}
@@ -121,26 +122,26 @@
 {/if}
 
 <style>
-  h2 { margin: 0 0 8px; }
-  h4 { margin: 24px 0 6px; }
+  h2 { margin: 0 0 var(--sp-2); }
+  h4 { margin: var(--sp-6) 0 var(--sp-1-5); }
   .expl { line-height: 1.5; }
-  .state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: calc(var(--sp-3) + var(--sp-0-5)) 0 var(--sp-1-5); padding: var(--sp-2-5) calc(var(--sp-3) + var(--sp-0-5)); border: 1px solid var(--line); border-radius: var(--r-lg); }
   .state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .state.on { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
   .state.on .dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-t); }
-  .err { color: var(--fail-text); margin: 6px 0; }
+  .err { color: var(--fail-text); margin: var(--sp-1-5) 0; }
   .ok { color: var(--ok); }
-  .form { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
-  .row { display: flex; flex-direction: column; gap: 6px; }
-  .name { font-weight: 600; }
+  .form { display: flex; flex-direction: column; gap: calc(var(--sp-4) + var(--sp-0-5)); margin-top: var(--sp-4); }
+  .row { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .name { font-weight: var(--fw-strong); }
   .hint { color: var(--muted); font-size: var(--fs-sm); }
-  .have { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .chip { display: inline-flex; gap: 6px; padding: 2px 10px; border: 1px solid var(--line); border-radius: var(--r-pill); font: var(--fs-sm) var(--mono, ui-monospace, monospace); }
+  .have { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5); }
+  .chip { display: inline-flex; gap: var(--sp-1-5); padding: var(--sp-0-5) var(--sp-2-5); border: 1px solid var(--line); border-radius: var(--r-pill); font: var(--fs-sm) var(--mono, ui-monospace, monospace); }
   .chip i { font-style: normal; color: var(--muted); }
-  textarea { box-sizing: border-box; width: 100%; padding: 6px 8px; font: var(--fs-sm) var(--mono, ui-monospace, monospace); resize: vertical; }
+  textarea { box-sizing: border-box; width: 100%; padding: var(--sp-1-5) var(--sp-2); font: var(--fs-sm) var(--mono, ui-monospace, monospace); resize: vertical; }
   textarea:focus { border-color: var(--accent); }
   textarea::placeholder { color: var(--muted); }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .holds { margin: 0; padding-left: 20px; line-height: 1.6; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2-5); }
+  .holds { margin: 0; padding-left: var(--sp-5); line-height: 1.6; color: var(--muted); }
   code { font: var(--fs-sm) var(--mono, ui-monospace, monospace); }
 </style>

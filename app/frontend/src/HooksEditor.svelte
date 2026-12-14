@@ -69,12 +69,12 @@
 
 <style>
   .hooks { position: absolute; inset: 0; display: flex; flex-direction: column; }
-  header { height: var(--head-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
-  .dirty { color: var(--accent); font-size: var(--fs-xs); }
-  .err { margin: 0; padding: 6px 12px; color: var(--fail-text); }
+  header { height: var(--head-h); flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); }
+  .dirty { color: var(--accent); font-size: var(--fs-sm); }
+  .err { margin: 0; padding: var(--sp-1-5) var(--sp-3); color: var(--fail-text); }
   .phases { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; }
   section { display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--line); }
-  h4 { margin: 0; padding: 6px 12px; font-size: var(--fs-sm); }
-  .muted { color: var(--muted); font-weight: 400; }
+  h4 { margin: 0; padding: var(--sp-1-5) var(--sp-3); font-size: var(--fs-sm); }
+  .muted { color: var(--muted); font-weight: var(--fw-normal); }
   .canvas { flex: 1; min-height: 0; position: relative; }
 </style>

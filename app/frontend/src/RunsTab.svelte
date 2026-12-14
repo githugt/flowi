@@ -121,7 +121,7 @@
        Before: it was a ghost button on the list header, and for a while a second one in the flow's toolbar. -->
   {#if runs.length}
     <div class="inspect">
-      <Button variant="primary" title="Open the latest run in the run inspector in the footer: what happened, and what changed since the last run that passed" onclick={() => toggleInspector(view.node, runs[0].id)}><Icon name="search" size={14} /> Inspect latest run</Button>
+      <Button variant="primary" title="Open the latest run in the run inspector in the footer: what happened, and what changed since the last run that passed" onclick={() => toggleInspector(view.node, runs[0].id)}><Icon name="search" size="sm" /> Inspect latest run</Button>
       <p>What happened in the last run, and what changed since a run last passed.</p>
     </div>
   {/if}
@@ -189,7 +189,7 @@
             <td>{d.before || '–'}</td>
             <td>→</td>
             <td>{d.after || '–'}</td>
-            <td class="gap">{d.gap}{#if changedBody(d.step)}<span class="chev"><Button variant="link" small aria-expanded={open === d.step} title="Its outputs differ: click to see how" onclick={(e) => { e.stopPropagation(); open = open === d.step ? null : d.step }}><Icon name={open === d.step ? 'chevd' : 'chevr'} size={12} /> outputs</Button></span>{/if}</td>
+            <td class="gap">{d.gap}{#if changedBody(d.step)}<span class="chev"><Button variant="link" small aria-expanded={open === d.step} title="Its outputs differ: click to see how" onclick={(e) => { e.stopPropagation(); open = open === d.step ? null : d.step }}><Icon name={open === d.step ? 'chevd' : 'chevr'} size="xs" /> outputs</Button></span>{/if}</td>
           </tr>
           {#if open === d.step && depth?.steps?.[d.step]}
             <tr class="lines"><td colspan="5">
@@ -218,23 +218,23 @@
 </div>
 
 <style>
-  .muted, .last { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .since { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); padding: 4px 8px; border-radius: var(--r-md); background: var(--fail-t); }
+  .muted, .last { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
+  .since { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--fail-t); }
   .trend { margin: 0 0 var(--sp-2); font-family: var(--mono); font-size: var(--fs-sm); }
-  .listhead { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); }
+  .listhead { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
   .listhead > span { flex: 1; }
   .inspect { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
-  .inspect :global(button) { width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 6px; }
-  .inspect p { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+  .inspect :global(button) { width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+  .inspect p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
   /* The wrapper holds its own margins, so the height that opens and closes is the whole of the run's place. */
   .runitem { display: flow-root; }
   .runrow { display: flex; align-items: center; gap: var(--sp-2); }
   .runrow .run { flex: 1; min-width: 0; }
-  .acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-1) 28px; }
+  .acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-1) calc(var(--sp-6) + var(--sp-1)); }
   .run {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     width: 100%;
     text-align: left;
     background: none;
@@ -242,22 +242,22 @@
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
-    padding: 4px 6px;
+    padding: var(--sp-1) var(--sp-1-5);
     border-radius: var(--r-md);
   }
   .run:hover { background: var(--tint-hover); }
   .run.active { background: var(--tint-sel); }
-  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); color: var(--bg); font-size: var(--fs-xs); font-weight: 700; line-height: 14px; text-align: center; flex: none; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); color: var(--bg); font-size: var(--fs-xs); font-weight: var(--fw-bold); line-height: 14px; text-align: center; flex: none; }
   .dot.passed { background: var(--ok); }
   .dot.failed, .dot.error, .dot.aborted { background: var(--fail); }
-  h5 { margin: 10px 0 4px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
+  h5 { margin: var(--sp-2-5) 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
   table { width: 100%; font-size: var(--fs-sm); border-collapse: collapse; }
-  td { padding: 2px 4px; }
+  td { padding: var(--sp-0-5) var(--sp-1); }
   .changed td { color: var(--accent); }
   .gap { color: var(--muted); text-align: right; }
-  .pick { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .pick { display: flex; align-items: center; gap: var(--sp-1-5); margin-bottom: var(--sp-1-5); }
   tr.body { cursor: default; }
   tr.body:hover td { background: var(--tint-hover); }
-  .chev { margin-left: 8px; }
+  .chev { margin-left: var(--sp-2); }
   .val { font-family: var(--mono); word-break: break-all; }
 </style>

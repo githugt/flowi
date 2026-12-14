@@ -51,8 +51,8 @@ Thunder Client, HAR, `.http` files and curl commands.
 
 ## Requests
 
-One editor covers every kind of request: `{{templates}}` from environments, secrets and generators, several **versions**
-of a request, **hooks**, checks on the answer, values extracted from it, pinned examples and a history of responses.
+One editor covers every kind of request: `{{templates}}` from environments, secrets and generators, several **variants**
+of a request, **hooks**, assertions on the answer, values extracted from it, pinned examples and a history of responses.
 The collage above shows six real answers: an HTTP login whose token feeds the next step, a gRPC call found by server
 reflection, an SQS message sent and read back, a NATS request that waits for its reply, a PostgreSQL query with a
 parameter, and a SQL query over a CSV file.
@@ -67,8 +67,10 @@ connection when it opens, and is masked everywhere it could show.
 
 ![Receiving server-sent events, with message requests for each protocol in the tree](app/docs/images/async-messages.png)
 
-A **flowi overlay** is a named variant you lay over a request when you send it: the same call as a VIP customer, over a
-slow connection, or with a bad token. Flowi shows what it changes before it writes anything.
+A **scenario** is a named set of changes you lay over a request when you send it: the same call as a VIP customer, over a
+slow connection, or with a bad token. Flowi shows what it changes before it writes anything. (Scenarios are stored as
+`overlays/*.flowi-overlay.yaml` and the CLI still calls them overlays; an **OpenAPI Overlay** is a different thing, a file
+that edits an API description.)
 
 ## Flows
 
@@ -83,8 +85,9 @@ and asserts the result. Loops are boxes: the steps inside repeat, and the run lo
 
 Every step has **outcomes**: success and failure to begin with, and you can add your own, such as "401" or "slow". Drag
 from an outcome to the step that should run when it happens, so a failed login can lead somewhere instead of stopping
-the run. The **Checks** menu runs a flow across a matrix of environments and overlays, checks that another user cannot
-reach what the flow made, looks for drift, and draws a sequence diagram of the last run.
+the run. The **Analyze** menu runs a flow across a matrix of environments and scenarios, checks that another user cannot
+reach what the flow made, looks for drift, and draws a sequence diagram of the last run. **Run in CI…** in the Run
+menu shows the command, a JUnit report option, GitHub Actions and GitLab CI jobs and the secrets a job needs.
 
 Every flow is also a readable file you can edit in the **Code** view, written as an
 [Arazzo](https://spec.openapis.org/arazzo/latest.html) workflow so that other tools can read it. Flows export to Arazzo
@@ -202,7 +205,7 @@ my-collection/
 ├─ blueprints/
 │  └─ two-calls.blueprint.yaml      a flow or hook blueprint
 ├─ overlays/
-│  └─ vip.flowi-overlay.yaml        a named variant laid over a request when it is sent
+│  └─ vip.flowi-overlay.yaml        a scenario, laid over a request when it is sent
 ├─ descriptions/
 │  ├─ requests.openapi.yaml         written by Flowi from the requests, rewritten after every change: do not edit
 │  ├─ requests.asyncapi.yaml        the same for message requests

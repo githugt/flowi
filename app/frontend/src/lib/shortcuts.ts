@@ -16,6 +16,29 @@ export const CANVAS_GESTURES = [
   'Ctrl+scroll or two-finger scroll: move the view (Shift+scroll sideways)',
 ]
 
+/** One heading of the shortcut sheet and its lines. */
+export interface ShortcutGroup {
+  title: string
+  lines: string[]
+}
+
+/** The shortcut sheet as groups: the window's keys, then the canvas gestures. */
+export function shortcutGroups(mac: boolean): ShortcutGroup[] {
+  const text = shortcutSheet(mac)
+  const [window, , canvas] = text.split('\n\n')
+  return [
+    { title: 'In the window', lines: window.split('\n') },
+    { title: 'On the flow canvas', lines: canvas.split('\n').map((l) => l.replace(/^· /, '')) },
+  ]
+}
+
+/** The groups with only the lines that hold every word of the query (case does not matter); empty groups go. */
+export function filterShortcuts(groups: ShortcutGroup[], query: string): ShortcutGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return groups
+  return groups.map((g) => ({ ...g, lines: g.lines.filter((l) => words.every((w) => l.toLowerCase().includes(w))) })).filter((g) => g.lines.length)
+}
+
 /** The text of the shortcut sheet: the menu shortcuts, tab keys, then the canvas gestures. */
 export function shortcutSheet(mac: boolean): string {
   const key = (s: string) => (mac ? s.replace('Ctrl+Shift+', '⇧⌘').replace('Ctrl+', '⌘') : s)

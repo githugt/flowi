@@ -33,6 +33,7 @@ import (
 	"github.com/githugt/flowi/lib/importers/postman"
 	"github.com/githugt/flowi/lib/importers/thunderclient"
 	"github.com/githugt/flowi/lib/internal/names"
+	"github.com/githugt/flowi/lib/internal/respdocs"
 	"github.com/githugt/flowi/lib/internal/textenc"
 	"github.com/githugt/flowi/lib/internal/yamldoc"
 	"github.com/githugt/flowi/lib/mermaid"
@@ -428,7 +429,7 @@ func (w *Workspace) planOpenAPI(c model.Collection, src ImportSource) (map[strin
 	for _, req := range r.Requests {
 		req, mergeDiags := mergeWithExisting(c, base, req)
 		diags = append(diags, mergeDiags...)
-		if err := w.planRequest(c, req, r.Schemas[req.Path], ids, files, &diags); err != nil {
+		if err := w.planRequest(c, req, r.Schemas[req.Path], r.Responses[req.Path], ids, files, &diags); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -588,7 +589,7 @@ func titleOf(data []byte) string {
 	return title
 }
 
-func (w *Workspace) planRequest(c model.Collection, req model.Request, schemas map[string]map[string]any, ids map[model.ID]model.ID, files map[string][]byte, diags *diag.List) error {
+func (w *Workspace) planRequest(c model.Collection, req model.Request, schemas map[string]map[string]any, docs map[string]respdocs.Docs, ids map[model.ID]model.ID, files map[string][]byte, diags *diag.List) error {
 	file, err := w.planRequestFile(c, req, ids, files, diags)
 	if err != nil {
 		return err
@@ -596,12 +597,15 @@ func (w *Workspace) planRequest(c model.Collection, req model.Request, schemas m
 	dir := strings.TrimSuffix(file, ".req.yaml") + ".schemas"
 	for version, byStatus := range schemas {
 		for status, schema := range byStatus {
-			data, err := json.MarshalIndent(schema, "", "  ")
+			data, err := json.MarshalIndent(markOpenAPISchema(schema), "", "  ")
 			if err != nil {
 				return fmt.Errorf("encoding the %s %s schema of %s: %w", version, status, req.Path, err)
 			}
 			files[filepath.Join(dir, version+"-"+status+".json")] = append(data, '\n')
 		}
+	}
+	if err := planResponseDocs(dir, docs, files); err != nil {
+		return err
 	}
 	return planStaleSchemas(dir, files)
 }

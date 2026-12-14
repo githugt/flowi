@@ -73,7 +73,7 @@
   <g transform={`translate(${place.x} ${place.y})`} class="edgecard {role}" role="group" aria-label={title}>
     <rect class="body" width={place.w} height={place.h} rx="14" />
     <rect class="tile" x="12" y="9" width="28" height="28" rx="8" style:fill={`var(${isStart ? '--c-teal' : '--c-purple'})`} />
-    <g class="tileicon" transform="translate(16 13)" style:--ink={isStart ? 'var(--on-c-teal)' : 'var(--on-c-purple)'}><Icon name={isStart ? 'stream' : 'extract'} size={20} /></g>
+    <g class="tileicon" transform="translate(16 13)" style:--ink={isStart ? 'var(--on-c-teal)' : 'var(--on-c-purple)'}><Icon name={isStart ? 'stream' : 'extract'} size="lg" /></g>
     <text class="title" x="50" y="28">{title}</text>
     <g transform={`translate(0 ${CARD.header})`}>
       {#if face.badge}
@@ -90,7 +90,7 @@
         onpointerdown={(e) => down(i, e)} onclick={(e) => !isStart && onrow?.(row.key, e)} onkeydown={() => {}}>
         <title>{row.summary}</title>
         <rect class="rowhit" x="6" {y} width={place.w - 12} height={CARD.row} rx="8" />
-        <g class="rowicon" transform={`translate(16 ${y + 9})`}><Icon name={row.icon || 'variables'} size={16} /></g>
+        <g class="rowicon" transform={`translate(16 ${y + 9})`}><Icon name={row.icon || 'variables'} size="md" /></g>
         <text class="rowtext" x="42" y={y + 22}>{clipWidth(row.summary, Math.floor((place.w - 42 - 34) / 7.2))}</text>
         {#if isStart && editable}<text class="grip" x={place.w - 24} y={y + 22}>⋮⋮</text>{/if}
       </g>
@@ -116,9 +116,9 @@
   .body { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; filter: var(--float); }
   .tile { stroke: none; }
   .tileicon { color: var(--ink, var(--on-tile)); pointer-events: none; }
-  .title { fill: var(--text); font-size: var(--cv-lg); font-weight: 600; pointer-events: none; }
+  .title { fill: var(--text); font-size: var(--cv-lg); font-weight: var(--fw-strong); pointer-events: none; }
   .badge { fill: color-mix(in srgb, var(--accent) 24%, transparent); }
-  .badgetext { fill: var(--accent); font-size: var(--cv-xs); font-weight: 700; letter-spacing: 0.04em; pointer-events: none; }
+  .badgetext { fill: var(--accent); font-size: var(--cv-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); pointer-events: none; }
   .subtext { fill: var(--muted); font-size: var(--cv-md); pointer-events: none; }
   .row { cursor: pointer; }
   .row.lifted { opacity: 0.85; }
@@ -133,7 +133,7 @@
   .port { fill: var(--bg); stroke: var(--muted); stroke-width: 2; pointer-events: none; }
   .ghost { cursor: pointer; }
   .ghost rect { fill: transparent; stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 5 4; }
-  .ghost text { fill: var(--muted); font-size: var(--cv-md); font-weight: 600; pointer-events: none; }
+  .ghost text { fill: var(--muted); font-size: var(--cv-md); font-weight: var(--fw-strong); pointer-events: none; }
   .ghost:hover rect { stroke: var(--accent); }
   .ghost:hover text { fill: var(--text); }
 </style>

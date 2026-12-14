@@ -12,8 +12,8 @@
 </div>
 
 <style>
-  .cli { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
-  .row { display: flex; align-items: center; gap: 8px; }
-  code { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunk); font: var(--fs-sm) var(--mono, ui-monospace, monospace); overflow-x: auto; white-space: nowrap; -webkit-user-select: text; user-select: text; }
+  .cli { display: flex; flex-direction: column; gap: var(--sp-1); margin: var(--sp-2) 0; }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
+  .row { display: flex; align-items: center; gap: var(--sp-2); }
+  code { flex: 1; min-width: 0; padding: var(--sp-1-5) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunk); font: var(--fs-sm) var(--mono, ui-monospace, monospace); overflow-x: auto; white-space: nowrap; -webkit-user-select: text; user-select: text; }
 </style>

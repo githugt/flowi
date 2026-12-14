@@ -294,7 +294,7 @@ func (s *RequestService) SaveSpecExport(file, text string) (string, error) {
 		return "", err
 	}
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		return "", fmt.Errorf("saving the overlay: %w", err)
+		return "", fmt.Errorf("saving the OpenAPI Overlay: %w", err)
 	}
 	return path, nil
 }

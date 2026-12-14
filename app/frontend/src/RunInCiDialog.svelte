@@ -1,0 +1,86 @@
+<script lang="ts">
+  // "Run in CI…": what to put in a pipeline to run what is open, as a person would type it. The command for the flow, the
+  // collection or the marked rows, the same with a JUnit report, a job for GitHub Actions and one for GitLab CI, and the
+  // environment variables that give the job the environment's secrets. It shows names only: a secret's value never
+  // reaches this dialog. The commands use only flags `flowi run` has (cli/internal/cli/run.go).
+  import { onMount } from 'svelte'
+  import { CIService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import type { CIPlan } from '../bindings/github.com/githugt/flowi/app/internal/vm'
+  import { errorText } from './lib/errors'
+  import Button from './Button.svelte'
+  import CopyButton from './CopyButton.svelte'
+  import Modal from './Modal.svelte'
+  import Segmented from './Segmented.svelte'
+
+  let { nodes, env, onclose }: { nodes: string[]; env: string; onclose: () => void } = $props()
+
+  let plan = $state<CIPlan | null>(null)
+  let problem = $state('')
+  let job = $state<'github' | 'gitlab'>('github')
+
+  onMount(async () => {
+    try {
+      plan = (await CIService.Plan(nodes, env)) as CIPlan
+    } catch (e) {
+      problem = errorText(e)
+    }
+  })
+</script>
+
+<Modal title="Run in CI" width={640} maxHeight="86vh" scroll {onclose}>
+  {#if problem}
+    <p class="problem" role="alert">{problem}</p>
+  {:else if !plan}
+    <p class="muted">Working out the command…</p>
+  {:else}
+    <p class="muted lead">Runs {plan.scope}{env ? ` in ${env}` : ''}. The job reads the collection from your repository, so commit it first.</p>
+
+    <h4>Command</h4>
+    {#each plan.commands as c (c)}
+      <div class="row"><code>{c}</code><CopyButton small text={c} what="the command" /></div>
+    {/each}
+
+    <h4>With a JUnit report</h4>
+    <p class="muted small">CI shows a JUnit file as a test report. The file is written next to where the command runs.</p>
+    {#each plan.junit as c (c)}
+      <div class="row"><code>{c}</code><CopyButton small text={c} what="the command with a JUnit report" /></div>
+    {/each}
+
+    <h4>Job file</h4>
+    <Segmented label="CI system" value={job} onpick={(id) => (job = id as 'github' | 'gitlab')} items={[{ id: 'github', label: 'GitHub Actions' }, { id: 'gitlab', label: 'GitLab CI' }]} />
+    <div class="snippet">
+      <pre aria-label={job === 'github' ? 'GitHub Actions job' : 'GitLab CI job'}>{job === 'github' ? plan.github : plan.gitlab}</pre>
+      <CopyButton small text={job === 'github' ? plan.github : plan.gitlab} what={job === 'github' ? 'the GitHub Actions job' : 'the GitLab CI job'} />
+    </div>
+
+    <h4>Secrets the job needs</h4>
+    {#if plan.secrets.length}
+      <p class="muted small">Give the job each of these as a secret variable of your CI. Flowi shows the names only, never the values.</p>
+      <ul class="secrets">
+        {#each plan.secrets as s (s)}<li><code>{s}</code><CopyButton small text={s} what="the variable name" /></li>{/each}
+      </ul>
+    {:else if env}
+      <p class="muted small">The environment {env} declares no secret, so the job needs none.</p>
+    {:else}
+      <p class="muted small">No environment is selected. Choose one to see the secrets it needs, named <code>FLOWI_SECRET_&lt;ENV&gt;_&lt;NAME&gt;</code>.</p>
+    {/if}
+  {/if}
+  {#snippet actions()}
+    <Button type="button" variant="primary" onclick={onclose}>Close</Button>
+  {/snippet}
+</Modal>
+
+<style>
+  h4 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); }
+  .lead { margin: 0; }
+  .small { font-size: var(--fs-sm); margin: 0 0 var(--sp-1); }
+  .row { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1); }
+  code { padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunk); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; }
+  .row code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+  .snippet { position: relative; margin-top: var(--sp-2); }
+  .snippet :global(button) { position: absolute; top: var(--sp-1); right: var(--sp-1); }
+  pre { margin: 0; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunk); font: var(--fs-sm) var(--mono); overflow: auto; max-height: 260px; -webkit-user-select: text; user-select: text; }
+  .secrets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .secrets li { display: flex; align-items: center; gap: var(--sp-2); }
+  .problem { color: var(--fail-text); }
+</style>

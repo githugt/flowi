@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
   import { onDestroy, type ComponentProps } from 'svelte'
   import Button from './Button.svelte'
   import { copy } from './lib/clip'
@@ -30,7 +31,7 @@
   onDestroy(() => clearTimeout(timer))
 </script>
 
-<Button {...rest} onclick={click}><span class="swap"><span class="label" class:gone={done}>{label}</span><span class="said" class:on={done} aria-hidden="true"><span class="tick">✓</span> Copied</span></span></Button>
+<Button {...rest} onclick={click}><span class="swap"><span class="label" class:gone={done}>{label}</span><span class="said" class:on={done} aria-hidden="true"><span class="tick"><Icon name="check" size="xs" /></span> Copied</span></span></Button>
 
 <style>
   .swap { display: inline-grid; justify-items: center; }

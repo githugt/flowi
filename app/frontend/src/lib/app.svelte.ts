@@ -22,7 +22,7 @@ import { needsNote, type NeedsYouItem } from './home'
 import { readDismissedNeeds } from './needsdismissed'
 import type { PastedKind } from './paste'
 import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../bindings/github.com/githugt/flowi/app/internal/bridge'
-import type { EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
+import type { LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from './theme'
 import { rememberTheme } from './themecache'
 import { rememberClosed, takeReopen, type ClosedTab } from './closedtabs'
@@ -33,12 +33,14 @@ import { inkForChosenAccent } from './contrast'
 import { ClosedSet } from './closedset'
 import { copy } from './clip'
 import { sameData, sameRaw } from './same'
+import { keepBody, forgetBodyText } from './bodyecho'
+import { appendLog } from './panelslog'
+import { flowCatalogs } from './flowcatalogs.svelte'
 import { holdingReceived, keepResponse, missingResponse } from './received'
 import { helpUrl } from './helplinks'
 import { openExternal } from './openurl'
 import { quoteFamily } from './fontfamily'
-import { isMac, type PaletteContext } from './commands'
-import { shortcutSheet } from './shortcuts'
+import type { PaletteContext } from './commands'
 import { planSaveAll, saveAllMessage } from './saveall'
 import { SIDEBAR_MODES, loadMode, saveMode, type SidebarMode } from './sidebar'
 import { activeToRestore, loadActive, rememberable, saveActive } from './activetab'
@@ -81,7 +83,7 @@ class AppState {
   // Whether the replayer and the schedule runner are working, kept from their events so the footer can say so after
   // their screen is closed. Both start stopped, and only the person starts them.
   services = $state<ServiceState>(structuredClone(noServices))
-  panels = $state.raw<Panels>({ log: [], problems: [], summary: '', history: [], opening: '' })
+  panels = $state.raw<Panels>({ log: [], logSeq: 0, problems: [], summary: '', history: [], opening: '' })
   error = $state('')
   marked = $state<string[]>([])
   /** The row a dragged row would be put before or after (reordering the tree). */
@@ -189,7 +191,24 @@ class AppState {
     }
   }
 
+  #reloadingPanels = false
+
+  /** Reads the whole panels view: when a log event does not follow on from the log held. One read at a time. */
+  async reloadPanels() {
+    if (this.#reloadingPanels) return
+    this.#reloadingPanels = true
+    try {
+      const p = (await PanelsService.State()) as unknown as Panels
+      if (p.logSeq >= this.panels.logSeq) this.panels = p
+    } catch {
+      // the next whole view or log event brings it right
+    } finally {
+      this.#reloadingPanels = false
+    }
+  }
+
   async init() {
+    void flowCatalogs.load() // the step popup's list: asked once, not carried by every flow view
     // An event that repeats what is held is dropped: replacing a deep $state with an equal copy wakes every reader.
     onEvent('workspace', (data) => {
       if (!sameRaw(this.tree, data)) this.tree = data as Tree
@@ -224,7 +243,7 @@ class AppState {
     onEvent('request', (data) => {
       const v = data as RequestView
       if (!this.#closed.accepts(v.node)) return
-      this.requests[v.node] = holdingReceived(keepResponse(v, this.requests[v.node]))
+      this.requests[v.node] = holdingReceived(keepBody(keepResponse(v, this.requests[v.node]), this.requests[v.node]))
       if (missingResponse(v)) void this.#fetchResponse(v.node)
     })
     onEvent('live', (data) => {
@@ -263,6 +282,12 @@ class AppState {
     })
     onEvent('panels', (data) => {
       if (!sameRaw(this.panels, data)) this.panels = data as Panels
+    })
+    // Log lines added since: put behind the held log. A line that does not follow on (an event missed) reads the whole view.
+    onEvent('panelslog', (data) => {
+      const next = appendLog(this.panels, data as LogAppend)
+      if (next) this.panels = next
+      else void this.reloadPanels()
     })
     // The vault needs its passphrase (no OS keychain holds its key); Go waits for the answer.
     // A question asked before this window listened (a reload) is still open: ask it now.
@@ -367,6 +392,7 @@ class AppState {
     // Both name a collection from the open tab (or ask), so they work from the palette with no row to point at.
     if (action === 'build-flow') return void this.forCollection('Build a flow in', (c) => this.buildFlowIn(c))
     if (action === 'review-changes') return void this.forCollection('Review changes of', (c) => this.openScreen(changesNode(c.id), `Changes · ${c.label}`))
+    if (action === 'run-in-ci') return void (ui.runInCi = { nodes: this.marked.length ? [...this.marked] : [this.active], env: this.tree?.selected ?? '' })
     if (action === 'save-all') return void this.saveAll()
     if (action === 'toggle-sidebar') return void emit('toggle-sidebar')
     if (action.startsWith('sidebar-mode:')) {
@@ -382,7 +408,7 @@ class AppState {
     }
     const link = helpUrl(action)
     if (link) return void openExternal(link)
-    if (action === 'shortcuts') return void ui.confirm('Keyboard shortcuts', shortcutSheet(isMac()), () => {}, 'Close')
+    if (action === 'shortcuts') return void (ui.shortcuts = !ui.shortcuts)
     const tabNumber = /^tab-([1-9])$/.exec(action)
     if (tabNumber && this.tabs.length) return void (this.active = this.tabs[Math.min(Number(tabNumber[1]), this.tabs.length) - 1].node)
     if (action === 'new-request') return void WorkspaceService.NewScratchRequest()
@@ -758,6 +784,7 @@ class AppState {
     }
     if (this.requests[node]) {
       await RequestService.Close(node)
+      forgetBodyText(node)
       delete this.requests[node]
     }
     if (this.active === node) this.active = this.tabs[Math.max(0, i - 1)]?.node ?? ''

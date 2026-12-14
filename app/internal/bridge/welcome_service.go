@@ -51,7 +51,7 @@ type WelcomeService struct {
 // newWelcomeService builds the service for the welcome screen.
 func newWelcomeService(a *App) *WelcomeService {
 	client := telemetry.Client{App: "gui", Version: buildinfo.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH}
-	s := &WelcomeService{app: a, news: vm.NewAnnouncements(a.backend, a.worker), telemetry: vm.NewTelemetry(a.backend, a.worker, client), firstTele: newFirstLoad(), seen: vm.NewSessionStore(a.backend.SessionDir())}
+	s := &WelcomeService{app: a, news: vm.NewAnnouncements(a.backend, a.worker), telemetry: vm.NewTelemetry(a.backend, a.worker, client), firstTele: newFirstLoad(a.opened), seen: vm.NewSessionStore(a.backend.SessionDir())}
 	s.news.OnChange(func() { a.emit("welcome", s.view()) })
 	s.news.OnError(func(err error) { a.emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)}) })
 	s.telemetry.OnChange(func() {

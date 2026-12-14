@@ -50,5 +50,5 @@
 </foreignObject>
 
 <style>
-  .field { box-sizing: border-box; width: 100%; height: 28px; padding: 0 10px; border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--panel); color: var(--text); font: inherit; font-size: var(--cv-md); outline: none; }
+  .field { box-sizing: border-box; width: 100%; height: 28px; padding: 0 var(--sp-2-5); border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--panel); color: var(--text); font: inherit; font-size: var(--cv-md); outline: none; }
 </style>

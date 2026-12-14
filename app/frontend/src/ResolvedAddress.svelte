@@ -59,7 +59,7 @@
 
 {#if shown && sends}
   <span class="rb">
-    <IconButton icon="eye" size={15} label={note ? `${ADDRESS_BUTTON_LABEL}. ${note}` : ADDRESS_BUTTON_LABEL} hint={note ? `${ADDRESS_BUTTON_LABEL}. ${note}` : ADDRESS_BUTTON_LABEL} aria-haspopup="dialog" aria-expanded={at !== null} onclick={open} />
+    <IconButton icon="eye" size="md" label={note ? `${ADDRESS_BUTTON_LABEL}. ${note}` : ADDRESS_BUTTON_LABEL} hint={note ? `${ADDRESS_BUTTON_LABEL}. ${note}` : ADDRESS_BUTTON_LABEL} aria-haspopup="dialog" aria-expanded={at !== null} onclick={open} />
     {#if mark}<span class="dot {mark}" aria-hidden="true"></span>{/if}
   </span>
   {#if at}
@@ -82,14 +82,14 @@
 {/if}
 
 <style>
-  .rb { position: relative; flex: none; display: inline-flex; margin-right: 6px; }
+  .rb { position: relative; flex: none; display: inline-flex; margin-right: var(--sp-1-5); }
   /* The mark: a dot on the corner of the icon, ringed in the bar's colour so it reads over it. Its words are in the icon's name. */
   .dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--panel); pointer-events: none; }
   .dot.warn { background: var(--warn); }
   .dot.missing { background: var(--fail); }
   .head { display: flex; align-items: center; gap: var(--sp-2); }
-  .lab { flex: none; font: 600 var(--fs-xs) var(--font, system-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  .env { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--fs-xs) var(--font, system-ui); color: var(--text); }
+  .lab { flex: none; font: var(--fw-strong) var(--fs-xs) var(--font, system-ui); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
+  .env { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fw-strong) var(--fs-xs) var(--font, system-ui); color: var(--text); }
   .val { margin: 0; font: var(--fs-sm) var(--mono, ui-monospace, monospace); color: var(--text); overflow-wrap: anywhere; line-height: 1.6; }
   .val.muted { color: var(--muted); font-family: var(--font, system-ui); }
   /* The chips' own 1px edge is transparent: pulled in, so the parts of the address meet as they do in the URL. */

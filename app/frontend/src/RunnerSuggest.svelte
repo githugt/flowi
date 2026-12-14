@@ -75,16 +75,16 @@
 </section>
 
 <style>
-  .sug { flex: none; max-height: min(260px, 38%); overflow: auto; margin: 0 16px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; }
-  .goal { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); }
+  .sug { flex: none; max-height: min(260px, 38%); overflow: auto; margin: 0 var(--sp-4) var(--sp-2); padding: var(--sp-2-5) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); display: flex; flex-direction: column; gap: var(--sp-1-5); box-sizing: border-box; }
+  .goal { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
   .goal :global(select) { flex: 1; min-width: 0; }
-  .lb { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; }
-  .needs, .flows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
-  .needs li, .flows li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lb { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+  .needs, .flows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+  .needs li, .flows li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
-  .role { color: var(--muted); font-size: var(--fs-xs); flex: 1; white-space: nowrap; }
-  .in { color: var(--ok); font-size: var(--fs-xs); white-space: nowrap; }
-  .acts { display: flex; gap: 8px; }
+  .role { color: var(--muted); font-size: var(--fs-sm); flex: 1; white-space: nowrap; }
+  .in { color: var(--ok); font-size: var(--fs-sm); white-space: nowrap; }
+  .acts { display: flex; gap: var(--sp-2); }
   .fine { font-size: var(--fs-sm); margin: 0; }
   .fail { margin: 0; color: var(--fail-text); font-size: var(--fs-sm); }
 </style>

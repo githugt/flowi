@@ -23,6 +23,9 @@ import (
 const (
 	SourceExample = "example"
 	SourceSaved   = "saved"
+	// SourceSynthesized is an answer built from the response schema of the operation, because it has no example
+	// and no saved response with that status (see synth.go).
+	SourceSynthesized = "synthesized"
 )
 
 // maxResponseFile bounds a response file the replayer will read.
@@ -44,6 +47,9 @@ type response struct {
 	marked bool
 	when   []examplefile.When
 	delay  time.Duration
+
+	// synth is the response schema a synthesized response is built from; its body is made per call.
+	synth map[string]any
 }
 
 type bodyKind int
@@ -69,6 +75,9 @@ type savedFile struct {
 		Text   string          `json:"text"`
 		Base64 string          `json:"base64"`
 	} `json:"body"`
+	// When is read from a saved file too, so a recording can be made to answer only some calls. The file is
+	// rewritten by the next save of that status, so conditions are best kept on a pinned example.
+	When []examplefile.When `json:"when"`
 }
 
 // responsesFor lists what a route can answer with: pinned examples first
@@ -86,7 +95,7 @@ func responsesFor(r route, dataDir func(model.ID) string, bad func(file string, 
 		dir := filepath.Join(dataDir(r.coll.Manifest.ID), "responses", string(r.req.ID), r.ver.Label)
 		out = append(out, readDir(dir, SourceSaved, parseSaved, bad)...)
 	}
-	return out
+	return append(out, synthesizedFor(r, out)...)
 }
 
 type parser func(data []byte, name string) (resp response, keep bool, err error)
@@ -143,6 +152,9 @@ func parseExample(data []byte, name, version string) (response, bool, error) {
 	}
 	resp := response{name: name, status: ex.Status, header: exampleHeaders(ex.Headers), marked: ex.Default, when: ex.When,
 		delay: min(time.Duration(max(ex.DelayMs, 0))*time.Millisecond, maxLatency)}
+	if err := checkWhen(ex.When); err != nil {
+		return response{}, false, err
+	}
 	body, kind, err := exampleBody(ex.Body)
 	if err != nil {
 		return response{}, false, err
@@ -175,7 +187,10 @@ func parseSaved(data []byte, name string) (response, bool, error) {
 	if err := checkStatus(rec.Status); err != nil {
 		return response{}, false, err
 	}
-	resp := response{name: name, status: rec.Status, header: headersOf(rec.Headers)}
+	if err := checkWhen(rec.When); err != nil {
+		return response{}, false, err
+	}
+	resp := response{name: name, status: rec.Status, header: headersOf(rec.Headers), when: rec.When}
 	switch {
 	case len(rec.Body.JSON) > 0 && string(rec.Body.JSON) != "null":
 		resp.body, resp.kind = compact(rec.Body.JSON), bodyJSON
@@ -267,16 +282,20 @@ func (c chooser) pickNoting(rs []response, p picks, call examplefile.CallData, n
 	}
 	note(StepNone, "No steering header on the call")
 	conditional := 0
-	for _, r := range rs {
+	best := -1
+	for i, r := range rs {
 		if len(r.when) == 0 {
 			continue
 		}
 		conditional++
 		hit := examplefile.Matches(r.when, call)
 		note(mark(hit), "“"+r.name+"” is used when "+examplefile.Describe(r.when)+stepWord(hit, ": true for this call", ": not true for this call"))
-		if hit {
-			return r, WhyWhen, true
+		if hit && (best < 0 || moreSpecific(r.when, rs[best].when)) {
+			best = i
 		}
+	}
+	if best >= 0 {
+		return rs[best], WhyWhen, true
 	}
 	if conditional == 0 {
 		note(StepNone, "No example has a “used when” condition")
@@ -296,6 +315,27 @@ func (c chooser) pickNoting(rs []response, p picks, call examplefile.CallData, n
 		note(StepYes, "No example is marked as the default: “"+r.name+"” (status 200, else the lowest 2xx, else the first)")
 	}
 	return r, WhyDefault, ok
+}
+
+// moreSpecific says whether conditions a say strictly more than b: more conditions, then more weight (see
+// examplefile.Specificity). A tie is not more, so the first response in file order keeps a tie.
+func moreSpecific(a, b []examplefile.When) bool {
+	an, aw := examplefile.Specificity(a)
+	bn, bw := examplefile.Specificity(b)
+	if an != bn {
+		return an > bn
+	}
+	return aw > bw
+}
+
+// checkWhen refuses a file whose conditions are malformed (see examplefile.Check).
+func checkWhen(when []examplefile.When) error {
+	for _, w := range when {
+		if err := examplefile.Check(w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func mark(ok bool) string {
@@ -343,8 +383,9 @@ func defaultResponse(rs []response) (response, bool) {
 // so it is left out when others exist.
 func sequenceOrder(rs []response) []response {
 	savedOthers := slices.ContainsFunc(rs, func(r response) bool { return r.source == SourceSaved && r.name != "last" })
+	others := slices.ContainsFunc(rs, func(r response) bool { return r.source != SourceSynthesized })
 	return slices.DeleteFunc(slices.Clone(rs), func(r response) bool {
-		return savedOthers && r.source == SourceSaved && r.name == "last"
+		return (savedOthers && r.source == SourceSaved && r.name == "last") || (others && r.source == SourceSynthesized)
 	})
 }
 

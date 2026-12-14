@@ -28,6 +28,7 @@ import (
 	"github.com/githugt/flowi/app/internal/buildinfo"
 	"github.com/githugt/flowi/app/internal/tracing"
 	"github.com/githugt/flowi/app/internal/uithread"
+	"github.com/githugt/flowi/app/internal/vm"
 )
 
 //go:embed all:frontend/dist
@@ -66,13 +67,13 @@ func run() error {
 	ask := func() (string, error) { return app.Passphrase().Ask() }
 	askNew := func() (string, error) { return app.Passphrase().AskNew() }
 	tracer := tracing.NewHolder(slog.Default())
-	ws, openProblems, err := openWorkspace(os.Environ(), userHome(), ask, askNew, tracer)
+	paths, err := settings.DiscoverPaths(os.Environ())
 	if err != nil {
-		return err
+		return fmt.Errorf("finding the config folder: %w", err)
 	}
-	if len(openProblems) > 0 {
-		slog.Warn("the workspace opened with problems", "Event", "WorkspaceOpenProblems", "Count", len(openProblems))
-	}
+	// The workspace is read on a goroutine of its own, after the window is up (see below): its first calls wait for it.
+	// Before: the window was created only once every collection was read, so a big workspace meant a wait with no window.
+	opening := backend.NewOpening(backend.SessionDirOf(paths))
 	emit := bridge.DedupeEmit(func(name string, data any) { wails.Event.Emit(name, data) })
 	// The guard learns which goroutine is the UI actor, so a library call made on it is caught: it panics when
 	// FLOWI_DEBUG_UITHREAD is set (development), and is logged once per call otherwise.
@@ -80,15 +81,17 @@ func run() error {
 	guard := uithread.NewGuard(os.Getenv("FLOWI_DEBUG_UITHREAD") != "")
 	actor := bridge.NewActor(ctx)
 	actor.MarkGuard(guard)
-	app = bridge.NewApp(backend.New(ws, guard), actor, emit,
-		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpenProblems(openProblems), bridge.WithWorkspaceFile(ws), bridge.WithSpecOverlays(ws), bridge.WithCollectionVariables(ws), bridge.WithConnections(ws))
+	app = bridge.NewApp(backend.NewOver(opening, guard), actor, emit,
+		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpening(opening.Done()), bridge.WithWorkspaceFile(opening), bridge.WithSpecOverlays(opening), bridge.WithCollectionVariables(opening), bridge.WithConnections(opening))
 
 	wails = application.New(application.Options{
 		Name:        "Flowi",
 		Description: "Flowi",
 		OnShutdown: func() {
 			app.Shutdown()
-			_ = ws.Close() // stops the example's demo server and removes its folder; Close never fails today
+			if ws, _, err := opening.Result(); err == nil && ws != nil {
+				_ = ws.Close() // stops the example's demo server and removes its folder; Close never fails today
+			}
 			closeTracing(tracer)
 		},
 		// Cmd+Q and the Quit menu item do not close the window first, so the
@@ -113,6 +116,8 @@ func run() error {
 			application.NewService(app.Connections()),
 			application.NewService(app.Trash()),
 			application.NewService(app.Checks()),
+			application.NewService(app.CI()),
+			application.NewService(app.Git()),
 			application.NewService(app.Collection()),
 			application.NewService(app.Hooks()),
 			application.NewService(app.Session()),
@@ -139,7 +144,8 @@ func run() error {
 		Save: func(title, name string) (string, error) {
 			return wails.Dialog.SaveFile().SetMessage(title).SetFilename(name).CanCreateDirectories(true).PromptForSingleSelection()
 		},
-		Reveal: func(folder string) error { return wails.Env.OpenFileManager(folder, false) },
+		Reveal:   func(folder string) error { return wails.Env.OpenFileManager(folder, false) },
+		OpenFile: func(path string) error { return wails.Browser.OpenFile(path) },
 	})
 	window := wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Flowi",
@@ -196,7 +202,30 @@ func run() error {
 		}
 	})
 	app.Start(ctx)
+	go openInBackground(opening, paths, ask, askNew, tracer, app, func(err error) {
+		slog.Error("the workspace could not be opened", "Event", "WorkspaceOpenFailed", "Error", err)
+		quit := func() { quitting.Store(true); wails.Quit() }
+		dialog := wails.Dialog.Error().SetTitle("Flowi could not open your workspace").SetMessage(vm.ErrorText(err))
+		dialog.AddButton("Quit").OnClick(quit)
+		dialog.Show()
+	})
 	return wails.Run()
+}
+
+// openInBackground opens the workspace, tells the Problems panel what that found, and reports a failure with fail.
+func openInBackground(opening *backend.Opening, paths settings.Paths, passphrase, newPassphrase func() (string, error), tracer *tracing.Holder, app *bridge.App, fail func(error)) {
+	opening.Run(func() (*flowi.Workspace, diag.List, error) {
+		return openWorkspace(paths, os.Environ(), userHome(), passphrase, newPassphrase, tracer)
+	})
+	_, problems, err := opening.Result()
+	if err != nil {
+		fail(err)
+		return
+	}
+	if len(problems) > 0 {
+		slog.Warn("the workspace opened with problems", "Event", "WorkspaceOpenProblems", "Count", len(problems))
+	}
+	app.SetOpenProblems(problems)
 }
 
 // userHome is the folder "~" stands for in mount paths: HOME on Unix, USERPROFILE
@@ -214,11 +243,7 @@ func userHome() string {
 // another one. The problems it returns are what the files got wrong: the
 // window lists them in the Problems panel. passphrase asks for the vault's
 // passphrase where no OS keychain holds its key.
-func openWorkspace(environ []string, home string, passphrase, newPassphrase func() (string, error), tracer *tracing.Holder) (*flowi.Workspace, diag.List, error) {
-	paths, err := settings.DiscoverPaths(environ)
-	if err != nil {
-		return nil, nil, fmt.Errorf("finding the config folder: %w", err)
-	}
+func openWorkspace(paths settings.Paths, environ []string, home string, passphrase, newPassphrase func() (string, error), tracer *tracing.Holder) (*flowi.Workspace, diag.List, error) {
 	ws, problems, err := flowi.OpenWorkspace(context.Background(), flowi.WorkspaceOptions{
 		Paths: paths, Environ: environ, Home: home, Keys: vault.OSKeyStore(), Passphrase: passphrase, NewPassphrase: newPassphrase,
 		UserAgent: "Flowi-UI/" + buildinfo.Version(), Version: buildinfo.Version(),

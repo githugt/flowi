@@ -29,6 +29,7 @@ type config struct {
 	httpVersion     string
 	follow          bool
 	reuse           bool // http.reuse_connections: the requests of a flow run share connections
+	fresh           bool // http.fresh_connections: a send does not use the workspace's shared transports
 	maxRedirects    int
 	redirectCreds   string   // strip | same_site | keep
 	redirectKeep    []string // header names forwarded on any redirect
@@ -55,6 +56,10 @@ type config struct {
 	defaultAuth     string   // auth.default
 	secretHosts     string   // secrets.host_check: off | warn | block
 	secretAllowed   []string // secrets.allowed_hosts
+	extra           extraConfig
+
+	// validateResponses is what a response that strays from its OpenAPI description does: off | warn | error.
+	validateResponses string
 }
 
 // newConfig reads the settings the engine uses. Every key has a validated
@@ -66,7 +71,7 @@ func newConfig(r settings.Resolved) config {
 	}
 	return config{
 		timeout: setting[time.Duration](r, "timeout"), save: setting[string](r, "responses.save"), pin: setting[string](r, "responses.pin"), schemas: setting[bool](r, "schemas.infer"), empty: empty,
-		httpVersion: setting[string](r, "http.version"), follow: setting[bool](r, "http.follow_redirects"), reuse: setting[bool](r, "http.reuse_connections"),
+		httpVersion: setting[string](r, "http.version"), follow: setting[bool](r, "http.follow_redirects"), reuse: setting[bool](r, "http.reuse_connections"), fresh: setting[bool](r, "http.fresh_connections"),
 		maxRedirects:  int(setting[int64](r, "http.max_redirects")),
 		redirectCreds: setting[string](r, "http.redirect_credentials"), redirectKeep: setting[[]string](r, "http.redirect_keep_headers"),
 		compression: setting[string](r, "http.request_compression"), graphqlErrors: setting[string](r, "requests.graphql_errors"),
@@ -84,6 +89,8 @@ func newConfig(r settings.Resolved) config {
 		defaultHeaders: setting[[]string](r, "http.default_headers"), userAgent: setting[string](r, "http.user_agent"),
 		datasetWrites: setting[bool](r, "datasets.allow_writes"), datasetOutside: setting[bool](r, "datasets.allow_outside_collection"), filesOutside: setting[bool](r, "files.allow_outside_collection"), datasetReadOnly: setting[bool](r, "datasets.read_only"), defaultAuth: setting[string](r, "auth.default"),
 		secretHosts: setting[string](r, "secrets.host_check"), secretAllowed: setting[[]string](r, "secrets.allowed_hosts"),
+		extra:             newExtraConfig(r),
+		validateResponses: setting[string](r, "validate_responses"),
 	}
 }
 
@@ -131,8 +138,14 @@ func (x *execution) clientOptions(b built) httpx.Options {
 // resolved settings, the cookie jar and the run's HTTP limits.
 func (r *runner) baseOptions(cfg config, jar *httpx.Jar, downloadDir string) httpx.Options {
 	var pool *httpx.Pool
-	if cfg.reuse {
-		pool = r.pool // nil outside a flow run: a send starts cold
+	switch {
+	case r.pool != nil: // a flow run keeps its own pool, or none when http.reuse_connections is off
+		if cfg.reuse {
+			pool = r.pool
+		}
+	case !cfg.fresh:
+		// Before: a send built a transport of its own, so each paid DNS, TCP and TLS again.
+		pool = r.deps.SendPool
 	}
 	return httpx.Options{
 		Pool: pool, Transport: r.deps.Transport, Version: cfg.httpVersion, FollowRedirects: cfg.follow, MaxRedirects: cfg.maxRedirects,
@@ -196,6 +209,8 @@ type environment struct {
 	shipped bool            // the selected environment is the collection's own file, with no vault entries (see model.Environment.Shipped)
 	values  map[string]any  // non-secret variables
 	secrets map[string]bool // names of secret variables
+	// providers says, for a secret read from an external provider, which one and with what reference.
+	providers map[string]secretSource
 	// shippedVars names the variables whose value comes from a collection's own environment file (see
 	// model.Environment.Shipped), whether the selected environment is that file or inherits from it with `extends`.
 	// Such a value is not the person's choice, so it does not make a host trusted (see untrustedHosts).
@@ -208,7 +223,7 @@ func selectEnvironment(c model.Collection, name, fallback string) (environment, 
 	if name == "" {
 		name = fallback
 	}
-	env := environment{values: map[string]any{}, secrets: map[string]bool{}, shippedVars: map[string]bool{}}
+	env := environment{values: map[string]any{}, secrets: map[string]bool{}, providers: map[string]secretSource{}, shippedVars: map[string]bool{}}
 	if name == "" {
 		return env, nil
 	}
@@ -235,6 +250,10 @@ func applyEnvironment(env *environment, e model.Environment, selected bool) erro
 		if v.Secret {
 			if selected {
 				env.secrets[v.Name] = true
+				delete(env.providers, v.Name)
+				if v.Provider != "" {
+					env.providers[v.Name] = secretSource{provider: v.Provider, ref: v.Ref}
+				}
 				delete(env.values, v.Name)
 				delete(env.shippedVars, v.Name)
 			}

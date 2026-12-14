@@ -97,22 +97,21 @@ describe('suggestTags', () => {
 })
 
 // The colours a status may have are theme tokens (app.css --st-*), so each can be held to a contrast on every theme.
-// The test runner leaves a ?raw CSS import empty, so the file is read from disk, as contrast.test.ts does.
 // @ts-ignore
 const { readFileSync } = (await import('node:fs')) as { readFileSync: (url: URL, enc: string) => string }
-const sheet = readFileSync(new URL('../app.css', import.meta.url), 'utf8')
+import { sheet, darkSheet, lightSheet } from './sheetread'
 
 const COLORS = ['gray', 'blue', 'sky', 'teal', 'green', 'amber', 'red', 'pink', 'purple']
 const hexes = (body: string) => Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2]]))
 const mix = (a: string, b: string, pa: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * pa + parseInt(b.slice(i, i + 2), 16) * (1 - pa)).toString(16).padStart(2, '0')).join('')
 
-function setAfter(marker: string): Record<string, string> {
-  const at = sheet.indexOf(marker)
+function setAfter(marker: string, css: string): Record<string, string> {
+  const at = css.indexOf(marker)
   expect(at, marker).toBeGreaterThan(-1)
-  return hexes(sheet.slice(at, sheet.indexOf('}', at)))
+  return hexes(css.slice(at, css.indexOf('}', at)))
 }
-const dark = setAfter(':root { --st-gray')
-const light = setAfter(":root[data-mode='light'] { --st-gray")
+const dark = setAfter(':root { --st-gray', darkSheet)
+const light = setAfter(':root { --st-gray', lightSheet)
 
 /** Each theme's pane, panel and frame colours, and whether it is a light one. */
 function themes(): Record<string, { bg: string; panel: string; chrome: string; light: boolean }> {
@@ -139,10 +138,11 @@ describe('status colours', () => {
     expect(Object.keys(light).filter((k) => k.startsWith('st-')).sort()).toEqual(COLORS.map((c) => 'st-' + c).sort())
   })
 
-  it('gives the light set to the system light theme as well as to data-mode light', () => {
-    const media = setAfter(':not([data-theme]) { --st-gray')
-
-    expect(media).toEqual(light)
+  // Before: the light set was written twice (the system light theme, and data-mode='light'), and the two could drift.
+  it('defines each colour once, as light-dark(), for the system theme and every chosen one', () => {
+    expect(sheet.match(/--st-gray:/g)).toHaveLength(1)
+    expect(sheet).not.toContain('data-mode')
+    expect(sheet).toMatch(/--st-gray:\s*light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)/)
   })
 
   // Before: no status colour existed. A status is a colour and an icon, so the colour must read as the icon's ink.

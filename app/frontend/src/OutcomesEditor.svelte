@@ -161,7 +161,7 @@
 <div bind:this={box} class="outcomes" onfocusin={() => (within = true)} onfocusout={leave} role="group" aria-label="Outcomes">
   <!-- What outcomes are and what a rule can read sit behind the ?. Before: two paragraphs stood around the cards. -->
   <div class="actions top">
-    <Button onclick={add}><Icon name="plus" size={13} /> Add outcome</Button>
+    <Button onclick={add}><Icon name="plus" size="sm" /> Add outcome</Button>
     <ExprHelp context={helpContext}>
       {#snippet about()}
         <p>Name the ways this request can end, such as <code>expired-token</code> or <code>not-found</code>. A send has <strong>every</strong> outcome whose rule holds, so a 404 can be both <code>failure</code> and <code>not-found</code>. In a flow, each outcome is an exit on the step's card that you can connect to the next step. The order here is the order of the exits, and new outcomes go first.</p>
@@ -189,7 +189,7 @@
         {/if}
         <span class="grow"></span>
         {#if chipOf(i, r.Name)}{@const chip = chipOf(i, r.Name)!}<span class="live {chip.text === 'matches' ? 'yes' : chip.text === 'rule error' ? 'bad' : ''}" role="status" title={chip.title}><span aria-hidden="true">{chip.mark}</span> {chip.text}</span>{/if}
-        <IconButton icon="close" size={12} danger label={`Remove ${r.Name || 'outcome'}`} hint={local.length === 1 ? 'A request has at least one outcome' : 'Remove'} disabled={local.length === 1} onclick={() => remove(i)} />
+        <IconButton icon="close" size="xs" danger label={`Remove ${r.Name || 'outcome'}`} hint={local.length === 1 ? 'A request has at least one outcome' : 'Remove'} disabled={local.length === 1} onclick={() => remove(i)} />
       </div>
       {#if builtin}
         <p class="said">{said[r.Name]}</p>
@@ -205,7 +205,7 @@
         </div>
       {/if}
       <button class="more" aria-expanded={opened === i} onclick={() => (opened = opened === i ? null : i)}>
-        <span class="chev" aria-hidden="true"><Icon name={opened === i ? 'chevd' : 'chevr'} size={12} /></span>
+        <span class="chev" aria-hidden="true"><Icon name={opened === i ? 'chevd' : 'chevr'} size="xs" /></span>
         {#if opened === i}Hide description and colour{:else if r.Description}<span class="said">{r.Description}</span>{:else}Description and colour{/if}
       </button>
       {#if problem}<p class="problem">{problem}</p>{/if}
@@ -219,42 +219,42 @@
 </div>
 
 <style>
-  .outcomes { display: flex; flex-direction: column; gap: 6px; }
-  .card { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: var(--r-lg); background: var(--panel); padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
-  .head { display: flex; align-items: center; gap: 8px; }
+  .outcomes { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .card { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: var(--r-lg); background: var(--panel); padding: var(--sp-1-5) var(--sp-2) var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .head { display: flex; align-items: center; gap: var(--sp-2); }
   .grow { flex: 1; }
-  .live { flex: none; padding: 1px 8px; border-radius: var(--r-pill); background: var(--tint-hover); color: var(--muted); font: 600 var(--fs-xs)/16px var(--font, system-ui); cursor: default; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
+  .live { flex: none; padding: 1px var(--sp-2); border-radius: var(--r-pill); background: var(--tint-hover); color: var(--muted); font: var(--fw-strong) var(--fs-xs)/16px var(--font, system-ui); cursor: default; transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .live.yes { background: var(--ok-t); color: var(--ok); }
   .live.bad { background: var(--fail-t); color: var(--fail-text); }
   .card.off .name, .card.off .rule, .card.off .desc, .card.off .said { opacity: 0.45; }
-  .grip { all: unset; box-sizing: border-box; display: grid; place-items: center; padding: 4px 3px; border-radius: var(--r-sm); color: var(--muted); fill: currentColor; cursor: grab; touch-action: none; }
+  .grip { all: unset; box-sizing: border-box; display: grid; place-items: center; padding: var(--sp-1) var(--sp-1); border-radius: var(--r-sm); color: var(--muted); fill: currentColor; cursor: grab; touch-action: none; }
   .grip:hover { color: var(--text); background: var(--tint-hover); }
   .grip:focus-visible { outline: 2px solid var(--accent); }
   .card.lifted { opacity: 0.4; border-style: dashed; }
   .card.lifted .grip { cursor: grabbing; }
-  .ghost { position: fixed; z-index: var(--z-drag); pointer-events: none; padding: 6px 12px; white-space: nowrap; background: var(--raised); color: var(--text); border: 1px solid var(--accent); border-left: 4px solid var(--tone); border-radius: var(--r-md); box-shadow: var(--shadow-lift); }
-  .more { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; color: var(--muted); font-size: var(--fs-sm); border-radius: var(--r-sm); padding: 1px 2px; }
+  .ghost { position: fixed; z-index: var(--z-drag); pointer-events: none; padding: var(--sp-1-5) var(--sp-3); white-space: nowrap; background: var(--raised); color: var(--text); border: 1px solid var(--accent); border-left: 4px solid var(--tone); border-radius: var(--r-md); box-shadow: var(--shadow-lift); }
+  .more { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; cursor: pointer; color: var(--muted); font-size: var(--fs-sm); border-radius: var(--r-sm); padding: 1px var(--sp-0-5); }
   .more:hover { color: var(--text); }
   .more:focus-visible { outline: 2px solid var(--accent); }
   .more .said { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chev { display: inline-flex; flex: none; width: 12px; }
   .on { display: flex; align-items: center; }
-  input.name, input.rule, input.desc { min-width: 0; width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 8px; font-size: var(--fs-md); }
+  input.name, input.rule, input.desc { min-width: 0; width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5) var(--sp-2); font-size: var(--fs-md); }
   /* The name is a pill in the outcome's colour, the same as the built-in ones, and grows with what is typed. */
-  input.name { width: auto; max-width: 260px; font-weight: 600; color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, transparent); border-color: transparent; border-radius: var(--r-md); padding: 3px 8px; }
-  input.name::placeholder { color: var(--muted); font-weight: 400; }
+  input.name { width: auto; max-width: 260px; font-weight: var(--fw-strong); color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, transparent); border-color: transparent; border-radius: var(--r-md); padding: var(--sp-1) var(--sp-2); }
+  input.name::placeholder { color: var(--muted); font-weight: var(--fw-normal); }
   input.name, input.rule { font-family: var(--mono, ui-monospace, monospace); }
   input.desc { font-size: var(--fs-sm); }
   input.bad { border-color: var(--fail) !important; }
-  .built { font-weight: 600; padding: 3px 8px; border-radius: var(--r-md); background: color-mix(in srgb, var(--tone) 16%, transparent); }
+  .built { font-weight: var(--fw-strong); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: color-mix(in srgb, var(--tone) 16%, transparent); }
   .said { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .swatches { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  .swatches { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
   .swatch { all: unset; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
   .swatch:hover { transform: scale(1.12); }
   .swatch.chosen { border-color: var(--text); }
   .problem { margin: 0; color: var(--fail-text); font-size: var(--fs-sm); }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
-  .actions button { display: inline-flex; gap: 5px; align-items: center; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 10px; cursor: pointer; font-size: var(--fs-md); }
+  .actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-top: var(--sp-0-5); }
+  .actions button { display: inline-flex; gap: var(--sp-1-5); align-items: center; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5) var(--sp-2-5); cursor: pointer; font-size: var(--fs-md); }
   .actions button:hover { background: var(--tint-hover); }
   .actions .quiet { color: var(--muted); border-style: dashed; }
 </style>

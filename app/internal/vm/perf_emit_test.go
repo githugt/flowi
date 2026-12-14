@@ -206,14 +206,14 @@ func TestHistory_Given_a_json_body_When_exported_and_restored_Then_the_tree_is_n
 	h.Add(flowi.RequestTarget{Collection: "C1", Request: "R1"}, "1", engine.SendResult{Record: rec}, nil)
 	s := vm.NewSessionStore(t.TempDir())
 
-	exported := h.Export()
-	_ = s.SaveHistory(exported)
+	_ = s.AppendExchange(vm.StoredOf(h.Items()[0]))
 	stored, _ := s.LoadHistory()
+	storedJSON := stored[0].Record.Body.JSON // before Restore, which puts the tree back
 	again := vm.NewHistory()
 	again.Restore(stored)
 
-	if exported[0].Record.Body.JSON != nil || rec.Body.JSON == nil {
-		t.Fatalf("stored %v, memory %v", exported[0].Record.Body.JSON, rec.Body.JSON)
+	if storedJSON != nil || rec.Body.JSON == nil {
+		t.Fatalf("stored %v, memory %v", storedJSON, rec.Body.JSON)
 	}
 	got, ok := again.Items()[0].Result.Record.Body.JSON.(map[string]any)
 	if !ok || got["a"] == nil {

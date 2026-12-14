@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/githugt/flowi/lib/internal/secretcmd"
+
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/authx"
 	"github.com/githugt/flowi/lib/internal/httpx"
@@ -88,6 +90,9 @@ type Deps struct {
 	OnRun   func(RunResult)
 	Lookup  Lookup
 	Schemas SchemaChecker // nil: bodies are not checked or learned
+	// ValidateResponses, when set (off, warn or error), is what this run does about responses that stray from their
+	// OpenAPI description, in place of the validate_responses setting. "" leaves it to the setting.
+	ValidateResponses string
 	// Transports runs async requests, by protocol (nil → every protocol this
 	// build speaks); tests pass fakes.
 	Transports transport.Registry
@@ -96,6 +101,11 @@ type Deps struct {
 	// Dataset runs dataset queries (nil → the real stores, dataset.Default); tests pass fakes.
 	Dataset DatasetRunner
 	Vault   *vault.Vault
+	// SecretProviders are the entries of the personal setting secrets.providers, which a secret declared with a
+	// provider and a reference is read through (nil: none defined). SecretRunner runs a provider's command (nil → a
+	// real command, without a shell); tests pass a fake.
+	SecretProviders []string
+	SecretRunner    secretcmd.Runner
 	// CookieStore returns where a collection's cookie jar is kept between sends (nil: a file in DataDir).
 	CookieStore func(collection model.ID) httpx.Store
 	Environ     []string // for the proxy fallback (HTTP_PROXY, …)
@@ -137,6 +147,10 @@ type Deps struct {
 	// Transport, when set, sends every HTTP attempt instead of the network (nil: the real one). A run played
 	// back from a recording uses it.
 	Transport http.RoundTripper
+	// SendPool, when set, supplies the transports of standalone sends (a flow run has its own pool), so sends to the
+	// same host reuse a connection. The workspace owns it and resets it when settings change; the
+	// http.fresh_connections setting leaves it unused. Nil: every send starts cold.
+	SendPool *httpx.Pool
 }
 
 // Observers combines observers into one for Deps.Observe, calling each in

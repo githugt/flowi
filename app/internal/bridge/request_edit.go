@@ -291,9 +291,17 @@ func (s *RequestService) SetMultipart(node string, on bool) {
 }
 
 // SetBodyText sets the text of a text body, in the chosen format's field.
+//
+// The view that follows leaves the text out (BodyKept): the window sent it and holds it. Before: every keystroke sent
+// the whole body to Go and the whole body back, about 3 to 4 MB of JSON for a 1 MB body.
 func (s *RequestService) SetBodyText(node, text string) {
 	s.with(node, func(o *openRequest) {
 		json := o.req.BodyFormat() == vm.FormatJSON
+		o.echoBody = "text"
+		if json {
+			o.echoBody = "json"
+		}
+		defer func() { o.echoBody = "" }()
 		o.req.Edit(func(v *model.RequestVersion) {
 			v.Body.JSON, v.Body.Text = "", ""
 			if json {

@@ -30,10 +30,12 @@ describe('the response headline', () => {
   })
 
   it('stands above the header row, and its checks open the results', () => {
-    expect(pane.indexOf('class="hero ')).toBeGreaterThan(-1)
-    expect(pane.indexOf('class="hero ')).toBeLessThan(pane.indexOf('<header'))
+    // Before: a large coloured number, two boxed figures and four buttons in three styles; now one strip (a Status mark, time, size, ghost buttons).
+    expect(pane.indexOf('class="strip"')).toBeGreaterThan(-1)
+    expect(pane.indexOf('class="strip"')).toBeLessThan(pane.indexOf('<header'))
     // outside the strip that scrolls: in a short pane it pushed the headers out of sight
-    expect(pane.indexOf('class="hero ')).toBeLessThan(pane.indexOf('<div class="chrome">'))
+    expect(pane.indexOf('class="strip"')).toBeLessThan(pane.indexOf('<div class="chrome">'))
+    expect(pane).toMatch(/<Status tone=\{headline\.tone\} large>/)
     expect(pane).toContain('aria-label="Results: {chip.text}"')
     expect(pane).not.toContain('class="rchip')
   })

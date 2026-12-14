@@ -29,7 +29,7 @@
 {#if matches(el)}
   <div class="node">
     <div class="row" class:sel={selected === path} style:padding-left={`${depth * 14}px`}>
-      <button class="twist" onclick={() => (open = !open)} disabled={!hasChildren} aria-label={open ? 'Collapse' : 'Expand'}>{#if hasChildren}<Icon name={shown ? 'chevd' : 'chevr'} size={12} />{/if}</button>
+      <button class="twist" onclick={() => (open = !open)} disabled={!hasChildren} aria-label={open ? 'Collapse' : 'Expand'}>{#if hasChildren}<Icon name={shown ? 'chevd' : 'chevr'} size="xs" />{/if}</button>
       <button class="label" onclick={() => onpick(path)}>
         <span class="tag">&lt;{el.name}</span>{#each el.attrs as a}<span class="attr"> {a.name}=<span class="aval">"{a.value}"</span></span>{/each}<span class="tag">{hasChildren || el.text ? '>' : '/>'}</span>
         {#if el.text}<span class="text">{el.text}</span>{/if}
@@ -46,7 +46,7 @@
 {/if}
 
 <style>
-  .row { display: flex; align-items: baseline; gap: 2px; border-radius: var(--r-sm); }
+  .row { display: flex; align-items: baseline; gap: var(--sp-0-5); border-radius: var(--r-sm); }
   .row.sel { background: var(--tint-sel); }
   button { background: none; border: 0; color: inherit; font: inherit; padding: 0; text-align: left; }
   .twist { display: inline-flex; align-items: center; justify-content: center; width: 14px; color: var(--muted); }
@@ -54,6 +54,6 @@
   .tag { color: var(--accent); }
   .attr { color: var(--muted); }
   .aval { color: var(--ok); }
-  .text { color: var(--text); margin-left: 6px; }
-  .count { color: var(--muted); margin-left: 6px; font-size: var(--fs-xs); }
+  .text { color: var(--text); margin-left: var(--sp-1-5); }
+  .count { color: var(--muted); margin-left: var(--sp-1-5); font-size: var(--fs-sm); }
 </style>

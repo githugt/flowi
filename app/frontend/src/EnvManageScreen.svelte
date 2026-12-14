@@ -115,7 +115,7 @@
   <!-- What each does is its hover text. Before: a paragraph and three cards of explanation came before the environments. -->
   <div class="tools" role="group" aria-label="Things to do with environments">
     {#each envTools as t, i (t.id)}
-      <Button variant={i === 0 ? 'primary' : 'secondary'} title={t.hint} onclick={t.run}><Icon name={t.icon} size={14} /> {t.title}</Button>
+      <Button variant={i === 0 ? 'primary' : 'secondary'} title={t.hint} onclick={t.run}><Icon name={t.icon} size="sm" /> {t.title}</Button>
     {/each}
   </div>
 
@@ -167,7 +167,7 @@
               <td>
                 <div class="chips">
                   {#each e.groups as g (g)}
-                    <span class="chip">{groupName(g)}<IconButton icon="close" size={10} label="Remove {e.name} from {groupName(g)}" onclick={() => changeGroups(e, toggledGroups(e.groups, g))} /></span>
+                    <span class="chip">{groupName(g)}<IconButton icon="close" size="xs" label="Remove {e.name} from {groupName(g)}" onclick={() => changeGroups(e, toggledGroups(e.groups, g))} /></span>
                   {:else}
                     <span class="muted">Default</span>
                   {/each}
@@ -191,7 +191,7 @@
 </ScreenPage>
 
 <style>
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
+  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
   .err { color: var(--fail-text); font-size: var(--fs-sm); }
   h2 { font-size: var(--fs-md); margin: var(--sp-6) 0 var(--sp-2); }
   .heading { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-6) 0 var(--sp-2); }
@@ -200,20 +200,20 @@
   .groups { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); }
   .group { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
   .group:last-child { border-bottom: 0; }
-  .gname { font-weight: 500; }
+  .gname { font-weight: var(--fw-strong); }
   .group .muted { margin: 0; }
   .scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); }
   table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
   th, td { text-align: left; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); vertical-align: middle; }
-  thead th { background: var(--raised); font-weight: 600; }
+  thead th { background: var(--raised); font-weight: var(--fw-strong); }
   tbody tr:last-child > * { border-bottom: 0; }
-  .name { font-weight: 500; }
+  .name { font-weight: var(--fw-strong); }
   .num { text-align: right; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
-  .chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--raised); font-size: var(--fs-xs); }
+  .chip { display: inline-flex; align-items: center; gap: var(--sp-0-5); padding: 0 var(--sp-0-5) 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--raised); font-size: var(--fs-sm); }
   td .muted { margin: 0; }
   .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; }
   .dot.none { border: 1px dashed var(--muted); box-sizing: border-box; }
-  .tag { margin-left: var(--sp-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
-  .warn { display: block; color: var(--warn); font-size: var(--fs-xs); font-weight: 400; margin-top: 2px; }
+  .tag { margin-left: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-normal); }
+  .warn { display: block; color: var(--warn); font-size: var(--fs-sm); font-weight: var(--fw-normal); margin-top: var(--sp-0-5); }
 </style>

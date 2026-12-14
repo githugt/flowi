@@ -189,8 +189,8 @@
 {/if}
 
 <style>
-  .line { display: flex; gap: 12px; align-items: center; }
-  .radio { display: flex; gap: 6px; align-items: center; }
+  .line { display: flex; gap: var(--sp-3); align-items: center; }
+  .radio { display: flex; gap: var(--sp-1-5); align-items: center; }
   .err { color: var(--fail-text); font-size: var(--fs-sm); margin: 0; }
   code { font-family: var(--mono); }
 </style>

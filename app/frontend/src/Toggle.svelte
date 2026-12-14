@@ -13,13 +13,13 @@
 </button>
 
 <style>
-  .toggle { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; font: inherit; color: var(--muted); }
+  .toggle { display: inline-flex; align-items: center; gap: var(--sp-2); background: none; border: 0; padding: 0; font: inherit; color: var(--muted); }
   .toggle.on { color: var(--text); }
   .toggle.ok.on { color: var(--ok); }
   .toggle:disabled { opacity: var(--op-disabled); }
-  .framed { padding: 0 12px 0 8px; min-height: var(--ctl-h); font-weight: 500; background: var(--raised); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
+  .framed { padding: 0 var(--sp-3) 0 var(--sp-2); min-height: var(--ctl-h); font-weight: var(--fw-strong); background: var(--raised); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
   .framed:hover:not(:disabled) { background: var(--raised-3); }
-  .track { flex: none; width: 28px; height: 16px; border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); display: flex; align-items: center; padding: 2px; box-sizing: border-box; transition: background var(--t-fast) var(--ease-out); }
+  .track { flex: none; width: 28px; height: 16px; border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); display: flex; align-items: center; padding: var(--sp-0-5); box-sizing: border-box; transition: background var(--t-fast) var(--ease-out); }
   .on .track { background: var(--accent); box-shadow: none; }
   .ok.on .track { background: var(--ok); }
   .on .knob { background: var(--on-accent); transform: translateX(12px); }

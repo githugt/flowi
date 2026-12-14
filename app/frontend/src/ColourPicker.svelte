@@ -15,7 +15,7 @@
 </div>
 
 <style>
-  .swatches { display: flex; align-items: center; gap: 6px; }
+  .swatches { display: flex; align-items: center; gap: var(--sp-1-5); }
   .sw { width: 16px; height: 16px; padding: 0; flex: none; border-radius: 50%; border: 2px solid transparent; box-sizing: border-box; background: var(--bg); }
   .sw.none { border: 1px dashed var(--muted); }
   .sw.on { outline: 2px solid var(--text); outline-offset: 1px; }

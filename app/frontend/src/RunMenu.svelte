@@ -199,8 +199,14 @@
     void copy(line, view.dirty ? 'the flowi command (it runs the saved flow, not your unsaved edits)' : 'the flowi command')
   }
 
+  function runInCi() {
+    open = false
+    app.onMenu('run-in-ci')
+  }
+
   // What the menu offers besides ways to run, below the line.
   const tools = $derived([
+    { label: 'Run in CI…', title: 'The command, a JUnit report, a GitHub Actions or GitLab CI job and the secrets it needs', disabled: !view.path, run: runInCi },
     { label: 'Copy as flowi command', title: 'The flowi run command for this flow, environment and inputs', disabled: !view.path, run: copyCommand },
     { label: 'Clear results', title: '', disabled: false, run: () => { open = false; FlowService.ClearResults(node) } },
   ])
@@ -226,7 +232,7 @@
   {:else}
     {#if failed && !disabled}<button class="retry" title={`Run again from ${failed}, the step that failed`} onclick={retry}>Retry from {failed}</button>{/if}
     <button class="primary main" {disabled} title={disabled ? 'A saved run is shown: go back to live to run' : undefined} onclick={() => launch('all', false)}>Run</button>
-    <button class="more" {disabled} aria-label="More ways to run" aria-haspopup="menu" aria-expanded={open} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); open = !open }}><Icon name="chevd" size={14} /></button>
+    <button class="more" {disabled} aria-label="More ways to run" aria-haspopup="menu" aria-expanded={open} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); open = !open }}><Icon name="chevd" size="sm" /></button>
   {/if}
   {#if open}<Menu at={menuAt} minWidth={230} label="More ways to run" items={menuItems} onclose={() => (open = false)} />{/if}
 </div>
@@ -252,38 +258,38 @@
 
 <style>
   .run { position: relative; display: flex; gap: 0; }
-  .retry { margin-right: 8px; border-color: color-mix(in srgb, var(--fail) 55%, var(--line)); }
+  .retry { margin-right: var(--sp-2); border-color: color-mix(in srgb, var(--fail) 55%, var(--line)); }
   button {
     background: transparent;
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    padding: 3px 12px;
+    padding: var(--sp-1) var(--sp-3);
     font: inherit;
   }
   button:hover:not(:disabled) { background: var(--raised-3); }
   button:disabled { opacity: var(--op-disabled); }
   /* the same strong blue as a request's Send, not the paler accent */
-  .primary { background: var(--send-fill); color: var(--on-send); border: 0; font-weight: 600; box-shadow: var(--send-edge), 0 2px 6px var(--send-glow); }
+  .primary { background: var(--send-fill); color: var(--on-send); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 2px 6px var(--send-glow); }
   .primary:hover:not(:disabled) { filter: brightness(1.1); }
   /* One joined pair, the same size and glow as a request's Send. */
-  .run button { min-height: var(--ctl-h); padding: 0 12px; border: 0; }
+  .run button { min-height: var(--ctl-h); padding: 0 var(--sp-3); border: 0; }
   .run .primary { border-radius: var(--r-md) 0 0 var(--r-md); }
   .run .primary:only-child { border-radius: var(--r-md); }
-  .run .more { display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--send-fill); color: var(--on-send); box-shadow: var(--send-edge), 0 2px 6px var(--send-glow); border-left: 1px solid var(--shade); }
+  .run .more { display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--sp-2); border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--send-fill); color: var(--on-send); box-shadow: var(--send-edge), 0 2px 6px var(--send-glow); border-left: 1px solid var(--shade); }
   .run .more:hover:not(:disabled) { background: var(--send-fill); filter: brightness(1.1); }
   .err { color: var(--fail-text); font-size: var(--fs-sm); }
-  .inrow { display: flex; flex-direction: column; gap: 3px; }
-  .emptybox { display: flex; align-items: center; gap: 4px; }
-  .inrow label { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: var(--fs-xs); }
-  .req { font-size: var(--fs-xs); color: var(--muted); }
+  .inrow { display: flex; flex-direction: column; gap: var(--sp-1); }
+  .emptybox { display: flex; align-items: center; gap: var(--sp-1); }
+  .inrow label { display: flex; align-items: baseline; gap: var(--sp-1-5); color: var(--muted); font-size: var(--fs-sm); }
+  .req { font-size: var(--fs-sm); color: var(--muted); }
   .req.todo { color: var(--fail-text); }
   .inrow input {
     background: var(--bg);
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    padding: 5px 8px;
+    padding: var(--sp-1-5) var(--sp-2);
     font: inherit;
     -webkit-user-select: text;
     user-select: text;

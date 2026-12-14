@@ -109,10 +109,24 @@ func decodeForeign(file, path string, data []byte, o FlowOptions) (model.Flow, d
 // file without a digest (written by hand) is not checked.
 func driftDiags(f model.Flow, fileWorkflow map[string]any, file string) diag.List {
 	want, _ := fileWorkflow["x-flowi-digest"].(string)
-	if want == "" || want == stepsDigest(fileWorkflow["steps"]) {
+	if want == "" || want == readDigest(fileWorkflow["steps"]) || want == stepsDigest(fileWorkflow["steps"]) {
 		return nil
 	}
 	return diag.List{diag.New(diag.CodeArazzoDrift, diag.Location{File: file, Path: "$.workflows[0].steps"}, map[string]string{"flow": f.Label()})}
+}
+
+// readDigest is the digest of steps that were just parsed from a file: one write, with no parse and write again.
+// stepsDigest writes the steps, reads them back and writes them again so that Go-typed steps and read ones give the
+// same bytes; steps that came from a parse are already in that shape, so the first write is the canonical text.
+// A match is the unedited case. A mismatch is not proof of drift, so driftDiags then asks stepsDigest, which keeps
+// its verdict exactly as it was. Before: every flow opened paid for a write, a parse and a second write.
+func readDigest(steps any) string {
+	data, err := yaml.Marshal(steps)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // stepsDigest is a hash of the standard steps in canonical form (parsed and

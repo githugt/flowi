@@ -97,7 +97,7 @@ func (r *Request) SelectOverlay(name string) {
 		return
 	}
 	if r.dirty {
-		r.err = "Save or discard your edit before choosing an overlay."
+		r.err = "Save or discard your edit before choosing a scenario."
 		r.changed()
 		return
 	}

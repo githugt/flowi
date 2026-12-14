@@ -33,8 +33,8 @@
 </span>
 
 <style>
-  .conn { flex: none; display: flex; align-items: center; gap: 6px; padding-right: 6px; min-width: 0; }
-  .verdict { font-size: var(--fs-xs); color: var(--muted); max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conn { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); padding-right: var(--sp-1-5); min-width: 0; }
+  .verdict { font-size: var(--fs-sm); color: var(--muted); max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* An HTTP, gRPC or file address is the part of the row that matters most, so its verdict stays short; the tooltip has the rest. */
   .verdict.compact { max-width: 11em; }
   .verdict.ok { color: var(--ok); }

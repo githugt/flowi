@@ -53,25 +53,25 @@
 <style>
   .card {
     position: fixed; z-index: var(--z-top); box-sizing: border-box; max-height: calc(100vh - 16px); overflow: hidden;
-    display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: var(--sp-1-5); padding: var(--sp-2-5) var(--sp-3);
     background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
     font-size: var(--fs-sm); line-height: 1.4;
   }
-  .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
   .title { font-size: var(--fs-md); overflow-wrap: anywhere; }
-  .kind { color: var(--muted); font-size: var(--fs-xs); }
-  .target { display: flex; flex-direction: column; gap: 2px; }
-  .k { color: var(--muted); font-size: var(--fs-xs); }
-  code { font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+  .kind { color: var(--muted); font-size: var(--fs-sm); }
+  .target { display: flex; flex-direction: column; gap: var(--sp-0-5); }
+  .k { color: var(--muted); font-size: var(--fs-sm); }
+  code { font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .desc { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-0-5) var(--sp-2-5); margin: 0; }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
-  .problems { list-style: none; margin: 2px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
-  .problems li { display: flex; gap: 6px; align-items: flex-start; }
-  .problems .mark { flex: none; display: inline-flex; margin-top: 1px; font-size: var(--fs-xs); }
+  .problems { list-style: none; margin: var(--sp-0-5) 0 0; padding: var(--sp-1-5) 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .problems li { display: flex; gap: var(--sp-1-5); align-items: flex-start; }
+  .problems .mark { flex: none; display: inline-flex; margin-top: 1px; font-size: var(--fs-sm); }
   .what { min-width: 0; }
   .meta { display: block; color: var(--muted); }
-  .hint { display: block; color: var(--muted); font-size: var(--fs-xs); }
-  .more { color: var(--muted); font-size: var(--fs-xs); padding-left: 19px; }
+  .hint { display: block; color: var(--muted); font-size: var(--fs-sm); }
+  .more { color: var(--muted); font-size: var(--fs-sm); padding-left: var(--sp-5); }
 </style>

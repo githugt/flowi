@@ -86,6 +86,8 @@ func services(app *bridge.App) []application.Service {
 		application.NewService(app.Connections()),
 		application.NewService(app.Trash()),
 		application.NewService(app.Checks()),
+		application.NewService(app.CI()),
+		application.NewService(app.Git()),
 		application.NewService(app.Collection()),
 		application.NewService(app.Hooks()),
 		application.NewService(app.Session()),

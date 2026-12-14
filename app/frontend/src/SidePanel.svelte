@@ -34,7 +34,7 @@
 <style>
   /* Never more than half the editor, so the canvas keeps room in a narrow window (a big text size or a high zoom). */
   aside { flex: none; max-width: 50%; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); min-height: 0; }
-  .bar { flex: none; padding: 0 8px; }
+  .bar { flex: none; padding: 0 var(--sp-2); }
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
-  .pad { padding: 12px; }
+  .pad { padding: var(--sp-3); }
 </style>

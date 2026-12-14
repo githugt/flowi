@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
+  import Mark from './Mark.svelte'
   import Checkbox from './Checkbox.svelte'
   import IconButton from './IconButton.svelte'
   // The sections only a dataset request has: the query, and the values it is sent with.
@@ -56,7 +58,7 @@
     empty={{ icon: 'body', title: 'No query', hint: 'Click to write the query: one SELECT, WITH, VALUES, SHOW, EXPLAIN or DESCRIBE.' }}
   />
   {#if movable}
-    <p class="writes" role="alert">⚠ A template in the query is refused when you send. Values go in the <strong>Values</strong> tab: write <code>{placeholder}</code> here.
+    <p class="writes" role="alert"><Icon name="alert" size="xs" /> A template in the query is refused when you send. Values go in the <strong>Values</strong> tab: write <code>{placeholder}</code> here.
       <Button type="button" small onclick={moveToValues}>Move to Values</Button></p>
   {/if}
   {#if mismatch}
@@ -64,9 +66,9 @@
       {#if mismatch.missing}<Button type="button" small onclick={addMissing}>Add {mismatch.missing === 1 ? 'the missing value' : 'the missing values'}</Button>{/if}</p>
   {/if}
   {#if block.Writes}
-    <p class="writes" role="alert">{isFile
+    <p class="writes" role="alert"><Mark g={isFile
       ? '⚠ This query may change the files: the tables it changes are written back (a CSV or Parquet file is rewritten, an Excel workbook has its changed cells updated). Keep a copy of data you cannot recreate.'
-      : '⚠ This query may change data. The read-only guards are off for it: connect as a user that can only do what you mean it to.'}</p>
+      : '⚠ This query may change data. The read-only guards are off for it: connect as a user that can only do what you mean it to.'} /></p>
   {/if}
   <span class="limit"><Checkbox checked={!!block.Writes} onchange={(v) => put((b) => (b.Writes = v))}>Allow this query to change {isFile ? 'the files' : 'data'} (INSERT, UPDATE, DELETE …)</Checkbox></span>
   <p class="muted note">
@@ -116,7 +118,7 @@
       <div class="row">
         <span class="n" title="The placeholder this value is sent for">{block.Driver === 'postgres' ? '$' + (i + 1) : '#' + (i + 1)}</span>
         <TextInput mono {value} placeholder={'{{id}}'} ontext={(t) => setParam(i, t)} />
-        <IconButton icon="close" size={12} danger label={`Remove value ${i + 1}`} hint="Remove" onclick={() => removeParam(i)} />
+        <IconButton icon="close" size="xs" danger label={`Remove value ${i + 1}`} hint="Remove" onclick={() => removeParam(i)} />
       </div>
     {/each}
     <Button small onclick={addParam}>Add value</Button>
@@ -124,12 +126,12 @@
 {/if}
 
 <style>
-  .note { margin: 8px 0 0; font-size: var(--fs-xs); }
+  .note { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
   .filenote summary { cursor: pointer; }
-  .filenote ul { margin: 6px 0 0; padding-left: 18px; }
-  .writes { color: var(--warn); font-size: var(--fs-sm); font-weight: 600; margin: 8px 0 0; }
-  .limit { display: inline-flex; gap: 6px; align-items: center; margin-top: 8px; color: var(--muted); font-size: var(--fs-xs); }
-  .mini { width: 5em; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 3px 6px; font: inherit; }
-  .row { display: grid; grid-template-columns: 2.4em 1fr auto; gap: 6px; align-items: center; margin-bottom: 6px; }
-  .n { color: var(--muted); font-family: var(--mono, monospace); font-size: var(--fs-xs); text-align: right; }
+  .filenote ul { margin: var(--sp-1-5) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); }
+  .writes { color: var(--warn); font-size: var(--fs-sm); font-weight: var(--fw-strong); margin: var(--sp-2) 0 0; }
+  .limit { display: inline-flex; gap: var(--sp-1-5); align-items: center; margin-top: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+  .mini { width: 5em; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1) var(--sp-1-5); font: inherit; }
+  .row { display: grid; grid-template-columns: 2.4em 1fr auto; gap: var(--sp-1-5); align-items: center; margin-bottom: var(--sp-1-5); }
+  .n { color: var(--muted); font-family: var(--mono, monospace); font-size: var(--fs-sm); text-align: right; }
 </style>

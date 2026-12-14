@@ -44,8 +44,9 @@ type App struct {
 	logger             *slog.Logger // for what the app cannot report in the window
 	changelog          string       // CHANGELOG.md as it was when the app was built, for the welcome screen
 	// openProblems is what opening the workspace reported, for the
-	// Problems panel's notice; set once, in NewApp.
+	// Problems panel's notice; set in NewApp, or by SetOpenProblems once a workspace that was opened in the background is.
 	openProblems diag.List
+	opened       <-chan struct{} // closed when the workspace is open; nil when it was open from the start (WithOpening)
 	// matrices are the matrix runs in progress, which a Cancel reaches by node.
 	matrices matrixRuns
 
@@ -66,6 +67,8 @@ type App struct {
 	auths      *AuthsService
 	trash      *TrashService
 	checks     *ChecksService
+	ci         *CIService
+	git        *GitService
 	collection *CollectionService
 	hooks      *HooksService
 	session    *SessionService
@@ -81,6 +84,7 @@ type Option func(*appOptions)
 type appOptions struct {
 	logger       *slog.Logger
 	openProblems diag.List
+	opened       <-chan struct{}
 	wsFile       WorkspaceFile
 	specs        SpecOverlays
 	variables    CollectionVariables
@@ -103,6 +107,12 @@ func WithChangelog(text string) Option {
 // WithTracer gives the exporter the Tracing page controls. Without one, tracing is never on.
 func WithTracer(t vm.Tracer) Option {
 	return func(o *appOptions) { o.tracer = t }
+}
+
+// WithOpening says the workspace is still being opened, and that opened is closed when it is: the first answers wait
+// for it (without the time limit they have after it), and what opening reported comes with SetOpenProblems.
+func WithOpening(opened <-chan struct{}) Option {
+	return func(o *appOptions) { o.opened = opened }
 }
 
 // WithOpenProblems passes on what flowi.OpenWorkspace reported. The Problems
@@ -129,11 +139,11 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	ws := vm.NewWorkspace(b, w)
 	log, history := vm.NewRunLog(), vm.NewHistory()
 	a := &App{actor: actor, backend: b, worker: w, workspace: ws, emit: emit, log: log, history: history,
-		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, specs: o.specs, variables: o.variables, connections: o.connections}
+		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, specs: o.specs, variables: o.variables, connections: o.connections}
 	a.send.OnResult(a.problems.SetRun)
 	a.send.OnPrompt(a.promptPerson)
 	a.scheduler = vm.NewTimerScheduler(actor.Post)
-	a.treeReady = newFirstLoad()
+	a.treeReady = newFirstLoad(a.opened)
 	a.buildServices(o.logger, o.tracer)
 	return a
 }
@@ -174,6 +184,8 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.connectionsService = newConnectionsService(a)
 	a.trash = &TrashService{app: a}
 	a.checks = &ChecksService{app: a}
+	a.ci = &CIService{app: a}
+	a.git = &GitService{app: a}
 	a.collection = &CollectionService{app: a}
 	a.hooks = newHooksService(a)
 	a.session = newSessionService(a, logger)
@@ -181,6 +193,16 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.passphrase = newPassphraseService(a)
 	a.tracing = newTracingService(a, tracer) // after settings: it follows their changes
 	a.runner = newRunnerService(a)
+}
+
+// SetOpenProblems tells the Problems panel what opening the workspace reported, for a workspace that was opened in the
+// background (WithOpening). Call it once the workspace is open; it may be called from any goroutine.
+func (a *App) SetOpenProblems(l diag.List) {
+	a.actor.Do(func() {
+		a.openProblems = l
+		a.panels.whole = true
+		a.panels.flush()
+	})
 }
 
 // Start loads the workspace and watches its files until ctx ends. Every
@@ -275,6 +297,12 @@ func (a *App) Trash() *TrashService { return a.trash }
 
 // Checks is the service for the Checks screen.
 func (a *App) Checks() *ChecksService { return a.checks }
+
+// Git is the service for conflicted files and the repository chores.
+func (a *App) Git() *GitService { return a.git }
+
+// CI is the service for the "Run in CI…" dialog.
+func (a *App) CI() *CIService { return a.ci }
 
 // Collection is the service for the page of one collection.
 func (a *App) Collection() *CollectionService { return a.collection }

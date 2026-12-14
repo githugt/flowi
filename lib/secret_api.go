@@ -37,7 +37,7 @@ func (w *Workspace) Secrets() ([]SecretInfo, error) {
 			entry := vault.Entry{Collection: vault.WorkspaceScope, Environment: e.ID, Name: v.Name}
 			out = append(out, SecretInfo{
 				Environment: e.Name, Name: v.Name,
-				Set: slices.Contains(stored, entry), Override: overridden(w.opts.Environ, e.Name, v.Name),
+				Set: v.Provider != "" || slices.Contains(stored, entry), Override: overridden(w.opts.Environ, e.Name, v.Name),
 			})
 		}
 	}

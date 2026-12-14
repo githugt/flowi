@@ -204,12 +204,12 @@
 {/if}
 
 <style>
-  h3 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-md); font-weight: 600; }
+  h3 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-strong); }
   .titlerow { display: flex; align-items: baseline; justify-content: space-between; }
-  .note, .desc { color: var(--muted); font-size: var(--fs-sm); margin: 2px 0 6px; }
+  .note, .desc { color: var(--muted); font-size: var(--fs-sm); margin: var(--sp-0-5) 0 var(--sp-1-5); }
   .field { margin: var(--sp-3) 0; }
-  label { font-weight: 500; display: block; margin-bottom: 4px; }
+  label { font-weight: var(--fw-strong); display: block; margin-bottom: var(--sp-1); }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
   .unit { color: var(--muted); font-size: var(--fs-sm); }
-  .problem { color: var(--fail-text); margin: 4px 0 0; font-size: var(--fs-sm); }
+  .problem { color: var(--fail-text); margin: var(--sp-1) 0 0; font-size: var(--fs-sm); }
 </style>

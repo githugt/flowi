@@ -68,7 +68,7 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 	}
 	var reader *poller
 	if op.Receive != nil {
-		reader = &poller{topic: op.Channel, cfg: cfg}
+		reader = &poller{topic: op.Channel, cfg: cfg, codec: op.Codec}
 	}
 	cl, err := newClient(brokers, useTLS, op, cfg, reader)
 	if err != nil {
@@ -226,7 +226,14 @@ func resetOffset(cfg settings) kgo.Offset {
 }
 
 func produce(ctx context.Context, cl *kgo.Client, op transport.Operation, cfg settings, own *atomic.Pointer[position]) (*transport.Message, error) {
-	rec := &kgo.Record{Topic: op.Channel, Value: op.Send.Body}
+	value := op.Send.Body
+	if op.Codec != nil {
+		var err error
+		if value, err = op.Codec.Encode(ctx, op.Channel, value); err != nil {
+			return nil, &transport.CodecError{Err: fmt.Errorf("writing the message for %s: %w", op.Channel, err)}
+		}
+	}
+	rec := &kgo.Record{Topic: op.Channel, Value: value}
 	if cfg.key != "" {
 		rec.Key = []byte(cfg.key)
 	}
@@ -255,6 +262,7 @@ type poller struct {
 	wg       sync.WaitGroup
 	cl       *kgo.Client
 	read     []*kgo.Record // the records handed over, for the group commit
+	codec    transport.BodyCodec
 	mu       sync.Mutex
 }
 
@@ -327,13 +335,35 @@ func (p *poller) poll(ctx context.Context) {
 			p.mu.Lock()
 			p.read = append(p.read, r)
 			p.mu.Unlock()
+			msg, err := p.decoded(ctx, r)
+			if err != nil {
+				select {
+				case p.failed <- err:
+				default:
+				}
+				return
+			}
 			select {
-			case p.messages <- received(r):
+			case p.messages <- msg:
 			case <-ctx.Done():
 				return
 			}
 		}
 	}
+}
+
+// decoded is the record as a message, its body run through the operation's codec when it has one.
+func (p *poller) decoded(ctx context.Context, r *kgo.Record) (transport.Message, error) {
+	m := received(r)
+	if p.codec == nil {
+		return m, nil
+	}
+	body, err := p.codec.Decode(ctx, r.Topic, r.Value)
+	if err != nil {
+		return m, &transport.CodecError{Err: fmt.Errorf("reading the message at %s partition %d offset %d: %w", r.Topic, r.Partition, r.Offset, err)}
+	}
+	m.Body = body
+	return m, nil
 }
 
 func received(r *kgo.Record) transport.Message {

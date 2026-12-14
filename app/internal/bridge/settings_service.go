@@ -108,7 +108,7 @@ type SettingsService struct {
 
 // newSettingsService builds the service for the settings page.
 func newSettingsService(a *App) *SettingsService {
-	s := &SettingsService{app: a, vm: vm.NewSettings(a.backend, a.worker), first: newFirstLoad()}
+	s := &SettingsService{app: a, vm: vm.NewSettings(a.backend, a.worker), first: newFirstLoad(a.opened)}
 	s.vm.OnChange(func() {
 		s.first.mark()
 		a.emit("settings", s.view())

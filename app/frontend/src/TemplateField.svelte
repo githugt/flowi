@@ -279,8 +279,8 @@
 {#if card}<VariableCard expr={card.expr} node={cardNode} at={card.at} onclose={() => (card = null)} onchanged={() => again++} />{/if}
 
 <style>
-  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .label { color: var(--muted); font-size: var(--fs-xs); }
+  .field { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+  .label { color: var(--muted); font-size: var(--fs-sm); }
   .wrap { position: relative; }
   input {
     width: 100%;
@@ -289,14 +289,14 @@
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    padding: 5px 8px;
+    padding: var(--sp-1-5) var(--sp-2);
     font: inherit;
     -webkit-user-select: text;
     user-select: text;
     position: relative;
   }
   input:focus { border-color: var(--accent); }
-  input.plain { background: transparent; border: 0; padding: 2px 0; }
+  input.plain { background: transparent; border: 0; padding: var(--sp-0-5) 0; }
   .mono { font-family: var(--mono); font-size: var(--fs-sm); }
   /* With colours drawn behind, the input's own text is clear but its caret stays. */
   .hide { background: transparent; color: transparent; caret-color: var(--text); }
@@ -307,7 +307,7 @@
   .hl {
     position: absolute;
     inset: 0;
-    padding: 6px 9px;
+    padding: var(--sp-1-5) var(--sp-2);
     white-space: pre;
     overflow: hidden;
     pointer-events: none;
@@ -331,13 +331,13 @@
   .p-unknown-variable.v-missing { background: var(--fail-t); border-radius: var(--r-sm); }
   .p-fragment { color: var(--muted); }
   .setchip { cursor: pointer; }
-  .tip { position: absolute; top: 100%; margin-top: 2px; max-width: min(520px, 90vw); padding: 4px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--fs-xs); overflow-wrap: anywhere; pointer-events: none; }
+  .tip { position: absolute; top: 100%; margin-top: var(--sp-0-5); max-width: min(520px, 90vw); padding: var(--sp-1) var(--sp-2); background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--fs-sm); overflow-wrap: anywhere; pointer-events: none; }
   .tip.unset { border-color: var(--fail); }
   .tip .more { color: var(--muted); }
   .menu, .tip { z-index: 30; }
-  .menu { position: fixed; box-sizing: border-box; margin: 0; padding: 4px; list-style: none; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); max-height: 220px; overflow: auto; }
+  .menu { position: fixed; box-sizing: border-box; margin: 0; padding: var(--sp-1); list-style: none; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); max-height: 220px; overflow: auto; }
   .menu li.on button { background: var(--tint-sel); }
-  .menu button { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 3px 8px; border-radius: var(--r-sm); }
+  .menu button { display: flex; gap: var(--sp-2-5); width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
   .menu code { font-family: var(--mono); font-size: var(--fs-sm); }
-  .menu span { color: var(--muted); font-size: var(--fs-xs); margin-left: auto; }
+  .menu span { color: var(--muted); font-size: var(--fs-sm); margin-left: auto; }
 </style>

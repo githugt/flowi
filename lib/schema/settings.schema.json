@@ -66,6 +66,15 @@
         }
       }
     },
+    "validate_responses": {
+      "type": "string",
+      "enum": [
+        "off",
+        "warn",
+        "error"
+      ],
+      "default": "off"
+    },
     "empty": {
       "type": "string",
       "enum": [
@@ -97,6 +106,10 @@
         "reuse_connections": {
           "type": "boolean",
           "default": true
+        },
+        "fresh_connections": {
+          "type": "boolean",
+          "default": false
         },
         "default_headers": {
           "type": "array",
@@ -352,6 +365,58 @@
         "trace_url": {
           "type": "string",
           "default": ""
+        }
+      }
+    },
+    "trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "default": ""
+        },
+        "backend": {
+          "type": "string",
+          "enum": [
+            "tempo",
+            "jaeger"
+          ],
+          "default": "tempo"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$",
+          "default": "10s"
+        },
+        "poll_interval": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$",
+          "default": "250ms"
+        }
+      }
+    },
+    "kafka": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "registry_url": {
+          "type": "string",
+          "default": ""
+        },
+        "registry_headers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       }
     },
@@ -682,6 +747,13 @@
           "default": "block"
         },
         "allowed_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "providers": {
           "type": "array",
           "items": {
             "type": "string"

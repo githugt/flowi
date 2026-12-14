@@ -96,6 +96,7 @@ func (c *Codec) requestVersion(d *decoder, m *mapping, label string) model.Reque
 		Extract:    m.extractions(),
 		Assert:     m.strings("assert"),
 		Expect:     m.lenient("expect"),
+		Trace:      m.traceChecks(),
 		Outcomes:   m.outcomes(),
 		Docs:       m.str("docs"), Variables: m.keyValues("variables"),
 	}
@@ -431,6 +432,7 @@ func (c *Codec) encodeVersion(v model.RequestVersion) yaml.MapSlice {
 	o.put("extract", encodeExtractions(v.Extract))
 	o.put("assert", stringsToYAML(v.Assert))
 	o.put("expect", v.Expect)
+	o.put("trace", encodeTraceChecks(v.Trace))
 	o.put("outcomes", encodeOutcomes(v.Outcomes))
 	o.put("variables", keyValues(v.Variables))
 	o.put("docs", v.Docs)

@@ -64,9 +64,9 @@
 {/if}
 
 <style>
-  .replay { display: flex; align-items: center; gap: var(--sp-2); padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
-  .port { display: flex; align-items: center; gap: 4px; color: var(--muted); }
-  .port input { width: 52px; padding: 2px 6px; font: var(--fs-sm) var(--mono); }
-  .url { flex: 1; min-width: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--muted); border: 1px dashed var(--line); border-radius: var(--r-md); padding: 2px 8px; font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; cursor: text; }
+  .replay { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+  .port { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); }
+  .port input { width: 52px; padding: var(--sp-0-5) var(--sp-1-5); font: var(--fs-sm) var(--mono); }
+  .url { flex: 1; min-width: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--muted); border: 1px dashed var(--line); border-radius: var(--r-md); padding: var(--sp-0-5) var(--sp-2); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; cursor: text; }
   .state { color: var(--ok); white-space: nowrap; }
 </style>

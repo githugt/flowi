@@ -3,6 +3,8 @@
 
 /** The tab title for a section of a request of this kind. */
 export function sectionTitle(kind: string, section: string): string {
+  // Assertions is what the Assert section is called for people: "Check" has other meanings (Analyze, API coverage & contract).
+  if (section === 'Assert') return 'Assertions'
   if (kind !== 'grpc') return section
   return ({ Message: 'Body', Receive: 'Stream', Headers: 'Metadata' } as Record<string, string>)[section] ?? section
 }

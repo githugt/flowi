@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
   import IconButton from './IconButton.svelte'
   import Button from './Button.svelte'
   import { snippetCopied } from './lib/snippetnote'
@@ -89,7 +90,7 @@
       {#each view.snippet.formats as f}<option value={f}>{f}</option>{/each}
     </Select>
     <Toggle checked={view.snippet.exclude} onchange={(on) => RequestService.SetSnippetExclude(node, on)}>Leave secrets out</Toggle>
-    {#if view.snippet.secrets}<span class="secretmark" title="This snippet has your real secret values in it. Do not paste it where others can read it.">⚠ contains real secrets</span>{/if}
+    {#if view.snippet.secrets}<span class="secretmark" title="This snippet has your real secret values in it. Do not paste it where others can read it."><Icon name="alert" size="xs" /> contains real secrets</span>{/if}
     <span class="spacer"></span>
     <Button disabled={!view.snippet.text} onclick={() => copyText(view.snippet.text)}>Copy</Button>
   </div>
@@ -118,16 +119,16 @@
     <Button disabled={!add} onclick={async () => { await RequestService.AddSetting(node, add); add = ''; await loadSettings() }}>Add</Button>
   </div>
   {#if rows.length}
-    <p class="muted-note">Settings this version sets for itself; everything else comes from the layers above (collection, workspace, you).</p>
+    <p class="muted-note">Settings this variant sets for itself; everything else comes from the layers above (collection, workspace, you).</p>
   {:else}
-    <EmptyState icon="settings" title="No settings of its own" hint="Everything comes from the collection, the workspace and your own settings. Add one above to change it for this version only." compact />
+    <EmptyState icon="settings" title="No settings of its own" hint="Everything comes from the collection, the workspace and your own settings. Add one above to change it for this variant only." compact />
   {/if}
   {#each rows as r, i}
     {@const spec = settings?.available.find((a) => a.key === r.key)}
     <div class="scard">
       <div class="shead">
         <code>{r.key}</code>
-        <IconButton icon="close" size={12} danger label="Remove setting" hint="Remove this setting" onclick={() => { rows.splice(i, 1); pushRows() }} />
+        <IconButton icon="close" size="xs" danger label="Remove setting" hint="Remove this setting" onclick={() => { rows.splice(i, 1); pushRows() }} />
       </div>
       {#if spec}<p class="muted-note">{spec.description}</p>{/if}
       {#if spec?.choices?.length}
@@ -161,7 +162,7 @@
   {#each cookies?.cookies ?? [] as c (c.key)}
     <div class="cookie">
       <div><strong>{c.name}</strong> <span class="muted-note">{c.domain}{c.path}</span>
-        <IconButton icon="close" size={12} danger label="Delete cookie" onclick={async () => { await RequestService.DeleteCookie(node, c.key); loadCookies() }} /></div>
+        <IconButton icon="close" size="xs" danger label="Delete cookie" onclick={async () => { await RequestService.DeleteCookie(node, c.key); loadCookies() }} /></div>
       <div class="valrow">
         <code>{revealed.has(c.key) ? c.value : maskValue(c.value)}</code>
         {#if c.value}<Button small onclick={() => reveal(c.key)}>{revealed.has(c.key) ? 'Hide' : 'Show 15 s'}</Button>{/if}
@@ -172,20 +173,20 @@
 {/if}
 
 <style>
-  .bar { display: flex; align-items: center; gap: 10px; }
-  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 10px; min-height: var(--ctl-h); font: inherit; font-weight: 500; }
+  .bar { display: flex; align-items: center; gap: var(--sp-2-5); }
+  button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 var(--sp-2-5); min-height: var(--ctl-h); font: inherit; font-weight: var(--fw-strong); }
   button:disabled { opacity: var(--op-disabled); }
   .err { color: var(--fail-text); margin: 0; }
-  h5 { margin: 8px 0 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
-  .row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: none; border: 0; padding: 3px 0; }
+  h5 { margin: var(--sp-2) 0 var(--sp-0-5); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-0-5); width: 100%; text-align: left; background: none; border: 0; padding: var(--sp-1) 0; }
   .row:enabled:hover { background: var(--tint-hover); }
-  .valrow { display: flex; align-items: center; gap: 8px; }
-  .cookie { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 6px 10px; margin: 6px 0; display: flex; flex-direction: column; gap: 2px; }
+  .valrow { display: flex; align-items: center; gap: var(--sp-2); }
+  .cookie { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-1-5) var(--sp-2-5); margin: var(--sp-1-5) 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
   code { font: var(--fs-sm) var(--mono); word-break: break-all; -webkit-user-select: text; user-select: text; }
-  .scard { margin-top: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  .shead { display: flex; align-items: center; gap: 8px; }
-  .shead code { flex: 1; font-size: var(--fs-md); font-weight: 600; }
-  .scard input { width: 100%; box-sizing: border-box; min-height: var(--ctl-h); background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 0 10px; font: inherit; }
-  .schema { margin: 8px 0; }
-  .secretmark { color: var(--warn); font-size: var(--fs-sm); font-weight: 600; }
+  .scard { margin-top: var(--sp-2-5); padding: var(--sp-3) calc(var(--sp-3) + var(--sp-0-5)); display: flex; flex-direction: column; gap: var(--sp-2); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .shead { display: flex; align-items: center; gap: var(--sp-2); }
+  .shead code { flex: 1; font-size: var(--fs-md); font-weight: var(--fw-strong); }
+  .scard input { width: 100%; box-sizing: border-box; min-height: var(--ctl-h); background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 0 var(--sp-2-5); font: inherit; }
+  .schema { margin: var(--sp-2) 0; }
+  .secretmark { color: var(--warn); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
 </style>

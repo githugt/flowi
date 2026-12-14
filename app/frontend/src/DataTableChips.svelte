@@ -52,7 +52,7 @@
 {/if}
 
 <style>
-  .tables { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; padding: 4px 0 8px; }
-  .lbl, .note { color: var(--muted); font-size: var(--fs-xs); }
-  .n { color: var(--muted); font-weight: 400; }
+  .tables { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-1-5); align-items: center; padding: var(--sp-1) 0 var(--sp-2); }
+  .lbl, .note { color: var(--muted); font-size: var(--fs-sm); }
+  .n { color: var(--muted); font-weight: var(--fw-normal); }
 </style>

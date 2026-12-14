@@ -107,7 +107,7 @@ type ReplayerService struct {
 
 // newReplayerService builds the service for the replayer.
 func newReplayerService(a *App) *ReplayerService {
-	s := &ReplayerService{app: a, vm: vm.NewReplayer(a.backend, a.worker), first: newFirstLoad()}
+	s := &ReplayerService{app: a, vm: vm.NewReplayer(a.backend, a.worker), first: newFirstLoad(a.opened)}
 	// Throttled to about 30 Hz, latest wins: each proxied call changes the view.
 	t := newThrottle(a.actor, replayerEmitEvery, func() { a.emit("replayer", s.view()) })
 	s.vm.OnChange(func() {

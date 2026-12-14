@@ -188,16 +188,16 @@
 
 <style>
   .code { position: absolute; inset: 0; display: flex; flex-direction: column; }
-  .bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: var(--tabbar-h); border-bottom: 1px solid var(--line); flex: none; }
-  .hint { margin: 0; padding: 4px 12px; color: var(--muted); font-size: var(--fs-sm); flex: none; }
-  .problems { margin: 0; padding: 6px 12px; list-style: none; background: color-mix(in srgb, var(--fail) 12%, transparent); flex: none; max-height: 140px; overflow: auto; }
+  .bar { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); height: var(--tabbar-h); border-bottom: 1px solid var(--line); flex: none; }
+  .hint { margin: 0; padding: var(--sp-1) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); flex: none; }
+  .problems { margin: 0; padding: var(--sp-1-5) var(--sp-3); list-style: none; background: color-mix(in srgb, var(--fail) 12%, transparent); flex: none; max-height: 140px; overflow: auto; }
   .problems button { background: none; border: 0; color: var(--fail-text); padding: 1px 0; text-align: left; font: var(--fs-sm) var(--mono); }
-  .notes { margin: 0; padding: 6px 12px; list-style: none; background: color-mix(in srgb, var(--warn) 14%, transparent); flex: none; max-height: 120px; overflow: auto; }
+  .notes { margin: 0; padding: var(--sp-1-5) var(--sp-3); list-style: none; background: color-mix(in srgb, var(--warn) 14%, transparent); flex: none; max-height: 120px; overflow: auto; }
   .notes button { background: none; border: 0; color: var(--warn); padding: 1px 0; text-align: left; font: var(--fs-sm) var(--mono); }
   .editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .editor > :global(.host) { flex: 1; }
   .grow { flex: 1; min-height: 0; }
-  .warnline, .muted, .err, .notes-line { margin: 0; padding: 4px 12px; font-size: var(--fs-sm); }
+  .warnline, .muted, .err, .notes-line { margin: 0; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
   .warnline { color: var(--warn); }
-  .notes-line ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+  .notes-line ul { margin: var(--sp-1) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); color: var(--muted); }
 </style>

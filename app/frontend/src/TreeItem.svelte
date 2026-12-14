@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import { rowTitle } from './lib/rowtitle'
   import { clamp } from './lib/clamp'
   import { menuItemForKey } from './lib/typeahead'
@@ -79,7 +80,8 @@
     }
     app.marked = []
     app.markAnchor = node.id
-    if (node.kind === 'broken') return void ui.toast(rowTitle(node) + '. Fix the file in a text editor; Flowi reads it again when it changes.', 'warn')
+    // Open in editor, keep mine or theirs, install the merge driver: the dialog offers them. Flowi reads the file again when it changes.
+    if (node.kind === 'broken') return void (ui.conflict = node.id)
     if (branch) {
       // Opening by hand unrolls the group; opening because a search matched, or when the tree is built, does not.
       opening = !shown && (node.children?.length ?? 0) <= ANIMATED_KIDS
@@ -227,22 +229,22 @@
     onclick={click} onkeydown={keys} onkeyup={keyup} oncontextmenu={contextmenu} onpointerdown={(e) => { hover.leave(); down(e) }} onpointermove={move} onpointerup={up} onpointercancel={up}
     onpointerenter={(e) => hover.enter(e.currentTarget, node.id)} onpointerleave={() => hover.leaveSoon()} onfocus={(e) => hover.enter(e.currentTarget, node.id)} onblur={() => hover.leave()}>
     {#if !flat}<span class="twist" class:open={shown} aria-hidden="true">{#if branch}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>{/if}</span>{/if}
-    {#if isFolder}<span class="folder" aria-hidden="true"><Icon name="folder" size={14} /></span>
-    {:else if node.kind === 'collection' && node.scratch}<span class="folder" aria-hidden="true"><Icon name="note" size={14} /></span>
-    {:else if node.kind === 'environment'}<span class="folder" aria-hidden="true"><Icon name="globe" size={14} /></span>
-    {:else if node.kind === 'request' && node.method}<span class="method"><Verb verb={node.method} short compact /></span>{:else if node.kind === 'flow'}<span class="method"><Verb verb="FLOW" compact /></span>{:else if node.kind === 'broken'}<span class="method"><span class="unmerged" role="img" aria-label="Cannot load">⚠ unmerged</span></span>{/if}
+    {#if isFolder}<span class="folder" aria-hidden="true"><Icon name="folder" size="sm" /></span>
+    {:else if node.kind === 'collection' && node.scratch}<span class="folder" aria-hidden="true"><Icon name="note" size="sm" /></span>
+    {:else if node.kind === 'environment'}<span class="folder" aria-hidden="true"><Icon name="globe" size="sm" /></span>
+    {:else if node.kind === 'request' && node.method}<span class="method"><Verb verb={node.method} short compact /></span>{:else if node.kind === 'flow'}<span class="method"><Verb verb="FLOW" compact /></span>{:else if node.kind === 'broken'}<span class="method"><span class="unmerged" role="img" aria-label="Cannot load"><Icon name="alert" size="xs" /> unmerged</span></span>{/if}
     <span class="text"><span class="label">{#if query}{#each highlightParts(node.label, query) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{:else}{node.label}{/if}</span>{#if flat && subtitle(node)}<span class="sub">{subtitle(node)}</span>{/if}</span>
-    {#if node.status}<StatusIcon mark={node.status} size={12} />{/if}
+    {#if node.status}<StatusIcon mark={node.status} size="xs" />{/if}
     {#if markable && app.isDirty(node.id)}<span class="dirtydot" title="Unsaved changes" role="img" aria-label="Unsaved changes"></span>{/if}
     {#if node.kind === 'environment'}
       {#if app.tree?.selected === node.label}<span class="active">Active</span>{/if}
       {#if app.envIssues[node.id]}<span class="issues">{app.envIssues[node.id]} unresolved</span>{/if}
     {/if}
-    {#if result}<span class="result pingmark {result}" title={result === 'passed' ? 'The last run passed' : 'The last run failed'} role="img" aria-label={result === 'passed' ? 'The last run passed' : 'The last run failed'}>{result === 'passed' ? '✓' : '✗'}</span>{/if}
+    {#if result}<span class="result pingmark {result}" title={result === 'passed' ? 'The last run passed' : 'The last run failed'} role="img" aria-label={result === 'passed' ? 'The last run passed' : 'The last run failed'}><Mark g={result === 'passed' ? '✓' : '✗'} /></span>{/if}
     {#if starrable}<span class="starslot" aria-hidden="true"></span>{/if}
   </button>
   {#if starrable}
-    <span class="star" class:on={starred}><IconButton icon="star" size={13} filled={starred} label={starred ? `Take ${node.label} off the favourites` : `Add ${node.label} to the favourites`} hint={starred ? 'Favourite: click to unpin' : 'Pin to the top'} aria-pressed={starred} onclick={() => WorkspaceService.ToggleFavourite(node.id)} /></span>
+    <span class="star" class:on={starred}><IconButton icon="star" size="sm" filled={starred} label={starred ? `Take ${node.label} off the favourites` : `Add ${node.label} to the favourites`} hint={starred ? 'Favourite: click to unpin' : 'Pin to the top'} aria-pressed={starred} onclick={() => WorkspaceService.ToggleFavourite(node.id)} /></span>
   {/if}
   {#if branch && shown}
     <div class="kids" class:opening out:fold={{ quiet: !closing }} role="group" style:--guide={`${8 + depth * INDENT + 6}px`} onanimationend={(e) => e.target === e.currentTarget && (opening = false)}>
@@ -271,7 +273,7 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-1-5);
     width: 100%;
     text-align: left;
     background: none;
@@ -296,13 +298,13 @@
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: inset 3px 0 0 var(--accent); }
   /* A collection reads a little stronger than the folders and requests under it. Only folders have the folder icon, so a
      folder is not taken for a collection; Drafts, the one special collection, has a note. */
-  .coll { font-weight: 600; }
+  .coll { font-weight: var(--fw-strong); }
   .folder { flex: none; display: inline-flex; color: var(--muted); }
   .coll .folder { color: var(--text); }
   .text { min-width: 0; display: flex; flex-direction: column; }
   /* The list view: a row is two lines, the name and where it lives, so a hit among many says which collection and folder it is in. */
-  .row.flat { height: auto; min-height: var(--row-h-lg); padding: 4px 8px; }
-  .sub { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.flat { height: auto; min-height: var(--row-h-lg); padding: var(--sp-1) var(--sp-2); }
+  .sub { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The star sits over the end of a collection's row: faint until the row is pointed at, then solid, and it stays when on. */
   .starslot { flex: none; width: 24px; }
   .star { position: absolute; right: 2px; top: calc((var(--row-h) - 24px) / 2); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
@@ -312,14 +314,14 @@
   .twist { flex: none; width: 12px; height: 12px; color: var(--muted); display: grid; place-items: center; transition: transform var(--t-base) var(--ease-out); }
   .twist.open { transform: rotate(90deg); }
   .row.broken .label { color: var(--fail-text); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fail) 50%, transparent); }
-  .unmerged { color: var(--fail-text); font-size: var(--fs-xs); white-space: nowrap; }
-  .label mark { background: none; color: var(--accent); font-weight: 700; }
+  .unmerged { color: var(--fail-text); font-size: var(--fs-sm); white-space: nowrap; }
+  .label mark { background: none; color: var(--accent); font-weight: var(--fw-bold); }
   .dirtydot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: var(--sp-1); }
   /* An environment row: a green "Active" flag for the one sends use, and what is unresolved in it, at the row's end. */
-  .active { flex: none; margin-left: auto; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
-  .issues { flex: none; margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
+  .active { flex: none; margin-left: auto; padding: 1px var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: var(--fw-strong); color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+  .issues { flex: none; margin-left: auto; font-size: var(--fs-sm); color: var(--muted); }
   .active + .issues { margin-left: var(--sp-1); }
-  .result { flex: none; font-size: var(--fs-xs); margin-left: var(--sp-1); transition: color var(--t-base) var(--ease-out); }
+  .result { flex: none; font-size: var(--fs-sm); margin-left: var(--sp-1); transition: color var(--t-base) var(--ease-out); }
   .result.passed { color: var(--ok); }
   .result.failed { color: var(--fail-text); }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

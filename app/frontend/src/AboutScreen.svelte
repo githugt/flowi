@@ -37,9 +37,9 @@
 </div>
 
 <style>
-  .page { position: absolute; inset: 0; overflow: auto; display: grid; place-items: center; padding: 28px 32px 56px; }
-  .about { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; max-width: 460px; }
-  h2 { margin: 8px 0 0; }
+  .page { position: absolute; inset: 0; overflow: auto; display: grid; place-items: center; padding: calc(var(--sp-6) + var(--sp-1)) var(--sp-8) calc(var(--sp-8) + var(--sp-6)); }
+  .about { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); text-align: center; max-width: 460px; }
+  h2 { margin: var(--sp-2) 0 0; }
   p { margin: 0; }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
   a { color: var(--accent); }

@@ -85,24 +85,24 @@
 </div>
 
 <style>
-  .tabs { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--line); flex: none; }
+  .tabs { display: flex; align-items: center; gap: var(--sp-0-5); border-bottom: 1px solid var(--line); flex: none; }
   .tabs.wrap { flex-wrap: wrap; }
   .tabs.bare { flex: 0 1 auto; min-width: 0; align-self: stretch; border-bottom: 0; overflow-x: auto; scrollbar-width: none; gap: 0; }
   .tabs.bare.wide { flex: 1; }
-  button { display: flex; gap: 6px; align-items: baseline; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font: inherit; white-space: nowrap; cursor: pointer; }
+  button { display: flex; gap: var(--sp-1-5); align-items: baseline; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font: inherit; white-space: nowrap; cursor: pointer; }
   .bare button { align-self: stretch; align-items: center; margin-bottom: 0; }
-  .md button { padding: 6px 12px; }
-  .sm button { padding: 3px 8px; font-size: var(--fs-sm); }
+  .md button { padding: var(--sp-1-5) var(--sp-3); }
+  .sm button { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); }
   /* The strip over a pane has the room of a pane: the narrower padding is what let four tabs fit before. */
-  .md.bare button { padding: 0 10px; }
+  .md.bare button { padding: 0 var(--sp-2-5); }
   .fill button { flex: 1; justify-content: center; align-items: center; height: var(--tabbar-h); padding-block: 0; }
   button:hover:not(:disabled) { color: var(--text); }
   button.on { color: var(--text); border-bottom-color: var(--accent); }
   button:disabled { opacity: var(--op-disabled); cursor: default; }
-  .count { color: var(--text); font-size: var(--fs-xs); padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); }
-  .count.fail { background: var(--fail-t); color: var(--fail-text); font-weight: 700; }
+  .count { color: var(--text); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); }
+  .count.fail { background: var(--fail-t); color: var(--fail-text); font-weight: var(--fw-bold); }
   .grow { flex: 1; }
   .tabs.vertical { flex-direction: column; align-items: stretch; border-bottom: 0; }
-  .vertical button { align-items: center; justify-content: space-between; padding: 5px var(--sp-2); margin-bottom: 0; border-bottom: 0; border-radius: var(--r-md); text-align: left; }
-  .vertical .on { background: var(--tint-sel); font-weight: 600; }
+  .vertical button { align-items: center; justify-content: space-between; padding: var(--sp-1-5) var(--sp-2); margin-bottom: 0; border-bottom: 0; border-radius: var(--r-md); text-align: left; }
+  .vertical .on { background: var(--tint-sel); font-weight: var(--fw-strong); }
 </style>

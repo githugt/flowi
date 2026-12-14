@@ -158,7 +158,7 @@
     {/if}
   {:else}
     <rect class="tile" x="12" y="9" width="28" height="28" rx="8" style:fill={`var(${tile})`} />
-    <g class="tileicon" transform="translate(16 13)" style:color={colour ? `var(${tileInk})` : 'var(--text)'}><Icon name={typeIcon(type)} size={20} /></g>
+    <g class="tileicon" transform="translate(16 13)" style:color={colour ? `var(${tileInk})` : 'var(--text)'}><Icon name={typeIcon(type)} size="lg" /></g>
   {/if}
   <text class="title" class:big={tiled} x={headX} y={tiled ? 31 : 28}>{clipWidth(title, Math.floor((w - headX - 30 - (onopen && !tiled ? 34 : 0)) / (tiled ? 11 : 7.6)))}<title>{tip || title}</title></text>
   <!-- Double-click opens the request too, but nothing on the card said so: a button in the header, quiet until the card is hovered or chosen. -->
@@ -167,7 +167,7 @@
       onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); onopen() }} onkeydown={() => {}}>
       <title>{openLabel}</title>
       <rect x="-2" y="-2" width="24" height="24" rx="7" />
-      <g transform="translate(2 2)"><Icon name="open" size={16} /></g>
+      <g transform="translate(2 2)"><Icon name="open" size="md" /></g>
     </g>
   {/if}
   <!-- How it went is a shape as well as a colour: a tick, a cross, or a ring for a step still running. -->
@@ -202,7 +202,7 @@
       onpointerdown={(e) => e.stopPropagation()} onclick={() => onrow?.(row.key)} onkeydown={() => {}}>
       <title>{`${nameOf(row.key)}: ${row.summary}`}</title>
       <rect class="rowhit" x="6" {y} width={w - 12} height={CARD.row} rx="8" />
-      <g class="rowicon" transform={`translate(16 ${y + 9})`}><Icon name={rowIcon(row.key)} size={16} /></g>
+      <g class="rowicon" transform={`translate(16 ${y + 9})`}><Icon name={rowIcon(row.key)} size="md" /></g>
       <text class="rowtext" x="42" y={y + 22}>{clipWidth(row.summary, Math.floor((w - 42 - 34) / 7.2))}</text>
       <path class="chev" d={`M${w - 26},${y + 13} l5,4 l-5,4`} />
     </g>
@@ -216,6 +216,8 @@
       role="button" tabindex="-1" aria-label={p.label} onpointerdown={(e) => startsLink(p.id) && onport?.(e, p.id)}>
       <title>{(p.description ? p.description + '. ' : '') + (p.id === 'done' ? 'Drag onto another step to make it wait for this one' : p.id === 'fail' ? 'Drag onto a step to run it when this one fails' : p.id.startsWith('outcome-') ? `Drag onto a step to run it on ${p.label}` : p.label)}</title>
     </circle>
+    <!-- The failure port carries a cross, so it is not told from the success port by its red alone. -->
+    {#if p.tone === 'fail'}<path class="portmark" d={`M${w - portR * 0.45},${py - portR * 0.45} l${portR * 0.9},${portR * 0.9} m0,${-portR * 0.9} l${-portR * 0.9},${portR * 0.9}`} style:stroke={`var(${portToken(p)})`} />{/if}
     {#if tiled}
       <!-- zoomed out: the port is a dot, its label unreadable -->
     {:else if p.tone === 'case' && oncase}
@@ -256,7 +258,7 @@
       <g class="noteX" role="button" tabindex="-1" aria-label="Remove the note" onpointerdown={(e) => e.stopPropagation()} onclick={() => onnote?.('')} onkeydown={() => {}}>
         <title>Remove the note</title>
         <circle cx={10 + Math.min(w - 20, 20 + userNote.length * 6.4) + 4} cy={userNoteY + 13} r="9" />
-        <g class="xicon" transform={`translate(${10 + Math.min(w - 20, 20 + userNote.length * 6.4) - 2} ${userNoteY + 7})`}><Icon name="close" size={12} /></g>
+        <g class="xicon" transform={`translate(${10 + Math.min(w - 20, 20 + userNote.length * 6.4) - 2} ${userNoteY + 7})`}><Icon name="close" size="xs" /></g>
       </g>
     {/if}
   {/if}
@@ -268,7 +270,7 @@
           onpointerdown={(e) => e.stopPropagation()} onclick={(e) => tool(t.id, e)} onkeydown={() => {}}>
           <title>{toolLabel(t)}</title>
           <rect x={6 + i * BTN} y="4" width={BTN} height="32" rx="8" />
-          <g class="toolicon" transform={`translate(${6 + i * BTN + 8} 12)`}><Icon name={toolIcon(t)} size={16} /></g>
+          <g class="toolicon" transform={`translate(${6 + i * BTN + 8} 12)`}><Icon name={toolIcon(t)} size="md" /></g>
         </g>
       {/each}
       {#if swatches}
@@ -327,7 +329,7 @@
     .band { fill: Canvas; }
   }
   .bpdot { fill: var(--fail); stroke: var(--bg); stroke-width: 2; pointer-events: none; }
-  .skiptag { fill: var(--muted); font-size: var(--cv-sm); font-weight: 600; pointer-events: none; }
+  .skiptag { fill: var(--muted); font-size: var(--cv-sm); font-weight: var(--fw-strong); pointer-events: none; }
   .note rect { fill: color-mix(in srgb, var(--warn, var(--fail)) 18%, var(--panel)); stroke: var(--warn, var(--fail)); stroke-width: 1; }
   .note text { fill: var(--text); font-size: var(--cv-sm); pointer-events: none; }
   .usernote rect { fill: var(--tint-accent); stroke: var(--accent); stroke-width: 1; pointer-events: none; }
@@ -348,14 +350,14 @@
   .tile { stroke: none; }
   .verbtile { fill: color-mix(in srgb, var(--v) 16%, var(--raised)); stroke: color-mix(in srgb, var(--v) 50%, transparent); stroke-width: 1; }
   .tileicon { pointer-events: none; }
-  .chip { font-size: var(--cv-sm); font-weight: 700; letter-spacing: 0.04em; pointer-events: none; }
-  .title { fill: var(--text); font-size: var(--cv-lg); font-weight: 600; pointer-events: none; }
+  .chip { font-size: var(--cv-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); pointer-events: none; }
+  .title { fill: var(--text); font-size: var(--cv-lg); font-weight: var(--fw-strong); pointer-events: none; }
   .title.big { font-size: var(--cv-tile); }
   .badge { fill: color-mix(in srgb, var(--accent) 24%, transparent); }
-  .badgetext { fill: var(--accent); font-size: var(--cv-xs); font-weight: 700; letter-spacing: 0.04em; pointer-events: none; }
+  .badgetext { fill: var(--accent); font-size: var(--cv-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); pointer-events: none; }
   .subtext { fill: var(--muted); font-size: var(--cv-md); pointer-events: none; }
   .guard rect { fill: color-mix(in srgb, var(--warn) 20%, transparent); }
-  .guard text { fill: var(--text); font-size: var(--cv-xs); font-weight: 600; }
+  .guard text { fill: var(--text); font-size: var(--cv-xs); font-weight: var(--fw-strong); }
   .row { cursor: pointer; }
   .rowhit { fill: transparent; }
   .row:hover .rowhit { fill: var(--tint-hover); }
@@ -367,6 +369,7 @@
   .addhit { cursor: pointer; }
   .port { fill: var(--bg); stroke-width: 2; cursor: crosshair; }
   .port:hover { fill: var(--tint-sel); }
+  .portmark { fill: none; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
   .port.picked { fill: var(--accent); stroke-width: 3; }
   .dataport { cursor: crosshair; opacity: 0; transition: opacity 0.15s; }
   .dataport rect { fill: var(--bg); stroke: var(--data); stroke-width: 2; }
@@ -383,7 +386,7 @@
   .portadd:hover circle { fill: var(--tint-hover); }
   .stepcard:hover .portadd, .selected .portadd, .portadd:hover { opacity: 1; }
   /* A halo in the canvas colour, so an arrow that runs down beside the card stays readable behind the label. */
-  .portlabel { font-size: var(--cv-sm); font-weight: 600; pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .portlabel { font-size: var(--cv-sm); font-weight: var(--fw-strong); pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .portlabel.edit { pointer-events: auto; cursor: text; }
   .portlabel.edit:hover { text-decoration: underline; }
   .result { fill: var(--muted); font-size: var(--cv-sm); pointer-events: none; }

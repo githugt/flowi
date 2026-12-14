@@ -78,10 +78,10 @@
 {/if}
 
 <style>
-  .list { flex: 1; min-height: 120px; max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px; background: var(--bg); }
-  .list button { width: 100%; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; padding-block: 4px; padding-right: 10px; }
+  .list { flex: 1; min-height: 120px; max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1); background: var(--bg); }
+  .list button { width: 100%; display: flex; align-items: center; gap: var(--sp-1-5); text-align: left; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; padding-block: var(--sp-1); padding-right: var(--sp-2-5); }
   .list button:hover { background: var(--tint-hover); }
   .list button.on { background: var(--tint-sel); }
-  .list button.top { font-weight: 600; }
-  .tag { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+  .list button.top { font-weight: var(--fw-strong); }
+  .tag { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-normal); }
 </style>

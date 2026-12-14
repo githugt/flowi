@@ -51,7 +51,7 @@
 </label>
 
 <style>
-  .f { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); flex: 1; min-height: 0; }
+  .f { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); flex: 1; min-height: 0; }
   .box { position: relative; flex: 1; min-height: 0; display: flex; }
   .inside { position: absolute; inset: 0; display: flex; pointer-events: none; overflow: hidden; }
   textarea {
@@ -62,7 +62,7 @@
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    padding: 8px;
+    padding: var(--sp-2);
     font: inherit;
     font-size: var(--fs-md);
     -webkit-user-select: text;

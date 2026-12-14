@@ -256,13 +256,13 @@ describe('the previous run, the outcome, and what leaves the window', () => {
     await waitFor(() => expect(fake.called('FlowService.SaveRunBundle', NODE, 'r2', 'r1', 'last green run (passed · yesterday)')).toBe(true))
   })
 
-  it('Given a suggested check When Add check to list is pressed Then it is added to the request the step calls', async () => {
+  it('Given a suggested assertion When Add assertion to list is pressed Then it is added to the request the step calls', async () => {
     fake.answer('FlowService.InspectStep', () => ({ sent: [], received: [line('same', '{'), line('del', '  "status": 200'), line('add', '  "status": 404'), line('same', '}')], checks: [], problems: [], vars: [], hasVars: false, sentFull: false, hasRequest: false, outcomes: [], extracted: [] }))
     fake.answer('FlowService.TargetOf', () => 'request:list')
     fake.answer('RequestService.AddCheck', () => true)
     render(RunDock, { view: view(), run: LIVE, onselect: () => {} })
 
-    await fireEvent.click(await screen.findByRole('button', { name: /Add check to list/ }))
+    await fireEvent.click(await screen.findByRole('button', { name: /Add assertion to list/ }))
 
     await waitFor(() => expect(fake.called('RequestService.AddCheck', 'request:list', 'status == 200')).toBe(true))
     expect(fake.called('FlowService.TargetOf', NODE, 'list')).toBe(true)

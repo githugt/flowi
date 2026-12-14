@@ -48,6 +48,8 @@ type execution struct {
 	checks []CheckEval
 	// messageHooks run for each message a message request keeps (see sendAsync).
 	messageHooks []HookRef
+	// traceID is the trace the request was sent in, when the version has trace: checks (see startTrace).
+	traceID string
 }
 
 // execute runs one request: version and settings, pre-hooks, render, send,
@@ -88,7 +90,9 @@ func (x *execution) sendHTTP(ctx context.Context, post []HookRef) {
 	x.extractOutputs()
 	x.checkExpect()
 	x.checkAssertions()
+	x.checkTrace(ctx)
 	x.checkGraphQLErrors(b.bodyText)
+	x.checkConformance()
 	x.runPhase(ctx, post, nodes.PhasePost)
 	if ctx.Err() == nil {
 		x.save()
@@ -400,6 +404,7 @@ func parsedJSON(text string) (any, bool) {
 // send sends the built request. ok is false when nothing usable came back
 // (transport failure, or cancellation).
 func (x *execution) send(ctx context.Context, b built) (*httpx.Response, bool) {
+	x.startTrace(b.request.Header)
 	x.r.addTraceparent(b.request.Header, x.c.path)
 	// Before authenticate: it fetches OAuth 2 tokens, posting the client secret to the token URL.
 	if !x.checkAuthFetchDestination(b.auth) {

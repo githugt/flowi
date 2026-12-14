@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
   // The Schema panel of an example (Advanced): the schema of its outcome, as the examples teach it (inferred) or as
   // written by the person (specified), what the edit in the editor would change in it, and what does not fit. Go
   // works all of it out, in one pass after a pause; this lists the rows it sends.
@@ -120,7 +121,7 @@
             </div>
           </div>
         {:else}
-          <div class="note good"><span class="ok" aria-hidden="true">✓</span> Every example and every {kind.savedNouns[0]} matches.</div>
+          <div class="note good"><span class="ok" aria-hidden="true"><Icon name="check" size="xs" /></span> Every example and every {kind.savedNouns[0]} matches.</div>
         {/if}
         <Button small variant="ghost" onclick={drop}>Stop using my schema</Button>
       {:else}
@@ -135,19 +136,19 @@
   header { display: flex; align-items: center; }
   h3 { margin: 0; font-size: var(--fs-md); flex: 1; }
   .impact { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warn-t); font-size: var(--fs-sm); }
-  .impact ul { margin: 4px 0 0; padding-left: 18px; }
+  .impact ul { margin: var(--sp-1) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); }
   code { font: var(--fs-sm) var(--mono); }
   .rows { display: flex; flex-direction: column; }
-  .r { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 56px; gap: var(--sp-2); align-items: center; padding: 3px 0; font-size: var(--fs-sm); border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
-  .r.hd { color: var(--muted); font-size: var(--fs-xs); }
+  .r { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 56px; gap: var(--sp-2); align-items: center; padding: var(--sp-1) 0; font-size: var(--fs-sm); border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+  .r.hd { color: var(--muted); font-size: var(--fs-sm); }
   .r.new { background: var(--ok-t); }
   .pth { font: var(--fs-sm) var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pth small { color: var(--muted); font: var(--fs-xs) var(--font); }
-  .t { color: var(--muted); font: var(--fs-xs) var(--mono); }
+  .pth small { color: var(--muted); font: var(--fs-sm) var(--font); }
+  .t { color: var(--muted); font: var(--fs-sm) var(--mono); }
   .warn { color: var(--warn); }
   .note { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--sunk); font-size: var(--fs-sm); }
   .note.bad { background: var(--fail-t); }
   .note.good { background: var(--ok-t); flex-direction: row; align-items: center; }
-  .note ul { margin: 4px 0 var(--sp-2); padding-left: 18px; }
+  .note ul { margin: var(--sp-1) 0 var(--sp-2); padding-left: calc(var(--sp-4) + var(--sp-0-5)); }
   .ok { color: var(--ok); }
 </style>

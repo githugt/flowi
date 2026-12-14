@@ -30,7 +30,7 @@
 </div>
 
 <style>
-  .banner { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 6px 12px; font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
+  .banner { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-3); font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
   .info { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
   .warn { background: color-mix(in srgb, var(--warn) 15%, var(--panel)); }
   .fail { background: color-mix(in srgb, var(--fail) 10%, var(--panel)); color: var(--fail-text); }

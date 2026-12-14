@@ -29,7 +29,7 @@ type serveFlags struct {
 	faultError, faultDrop                          float64
 	faultStatus                                    int
 	faultJitter                                    time.Duration
-	sequence, cors, quiet, metrics                 bool
+	sequence, cors, strict, quiet, metrics         bool
 	noReplay, noTriggers, noSchedules              bool
 	insecureListen                                 bool
 }
@@ -70,6 +70,7 @@ func newServeCommand(i do.Injector) *cobra.Command {
 	fl.Float64Var(&f.faultDrop, "fault-drop", 0, "share of replayed calls (0 to 1) whose connection is closed with no answer")
 	fl.DurationVar(&f.faultJitter, "fault-jitter", 0, "up to this much extra random delay on every replayed answer")
 	fl.BoolVar(&f.sequence, "sequence", false, "answer a request's responses one call at a time, in file-name order, then start over")
+	fl.BoolVar(&f.strict, "strict", false, "answer a call that breaks the API description (unknown path or method, a missing or wrong parameter, a body that does not fit its schema) with 400 and an application/problem+json document that says what is wrong")
 	fl.BoolVar(&f.cors, "cors", false, "let browsers call the replayer from any origin")
 	fl.StringVar(&f.record, "record", "", "forward calls to this real API and save its responses; a call no request matches becomes a new request")
 	fl.StringVar(&f.passThrough, "pass-through", "", "answer calls from saved responses, and forward the calls no saved response can answer to this real API (nothing is saved)")
@@ -110,7 +111,7 @@ func (f serveFlags) options(cmd *cobra.Command, base flowi.ServeOptions) flowi.S
 	}
 	base.HealthAddr, base.Metrics = f.healthAddr, f.metrics
 	base.Faults = replay.Faults{ErrorRate: f.faultError, ErrorStatus: f.faultStatus, DropRate: f.faultDrop, Jitter: f.faultJitter}
-	base.Sequence, base.CORS, base.Record, base.RecordTo, base.RecordHAR = f.sequence, f.cors, f.record, f.recordTo, f.recordHAR
+	base.Sequence, base.CORS, base.Strict, base.Record, base.RecordTo, base.RecordHAR = f.sequence, f.cors, f.strict, f.record, f.recordTo, f.recordHAR
 	base.RecordFolder = f.recordFolder
 	base.PassThrough = f.passThrough
 	base.Forward, base.ForwardTo, base.ForwardOnly, base.ForwardEnv = f.forward, f.forwardTo, f.forwardOnly, f.forwardEnv

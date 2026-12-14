@@ -14,6 +14,14 @@ describe('sectionTitle', () => {
   })
 })
 
+describe('sectionTitle for the Assert section', () => {
+  it('is Assertions for every kind', () => {
+    // Before: the tab said Assert and its cards said checks: "check" meant five things in the window.
+    expect(sectionTitle('http', 'Assert')).toBe('Assertions')
+    expect(sectionTitle('grpc', 'Assert')).toBe('Assertions')
+  })
+})
+
 describe('headerWord', () => {
   it('is metadata for gRPC and header otherwise', () => {
     expect(headerWord('grpc')).toBe('metadata')

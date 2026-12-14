@@ -60,13 +60,13 @@
 </div>
 
 <style>
-  .ctx { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raised); font-size: var(--fs-sm); }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .ctx { display: flex; flex-direction: column; gap: var(--sp-1-5); padding: var(--sp-2) var(--sp-2-5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raised); font-size: var(--fs-sm); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2-5); }
   .row > strong, .inputs > strong { min-width: 70px; }
-  .prot { padding: 0 8px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-xs); }
-  .inputs { display: flex; flex-direction: column; gap: 6px; }
-  .in { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; }
-  .in label { color: var(--muted); font-size: var(--fs-xs); }
+  .prot { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-sm); }
+  .inputs { display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .in { display: grid; grid-template-columns: 110px 1fr auto; gap: var(--sp-2); align-items: center; }
+  .in label { color: var(--muted); font-size: var(--fs-sm); }
   .req { color: var(--muted); }
   .req.todo { color: var(--fail-text); }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import Button from './Button.svelte'
   // The first launch's screen: what to do next, worked out from the workspace, with the
   // changelog folded away below. Later launches open the home page; this stays reachable from it and the Help menu.
@@ -106,7 +107,7 @@
   <ol class="steps">
     {#each steps as s, i}
       <li class:done={s.done}>
-        <span class="mark" aria-hidden="true">{s.done ? '✓' : i + 1}</span>
+        <span class="mark" aria-hidden="true"><Mark g={s.done ? '✓' : i + 1} /></span>
         <div class="body">
           <strong>{s.title}</strong>
           <span class="detail">{s.detail}</span>
@@ -130,9 +131,9 @@
   </ol>
 
   <div class="cards">
-    <button onclick={() => app.openScreen('screen:import', 'Import')}><span class="sq import"><Icon name="import" size={17} /></span><strong>Import an API</strong><span>OpenAPI, AsyncAPI, Postman, Bruno, Insomnia, Hoppscotch, HAR, curl…</span></button>
+    <button onclick={() => app.openScreen('screen:import', 'Import')}><span class="sq import"><Icon name="import" size="lg" /></span><strong>Import an API</strong><span>OpenAPI, AsyncAPI, Postman, Bruno, Insomnia, Hoppscotch, HAR, curl…</span></button>
   </div>
-  <p class="muted usage">Usage reporting is off unless you choose otherwise. <Button variant="link" onclick={() => app.openScreen('screen:telemetry', 'Telemetry')}>Change</Button></p>
+  <p class="muted usage">Usage reporting is off unless you choose otherwise. <Button variant="link" onclick={() => app.openScreen('screen:telemetry', 'Usage reporting')}>Change</Button></p>
 
   <div class="home"><Button variant="primary" onclick={() => app.openScreen('screen:home', 'Home')}>Go to Home</Button></div>
 
@@ -146,24 +147,24 @@
 </div>
 
 <style>
-  .page { position: absolute; inset: 0; overflow: auto; padding: 48px 32px 48px; background: radial-gradient(ellipse 700px 420px at 50% 0%, var(--tint-accent), transparent 70%); }
+  .page { position: absolute; inset: 0; overflow: auto; padding: calc(var(--sp-8) + var(--sp-4)) var(--sp-8) calc(var(--sp-8) + var(--sp-4)); background: radial-gradient(ellipse 700px 420px at 50% 0%, var(--tint-accent), transparent 70%); }
   .col { max-width: 660px; margin: 0 auto; }
   .hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: var(--sp-6); }
   .logo { display: grid; filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--brand-tile) 30%, transparent)); }
-  h1 { margin: 16px 0 4px; font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; }
+  h1 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-strong); letter-spacing: var(--ls-tight); }
   .muted { color: var(--muted); margin: 0; font-size: var(--fs-md); }
-  h3 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
-  .progress { font-weight: 500; letter-spacing: 0; text-transform: none; }
+  h3 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-strong); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .progress { font-weight: var(--fw-strong); letter-spacing: 0; text-transform: none; }
   .steps { list-style: none; margin: 0 0 var(--sp-6); padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-  .steps li { display: flex; align-items: center; gap: var(--sp-3); padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); }
-  .mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; border: 1px solid var(--line); color: var(--muted); }
+  .steps li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2-5) calc(var(--sp-3) + var(--sp-0-5)); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); }
+  .mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-strong); border: 1px solid var(--line); color: var(--muted); }
   .done .mark { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
   .done strong { color: var(--muted); }
-  .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
   .detail { color: var(--muted); font-size: var(--fs-sm); }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3); }
-  .cards button { text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-xl); padding: 14px; font: inherit; display: flex; flex-direction: column; gap: 4px; }
-  .sq { width: 32px; height: 32px; border-radius: var(--r-lg); display: grid; place-items: center; margin-bottom: 6px; }
+  .cards button { text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-xl); padding: calc(var(--sp-3) + var(--sp-0-5)); font: inherit; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .sq { width: 32px; height: 32px; border-radius: var(--r-lg); display: grid; place-items: center; margin-bottom: var(--sp-1-5); }
   .cards .sq.import { background: var(--tint-accent); color: var(--accent); }
   .cards button:hover { background: var(--raised-3); }
   .cards span { color: var(--muted); font-size: var(--fs-sm); }

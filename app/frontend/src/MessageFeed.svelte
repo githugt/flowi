@@ -107,14 +107,14 @@
     {#if dropped}<p class="muted none">The oldest {dropped} {dropped === 1 ? 'message is' : 'messages are'} not shown. Copy all still has them.</p>{/if}
     {#each drawn as { m, i } (i)}
       <button class="r" class:open={open === i} onclick={() => (open = open === i ? null : i)} aria-expanded={open === i}>
-        <span class="d {m.direction}" title={m.direction === 'sent' ? 'Sent' : 'Received'}><Icon name={m.direction === 'sent' ? 'up' : 'down'} size={14} /></span>
+        <span class="d {m.direction}" title={m.direction === 'sent' ? 'Sent' : 'Received'}><Icon name={m.direction === 'sent' ? 'up' : 'down'} size="sm" /></span>
         <span class="t">{m.at}</span>
         {#if m.kind}<span class="kind {m.kind}" title="What the body is">{m.kind}</span>{/if}
         {#if typeChip(m.type, m.kind)}<span class="ty" title="The protocol's name for this message">{typeChip(m.type, m.kind)}</span>{/if}
         {#if positionChip(m)}<span class="ty" title="Where the broker put this message: partition @ offset, or stream sequence">{positionChip(m)}</span>{/if}
         {#if m.key}<span class="k">{m.key}</span>{/if}
         <span class="p">{preview(m.body)}</span>
-        <span class="z">{size(m)}</span>
+        <span class="z num">{size(m)}</span>
       </button>
       {#if open === i}
         <MessageDetail message={m} />
@@ -127,27 +127,27 @@
 
 <style>
   .feed { display: flex; flex-direction: column; min-height: 0; position: relative; }
-  .tb { display: flex; align-items: center; gap: 8px; padding: 8px 0; flex: none; }
-  .live { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: var(--fs-sm); color: var(--ok); margin-right: 4px; }
+  .tb { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; flex: none; }
+  .live { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-strong); font-size: var(--fs-sm); color: var(--ok); margin-right: var(--sp-1); }
   .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px var(--ok-t); }
   .find { width: 260px; max-width: 100%; }
   .grow { flex: 1; }
-  .newpill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 0; border-radius: var(--r-pill); height: 26px; padding: 0 12px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: var(--fs-sm); cursor: pointer; box-shadow: var(--shadow-lift); }
+  .newpill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 0; border-radius: var(--r-pill); height: 26px; padding: 0 var(--sp-3); background: var(--accent); color: var(--on-accent); font-weight: var(--fw-strong); font-size: var(--fs-sm); cursor: pointer; box-shadow: var(--shadow-lift); }
   .rows { overflow: auto; min-height: 0; }
-  .r { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; height: var(--row-h-lg); padding: 0 10px; border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: pointer; }
+  .r { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: var(--row-h-lg); padding: 0 var(--sp-2-5); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: pointer; }
   .rows > :nth-child(odd) { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
   .r:hover, .r.open { background: var(--tint-hover); }
   .r:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .d { display: grid; place-items: center; width: 16px; flex: none; }
   .d.received { color: var(--ok); }
   .d.sent { color: var(--accent); }
-  .t { width: 92px; flex: none; font: var(--fs-xs) var(--mono, ui-monospace, monospace); color: var(--muted); font-variant-numeric: tabular-nums; }
-  .k { flex: none; padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 20%, transparent); font-size: var(--fs-xs); line-height: 18px; }
-  .ty { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; border-radius: var(--r-pill); font: var(--fs-xs) var(--mono, ui-monospace, monospace); line-height: 18px; border: 1px solid var(--line); color: var(--text); }
-  .kind { flex: none; width: 50px; text-align: center; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 18px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+  .t { width: 92px; flex: none; font: var(--fs-sm) var(--mono, ui-monospace, monospace); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .k { flex: none; padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 20%, transparent); font-size: var(--fs-sm); line-height: 18px; }
+  .ty { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sp-2); border-radius: var(--r-pill); font: var(--fs-sm) var(--mono, ui-monospace, monospace); line-height: 18px; border: 1px solid var(--line); color: var(--text); }
+  .kind { flex: none; width: 50px; text-align: center; border-radius: var(--r-pill); font-size: var(--fs-sm); line-height: 18px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
   .kind.json { background: var(--tint-accent); color: var(--accent); }
   .kind.binary { background: var(--warn-t); color: var(--warn); }
   .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-sm) var(--mono, ui-monospace, monospace); color: var(--text); opacity: 0.85; }
-  .z { flex: none; font: var(--fs-xs) var(--mono, ui-monospace, monospace); color: var(--muted); }
-  .none { padding: 12px 10px; }
+  .z { flex: none; font: var(--fs-sm) var(--mono, ui-monospace, monospace); color: var(--muted); }
+  .none { padding: var(--sp-3) var(--sp-2-5); }
 </style>

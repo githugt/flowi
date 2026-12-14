@@ -22,28 +22,45 @@ func newNewCommand(i do.Injector) *cobra.Command {
 }
 
 type newFlowFlags struct {
-	from, collection string
-	set              []string
+	from, collection, reach string
+	set                     []string
+	dryRun                  bool
 }
 
 func newNewFlowCommand(i do.Injector) *cobra.Command {
 	var f newFlowFlags
 	cmd := &cobra.Command{
 		Use:   "flow <path>",
-		Short: "Create a flow, empty or from a blueprint",
+		Short: "Create a flow, empty, from a blueprint, or one that reaches a request",
 		Long: "Creates flows/<path>.arazzo.yaml in the collection. With --from the flow is made from a blueprint; --set gives the blueprint's " +
-			"parameters values (flowi blueprint show lists them). The new flow is ordinary: it keeps no link to the blueprint.",
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error { return runNewFlow(cmd, i, args[0], f) },
+			"parameters values (flowi blueprint show lists them). The new flow is ordinary: it keeps no link to the blueprint.\n\n" +
+			"With --reach <request> the flow is built to get to that request: the requests that make the values it reads (a token, an id: " +
+			"a request whose response extracts a value of that name) come first, then the request itself, each step given the values it needs " +
+			"as `with` entries; a value nothing makes becomes a flow input. <path> is optional then (the default is reach-<request>). " +
+			"--dry-run prints the steps and writes nothing.",
+		Args: cobra.RangeArgs(0, 1),
+		RunE: func(cmd *cobra.Command, args []string) error { return runNewFlow(cmd, i, args, f) },
 	}
 	fl := cmd.Flags()
 	fl.StringVar(&f.from, "from", "", "a blueprint to make the flow from (id or path)")
 	fl.StringArrayVar(&f.set, "set", nil, "value for a blueprint parameter, as name=value (repeatable; needs --from)")
+	fl.StringVar(&f.reach, "reach", "", "build a flow that reaches this request (path, id or name): the requests that make the values it reads, in order, then the request")
+	fl.BoolVar(&f.dryRun, "dry-run", false, "with --reach, print the steps without creating the flow")
 	fl.StringVar(&f.collection, "collection", "", "the collection to create the flow in (name or id; needed when several are mounted)")
 	return cmd
 }
 
-func runNewFlow(cmd *cobra.Command, i do.Injector, path string, f newFlowFlags) error {
+func runNewFlow(cmd *cobra.Command, i do.Injector, args []string, f newFlowFlags) error {
+	if f.reach != "" {
+		return runNewReach(cmd, i, args, f)
+	}
+	if len(args) != 1 {
+		return &UsageError{Err: fmt.Errorf("new flow wants the flow's path, or --reach <request>")}
+	}
+	if f.dryRun {
+		return &UsageError{Err: fmt.Errorf("--dry-run is for --reach")}
+	}
+	path := args[0]
 	if f.from == "" && len(f.set) > 0 {
 		return &UsageError{Err: fmt.Errorf("--set needs --from: only a blueprint has parameters")}
 	}

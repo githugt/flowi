@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
+  import Icon from './Icon.svelte'
   import Button from './Button.svelte'
   import DiffLines from './DiffLines.svelte'
   import EmptyState from './EmptyState.svelte'
@@ -218,10 +220,10 @@
     if (!s) return
     try {
       const target = await FlowService.TargetOf(node, s.step)
-      if (!target) return ui.toast(`${s.step} does not call a request, so it has no check list.`, 'error')
+      if (!target) return ui.toast(`${s.step} does not call a request, so it has no assertions.`, 'error')
       const added = await RequestService.AddCheck(target, s.line)
       checkAdded = s.line
-      ui.toast(added ? `Check added to ${s.step}: ${s.line}` : `${s.step} already has the check ${s.line}.`)
+      ui.toast(added ? `Assertion added to ${s.step}: ${s.line}` : `${s.step} already has the assertion ${s.line}.`)
     } catch (e) {
       ui.toast(errorText(e), 'error')
     }
@@ -233,7 +235,7 @@
   const tabs = $derived([
     { id: 'io', label: 'Sent and received' },
     { id: 'variables', label: 'Variables', count: variableCount(vars, !!baseline) },
-    { id: 'checks', label: 'Checks', count: detail?.checks.length, tone: checksFailed ? ('fail' as const) : undefined },
+    { id: 'checks', label: 'Assertions', count: detail?.checks.length, tone: checksFailed ? ('fail' as const) : undefined },
     { id: 'outcome', label: 'Outcome' },
   ])
   const produced = $derived(inspection?.produced ?? [])
@@ -270,7 +272,7 @@
     </div>
 
     <div class="callout" class:bad={!!inspection.failure} role="status">
-      <span class="mark" aria-hidden="true">{inspection.failure ? '✗' : '✓'}</span>
+      <span class="mark" aria-hidden="true"><Mark g={inspection.failure ? '✗' : '✓'} /></span>
       <div class="txt">
         <p class="what">{inspection.failure ? inspection.failure.text : `The run ${runRow?.status || 'ended'}.`}</p>
         {#if rerun && rerun.from !== runId}<p class="first">{rerun.text}</p>{/if}
@@ -293,8 +295,8 @@
           <Button small onclick={() => onselect(inspection!.first!.step)}>Show {inspection.first.step}</Button>
         {/if}
         {#if suggestion}
-          <Button small disabled={checkAdded === suggestion.line} title="{suggestion.why}. Adds this check to the request {suggestion.step} calls, so the next failure is reported there" onclick={addCheck}>
-            {#if checkAdded === suggestion.line}✓ Check added to list{:else}Add check to list: <code>{suggestion.line}</code>{/if}
+          <Button small disabled={checkAdded === suggestion.line} title="{suggestion.why}. Adds this assertion to the request {suggestion.step} calls, so the next failure is reported there" onclick={addCheck}>
+            {#if checkAdded === suggestion.line}<Icon name="check" size="xs" /> Assertion added to list{:else}Add assertion to list: <code>{suggestion.line}</code>{/if}
           </Button>
         {/if}
       </div>
@@ -332,7 +334,7 @@
             {#if verbOf(selected)}<Verb verb={verbOf(selected)} compact short />{/if}
             <strong>{selected}</strong>
             <span class="chip" class:fail={selectedStep.failed} class:ok={selectedStep.status === 'passed'}>{selectedStep.status || 'not run'}</span>
-            {#if selectedRow?.ran}<span class="muted">{selectedRow.duration}</span>{/if}
+            {#if selectedRow?.ran}<span class="muted num">{selectedRow.duration}</span>{/if}
           {/if}
           <span class="grow"></span>
           {#if onopen && selected}<Button small variant="ghost" title="Open the request {selected} calls, in its own tab" onclick={() => onopen?.(selected)}>Open request</Button>{/if}
@@ -421,7 +423,7 @@
             {#if detail}
               <p class="hint first-hint">An outcome that fired takes the arrows drawn from it. A named outcome with nothing connected lets the flow carry on as if it had not fired.</p>
               {#each detail.outcomes as o (o.name)}
-                <div class="crow"><span class="yes" aria-hidden="true">✓</span><span><b>{o.name}</b> <span class="muted">fired</span></span>
+                <div class="crow"><span class="yes" aria-hidden="true"><Icon name="check" size="xs" /></span><span><b>{o.name}</b> <span class="muted">fired</span></span>
                   <span class="got">{#if o.to.length}→ <b>{o.to.join(', ')}</b>{:else if o.dangling}<span class="warnc">nothing connected</span>{:else}ends here{/if}</span></div>
               {/each}
               {#if !detail.outcomes.length}<p class="note">This run recorded no outcome for the step.</p>{/if}
@@ -453,10 +455,10 @@
           {:else if tab === 'checks'}
             {#if detail}
               {#each detail.checks as c}
-                <div class="check" class:fail={!c.passed}><span aria-hidden="true">{c.passed ? '✓' : '✗'}</span><code>{c.name}</code>{#if c.detail}<span class="muted">{c.detail}</span>{/if}</div>
+                <div class="check" class:fail={!c.passed}><span aria-hidden="true"><Mark g={c.passed ? '✓' : '✗'} /></span><code>{c.name}</code>{#if c.detail}<span class="muted">{c.detail}</span>{/if}</div>
               {/each}
               {#each detail.problems as p}<pre class="problem">{p}</pre>{/each}
-              {#if !detail.checks.length && !detail.problems.length}<p class="note">This step has no checks.</p>{/if}
+              {#if !detail.checks.length && !detail.problems.length}<p class="note">This step has no assertions.</p>{/if}
             {/if}
           {/if}
         </div>
@@ -483,8 +485,8 @@
   .dock { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
   .callout, .split, .note { animation: dockin var(--t-base) var(--ease-out) var(--t-fast) backwards; }
   @keyframes dockin { from { opacity: 0; transform: translateY(4px); } }
-  .head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); }
-  .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; }
+  .head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5) var(--sp-2-5); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); }
+  .chip { display: inline-flex; align-items: center; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 18px; white-space: nowrap; }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
   .chip.fail { background: var(--fail-t); color: var(--fail-text); }
   .grow { flex: 1; }
@@ -495,22 +497,22 @@
   .note.err { color: var(--fail-text); }
   .hint { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
   /* The verdict band: the sentence, the lines of the first difference beside it and what to do, across the panel. */
-  .callout { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ok) 9%, var(--bg)); max-height: 118px; overflow: auto; }
+  .callout { flex: none; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ok) 9%, var(--bg)); max-height: 118px; overflow: auto; }
   .callout.bad { background: color-mix(in srgb, var(--fail) 9%, var(--bg)); }
-  .callout .mark { font-weight: 700; color: var(--ok); }
+  .callout .mark { font-weight: var(--fw-bold); color: var(--ok); }
   .callout.bad .mark { color: var(--fail-text); }
   .callout .txt { flex: 1 1 280px; min-width: 0; line-height: 1.5; }
   .callout p { margin: 0 0 var(--sp-1); }
-  .callout .what { font-weight: 600; }
+  .callout .what { font-weight: var(--fw-strong); }
   .callout .first { color: var(--text); font-size: var(--fs-sm); }
   .firstlines { flex: 1 1 260px; min-width: 0; max-width: 46%; }
   .firstlines :global(pre) { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); }
   .split { flex: 1; min-height: 0; display: flex; }
   .steps { width: 38%; min-width: 300px; max-width: 520px; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   .insp { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  .tools { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+  .tools { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2-5); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
   .rows { flex: 1; min-height: 0; overflow: auto; }
-  .srow { position: relative; display: grid; grid-template-columns: 18px minmax(70px, 110px) 1fr 62px; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 10px; border-left: 3px solid transparent; }
+  .srow { position: relative; display: grid; grid-template-columns: 18px minmax(70px, 110px) 1fr 62px; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2-5); border-left: 3px solid transparent; }
   /* The steps are a timeline: a line runs down through the marks, from the first step to the last. */
   .srow::before { content: ''; position: absolute; left: 20px; top: 0; bottom: 0; width: 1px; background: var(--line-strong); }
   .srow:first-child::before { top: 50%; }
@@ -518,11 +520,11 @@
   .srow:only-child::before { display: none; }
   .srow:hover { background: var(--tint-hover); }
   .srow.sel { background: var(--tint-sel); border-left-color: var(--accent); }
-  .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .nm { font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
   /* The name's box covers the whole row, so a click anywhere on it selects the step. */
   .nm::after { content: ''; position: absolute; inset: 0; }
-  .nm small { display: block; color: var(--muted); font-weight: 400; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .status { position: relative; text-align: center; font-weight: 700; color: var(--muted); background: var(--bg); border-radius: 50%; line-height: 18px; }
+  .nm small { display: block; color: var(--muted); font-weight: var(--fw-normal); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { position: relative; text-align: center; font-weight: var(--fw-bold); color: var(--muted); background: var(--bg); border-radius: 50%; line-height: 18px; }
   .srow.sel .status { background: transparent; }
   .status.passed { color: var(--ok); }
   .status.failed, .status.error, .status.aborted { color: var(--fail-text); }
@@ -531,44 +533,44 @@
   .bar.passed { background: var(--ok); }
   .bar.failed, .bar.error, .bar.aborted { background: var(--fail); }
   .ghost { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: 0.7; border-radius: var(--r-sm); }
-  .dur { color: var(--muted); font-size: var(--fs-xs); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dur { color: var(--muted); font-size: var(--fs-sm); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .delta { display: block; font-style: normal; }
   .delta.slower { color: var(--warn); }
-  .route { grid-column: 2 / 4; margin-top: -2px; color: var(--muted); font-size: var(--fs-xs); }
+  .route { grid-column: 2 / 4; margin-top: calc(var(--sp-0-5) * -1); color: var(--muted); font-size: var(--fs-sm); }
   .differs { color: var(--warn); }
-  .ih { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: 4px var(--sp-3); border-bottom: 1px solid var(--line); min-height: 33px; }
-  .tabrow { flex: none; display: flex; align-items: center; height: var(--tabbar-h); padding: 0 6px; border-bottom: 1px solid var(--line); }
-  .body { flex: 1; min-height: 0; overflow: auto; padding: 10px var(--sp-3); }
+  .ih { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); min-height: 33px; }
+  .tabrow { flex: none; display: flex; align-items: center; height: var(--tabbar-h); padding: 0 var(--sp-1-5); border-bottom: 1px solid var(--line); }
+  .body { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-2-5) var(--sp-3); }
   /* What the step sent and what it received, side by side: each scrolls on its own, so a long body does not push the other away. */
   .body.io { overflow: hidden; padding: 0; }
   .cols { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .col + .col { border-left: 1px solid var(--line); }
-  .col h4 { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: 5px var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .col h4 .diff { padding: 0 6px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-xs); text-transform: none; letter-spacing: 0; line-height: 16px; }
+  .col h4 { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-1-5) var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); font-weight: var(--fw-strong); color: var(--muted); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .col h4 .diff { padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-sm); text-transform: none; letter-spacing: 0; line-height: 16px; }
   .scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-2) 0 var(--sp-2); }
   .scroll .hint, .scroll .note { padding-inline: var(--sp-3); }
   table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-  th { text-align: left; color: var(--muted); font-weight: 600; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); }
-  td { padding: 5px var(--sp-2); border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { text-align: left; color: var(--muted); font-weight: var(--fw-strong); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); }
+  td { padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--line); vertical-align: top; }
   .mono { font-family: var(--mono); word-break: break-all; }
   td.changed { color: var(--warn); }
   tr.chg td { background: color-mix(in srgb, var(--warn) 9%, transparent); }
-  h4.sub { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .crow { display: grid; grid-template-columns: 20px 1fr auto; gap: var(--sp-2); padding: 6px 0; border-bottom: 1px solid var(--line); align-items: baseline; font-size: var(--fs-sm); }
-  .crow .yes { color: var(--ok); font-weight: 700; }
-  .crow .got { color: var(--muted); font-size: var(--fs-xs); text-align: right; }
+  h4.sub { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-xs); font-weight: var(--fw-strong); color: var(--muted); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .crow { display: grid; grid-template-columns: 20px 1fr auto; gap: var(--sp-2); padding: var(--sp-1-5) 0; border-bottom: 1px solid var(--line); align-items: baseline; font-size: var(--fs-sm); }
+  .crow .yes { color: var(--ok); font-weight: var(--fw-bold); }
+  .crow .got { color: var(--muted); font-size: var(--fs-sm); text-align: right; }
   .warnc { color: var(--warn); }
   .hint.warn { color: var(--warn); }
   .hint.first-hint { margin: 0 0 var(--sp-2); }
-  .acts { display: flex; flex-wrap: wrap; gap: 6px; }
-  .acts code { font: var(--fs-xs) var(--mono); }
+  .acts { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); }
+  .acts code { font: var(--fs-sm) var(--mono); }
   .check { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ok); }
   .check.fail { color: var(--fail-text); }
-  .check code { font: var(--fs-xs) var(--mono); color: var(--text); }
+  .check code { font: var(--fs-sm) var(--mono); color: var(--text); }
   .edbar { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 9%, var(--panel)); font-size: var(--fs-sm); }
-  input { width: 100%; min-width: 120px; padding: 2px 6px; font: var(--fs-sm) var(--mono); }
-  .problem { margin: var(--sp-1) 0 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; color: var(--fail-text); }
+  input { width: 100%; min-width: 120px; padding: var(--sp-0-5) var(--sp-1-5); font: var(--fs-sm) var(--mono); }
+  .problem { margin: var(--sp-1) 0 0; font: var(--fs-sm) var(--mono); white-space: pre-wrap; color: var(--fail-text); }
   /* A narrow panel stacks what the step sent over what it received, and the steps over the step. */
   @container (max-width: 760px) {
     .split { flex-direction: column; }

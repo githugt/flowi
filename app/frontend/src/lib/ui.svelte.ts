@@ -92,6 +92,12 @@ class UIState {
   blueprint = $state<{ collection: string; folder: string; blueprint?: string } | null>(null)
   /** The "Build a flow that reaches this" dialog: the request to reach (its collection and id) and its name for the title. */
   chain = $state<{ collection: string; request: string; label: string } | null>(null)
+  /** The "Run in CI…" dialog: the rows it is about and the environment selected when it was asked for. */
+  runInCi = $state<{ nodes: string[]; env: string } | null>(null)
+  /** The searchable keyboard shortcut sheet: open while true. */
+  shortcuts = $state(false)
+  /** The dialog for an unreadable file (git conflict markers): the tree row. */
+  conflict = $state<string | null>(null)
   /** The place chooser (New request, Save…, Import). */
   place = $state<PlaceDialog | null>(null)
   /** The New collection dialog: open while true. */

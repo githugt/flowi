@@ -47,7 +47,7 @@
   }
 </script>
 
-<Modal title="Save to the API spec's overlay file" width={520} maxHeight="82vh" scroll {onclose} onsubmit={() => save()}>
+<Modal title="Write to the OpenAPI Overlay" width={520} maxHeight="82vh" scroll {onclose} onsubmit={() => save()}>
     {#if error}
       <p class="err">{error}</p>
     {:else if !preview}
@@ -67,7 +67,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="muted">Nothing: the spec already says what this version says.</p>
+        <p class="muted">Nothing: the spec already says what this variant says.</p>
       {/if}
       {#if preview.notCarried.length}
         <h4>Stays in Flowi only</h4>
@@ -76,7 +76,7 @@
         </ul>
       {/if}
       {#if preview.changes.length}
-        <Button type="button" variant="link" onclick={() => (showYaml = !showYaml)}><Icon name={showYaml ? 'chevd' : 'chevr'} size={12} /> The overlay as it will be written</Button>
+        <Button type="button" variant="link" onclick={() => (showYaml = !showYaml)}><Icon name={showYaml ? 'chevd' : 'chevr'} size="xs" /> The overlay as it will be written</Button>
         {#if showYaml}<pre class="yaml">{yaml}</pre>{/if}
       {/if}
     {/if}
@@ -87,12 +87,12 @@
 </Modal>
 
 <style>
-  h4 { margin: 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  h4 { margin: 0; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-strong); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
   .notes li { color: var(--muted); font-size: var(--fs-sm); }
-  .notes strong { color: var(--text); font-weight: 500; }
-  .tag { padding: 1px 6px; border-radius: var(--r-sm); font-size: var(--fs-xs); color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
-  code { font-size: var(--fs-xs); }
+  .notes strong { color: var(--text); font-weight: var(--fw-strong); }
+  .tag { padding: 1px var(--sp-1-5); border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+  code { font-size: var(--fs-sm); }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .yaml { margin: 0; max-height: 240px; overflow: auto; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
+  .yaml { margin: 0; max-height: 240px; overflow: auto; padding: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
 </style>

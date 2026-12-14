@@ -172,33 +172,33 @@
 {/if}
 
 <style>
-  .page { position: absolute; inset: 0; overflow: auto; padding: 0 32px 56px; display: flex; flex-direction: column; gap: 10px; }
+  .page { position: absolute; inset: 0; overflow: auto; padding: 0 var(--sp-8) calc(var(--sp-8) + var(--sp-6)); display: flex; flex-direction: column; gap: var(--sp-2-5); }
   .page:not(.running) { max-width: 980px; }
-  .bar { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 14px 0 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
-  .state { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-  .cols { display: flex; flex-direction: column; gap: 16px; }
+  .bar { position: sticky; top: 0; display: flex; align-items: center; gap: var(--sp-2-5); padding: calc(var(--sp-3) + var(--sp-0-5)) 0 var(--sp-2-5); background: var(--bg); border-bottom: 1px solid var(--line); }
+  .state { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-strong); }
+  .cols { display: flex; flex-direction: column; gap: var(--sp-4); }
   /* While it runs, the calls it answers are beside the settings, not below them. */
   .running .cols { flex-direction: row; align-items: flex-start; }
   .running .formcol { flex: none; width: 440px; }
   .running .logcol { flex: 1; min-width: 0; }
-  .formcol, .logcol { display: flex; flex-direction: column; gap: 10px; }
+  .formcol, .logcol { display: flex; flex-direction: column; gap: var(--sp-2-5); }
   .reason { color: var(--warn); }
   .recorded { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunk); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); }
-  .recorded ul { margin: 0; padding-left: 18px; font: var(--fs-sm) var(--mono); }
+  .recorded ul { margin: 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); font: var(--fs-sm) var(--mono); }
   .note { color: var(--muted); margin: 0; font-size: var(--fs-sm); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
   .wide { grid-column: 1 / -1; }
   .faults { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) var(--sp-3); }
-  .faults legend { color: var(--muted); font-size: var(--fs-sm); padding: 0 6px; }
+  .faults legend { color: var(--muted); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); }
   .faults .wide { grid-column: 1 / -1; }
   .where.off { opacity: 0.6; }
   .inner { border: 0; padding: 0; margin: 0; min-width: 0; }
-  .where summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); margin-bottom: 8px; }
+  .where summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
   .preview { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
-  .preview ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+  .preview ul { margin: var(--sp-1) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); display: flex; flex-direction: column; gap: var(--sp-1); }
   .preview .ok { color: var(--ok); }
   .preview .warn { color: var(--muted); }
   .preview .bad { color: var(--fail-text); }
-  .checks { display: flex; gap: 20px; flex-wrap: wrap; }
+  .checks { display: flex; gap: var(--sp-5); flex-wrap: wrap; }
   .err { color: var(--fail-text); margin: 0; }
 </style>

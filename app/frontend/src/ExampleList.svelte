@@ -118,7 +118,7 @@
     <h3>Examples</h3>
     <span class="muted-note">Kept in the collection and committed. The star is the one served when nothing else decides.</span>
     <span class="spacer"></span>
-    <Button aria-haspopup="menu" aria-expanded={menu} onclick={openMenu}>New example <Icon name="chevd" size={12} /></Button>
+    <Button aria-haspopup="menu" aria-expanded={menu} onclick={openMenu}>New example <Icon name="chevd" size="xs" /></Button>
     {#if menu}<Menu {at} minWidth={260} label="New example" {items} onclose={() => (menu = false)} />{/if}
   </div>
 
@@ -148,7 +148,7 @@
   {/each}
 
   <div class="sect">
-    <Button small variant="ghost" aria-expanded={shown} title={`Show ${k.savedNouns[1]}`} disabled={app.advanced} onclick={() => (savedOpen = !savedOpen)}><span class="chv" class:open={shown}><Icon name="chevr" size={12} /></span>{k.fromLabel}</Button>
+    <Button small variant="ghost" aria-expanded={shown} title={`Show ${k.savedNouns[1]}`} disabled={app.advanced} onclick={() => (savedOpen = !savedOpen)}><span class="chv" class:open={shown}><Icon name="chevr" size="xs" /></span>{k.fromLabel}</Button>
     <span class="muted-note">{list.saved.length} {list.saved.length === 1 ? k.savedNouns[0] : k.savedNouns[1]} · kept in your workspace, not committed</span>
   </div>
   {#if shown}
@@ -187,18 +187,18 @@
   .warn { color: var(--warn); }
   .head { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
   h3 { margin: 0; font-size: var(--fs-md); }
-  .row { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: var(--fs-sm); }
+  .row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: var(--fs-sm); }
   .row > :global(.status) { white-space: nowrap; flex: none; }
   .name { display: flex; flex-direction: column; min-width: 130px; max-width: 280px; }
-  .name small { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .preview { flex: 1; min-width: 0; color: var(--muted); font: var(--fs-xs) var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .acts { display: flex; align-items: center; gap: 4px; }
-  .pill { padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 20px; background: color-mix(in srgb, var(--muted) 20%, transparent); white-space: nowrap; }
+  .name small { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preview { flex: 1; min-width: 0; color: var(--muted); font: var(--fs-sm) var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acts { display: flex; align-items: center; gap: var(--sp-1); }
+  .pill { padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-sm); line-height: 20px; background: color-mix(in srgb, var(--muted) 20%, transparent); white-space: nowrap; }
   .pill.ok { background: var(--ok-t); color: var(--ok); }
   .pill.warn { background: var(--warn-t); color: var(--warn); }
   .pill.bad { background: var(--fail-t); color: var(--fail-text); }
   .sect { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0 var(--sp-1); }
-  .chv { display: inline-grid; place-items: center; margin-right: 4px; }
+  .chv { display: inline-grid; place-items: center; margin-right: var(--sp-1); }
   .chv :global(svg) { transition: transform var(--t-fast) var(--ease-out); }
   .chv.open :global(svg) { transform: rotate(90deg); }
 </style>

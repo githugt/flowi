@@ -109,33 +109,33 @@
       {/if}
     </div>
     <div class="foot" role="menu" aria-label="More">
-      <button class="tool" role="menuitem" onclick={() => then(onnew)}><span class="ico"><Icon name="plus" size={15} /></span>New environment…</button>
-      <button class="tool" role="menuitem" onclick={() => then(onmanage)}><span class="ico"><Icon name="settings" size={15} /></span>Manage environments…</button>
-      <button class="tool" role="menuitem" onclick={() => then(oncompare)}><span class="ico"><Icon name="compare" size={15} /></span>Compare environments…</button>
+      <button class="tool" role="menuitem" onclick={() => then(onnew)}><span class="ico"><Icon name="plus" size="md" /></span>New environment…</button>
+      <button class="tool" role="menuitem" onclick={() => then(onmanage)}><span class="ico"><Icon name="settings" size="md" /></span>Manage environments…</button>
+      <button class="tool" role="menuitem" onclick={() => then(oncompare)}><span class="ico"><Icon name="compare" size="md" /></span>Compare environments…</button>
     </div>
   </div>
 </Popover>
 
 <style>
   .panel { display: flex; flex-direction: column; min-height: 0; }
-  .find { padding: 8px 8px 4px; }
-  .list { display: flex; flex-direction: column; padding: 4px; overflow: auto; min-height: 0; }
+  .find { padding: var(--sp-2) var(--sp-2) var(--sp-1); }
+  .list { display: flex; flex-direction: column; padding: var(--sp-1); overflow: auto; min-height: 0; }
   .row { display: flex; align-items: center; border-radius: var(--r-sm); }
   .row:hover, .row:focus-within { background: var(--tint-sel); }
-  .pick, .tool { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; text-align: left; padding: 6px 8px; }
+  .pick, .tool { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; text-align: left; padding: var(--sp-1-5) var(--sp-2); }
   .row.on .name { color: var(--accent); }
   .tick { flex: none; width: 1em; color: var(--accent); }
   .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--env, var(--muted)); }
   .dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip { flex: none; margin-left: auto; padding: 0 6px; border-radius: var(--r-pill); background: var(--tint-sel); color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.04em; text-transform: uppercase; }
+  .chip { flex: none; margin-left: auto; padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--tint-sel); color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.04em; text-transform: uppercase; }
   /* The ways to open or pin appear under the pointer or the keyboard, so a long list is not a column of icons. */
-  .acts { display: flex; flex: none; gap: 2px; padding-right: 4px; opacity: 0; }
+  .acts { display: flex; flex: none; gap: var(--sp-0-5); padding-right: var(--sp-1); opacity: 0; }
   .row:hover .acts, .row:focus-within .acts { opacity: 1; }
-  .sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 4px 4px 30px; padding: 4px 6px; border-radius: var(--r-sm); background: var(--tint-hover); color: var(--muted); font-size: var(--fs-xs); }
-  .sub.warn { margin-left: 4px; color: var(--warn); }
-  .empty { margin: 8px; color: var(--muted); }
-  .foot { display: flex; flex-direction: column; padding: 4px; border-top: 1px solid var(--line); }
+  .sub { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 var(--sp-1) var(--sp-1) calc(var(--sp-6) + var(--sp-1-5)); padding: var(--sp-1) var(--sp-1-5); border-radius: var(--r-sm); background: var(--tint-hover); color: var(--muted); font-size: var(--fs-sm); }
+  .sub.warn { margin-left: var(--sp-1); color: var(--warn); }
+  .empty { margin: var(--sp-2); color: var(--muted); }
+  .foot { display: flex; flex-direction: column; padding: var(--sp-1); border-top: 1px solid var(--line); }
   .tool:hover, .tool:focus-visible, .pick:focus-visible { background: var(--tint-sel); }
   /* Same column as the tick of the environments above, so the icons line up with them. */
   .ico { flex: none; display: inline-grid; place-items: center; width: calc(1em + 9px + 8px); color: var(--muted); }

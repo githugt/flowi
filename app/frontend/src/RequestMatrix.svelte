@@ -57,7 +57,7 @@
       {#each choices.envs as e}<span class="opt"><Checkbox checked={byEnv.includes(e)} onchange={() => (byEnv = toggle(byEnv, e))}>{e}</Checkbox></span>{/each}
       {#if !choices.envs.length}<span class="muted">none yet</span>{/if}
     </div>
-    <div class="group"><strong>Overlays</strong> <span class="muted">laid over the request</span>
+    <div class="group"><strong>Scenarios</strong> <span class="muted">laid over the request</span>
       {#each choices.overlays as o}<span class="opt"><Checkbox checked={byOverlay.includes(o)} onchange={() => (byOverlay = toggle(byOverlay, o))}>{o}</Checkbox></span>{/each}
       {#if !choices.overlays.length}<span class="muted">this collection has none</span>{/if}
     </div>
@@ -81,11 +81,11 @@
 
 <style>
   .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--fs-sm); }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) calc(var(--sp-3) + var(--sp-0-5)); font-size: var(--fs-sm); }
   .group > strong { min-width: 90px; }
-  .opt { display: flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-  input:not([type]) { padding: 3px 8px; }
-  .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .opt { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); }
+  input:not([type]) { padding: var(--sp-1) var(--sp-2); }
+  .actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-1); }
   .actions .muted { margin-right: auto; }
-  .bad { color: var(--fail-text); margin: 2px 0; }
+  .bad { color: var(--fail-text); margin: var(--sp-0-5) 0; }
 </style>

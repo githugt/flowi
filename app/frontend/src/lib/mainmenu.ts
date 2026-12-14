@@ -1,6 +1,7 @@
 // The window's main menu where the system has no menu of its own to show (Linux): the items, and the keyboard
 // shortcuts that the native menu would have given. The actions are the ones the native menu sends (App.onMenu).
 import { isLetter } from './keymatch'
+import { AREAS, screensOf } from './screens'
 
 export interface MainItem {
   label: string
@@ -9,6 +10,24 @@ export interface MainItem {
   shortcut?: string
   /** A rule above this item. */
   separated?: boolean
+  /** The area (Build, Environments, Run, Quality) this item starts. */
+  heading?: string
+}
+
+/** The Run menu's own entries on top of the screens of each area. */
+const EXTRA_ITEMS: Record<string, MainItem[]> = {
+  Run: [{ label: 'Run in CI…', action: 'run-in-ci' }],
+  Quality: [{ label: 'Review changes…', action: 'review-changes' }],
+}
+
+/**
+ * The tools grouped as Build, Environments, Run and Quality, each named as its screen is. Built from the screens list, so the
+ * menu cannot say anything else than the tab does; the native menu (menu.go) is held to the same list by a test.
+ */
+function areaItems(): MainItem[] {
+  return AREAS.flatMap((area) =>
+    [...screensOf(area).map((s): MainItem => ({ label: s.title + '…', action: s.menu })), ...(EXTRA_ITEMS[area] ?? [])].map((it, i) => ({ ...it, heading: i === 0 ? area : undefined, separated: i === 0 })),
+  )
 }
 
 export const mainItems: MainItem[] = [
@@ -22,19 +41,7 @@ export const mainItems: MainItem[] = [
   { label: 'Previous tab', action: 'previous-tab', shortcut: 'Ctrl+Shift+[' },
   { label: 'Run flow', action: 'run-flow', separated: true },
   { label: 'Home', action: 'home', separated: true },
-  { label: 'Collections…', action: 'collections' },
-  { label: 'Import…', action: 'import', shortcut: 'Ctrl+I' },
-  { label: 'Secrets…', action: 'secrets', separated: true },
-  { label: 'Manage environments…', action: 'envmanage' },
-  { label: 'Compare environments…', action: 'envcompare' },
-  { label: 'Schedules…', action: 'schedules' },
-  { label: 'Replayer…', action: 'replayer' },
-  { label: 'Checks…', action: 'checks' },
-  { label: 'Authentications…', action: 'auths' },
-  { label: 'Connections…', action: 'connections' },
-  { label: 'Blueprints…', action: 'blueprints' },
-  { label: 'Tracing…', action: 'tracing' },
-  { label: 'Trash…', action: 'trash' },
+  ...areaItems(),
   { label: 'Settings…', action: 'settings', shortcut: 'Ctrl+,', separated: true },
   { label: 'Documentation', action: 'docs', separated: true },
   { label: 'Keyboard shortcuts', action: 'shortcuts' },

@@ -16,7 +16,7 @@ describe('Inspector sections', () => {
     expect(inspector).toContain('<Tabs label="Step settings"')
     expect(inspector).toMatch(/\.pin \{[^}]*position: sticky/)
     for (const field of ['With</span>', 'Extra headers']) expect(section('main', 'send')).toContain(field)
-    for (const field of ['Version (empty: resolved)', 'Flowi overlay', 'Hooks', 'Open connection', 'Run over connection']) expect(section('send', 'outcomes')).toContain(field)
+    for (const field of ['Variant (empty: resolved)', 'Scenario', 'Hooks', 'Open connection', 'Run over connection']) expect(section('send', 'outcomes')).toContain(field)
     expect(section('outcomes', 'run')).toContain('<OutcomesEditor')
     expect(section('name', 'zzz')).toContain('Description')
   })

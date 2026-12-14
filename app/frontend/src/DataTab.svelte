@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import EmptyState from './EmptyState.svelte'
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { FlowView, NodeData } from './lib/types'
@@ -51,7 +52,7 @@
     {#if data.tests.length}
       <h5>Checks</h5>
       {#each data.tests as t}
-        <div class="test" class:fail={!t.passed}>{t.passed ? '✓' : '✗'} {t.name}{#if t.detail}<pre>{t.detail}</pre>{/if}</div>
+        <div class="test" class:fail={!t.passed}><Mark g={t.passed ? '✓' : '✗'} /> {t.name}{#if t.detail}<pre>{t.detail}</pre>{/if}</div>
       {/each}
     {/if}
     {#if data.input.length}
@@ -77,17 +78,17 @@
 </div>
 
 <style>
-  .data { display: flex; flex-direction: column; gap: 4px; }
+  .data { display: flex; flex-direction: column; gap: var(--sp-1); }
   h3 { margin: 0; font-size: var(--fs-md); }
-  h4 { margin: 10px 0 2px; font-size: var(--fs-sm); display: flex; justify-content: space-between; align-items: center; }
-  h5 { margin: 8px 0 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
-  .status { font-size: var(--fs-xs); font-weight: 600; margin-left: 6px; }
+  h4 { margin: var(--sp-2-5) 0 var(--sp-0-5); font-size: var(--fs-sm); display: flex; justify-content: space-between; align-items: center; }
+  h5 { margin: var(--sp-2) 0 var(--sp-0-5); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .status { font-size: var(--fs-xs); font-weight: var(--fw-strong); margin-left: var(--sp-1-5); }
   .status.passed { color: var(--ok); }
   .status.failed, .status.error, .status.aborted { color: var(--fail-text); }
-  .type { color: var(--muted); font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 6px; }
-  .wires { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .type { color: var(--muted); font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-1-5); }
+  .wires { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-0-5); }
   .test { font-size: var(--fs-sm); color: var(--ok); }
   .test.fail { color: var(--fail-text); }
-  pre { margin: 2px 0 0; font: var(--fs-xs) var(--mono); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+  pre { margin: var(--sp-0-5) 0 0; font: var(--fs-sm) var(--mono); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
   .diag { color: var(--fail-text); }
 </style>

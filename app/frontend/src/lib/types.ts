@@ -576,8 +576,6 @@ export interface FlowView {
   vars: VarsView
   selected: string
   form: { step?: StepForm; flow: FlowForm }
-  palette: PaletteEntry[]
-  steps: StepChoice[]
   node: string
   name: string
   dirty: boolean
@@ -815,6 +813,8 @@ export interface RequestView {
   sendPhase?: string
   sendError?: string
   response?: ResponseView
+  /** In the echo of an edit of the body's text: the field ('json' or 'text') whose text was left out, because the window sent it. See lib/bodyecho. */
+  bodyKept?: 'json' | 'text'
   responseKept?: number // in an update: the rev of the response left out because it was sent before
   async?: AsyncInfo
   grpc?: GRPCInfo
@@ -920,8 +920,23 @@ export interface ProblemRow {
   ignore?: ProblemIgnore
 }
 
+export interface LogSection {
+  title: string
+  lines: LogLine[]
+}
+
+/** The log lines added since the window last heard ("panelslog"): from is the window's `logSeq`, to is its next one. */
+export interface LogAppend {
+  from: number
+  to: number
+  /** A first section with no title carries on the log's last one. */
+  sections: LogSection[]
+}
+
 export interface Panels {
-  log: { title: string; lines: LogLine[] }[]
+  log: LogSection[]
+  /** How many log lines were ever added: where the next "panelslog" event must start. */
+  logSeq: number
   problems: ProblemRow[]
   summary: string
   history: { id: number; title: string; at: string; node: string; detail?: string }[]
@@ -1818,10 +1833,15 @@ export interface ExamplesList {
   defaultLabel: string
 }
 
+/** How a condition tests its field (lib/examplefile): presence, equality, containment, a regular expression, or a JSONPath in a JSON body. */
+export type ExampleTest = 'missing' | 'present' | 'equals' | 'contains' | 'regex' | 'jsonpath'
+
 export interface ExampleWhen {
   path: string
-  test: 'missing' | 'present' | 'equals'
+  test: ExampleTest
   value: string
+  /** The JSONPath the jsonpath test reads, such as $.items[0].id; undefined for the other tests. */
+  expr: string | undefined
 }
 
 /** An example as the editor holds it (vm.ExampleDoc). */

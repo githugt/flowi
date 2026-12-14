@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/githugt/flowi/lib/schema/example.schema.json",
+  "title": "Flowi example (<request>.examples/*.json)",
+  "description": "A pinned or hand-written answer of a request. The replayer (flowi serve) gives it to a call that fits the request and its conditions. Every field but body is optional.",
+  "type": "object",
+  "properties": {
+    "version": {"type": "string", "description": "The request version it came from; empty fits every version."},
+    "title": {"type": "string"},
+    "scenario": {"type": "string"},
+    "status": {"type": "integer", "minimum": 100, "maximum": 599, "description": "The HTTP status the replayer answers with (200 to 599)."},
+    "outcome": {"type": "string", "description": "For a request that has no HTTP status: what it ends in."},
+    "default": {"type": "boolean", "description": "Served when nothing else decides. At most one example of a request has it."},
+    "when": {
+      "type": "array",
+      "description": "Conditions that pick this example from the call; all must hold. When several examples match a call, the one with more conditions wins, then the one whose tests say more (equals and jsonpath, then regex, then contains, then present and missing), then file-name order.",
+      "items": {"$ref": "#/$defs/when"}
+    },
+    "call": {"type": "object", "properties": {"body": {"type": "string"}}, "description": "A sample of the call this example answers, for the docs. The replayer does not read it."},
+    "headers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "value": {"type": "string", "description": "May hold {{…}} placeholders (see body)."}
+        }
+      }
+    },
+    "body": {
+      "description": "A JSON value, or a string for a body that is not JSON. {{…}} placeholders are filled in from the call in a sandbox: request.path.<param>, request.query.<name>, request.header.<name>, request.body.<field>, request.method, the generators ($uuid-v4, $int(1, 9), $now), uuid and now. env, vars and secret are not available; what the sandbox cannot answer stays as written."
+    },
+    "delay_ms": {"type": "integer", "minimum": 0},
+    "count": {"type": "integer", "minimum": 0},
+    "every_ms": {"type": "integer", "minimum": 0}
+  },
+  "$defs": {
+    "when": {
+      "type": "object",
+      "required": ["path", "test"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The value tested: body.<field> (dots reach into objects and list indexes), body (the whole body as text), query.<name>, header.<name>, path.<param>, method."
+        },
+        "test": {
+          "enum": ["missing", "present", "equals", "contains", "regex", "jsonpath"],
+          "description": "regex is an RE2 pattern searched in the value. jsonpath (with path body) selects with expr and holds when a selected value's text equals value."
+        },
+        "value": {"type": "string"},
+        "expr": {"type": "string", "description": "With test jsonpath: a JSONPath (RFC 9535) such as $.items[0].id."}
+      },
+      "allOf": [
+        {"if": {"properties": {"test": {"const": "jsonpath"}}, "required": ["test"]}, "then": {"required": ["expr"]}}
+      ]
+    }
+  }
+}

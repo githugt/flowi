@@ -91,16 +91,16 @@
 </Popover>
 
 <style>
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
   h4 { margin: 0; font-size: var(--fs-md); }
   input:focus { border-color: var(--data); }
-  .preview { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+  .preview { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
   .ref { color: var(--data); overflow-wrap: anywhere; }
   .val { overflow-wrap: anywhere; }
   .arrow, .muted { color: var(--muted); }
-  .tree { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow: auto; }
+  .tree { display: flex; flex-wrap: wrap; gap: var(--sp-1); max-height: 120px; overflow: auto; }
   .sample { color: var(--muted); max-width: 12ch; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
   .hint { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
   .err { color: var(--fail-text); font-size: var(--fs-sm); margin: 0; }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 </style>

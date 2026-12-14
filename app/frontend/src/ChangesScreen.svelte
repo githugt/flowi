@@ -133,7 +133,7 @@
             </li>
           {/each}
         </ul>
-        <p class="sec">Files<span class="count">{items.length}</span></p>
+        <p class="sec">Files<span class="count num">{items.length}</span></p>
         <div class="files" role="group" aria-label="Changed files">
           {#each items as it (key(it))}
             {@const sev = itemSeverity(it)}
@@ -141,8 +141,8 @@
               <span class="st {mark(it.state)}"><span aria-hidden="true">{mark(it.state)}</span><span class="sr-only">{it.stateLabel}</span></span>
               <span class="fb">
                 <span class="nm">{#if it.kind === 'flow'}<Verb verb="FLOW" compact />{:else}<span class="chip">{it.kindLabel.toLowerCase()}</span>{/if}<span class="nt">{it.name}</span>
-                  {#if it.secrets.length}<span class="flag" title="Looks like a credential"><Icon name="key" size={13} /><span class="sr-only">Possible credential</span></span>
-                  {:else if sev === 2}<span class="flag" title={sevWord(sev)}><Icon name="alert" size={13} /><span class="sr-only">{sevWord(sev)}</span></span>{/if}
+                  {#if it.secrets.length}<span class="flag" title="Looks like a credential"><Icon name="key" size="sm" /><span class="sr-only">Possible credential</span></span>
+                  {:else if sev === 2}<span class="flag" title={sevWord(sev)}><Icon name="alert" size="sm" /><span class="sr-only">{sevWord(sev)}</span></span>{/if}
                 </span>
                 <span class="sum">{it.summary}</span>
               </span>
@@ -164,7 +164,7 @@
               </div>
 
               {#if cur.problem}
-                <p class="imp fail" role="alert"><Icon name="alert" size={14} /><span>{cur.problem}</span></p>
+                <p class="imp fail" role="alert"><Icon name="alert" size="sm" /><span>{cur.problem}</span></p>
               {:else if cur.formatOnly}
                 <div class="card"><div class="cb"><p class="what">Only comments or formatting changed. What the file does is the same.</p></div></div>
               {/if}
@@ -186,7 +186,7 @@
                   <div class="cb">
                     {#each cur.secrets as f, i (i)}
                       <div class="imp {findingTone(f.level)}">
-                        <Icon name="key" size={14} />
+                        <Icon name="key" size="sm" />
                         <span class="body">
                           <b>{findingWord(f.level)}: {f.where}</b>
                           <span class="sb">{f.why}</span>
@@ -240,69 +240,69 @@
 
 <style>
   .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; }
-  .top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
-  h1 { margin: 0; font-size: var(--fs-lg); font-weight: 650; }
+  .top { display: flex; align-items: center; gap: var(--sp-2-5); padding: var(--sp-2-5) calc(var(--sp-3) + var(--sp-0-5)); border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   .sp { flex: 1; }
   .muted { color: var(--muted); margin: 0; }
   .err { color: var(--fail-text); margin: 0; }
-  .solo { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px 24px; max-width: 820px; }
+  .solo { flex: 1; min-height: 0; overflow: auto; padding: calc(var(--sp-3) + var(--sp-0-5)) calc(var(--sp-4) + var(--sp-0-5)) var(--sp-6); max-width: 820px; }
   .cols { flex: 1; min-height: 0; display: flex; }
   .lcol { width: 360px; flex: none; border-right: 1px solid var(--line); overflow: auto; display: flex; flex-direction: column; }
-  .rcol { flex: 1; min-width: 0; overflow: auto; padding: 14px 18px 24px; }
-  .sec { margin: 0; padding: 8px 12px 4px; font: 700 var(--fs-xs) var(--font, system-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; }
-  .gate { list-style: none; margin: 6px 10px 8px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
-  .g { display: grid; grid-template-columns: 18px 1fr; gap: var(--sp-2); padding: var(--sp-2) 10px; border-bottom: 1px solid var(--line); align-items: start; }
+  .rcol { flex: 1; min-width: 0; overflow: auto; padding: calc(var(--sp-3) + var(--sp-0-5)) calc(var(--sp-4) + var(--sp-0-5)) var(--sp-6); }
+  .sec { margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-1); font: var(--fw-bold) var(--fs-xs) var(--font, system-ui); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); display: flex; align-items: center; }
+  .gate { list-style: none; margin: var(--sp-1-5) var(--sp-2-5) var(--sp-2); padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
+  .g { display: grid; grid-template-columns: 18px 1fr; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2-5); border-bottom: 1px solid var(--line); align-items: start; }
   .g:last-child { border-bottom: 0; }
-  .g .ic { margin-top: 5px; }
+  .g .ic { margin-top: var(--sp-1-5); }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
   .dot.ok { background: var(--ok); }
   .dot.warn { background: var(--warn); }
   .dot.fail { background: var(--fail); }
   .dot.info { background: var(--info); }
   .tx { line-height: 1.4; }
-  .tx b { font-weight: 650; }
+  .tx b { font-weight: var(--fw-strong); }
   .sb { display: block; color: var(--muted); font-size: var(--fs-sm); white-space: pre-line; }
   .acts { display: block; margin-top: var(--sp-1); }
   /* A file is a row of the list at the left; the one read at the right is tinted. The Button is the control; its look here is a list row's. */
-  .files :global(button.ghost) { display: grid; grid-template-columns: 22px 1fr; gap: var(--sp-2); align-items: start; width: calc(100% - 12px); min-height: 0; margin: 0 6px; padding: 6px 8px; text-align: left; white-space: normal; font-weight: inherit; color: var(--text); }
+  .files :global(button.ghost) { display: grid; grid-template-columns: 22px 1fr; gap: var(--sp-2); align-items: start; width: calc(100% - 12px); min-height: 0; margin: 0 var(--sp-1-5); padding: var(--sp-1-5) var(--sp-2); text-align: left; white-space: normal; font-weight: inherit; color: var(--text); }
   .files :global(button.ghost:hover:not(:disabled)) { background: var(--tint-hover); }
   .files :global(button.ghost[aria-current='true']) { background: var(--tint-sel); }
-  .st { width: 20px; height: 18px; margin-top: 1px; display: grid; place-items: center; border-radius: var(--r-sm); font: 700 var(--fs-xs) var(--mono); }
+  .st { width: 20px; height: 18px; margin-top: 1px; display: grid; place-items: center; border-radius: var(--r-sm); font: var(--fw-bold) var(--fs-xs) var(--mono); }
   .st.M { background: var(--warn-t); color: var(--warn); }
   .st.A { background: var(--ok-t); color: var(--ok); }
   .st.D { background: var(--fail-t); color: var(--fail-text); }
   .st.R { background: var(--info-t); color: var(--info); }
   .fb { min-width: 0; display: flex; flex-direction: column; }
-  .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; }
+  .nm { display: flex; align-items: center; gap: var(--sp-1-5); font-weight: var(--fw-strong); min-width: 0; }
   .nt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .flag { flex: none; display: inline-flex; color: var(--fail-text); }
-  .fb .sum { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; margin-top: 1px; font-weight: 400; }
-  .chip { display: inline-flex; align-items: center; flex: none; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 18px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); white-space: nowrap; font-weight: 400; }
+  .fb .sum { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; margin-top: 1px; font-weight: var(--fw-normal); }
+  .chip { display: inline-flex; align-items: center; flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-sm); line-height: 18px; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); white-space: nowrap; font-weight: var(--fw-normal); }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
   .chip.fail { background: var(--fail-t); color: var(--fail-text); }
   .chip.warn { background: var(--warn-t); color: var(--warn); }
   .chip.info { background: var(--info-t); color: var(--info); }
-  .hdr2 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; max-width: 820px; }
+  .hdr2 { display: flex; align-items: center; gap: var(--sp-2-5); margin: 0 0 var(--sp-3); max-width: 820px; }
   .hdr2 h2 { margin: 0; font-size: var(--fs-lg); }
   .where { color: var(--muted); font: var(--fs-sm) var(--mono); overflow-wrap: anywhere; }
-  .card { max-width: 820px; margin: 0 0 12px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-lg); overflow: hidden; }
+  .card { max-width: 820px; margin: 0 0 var(--sp-3); border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-lg); overflow: hidden; }
   .ch { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--raised); }
-  .kind { color: var(--muted); font: 700 var(--fs-xs) var(--font, system-ui); letter-spacing: 0.05em; text-transform: uppercase; }
-  .cb { padding: 10px var(--sp-3); }
+  .kind { color: var(--muted); font: var(--fw-bold) var(--fs-xs) var(--font, system-ui); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+  .cb { padding: var(--sp-2-5) var(--sp-3); }
   .what { margin: 0 0 var(--sp-2); font-size: var(--fs-md); line-height: 1.5; }
   .cb :global(pre) { border: 1px solid var(--line); border-radius: var(--r-md); }
   .detail { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); }
-  .imp { display: flex; gap: var(--sp-2); align-items: flex-start; margin: var(--sp-2) 0 0; padding: var(--sp-2) 10px; border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; }
+  .imp { display: flex; gap: var(--sp-2); align-items: flex-start; margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-2-5); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; }
   .imp:first-child { margin-top: 0; }
   .imp.fail { background: var(--fail-t); }
   .imp.warn { background: var(--warn-t); }
   .imp.info { background: var(--info-t); }
   .imp .body { display: flex; flex-direction: column; min-width: 0; }
-  .badge { flex: none; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .badge { flex: none; font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; }
   .imp.fail .badge, .imp.fail > :global(svg) { color: var(--fail-text); }
   .imp.warn .badge, .imp.warn > :global(svg) { color: var(--warn); }
   .imp.info .badge { color: var(--info); }
-  .users { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); }
+  .users { display: flex; flex-wrap: wrap; gap: var(--sp-0-5) var(--sp-3); }
   .user { color: var(--muted); }
   .foot { margin: var(--sp-3) 0 0; max-width: 70ch; color: var(--muted); font-size: var(--fs-sm); }
 </style>

@@ -1,6 +1,14 @@
 // The screens that open as tabs: the sidebar's tool rail, the window's menu and the tab strip all
 // name and draw them from this list.
 
+/**
+ * The four areas the tools are grouped into, in the order every list shows them: the rail, the window menu, the native menu
+ * and the command palette use these names and no others.
+ * Before: about twenty destinations stood in one flat list, in an order of their own in each place.
+ */
+export const AREAS = ['Build', 'Environments', 'Run', 'Quality'] as const
+export type Area = (typeof AREAS)[number]
+
 export interface Screen {
   /** The tab's node: screen:<name>. */
   id: string
@@ -11,27 +19,29 @@ export interface Screen {
   menu: string
   /** Shown in the sidebar's tool rail. */
   rail: boolean
+  /** The area it belongs to; none for Home, Settings and the pages about Flowi itself. */
+  area?: Area
 }
 
 export const screens: Screen[] = [
-  { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true },
-  { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true },
-  { id: 'screen:secrets', title: 'Secrets', icon: 'key', menu: 'secrets', rail: true },
-  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true },
-  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true },
-  { id: 'screen:checks', title: 'Checks', icon: 'checks', menu: 'checks', rail: true },
-  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true },
-  { id: 'screen:auths', title: 'Authentications', icon: 'auth', menu: 'auths', rail: true },
-  { id: 'screen:connections', title: 'Connections', icon: 'globe', menu: 'connections', rail: true },
-  { id: 'screen:blueprints', title: 'Blueprints', icon: 'blueprint', menu: 'blueprints', rail: true },
-  { id: 'screen:trash', title: 'Trash', icon: 'trash', menu: 'trash', rail: true },
+  { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true, area: 'Build' },
+  { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true, area: 'Build' },
+  { id: 'screen:secrets', title: 'Secrets', icon: 'key', menu: 'secrets', rail: true, area: 'Environments' },
+  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Run' },
+  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Run' },
+  { id: 'screen:checks', title: 'API coverage & contract', icon: 'checks', menu: 'checks', rail: true, area: 'Quality' },
+  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Run' },
+  { id: 'screen:auths', title: 'Authentications', icon: 'auth', menu: 'auths', rail: true, area: 'Build' },
+  { id: 'screen:connections', title: 'Connections', icon: 'globe', menu: 'connections', rail: true, area: 'Build' },
+  { id: 'screen:blueprints', title: 'Blueprints', icon: 'blueprint', menu: 'blueprints', rail: true, area: 'Build' },
+  { id: 'screen:trash', title: 'Trash', icon: 'trash', menu: 'trash', rail: true, area: 'Build' },
   { id: 'screen:settings', title: 'Settings', icon: 'settings', menu: 'settings', rail: true },
   { id: 'screen:home', title: 'Home', icon: 'home', menu: 'home', rail: false },
   { id: 'screen:welcome', title: 'Welcome', icon: 'home', menu: 'welcome', rail: false },
   { id: 'screen:about', title: 'About', icon: 'home', menu: 'about', rail: false },
-  { id: 'screen:envmanage', title: 'Manage environments', icon: 'key', menu: 'envmanage', rail: false },
-  { id: 'screen:envcompare', title: 'Compare environments', icon: 'key', menu: 'envcompare', rail: false },
-  { id: 'screen:telemetry', title: 'Telemetry', icon: 'chart', menu: 'telemetry', rail: false },
+  { id: 'screen:envmanage', title: 'Manage environments', icon: 'key', menu: 'envmanage', rail: false, area: 'Environments' },
+  { id: 'screen:envcompare', title: 'Compare environments', icon: 'key', menu: 'envcompare', rail: false, area: 'Environments' },
+  { id: 'screen:telemetry', title: 'Usage reporting', icon: 'chart', menu: 'telemetry', rail: false },
 ]
 
 /** The Run tab. Not in the list above: it opens from "Run…" on something, so there is nothing to "go to" without it. */
@@ -39,3 +49,9 @@ export const runnerScreen: Screen = { id: 'screen:runner', title: 'Run', icon: '
 
 /** The screen a tab shows, if it is one. */
 export const screenOf = (node: string): Screen | undefined => (node === runnerScreen.id ? runnerScreen : screens.find((s) => s.id === node))
+
+/** The screens of an area, in the order of this list. */
+export const screensOf = (area: Area, all: Screen[] = screens): Screen[] => all.filter((s) => s.area === area)
+
+/** What a tool says on hover: its area, then its name, as the menus and the palette name it. */
+export const areaTitle = (s: Screen): string => (s.area ? `${s.area}: ${s.title}` : s.title)

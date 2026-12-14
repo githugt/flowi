@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 )
@@ -109,5 +111,41 @@ func TestPool_Given_a_pool_When_closed_Then_idle_connections_are_released(t *tes
 
 	if pool.Size() != 0 {
 		t.Fatalf("size after close = %d", pool.Size())
+	}
+}
+
+func TestPool_Given_a_reset_When_the_next_request_comes_Then_it_gets_a_new_transport_and_the_pool_stays_open(t *testing.T) {
+	// Before: a pool could only be closed, which ends it; a pool that outlives one run needs to start over.
+	srv, conns := countingServer(t)
+	pool := &Pool{}
+	defer pool.Close()
+	o := defaultOptions()
+	o.Pool = pool
+	get(t, newClient(t, o), srv.URL)
+
+	pool.Reset()
+	size := pool.Size()
+	get(t, newClient(t, o), srv.URL)
+
+	if size != 0 || pool.Size() != 1 || conns.Load() != 2 {
+		t.Fatalf("after reset %d transports, then %d; connections %d, want 0, 1, 2", size, pool.Size(), conns.Load())
+	}
+}
+
+func TestTransportKey_Given_a_ca_file_that_was_replaced_When_the_key_is_made_Then_it_differs(t *testing.T) {
+	// Before: the key held the path only, so a long-lived pool would keep serving a transport built from the old CA.
+	file := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(file, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{CAFiles: []string{file}}
+	before := transportKey(o)
+
+	if err := os.WriteFile(file, []byte("another content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if transportKey(o) == before {
+		t.Fatal("the key did not change with the file")
 	}
 }

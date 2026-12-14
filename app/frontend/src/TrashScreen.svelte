@@ -80,10 +80,10 @@
 </ScreenPage>
 
 <style>
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .bar { display: flex; align-items: center; margin: 10px 0 6px; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
-  .kind { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
+  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
+  .bar { display: flex; align-items: center; margin: var(--sp-2-5) 0 var(--sp-1-5); }
+  .row { display: flex; align-items: center; gap: var(--sp-2-5); padding: var(--sp-1-5) var(--sp-1); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+  .kind { font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-2); color: var(--muted); }
   .at { white-space: nowrap; }
-  .landsnote { color: var(--warn); font-size: var(--fs-xs); }
+  .landsnote { color: var(--warn); font-size: var(--fs-sm); }
 </style>

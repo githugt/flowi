@@ -1,10 +1,11 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import ScreenPage from './ScreenPage.svelte'
   import TextInput from './TextInput.svelte'
   import { onDestroy, onMount } from 'svelte'
   import { debounced, type Debounced } from './lib/debounce'
   import { live } from './lib/live'
-  import { ManagerService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { GitService, ManagerService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from './lib/ui.svelte'
   import { pageNode } from './lib/collectionpage'
   import type { KeptSpec, ManagerView } from './lib/types'
@@ -80,6 +81,15 @@
     }
   }
 
+  async function addIgnore(id: string) {
+    try {
+      ui.toast(await GitService.AddToGitignore(id))
+      advice[id] = (await ManagerService.RepoAdvice(id)) ?? []
+    } catch (e) {
+      ui.toast(errorText(e), 'error')
+    }
+  }
+
   // What to do about the generated files of a collection in a git repository, read once per collection.
   let advice = $state<Record<string, string[]>>({})
   $effect(() => {
@@ -145,7 +155,7 @@
       <code class="path">{c.path || '(kept in Flowi’s own folder)'}</code>
       {#each specs[c.id] ?? [] as k (k.name)}
         <div class="line spec">
-          <span>Spec <code>{k.spec}</code>{#if k.overlays.length}<span class="muted">{` · overlays: ${k.overlays.join(', ')}`}</span>{/if}</span>
+          <span>Spec <code>{k.spec}</code>{#if k.overlays.length}<span class="muted">{` · OpenAPI Overlays: ${k.overlays.join(', ')}`}</span>{/if}</span>
           <span class="spacer"></span>
           <Button onclick={() => (updating = { collection: c.id, spec: k })}>Update from spec…</Button>
         </div>
@@ -162,11 +172,11 @@
       {#if advice[c.id]?.length}
         <div class="advice" role="note">
           <strong>Keep your repo clean</strong>
-          {#each advice[c.id] as a}<p>{a}</p>{/each}
+          {#each advice[c.id] as a}<p>{a}{#if a.includes('*.examples/')} <Button small onclick={() => addIgnore(c.id)}>Add to .gitignore</Button>{/if}</p>{/each}
         </div>
       {/if}
       {#each c.deps as d}
-        <div class="dep"><span class:ok={d.mounted} class:bad={!d.mounted}>{d.mounted ? '✓' : '✗'}</span> depends on {d.name} <span class="muted">{d.repo}</span></div>
+        <div class="dep"><span class:ok={d.mounted} class:bad={!d.mounted}><Mark g={d.mounted ? '✓' : '✗'} /></span> depends on {d.name} <span class="muted">{d.repo}</span></div>
       {/each}
       {#if c.missing}
         <div class="line">
@@ -209,21 +219,21 @@
 
 </ScreenPage>
 <style>
-  .advice { margin: 6px 0; padding: 8px 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-md); background: var(--warn-t); font-size: var(--fs-sm); }
-  .advice p { margin: 4px 0 0; }
-  h3 { margin: 24px 0 8px; font-size: var(--fs-lg); font-weight: 600; }
+  .advice { margin: var(--sp-1-5) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-md); background: var(--warn-t); font-size: var(--fs-sm); }
+  .advice p { margin: var(--sp-1) 0 0; }
+  h3 { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   h3:first-of-type { margin-top: 0; }
-  .card { border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); padding: 10px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
-  .top { display: flex; align-items: center; gap: 8px; }
+  .card { border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); padding: var(--sp-2-5) var(--sp-3); margin: var(--sp-2) 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  .top { display: flex; align-items: center; gap: var(--sp-2); }
   .path { color: var(--muted); font: var(--fs-sm) var(--mono); }
-  .tag { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
+  .tag { font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-2); color: var(--muted); }
   .tag.bad, .bad { color: var(--fail-text); }
   .ok { color: var(--ok); }
   .dep { font-size: var(--fs-sm); }
   .vars summary { cursor: default; font-size: var(--fs-sm); }
-  .vars p { margin: 4px 0; font-size: var(--fs-sm); }
-  .line { display: flex; gap: 8px; align-items: flex-end; }
+  .vars p { margin: var(--sp-1) 0; font-size: var(--fs-sm); }
+  .line { display: flex; gap: var(--sp-2); align-items: flex-end; }
   .line :global(.f) { flex: 1; }
   .line.spec { align-items: center; font-size: var(--fs-sm); }
-  .line.spec code { font-size: var(--fs-xs); }
+  .line.spec code { font-size: var(--fs-sm); }
 </style>

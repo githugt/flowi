@@ -1,19 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { contrastRatio } from './contrast'
 
-// The test runner leaves a ?raw CSS import empty, so the file is read from disk (the project has no Node typings).
-// @ts-ignore
-const { readFileSync } = (await import('node:fs')) as { readFileSync: (url: URL, enc: string) => string }
-const sheet = readFileSync(new URL('../app.css', import.meta.url), 'utf8')
+import { sheet, darkSheet, lightSheet } from './sheetread'
 
 const hexes = (line: string, prefix: string) => Object.fromEntries([...line.matchAll(new RegExp(`--${prefix}-([A-Za-z]+):\\s*(#[0-9a-fA-F]{6})\\b`, 'g'))].map((m) => [m[1], m[2]]))
-const lineWith = (start: string) => sheet.split('\n').find((l) => l.startsWith(start)) ?? ''
+const lineWith = (start: string, css = sheet) => css.split('\n').find((l) => l.startsWith(start)) ?? ''
 
 describe('verb colours', () => {
   // Before: only text, muted, accent, fail, status and syntax colours were checked; a verb (GET, SQL…) is drawn as text
   // on the panel, and the light SQL colour was 4.41:1 there.
-  const dark = hexes(lineWith(':root { --v-GET'), 'v')
-  const light = hexes(lineWith(":root[data-mode='light'] { --v-GET"), 'v')
+  const dark = hexes(lineWith(':root { --v-GET', darkSheet), 'v')
+  const light = hexes(lineWith(':root { --v-GET', lightSheet), 'v')
 
   it('are read from both sets', () => {
     expect(Object.keys(dark).length).toBeGreaterThan(20)

@@ -17,6 +17,7 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/internal/authx"
 	yamlcodec "github.com/githugt/flowi/lib/internal/codec/yaml"
+	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/internal/ids"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/serve/tokens"
@@ -124,6 +125,11 @@ type Workspace struct {
 	// flowAuth keeps what flow authentications produced (see model.AuthFlow) between sends, in memory.
 	flowAuth *engine.FlowAuthCache
 
+	// sendPool keeps the HTTP transports of the sends made from here, so a send to a host reuses the connection the
+	// last one opened (http.fresh_connections turns that off). It is reset when settings change and closed with the
+	// workspace; a flow run has a pool of its own.
+	sendPool *httpx.Pool
+
 	// saved holds the values extract and set steps keep (keep:) for as long as the workspace is open.
 	saved *engine.Saved
 
@@ -179,6 +185,7 @@ func (w *Workspace) lockCollections(a, b model.ID) (unlock func()) {
 // folder. Call it when the program ends. It is safe to call more than once.
 func (w *Workspace) Close() error {
 	w.CloseExample()
+	w.sendPool.Close()
 	return nil
 }
 
@@ -198,6 +205,7 @@ func OpenWorkspace(ctx context.Context, o WorkspaceOptions) (*Workspace, diag.Li
 	w.authTokens = authx.NewPersistentTokenCache(vaultTokens{w})
 	w.flowAuth = engine.NewFlowAuthCache()
 	w.saved = engine.NewSaved()
+	w.sendPool = &httpx.Pool{}
 	w.store.SetRunning(o.Version)
 	ws, diags, err := workspace.LoadOrCreate(o.Paths, o.Name, codec, w.ids)
 	if err != nil {
@@ -230,6 +238,7 @@ func (w *Workspace) userSettingsFile() string {
 func (w *Workspace) loadUserSettings() (diag.List, error) {
 	lv, diags, err := readUserLayer(w.userSettingsFile(), w.codec, w.schema)
 	w.user = lv
+	w.sendPool.Reset() // the file may have changed what a transport is built from
 	w.userProblems = blocking(diags)
 	return diags, err
 }

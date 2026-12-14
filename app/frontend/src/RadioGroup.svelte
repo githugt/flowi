@@ -53,7 +53,7 @@
   fieldset { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; border: 0; }
   fieldset.row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
   fieldset.boxed { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  legend { padding: 0 6px; color: var(--muted); font-size: var(--fs-sm); }
+  legend { padding: 0 var(--sp-1-5); color: var(--muted); font-size: var(--fs-sm); }
   label { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
   fieldset:disabled label { cursor: default; }
   input { margin: 0; flex: none; cursor: inherit; }

@@ -106,3 +106,63 @@ func TestRender_Given_a_body_without_values_When_rendered_Then_it_is_returned_un
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestMatches_should_test_contains_regex_and_jsonpath(t *testing.T) {
+	// Before: only missing, present and equals existed, and "body" alone could not be searched.
+	body := map[string]any{"q": "black cat", "items": []any{map[string]any{"id": json.Number("7")}}}
+	call := examplefile.CallData{Body: body, Raw: []byte(`{"q":"black cat"}`), Query: url.Values{"page": {"2"}}, Header: http.Header{"X-Id": {"ab-12"}},
+		Path: map[string]string{"id": "9"}, Method: "POST"}
+	cases := []struct {
+		name string
+		when examplefile.When
+		want bool
+	}{
+		{"contains yes", examplefile.When{Path: "body.q", Test: examplefile.TestContains, Value: "cat"}, true},
+		{"contains no", examplefile.When{Path: "body.q", Test: examplefile.TestContains, Value: "dog"}, false},
+		{"contains absent value", examplefile.When{Path: "body.nope", Test: examplefile.TestContains, Value: ""}, false},
+		{"regex yes", examplefile.When{Path: "header.x-id", Test: examplefile.TestRegex, Value: `^[a-z]+-\d+$`}, true},
+		{"regex no", examplefile.When{Path: "query.page", Test: examplefile.TestRegex, Value: `^\D+$`}, false},
+		{"regex broken never holds", examplefile.When{Path: "query.page", Test: examplefile.TestRegex, Value: `(`}, false},
+		{"jsonpath equals number", examplefile.When{Path: "body", Test: examplefile.TestJSONPath, Expr: "$.items[0].id", Value: "7"}, true},
+		{"jsonpath other value", examplefile.When{Path: "body", Test: examplefile.TestJSONPath, Expr: "$.items[0].id", Value: "8"}, false},
+		{"jsonpath filter", examplefile.When{Path: "body", Test: examplefile.TestJSONPath, Expr: "$.items[?@.id==7].id", Value: "7"}, true},
+		{"jsonpath no match", examplefile.When{Path: "body", Test: examplefile.TestJSONPath, Expr: "$.zzz", Value: "7"}, false},
+		{"whole body as text", examplefile.When{Path: "body", Test: examplefile.TestContains, Value: "black"}, true},
+		{"path parameter", examplefile.When{Path: "path.id", Test: examplefile.TestEquals, Value: "9"}, true},
+		{"method", examplefile.When{Path: "method", Test: examplefile.TestEquals, Value: "POST"}, true},
+	}
+
+	for _, c := range cases {
+		if got := examplefile.Matches([]examplefile.When{c.when}, call); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+}
+
+func TestCheck_should_refuse_a_broken_regex_or_jsonpath(t *testing.T) {
+	if examplefile.Check(examplefile.When{Path: "a", Test: examplefile.TestRegex, Value: "("}) == nil {
+		t.Error("a regex that does not compile passed")
+	}
+	if examplefile.Check(examplefile.When{Path: "body", Test: examplefile.TestJSONPath, Expr: "$["}) == nil {
+		t.Error("a JSONPath that does not parse passed")
+	}
+	if err := examplefile.Check(examplefile.When{Path: "body", Test: examplefile.TestJSONPath, Expr: "$.a", Value: "1"}); err != nil {
+		t.Errorf("a good one failed: %v", err)
+	}
+}
+
+func TestSpecificity_should_rank_more_conditions_then_stronger_tests(t *testing.T) {
+	one := []examplefile.When{{Test: examplefile.TestEquals}}
+	two := []examplefile.When{{Test: examplefile.TestPresent}, {Test: examplefile.TestPresent}}
+	pattern := []examplefile.When{{Test: examplefile.TestRegex}}
+	part := []examplefile.When{{Test: examplefile.TestContains}}
+
+	n1, w1 := examplefile.Specificity(one)
+	n2, _ := examplefile.Specificity(two)
+	_, wp := examplefile.Specificity(pattern)
+	_, wc := examplefile.Specificity(part)
+
+	if n2 <= n1 || w1 <= wp || wp <= wc {
+		t.Fatalf("counts %d %d, weights equals %d regex %d contains %d", n1, n2, w1, wp, wc)
+	}
+}

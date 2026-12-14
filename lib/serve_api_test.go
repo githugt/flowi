@@ -312,7 +312,8 @@ func TestServe_should_fail_fast_on_a_port_in_use_and_on_bad_options(t *testing.T
 	_ = spare.Close() // free again: the replayer binds it and a --record URL points back at it
 	invalid := map[string]bool{"bad address": true, "record not a URL": true, "record not http": true, "record to itself": true,
 		"nothing to serve": true, "negative latency": true, "negative shutdown": true, "fault rate over one": true, "faults with record": true, "tape without record": true,
-		"forward unknown mode": true, "forward with record": true, "forward to not http": true, "forward to itself": true, "forward urls without a mode": true, "forward with cors": true, "pass-through and forward": true}
+		"forward unknown mode": true, "forward with record": true, "forward to not http": true, "forward to itself": true, "forward urls without a mode": true, "forward with cors": true, "pass-through and forward": true,
+		"strict with forward": true, "strict with record": true}
 	cases := map[string]ServeOptions{
 		"port in use":                 {ReplayAddr: taken.Addr().String()},
 		"bad address":                 {ReplayAddr: "not an address"},
@@ -330,6 +331,8 @@ func TestServe_should_fail_fast_on_a_port_in_use_and_on_bad_options(t *testing.T
 		"forward to itself":           {ReplayAddr: spareAddr, Forward: ForwardPass, ForwardTo: "http://" + spareAddr},
 		"forward with cors":           {ReplayAddr: "127.0.0.1:0", Forward: ForwardPass, ForwardTo: "http://127.0.0.1:1", CORS: true},
 		"forward urls without a mode": {ReplayAddr: "127.0.0.1:0", ForwardOnly: []string{"https://api.example.test"}},
+		"strict with forward":         {ReplayAddr: "127.0.0.1:0", Strict: true, Forward: ForwardPass, ForwardTo: "http://127.0.0.1:1"},
+		"strict with record":          {ReplayAddr: "127.0.0.1:0", Strict: true, Record: "http://127.0.0.1:1"},
 		"pass-through and forward":    {ReplayAddr: "127.0.0.1:0", PassThrough: "http://127.0.0.1:1", Forward: ForwardSave},
 	}
 	for name, o := range cases {

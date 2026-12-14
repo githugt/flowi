@@ -44,7 +44,7 @@ describe('layout wrappers keep their style rules', () => {
 
     // Before: the shared Tabs padded a strip over a pane by 12px with a gap, so the fourth tab of the response pane ran off
     // its edge, and a full-width tab (the side panel's) put its label at the top of the bar instead of in the middle.
-    expect(tabs).toMatch(/\.md\.bare button\s*\{\s*padding:\s*0 10px/)
+    expect(tabs).toMatch(/\.md\.bare button\s*\{\s*padding:\s*0 var\(--sp-2-5\)/)
     expect(tabs).toMatch(/\.fill button\s*\{[^}]*align-items:\s*center/)
   })
 

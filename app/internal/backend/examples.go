@@ -12,59 +12,59 @@ import (
 // ListExamples lists the examples of a request.
 func (b *Workspace) ListExamples(t flowi.RequestTarget) ([]flowi.ExampleInfo, error) {
 	b.guard.Check("ListExamples")
-	return b.ws.ListExamples(t)
+	return b.w().ListExamples(t)
 }
 
 // ReadExample reads one example of a request.
 func (b *Workspace) ReadExample(t flowi.RequestTarget, name string) (examplefile.File, error) {
 	b.guard.Check("ReadExample")
-	return b.ws.ReadExample(t, name)
+	return b.w().ReadExample(t, name)
 }
 
 // SaveExample writes an example of a request.
 func (b *Workspace) SaveExample(t flowi.RequestTarget, name string, f examplefile.File) (string, error) {
 	b.guard.Check("SaveExample")
-	return b.ws.SaveExample(t, name, f)
+	return b.w().SaveExample(t, name, f)
 }
 
 // SetDefaultExample marks one example the default, or none for "".
 func (b *Workspace) SetDefaultExample(t flowi.RequestTarget, name string) error {
 	b.guard.Check("SetDefaultExample")
-	return b.ws.SetDefaultExample(t, name)
+	return b.w().SetDefaultExample(t, name)
 }
 
 // ExampleFromSaved copies a saved response into a new example.
 func (b *Workspace) ExampleFromSaved(t flowi.RequestTarget, version, saved string, with examplefile.File) (string, error) {
 	b.guard.Check("ExampleFromSaved")
-	return b.ws.ExampleFromSaved(t, version, saved, with)
+	return b.w().ExampleFromSaved(t, version, saved, with)
 }
 
 // ExampleSamples reads the JSON bodies kept for an outcome, from examples and saved responses.
 func (b *Workspace) ExampleSamples(t flowi.RequestTarget, status int, outcome string) ([]flowi.ExampleSample, error) {
 	b.guard.Check("ExampleSamples")
-	return b.ws.ExampleSamples(t, status, outcome)
+	return b.w().ExampleSamples(t, status, outcome)
 }
 
 // TryExampleCall says which example the replayer would answer a sample call with, and why.
 func (b *Workspace) TryExampleCall(t flowi.RequestTarget, version string, call flowi.ExampleCall) (replay.Explanation, error) {
 	b.guard.Check("TryExampleCall")
-	return b.ws.TryExampleCall(t, version, call)
+	return b.w().TryExampleCall(t, version, call)
 }
 
 // ExamplesOverview lists every request of every collection with its examples.
 func (b *Workspace) ExamplesOverview() []flowi.RequestExamples {
 	b.guard.Check("ExamplesOverview")
-	return b.ws.ExamplesOverview()
+	return b.w().ExamplesOverview()
 }
 
 // GenerateExample makes an example from the schema of a request.
 func (b *Workspace) GenerateExample(t flowi.RequestTarget) (string, error) {
 	b.guard.Check("GenerateExample")
-	return b.ws.GenerateExample(t)
+	return b.w().GenerateExample(t)
 }
 
 // ReplaceSchema keeps a schema written by the person for a part of a request.
 func (b *Workspace) ReplaceSchema(t flowi.RequestTarget, version string, part flowi.SchemaPart, s schemainfer.Schema) error {
 	b.guard.Check("ReplaceSchema")
-	return b.ws.ReplaceSchema(t, version, part, s)
+	return b.w().ReplaceSchema(t, version, part, s)
 }

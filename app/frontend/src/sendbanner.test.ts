@@ -43,7 +43,8 @@ describe('a response that has no answer in it', () => {
   // Before: "error · 134 µs", "Timings total 0s" and empty Pretty/Tree/Text/Raw buttons under the reason.
   it('should leave out the result card, the notes, the body toolbar and the response actions', () => {
     expect(response).toContain("const noReply = $derived(!!r?.noReply)")
-    expect(response).toContain("{#if tab === 'received' && headline && !noReply}")
+    expect(response).toContain("const showStrip = $derived(tab === 'received' && !!headline && !noReply)")
+    expect(response).toContain('{#if showStrip && headline}')
     expect(response).toContain("{#if tab === 'received' && !noReply}\n      <div class=\"viewbar\">")
     expect(response).toContain("{#if tab === 'received' && !noReply}\n        <span class=\"grow\"></span>")
     expect(response).toContain('{#if r.diags.length && !noReply}')

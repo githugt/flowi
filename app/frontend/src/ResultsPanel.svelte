@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   // Results, a tab of the footer panel while a request is open: what the request's checks, extractions and outcome rules would do
   // with the response on screen. Go tries them (TryResult) on the response shown, the latest or one picked from the history, with
   // nothing sent, so a rule is written where the evidence is. The editors stay as they are (the Assert card list is embedded here,
@@ -51,14 +52,14 @@
         ? 'Trying the rules on this response…'
         : 'Nothing to try the rules on yet'
       : counts.failed
-        ? `${counts.failed} of ${tried.checks.length} ${tried.checks.length === 1 ? 'check fails' : 'checks fail'}`
+        ? `${counts.failed} of ${tried.checks.length} ${tried.checks.length === 1 ? 'assertion fails' : 'assertions fail'}`
         : counts.unrun
           ? tried.checks.length === 1
-            ? 'The check needs a send'
-            : `${counts.unrun} of ${tried.checks.length} checks ${counts.unrun === 1 ? 'needs' : 'need'} a send`
+            ? 'The assertion needs a send'
+            : `${counts.unrun} of ${tried.checks.length} assertions ${counts.unrun === 1 ? 'needs' : 'need'} a send`
           : tried.checks.length
-          ? `${tried.checks.length === 1 ? 'The check passes' : `All ${tried.checks.length} checks pass`}`
-          : 'This request has no checks yet',
+          ? `${tried.checks.length === 1 ? 'The assertion passes' : `All ${tried.checks.length} assertions pass`}`
+          : 'This request has no assertions yet',
   )
 
   // The checks are the Assert tab's cards, with what the response suggests.
@@ -138,7 +139,7 @@
   // In a narrow panel one column shows at a time, the one the person (or a check written from the response) chose.
   const shown = $derived(resultsSection(view.node))
   const tabs = $derived<TabItem[]>([
-    { id: 'checks', label: 'Checks' },
+    { id: 'checks', label: 'Assertions' },
     { id: 'extract', label: 'Extract' },
     { id: 'outcomes', label: 'Outcomes' },
   ])
@@ -148,8 +149,8 @@
 
 <section class="panel" aria-label="Results">
   <!-- The verdict band: how the response fared against the rules, and where a flow would go on from it. -->
-  <div class="band {tone}" role="status" title={tried ? `Tried on the response from ${tried.at}: nothing was sent.` : 'Checks, extractions and outcomes are tried on the response on screen, without sending.'}>
-    <span class="mark" aria-hidden="true">{tone === 'bad' ? '✗' : tone === 'ok' ? '✓' : '·'}</span>
+  <div class="band {tone}" role="status" title={tried ? `Tried on the response from ${tried.at}: nothing was sent.` : 'Assertions, extractions and outcomes are tried on the response on screen, without sending.'}>
+    <span class="mark" aria-hidden="true"><Mark g={tone === 'bad' ? '✗' : tone === 'ok' ? '✓' : '·'} /></span>
     <div class="said">
       <strong>{headline}</strong>
       {#if sum && tried}
@@ -159,7 +160,7 @@
           <span class="chip" class:none={!tried.taken.length}>{sum.outcomes}</span>
         </span>
       {/if}
-      <p class="verdict">{!http ? 'This request is not an HTTP call, so its checks, extractions and outcomes are run by sending it, and read from the response there. They are edited here all the same.' : verdict || 'Send the request, or pick a response from its history, to see what the rules do with it.'}</p>
+      <p class="verdict">{!http ? 'This request is not an HTTP call, so its assertions, extractions and outcomes are run by sending it, and read from the response there. They are edited here all the same.' : verdict || 'Send the request, or pick a response from its history, to see what the rules do with it.'}</p>
     </div>
     {#if tried}<span class="at">Tried on the response from {tried.at}: nothing was sent.</span>{/if}
   </div>
@@ -167,8 +168,8 @@
   <div class="seg"><Tabs bare items={tabs} active={shown} onpick={pickSection} label="What the results show" {after} /></div>
 
   <div class="cols">
-    <section class="col" class:on={shown === 'checks'} aria-label="Checks">
-      <h3><span>Checks</span><span class="count" class:bad={counts.failed > 0}>{counts.failed > 0 ? `${counts.failed} ✗` : (v.Assert?.length ?? 0)}</span></h3>
+    <section class="col" class:on={shown === 'checks'} aria-label="Assertions">
+      <h3><span>Assertions</span><span class="count" class:bad={counts.failed > 0}>{#if counts.failed > 0}{counts.failed} <Mark g="✗" />{:else}{v.Assert?.length ?? 0}{/if}</span></h3>
       <div class="scroll">
         <AssertCards
           rows
@@ -189,7 +190,7 @@
         {#if tried && tried.extracts.length}
           {#each tried.extracts as e, i (i + ':' + e.name)}
             <div class="lr">
-              <span class="tick" class:data={e.found} class:bad={!e.found} aria-label={e.found ? 'Found' : 'Nothing found'}>{e.found ? '→' : '✗'}</span>
+              <span class="tick" class:data={e.found} class:bad={!e.found} aria-label={e.found ? 'Found' : 'Nothing found'}><Mark g={e.found ? '→' : '✗'} /></span>
               <div class="main">
                 <div class="top"><code class="name">{e.name || '(no name)'}</code>{#if e.found}<code class="got value" title={e.value}>{e.value === '' ? '(empty)' : e.value}</code>{:else}<span class="got warn" title={e.note}>{e.note || 'missing in this response'}</span>{/if}</div>
                 <div class="sub"><span>←</span><span class="sel">{selectorOf(e.name, i)}</span></div>
@@ -208,12 +209,12 @@
           <div class="rules" bind:this={outcomesEl} onfocusout={leaveRules} role="group" aria-label="Outcome rules">
             {#each tried.outcomes as o, i (i + ':' + o.name)}
               <div class="lr {o.verdict}">
-                <span class="tick {o.verdict}" title={said[o.verdict]} aria-label={said[o.verdict]}>{mark[o.verdict] ?? '?'}</span>
+                <span class="tick {o.verdict}" title={said[o.verdict]} aria-label={said[o.verdict]}><Mark g={mark[o.verdict] ?? '?'} /></span>
                 <div class="main">
                   <div class="top">
                     <code class="oname">{o.name}</code>
                     {#if builtin(o.name)}
-                      <span class="muted">{o.name === 'success' ? 'the request and its hooks passed' : 'the request, a hook or a check failed'}</span>
+                      <span class="muted">{o.name === 'success' ? 'the request and its hooks passed' : 'the request, a hook or an assertion failed'}</span>
                     {:else}
                       <span class="rule"><TemplateField plain vocabulary={ruleVocabulary} placeholder="status == 404" aria="Rule of {o.name}" value={typed[o.name] ?? o.rule} oninput={(t) => typeRule(o.name, t)} /></span>
                     {/if}
@@ -240,7 +241,7 @@
 
 {#snippet after(t: TabItem)}
   {#if t.id === 'checks'}
-    <span class="count" class:bad={counts.failed > 0}>{counts.failed > 0 ? `${counts.failed} ✗` : (v.Assert?.length ?? 0)}</span>
+    <span class="count" class:bad={counts.failed > 0}>{#if counts.failed > 0}{counts.failed} <Mark g="✗" />{:else}{v.Assert?.length ?? 0}{/if}</span>
   {:else if t.id === 'extract'}
     <span class="count">{tried ? tried.extracts.length : (v.Extract?.length ?? 0)}</span>
   {:else if outcomeCount}
@@ -255,15 +256,15 @@
   .band { flex: none; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); background: var(--panel); }
   .band.ok { background: color-mix(in srgb, var(--ok) 9%, var(--bg)); }
   .band.bad { background: color-mix(in srgb, var(--fail) 9%, var(--bg)); }
-  .band .mark { font-weight: 700; color: var(--muted); }
+  .band .mark { font-weight: var(--fw-bold); color: var(--muted); }
   .band.ok .mark { color: var(--ok); }
   .band.bad .mark { color: var(--fail-text); }
-  .said { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-3); }
+  .said { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-0-5) var(--sp-3); }
   .said strong { font-size: var(--fs-md); }
   .chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); }
   .verdict { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
-  .at { flex: none; max-width: 28%; color: var(--muted); font-size: var(--fs-xs); text-align: right; }
-  .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .at { flex: none; max-width: 28%; color: var(--muted); font-size: var(--fs-sm); text-align: right; }
+  .chip { display: inline-flex; align-items: center; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
   .chip.bad { background: var(--fail-t); color: var(--fail-text); }
   .chip.none { background: var(--warn-t); color: var(--warn); }
@@ -271,33 +272,33 @@
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .col + .col { border-left: 1px solid var(--line); }
-  .col h3 { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-height: 30px; margin: 0; padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .col h3 { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-height: 30px; margin: 0; padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); font-weight: var(--fw-strong); color: var(--muted); text-transform: uppercase; letter-spacing: var(--ls-caps); }
   .grow { flex: 1; }
-  .count { color: var(--text); font-size: var(--fs-xs); padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); text-transform: none; letter-spacing: 0; }
+  .count { color: var(--text); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); text-transform: none; letter-spacing: 0; }
   .count.bad { background: var(--fail); color: var(--on-accent); }
   .scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) 0 var(--sp-2); }
   .hint { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .lr { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--sp-2); align-items: start; padding: 5px var(--sp-3); border-bottom: 1px solid var(--line); }
+  .lr { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--sp-2); align-items: start; padding: var(--sp-1-5) var(--sp-3); border-bottom: 1px solid var(--line); }
   .lr:hover { background: var(--tint-hover); }
   .lr.off { opacity: var(--op-disabled); }
-  .tick { text-align: center; font-weight: 700; color: var(--muted); }
+  .tick { text-align: center; font-weight: var(--fw-bold); color: var(--muted); }
   .tick.matches { color: var(--ok); }
   .tick.data { color: var(--data); }
   .tick.bad, .tick.error { color: var(--fail-text); }
   .tick.unknown { color: var(--warn); }
   .main { min-width: 0; }
   .top { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-  .name, .oname { font: 600 var(--fs-sm) var(--mono); flex: none; }
+  .name, .oname { font: var(--fw-strong) var(--fs-sm) var(--mono); flex: none; }
   .sel { font: var(--fs-sm) var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .got { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+  .got { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
   .got.value { font-family: var(--mono); color: var(--ok); }
   .got.warn { color: var(--warn); }
   .rule { flex: 1; min-width: 0; }
-  .rule :global(input.plain) { padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-md); outline: 0; font: var(--fs-sm) var(--mono); }
+  .rule :global(input.plain) { padding: var(--sp-0-5) var(--sp-1-5); border: 1px solid transparent; border-radius: var(--r-md); outline: 0; font: var(--fs-sm) var(--mono); }
   .rule :global(input.plain:hover) { border-color: var(--line); }
   .rule :global(input.plain:focus) { background: var(--panel); border-color: var(--accent); }
-  .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; color: var(--muted); font-size: var(--fs-xs); }
+  .sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-0-5) var(--sp-1-5); min-width: 0; color: var(--muted); font-size: var(--fs-sm); }
   .sub .note { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
   .route.unused { color: var(--warn); }
   /* Too narrow for three columns: one at a time, under tabs. */

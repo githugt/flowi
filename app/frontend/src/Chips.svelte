@@ -11,6 +11,10 @@
   let at = $state({ x: 0, y: 0 })
   const node = $derived(view.node)
 
+  // The orange "N Flowi steps" chip is not drawn: steps other Arazzo tools cannot run are Flowi's own design, not a warning
+  // about this flow. Before: every flow with a Route or a Group wore it in the header.
+  const shown = $derived(view.chips.filter((c) => c.kind !== 'warning'))
+
   const label = (c: Chip) =>
     ({
       error: 'Error',
@@ -22,7 +26,7 @@
 </script>
 
 <div class="chips">
-  {#each view.chips as c (c.kind)}
+  {#each shown as c (c.kind)}
     <span class="chip">
       <button class={c.kind} aria-haspopup="dialog" aria-expanded={open === c.kind} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); at = { x: r.left, y: r.bottom }; open = open === c.kind ? null : c.kind }}>{label(c)}</button>
       {#if open === c.kind && c.kind !== 'unsaved'}
@@ -45,9 +49,9 @@
 </div>
 
 <style>
-  .chips { display: flex; gap: 6px; flex: none; }
+  .chips { display: flex; gap: var(--sp-1-5); flex: none; }
   .chip { position: relative; }
-  .chip > button { white-space: nowrap; border-radius: var(--r-pill); padding: 1px 10px; font: inherit; font-size: var(--fs-xs); background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  .chip > button { white-space: nowrap; border-radius: var(--r-pill); padding: 1px var(--sp-2-5); font: inherit; font-size: var(--fs-sm); background: transparent; border: 1px solid var(--line); color: var(--muted); }
   .error, .needs { color: var(--fail-text) !important; border-color: var(--fail) !important; }
   .warning, .disk { color: var(--warn) !important; border-color: var(--warn) !important; }
   .unsaved { color: var(--accent) !important; }

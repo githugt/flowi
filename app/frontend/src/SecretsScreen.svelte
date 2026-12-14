@@ -177,12 +177,12 @@
 
 <style>
   .note { color: var(--muted); margin-top: 0; }
-  .vault { display: flex; align-items: center; gap: 8px; }
-  h3 { margin: 20px 0 6px; font-size: var(--fs-lg); font-weight: 600; }
-  .row { display: grid; grid-template-columns: 160px 90px 1fr auto auto auto auto; gap: 8px; align-items: center; margin: 6px 0; }
+  .vault { display: flex; align-items: center; gap: var(--sp-2); }
+  h3 { margin: var(--sp-5) 0 var(--sp-1-5); font-size: var(--fs-lg); font-weight: var(--fw-strong); }
+  .row { display: grid; grid-template-columns: 160px 90px 1fr auto auto auto auto; gap: var(--sp-2); align-items: center; margin: var(--sp-1-5) 0; }
   code { font: var(--fs-sm) var(--mono); }
-  .tools { display: flex; gap: 12px; align-items: center; margin: 0 0 6px; }
-  .uses { margin: -2px 0 8px; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; font-size: var(--fs-xs); }
+  .tools { display: flex; gap: var(--sp-3); align-items: center; margin: 0 0 var(--sp-1-5); }
+  .uses { margin: calc(var(--sp-0-5) * -1) 0 var(--sp-2); display: flex; flex-wrap: wrap; gap: var(--sp-0-5) var(--sp-1-5); align-items: center; font-size: var(--fs-sm); }
   .auth { color: var(--muted); }
   .cell { position: relative; display: flex; flex: 1; min-width: 0; }
 </style>

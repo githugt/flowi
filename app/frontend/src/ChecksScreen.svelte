@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
+  import Icon from './Icon.svelte'
   import EmptyState from './EmptyState.svelte'
   import ScreenPage from './ScreenPage.svelte'
   import Button from './Button.svelte'
@@ -102,7 +104,7 @@
 </script>
 
 <ScreenPage width={860}>
-  <p class="note">Read-only checks of the OpenAPI descriptions you imported.<Hint>Coverage shows which API operations your flows never call. Spec change shows, before you import a newer description, which flows and requests it would break. Both only read: nothing is changed. If the lists below are empty, import an OpenAPI description first (Import).</Hint></p>
+  <p class="note">Read-only analyses of the OpenAPI descriptions you imported.<Hint>Coverage shows which API operations your flows never call. Spec change shows, before you import a newer description, which flows and requests it would break. Both only read: nothing is changed. If the lists below are empty, import an OpenAPI description first (Import).</Hint></p>
   <label class="f"><span>Collection</span>
     <Select bind:value={collection}>{#each targets as t}<option value={t.id}>{t.label}</option>{/each}</Select>
   </label>
@@ -126,16 +128,16 @@
       </div>
       {#each used as op (op.request + op.version)}
         <div class="op">
-          <div class="head"><strong>{op.request}</strong> <span class="muted">version {op.version}</span> <span class="muted">used by {op.used.join(', ')}</span></div>
+          <div class="head"><strong>{op.request}</strong> <span class="muted">variant {op.version}</span> <span class="muted">used by {op.used.join(', ')}</span></div>
           <div class="statuses">
-            {#each op.statuses as s (s.status)}<span class="chip" class:seen={s.seen} title={s.seen ? 'a saved run got this status' : 'no saved run got this status'}>{s.status} {s.seen ? '✓' : '✗'}</span>{/each}
+            {#each op.statuses as s (s.status)}<span class="chip" class:seen={s.seen} title={s.seen ? 'a saved run got this status' : 'no saved run got this status'}>{s.status} <Mark g={s.seen ? '✓' : '✗'} /></span>{/each}
           </div>
           <div class="muted">fields: {op.read.length} of {op.read.length + op.unread.length} read{#if op.unread.length} · unread: {op.unread.slice(0, 6).join(', ')}{op.unread.length > 6 ? ` and ${op.unread.length - 6} more` : ''}{/if}</div>
         </div>
       {/each}
       {#if unused.length}
         <h4>Not used by any flow</h4>
-        {#each unused as op (op.request + op.version)}<div class="op unused"><strong>{op.request}</strong> <span class="muted">version {op.version}</span></div>{/each}
+        {#each unused as op (op.request + op.version)}<div class="op unused"><strong>{op.request}</strong> <span class="muted">variant {op.version}</span></div>{/each}
       {/if}
     {/if}
   {/if}
@@ -151,7 +153,7 @@
     {/if}
   </div>
   <div class="line">
-    <Button variant="primary" disabled={!collection || !newSpec || changeBusy || (specs.length > 1 && !spec)} onclick={check}>{changeBusy ? 'Checking…' : 'Check'}</Button>
+    <Button variant="primary" disabled={!collection || !newSpec || changeBusy || (specs.length > 1 && !spec)} onclick={check}>{changeBusy ? 'Comparing…' : 'Compare'}</Button>
   </div>
   {#if !specs.length}<p class="muted">This collection kept no OpenAPI description, so only what the new one has can be judged, never what it dropped.</p>{/if}
   {#if changeError}<p class="err">{changeError}</p>{/if}
@@ -163,7 +165,7 @@
       {#each change.breakages as b, i (i)}
         <div class="op">
           <div class="head"><strong>{b.request}</strong> <span class="muted">version {b.version}</span></div>
-          <div>✗ {b.where}</div>
+          <div><Icon name="close" size="xs" /> {b.where}</div>
           {#if b.reason}<div class="muted">{b.reason}</div>{/if}
           {#each b.reads as r}<div class="read"><code>{r.expr}</code> <span class="muted">{r.why}</span></div>{/each}
         </div>
@@ -173,24 +175,24 @@
 </ScreenPage>
 
 <style>
-  h3 { margin: 22px 0 4px; }
-  h4 { margin: 14px 0 4px; color: var(--muted); }
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
-  .f { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); max-width: 520px; }
+  h3 { margin: calc(var(--sp-5) + var(--sp-0-5)) 0 var(--sp-1); }
+  h4 { margin: calc(var(--sp-3) + var(--sp-0-5)) 0 var(--sp-1); color: var(--muted); }
+  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
+  .f { display: flex; flex-direction: column; gap: var(--sp-0-5); font-size: var(--fs-sm); max-width: 520px; }
   .f span { color: var(--muted); }
-  .grid { display: flex; flex-direction: column; gap: 8px; }
-  .line { display: flex; align-items: center; gap: 14px; margin: 8px 0; }
-  .inline { font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .grid { display: flex; flex-direction: column; gap: var(--sp-2); }
+  .line { display: flex; align-items: center; gap: calc(var(--sp-3) + var(--sp-0-5)); margin: var(--sp-2) 0; }
+  .inline { font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: var(--sp-1-5); }
   .num { width: 56px; }
-  .totals { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; margin: 8px 0; font-size: var(--fs-sm); }
+  .totals { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-0-5); margin: var(--sp-2) 0; font-size: var(--fs-sm); }
   .totals.bad { border-color: var(--fail); }
   .badnote, .badline { color: var(--fail-text); }
   .okline { color: var(--ok); }
-  .op { border-bottom: 1px solid var(--line); padding: 6px 2px; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 3px; }
-  .op.unused { flex-direction: row; gap: 8px; }
-  .statuses { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; font-size: var(--fs-xs); color: var(--muted); }
+  .op { border-bottom: 1px solid var(--line); padding: var(--sp-1-5) var(--sp-0-5); font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--sp-1); }
+  .op.unused { flex-direction: row; gap: var(--sp-2); }
+  .statuses { display: flex; gap: var(--sp-1-5); flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
   .chip.seen { color: var(--text); border-color: var(--accent); }
-  .read { padding-left: 14px; }
-  code { font: var(--fs-xs) var(--mono); }
+  .read { padding-left: calc(var(--sp-3) + var(--sp-0-5)); }
+  code { font: var(--fs-sm) var(--mono); }
 </style>

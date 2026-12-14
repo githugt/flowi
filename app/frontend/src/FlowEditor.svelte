@@ -4,6 +4,8 @@
   import { SKIP_LABEL } from './lib/skipwords'
   import { codeEdits } from './lib/codeedits.svelte'
   import IconButton from './IconButton.svelte'
+  import Icon from './Icon.svelte'
+  import Status from './Status.svelte'
   import { withShortcut } from './lib/shortcuttip'
   import { isMac } from './lib/commands'
   import Segmented from './Segmented.svelte'
@@ -17,6 +19,7 @@
   import { confirmDeleteSteps } from './lib/flowDelete'
   import { FlowService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { DiskDiff } from './lib/diskdiff'
+  import { flowCatalogs } from './lib/flowcatalogs.svelte'
   import type { FlowView, GroupBox, SavedRunView, Slot, StepChoice, WireChoices } from './lib/types'
   import { LIVE, backToLive, closeRunPanel, inspectorOpen, openRunPanel, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel } from './lib/runpanels.svelte'
   import { registerFlowActions } from './lib/flowactions'
@@ -511,7 +514,7 @@
   })
   // The popup's list: the kinds, and after Route the shortcut that routes by the status of the step before.
   const popupSteps = $derived(
-    withoutStrayLoopControl(withRouteByStatus(view.steps, routeAfter), view.diagram.units, {
+    withoutStrayLoopControl(withRouteByStatus(flowCatalogs.steps, routeAfter), view.diagram.units, {
       into: popup?.into?.step,
       at: popup?.near ? (popup.near.step) : popup?.on ? popup.on.step : view.selected,
     }),
@@ -542,26 +545,26 @@
 
 <div class="editor" bind:this={root}>
   <header>
-    {#if app.find(node)?.status}<StatusIcon mark={app.find(node)!.status!} size={15} />{/if}
+    {#if app.find(node)?.status}<StatusIcon mark={app.find(node)!.status!} size="md" />{/if}
     <strong>{view.name}</strong>
     {#if !embedded}<Chips {view} /><SkipChip {view} {editing} />{/if}
     {#if failedSteps.length && !view.run.running}
-      <button class="failed" title="Show the step the run failed at" onclick={showFailure}>Failed: {failedSteps[0]}{failedSteps.length > 1 ? ` +${failedSteps.length - 1}` : ''}</button>
+      <button class="failed" title="Show the step the run failed at" onclick={showFailure}><Icon name="close" size="xs" /> Failed: {failedSteps[0]}{failedSteps.length > 1 ? ` +${failedSteps.length - 1}` : ''}</button>
     {/if}
     {#if !embedded}
       <span class="views"><Segmented label="View" items={[{ id: 'canvas', label: 'Canvas' }, { id: 'code', label: 'Code' }]} value={mode} onpick={(id) => show(id as 'canvas' | 'code')} /></span>
     {/if}
     <span class="spacer"></span>
     {#if !embedded}
-      <span class="live" role="status" aria-live="polite">{#if view.run.running}<span class="status">Running…</span>
-      {:else if view.run.summary && !view.run.error}<span class="status">{view.run.summary}</span>{/if}</span>
+      <span class="live" role="status" aria-live="polite">{#if view.run.running}<span class="status"><Status tone="info" plain>Running…</Status></span>
+      {:else if view.run.summary && !view.run.error}<span class="status"><Status tone={failedSteps.length ? 'bad' : 'ok'} plain>{view.run.summary}</Status></span>{/if}</span>
       <RunMenu bind:this={runner} {view} disabled={!!shown} />
       <FlowTools {view} />
     {/if}
     {#if editing}
       <Button title="Add a step (/)" onclick={openPopupAtButton}>+ Add step</Button>
-      <IconButton icon="undo" size={16} disabled={!view.canUndo} label={withShortcut(view.undoLabel, 'Ctrl+Z', isMac())} onclick={() => FlowService.Undo(node)} />
-      <IconButton icon="redo" size={16} disabled={!view.canRedo} label={withShortcut(view.redoLabel, 'Ctrl+Shift+Z', isMac())} onclick={() => FlowService.Redo(node)} />
+      <IconButton icon="undo" size="md" disabled={!view.canUndo} label={withShortcut(view.undoLabel, 'Ctrl+Z', isMac())} onclick={() => FlowService.Undo(node)} />
+      <IconButton icon="redo" size="md" disabled={!view.canRedo} label={withShortcut(view.redoLabel, 'Ctrl+Shift+Z', isMac())} onclick={() => FlowService.Redo(node)} />
     {/if}
     {#if !embedded}
       <Toggle framed checked={editMode} onchange={toggleEdit} title={editMode ? 'Editing: switch off for more room for the graph' : 'Switch on to add, move and link steps'}>Edit</Toggle>
@@ -590,7 +593,7 @@
       {#snippet actions()}
         {#if failedSteps.length}<Button small onclick={showFailure}>Show step</Button>{/if}
         {#if view.run.runId && !inspectorOpen(node, LIVE)}<Button small onclick={() => openRunPanel(node, 'inspector', LIVE)}>Inspect run</Button>{/if}
-        <IconButton icon="close" size={12} label="Dismiss" onclick={() => (dismissedError = view.run.error ?? "")} />
+        <IconButton icon="close" size="xs" label="Dismiss" onclick={() => (dismissedError = view.run.error ?? "")} />
       {/snippet}
     </Banner>
   {/if}
@@ -686,7 +689,7 @@
 
 <style>
   .live { display: contents; }
-  .failed { border-radius: var(--r-pill); padding: 1px 10px; font: inherit; font-size: var(--fs-xs); background: transparent; border: 1px solid var(--fail); color: var(--fail-text); white-space: nowrap; }
+  .failed { display: inline-flex; align-items: center; gap: var(--sp-1); border-radius: var(--r-pill); padding: 1px var(--sp-2-5); font: inherit; font-size: var(--fs-sm); background: transparent; border: 1px solid var(--fail); color: var(--fail-text); white-space: nowrap; }
   .editor { position: absolute; inset: 0; display: flex; flex-direction: column; }
   /* The bar wraps onto a second row in a narrow window (a big text size or a high zoom), so Run and Save stay reachable. */
   header {
@@ -695,14 +698,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
-    padding: 0 12px;
+    gap: var(--sp-1) var(--sp-2);
+    padding: 0 var(--sp-3);
     border-bottom: 1px solid var(--line);
   }
   header strong { flex: 0 1 auto; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header :global(button) { white-space: nowrap; }
   .work { flex: 1; min-height: 0; display: flex; }
-  .views { display: flex; margin-left: 12px; }
+  .views { display: flex; margin-left: var(--sp-3); }
   .work[hidden] { display: none; }
   .center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
   .canvas { flex: 1; min-height: 0; position: relative; }
@@ -715,7 +718,7 @@
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    padding: 3px 12px;
+    padding: var(--sp-1) var(--sp-3);
     font: inherit;
   }
   button:hover:not(:disabled) { background: var(--raised-3); }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
   import Popover from './Popover.svelte'
   import Button from './Button.svelte'
   // A button that shows up inside a field only when its text has characters
@@ -19,7 +20,7 @@
 {#if found.length}
   <span class="host">
     <button type="button" class="hid" title="This text has characters you cannot see" aria-label="Hidden characters" aria-haspopup="dialog" aria-expanded={open} onclick={(e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); at = { x: r.right, y: r.bottom }; open = !open }}>
-      ⚠ {found.length}
+      <Icon name="alert" size="xs" /> {found.length}
     </button>
   </span>
   {#if open}
@@ -35,9 +36,9 @@
 <style>
   /* The popover is outside .host: a transformed parent would make its fixed position relative to the parent. */
   .host { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); z-index: 5; }
-  .hid { background: color-mix(in srgb, var(--warn) 18%, var(--panel)); color: var(--warn); border: 1px solid var(--warn); border-radius: var(--r-pill); padding: 0 7px; font: 600 var(--fs-xs)/16px var(--font, system-ui); cursor: pointer; }
-  p { margin: 0 0 4px; }
-  ul { margin: 0 0 6px; padding-left: 16px; max-height: 120px; overflow: auto; }
-  code { font: var(--fs-xs) var(--mono); }
-  .shown { display: block; background: var(--bg); border-radius: var(--r-sm); padding: 3px 6px; margin-bottom: 8px; word-break: break-all; -webkit-user-select: text; user-select: text; }
+  .hid { background: color-mix(in srgb, var(--warn) 18%, var(--panel)); color: var(--warn); border: 1px solid var(--warn); border-radius: var(--r-pill); padding: 0 var(--sp-2); font: var(--fw-strong) var(--fs-xs)/16px var(--font, system-ui); cursor: pointer; }
+  p { margin: 0 0 var(--sp-1); }
+  ul { margin: 0 0 var(--sp-1-5); padding-left: var(--sp-4); max-height: 120px; overflow: auto; }
+  code { font: var(--fs-sm) var(--mono); }
+  .shown { display: block; background: var(--bg); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-1-5); margin-bottom: var(--sp-2); word-break: break-all; -webkit-user-select: text; user-select: text; }
 </style>

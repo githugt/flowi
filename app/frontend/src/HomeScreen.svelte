@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import IconButton from './IconButton.svelte'
   // The page the window opens with after the first launch: what is set up here, a box to start something, what needs
   // the person, and a journal of what was sent and run. With nothing here yet it is a start page instead: the box, and
@@ -307,7 +308,7 @@
       <ul>
         {#each shownNeeds as n, i (n.id)}
           <li class="need pop-in" style:--i={Math.min(i, 6)} class:fail={n.level === 'fail'} class:warn={n.level === 'warn'}>
-            <span class="sym" aria-hidden="true">{n.level === 'fail' ? '✕' : '!'}</span>
+            <span class="sym" aria-hidden="true"><Mark g={n.level === 'fail' ? '✕' : '!'} /></span>
             <div class="what">
               <div class="line"><strong>{n.title}</strong>{#if n.at}<span class="when" title={n.at}>{agoText(n.at, openedAt)}</span>{/if}</div>
               <p class="detail">{n.detail}</p>
@@ -316,7 +317,7 @@
               {#if n.run}<Button small variant="primary" onclick={() => void openRunInInspector(n.node, n.run)}>Open the run</Button>{/if}
               {#if n.kind === 'missing'}<Button small variant="primary" onclick={() => void app.addEnvironmentRows(n.env, rowsToAdd(n))}>Set in {n.env}…</Button>{/if}
               {#if n.schedule}<Button small onclick={() => open('screen:schedules')}>Open schedules</Button>{/if}
-              <IconButton icon="close" size={12} label="Dismiss {n.title}" hint="Hide this until something new happens" onclick={() => dismissNeed(n.id)} />
+              <IconButton icon="close" size="xs" label="Dismiss {n.title}" hint="Hide this until something new happens" onclick={() => dismissNeed(n.id)} />
             </div>
           </li>
         {/each}
@@ -393,7 +394,7 @@
   {/if}
 
   <div class="foot">
-    <Button variant="link" title="About Flowi" onclick={() => open('screen:about')}>Version {version}</Button>
+    <Button variant="link" title="About Flowi: the build number and the licence" onclick={() => open('screen:about')}>About Flowi</Button>
     <Button variant="link" onclick={() => open('screen:welcome')}>Welcome page</Button>
     <Button variant="link" onclick={() => open('screen:import')}>Import an API</Button>
     <Button variant="link" onclick={() => open('screen:telemetry')}>Usage reporting</Button>
@@ -403,88 +404,88 @@
 </div>
 
 <style>
-  .page { position: absolute; inset: 0; overflow: auto; padding: 22px 28px 40px; }
+  .page { position: absolute; inset: 0; overflow: auto; padding: calc(var(--sp-5) + var(--sp-0-5)) calc(var(--sp-6) + var(--sp-1)) calc(var(--sp-8) + var(--sp-2)); }
   .inner { max-width: 900px; margin: 0 auto; }
-  .hello { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 4px; }
-  h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; }
+  .hello { display: flex; align-items: baseline; gap: calc(var(--sp-3) + var(--sp-0-5)); flex-wrap: wrap; margin-bottom: var(--sp-1); }
+  h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-strong); }
   .muted { color: var(--muted); margin: 0; font-size: var(--fs-md); }
-  .muted strong { color: var(--text); font-weight: 600; }
+  .muted strong { color: var(--text); font-weight: var(--fw-strong); }
   /* A section label: small capitals, with a count beside it and a note or a link at the far end. */
-  h3 { margin: 22px 0 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: var(--sp-2); justify-content: space-between; }
-  h3 :global(.link) { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: var(--fs-sm); color: var(--muted); text-decoration: underline; }
+  h3 { margin: calc(var(--sp-5) + var(--sp-0-5)) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: var(--sp-2); justify-content: space-between; }
+  h3 :global(.link) { text-transform: none; letter-spacing: 0; font-weight: var(--fw-normal); font-size: var(--fs-sm); color: var(--muted); text-decoration: underline; }
   h3 :global(.link:hover) { color: var(--text); }
-  .aside { text-transform: none; letter-spacing: 0; font-weight: 400; }
-  .upgraded { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 16px; margin: 0 0 var(--sp-3); max-height: 240px; overflow: auto; background: var(--tint-accent); }
-  .upgraded .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .aside { text-transform: none; letter-spacing: 0; font-weight: var(--fw-normal); }
+  .upgraded { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); margin: 0 0 var(--sp-3); max-height: 240px; overflow: auto; background: var(--tint-accent); }
+  .upgraded .head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-1-5); }
   .strip { display: flex; flex-wrap: wrap; margin-top: var(--sp-4); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
-  .stat { flex: 1 0 auto; display: flex; align-items: baseline; gap: 6px; padding: var(--sp-2) var(--sp-3); background: none; color: var(--text); border: 0; box-shadow: 1px 0 0 var(--line); border-radius: 0; font: inherit; white-space: nowrap; }
+  .stat { flex: 1 0 auto; display: flex; align-items: baseline; gap: var(--sp-1-5); padding: var(--sp-2) var(--sp-3); background: none; color: var(--text); border: 0; box-shadow: 1px 0 0 var(--line); border-radius: 0; font: inherit; white-space: nowrap; }
   button.stat:hover { background: var(--raised-3); }
-  .stat strong { font-size: var(--fs-lg); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat strong { font-size: var(--fs-lg); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
   .stat strong.zero { color: var(--muted); }
   .stat span { color: var(--muted); font-size: var(--fs-sm); }
   /* What happened since the last visit: one chip for each fact, tinted by how much it matters. */
-  .sum { display: flex; gap: var(--sp-2); margin: 12px 0 18px; flex-wrap: wrap; }
-  .chip { display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 22px; white-space: nowrap; }
+  .sum { display: flex; gap: var(--sp-2); margin: var(--sp-3) 0 calc(var(--sp-4) + var(--sp-0-5)); flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; padding: 0 var(--sp-2-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 22px; white-space: nowrap; }
   .chip.fail { background: var(--fail-t); color: var(--fail-text); }
   .chip.warn { background: var(--warn-t); color: var(--warn); }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
   .going { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
   .going .pip { width: 7px; height: 7px; border-radius: 50%; background: var(--pending); }
-  .needs h3 { margin-top: 22px; }
+  .needs h3 { margin-top: calc(var(--sp-5) + var(--sp-0-5)); }
   .needs ul { list-style: none; margin: 0; padding: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  .count { margin-left: 6px; }
+  .count { margin-left: var(--sp-1-5); }
   /* One card, a row for each thing: a mark for how bad it is, the one reason that matters, and the next click. */
   /* The rows arrive one after another, 25 ms apart (the first seven: the rest come with the last). */
   .need { animation-delay: calc(var(--i, 0) * var(--t-stagger)); animation-fill-mode: backwards; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-4); }
   .need + .need { border-top: 1px solid var(--line); }
   /* A cross for a failure and an exclamation mark for a warning, so the two differ by shape and not only by colour. */
-  .sym { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; background: var(--tint-hover); color: var(--muted); }
+  .sym { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: var(--fw-bold); background: var(--tint-hover); color: var(--muted); }
   .need.fail .sym { background: var(--fail-t); color: var(--fail-text); }
   .need.warn .sym { background: var(--warn-t); color: var(--warn); }
   .what { min-width: 0; }
-  .line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); font-weight: 650; }
-  .when { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
-  .detail { margin: 2px 0 0; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
-  .acts { display: flex; align-items: center; gap: 6px; }
+  .line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); font-weight: var(--fw-strong); }
+  .when { color: var(--muted); font-weight: var(--fw-normal); font-size: var(--fs-sm); }
+  .detail { margin: var(--sp-0-5) 0 0; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+  .acts { display: flex; align-items: center; gap: var(--sp-1-5); }
   @media (max-width: 760px) { .need { grid-template-columns: auto minmax(0, 1fr); } .acts { grid-column: 2; flex-wrap: wrap; } }
   .start { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-4); padding: var(--sp-2); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
   /* Nothing here yet: the page is a start page, narrow and centred, with a larger box. */
   .inner.blank { max-width: 720px; }
-  .blank .hello { flex-direction: column; align-items: center; gap: 2px; margin-top: var(--sp-6); text-align: center; }
-  .start.big { margin-top: 20px; padding: var(--sp-3); }
+  .blank .hello { flex-direction: column; align-items: center; gap: var(--sp-0-5); margin-top: var(--sp-6); text-align: center; }
+  .start.big { margin-top: var(--sp-5); padding: var(--sp-3); }
   .start.big :global(.field), .start.big :global(button) { height: 42px; }
   .blank .hint { text-align: center; }
-  .eg { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
-  .eg :global(button) { font-family: var(--mono); font-size: var(--fs-xs); }
-  .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-3); margin-top: 28px; }
-  .way { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .eg { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: var(--sp-1-5); margin-top: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+  .eg :global(button) { font-family: var(--mono); font-size: var(--fs-sm); }
+  .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-3); margin-top: calc(var(--sp-6) + var(--sp-1)); }
+  .way { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1-5); padding: calc(var(--sp-3) + var(--sp-0-5)); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
   .way span { flex: 1; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
   .entry.unsent { --mark: color-mix(in srgb, var(--muted) 55%, transparent); }
   .unsent .card { background: none; border-style: dashed; }
   .tail { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  .hint { margin: 4px 2px 0; color: var(--muted); font-size: var(--fs-sm); }
+  .hint { margin: var(--sp-1) var(--sp-0-5) 0; color: var(--muted); font-size: var(--fs-sm); }
   /* The journal: a time, a dot on a line that runs down the day, and a card for what was sent or run. */
-  .journal h2 { margin: 20px 0 6px; font-size: var(--fs-md); font-weight: 650; }
+  .journal h2 { margin: var(--sp-5) 0 var(--sp-1-5); font-size: var(--fs-md); font-weight: var(--fw-strong); }
   .journal ol { list-style: none; margin: 0; padding: 0; }
   .entry { display: grid; grid-template-columns: 46px 18px minmax(0, 1fr); align-items: stretch; --mark: var(--ok); }
   .entry.warn { --mark: var(--warn); }
   .entry.fail { --mark: var(--fail); }
-  time { padding-top: 11px; color: var(--muted); font: var(--fs-xs) var(--mono); }
+  time { padding-top: var(--sp-3); color: var(--muted); font: var(--fs-sm) var(--mono); }
   .rail { position: relative; }
   .rail::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 1px; background: var(--line); }
   .rail::after { content: ''; position: absolute; left: 5px; top: 15px; width: 7px; height: 7px; border-radius: 50%; background: var(--mark); }
-  .card { margin: 3px 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  .head { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-3); }
+  .card { margin: var(--sp-1) 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-3); }
   .name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--sp-2); overflow: hidden; white-space: nowrap; }
-  .name :global(.link) { color: var(--text); font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+  .name :global(.link) { color: var(--text); font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; }
   .where { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
-  .status { padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--mark) 16%, transparent); color: var(--mark); font-size: var(--fs-sm); font-weight: 600; line-height: 20px; white-space: nowrap; }
-  .why { margin: 0; padding: 6px var(--sp-3); border-top: 1px solid var(--line); background: var(--fail-t); color: var(--fail-text); font: var(--fs-sm) var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-  .none { margin: 22px 2px 0; color: var(--muted); }
+  .status { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--mark) 16%, transparent); color: var(--mark); font-size: var(--fs-sm); font-weight: var(--fw-strong); line-height: 20px; white-space: nowrap; }
+  .why { margin: 0; padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); background: var(--fail-t); color: var(--fail-text); font: var(--fs-sm) var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .none { margin: calc(var(--sp-5) + var(--sp-0-5)) var(--sp-0-5) 0; color: var(--muted); }
   .more { text-align: center; margin: var(--sp-2) 0 0; }
   .sched { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
   .sched .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sched .what span { color: var(--muted); font-size: var(--fs-sm); }
   .sched .what .bad { color: var(--fail-text); }
-  .foot { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: var(--sp-6); font-size: var(--fs-sm); }
+  .foot { display: flex; gap: var(--sp-4); flex-wrap: wrap; justify-content: center; margin-top: var(--sp-6); font-size: var(--fs-sm); }
 </style>

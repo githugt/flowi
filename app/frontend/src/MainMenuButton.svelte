@@ -13,7 +13,7 @@
     if (!open && button) at = anchorAt(button.getBoundingClientRect())
     open = !open
   }
-  const items = $derived<MenuItem[]>(mainItems.map((i) => ({ label: i.label, hint: i.shortcut, separated: i.separated, onselect: () => app.onMenu(i.action) })))
+  const items = $derived<MenuItem[]>(mainItems.map((i) => ({ label: i.label, hint: i.shortcut, separated: i.separated && !i.heading, heading: i.heading, onselect: () => app.onMenu(i.action) })))
 </script>
 
 <svelte:window
@@ -35,6 +35,6 @@
 
 <style>
   .mm { flex: none; --wails-draggable: no-drag; }
-  .btn { display: grid; place-items: center; padding: 5px; background: none; border: 0; border-radius: var(--r-md); color: var(--muted); }
+  .btn { display: grid; place-items: center; padding: var(--sp-1-5); background: none; border: 0; border-radius: var(--r-md); color: var(--muted); }
   .btn:hover, .btn[aria-expanded='true'] { color: var(--text); background: var(--tint-hover); }
 </style>

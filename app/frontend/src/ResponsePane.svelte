@@ -1,5 +1,6 @@
 <script lang="ts">
   import Status from './Status.svelte'
+  import Mark from './Mark.svelte'
   import Code from './Code.svelte'
   import { checksFigure, headlineOf, extractedFigure } from './lib/headline'
   let showHops = $state(false)
@@ -49,6 +50,7 @@
   import BodyMedia from './BodyMedia.svelte'
   import DiagnosisCard from './DiagnosisCard.svelte'
   import PickBar from './PickBar.svelte'
+  import { markValueHintSeen, valueHint } from './lib/valuehint.svelte'
   import Checkbox from './Checkbox.svelte'
   import { baselineChoices, baselineName, isAnswered, isBaselineCode, pickBaseline } from './lib/baseline'
   import { isPhase, phaseWords } from './lib/sendline'
@@ -180,6 +182,8 @@
   const compact = $derived(paneW > 0 && paneW < 600)
   const chip = $derived(resultsChip(resultTry(view.node)))
   const headline = $derived(r ? headlineOf(r.code, r.passed, r.reason) : null)
+  // The strip over the body says the status once; the tab shows it only when the strip is not on screen.
+  const showStrip = $derived(tab === 'received' && !!headline && !noReply)
   const extracted = $derived(extractedFigure(r?.extracted ?? []))
   // Simple stays quiet when all is well; anything that went wrong (a check, an extraction, a hook, a bad status) is one chip.
   const problems = $derived((tally && !tally.ok ? 1 : 0) + (extracted?.lost ? 1 : 0) + (hookFailed > 0 ? 1 : 0) + (headline?.tone === 'bad' ? 1 : 0))
@@ -348,6 +352,10 @@
   $effect(() => {
     if (!picked) return
     void tick().then(() => bodyEl?.querySelector('[aria-label^="What to do with"]')?.scrollIntoView({ block: 'nearest' }))
+  })
+  // The first pick puts the hint away for good.
+  $effect(() => {
+    if (picked) markValueHintSeen()
   })
   let pickedFor = ''
   $effect(() => {
@@ -561,9 +569,9 @@
   const actionItems = $derived.by<MenuItem[]>(() => {
     if (!r) return []
     const items: MenuItem[] = [
-      ...(compact && tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
+      ...(tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
       ...(tab === 'received' && tree && !headersShown ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
-      { label: 'Pin as example…', separated: tab === 'received' && (compact || (tree && !headersShown)), onselect: pin },
+      { label: 'Pin as example…', separated: tab === 'received', onselect: pin },
       { label: 'Save body…', onselect: saveBody },
       { label: 'Compare with previous', title: 'How this response differs from the one sent before it: status, headers and body', onselect: () => comparePrevious() },
       // Any other of the picker's sends, not only the one before: the label is the one the picker shows.
@@ -615,7 +623,7 @@
       <div class="hcard {g.tone}">
         {#if g.title}
           <button class="chead" aria-expanded={!folded} onclick={() => toggleCard(key)}>
-            <span class="chev" class:shut={folded}><Icon name="chevd" size={14} /></span>
+            <span class="chev" class:shut={folded}><Icon name="chevd" size="sm" /></span>
             <h5>{g.title}</h5>
             <span class="count">{g.steps.length} {g.steps.length === 1 ? 'step' : 'steps'}</span>
           </button>
@@ -624,7 +632,7 @@
           <ol class="timeline">
             {#each g.steps as row}
               <li class="tl {row.state}" class:api={row.kind === 'api'} class:builtin={row.kind === 'builtin'}>
-                <span class="tick" aria-label={row.state}>{#if row.state === 'passed'}✓{:else if row.state === 'failed'}✗{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size={10} />{:else}○{/if}</span>
+                <span class="tick" aria-label={row.state}>{#if row.state === 'passed'}<Icon name="check" size="xs" />{:else if row.state === 'failed'}<Icon name="close" size="xs" />{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size="xs" />{:else}○{/if}</span>
                 <div class="what">
                   <span class="st">{row.title}</span>{#if row.kind === 'builtin'}<span class="tag">built in</span>{/if}{#if row.kind === 'builtin' && row.state === 'not-run'}<span class="tag paused">paused</span>{/if}
                   <span class="muted-note">{row.kind === 'api' ? (row.method ?? '') + ' ' + (row.tip ?? '') : row.detail}</span>
@@ -635,7 +643,7 @@
                        press does: pause while it runs, play while it is paused. -->
                   {@const paused = row.state === 'not-run'}
                   <button class="switch" class:paused title={paused ? 'Turn on for this request' : 'Turn off for this request'} aria-label={paused ? 'Turn on for this request' : 'Turn off for this request'} onclick={() => RequestService.SetSchemasInfer(view.node, paused)}>
-                    <Icon name={paused ? 'play' : 'pause'} size={13} />
+                    <Icon name={paused ? 'play' : 'pause'} size="sm" />
                   </button>
                 {:else if row.ms}<span class="pms">{row.ms.toFixed(0)} ms</span>{/if}
               </li>
@@ -658,7 +666,7 @@
       {#snippet after(t)}
         <!-- Every tab is there before a send, as httpie has it: each says "Not sent" until there is something to show. -->
         {#if t.id === 'received'}
-          {#if r}{@const pill = statusPill(r.code, r.passed)}<span class="popwrap" class:pop={settling}><Status tone={pill.tone}>{pill.text}</Status></span>{:else if view.sending}<b class="tone">…</b>{/if}
+          {#if r && !showStrip}{@const pill = statusPill(r.code, r.passed)}<span class="popwrap" class:pop={settling}><Status tone={pill.tone}>{pill.text}</Status></span>{:else if view.sending}<b class="tone">…</b>{/if}
         {:else if t.id === 'pipeline' && pipeTone}<b class="tone {pipeTone}">●</b>{/if}
       {/snippet}
     </Tabs>
@@ -669,8 +677,8 @@
       {#if hookSteps.length}
         <p class="sum">
           {hookSteps.length} {hookSteps.length === 1 ? 'hook' : 'hooks'}
-          {#if hookPassed}<span class="okc">✓ {hookPassed}</span>{/if}
-          {#if hookFailed}<span class="badc">✗ {hookFailed}</span>{/if}
+          {#if hookPassed}<span class="okc"><Mark g="✓ {hookPassed}" /></span>{/if}
+          {#if hookFailed}<span class="badc"><Mark g="✗ {hookFailed}" /></span>{/if}
           {#if hookWaiting}<span class="muted-note">○ {hookWaiting} not run</span>{/if}
         </p>
       {/if}
@@ -711,31 +719,32 @@
         <DiagnosisCard {view} diagnosis={r.diagnosis} {onresend} {onfield} {onshowfield} onticket={view.showingHistory ? undefined : copyReport} onapplied={(label) => (applied = { label, fromId: exchanges[Math.max(exchangeAt, 0)]?.id ?? -1 })} />
       {/key}
     {:else if afterFix && tab === 'received'}
-      <p class="went" role="status">✓ It went through after: {afterFix}.</p>
+      <p class="went" role="status"><Mark g="✓ It went through after: {afterFix}." /></p>
     {/if}
     <div class="prev" class:stale={previous}>
-    <!-- The status is what Send was pressed to learn, so it is the largest thing here; the figures sit beside it. -->
-    {#if tab === 'received' && headline && !noReply}
-      <div class="hero {headline.tone}" role="group" aria-label="Result of the send" title={r.title}>
-        <div class="verdict" class:pop={settling}><b>{r.code}</b>{#if headline.words}<span>{headline.words}</span>{/if}</div>
-        {#if !app.advanced}
-          {#if r.took || r.size}<span class="sline" title="Time the send took, and the size of the response body">{[r.took, r.size].filter(Boolean).join(' · ')}</span>{/if}
-          {#if problems}<span class="pchip"><Button small variant="ghost" aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}>⚠ {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size={12} /></Button></span>{/if}
-        {:else}
-        {#if r.took}<div class="fig" title="Time the send took"><small>Time</small><b class={tookTone(r.took)}>{r.took}</b></div>{/if}
-        {#if r.size}<div class="fig" title="Size of the response body"><small>Size</small><b>{r.size}</b></div>{/if}
-        <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: this opens it. -->
-        {#if view.kind === 'http'}
-          <span class="fig act"><Button variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><small>Checks</small><b class={chip.tone}>{checksFigure(chip)}</b></Button></span>
+    <!-- One strip: the status code with its Status mark (a shape as well as a colour), then the time and the size, then what the
+         checks and the extractions did, as ghost buttons that open the panel at the foot. Before: a large coloured number, two
+         boxed figures and four more buttons in three styles, and the same status again in the tab. -->
+    {#if showStrip && headline}
+      <div class="strip" role="group" aria-label="Result of the send" title={r.title}>
+        <span class="verdict" class:pop={settling}><Status tone={headline.tone} large><span class="num">{r.code}</span>{#if headline.words}<span class="words">{headline.words}</span>{/if}</Status></span>
+        {#if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
+        {#if r.size}<span class="fig num" title="Size of the response body">{r.size}</span>{/if}
+        <span class="grow"></span>
+        {#if app.advanced}
+          <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: these open it. -->
+          {#if view.kind === 'http'}
+            <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><span class="k">Checks</span> <b class="num {chip.tone}">{checksFigure(chip)}</b></Button>
+          {/if}
+          {#if tally && view.kind !== 'http'}
+            {#if onchecks}<Button small variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><span class="k">Checks</span> <b class="num" class:ok={tally.ok} class:bad={!tally.ok}><Mark g={`${tally.ok ? '✓' : '✗'} ${tally.text}`} /></b></Button>
+            {:else}<span class="figure"><span class="k">Checks</span> <b class="num" class:ok={tally.ok} class:bad={!tally.ok}><Mark g={`${tally.ok ? '✓' : '✗'} ${tally.text}`} /></b></span>{/if}
+          {/if}
+          {#if extracted && view.kind === 'http'}
+            <Button small variant="ghost" title="{extracted.title}. Open the values in the panel at the foot of the window" onclick={() => { showResultsSection(view.node, 'extract'); openFooterTab('results') }}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></Button>
+          {:else if extracted}<span class="figure" title={extracted.title}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></span>{/if}
         {/if}
-        {#if tally && view.kind !== 'http'}
-          {#if onchecks}<span class="fig act"><Button variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><small>Checks</small><b class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</b></Button></span>
-          {:else}<div class="fig"><small>Checks</small><b class:ok={tally.ok} class:bad={!tally.ok}>{tally.ok ? '✓' : '✗'} {tally.text}</b></div>{/if}
-        {/if}
-        {#if extracted && view.kind === 'http'}
-          <span class="fig act"><Button variant="ghost" title="{extracted.title}. Open the values in the panel at the foot of the window" onclick={() => { showResultsSection(view.node, 'extract'); openFooterTab('results') }}><small>Extracted</small><b class:bad={extracted.lost}>{extracted.text}</b></Button></span>
-        {:else if extracted}<div class="fig" title={extracted.title}><small>Extracted</small><b class:bad={extracted.lost}>{extracted.text}</b></div>{/if}
-        {/if}
+        {#if problems}<Button small variant="ghost" danger aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}><Icon name="alert" size="xs" /> {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size="xs" /></Button>{/if}
       </div>
     {/if}
     <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
@@ -762,20 +771,20 @@
       {/if}
       {#if app.advanced && r.origin}<span class="muted-note">{r.origin}</span>{/if}
       {#if app.advanced && r.facts}
-        {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size={12} /></Button>
+        {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size="xs" /></Button>
         {:else}<span class="meta" title="How the response came">{r.facts}</span>{/if}
       {/if}
       <!-- The picker's label already says the time. -->
       {#if app.advanced && exchanges.length < 2}<span class="muted-note">{r.at}</span>{/if}
       {#if app.advanced && tab === 'received' && marks}
-        <span class="chg" class:same={isSame(marks)} role="status" title={[compact ? changeSummary(marks) + '.' : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{isSame(marks) ? '✓ ' : ''}{compact ? shortSummary(marks) : changeSummary(marks)}</span>
+        <span class="chg" class:same={isSame(marks)} role="status" title={[compact ? changeSummary(marks) + '.' : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{#if isSame(marks)}<Mark g="✓ " />{/if}{compact ? shortSummary(marks) : changeSummary(marks)}</span>
         <Button small variant="ghost" pressed={diffOn && tree} title={diffOn && tree ? 'Showing what changed in the headers and body: click for the plain response' : 'Mark what changed in the headers and body against the last good response'} onclick={showChanges}>{compact ? 'Changes' : 'Show changes'}</Button>
         {#if diffOn && tree && marks.total}<span class="opt"><Checkbox checked={onlyChanges} onchange={(on) => (onlyChanges = on)} title="Show only the values that changed">Only changes</Checkbox></span>{/if}
       {:else if app.advanced && tab === 'received' && lastGood && diffOn}
         <span class="chg note" title="An error never becomes what responses are compared with: the next good response is compared with the one from {lastGood.at}.">Last good: {lastGood.at}</span>
       {/if}
       {#if app.advanced && tab === 'received' && tree && diffOn && baselineChoices(exchanges).length}
-        <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!baselineMenuAt} title="Choose which earlier response this one is compared with" onclick={(e) => (baselineMenuAt = baselineMenuAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>Compare with… <Icon name="chevd" size={12} /></Button>
+        <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!baselineMenuAt} title="Choose which earlier response this one is compared with" onclick={(e) => (baselineMenuAt = baselineMenuAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>Compare with… <Icon name="chevd" size="xs" /></Button>
         {#if baselineMenuAt}<Menu at={baselineMenuAt} minWidth={230} label="Compare this response with" items={baselineItems} onclose={() => (baselineMenuAt = null)} />{/if}
       {/if}
       {#if app.advanced && tab === 'received' && tree && diffOn && ignored.length}
@@ -784,8 +793,8 @@
       {/if}
       {#if tab === 'received' && !noReply}
         <span class="grow"></span>
-        {#if !compact}<Button small variant="ghost" onclick={copyBody}>Copy body</Button>{/if}
-        <span class="acts"><Button small variant={compact ? 'ghost' : 'secondary'} aria-haspopup="menu" aria-expanded={!!actionsAt} aria-label={compact ? 'Actions on this response' : undefined} title={compact ? 'Actions on this response' : undefined} onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}>{#if compact}<Icon name="more" size={14} />{:else}Actions <Icon name="chevd" size={12} />{/if}</Button></span>
+        <!-- Every action on the response is in this one menu (a button, so the keyboard reaches it; the arrow keys move in it). -->
+        <span class="acts"><Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!actionsAt} aria-label="Actions on this response" title="Actions on this response: copy, save, pin, compare" onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}><Icon name="more" size="md" /></Button></span>
         {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
       {/if}
     </header>
@@ -881,7 +890,7 @@
         {#key fold.epoch}
           <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} deep={smallBody} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
         {/key}
-        {#if !picked}<p class="legend hint">Click a value to check or extract it.</p>{/if}
+        {#if !picked && !valueHint.seen}<p class="legend hint">Point at a value and press <b>+ check / extract</b>, or click it.</p>{/if}
         {#if treeMarks && marks && marks.total}<p class="legend">Marks: <b class="m-chg">~</b> changed · <b class="m-add">+</b> new · <b class="m-del">−</b> gone. Hover a changed value to see what it was.</p>{/if}
       </div>
       {/if}
@@ -929,33 +938,28 @@
 <style>
   /* The status pops once when a send arrives (the reduced-motion rule in app.css makes it instant). */
   .popwrap { display: inline-flex; }
-  .popwrap.pop, .verdict.pop b { animation: statuspop var(--t-slow) var(--ease-out); }
-  /* The headline: one block tinted by the status, the same shape for a success and a failure. */
-  .hero { --tone: var(--muted); flex: none; display: flex; flex-wrap: wrap; align-items: stretch; border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--tone) 7%, transparent); -webkit-user-select: text; user-select: text; }
-  .hero.ok { --tone: var(--ok); }
-  .hero.warn { --tone: var(--warn); }
-  .hero.bad { --tone: var(--fail); }
-  .verdict { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); color: var(--tone); font-weight: 700; }
-  .verdict b { display: inline-block; font-size: var(--fs-xl); line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-  .sline { align-self: center; padding: 0 var(--sp-3); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .pchip { align-self: center; margin-left: auto; margin-right: var(--sp-2); }
-  .pchip :global(button) { color: var(--fail-text); border: 1px solid color-mix(in srgb, var(--fail) 50%, var(--line)); background: color-mix(in srgb, var(--fail) 12%, transparent); }
-  .fig { display: flex; flex-direction: column; justify-content: center; padding: var(--sp-1) var(--sp-3); border-left: 1px solid var(--line); white-space: nowrap; }
-  .fig.act { padding: 0; }
-  .fig.act :global(button) { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 0; padding: var(--sp-1) var(--sp-3); border-radius: 0; color: var(--text); }
-  .fig small { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
-  .fig b { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .fig b.slow { color: var(--warn); }
-  .fig b.verySlow { color: var(--fail-text); }
-  .fig b.ok { color: var(--ok); }
-  .fig b.bad { color: var(--fail-text); }
+  .popwrap.pop, .verdict.pop { animation: statuspop var(--t-slow) var(--ease-out); }
+  /* The strip: the status (code and words, with its Status mark) first, the time and the size beside it, and the buttons that open the checks and the values at the right. */
+  .strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); -webkit-user-select: text; user-select: text; }
+  .verdict { display: inline-flex; }
+  .verdict .words { font-weight: var(--fw-normal); }
+  .fig { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+  .fig.slow { color: var(--warn); }
+  .fig.verySlow { color: var(--fail-text); }
+  .strip .k { color: var(--muted); font-weight: var(--fw-normal); }
+  .strip b { font-weight: var(--fw-strong); }
+  .strip b.ok { color: var(--ok); }
+  .strip b.bad { color: var(--fail-text); }
+  .strip b.slow { color: var(--warn); }
+  .strip b.verySlow { color: var(--fail-text); }
+  .figure { font-size: var(--fs-sm); white-space: nowrap; }
   @keyframes statuspop { from { transform: scale(0.82); opacity: 0; } 60% { transform: scale(1.06); } }
   /* What changed since the last good response, in the header: the words carry the meaning, the tint only helps. */
-  .chg { padding: 1px 10px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font: 600 var(--fs-sm)/18px var(--font, system-ui); font-variant-numeric: tabular-nums; }
+  .chg { padding: 1px var(--sp-2-5); border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font: var(--fw-strong) var(--fs-sm)/18px var(--font, system-ui); font-variant-numeric: tabular-nums; }
   .chg.same { background: var(--ok-t); color: var(--ok); }
-  .chg.note { background: var(--tint-hover); color: var(--muted); font-weight: 500; }
+  .chg.note { background: var(--tint-hover); color: var(--muted); font-weight: var(--fw-strong); }
   .opt { font-size: var(--fs-sm); color: var(--muted); }
-  .legend { margin: 10px 0 0 4px; font: var(--fs-sm) var(--font, system-ui); color: var(--muted); }
+  .legend { margin: var(--sp-2-5) 0 0 var(--sp-1); font: var(--fs-sm) var(--font, system-ui); color: var(--muted); }
   .legend .m-chg { color: var(--warn); }
   .legend .m-add { color: var(--ok); }
   .legend .m-del { color: var(--fail-text); }
@@ -963,45 +967,45 @@
   .note-large { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warn-t); color: var(--warn); font-size: var(--fs-sm); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* border-box: with height 100% and padding the pane was 24 px taller than the room it is in, so what sits at its bottom (the Result lane) ran over the footer. */
-  section { box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 12px; gap: 8px; }
-  header { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; }
+  section { box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; padding: var(--sp-3); gap: var(--sp-2); }
+  header { display: flex; gap: var(--sp-1-5) var(--sp-2-5); align-items: center; flex-wrap: wrap; }
   /* A narrow pane with the picker: the picker and the actions share the first line, the rest follows on the second. */
-  header.picks { column-gap: 6px; }
+  header.picks { column-gap: var(--sp-1-5); }
   header.picks > :global(*) { order: 3; }
   header.picks > .picker { order: 0; }
   header.picks > .grow { order: 1; }
   header.picks > .acts { order: 2; }
   .grow { flex: 1; }
-  .valuepanel { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--line); padding-top: 6px; }
-  .valuepanel header { display: flex; align-items: center; gap: 6px; }
-  .vtext { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
-  .picker { display: inline-flex; align-items: center; gap: 2px; }
+  .valuepanel { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--line); padding-top: var(--sp-1-5); }
+  .valuepanel header { display: flex; align-items: center; gap: var(--sp-1-5); }
+  .vtext { margin: var(--sp-1) 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
+  .picker { display: inline-flex; align-items: center; gap: var(--sp-0-5); }
   .preview { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); color-scheme: light; background: Canvas; }
-  .meta { padding: 1px 8px; border-radius: var(--r-pill); background: var(--tint-hover); color: var(--text); font: 600 var(--fs-xs)/16px var(--mono); font-variant-numeric: tabular-nums; }
+  .meta { padding: 1px var(--sp-2); border-radius: var(--r-pill); background: var(--tint-hover); color: var(--text); font: var(--fw-strong) var(--fs-xs)/16px var(--mono); font-variant-numeric: tabular-nums; }
   .ok { color: var(--ok); }
   .bad { color: var(--fail-text); }
   .hops { margin: 0 0 var(--sp-2); padding-left: var(--sp-6); color: var(--muted); font: var(--fs-sm) var(--mono); }
   .err { color: var(--fail-text); margin: 0; }
-  .refused { flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--fail-t); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); -webkit-user-select: text; user-select: text; }
+  .refused { flex: none; display: flex; flex-direction: column; gap: var(--sp-0-5); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--fail-t); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); -webkit-user-select: text; user-select: text; }
   .refused .err { white-space: pre-wrap; }
   /* Only the line about the older response, under the card that gives the reason: no red box for a fact told once. */
   .refused.quiet { background: none; border-color: transparent; padding: 0 var(--sp-1); }
   /* Without a failed send the wrapper takes no part in the layout; with one it keeps the pane's column and fades. */
   .prev { display: contents; }
-  .prev.stale { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; opacity: 0.55; }
+  .prev.stale { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: var(--sp-2); opacity: 0.55; }
   .sel, .diag { -webkit-user-select: text; user-select: text; }
   /* A height of its own, not a share of the strip above the body: that strip is as tall as what is in it. */
   .facts { flex: none; max-height: 11em; overflow: auto; }
   .facts :global(section) { margin-bottom: 0; }
   /* The rows above the body (notes, the header, a comparison, redirects) share 40% of the pane and scroll inside it. */
-  .chrome { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .chrome { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
   .chrome > * { flex: none; }
   .note { font-size: var(--fs-sm); max-height: 30%; overflow: auto; }
   .note summary { color: var(--muted); cursor: default; }
   .note .err { white-space: pre-wrap; }
   /* Flush with the pane's top, as tall as the request's tab bar beside it, so the two line up. */
-  .bar { display: flex; align-items: flex-end; height: var(--tabbar-h); box-sizing: border-box; margin: -12px -12px 0; padding: 0 8px; border-bottom: 1px solid var(--line); flex: none; }
-  .tone { font-size: var(--fs-xs); }
+  .bar { display: flex; align-items: flex-end; height: var(--tabbar-h); box-sizing: border-box; margin: calc(var(--sp-3) * -1) calc(var(--sp-3) * -1) 0; padding: 0 var(--sp-2); border-bottom: 1px solid var(--line); flex: none; }
+  .tone { font-size: var(--fs-sm); }
   .tone.run { color: var(--accent); }
   .body { flex: 1; min-height: 0; overflow: auto; }
   .col { display: flex; flex-direction: column; }
@@ -1011,33 +1015,33 @@
   .well { background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2); }
   .sheet { border: 1px solid var(--line); border-radius: var(--r-lg); }
   .pretty :global(.code) { overflow: visible; background: none; border: 0; padding: 0; line-height: 1.6; }
-  .ms { border-left: 2px solid var(--line); padding: 2px 10px; margin: 6px 0; }
-  .mshead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-  .mshref { font: 600 var(--fs-sm) var(--mono); }
-  .msprop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: var(--fs-sm); padding: 2px 0; }
+  .ms { border-left: 2px solid var(--line); padding: var(--sp-0-5) var(--sp-2-5); margin: var(--sp-1-5) 0; }
+  .mshead { display: flex; gap: var(--sp-2-5); align-items: baseline; flex-wrap: wrap; }
+  .mshref { font: var(--fw-strong) var(--fs-sm) var(--mono); }
+  .msprop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2-5); font-size: var(--fs-sm); padding: var(--sp-0-5) 0; }
   .mskey { color: var(--accent); font-family: var(--mono); flex: none; }
   .msval { flex: 1 0 100%; order: 3; font-family: var(--mono); overflow-wrap: anywhere; color: var(--text); }
-  .mstat { color: var(--muted); font-size: var(--fs-xs); margin-left: auto; text-align: right; }
+  .mstat { color: var(--muted); font-size: var(--fs-sm); margin-left: auto; text-align: right; }
   .mstat.bad { color: var(--fail-text); }
-  .viewbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); min-height: var(--ctl-h); border-bottom: 1px solid var(--line); }
-  .viewbar input { flex: 1; min-width: 120px; padding: 3px 8px; margin-bottom: var(--sp-1); }
+  .viewbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-height: var(--ctl-h); border-bottom: 1px solid var(--line); }
+  .viewbar input { flex: 1; min-width: 120px; padding: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-1); }
   .viewbar input.narrow { flex: 0 1 190px; }
   .formats { display: flex; margin: 0 0 var(--sp-1) auto; }
-  .changed { padding: 0 6px; border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-xs); font-weight: 600; }
-  .hitcount { font-size: var(--fs-xs); white-space: nowrap; }
-  .path { color: var(--muted); font: var(--fs-xs) var(--mono); }
-  .phase { display: grid; grid-template-columns: 80px 1fr 70px; gap: 8px; align-items: center; margin: 6px 0; font-size: var(--fs-sm); }
+  .changed { padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-xs); font-weight: var(--fw-strong); }
+  .hitcount { font-size: var(--fs-sm); white-space: nowrap; }
+  .path { color: var(--muted); font: var(--fs-sm) var(--mono); }
+  .phase { display: grid; grid-template-columns: 80px 1fr 70px; gap: var(--sp-2); align-items: center; margin: var(--sp-1-5) 0; font-size: var(--fs-sm); }
   .track { background: var(--bg); border-radius: var(--r-sm); height: 10px; }
   .bar2 { background: var(--accent); height: 10px; border-radius: var(--r-sm); }
   .pname { color: var(--muted); }
-  .total { border-top: 1px solid var(--line); padding-top: 6px; }
-  .total .pname, .total .pms { color: var(--text); font-weight: 600; }
-  .pms { color: var(--muted); text-align: right; font: var(--fs-xs) var(--mono); }
-  .sum { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--muted); display: flex; gap: 10px; }
-  .okc { color: var(--ok); font-weight: 600; }
-  .badc { color: var(--fail-text); font-weight: 600; }
+  .total { border-top: 1px solid var(--line); padding-top: var(--sp-1-5); }
+  .total .pname, .total .pms { color: var(--text); font-weight: var(--fw-strong); }
+  .pms { color: var(--muted); text-align: right; font: var(--fs-sm) var(--mono); }
+  .sum { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); display: flex; gap: var(--sp-2-5); }
+  .okc { color: var(--ok); font-weight: var(--fw-strong); }
+  .badc { color: var(--fail-text); font-weight: var(--fw-strong); }
   /* The hooks as cards, one per heading: a tick for each step on a line that joins the steps of that card only. */
-  .cards { position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .cards { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); }
   /* The run's line: centred on the ticks (measured), over the card backgrounds and the headings, and under
      the ticks. */
   .flow { position: absolute; left: calc(var(--flow-x) - 1px); top: var(--flow-top); height: var(--flow-h); width: 2px; background: var(--line); pointer-events: none; }
@@ -1046,46 +1050,46 @@
   .hcard.passed { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); background: color-mix(in srgb, var(--ok) 6%, var(--panel)); }
   .hcard.failed { border-color: color-mix(in srgb, var(--fail) 45%, var(--line)); background: color-mix(in srgb, var(--fail) 7%, var(--panel)); }
   .hcard.off { border-style: dashed; border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, var(--panel)); }
-  .chead { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; background: color-mix(in srgb, var(--text) 5%, var(--panel)); border-bottom: 1px solid var(--line); }
+  .chead { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2-5); cursor: pointer; background: color-mix(in srgb, var(--text) 5%, var(--panel)); border-bottom: 1px solid var(--line); }
   .chead:hover { background: var(--tint-hover); }
   .chead:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .chead h5 { margin: 0; }
   .chev { display: grid; color: var(--muted); transition: transform 0.12s; }
   .chev.shut { transform: rotate(-90deg); }
-  .hcard .count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 7%, transparent); }
-  .timeline { list-style: none; margin: 0; padding: 6px 10px; }
-  .tl { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 4px 0 8px; font-size: var(--fs-sm); }
-  .timeline > li:last-child { padding-bottom: 4px; }
-  .tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); border: 2px solid var(--line); background: var(--bg); position: relative; z-index: 2; }
+  .hcard .count { margin-left: auto; font-size: var(--fs-sm); color: var(--muted); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 7%, transparent); }
+  .timeline { list-style: none; margin: 0; padding: var(--sp-1-5) var(--sp-2-5); }
+  .tl { position: relative; display: flex; align-items: flex-start; gap: var(--sp-2-5); padding: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); }
+  .timeline > li:last-child { padding-bottom: var(--sp-1); }
+  .tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--muted); border: 2px solid var(--line); background: var(--bg); position: relative; z-index: 2; }
   .tl.passed .tick { color: var(--on-accent); background: var(--ok); border-color: var(--ok); }
   .tl.failed .tick { color: var(--on-accent); background: var(--fail); border-color: var(--fail); }
   .tl.running .tick { color: var(--accent); border-color: var(--accent); }
   .tl.not-run .tick { color: var(--warn); border-color: var(--warn); }
   .tl.api .tick { border-radius: var(--r-md); }
   .tl.api .st { color: var(--accent); }
-  .what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding-top: 2px; }
-  .st { font-weight: 600; }
+  .what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--sp-0-5) var(--sp-2); align-items: baseline; padding-top: var(--sp-0-5); }
+  .st { font-weight: var(--fw-strong); }
   .what .err { flex-basis: 100%; }
-  .edit { margin-top: 12px; }
-  .builtins { margin-top: 16px; }
+  .edit { margin-top: var(--sp-3); }
+  .builtins { margin-top: var(--sp-4); }
   .tl.builtin .tick { border-style: dashed; }
   .tag.paused { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
-  .tag { font-size: var(--fs-xs); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 6px; }
+  .tag { font-size: var(--fs-sm); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-1-5); }
   .err.off { color: var(--muted); }
   /* Press to pause the step, or to start it again: in the colour the debugger uses for a pause. */
   .switch { flex: none; display: grid; place-items: center; width: var(--ctl-h-sm, 24px); height: var(--ctl-h-sm, 24px); border: 0; border-radius: var(--r-md); background: var(--raised); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
   .switch:hover { color: var(--text); }
   .switch.paused { color: var(--warn); background: var(--warn-t); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 50%, var(--line)); }
-  .compare { margin: 4px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); font-size: var(--fs-sm); max-height: 12em; overflow: auto; }
-  .cmphead { display: flex; align-items: center; gap: 10px; }
-  .compare h5 { margin: 8px 0 2px; }
+  .compare { margin: var(--sp-1) 0; padding: var(--sp-1-5) var(--sp-2-5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); font-size: var(--fs-sm); max-height: 12em; overflow: auto; }
+  .cmphead { display: flex; align-items: center; gap: var(--sp-2-5); }
+  .compare h5 { margin: var(--sp-2) 0 var(--sp-0-5); }
   .compare ul { list-style: none; margin: 0; padding: 0; }
   .compare li { padding: 1px 0; overflow-wrap: anywhere; }
-  .compare .mark { display: inline-block; width: 1.2em; font-weight: 600; }
+  .compare .mark { display: inline-block; width: 1.2em; font-weight: var(--fw-strong); }
   .compare .added .mark, .compare .added .new { color: var(--ok); }
   .compare .removed .mark, .compare .removed .old { color: var(--fail-text); }
   .compare .changed .mark { color: var(--warn); }
-  .hist { margin: 0; padding: 4px 8px; font-size: var(--fs-sm); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: var(--r-md); }
-  h5 { margin: 8px 0 2px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
-  .diag { color: var(--fail-text); font-size: var(--fs-sm); margin: 2px 0; }
+  .hist { margin: 0; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: var(--r-md); }
+  h5 { margin: var(--sp-2) 0 var(--sp-0-5); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .diag { color: var(--fail-text); font-size: var(--fs-sm); margin: var(--sp-0-5) 0; }
 </style>

@@ -27,7 +27,7 @@ secrets headed for the wrong host before they reach a commit.
 ### Explore an API
 
 Build and send HTTP, GraphQL and gRPC requests. Use `{{templates}}` from environments, secrets and generators, keep several
-**versions** of a request, attach pre and post **hooks**, add checks on the answer (status, headers, a field of the
+**variants** of a request, attach pre and post **hooks**, add assertions on the answer (status, headers, a field of the
 body, a schema) and pin a response as an example. Responses show as a tree, with timing, the exact request sent, a
 history and a comparison with the previous answer. Copy a request as curl and other snippets. Besides the
 usual methods you can use `QUERY` or any method of your own. A GraphQL request has a query editor and a variables box in
@@ -36,8 +36,9 @@ fails when the answer carries an `errors` list, even with status 200. A subscrip
 set and lists them in the Messages tab. gRPC methods come from server reflection or from `.proto`
 files.
 
-A **flowi overlay** is a named variant you lay over a request when you send it: the same call as a VIP customer, with
-a slow connection, or with a bad token. Save one from what you have on screen, and Flowi shows what it changes before
+A **scenario** is a named set of changes you lay over a request when you send it: the same call as a VIP customer, with
+a slow connection, or with a bad token. (The file format and the CLI still call it an overlay; an **OpenAPI Overlay** is a
+different thing, written from the spec bar of a request that came from an API description.) Save one from what you have on screen, and Flowi shows what it changes before
 it writes anything.
 
 ![The request editor with a response](docs/images/api-explorer.png)
@@ -76,8 +77,8 @@ and the second polls until the onboarding is ready.
 
 Every step has **outcomes**: success and failure to begin with, and you can add your own, such as "401" or "slow".
 Drag from an outcome to the step that should run when it happens, and click an arrow to say whether it fires on
-success, on failure or on either. That is how a flow handles a failed login without stopping. The **Checks** menu
-runs a flow across a matrix of environments and overlays, checks that another user cannot reach what the flow made,
+success, on failure or on either. That is how a flow handles a failed login without stopping. The **Analyze** menu
+runs a flow across a matrix of environments and scenarios, checks that another user cannot reach what the flow made,
 looks for drift from the responses seen before, and draws a sequence diagram of the last run.
 
 ### Arazzo and the file view
@@ -138,13 +139,23 @@ A collection's page shows what it holds and what state it is in. Give requests, 
 (planning, in-development, review, testing, production) and **tags**; both are inherited from the folder, filter the
 sidebar (`status:review`, `tag:billing`), and group the collection's endpoints by path, tag, folder or status.
 
-Checks run while you work and say what is wrong in plain words: a secret with no value, a credential typed straight
+**Problems** show while you work and say what is wrong in plain words: a secret with no value, a credential typed straight
 into a request instead of a secret, credentials sent over plain `http`, a secret that would go to a host it is not
 allowed for, a secret in an environment file that ships with the collection. For imported API descriptions there are
-spec lint rules, a coverage check (how much of the API your flows use) and a spec-change check (what a newer
+spec rules, and the **API coverage & contract** screen (how much of the API your flows use, and what a newer
 description would break). Responses with `Deprecation` or `Sunset` headers are flagged.
 
 ![A collection's endpoints grouped by status](docs/images/collection-status.png)
+
+The tools sit in four areas, named the same in the sidebar rail, the window menu and the command palette: **Build**
+(Import, Collections, Authentications, Blueprints, Trash), **Environments** (Secrets, Manage and Compare environments),
+**Run** (Schedules, Replayer, Tracing, Run in CI…) and **Quality** (API coverage & contract, Review changes). **Usage
+reporting** is the one name for what is sent to the project, in Settings, the menus and the palette; the build number
+is in **About**.
+
+A file git left with conflict markers stays in the tree, marked. Click it to open it in your editor, keep your side or
+theirs, or switch on the merge driver (needs the `flowi` command-line tool) so flows stop conflicting on the lines
+Flowi writes itself.
 
 ### Environments, secrets and authentication
 

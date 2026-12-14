@@ -130,9 +130,11 @@ describe('GraphQL and type-bar leftovers (item 67)', () => {
   })
   it('keeps the name placeholder at full strength and gives each status tone its own mark', () => {
     expect(typeBar).toMatch(/input::placeholder\) \{ color: var\(--muted\); opacity: 1; \}/)
-    expect(status).toContain("content: '✓'")
-    expect(status).toContain("content: '▲'")
-    expect(status).toContain("content: '✕'")
+    // Before: the marks were Unicode glyphs in ::before (a font's own ✓ ▲ ✕, and a ▲ that may come out as an emoji); they are Icons now.
+    expect(status).toContain('<Icon name="check"')
+    expect(status).toContain('<Icon name="alert"')
+    expect(status).toContain('<Icon name="close"')
+    expect(status).not.toMatch(/content:\s*'[✓▲✕]'/)
   })
 })
 

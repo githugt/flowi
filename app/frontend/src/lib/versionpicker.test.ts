@@ -42,13 +42,13 @@ describe('pickerLabel', () => {
 })
 
 describe('pickerButton', () => {
-  it('offers + version when there is one version and no overlay, and a click adds one', () => {
+  it('offers + variant when there is one version and no overlay, and a click adds one', () => {
     // Before: the button read "Ver. 1" even with one version, which looked like a choice and was not.
-    expect(pickerButton(1, '1', [], 0)).toEqual({ prefix: '', text: '+ version', direct: true })
+    expect(pickerButton(1, '1', [], 0)).toEqual({ prefix: '', text: '+ variant', direct: true })
   })
 
-  it('names what is open, with Ver. only for several versions', () => {
-    expect(pickerButton(3, '2', [], 0)).toEqual({ prefix: 'Ver.', text: '2', direct: false })
+  it('names what is open, with Variant only for several versions', () => {
+    expect(pickerButton(3, '2', [], 0)).toEqual({ prefix: 'Variant', text: '2', direct: false })
     expect(pickerButton(1, '1', ['vip'], 1)).toEqual({ prefix: '', text: '1 + vip', direct: false })
     expect(pickerButton(1, '1', [], 2).direct).toBe(false)
   })

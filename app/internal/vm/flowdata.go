@@ -65,15 +65,14 @@ func RenderBody(b engine.Body, f ViewFormat) (text, lang string, ok bool) {
 		// Before: the view was json.MarshalIndent of the parsed map, which sorts keys, writes & and < as \u0026 and \u003c
 		// and drops repeated keys, so the "JSON" view was not the body. The body's own text is indented instead.
 		if b.Text != "" {
-			// One byte copy of the text serves both the check and the indent, and the output buffer starts at about
-			// the size indenting gives. Before: the text was copied for each, and the buffer doubled its way up.
+			// Before: the whole text was indented (a 1.5 times bigger copy) and then cut to what is shown. Now only the
+			// shown prefix is written, and the rest is counted, so the notice still says how much was left out.
 			src := []byte(b.Text)
 			if json.Valid(src) {
 				var out bytes.Buffer
-				out.Grow(len(src) + len(src)/2)
-				if err := json.Indent(&out, src, "", "  "); err == nil {
-					return capText(out.String()), LangJSON, true
-				}
+				out.Grow(min(len(src)+len(src)/2, bodyShowLimit+1))
+				total := indentPrefix(&out, src, bodyShowLimit+1)
+				return cappedText(out.String(), total), LangJSON, true
 			}
 		}
 		var out bytes.Buffer
@@ -104,10 +103,15 @@ func valueOr(s, fallback string) string {
 }
 
 // capText cuts text at bodyShowLimit and says how much was left out.
-func capText(s string) string {
-	if len(s) <= bodyShowLimit {
-		return s
+func capText(s string) string { return cappedText(s, len(s)) }
+
+// cappedText is capText for a text that is total bytes long of which only the first len(prefix) are at hand: prefix must
+// hold at least bodyShowLimit+1 bytes when total is more than bodyShowLimit.
+func cappedText(prefix string, total int) string {
+	if total <= bodyShowLimit {
+		return prefix
 	}
+	s := prefix
 	// Cut at the last line break before the limit, or else at a character boundary: before, s[:bodyShowLimit] could
 	// end in the middle of a UTF-8 character.
 	cut := bodyShowLimit
@@ -117,7 +121,7 @@ func capText(s string) string {
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	return s[:cut] + fmt.Sprintf("\n… %d more bytes left out", len(s)-cut)
+	return s[:cut] + fmt.Sprintf("\n… %d more bytes left out", total-cut)
 }
 
 // InputParts is what went into node n in the last run: for a request node the

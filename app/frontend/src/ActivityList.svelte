@@ -40,7 +40,7 @@
 </script>
 
 {#snippet stopButton(item: ActivityItem)}
-  <Button small variant="danger" disabled={hub.stopping.includes(item.id)} aria-label="{STOP_WORDS[item.stop]} {item.name}" onclick={() => hub.stop(item)}>{#if item.stop !== 'disconnect' && !hub.stopping.includes(item.id)}<Icon name="stop" size={12} />{/if}{hub.stopping.includes(item.id) ? 'Stopping…' : STOP_WORDS[item.stop]}</Button>
+  <Button small variant="danger" disabled={hub.stopping.includes(item.id)} aria-label="{STOP_WORDS[item.stop]} {item.name}" onclick={() => hub.stop(item)}>{#if item.stop !== 'disconnect' && !hub.stopping.includes(item.id)}<Icon name="stop" size="xs" />{/if}{hub.stopping.includes(item.id) ? 'Stopping…' : STOP_WORDS[item.stop]}</Button>
 {/snippet}
 
 <div class="act" class:compact>
@@ -77,7 +77,7 @@
         <span class="sub">{#each rowNote(item, hub.elapsed(item.since)) as p}{#if p.b}<b>{p.t}</b>{:else}{p.t}{/if}{/each}</span>
         <span class="acts">
           {#if item.unread && !item.paused}<span class="new" title="Messages not seen yet">{item.unread} new</span>{/if}
-          {#if item.pausable}<IconButton icon={item.paused ? 'play' : 'pause'} size={12} label="{item.paused ? 'Resume the list of' : 'Pause the list of'} {item.name}" hint={item.paused ? 'Let the list move again, with the messages that came meanwhile' : 'Pause the list (the connection stays, messages wait)'} onclick={() => hub.togglePause(item)} />{/if}
+          {#if item.pausable}<IconButton icon={item.paused ? 'play' : 'pause'} size="xs" label="{item.paused ? 'Resume the list of' : 'Pause the list of'} {item.name}" hint={item.paused ? 'Let the list move again, with the messages that came meanwhile' : 'Pause the list (the connection stays, messages wait)'} onclick={() => hub.togglePause(item)} />{/if}
           {@render stopButton(item)}
         </span>
       </div>
@@ -103,11 +103,11 @@
 
 <style>
   .act { font-size: var(--fs-sm); }
-  h4 { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  h4 { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; }
   h4 .count { margin-left: 0; }
   h4 .flex { flex: 1; }
-  h4 :global(button) { letter-spacing: 0; text-transform: none; font-weight: 500; }
-  .arow { display: grid; grid-template-columns: 22px 78px minmax(110px, 190px) 1fr auto; align-items: center; gap: 10px; padding: 5px var(--sp-3); border-top: 1px solid transparent; }
+  h4 :global(button) { letter-spacing: 0; text-transform: none; font-weight: var(--fw-strong); }
+  .arow { display: grid; grid-template-columns: 22px 78px minmax(110px, 190px) 1fr auto; align-items: center; gap: var(--sp-2-5); padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid transparent; }
   .compact .arow { grid-template-columns: 22px 70px minmax(100px, 150px) 1fr auto; }
   .arow:not(.empty) { cursor: pointer; }
   .arow:hover { background: var(--tint-hover); }
@@ -116,15 +116,15 @@
   /* The verb fills its column, as the mockup's pill does. */
   .vb { display: flex; }
   .vb :global(.verb) { flex: 1; }
-  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .arow.unread .name::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--info); vertical-align: middle; }
-  .sub { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sub b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .name { font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arow.unread .name::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: var(--sp-1-5); border-radius: 50%; background: var(--info); vertical-align: middle; }
+  .sub { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub b { color: var(--text); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
   .sub.wide { grid-column: 3 / span 2; white-space: normal; line-height: 1.45; }
   .arow.empty .acts { grid-column: 5; }
   .acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
-  .new { margin-left: var(--sp-1); padding: 0 5px; border-radius: var(--r-pill); background: var(--info-t); color: var(--info); font: 600 var(--fs-xs) / 16px var(--font, system-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-xs); line-height: 18px; }
+  .new { margin-left: var(--sp-1); padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--info-t); color: var(--info); font: var(--fw-strong) var(--fs-xs) / 16px var(--font, system-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: 18px; }
   .chip.ok { background: var(--ok-t); color: var(--ok); }
   .chip.fail { background: var(--fail-t); color: var(--fail-text); }
 

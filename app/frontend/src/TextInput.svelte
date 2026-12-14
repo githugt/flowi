@@ -110,13 +110,13 @@
 {#if error}<span class="errmsg" id={messageId} role="alert">{error}</span>{/if}
 
 <style>
-  .box { position: relative; display: flex; gap: 4px; width: 100%; }
+  .box { position: relative; display: flex; gap: var(--sp-1); width: 100%; }
   .box .field { flex: 1; }
-  .field { box-sizing: border-box; width: 100%; min-width: 0; height: var(--ctl-h); padding: 0 8px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; -webkit-user-select: text; user-select: text; }
+  .field { box-sizing: border-box; width: 100%; min-width: 0; height: var(--ctl-h); padding: 0 var(--sp-2); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; -webkit-user-select: text; user-select: text; }
   .mono { font: var(--fs-sm) var(--mono, ui-monospace, monospace); }
   .field:focus { border-color: var(--accent); }
   .field.invalid { border-color: var(--fail); }
-  .errmsg { display: block; margin-top: 2px; color: var(--fail-text); font-size: var(--fs-xs); }
+  .errmsg { display: block; margin-top: var(--sp-0-5); color: var(--fail-text); font-size: var(--fs-sm); }
   .field:disabled { opacity: var(--op-disabled-field); }
   .field::placeholder { color: var(--muted); }
 </style>

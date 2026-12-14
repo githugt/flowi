@@ -15,8 +15,8 @@
 {/if}
 
 <style>
-  .preview { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-  .head { color: var(--muted); font-size: var(--fs-xs); }
-  .lines { margin: 0; padding: 6px 8px; background: var(--raised); border-radius: var(--r-md); font: var(--fs-sm) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .preview { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-2); }
+  .head { color: var(--muted); font-size: var(--fs-sm); }
+  .lines { margin: 0; padding: var(--sp-1-5) var(--sp-2); background: var(--raised); border-radius: var(--r-md); font: var(--fs-sm) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .note { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
 </style>

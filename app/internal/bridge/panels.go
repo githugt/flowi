@@ -72,6 +72,19 @@ type Panels struct {
 	// Opening says what went wrong when the workspace opened ("" when
 	// nothing did); the rows are among Problems.
 	Opening string `json:"opening"`
+	// LogSeq is how many log lines were ever added when this was read: the "panelslog" events that follow carry the
+	// lines from there on.
+	LogSeq int `json:"logSeq"`
+}
+
+// LogAppend is the log lines added since the window last heard of them, as the "panelslog" event.
+//
+// Before: every log line of a run sent the whole panels view (a 5000-line log, the problems and the history).
+type LogAppend struct {
+	From int `json:"from"` // the line number the first line has: it must be the LogSeq the window holds
+	To   int `json:"to"`   // the number after the last line: the window's new LogSeq
+	// Sections group the lines as the log does; a first one with no title carries on the window's last section.
+	Sections []LogSection `json:"sections"`
 }
 
 // toneName is the name the window knows a tone by ("" for one it does not). A switch, not a map built per log line.
@@ -96,20 +109,53 @@ func toneName(t vm.Tone) string {
 }
 
 // PanelsService is the run log, the problems and the response history.
-type PanelsService struct{ app *App }
+type PanelsService struct {
+	app *App
+	// What the window was last told, so a log line sends only itself. All on the actor.
+	sentSeq   int  // the log lines the window holds are those before this number
+	sentEpoch int  // the log's epoch then
+	whole     bool // the window needs the whole view: the problems or history changed, or the log was replaced
+}
 
 // newPanelsService builds the service for the footer panels.
 func newPanelsService(a *App) *PanelsService {
-	s := &PanelsService{app: a}
-	// The events carry the whole panel state: the panels are small, and a
-	// run log of 5000 lines is cut to the newest sections.
-	// Throttled to about 30 Hz, latest wins: every log line of a run changes the log.
-	t := newThrottle(a.actor, panelsEmitEvery, func() { a.emit("panels", s.state()) })
-	changed := t.Call
-	a.log.OnChange(changed)
-	a.history.OnChange(changed)
-	a.problems.OnChange(changed)
+	s := &PanelsService{app: a, whole: true}
+	// Throttled to about 30 Hz, latest wins: every log line of a run changes the log. A log line alone sends only the
+	// lines added ("panelslog"); the whole view goes when anything else changes, or the log was replaced.
+	t := newThrottle(a.actor, panelsEmitEvery, s.flush)
+	a.log.OnChange(t.Call)
+	whole := func() {
+		s.whole = true
+		t.Call()
+	}
+	a.history.OnChange(whole)
+	a.problems.OnChange(whole)
 	return s
+}
+
+// flush tells the window what changed since it was last told.
+func (s *PanelsService) flush() {
+	log := s.app.log
+	if s.whole || log.Epoch() != s.sentEpoch {
+		s.flushWhole()
+		return
+	}
+	if log.Seq() == s.sentSeq {
+		return
+	}
+	sections, ok := log.SectionsSince(s.sentSeq)
+	if !ok {
+		s.flushWhole()
+		return
+	}
+	s.app.emit("panelslog", LogAppend{From: s.sentSeq, To: log.Seq(), Sections: logSections(sections)})
+	s.sentSeq = log.Seq()
+}
+
+func (s *PanelsService) flushWhole() {
+	p := s.state()
+	s.sentSeq, s.sentEpoch, s.whole = p.LogSeq, s.app.log.Epoch(), false
+	s.app.emit("panels", p)
 }
 
 // State is what the footer panels show now.
@@ -160,17 +206,8 @@ func (s *PanelsService) state() Panels {
 	if len(sections) > maxLogSections {
 		sections = sections[len(sections)-maxLogSections:]
 	}
-	for _, sec := range sections {
-		out := LogSection{Title: sec.Title, Lines: []LogLine{}}
-		for _, e := range sec.Entries {
-			at := ""
-			if !e.At.IsZero() {
-				at = e.At.Format(time.TimeOnly)
-			}
-			out.Lines = append(out.Lines, LogLine{At: at, Level: e.Level, Step: e.Step, Message: e.Message, Tone: toneName(e.Tone), Flow: e.Ref.Flow, StepID: e.Ref.Step})
-		}
-		p.Log = append(p.Log, out)
-	}
+	p.Log = append(p.Log, logSections(sections)...)
+	p.LogSeq = s.app.log.Seq()
 	for _, it := range s.app.problems.Items() {
 		row := ProblemRow{Severity: it.Severity, Code: it.Code, Message: it.Message, Where: it.Where, Node: it.Node}
 		if t := it.Ignore; t != nil {
@@ -184,6 +221,23 @@ func (s *PanelsService) state() Panels {
 		p.History = append(p.History, HistoryItem{ID: ex.ID, Title: ex.Title, At: ex.At.Format(time.TimeOnly), Node: requestNode(ex.Target), Detail: historyDetail(ex)})
 	}
 	return p
+}
+
+// logSections is the log's sections as the window shows them.
+func logSections(sections []vm.LogSection) []LogSection {
+	out := make([]LogSection, 0, len(sections))
+	for _, sec := range sections {
+		one := LogSection{Title: sec.Title, Lines: make([]LogLine, 0, len(sec.Entries))}
+		for _, e := range sec.Entries {
+			at := ""
+			if !e.At.IsZero() {
+				at = e.At.Format(time.TimeOnly)
+			}
+			one.Lines = append(one.Lines, LogLine{At: at, Level: e.Level, Step: e.Step, Message: e.Message, Tone: toneName(e.Tone), Flow: e.Ref.Flow, StepID: e.Ref.Step})
+		}
+		out = append(out, one)
+	}
+	return out
 }
 
 // historyDetail is the time a send took and the size of its body, for the history row.

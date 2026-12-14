@@ -7,7 +7,7 @@
   import { on } from './lib/bus'
   import { app } from './lib/app.svelte'
   import { isMac } from './lib/commands'
-  import { HOVER_OPEN_MS, railTools } from './lib/railtools'
+  import { areaHeading, areaTitle, HOVER_OPEN_MS, railTools } from './lib/railtools'
   import Menu, { type MenuItem } from './Menu.svelte'
   import { anchorAt, type MenuAt } from './lib/menuanchor'
   import Icon from './Icon.svelte'
@@ -15,6 +15,7 @@
   import MainMenuButton from './MainMenuButton.svelte'
   import Sidebar from './Sidebar.svelte'
   import type { RailGroup } from './lib/railgroups'
+  import type { Screen } from './lib/screens'
   import { ui } from './lib/ui.svelte'
   import IconButton from './IconButton.svelte'
 
@@ -26,7 +27,7 @@
   const { pinned: tools, more, settings } = railTools()
   let moreOpen = $state(false)
   let moreAt = $state<MenuAt>({ x: 0, y: 0 })
-  const moreItems = $derived<MenuItem[]>(more.map((t) => ({ label: t.title, icon: t.icon, active: app.active === t.id, onselect: () => app.openScreen(t.id, t.title) })))
+  const moreItems = $derived<MenuItem[]>(more.map((t, i) => ({ label: t.title, heading: areaHeading(more, i), icon: t.icon, active: app.active === t.id, onselect: () => app.openScreen(t.id, t.title) })))
   // The pinned tools, then ⋯ for the rest, then Settings: one list, so each is drawn the same way.
   // Simple keeps five: Requests, Search, Environments, Secrets and Settings; Advanced has every group and tool.
   const railButtons = $derived(
@@ -132,17 +133,20 @@
     <div class="spacer"><MainMenuButton /></div>
     <button class="homebtn" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
     <button class="expand" title="Show the sidebar" aria-label="Show the sidebar" onclick={onexpand}><Icon name="list" /></button>
-    <IconButton icon="search" size={16} label="Search" hint={`Search · ${isMac() ? '⌘K' : 'Ctrl+K'}`} onclick={() => app.onMenu('jump')} />
+    <IconButton icon="search" size="md" label="Search" hint={`Search · ${isMac() ? '⌘K' : 'Ctrl+K'}`} onclick={() => app.onMenu('jump')} />
     {#each groups as g}
       <button title={`${g.title}: show the tree`} aria-label={g.title} aria-haspopup="tree" aria-expanded={peek && shown === g.id} aria-controls="rail-panel" onpointerenter={() => hover(g.id)} onclick={(e) => void openGroup(g.id, e.currentTarget)}><Icon name={g.icon} /></button>
       {#if g.id === 'collections'}
-        <IconButton icon="plus" size={14} label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
+        <IconButton icon="plus" size="sm" label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
       {/if}
     {/each}
     <span class="grow"></span>
-    {#each railButtons as t (t.id)}
+    {#each railButtons as t, i (t.id)}
       {@const isMore = t.id === 'more'}
-      <button title={t.title} aria-label={t.title} aria-haspopup={isMore ? 'menu' : undefined} aria-expanded={isMore ? moreOpen : undefined} class:on={isMore ? moreActive || moreOpen : app.active === t.id} onclick={(e) => (isMore ? toggleMore(e.currentTarget) : app.openScreen(t.id, t.title))}>{#if isMore}⋯{:else}<Icon name={t.icon} />{/if}</button>
+      {@const area = (t as Screen).area}
+      <!-- A rule where one area (Build, Environments, Run, Quality) gives way to the next; each tool's tooltip names its area. -->
+      {#if area && i > 0 && area !== (railButtons[i - 1] as Screen).area}<span class="areasep" role="separator" aria-hidden="true"></span>{/if}
+      <button title={isMore ? 'More tools' : areaTitle(t as Screen)} aria-label={t.title} aria-haspopup={isMore ? 'menu' : undefined} aria-expanded={isMore ? moreOpen : undefined} class:on={isMore ? moreActive || moreOpen : app.active === t.id} onclick={(e) => (isMore ? toggleMore(e.currentTarget) : app.openScreen(t.id, t.title))}>{#if isMore}⋯{:else}<Icon name={t.icon} />{/if}</button>
     {/each}
     {#if moreOpen}<Menu at={moreAt} label="More tools" items={moreItems} onclose={() => (moreOpen = false)} />{/if}
   </nav>
@@ -155,14 +159,15 @@
 
 <style>
   .wrap { position: relative; flex: none; }
-  .rail { width: 40px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 4px 8px; background: var(--chrome); }
+  .rail { width: 40px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-0-5); padding: 0 var(--sp-1) var(--sp-2); background: var(--chrome); }
   .spacer { height: 44px; flex: none; --wails-draggable: drag; width: 100%; display: flex; align-items: center; justify-content: center; }
   .grow { flex: 1; }
-  .rail button { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: 6px; display: grid; place-items: center; }
+  .areasep { width: 16px; height: 1px; background: var(--line); margin: var(--sp-1) 0; flex: none; }
+  .rail button { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1-5); display: grid; place-items: center; }
   .rail button:hover { color: var(--text); background: var(--tint-hover); }
   .rail button.on { color: var(--accent); background: var(--tint-sel); }
-  .expand { margin-bottom: 6px; }
-  .rail .homebtn { margin-bottom: 8px; padding: 5px; }
+  .expand { margin-bottom: var(--sp-1-5); }
+  .rail .homebtn { margin-bottom: var(--sp-2); padding: var(--sp-1-5); }
   .rail .homebtn.on { background: var(--tint-sel); }
   /* Floating, over the canvas: the layout does not move. */
   .peek { position: absolute; z-index: var(--z-menu); top: 0; bottom: 0; left: 40px; box-shadow: var(--shadow); display: flex; }

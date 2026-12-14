@@ -150,16 +150,16 @@
 {/if}
 
 <style>
-  .at code { font: var(--fs-xs) var(--mono); }
+  .at code { font: var(--fs-sm) var(--mono); }
   input:focus { border-color: var(--accent); }
-  .where { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: var(--fs-xs); }
-  .make { display: flex; gap: 6px; }
-  .making { display: flex; gap: 6px; }
-  .list { flex: 1; min-height: 120px; max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px; background: var(--bg); }
-  .list button { width: 100%; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; padding-block: 4px; padding-right: 10px; }
+  .where { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+  .make { display: flex; gap: var(--sp-1-5); }
+  .making { display: flex; gap: var(--sp-1-5); }
+  .list { flex: 1; min-height: 120px; max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1); background: var(--bg); }
+  .list button { width: 100%; display: flex; align-items: center; gap: var(--sp-1-5); text-align: left; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; padding-block: var(--sp-1); padding-right: var(--sp-2-5); }
   .list button:hover { background: var(--tint-hover); }
   .list button.on { background: var(--tint-sel); }
-  .list button.top { font-weight: 600; }
-  .tag { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
-  .empty { padding: 8px; }
+  .list button.top { font-weight: var(--fw-strong); }
+  .tag { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-normal); }
+  .empty { padding: var(--sp-2); }
 </style>

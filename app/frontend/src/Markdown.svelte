@@ -25,11 +25,11 @@
 
 <style>
   .md { line-height: 1.5; -webkit-user-select: text; user-select: text; }
-  .md :global(h2), .md :global(h3), .md :global(h4), .md :global(h5) { margin: 14px 0 4px; font-size: var(--fs-md); }
-  .md :global(p) { margin: 4px 0; }
-  .md :global(ul), .md :global(ol) { margin: 4px 0; padding-left: 20px; }
-  .md :global(blockquote) { margin: 4px 0; padding: 0 10px; border-left: 3px solid var(--line); color: var(--muted); }
-  .md :global(code) { font: var(--fs-sm) var(--mono); background: var(--bg); padding: 0 4px; border-radius: var(--r-sm); }
-  .md :global(pre) { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px; overflow: auto; font: var(--fs-sm) var(--mono); }
+  .md :global(h2), .md :global(h3), .md :global(h4), .md :global(h5) { margin: calc(var(--sp-3) + var(--sp-0-5)) 0 var(--sp-1); font-size: var(--fs-md); }
+  .md :global(p) { margin: var(--sp-1) 0; }
+  .md :global(ul), .md :global(ol) { margin: var(--sp-1) 0; padding-left: var(--sp-5); }
+  .md :global(blockquote) { margin: var(--sp-1) 0; padding: 0 var(--sp-2-5); border-left: 3px solid var(--line); color: var(--muted); }
+  .md :global(code) { font: var(--fs-sm) var(--mono); background: var(--bg); padding: 0 var(--sp-1); border-radius: var(--r-sm); }
+  .md :global(pre) { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2); overflow: auto; font: var(--fs-sm) var(--mono); }
   .md :global(a) { color: var(--accent); }
 </style>

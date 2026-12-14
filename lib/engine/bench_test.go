@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/vault"
 )
@@ -43,13 +45,17 @@ func benchAPI(b *testing.B) *httptest.Server {
 	return srv
 }
 
-func benchSend(b *testing.B, path string) {
+func benchSend(b *testing.B, path string, pooled bool) {
 	f := newFixture(b)
 	api := benchAPI(b)
 	r := f.addRequest("bench", model.RequestVersion{Method: "GET", URL: api.URL + path,
 		Extract: []model.Extraction{{Name: "id", From: "body", Path: "$.id"}}})
 	in := f.input(r)
 	d := f.deps()
+	if pooled {
+		d.SendPool = &httpx.Pool{}
+		b.Cleanup(d.SendPool.Close)
+	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
@@ -62,8 +68,11 @@ func benchSend(b *testing.B, path string) {
 	}
 }
 
-func BenchmarkSend_small(b *testing.B) { benchSend(b, "/small") }
-func BenchmarkSend_big(b *testing.B)   { benchSend(b, "/big") }
+func BenchmarkSend_small(b *testing.B) { benchSend(b, "/small", false) }
+func BenchmarkSend_big(b *testing.B)   { benchSend(b, "/big", false) }
+
+// BenchmarkSend_small_pooled is the same send over the workspace's shared transports: the connection is kept.
+func BenchmarkSend_small_pooled(b *testing.B) { benchSend(b, "/small", true) }
 
 // BenchmarkRunFlow_batch runs 100 sends, 8 at a time, with an assert and a log after each.
 func BenchmarkRunFlow_batch(b *testing.B) {
@@ -121,6 +130,29 @@ func BenchmarkSaveRecord_marshalIndent(b *testing.B) {
 		}
 		if err := writeFileAtomic(filepath.Join(dir, "last.json"), append(data, '\n'), dataFileMode); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkResponseBody_big is recording a received 320 KB JSON body: the copies and the parse after the transport.
+func BenchmarkResponseBody_big(b *testing.B) {
+	api := benchAPI(b)
+	res, err := http.Get(api.URL + "/big") //nolint:noctx // a benchmark fixture on a local server
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		b.Fatal(err)
+	}
+	resp := &httpx.Response{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: raw, Size: int64(len(raw))}
+	b.ReportAllocs()
+	b.SetBytes(int64(len(raw)))
+	b.ResetTimer()
+	for range b.N {
+		if got := responseBody(resp); got.JSON == nil {
+			b.Fatal("not parsed")
 		}
 	}
 }

@@ -50,15 +50,19 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 
 | Command | What it does |
 |---|---|
-| `init`, `workspace mount/ls`, `ls`, `new` | Create and mount collections; list and create requests and flows (`flowi new flow team/chain --from two-calls`); `ls --tag <tag>` or `--status review` lists only what carries the tag or has the [development status](../lib/docs/reference/status-and-tags.md) |
+| `init`, `workspace mount/ls`, `ls`, `new` | Create and mount collections; list and create requests and flows (`flowi new flow team/chain --from two-calls`; `flowi new flow --reach orders/get` builds the flow that gets to a request: the requests whose responses extract the values it reads come first, wired with `with` entries; `--dry-run` prints the steps); `ls --tag <tag>` or `--status review` lists only what carries the tag or has the [development status](../lib/docs/reference/status-and-tags.md) |
 | `send <request>` | Send one saved request: HTTP, GraphQL (an `errors` list in a 200 answer fails it, exit 1; a subscription collects its events), gRPC, a message (publish to or receive from Kafka, MQTT, NATS, SQS and more) or a database query. `--env`, `--with name=value`, `--prefer-version`, `--flowi-overlay`, `--pin` to keep the answer as an example, `--check` to only test the connection (an HTTP request goes out as a HEAD; a data file is opened and read) |
-| `run <flow>` | Run a flow with a live progress tree. `--tag <tag>` or `--all` runs many flows (`--fail-fast` stops at the first that does not pass). `--input`, `--seed` to repeat generated values, `--matrix env=local,staging` to run every combination, `--data users.csv` to run once per row of a CSV or JSON file (see [data-driven runs](../lib/docs/data-driven-runs.md)), `--overlay`, `--bundle` to keep the run for offline replay, `--report junit=report.xml` (also `json`, `markdown`, `text`, `html` (one page to share), `mermaid`, `har`) |
+| `run <flow>` | Run a flow with a live progress tree. A folder (`run billing`), `--tag <tag>` (repeatable) and `--all` run many flows; `--skip-tag` leaves some out, `--jobs 4` runs four at once with each flow's output shown whole in flow order, `--fail-fast` stops starting flows after the first that does not pass. For many flows `--report junit=…` and `html=…` are one merged file. `--validate-responses off\|warn\|error` checks responses against the OpenAPI description (below). `--input`, `--seed` to repeat generated values, `--skip-step <id>` to leave a step of one saved flow out (a later step that reads what it would have made is reported before the run, `FLW-RUN-022`), `--matrix env=local,staging` to run every combination, `--data users.csv` to run once per row of a CSV or JSON file (see [data-driven runs](../lib/docs/data-driven-runs.md)), `--overlay`, `--bundle` to keep the run for offline replay, `--report junit=report.xml` (also `json`, `markdown`, `text`, `html` (one page to share), `mermaid`, `har`) |
+| `test` | The CI command: validate, run every flow (or the `--tag` / `--skip-tag` selection, `--jobs N`, `--fail-fast`), a coverage gate (`--fail-under 80`, `--fail-undocumented`) and, with `--drift`, a drift check; one report (`--report junit=…`), one exit code, a table of the stages (below) |
 | `impact <request>` | List everything that uses a request, and whether each still fits its contract. Exits 1 if something is broken |
 | `diff <flow>` | Show what changed in a flow since a git revision (`--rev main`) or an earlier file (`--against old.arazzo.yaml`): steps added, removed, moved, renamed, retyped or rewired, matched by step id. `--exit-code` exits 1 when anything changed |
 | `migrate [--check]` | Show whether each collection is in the file format this release writes and whether this release satisfies its `min_version`. `--check` exits 1 if not, so CI fails early with a clear reason |
 | `validate`, `fmt` | Check collections for errors; rewrite files in canonical form |
 | `coverage`, `drift`, `access` | How much of an API description the flows use (`coverage --from-report run.json` takes the seen statuses from run reports, for a CI job with no history); whether live responses still match the schemas learned before (`drift --update` accepts what it saw as the new baseline: commit the changed `*.schemas` files); whether another user can reach what a flow made (`access --report junit=access.xml` for a CI report) |
+| `import grpc --reflect <addr>` | Ask a running gRPC server for its services by reflection and create one request per method (`--dry-run` lists them) |
 | `import <kind> <file>` | Bring in OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch, Thunder Client, HAR, `.http` or curl (a URL works; `-` reads standard input), and Mermaid sketches |
+| `export k6 <flow>` or `export k6 --requests <folder>` | Write a flow, or a folder of requests, as a [k6](https://k6.io) script: requests, headers, bodies, variables as `-e` environment variables (secrets as `SECRET_<name>`, never written), extracted values carried between steps, status checks. What k6 cannot say simply becomes a `not exported` comment and is listed on standard error. A handoff to k6, not a load mode |
+| `mcp [--allow-writes]` | An [MCP](https://modelcontextprotocol.io) server on standard input and output with the tools `flowi_send`, `flowi_run_flow`, `flowi_validate`, `flowi_impact` and `flowi_drift` (see below) |
 | `export arazzo\|mermaid <flow>` | Write a flow as Arazzo 1.0 or as a Mermaid flowchart for docs |
 | `export openapi\|asyncapi [--collection c] [-o file]` | Write the collection's requests as an OpenAPI description, or its message requests as an AsyncAPI description |
 | `completion bash\|zsh\|fish\|powershell` | Print a shell completion script (for example `source <(flowi completion bash)`) |
@@ -66,7 +70,7 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 | `auth tokens`, `auth forget <id>` | List the OAuth tokens flowi keeps (what each is for, when it expires, whether it renews; never the token) and drop one so the next send signs in again |
 | `env ls/new/set/unset/import/share` | Environments: create one, set plain variables (`flowi env set staging retries 3 --type number`), copy the ones a collection ships into the workspace (`flowi env import`), or write one into the collection so it goes with it in git (`flowi env share staging`; secrets are written as names only). Where the workspace has no environment of that name, a send or run uses the collection's own file, with secrets from `FLOWI_SECRET_<ENV>_<NAME>` |
 | `merge-driver install` | Let git merge flow files: two branches that changed different steps of a flow no longer conflict on the Arazzo steps and the digest line flowi derives. It adds `*.arazzo.yaml merge=flowi` to the collection's `.gitattributes` (commit it) and registers the driver in the repository's git config (each clone runs it once). Where both branches changed the same lines of the flow, git's usual markers stay, and `flowi validate` says so (`FLW-FILE-003`) instead of a YAML error |
-| `schedule`, `secret`, `cookies`, `blueprint`, `overlay`, `config` | Cron schedules; the secret vault; cookie jars; flow templates; flowi overlays (request variants); settings (`flowi config explain timeout`) |
+| `schedule`, `secret`, `cookies`, `blueprint`, `overlay`, `config` | Cron schedules; the secret vault; cookie jars; flow templates; scenarios (the app's name for flowi overlays: changes laid over a request); settings (`flowi config explain timeout`) |
 
 Every command takes `--output json` for NDJSON events followed by the result. Run `flowi <command> --help`
 for the details.
@@ -83,6 +87,23 @@ where they use the common idioms (`pm.environment.set(…, pm.response.json().x)
 `{{secret.…}}` placeholders and are never written to a file. When items cannot be imported nothing is
 written unless you pass `--partial`. Use `--dry-run` to list the files first.
 
+### MCP server
+
+`flowi mcp` lets an AI assistant or editor use your collection. Register it with an MCP client as a stdio server whose
+command is `flowi mcp` (add `--config-dir …` to pick a workspace), for example in a Claude Code `.mcp.json`:
+
+```json
+{ "mcpServers": { "flowi": { "command": "flowi", "args": ["mcp"] } } }
+```
+
+Tools: `flowi_send` (send a request), `flowi_run_flow`, `flowi_validate`, `flowi_impact` (what uses a request and whether it
+still fits) and `flowi_drift`. They use the same library, workspace and settings as the other commands. Results are masked
+like any run, and the values of `FLOWI_SECRET_*` are scrubbed again from every result; no tool reveals a secret. By default no
+file of the collection changes (a send keeps no response and learns no schema); `--allow-writes` adds `save` to
+`flowi_send` and `update` to `flowi_drift`. Sending and running call the API for real, and keep their usual history in the
+workspace's data folder. Standard output carries protocol messages only, and a vault that needs a passphrase cannot ask
+for it there: set `FLOWI_VAULT_KEY` or use the keychain. Messages are handled one at a time.
+
 ### Serve: replayer, triggers, schedules
 
 ```bash
@@ -93,7 +114,7 @@ flowi schedule add nightly --flow user-creation --cron '0 3 * * *' --env staging
 ```
 
 - **Replayer.** A call is matched to a request by method and path and answered from its pinned example or
-  last saved response. Request headers such as `X-Flowi-Status: 401` or `X-Flowi-Latency: 800ms` steer it. `X-Flowi-Fault: error:418` or `drop` makes one call fail on purpose.
+  last saved response. Request headers such as `X-Flowi-Status: 401` or `X-Flowi-Latency: 800ms` steer it. `X-Flowi-Fault: error:418` or `drop` makes one call fail on purpose. Examples can carry `when` conditions on the query, headers and body (equals, contains, regex, JSONPath), use request values in their body and headers (`{{request.path.id}}`, no secrets or environment), and an operation with a response schema but no example is answered with a body built from the schema. `--strict` answers a call that breaks the API description (unknown path or method, bad parameters, an invalid body) with a 400 `application/problem+json`. See [the replayer](../lib/docs/replayer.md).
 - **Triggers.** `POST /flows/<flow>/run` starts a flow (add `?wait=30s` to wait). Make a bearer token with
   `flowi serve tokens new <name>`, which can be limited to flows (`--flow 'smoke/*'`), environments (`--env staging`) and a
   time (`--expires 30d`); a limited token reads only the runs it started, `tokens ls` shows the limits (never the
@@ -129,6 +150,63 @@ the host is named by a variable of the selected environment (its base URL), is t
 is `block` by default, `warn` sends with a warning, `off` does not check. It covers HTTP and message requests; a
 redirect is covered by `http.redirect_credentials`.
 
+### CI: `flowi test` and the setup action
+
+```yaml
+# .github/workflows/api.yml
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: githugt/flowi/.github/actions/setup-flowi@master   # puts flowi on PATH; with: version: 0.3.0
+      - run: flowi test --env ci --jobs 4 --skip-tag slow --fail-under 80 --fail-undocumented --validate-responses error --report junit=flowi.xml --report html=flowi.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: flowi, path: "flowi.*" }
+```
+
+The action downloads the release archive for the runner's system and architecture (`flowi_<version>_<os>_<arch>`),
+checks it against `checksums.txt` and adds it to `PATH`; `version` is a release without the `v`, or `latest`
+(the default). `flowi test` stops at validation errors; then runs the flows, then the coverage gate (statuses come
+from the runs just made), then with `--drift` the drift check, which sends each flow's requests a second time. A
+failed stage does not hide a later one unless `--fail-fast` is given.
+
+### Response conformance
+
+With `validate_responses` set to `warn` or `error` (a setting at any layer, so per collection or folder; `--validate-responses`
+overrides it for one run), every response of a request that came from an imported OpenAPI description is checked:
+the status is documented (an exact status, a range such as `4XX`, or `default`), the content type is one of the
+documented media types, and a JSON body matches the response schema. `warn` adds a warning to the step (shown in the
+run, in JUnit's `system-err` and in the HTML report); `error` fails the step (`FLW-CONF-001` to `003`). A request
+sent with a flowi overlay is not checked, and requests imported before Flowi kept the documented responses say so
+(`FLW-CONF-004`): import the description again. `flowi coverage` lists the statuses a run got that the description
+does not document, and `--fail-undocumented` of `flowi test` fails on them.
+
+**External secret providers.** A secret can come from another tool instead of the vault. Define the provider in your own
+settings (`secrets.providers`, one `name=command` entry each, optionally `name@30s=command` for the time it may take, 15s by
+default) and name it from the environment file:
+
+```yaml
+# your settings.yaml (never a collection file)
+secrets:
+  providers:
+    - op=op read
+    - vault@30s=vault kv get -field=value
+```
+
+```yaml
+# an environment
+vars:
+  api_key: { secret: true, provider: op, ref: "op://Shared/payments/api-key" }
+```
+
+The value is read by running the command with `ref` as its last argument (or in place of a `{ref}` word), directly and
+without a shell; a reference that starts with `-` is refused. A collection can only name a provider and give a reference: it
+cannot define or change a command, because `secrets.providers` is a personal setting. The answer is kept for the run, masked
+like every secret, and checked against the trusted hosts (`FLW-SEC-005`). `FLOWI_SECRET_<ENV>_<NAME>` still wins. Problems are
+`FLW-SEC-007` (provider not defined), `FLW-SEC-008` (the command failed or printed nothing) and `FLW-SEC-009` (timed out).
+
 ## Exit codes
 
 | Code | Meaning |
@@ -138,6 +216,12 @@ redirect is covered by `http.redirect_credentials`.
 | 2 | Invalid usage, files or configuration (undefined variable, missing secret, …) |
 | 3 | Cancelled or aborted |
 | 4 | System error, including network failures and reports that could not be written |
+| 5 | Several flows ran and some failed (1) while others hit a system error (4): neither hides the other |
+| 6 | `flowi test`: the coverage gate failed (too few operations used, or an undocumented status seen) |
+| 7 | `flowi test --drift`: a response drifted from the schema learned before |
+
+`flowi test` returns the code of the first stage that failed, in this order: 3, then 2 (validation errors), the flows
+(1, 4 or 5), 6, 7. Its table (and `--output json`, as a final `TestResult` line) lists every stage with its own code.
 
 ## Development
 

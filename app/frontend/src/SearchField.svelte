@@ -15,11 +15,11 @@
 </script>
 
 <label class="search" class:small {style}>
-  <Icon name="search" size={14} /><input bind:this={el} type="search" {placeholder} aria-label={label} autocomplete="off" spellcheck="false" bind:value {onkeydown} />
+  <Icon name="search" size="sm" /><input bind:this={el} type="search" {placeholder} aria-label={label} autocomplete="off" spellcheck="false" bind:value {onkeydown} />
 </label>
 
 <style>
-  .search { display: flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 8px; box-sizing: border-box; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); }
+  .search { display: flex; align-items: center; gap: var(--sp-1-5); height: var(--ctl-h); padding: 0 var(--sp-2); box-sizing: border-box; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); }
   .small { height: var(--ctl-h-sm); }
   .search:focus-within { border-color: var(--accent); color: var(--text); }
   input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: var(--fs-sm); }

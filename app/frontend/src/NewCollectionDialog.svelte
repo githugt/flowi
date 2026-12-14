@@ -41,5 +41,5 @@
 {/if}
 
 <style>
-  .f { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); margin-bottom: 8px; }
+  .f { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
 </style>

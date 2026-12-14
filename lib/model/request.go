@@ -67,6 +67,9 @@ type RequestVersion struct {
 	// Expect is the HTTP status the request is meant to answer with: "401", "400-499", "4xx" or a list ("200, 404").
 	// Set, the response must match it and the seeded "fail unless 2xx" hook stands aside (see ParseExpect).
 	Expect string
+	// Trace are assertions on the distributed trace the request produced, read from the tracing backend (trace.url)
+	// after the response. A request that has them sends a traceparent header naming a trace of its own (unless the request sets one), so the checks see only its trace. HTTP requests only.
+	Trace []TraceCheck
 	// Outcomes are the named ways the request can end (see Outcome). None (or an empty list): success and failure.
 	Outcomes []Outcome
 	Settings Settings

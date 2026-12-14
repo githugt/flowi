@@ -5,6 +5,7 @@
   // pointing at the field here lights that line up. Nothing here is a guess: the words say "looks like" where Go does.
   import Button from './Button.svelte'
   import { RequestService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { setBodyText } from './lib/bodyecho'
   import { requestOfRow } from './lib/addtoflow'
   import { errorText } from './lib/errors'
   import { buildChain } from './lib/menus'
@@ -75,7 +76,7 @@
   async function setField(f: DiagnosisField) {
     const text = fieldFixedBody(f, bodyText)
     if (text === null || !f.fix) return
-    await edit(`${f.field}: ${f.fix.label}`, () => RequestService.SetBodyText(node, text))
+    await edit(`${f.field}: ${f.fix.label}`, () => setBodyText(node, text))
   }
 
   // A rate limit: the time left is counted in the card, and a press arms one send for the moment it ends.
@@ -180,25 +181,25 @@
      apart, after a short wait. Reduced motion runs each once and at once (app.css). */
   .diag { flex: none; border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); background: var(--panel); border-radius: var(--r-xl); box-shadow: 0 6px 24px color-mix(in srgb, var(--fail) 10%, transparent); overflow: hidden; -webkit-user-select: text; user-select: text; animation: diagin var(--t-slow) var(--ease-out); }
   .diag.warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
-  .head { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px 8px; }
-  .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fail-t); color: var(--fail-text); font-weight: 800; }
+  .head { display: flex; gap: var(--sp-2-5); align-items: flex-start; padding: var(--sp-3) calc(var(--sp-3) + var(--sp-0-5)) var(--sp-2); }
+  .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fail-t); color: var(--fail-text); font-weight: var(--fw-bold); }
   .warn .ico { background: var(--warn-t); color: var(--warn); }
-  h3 { margin: 0; font-size: var(--fs-lg); font-weight: 650; line-height: 1.35; }
-  .sub { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
-  .ev { margin: 0; padding: 0 14px 6px 50px; list-style: none; font-size: var(--fs-md); }
-  .ev li { padding: 3px 0; line-height: 1.5; overflow-wrap: anywhere; animation: evin var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); }
+  h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-strong); line-height: 1.35; }
+  .sub { margin: var(--sp-0-5) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+  .ev { margin: 0; padding: 0 calc(var(--sp-3) + var(--sp-0-5)) var(--sp-1-5) calc(var(--sp-8) + var(--sp-4) + var(--sp-0-5)); list-style: none; font-size: var(--fs-md); }
+  .ev li { padding: var(--sp-1) 0; line-height: 1.5; overflow-wrap: anywhere; animation: evin var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); }
   .fields { margin: 0; padding: 0; list-style: none; }
-  .fld { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; margin: 4px 14px 4px 50px; padding: 7px 10px; border-radius: var(--r-md); background: var(--raised); border: 1px solid transparent; animation: evin var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
+  .fld { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2-5); align-items: center; margin: var(--sp-1) calc(var(--sp-3) + var(--sp-0-5)) var(--sp-1) calc(var(--sp-8) + var(--sp-4) + var(--sp-0-5)); padding: var(--sp-2) var(--sp-2-5); border-radius: var(--r-md); background: var(--raised); border: 1px solid transparent; animation: evin var(--t-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
   .fld:hover, .fld:focus-within { border-color: var(--fail); background: var(--fail-t); }
-  .pick { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); align-items: baseline; min-width: 0; padding: 2px 0; color: var(--text); white-space: normal; font: inherit; text-align: left; }
-  .fp { font: 600 var(--fs-sm) var(--mono); overflow-wrap: anywhere; }
+  .pick { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); align-items: baseline; min-width: 0; padding: var(--sp-0-5) 0; color: var(--text); white-space: normal; font: inherit; text-align: left; }
+  .fp { font: var(--fw-strong) var(--fs-sm) var(--mono); overflow-wrap: anywhere; }
   .fm { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .where, .note { color: var(--muted); }
-  .acts, .wait { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; padding: 10px 14px 12px 50px; }
+  .acts, .wait { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; padding: var(--sp-2-5) calc(var(--sp-3) + var(--sp-0-5)) var(--sp-3) calc(var(--sp-8) + var(--sp-4) + var(--sp-0-5)); }
   .wait { padding-bottom: 0; }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
   .ring { --p: 0; width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(var(--warn) calc(var(--p) * 1%), var(--sunk) 0); display: grid; place-items: center; flex: none; }
-  .ring i { width: 26px; height: 26px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; font: 700 var(--fs-xs) var(--mono); font-style: normal; font-variant-numeric: tabular-nums; }
+  .ring i { width: 26px; height: 26px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; font: var(--fw-bold) var(--fs-xs) var(--mono); font-style: normal; font-variant-numeric: tabular-nums; }
   @keyframes diagin { from { opacity: 0; transform: translateY(-8px); } }
   @keyframes evin { from { opacity: 0; transform: translateX(-6px); } }
 </style>

@@ -360,13 +360,13 @@
             <button class="name" role="tab" aria-selected={t.node === app.active} aria-controls={t.node === app.active ? 'doc-body' : undefined} tabindex={t.node === stop ? 0 : -1} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
               <span class="dirty" class:on={app.isDirty(t.node)}>●</span>
               <span class="lead">
-                {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size={14} />{/if}
+                {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size="sm" />{/if}
                 <!-- A badge on the verb, so a connection opening moves nothing. Only while it is live does it pulse. -->
                 {#if live}<span class="livedot" aria-hidden="true"></span>{/if}
               </span>
               <span class="title">{app.find(t.node)?.label ?? t.label}</span>{#if live}<span class="sr-only">, {tabLiveWords(live)}</span>{/if}
             </button>
-            <span class="x"><IconButton icon="close" size={12} label="Close {app.find(t.node)?.label ?? t.label}" tabindex={-1} onclick={() => app.requestClose(t.node)} /></span>
+            <span class="x"><IconButton icon="close" size="xs" label="Close {app.find(t.node)?.label ?? t.label}" tabindex={-1} onclick={() => app.requestClose(t.node)} /></span>
           </div>
         {/each}
       </div>
@@ -375,7 +375,7 @@
         {@const strip0 = strip?.getBoundingClientRect()}
         <div class="dropmark" style:left={`${tabDrag.markX}px`} style:top={`${strip0?.top ?? 0}px`} style:height={`${strip0?.height ?? 0}px`} aria-hidden="true"><span>Drop here</span></div>
         <div class="ghost" style:left={`${tabDrag.x + 12}px`} style:top={`${tabDrag.y + 10}px`} aria-hidden="true">
-          {#if screenOf(tabDrag.node)}<Icon name={screenOf(tabDrag.node)!.icon} size={14} />{/if}
+          {#if screenOf(tabDrag.node)}<Icon name={screenOf(tabDrag.node)!.icon} size="sm" />{/if}
           {app.find(tabDrag.node)?.label ?? t?.label}
         </div>
       {/if}
@@ -502,7 +502,7 @@
   .crashed .row { display: flex; gap: var(--sp-2); }
   section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* The window's buttons sit over the top-left corner, which the rail is too narrow to clear. */
-  .folded .tabs { padding-left: 48px; }
+  .folded .tabs { padding-left: calc(var(--sp-8) + var(--sp-4)); }
   .tabs {
     height: 44px;
     flex: none;
@@ -510,12 +510,12 @@
     align-items: center;
     --wails-draggable: drag;
   }
-  .envband { height: 2px; flex: none; margin: -4px 20px 2px 12px; border-radius: var(--r-pill); background: var(--env); }
+  .envband { height: 2px; flex: none; margin: calc(var(--sp-1) * -1) var(--sp-5) var(--sp-0-5) var(--sp-3); border-radius: var(--r-pill); background: var(--env); }
   /* The way back to Home, ahead of the tabs and outside their scrolling strip, so it is always there. */
-  .home { flex: none; align-self: center; --wails-draggable: no-drag; margin: 0 0 0 8px; padding: 4px; display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-md); opacity: 0.85; }
+  .home { flex: none; align-self: center; --wails-draggable: no-drag; margin: 0 0 0 var(--sp-2); padding: var(--sp-1); display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-md); opacity: 0.85; }
   .home:hover { background: var(--tint-hover); opacity: 1; }
   .home.on { background: var(--tint-sel); opacity: 1; }
-  .strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 4px; overflow-x: auto; scrollbar-width: none; align-self: stretch; }
+  .strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-1); overflow-x: auto; scrollbar-width: none; align-self: stretch; }
   .strip::-webkit-scrollbar { display: none; }
   /* A soft edge where more tabs are scrolled out of sight. A mask reads only alpha, so black is opaque, not a colour. */
   .strip.fade-right { mask-image: linear-gradient(to right, black calc(100% - 32px), transparent); }
@@ -533,21 +533,21 @@
   }
   .tab.dragging { opacity: 0.35; cursor: grabbing; }
   .ghost {
-    position: fixed; z-index: var(--z-drag); pointer-events: none; display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+    position: fixed; z-index: var(--z-drag); pointer-events: none; display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-3);
     background: var(--raised); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r-md); box-shadow: var(--shadow); white-space: nowrap;
   }
   .dropmark { position: fixed; z-index: var(--z-drag-mark); width: 2px; margin-left: -1px; background: var(--accent); border-radius: 1px; pointer-events: none; }
   .dropmark span {
     /* Left of the marker: the ghost trails the pointer to the right and hid a centred label. */
-    position: absolute; top: 100%; right: 0; transform: translate(-4px, 4px); padding: 1px 6px; white-space: nowrap;
-    font-size: var(--fs-xs); color: var(--on-accent); background: var(--accent); border-radius: var(--r-sm);
+    position: absolute; top: 100%; right: 0; transform: translate(-4px, 4px); padding: 1px var(--sp-1-5); white-space: nowrap;
+    font-size: var(--fs-sm); color: var(--on-accent); background: var(--accent); border-radius: var(--r-sm);
   }
   /* A tab that is opening keeps its title at full size while its width grows, so the text does not re-flow. */
   .tab:global([data-moving]) .name { flex-shrink: 0; }
   .tab:hover { background: var(--tint-hover); }
   .tab.active { background: var(--bg); border-color: var(--line); box-shadow: var(--shadow-soft); }
   .tab button { background: none; border: 0; color: var(--text); font: inherit; }
-  .tab .name { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; min-width: 0; }
+  .tab .name { display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-1-5) var(--sp-1-5) var(--sp-2); min-width: 0; }
   .tab:not(.active) .name { color: var(--muted); }
   .lead { position: relative; display: inline-flex; align-items: center; }
   /* A green dot on the corner of a tab with a live connection or a running flow. The ring around it is the tab's own
@@ -559,19 +559,19 @@
   @keyframes livepulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(3); opacity: 0; } }
   .tab .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The edited dot's room is always kept, so editing never resizes a tab. */
-  .dirty { width: 8px; font-size: var(--fs-xs); color: var(--dirty); visibility: hidden; }
+  .dirty { width: 8px; font-size: var(--fs-sm); color: var(--dirty); visibility: hidden; }
   .dirty.on { visibility: visible; }
   /* Close shows on the open tab, under the pointer and with the keyboard in the tab; its room is always kept, so
      pointing at a tab never resizes it. Before: every tab drew its own cross. */
   .tab .x { display: flex; padding-right: var(--sp-1); opacity: 0; }
   .tab.active .x, .tab:hover .x, .tab:focus-within .x { opacity: 1; }
   @media (hover: none) { .tab .x { opacity: 1; } }
-  .fixed { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 6px; --wails-draggable: no-drag; }
-  .plus { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); padding: 3px 5px; display: grid; place-items: center; }
+  .fixed { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); padding: 0 var(--sp-2-5) 0 var(--sp-1-5); --wails-draggable: no-drag; }
+  .plus { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1) var(--sp-1-5); display: grid; place-items: center; }
   .plus:hover { color: var(--text); border-color: var(--accent); }
   .envsel.tinted { background: color-mix(in srgb, var(--env) 30%, var(--bg)); border-color: var(--env); }
   .envsel.none { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
-  .envsel { display: flex; align-items: center; gap: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; padding: 3px 8px 3px 10px; max-width: 180px; }
+  .envsel { display: flex; align-items: center; gap: var(--sp-1-5); background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-2-5); max-width: 180px; }
   .envdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--env, var(--muted)); }
   .envsel.none .envdot { background: var(--warn); }
   .envname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -584,7 +584,7 @@
   .watermark dl { display: grid; grid-template-columns: auto auto; gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-sm); }
   .watermark dt { text-align: right; }
   .watermark dd { margin: 0; }
-  .watermark kbd { font-family: var(--mono); padding: 1px 6px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
+  .watermark kbd { font-family: var(--mono); padding: 1px var(--sp-1-5); border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
   .opening { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); margin-top: 20vh; color: var(--muted); }
-  .err { position: absolute; left: 16px; bottom: 16px; color: var(--fail-text); display: flex; align-items: center; gap: 8px; }
+  .err { position: absolute; left: 16px; bottom: 16px; color: var(--fail-text); display: flex; align-items: center; gap: var(--sp-2); }
 </style>

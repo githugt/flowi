@@ -29,8 +29,8 @@
 </label>
 
 <style>
-  .f { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: var(--fs-xs); }
-  div { display: flex; gap: 6px; }
+  .f { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+  div { display: flex; gap: var(--sp-1-5); }
   input { flex: 1; min-width: 0; font: var(--fs-sm) var(--mono); }
   input:focus { border-color: var(--accent); }
 </style>

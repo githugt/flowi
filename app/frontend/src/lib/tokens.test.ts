@@ -115,3 +115,102 @@ describe('literal sizes and fonts in components', () => {
     expect(count(/font(?:-family)?:[^;}]*\b(?:ui-monospace|Menlo|monospace)\b/g)).toBeLessThanOrEqual(13)
   })
 })
+
+// Wave 3, visual design (review section 5, items 4, 5, 7, 9, 10, 12, 13, 14).
+describe('visual tokens', async () => {
+  const { sheet: css } = await import('./sheetread')
+  const { splitMark } = await import('./glyphs')
+  const raw = import.meta.glob('../*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+  const styleOf = (text: string) => [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n')
+  const markup = (text: string) => text.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '')
+
+  it('has the spacing, icon, weight and letter-spacing tokens', () => {
+    // Before: the scale had 1, 2, 3, 4 and 6, so a 2, 6 or 10 px gap was a literal (`gap: 6px` alone appeared 111 times).
+    for (const name of ['--sp-0-5: 2px', '--sp-1-5: 6px', '--sp-2-5: 10px', '--ic-xs: 12px', '--ic-sm: 14px', '--ic-md: 16px', '--ic-lg: 20px', '--fw-normal: 400', '--fw-strong: 600', '--fw-bold: 700', '--ls-caps: 0.05em']) {
+      expect(css, name).toContain(name)
+    }
+    expect(css).toMatch(/\.eyebrow \{[^}]*text-transform: uppercase[^}]*letter-spacing: var\(--ls-caps\)/)
+    expect(css).toMatch(/\.num \{ font-variant-numeric: tabular-nums; \}/)
+  })
+
+  it('writes no px literal of 2 px or more in a gap, margin or padding, and no raw font weight or letter-spacing', () => {
+    const offenders: string[] = []
+    for (const [file, text] of Object.entries(raw)) {
+      for (const m of styleOf(text).matchAll(/(?<![\w-])(gap|row-gap|column-gap|margin[a-z-]*|padding[a-z-]*)\s*:\s*([^;}{]*)/g)) {
+        if (/(?<![\w.])([2-9]|[1-9][0-9]+)(\.[0-9]+)?px/.test(m[2])) offenders.push(`${file}: ${m[0]}`)
+      }
+      for (const m of styleOf(text).matchAll(/font-weight:\s*(\d+|bold)\b/g)) offenders.push(`${file}: ${m[0]}`)
+    }
+
+    expect(offenders).toEqual([])
+  })
+
+  it('uses 11 px (--fs-xs) only for bold or capital text', () => {
+    // Before: --fs-xs was used 291 times for body and secondary text; 11 px is for labels that are bold or in capitals.
+    const offenders: string[] = []
+    for (const [file, text] of Object.entries(raw)) {
+      for (const m of styleOf(text).matchAll(/\{([^{}]*)\}/g)) {
+        const body = m[1]
+        if (!/var\(--(fs|cv)-xs\)/.test(body)) continue
+        const strong = /text-transform:\s*uppercase|font-weight:\s*var\(--fw-(strong|bold)\)|font:\s*(var\(--fw-(strong|bold)\)|[6-9]00\b)/.test(body)
+        if (!strong) offenders.push(`${file}: ${body.trim().slice(0, 80)}`)
+      }
+    }
+
+    expect(offenders).toEqual([])
+  })
+
+  it('defines each light/dark colour once: no data-mode copy and no second light set under a media query', () => {
+    // Before: the status, syntax, verb and development-status colours were written twice (system light, and data-mode light).
+    expect(css).not.toContain('data-mode')
+    expect(css).not.toMatch(/prefers-color-scheme: light\) \{ :root:not\(\[data-theme\]\) \{ --(ok|syn|v-|st-)/)
+    for (const name of ['--ok', '--syn-key', '--v-GET', '--st-gray', '--v-FLOW']) expect(css, name).toMatch(new RegExp(`${name}:\\s*light-dark\\(`))
+  })
+
+  it('paints the select chevron with a mask in --muted, not a colour written into an image', () => {
+    const select = raw['../Select.svelte']
+
+    expect(select).toMatch(/mask:\s*url\(/)
+    expect(select).toContain('background: var(--muted)')
+    expect(css).not.toMatch(/select \{[^}]*background-image/)
+  })
+
+  it('draws ✓ ✗ ⚠ as icons: no such glyph is left in a template or a Status', () => {
+    // Before: ⚠ may render as a colour emoji and ✓ is a different weight in every typeface.
+    // A glyph is allowed only where it is handed to <Mark g=...> (which draws it as an icon), or in a title or label (plain text).
+    const unmarked = Object.entries(raw)
+      .filter(([file]) => file !== '../Mark.svelte')
+      .flatMap(([file, text]) => [...markup(text).matchAll(/.*[✓✗✕⚠].*/g)].filter((m) => !/<Mark\b|'[✓✗✕⚠]|title=|aria-label|\{#if|class:/.test(m[0])).map((m) => `${file}: ${m[0].trim().slice(0, 80)}`))
+
+    expect(unmarked).toEqual([])
+    expect(splitMark('✓ 3 of 3 passed')).toEqual({ icon: 'check', rest: '3 of 3 passed' })
+    expect(splitMark('⚠ careful').icon).toBe('alert')
+    expect(splitMark('✗ no').icon).toBe('close')
+    expect(splitMark('plain')).toEqual({ icon: '', rest: 'plain' })
+  })
+
+  it('gives the Icon its sizes as tokens, and the app no px icon size but the odd one', () => {
+    const icons = Object.values(raw).flatMap((text) => [...text.matchAll(/<(?:Icon|IconButton|StatusIcon)\b[^<]*?\ssize=\{(\d+)\}/g)].map((m) => m[1]))
+
+    // Before: 10 sizes (10 to 20) were written as numbers in 80 places.
+    expect(icons.length).toBeLessThan(5)
+  })
+
+  it('shows the failure of a flow, a drift check and an environment comparison with a shape, and puts the Fail port\'s cross on the canvas', () => {
+    expect(raw['../FlowTools.svelte']).toContain('<Status tone={d.fails ? \'bad\' : \'warn\'} plain>')
+    expect(raw['../EnvCompareScreen.svelte']).toContain('<Status tone="warn" plain>missing</Status>')
+    expect(raw['../FlowEditor.svelte']).toContain('<Status tone={failedSteps.length ? \'bad\' : \'ok\'} plain>')
+    expect(raw['../FlowEditor.svelte']).toContain('<Icon name="close" size="xs" /> Failed:')
+    expect(raw['../StepCard.svelte']).toContain("{#if p.tone === 'fail'}<path class=\"portmark\"")
+  })
+
+  it('puts the canvas cards in the tab order, with the arrow keys between them', () => {
+    // Before: every card was tabindex -1, so the canvas could not be reached from the keyboard.
+    const canvas = raw['../Canvas.svelte']
+
+    expect(canvas).toContain('tabindex={u.id === rovingId ? 0 : -1}')
+    expect(canvas).toContain('onkeydown={(e) => onunitkey(e, u)}')
+    expect(canvas).toMatch(/e\.key\.startsWith\('Arrow'\)/)
+    expect(canvas).toContain("if (e.target !== e.currentTarget")
+  })
+})

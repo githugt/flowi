@@ -205,6 +205,11 @@ const (
 	CodeSecretFromEnvironment Code = "FLW-SEC-004" //nolint:gosec // see above
 	CodeSecretHost            Code = "FLW-SEC-005" //nolint:gosec // see above
 	CodeSecretShipped         Code = "FLW-SEC-006" //nolint:gosec // see above
+	// A secret read from an external provider (see secrets.providers): the provider is not defined, its command
+	// failed, or it did not answer in time.
+	CodeSecretProviderUnknown Code = "FLW-SEC-007" //nolint:gosec // see above
+	CodeSecretProviderFailed  Code = "FLW-SEC-008" //nolint:gosec // see above
+	CodeSecretProviderTimeout Code = "FLW-SEC-009" //nolint:gosec // see above
 
 	CodeRequestNotFound      Code = "FLW-REQ-001"
 	CodeRequestAmbiguous     Code = "FLW-REQ-002"
@@ -258,6 +263,18 @@ const (
 	CodeRunGraphQLWarning Code = "FLW-RUN-031"
 	CodeRunExpectFailed   Code = "FLW-RUN-032"
 	CodeExpectInvalid     Code = "FLW-EXPECT-001"
+
+	// Trace assertions (the trace: block of a request) and Kafka Schema Registry messages.
+	CodeTraceInvalid  Code = "FLW-TRACE-001"
+	CodeTraceFailed   Code = "FLW-TRACE-002"
+	CodeTraceBackend  Code = "FLW-TRACE-003"
+	CodeKafkaRegistry Code = "FLW-KAFKA-001"
+
+	// Response conformance (validate_responses): a response checked against the OpenAPI description its request came from.
+	CodeConformStatus      Code = "FLW-CONF-001"
+	CodeConformContentType Code = "FLW-CONF-002"
+	CodeConformBody        Code = "FLW-CONF-003"
+	CodeConformNoDocs      Code = "FLW-CONF-004"
 
 	CodeHTTPFailed  Code = "FLW-HTTP-001"
 	CodeHTTPTimeout Code = "FLW-HTTP-002"
@@ -465,6 +482,9 @@ func codeTable() map[Code]codeInfo {
 		CodeSecretHost:            {e, `{request} would send a secret to "{host}", which is not trusted with secrets in environment "{env}"` + hintMarker + "if {host} is the right place, allow it with `flowi secret allow-host {host}`, or in the app under Settings > Secrets (your own settings: a collection cannot allow it), or point a variable of the environment at it"},
 		CodeSecretShipped:         {e, `secret "{name}" is not set for environment "{env}", which the collection ships` + hintMarker + "set {var} in the environment of the run (CI), or copy the environment into your workspace (the Environments screen, or `flowi env import {env}`) and set {name} in its Secrets to keep it in the vault"},
 		CodeSecretFromEnvironment: {e, `secret "{name}" of environment "{env}" is provided by an environment variable, not stored` + hintMarker + "read it from where that variable is set"},
+		CodeSecretProviderUnknown: {e, `secret "{name}" of environment "{env}" is read from the provider "{provider}", which is not defined` + hintMarker + "define it in your own settings (a collection cannot): `flowi config set secrets.providers {provider}=<command>`, for example `op read` for 1Password"},
+		CodeSecretProviderFailed:  {e, `the provider "{provider}" could not read secret "{name}" of environment "{env}": {detail}` + hintMarker + "run the provider's command yourself with the same reference to see the cause (are you signed in?)"},
+		CodeSecretProviderTimeout: {e, `the provider "{provider}" did not answer within {timeout} for secret "{name}" of environment "{env}"` + hintMarker + "sign in to the tool first, or allow more time with `{provider}@60s=<command>` in secrets.providers"},
 		CodeSecretUndeclared:      {e, `"{name}" is not a secret variable of environment "{env}"` + hintMarker + "declare it as `{name}: { secret: true }` in environments/{env}.yaml"},
 
 		CodeRequestNotFound:      {e, `no request matches "{ref}"`},
@@ -505,6 +525,10 @@ func codeTable() map[Code]codeInfo {
 		CodeRunGraphQLWarning: {w, `the GraphQL response of "{request}" carries {count}: {detail}` + hintMarker + "a GraphQL server answers 200 even when the query failed: assert on response.body.errors, or set requests.graphql_errors to fail so the step fails, or to ignore"},
 		CodeRunExpectFailed:   {e, `"{request}" expected {expected}, got {status}` + hintMarker + "if {status} is right, change expect: in the request (a list or a range such as 4xx works); if not, the server answers differently than the test assumes"},
 		CodeExpectInvalid:     {e, "expect: {detail}" + hintMarker + "write the status the request should answer with: 401, a range 400-499, a class 4xx or a list 200, 404"},
+		CodeTraceInvalid:      {e, "trace: {detail}" + hintMarker + "a trace: entry names a span (span:) and says what to check: exists, count, max_duration, attributes, or no_errors; flowi schema request prints the keys"},
+		CodeTraceFailed:       {e, `trace check of "{request}" failed: {check}{message}` + hintMarker + "the trace the request produced is what is checked: open the trace in your tracing tool (the Open trace link) to see which spans the service made"},
+		CodeTraceBackend:      {e, `trace check of "{request}" could not run: {detail}` + hintMarker + "set trace.url (and trace.backend: tempo or jaeger) in your personal settings; a trace is read from the backend after the request, so the service must export to it, and trace.timeout says how long to wait"},
+		CodeKafkaRegistry:     {e, "Schema Registry: {detail}" + hintMarker + "set kafka.registry_url (or the registry.url binding) to the registry; value.format is avro, protobuf or json, value.subject names the subject to write with (default <topic>-value)"},
 		CodeRunHandled:        {w, `node "{node}" failed; continuing (on_error: {on_error})`},
 		CodeRunBackground:     {w, `background webhook "{node}" failed: {detail}`},
 		CodeRunFileName:       {e, `node "{node}" cannot write "{name}": not a plain file name`},
@@ -519,6 +543,11 @@ func codeTable() map[Code]codeInfo {
 		CodeRunAssertNoSchema: {e, `"{node}" checks the schema of "{step}", but no response schema is kept for what "{step}" received` + hintMarker + "send the request once with schemas.infer on (Settings → Requests → Learn schemas from sends), or import an OpenAPI document, so a schema is kept"},
 		CodeRunEnvMissing:     {w, `flow "{flow}" reads {what}, but environment "{env}" {problem}` + hintMarker + "add it to the environment (`flowi env`), set the secret (`flowi secret set`), or run with another environment"},
 		CodeRunSkipRead:       {e, `"{reader}" reads {reads}, which "{skipped}" would have made, and "{skipped}" is skipped` + hintMarker + "keep its last values (hold), skip \"{reader}\" too, or add a default with ??"},
+
+		CodeConformStatus:      {w, `"{request}" answered {status}, which its OpenAPI description does not document (it documents {documented})` + hintMarker + "document the response in the description and import it again, or fix the server"},
+		CodeConformContentType: {w, `"{request}" answered {status} with content type {got}, but its OpenAPI description documents {documented}` + hintMarker + "document the content type in the description and import it again, or fix the Content-Type the server sends"},
+		CodeConformBody:        {w, `the response ({status}) of "{request}" does not match its OpenAPI description at {path}: {message}` + hintMarker + "fix the server, or the schema in the description (then import it again)"},
+		CodeConformNoDocs:      {w, `"{request}" comes from an OpenAPI description, but no response documentation is kept for it, so its responses are not checked` + hintMarker + "import the description again (`flowi import openapi`) so its statuses and content types are kept"},
 
 		CodeHTTPFailed:  {e, "request failed: {detail} — hint: check the address and the network, then send again"},
 		CodeHTTPTimeout: {e, "request timed out after {timeout} — hint: raise the timeout in the request settings, or check the server"},

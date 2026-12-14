@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mark from './Mark.svelte'
   import IconButton from './IconButton.svelte'
   // A request's checks as cards, one per check, each ticked or crossed by the latest send, with a bulk
   // edit for pasting a list. Like KVRows, it keeps what is being typed while Go round-trips the edit.
@@ -126,14 +127,14 @@
 </script>
 
 {#if offered.length && !bulk && !rows}
-  <div class="starters" role="group" aria-label="Checks from the last response">
+  <div class="starters" role="group" aria-label="Assertions from the last response">
     <span class="muted">From the last response:</span>
     {#each offered as s (s.line)}<Button small title={`Add ${s.line}`} onclick={() => addStarter(s.line)}>+ {s.label}</Button>{/each}
   </div>
 {/if}
 {#if !local.length && !bulk && !rows}
-  <EmptyState icon="assert" title="No checks" hint="A failing check fails the send." compact>
-    <Button onclick={add}>Add check</Button><Button onclick={startBulk}>Bulk edit</Button>
+  <EmptyState icon="assert" title="No assertions" hint="A failing assertion fails the send." compact>
+    <Button onclick={add}>Add assertion</Button><Button onclick={startBulk}>Bulk edit</Button>
   </EmptyState>
 {/if}
 <div class="cards" class:rows bind:this={box} hidden={!local.length && !bulk && !rows} onfocusin={() => (within = true)} onfocusout={leave}>
@@ -143,21 +144,21 @@
       value={bulkText}
       placeholder={example}
       spellcheck="false"
-      aria-label="Checks, one per line"
+      aria-label="Assertions, one per line"
       oninput={(e) => bulkInput(e.currentTarget.value)}
     ></textarea>
     <div class="tools">
-      <span class="hint">One check per line</span>
+      <span class="hint">One assertion per line</span>
       <Button variant="link" onclick={() => (bulk = false)}>Card edit</Button>
     </div>
   {:else}
     {#each local as check, i}
       {@const why = shown[i].tried ? `${hint[states[i]]} on the response from ${triedAt} (not sent again)` : hint[states[i]]}
       <div class="card {states[i]}" class:lr={rows}>
-        <span class="tick" title={why} aria-label={why}>{mark[states[i]]}</span>
-        <div class="c"><TemplateField plain {vocabulary} placeholder={example} aria="Check {i + 1}" value={local[i]} oninput={(t) => { local[i] = t; commit() }} /></div>
+        <span class="tick" title={why} aria-label={why}><Mark g={mark[states[i]]} /></span>
+        <div class="c"><TemplateField plain {vocabulary} placeholder={example} aria="Assertion {i + 1}" value={local[i]} oninput={(t) => { local[i] = t; commit() }} /></div>
         {#if rows}<span class="got" title={got(i)}>{got(i)}</span>{/if}
-        <IconButton icon="close" size={rows ? 10 : 12} danger label="Remove check" onclick={() => { local.splice(i, 1); commit() }} />
+        <IconButton icon="close" size={rows ? 10 : 12} danger label="Remove assertion" onclick={() => { local.splice(i, 1); commit() }} />
       </div>
       {#if shown[i].tried && shown[i].note}
         <p class="reason" role="note">Saw {shown[i].note}</p>
@@ -171,7 +172,7 @@
     {#if rows}
       <div class="card lr fresh">
         <span></span>
-        <div class="c"><TemplateField bind:this={addField} plain {vocabulary} placeholder="Add a check, e.g. {example}" aria="New check" value={draft} oninput={(t) => (draft = t)} onenter={addDraft} /></div>
+        <div class="c"><TemplateField bind:this={addField} plain {vocabulary} placeholder="Add an assertion, e.g. {example}" aria="New assertion" value={draft} oninput={(t) => (draft = t)} onenter={addDraft} /></div>
         <span class="got">Enter adds</span>
         <span></span>
       </div>
@@ -193,14 +194,14 @@
 </div>
 
 <style>
-  .starters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+  .starters { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; margin: 0 0 var(--sp-2); }
   .cards[hidden] { display: none; }
-  .cards { display: flex; flex-direction: column; gap: 6px; }
+  .cards { display: flex; flex-direction: column; gap: var(--sp-1-5); }
   .card {
-    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2);
     background: var(--bg); border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--r-md);
   }
-  .reason { margin: -2px 0 2px 27px; font-size: var(--fs-xs); color: var(--fail-text); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+  .reason { margin: calc(var(--sp-0-5) * -1) 0 var(--sp-0-5) calc(var(--sp-6) + var(--sp-1)); font-size: var(--fs-sm); color: var(--fail-text); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
   .reason.soft { color: var(--muted); }
   .card.passed { border-left-color: var(--ok); }
   .card.failed, .card.error { border-left-color: var(--fail); }
@@ -211,29 +212,29 @@
   .c :global(input) { outline: 0; font: var(--fs-sm) var(--mono); }
   .card:focus-within { border-color: var(--accent); }
   .x:hover { color: var(--fail-text); }
-  .tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .hint { color: var(--muted); font-size: var(--fs-xs); }
+  .tools { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+  .hint { color: var(--muted); font-size: var(--fs-sm); }
   textarea {
     resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md);
-    padding: 6px 8px; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text;
+    padding: var(--sp-1-5) var(--sp-2); font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text;
   }
   textarea:focus { border-color: var(--accent); }
 
   /* The result lane's rows, as the mockup draws them: ruled, no frame per check, the check as bare text until it is hovered. */
   .cards.rows { gap: 0; }
-  .card.lr { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(90px, auto) 22px; gap: 8px; align-items: center; padding: 4px 12px; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .card.lr { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(90px, auto) 22px; gap: var(--sp-2); align-items: center; padding: var(--sp-1) var(--sp-3); background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .card.lr:hover { background: var(--tint-hover); }
   .card.lr:focus-within { border-color: var(--line); }
-  .lr .tick { width: auto; font-weight: 700; }
-  .lr .c :global(input.plain) { padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-md); }
+  .lr .tick { width: auto; font-weight: var(--fw-bold); }
+  .lr .c :global(input.plain) { padding: var(--sp-0-5) var(--sp-1-5); border: 1px solid transparent; border-radius: var(--r-md); }
   .lr .c :global(input.plain:hover) { border-color: var(--line); }
   .lr .c :global(input.plain:focus) { background: var(--panel); border-color: var(--accent); }
-  .got { color: var(--muted); font-size: var(--fs-xs); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
-  .rows .reason { margin: -2px 12px 4px 42px; }
-  .rows textarea { margin: var(--sp-2) 12px 0; }
-  .rows .tools { padding: 0 12px; }
-  .sugg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; color: var(--muted); font-size: var(--fs-xs); }
+  .got { color: var(--muted); font-size: var(--fs-sm); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+  .rows .reason { margin: calc(var(--sp-0-5) * -1) var(--sp-3) var(--sp-1) calc(var(--sp-8) + var(--sp-2-5)); }
+  .rows textarea { margin: var(--sp-2) var(--sp-3) 0; }
+  .rows .tools { padding: 0 var(--sp-3); }
+  .sugg { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); align-items: center; padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
   .sugg .flex { flex: 1; }
-  .sugg :global(button.secondary) { background: var(--panel); border: 1px dashed var(--line-strong); box-shadow: none; border-radius: var(--r-pill); min-height: 0; padding: 1px 10px; font: var(--fs-xs) var(--mono); }
+  .sugg :global(button.secondary) { background: var(--panel); border: 1px dashed var(--line-strong); box-shadow: none; border-radius: var(--r-pill); min-height: 0; padding: 1px var(--sp-2-5); font: var(--fs-sm) var(--mono); }
   .sugg :global(button.secondary:hover:not(:disabled)) { border-style: solid; border-color: var(--accent); background: var(--tint-accent); }
 </style>

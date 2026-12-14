@@ -79,6 +79,8 @@ flowi impact auth/login                                # who uses this request, 
 - [Node reference](docs/reference/nodes.md): every node type and its parameters.
 - [Environment reference](docs/reference/environments.md): the environment file, variable types and groups.
 - [Status and tags reference](docs/reference/status-and-tags.md): development status, tags, and how a folder's apply.
+- [Trace assertions](docs/trace-assertions.md): `trace:` checks on the trace a request produced (Tempo, Jaeger).
+- [Kafka and the Schema Registry](docs/kafka-schema-registry.md): Avro, Protobuf and JSON Schema messages.
 - [Development guide](docs/development.md): layout, rules, how to work on all three repositories.
 - [Design decisions](docs/adr): one short record per decision.
 - [Changelog](CHANGELOG.md).

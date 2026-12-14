@@ -227,6 +227,16 @@ export function CancelMatrix(node) {
 }
 
 /**
+ * Catalogs are the step types and the step popup's choices.
+ * @returns {$CancellablePromise<$models.FlowCatalogs>}
+ */
+export function Catalogs() {
+    return $Call.ByID(1841301283).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * CheckAccess runs the flow as the owner identity (an overlay), then tries the steps (or the ones that read what an
  * earlier step made) as each other identity.
  * @param {string} node
@@ -238,7 +248,7 @@ export function CancelMatrix(node) {
  */
 export function CheckAccess(node, owner, others, steps, inputs) {
     return $Call.ByID(4012204767, node, owner, others, steps, inputs).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
@@ -249,7 +259,7 @@ export function CheckAccess(node, owner, others, steps, inputs) {
  */
 export function CheckChoices(node) {
     return $Call.ByID(1910109747, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -314,7 +324,7 @@ export function Collapse(node, unit, collapsed) {
  */
 export function CompareDisk(node) {
     return $Call.ByID(1082969035, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType5($result);
     }));
 }
 
@@ -328,7 +338,7 @@ export function CompareDisk(node) {
  */
 export function CompareRunDetail(node, $from, to) {
     return $Call.ByID(895116150, node, $from, to).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType6($result);
     }));
 }
 
@@ -342,7 +352,7 @@ export function CompareRunDetail(node, $from, to) {
  */
 export function CompareRuns(node, $from, to) {
     return $Call.ByID(2773683564, node, $from, to).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType8($result);
     }));
 }
 
@@ -357,7 +367,7 @@ export function CompareRuns(node, $from, to) {
  */
 export function Complete(node, text, caret) {
     return $Call.ByID(64029388, node, text, caret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
+        return $$createType9($result);
     }));
 }
 
@@ -431,7 +441,7 @@ export function Continue(node) {
  */
 export function ConvertStep(node, step, typ, mode, apply) {
     return $Call.ByID(79534552, node, step, typ, mode, apply).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType10($result);
     }));
 }
 
@@ -495,7 +505,7 @@ export function Delete(node, ids) {
  */
 export function DeleteImpact(node, ids) {
     return $Call.ByID(2431998222, node, ids).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType10($result);
+        return $$createType11($result);
     }));
 }
 
@@ -558,7 +568,7 @@ export function Duplicate(node, step) {
  */
 export function ExpressionNames(node) {
     return $Call.ByID(1623945963, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType12($result);
+        return $$createType13($result);
     }));
 }
 
@@ -598,7 +608,7 @@ export function Insert(node, typ, listPath, index) {
  */
 export function InspectRun(node, id, baseline) {
     return $Call.ByID(1402441318, node, id, baseline).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType14($result);
     }));
 }
 
@@ -612,7 +622,7 @@ export function InspectRun(node, id, baseline) {
  */
 export function InspectStep(node, id, baseline, step) {
     return $Call.ByID(664513507, node, id, baseline, step).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
+        return $$createType15($result);
     }));
 }
 
@@ -635,7 +645,7 @@ export function KeepMine(node) {
  */
 export function LastAccess(node) {
     return $Call.ByID(3739773165, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
@@ -703,7 +713,7 @@ export function MoveInput(node, $from, to) {
  */
 export function NodeData(node, step, format) {
     return $Call.ByID(1833498023, node, step, format).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType16($result);
     }));
 }
 
@@ -715,7 +725,7 @@ export function NodeData(node, step, format) {
  */
 export function Open(node) {
     return $Call.ByID(641892547, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType16($result);
+        return $$createType17($result);
     }));
 }
 
@@ -729,7 +739,7 @@ export function Open(node) {
  */
 export function PartInputs(node, step, scope) {
     return $Call.ByID(774570399, node, step, scope).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType19($result);
     }));
 }
 
@@ -742,7 +752,7 @@ export function PartInputs(node, step, scope) {
  */
 export function PartProblems(node, scope) {
     return $Call.ByID(2724917894, node, scope).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType10($result);
     }));
 }
 
@@ -767,7 +777,7 @@ export function PartSeedNote(node, scope) {
  */
 export function PasteSteps(node, text) {
     return $Call.ByID(806089273, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType19($result);
+        return $$createType20($result);
     }));
 }
 
@@ -779,7 +789,7 @@ export function PasteSteps(node, text) {
  */
 export function Preflight(node) {
     return $Call.ByID(803510542, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType10($result);
     }));
 }
 
@@ -800,7 +810,7 @@ export function Preflight(node) {
  */
 export function Preview(node, unit, step, lift, x, y, snap) {
     return $Call.ByID(167706761, node, unit, step, lift, x, y, snap).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType20($result);
+        return $$createType21($result);
     }));
 }
 
@@ -938,7 +948,7 @@ export function Run(node, inputs) {
  */
 export function RunBugReport(node, id, baseline, label) {
     return $Call.ByID(3421594152, node, id, baseline, label).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType21($result);
+        return $$createType22($result);
     }));
 }
 
@@ -954,7 +964,7 @@ export function RunBugReport(node, id, baseline, label) {
  */
 export function RunMatrix(node, dims, inputs) {
     return $Call.ByID(124973761, node, dims, inputs).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType23($result);
     }));
 }
 
@@ -1006,7 +1016,7 @@ export function RunPartEditedFrom(node, run, step, inputs, edits) {
  */
 export function RunSteps(node, id) {
     return $Call.ByID(3958383595, node, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType23($result);
+        return $$createType24($result);
     }));
 }
 
@@ -1016,7 +1026,7 @@ export function RunSteps(node, id) {
  */
 export function Running() {
     return $Call.ByID(3683855710).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType10($result);
     }));
 }
 
@@ -1095,7 +1105,7 @@ export function SaveStepOutcomesToRequest(node, step) {
  */
 export function SavedPartInputs(node, run, step) {
     return $Call.ByID(2814016286, node, run, step).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType19($result);
     }));
 }
 
@@ -1110,7 +1120,7 @@ export function SavedPartInputs(node, run, step) {
  */
 export function SavedStepData(node, id, step) {
     return $Call.ByID(2080850896, node, id, step).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType16($result);
     }));
 }
 
@@ -1143,7 +1153,7 @@ export function SelectAll(node) {
  */
 export function Sequence(node, others) {
     return $Call.ByID(1938749126, node, others).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType24($result);
+        return $$createType25($result);
     }));
 }
 
@@ -1477,7 +1487,7 @@ export function SetValues(node, rows) {
  */
 export function Source(node) {
     return $Call.ByID(1216649946, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType26($result);
     }));
 }
 
@@ -1488,7 +1498,7 @@ export function Source(node) {
  */
 export function StandaloneArazzo(node) {
     return $Call.ByID(387293967, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType26($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1581,7 +1591,7 @@ export function Ungroup(node, step) {
  */
 export function WireChoices(node, $from, to) {
     return $Call.ByID(252791798, node, $from, to).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1595,7 +1605,7 @@ export function WireChoices(node, $from, to) {
  */
 export function WirePreview(node, $from, path) {
     return $Call.ByID(2928313070, node, $from, path).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType28($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1610,7 +1620,7 @@ export function WirePreview(node, $from, path) {
  */
 export function WireTargets(node, $from, kind) {
     return $Call.ByID(421071552, node, $from, kind).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType30($result);
+        return $$createType31($result);
     }));
 }
 
@@ -1633,39 +1643,40 @@ export function Wrap(node, kind) {
  */
 export function Writes(node) {
     return $Call.ByID(2296773251, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType10($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.DriftView.createFrom;
 const $$createType1 = $models.SourceApplied.createFrom;
-const $$createType2 = $models.AccessView.createFrom;
-const $$createType3 = $models.ChecksChoices.createFrom;
-const $$createType4 = $models.DiskDiffView.createFrom;
-const $$createType5 = $models.RunComparisonView.createFrom;
-const $$createType6 = $models.DiffView.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $models.SuggestView.createFrom;
-const $$createType9 = $Create.Array($Create.Any);
-const $$createType10 = $models.DeleteImpactView.createFrom;
-const $$createType11 = $models.SuggestionView.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = $models.RunInspectionView.createFrom;
-const $$createType14 = $models.StepInspectionView.createFrom;
-const $$createType15 = $models.NodeData.createFrom;
-const $$createType16 = $models.FlowView.createFrom;
-const $$createType17 = $models.PartInputView.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = $models.Pasted.createFrom;
-const $$createType20 = canvas$0.Slot.createFrom;
-const $$createType21 = $models.RunReportView.createFrom;
-const $$createType22 = $models.MatrixView.createFrom;
-const $$createType23 = $models.SavedRunView.createFrom;
-const $$createType24 = $models.SequenceView.createFrom;
-const $$createType25 = $models.FlowSourceView.createFrom;
-const $$createType26 = $models.StandaloneView.createFrom;
-const $$createType27 = $models.WireChoices.createFrom;
-const $$createType28 = $models.WirePreviewView.createFrom;
-const $$createType29 = $models.WireTargetView.createFrom;
-const $$createType30 = $Create.Array($$createType29);
+const $$createType2 = $models.FlowCatalogs.createFrom;
+const $$createType3 = $models.AccessView.createFrom;
+const $$createType4 = $models.ChecksChoices.createFrom;
+const $$createType5 = $models.DiskDiffView.createFrom;
+const $$createType6 = $models.RunComparisonView.createFrom;
+const $$createType7 = $models.DiffView.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $models.SuggestView.createFrom;
+const $$createType10 = $Create.Array($Create.Any);
+const $$createType11 = $models.DeleteImpactView.createFrom;
+const $$createType12 = $models.SuggestionView.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = $models.RunInspectionView.createFrom;
+const $$createType15 = $models.StepInspectionView.createFrom;
+const $$createType16 = $models.NodeData.createFrom;
+const $$createType17 = $models.FlowView.createFrom;
+const $$createType18 = $models.PartInputView.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $models.Pasted.createFrom;
+const $$createType21 = canvas$0.Slot.createFrom;
+const $$createType22 = $models.RunReportView.createFrom;
+const $$createType23 = $models.MatrixView.createFrom;
+const $$createType24 = $models.SavedRunView.createFrom;
+const $$createType25 = $models.SequenceView.createFrom;
+const $$createType26 = $models.FlowSourceView.createFrom;
+const $$createType27 = $models.StandaloneView.createFrom;
+const $$createType28 = $models.WireChoices.createFrom;
+const $$createType29 = $models.WirePreviewView.createFrom;
+const $$createType30 = $models.WireTargetView.createFrom;
+const $$createType31 = $Create.Array($$createType30);

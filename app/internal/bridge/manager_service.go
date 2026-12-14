@@ -48,7 +48,7 @@ type ManagerService struct {
 
 // newManagerService builds the service for the workspace manager.
 func newManagerService(a *App) *ManagerService {
-	s := &ManagerService{app: a, vm: vm.NewManager(a.backend, a.worker, a.workspace), first: newFirstLoad()}
+	s := &ManagerService{app: a, vm: vm.NewManager(a.backend, a.worker, a.workspace), first: newFirstLoad(a.opened)}
 	s.vm.OnChange(func() {
 		s.first.mark()
 		a.emit("manager", s.view())

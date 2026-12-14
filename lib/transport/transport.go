@@ -86,7 +86,24 @@ type Operation struct {
 	// live outside Root.
 	Root             string
 	AllowOutsideRoot bool
+	// Codec, when set, converts message bodies between what the request shows and what is on the wire: a Kafka
+	// request with a Schema Registry schema shows JSON and sends Avro or Protobuf. Only the Kafka transport uses it.
+	Codec BodyCodec
 }
+
+// BodyCodec converts the body of a message. Encode takes the body as the request has it and returns what goes on the
+// wire; Decode does the reverse for a message received. Both may call out (a registry lookup), so they take the
+// context of the run.
+type BodyCodec interface {
+	Encode(ctx context.Context, channel string, body []byte) ([]byte, error)
+	Decode(ctx context.Context, channel string, body []byte) ([]byte, error)
+}
+
+// CodecError is a failure of a BodyCodec: the body did not fit its schema, or the schema could not be had.
+type CodecError struct{ Err error }
+
+func (e *CodecError) Error() string { return e.Err.Error() }
+func (e *CodecError) Unwrap() error { return e.Err }
 
 // Result is what a run did. It is also returned with ErrTimeout and ErrTooLarge,
 // holding what was collected before the receive stopped.

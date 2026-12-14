@@ -23,7 +23,7 @@
 </div>
 
 <style>
-  .page { position: absolute; inset: 0; overflow: auto; padding: 28px 32px 56px; }
+  .page { position: absolute; inset: 0; overflow: auto; padding: calc(var(--sp-6) + var(--sp-1)) var(--sp-8) calc(var(--sp-8) + var(--sp-6)); }
   .inner { min-width: 0; }
-  .column { display: flex; flex-direction: column; gap: 10px; }
+  .column { display: flex; flex-direction: column; gap: var(--sp-2-5); }
 </style>

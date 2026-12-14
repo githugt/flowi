@@ -44,15 +44,15 @@
 <style>
   svg { color: var(--text); display: block; }
   .head { fill: var(--panel); stroke: var(--line); }
-  .headtext { fill: var(--text); font-size: 12px; font-weight: 600; }
+  .headtext { fill: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
   .life { stroke: var(--line); stroke-dasharray: 4 4; }
   .arrow line { stroke: currentColor; stroke-width: 1.4; }
   .arrow.reply line { stroke-dasharray: 5 3; color: var(--muted); }
-  .arrow text { fill: var(--text); font-size: 11px; }
+  .arrow text { fill: var(--text); font-size: var(--fs-sm); }
   .arrow.reply text { fill: var(--muted); }
   .arrow.failed line { color: var(--fail-text); stroke: var(--fail); }
   .arrow.failed text { fill: var(--fail); }
   .note rect { fill: color-mix(in srgb, var(--warn) 12%, transparent); stroke: var(--warn); }
   .note.failed rect { fill: color-mix(in srgb, var(--fail) 12%, transparent); stroke: var(--fail); }
-  .note text { fill: var(--text); font-size: 11px; }
+  .note text { fill: var(--text); font-size: var(--fs-sm); }
 </style>

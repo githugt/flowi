@@ -90,13 +90,13 @@
   .scrim.high { place-items: start center; padding-top: 14vh; }
   .scrim.above { z-index: var(--z-modal-above); }
   .scrim.top { z-index: var(--z-top); }
-  .dialog { animation: dialogin var(--t-base) var(--ease-out); max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); outline: none; }
-  .dialog.bare { gap: 6px; padding: 8px; box-shadow: var(--shadow); }
+  .dialog { animation: dialogin var(--t-base) var(--ease-out); max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: var(--sp-2-5); padding: var(--sp-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); outline: none; }
+  .dialog.bare { gap: var(--sp-1-5); padding: var(--sp-2); box-shadow: var(--shadow); }
   .dialog.frame { box-sizing: border-box; gap: 0; padding: 0; background: var(--bg); border-color: var(--line-strong); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: hidden; }
   .dialog.scroll { overflow: auto; }
   @keyframes scrimin { from { opacity: 0; } }
   @keyframes dialogin { from { opacity: 0; transform: translateY(5px) scale(.98); } }
   h3 { margin: 0; }
   .dialog > :global(p) { margin: 0; }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 </style>

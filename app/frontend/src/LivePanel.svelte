@@ -81,14 +81,14 @@
 
 <style>
   .live { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  header { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2-5); border-bottom: 1px solid var(--line); }
   .status { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
   .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.open { background: var(--ok); }
   .dot.connecting { background: var(--warn); }
   .dot.ended { background: var(--fail); }
   .feed { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
-  .pad { padding: 10px; margin: 0; }
-  .composer { border-top: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .pad { padding: var(--sp-2-5); margin: 0; }
+  .composer { border-top: 1px solid var(--line); padding: var(--sp-2) var(--sp-2-5); display: flex; flex-direction: column; gap: var(--sp-1-5); }
   .actions { display: flex; align-items: center; justify-content: space-between; }
 </style>

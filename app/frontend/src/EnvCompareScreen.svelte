@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Status from './Status.svelte'
   import ScreenPage from './ScreenPage.svelte'
   // The environments side by side: a row for each variable, a column for each environment. Differing values, missing
   // variables and secrets without a value stand out, so "why does staging act unlike local" is one look, not three
@@ -89,7 +90,7 @@
               <th scope="row" class="name"><code>{r.name}</code></th>
               {#each r.cells as c, i (view.envs[i])}
                 <td class="cell {c.state}" class:warn={c.state === 'missing' || c.state === 'secret-unset'} title={cellLabel(view.envs[i], r.name, c, r.kindsDiffer)}>
-                  <span class="text">{cellText(c)}</span>{#if shownKind(r, c)}<span class="from kind">as {shownKind(r, c)}</span>{/if}{#if c.state === 'inherited'}<span class="from">from {c.source}</span>{/if}
+                  {#if c.state === 'secret'}<Status tone="ok" plain>set</Status>{:else if c.state === 'secret-unset'}<Status tone="warn" plain>no value</Status>{:else if c.state === 'missing'}<Status tone="warn" plain>missing</Status>{:else}<span class="text">{cellText(c)}</span>{/if}{#if shownKind(r, c)}<span class="from kind">as {shownKind(r, c)}</span>{/if}{#if c.state === 'inherited'}<span class="from">from {c.source}</span>{/if}
                 </td>
               {/each}
             </tr>
@@ -103,20 +104,20 @@
 </ScreenPage>
 
 <style>
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 6px; }
+  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
   .err { color: var(--fail-text); font-size: var(--fs-sm); }
   .bar { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0 var(--sp-2); }
   .scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); }
   table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
   th, td { text-align: left; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); vertical-align: top; }
-  thead th { position: sticky; top: 0; background: var(--raised); font-weight: 600; }
+  thead th { position: sticky; top: 0; background: var(--raised); font-weight: var(--fw-strong); }
   tbody tr:last-child > * { border-bottom: 0; }
-  .name { font-weight: 500; white-space: nowrap; }
+  .name { font-weight: var(--fw-strong); white-space: nowrap; }
   .cell { font-family: var(--mono); overflow-wrap: anywhere; max-width: 28ch; }
   .differs .cell.set, .differs .cell.inherited, .differs .cell.secret, .differs .cell.secret-unset { background: var(--tint-accent); }
   .cell.inherited .text { font-style: italic; }
   .kind { color: var(--text); }
-  .from { display: block; color: var(--muted); font: var(--fs-xs) var(--font, system-ui); }
+  .from { display: block; color: var(--muted); font: var(--fs-sm) var(--font, system-ui); }
   .cell.warn, .gap { color: var(--warn); }
   .cell.secret { color: var(--ok); }
   .none { text-align: center; color: var(--muted); padding: var(--sp-6); }

@@ -236,7 +236,7 @@ describe('the palette reaches the chain builder and the changes review', () => {
     review?.run()
 
     expect(build?.title).toBe('Build a flow that reaches a request…')
-    expect(review?.title).toMatch(/^Review changes/)
+    expect(review?.title).toMatch(/^Quality: Review changes/)
     expect(sent).toEqual(['build-flow', 'review-changes'])
   })
 })

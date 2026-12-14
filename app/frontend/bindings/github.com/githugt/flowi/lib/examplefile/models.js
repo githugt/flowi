@@ -7,8 +7,9 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
- * When is one condition of "used when": the value at Path of the call (body.name, query.page, header.x-token) is
- * missing, present or equals Value.
+ * When is one condition of "used when": the value at Path of the call (body.name, query.page, header.x-token,
+ * path.id) is missing, present, equals Value, contains it, matches it as a regular expression, or (Test jsonpath, Path
+ * body) holds a value at the JSONPath Expr that equals Value. Path "body" alone is the whole body as text.
  */
 export class When {
     /**
@@ -36,6 +37,14 @@ export class When {
              * @type {string | undefined}
              */
             this["value"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Expr is the JSONPath of the jsonpath test, such as $.items[0].id.
+             * @member
+             * @type {string | undefined}
+             */
+            this["expr"] = undefined;
         }
 
         Object.assign(this, $$source);

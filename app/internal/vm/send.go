@@ -52,6 +52,8 @@ type Exchange struct {
 	Extracts []string
 	// Kept says where a response that was not sent just now came from ("saved earlier", "saved paid"); "" otherwise.
 	Kept string
+	// Key names the exchange's file in the stored history (see SessionStore.AppendExchange); "" when it is not stored.
+	Key string
 }
 
 // Send sends requests and keeps the latest exchange.
@@ -438,6 +440,8 @@ type RunLog struct {
 	lines    []string
 	at       []time.Time // when each line was added; zero for a line restored from an earlier session
 	refs     []LogRef    // the flow step each line is about, if any; the same length as lines
+	total    int         // how many lines were ever added: the newest line is number total-1, so a line keeps its number when older ones drop
+	epoch    int         // counts the times the lines were replaced (cleared, restored), so a reader knows what it holds is stale
 	onChange []func()
 }
 
@@ -467,6 +471,7 @@ func (l *RunLog) AddFor(line string, ref LogRef) {
 	l.lines = append(l.lines, line)
 	l.at = append(l.at, time.Now())
 	l.refs = append(l.refs, ref)
+	l.total++
 	if over := len(l.lines) - maxLogLines; over > 0 {
 		l.lines, l.at, l.refs = l.lines[over:], l.at[over:], l.refs[over:]
 	}
@@ -478,6 +483,7 @@ func (l *RunLog) AddFor(line string, ref LogRef) {
 // Clear empties the log.
 func (l *RunLog) Clear() {
 	l.lines, l.at, l.refs = nil, nil, nil
+	l.epoch++
 	for _, f := range l.onChange {
 		f()
 	}
@@ -485,6 +491,24 @@ func (l *RunLog) Clear() {
 
 // Lines are the log's lines, oldest first.
 func (l *RunLog) Lines() []string { return l.lines }
+
+// Seq is the number of lines ever added: the next line gets this number. A reader that holds the lines up to Seq asks
+// SectionsSince for what came after.
+func (l *RunLog) Seq() int { return l.total }
+
+// Epoch changes when the lines were replaced rather than added to (Clear, Restore): what a reader holds is then stale
+// and it must read the whole log again.
+func (l *RunLog) Epoch() int { return l.epoch }
+
+// SectionsSince groups the lines numbered from onwards, as Sections does. A group with no Title carries on the
+// section the reader already holds. ok is false when older lines than the log still has are asked for.
+func (l *RunLog) SectionsSince(from int) (out []LogSection, ok bool) {
+	first := l.total - len(l.lines)
+	if from < first || from > l.total {
+		return nil, false
+	}
+	return l.sectionsFrom(from - first), true
+}
 
 // LogSection is the lines of one send, under its "── time title" line.
 type LogSection struct {
@@ -524,9 +548,13 @@ func entryOf(line string, at time.Time) LogEntry {
 const sectionMark = "── "
 
 // Sections groups the lines by send, oldest first.
-func (l *RunLog) Sections() []LogSection {
+func (l *RunLog) Sections() []LogSection { return l.sectionsFrom(0) }
+
+// sectionsFrom groups the lines from index start on.
+func (l *RunLog) sectionsFrom(start int) []LogSection {
 	var out []LogSection
-	for i, line := range l.lines {
+	for i := start; i < len(l.lines); i++ {
+		line := l.lines[i]
 		if strings.HasPrefix(line, sectionMark) {
 			out = append(out, LogSection{Title: line})
 			continue
@@ -576,7 +604,8 @@ func LineTone(line string) Tone {
 const (
 	maxHistoryBytes = 50 << 20 // what the responses may take, about
 	maxHistoryItems = 500      // and how many, however small
-	keptPerRequest  = 2        // never dropped: the response on screen and the one its changes are marked against
+	keptPerRequest  = 2        // not dropped for the budget: the response on screen and the one its changes are marked against
+	keptCeiling     = 2        // ...but they count: past this many times the budget they go too, oldest first
 )
 
 // History is this session's recent exchanges, newest first.
@@ -586,6 +615,9 @@ type History struct {
 	selected int
 	onChange []func()
 	onAdd    []func()
+	onStore  []func(Exchange) // an exchange was added: it is to be stored
+	onDrop   []func([]string) // exchanges were forgotten on purpose (not trimmed): the keys of their stored files
+	onClear  func()           // the whole history was forgotten
 }
 
 // NewHistory returns an empty history.
@@ -597,6 +629,24 @@ func (h *History) OnChange(f func()) { h.onChange = append(h.onChange, f) }
 // OnAdd registers f to run after an exchange is added (not when one is
 // only opened).
 func (h *History) OnAdd(f func()) { h.onAdd = append(h.onAdd, f) }
+
+// OnStore registers f to run with each exchange that is added, for the code that keeps it between sessions.
+func (h *History) OnStore(f func(Exchange)) { h.onStore = append(h.onStore, f) }
+
+// OnForget registers f to run with the stored keys of exchanges the person removed, and cleared to run when the whole
+// history was cleared: the stored copies go too, not at the next send.
+func (h *History) OnForget(f func(keys []string), cleared func()) {
+	h.onDrop = append(h.onDrop, f)
+	if cleared != nil {
+		prev := h.onClear
+		h.onClear = func() {
+			if prev != nil {
+				prev()
+			}
+			cleared()
+		}
+	}
+}
 
 func (h *History) changed() {
 	for _, f := range h.onChange {
@@ -612,6 +662,7 @@ func (h *History) Add(t flowi.RequestTarget, version string, r engine.SendResult
 		title = fmt.Sprintf("%s %s · %d · %s", historyName(r.Record), versionTitle(version, r.Record.Overlay), r.Record.Status, r.Status)
 	}
 	ex := Exchange{ID: h.nextID, At: time.Now(), Title: title, Target: t, Version: version, Result: r, Checks: checks, Extracts: extracts}
+	ex.Key = exchangeKey(ex.At, ex.ID)
 	h.items = append([]Exchange{ex}, h.items...)
 	h.selected = ex.ID
 	h.trim()
@@ -619,10 +670,19 @@ func (h *History) Add(t flowi.RequestTarget, version string, r engine.SendResult
 	for _, f := range h.onAdd {
 		f()
 	}
+	for _, f := range h.onStore {
+		f(ex)
+	}
 	return ex
 }
 
 // trim drops the oldest exchanges once the newer ones fill the history, keeping the newest few of every request.
+//
+// Those newest few count in the budget too, up to keptCeiling times it (a few huge responses are kept whole). Before:
+// they were never dropped, so a history of many requests, two exchanges each, grew past any limit. Now, past the
+// ceiling, the one each request keeps
+// for its changes to be marked against goes first, oldest first, and then the oldest exchanges that remain; the
+// newest exchange of all stays.
 func (h *History) trim() {
 	size, count := 0, 0
 	of := map[flowi.RequestTarget]int{}
@@ -632,6 +692,37 @@ func (h *History) trim() {
 		of[ex.Target]++
 		return of[ex.Target] > keptPerRequest && (size > maxHistoryBytes || count > maxHistoryItems)
 	})
+	if size <= keptCeiling*maxHistoryBytes && count <= keptCeiling*maxHistoryItems {
+		return
+	}
+	h.trimKept(size, count)
+}
+
+// trimKept drops exchanges that trim protects, until the history is inside its budget again.
+func (h *History) trimKept(size, count int) {
+	rank := map[flowi.RequestTarget]int{}
+	var second, first []int // positions of the older and the newest kept exchange of each request; newest first
+	for i, ex := range h.items {
+		rank[ex.Target]++
+		switch {
+		case i == 0: // the exchange just added is on screen
+		case rank[ex.Target] == 1:
+			first = append(first, i)
+		default:
+			second = append(second, i)
+		}
+	}
+	gone := map[int]bool{}
+	for _, order := range [][]int{second, first} {
+		for k := len(order) - 1; k >= 0 && (size > keptCeiling*maxHistoryBytes || count > keptCeiling*maxHistoryItems); k-- { // oldest first
+			i := order[k]
+			size -= exchangeBytes(h.items[i])
+			count--
+			gone[i] = true
+		}
+	}
+	i := -1
+	h.items = slices.DeleteFunc(h.items, func(Exchange) bool { i++; return gone[i] })
 }
 
 // exchangeBytes estimates the memory an exchange holds.
@@ -663,15 +754,32 @@ func heldBytes(b engine.Body) int {
 // Clear forgets every exchange of the session.
 func (h *History) Clear() {
 	h.items, h.selected = nil, 0
+	if h.onClear != nil {
+		h.onClear()
+	}
 	h.changed()
 }
 
 // Remove forgets one exchange; one that is not there changes nothing.
 func (h *History) Remove(id int) {
+	var keys []string
 	before := len(h.items)
-	h.items = slices.DeleteFunc(h.items, func(ex Exchange) bool { return ex.ID == id })
+	h.items = slices.DeleteFunc(h.items, func(ex Exchange) bool {
+		if ex.ID != id {
+			return false
+		}
+		if ex.Key != "" {
+			keys = append(keys, ex.Key)
+		}
+		return true
+	})
 	if len(h.items) == before {
 		return
+	}
+	if len(keys) > 0 {
+		for _, f := range h.onDrop {
+			f(keys)
+		}
 	}
 	if h.selected == id {
 		h.selected = 0
