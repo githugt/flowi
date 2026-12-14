@@ -90,6 +90,13 @@ describe('the live dot', () => {
 })
 
 describe('trees', () => {
+  it('draw the rows of a group in full while it unrolls, so WebKit does not skip them for good', () => {
+    // Before: the rows of a group opened by hand kept content-visibility: auto while the grid row grew from 0fr;
+    // WebKitGTK never painted them again and the tree showed an empty gap.
+    expect(style(tree)).toContain('.leaf { content-visibility: auto;')
+    expect(style(tree)).toContain('.kids.opening :global(.leaf) { content-visibility: visible; }')
+  })
+
   it('unroll a group opened by hand, not one opened by a search or when the tree is built', () => {
     expect(tree).toContain('opening = !shown && (node.children?.length ?? 0) <= ANIMATED_KIDS')
     expect(tree).toContain('class:opening')

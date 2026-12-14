@@ -260,6 +260,12 @@
   .leaf { content-visibility: auto; contain-intrinsic-size: auto var(--row-h); }
   .item { position: relative; }
   .leaf.flat { contain-intrinsic-size: auto var(--row-h-lg); }
+  /* While a group unrolls (.kids.opening below), its rows are laid out in a grid row growing from nothing. WebKitGTK, the
+     desktop window's engine, then skips them for good: they keep their height, but nothing is painted until the app
+     restarts. A group that unrolls is never long (ANIMATED_KIDS), so its rows are drawn in full while it opens and
+     skipped again once it has opened.
+     Before: a group opened by hand showed an empty gap where its requests were (until the app restarted). */
+  .kids.opening :global(.leaf) { content-visibility: visible; }
   /* A collection row tinted by the custom palette's rainbow (the colour is the palette's; the text stays the theme's). */
   .row[style*="--tint"] { background: color-mix(in srgb, var(--tint) 22%, transparent); }
   .row {
