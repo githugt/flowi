@@ -84,34 +84,27 @@ func renameStepRefs(f *model.Flow, from, to string) {
 func stepsReading(f model.Flow, id string, inside map[string]bool) []string {
 	re := stepRef(id)
 	var out []string
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for i := range list {
-			n := list[i]
-			if !inside[n.ID] {
-				found := false
-				probe := n
-				// Look at this step's own fields only: the steps inside it are visited on their own.
-				probe.Body, probe.Then, probe.Else, probe.Branches = nil, nil, nil, nil
-				probe.Cases = append([]model.Case(nil), n.Cases...)
-				for c := range probe.Cases {
-					probe.Cases[c].Nodes = nil
-				}
-				mapStrings(reflect.ValueOf(&probe).Elem(), func(s string) string {
-					if re.MatchString(s) {
-						found = true
-					}
-					return s
-				})
-				if found {
-					out = append(out, n.ID)
-				}
+	for n := range model.Walk(f.Nodes) {
+		if inside[n.ID] {
+			continue
+		}
+		found := false
+		probe := n
+		// Look at this step's own fields only: the steps inside it are visited on their own.
+		probe.Body, probe.Then, probe.Else, probe.Branches = nil, nil, nil, nil
+		probe.Cases = append([]model.Case(nil), n.Cases...)
+		for c := range probe.Cases {
+			probe.Cases[c].Nodes = nil
+		}
+		mapStrings(reflect.ValueOf(&probe).Elem(), func(s string) string {
+			if re.MatchString(s) {
+				found = true
 			}
-			for _, child := range n.Children() {
-				walk(child)
-			}
+			return s
+		})
+		if found {
+			out = append(out, n.ID)
 		}
 	}
-	walk(f.Nodes)
 	return out
 }

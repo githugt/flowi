@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/engine"
@@ -78,7 +79,7 @@ func TestHistory_Export_and_Restore_should_round_trip_the_exchanges(t *testing.T
 	rec := &engine.Record{RequestPath: "auth/login", Status: 200}
 	h.Add(flowi.RequestTarget{Collection: "C1", Request: "R1"}, "1", engine.SendResult{Status: engine.StatusPassed, Record: rec}, nil)
 	s := vm.NewSessionStore(t.TempDir())
-	if err := s.SaveHistory(h.Export()); err != nil {
+	if err := s.AppendExchange(vm.StoredOf(h.Items()[0])); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := s.LoadHistory()
@@ -114,7 +115,7 @@ func TestSession_DropHistory_should_remove_log_and_history_but_keep_the_tabs(t *
 	s := vm.NewSessionStore(t.TempDir())
 	_ = s.SaveTabs([]string{"a"})
 	_ = s.SaveLog([]string{"l"})
-	_ = s.SaveHistory([]vm.StoredExchange{{Title: "h"}})
+	_ = s.AppendExchange(vm.StoredExchange{ID: 1, Title: "h"})
 
 	dropErr := s.DropHistory()
 	lines, _ := s.LoadLog()
@@ -180,8 +181,8 @@ func TestHistory_should_keep_at_most_a_fixed_number_of_exchanges_when_exporting_
 
 	h.Restore(stored)
 
-	if len(h.Items()) != vm.MaxStoredHistory || len(h.Export()) != vm.MaxStoredHistory {
-		t.Fatalf("items %d exported %d", len(h.Items()), len(h.Export()))
+	if len(h.Items()) != vm.MaxStoredHistory {
+		t.Fatalf("items %d", len(h.Items()))
 	}
 }
 
@@ -231,28 +232,24 @@ func TestSession_WelcomeShown_should_be_false_until_marked_and_then_stay_true(t 
 	}
 }
 
-func TestHistory_Export_should_drop_big_bodies_and_the_oldest_over_budget(t *testing.T) {
+func TestSessionStore_AppendExchange_should_drop_big_bodies_and_keep_the_size_and_digest(t *testing.T) {
 	// Before: 50 responses of 1 MiB were all stored, and rewritten on every send.
-	h := vm.NewHistory()
-	add := func(n int) {
-		rec := &engine.Record{Body: engine.Body{Text: strings.Repeat("x", n), Size: int64(n), SHA256: "abc"}}
-		h.Add(flowi.RequestTarget{}, "1", engine.SendResult{Record: rec}, nil)
+	s := vm.NewSessionStore(t.TempDir())
+	rec := func(n int) *engine.Record {
+		return &engine.Record{Body: engine.Body{Text: strings.Repeat("x", n), Size: int64(n), SHA256: "abc"}}
 	}
-	add(1 << 20)   // oldest, over the one-body limit
-	add(200 << 10) // fits
-	add(100)       // newest
+	_ = s.AppendExchange(vm.StoredExchange{ID: 1, At: time.Unix(1, 0), Record: rec(1 << 20)})
+	_ = s.AppendExchange(vm.StoredExchange{ID: 2, At: time.Unix(2, 0), Record: rec(200 << 10)})
+	_ = s.AppendExchange(vm.StoredExchange{ID: 3, At: time.Unix(3, 0), Record: rec(100)})
 
-	stored := h.Export() // newest first
+	stored, err := s.LoadHistory() // newest first
 
-	if b := stored[0].Record.Body; b.Text == "" || b.Dropped != "" {
-		t.Fatalf("newest body %+v", b)
-	}
 	big := stored[2].Record.Body
+	if err != nil || len(stored) != 3 || stored[0].Record.Body.Text == "" || stored[1].Record.Body.Text == "" {
+		t.Fatalf("err %v, stored %d", err, len(stored))
+	}
 	if big.Text != "" || big.Dropped == "" || big.Size != 1<<20 || big.SHA256 != "abc" {
 		t.Fatalf("big body %+v: want content gone, size and digest kept", big)
-	}
-	if len(h.Items()[2].Result.Record.Body.Text) != 1<<20 {
-		t.Fatal("the history in memory must keep its body")
 	}
 }
 

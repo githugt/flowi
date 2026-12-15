@@ -84,15 +84,19 @@ func (s *RequestService) SetSnippetExclude(node string, exclude bool) {
 
 // UsedBy runs impact analysis for the request: where it is called from.
 func (s *RequestService) UsedBy(node string) UsedByView {
+	w := s.app.watch()
 	ch := make(chan *vm.UsedBy, 1)
 	s.with(node, func(o *openRequest) {
 		u := vm.NewUsedBy(s.app.backend, s.app.worker, o.req.Target())
 		u.OnChange(func() { ch <- u })
 		u.Load()
 	})
-	u, ok := <-ch
+	u, werr := await(w, ch)
+	if werr != nil {
+		return UsedByView{}
+	}
 	v := UsedByView{Rows: []UsedByRow{}}
-	if !ok {
+	if u == nil {
 		return v
 	}
 	s.app.actor.Do(func() {
@@ -112,6 +116,7 @@ func (s *RequestService) UsedBy(node string) UsedByView {
 // are fine today, one line each. None (an empty list) means saving breaks nothing, or the check could not be made: it
 // never holds a save up. The window asks before it saves a request that has consumers.
 func (s *RequestService) BreakingChanges(node string) []string {
+	w := s.app.watch()
 	ch := make(chan *vm.SaveImpact, 1)
 	open := false
 	s.with(node, func(o *openRequest) {
@@ -124,7 +129,10 @@ func (s *RequestService) BreakingChanges(node string) []string {
 	if !open {
 		return out
 	}
-	c := <-ch
+	c, werr := await(w, ch)
+	if werr != nil {
+		return out
+	}
 	s.app.actor.Do(func() { out = append(out, c.Lines()...) })
 	return out
 }
@@ -145,6 +153,7 @@ func flowRow(ws *vm.Workspace, collection model.ID, path string) string {
 
 // Cookies lists the cookies of the request's collection.
 func (s *RequestService) Cookies(node string) CookiesView {
+	w := s.app.watch()
 	ch := make(chan *vm.Cookies, 1)
 	s.with(node, func(o *openRequest) {
 		c := vm.NewCookies(s.app.backend, s.app.worker, o.req.Collection().Manifest.ID)
@@ -156,7 +165,10 @@ func (s *RequestService) Cookies(node string) CookiesView {
 		})
 		c.Load()
 	})
-	c := <-ch
+	c, werr := await(w, ch)
+	if werr != nil {
+		return CookiesView{}
+	}
 	v := CookiesView{Cookies: []CookieView{}}
 	s.app.actor.Do(func() {
 		v.Error = c.Err()
@@ -232,9 +244,9 @@ func (s *RequestService) ShowStored(node, version, name string) string {
 			problem = vm.ErrorText(err)
 			return
 		}
-		ex := vm.Exchange{At: rec.At, Title: "Saved " + name + " · v" + version, Target: o.req.Target(), Version: version, Result: engine.SendResult{Status: engine.StatusPassed, Record: &rec}}
+		ex := vm.Exchange{At: rec.At, Title: "Saved " + name + " · v" + version, Target: o.req.Target(), Version: version, Result: engine.SendResult{Status: engine.StatusPassed, Record: &rec}, Kept: "saved " + name}
 		o.shown = &ex
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 	return problem
 }
@@ -347,7 +359,7 @@ const bigPin = 1 << 20
 // Before: a binary response pinned as an empty body and a 10 MiB JSON body was committed, and neither was said.
 func pinBodyNote(b engine.Body) string {
 	switch {
-	case b.Size > 0 && b.Text == "" && b.JSON == nil:
+	case b.Size > 0 && b.Text == "" && b.Parsed() == nil:
 		return "The body is binary or too large to keep as text, so only the headers are pinned."
 	case b.Size >= bigPin:
 		return "The body is " + vm.SizeText(b.Size) + ", and it is committed with the collection."

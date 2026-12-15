@@ -1,0 +1,14 @@
+# --skip-step is checked before the run: skipping a step whose result a later step reads is reported (FLW-RUN-022).
+# Before: CheckSkips existed in the library and nothing called it, so a skip that broke the flow was found only mid-run.
+env FLOWI_SECRET_LOCAL_PASSWORD=$PASSWORD
+exec flowi workspace mount ./example
+
+! exec flowi run user-creation --env local --skip-step login
+stderr 'FLW-RUN-022'
+stderr 'login'
+! stdout '^✓'
+! stderr $PASSWORD
+
+# The flags that run many flows do not take it.
+! exec flowi run --all --skip-step login
+stderr 'one saved flow'

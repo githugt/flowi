@@ -26,6 +26,9 @@ type OperationCoverage struct {
 	Statuses   []StatusSeen // the statuses the description documents
 	Read       []string     // response fields a flow reads, as JSONPaths ($.user.id)
 	Unread     []string     // response fields no flow reads
+	// Undocumented are the statuses a run got from the operation that its description does not document (an
+	// API that answers 500 where the description promises 200 and 404).
+	Undocumented []int
 }
 
 // StatusSeen is a documented status and whether a recorded run ever got it.
@@ -39,6 +42,8 @@ type Totals struct {
 	Operations, Used       int
 	Statuses, SeenStatuses int
 	Fields, ReadFields     int
+	// UndocumentedStatuses counts the statuses runs got that no description documents.
+	UndocumentedStatuses int
 }
 
 // Totals adds the operations up.
@@ -55,6 +60,7 @@ func (c Coverage) Totals() Totals {
 				t.SeenStatuses++
 			}
 		}
+		t.UndocumentedStatuses += len(op.Undocumented)
 		t.Fields += len(op.Read) + len(op.Unread)
 		t.ReadFields += len(op.Read)
 	}
@@ -104,6 +110,7 @@ func operationCoverage(ix *index, c model.Collection, r model.Request, v model.R
 		op.Statuses = append(op.Statuses, StatusSeen{Status: s.Status, Seen: seen[seenKey{request: r.ID, version: v.Label}][s.Status]})
 	}
 	slices.SortFunc(op.Statuses, func(a, b StatusSeen) int { return a.Status - b.Status })
+	op.Undocumented = undocumentedStatuses(contract, seen[seenKey{request: r.ID, version: v.Label}])
 	op.Read, op.Unread = splitFields(successFields(contract.Samples), reads)
 	return op
 }

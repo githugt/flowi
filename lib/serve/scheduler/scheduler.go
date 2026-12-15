@@ -39,7 +39,10 @@ type Options struct {
 	Await func(ctx context.Context, id string) (runs.Record, bool)
 	// Post sends an alert's JSON to an address (default: an HTTP POST with a ten-second limit, no redirects).
 	Post func(ctx context.Context, addr string, body []byte) error
-	// Getenv reads an environment variable for an env:NAME address (default: the process environment).
+	// Environ is the environment env:NAME addresses are read from, as "NAME=value" entries (the caller passes
+	// settings.ProcessEnviron()); nil means no variables are set.
+	Environ []string
+	// Getenv reads an environment variable for an env:NAME address; it replaces Environ when set.
 	Getenv func(string) string
 }
 
@@ -70,7 +73,7 @@ func New(o Options) *Scheduler {
 		o.Post = httpPost
 	}
 	if o.Getenv == nil {
-		o.Getenv = defaultGetenv
+		o.Getenv = environGetenv(o.Environ)
 	}
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -158,14 +161,19 @@ func (s *Scheduler) untilNext(next []time.Time, now time.Time) (time.Duration, b
 }
 
 // claimed reports whether this instance may run the tick scheduled at at.
-func (s *Scheduler) claimed(j Job, at time.Time) bool {
+// The claim is bounded by claimTimeout and ends early with ctx, so stopping the scheduler does not wait for a slow
+// store. Before: it used context.Background(), which no shutdown could cancel.
+func (s *Scheduler) claimed(ctx context.Context, j Job, at time.Time) bool {
 	if s.opts.Claim == nil {
 		return true
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), claimTimeout)
+	ctx, cancel := context.WithTimeout(ctx, claimTimeout)
 	defer cancel()
 	key := "tick:" + j.Name + ":" + strconv.FormatInt(at.Unix(), 10)
 	ok, err := s.opts.Claim(ctx, key, claimTTL)
+	if err != nil && ctx.Err() != nil {
+		return false // the scheduler is stopping: no run starts after that
+	}
 	if err != nil {
 		s.opts.Logger.Warn("claiming a tick failed; running it anyway", "Event", "ScheduleClaimFailed", "Schedule", j.Name, "Error", err)
 		return true
@@ -177,7 +185,7 @@ func (s *Scheduler) claimed(j Job, at time.Time) bool {
 }
 
 func (s *Scheduler) fire(ctx context.Context, j Job, at time.Time) {
-	if !s.claimed(j, at) {
+	if !s.claimed(ctx, j, at) {
 		return
 	}
 	inputs := make(map[string]string, len(j.Inputs))

@@ -14,12 +14,12 @@ import (
 )
 
 func jarPath(w *Workspace) string {
-	return filepath.Join(w.DataDir(w.Collections()[0].Manifest.ID), "cookies", "jar.json")
+	return filepath.Join(w.Collections().DataDir(w.Collections().List()[0].Manifest.ID), "cookies", "jar.json")
 }
 
 func storeCookiesIn(t *testing.T, w *Workspace, where string) {
 	t.Helper()
-	if err := w.SetSetting(settings.LayerUser, "cookies.storage", where); err != nil {
+	if err := w.Settings().Set(settings.LayerUser, "cookies.storage", where); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -28,13 +28,13 @@ func storeCookiesIn(t *testing.T, w *Workspace, where string) {
 func TestCookies_Given_storage_memory_Then_nothing_is_written_and_the_jar_lasts_for_the_process(t *testing.T) {
 	w := demoWorkspace(t)
 	storeCookiesIn(t, w, "memory")
-	store := w.cookieStore(w.Collections()[0].Manifest.ID)
+	store := w.cookieStore(w.Collections().List()[0].Manifest.ID)
 
 	seed := seededCookies(t)
 	if err := store.Write(seed); err != nil {
 		t.Fatal(err)
 	}
-	got, err := w.Cookies("")
+	got, err := w.Sending().Cookies("")
 
 	if err != nil || len(got) != 2 {
 		t.Fatalf("cookies %+v err %v", got, err)
@@ -48,12 +48,12 @@ func TestCookies_Given_storage_encrypted_Then_the_jar_is_in_the_vault_and_not_in
 	w := demoWorkspace(t)
 	w.opts.Environ = []string{"FLOWI_VAULT_KEY=test-passphrase"}
 	storeCookiesIn(t, w, "encrypted")
-	store := w.cookieStore(w.Collections()[0].Manifest.ID)
+	store := w.cookieStore(w.Collections().List()[0].Manifest.ID)
 
 	if err := store.Write(seededCookies(t)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := w.Cookies("")
+	got, err := w.Sending().Cookies("")
 
 	if err != nil || len(got) != 2 || got[0].Value != "abc" {
 		t.Fatalf("cookies %+v err %v", got, err)
@@ -73,9 +73,9 @@ func TestCookies_Given_the_setting_changes_from_file_Then_the_next_write_moves_t
 	seedJar(t, w)
 	storeCookiesIn(t, w, "memory")
 
-	before, _ := w.Cookies("") // still read from the plain file
-	err := w.DeleteCookie("", before[0].Key)
-	after, _ := w.Cookies("")
+	before, _ := w.Sending().Cookies("") // still read from the plain file
+	err := w.Sending().DeleteCookie("", before[0].Key)
+	after, _ := w.Sending().Cookies("")
 
 	if err != nil || len(before) != 2 || len(after) != 1 || after[0].Name != "theme" {
 		t.Fatalf("before %+v after %+v err %v", before, after, err)
@@ -89,12 +89,12 @@ func TestClearCookies_should_clear_whichever_place_holds_them(t *testing.T) {
 	w := demoWorkspace(t)
 	seedJar(t, w)
 	storeCookiesIn(t, w, "memory")
-	_ = w.cookieStore(w.Collections()[0].Manifest.ID).Write(seededCookies(t))
+	_ = w.cookieStore(w.Collections().List()[0].Manifest.ID).Write(seededCookies(t))
 
-	if err := w.ClearCookies(""); err != nil {
+	if err := w.Sending().ClearCookies(""); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := w.Cookies("")
+	got, _ := w.Sending().Cookies("")
 
 	if len(got) != 0 {
 		t.Fatalf("cookies %+v", got)

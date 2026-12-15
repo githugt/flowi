@@ -51,14 +51,14 @@ type keptStep struct {
 
 // hookBackend is the backend for the hook documents: they have no file, so
 // they have no layout to load.
-type hookBackend struct{ Backend }
+type hookBackend struct{ FlowsBackend }
 
 func (hookBackend) FlowLayout(flowi.FlowTarget) (model.Layout, diag.List, error) {
 	return model.Layout{}, nil, nil
 }
 
 // NewHookEditor opens the hooks of req.
-func NewHookEditor(b Backend, w *Worker, req *Request) *HookEditor {
+func NewHookEditor(b FlowsBackend, w *Worker, req *Request) *HookEditor {
 	e := &HookEditor{req: req, docs: map[HookPhase]*FlowDoc{}, kept: map[HookPhase][]keptStep{}, firstInline: map[HookPhase]int{}}
 	hooks := req.Hooks()
 	for phase, steps := range map[HookPhase][]model.HookStep{PhasePre: hooks.Pre, PhasePost: hooks.Post, PhaseMessage: hooks.Message} {

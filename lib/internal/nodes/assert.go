@@ -80,7 +80,7 @@ const (
 // the reader had to run the request again to find the value. Secrets are never shown: a reference to secret.* is left
 // out, and so is any value that was built from one.
 func Saw(check string, scope template.Scope) string {
-	refs, err := template.References(check, true)
+	refs, err := scope.Cache.References(check, true)
 	if err != nil {
 		return ""
 	}
@@ -93,7 +93,7 @@ func Saw(check string, scope template.Scope) string {
 			continue
 		}
 		dotted := strings.Join(ref.Path, ".")
-		tpl, err := template.Parse("{{" + dotted + "}}")
+		tpl, err := scope.Cache.Parse("{{" + dotted + "}}")
 		if err != nil {
 			continue
 		}
@@ -181,7 +181,7 @@ func runProblemCheck(n model.Node, s *State, step string, warn bool) diag.List {
 
 // receivedBy is the status, Content-Type and body of what request step `step` received, read from the run's node outputs.
 func receivedBy(s *State, step string) (status int, contentType string, body any, ok bool) {
-	tpl, err := template.Parse("{{nodes." + step + "}}")
+	tpl, err := s.Exprs.Parse("{{nodes." + step + "}}")
 	if err != nil || s.Scope == nil {
 		return 0, "", nil, false
 	}

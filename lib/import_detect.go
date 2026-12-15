@@ -3,7 +3,6 @@
 package flowi
 
 import (
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -49,44 +48,11 @@ func DetectImportKind(name string, head []byte) (Detected, bool) {
 	if t == "" {
 		return Detected{}, false
 	}
-	ext := strings.ToLower(filepath.Ext(name))
-	switch {
-	case reCurl.MatchString(t):
-		return Detected{ImportCurl, "a curl command"}, true
-	case ext == ".proto" || (ext == "" && reProto.MatchString(text) && !strings.HasPrefix(t, "{")):
-		return Detected{ImportProto, "a gRPC .proto file"}, true
-	case ext == ".http" || ext == ".rest" || firstLineIsRequest(t):
-		return Detected{ImportHTTP, "a .http file"}, true
-	case ext == ".mmd" || ext == ".mermaid" || reMermaid.MatchString(firstLines(t, 3)):
-		return Detected{ImportMermaid, "a Mermaid flowchart"}, true
-	}
-	if m := reArazzo.FindStringSubmatch(text); m != nil {
-		return Detected{ImportArazzo, "Arazzo " + m[1]}, true
-	}
-	if m := reOpenRPC.FindStringSubmatch(text); m != nil {
-		return Detected{ImportOpenRPC, "OpenRPC " + m[1]}, true
-	}
-	if m := reAsyncAPI.FindStringSubmatch(text); m != nil {
-		return Detected{ImportAsyncAPI, "AsyncAPI " + m[1]}, true
-	}
-	if m := reOpenAPI.FindStringSubmatch(text); m != nil {
-		label := "OpenAPI " + m[2]
-		if m[1] == "swagger" {
-			label = "Swagger " + m[2]
+	doc := detectDoc{ext: extOf(name), text: text, t: t}
+	for _, spec := range detectOrder() {
+		if label, ok := spec.detect(doc); ok {
+			return Detected{spec.Kind, label}, true
 		}
-		return Detected{ImportOpenAPI, label}, true
-	}
-	switch {
-	case reHARLog.MatchString(text) && reHAREntry.MatchString(text):
-		return Detected{ImportHAR, "a HAR file"}, true
-	case rePostman.MatchString(text):
-		return Detected{ImportPostman, "a Postman export"}, true
-	case reInsomnia4.MatchString(text) || reInsomnia5.MatchString(text):
-		return Detected{ImportInsomnia, "an Insomnia export"}, true
-	case reThunder.MatchString(text) && strings.HasPrefix(t, "{"):
-		return Detected{ImportThunderClient, "a Thunder Client export"}, true
-	case (strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[")) && reHopp.MatchString(text) && reHoppShape.MatchString(text):
-		return Detected{ImportHoppscotch, "a Hoppscotch export"}, true
 	}
 	return Detected{}, false
 }

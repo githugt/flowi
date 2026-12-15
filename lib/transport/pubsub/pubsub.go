@@ -12,6 +12,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,7 +56,7 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 	if err != nil {
 		return transport.Result{}, err
 	}
-	opts, err := clientOptions(op.Binding)
+	opts, err := clientOptions(op.Binding, op.Root, op.AllowOutsideRoot)
 	if err != nil {
 		return transport.Result{}, err
 	}
@@ -117,7 +119,7 @@ func publish(ctx context.Context, client *ps.Client, op transport.Operation) (st
 
 func sentMessage(op transport.Operation, id string) *transport.Message {
 	m := *op.Send
-	m.Direction, m.At = "sent", op.Now()
+	m.Direction, m.At = transport.DirectionSent, op.Now()
 	m.Headers = append(append([]transport.Header(nil), m.Headers...), transport.Header{Name: "message_id", Value: id})
 	return &m
 }
@@ -138,7 +140,7 @@ func pull(ctx context.Context, client *ps.Client, op transport.Operation, ownID 
 	settle := func(ctx context.Context, kept, others []string) error {
 		return settleAcks(ctx, api, name, kept, others)
 	}
-	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return headerValue(m, "message_id") }, pump, settle)
+	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, pump, settle)
 }
 
 func subscriptionName(project, channel string) string {
@@ -201,29 +203,20 @@ func received(m *pubsubpb.PubsubMessage, at time.Time) transport.Message {
 		headers = append(headers, transport.Header{Name: "ordering_key", Value: m.GetOrderingKey()})
 	}
 	attrs := m.GetAttributes()
-	for _, name := range sortedKeys(attrs) {
+	for _, name := range slices.Sorted(maps.Keys(attrs)) {
 		headers = append(headers, transport.Header{Name: name, Value: attrs[name]})
 	}
-	return transport.Message{Direction: "received", At: at, Headers: headers, Body: m.GetData()}
-}
-
-func headerValue(m transport.Message, name string) string {
-	for _, h := range m.Headers {
-		if h.Name == name {
-			return h.Value
-		}
-	}
-	return ""
+	return transport.Message{Direction: transport.DirectionReceived, At: at, Headers: headers, Body: m.GetData()}
 }
 
 // clientOptions turns the binding into client options: an emulator endpoint
 // (no credentials), or the explicit credentials, or none (Application
 // Default Credentials).
-func clientOptions(binding map[string]string) ([]option.ClientOption, error) {
+func clientOptions(binding map[string]string, root string, outside bool) ([]option.ClientOption, error) {
 	var creds option.ClientOption
 	if binding["auth"] == model.AuthExplicit {
 		var err error
-		if creds, err = explicitCredentials(binding["credentials_json"]); err != nil {
+		if creds, err = explicitCredentials(binding["credentials_json"], root, outside); err != nil {
 			return nil, err
 		}
 	}

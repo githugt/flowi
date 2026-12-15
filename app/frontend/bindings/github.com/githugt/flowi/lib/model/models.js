@@ -551,8 +551,8 @@ export class Dataset {
         }
         if (!("Writes" in $$source)) {
             /**
-             * Writes lets this query change data: the read-only guards are off for it. Off is the default; the setting
-             * datasets.allow_writes does the same for every query.
+             * Writes asks for this query to change data. It takes effect only when the personal setting
+             * datasets.allow_writes is on as well (a collection file cannot turn that on), and never under datasets.read_only.
              * @member
              * @type {boolean}
              */
@@ -1241,6 +1241,40 @@ export class Node {
              */
             this["ArrowStyle"] = "";
         }
+        if (!("Note" in $$source)) {
+            /**
+             * Note is a line of text the canvas shows above the step. It is not a step: no arrow reaches it, a run never reads
+             * it, and the flow's logic does not depend on it. Like Color it is a view only.
+             * @member
+             * @type {string}
+             */
+            this["Note"] = "";
+        }
+        if (!("Group" in $$source)) {
+            /**
+             * Group names the group of steps this step is drawn in, "" for none: neighbouring steps of one list with the same
+             * Group are drawn in one named box that can be folded and shows how its steps went. A group is for the people
+             * reading the flow: it changes nothing about the run. GroupColor and GroupNote belong to the group; the first
+             * step of the group says what they are, and the canvas keeps them the same on every step of it.
+             * @member
+             * @type {string}
+             */
+            this["Group"] = "";
+        }
+        if (!("GroupColor" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["GroupColor"] = "";
+        }
+        if (!("GroupNote" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["GroupNote"] = "";
+        }
         if (!("Skipped" in $$source)) {
             /**
              * Skipped says the step does not run, in any run of the flow, until the mark is taken off: the step and
@@ -1330,15 +1364,15 @@ export class Node {
         const $$createField4_0 = $$createType13;
         const $$createField5_0 = $$createType13;
         const $$createField6_0 = $$createType13;
-        const $$createField19_0 = $$createType19;
-        const $$createField20_0 = $$createType21;
-        const $$createField21_0 = $$createType12;
-        const $$createField22_0 = $$createType23;
-        const $$createField23_0 = $$createType12;
-        const $$createField24_0 = $$createType12;
-        const $$createField25_0 = $$createType25;
-        const $$createField26_0 = $$createType27;
-        const $$createField27_0 = $$createType8;
+        const $$createField23_0 = $$createType19;
+        const $$createField24_0 = $$createType21;
+        const $$createField25_0 = $$createType12;
+        const $$createField26_0 = $$createType23;
+        const $$createField27_0 = $$createType12;
+        const $$createField28_0 = $$createType12;
+        const $$createField29_0 = $$createType25;
+        const $$createField30_0 = $$createType27;
+        const $$createField31_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Needs" in $$parsedSource) {
             $$parsedSource["Needs"] = $$createField4_0($$parsedSource["Needs"]);
@@ -1350,31 +1384,31 @@ export class Node {
             $$parsedSource["AfterOutcome"] = $$createField6_0($$parsedSource["AfterOutcome"]);
         }
         if ("Request" in $$parsedSource) {
-            $$parsedSource["Request"] = $$createField19_0($$parsedSource["Request"]);
+            $$parsedSource["Request"] = $$createField23_0($$parsedSource["Request"]);
         }
         if ("Subflow" in $$parsedSource) {
-            $$parsedSource["Subflow"] = $$createField20_0($$parsedSource["Subflow"]);
+            $$parsedSource["Subflow"] = $$createField24_0($$parsedSource["Subflow"]);
         }
         if ("Body" in $$parsedSource) {
-            $$parsedSource["Body"] = $$createField21_0($$parsedSource["Body"]);
+            $$parsedSource["Body"] = $$createField25_0($$parsedSource["Body"]);
         }
         if ("Branches" in $$parsedSource) {
-            $$parsedSource["Branches"] = $$createField22_0($$parsedSource["Branches"]);
+            $$parsedSource["Branches"] = $$createField26_0($$parsedSource["Branches"]);
         }
         if ("Then" in $$parsedSource) {
-            $$parsedSource["Then"] = $$createField23_0($$parsedSource["Then"]);
+            $$parsedSource["Then"] = $$createField27_0($$parsedSource["Then"]);
         }
         if ("Else" in $$parsedSource) {
-            $$parsedSource["Else"] = $$createField24_0($$parsedSource["Else"]);
+            $$parsedSource["Else"] = $$createField28_0($$parsedSource["Else"]);
         }
         if ("Cases" in $$parsedSource) {
-            $$parsedSource["Cases"] = $$createField25_0($$parsedSource["Cases"]);
+            $$parsedSource["Cases"] = $$createField29_0($$parsedSource["Cases"]);
         }
         if ("Values" in $$parsedSource) {
-            $$parsedSource["Values"] = $$createField26_0($$parsedSource["Values"]);
+            $$parsedSource["Values"] = $$createField30_0($$parsedSource["Values"]);
         }
         if ("Params" in $$parsedSource) {
-            $$parsedSource["Params"] = $$createField27_0($$parsedSource["Params"]);
+            $$parsedSource["Params"] = $$createField31_0($$parsedSource["Params"]);
         }
         return new Node(/** @type {Partial<Node>} */($$parsedSource));
     }
@@ -1682,6 +1716,15 @@ export class RequestVersion {
              */
             this["URL"] = "";
         }
+        if (!("Connection" in $$source)) {
+            /**
+             * Connection names the connection (flowi.yaml or workspace.yaml) the start of the address is taken from. It is a note
+             * for Flowi: the address itself is written out above, so the file means the same without it (see Connection).
+             * @member
+             * @type {string}
+             */
+            this["Connection"] = "";
+        }
         if (!("Query" in $$source)) {
             /**
              * @member
@@ -1725,6 +1768,15 @@ export class RequestVersion {
              * @type {string}
              */
             this["Expect"] = "";
+        }
+        if (!("Trace" in $$source)) {
+            /**
+             * Trace are assertions on the distributed trace the request produced, read from the tracing backend (trace.url)
+             * after the response. A request that has them sends a traceparent header naming a trace of its own (unless the request sets one), so the checks see only its trace. HTTP requests only.
+             * @member
+             * @type {TraceCheck[]}
+             */
+            this["Trace"] = [];
         }
         if (!("Outcomes" in $$source)) {
             /**
@@ -1823,62 +1875,66 @@ export class RequestVersion {
      * @returns {RequestVersion}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType5;
         const $$createField5_0 = $$createType5;
-        const $$createField6_0 = $$createType6;
-        const $$createField7_0 = $$createType32;
-        const $$createField8_0 = $$createType13;
-        const $$createField10_0 = $$createType30;
-        const $$createField11_0 = $$createType33;
-        const $$createField12_0 = $$createType35;
-        const $$createField13_0 = $$createType5;
-        const $$createField15_0 = $$createType37;
-        const $$createField16_0 = $$createType39;
-        const $$createField17_0 = $$createType41;
-        const $$createField18_0 = $$createType43;
-        const $$createField19_0 = $$createType45;
+        const $$createField6_0 = $$createType5;
+        const $$createField7_0 = $$createType6;
+        const $$createField8_0 = $$createType32;
+        const $$createField9_0 = $$createType13;
+        const $$createField11_0 = $$createType34;
+        const $$createField12_0 = $$createType30;
+        const $$createField13_0 = $$createType35;
+        const $$createField14_0 = $$createType37;
+        const $$createField15_0 = $$createType5;
+        const $$createField17_0 = $$createType39;
+        const $$createField18_0 = $$createType41;
+        const $$createField19_0 = $$createType43;
+        const $$createField20_0 = $$createType45;
+        const $$createField21_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Query" in $$parsedSource) {
-            $$parsedSource["Query"] = $$createField4_0($$parsedSource["Query"]);
+            $$parsedSource["Query"] = $$createField5_0($$parsedSource["Query"]);
         }
         if ("Headers" in $$parsedSource) {
-            $$parsedSource["Headers"] = $$createField5_0($$parsedSource["Headers"]);
+            $$parsedSource["Headers"] = $$createField6_0($$parsedSource["Headers"]);
         }
         if ("Body" in $$parsedSource) {
-            $$parsedSource["Body"] = $$createField6_0($$parsedSource["Body"]);
+            $$parsedSource["Body"] = $$createField7_0($$parsedSource["Body"]);
         }
         if ("Extract" in $$parsedSource) {
-            $$parsedSource["Extract"] = $$createField7_0($$parsedSource["Extract"]);
+            $$parsedSource["Extract"] = $$createField8_0($$parsedSource["Extract"]);
         }
         if ("Assert" in $$parsedSource) {
-            $$parsedSource["Assert"] = $$createField8_0($$parsedSource["Assert"]);
+            $$parsedSource["Assert"] = $$createField9_0($$parsedSource["Assert"]);
+        }
+        if ("Trace" in $$parsedSource) {
+            $$parsedSource["Trace"] = $$createField11_0($$parsedSource["Trace"]);
         }
         if ("Outcomes" in $$parsedSource) {
-            $$parsedSource["Outcomes"] = $$createField10_0($$parsedSource["Outcomes"]);
+            $$parsedSource["Outcomes"] = $$createField12_0($$parsedSource["Outcomes"]);
         }
         if ("Settings" in $$parsedSource) {
-            $$parsedSource["Settings"] = $$createField11_0($$parsedSource["Settings"]);
+            $$parsedSource["Settings"] = $$createField13_0($$parsedSource["Settings"]);
         }
         if ("Hooks" in $$parsedSource) {
-            $$parsedSource["Hooks"] = $$createField12_0($$parsedSource["Hooks"]);
+            $$parsedSource["Hooks"] = $$createField14_0($$parsedSource["Hooks"]);
         }
         if ("Variables" in $$parsedSource) {
-            $$parsedSource["Variables"] = $$createField13_0($$parsedSource["Variables"]);
+            $$parsedSource["Variables"] = $$createField15_0($$parsedSource["Variables"]);
         }
         if ("Auth" in $$parsedSource) {
-            $$parsedSource["Auth"] = $$createField15_0($$parsedSource["Auth"]);
+            $$parsedSource["Auth"] = $$createField17_0($$parsedSource["Auth"]);
         }
         if ("Async" in $$parsedSource) {
-            $$parsedSource["Async"] = $$createField16_0($$parsedSource["Async"]);
+            $$parsedSource["Async"] = $$createField18_0($$parsedSource["Async"]);
         }
         if ("GRPC" in $$parsedSource) {
-            $$parsedSource["GRPC"] = $$createField17_0($$parsedSource["GRPC"]);
+            $$parsedSource["GRPC"] = $$createField19_0($$parsedSource["GRPC"]);
         }
         if ("Dataset" in $$parsedSource) {
-            $$parsedSource["Dataset"] = $$createField18_0($$parsedSource["Dataset"]);
+            $$parsedSource["Dataset"] = $$createField20_0($$parsedSource["Dataset"]);
         }
         if ("File" in $$parsedSource) {
-            $$parsedSource["File"] = $$createField19_0($$parsedSource["File"]);
+            $$parsedSource["File"] = $$createField21_0($$parsedSource["File"]);
         }
         return new RequestVersion(/** @type {Partial<RequestVersion>} */($$parsedSource));
     }
@@ -2041,6 +2097,96 @@ export class SubflowCall {
     }
 }
 
+/**
+ * TraceCheck is one `trace:` entry of a request version: an assertion on the distributed trace the system produced
+ * for the request, read from the tracing backend after the response. It names a span and says what must hold of the
+ * spans with that name. Every condition set must hold; with none set, the span must exist.
+ * 
+ * 	trace:
+ * 	  - span: POST /orders
+ * 	    count: 1
+ * 	    max_duration: 200ms
+ * 	    attributes: {http.status_code: 201}
+ * 	  - span: cache.get
+ * 	    exists: false
+ * 	  - no_errors: true
+ */
+export class TraceCheck {
+    /**
+     * Creates a new TraceCheck instance.
+     * @param {Partial<TraceCheck>} [$$source = {}] - The source object to create the TraceCheck.
+     */
+    constructor($$source = {}) {
+        if (!("Span" in $$source)) {
+            /**
+             * Span is the span name to look for: exact, or with * standing for any run of characters ("db.*"). Empty means
+             * every span, which only no_errors can check.
+             * @member
+             * @type {string}
+             */
+            this["Span"] = "";
+        }
+        if (!("Exists" in $$source)) {
+            /**
+             * Exists says whether a span with that name is there (false: there must be none). Nil: it must exist, unless
+             * Count says otherwise.
+             * @member
+             * @type {boolean | null}
+             */
+            this["Exists"] = null;
+        }
+        if (!("Count" in $$source)) {
+            /**
+             * Count is how many spans of that name there must be, exactly. Nil: no count is checked.
+             * @member
+             * @type {number | null}
+             */
+            this["Count"] = null;
+        }
+        if (!("MaxDuration" in $$source)) {
+            /**
+             * MaxDuration is the longest any span of that name may take ("200ms"). Empty: no limit.
+             * @member
+             * @type {string}
+             */
+            this["MaxDuration"] = "";
+        }
+        if (!("Attributes" in $$source)) {
+            /**
+             * Attributes must all equal the value (compared as text) on every span of that name. A resource attribute such as
+             * service.name counts as an attribute of its spans.
+             * @member
+             * @type {KeyValue[]}
+             */
+            this["Attributes"] = [];
+        }
+        if (!("NoErrors" in $$source)) {
+            /**
+             * NoErrors says no span of that name (no span at all, when Span is empty) has error status.
+             * @member
+             * @type {boolean}
+             */
+            this["NoErrors"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TraceCheck instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {TraceCheck}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Attributes" in $$parsedSource) {
+            $$parsedSource["Attributes"] = $$createField4_0($$parsedSource["Attributes"]);
+        }
+        return new TraceCheck(/** @type {Partial<TraceCheck>} */($$parsedSource));
+    }
+}
+
 // Private type creation functions
 const $$createType0 = AsyncSend.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
@@ -2075,21 +2221,23 @@ const $$createType29 = Outcome.createFrom;
 const $$createType30 = $Create.Array($$createType29);
 const $$createType31 = Extraction.createFrom;
 const $$createType32 = $Create.Array($$createType31);
-var $$createType33 = /** @type {(...args: any[]) => any} */(function $$initCreateType33(...args) {
-    if ($$createType33 === $$initCreateType33) {
-        $$createType33 = $$createType34;
+const $$createType33 = TraceCheck.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+var $$createType35 = /** @type {(...args: any[]) => any} */(function $$initCreateType35(...args) {
+    if ($$createType35 === $$initCreateType35) {
+        $$createType35 = $$createType36;
     }
-    return $$createType33(...args);
+    return $$createType35(...args);
 });
-const $$createType34 = $Create.Map($Create.Any, $Create.Any);
-const $$createType35 = Hooks.createFrom;
-const $$createType36 = Auth.createFrom;
-const $$createType37 = $Create.Nullable($$createType36);
-const $$createType38 = Async.createFrom;
+const $$createType36 = $Create.Map($Create.Any, $Create.Any);
+const $$createType37 = Hooks.createFrom;
+const $$createType38 = Auth.createFrom;
 const $$createType39 = $Create.Nullable($$createType38);
-const $$createType40 = GRPC.createFrom;
+const $$createType40 = Async.createFrom;
 const $$createType41 = $Create.Nullable($$createType40);
-const $$createType42 = Dataset.createFrom;
+const $$createType42 = GRPC.createFrom;
 const $$createType43 = $Create.Nullable($$createType42);
-const $$createType44 = DataFile.createFrom;
+const $$createType44 = Dataset.createFrom;
 const $$createType45 = $Create.Nullable($$createType44);
+const $$createType46 = DataFile.createFrom;
+const $$createType47 = $Create.Nullable($$createType46);

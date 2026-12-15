@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,13 +17,16 @@ import (
 	"github.com/githugt/flowi/lib/store"
 )
 
-// MoveRequest moves request t to path (slash-separated, without suffix) in
+// Move moves request t to path (slash-separated, without suffix) in
 // collection to, which may be its own collection (a rename). The request
 // keeps its id, versions and dirty edit. A destination that exists, or a bad
 // path, is FLW-WRITE-006 and nothing moves; an unknown collection is
 // FLW-WS-005. Flows that refer to the request by path or collection are not
 // rewritten (a request leaving its collection breaks them; Validate says so).
-func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
+func (fa Requests) Move(t RequestTarget, to model.ID, path string) (RequestTarget, error) {
+	w := fa.w
+
+	defer w.lockCollections(t.Collection, to)()
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return RequestTarget{}, err
@@ -56,9 +60,11 @@ func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (Requ
 			return RequestTarget{}, err
 		}
 		_ = os.Remove(w.editFile(t.Collection, r.ID))
+		w.moveResponses(t.Collection, to, r.ID)
 	}
 	if err := os.Remove(r.File); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return RequestTarget{}, fmt.Errorf("removing the old %s: %w", r.File, err)
+		// The copy goes, so two files never claim the request's id (before: both stayed).
+		return RequestTarget{}, errors.Join(fmt.Errorf("removing the old %s: %w", r.File, err), discardCopy(file))
 	}
 	if err := w.reloadFile(t.Collection, r.File); err != nil {
 		return RequestTarget{}, err
@@ -67,6 +73,30 @@ func (w *Workspace) MoveRequest(t RequestTarget, to model.ID, path string) (Requ
 		return RequestTarget{}, err
 	}
 	return RequestTarget{Collection: to, Request: r.ID}, nil
+}
+
+// moveResponses takes a moved request's saved responses to its new collection.
+// Before: they stayed with the old one, so a request saved out of Drafts came
+// back as never sent.
+func (w *Workspace) moveResponses(from, to, request model.ID) {
+	dir := filepath.Join(w.Collections().DataDir(to), "responses")
+	// Both errors are ignored: saved responses are a cache, a request that was never sent has none, and the move
+	// itself is already done.
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	_ = os.Rename(filepath.Join(w.Collections().DataDir(from), "responses", string(request)), filepath.Join(dir, string(request)))
+}
+
+// discardCopy removes the files a move wrote at its destination, after the move could not finish.
+func discardCopy(files ...string) error {
+	var errs []error
+	for _, f := range files {
+		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("taking back %s: %w", f, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // requireFree refuses a destination file that exists, with code (create, or move and rename).
@@ -117,7 +147,9 @@ func (w *Workspace) folderDir(code diag.Code, collection model.ID, tree, path st
 // destination that exists, a move into the folder itself, or a bad path is
 // FLW-WRITE-006 and nothing moves. Flows that refer to the requests by path
 // are not rewritten (Validate says so).
-func (w *Workspace) MoveFolder(collection model.ID, tree, from, to string) error {
+func (fa Collections) MoveFolder(collection model.ID, tree, from, to string) error {
+	w := fa.w
+
 	c, src, err := w.folderDir(diag.CodeWriteMovePath, collection, tree, from)
 	if err != nil {
 		return err
@@ -148,9 +180,9 @@ func (w *Workspace) MoveFolder(collection model.ID, tree, from, to string) error
 	return err
 }
 
-// DeleteFolder removes the folder path under tree of collection and
+// deleteFolder removes the folder path under tree of collection and
 // everything in it. Callers ask first when it holds anything.
-func (w *Workspace) DeleteFolder(collection model.ID, tree, path string) error {
+func (w *Workspace) deleteFolder(collection model.ID, tree, path string) error {
 	c, dir, err := w.folderDir(diag.CodeWriteFolderPath, collection, tree, path)
 	if err != nil {
 		return err
@@ -162,13 +194,16 @@ func (w *Workspace) DeleteFolder(collection model.ID, tree, path string) error {
 	return err
 }
 
-// MoveFlow moves flow t to path (slash-separated, without suffix) in its own collection: a rename when only the last
+// Move moves flow t to path (slash-separated, without suffix) in its own collection: a rename when only the last
 // part changes, a move into another folder otherwise. The flow keeps its id, so its saved runs, schedules and the
 // steps of other flows that call it stay; its canvas layout moves with it. A name that was only the old file name
 // follows the new one. A destination that exists, or a bad path, is FLW-WRITE-006 and nothing moves; an unknown flow
 // is FLW-FLOW-002.
 // Before: a mistyped flow could only be fixed with Duplicate then Delete, which loses its saved runs.
-func (w *Workspace) MoveFlow(t FlowTarget, path string) (FlowTarget, error) {
+func (fa Flows) Move(t FlowTarget, path string) (FlowTarget, error) {
+	w := fa.w
+
+	defer w.lockCollection(t.Collection)()
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return FlowTarget{}, err
@@ -203,11 +238,14 @@ func (w *Workspace) MoveFlow(t FlowTarget, path string) (FlowTarget, error) {
 	if err := store.Apply(changes); err != nil {
 		return FlowTarget{}, err
 	}
-	if err := os.Remove(layoutFile(f.File)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return FlowTarget{}, fmt.Errorf("removing the old %s: %w", layoutFile(f.File), err)
-	}
+	// The old file goes first: it is the one that would duplicate the flow's id. When it cannot be removed, the copy
+	// is taken back, so two files never claim the same id.
+	// Before: a failed removal returned with both files in place, and the next load reported a duplicate id.
 	if err := os.Remove(f.File); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return FlowTarget{}, fmt.Errorf("removing the old %s: %w", f.File, err)
+		return FlowTarget{}, errors.Join(fmt.Errorf("removing the old %s: %w", f.File, err), discardCopy(file, layoutFile(file)))
+	}
+	if err := os.Remove(layoutFile(f.File)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("the old canvas layout of a moved flow could not be removed", "file", layoutFile(f.File), "error", err)
 	}
 	if err := w.reloadFile(t.Collection, f.File); err != nil {
 		return FlowTarget{}, err

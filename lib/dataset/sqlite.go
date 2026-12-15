@@ -16,7 +16,7 @@ import (
 // sqliteSource opens the file read-only (mode=ro: a missing file is an error, never a new empty database) and sets
 // query_only as well, so a statement that would write fails even if the file were opened writable.
 func sqliteSource() Source {
-	return sqlSource{open: openSQLite}
+	return sqlSource{open: openSQLite, redact: redactPassword}
 }
 
 // sqliteBusyWaitMillis is how long a locked database is waited for before the query fails.
@@ -43,6 +43,11 @@ func sqlitePath(q Query) (string, error) {
 	server := strings.TrimPrefix(q.Server, "sqlite://")
 	if strings.TrimSpace(server) == "" {
 		return "", errors.New("the server is empty: give the path of the SQLite file")
+	}
+	// Before: the path went into the URI as it was, so "app.db?mode=rw&x=#" added its own options and cut off the
+	// read-only ones this source sets.
+	if strings.ContainsAny(server, "?#") {
+		return "", errors.New("the SQLite path cannot contain ? or #: give the path of the file only")
 	}
 	if !filepath.IsAbs(server) && q.Root != "" {
 		server = filepath.Join(q.Root, server)

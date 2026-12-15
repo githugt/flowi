@@ -26,6 +26,8 @@ type CollectionService struct {
 	app   *App
 	drift driftMemory
 	tries tryMemory
+	// learned are the responses seen by sending a request from the chain builder (see LookChain).
+	learned learnedBodies
 }
 
 // PageCount is a number the About tab shows.
@@ -254,10 +256,10 @@ type pageInput struct {
 	Workspace    []model.Environment            // the workspace's environments
 	Own          []model.Environment            // the ones in the collection's own folder
 	Mounted      map[model.ID]bool
-	SpecFindings diag.List            // what the spec linter finds in this collection's kept descriptions, notes included
-	Schemas      []schemaInput        // the schemas stored for the default version of each request
-	Decisions    []flowi.LinkDecision // what the collection's people decided about where inputs come from
-	Records      []engine.Record      // the responses stored for the collection's requests, with the requests as sent
+	SpecFindings diag.List               // what the spec linter finds in this collection's kept descriptions, notes included
+	Schemas      []analysis.StoredSchema // the schemas stored for the default version of each request
+	Decisions    []flowi.LinkDecision    // what the collection's people decided about where inputs come from
+	Records      []engine.Record         // the responses stored for the collection's requests, with the requests as sent
 }
 
 // Page gathers the page of a collection. A part that cannot be read is left empty; the rest still shows.
@@ -383,7 +385,7 @@ func graphqlRequestCount(c model.Collection) int {
 		if len(r.Versions) == 0 {
 			continue
 		}
-		if g := r.Versions[pageDefaultVersion(r)].Body.GraphQL; g != nil && strings.TrimSpace(g.Query) != "" {
+		if g := r.Versions[analysis.DefaultVersion(r)].Body.GraphQL; g != nil && strings.TrimSpace(g.Query) != "" {
 			n++
 		}
 	}
@@ -541,7 +543,7 @@ func pageEndpointsOf(in pageInput) []PageEndpoint {
 			e.Versions = append(e.Versions, v.Label)
 		}
 		if len(r.Versions) > 0 {
-			v := r.Versions[pageDefaultVersion(r)]
+			v := r.Versions[analysis.DefaultVersion(r)]
 			e.Verb = vm.Verb(v)
 			e.Writes, _ = flowi.WritesOf(v)
 			e.Checkable = v.Family().OverHTTP() && !v.IsSubscription()
@@ -580,14 +582,6 @@ func pageEndpointsOf(in pageInput) []PageEndpoint {
 	return out
 }
 
-// pageDefaultVersion is the index of the version a request opens on: the one named by its default, else the first.
-func pageDefaultVersion(r model.Request) int {
-	if i := slices.IndexFunc(r.Versions, func(v model.RequestVersion) bool { return v.Label == r.Default }); i >= 0 {
-		return i
-	}
-	return 0
-}
-
 // pageFolder is the folder a request path is in, "" for the top.
 func pageFolder(p string) string {
 	if i := strings.LastIndex(p, "/"); i >= 0 {
@@ -597,25 +591,7 @@ func pageFolder(p string) string {
 }
 
 // pageURLPath is the path of a request's URL without its host, its template base ({{env.base_url}}) or its query.
-func pageURLPath(u string) string {
-	u, _, _ = strings.Cut(u, "?")
-	if strings.HasPrefix(u, "{{") {
-		if _, rest, ok := strings.Cut(u, "}}"); ok {
-			u = rest
-		}
-	}
-	if _, rest, ok := strings.Cut(u, "://"); ok {
-		_, path, found := strings.Cut(rest, "/")
-		u = "/" + path
-		if !found {
-			u = "/"
-		}
-	}
-	if !strings.HasPrefix(u, "/") {
-		u = "/" + u
-	}
-	return u
-}
+func pageURLPath(u string) string { return analysis.URLPath(u) }
 
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
@@ -643,26 +619,21 @@ func flowsCalling(c model.Collection) map[model.ID][]string {
 		byPath[r.Path] = r.ID
 	}
 	out := map[model.ID][]string{}
-	var walk func(flow string, nodes []model.Node)
-	walk = func(flow string, nodes []model.Node) {
-		for _, n := range nodes {
-			if n.Request != nil {
-				ref := n.Request.Request
-				id := ref.ID
-				if id == "" {
-					id = byPath[ref.Path]
-				}
-				if id != "" && !slices.Contains(out[id], flow) {
-					out[id] = append(out[id], flow)
-				}
+	for _, f := range c.Flows {
+		flow := pageFlowLabel(f)
+		for n := range model.Walk(f.Nodes) {
+			if n.Request == nil {
+				continue
 			}
-			for _, children := range n.Children() {
-				walk(flow, children)
+			ref := n.Request.Request
+			id := ref.ID
+			if id == "" {
+				id = byPath[ref.Path]
+			}
+			if id != "" && !slices.Contains(out[id], flow) {
+				out[id] = append(out[id], flow)
 			}
 		}
-	}
-	for _, f := range c.Flows {
-		walk(pageFlowLabel(f), f.Nodes)
 	}
 	return out
 }
@@ -774,17 +745,17 @@ func countWords(n int, one, many string) string {
 }
 
 // storedSchemas reads the schemas stored for the default version of every request of c.
-func (s *CollectionService) storedSchemas(c model.Collection) []schemaInput {
-	var out []schemaInput
+func (s *CollectionService) storedSchemas(c model.Collection) []analysis.StoredSchema {
+	var out []analysis.StoredSchema
 	for _, r := range c.Requests {
 		if len(r.Versions) == 0 {
 			continue
 		}
-		version := r.Versions[pageDefaultVersion(r)].Label
+		version := r.Versions[analysis.DefaultVersion(r)].Label
 		target := flowi.RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
 		for _, part := range s.app.backend.ListSchemas(target, version) {
 			if schema, source, ok := s.app.backend.SchemaFor(target, version, part); ok {
-				out = append(out, schemaInput{Request: r.Path, Node: "r:" + string(c.Manifest.ID) + ":" + string(r.ID), Part: part, Source: source, Schema: schema})
+				out = append(out, analysis.StoredSchema{Request: r.Path, Node: analysis.RequestNode(c, r), Kind: part.Kind, Status: part.Status, Source: string(source), Schema: schema})
 			}
 		}
 	}

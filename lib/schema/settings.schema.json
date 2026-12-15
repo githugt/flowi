@@ -66,6 +66,15 @@
         }
       }
     },
+    "validate_responses": {
+      "type": "string",
+      "enum": [
+        "off",
+        "warn",
+        "error"
+      ],
+      "default": "off"
+    },
     "empty": {
       "type": "string",
       "enum": [
@@ -97,6 +106,10 @@
         "reuse_connections": {
           "type": "boolean",
           "default": true
+        },
+        "fresh_connections": {
+          "type": "boolean",
+          "default": false
         },
         "default_headers": {
           "type": "array",
@@ -355,6 +368,58 @@
         }
       }
     },
+    "trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "default": ""
+        },
+        "backend": {
+          "type": "string",
+          "enum": [
+            "tempo",
+            "jaeger"
+          ],
+          "default": "tempo"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$",
+          "default": "10s"
+        },
+        "poll_interval": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$",
+          "default": "250ms"
+        }
+      }
+    },
+    "kafka": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "registry_url": {
+          "type": "string",
+          "default": ""
+        },
+        "registry_headers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      }
+    },
     "defaults": {
       "type": "object",
       "additionalProperties": false,
@@ -425,6 +490,29 @@
             "outline"
           ],
           "default": "orange"
+        },
+        "request_layout": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "side-by-side",
+            "stacked"
+          ],
+          "default": "auto"
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "simple",
+            "advanced"
+          ],
+          "default": "advanced",
+          "description": "How much the GUI shows: advanced (the default: every control and every detail) or simple (what you need to send a request and read the answer)."
+        },
+        "view_switch": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Simple | Advanced switch in the tab bar. Turn it off to keep the view without the switch."
         },
         "density": {
           "type": "string",
@@ -635,6 +723,16 @@
         }
       }
     },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow_outside_collection": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "secrets": {
       "type": "object",
       "additionalProperties": false,
@@ -649,6 +747,13 @@
           "default": "block"
         },
         "allowed_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "providers": {
           "type": "array",
           "items": {
             "type": "string"

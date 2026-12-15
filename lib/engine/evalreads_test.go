@@ -69,7 +69,7 @@ func TestBodyReads_Given_a_key_with_a_quote_Then_the_path_escapes_it(t *testing.
 func TestTryResult_should_carry_the_reads(t *testing.T) {
 	v := model.RequestVersion{Extract: []model.Extraction{{Name: "sku", From: "body", Path: "$.items[0].sku"}}}
 
-	got := TryResult(storedResponse(), StatusPassed, v)
+	got := TryResult(storedResponse(), StatusPassed, nil, v)
 
 	if len(got.Reads) != 1 || got.Reads[0].By != "sku" {
 		t.Fatalf("reads %+v", got.Reads)
@@ -94,7 +94,7 @@ func TestTryResult_Given_an_xml_body_When_extracting_with_an_xml_path_Then_the_v
 		Assert: []string{`body contains "<item sku=\"A1\">"`},
 	}
 
-	got := TryResult(xmlResponse(), StatusPassed, v)
+	got := TryResult(xmlResponse(), StatusPassed, nil, v)
 
 	if !got.Extracts[0].Found || got.Extracts[0].Value != "o-7" || !got.Extracts[1].Found || got.Extracts[1].Value != "A1" {
 		t.Fatalf("extracts %+v", got.Extracts)

@@ -175,6 +175,16 @@ type Node struct {
 	// ArrowStyle is how the canvas draws the arrows that leave this step, one of NodeArrowStyles; "" is square. Like
 	// Color it is cosmetic: a run never reads it.
 	ArrowStyle string
+	// Note is a line of text the canvas shows above the step. It is not a step: no arrow reaches it, a run never reads
+	// it, and the flow's logic does not depend on it. Like Color it is a view only.
+	Note string
+	// Group names the group of steps this step is drawn in, "" for none: neighbouring steps of one list with the same
+	// Group are drawn in one named box that can be folded and shows how its steps went. A group is for the people
+	// reading the flow: it changes nothing about the run. GroupColor and GroupNote belong to the group; the first
+	// step of the group says what they are, and the canvas keeps them the same on every step of it.
+	Group      string
+	GroupColor string
+	GroupNote  string
 	// Skipped says the step does not run, in any run of the flow, until the mark is taken off: the step and
 	// everything inside it are reported as skipped, and the steps that read what it would have made get no value.
 	// (A run can also skip steps for that run only: see RunOptions.Skip.)

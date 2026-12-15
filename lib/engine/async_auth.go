@@ -34,6 +34,9 @@ func (x *execution) authenticateAsync(ctx context.Context, b *builtAsync) bool {
 	if b.auth.Type == model.AuthMutualTLS {
 		return x.presentClientCert(b)
 	}
+	if !x.checkAuthFetchDestination(b.auth) {
+		return false
+	}
 	signer, err := authx.New(*b.auth, x.authEnv())
 	if err != nil {
 		x.failAuth(err)
@@ -64,7 +67,7 @@ func (x *execution) authenticateAsync(ctx context.Context, b *builtAsync) bool {
 
 // presentClientCert adds the certificate a mutual TLS auth block names to the connection's TLS settings.
 func (x *execution) presentClientCert(b *builtAsync) bool {
-	cert, err := loadClientCert(*b.auth, x.c.collection.Root)
+	cert, err := loadClientCert(*b.auth, x.c.collection.Root, x.cfg.filesOutside)
 	if err != nil {
 		x.failAuth(err)
 		return false

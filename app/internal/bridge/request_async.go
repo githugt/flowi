@@ -86,6 +86,8 @@ type ConnectionView struct {
 	Target string `json:"target,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	TookMs int64  `json:"tookMs"`
+	// Failed is set when the test ended in a failure (not one still running, not tried): the response pane then says why.
+	Failed bool `json:"failed"`
 }
 
 func connectionOf(r *vm.Request) *ConnectionView {
@@ -93,7 +95,7 @@ func connectionOf(r *vm.Request) *ConnectionView {
 		return nil
 	}
 	c := r.Connection()
-	return &ConnectionView{Busy: c.Busy, Status: string(c.Status), Target: c.Target, Detail: c.Detail, TookMs: c.Took.Milliseconds()}
+	return &ConnectionView{Busy: c.Busy, Status: string(c.Status), Target: c.Target, Detail: c.Detail, TookMs: c.Took.Milliseconds(), Failed: !c.Busy && string(c.Status) == "failed"}
 }
 
 // TestConnection connects and signs in as the request would, without sending, publishing or reading anything; the

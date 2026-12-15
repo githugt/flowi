@@ -57,15 +57,26 @@ func (s *SessionService) restoreHistory() {
 	s.app.actor.Do(func() {
 		s.app.log.Restore(lines)
 		s.app.history.Restore(items)
-		s.app.history.OnAdd(func() {
-			// Copied here: the writer runs on its own goroutine.
-			saved, exchanges := append([]string(nil), s.app.log.Lines()...), s.app.history.Export()
+		// Each send stores its own exchange (and the log); the other stored exchanges are not written again. The journal
+		// holds the changes in order, so the writer's "newest write under a name wins" loses none of them.
+		journal := vm.NewHistoryJournal(s.store)
+		s.app.history.OnStore(func(ex vm.Exchange) {
+			journal.Add(vm.StoredOf(ex))
+			saved := append([]string(nil), s.app.log.Lines()...) // copied here: the writer runs on its own goroutine
 			s.writer.Queue("history", func() error {
-				if err := s.store.SaveLog(saved); err != nil {
-					return err
+				first := journal.Flush()
+				if err := s.store.SaveLog(saved); err != nil && first == nil {
+					first = err
 				}
-				return s.store.SaveHistory(exchanges)
+				return first
 			})
+		})
+		s.app.history.OnForget(func(keys []string) {
+			journal.Remove(keys)
+			s.writer.Queue("history", journal.Flush)
+		}, func() {
+			journal.Clear()
+			s.writer.Queue("history", journal.Flush)
 		})
 	})
 }

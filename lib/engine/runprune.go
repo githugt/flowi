@@ -5,6 +5,8 @@ package engine
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,9 +23,23 @@ func pruneRuns(dir string, keep, keepFailed int, statusOf func(file string) stri
 	if keep <= 0 {
 		return 0, nil
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	// The folder is looked at first. Before: on Windows, listing a file where the folder should be read as "no folder"
+	// rather than as an error, so the history was never pruned and nobody was told.
+	info, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil // no folder, no reports
+	}
+	if err == nil && !info.IsDir() {
+		return 0, fmt.Errorf("listing the saved runs in %s: it is a file, not a folder", dir)
+	}
+	var entries []fs.DirEntry
+	if err == nil {
+		entries, err = os.ReadDir(dir)
+	}
+	if err != nil {
+		// Before: any error (a permission problem, a file where the folder should be) read as "no folder", so the
+		// history was never pruned and nobody was told.
+		return 0, fmt.Errorf("listing the saved runs in %s: %w", dir, err)
 	}
 	var names []string
 	for _, e := range entries {
@@ -56,7 +72,7 @@ func pruneRuns(dir string, keep, keepFailed int, statusOf func(file string) stri
 // reportStatus is the status a saved report file says the run ended with; "" for a file that cannot be read, which
 // counts as not passed and so is kept among the failures rather than deleted unseen.
 func reportStatus(file string) string {
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) //nolint:gosec // file is a name listed from the runs folder, joined to it
 	if err != nil {
 		return ""
 	}

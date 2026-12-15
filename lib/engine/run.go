@@ -3,14 +3,15 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -130,6 +131,7 @@ const (
 	PurposeMatrix = "matrix" // one cell of a matrix check
 	PurposeAccess = "access" // one attempt of an access check
 	PurposeDrift  = "drift"  // the run a drift check made
+	PurposeAuth   = "auth"   // the run of a flow authentication: a sign-in made for a request
 )
 
 // Counted says whether a report is a run of the flow itself, the kind that counts for its trend, its "last passed" and its
@@ -163,8 +165,11 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	res.Report.Outputs = r.finalOutputs()
 	res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
 	if res.ReportFile != "" {
-		// Reports beyond run.keep go; a report that stays is harmless and the next run tries again, so this is not an error.
-		_, _ = pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, os.Remove)
+		// Reports beyond run.keep go; a report that stays is harmless and the next run tries again, so this is logged, not
+		// returned.
+		if _, err := pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, os.Remove); err != nil {
+			slog.Warn("old run reports could not be pruned", "Event", "RunPruneFailed", "Error", err)
+		}
 	}
 	return res
 }
@@ -172,12 +177,14 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 // saveReport writes the report as JSON, masked once more with every secret
 // the run read (a secret read late may postdate events built earlier).
 func (r *runner) saveReport(in RunInput, rep report.Run, prevErr error) (string, error) {
-	var buf bytes.Buffer
-	if err := report.WriteJSON(&buf, rep); err != nil {
+	// A strings.Builder hands its text over without a copy, and the masker returns the text itself when it holds no
+	// secret. Before: buf.String(), the masker and []byte() each copied the whole report.
+	var text strings.Builder
+	if err := report.WriteJSON(&text, rep); err != nil {
 		return "", errors.Join(prevErr, err)
 	}
 	file := filepath.Join(r.deps.DataDir(in.Collection.Manifest.ID), "runs", string(in.Flow.ID), r.runID+".json")
-	if err := writeFileAtomic(file, []byte(r.secrets.String(buf.String())), dataFileMode); err != nil {
+	if err := writeFileAtomicString(file, r.secrets.String(text.String()), dataFileMode); err != nil {
 		return "", errors.Join(prevErr, fmt.Errorf("saving the run report: %w", err))
 	}
 	return file, prevErr

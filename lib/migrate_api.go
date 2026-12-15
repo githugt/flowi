@@ -24,9 +24,11 @@ type Migration struct {
 
 // Migrations reports, for every mounted collection, whether its files are in the format this release writes. It
 // reads what is already loaded and changes nothing.
-func (w *Workspace) Migrations() []Migration {
+func (fa Maintenance) Migrations() []Migration {
+	w := fa.w
+
 	var out []Migration
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		m := Migration{Collection: c.Manifest.Name, Root: c.Root, Format: c.Manifest.Format, Current: migrate.CurrentFormat, MinVersion: c.Manifest.MinVersion, State: "current"}
 		switch {
 		case migrate.CheckVersion(c.Manifest.MinVersion, w.opts.Version).Code != "":

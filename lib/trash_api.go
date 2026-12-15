@@ -53,12 +53,14 @@ type TrashedItem struct {
 
 func (w *Workspace) trashDir() string { return workspace.TrashDir(w.opts.Paths, w.opts.Name) }
 
-// TrashStaleDrafts moves the requests and flows of the Scratch draft that have not
+// StaleDrafts moves the requests and flows of the Scratch draft that have not
 // been changed for olderThan to the trash, unless open says they are in use or they were
 // restored from the trash and not changed since (see keptDrafts). It returns what it
 // moved. Only Scratch is swept: the other drafts were made on purpose. A request or flow
 // is "changed" when its file was written.
-func (w *Workspace) TrashStaleDrafts(olderThan time.Duration, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
+func (fa Trash) StaleDrafts(olderThan time.Duration, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
+	w := fa.w
+
 	if olderThan <= 0 {
 		return nil, nil
 	}
@@ -74,11 +76,13 @@ func (w *Workspace) TrashStaleDrafts(olderThan time.Duration, open func(kind str
 	})
 }
 
-// TrashExcessDrafts moves the oldest requests and flows of the Scratch draft to the trash while Scratch holds more
+// ExcessDrafts moves the oldest requests and flows of the Scratch draft to the trash while Scratch holds more
 // than limit of them. Oldest is the one whose file was written longest ago. One that open says is in use, or that was
 // restored from the trash and not changed since, is never moved, so Scratch may stay over limit when only those are
 // left. Nothing is removed for good. A limit below 1 moves nothing.
-func (w *Workspace) TrashExcessDrafts(limit int, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
+func (fa Trash) ExcessDrafts(limit int, open func(kind string, id model.ID) bool) ([]TrashedItem, error) {
+	w := fa.w
+
 	if limit < 1 {
 		return nil, nil
 	}
@@ -214,13 +218,15 @@ func (w *Workspace) keepDraft(file string) error {
 	return os.WriteFile(w.keptDraftsFile(), data, 0o600)
 }
 
-// PurgeTrashOlderThan removes for good the items that were moved to the trash more than age ago, and returns how many
+// PurgeOlderThan removes for good the items that were moved to the trash more than age ago, and returns how many
 // it removed. An age of 0 or less removes nothing.
-func (w *Workspace) PurgeTrashOlderThan(age time.Duration) (int, error) {
+func (fa Trash) PurgeOlderThan(age time.Duration) (int, error) {
+	w := fa.w
+
 	if age <= 0 {
 		return 0, nil
 	}
-	items, err := w.ListTrash()
+	items, err := w.Trash().List()
 	if err != nil {
 		return 0, err
 	}
@@ -230,7 +236,7 @@ func (w *Workspace) PurgeTrashOlderThan(age time.Duration) (int, error) {
 		if !it.TrashedAt.Before(cutoff) {
 			continue
 		}
-		if err := w.DeleteFromTrash(it.ID); err != nil {
+		if err := w.Trash().Delete(it.ID); err != nil {
 			return removed, err
 		}
 		removed++
@@ -299,9 +305,11 @@ func (w *Workspace) writeTrashed(item TrashedItem) error {
 	return nil
 }
 
-// ListTrash lists what the trash holds, newest first. An entry that cannot be
-// read is left out: it can still be removed with EmptyTrash.
-func (w *Workspace) ListTrash() ([]TrashedItem, error) {
+// List lists what the trash holds, newest first. An entry that cannot be
+// read is left out: it can still be removed with Trash.Empty.
+func (fa Trash) List() ([]TrashedItem, error) {
+	w := fa.w
+
 	entries, err := os.ReadDir(w.trashDir())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -334,7 +342,7 @@ func (w *Workspace) readTrashed(id string) (TrashedItem, bool) {
 	return item, true
 }
 
-// trashedItemSafe reports whether item.json names only places RestoreFromTrash
+// trashedItemSafe reports whether item.json names only places Trash.Restore
 // may write: a known kind, and files that sit under the item's own path inside
 // requests/ or flows/, each segment a plain name. item.json is plain data on
 // disk, so a damaged or edited one must not steer a restore outside Scratch.
@@ -374,22 +382,24 @@ func validRelPath(p string) bool {
 	return p != "" && !slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return !names.Valid(seg) })
 }
 
-// DeleteRequestToTrash takes request t out of its collection into the trash instead of removing it for good: its
-// file and what sits beside it (examples, schemas) can come back with RestoreFromTrash. Flows that use it are not
+// DeleteRequest takes request t out of its collection into the trash instead of removing it for good: its
+// file and what sits beside it (examples, schemas) can come back with Trash.Restore. Flows that use it are not
 // rewritten; Validate reports them. An unknown request is FLW-REQ-001.
 //
 // A fresh request (see requestIsFresh) is the exception: it is removed for good and the item returned is empty (ID
 // ""), since a blank request is not worth keeping.
 //
 // Before: a delete in the tree removed the files at once and nothing could bring them back.
-func (w *Workspace) DeleteRequestToTrash(t RequestTarget) (TrashedItem, error) {
+func (fa Trash) DeleteRequest(t RequestTarget) (TrashedItem, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return TrashedItem{}, err
 	}
 	if w.requestIsFresh(t) {
 		// Nothing was made of it: it goes for good and leaves no item, so there is nothing to restore or undo.
-		return TrashedItem{}, w.DeleteRequest(t)
+		return TrashedItem{}, w.Requests().Delete(t)
 	}
 	item, err := w.trashDeleted(c, TrashRequest, r.Name, r.Path, requestFiles(c, r))
 	if err != nil {
@@ -399,8 +409,10 @@ func (w *Workspace) DeleteRequestToTrash(t RequestTarget) (TrashedItem, error) {
 	return item, nil
 }
 
-// DeleteFlowToTrash is DeleteRequestToTrash for a flow and its canvas layout. An unknown flow is FLW-FLOW-002.
-func (w *Workspace) DeleteFlowToTrash(t FlowTarget) (TrashedItem, error) {
+// DeleteFlow is Trash.DeleteRequest for a flow and its canvas layout. An unknown flow is FLW-FLOW-002.
+func (fa Trash) DeleteFlow(t FlowTarget) (TrashedItem, error) {
+	w := fa.w
+
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return TrashedItem{}, err
@@ -430,10 +442,12 @@ func (w *Workspace) trashDeleted(c model.Collection, kind, name, path string, fi
 	return item, nil
 }
 
-// RestoreFromTrash puts a trashed request or flow back: into the collection a deleted item came from while that is
+// Restore puts a trashed request or flow back: into the collection a deleted item came from while that is
 // still mounted, otherwise into Scratch. It keeps the old name or, when that is taken, the next free
 // "<name>-restored". It returns the path it got.
-func (w *Workspace) RestoreFromTrash(id string) (string, error) {
+func (fa Trash) Restore(id string) (string, error) {
+	w := fa.w
+
 	item, ok := w.readTrashed(id)
 	if !ok {
 		return "", fmt.Errorf("nothing in the trash is called %q", id)
@@ -521,8 +535,10 @@ func freeRestoredPath(root, tree, path, kind string) string {
 	return candidate
 }
 
-// DeleteFromTrash removes one item for good.
-func (w *Workspace) DeleteFromTrash(id string) error {
+// Delete removes one item for good.
+func (fa Trash) Delete(id string) error {
+	w := fa.w
+
 	if !names.Valid(id) {
 		return fmt.Errorf("%q is not an item of the trash", id)
 	}
@@ -532,20 +548,24 @@ func (w *Workspace) DeleteFromTrash(id string) error {
 	return nil
 }
 
-// EmptyTrash removes everything in the trash for good.
-func (w *Workspace) EmptyTrash() error {
+// Empty removes everything in the trash for good.
+func (fa Trash) Empty() error {
+	w := fa.w
+
 	if err := os.RemoveAll(w.trashDir()); err != nil {
 		return fmt.Errorf("emptying the trash: %w", err)
 	}
 	return nil
 }
 
-// DeleteFolderToTrash takes folder path under tree ("requests" or "flows") of collection, with everything in it, out
-// of the collection into the trash as one item: RestoreFromTrash puts the whole folder back, its _folder.yaml too. A bad
+// DeleteFolder takes folder path under tree ("requests" or "flows") of collection, with everything in it, out
+// of the collection into the trash as one item: Trash.Restore puts the whole folder back, its _folder.yaml too. A bad
 // tree or path is FLW-WRITE-007.
 //
 // Before: a folder was removed for good, the one delete that had no Trash and no Undo.
-func (w *Workspace) DeleteFolderToTrash(collection model.ID, tree, path string) (TrashedItem, error) {
+func (fa Trash) DeleteFolder(collection model.ID, tree, path string) (TrashedItem, error) {
+	w := fa.w
+
 	c, dir, err := w.folderDir(diag.CodeWriteFolderPath, collection, tree, path)
 	if err != nil {
 		return TrashedItem{}, err
@@ -572,12 +592,14 @@ func (w *Workspace) DeleteFolderToTrash(collection model.ID, tree, path string) 
 	return item, nil
 }
 
-// TrashDraft takes draft collection id out of the workspace into the trash instead of removing it for good: its
-// directory and its data (history, saved responses, cookies) wait there, and RestoreFromTrash mounts it again. User
+// Draft takes draft collection id out of the workspace into the trash instead of removing it for good: its
+// directory and its data (history, saved responses, cookies) wait there, and Trash.Restore mounts it again. User
 // folders are never touched (ErrNotDraft).
 //
 // Before: discarding a draft collection deleted it and its data on the spot.
-func (w *Workspace) TrashDraft(id model.ID) (TrashedItem, error) {
+func (fa Trash) Draft(id model.ID) (TrashedItem, error) {
+	w := fa.w
+
 	w.draftsMu.Lock()
 	defer w.draftsMu.Unlock()
 	root, ok := w.draftRoot(id)
@@ -593,7 +615,7 @@ func (w *Workspace) TrashDraft(id model.ID) (TrashedItem, error) {
 	}
 	item := TrashedItem{ID: string(w.newID()), Kind: TrashCollection, Name: c.Manifest.Name, Path: dirName, Collection: id,
 		CollectionName: c.Manifest.Name, DraftDir: dirName, TrashedAt: time.Now().UTC()}
-	if err := w.Unmount(id); err != nil {
+	if err := w.Collections().Unmount(id); err != nil {
 		return TrashedItem{}, err
 	}
 	files := filepath.Join(w.trashDir(), item.ID, "files")
@@ -603,17 +625,12 @@ func (w *Workspace) TrashDraft(id model.ID) (TrashedItem, error) {
 	if err := os.Rename(root, filepath.Join(files, "collection")); err != nil {
 		return TrashedItem{}, fmt.Errorf("moving the draft to the trash: %w", err)
 	}
-	if data := w.DataDir(id); dirExists(data) {
+	if data := w.Collections().DataDir(id); workspace.DirExists(data) {
 		if err := os.Rename(data, filepath.Join(files, "data")); err != nil {
 			return item, fmt.Errorf("moving the draft's data to the trash: %w", err)
 		}
 	}
 	return item, w.writeTrashed(item)
-}
-
-func dirExists(dir string) bool {
-	info, err := os.Stat(dir)
-	return err == nil && info.IsDir()
 }
 
 // restoreDraft puts a trashed draft collection back among the drafts, with its data, and mounts it. It returns the
@@ -623,7 +640,7 @@ func (w *Workspace) restoreDraft(item TrashedItem) (string, error) {
 	defer w.draftsMu.Unlock()
 	from := filepath.Join(w.trashDir(), item.ID, "files")
 	dir := filepath.Join(w.draftsDir(), item.DraftDir)
-	for n := 2; dirExists(dir); n++ {
+	for n := 2; workspace.DirExists(dir); n++ {
 		dir = filepath.Join(w.draftsDir(), fmt.Sprintf("%s-restored-%d", item.DraftDir, n))
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o750); err != nil {
@@ -632,15 +649,15 @@ func (w *Workspace) restoreDraft(item TrashedItem) (string, error) {
 	if err := os.Rename(filepath.Join(from, "collection"), dir); err != nil {
 		return "", fmt.Errorf("restoring %s: %w", item.Name, err)
 	}
-	if data := filepath.Join(from, "data"); dirExists(data) && !dirExists(w.DataDir(item.Collection)) {
-		if err := os.MkdirAll(filepath.Dir(w.DataDir(item.Collection)), 0o750); err != nil {
+	if data := filepath.Join(from, "data"); workspace.DirExists(data) && !workspace.DirExists(w.Collections().DataDir(item.Collection)) {
+		if err := os.MkdirAll(filepath.Dir(w.Collections().DataDir(item.Collection)), 0o750); err != nil {
 			return "", fmt.Errorf("restoring the data of %s: %w", item.Name, err)
 		}
-		if err := os.Rename(data, w.DataDir(item.Collection)); err != nil {
+		if err := os.Rename(data, w.Collections().DataDir(item.Collection)); err != nil {
 			return "", fmt.Errorf("restoring the data of %s: %w", item.Name, err)
 		}
 	}
-	m, err := w.Mount(dir)
+	m, err := w.Collections().Mount(dir)
 	if err != nil {
 		return "", err
 	}

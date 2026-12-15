@@ -17,10 +17,10 @@ import (
 // request, and an over that no step of the same flow opens (a warning: a flow
 // that calls this one may have opened it). A close step naming a connection no step of its flow opens is the
 // same warning.
-func checkConnections(ix *index, c model.Collection) diag.List {
+func checkConnections(ix *index, c model.Collection, all []sites.Located[model.Node]) diag.List {
 	var out diag.List
-	opened := openedByFlow(c)
-	for _, n := range sites.AllNodes(c) {
+	opened := openedByFlow(all)
+	for _, n := range all {
 		call := n.Value.Request
 		if call == nil || (call.Open == "" && call.Over == "" && !call.Close && !call.Listen) {
 			continue
@@ -47,14 +47,13 @@ func checkConnections(ix *index, c model.Collection) diag.List {
 			out = append(out, diag.New(diag.CodeAsyncConnName, at("over"), map[string]string{"name": call.Over}))
 		}
 	}
-	return append(out, closeProblems(c)...)
+	return append(out, closeProblems(all, opened)...)
 }
 
 // closeProblems warns of a close step that names a connection no step of its flow opens.
-func closeProblems(c model.Collection) diag.List {
+func closeProblems(all []sites.Located[model.Node], opened map[string]map[string]bool) diag.List {
 	var out diag.List
-	opened := openedByFlow(c)
-	for _, n := range sites.AllNodes(c) {
+	for _, n := range all {
 		if n.Value.Type != "close" {
 			continue
 		}
@@ -111,9 +110,9 @@ func connectionKey(call *model.RequestCall) string {
 }
 
 // openedByFlow lists, for each file, the connection names its steps open.
-func openedByFlow(c model.Collection) map[string]map[string]bool {
+func openedByFlow(all []sites.Located[model.Node]) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
-	for _, n := range sites.AllNodes(c) {
+	for _, n := range all {
 		if call := n.Value.Request; call != nil && call.Open != "" {
 			if out[n.File] == nil {
 				out[n.File] = map[string]bool{}

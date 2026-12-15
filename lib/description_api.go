@@ -27,7 +27,9 @@ var ErrNoDescription = errors.New("the collection keeps no description with that
 // ("descriptions/pets.openapi.yaml"). A description that cannot be read or whose requests are not worked out (OpenRPC,
 // Swagger 2) has no entry, so the page does not claim a count it does not know. A count of 0 means no request has such
 // a path: they were deleted, or renamed, which is not recognised, so it is a hint and not proof.
-func (w *Workspace) DescriptionRequests(collection model.ID) (map[string]int, error) {
+func (fa Collections) DescriptionRequests(collection model.ID) (map[string]int, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -121,7 +123,9 @@ func importedPaths(l lintable) ([]string, bool) {
 // the files kept beside it. Nothing goes to the trash, so the caller confirms first. The requests it made stay as they
 // are; they only lose the description they could be updated from. A file that is not a kept description is
 // ErrNoDescription: the path is only compared with the ones the collection keeps, never joined.
-func (w *Workspace) RemoveDescription(collection model.ID, rel string) error {
+func (fa Collections) RemoveDescription(collection model.ID, rel string) error {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()

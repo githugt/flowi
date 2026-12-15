@@ -31,35 +31,35 @@ type Card struct {
 	Paused   bool       `json:"paused"`             // a debug session is waiting before this step now
 	// ArrowStyle is how the arrows that leave the step are drawn: "curved", or "" for the default, square.
 	ArrowStyle string `json:"arrowStyle,omitempty"`
+	// Note is the line of text the person put above the step. It is not a step.
+	Note string `json:"note,omitempty"`
 }
 
 // FlowView is an open flow as the canvas shows it.
 type FlowView struct {
 	// Path and Collection name the flow as `flowi run <path> --collection <name>` does: the saved file's path (without
 	// flows/ and .arazzo.yaml) and the collection's name.
-	Path       string         `json:"path"`
-	Collection string         `json:"collection"`
-	Rev        int            `json:"rev"`       // bumped by every change to the flow
-	Selected   string         `json:"selected"`  // the selected step id, "" for none
-	Selection  []string       `json:"selection"` // every selected step, the primary last
-	Chips      []ChipView     `json:"chips"`
-	Form       Form           `json:"form"`
-	Palette    []PaletteEntry `json:"palette"`
-	Steps      []StepChoice   `json:"steps"`   // what the step popup offers
-	Start      card.Card      `json:"start"`   // the flow's inputs, drawn as the first card
-	Inputs     []IOView       `json:"inputs"`  // what the Start card's rows open
-	Outputs    []IOView       `json:"outputs"` // what the End card's rows open
-	End        *card.Card     `json:"end"`     // its outputs, drawn as the last card; nil without outputs
-	Run        RunView        `json:"run"`
-	Skips      SkipView       `json:"skips"`
-	Debug      DebugView      `json:"debug"`
-	Vars       VarsView       `json:"vars"`
-	Node       string         `json:"node"` // the workspace tree node it was opened from
-	Name       string         `json:"name"`
-	Dirty      bool           `json:"dirty"`
-	OnDisk     bool           `json:"onDisk"`
-	NeedsDrop  bool           `json:"needsDrop"`
-	CanUndo    bool           `json:"canUndo"`
+	Path       string     `json:"path"`
+	Collection string     `json:"collection"`
+	Rev        int        `json:"rev"`       // bumped by every change to the flow
+	Selected   string     `json:"selected"`  // the selected step id, "" for none
+	Selection  []string   `json:"selection"` // every selected step, the primary last
+	Chips      []ChipView `json:"chips"`
+	Form       Form       `json:"form"`
+	Start      card.Card  `json:"start"`   // the flow's inputs, drawn as the first card
+	Inputs     []IOView   `json:"inputs"`  // what the Start card's rows open
+	Outputs    []IOView   `json:"outputs"` // what the End card's rows open
+	End        *card.Card `json:"end"`     // its outputs, drawn as the last card; nil without outputs
+	Run        RunView    `json:"run"`
+	Skips      SkipView   `json:"skips"`
+	Debug      DebugView  `json:"debug"`
+	Vars       VarsView   `json:"vars"`
+	Node       string     `json:"node"` // the workspace tree node it was opened from
+	Name       string     `json:"name"`
+	Dirty      bool       `json:"dirty"`
+	OnDisk     bool       `json:"onDisk"`
+	NeedsDrop  bool       `json:"needsDrop"`
+	CanUndo    bool       `json:"canUndo"`
 	// UndoLabel and RedoLabel say what the buttons would do: "Undo: delete 3 steps".
 	UndoLabel string          `json:"undoLabel"`
 	RedoLabel string          `json:"redoLabel"`
@@ -68,6 +68,20 @@ type FlowView struct {
 	Diagram   canvas.Diagram  `json:"diagram"`
 	Cards     map[string]Card `json:"cards"` // by unit id
 	Data      []DataEdge      `json:"data"`  // values that pass between units
+}
+
+// FlowCatalogs are the lists every flow offers alike: the step types and what the step popup offers. They never
+// change while the app runs, so the window asks once ("Catalogs") and keeps them.
+//
+// Before: every FlowView carried both, and a view goes out on every edit.
+type FlowCatalogs struct {
+	Palette []PaletteEntry `json:"palette"`
+	Steps   []StepChoice   `json:"steps"` // what the step popup offers
+}
+
+// Catalogs are the step types and the step popup's choices.
+func (s *FlowService) Catalogs() FlowCatalogs {
+	return FlowCatalogs{Palette: paletteOf(), Steps: stepsOf()}
 }
 
 // DataEdge is a value one unit's step makes and another unit's step reads;
@@ -140,7 +154,7 @@ func (s *FlowService) open(node string) (FlowView, error) {
 		o.run.LogTo(s.app.log, node)
 		o.run.IgnoreWith(s.app.problems.IgnoredFor)
 		o.run.OnWarnings(s.app.problems.SetFlowRun)
-		o.run.OnStatus(func(string, string) {
+		o.run.OnStatusSettled(func() {
 			if open() {
 				s.app.emit("flowrun", FlowRunEvent{Node: node, Run: runViewOf(o)})
 			}
@@ -262,7 +276,7 @@ func (s *FlowService) view(node string, o *openFlow) FlowView {
 		Path: d.SavedPath(), Collection: d.CollectionName(),
 		Node: node, Name: d.Draft().Name, Dirty: d.Dirty(), OnDisk: d.ChangedOnDisk(), NeedsDrop: d.NeedsDropConfirm(), CanUndo: d.CanUndo(), CanRedo: d.CanRedo(), UndoLabel: d.UndoLabel(), RedoLabel: d.RedoLabel(),
 		Error: d.Err(), Diagram: diagram, Cards: s.cardsOf(o, diagram), Data: dataEdgesOf(d, diagram), Selection: o.selection(), Chips: chipsOf(d),
-		Selected: o.selected, Form: s.formOf(d, o.run, o.selected), Palette: paletteOf(), Steps: stepsOf(),
+		Selected: o.selected, Form: s.formOf(d, o.run, o.selected),
 		Run: runViewOf(o), Skips: skipsOf(o), Debug: debugOf(o), Vars: varsOf(o), Start: start, End: end, Inputs: inputViewsOf(d.Draft()), Outputs: outputViewsOf(d.Draft()),
 	}
 }
@@ -314,7 +328,7 @@ func (s *FlowService) cardsOf(o *openFlow, g canvas.Diagram) map[string]Card {
 	for _, u := range g.Units {
 		n, _ := o.doc.Node(u.Nodes[u.Core]) // the request of a block with attached actions, else the only or first node
 		skipped, note := skipMark(skips, u.Nodes)
-		cards[u.ID] = Card{Title: unitTitle(u, n, selected), Tip: unitTip(u, n, selected), Subtitle: unitSubtitle(u, n), Hooks: nonNilTicks(s.hookTicksOf(o, n)), Face: faceOf(o.doc, n), Color: n.Color, ArrowStyle: n.ArrowStyle, Skipped: skipped, SkipNote: note, Break: slices.ContainsFunc(u.Nodes, func(id string) bool { return slices.Contains(debug.Breaks, id) }), Paused: debug.Paused != "" && slices.Contains(u.Nodes, debug.Paused)}
+		cards[u.ID] = Card{Title: unitTitle(u, n, selected), Tip: unitTip(u, n, selected), Subtitle: unitSubtitle(u, n), Hooks: nonNilTicks(s.hookTicksOf(o, n)), Face: faceOf(o.doc, n), Color: n.Color, ArrowStyle: n.ArrowStyle, Note: n.Note, Skipped: skipped, SkipNote: note, Break: slices.ContainsFunc(u.Nodes, func(id string) bool { return slices.Contains(debug.Breaks, id) }), Paused: debug.Paused != "" && slices.Contains(u.Nodes, debug.Paused)}
 	}
 	return cards
 }

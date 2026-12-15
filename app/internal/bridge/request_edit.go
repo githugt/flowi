@@ -72,7 +72,7 @@ func authSchemeLabels() map[string]string {
 	return map[string]string{
 		model.AuthAPIKey: "API key", model.AuthBasic: "Basic (user name and password)", model.AuthDigest: "Digest", model.AuthOAuth2: "OAuth 2.0", model.AuthOAuth1: "OAuth 1.0a",
 		model.AuthAWSSigV4: "AWS Signature v4", model.AuthJWT: "JWT bearer", model.AuthHawk: "Hawk", model.AuthMutualTLS: "Client certificate (mTLS)", model.AuthNTLM: "Windows (NTLM)",
-		model.AuthHTTPSig: "HTTP message signature (RFC 9421)", model.AuthDPoP: "DPoP proof (RFC 9449)",
+		model.AuthHTTPSig: "HTTP message signature (RFC 9421)", model.AuthDPoP: "DPoP proof (RFC 9449)", model.AuthFlow: "Flow (sign in by running a flow)",
 	}
 }
 
@@ -243,6 +243,8 @@ func (s *RequestService) SetRows(node, table string, rows []model.KeyValue) erro
 		o.req.Edit(func(v *model.RequestVersion) {
 			switch table {
 			case "query":
+				// The rows hold what the URL itself carried (vm.WithOwnQuery), so it leaves the URL.
+				v.URL, _ = vm.OwnQuery(v.URL)
 				v.Query = rows
 			case "headers":
 				if a := v.Async; a != nil && !vm.AsyncHeadersAreConnection(a.Protocol) {
@@ -289,9 +291,17 @@ func (s *RequestService) SetMultipart(node string, on bool) {
 }
 
 // SetBodyText sets the text of a text body, in the chosen format's field.
+//
+// The view that follows leaves the text out (BodyKept): the window sent it and holds it. Before: every keystroke sent
+// the whole body to Go and the whole body back, about 3 to 4 MB of JSON for a 1 MB body.
 func (s *RequestService) SetBodyText(node, text string) {
 	s.with(node, func(o *openRequest) {
 		json := o.req.BodyFormat() == vm.FormatJSON
+		o.echoBody = "text"
+		if json {
+			o.echoBody = "json"
+		}
+		defer func() { o.echoBody = "" }()
 		o.req.Edit(func(v *model.RequestVersion) {
 			v.Body.JSON, v.Body.Text = "", ""
 			if json {

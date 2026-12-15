@@ -25,12 +25,14 @@ type BlueprintTarget struct {
 	Blueprint  model.ID
 }
 
-// FindBlueprint resolves a blueprint reference as users type it: an id, or
+// Find resolves a blueprint reference as users type it: an id, or
 // a path ("onboarding", optionally with blueprints/ and .blueprint.yaml).
 // collection narrows the search by name or id. Problems are
 // *diag.ListError: FLW-BP-006 (no match), FLW-BP-007 (several collections
 // match), FLW-WS-005 (unknown collection).
-func (w *Workspace) FindBlueprint(ref, collection string) (BlueprintTarget, error) {
+func (fa Blueprints) Find(ref, collection string) (BlueprintTarget, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)
@@ -53,8 +55,10 @@ func (w *Workspace) FindBlueprint(ref, collection string) (BlueprintTarget, erro
 	return BlueprintTarget{}, diagErr(diag.CodeBlueprintAmbiguous, map[string]string{"ref": ref, "count": strconv.Itoa(len(found))})
 }
 
-// Blueprint returns the loaded blueprint.
-func (w *Workspace) Blueprint(t BlueprintTarget) (model.Blueprint, error) {
+// Get returns the loaded blueprint.
+func (fa Blueprints) Get(t BlueprintTarget) (model.Blueprint, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, ok := w.collection(t.Collection)
@@ -68,10 +72,12 @@ func (w *Workspace) Blueprint(t BlueprintTarget) (model.Blueprint, error) {
 	return c.Blueprints[i], nil
 }
 
-// BlueprintSource is the text of the blueprint t names, as its file would be
-// written: what an editor shows and hands back to SaveBlueprintSource.
-func (w *Workspace) BlueprintSource(t BlueprintTarget) (string, error) {
-	bp, err := w.Blueprint(t)
+// Source is the text of the blueprint t names, as its file would be
+// written: what an editor shows and hands back to Blueprints.SaveSource.
+func (fa Blueprints) Source(t BlueprintTarget) (string, error) {
+	w := fa.w
+
+	bp, err := w.Blueprints().Get(t)
 	if err != nil {
 		return "", err
 	}
@@ -82,12 +88,15 @@ func (w *Workspace) BlueprintSource(t BlueprintTarget) (string, error) {
 	return string(data), nil
 }
 
-// SaveBlueprintSource replaces the file of the blueprint t names with text.
+// SaveSource replaces the file of the blueprint t names with text.
 // The text is checked first: with problems in it nothing is written and they
 // are returned, positioned in text. The blueprint keeps its id, so whatever
 // names it by id still finds it.
-func (w *Workspace) SaveBlueprintSource(t BlueprintTarget, text string) (diag.List, error) {
-	current, err := w.Blueprint(t)
+func (fa Blueprints) SaveSource(t BlueprintTarget, text string) (diag.List, error) {
+	w := fa.w
+
+	defer w.lockCollection(t.Collection)()
+	current, err := w.Blueprints().Get(t)
 	if err != nil {
 		return nil, err
 	}
@@ -101,24 +110,29 @@ func (w *Workspace) SaveBlueprintSource(t BlueprintTarget, text string) (diag.Li
 	if edited.ID != current.ID {
 		return nil, diagErr(diag.CodeBlueprintUse, map[string]string{"blueprint": current.Name, "detail": "the id cannot be changed"})
 	}
-	return diags, w.writeAndReload(t.Collection, current.File, []byte(text), SaveOptions{})
+	return diags, w.writeAndReloadLocked(t.Collection, current.File, []byte(text), SaveOptions{})
 }
 
-// DeleteBlueprint removes the blueprint's file. Flows made from it are not
+// Delete removes the blueprint's file. Flows made from it are not
 // touched: they keep what they were made with. An unknown blueprint is
 // FLW-BP-006.
-func (w *Workspace) DeleteBlueprint(t BlueprintTarget) error {
-	bp, err := w.Blueprint(t)
+func (fa Blueprints) Delete(t BlueprintTarget) error {
+	w := fa.w
+
+	bp, err := w.Blueprints().Get(t)
 	if err != nil {
 		return err
 	}
 	return w.removeFile(t.Collection, bp.File)
 }
 
-// CreateBlueprint saves flow as blueprints/<path>.blueprint.yaml in the
+// Create saves flow as blueprints/<path>.blueprint.yaml in the
 // flow's collection (see blueprint.FromFlow for what becomes a parameter).
-// Path rules are as for NewRequest (FLW-WRITE-002).
-func (w *Workspace) CreateBlueprint(flow FlowTarget, path, name string) (BlueprintTarget, error) {
+// Path rules are as for Requests.New (FLW-WRITE-002).
+func (fa Blueprints) Create(flow FlowTarget, path, name string) (BlueprintTarget, error) {
+	w := fa.w
+
+	defer w.lockCollection(flow.Collection)()
 	c, f, err := w.flowFor(flow)
 	if err != nil {
 		return BlueprintTarget{}, err
@@ -140,19 +154,22 @@ func (w *Workspace) CreateBlueprint(flow FlowTarget, path, name string) (Bluepri
 	if err != nil {
 		return BlueprintTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(c.Manifest.ID, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(c.Manifest.ID, file, data, SaveOptions{}); err != nil {
 		return BlueprintTarget{}, err
 	}
 	return BlueprintTarget{Collection: c.Manifest.ID, Blueprint: bp.ID}, nil
 }
 
-// NewFlowFromBlueprint creates flows/<path>.arazzo.yaml in collection from the
+// NewFlow creates flows/<path>.arazzo.yaml in collection from the
 // blueprint, with the given parameter values (defaults fill the rest).
 // References are looked up in collection, which need not be the blueprint's
 // own. The flow is an ordinary flow with no link to the blueprint. Problems
-// with the values are FLW-BP-005; path rules are as for NewFlow.
-func (w *Workspace) NewFlowFromBlueprint(t BlueprintTarget, collection model.ID, path string, values map[string]string) (FlowTarget, error) {
-	bp, err := w.Blueprint(t)
+// with the values are FLW-BP-005; path rules are as for Flows.New.
+func (fa Blueprints) NewFlow(t BlueprintTarget, collection model.ID, path string, values map[string]string) (FlowTarget, error) {
+	w := fa.w
+
+	defer w.lockCollection(collection)()
+	bp, err := w.Blueprints().Get(t)
 	if err != nil {
 		return FlowTarget{}, err
 	}
@@ -178,7 +195,7 @@ func (w *Workspace) NewFlowFromBlueprint(t BlueprintTarget, collection model.ID,
 	if err != nil {
 		return FlowTarget{}, fmt.Errorf("encoding %s: %w", file, err)
 	}
-	if err := w.writeAndReload(collection, file, data, SaveOptions{}); err != nil {
+	if err := w.writeAndReloadLocked(collection, file, data, SaveOptions{}); err != nil {
 		return FlowTarget{}, err
 	}
 	w.noteOrigin(collection, activityFlow, f.ID, OriginCreated, "from the blueprint "+bp.Name)

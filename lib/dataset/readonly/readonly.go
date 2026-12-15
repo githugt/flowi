@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -27,10 +28,20 @@ func readingStatements() map[string]bool {
 }
 
 // writingInto is SELECT … INTO: a new table in some stores, a file on the server in MySQL.
-func writingInto() *regexp.Regexp { return regexp.MustCompile(`(?i)\binto\b`) }
+//
+// The regexp is compiled once: Check runs for every statement.
+var writingInto = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(?i)\binto\b`) }) //nolint:gochecknoglobals // a compiled regexp built once, read only
+
+// writingVerbs are the data-changing statements a WITH can carry in a common table expression (PostgreSQL allows
+// `WITH d AS (DELETE … RETURNING *) SELECT …`). Before: a WITH passed whatever it contained, and only the store's
+// read-only transaction stopped it.
+var writingVerbs = sync.OnceValue(func() *regexp.Regexp { //nolint:gochecknoglobals // a compiled regexp built once, read only
+	return regexp.MustCompile(`(?i)\b(insert|update|delete|merge|truncate)\b`)
+})
 
 // Check refuses a statement that is empty, has more than one statement, or does not start like a read. A WITH
-// that deletes passes it and is stopped by the read-only transaction every source opens.
+// whose body inserts, updates or deletes is refused too; the read-only transaction every source opens is the
+// second guard.
 func Check(statement string) error {
 	code, semicolons, err := codeOf(statement)
 	if err != nil {
@@ -50,6 +61,11 @@ func Check(statement string) error {
 	}
 	if !readingStatements()[word] {
 		return fmt.Errorf("%w: it starts with %s, and only SELECT, WITH, VALUES, TABLE, SHOW, EXPLAIN and DESCRIBE are allowed", ErrNotReadOnly, word)
+	}
+	if word == "WITH" {
+		if verb := writingVerbs().FindString(code); verb != "" {
+			return fmt.Errorf("%w: the WITH contains %s", ErrNotReadOnly, strings.ToUpper(verb))
+		}
 	}
 	if writingInto().MatchString(code) {
 		return fmt.Errorf("%w: INTO writes the result somewhere", ErrNotReadOnly)

@@ -5,6 +5,7 @@
 package nats
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -77,7 +78,7 @@ func connectOptions(op transport.Operation) []natsgo.Option {
 // address went out, so a service that answers its requester had nowhere to answer and the receive timed out.
 func runCore(ctx context.Context, nc *natsgo.Conn, op transport.Operation, res *transport.Result) error {
 	replyTo := op.Binding["reply_to"]
-	subjects := []string{cmpOr(replyTo, op.Channel)}
+	subjects := []string{cmp.Or(replyTo, op.Channel)}
 	if replyTo == "" && op.Send != nil && op.Receive != nil {
 		replyTo = nc.NewRespInbox()
 		subjects = []string{replyTo, op.Channel}
@@ -151,7 +152,7 @@ func outgoing(op transport.Operation) *natsgo.Msg {
 
 func sentMessage(op transport.Operation, sequence uint64) *transport.Message {
 	m := *op.Send
-	m.Direction, m.At, m.Sequence = "sent", op.Now(), sequence
+	m.Direction, m.At, m.Sequence = transport.DirectionSent, op.Now(), sequence
 	return &m
 }
 
@@ -166,7 +167,7 @@ func deliver(ctx context.Context, in chan<- transport.Message, m transport.Messa
 }
 
 func coreMessage(m *natsgo.Msg, at time.Time) transport.Message {
-	out := transport.Message{Direction: "received", At: at, Body: m.Data, Type: m.Subject, Headers: []transport.Header{{Name: "subject", Value: m.Subject}}}
+	out := transport.Message{Direction: transport.DirectionReceived, At: at, Body: m.Data, Type: m.Subject, Headers: []transport.Header{{Name: "subject", Value: m.Subject}}}
 	if m.Reply != "" {
 		out.Headers = append(out.Headers, transport.Header{Name: "reply", Value: m.Reply})
 	}
@@ -180,13 +181,6 @@ func withHeaders(m transport.Message, h natsgo.Header) transport.Message {
 		}
 	}
 	return m
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // runJetStream publishes to the stream (waiting for its ack) and reads from
@@ -327,7 +321,7 @@ func (f *inflight) close() {
 func (f *inflight) wait() { f.wg.Wait() }
 
 func streamMessage(m jetstream.Msg, at time.Time) transport.Message {
-	out := transport.Message{Direction: "received", At: at, Body: m.Data(), Type: m.Subject(), Headers: []transport.Header{{Name: "subject", Value: m.Subject()}}}
+	out := transport.Message{Direction: transport.DirectionReceived, At: at, Body: m.Data(), Type: m.Subject(), Headers: []transport.Header{{Name: "subject", Value: m.Subject()}}}
 	if md, err := m.Metadata(); err == nil {
 		out.Sequence = md.Sequence.Stream
 	}

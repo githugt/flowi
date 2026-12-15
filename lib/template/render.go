@@ -38,6 +38,8 @@ type Scope struct {
 	// Lenient makes undefined references nil instead of errors. Used for
 	// the best-effort view of a request that pre-hooks read.
 	Lenient bool
+	// Cache holds compiled expressions for Check and RenderJSON; nil compiles each time.
+	Cache *Cache
 }
 
 // Result is an evaluated template.
@@ -85,7 +87,7 @@ func (t Template) Render(s Scope) (Result, error) {
 // Check evaluates src, a boolean expression without braces (assert checks,
 // when conditions).
 func Check(src string, s Scope) (bool, Result, error) {
-	e, err := compileCheck(src)
+	e, err := s.Cache.compileCheck(src)
 	if err != nil {
 		return false, Result{}, &SyntaxError{Detail: err.Error()}
 	}
@@ -260,8 +262,11 @@ func String(v any) string { return stringify(v) }
 
 // CheckSyntax reports whether src, a boolean expression without braces
 // (an assert check or a when condition), compiles.
-func CheckSyntax(src string) error {
-	if _, err := compileCheck(src); err != nil {
+func CheckSyntax(src string) error { return (*Cache)(nil).CheckSyntax(src) }
+
+// CheckSyntax is the package-level CheckSyntax with c's compiled expressions reused (c may be nil).
+func (c *Cache) CheckSyntax(src string) error {
+	if _, err := c.compileCheck(src); err != nil {
 		return &SyntaxError{Detail: err.Error()}
 	}
 	return nil

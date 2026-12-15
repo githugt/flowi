@@ -12,18 +12,22 @@ import (
 	"github.com/githugt/flowi/lib/serve/scheduler"
 )
 
-// Schedules lists the cron schedules in workspace.yaml.
-func (w *Workspace) Schedules() []model.Schedule {
+// List lists the cron schedules in workspace.yaml.
+func (fa Schedules) List() []model.Schedule {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return slices.Clone(w.model.Schedules)
 }
 
-// AddSchedule saves a schedule in workspace.yaml. Problems with the
+// Add saves a schedule in workspace.yaml. Problems with the
 // schedule itself are FLW-SERVE-001 (a *diag.ListError) and nothing is
 // saved. A flow that cannot be found yet is allowed: collections come and
 // go, and Validate warns (FLW-SERVE-002).
-func (w *Workspace) AddSchedule(s model.Schedule) error {
+func (fa Schedules) Add(s model.Schedule) error {
+	w := fa.w
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	problems := scheduleProblems(s)
@@ -38,11 +42,13 @@ func (w *Workspace) AddSchedule(s model.Schedule) error {
 	return w.saveModel(next)
 }
 
-// SaveSchedule replaces the schedule called old with s, in the same place in
+// Save replaces the schedule called old with s, in the same place in
 // workspace.yaml, in one write. s may carry a new name, as long as no other
-// schedule has it. Problems are reported as AddSchedule does and nothing is
+// schedule has it. Problems are reported as Schedules.Add does and nothing is
 // saved.
-func (w *Workspace) SaveSchedule(old string, s model.Schedule) error {
+func (fa Schedules) Save(old string, s model.Schedule) error {
+	w := fa.w
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	i := slices.IndexFunc(w.model.Schedules, func(x model.Schedule) bool { return x.Name == old })
@@ -64,8 +70,10 @@ func (w *Workspace) SaveSchedule(old string, s model.Schedule) error {
 	return w.saveModel(next)
 }
 
-// RemoveSchedule deletes the schedule called name from workspace.yaml.
-func (w *Workspace) RemoveSchedule(name string) error {
+// Remove deletes the schedule called name from workspace.yaml.
+func (fa Schedules) Remove(name string) error {
+	w := fa.w
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	i := slices.IndexFunc(w.model.Schedules, func(x model.Schedule) bool { return x.Name == name })
@@ -77,10 +85,12 @@ func (w *Workspace) RemoveSchedule(name string) error {
 	return w.saveModel(next)
 }
 
-// ResolveSchedule finds the flow a schedule runs: FLW-FLOW-002/003 or
-// FLW-WS-005 as FindFlow reports them.
-func (w *Workspace) ResolveSchedule(s model.Schedule) (FlowTarget, error) {
-	return w.FindFlow(s.Flow, s.Collection)
+// Resolve finds the flow a schedule runs: FLW-FLOW-002/003 or
+// FLW-WS-005 as Flows.Find reports them.
+func (fa Schedules) Resolve(s model.Schedule) (FlowTarget, error) {
+	w := fa.w
+
+	return w.Flows().Find(s.Flow, s.Collection)
 }
 
 func scheduleProblems(s model.Schedule) diag.List {

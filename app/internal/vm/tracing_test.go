@@ -68,7 +68,7 @@ func TestTracing_Save_should_store_the_settings_and_switch_the_exporter_on(t *te
 	tr, ft, q := newTracing(b)
 
 	tr.Save("http://localhost:4318", []string{"X-Key=abc"}, true)
-	q.run(1)
+	q.run(2) // the save, then the settings read again
 
 	if !ft.on || ft.cfg.Endpoint != "http://localhost:4318" || ft.cfg.Headers["X-Key"] != "abc" || !ft.cfg.Propagate {
 		t.Fatalf("tracer %+v on %v", ft.cfg, ft.on)
@@ -84,7 +84,7 @@ func TestTracing_Save_Given_an_empty_endpoint_Then_tracing_is_off(t *testing.T) 
 	ft.on = true
 
 	tr.Save("", nil, false)
-	q.run(1)
+	q.run(2) // the save, then the settings read again
 
 	if ft.on || tr.View().Running {
 		t.Fatal("an empty endpoint keeps tracing off")
@@ -96,7 +96,7 @@ func TestTracing_Save_Given_a_malformed_header_Then_the_problem_is_shown_and_the
 	tr, ft, q := newTracing(b)
 
 	tr.Save("http://localhost:4318", []string{"no equals sign"}, false)
-	q.run(1)
+	q.run(2) // the save, then the settings read again
 
 	if ft.on || !strings.Contains(tr.View().Problem, "otel.headers") {
 		t.Fatalf("on %v problem %q", ft.on, tr.View().Problem)
@@ -111,11 +111,11 @@ func TestTracing_Test_should_report_a_collector_that_answers_and_one_that_refuse
 	tr, _, q := newTracing(b)
 
 	tr.Test()
-	q.run(1)
+	q.run(2) // the settings read, then the check
 	okResult := tr.View().Test
 	status = http.StatusUnauthorized
 	tr.Test()
-	q.run(1)
+	q.run(2)
 	refused := tr.View().Test
 
 	if okResult.State != "ok" || refused.State != "failed" || !strings.Contains(refused.Message, "401") {
@@ -127,7 +127,7 @@ func TestTracing_Test_Given_no_endpoint_Then_asks_for_one(t *testing.T) {
 	tr, _, q := newTracing(&vmtest.Backend{})
 
 	tr.Test()
-	q.run(0)
+	q.run(1)
 
 	if v := tr.View().Test; v.State != "failed" || !strings.Contains(v.Message, "address") {
 		t.Fatalf("%+v", v)
@@ -136,9 +136,10 @@ func TestTracing_Test_Given_no_endpoint_Then_asks_for_one(t *testing.T) {
 
 func TestTracing_Reload_should_apply_a_change_made_on_the_settings_page(t *testing.T) {
 	b := &vmtest.Backend{Values: map[string]any{"otel.endpoint": "http://localhost:4318"}}
-	tr, ft, _ := newTracing(b)
+	tr, ft, q := newTracing(b)
 
 	tr.Reload()
+	q.run(1)
 
 	if !ft.on || ft.cfg.Endpoint != "http://localhost:4318" {
 		t.Fatalf("%+v on %v", ft.cfg, ft.on)
@@ -151,7 +152,7 @@ func TestTracing_Save_Given_no_headers_Then_the_stored_ones_are_kept(t *testing.
 	tr, ft, q := newTracing(b)
 
 	tr.Save("http://localhost:4318", nil, false)
-	q.run(1)
+	q.run(2) // the save, then the settings read again
 
 	if ft.cfg.Headers["Authorization"] != "Bearer x" || b.Called("SetUserSetting otel.headers=") {
 		t.Fatalf("headers %v calls %v", ft.cfg.Headers, b.CallLog())
@@ -163,7 +164,7 @@ func TestTracing_ClearHeaders_should_remove_the_stored_headers(t *testing.T) {
 	tr, ft, q := newTracing(b)
 
 	tr.ClearHeaders()
-	q.run(1)
+	q.run(2) // the save, then the settings read again
 
 	if len(ft.cfg.Headers) != 0 || len(tr.View().HeaderNames) != 0 {
 		t.Fatalf("headers %v names %v", ft.cfg.Headers, tr.View().HeaderNames)
@@ -177,7 +178,7 @@ func TestTracing_Save_Given_a_comma_in_a_header_value_Then_it_is_stored_escaped_
 	tr, _, q := newTracing(b)
 
 	tr.Save("http://localhost:4318", []string{"X-Tags=a,b"}, false)
-	q.run(1)
+	q.run(2) // the save, then the settings read again
 
 	if !b.Called(`SetUserSetting otel.headers=X-Tags=a\,b`) || tr.View().Problem != "" {
 		t.Fatalf("calls %v problem %q", b.CallLog(), tr.View().Problem)
@@ -187,7 +188,9 @@ func TestTracing_Save_Given_a_comma_in_a_header_value_Then_it_is_stored_escaped_
 // Before: a run had no link to its trace in the person's tool.
 func TestTracing_TraceURL_should_fill_the_runs_trace_id_into_the_setting(t *testing.T) {
 	b := &vmtest.Backend{Values: map[string]any{"otel.trace_url": "http://localhost:16686/trace/{trace_id}"}}
-	tr, _, _ := newTracing(b)
+	tr, _, q := newTracing(b)
+	tr.Load()
+	q.run(1)
 
 	got := tr.TraceURL("run-7")
 

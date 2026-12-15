@@ -12,7 +12,7 @@ import (
 	"github.com/githugt/flowi/lib/store"
 )
 
-// ReviewChanges tells what changed in the collection since the last git commit, in the terms of the app: for each
+// Review tells what changed in the collection since the last git commit, in the terms of the app: for each
 // request, flow, environment or authentication that was added, changed or deleted, the fields that differ, who uses
 // it and what would break, and any text that looks like a credential about to be committed. Nothing is written, to the
 // repository or to the collection: git is only asked to list and to read (see changes.ExecGit).
@@ -22,12 +22,16 @@ import (
 //
 // Before: the only trace of git in the app was the branch name. What had changed, what it affected and whether it was
 // safe to commit meant leaving the app and reading YAML diffs.
-func (w *Workspace) ReviewChanges(ctx context.Context, collection model.ID) (changes.Report, error) {
-	return w.ReviewChangesWith(ctx, collection, changes.ExecGit{})
+func (fa Changes) Review(ctx context.Context, collection model.ID) (changes.Report, error) {
+	w := fa.w
+
+	return w.Changes().ReviewWith(ctx, collection, changes.ExecGit{})
 }
 
-// ReviewChangesWith is ReviewChanges reading the repository through g, for a caller that has its own way to ask git.
-func (w *Workspace) ReviewChangesWith(ctx context.Context, collection model.ID, g changes.Git) (changes.Report, error) {
+// ReviewWith is Changes.Review reading the repository through g, for a caller that has its own way to ask git.
+func (fa Changes) ReviewWith(ctx context.Context, collection model.ID, g changes.Git) (changes.Report, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	others := slices.Clone(w.collections)
@@ -42,6 +46,7 @@ func (w *Workspace) ReviewChangesWith(ctx context.Context, collection model.ID, 
 	return changes.Review(ctx, c.Root, changes.Options{
 		Git:       g,
 		Load:      st.Load,
+		Known:     &c,
 		Others:    others,
 		Contracts: w.contracts(),
 		Schedules: w.resolvedSchedules(schedules),
@@ -53,7 +58,7 @@ func (w *Workspace) ReviewChangesWith(ctx context.Context, collection model.ID, 
 func (w *Workspace) resolvedSchedules(list []model.Schedule) []changes.Schedule {
 	var out []changes.Schedule
 	for _, s := range list {
-		t, err := w.ResolveSchedule(s)
+		t, err := w.Schedules().Resolve(s)
 		if err != nil {
 			continue // a schedule with no flow runs nothing, and validation says so
 		}

@@ -58,6 +58,9 @@ func (x *execution) sendGRPC(ctx context.Context, post []HookRef) {
 	if !ok {
 		return
 	}
+	if !x.checkGRPCSecretDestination(b.call) {
+		return
+	}
 	x.emitGRPCSent(b)
 	if b.call.Receive != nil {
 		seq := 0
@@ -193,7 +196,8 @@ func (x *execution) renderGRPC(lenient bool) (builtGRPC, diag.List) {
 	if err != nil {
 		diags = append(diags, diag.New(diag.CodeHTTPFailed, diag.Location{}, map[string]string{"detail": err.Error()}))
 	}
-	b.call.TLS = withClientCert(tlsCfg, b.auth, x.c.collection.Root, &diags)
+	b.call.TLS = withClientCert(tlsCfg, b.auth, x.c.collection.Root, x.cfg.filesOutside, &diags)
+	b.call.AllowOutsideRoot = x.cfg.filesOutside
 	b.call.Clock = x.r.deps.Clock
 	b.call.Timeout = x.cfg.timeout
 	if g := x.version.GRPC; g.Receive != nil {
@@ -398,11 +402,11 @@ func GRPCCallOf(d Deps, in SendInput, includeSecrets bool) (grpcx.Call, diag.Lis
 // withClientCert adds the client certificate a mutual TLS auth block names to
 // the TLS settings of a gRPC call; a plaintext call ignores TLS settings, so
 // the certificate is only used when the server is reached over TLS.
-func withClientCert(cfg *tls.Config, auth *model.Auth, root string, diags *diag.List) *tls.Config {
+func withClientCert(cfg *tls.Config, auth *model.Auth, root string, outside bool, diags *diag.List) *tls.Config {
 	if auth == nil || auth.Type != model.AuthMutualTLS || cfg == nil {
 		return cfg
 	}
-	cert, err := loadClientCert(*auth, root)
+	cert, err := loadClientCert(*auth, root, outside)
 	if err != nil {
 		*diags = append(*diags, diag.New(diag.CodeAuthInvalid, diag.Location{}, map[string]string{"detail": err.Error()}))
 		return cfg

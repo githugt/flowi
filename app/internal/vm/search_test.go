@@ -3,6 +3,7 @@
 package vm_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -162,17 +163,29 @@ func TestSearchIndex_Given_a_body_and_template_reads_When_indexed_Then_the_body_
 		t.Errorf("body %q: words stay, the key goes", e.Body)
 	}
 	for _, want := range []string{"db_password", "secret.db_password", "partner"} {
-		if !contains(e.Uses, want) {
+		if !slices.Contains(e.Uses, want) {
 			t.Errorf("uses %v lacks %q", e.Uses, want)
 		}
 	}
 }
 
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
+func TestSearchIndex_Given_text_quoted_in_a_template_Then_it_is_not_a_name_that_is_read(t *testing.T) {
+	// Before: {{orderId ?? 'ord_1'}} listed "ord_1" among what the request reads.
+	// Arrange
+	c := searchCollection()
+	c.Requests[0].Versions[0].URL = `https://shop.test/orders/{{orderId ?? 'ord_1'}}?q={{term ?? "all_of_it"}}`
+	ws, _ := loadedWorkspace(t, &vmtest.Backend{Cols: []model.Collection{c}})
+
+	// Act
+	var uses []string
+	for _, x := range ws.SearchIndex(nil) {
+		if x.ID == "r:C1:R1" {
+			uses = x.Uses
 		}
 	}
-	return false
+
+	// Assert
+	if !slices.Contains(uses, "orderId") || !slices.Contains(uses, "term") || slices.Contains(uses, "ord_1") || slices.Contains(uses, "all_of_it") {
+		t.Errorf("uses = %v", uses)
+	}
 }

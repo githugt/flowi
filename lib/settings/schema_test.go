@@ -23,8 +23,8 @@ func TestSchema_should_have_unique_names_and_valid_defaults(t *testing.T) {
 		}
 	}
 
-	if len(seen) != 95 {
-		t.Fatalf("got %d keys, want 95", len(seen))
+	if len(seen) != 109 {
+		t.Fatalf("got %d keys, want 109", len(seen))
 	}
 }
 
@@ -81,5 +81,17 @@ func TestSchema_should_leave_secrets_out_of_code_snippets_by_default(t *testing.
 
 	if !ok || k.Default != true {
 		t.Fatalf("got %+v, %v", k, ok)
+	}
+}
+
+func TestSchema_Given_the_redirect_credential_settings_Then_only_the_user_layer_may_set_them(t *testing.T) {
+	// Before: FileLayers was every layer, so a cloned collection could make a redirect carry credentials elsewhere.
+	for _, k := range Schema() {
+		if k.Name != "http.redirect_credentials" && k.Name != "http.redirect_keep_headers" {
+			continue
+		}
+		if !reflect.DeepEqual(k.FileLayers, []Layer{LayerUser}) {
+			t.Errorf("%s FileLayers = %v, want only the user layer", k.Name, k.FileLayers)
+		}
 	}
 }

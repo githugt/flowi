@@ -37,8 +37,10 @@ func (w *Workspace) legacyDraftsDir() string {
 	return workspace.LegacyDraftsDir(w.opts.Paths, w.opts.Name)
 }
 
-// NewDraft creates and mounts an empty draft collection.
-func (w *Workspace) NewDraft(name string) (model.Manifest, error) {
+// New creates and mounts an empty draft collection.
+func (fa Drafts) New(name string) (model.Manifest, error) {
+	w := fa.w
+
 	id := w.newID()
 	m, err := w.initCollection(filepath.Join(w.draftsDir(), string(id)), name, id, true)
 	if err != nil {
@@ -49,7 +51,9 @@ func (w *Workspace) NewDraft(name string) (model.Manifest, error) {
 
 // Scratch returns the "Scratch" draft that holds requests made outside any
 // collection, creating or re-mounting it as needed.
-func (w *Workspace) Scratch() (model.Manifest, error) {
+func (fa Drafts) Scratch() (model.Manifest, error) {
+	w := fa.w
+
 	w.draftsMu.Lock()
 	defer w.draftsMu.Unlock()
 	return w.scratch()
@@ -63,14 +67,16 @@ func (w *Workspace) scratch() (model.Manifest, error) {
 			return c.Manifest, nil
 		}
 		if _, err := os.Stat(filepath.Join(dir, "flowi.yaml")); err == nil {
-			return w.Mount(dir)
+			return w.Collections().Mount(dir)
 		}
 	}
-	return w.InitCollection(filepath.Join(w.draftsDir(), scratchDir), scratchName, true)
+	return w.Collections().Init(filepath.Join(w.draftsDir(), scratchDir), scratchName, true)
 }
 
 // NewScratchRequest creates the next free "untitled" request in Scratch.
-func (w *Workspace) NewScratchRequest() (RequestTarget, error) {
+func (fa Drafts) NewScratchRequest() (RequestTarget, error) {
+	w := fa.w
+
 	w.draftsMu.Lock()
 	defer w.draftsMu.Unlock()
 	m, err := w.scratch()
@@ -87,7 +93,7 @@ func (w *Workspace) NewScratchRequest() (RequestTarget, error) {
 	if err != nil {
 		return RequestTarget{}, err
 	}
-	return w.NewRequest(m.ID, path)
+	return w.Requests().New(m.ID, path)
 }
 
 // freeUntitled picks untitled, untitled-2, … not taken by a request file.
@@ -105,17 +111,21 @@ func freeUntitled(c model.Collection) (string, error) {
 	return "", fmt.Errorf("no free untitled request name in %s", c.Manifest.Name)
 }
 
-// IsDraft reports whether the mounted collection id is a draft.
-func (w *Workspace) IsDraft(id model.ID) bool {
+// Is reports whether the mounted collection id is a draft.
+func (fa Drafts) Is(id model.ID) bool {
+	w := fa.w
+
 	_, ok := w.draftRoot(id)
 	return ok
 }
 
-// SaveDraft moves draft id into dir, which must be missing or empty and
+// Save moves draft id into dir, which must be missing or empty and
 // not inside the draft. The collection keeps its id, so its history,
 // cookies and secrets follow it. If copying fails, what was copied is
 // removed and the draft stays as it was.
-func (w *Workspace) SaveDraft(id model.ID, dir string) error {
+func (fa Drafts) Save(id model.ID, dir string) error {
+	w := fa.w
+
 	w.draftsMu.Lock()
 	defer w.draftsMu.Unlock()
 	root, ok := w.draftRoot(id)
@@ -134,7 +144,7 @@ func (w *Workspace) SaveDraft(id model.ID, dir string) error {
 		removeCopy(target, existed)
 		return fmt.Errorf("copying the draft to %s: %w", target, err)
 	}
-	if err := w.Relocate(id, target); err != nil {
+	if err := w.Collections().Relocate(id, target); err != nil {
 		removeCopy(target, existed)
 		return err
 	}
@@ -144,22 +154,22 @@ func (w *Workspace) SaveDraft(id model.ID, dir string) error {
 	return nil
 }
 
-// DiscardDraft unmounts draft id and deletes its files and its data
+// discardDraft unmounts draft id and deletes its files and its data
 // (history, saved responses, cookies). User folders are never touched.
-func (w *Workspace) DiscardDraft(id model.ID) error {
+func (w *Workspace) discardDraft(id model.ID) error {
 	w.draftsMu.Lock()
 	defer w.draftsMu.Unlock()
 	root, ok := w.draftRoot(id)
 	if !ok {
 		return ErrNotDraft
 	}
-	if err := w.Unmount(id); err != nil {
+	if err := w.Collections().Unmount(id); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(root); err != nil {
 		return fmt.Errorf("removing draft %s: %w", root, err)
 	}
-	if err := os.RemoveAll(w.DataDir(id)); err != nil {
+	if err := os.RemoveAll(w.Collections().DataDir(id)); err != nil {
 		return fmt.Errorf("removing draft data: %w", err)
 	}
 	return nil
@@ -298,6 +308,8 @@ func removeCopy(target string, existed bool) {
 // SessionDir is where the GUI keeps what carries over between sessions of
 // the default user (open tabs, and the run log and history when kept). The
 // library does not read or write there; it only names the place.
-func (w *Workspace) SessionDir() string {
+func (fa Drafts) SessionDir() string {
+	w := fa.w
+
 	return filepath.Join(workspace.UserDir(w.opts.Paths, w.opts.Name, workspace.DefaultUser), "session")
 }

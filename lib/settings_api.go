@@ -23,8 +23,10 @@ type Scope struct {
 	Folder     string
 }
 
-// Settings resolves every setting for a scope.
-func (w *Workspace) Settings(s Scope) settings.Resolved {
+// Resolved resolves every setting for a scope.
+func (fa Settings) Resolved(s Scope) settings.Resolved {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return settings.Resolve(w.schema, w.settingsLayers(s)...)
@@ -67,9 +69,11 @@ func folderLayers(c model.Collection, dir string) []settings.LayerValues {
 	return out
 }
 
-// SetSetting stores a value at the user or workspace layer. raw is parsed
+// Set stores a value at the user or workspace layer. raw is parsed
 // as from an environment variable (lists are comma-separated).
-func (w *Workspace) SetSetting(layer settings.Layer, key, raw string) error {
+func (fa Settings) Set(layer settings.Layer, key, raw string) error {
+	w := fa.w
+
 	k, err := w.settableKey(layer, key)
 	if err != nil {
 		return err
@@ -81,8 +85,10 @@ func (w *Workspace) SetSetting(layer settings.Layer, key, raw string) error {
 	return w.updateLayer(layer, func(s model.Settings) { s[key] = v })
 }
 
-// ResetSetting removes a value from the user or workspace layer.
-func (w *Workspace) ResetSetting(layer settings.Layer, key string) error {
+// Reset removes a value from the user or workspace layer.
+func (fa Settings) Reset(layer settings.Layer, key string) error {
+	w := fa.w
+
 	if _, err := w.settableKey(layer, key); err != nil {
 		return err
 	}
@@ -114,6 +120,7 @@ func settingError(code diag.Code, key string, args map[string]string) error {
 func (w *Workspace) updateLayer(layer settings.Layer, change func(model.Settings)) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	defer w.sendPool.Reset() // a setting changed may change the transports; the next send builds what it needs
 	if layer == settings.LayerWorkspace {
 		next := w.model
 		next.Settings = maps.Clone(next.Settings)

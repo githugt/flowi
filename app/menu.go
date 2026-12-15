@@ -4,6 +4,7 @@ package main
 
 import (
 	"runtime"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -26,7 +27,7 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 				m.AddSeparator()
 				continue
 			}
-			item := m.Add(it.label)
+			item := m.Add(menuLabel(it.label))
 			if it.shortcut != "" {
 				item.SetAccelerator(it.shortcut)
 			}
@@ -43,24 +44,40 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 		menuAction{"Reopen closed tab", "CmdOrCtrl+Shift+T", "reopen-tab"},
 		menuAction{"Next tab", "CmdOrCtrl+Shift+]", "next-tab"},
 		menuAction{"Previous tab", "CmdOrCtrl+Shift+[", "previous-tab"},
+		menuAction{"", "", ""},
+		// No accelerator: Ctrl+Enter is the editor's own key and runs the flow from the page; a menu shortcut as well
+		// would run it twice.
+		menuAction{"Run flow", "", "run-flow"},
 	)
 	addEditMenu(menu)
-	add(menu.AddSubmenu("Workspace"),
-		menuAction{"Home", "", "home"},
-		menuAction{"", "", ""},
-		menuAction{"Collections…", "", "collections"},
+	// The tools sit in four areas, named as the screens, the Linux menu and the command palette name them (screens.ts).
+	workspace := menu.AddSubmenu("Workspace")
+	add(workspace, menuAction{"Home", "", "home"}, menuAction{"", "", ""})
+	add(workspace.AddSubmenu("Build"),
 		menuAction{"Import…", "CmdOrCtrl+I", "import"},
-		menuAction{"", "", ""},
+		menuAction{"Collections…", "", "collections"},
+		menuAction{"Authentications…", "", "auths"},
+		menuAction{"Connections…", "", "connections"},
+		menuAction{"Blueprints…", "", "blueprints"},
+		menuAction{"Trash…", "", "trash"},
+	)
+	add(workspace.AddSubmenu("Environments"),
 		menuAction{"Secrets…", "", "secrets"},
 		menuAction{"Manage environments…", "", "envmanage"},
 		menuAction{"Compare environments…", "", "envcompare"},
+	)
+	add(workspace.AddSubmenu("Run"),
 		menuAction{"Schedules…", "", "schedules"},
 		menuAction{"Replayer…", "", "replayer"},
-		menuAction{"Checks…", "", "checks"},
-		menuAction{"Authentications…", "", "auths"},
-		menuAction{"Blueprints…", "", "blueprints"},
 		menuAction{"Tracing…", "", "tracing"},
-		menuAction{"Trash…", "", "trash"},
+		menuAction{"", "", ""},
+		menuAction{"Run in CI…", "", "run-in-ci"},
+	)
+	add(workspace.AddSubmenu("Quality"),
+		menuAction{"API coverage & contract…", "", "checks"},
+		menuAction{"Review changes…", "", "review-changes"},
+	)
+	add(workspace,
 		menuAction{"", "", ""},
 		menuAction{"Settings…", "CmdOrCtrl+,", "settings"},
 	)
@@ -76,6 +93,14 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 		menuAction{"About Flowi", "", "about"},
 	)
 	return menu
+}
+
+// menuLabel is a label as the menu shows it. Windows reads "&" as the mark of a mnemonic, so a literal one is doubled.
+func menuLabel(label string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ReplaceAll(label, "&", "&&")
+	}
+	return label
 }
 
 // addEditMenu adds the Edit menu. Off the Mac it is built here, not taken

@@ -15,24 +15,24 @@ import (
 func TestDescriptionRequests_should_count_the_requests_a_kept_description_makes_and_say_0_once_they_are_gone(t *testing.T) {
 	w, c := petsCollection(t)
 	importPetstore(t, w, c)
-	kept, err := w.KeptSpecs(c)
+	kept, err := w.Specs().Kept(c)
 	if err != nil || len(kept) != 1 {
 		t.Fatalf("kept %+v err %v", kept, err)
 	}
 
-	got, err := w.DescriptionRequests(c)
+	got, err := w.Collections().DescriptionRequests(c)
 
 	if err != nil || got[kept[0].Rel] == 0 {
 		t.Fatalf("counts %v err %v, want the imported requests counted", got, err)
 	}
-	for _, col := range w.Collections() {
+	for _, col := range w.Collections().List() {
 		for _, r := range col.Requests {
-			if err := w.DeleteRequest(RequestTarget{Collection: c, Request: r.ID}); err != nil {
+			if err := w.Requests().Delete(RequestTarget{Collection: c, Request: r.ID}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	got, _ = w.DescriptionRequests(c)
+	got, _ = w.Collections().DescriptionRequests(c)
 	if n, ok := got[kept[0].Rel]; !ok || n != 0 {
 		t.Fatalf("counts %v, want 0 for the description left over", got)
 	}
@@ -43,7 +43,7 @@ func TestRemoveDescription_should_remove_the_description_with_its_overlays_and_f
 	w, c := petsCollection(t)
 	importPetstore(t, w, c)
 	root := collectionRoot(t, w, c)
-	kept, _ := w.KeptSpecs(c)
+	kept, _ := w.Specs().Kept(c)
 	spec := kept[0]
 	extra := []string{spec.Edits, filepath.Join(filepath.Dir(spec.File), spec.Name+".overlay.yaml")}
 	for _, f := range extra {
@@ -60,7 +60,7 @@ func TestRemoveDescription_should_remove_the_description_with_its_overlays_and_f
 	outside := filepath.Join(root, "flowi.yaml")
 
 	for _, bad := range []string{"flowi.yaml", "descriptions/nope.openapi.yaml", "../flowi.yaml", "descriptions/../flowi.yaml", ""} {
-		if err := w.RemoveDescription(c, bad); !errors.Is(err, ErrNoDescription) {
+		if err := w.Collections().RemoveDescription(c, bad); !errors.Is(err, ErrNoDescription) {
 			t.Fatalf("%q: %v, want ErrNoDescription", bad, err)
 		}
 	}
@@ -68,7 +68,7 @@ func TestRemoveDescription_should_remove_the_description_with_its_overlays_and_f
 		t.Fatalf("a refused path must touch nothing: %v", err)
 	}
 
-	if err := w.RemoveDescription(c, spec.Rel); err != nil {
+	if err := w.Collections().RemoveDescription(c, spec.Rel); err != nil {
 		t.Fatal(err)
 	}
 
@@ -77,10 +77,10 @@ func TestRemoveDescription_should_remove_the_description_with_its_overlays_and_f
 			t.Errorf("%s should be gone: %v", gone, err)
 		}
 	}
-	if left, _ := w.KeptSpecs(c); len(left) != 0 {
+	if left, _ := w.Specs().Kept(c); len(left) != 0 {
 		t.Fatalf("still kept: %+v", left)
 	}
-	if len(w.Collections()[0].Requests) == 0 {
+	if len(w.Collections().List()[0].Requests) == 0 {
 		t.Fatal("the requests it made stay")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/respdocs"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/report"
 )
@@ -135,4 +136,48 @@ func TestCover_Given_a_request_without_a_spec_operation_Then_it_is_not_part_of_t
 	if len(got.Operations) != 0 {
 		t.Fatalf("operations %+v", got.Operations)
 	}
+}
+
+func TestCover_Given_a_run_got_a_status_the_description_does_not_document_Then_it_is_listed_as_undocumented(t *testing.T) {
+	// Before: coverage only said which documented statuses were seen, so an API that answered 500 where the
+	// description promises 200 and 401 looked fully covered.
+	src := specContracts{"auth/login@2": loginSchemas()}
+	run := report.Run{
+		Nodes:    []report.Node{{Path: "login", ID: "login", Attempts: []report.Attempt{{N: 1, Status: 200}, {N: 2, Status: 500}, {N: 3, Status: 418}}}},
+		Versions: []report.VersionUse{{Path: "login", RequestID: string(loginID), RequestPath: "auth/login", Version: "2"}},
+	}
+
+	got := Cover(specified(t), src, []report.Run{run})
+
+	op := operationOf(t, got, "auth/login", "2")
+	if !slices.Equal(op.Undocumented, []int{418, 500}) || got.Totals().UndocumentedStatuses != 2 {
+		t.Errorf("undocumented %v totals %+v", op.Undocumented, got.Totals())
+	}
+}
+
+func TestCover_Given_the_kept_response_list_has_a_range_Then_a_status_in_it_is_documented(t *testing.T) {
+	src := responseDocsContracts{specContracts{"auth/login@2": loginSchemas()}, respdocs.Docs{"200": {"application/json"}, "4XX": {}, "default": nil}}
+	delete(src.docs, "default")
+	run := report.Run{
+		Nodes:    []report.Node{{Path: "login", ID: "login", Attempts: []report.Attempt{{N: 1, Status: 404}, {N: 2, Status: 500}}}},
+		Versions: []report.VersionUse{{Path: "login", RequestID: string(loginID), RequestPath: "auth/login", Version: "2"}},
+	}
+
+	got := Cover(specified(t), src, []report.Run{run})
+
+	if op := operationOf(t, got, "auth/login", "2"); !slices.Equal(op.Undocumented, []int{500}) {
+		t.Errorf("undocumented %v: 404 is inside 4XX", op.Undocumented)
+	}
+}
+
+// responseDocsContracts adds the kept response list to what specContracts gives.
+type responseDocsContracts struct {
+	specContracts
+	docs respdocs.Docs
+}
+
+func (r responseDocsContracts) Contract(c model.Collection, req model.Request, version string) (Contract, diag.List) {
+	out, diags := r.specContracts.Contract(c, req, version)
+	out.Responses = r.docs
+	return out, diags
 }

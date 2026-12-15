@@ -33,8 +33,11 @@ type Workspace struct {
 	Collections []Mount
 	Schedules   []Schedule
 	// EnvironmentGroups are the environment groups the person made, so that a group can exist with no environment in
-	// it. A group an environment names exists as well, whether it is listed here or not (see Workspace.EnvironmentGroups).
+	// it. A group an environment names exists as well, whether it is listed here or not (see flowi.Environments.Groups).
 	EnvironmentGroups []string
-	Settings          Settings
-	File              string
+	// Connections are the services of this machine's workspace, shared by every collection in it: a local database, a
+	// proxy. A connection of the same name in a collection wins.
+	Connections []Connection
+	Settings    Settings
+	File        string
 }

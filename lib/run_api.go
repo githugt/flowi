@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/githugt/flowi/lib/internal/sendscope"
+
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
@@ -25,7 +27,7 @@ type FlowTarget struct {
 	Flow       model.ID
 }
 
-// RunOptions configure RunFlow.
+// RunOptions configure Flows.Run.
 type RunOptions struct {
 	Env           string            // environment name; "" uses defaults.environment
 	PreferVersion string            // beats the flow's prefer_version (design §4.4)
@@ -51,8 +53,11 @@ type RunOptions struct {
 	// SkipSchemas stops the run from checking and learning response schemas, so it leaves the stored ones exactly
 	// as they are (a drift check compares against them).
 	SkipSchemas bool
+	// ValidateResponses (off, warn or error) overrides the validate_responses setting for this run: what a response
+	// that strays from the OpenAPI description of its request does. "" leaves it to the setting.
+	ValidateResponses string
 	// Transport, when set, sends every HTTP call instead of the network: a run played back from a recording
-	// (see OpenBundle).
+	// (see Runs.OpenBundle).
 	Transport http.RoundTripper
 	// Secrets gives values for the environment's secrets by name, in place of the vault and of
 	// FLOWI_SECRET_* variables. A replay passes the mask for each, so no vault is opened.
@@ -60,20 +65,25 @@ type RunOptions struct {
 	// Draft runs this flow in place of the saved one (an editor's unsaved edits): it keeps the saved flow's id and
 	// file, so what the run reports belongs to the same flow. nil runs the file as saved.
 	Draft *model.Flow
+	// DraftRequests stand in for the saved requests of the same id, in Flows.Try only: requests as the author of the
+	// draft is about to write them. Nothing of them is written.
+	DraftRequests []model.Request
 }
 
-// FindFlow resolves a flow reference as users type it: an id, or a path
+// Find resolves a flow reference as users type it: an id, or a path
 // ("user-creation", optionally with flows/ and .arazzo.yaml). collection
 // narrows the search by name or id. Problems are *diag.ListError:
 // FLW-FLOW-002 (no match), FLW-FLOW-003 (several collections match),
 // FLW-WS-005 (unknown collection).
-func (w *Workspace) FindFlow(ref, collection string) (FlowTarget, error) {
+func (fa Flows) Find(ref, collection string) (FlowTarget, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return w.findFlow(ref, collection)
 }
 
-// findFlow is FindFlow for callers that hold mu.
+// findFlow is Flows.Find for callers that hold mu.
 func (w *Workspace) findFlow(ref, collection string) (FlowTarget, error) {
 	candidates, err := w.collectionsNamed(collection)
 	if err != nil {
@@ -95,10 +105,10 @@ func (w *Workspace) findFlow(ref, collection string) (FlowTarget, error) {
 	return FlowTarget{}, diagErr(diag.CodeFlowAmbiguous, map[string]string{"ref": ref, "count": strconv.Itoa(len(found))})
 }
 
-// FindFlowsTagged lists the flows that carry tag, from every collection or only the one collection names, in
+// findFlowsTagged lists the flows that carry tag, from every collection or only the one collection names, in
 // collection and file order. A tag nothing carries is FLW-FLOW-004, so a misspelt tag in CI fails instead of
 // passing with nothing run.
-func (w *Workspace) FindFlowsTagged(tag, collection string) ([]FlowTarget, error) {
+func (w *Workspace) findFlowsTagged(tag, collection string) ([]FlowTarget, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)
@@ -117,9 +127,9 @@ func (w *Workspace) FindFlowsTagged(tag, collection string) ([]FlowTarget, error
 	return found, nil
 }
 
-// FindAllFlows lists every saved flow, from every collection or only the one collection names, in file order. It
+// findAllFlows lists every saved flow, from every collection or only the one collection names, in file order. It
 // fails with FLW-FLOW-005 when there is none, so "run everything" never passes by running nothing.
-func (w *Workspace) FindAllFlows(collection string) ([]FlowTarget, error) {
+func (w *Workspace) findAllFlows(collection string) ([]FlowTarget, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)
@@ -138,13 +148,15 @@ func (w *Workspace) FindAllFlows(collection string) ([]FlowTarget, error) {
 	return found, nil
 }
 
-// RunFlow starts running a flow. The flow's collection (and the
+// Run starts running a flow. The flow's collection (and the
 // collections it depends on) must validate without errors, the
 // environment must exist and the inputs must match the flow's declared
 // inputs (FLW-RUN-009, FLW-RUN-010); otherwise a *diag.ListError is
 // returned and nothing runs. The run's report is saved in the workspace
 // data dir. The run goes on until its Events are drained and Wait returns.
-func (w *Workspace) RunFlow(ctx context.Context, t FlowTarget, o RunOptions) (*engine.Run, error) {
+func (fa Flows) Run(ctx context.Context, t FlowTarget, o RunOptions) (*engine.Run, error) {
+	w := fa.w
+
 	c, f, err := w.flowFor(t)
 	if err != nil {
 		return nil, err
@@ -159,7 +171,7 @@ func (w *Workspace) RunFlow(ctx context.Context, t FlowTarget, o RunOptions) (*e
 	if _, missing := flowioverlay.Resolve(c.Overlays, o.Overlay, ""); o.Overlay != "" && missing != "" {
 		return nil, diagErr(diag.CodeOverlayNotFound, map[string]string{"name": missing})
 	}
-	if err := w.sendable(c, o.Env, filesNotRunByFlow(w.Collections(), f)); err != nil {
+	if err := w.sendable(c, o.Env, sendscope.OfFlow(w.Collections().List(), f)); err != nil {
 		return nil, err
 	}
 	if err := checkInputs(f, o.Inputs); err != nil {
@@ -175,6 +187,7 @@ func (w *Workspace) RunFlow(ctx context.Context, t FlowTarget, o RunOptions) (*e
 	if o.SkipSchemas {
 		deps.Schemas = nil
 	}
+	deps.ValidateResponses = o.ValidateResponses
 	if len(o.Secrets) > 0 {
 		// A vault of its own, without a file: the secrets the options give win, and nothing else is read.
 		deps.Vault = vault.New(vault.Options{WorkspaceID: w.Model().ID, Environ: environ})
@@ -189,7 +202,7 @@ func (w *Workspace) runEnviron(c model.Collection, o RunOptions) []string {
 	environ := slices.Clone(w.opts.Environ)
 	env := o.Env
 	if env == "" {
-		v, _ := w.Settings(Scope{Collection: c.Manifest.ID}).Get("defaults.environment")
+		v, _ := w.Settings().Resolved(Scope{Collection: c.Manifest.ID}).Get("defaults.environment")
 		env, _ = v.Value.(string)
 	}
 	for _, name := range slices.Sorted(maps.Keys(o.Secrets)) {
@@ -234,7 +247,9 @@ func checkInputs(f model.Flow, given map[string]string) error {
 // made. It is an error when the read has no default and a warning when it has.
 // Holding the skipped steps' last values (RunOptions.Prior with Skip) makes the
 // reads work again; this check does not know whether the caller will.
-func (w *Workspace) CheckSkips(t FlowTarget, skip []string) (diag.List, error) {
+func (fa Flows) CheckSkips(t FlowTarget, skip []string) (diag.List, error) {
+	w := fa.w
+
 	_, f, err := w.flowFor(t)
 	if err != nil {
 		return nil, err

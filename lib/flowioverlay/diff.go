@@ -4,6 +4,7 @@ package flowioverlay
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -86,7 +87,7 @@ func findPair(list []model.KeyValue, key string, ignoreCase bool) (model.KeyValu
 
 func diffSettings(base, edited model.Settings) []model.OverlayOp {
 	var ops []model.OverlayOp
-	for _, k := range sortedKeys(edited) {
+	for _, k := range slices.Sorted(maps.Keys(edited)) {
 		b, had := base[k]
 		switch {
 		case !had:
@@ -95,21 +96,12 @@ func diffSettings(base, edited model.Settings) []model.OverlayOp {
 			ops = append(ops, model.OverlayOp{Verb: model.OverlaySet, Path: "settings." + k, Value: edited[k], Was: b})
 		}
 	}
-	for _, k := range sortedKeys(base) {
+	for _, k := range slices.Sorted(maps.Keys(base)) {
 		if _, kept := edited[k]; !kept {
 			ops = append(ops, model.OverlayOp{Verb: model.OverlayRemove, Path: "settings." + k, Was: base[k]})
 		}
 	}
 	return ops
-}
-
-func sortedKeys(s model.Settings) []string {
-	keys := make([]string, 0, len(s))
-	for k := range s {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // diffBody handles the two body kinds an overlay can hold: JSON (as a merge

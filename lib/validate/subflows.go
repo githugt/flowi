@@ -15,8 +15,8 @@ import (
 // every input without a default (FLW-NODE-008).
 func checkSubflowInputs(ix *index) diag.List {
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci, c := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			if n.Value.Subflow == nil {
 				continue
 			}

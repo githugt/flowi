@@ -30,11 +30,13 @@ type VariableRead struct {
 	Guarded bool
 }
 
-// VariableReads lists what the requests, flows and named authentications of a collection read from the environment,
+// Reads lists what the requests, flows and named authentications of a collection read from the environment,
 // from the collection's variables and from the secrets, one entry for each file and name. It reads the templates the
 // way the engine does, so text that only looks like a reference (a description that mentions env.base_url) is not
 // one. A template that does not parse is skipped: validation reports it.
-func (w *Workspace) VariableReads(collection model.ID) ([]VariableRead, error) {
+func (fa Saved) Reads(collection model.ID) ([]VariableRead, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -44,7 +46,7 @@ func (w *Workspace) VariableReads(collection model.ID) ([]VariableRead, error) {
 	return VariableReadsOf(c), nil
 }
 
-// VariableReadsOf is VariableReads for a collection already in hand.
+// VariableReadsOf is Saved.Reads for a collection already in hand.
 func VariableReadsOf(c model.Collection) []VariableRead {
 	owners := map[string]VariableRead{} // a file → who it is
 	for _, r := range c.Requests {

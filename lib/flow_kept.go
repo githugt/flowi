@@ -22,9 +22,11 @@ func (w *Workspace) keptFlowFile(t FlowTarget) string {
 	return filepath.Join(workspace.KeptDir(w.opts.Paths, w.opts.Name), "flows", string(t.Flow)+".yaml")
 }
 
-// KeepFlowEdits stores f, flow t with unsaved edits, until KeptFlowEdits takes it.
-func (w *Workspace) KeepFlowEdits(t FlowTarget, f model.Flow) error {
-	text, err := w.FlowSource(t, f)
+// KeepEdits stores f, flow t with unsaved edits, until Flows.KeptEdits takes it.
+func (fa Flows) KeepEdits(t FlowTarget, f model.Flow) error {
+	w := fa.w
+
+	text, err := w.Flows().Source(t, f)
 	if err != nil {
 		return fmt.Errorf("writing the edits of flow %s: %w", t.Flow, err)
 	}
@@ -38,9 +40,11 @@ func (w *Workspace) KeepFlowEdits(t FlowTarget, f model.Flow) error {
 	return nil
 }
 
-// KeptFlowEdits returns the text KeepFlowEdits stored for flow t and forgets it.
-// ok is false when nothing was kept. Read the text with ParseFlowSource.
-func (w *Workspace) KeptFlowEdits(t FlowTarget) (text string, ok bool, err error) {
+// KeptEdits returns the text Flows.KeepEdits stored for flow t and forgets it.
+// ok is false when nothing was kept. Read the text with Flows.ParseSource.
+func (fa Flows) KeptEdits(t FlowTarget) (text string, ok bool, err error) {
+	w := fa.w
+
 	file := w.keptFlowFile(t)
 	data, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {

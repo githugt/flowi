@@ -24,7 +24,12 @@ func runValues(n model.Node, s *State) Outcome {
 		}
 		s.Vars.Set(v.Name, got)
 		if v.Keep != "" && s.Keep != nil {
-			s.Keep(v.Keep, v.Name, got)
+			// Before: a value built from a secret (set tok = "{{secret.x}}") was kept in the clear in the saved values.
+			if HoldsSecret(s.Masker, got) {
+				diags = append(diags, newDiag(n, diag.CodeRunExtractEmpty, map[string]string{"name": v.Name, "detail": "not kept: the value holds a secret, and saved values are stored in the clear"}))
+			} else {
+				s.Keep(v.Keep, v.Name, got)
+			}
 		}
 		written[v.Name] = got
 	}
@@ -97,4 +102,28 @@ func describe(v any) string {
 		return "null"
 	}
 	return fmt.Sprintf("%T %v", v, v)
+}
+
+// HoldsSecret says whether a secret value appears in v: a string the masker would change, or one nested in a map or list.
+func HoldsSecret(m Masker, v any) bool {
+	if m == nil {
+		return false
+	}
+	switch t := v.(type) {
+	case string:
+		return m.String(t) != t
+	case map[string]any:
+		for k, e := range t {
+			if m.String(k) != k || HoldsSecret(m, e) {
+				return true
+			}
+		}
+	case []any:
+		for _, e := range t {
+			if HoldsSecret(m, e) {
+				return true
+			}
+		}
+	}
+	return false
 }

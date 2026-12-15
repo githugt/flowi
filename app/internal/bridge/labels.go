@@ -62,7 +62,7 @@ func (s *WorkspaceService) Labels(node string) (LabelsView, error) {
 		return LabelsView{}, err
 	}
 	out := LabelsView{
-		Node: node, Kind: kindNames()[l.Kind], Tags: nonNil(l.Tags), Status: l.Status, FolderTags: nonNil(l.FolderTags),
+		Node: node, Kind: kindName(l.Kind), Tags: nonNil(l.Tags), Status: l.Status, FolderTags: nonNil(l.FolderTags),
 		Statuses: []StatusMark{}, Suggest: []TagChoice{}, Colors: model.StatusColors(), Icons: model.StatusIcons(),
 	}
 	for _, st := range l.Statuses {

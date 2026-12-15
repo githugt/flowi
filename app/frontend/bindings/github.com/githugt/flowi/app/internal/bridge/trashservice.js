@@ -53,9 +53,14 @@ export function State() {
 }
 
 /**
- * Sweep moves the try-out requests and flows of the Drafts that were not changed for
- * ui.drafts_trash_after to the trash, except those open in a tab (open lists the tree
- * rows of the tabs). It returns how many it moved; the tree and the trash update.
+ * Sweep applies the three automatic rules of the trash and returns how many drafts it moved there; the tree and the
+ * trash update. open lists the tree rows of the tabs: a draft open in a tab is never moved.
+ * 
+ *  1. ui.drafts_trash_after: drafts of Scratch not changed for that long (off when 0s).
+ *  2. ui.drafts_trash_over_enabled with ui.drafts_trash_over: the oldest drafts beyond that many (off by default).
+ *  3. ui.trash_purge_after: items that have been in the trash that long are deleted for good (30 days by default).
+ * 
+ * A draft that was put back from the trash is left alone by 1 and 2 until it is changed.
  * @param {string[]} open
  * @returns {$CancellablePromise<number>}
  */

@@ -27,11 +27,11 @@ func matrixSource(t *testing.T, kind ImportKind, file string) ImportSource {
 // importMatrix previews src into a new collection and applies it.
 func importMatrix(t *testing.T, w *Workspace, c model.ID, src ImportSource) ImportPlan {
 	t.Helper()
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err != nil {
 		t.Fatalf("importing %s: %v", src.Name, err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatalf("applying %s: %v", src.Name, err)
 	}
 	return plan
@@ -41,7 +41,7 @@ func importMatrix(t *testing.T, w *Workspace, c model.ID, src ImportSource) Impo
 func requestPaths(t *testing.T, w *Workspace, c model.ID) []string {
 	t.Helper()
 	var out []string
-	for _, col := range w.Collections() {
+	for _, col := range w.Collections().List() {
 		if col.Manifest.ID == c {
 			for _, r := range col.Requests {
 				out = append(out, r.Path)

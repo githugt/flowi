@@ -66,6 +66,12 @@ type junitProblem struct {
 // error and aborted → <error>, skipped and cancelled → <skipped>. Handled
 // failures pass, with their diagnostics in <system-err>.
 func WriteJUnit(w io.Writer, r Run) error {
+	suite := junitSuiteOf(r)
+	return writeJUnitDocument(w, r.FlowName, []junitSuite{suite})
+}
+
+// junitSuiteOf is the suite of one run: a test case per leaf node.
+func junitSuiteOf(r Run) junitSuite {
 	suite := junitSuite{
 		Name: r.FlowName, Time: seconds(r.Duration), ID: r.ID,
 		Properties: []junitProperty{
@@ -94,7 +100,22 @@ func WriteJUnit(w io.Writer, r Run) error {
 	if flaky > 0 {
 		suite.Properties = append(suite.Properties, junitProperty{Name: "flaky", Value: strconv.Itoa(flaky)})
 	}
-	doc := junitSuites{Name: r.FlowName, Tests: suite.Tests, Failures: suite.Failures, Errors: suite.Errors, Time: suite.Time, Suites: []junitSuite{suite}}
+	return suite
+}
+
+// writeJUnitDocument writes the suites under one <testsuites> root, with the totals of all of them.
+func writeJUnitDocument(w io.Writer, name string, suites []junitSuite) error {
+	doc := junitSuites{Name: name, Suites: suites}
+	var total time.Duration
+	for _, s := range suites {
+		doc.Tests, doc.Failures, doc.Errors = doc.Tests+s.Tests, doc.Failures+s.Failures, doc.Errors+s.Errors
+		secs, _ := strconv.ParseFloat(s.Time, 64)
+		total += time.Duration(secs * float64(time.Second))
+	}
+	doc.Time = seconds(total)
+	if len(suites) == 1 {
+		doc.Time = suites[0].Time
+	}
 	if _, err := io.WriteString(w, xml.Header); err != nil {
 		return fmt.Errorf("writing JUnit report: %w", err)
 	}
@@ -135,6 +156,10 @@ func junitCaseFor(n Node, classname string) junitCase {
 		c.Error = &problem
 	case n.Status == "skipped" || n.Status == "cancelled":
 		c.Skipped = &junitProblem{Message: n.Status}
+	case len(n.Diagnostics) > 0:
+		// Before: a step that passed with warnings (a response that strays from its OpenAPI description) showed them
+		// nowhere in the JUnit file, so a CI page could not tell a clean pass from a doubtful one.
+		c.SystemErr = problem.Text
 	}
 	return c
 }

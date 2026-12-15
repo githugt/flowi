@@ -24,38 +24,38 @@ func driftWorkspace(t *testing.T, answer *atomic.Value) (*Workspace, FlowTarget,
 	}))
 	t.Cleanup(srv.Close)
 	w := newEnv(t).open(t)
-	m, err := w.InitCollection(t.TempDir(), "drift", true)
+	m, err := w.Collections().Init(t.TempDir(), "drift", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reqTarget, err := w.NewRequest(m.ID, "pet")
+	reqTarget, err := w.Requests().New(m.ID, "pet")
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := requestOf(t, w, reqTarget)
 	r.Versions = []model.RequestVersion{{Label: "1", Method: "GET", URL: "{{env.base_url}}/pet"}}
-	if err := w.SaveRequest(reqTarget, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(reqTarget, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	envFile, err := w.NewEnvironment("local")
+	envFile, err := w.Environments().New("local")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range w.Environments() {
+	for _, e := range w.Environments().List() {
 		if e.File == envFile {
 			e.Vars = []model.EnvVar{{Name: "base_url", Value: srv.URL}}
-			if err := w.SaveEnvironment(e, SaveOptions{}); err != nil {
+			if err := w.Environments().Save(e, SaveOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	target, err := w.NewFlow(m.ID, "watch")
+	target, err := w.Flows().New(m.ID, "watch")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, flow, _ := w.flowFor(target)
 	flow.Nodes = []model.Node{{ID: "pet", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: r.ID, Path: "pet"}}}}
-	if err := w.SaveFlow(target, flow, SaveOptions{}); err != nil {
+	if err := w.Flows().Save(target, flow, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	return w, target, reqTarget
@@ -74,7 +74,7 @@ func TestCheckDrift_Given_a_response_that_changed_since_the_schema_was_learned_T
 	before, _ := os.ReadFile(file)
 
 	// Act
-	rep, err := w.CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
+	rep, err := w.Sending().CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
 
 	// Assert
 	if err != nil || len(rep.Requests) != 1 {
@@ -107,7 +107,7 @@ func TestCheckDrift_Given_a_response_like_the_learned_one_Then_the_request_is_cl
 	answer.Store(`{"id": 8, "name": "fido"}`)
 
 	// Act
-	rep, err := w.CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
+	rep, err := w.Sending().CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
 
 	// Assert
 	if err != nil || rep.Has(schemainfer.DriftNew, schemainfer.DriftMissing, schemainfer.DriftChanged) || len(rep.Requests[0].Differences) != 0 {
@@ -122,7 +122,7 @@ func TestCheckDrift_Given_no_schema_was_learned_yet_Then_it_says_so_and_does_not
 	w, target, reqTarget := driftWorkspace(t, &answer)
 
 	// Act
-	rep, err := w.CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
+	rep, err := w.Sending().CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
 
 	// Assert
 	if err != nil || len(rep.Requests) != 1 || !rep.Requests[0].NoSchema {
@@ -144,14 +144,14 @@ func TestAcceptDrift_Given_a_drifted_response_Then_the_schema_takes_it_in_and_th
 	w, target, _ := driftWorkspace(t, &answer)
 	runToEnd(t, w, target, RunOptions{Env: "local"})
 	answer.Store(`{"id": 7, "name": "rex", "region": "eu"}`)
-	rep, err := w.CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
+	rep, err := w.Sending().CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
 	if err != nil || !rep.Has(schemainfer.DriftNew) {
 		t.Fatalf("err %v report %+v", err, rep)
 	}
 
 	// Act
-	changes, err := w.AcceptDrift(rep, nil)
-	again, againErr := w.CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
+	changes, err := w.Sending().AcceptDrift(rep, nil)
+	again, againErr := w.Sending().CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
 
 	// Assert
 	// Before: accepting a new field meant leaving the check, sending with learning on and running again.
@@ -170,12 +170,12 @@ func TestAcceptDrift_Given_a_request_that_is_not_listed_Then_its_schema_is_left_
 	w, target, reqTarget := driftWorkspace(t, &answer)
 	runToEnd(t, w, target, RunOptions{Env: "local"})
 	answer.Store(`{"id": 7, "region": "eu"}`)
-	rep, _ := w.CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
+	rep, _ := w.Sending().CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
 	file, _ := schemaFile(requestOf(t, w, reqTarget).File, "1", SchemaPart{Kind: "response", Status: 200})
 	before, _ := os.ReadFile(file)
 
 	// Act
-	changes, err := w.AcceptDrift(rep, []string{"somewhere/else"})
+	changes, err := w.Sending().AcceptDrift(rep, []string{"somewhere/else"})
 
 	// Assert
 	after, _ := os.ReadFile(file)
@@ -189,10 +189,10 @@ func TestAcceptDrift_Given_a_response_with_no_schema_yet_Then_one_is_made(t *tes
 	var answer atomic.Value
 	answer.Store(`{"id": 7}`)
 	w, target, reqTarget := driftWorkspace(t, &answer)
-	rep, _ := w.CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
+	rep, _ := w.Sending().CheckDrift(context.Background(), target, DriftOptions{Env: "local"})
 
 	// Act
-	_, err := w.AcceptDrift(rep, []string{"pet"})
+	_, err := w.Sending().AcceptDrift(rep, []string{"pet"})
 
 	// Assert
 	file, _ := schemaFile(requestOf(t, w, reqTarget).File, "1", SchemaPart{Kind: "response", Status: 200})
@@ -213,7 +213,7 @@ func TestCheckRequestDrift_Given_a_request_no_flow_calls_Then_it_is_sent_and_com
 	before, _ := os.ReadFile(file)
 
 	// Act
-	rep, err := w.CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
+	rep, err := w.Sending().CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
 
 	// Assert
 	if err != nil || len(rep.Requests) != 1 || rep.Flow != "pet" || rep.Requests[0].Status != 200 {
@@ -235,7 +235,7 @@ func TestCheckRequestDrift_Given_a_response_like_the_learned_one_Then_it_is_clea
 	runToEnd(t, w, target, RunOptions{Env: "local"})
 	answer.Store(`{"id": 9, "name": "fido"}`)
 
-	rep, err := w.CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
+	rep, err := w.Sending().CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
 
 	if err != nil || len(rep.Requests) != 1 || len(rep.Requests[0].Differences) != 0 {
 		t.Fatalf("err %v report %+v", err, rep)
@@ -247,7 +247,7 @@ func TestCheckRequestDrift_Given_no_schema_yet_Then_it_says_so_and_stores_none(t
 	answer.Store(`{"id": 7}`)
 	w, _, reqTarget := driftWorkspace(t, &answer)
 
-	rep, err := w.CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
+	rep, err := w.Sending().CheckRequestDrift(context.Background(), reqTarget, SendOptions{Env: "local"})
 
 	if err != nil || len(rep.Requests) != 1 || !rep.Requests[0].NoSchema {
 		t.Fatalf("err %v report %+v", err, rep)

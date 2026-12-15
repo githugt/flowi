@@ -18,6 +18,7 @@ import (
 type InspectedStepView struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
+	Failed bool   `json:"failed"` // vm.IsFailedStatus(Status)
 	// StartMs and DurationMs are on this run's clock; the Base ones are the baseline's, 0 when it had no such step.
 	StartMs        float64 `json:"startMs"`
 	DurationMs     float64 `json:"durationMs"`
@@ -98,6 +99,7 @@ func (s *FlowService) InspectRun(node, id, baseline string) (RunInspectionView, 
 		v   vm.RunInspection
 		err error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	if err := s.edit(node, func(o *openFlow) error {
 		o.history.Inspect(id, baseline, func(v vm.RunInspection, err error) { done <- result{v, err} })
@@ -105,7 +107,10 @@ func (s *FlowService) InspectRun(node, id, baseline string) (RunInspectionView, 
 	}); err != nil {
 		return RunInspectionView{}, err
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return RunInspectionView{}, werr
+	}
 	if r.err != nil {
 		return RunInspectionView{}, r.err
 	}
@@ -118,6 +123,7 @@ func (s *FlowService) InspectStep(node, id, baseline, step string) (StepInspecti
 		v   vm.StepInspection
 		err error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	var flow model.Flow
 	if err := s.edit(node, func(o *openFlow) error {
@@ -127,7 +133,10 @@ func (s *FlowService) InspectStep(node, id, baseline, step string) (StepInspecti
 	}); err != nil {
 		return StepInspectionView{}, err
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return StepInspectionView{}, werr
+	}
 	if r.err != nil {
 		return StepInspectionView{}, r.err
 	}
@@ -139,7 +148,7 @@ func runInspectionViewOf(in vm.RunInspection) RunInspectionView {
 	out := RunInspectionView{RunID: in.RunID, BaselineID: in.BaselineID, Steps: []InspectedStepView{}, Vars: []VarChangeView{}}
 	for _, st := range in.Steps {
 		out.Steps = append(out.Steps, InspectedStepView{
-			ID: st.ID, Status: st.Status, StartMs: ms(st.Start), DurationMs: ms(st.Duration),
+			ID: st.ID, Status: st.Status, Failed: vm.IsFailedStatus(st.Status), StartMs: ms(st.Start), DurationMs: ms(st.Duration),
 			BaseStatus: st.BaseStatus, BaseStartMs: ms(st.BaseStart), BaseDurationMs: ms(st.BaseDuration), Changed: st.Changed,
 		})
 	}
@@ -196,6 +205,7 @@ func (s *FlowService) runReportInput(node, id, baseline, label string) (bugrepor
 		v   bugreport.RunInput
 		err error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	if err := s.edit(node, func(o *openFlow) error {
 		o.history.ReportInput(id, baseline, o.doc.Draft().Name, label, func(v bugreport.RunInput, err error) { done <- result{v, err} })
@@ -203,7 +213,10 @@ func (s *FlowService) runReportInput(node, id, baseline, label string) (bugrepor
 	}); err != nil {
 		return bugreport.RunInput{}, err
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return bugreport.RunInput{}, werr
+	}
 	return r.v, r.err
 }
 

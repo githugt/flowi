@@ -6,8 +6,10 @@ import (
 	"errors"
 	"testing"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 
+	"github.com/githugt/flowi/app/internal/vm"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
 )
 
@@ -25,7 +27,7 @@ func TestWorkspaceVM_CreateFlowBuilt_should_create_save_the_steps_and_open_the_f
 	var opened string
 
 	// Act
-	ws.CreateFlowBuilt("C1", "reach-verify", builtFlow(), func(id string) { opened = id }, nil)
+	ws.CreateFlowBuilt("C1", "reach-verify", builtFlow(), nil, func(id string) { opened = id }, nil)
 	w.Wait()
 
 	// Assert
@@ -45,7 +47,7 @@ func TestWorkspaceVM_CreateFlowBuilt_Given_a_save_that_fails_Then_the_empty_flow
 	var got error
 
 	// Act
-	ws.CreateFlowBuilt("C1", "reach-verify", builtFlow(), func(string) { t.Fatal("opened") }, func(err error) { got = err })
+	ws.CreateFlowBuilt("C1", "reach-verify", builtFlow(), nil, func(string) { t.Fatal("opened") }, func(err error) { got = err })
 	w.Wait()
 
 	// Assert
@@ -61,11 +63,30 @@ func TestWorkspaceVM_CreateFlowBuilt_Given_a_name_that_is_taken_Then_nothing_is_
 	var got error
 
 	// Act
-	ws.CreateFlowBuilt("C1", "reach-verify", builtFlow(), func(string) { t.Fatal("opened") }, func(err error) { got = err })
+	ws.CreateFlowBuilt("C1", "reach-verify", builtFlow(), nil, func(string) { t.Fatal("opened") }, func(err error) { got = err })
 	w.Wait()
 
 	// Assert
 	if b.Called("SaveFlow") || !errors.Is(got, errBoom) {
 		t.Fatalf("calls %v, err %v", b.CallLog(), got)
+	}
+}
+
+// Before: building a flow never changed a request, so there was nothing to put back when it failed.
+func TestWorkspaceVM_CreateFlowBuilt_Given_requests_to_change_and_a_flow_that_will_not_save_Then_the_requests_are_put_back(t *testing.T) {
+	// Arrange
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}, SaveFlowErr: errBoom}
+	ws, w := loadedWorkspace(t, b)
+	target := flowi.RequestTarget{Collection: "C1", Request: "R2"}
+	edit := vm.RequestEdit{Target: target, Was: model.Request{Path: "users/get"}, Now: model.Request{Path: "users/get", Default: "1"}}
+	var got error
+
+	// Act
+	ws.CreateFlowBuilt("C1", "reach-verify", builtFlow(), []vm.RequestEdit{edit}, func(string) { t.Fatal("opened") }, func(err error) { got = err })
+	w.Wait()
+
+	// Assert
+	if !errors.Is(got, errBoom) || !b.Called("DeleteFlow new") || len(b.Saved) != 2 || b.Saved[1].Default != "" {
+		t.Fatalf("saved %+v, calls %v, err %v", b.Saved, b.CallLog(), got)
 	}
 }

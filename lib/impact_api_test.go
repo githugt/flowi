@@ -16,7 +16,7 @@ import (
 
 func loginTarget(t *testing.T, w *Workspace) RequestTarget {
 	t.Helper()
-	target, err := w.FindRequest("auth/login", "")
+	target, err := w.Requests().Find("auth/login", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func flowNode(r analysis.Report, flow, node string) (analysis.Consumer, bool) {
 func TestImpact_should_report_example_collection_compatible(t *testing.T) {
 	w := demoWorkspace(t)
 
-	got, diags, err := w.Impact(loginTarget(t, w), "2")
+	got, diags, err := w.Analysis().Impact(loginTarget(t, w), "2")
 
 	login, ok := flowNode(got, "user-creation", "login")
 	if err != nil || len(diags) != 0 || !ok || login.Status != analysis.Compatible || got.Status != analysis.Compatible {
@@ -51,7 +51,7 @@ func TestImpact_should_report_example_collection_compatible(t *testing.T) {
 func TestImpact_Given_unknown_version_Then_FLW_VER_004(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, _, err := w.Impact(loginTarget(t, w), "9")
+	_, _, err := w.Analysis().Impact(loginTarget(t, w), "9")
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeVersionPinnedAbsent}) {
 		t.Fatalf("got %v", err)
@@ -61,7 +61,7 @@ func TestImpact_Given_unknown_version_Then_FLW_VER_004(t *testing.T) {
 // removeToken rewrites login's v2 example without "token".
 func removeToken(t *testing.T, w *Workspace) string {
 	t.Helper()
-	file := filepath.Join(w.Collections()[0].Root, "requests", "auth", "login.examples", "v2-200.json")
+	file := filepath.Join(w.Collections().List()[0].Root, "requests", "auth", "login.examples", "v2-200.json")
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestValidate_Given_example_missing_read_field_Then_contract_warning(t *test
 	w := demoWorkspace(t)
 	removeToken(t, w)
 
-	got := w.Validate()
+	got := w.Maintenance().Validate()
 
 	i := slices.IndexFunc(got, func(d diag.Diagnostic) bool {
 		return d.Code == diag.CodeContractBroken && strings.HasSuffix(d.File, filepath.Join("flows", "user-creation.arazzo.yaml"))
@@ -91,7 +91,7 @@ func TestValidateDir_Given_example_missing_read_field_Then_contract_warning(t *t
 	w := demoWorkspace(t)
 	removeToken(t, w)
 
-	got, err := w.ValidateDir(w.Collections()[0].Root)
+	got, err := w.Maintenance().ValidateDir(w.Collections().List()[0].Root)
 
 	if err != nil || !slices.ContainsFunc(got, func(d diag.Diagnostic) bool { return d.Code == diag.CodeContractBroken }) {
 		t.Fatalf("got %v %v", got, err)
@@ -100,7 +100,7 @@ func TestValidateDir_Given_example_missing_read_field_Then_contract_warning(t *t
 
 func TestImpactOfDraft_Given_the_request_unchanged_Then_it_reports_what_Impact_reports(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	var target RequestTarget
 	var req model.Request
 	for _, r := range c.Requests {
@@ -110,8 +110,8 @@ func TestImpactOfDraft_Given_the_request_unchanged_Then_it_reports_what_Impact_r
 		}
 	}
 
-	saved, _, err1 := w.Impact(target, "")
-	edited, _, err2 := w.ImpactOfDraft(target, req)
+	saved, _, err1 := w.Analysis().Impact(target, "")
+	edited, _, err2 := w.Analysis().ImpactOfDraft(target, req)
 
 	if err1 != nil || err2 != nil || len(saved.Versions) != len(edited.Versions) || saved.Status != edited.Status {
 		t.Fatalf("saved %+v (%v) edited %+v (%v)", saved, err1, edited, err2)
@@ -120,9 +120,9 @@ func TestImpactOfDraft_Given_the_request_unchanged_Then_it_reports_what_Impact_r
 
 func TestImpactOfDraft_Given_an_unknown_request_Then_an_error(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	_, _, err := w.ImpactOfDraft(RequestTarget{Collection: c.Manifest.ID, Request: "nope"}, model.Request{})
+	_, _, err := w.Analysis().ImpactOfDraft(RequestTarget{Collection: c.Manifest.ID, Request: "nope"}, model.Request{})
 
 	if err == nil {
 		t.Fatal("want an error")
@@ -132,14 +132,14 @@ func TestImpactOfDraft_Given_an_unknown_request_Then_an_error(t *testing.T) {
 // Before: impact was asked one request at a time, so a collection's page could not say per operation what reads it.
 func TestCollectionImpact_Given_a_broken_example_When_asked_Then_the_report_of_each_used_request_comes_back(t *testing.T) {
 	w := demoWorkspace(t)
-	id := w.Collections()[0].Manifest.ID
+	id := w.Collections().List()[0].Manifest.ID
 
-	before, err := w.CollectionImpact(id)
+	before, err := w.Analysis().CollectionImpact(id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	removeToken(t, w)
-	after, err := w.CollectionImpact(id)
+	after, err := w.Analysis().CollectionImpact(id)
 
 	if err != nil || len(before) == 0 {
 		t.Fatalf("before %v err %v", before, err)
@@ -155,7 +155,7 @@ func TestCollectionImpact_Given_a_broken_example_When_asked_Then_the_report_of_e
 	if status(before, "auth/login") != analysis.Compatible || status(after, "auth/login") != analysis.Broken {
 		t.Fatalf("login was %q, is %q", status(before, "auth/login"), status(after, "auth/login"))
 	}
-	if _, err := w.CollectionImpact("nope"); err == nil {
+	if _, err := w.Analysis().CollectionImpact("nope"); err == nil {
 		t.Fatal("an unknown collection gave no error")
 	}
 }
@@ -165,7 +165,7 @@ func TestCallers_Given_the_example_collection_When_asked_for_login_Then_the_user
 	w := demoWorkspace(t)
 	login := loginTarget(t, w)
 
-	got := w.Callers([]RequestTarget{login})[login]
+	got := w.Analysis().Callers([]RequestTarget{login})[login]
 
 	if !slices.ContainsFunc(got, func(c analysis.Caller) bool { return c.Flow == "user-creation" && c.Node == "login" }) {
 		t.Fatalf("got %+v, want the login step of user-creation", got)

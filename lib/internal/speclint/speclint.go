@@ -11,7 +11,8 @@ package speclint
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -141,7 +142,7 @@ func ParseConfig(data []byte, file string) (Config, diag.List) {
 	given, _ := root["rules"].(map[string]any)
 	cfg := Config{}
 	var out diag.List
-	for _, name := range sortedKeys(given) {
+	for _, name := range slices.Sorted(maps.Keys(given)) {
 		path := yamlpath.Key("$.rules", name)
 		level, _ := given[name].(string)
 		level = normaliseLevel(level)
@@ -301,7 +302,7 @@ func (d *document) operations() []operation {
 	}
 	paths, _ := d.root["paths"].(map[string]any)
 	var out []operation
-	for _, p := range sortedKeys(paths) {
+	for _, p := range slices.Sorted(maps.Keys(paths)) {
 		item, _ := paths[p].(map[string]any)
 		for _, m := range httpMethods() {
 			op, ok := item[m].(map[string]any)
@@ -318,7 +319,7 @@ func (d *document) operations() []operation {
 func (d *document) asyncOperations() []operation {
 	var out []operation
 	if ops, ok := d.root["operations"].(map[string]any); ok { // version 3: named operations
-		for _, name := range sortedKeys(ops) {
+		for _, name := range slices.Sorted(maps.Keys(ops)) {
 			if op, ok := ops[name].(map[string]any); ok {
 				out = append(out, operation{path: name, method: text(op["action"]), op: op, at: yamlpath.Key("$.operations", name)})
 			}
@@ -326,7 +327,7 @@ func (d *document) asyncOperations() []operation {
 		return out
 	}
 	channels, _ := d.root["channels"].(map[string]any)
-	for _, ch := range sortedKeys(channels) {
+	for _, ch := range slices.Sorted(maps.Keys(channels)) {
 		item, _ := channels[ch].(map[string]any)
 		for _, m := range []string{"publish", "subscribe"} {
 			if op, ok := item[m].(map[string]any); ok {
@@ -346,15 +347,6 @@ func (d *document) rpcMethods() []operation {
 		}
 	}
 	return out
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func text(v any) string {
@@ -436,7 +428,7 @@ func pathCase(d *document) []finding {
 	}
 	paths, _ := d.root["paths"].(map[string]any)
 	var out []finding
-	for _, p := range sortedKeys(paths) {
+	for _, p := range slices.Sorted(maps.Keys(paths)) {
 		if literalSegments(p) != strings.ToLower(literalSegments(p)) {
 			out = append(out, finding{path: yamlpath.Key("$.paths", p), args: map[string]string{"path": p}})
 		}
@@ -525,7 +517,7 @@ func plainProtocol(protocol string) bool {
 func asyncServers(d *document) []finding {
 	servers, _ := d.root["servers"].(map[string]any)
 	var out []finding
-	for _, name := range sortedKeys(servers) {
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		server, _ := servers[name].(map[string]any)
 		protocol := strings.ToLower(text(server["protocol"]))
 		address := firstText(text(server["url"]), text(server["host"]))
@@ -580,7 +572,7 @@ func unusedComponents(d *document) []finding {
 	var out []finding
 	for _, kind := range kinds {
 		group, _ := holder[kind].(map[string]any)
-		for _, name := range sortedKeys(group) {
+		for _, name := range slices.Sorted(maps.Keys(group)) {
 			if used[prefix+kind+"/"+name] {
 				continue
 			}

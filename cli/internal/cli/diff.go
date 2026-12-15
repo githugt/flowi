@@ -54,7 +54,7 @@ func runDiff(cmd *cobra.Command, i do.Injector, ref string, f diffFlags) error {
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.FindFlow(ref, f.collection)
+	target, err := s.Workspace.Flows().Find(ref, f.collection)
 	if err != nil {
 		return err
 	}
@@ -65,7 +65,7 @@ func runDiff(cmd *cobra.Command, i do.Injector, ref string, f diffFlags) error {
 			return &UsageError{Err: fmt.Errorf("reading %s: %w", f.against, err)}
 		}
 	} else {
-		file, ferr := s.Workspace.FlowFile(target)
+		file, ferr := s.Workspace.Flows().File(target)
 		if ferr != nil {
 			return ferr
 		}
@@ -73,7 +73,7 @@ func runDiff(cmd *cobra.Command, i do.Injector, ref string, f diffFlags) error {
 			return err
 		}
 	}
-	changes, diags, err := s.Workspace.DiffFlowAgainst(target, older)
+	changes, diags, err := s.Workspace.Flows().DiffAgainst(target, older)
 	if err != nil {
 		return err
 	}

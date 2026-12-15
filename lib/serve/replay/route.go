@@ -3,6 +3,8 @@
 package replay
 
 import (
+	"cmp"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/githugt/flowi/lib/internal/names"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/template"
 )
 
 // matchKind ranks how a request path matched a route: an exact match
@@ -27,6 +30,7 @@ const (
 type segment struct {
 	text    string
 	pattern *regexp.Regexp // nil for a literal segment
+	names   []string       // the parameter each placeholder of the pattern fills, in order
 }
 
 func (s segment) matches(part string) bool {
@@ -62,7 +66,7 @@ func (r route) pattern() string {
 	return "/" + strings.Join(parts, "/")
 }
 
-var templateName = regexp.MustCompile(`\{\{\s*(.*?)\s*\}\}`)
+var templateName = regexp.MustCompile(`\{\{\s*(.*?)\s*(?:\?\?.*?)?\}\}`)
 
 // index is the route table. It is immutable once built.
 type index struct {
@@ -75,6 +79,9 @@ func buildIndex(cs []model.Collection) *index {
 	for _, c := range cs {
 		for _, req := range c.Requests {
 			for _, v := range req.Versions {
+				if v.Async != nil || v.GRPC != nil || v.Dataset != nil || v.File != nil {
+					continue // the replayer serves HTTP; the examples of the other kinds are kept for viewing and runs
+				}
 				// Ids and labels become directory names in the data dir.
 				if !names.AllValid(string(c.Manifest.ID), string(req.ID), v.Label) {
 					ix.skipped = append(ix.skipped, req.Path)
@@ -89,7 +96,7 @@ func buildIndex(cs []model.Collection) *index {
 
 func newRoute(c model.Collection, req model.Request, v model.RequestVersion, order int) route {
 	path, rawQuery := splitURL(v.URL)
-	r := route{coll: c, req: req, ver: v, method: strings.ToUpper(cmpOr(v.Method, "GET")), order: order,
+	r := route{coll: c, req: req, ver: v, method: strings.ToUpper(cmp.Or(v.Method, "GET")), order: order,
 		isDefault: req.Default == v.Label || (req.Default == "" && len(req.Versions) > 0 && req.Versions[0].Label == v.Label)}
 	for _, part := range splitPath(path) {
 		seg := compileSegment(part)
@@ -103,19 +110,12 @@ func newRoute(c model.Collection, req model.Request, v model.RequestVersion, ord
 	return r
 }
 
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}
-
 // splitURL cuts a URL template into its path and raw query. The scheme and
 // host (or a leading {{base_url}} variable) are dropped: the replayer
 // answers on its own address.
 func splitURL(raw string) (path, query string) {
-	raw, _, _ = strings.Cut(raw, "#")
-	raw, query, _ = strings.Cut(raw, "?")
+	raw, _, _ = template.CutOutside(raw, '#')
+	raw, query, _ = template.CutOutside(raw, '?')
 	return dropAuthority(strings.TrimSpace(raw)), query
 }
 
@@ -161,16 +161,47 @@ func compileSegment(part string) segment {
 		return segment{text: part}
 	}
 	var b strings.Builder
+	var names []string
 	b.WriteString("^")
 	last := 0
 	for _, l := range locs {
 		b.WriteString(regexp.QuoteMeta(part[last:l[0]]))
-		b.WriteString(".+")
+		b.WriteString("(.+)")
+		names = append(names, paramName(part[l[0]:l[1]]))
 		last = l[1]
 	}
 	b.WriteString(regexp.QuoteMeta(part[last:]))
 	b.WriteString("$")
-	return segment{text: part, pattern: regexp.MustCompile(b.String())}
+	return segment{text: part, pattern: regexp.MustCompile(b.String()), names: names}
+}
+
+// paramName is the name inside a placeholder: "{{ id ?? 1 }}" is "id".
+func paramName(placeholder string) string {
+	inner := strings.TrimSuffix(strings.TrimPrefix(placeholder, "{{"), "}}")
+	inner, _, _ = strings.Cut(inner, "??")
+	return strings.TrimSpace(inner)
+}
+
+// params reads the values of the route's path parameters from the call's path segments, the way match aligned them
+// (a base URL with a path prefix puts extra segments in front).
+func (r route) params(parts []string) map[string]string {
+	extra := len(parts) - len(r.segs)
+	if extra < 0 {
+		return nil
+	}
+	out := map[string]string{}
+	for i, s := range r.segs {
+		if s.pattern == nil {
+			continue
+		}
+		m := s.pattern.FindStringSubmatch(parts[extra+i])
+		for j, name := range s.names {
+			if name != "" && j+1 < len(m) {
+				out[name] = m[j+1]
+			}
+		}
+	}
+	return out
 }
 
 // literalQuery collects the query params that have a fixed value, from the
@@ -260,7 +291,7 @@ func (ix *index) find(method string, parts []string, q url.Values) lookup {
 	}
 	sort.SliceStable(l.candidates, func(i, j int) bool { return better(l.candidates[i], l.candidates[j]) })
 	if len(l.candidates) == 0 {
-		l.allow = sortedKeys(allow)
+		l.allow = slices.Sorted(maps.Keys(allow))
 	}
 	return l
 }
@@ -279,15 +310,6 @@ func better(a, b candidate) bool {
 		return a.isDefault
 	}
 	return a.order < b.order
-}
-
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // PathOf is the path the replayer answers a request's URL on: the URL without

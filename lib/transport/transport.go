@@ -17,10 +17,16 @@ import (
 // Header is one message header (or connection header), kept in order.
 type Header struct{ Name, Value string }
 
+// Message directions: Message.Direction is one of these.
+const (
+	DirectionSent     = "sent"
+	DirectionReceived = "received"
+)
+
 // Message is one message, sent or received. Fields a protocol has no word for
 // stay zero.
 type Message struct {
-	Direction string // "sent" or "received"
+	Direction string // DirectionSent or DirectionReceived
 	At        time.Time
 	Headers   []Header
 	Body      []byte
@@ -75,7 +81,29 @@ type Operation struct {
 	Binding map[string]string
 	TLS     *tls.Config
 	Clock   func() time.Time // nil → time.Now
+	// Root is the collection folder a file named by a binding (Pub/Sub's credentials_json) is read from; "" reads
+	// a path as written. AllowOutsideRoot (the personal setting files.allow_outside_collection) lets such a file
+	// live outside Root.
+	Root             string
+	AllowOutsideRoot bool
+	// Codec, when set, converts message bodies between what the request shows and what is on the wire: a Kafka
+	// request with a Schema Registry schema shows JSON and sends Avro or Protobuf. Only the Kafka transport uses it.
+	Codec BodyCodec
 }
+
+// BodyCodec converts the body of a message. Encode takes the body as the request has it and returns what goes on the
+// wire; Decode does the reverse for a message received. Both may call out (a registry lookup), so they take the
+// context of the run.
+type BodyCodec interface {
+	Encode(ctx context.Context, channel string, body []byte) ([]byte, error)
+	Decode(ctx context.Context, channel string, body []byte) ([]byte, error)
+}
+
+// CodecError is a failure of a BodyCodec: the body did not fit its schema, or the schema could not be had.
+type CodecError struct{ Err error }
+
+func (e *CodecError) Error() string { return e.Err.Error() }
+func (e *CodecError) Unwrap() error { return e.Err }
 
 // Result is what a run did. It is also returned with ErrTimeout and ErrTooLarge,
 // holding what was collected before the receive stopped.
@@ -161,6 +189,16 @@ func (op Operation) Now() time.Time {
 		return op.Clock()
 	}
 	return time.Now()
+}
+
+// HeaderValue returns the value of the first message header called name (an exact match), or "".
+func (m Message) HeaderValue(name string) string {
+	for _, h := range m.Headers {
+		if h.Name == name {
+			return h.Value
+		}
+	}
+	return ""
 }
 
 // HeaderValue returns the value of the first connection header called name

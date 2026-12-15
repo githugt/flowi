@@ -26,7 +26,7 @@ func (f FlowOption) Label() string { return f.Collection + " › " + f.Path }
 // and the HTTP trigger's address and token. The app does not run them;
 // `flowi serve` does.
 type Schedules struct {
-	b        Backend
+	b        SchedulesBackend
 	w        *Worker
 	ws       *Workspace
 	list     []model.Schedule
@@ -39,7 +39,7 @@ type Schedules struct {
 }
 
 // NewSchedules returns the view-model; call Load.
-func NewSchedules(b Backend, w *Worker, ws *Workspace) *Schedules {
+func NewSchedules(b SchedulesBackend, w *Worker, ws *Workspace) *Schedules {
 	return &Schedules{b: b, w: w, ws: ws}
 }
 
@@ -204,4 +204,15 @@ func ParseInputs(text string) ([]model.KeyValue, error) {
 		out = append(out, model.KeyValue{Key: strings.TrimSpace(key), Value: value})
 	}
 	return out, nil
+}
+
+// SchedulesBackend is what Schedules uses of the workspace.
+type SchedulesBackend interface {
+	CollectionsBackend
+	EnvironmentsBackend
+	FlowsBackend
+	PreferencesBackend
+	SavedRunsBackend
+	ServingBackend
+	VaultBackend
 }

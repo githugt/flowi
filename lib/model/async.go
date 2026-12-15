@@ -61,8 +61,9 @@ func protocolOf(p string) asyncProtocol {
 		return asyncProtocol{schemes: []string{"mqtt", "mqtts", "ws", "wss"}, credentials: userPassToken(),
 			bindings: []string{"version", "qos", "retain", "client_id", "username", "password"}}
 	case ProtocolKafka:
-		return asyncProtocol{schemes: []string{"kafka", "kafkas"}, credentials: userPassToken(),
-			bindings: []string{"key", "partition", "group", "offset", "sasl.mechanism", "username", "password"}}
+		return asyncProtocol{schemes: []string{"kafka", "kafkas"}, credentials: append(userPassToken(), "registry.password"),
+			bindings: []string{"key", "partition", "group", "offset", "sasl.mechanism", "username", "password",
+				"value.format", "value.subject", "value.schema_id", "value.message", "registry.url", "registry.username", "registry.password"}}
 	case ProtocolAMQP:
 		return asyncProtocol{schemes: []string{"amqp", "amqps"}, credentials: userPassToken(),
 			bindings: []string{"exchange", "routing_key", "queue", "username", "password"}}

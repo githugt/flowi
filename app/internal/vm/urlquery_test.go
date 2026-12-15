@@ -3,6 +3,7 @@
 package vm
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
@@ -81,5 +82,67 @@ func TestURLBar_Given_switched_off_params_Then_the_bar_shows_only_what_is_sent_a
 	}
 	if len(retyped) != 1 || retyped[0].Disabled || retyped[0].Value != "7" {
 		t.Errorf("typing a switched-off name again turns it on once, not twice: %+v", retyped)
+	}
+}
+
+// Before: a saved URL that already held a query showed "No query parameters".
+func TestWithOwnQuery_Given_a_query_written_in_the_URL_When_shown_Then_it_is_among_the_rows_decoded_and_the_URL_stays(t *testing.T) {
+	// Arrange
+	v := model.RequestVersion{URL: "{{env.base}}/orders?limit=100&q=a%20b&x={{vars.y}}", Query: []model.KeyValue{{Key: "page", Value: "2"}}}
+
+	// Act
+	got := WithOwnQuery(v)
+
+	// Assert
+	want := []model.KeyValue{{Key: "limit", Value: "100"}, {Key: "q", Value: "a b"}, {Key: "x", Value: "{{vars.y}}"}, {Key: "page", Value: "2"}}
+	if got.URL != v.URL || !slices.Equal(got.Query, want) {
+		t.Fatalf("url %q query %+v", got.URL, got.Query)
+	}
+}
+
+func TestOwnQuery_Given_no_query_or_a_fragment_When_split_Then_the_URL_is_left_alone(t *testing.T) {
+	for _, raw := range []string{"http://x/a", "http://x/a?b=1#top", `{{env.u ?? "http://x"}}/a`} {
+		// Act
+		base, rows := OwnQuery(raw)
+
+		// Assert
+		if base != raw || rows != nil {
+			t.Errorf("%q: base %q rows %+v", raw, base, rows)
+		}
+	}
+}
+
+// Before: a pasted %20 was kept as text in the row and sent as %2520.
+func TestSplitURL_Given_escapes_in_a_pasted_query_When_split_Then_the_rows_hold_what_they_stand_for(t *testing.T) {
+	// Arrange
+	pasted := `http://x/a%20b?q=a%20b&tag%5B%5D=x%26y&phone=+91&half=100%&bin=%FF&t={{ n % 2 }}%2F`
+
+	// Act
+	base, rows := SplitURL(pasted, nil)
+
+	// Assert
+	want := []model.KeyValue{{Key: "q", Value: "a b"}, {Key: "tag[]", Value: "x&y"}, {Key: "phone", Value: "+91"},
+		{Key: "half", Value: "100%"}, {Key: "bin", Value: "%FF"}, {Key: "t", Value: "{{ n % 2 }}/"}}
+	if base != "http://x/a%20b" || !slices.Equal(rows, want) {
+		t.Fatalf("base %q rows %+v", base, rows)
+	}
+}
+
+// Before: an & in a value split it in two as soon as the bar was edited.
+func TestURLBar_Given_rows_the_bar_could_misread_When_shown_and_read_back_Then_they_are_unchanged(t *testing.T) {
+	// Arrange
+	rows := []model.KeyValue{{Key: "a=b", Value: "x&y"}, {Key: "literal", Value: "a%20b"}, {Key: "half", Value: "100%"},
+		{Key: "lines", Value: "one\ntwo"}, {Key: "t", Value: "{{ a && b }}"}, {Key: "eq", Value: "k=v"}}
+
+	// Act
+	shown := URLWithQuery("http://x/a", rows)
+	_, got := SplitURL(shown, nil)
+
+	// Assert
+	if want := "http://x/a?a%3Db=x%26y&literal=a%2520b&half=100%&lines=one%0Atwo&t={{ a && b }}&eq=k=v"; shown != want {
+		t.Errorf("bar %q want %q", shown, want)
+	}
+	if !slices.Equal(got, rows) {
+		t.Errorf("rows %+v", got)
 	}
 }

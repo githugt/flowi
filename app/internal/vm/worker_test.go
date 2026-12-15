@@ -34,3 +34,24 @@ func TestRun_should_survive_a_panic_in_the_work(t *testing.T) {
 		t.Fatal("the result of a panicking call was posted")
 	}
 }
+
+func TestRunFail_Given_the_work_panics_When_it_runs_Then_fail_hears_an_error_and_done_does_not_run(t *testing.T) {
+	// Before: the panic was logged and nothing else happened, so a caller waiting for the result waited for good.
+	q, w := newUIQueue()
+	failed := w.Failed()
+	var gotErr error
+	doneRan := false
+
+	vm.RunFail(w, func() int { panic("boom") }, func(int) { doneRan = true }, func(err error) { gotErr = err })
+	w.Wait()
+	q.run(1)
+
+	if gotErr == nil || doneRan {
+		t.Fatalf("fail got %v, done ran %v", gotErr, doneRan)
+	}
+	select {
+	case <-failed:
+	default:
+		t.Fatal("Failed was not closed by the panic")
+	}
+}

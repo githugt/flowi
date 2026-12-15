@@ -5,6 +5,7 @@ package bridge_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -468,5 +469,21 @@ func TestFlowChecks_Access_When_run_Then_the_view_says_when_it_ran(t *testing.T)
 
 	if err != nil || got.Checked == "" {
 		t.Fatalf("access %+v err %v", got, err)
+	}
+}
+
+// Before: the coverage view dropped the statuses a run got that the description does not document, so the screen could
+// not show them though `flowi coverage` lists them.
+func TestChecks_Coverage_Given_an_undocumented_status_When_measured_Then_the_operation_and_the_totals_say_so(t *testing.T) {
+	app, b := checksApp(t)
+	b.Check.Coverage = analysis.Coverage{Operations: []analysis.OperationCoverage{
+		{Request: "pets/getPet", Version: "1", Used: []string{"fetchName"}, Statuses: []analysis.StatusSeen{{Status: 200, Seen: true}}, Undocumented: []int{418, 503}},
+		{Request: "pets/list", Version: "1", Used: []string{"list"}},
+	}}
+
+	v, err := app.Checks().Coverage("")
+
+	if err != nil || !slices.Equal(v.Operations[0].Undocumented, []int{418, 503}) || v.Operations[1].Undocumented == nil || v.UndocumentedStatuses != 2 {
+		t.Fatalf("view %+v err %v", v, err)
 	}
 }

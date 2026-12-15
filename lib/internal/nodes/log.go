@@ -6,7 +6,6 @@ import (
 	"context"
 
 	"github.com/githugt/flowi/lib/model"
-	"github.com/githugt/flowi/lib/template"
 	"github.com/githugt/flowi/lib/vault"
 )
 
@@ -20,7 +19,7 @@ func logSpec() Spec {
 
 // runLog writes value to the run log, with secrets masked.
 func runLog(_ context.Context, n model.Node, s *State) Outcome {
-	tpl, err := template.Parse(stringParam(n, "value"))
+	tpl, err := s.Exprs.Parse(stringParam(n, "value"))
 	if err != nil {
 		return Outcome{Diags: templateDiags(n, "value", err)}
 	}

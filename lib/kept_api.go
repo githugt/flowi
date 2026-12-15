@@ -16,10 +16,12 @@ type KeptName = analysis.Kept
 // SavedValue is a value that an extract row or set step kept (see engine.SavedValue).
 type SavedValue = engine.SavedValue
 
-// KeptNames lists the names the request can read from values other sends and runs keep: its own request-scoped
+// Names lists the names the request can read from values other sends and runs keep: its own request-scoped
 // ones, the collection's, and the global ones, whether or not they have been kept yet. It follows what the files
 // say, so it is there before anything ran, and adds what the store holds right now.
-func (w *Workspace) KeptNames(t RequestTarget) []KeptName {
+func (fa Saved) Names(t RequestTarget) []KeptName {
+	w := fa.w
+
 	w.mu.RLock()
 	cs := append([]model.Collection(nil), w.collections...)
 	w.mu.RUnlock()
@@ -41,18 +43,25 @@ func (w *Workspace) withHeld(kept []KeptName, t RequestTarget) []KeptName {
 	return kept
 }
 
-// SavedValues lists the values kept so far that the request can read, nearest scope first. Pass an empty request to
+// Values lists the values kept so far that the request can read, nearest scope first. Pass an empty request to
 // list the collection's and the global ones only.
-func (w *Workspace) SavedValues(t RequestTarget) []SavedValue {
+func (fa Saved) Values(t RequestTarget) []SavedValue {
+	w := fa.w
+
 	return w.saved.List(t.Collection, t.Request)
 }
 
-// ForgetSaved drops one kept value: scope is model.KeepRequest, KeepCollection or KeepGlobal. It reports whether
+// Forget drops one kept value: scope is model.KeepRequest, KeepCollection or KeepGlobal. It reports whether
 // there was such a value.
-func (w *Workspace) ForgetSaved(scope string, t RequestTarget, name string) bool {
+func (fa Saved) Forget(scope string, t RequestTarget, name string) bool {
+	w := fa.w
+
 	return w.saved.Forget(scope, t.Collection, t.Request, name)
 }
 
-// ClearSaved drops every kept value of the collection (its own and its requests'), or of every collection and the
+// Clear drops every kept value of the collection (its own and its requests'), or of every collection and the
 // global ones when collection is empty. It returns how many there were.
-func (w *Workspace) ClearSaved(collection model.ID) int { return w.saved.Clear(collection) }
+func (fa Saved) Clear(collection model.ID) int {
+	w := fa.w
+	return w.saved.Clear(collection)
+}

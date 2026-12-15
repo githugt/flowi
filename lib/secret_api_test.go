@@ -18,7 +18,7 @@ func TestSecrets_should_list_declared_secrets_with_set_and_override_state(t *tes
 	w := demoWorkspace(t)
 	w.opts.Environ = []string{"FLOWI_SECRET_STAGING_PASSWORD=x"}
 
-	got, err := w.Secrets()
+	got, err := w.Secrets().List()
 
 	if err != nil || len(got) != 2 {
 		t.Fatalf("got %+v %v", got, err)
@@ -35,7 +35,7 @@ func TestSecrets_should_list_declared_secrets_with_set_and_override_state(t *tes
 func TestSetSecret_Given_undeclared_name_Then_FLW_SEC_003(t *testing.T) {
 	w := demoWorkspace(t)
 
-	err := w.SetSecret("local", "base_url", "x")
+	err := w.Secrets().Set("local", "base_url", "x")
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeSecretUndeclared {
@@ -46,8 +46,8 @@ func TestSetSecret_Given_undeclared_name_Then_FLW_SEC_003(t *testing.T) {
 func TestUnsetSecret_should_mark_secret_missing(t *testing.T) {
 	w := demoWorkspace(t)
 
-	err := w.UnsetSecret("local", "password")
-	got, _ := w.Secrets()
+	err := w.Secrets().Unset("local", "password")
+	got, _ := w.Secrets().List()
 
 	for _, s := range got {
 		if s.Environment == "local" && s.Set {
@@ -66,7 +66,7 @@ func TestSetSecret_Given_no_keychain_no_passphrase_no_FLOWI_VAULT_KEY_Then_FLW_S
 	w := e.open(t)
 	mustMount(t, w, dir)
 
-	err := w.SetSecret("local", "password", "x")
+	err := w.Secrets().Set("local", "password", "x")
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeSecretLocked || !strings.Contains(le.List[0].Args["detail"], "FLOWI_VAULT_KEY") {
@@ -77,8 +77,8 @@ func TestSetSecret_Given_no_keychain_no_passphrase_no_FLOWI_VAULT_KEY_Then_FLW_S
 func TestCheckSecret_should_accept_declared_and_reject_unknown_env(t *testing.T) {
 	w := demoWorkspace(t)
 
-	ok := w.CheckSecret("local", "password")
-	bad := w.CheckSecret("prod", "password")
+	ok := w.Secrets().Check("local", "password")
+	bad := w.Secrets().Check("prod", "password")
 
 	var le *diag.ListError
 	if ok != nil || !errors.As(bad, &le) || le.List[0].Code != diag.CodeRequestEnvUnknown {
@@ -89,7 +89,7 @@ func TestCheckSecret_should_accept_declared_and_reject_unknown_env(t *testing.T)
 func TestRevealSecret_should_return_the_stored_value_of_that_secret_only(t *testing.T) {
 	w := demoWorkspace(t)
 
-	got, err := w.RevealSecret("local", "password")
+	got, err := w.Secrets().Reveal("local", "password")
 
 	if err != nil || got != "demo" {
 		t.Fatalf("got %q %v", got, err)
@@ -98,11 +98,11 @@ func TestRevealSecret_should_return_the_stored_value_of_that_secret_only(t *test
 
 func TestRevealSecret_Given_the_secret_is_not_set_Then_FLW_SEC_001(t *testing.T) {
 	w := demoWorkspace(t)
-	if err := w.UnsetSecret("local", "password"); err != nil {
+	if err := w.Secrets().Unset("local", "password"); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := w.RevealSecret("local", "password")
+	_, err := w.Secrets().Reveal("local", "password")
 
 	requireCode(t, err, diag.CodeSecretMissing)
 }
@@ -110,7 +110,7 @@ func TestRevealSecret_Given_the_secret_is_not_set_Then_FLW_SEC_001(t *testing.T)
 func TestRevealSecret_Given_an_undeclared_name_Then_FLW_SEC_003(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, err := w.RevealSecret("local", "base_url")
+	_, err := w.Secrets().Reveal("local", "base_url")
 
 	requireCode(t, err, diag.CodeSecretUndeclared)
 }
@@ -119,7 +119,7 @@ func TestRevealSecret_Given_an_environment_variable_provides_it_Then_it_is_not_r
 	w := demoWorkspace(t)
 	w.opts.Environ = []string{"FLOWI_SECRET_LOCAL_PASSWORD=from-env"}
 
-	got, err := w.RevealSecret("local", "password")
+	got, err := w.Secrets().Reveal("local", "password")
 
 	requireCode(t, err, diag.CodeSecretFromEnvironment)
 	if got != "" {
@@ -137,14 +137,14 @@ func requireCode(t *testing.T, err error, want diag.Code) {
 
 func TestDiscardSecret_should_remove_the_value_of_a_variable_no_longer_declared_secret(t *testing.T) {
 	w := demoWorkspace(t)
-	env := w.Environments()[slices.IndexFunc(w.Environments(), func(e model.Environment) bool { return e.Name == "local" })]
+	env := w.Environments().List()[slices.IndexFunc(w.Environments().List(), func(e model.Environment) bool { return e.Name == "local" })]
 	env.Vars = slices.DeleteFunc(slices.Clone(env.Vars), func(v model.EnvVar) bool { return v.Name == "password" })
-	if err := w.SaveEnvironment(env, SaveOptions{DropComments: true}); err != nil {
+	if err := w.Environments().Save(env, SaveOptions{DropComments: true}); err != nil {
 		t.Fatal(err)
 	}
-	unsetErr := w.UnsetSecret("local", "password")
+	unsetErr := w.Secrets().Unset("local", "password")
 
-	err := w.DiscardSecret("local", "password")
+	err := w.Secrets().Discard("local", "password")
 	names, namesErr := w.secrets().Names(vault.WorkspaceScope)
 
 	requireCode(t, unsetErr, diag.CodeSecretUndeclared) // why UnsetSecret cannot do this once the declaration is gone
@@ -156,7 +156,7 @@ func TestDiscardSecret_should_remove_the_value_of_a_variable_no_longer_declared_
 func TestDiscardSecret_Given_an_unknown_environment_Then_FLW_REQ_004(t *testing.T) {
 	w := demoWorkspace(t)
 
-	err := w.DiscardSecret("nowhere", "password")
+	err := w.Secrets().Discard("nowhere", "password")
 
 	requireCode(t, err, diag.CodeRequestEnvUnknown)
 }
@@ -164,8 +164,8 @@ func TestDiscardSecret_Given_an_unknown_environment_Then_FLW_REQ_004(t *testing.
 func TestDeclareSecret_Given_a_new_name_Then_the_environment_declares_it_and_the_value_is_stored(t *testing.T) {
 	w := demoWorkspace(t)
 
-	err := w.DeclareSecret("local", "db_password", "hunter2")
-	got, _ := w.Secrets()
+	err := w.Secrets().Declare("local", "db_password", "hunter2")
+	got, _ := w.Secrets().List()
 
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestDeclareSecret_Given_a_new_name_Then_the_environment_declares_it_and_the
 func TestDeclareSecret_Given_a_plain_variable_Then_it_is_refused(t *testing.T) {
 	w := demoWorkspace(t)
 
-	err := w.DeclareSecret("local", "base_url", "x")
+	err := w.Secrets().Declare("local", "base_url", "x")
 
 	if err == nil || !strings.Contains(err.Error(), "plain variable") {
 		t.Fatalf("got %v", err)

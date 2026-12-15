@@ -22,8 +22,8 @@ func responsePlaces() []string { return []string{"body", "header", "cookie", "st
 // two values that write one name.
 func checkSetValues(ix *index) diag.List {
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			out = append(out, checkValues(n)...)
 		}
 	}

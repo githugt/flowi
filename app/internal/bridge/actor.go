@@ -11,6 +11,9 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
+
+	"github.com/githugt/flowi/app/internal/uithread"
 )
 
 // Actor runs functions one at a time, in order, on a single goroutine.
@@ -24,6 +27,14 @@ type Actor struct {
 	queue  []func()
 	wake   chan struct{}
 	stop   <-chan struct{}
+	failed chan struct{} // closed, and replaced, each time a function panics
+	gid    atomic.Uint64 // goroutine id of the loop; 0 before it starts and for inline actors
+
+	// An inline actor runs a function on its caller, but one at a time, as the real actor does: a run is followed and
+	// the workspace reloads on goroutines of their own. Before: those ran at once, and the race detector caught them.
+	// holder is the goroutine running a function now, so a function that calls Do or Post again runs at once.
+	inlineMu sync.Mutex
+	holder   atomic.Uint64
 
 	// OnPanic, when set, is called (on the actor) with the value of a panic that a queued function raised. Set it
 	// before the first Post.
@@ -32,16 +43,31 @@ type Actor struct {
 
 // NewActor starts an actor that runs until ctx is done.
 func NewActor(ctx context.Context) *Actor {
-	a := &Actor{wake: make(chan struct{}, 1), stop: ctx.Done()}
+	a := &Actor{wake: make(chan struct{}, 1), stop: ctx.Done(), failed: make(chan struct{})}
 	go a.loop()
 	return a
 }
 
 // NewInlineActor runs every function at once on the caller, in the order
 // called. Tests use it, as vm.NewInlineWorker does.
-func NewInlineActor() *Actor { return &Actor{inline: true} }
+func NewInlineActor() *Actor { return &Actor{inline: true, failed: make(chan struct{})} }
+
+// Failed returns a channel closed when a function on the actor next panics.
+func (a *Actor) Failed() <-chan struct{} {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.failed
+}
+
+func (a *Actor) fail() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	close(a.failed)
+	a.failed = make(chan struct{})
+}
 
 func (a *Actor) loop() {
+	a.gid.Store(uithread.GoroutineID())
 	for {
 		select {
 		case <-a.stop:
@@ -60,6 +86,7 @@ func (a *Actor) run(f func()) {
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("a function on the UI actor panicked", "panic", r, "stack", string(debug.Stack()))
+			a.fail()
 			if a.OnPanic != nil {
 				a.OnPanic(r)
 			}
@@ -82,7 +109,7 @@ func (a *Actor) next() func() {
 // Post queues f to run on the actor. It is the vm.Poster of the app.
 func (a *Actor) Post(f func()) {
 	if a.inline {
-		f()
+		a.runInline(f)
 		return
 	}
 	a.mu.Lock()
@@ -94,10 +121,50 @@ func (a *Actor) Post(f func()) {
 	}
 }
 
-// Do runs f on the actor and waits for it. It must not be called from a
-// function the actor is running: that would wait on itself.
+// runInline runs f on the caller once no other goroutine is running a function of the inline actor.
+func (a *Actor) runInline(f func()) {
+	id := uithread.GoroutineID()
+	if a.holder.Load() == id {
+		f()
+		return
+	}
+	a.inlineMu.Lock()
+	a.holder.Store(id)
+	defer func() {
+		a.holder.Store(0)
+		a.inlineMu.Unlock()
+	}()
+	f()
+}
+
+// OnActor reports whether the caller is the actor's own goroutine.
+func (a *Actor) OnActor() bool {
+	id := a.gid.Load()
+	return id != 0 && id == uithread.GoroutineID()
+}
+
+// Stopped is closed when the actor ends (nil for an inline actor, which never ends).
+func (a *Actor) Stopped() <-chan struct{} { return a.stop }
+
+// MarkGuard records the actor's goroutine as the UI goroutine of g.
+func (a *Actor) MarkGuard(g *uithread.Guard) {
+	if a.inline {
+		g.Mark()
+		return
+	}
+	a.Post(g.Mark)
+}
+
+// Do runs f on the actor and waits for it. Called from a function the actor
+// is running it runs f at once instead of waiting on itself. Before: that call
+// queued f behind the running function and waited for it, a silent deadlock.
+// It returns without having run f when the actor has stopped.
 func (a *Actor) Do(f func()) {
 	if a.inline {
+		a.runInline(f)
+		return
+	}
+	if a.OnActor() {
 		f()
 		return
 	}

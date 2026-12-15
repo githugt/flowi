@@ -133,6 +133,7 @@ func (s *HooksService) Save(request string) string { return s.save(request, fals
 func (s *HooksService) SaveDroppingComments(request string) string { return s.save(request, true) }
 
 func (s *HooksService) save(request string, drop bool) string {
+	w := s.app.watch()
 	ch := make(chan error, 1)
 	s.app.actor.Do(func() {
 		h, ok := s.hooks[request]
@@ -142,7 +143,10 @@ func (s *HooksService) save(request string, drop bool) string {
 		}
 		h.editor.Save(drop, func(err error) { ch <- err })
 	})
-	err := <-ch
+	err, werr := await(w, ch)
+	if werr != nil {
+		return vm.ErrorText(werr)
+	}
 	switch {
 	case err == nil:
 		return ""

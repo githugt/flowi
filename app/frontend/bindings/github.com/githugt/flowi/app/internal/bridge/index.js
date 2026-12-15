@@ -4,10 +4,14 @@
 
 import * as AuthsService from "./authsservice.js";
 import * as BlueprintsService from "./blueprintsservice.js";
+import * as CIService from "./ciservice.js";
 import * as ChecksService from "./checksservice.js";
 import * as CollectionService from "./collectionservice.js";
+import * as ConnectionsService from "./connectionsservice.js";
 import * as EnvironmentService from "./environmentservice.js";
+import * as ExamplesService from "./examplesservice.js";
 import * as FlowService from "./flowservice.js";
+import * as GitService from "./gitservice.js";
 import * as HooksService from "./hooksservice.js";
 import * as ImportService from "./importservice.js";
 import * as ManagerService from "./managerservice.js";
@@ -15,6 +19,7 @@ import * as PanelsService from "./panelsservice.js";
 import * as PassphraseService from "./passphraseservice.js";
 import * as ReplayerService from "./replayerservice.js";
 import * as RequestService from "./requestservice.js";
+import * as RunnerService from "./runnerservice.js";
 import * as SchedulesService from "./schedulesservice.js";
 import * as SecretsService from "./secretsservice.js";
 import * as SessionService from "./sessionservice.js";
@@ -27,10 +32,14 @@ import * as WorkspaceService from "./workspaceservice.js";
 export {
     AuthsService,
     BlueprintsService,
+    CIService,
     ChecksService,
     CollectionService,
+    ConnectionsService,
     EnvironmentService,
+    ExamplesService,
     FlowService,
+    GitService,
     HooksService,
     ImportService,
     ManagerService,
@@ -38,6 +47,7 @@ export {
     PassphraseService,
     ReplayerService,
     RequestService,
+    RunnerService,
     SchedulesService,
     SecretsService,
     SessionService,
@@ -80,8 +90,13 @@ export {
     Chain,
     ChainChoices,
     ChainCleanup,
+    ChainEdit,
+    ChainEditLine,
     ChainFlowInput,
+    ChainGoal,
     ChainInput,
+    ChainLook,
+    ChainOption,
     ChainPick,
     ChainPlan,
     ChainRelated,
@@ -98,7 +113,11 @@ export {
     Choice,
     CollectionPage,
     CollectionView,
+    ConflictView,
+    ConnectionChoice,
+    ConnectionScopeView,
     ConnectionView,
+    ConnectionsView,
     CookieView,
     CookiesView,
     CoverageView,
@@ -119,10 +138,12 @@ export {
     DifferenceView,
     DiskChangeView,
     DiskDiffView,
+    DraftView,
     DriftRun,
     DriftSent,
     DriftView,
     DriverChoice,
+    DriverView,
     EnvCellView,
     EnvCompareRowView,
     EnvCompareView,
@@ -141,10 +162,13 @@ export {
     ExtractedView,
     FailedStepView,
     FirstDifferenceView,
+    FlowCatalogs,
     FlowChoice,
     FlowForm,
     FlowIO,
     FlowSourceView,
+    FlowTrialItemView,
+    FlowTrialView,
     FlowView,
     FlowiOverlayDiffView,
     FlowiOverlayMark,
@@ -182,6 +206,8 @@ export {
     ImportView,
     InspectedStepView,
     JSONRPCView,
+    JournalEntryView,
+    JournalView,
     KeptSpecView,
     LabelsView,
     Lane,
@@ -204,6 +230,7 @@ export {
     MoveTargetView,
     MultipartPartView,
     NamedAuthView,
+    NamedConnectionView,
     NeedsYouItemView,
     NeedsYouView,
     NodeData,
@@ -293,7 +320,22 @@ export {
     RunMarkView,
     RunReportView,
     RunView,
+    RunWindow,
+    RunnerAction,
+    RunnerFlowOffer,
+    RunnerGoal,
+    RunnerGroup,
+    RunnerInput,
+    RunnerKept,
+    RunnerNeed,
+    RunnerOffer,
+    RunnerResultView,
+    RunnerRow,
+    RunnerRowResult,
+    RunnerSchedule,
+    RunnerSuggestions,
     RunnerView,
+    RunnerWarningView,
     SavedRunView,
     SavedValueView,
     ScheduleView,
@@ -345,6 +387,7 @@ export {
     TestView,
     TimelineBar,
     TokenView,
+    TraceChecksView,
     TraceTestView,
     TracingView,
     TrafficRow,

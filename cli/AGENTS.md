@@ -14,7 +14,9 @@ Read `README.md` for the commands and `../lib/docs/development.md` for how the r
 - **Put logic in `flowi-lib`.** A command parses flags, calls one library method, and prints the result. If you
   need a new rule, add it to the library, with its test, and call it from here.
 - **Keep the exit codes.** 0 success, 1 a flow, hook or assertion failed (or a check found differences), 2 invalid
-  usage or input, 3 cancelled, 4 system error. A new failure picks one of these.
+  usage or input, 3 cancelled, 4 system error, 5 failures and system errors together in a multi-flow run, 6 the
+  coverage gate of `flowi test` failed, 7 drift was found. A new failure picks one of these; do not let a higher code
+  hide a lower one (see `combineExits`).
 - **Write results to standard output and everything else to standard error**, so `flowi send … | jq` works.
   Every command that prints results also supports `--output json` (NDJSON events, then the result).
 - **Put the SPDX header on every Go file** (`// SPDX-License-Identifier: AGPL-3.0-or-later`).

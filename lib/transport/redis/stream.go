@@ -140,7 +140,7 @@ func readEntries(ctx context.Context, client *goredis.Client, op transport.Opera
 	next := rc.OnMessage
 	rc.OnMessage = func(m transport.Message) {
 		if plan.cfg.group != "" && ackErr == nil {
-			ackErr = ackEntry(ctx, client, plan.cfg, headerValue(m, "id"))
+			ackErr = ackEntry(ctx, client, plan.cfg, m.HeaderValue("id"))
 		}
 		if next != nil {
 			next(m)
@@ -212,7 +212,7 @@ func readBatch(ctx context.Context, client *goredis.Client, cfg streamConfig, cu
 // entryMessage turns an entry into a message: field "body" is the body, the
 // id and stream are headers, and every other field is a header, in name order.
 func entryMessage(stream string, e goredis.XMessage, at time.Time) transport.Message {
-	m := transport.Message{Direction: "received", At: at,
+	m := transport.Message{Direction: transport.DirectionReceived, At: at,
 		Headers: []transport.Header{{Name: "id", Value: e.ID}, {Name: "stream", Value: stream}}}
 	names := make([]string, 0, len(e.Values))
 	for name := range e.Values {
@@ -228,13 +228,4 @@ func entryMessage(stream string, e goredis.XMessage, at time.Time) transport.Mes
 		m.Headers = append(m.Headers, transport.Header{Name: name, Value: value})
 	}
 	return m
-}
-
-func headerValue(m transport.Message, name string) string {
-	for _, h := range m.Headers {
-		if h.Name == name {
-			return h.Value
-		}
-	}
-	return ""
 }

@@ -71,8 +71,8 @@ func maskedHeaders(hs []engine.Header) []engine.Header {
 // maskedBody replaces credential values in a JSON body. The text form is rebuilt from the masked value, so
 // the HAR, which holds text, carries no credential either.
 func maskedBody(b engine.Body) engine.Body {
-	if b.JSON != nil {
-		b.JSON, _ = importers.RedactJSON(b.JSON)
+	if b.Parsed() != nil {
+		b.JSON, _ = importers.RedactJSON(b.Parsed())
 		b.Text = ""
 	} else if parsed, ok := parseJSON([]byte(b.Text)); ok && strings.Contains(strings.ToLower(b.ContentType), "json") {
 		clean, n := importers.RedactJSON(parsed)

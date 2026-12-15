@@ -47,7 +47,7 @@ func newAuthTokensCommand(i do.Injector) *cobra.Command {
 				return err
 			}
 			var rows []tokenRow
-			for _, t := range s.Workspace.AuthTokens() {
+			for _, t := range s.Workspace.Auth().Tokens() {
 				rows = append(rows, tokenRow{ID: t.ID, For: t.Label, Expires: t.Expires.Local().Format("2006-01-02 15:04 MST"),
 					Expired: t.Expired, HasRefresh: t.HasRefresh, Saved: t.Stored})
 			}
@@ -92,7 +92,7 @@ func newAuthForgetCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.ForgetAuthToken(args[0]); err != nil {
+			if err := s.Workspace.Auth().ForgetToken(args[0]); err != nil {
 				return err
 			}
 			cmd.Printf("Forgot token %s\n", args[0])

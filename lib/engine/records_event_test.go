@@ -97,7 +97,7 @@ func TestRun_Given_a_transport_in_the_deps_Then_calls_go_through_it_and_not_to_t
 	_, res := runFlow(testCtx(t), t, deps, f.runInput(fl))
 
 	// Assert
-	if res.Status != StatusPassed || len(canned.urls) != 1 || len(res.Captured) != 1 || res.Captured[0].Body.JSON == nil {
+	if res.Status != StatusPassed || len(canned.urls) != 1 || len(res.Captured) != 1 || res.Captured[0].Body.Parsed() == nil {
 		t.Fatalf("status %s urls %v captured %+v diags %v", res.Status, canned.urls, res.Captured, res.Diags)
 	}
 }

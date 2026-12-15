@@ -30,7 +30,7 @@ func noisyHeaders() []string {
 // the one named (by name or id), or the Scratch draft when name is empty.
 func (w *Workspace) recordCollection(name string) (model.ID, error) {
 	if name == "" {
-		m, err := w.Scratch()
+		m, err := w.Drafts().Scratch()
 		if err != nil {
 			return "", fmt.Errorf("opening the Scratch draft to record into: %w", err)
 		}
@@ -74,7 +74,7 @@ func (w *Workspace) captureTo(collection model.ID, folder string) replay.Capture
 		if err != nil {
 			return replay.Captured{}, fmt.Errorf("planning the request: %w", err)
 		}
-		if err := w.ApplyImport(plan, ApplyOptions{SkipExisting: true}); err != nil {
+		if err := w.Imports().Apply(plan, ApplyOptions{SkipExisting: true}); err != nil {
 			return replay.Captured{}, fmt.Errorf("saving the request: %w", err)
 		}
 		got, err := w.capturedAt(collection, path)

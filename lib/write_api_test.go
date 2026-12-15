@@ -30,7 +30,7 @@ func TestSaveRequest_should_write_canonical_and_reload(t *testing.T) {
 	r.Description = "Edited in the GUI."
 	r.Versions[0].URL = "{{env.base_url}}/v1/signin"
 
-	err := w.SaveRequest(target, r, SaveOptions{})
+	err := w.Requests().Save(target, r, SaveOptions{})
 
 	data, _ := os.ReadFile(r.File)
 	reloaded := requestOf(t, w, target)
@@ -48,9 +48,9 @@ func TestSaveRequest_Given_comments_Then_FLW_WRITE_001_unless_DropComments(t *te
 		t.Fatal(err)
 	}
 
-	refused := w.SaveRequest(target, r, SaveOptions{})
+	refused := w.Requests().Save(target, r, SaveOptions{})
 	afterRefusal, _ := os.ReadFile(r.File)
-	forced := w.SaveRequest(target, r, SaveOptions{DropComments: true})
+	forced := w.Requests().Save(target, r, SaveOptions{DropComments: true})
 	afterForce, _ := os.ReadFile(r.File)
 
 	if codes := codesOfErr(refused); !slices.Equal(codes, []diag.Code{diag.CodeWriteDropsComments}) || !strings.HasPrefix(string(afterRefusal), "# keep me") {
@@ -67,7 +67,7 @@ func TestSaveRequest_Given_unknown_request_Then_FLW_REQ_001(t *testing.T) {
 	r := requestOf(t, w, target)
 	target.Request = "01JA0000000000000000000099"
 
-	err := w.SaveRequest(target, r, SaveOptions{})
+	err := w.Requests().Save(target, r, SaveOptions{})
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeRequestNotFound}) {
 		t.Fatalf("got %v", err)
@@ -76,14 +76,14 @@ func TestSaveRequest_Given_unknown_request_Then_FLW_REQ_001(t *testing.T) {
 
 func TestSaveEnvironment_should_round_trip_secret_flag_and_never_write_values(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	env := c.Environments[slices.IndexFunc(c.Environments, func(e model.Environment) bool { return e.Name == "local" })]
 	env.Vars = append(env.Vars, model.EnvVar{Name: "api_key", Value: "should-not-be-written", Secret: true}, model.EnvVar{Name: "region", Value: "eu"})
 
-	err := w.SaveEnvironment(env, SaveOptions{})
+	err := w.Environments().Save(env, SaveOptions{})
 
 	data, _ := os.ReadFile(env.File)
-	got := w.Collections()[0].Environments
+	got := w.Collections().List()[0].Environments
 	i := slices.IndexFunc(got, func(e model.Environment) bool { return e.Name == "local" })
 	if err != nil || strings.Contains(string(data), "should-not-be-written") || !strings.Contains(string(data), "region: eu") {
 		t.Fatalf("err %v, file:\n%s", err, data)
@@ -95,11 +95,11 @@ func TestSaveEnvironment_should_round_trip_secret_flag_and_never_write_values(t 
 
 func TestNewRequest_should_create_and_be_findable(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	target, err := w.NewRequest(c.Manifest.ID, "users/create")
+	target, err := w.Requests().New(c.Manifest.ID, "users/create")
 
-	found, findErr := w.FindRequest("users/create", "")
+	found, findErr := w.Requests().Find("users/create", "")
 	r := requestOf(t, w, found)
 	if err != nil || findErr != nil || found != target || len(r.Versions) != 1 || r.Versions[0].Label != "1" || r.Versions[0].Method != "GET" {
 		t.Fatalf("err %v %v, request %+v", err, findErr, r)
@@ -111,10 +111,10 @@ func TestNewRequest_should_create_and_be_findable(t *testing.T) {
 
 func TestNewRequest_Given_existing_or_bad_path_Then_FLW_WRITE_002(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	for _, path := range []string{"auth/login", "../escape", "", "a//b", ".hidden"} {
 		t.Run(path, func(t *testing.T) {
-			_, err := w.NewRequest(c.Manifest.ID, path)
+			_, err := w.Requests().New(c.Manifest.ID, path)
 
 			if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteRequestPath}) {
 				t.Fatalf("got %v", err)
@@ -133,10 +133,10 @@ func TestReload_should_replace_the_files_load_problems(t *testing.T) {
 		t.Fatal(err)
 	}
 	hasYAMLError := func() bool {
-		return slices.ContainsFunc(w.Validate(), func(d diag.Diagnostic) bool { return d.File == r.File && d.Code == diag.CodeYAMLSyntax })
+		return slices.ContainsFunc(w.Maintenance().Validate(), func(d diag.Diagnostic) bool { return d.File == r.File && d.Code == diag.CodeYAMLSyntax })
 	}
 
-	change := Change{Root: w.Collections()[0].Root, File: r.File, Op: store.ChangeModified}
+	change := Change{Root: w.Collections().List()[0].Root, File: r.File, Op: store.ChangeModified}
 
 	_, breakErr := w.Reload(change)
 	afterBreak := hasYAMLError()
@@ -154,14 +154,14 @@ func TestReload_should_replace_the_files_load_problems(t *testing.T) {
 func TestNewEnvironment_should_create_an_empty_environment_and_reject_bad_or_taken_names(t *testing.T) {
 	w := demoWorkspace(t)
 
-	file, err := w.NewEnvironment("qa-box")
-	_, bad := w.NewEnvironment("../x")
-	_, dup := w.NewEnvironment("qa-box")
+	file, err := w.Environments().New("qa-box")
+	_, bad := w.Environments().New("../x")
+	_, dup := w.Environments().New("qa-box")
 
 	if err != nil || filepath.Base(file) != "qa-box.yaml" {
 		t.Fatalf("file %q err %v", file, err)
 	}
-	reloaded := w.Collections()[0]
+	reloaded := w.Collections().List()[0]
 	if !slices.ContainsFunc(reloaded.Environments, func(e model.Environment) bool { return e.File == file && e.Name == "qa-box" && len(e.Vars) == 0 }) {
 		t.Fatalf("environments %+v", reloaded.Environments)
 	}
@@ -174,15 +174,15 @@ func TestNewEnvironment_should_create_an_empty_environment_and_reject_bad_or_tak
 
 func TestNewFolder_should_create_a_folder_that_loads_even_when_empty_and_refuse_bad_or_taken_paths(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	err := w.NewFolder(c.Manifest.ID, "requests", "billing/invoices")
-	again := w.NewFolder(c.Manifest.ID, "requests", "billing/invoices")
-	bad := w.NewFolder(c.Manifest.ID, "requests", "../x")
-	unknownTree := w.NewFolder(c.Manifest.ID, "secrets", "a")
-	flows := w.NewFolder(c.Manifest.ID, "flows", "nightly")
+	err := w.Collections().NewFolder(c.Manifest.ID, "requests", "billing/invoices")
+	again := w.Collections().NewFolder(c.Manifest.ID, "requests", "billing/invoices")
+	bad := w.Collections().NewFolder(c.Manifest.ID, "requests", "../x")
+	unknownTree := w.Collections().NewFolder(c.Manifest.ID, "secrets", "a")
+	flows := w.Collections().NewFolder(c.Manifest.ID, "flows", "nightly")
 
-	got := w.Collections()[0].Folders
+	got := w.Collections().List()[0].Folders
 	has := func(dir string) bool {
 		return slices.ContainsFunc(got, func(f model.Folder) bool { return f.Dir == dir })
 	}
@@ -198,14 +198,14 @@ func TestNewFolder_should_create_a_folder_that_loads_even_when_empty_and_refuse_
 
 func TestMoveFolder_should_move_the_folder_with_its_requests_and_keep_their_ids(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	login := requestIDAt(t, w, "auth/login")
 
-	err := w.MoveFolder(c.Manifest.ID, "requests", "auth", "identity/auth")
-	again := w.MoveFolder(c.Manifest.ID, "requests", "auth", "x")
-	intoItself := w.MoveFolder(c.Manifest.ID, "requests", "identity", "identity/inner")
+	err := w.Collections().MoveFolder(c.Manifest.ID, "requests", "auth", "identity/auth")
+	again := w.Collections().MoveFolder(c.Manifest.ID, "requests", "auth", "x")
+	intoItself := w.Collections().MoveFolder(c.Manifest.ID, "requests", "identity", "identity/inner")
 
-	moved, found := w.FindRequest("identity/auth/login", "")
+	moved, found := w.Requests().Find("identity/auth/login", "")
 	if err != nil || found != nil || moved.Request != login {
 		t.Fatalf("err %v find %v moved %+v want id %s", err, found, moved, login)
 	}
@@ -219,12 +219,12 @@ func TestMoveFolder_should_move_the_folder_with_its_requests_and_keep_their_ids(
 
 func TestDeleteFolder_should_remove_the_folder_and_everything_in_it(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	err := w.DeleteFolder(c.Manifest.ID, "requests", "auth")
+	err := w.deleteFolder(c.Manifest.ID, "requests", "auth")
 
-	_, found := w.FindRequest("auth/login", "")
-	bad := w.DeleteFolder(c.Manifest.ID, "requests", "../x")
+	_, found := w.Requests().Find("auth/login", "")
+	bad := w.deleteFolder(c.Manifest.ID, "requests", "../x")
 	if err != nil || found == nil || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteFolderPath}) {
 		t.Fatalf("err %v find %v bad %v", err, found, bad)
 	}
@@ -233,27 +233,27 @@ func TestDeleteFolder_should_remove_the_folder_and_everything_in_it(t *testing.T
 func TestNewFolder_Given_the_same_name_in_requests_and_flows_Then_both_exist_and_deleting_one_keeps_the_other(t *testing.T) {
 	// Before: nothing said that "requests/billing" and "flows/billing" are separate folders.
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	has := func(dir string) bool {
-		return slices.ContainsFunc(w.Collections()[0].Folders, func(f model.Folder) bool { return f.Dir == dir })
+		return slices.ContainsFunc(w.Collections().List()[0].Folders, func(f model.Folder) bool { return f.Dir == dir })
 	}
 
-	inRequests := w.NewFolder(c.Manifest.ID, "requests", "billing")
-	inFlows := w.NewFolder(c.Manifest.ID, "flows", "billing")
+	inRequests := w.Collections().NewFolder(c.Manifest.ID, "requests", "billing")
+	inFlows := w.Collections().NewFolder(c.Manifest.ID, "flows", "billing")
 	bothMade := has("requests/billing") && has("flows/billing")
-	deleted := w.DeleteFolder(c.Manifest.ID, "requests", "billing")
+	deleted := w.deleteFolder(c.Manifest.ID, "requests", "billing")
 
 	if inRequests != nil || inFlows != nil || !bothMade {
-		t.Fatalf("requests %v flows %v folders %+v", inRequests, inFlows, w.Collections()[0].Folders)
+		t.Fatalf("requests %v flows %v folders %+v", inRequests, inFlows, w.Collections().List()[0].Folders)
 	}
 	if deleted != nil || has("requests/billing") || !has("flows/billing") {
-		t.Fatalf("delete %v folders %+v, want only flows/billing left", deleted, w.Collections()[0].Folders)
+		t.Fatalf("delete %v folders %+v, want only flows/billing left", deleted, w.Collections().List()[0].Folders)
 	}
 }
 
 func requestIDAt(t *testing.T, w *Workspace, ref string) model.ID {
 	t.Helper()
-	target, err := w.FindRequest(ref, "")
+	target, err := w.Requests().Find(ref, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,16 +262,16 @@ func requestIDAt(t *testing.T, w *Workspace, ref string) model.ID {
 
 func TestSetFolderOrder_should_keep_the_order_in_the_folder_file_and_load_it_back(t *testing.T) {
 	w := demoWorkspace(t)
-	id := w.Collections()[0].Manifest.ID
+	id := w.Collections().List()[0].Manifest.ID
 
-	err := w.SetFolderOrder(id, "requests", "auth", []string{"verify", "login"}, SaveOptions{})
-	errTop := w.SetFolderOrder(id, "requests", "", []string{"onboarding", "auth"}, SaveOptions{})
+	err := w.Collections().SetFolderOrder(id, "requests", "auth", []string{"verify", "login"}, SaveOptions{})
+	errTop := w.Collections().SetFolderOrder(id, "requests", "", []string{"onboarding", "auth"}, SaveOptions{})
 
 	if err != nil || errTop != nil {
 		t.Fatalf("errors %v %v", err, errTop)
 	}
 	var auth, top *model.Folder
-	for _, f := range w.Collections()[0].Folders {
+	for _, f := range w.Collections().List()[0].Folders {
 		switch f.Dir {
 		case "requests/auth":
 			auth = &f
@@ -280,9 +280,9 @@ func TestSetFolderOrder_should_keep_the_order_in_the_folder_file_and_load_it_bac
 		}
 	}
 	if auth == nil || len(auth.Order) != 2 || auth.Order[0] != "verify" || top == nil || top.Order[0] != "onboarding" {
-		t.Fatalf("folders %+v", w.Collections()[0].Folders)
+		t.Fatalf("folders %+v", w.Collections().List()[0].Folders)
 	}
-	text, _ := os.ReadFile(filepath.Join(w.Collections()[0].Root, "requests", "auth", "_folder.yaml"))
+	text, _ := os.ReadFile(filepath.Join(w.Collections().List()[0].Root, "requests", "auth", "_folder.yaml"))
 	if !strings.Contains(string(text), "- verify") {
 		t.Fatalf("the folder file:\n%s", text)
 	}
@@ -290,11 +290,11 @@ func TestSetFolderOrder_should_keep_the_order_in_the_folder_file_and_load_it_bac
 
 func TestSetFolderOrder_Given_a_bad_tree_or_name_Then_refuses_and_writes_nothing(t *testing.T) {
 	w := demoWorkspace(t)
-	id := w.Collections()[0].Manifest.ID
+	id := w.Collections().List()[0].Manifest.ID
 
-	errTree := w.SetFolderOrder(id, "environments", "", []string{"a"}, SaveOptions{})
-	errName := w.SetFolderOrder(id, "requests", "auth", []string{"../x"}, SaveOptions{})
-	errDir := w.SetFolderOrder(id, "requests", "../escape", []string{"a"}, SaveOptions{})
+	errTree := w.Collections().SetFolderOrder(id, "environments", "", []string{"a"}, SaveOptions{})
+	errName := w.Collections().SetFolderOrder(id, "requests", "auth", []string{"../x"}, SaveOptions{})
+	errDir := w.Collections().SetFolderOrder(id, "requests", "../escape", []string{"a"}, SaveOptions{})
 
 	if errTree == nil || errName == nil || errDir == nil {
 		t.Fatalf("errors %v %v %v", errTree, errName, errDir)
@@ -304,14 +304,14 @@ func TestSetFolderOrder_Given_a_bad_tree_or_name_Then_refuses_and_writes_nothing
 func TestNewEnvironment_should_colour_a_prod_environment_red_and_leave_others_plain(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, errProd := w.NewEnvironment("Production")
-	_, errQA := w.NewEnvironment("qa-box")
+	_, errProd := w.Environments().New("Production")
+	_, errQA := w.Environments().New("qa-box")
 
 	if errProd != nil || errQA != nil {
 		t.Fatal(errProd, errQA)
 	}
 	colours := map[string]string{}
-	for _, e := range w.Collections()[0].Environments {
+	for _, e := range w.Collections().List()[0].Environments {
 		colours[e.Name] = e.Colour
 	}
 	if colours["Production"] != "red" || colours["qa-box"] != "" {
@@ -323,9 +323,9 @@ func TestNewEnvironment_should_colour_a_prod_environment_red_and_leave_others_pl
 // file name as typed.
 func TestNewRequest_Given_a_name_with_spaces_When_created_Then_the_file_is_a_plain_name_and_the_request_keeps_the_name(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	target, err := w.NewDatasetRequest(c.Manifest.ID, "db/Test postgres (v2)", model.DriverPostgres)
+	target, err := w.Requests().NewDataset(c.Manifest.ID, "db/Test postgres (v2)", model.DriverPostgres)
 
 	if err != nil {
 		t.Fatal(err)
@@ -334,10 +334,10 @@ func TestNewRequest_Given_a_name_with_spaces_When_created_Then_the_file_is_a_pla
 	if r.Name != "Test postgres (v2)" || r.Path != "db/Test-postgres-v2" {
 		t.Fatalf("name %q path %q", r.Name, r.Path)
 	}
-	if _, err := w.NewRequest(c.Manifest.ID, "bad folder/x"); err == nil {
+	if _, err := w.Requests().New(c.Manifest.ID, "bad folder/x"); err == nil {
 		t.Fatal("a folder with a space was accepted")
 	}
-	if _, err := w.NewRequest(c.Manifest.ID, "db/???"); err == nil {
+	if _, err := w.Requests().New(c.Manifest.ID, "db/???"); err == nil {
 		t.Fatal("a name with nothing to make a file name from was accepted")
 	}
 }
@@ -362,9 +362,9 @@ func TestPathForName_Given_letters_of_any_script_Then_they_stay_in_the_file_name
 // Before: a flow called "Sign up journey" was refused (FLW-WRITE-002) though a request of that name was accepted.
 func TestNewFlow_Given_a_name_with_spaces_Then_the_file_is_dashed_and_the_name_kept(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	target, err := w.NewFlow(c.Manifest.ID, "Sign up journey")
+	target, err := w.Flows().New(c.Manifest.ID, "Sign up journey")
 
 	if err != nil {
 		t.Fatal(err)
@@ -377,9 +377,9 @@ func TestNewFlow_Given_a_name_with_spaces_Then_the_file_is_dashed_and_the_name_k
 
 func TestNewFolder_Given_a_name_with_spaces_Then_the_folder_takes_the_file_safe_form(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	err := w.NewFolder(c.Manifest.ID, "requests", "Test data/Edge cases")
+	err := w.Collections().NewFolder(c.Manifest.ID, "requests", "Test data/Edge cases")
 
 	if err != nil {
 		t.Fatal(err)
@@ -391,9 +391,9 @@ func TestNewFolder_Given_a_name_with_spaces_Then_the_folder_takes_the_file_safe_
 
 func TestNewFileRequest_Given_a_format_Then_the_request_is_a_file_query_and_a_database_is_refused(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	target, err := w.NewFileRequest(c.Manifest.ID, "reports/sales", model.FormatXLSX)
+	target, err := w.Requests().NewFile(c.Manifest.ID, "reports/sales", model.FormatXLSX)
 
 	if err != nil {
 		t.Fatal(err)
@@ -403,10 +403,10 @@ func TestNewFileRequest_Given_a_format_Then_the_request_is_a_file_query_and_a_da
 	if v.Family() != model.FamilyFile || v.File.Format != "xlsx" || v.File.Path != "data.xlsx" || v.Dataset != nil {
 		t.Fatalf("version %+v", v)
 	}
-	if _, err := w.NewFileRequest(c.Manifest.ID, "reports/x", model.DriverPostgres); err == nil {
+	if _, err := w.Requests().NewFile(c.Manifest.ID, "reports/x", model.DriverPostgres); err == nil {
 		t.Fatal("a database was accepted as a file format")
 	}
-	if _, err := w.NewDatasetRequest(c.Manifest.ID, "reports/y", model.FormatCSV); err == nil {
+	if _, err := w.Requests().NewDataset(c.Manifest.ID, "reports/y", model.FormatCSV); err == nil {
 		t.Fatal("a file format was accepted as a database driver")
 	}
 }

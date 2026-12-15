@@ -100,7 +100,7 @@ func changeGates(r changes.Report, c changes.Counts) []ChangeGate {
 		gates = append(gates, ChangeGate{Level: GateOK, Title: "Nothing that works today stops working", Detail: "Checked against every flow, schedule and request that uses a changed item."})
 	}
 	if c.Problems > 0 {
-		gates = append(gates, ChangeGate{Level: GateFail, Title: plural(c.Problems, "changed file") + " cannot be read", Detail: "Flowi cannot run a file it cannot read. Git's conflict markers are the usual cause."})
+		gates = append(gates, ChangeGate{Level: GateFail, Title: plural(c.Problems, "changed file") + " cannot be read", Detail: "Flowi cannot run a file it cannot read. Git's conflict markers are the usual cause: fix them in a text editor, and run `flowi merge-driver install` in this repository so later merges of these files resolve themselves."})
 	}
 	if r.Unborn {
 		gates = append(gates, ChangeGate{Level: GateInfo, Title: "This repository has no commit yet", Detail: "Everything is new, so there is nothing to compare with."})

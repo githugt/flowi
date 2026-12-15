@@ -120,25 +120,19 @@ func locate(list []model.Node, path, id string) (string, int, bool) {
 
 // allIDs collects every node and branch id in list.
 func allIDs(list []model.Node, out map[string]bool) {
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		out[n.ID] = true
 		for _, b := range n.Branches {
 			out[b.ID] = true
-		}
-		for _, child := range n.Children() {
-			allIDs(child, out)
 		}
 	}
 }
 
 // openedConnections lists, sorted, the connection names the request steps of list (and of the steps inside it) open.
 func openedConnections(list []model.Node, out map[string]bool) {
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		if n.Request != nil && n.Request.Open != "" {
 			out[n.Request.Open] = true
-		}
-		for _, child := range n.Children() {
-			openedConnections(child, out)
 		}
 	}
 }

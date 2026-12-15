@@ -19,7 +19,9 @@ var ErrTemplatedServer = errors.New("the server is written with a template, so i
 // read: what the person writes after FROM. The server is a literal path, taken as a run takes it (relative to the
 // collection, kept inside it unless datasets.allow_outside_collection allows more). A server with a template gives
 // ErrTemplatedServer, and a database driver an error: only files can be listed without connecting anywhere.
-func (w *Workspace) DataFileTables(ctx context.Context, collection model.ID, driver, server string) ([]dataset.TableInfo, error) {
+func (fa Sending) DataFileTables(ctx context.Context, collection model.ID, driver, server string) ([]dataset.TableInfo, error) {
+	w := fa.w
+
 	if strings.Contains(server, "{{") {
 		return nil, ErrTemplatedServer
 	}
@@ -29,7 +31,7 @@ func (w *Workspace) DataFileTables(ctx context.Context, collection model.ID, dri
 	if !ok {
 		return nil, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
 	}
-	outside, _ := w.Settings(Scope{Collection: collection}).Get("datasets.allow_outside_collection")
+	outside, _ := w.Settings().Resolved(Scope{Collection: collection}).Get("datasets.allow_outside_collection")
 	allow, _ := outside.Value.(bool)
 	return dataset.Default().Tables(ctx, dataset.Query{Driver: driver, Server: server, Root: c.Root, AllowOutsideRoot: allow})
 }

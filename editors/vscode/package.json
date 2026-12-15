@@ -1,0 +1,54 @@
+{
+  "name": "flowi-vscode",
+  "displayName": "Flowi",
+  "description": "Send requests, run flows and see validation problems for Flowi collections, by driving the flowi CLI.",
+  "version": "0.1.0",
+  "publisher": "githugt",
+  "license": "AGPL-3.0-or-later",
+  "repository": { "type": "git", "url": "https://github.com/githugt/flowi" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Testing", "Other"],
+  "extensionDependencies": ["redhat.vscode-yaml"],
+  "activationEvents": ["workspaceContains:**/flowi.yaml", "onLanguage:yaml"],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "flowi.send", "title": "Flowi: Send request" },
+      { "command": "flowi.run", "title": "Flowi: Run flow" },
+      { "command": "flowi.validate", "title": "Flowi: Validate collection" }
+    ],
+    "yamlValidation": [
+      { "fileMatch": "*.req.yaml", "url": "./schemas/request.schema.json" },
+      { "fileMatch": "*.arazzo.yaml", "url": "./schemas/flow.schema.json" },
+      { "fileMatch": "*.flow.yaml", "url": "./schemas/flow.schema.json" },
+      { "fileMatch": "_folder.yaml", "url": "./schemas/folder.schema.json" },
+      { "fileMatch": "flowi.yaml", "url": "./schemas/manifest.schema.json" },
+      { "fileMatch": "*.auth.yaml", "url": "./schemas/auth.schema.json" },
+      { "fileMatch": "*.blueprint.yaml", "url": "./schemas/blueprint.schema.json" }
+    ],
+    "configuration": {
+      "title": "Flowi",
+      "properties": {
+        "flowi.binaryPath": { "type": "string", "default": "flowi", "description": "Path to the flowi binary (looked up on PATH when not absolute)." },
+        "flowi.defaultEnvironment": { "type": "string", "default": "", "description": "Environment passed as --env to send, run and validate. Empty uses the defaults.environment setting of Flowi." },
+        "flowi.validateOnSave": { "type": "boolean", "default": true, "description": "Run flowi validate on the collection when a Flowi file is saved." },
+        "flowi.runOutput": { "type": "string", "enum": ["text", "json"], "default": "text", "description": "Output format of flowi run in the output channel." }
+      }
+    }
+  },
+  "scripts": {
+    "sync-schemas": "node scripts/sync-schemas.mjs",
+    "check-schemas": "node scripts/sync-schemas.mjs --check",
+    "compile": "tsc -p .",
+    "vscode:prepublish": "npm run sync-schemas && npm run compile",
+    "test": "npm run compile && mocha out/test/**/*.test.js"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.6",
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.0.0",
+    "mocha": "^10.4.0",
+    "typescript": "^5.4.0"
+  }
+}

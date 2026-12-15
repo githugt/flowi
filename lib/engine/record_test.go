@@ -63,7 +63,7 @@ func TestRecord_Masked_should_not_modify_original(t *testing.T) {
 
 	_ = r.Masked(vault.NewMasker("secret"))
 
-	if r.Request.Header[0].Value != "secret" || r.Body.JSON.(map[string]any)["echo"] != "secret" {
+	if r.Request.Header[0].Value != "secret" || r.Body.Parsed().(map[string]any)["echo"] != "secret" {
 		t.Fatal("original changed")
 	}
 }

@@ -1,0 +1,121 @@
+# validate_responses checks each response of a request that came from an OpenAPI description against it: the
+# status, the content type and the body. warn adds a warning to the step, error fails it, and --validate-responses
+# decides for one run.
+env FLOWI_SECRET_LOCAL_PASSWORD=$PASSWORD
+# The collections are written as an OpenAPI import leaves them: requests with an operation, the response schemas
+# marked x-flowi-source openapi, and the documented responses.
+exec flowi workspace mount ./good
+exec flowi workspace mount ./bad
+
+# A response that matches its description passes in every mode.
+exec flowi run smoke --collection good --env local --validate-responses error
+stdout 'passed'
+! stderr 'FLW-CONF'
+
+# A body that breaks the schema is a warning with warn: the run still passes, and the JUnit file shows it.
+exec flowi run smoke --collection bad --env local --validate-responses warn --report junit=bad.xml
+grep 'FLW-CONF-003' bad.xml
+! grep '<failure' bad.xml
+
+# With error it fails the step: exit 1, the code and where the body differs.
+! exec flowi run smoke --collection bad --env local --validate-responses error --report junit=bad-error.xml
+stderr 'FLW-CONF-003'
+stderr 'client_id'
+grep '<failure' bad-error.xml
+
+# Without the flag the setting decides, and it is off by default.
+exec flowi run smoke --collection bad --env local
+! stderr 'FLW-CONF'
+exec flowi config set validate_responses error
+! exec flowi run smoke --collection bad --env local
+stderr 'FLW-CONF-003'
+exec flowi run smoke --collection bad --env local --validate-responses off
+exec flowi config unset validate_responses
+
+# A status the description does not document.
+! exec flowi run teapot --collection good --env local --validate-responses error
+stderr 'FLW-CONF-001'
+stderr '418'
+
+# The value is checked.
+! exec flowi run smoke --collection good --validate-responses loud
+stderr '--validate-responses wants off, warn or error'
+
+-- good/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000C1
+name: good
+-- good/requests/getConfig.req.yaml --
+id: 01JA00000000000000000000R1
+name: getConfig
+operation: getConfig
+versions:
+  "1":
+    method: GET
+    url: "{{env.base_url}}/v1/config"
+-- good/requests/getConfig.schemas/1-200.json --
+{"type":"object","required":["client_id"],"properties":{"client_id":{"type":"string"}},"x-flowi-source":"openapi"}
+-- good/requests/getConfig.schemas/1-responses.json --
+{"200":["application/json"]}
+-- good/flows/smoke.arazzo.yaml --
+arazzo: 1.1.0
+workflows:
+  - workflowId: w
+    x-flowi-flow:
+      id: 01JA00000000000000000000F1
+      nodes:
+        - id: config
+          type: request
+          request:
+            id: 01JA00000000000000000000R1
+            path: getConfig
+-- bad/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000C2
+name: bad
+-- bad/requests/getConfig.req.yaml --
+id: 01JA00000000000000000000R2
+name: getConfig
+operation: getConfig
+versions:
+  "1":
+    method: GET
+    url: "{{env.base_url}}/v1/config"
+-- bad/requests/getConfig.schemas/1-200.json --
+{"type":"object","required":["client_id"],"properties":{"client_id":{"type":"integer"}},"x-flowi-source":"openapi"}
+-- bad/requests/getConfig.schemas/1-responses.json --
+{"200":["application/json"]}
+-- bad/flows/smoke.arazzo.yaml --
+arazzo: 1.1.0
+workflows:
+  - workflowId: w
+    x-flowi-flow:
+      id: 01JA00000000000000000000F2
+      nodes:
+        - id: config
+          type: request
+          request:
+            id: 01JA00000000000000000000R2
+            path: getConfig
+-- good/requests/teapot.req.yaml --
+id: 01JA00000000000000000000R3
+name: teapot
+operation: teapot
+versions:
+  "1":
+    method: GET
+    url: "{{env.base_url}}/status/418"
+-- good/requests/teapot.schemas/1-responses.json --
+{"200":[]}
+-- good/flows/teapot.arazzo.yaml --
+arazzo: 1.1.0
+workflows:
+  - workflowId: w
+    x-flowi-flow:
+      id: 01JA00000000000000000000F3
+      nodes:
+        - id: teapot
+          type: request
+          request:
+            id: 01JA00000000000000000000R3
+            path: teapot

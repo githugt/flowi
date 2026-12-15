@@ -4,6 +4,7 @@ package telemetry
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -67,7 +68,7 @@ func CommandNames() []string {
 	return []string{
 		"send", "run", "ls", "validate", "fmt", "serve", "import", "export", "new", "config", "secret", "env",
 		"workspace", "init", "schedule", "auth", "news", "changelog", "telemetry", "version", "impact", "diff", "migrate", "cookies",
-		"blueprint", "overlay", "ignore", "access", "coverage", "drift", "schema", "merge-driver", "other",
+		"blueprint", "overlay", "ignore", "access", "coverage", "drift", "schema", "merge-driver", "test", "mcp", "other",
 	}
 }
 
@@ -113,21 +114,12 @@ func checkEvent(name string, fields map[string]string) error {
 	}
 	for _, f := range spec.Fields {
 		v, present := fields[f.Name]
-		if !present || !contains(f.Allowed, v) {
+		if !present || !slices.Contains(f.Allowed, v) {
 			// The offending value is not echoed: it may be what the catalogue exists to keep out.
 			return fmt.Errorf("%w: field %q of event %q", ErrNotInCatalogue, f.Name, name)
 		}
 	}
 	return nil
-}
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // Reference renders the catalogue as the markdown reference page.

@@ -162,7 +162,36 @@ func (r *Request) DefaultAuthName() string {
 	}
 	// Then the workspace and the user settings: the closer of them that sets it.
 	// Before: only the collection's was read, so a default set in the workspace or the user file showed as "No auth".
-	for _, v := range r.b.Settings(r.target.Collection).Explain(authDefaultKey) {
+	return outerAuthDefault(r.resolved)
+}
+
+// Settings are the collection's settings as LoadSettings last read them: what a render of the request reads.
+func (r *Request) Settings() settings.Resolved { return r.resolved }
+
+// LoadSettings reads the collection's settings through the worker, and tells the listeners when what the request
+// shows of them changed. NewRequest calls it; call it again after the settings change.
+// Before: a render of the request read the settings from the library, on the UI goroutine.
+func (r *Request) LoadSettings() {
+	c := r.target.Collection
+	Run(r.w, func() settings.Resolved { return r.b.Settings(c) }, func(s settings.Resolved) {
+		before := r.resolved
+		r.resolved = s
+		if outerAuthDefault(before) != outerAuthDefault(s) || SchemasInferred(before) != SchemasInferred(s) {
+			r.changed()
+		}
+	})
+}
+
+// SchemasInferred is schemas.infer as resolved; unset or unreadable means the default, which is on.
+func SchemasInferred(s settings.Resolved) bool {
+	got, ok := s.Get("schemas.infer")
+	on, isBool := got.Value.(bool)
+	return !ok || !isBool || on
+}
+
+// outerAuthDefault is auth.default as the closer of the workspace and the user settings sets it.
+func outerAuthDefault(s settings.Resolved) string {
+	for _, v := range s.Explain(authDefaultKey) {
 		if v.Layer != settings.LayerWorkspace && v.Layer != settings.LayerUser {
 			continue
 		}

@@ -32,7 +32,7 @@ func pastedWebSocket(t *testing.T) ImportSource {
 func TestPreviewImportSource_Given_a_pasted_websocket_document_Then_the_plan_names_two_requests_and_one_document(t *testing.T) {
 	w, c := petsCollection(t)
 
-	plan, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	plan, err := w.Imports().Preview(pastedWebSocket(t), c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -58,12 +58,12 @@ func TestApplyImportReport_Given_a_different_request_at_the_same_path_and_keep_m
 	// A request called echo is already there, like the HTTP one of a demo server.
 	existing := model.Request{Meta: model.Meta{ID: w.newID(), Name: "echo"}, Path: "echo", Versions: []model.RequestVersion{{Label: "1", Method: "POST", URL: "http://localhost:8080/echo"}}}
 	writeRequest(t, w, c, existing)
-	plan, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	plan, err := w.Imports().Preview(pastedWebSocket(t), c)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	report, err := w.ApplyImportReport(plan, ApplyOptions{SkipExisting: true})
+	report, err := w.Imports().ApplyReport(plan, ApplyOptions{SkipExisting: true})
 
 	if err != nil {
 		t.Fatal(err)
@@ -96,19 +96,19 @@ func TestApplyImportReport_Given_a_different_request_at_the_same_path_and_keep_m
 // Before: importing the same document again with Keep mine put nothing new down; a re-import must stay a re-import.
 func TestApplyImportReport_Given_the_same_document_twice_and_keep_mine_Then_the_second_is_kept_not_renamed(t *testing.T) {
 	w, c := petsCollection(t)
-	first, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	first, err := w.Imports().Preview(pastedWebSocket(t), c)
 	if err == nil {
-		err = w.ApplyImport(first, ApplyOptions{})
+		err = w.Imports().Apply(first, ApplyOptions{})
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	again, err := w.Imports().Preview(pastedWebSocket(t), c)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	report, err := w.ApplyImportReport(again, ApplyOptions{SkipExisting: true})
+	report, err := w.Imports().ApplyReport(again, ApplyOptions{SkipExisting: true})
 
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +127,7 @@ func TestPreviewImportSource_Given_a_different_request_at_the_same_path_Then_the
 	existing := model.Request{Meta: model.Meta{ID: w.newID(), Name: "Subscribe to flowi.demo.ticks"}, Path: "receiveTicks", Versions: []model.RequestVersion{{Label: "1", Method: "GET", URL: "http://localhost/ticks"}}}
 	writeRequest(t, w, c, existing)
 
-	plan, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	plan, err := w.Imports().Preview(pastedWebSocket(t), c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -158,9 +158,9 @@ func TestPreviewImportSource_Given_a_different_request_at_the_same_path_Then_the
 // checks were gone; only an OpenAPI import merged.
 func TestApplyImportReport_Given_overwrite_and_a_changed_asyncapi_document_Then_the_request_keeps_what_the_person_added_and_takes_the_documents_change(t *testing.T) {
 	w, c := petsCollection(t)
-	first, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	first, err := w.Imports().Preview(pastedWebSocket(t), c)
 	if err == nil {
-		err = w.ApplyImport(first, ApplyOptions{})
+		err = w.Imports().Apply(first, ApplyOptions{})
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -173,12 +173,12 @@ func TestApplyImportReport_Given_overwrite_and_a_changed_asyncapi_document_Then_
 	writeRequest(t, w, c, edited)
 	changed := pastedWebSocket(t)
 	changed.Data = []byte(strings.Replace(string(changed.Data), "address: /ws\n", "address: /ws-v2\n", 1))
-	again, err := w.PreviewImportSource(changed, c)
+	again, err := w.Imports().Preview(changed, c)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	report, err := w.ApplyImportReport(again, ApplyOptions{Overwrite: true})
+	report, err := w.Imports().ApplyReport(again, ApplyOptions{Overwrite: true})
 
 	if err != nil {
 		t.Fatal(err)
@@ -198,9 +198,9 @@ func TestApplyImportReport_Given_overwrite_and_a_changed_asyncapi_document_Then_
 // A re-import of the same document changes nothing: what the person edited is theirs, and the rest is what it was.
 func TestApplyImportReport_Given_overwrite_and_the_same_asyncapi_document_Then_an_edited_request_is_unchanged(t *testing.T) {
 	w, c := petsCollection(t)
-	first, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	first, err := w.Imports().Preview(pastedWebSocket(t), c)
 	if err == nil {
-		err = w.ApplyImport(first, ApplyOptions{})
+		err = w.Imports().Apply(first, ApplyOptions{})
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -208,12 +208,12 @@ func TestApplyImportReport_Given_overwrite_and_the_same_asyncapi_document_Then_a
 	edited := requestAt(t, w, c, "echo")
 	edited.Name = "mine"
 	writeRequest(t, w, c, edited)
-	again, err := w.PreviewImportSource(pastedWebSocket(t), c)
+	again, err := w.Imports().Preview(pastedWebSocket(t), c)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	report, err := w.ApplyImportReport(again, ApplyOptions{Overwrite: true})
+	report, err := w.Imports().ApplyReport(again, ApplyOptions{Overwrite: true})
 
 	if err != nil {
 		t.Fatal(err)
@@ -228,9 +228,9 @@ func TestPreviewImportSource_Given_a_target_folder_Then_requests_land_in_it_nest
 	src := pastedWebSocket(t)
 	src.Into = "/demo/websocket/"
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err == nil {
-		err = w.ApplyImport(plan, ApplyOptions{})
+		err = w.Imports().Apply(plan, ApplyOptions{})
 	}
 
 	if err != nil {
@@ -258,9 +258,9 @@ func TestPreviewImportSource_Given_a_target_folder_Then_openapi_requests_schemas
 	w, c := petsCollection(t)
 	src := ImportSource{Kind: ImportOpenAPI, Name: "petstore.yaml", Data: readFixture(t, "openapi/testdata/petstore30.yaml"), Into: "api/v1"}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err == nil {
-		err = w.ApplyImport(plan, ApplyOptions{})
+		err = w.Imports().Apply(plan, ApplyOptions{})
 	}
 
 	if err != nil {
@@ -290,9 +290,9 @@ func TestPreviewImportSource_Given_a_target_folder_Then_har_flows_still_call_the
 	w, c := petsCollection(t)
 	src := ImportSource{Kind: ImportHAR, Name: "browser.har", Data: readFixture(t, "importers/har/testdata/browser.har"), Into: "captures"}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 	if err == nil {
-		err = w.ApplyImport(plan, ApplyOptions{})
+		err = w.Imports().Apply(plan, ApplyOptions{})
 	}
 
 	if err != nil {
@@ -309,7 +309,7 @@ func TestPreviewImportSource_Given_a_target_folder_Then_arazzo_flows_land_in_it(
 	importPetstore(t, w, c)
 	src := ImportSource{Kind: ImportArazzo, Name: "fetch.arazzo.yaml", Data: []byte(fetchNameWorkflow), Into: "workflows"}
 
-	plan, err := w.PreviewImportSource(src, c)
+	plan, err := w.Imports().Preview(src, c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +327,7 @@ func TestPreviewImportSource_Given_a_folder_that_is_not_a_path_Then_it_is_refuse
 		src := pastedWebSocket(t)
 		src.Into = into
 
-		_, err := w.PreviewImportSource(src, c)
+		_, err := w.Imports().Preview(src, c)
 
 		if err == nil {
 			t.Errorf("into %q was accepted", into)
@@ -367,7 +367,7 @@ func namesOf(list []PlannedFile, kind PlannedKind) []string {
 // writeRequest saves req to its collection through the public write path.
 func writeRequest(t *testing.T, w *Workspace, c model.ID, req model.Request) {
 	t.Helper()
-	for _, col := range w.Collections() {
+	for _, col := range w.Collections().List() {
 		if col.Manifest.ID != c {
 			continue
 		}

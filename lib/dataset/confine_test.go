@@ -3,6 +3,7 @@
 package dataset
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -46,5 +47,32 @@ func TestConfine_Given_no_root_Then_nothing_is_confined(t *testing.T) {
 
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConfine_Given_a_symlink_to_a_file_outside_Then_it_is_refused(t *testing.T) {
+	// Before: the check was on the text of the path, so data/x.csv -> ~/.aws/credentials passed.
+	base := t.TempDir()
+	root := filepath.Join(base, "shop")
+	if err := os.MkdirAll(filepath.Join(root, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(base, "credentials")
+	if err := os.WriteFile(secret, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(root, "data", "x.csv")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	link := filepath.Join(root, "data", "x.csv")
+
+	_, err := confine(Query{Root: root, Server: "data/x.csv"}, link)
+	_, allowedErr := confine(Query{Root: root, Server: "data/x.csv", AllowOutsideRoot: true}, link)
+
+	if err == nil || !strings.Contains(err.Error(), "datasets.allow_outside_collection") {
+		t.Fatalf("err %v, want a refusal that names the setting", err)
+	}
+	if allowedErr != nil {
+		t.Fatalf("with the setting on: %v", allowedErr)
 	}
 }

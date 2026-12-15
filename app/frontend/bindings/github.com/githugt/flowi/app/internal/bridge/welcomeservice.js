@@ -53,6 +53,17 @@ export function Home() {
 }
 
 /**
+ * Journal reads what was sent and run. This session's sends come from the history it holds; saved responses and run
+ * reports are read off the actor, so the window stays free.
+ * @returns {$CancellablePromise<$models.JournalView>}
+ */
+export function Journal() {
+    return $Call.ByID(2759209514).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * NeedsYou reads what needs the person: schedules and unattended flows whose newest run went wrong or did not finish,
  * and schedules whose environment lacks values. It reads run reports, so it runs off the actor; the page asks when it
  * opens, and nothing runs in the background to find out sooner.
@@ -60,7 +71,7 @@ export function Home() {
  */
 export function NeedsYou() {
     return $Call.ByID(1980743575).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType2($result);
     }));
 }
 
@@ -74,7 +85,7 @@ export function NeedsYou() {
  */
 export function Since(sinceMs) {
     return $Call.ByID(3234643483, sinceMs).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
@@ -85,7 +96,7 @@ export function Since(sinceMs) {
  */
 export function State() {
     return $Call.ByID(4294750108).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -95,7 +106,7 @@ export function State() {
  */
 export function Telemetry() {
     return $Call.ByID(359446174).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType5($result);
     }));
 }
 
@@ -109,7 +120,8 @@ export function TurnOffAnnouncements() {
 
 // Private type creation functions
 const $$createType0 = $models.HomeView.createFrom;
-const $$createType1 = $models.NeedsYouView.createFrom;
-const $$createType2 = $models.SinceView.createFrom;
-const $$createType3 = $models.WelcomeView.createFrom;
-const $$createType4 = $models.TelemetryView.createFrom;
+const $$createType1 = $models.JournalView.createFrom;
+const $$createType2 = $models.NeedsYouView.createFrom;
+const $$createType3 = $models.SinceView.createFrom;
+const $$createType4 = $models.WelcomeView.createFrom;
+const $$createType5 = $models.TelemetryView.createFrom;

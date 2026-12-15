@@ -21,12 +21,24 @@ type sqlSource struct {
 	readOnly bool
 	// after runs once a query that may write has committed, on the same pool: a file source writes the changes back.
 	after func(db *sql.DB) error
+	// redact hides the secrets of the server in an error, for a source whose server may be a connection string with
+	// credentials. Nil for a source whose server is a file path: a path is no secret, and a person needs it to fix
+	// a wrong one.
+	redact func(err error, server string) error
+}
+
+// hide is err with the secrets of q.Server removed, when the source has any.
+func (s sqlSource) hide(err error, q Query) error {
+	if s.redact == nil {
+		return err
+	}
+	return s.redact(err, q.Server)
 }
 
 func (s sqlSource) Query(ctx context.Context, q Query) (Result, error) {
 	db, err := s.open(q)
 	if err != nil {
-		return Result{}, fmt.Errorf("opening the connection: %w", redactServer(err, q.Server))
+		return Result{}, fmt.Errorf("opening the connection: %w", s.hide(err, q))
 	}
 	defer func() { _ = db.Close() }() // a close failing after the rows are read changes nothing the caller can use
 	limitPool(db, q.Timeout)
@@ -34,7 +46,7 @@ func (s sqlSource) Query(ctx context.Context, q Query) (Result, error) {
 	// The first thing a pool does is connect, so this is where a wrong address or login shows.
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: s.readOnly && !q.AllowWrites})
 	if err != nil {
-		return Result{}, fmt.Errorf("connecting and starting a transaction: %w", redactServer(err, q.Server))
+		return Result{}, fmt.Errorf("connecting and starting a transaction: %w", s.hide(err, q))
 	}
 	// A read-only query never commits: a rollback ends it whatever happened. One that may write commits once its
 	// rows are read.
@@ -42,7 +54,7 @@ func (s sqlSource) Query(ctx context.Context, q Query) (Result, error) {
 
 	rows, err := tx.QueryContext(ctx, q.Statement, bind(q.Params)...)
 	if err != nil {
-		return Result{}, fmt.Errorf("running the query: %w", redactServer(err, q.Server))
+		return Result{}, fmt.Errorf("running the query: %w", s.hide(err, q))
 	}
 	defer func() { _ = rows.Close() }()
 	res, err := collect(rows, q.Limit)
@@ -50,10 +62,10 @@ func (s sqlSource) Query(ctx context.Context, q Query) (Result, error) {
 		return res, err
 	}
 	if err := rows.Close(); err != nil {
-		return res, fmt.Errorf("finishing the query: %w", redactServer(err, q.Server))
+		return res, fmt.Errorf("finishing the query: %w", s.hide(err, q))
 	}
 	if err := tx.Commit(); err != nil {
-		return res, fmt.Errorf("committing the changes: %w", redactServer(err, q.Server))
+		return res, fmt.Errorf("committing the changes: %w", s.hide(err, q))
 	}
 	if s.after != nil {
 		if err := s.after(db); err != nil {

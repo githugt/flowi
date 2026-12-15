@@ -1,0 +1,65 @@
+name: Set up flowi
+description: >
+  Downloads the flowi command line release for the runner's system and architecture, checks it against the release's
+  checksums.txt and puts it on PATH.
+
+inputs:
+  version:
+    description: The release to install without the v (for example 0.3.0-alpha.1), or "latest" for the newest cli/v* release.
+    default: latest
+  repository:
+    description: The repository the releases are in.
+    default: githugt/flowi
+  token:
+    description: Token for the GitHub API, used to find the newest release and to download from a private repository.
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: The version that was installed, without the v.
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        REPO: ${{ inputs.repository }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS" in
+          Linux) os=linux ext=tar.gz ;;
+          macOS) os=darwin ext=tar.gz ;;
+          Windows) os=windows ext=zip ;;
+          *) echo "::error::unsupported runner system $RUNNER_OS"; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::unsupported runner architecture $RUNNER_ARCH"; exit 1 ;;
+        esac
+        if [ "$VERSION" = latest ]; then
+          # "latest" of the repository may be another component's release: take the newest cli/v* tag.
+          tag=$(gh api "repos/$REPO/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("cli/v")) | select(.draft | not)][0].tag_name')
+          [ -n "$tag" ] || { echo "::error::no cli/v* release found in $REPO"; exit 1; }
+          VERSION="${tag#cli/v}"
+        else
+          VERSION="${VERSION#v}"
+          tag="cli/v$VERSION"
+        fi
+        name="flowi_${VERSION}_${os}_${arch}"
+        dir="$RUNNER_TEMP/flowi-$VERSION"
+        mkdir -p "$dir/bin"
+        cd "$dir"
+        gh release download "$tag" --repo "$REPO" --pattern "$name.$ext" --pattern checksums.txt
+        # The checksum file lists every archive of the release: check the one that was downloaded.
+        grep " $name.$ext\$" checksums.txt > check.txt
+        if command -v sha256sum >/dev/null; then sha256sum -c check.txt; else shasum -a 256 -c check.txt; fi
+        if [ "$ext" = zip ]; then unzip -q -o "$name.$ext" -d bin; else tar -xzf "$name.$ext" -C bin; fi
+        echo "$dir/bin" >> "$GITHUB_PATH"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      run: flowi version

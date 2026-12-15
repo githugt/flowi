@@ -20,6 +20,7 @@ import (
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/formats"
 	"github.com/githugt/flowi/lib/internal/jsonschema"
+	"github.com/githugt/flowi/lib/internal/respdocs"
 	"github.com/githugt/flowi/lib/internal/textenc"
 	"github.com/githugt/flowi/lib/internal/yamldoc"
 	"github.com/githugt/flowi/lib/model"
@@ -41,7 +42,10 @@ type Result struct {
 	// Schemas holds response schemas: request path → version label →
 	// status code → JSON schema with references inlined.
 	Schemas map[string]map[string]map[string]any
-	Flows   []model.Flow // suggested from links; Path is relative to flows/
+	// Responses holds what the description says of each operation's responses: request path → version label →
+	// documented response keys with their media types. A run checks its responses against it.
+	Responses map[string]map[string]respdocs.Docs
+	Flows     []model.Flow // suggested from links; Path is relative to flows/
 	// Files are the files the document's references were followed into: path
 	// (relative to the folder of the document, slash-separated) → content. They
 	// are what a later import of a kept copy needs beside it.
@@ -98,7 +102,7 @@ func Import(data []byte, o Options) (Result, diag.List) {
 	res := newResolver(root, o.Files)
 	res.expandPathItems()
 	groups := groupOperations(operations(root))
-	out := Result{Schemas: map[string]map[string]map[string]any{}}
+	out := Result{Schemas: map[string]map[string]map[string]any{}, Responses: map[string]map[string]respdocs.Docs{}}
 	byOperation := map[string]model.Request{}
 	var diags diag.List
 	paths := requestPaths(groups)
@@ -108,6 +112,7 @@ func Import(data []byte, o Options) (Result, diag.List) {
 		diags = append(diags, d...)
 		out.Requests = append(out.Requests, r)
 		out.Schemas[r.Path] = schemas
+		out.Responses[r.Path] = responseDocsOf(g, res)
 		for _, op := range g {
 			if id, _ := op.op["operationId"].(string); id != "" {
 				byOperation[id] = r
@@ -338,6 +343,9 @@ func requestOf(g []operation, res *resolver, id model.ID) (model.Request, map[st
 		r.Versions = append(r.Versions, versionOf(op, res))
 		s, d := responseSchemas(op, res)
 		diags = append(diags, d...)
+		if spec := operationSpec(op, res); spec != nil {
+			s[SpecKey] = spec
+		}
 		if len(s) > 0 {
 			schemas[op.label] = s
 		}

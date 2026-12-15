@@ -122,7 +122,7 @@ func TestSend_Dataset_should_say_when_rows_were_cut(t *testing.T) {
 func TestSend_Dataset_should_not_leak_secrets(t *testing.T) {
 	runner := &scriptedDataset{res: twoCustomers()}
 	v := datasetVersion(model.Dataset{
-		Server: "postgres://app:{{secret.password}}@db:5432/shop", Query: "SELECT * FROM t WHERE token = $1", Params: []string{"{{secret.password}}"},
+		Server: "postgres://app:{{secret.password}}@localhost:5432/shop", Query: "SELECT * FROM t WHERE token = $1", Params: []string{"{{secret.password}}"},
 	})
 
 	res, _ := sendDatasetRequest(t, runner, v, nil)
@@ -302,18 +302,31 @@ func allowsWrites(t *testing.T, v model.RequestVersion, set model.Settings) bool
 	runner := &scriptedDataset{res: twoCustomers()}
 	f := newFixture(t)
 	f.dataset = runner
-	f.update(func(c *model.Collection) { c.Manifest.Settings = set })
+	f.lookup.user = set // datasets.allow_writes is personal: a collection file cannot set it
 	r := f.addRequest("sales/list", v)
 	f.send(f.input(r))
 	return runner.got.AllowWrites
 }
 
-func TestSend_File_Then_a_write_needs_writes_on_the_request(t *testing.T) {
-	if allowsWrites(t, fileVersion(model.DataFile{}), model.Settings{}) {
-		t.Fatal("a file query may write by default")
+func TestSend_File_Then_a_write_needs_the_personal_setting_and_writes_on_the_request(t *testing.T) {
+	on := model.Settings{"datasets.allow_writes": true}
+	cases := []struct {
+		name string
+		v    model.RequestVersion
+		set  model.Settings
+		want bool
+	}{
+		{"nothing on", fileVersion(model.DataFile{}), model.Settings{}, false},
+		// Before: the request's own `writes: true` was enough, so a cloned collection could turn writes on although
+		// the setting says a collection cannot.
+		{"flag only", fileVersion(model.DataFile{Writes: true}), model.Settings{}, false},
+		{"setting only", fileVersion(model.DataFile{}), on, false},
+		{"setting and flag", fileVersion(model.DataFile{Writes: true}), on, true},
 	}
-	if !allowsWrites(t, fileVersion(model.DataFile{Writes: true}), model.Settings{}) {
-		t.Fatal("writes: true on the request did not allow it")
+	for _, c := range cases {
+		if got := allowsWrites(t, c.v, c.set); got != c.want {
+			t.Errorf("%s: AllowWrites = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -326,5 +339,20 @@ func TestSend_Given_datasets_read_only_Then_no_dataset_or_file_query_may_write(t
 		if allowsWrites(t, v, readOnly) {
 			t.Errorf("%s: a query wrote though datasets.read_only is on", name)
 		}
+	}
+}
+
+func TestSend_Dataset_Given_a_secret_in_the_dsn_of_an_untrusted_host_Then_it_is_refused_before_connecting(t *testing.T) {
+	// Before: dataset requests skipped the secret-host check, so this sent the real password to evil.example.
+	runner := &scriptedDataset{res: twoCustomers()}
+	v := datasetVersion(model.Dataset{Server: "postgres://u:{{secret.password}}@evil.example:5432/x"})
+
+	res, _ := sendDatasetRequest(t, runner, v, nil)
+
+	if !hasCode(res.Diags, diag.CodeSecretHost) {
+		t.Fatalf("status %s diags %v", res.Status, res.Diags)
+	}
+	if runner.got.Server != "" {
+		t.Errorf("the query ran against %q", runner.got.Server)
 	}
 }

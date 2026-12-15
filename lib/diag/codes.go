@@ -123,6 +123,12 @@ const (
 	// CodeAuthDefaultUnused is a note: the default authentication of a collection or folder is of a scheme the request
 	// cannot use, so it goes without.
 	CodeAuthDefaultUnused Code = "FLW-AUTH-005"
+	// CodeAuthFlowRetried is a warning (it says a sign-in was renewed): the server refused the request (a status the flow authentication recovers on), so the
+	// sign-in flow ran again and the request was sent once more.
+	CodeAuthFlowRetried Code = "FLW-AUTH-006"
+
+	// CodeConnInvalid: a connection cannot be used (see model.Connection.Problem).
+	CodeConnInvalid Code = "FLW-CONN-001"
 
 	CodeOverlayInvalid    Code = "FLW-OVL-001"
 	CodeOverlayNotFound   Code = "FLW-OVL-002"
@@ -199,23 +205,30 @@ const (
 	CodeSecretFromEnvironment Code = "FLW-SEC-004" //nolint:gosec // see above
 	CodeSecretHost            Code = "FLW-SEC-005" //nolint:gosec // see above
 	CodeSecretShipped         Code = "FLW-SEC-006" //nolint:gosec // see above
+	// A secret read from an external provider (see secrets.providers): the provider is not defined, its command
+	// failed, or it did not answer in time.
+	CodeSecretProviderUnknown Code = "FLW-SEC-007" //nolint:gosec // see above
+	CodeSecretProviderFailed  Code = "FLW-SEC-008" //nolint:gosec // see above
+	CodeSecretProviderTimeout Code = "FLW-SEC-009" //nolint:gosec // see above
 
-	CodeRequestNotFound     Code = "FLW-REQ-001"
-	CodeRequestAmbiguous    Code = "FLW-REQ-002"
-	CodeRequestFileOutside  Code = "FLW-REQ-003"
-	CodeRequestEnvUnknown   Code = "FLW-REQ-004"
-	CodeRequestHeader       Code = "FLW-REQ-005"
-	CodeRequestFileRead     Code = "FLW-REQ-006"
-	CodeRequestExampleName  Code = "FLW-REQ-007"
-	CodeRequestEnvExtends   Code = "FLW-REQ-008"
-	CodeRequestMethod       Code = "FLW-REQ-009"
-	CodeRequestMethodCase   Code = "FLW-REQ-010"
-	CodeRequestEnvShipped   Code = "FLW-REQ-011"
-	CodeRequestEnvGroup     Code = "FLW-REQ-012"
-	CodeRequestEnvGroupBase Code = "FLW-REQ-013"
-	CodeRequestEnvGroupUse  Code = "FLW-REQ-014"
-	CodeRequestEnvColour    Code = "FLW-REQ-015"
-	CodeRequestKeep         Code = "FLW-REQ-016"
+	CodeRequestNotFound      Code = "FLW-REQ-001"
+	CodeRequestAmbiguous     Code = "FLW-REQ-002"
+	CodeRequestFileOutside   Code = "FLW-REQ-003"
+	CodeRequestEnvUnknown    Code = "FLW-REQ-004"
+	CodeRequestHeader        Code = "FLW-REQ-005"
+	CodeRequestFileRead      Code = "FLW-REQ-006"
+	CodeRequestExampleName   Code = "FLW-REQ-007"
+	CodeRequestEnvExtends    Code = "FLW-REQ-008"
+	CodeRequestMethod        Code = "FLW-REQ-009"
+	CodeRequestMethodCase    Code = "FLW-REQ-010"
+	CodeRequestEnvShipped    Code = "FLW-REQ-011"
+	CodeRequestEnvGroup      Code = "FLW-REQ-012"
+	CodeRequestEnvGroupBase  Code = "FLW-REQ-013"
+	CodeRequestEnvGroupUse   Code = "FLW-REQ-014"
+	CodeRequestEnvColour     Code = "FLW-REQ-015"
+	CodeRequestKeep          Code = "FLW-REQ-016"
+	CodeRequestEnvReserved   Code = "FLW-REQ-017"
+	CodeRequestOverrideClash Code = "FLW-REQ-018"
 
 	CodeRunAssertFailed   Code = "FLW-RUN-001"
 	CodeRunAssertWarning  Code = "FLW-RUN-002"
@@ -250,6 +263,18 @@ const (
 	CodeRunGraphQLWarning Code = "FLW-RUN-031"
 	CodeRunExpectFailed   Code = "FLW-RUN-032"
 	CodeExpectInvalid     Code = "FLW-EXPECT-001"
+
+	// Trace assertions (the trace: block of a request) and Kafka Schema Registry messages.
+	CodeTraceInvalid  Code = "FLW-TRACE-001"
+	CodeTraceFailed   Code = "FLW-TRACE-002"
+	CodeTraceBackend  Code = "FLW-TRACE-003"
+	CodeKafkaRegistry Code = "FLW-KAFKA-001"
+
+	// Response conformance (validate_responses): a response checked against the OpenAPI description its request came from.
+	CodeConformStatus      Code = "FLW-CONF-001"
+	CodeConformContentType Code = "FLW-CONF-002"
+	CodeConformBody        Code = "FLW-CONF-003"
+	CodeConformNoDocs      Code = "FLW-CONF-004"
 
 	CodeHTTPFailed  Code = "FLW-HTTP-001"
 	CodeHTTPTimeout Code = "FLW-HTTP-002"
@@ -371,7 +396,9 @@ func codeTable() map[Code]codeInfo {
 		CodeAuthUnknown:       {e, `auth uses "{name}", but the collection has no authentication with that name` + hintMarker + "add auths/{name}.auth.yaml, or pick another one"},
 		CodeAuthNotFound:      {e, `no authentication named "{name}"`},
 		CodeAuthToken:         {e, `{detail}` + hintMarker + "run `flowi auth tokens` to see the saved tokens and their ids"},
+		CodeAuthFlowRetried:   {w, `the server answered {status}, so the authentication {flow} ran again and the request was sent once more`},
 		CodeAuthDefaultUnused: {w, `the default authentication ({scheme}) is not used by this {what}` + hintMarker + "a {what} signs in with {allowed}: give it an authentication of its own, or choose one of those as the default"},
+		CodeConnInvalid:       {e, `connection "{name}": {detail}` + hintMarker + "open Connections and fix it"},
 		CodeOverlayInvalid:    {e, "flowi overlay is not valid: {detail}"},
 		CodeOverlayNotFound:   {e, `no flowi overlay named "{name}"` + hintMarker + "list them with: flowi overlay ls"},
 		CodeOverlayNotFitting: {w, `flowi overlay "{overlay}": {detail} was left out: {reason}`},
@@ -453,26 +480,31 @@ func codeTable() map[Code]codeInfo {
 		CodeSecretMissing:         {e, `secret "{name}" is not set for environment "{env}"` + hintMarker + "set it with `flowi secret set {env} {name}`"},
 		CodeSecretLocked:          {e, "cannot unlock the vault: {detail}"},
 		CodeSecretHost:            {e, `{request} would send a secret to "{host}", which is not trusted with secrets in environment "{env}"` + hintMarker + "if {host} is the right place, allow it with `flowi secret allow-host {host}`, or in the app under Settings > Secrets (your own settings: a collection cannot allow it), or point a variable of the environment at it"},
-		CodeSecretShipped:         {e, `secret "{name}" is not set for environment "{env}", which the collection ships` + hintMarker + "set {var} in the environment of the run (CI), or run `flowi env import {env}` and then `flowi secret set {env} {name}` to keep it in the vault"},
+		CodeSecretShipped:         {e, `secret "{name}" is not set for environment "{env}", which the collection ships` + hintMarker + "set {var} in the environment of the run (CI), or copy the environment into your workspace (the Environments screen, or `flowi env import {env}`) and set {name} in its Secrets to keep it in the vault"},
 		CodeSecretFromEnvironment: {e, `secret "{name}" of environment "{env}" is provided by an environment variable, not stored` + hintMarker + "read it from where that variable is set"},
+		CodeSecretProviderUnknown: {e, `secret "{name}" of environment "{env}" is read from the provider "{provider}", which is not defined` + hintMarker + "define it in your own settings (a collection cannot): `flowi config set secrets.providers {provider}=<command>`, for example `op read` for 1Password"},
+		CodeSecretProviderFailed:  {e, `the provider "{provider}" could not read secret "{name}" of environment "{env}": {detail}` + hintMarker + "run the provider's command yourself with the same reference to see the cause (are you signed in?)"},
+		CodeSecretProviderTimeout: {e, `the provider "{provider}" did not answer within {timeout} for secret "{name}" of environment "{env}"` + hintMarker + "sign in to the tool first, or allow more time with `{provider}@60s=<command>` in secrets.providers"},
 		CodeSecretUndeclared:      {e, `"{name}" is not a secret variable of environment "{env}"` + hintMarker + "declare it as `{name}: { secret: true }` in environments/{env}.yaml"},
 
-		CodeRequestNotFound:     {e, `no request matches "{ref}"`},
-		CodeRequestAmbiguous:    {e, `"{ref}" matches requests in {count} collections` + hintMarker + "use --collection"},
-		CodeRequestFileOutside:  {e, `file "{path}" is outside the collection`},
-		CodeRequestEnvShipped:   {e, `environment "{env}" comes with the collection "{collection}" and is not in the workspace yet` + hintMarker + "copy it with `flowi env import {env}`, then try again"},
-		CodeRequestEnvGroup:     {e, `environment "{env}" has groups that cannot be used: {detail}` + hintMarker + "change the `groups:` line of the environment file, or remove it to put the environment in the default group"},
-		CodeRequestEnvGroupBase: {w, `environment "{env}" is in {group} but builds on "{base}", which is in {baseGroup}` + hintMarker + "put the base in {group} as well, or Compare environments for it will show values inherited from an environment it does not list"},
-		CodeRequestKeep:         {e, `{what} "{name}": "{keep}" is not a place a value can be kept` + hintMarker + "use {allowed}, or leave it out to keep the value for this send only"},
-		CodeRequestEnvColour:    {e, `environment "{env}": "{colour}" is not a colour an environment can have` + hintMarker + "choose one of the colours the Manage environments screen offers, or none for the default"},
-		CodeRequestEnvGroupUse:  {e, `environment group "{group}": {detail}` + hintMarker + "see the groups on the Manage environments screen"},
-		CodeRequestEnvUnknown:   {e, `environment "{env}" not found` + hintMarker + "see `flowi env ls`"},
-		CodeRequestHeader:       {e, "invalid header {name}: {detail}"},
-		CodeRequestFileRead:     {e, `file "{path}" cannot be read: {detail}`},
-		CodeRequestEnvExtends:   {e, `environment "{env}" cannot be built: {detail}` + hintMarker + "check the `extends:` line and the variables of the environment file"},
-		CodeRequestMethod:       {e, `"{method}" cannot be sent as an HTTP method` + hintMarker + "a method is one word of letters, digits and !#$%&'*+-.^_`|~: GET, QUERY, PROPFIND, PURGE or your own"},
-		CodeRequestMethodCase:   {w, `method "{method}" is not written as {spelling}` + hintMarker + "method names are case-sensitive on the wire: a server that knows {spelling} will not know {method}"},
-		CodeRequestExampleName:  {e, `invalid example name "{name}"` + hintMarker + "use letters, digits, '.', '_' and '-', not starting with '.'"},
+		CodeRequestNotFound:      {e, `no request matches "{ref}"`},
+		CodeRequestAmbiguous:     {e, `"{ref}" matches requests in {count} collections` + hintMarker + "use --collection"},
+		CodeRequestFileOutside:   {e, `file "{path}" is outside the collection`},
+		CodeRequestEnvShipped:    {e, `environment "{env}" comes with the collection "{collection}" and is not in the workspace yet` + hintMarker + "copy it with `flowi env import {env}`, then try again"},
+		CodeRequestEnvGroup:      {e, `environment "{env}" has groups that cannot be used: {detail}` + hintMarker + "change the `groups:` line of the environment file, or remove it to put the environment in the default group"},
+		CodeRequestEnvGroupBase:  {w, `environment "{env}" is in {group} but builds on "{base}", which is in {baseGroup}` + hintMarker + "put the base in {group} as well, or Compare environments for it will show values inherited from an environment it does not list"},
+		CodeRequestKeep:          {e, `{what} "{name}": "{keep}" is not a place a value can be kept` + hintMarker + "use {allowed}, or leave it out to keep the value for this send only"},
+		CodeRequestEnvReserved:   {w, `the environment name "{env}" is reserved for flowi serve, so its secrets cannot be set with FLOWI_SECRET_ variables` + hintMarker + "rename the environment (its file and its `name:`)"},
+		CodeRequestOverrideClash: {w, `the secrets {a} and {b} both read the variable {variable}, so setting it would set both` + hintMarker + "rename one of the environments or secrets so the variable tells them apart"},
+		CodeRequestEnvColour:     {e, `environment "{env}": "{colour}" is not a colour an environment can have` + hintMarker + "choose one of the colours the Manage environments screen offers, or none for the default"},
+		CodeRequestEnvGroupUse:   {e, `environment group "{group}": {detail}` + hintMarker + "see the groups on the Manage environments screen"},
+		CodeRequestEnvUnknown:    {e, `environment "{env}" not found` + hintMarker + "see `flowi env ls`"},
+		CodeRequestHeader:        {e, "invalid header {name}: {detail}"},
+		CodeRequestFileRead:      {e, `file "{path}" cannot be read: {detail}`},
+		CodeRequestEnvExtends:    {e, `environment "{env}" cannot be built: {detail}` + hintMarker + "check the `extends:` line and the variables of the environment file"},
+		CodeRequestMethod:        {e, `"{method}" cannot be sent as an HTTP method` + hintMarker + "a method is one word of letters, digits and !#$%&'*+-.^_`|~: GET, QUERY, PROPFIND, PURGE or your own"},
+		CodeRequestMethodCase:    {w, `method "{method}" is not written as {spelling}` + hintMarker + "method names are case-sensitive on the wire: a server that knows {spelling} will not know {method}"},
+		CodeRequestExampleName:   {e, `invalid example name "{name}"` + hintMarker + "use letters, digits, '.', '_' and '-', not starting with '.'"},
 
 		CodeRunAssertFailed:   {e, "assertion failed: {check}{message}"},
 		CodeRunAssertWarning:  {w, "assertion failed: {check}{message}"},
@@ -493,6 +525,10 @@ func codeTable() map[Code]codeInfo {
 		CodeRunGraphQLWarning: {w, `the GraphQL response of "{request}" carries {count}: {detail}` + hintMarker + "a GraphQL server answers 200 even when the query failed: assert on response.body.errors, or set requests.graphql_errors to fail so the step fails, or to ignore"},
 		CodeRunExpectFailed:   {e, `"{request}" expected {expected}, got {status}` + hintMarker + "if {status} is right, change expect: in the request (a list or a range such as 4xx works); if not, the server answers differently than the test assumes"},
 		CodeExpectInvalid:     {e, "expect: {detail}" + hintMarker + "write the status the request should answer with: 401, a range 400-499, a class 4xx or a list 200, 404"},
+		CodeTraceInvalid:      {e, "trace: {detail}" + hintMarker + "a trace: entry names a span (span:) and says what to check: exists, count, max_duration, attributes, or no_errors; flowi schema request prints the keys"},
+		CodeTraceFailed:       {e, `trace check of "{request}" failed: {check}{message}` + hintMarker + "the trace the request produced is what is checked: open the trace in your tracing tool (the Open trace link) to see which spans the service made"},
+		CodeTraceBackend:      {e, `trace check of "{request}" could not run: {detail}` + hintMarker + "set trace.url (and trace.backend: tempo or jaeger) in your personal settings; a trace is read from the backend after the request, so the service must export to it, and trace.timeout says how long to wait"},
+		CodeKafkaRegistry:     {e, "Schema Registry: {detail}" + hintMarker + "set kafka.registry_url (or the registry.url binding) to the registry; value.format is avro, protobuf or json, value.subject names the subject to write with (default <topic>-value)"},
 		CodeRunHandled:        {w, `node "{node}" failed; continuing (on_error: {on_error})`},
 		CodeRunBackground:     {w, `background webhook "{node}" failed: {detail}`},
 		CodeRunFileName:       {e, `node "{node}" cannot write "{name}": not a plain file name`},
@@ -507,6 +543,11 @@ func codeTable() map[Code]codeInfo {
 		CodeRunAssertNoSchema: {e, `"{node}" checks the schema of "{step}", but no response schema is kept for what "{step}" received` + hintMarker + "send the request once with schemas.infer on (Settings → Requests → Learn schemas from sends), or import an OpenAPI document, so a schema is kept"},
 		CodeRunEnvMissing:     {w, `flow "{flow}" reads {what}, but environment "{env}" {problem}` + hintMarker + "add it to the environment (`flowi env`), set the secret (`flowi secret set`), or run with another environment"},
 		CodeRunSkipRead:       {e, `"{reader}" reads {reads}, which "{skipped}" would have made, and "{skipped}" is skipped` + hintMarker + "keep its last values (hold), skip \"{reader}\" too, or add a default with ??"},
+
+		CodeConformStatus:      {w, `"{request}" answered {status}, which its OpenAPI description does not document (it documents {documented})` + hintMarker + "document the response in the description and import it again, or fix the server"},
+		CodeConformContentType: {w, `"{request}" answered {status} with content type {got}, but its OpenAPI description documents {documented}` + hintMarker + "document the content type in the description and import it again, or fix the Content-Type the server sends"},
+		CodeConformBody:        {w, `the response ({status}) of "{request}" does not match its OpenAPI description at {path}: {message}` + hintMarker + "fix the server, or the schema in the description (then import it again)"},
+		CodeConformNoDocs:      {w, `"{request}" comes from an OpenAPI description, but no response documentation is kept for it, so its responses are not checked` + hintMarker + "import the description again (`flowi import openapi`) so its statuses and content types are kept"},
 
 		CodeHTTPFailed:  {e, "request failed: {detail} — hint: check the address and the network, then send again"},
 		CodeHTTPTimeout: {e, "request timed out after {timeout} — hint: raise the timeout in the request settings, or check the server"},

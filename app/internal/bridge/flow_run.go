@@ -26,8 +26,11 @@ type RunView struct {
 	// Seed is the last run's seed as text, so a copied `flowi run` command can repeat its generated values.
 	Seed     string            `json:"seed,omitempty"`
 	Statuses map[string]string `json:"statuses"` // by step id
-	Results  map[string]string `json:"results"`  // by step id: "passed · 120ms"
-	Timeline []TimelineBar     `json:"timeline"` // the steps on the run's clock, by start
+	// Failed says a step failed, errored or was aborted (vm.IsFailedStatus); FailedSteps names them, by step id.
+	Failed      bool              `json:"failed"`
+	FailedSteps []string          `json:"failedSteps"`
+	Results     map[string]string `json:"results"`  // by step id: "passed · 120ms"
+	Timeline    []TimelineBar     `json:"timeline"` // the steps on the run's clock, by start
 	// Through lists the steps the run skipped on purpose (by you, in the flow, or by their when): the run goes on past
 	// them, so the canvas lights the arrows into and out of them. A step that never started is not in it.
 	Through []string `json:"through"`
@@ -125,12 +128,15 @@ type TestView struct {
 type NodeData struct {
 	Step      string     `json:"step"`
 	Status    string     `json:"status"`
+	Failed    bool       `json:"failed"` // vm.IsFailedStatus(Status)
 	Instances int        `json:"instances"`
 	Duration  string     `json:"duration"`
 	Input     []PartView `json:"input"`
 	Output    []PartView `json:"output"`
 	Tests     []TestView `json:"tests"`
 	Diags     []string   `json:"diags"`
+	// Conformance is what the response check (validate_responses) said, shown apart from the other problems.
+	Conformance []vm.ConformanceFinding `json:"conformance"`
 	// Kind tells the dock which tabs to offer: "request" (Input, Output, Checks), "messages"
 	// (Messages, Checks) or "step" (Output).
 	Kind     string        `json:"kind"`
@@ -157,6 +163,7 @@ type StepMessage struct {
 type HistoryRow struct {
 	Label  string `json:"label"`
 	Status string `json:"status"`
+	Failed bool   `json:"failed"` // vm.IsFailedStatus(Status)
 	ID     string `json:"id"`
 	// Counted says the run is a run of the flow itself, not a part of it or a check: only those can be the last green
 	// run a failed one is compared with.
@@ -256,6 +263,9 @@ type PartInputView struct {
 // another value: the inputs of "edit and re-run from here". None when the flow has not run in this window.
 func (s *FlowService) PartInputs(node, step, scope string) ([]PartInputView, error) {
 	out := []PartInputView{}
+	if err := s.loadSavedSeed(node); err != nil {
+		return out, err
+	}
 	err := s.edit(node, func(o *openFlow) error {
 		sc, ok := map[string]vm.RunScope{"only": vm.ScopeOnly, "until": vm.ScopeUntil, "from": vm.ScopeFrom}[scope]
 		if !ok {
@@ -284,10 +294,28 @@ func (s *FlowService) RunPartEdited(node, step, scope string, inputs, edits map[
 	})
 }
 
+// loadSavedSeed has the flow's latest saved run read off the actor (the view-model keeps it), so the part-run questions
+// below answer from memory. Before: each read up to 50 run reports from disk on the actor.
+func (s *FlowService) loadSavedSeed(node string) error {
+	w := s.app.watch()
+	ch := make(chan struct{}, 1)
+	if err := s.edit(node, func(o *openFlow) error {
+		o.run.LoadSavedSeed(func() { ch <- struct{}{} })
+		return nil
+	}); err != nil {
+		return err
+	}
+	_, err := await(w, ch)
+	return err
+}
+
 // PartProblems says what a partial run around the selected step would read that nothing has made yet: one plain
 // sentence each, none when the run can go ahead as it is.
 func (s *FlowService) PartProblems(node, scope string) ([]string, error) {
 	var lines []string
+	if err := s.loadSavedSeed(node); err != nil {
+		return []string{}, err
+	}
 	err := s.edit(node, func(o *openFlow) error {
 		sc, ok := map[string]vm.RunScope{"only": vm.ScopeOnly, "until": vm.ScopeUntil, "from": vm.ScopeFrom}[scope]
 		if !ok {
@@ -303,6 +331,9 @@ func (s *FlowService) PartProblems(node, scope string) ([]string, error) {
 // because this window has none ("The steps left out use the results of the saved run at 14:03."); "" when it does not.
 func (s *FlowService) PartSeedNote(node, scope string) (string, error) {
 	var note string
+	if err := s.loadSavedSeed(node); err != nil {
+		return "", err
+	}
 	err := s.edit(node, func(o *openFlow) error {
 		sc, ok := map[string]vm.RunScope{"only": vm.ScopeOnly, "until": vm.ScopeUntil, "from": vm.ScopeFrom}[scope]
 		if !ok {
@@ -339,14 +370,14 @@ func (s *FlowService) NodeData(node, step, format string) (NodeData, error) {
 		}
 		d, ran := o.run.Detail(step)
 		if !ran {
-			data = NodeData{Step: step, Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Messages: []StepMessage{}}
+			data = NodeData{Step: step, Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Messages: []StepMessage{}}
 			return nil
 		}
 		f := map[string]vm.ViewFormat{"json": vm.ViewJSON, "text": vm.ViewText, "raw": vm.ViewRaw}[format]
 		data = NodeData{
-			Step: step, Status: d.Status, Instances: d.Instances, Duration: d.Duration.Round(time.Millisecond).String(),
+			Step: step, Status: d.Status, Failed: vm.IsFailedStatus(d.Status), Instances: d.Instances, Duration: d.Duration.Round(time.Millisecond).String(),
 			Input: partsOf(vm.InputParts(n, d)), Output: partsOf(vm.OutputParts(n, d, f)),
-			Tests: testsOf(vm.TestRows(n, d)), Diags: append([]string{}, d.Diags...),
+			Tests: testsOf(vm.TestRows(n, d)), Diags: append([]string{}, d.Diags...), Conformance: append([]vm.ConformanceFinding{}, d.Conformance...),
 			Kind: dataKind(d), Size: vm.RecordSize(d), Messages: stepMessagesOf(vm.MessageRows(d), d), Table: stepTable(d),
 		}
 		return nil
@@ -361,6 +392,7 @@ func (s *FlowService) LoadHistory(node string) {
 
 // DeleteRun deletes the saved run id of the flow. The Runs tab gets the new list.
 func (s *FlowService) DeleteRun(node, id string) error {
+	w := s.app.watch()
 	done := make(chan error, 1)
 	if err := s.edit(node, func(o *openFlow) error {
 		o.history.Delete(id, func(err error) { done <- err })
@@ -368,7 +400,7 @@ func (s *FlowService) DeleteRun(node, id string) error {
 	}); err != nil {
 		return err
 	}
-	return <-done
+	return awaitErr(w, done)
 }
 
 // ClearRuns deletes every saved run of the flow and says how many there were. The Runs tab gets the empty list.
@@ -377,6 +409,7 @@ func (s *FlowService) ClearRuns(node string) (int, error) {
 		n   int
 		err error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	if err := s.edit(node, func(o *openFlow) error {
 		o.history.Clear(func(n int, err error) { done <- result{n, err} })
@@ -384,7 +417,10 @@ func (s *FlowService) ClearRuns(node string) (int, error) {
 	}); err != nil {
 		return 0, err
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return 0, werr
+	}
 	return r.n, r.err
 }
 
@@ -431,6 +467,7 @@ func (s *FlowService) CompareRunDetail(node string, from, to int) (RunComparison
 		v   RunComparisonView
 		err error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	if err := s.edit(node, func(o *openFlow) error {
 		o.history.CompareInDepth(from, to, func(c vm.RunComparison, err error) { done <- result{runComparisonViewOf(c), err} })
@@ -438,7 +475,10 @@ func (s *FlowService) CompareRunDetail(node string, from, to int) (RunComparison
 	}); err != nil {
 		return RunComparisonView{}, err
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return RunComparisonView{}, werr
+	}
 	return r.v, r.err
 }
 
@@ -457,7 +497,7 @@ func runComparisonViewOf(c vm.RunComparison) RunComparisonView {
 
 // runViewOf builds the RunView; call it on the actor.
 func runViewOf(o *openFlow) RunView {
-	v := RunView{Running: o.run.Running(), Error: o.run.Err(), Statuses: map[string]string{}, Results: map[string]string{}, Through: []string{}}
+	v := RunView{Running: o.run.Running(), Error: o.run.Err(), Statuses: map[string]string{}, FailedSteps: []string{}, Results: map[string]string{}, Through: []string{}}
 	v.Timeline = timelineOf(o.doc.NodeIDs(), o.run.Detail, o.run.Began(), time.Now())
 	for _, id := range o.doc.NodeIDs() {
 		d, ok := o.run.Detail(id)
@@ -470,6 +510,8 @@ func runViewOf(o *openFlow) RunView {
 			v.Through = append(v.Through, id)
 		}
 	}
+	v.FailedSteps = vm.FailedSteps(v.Statuses)
+	v.Failed = len(v.FailedSteps) > 0
 	r := o.run.Result()
 	if r.RunID != "" && !v.Running {
 		v.RunID = r.RunID
@@ -557,7 +599,7 @@ func testsOf(rows []vm.TestRow) []TestView {
 func historyOf(h *vm.RunHistory) []HistoryRow {
 	out := []HistoryRow{}
 	for _, r := range h.Runs() {
-		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, ID: r.ID, Counted: r.Counted()})
+		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), ID: r.ID, Counted: r.Counted()})
 	}
 	return out
 }

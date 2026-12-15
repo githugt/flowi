@@ -35,17 +35,19 @@ type Options struct {
 	// whatever the mode.
 	RedirectCredentials string
 	RedirectKeepHeaders []string
-	Timeout             time.Duration // per attempt
-	Proxy               *httpproxy.Config
-	CAFiles             []string
-	ClientCert          *tls.Certificate // sent when the server asks for one (mutual TLS)
-	RequestCompression  string           // none | gzip
-	Jar                 http.CookieJar   // nil sends and keeps no cookies
-	StreamThreshold     int64            // bodies larger than this stream to DownloadDir
-	DownloadDir         string
-	Retry               RetryPolicy
-	Clock               func() time.Time // nil → time.Now
-	Rand                *rand.Rand       // retry jitter; nil → runtime-seeded
+	// CheckRedirect, when set, is asked before each redirect is followed; an error stops the request with it.
+	CheckRedirect      func(next *http.Request) error
+	Timeout            time.Duration // per attempt
+	Proxy              *httpproxy.Config
+	CAFiles            []string
+	ClientCert         *tls.Certificate // sent when the server asks for one (mutual TLS)
+	RequestCompression string           // none | gzip
+	Jar                http.CookieJar   // nil sends and keeps no cookies
+	StreamThreshold    int64            // bodies larger than this stream to DownloadDir
+	DownloadDir        string
+	Retry              RetryPolicy
+	Clock              func() time.Time // nil → time.Now
+	Rand               *rand.Rand       // retry jitter; nil → runtime-seeded
 	// BeforeAttempt and AfterAttempt, when set, are called around each
 	// attempt (n is 0-based) on the goroutine calling Do, for live progress.
 	BeforeAttempt func(n int)

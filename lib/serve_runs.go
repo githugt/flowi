@@ -19,7 +19,7 @@ const maxOutcomeMessages = 20
 // trigger or schedule names and starts it. Problems the caller can fix
 // come back as *runs.StartError with a message written for them.
 func (w *Workspace) startRun(ctx context.Context, r runs.Request) (runs.Handle, error) {
-	target, err := w.FindFlow(r.Flow, r.Collection)
+	target, err := w.Flows().Find(r.Flow, r.Collection)
 	if err != nil {
 		return nil, asStartError(err)
 	}
@@ -28,7 +28,7 @@ func (w *Workspace) startRun(ctx context.Context, r runs.Request) (runs.Handle, 
 	if trigger == "" {
 		trigger = "trigger"
 	}
-	run, err := w.RunFlow(ctx, target, RunOptions{Env: r.Env, PreferVersion: r.PreferVersion, Inputs: r.Inputs, Seed: r.Seed, Trigger: trigger})
+	run, err := w.Flows().Run(ctx, target, RunOptions{Env: r.Env, PreferVersion: r.PreferVersion, Inputs: r.Inputs, Seed: r.Seed, Trigger: trigger})
 	if err != nil {
 		return nil, asStartError(err)
 	}

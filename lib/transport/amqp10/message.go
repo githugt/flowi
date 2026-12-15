@@ -5,6 +5,7 @@ package amqp10
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -75,7 +76,7 @@ func (r *run) isOwn(m *amqp.Message) bool {
 // received turns a delivered message into a transport message: the standard
 // properties that are set and the application properties become headers.
 func (r *run) received(m *amqp.Message) transport.Message {
-	out := transport.Message{Direction: "received", At: r.op.Now(), Body: bodyOf(m)}
+	out := transport.Message{Direction: transport.DirectionReceived, At: r.op.Now(), Body: bodyOf(m)}
 	if p := m.Properties; p != nil {
 		add := func(name string, v any) {
 			if s := text(v); s != "" {
@@ -89,7 +90,7 @@ func (r *run) received(m *amqp.Message) transport.Message {
 		add("reply-to", deref(p.ReplyTo))
 		add("to", deref(p.To))
 	}
-	for _, name := range sortedKeys(m.ApplicationProperties) {
+	for _, name := range slices.Sorted(maps.Keys(m.ApplicationProperties)) {
 		out.Headers = append(out.Headers, transport.Header{Name: name, Value: text(m.ApplicationProperties[name])})
 	}
 	return out
@@ -154,13 +155,4 @@ func jsonBytes(v any) []byte {
 		return data
 	}
 	return []byte(fmt.Sprint(v))
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

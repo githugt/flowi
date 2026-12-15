@@ -235,7 +235,7 @@ func TestSend_Given_a_subscription_and_a_real_server_Then_the_events_come_over_t
 	if res.Status != StatusPassed || res.Record == nil || len(res.Record.Messages) != 3 { // the subscribe message and two events: the server completes after two
 		t.Fatalf("status %s diags %v record %+v", res.Status, res.Diags, res.Record)
 	}
-	first := res.Record.Messages[1].Body.JSON.(map[string]any)["data"].(map[string]any)
+	first := res.Record.Messages[1].Body.Parsed().(map[string]any)["data"].(map[string]any)
 	echo, _ := first["echo"].(map[string]any)
 	if echo["operationName"] != nil && echo["operationName"] != "" || first["authorization"] != "token-1" || !strings.Contains(echo["query"].(string), "subscription Ticks") {
 		t.Errorf("first event %v", first)

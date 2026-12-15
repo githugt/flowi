@@ -75,7 +75,7 @@ type SecretsService struct {
 
 // newSecretsService builds the service for the secrets explorer.
 func newSecretsService(a *App) *SecretsService {
-	s := &SecretsService{app: a, vm: vm.NewSecrets(a.backend, a.worker, a.workspace), first: newFirstLoad()}
+	s := &SecretsService{app: a, vm: vm.NewSecrets(a.backend, a.worker, a.workspace), first: newFirstLoad(a.opened)}
 	s.vm.OnChange(func() {
 		s.first.mark()
 		a.emit("secrets", s.view())

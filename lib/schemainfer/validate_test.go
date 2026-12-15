@@ -49,3 +49,28 @@ func TestValidate_Given_a_schema_that_does_not_compile_Then_ErrBadSchema(t *test
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestCompiled_should_check_many_samples_and_agree_with_Validate(t *testing.T) {
+	schema := Infer(decode(t, `{"id":1,"name":"x"}`))
+	compiled, err := Compile(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, sample := range []string{`{"id":2,"name":"y"}`, `{"id":"2","name":"y"}`, `{"id":2}`} {
+		got, gotErr := compiled.Validate(decode(t, sample))
+		want, wantErr := Validate(schema, decode(t, sample))
+
+		if gotErr != nil || wantErr != nil || len(got) != len(want) {
+			t.Fatalf("%s: compiled %v (%v), Validate %v (%v)", sample, got, gotErr, want, wantErr)
+		}
+	}
+}
+
+func TestCompile_Given_a_schema_that_does_not_compile_Then_ErrBadSchema(t *testing.T) {
+	_, err := Compile(Schema{"type": "nonsense"})
+
+	if !errors.Is(err, ErrBadSchema) {
+		t.Fatalf("err %v", err)
+	}
+}

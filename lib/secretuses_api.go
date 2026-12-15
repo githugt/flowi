@@ -24,20 +24,22 @@ type SecretUse struct {
 	ID         model.ID // the request's or flow's id; empty for an authentication
 }
 
-// SecretUses says, for each secret name, which requests, flows and named authentications of the mounted collections
+// Uses says, for each secret name, which requests, flows and named authentications of the mounted collections
 // write {{secret.name}} (found in their text, so a name only built by an expression is not seen). Each list is sorted
 // by kind and name.
 //
 // Before: the Secrets screen showed a name and a state, and nothing said what would break if the value were removed
 // or what a leftover secret was still used by.
-func (w *Workspace) SecretUses() map[string][]SecretUse {
+func (fa Secrets) Uses() map[string][]SecretUse {
+	w := fa.w
+
 	out := map[string][]SecretUse{}
 	add := func(text string, u SecretUse) {
 		for _, name := range namesIn(secretReadPattern, text) {
 			out[name] = append(out[name], u)
 		}
 	}
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		id := c.Manifest.ID
 		for _, r := range c.Requests {
 			add(jsonText(r), SecretUse{Kind: UseRequest, Name: r.Path, Collection: id, ID: r.ID})

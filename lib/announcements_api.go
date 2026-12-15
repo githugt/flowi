@@ -18,7 +18,9 @@ const announcementsCacheName = "announcements.cache.json"
 // when there is nothing to fetch; any other error comes with the cached
 // items, if there are some (see announce.Feed.Fetch). refresh ignores a
 // recent cache.
-func (w *Workspace) Announcements(ctx context.Context, refresh bool) (announce.Result, error) {
+func (fa Maintenance) Announcements(ctx context.Context, refresh bool) (announce.Result, error) {
+	w := fa.w
+
 	cache := filepath.Join(w.opts.Paths.ConfigDir, announcementsCacheName)
-	return announce.Load(ctx, w.Settings(Scope{}), cache, refresh)
+	return announce.Load(ctx, w.Settings().Resolved(Scope{}), cache, refresh)
 }

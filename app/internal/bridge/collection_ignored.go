@@ -38,6 +38,9 @@ func (s *CollectionService) StopIgnoring(collection, code, file, host string) er
 	if err := s.app.backend.StopIgnoringProblem(model.ID(collection), flowi.IgnoreRule{Code: diag.Code(code), File: file, Host: host}); err != nil {
 		return errors.New(vm.ErrorText(err))
 	}
-	s.app.actor.Do(s.app.workspace.Load)
+	s.app.actor.Do(func() {
+		s.app.problems.InvalidateIgnored()
+		s.app.workspace.Load()
+	})
 	return nil
 }

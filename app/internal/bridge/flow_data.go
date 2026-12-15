@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -207,7 +208,7 @@ func fieldsOfStep(n model.Node) []WireField {
 		out = append(out, WireField{ID: "with.", Label: "an input…", NeedsName: true})
 	case n.Type == "set":
 		for i, row := range valueRowsOf(n) {
-			out = append(out, WireField{ID: "values." + strconv.Itoa(i), Label: "the value of " + cmpOr(row.Name, "row "+strconv.Itoa(i+1))})
+			out = append(out, WireField{ID: "values." + strconv.Itoa(i), Label: "the value of " + cmp.Or(row.Name, "row "+strconv.Itoa(i+1))})
 		}
 	}
 	for _, p := range catalog().byType[string(n.Type)].Params {
@@ -220,13 +221,6 @@ func fieldsOfStep(n model.Node) []WireField {
 		}
 	}
 	return out
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // WireChildView is one thing inside the value a wire would take, to click.

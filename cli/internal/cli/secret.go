@@ -91,7 +91,7 @@ func runSecretSet(cmd *cobra.Command, i do.Injector, env, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Workspace.CheckSecret(env, name); err != nil {
+	if err := s.Workspace.Secrets().Check(env, name); err != nil {
 		return err // before prompting: do not ask for a value that cannot be stored
 	}
 	value, err := do.MustInvoke[Console](i).ReadSecret(fmt.Sprintf("Value for %s/%s: ", env, name))
@@ -101,7 +101,7 @@ func runSecretSet(cmd *cobra.Command, i do.Injector, env, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Workspace.SetSecret(env, name, value); err != nil {
+	if err := s.Workspace.Secrets().Set(env, name, value); err != nil {
 		return err
 	}
 	cmd.Printf("Set secret %s for %s\n", name, env)
@@ -116,9 +116,9 @@ func runSecretPrune(cmd *cobra.Command, i do.Injector, dryRun bool) error {
 	}
 	var found []flowi.OrphanSecret
 	if dryRun {
-		found, err = s.Workspace.OrphanSecrets()
+		found, err = s.Workspace.Secrets().Orphans()
 	} else {
-		found, err = s.Workspace.PruneSecrets()
+		found, err = s.Workspace.Secrets().Prune()
 	}
 	if err != nil {
 		return err
@@ -163,7 +163,7 @@ func runSecretUnset(cmd *cobra.Command, i do.Injector, env, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Workspace.UnsetSecret(env, name); err != nil {
+	if err := s.Workspace.Secrets().Unset(env, name); err != nil {
 		return err
 	}
 	cmd.Printf("Removed secret %s for %s\n", name, env)
@@ -178,7 +178,7 @@ func runSecretGet(cmd *cobra.Command, i do.Injector, env, name string, reveal bo
 	if !reveal {
 		return runSecretStatus(cmd, i, s, env, name)
 	}
-	value, err := s.Workspace.RevealSecret(env, name)
+	value, err := s.Workspace.Secrets().Reveal(env, name)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func runSecretGet(cmd *cobra.Command, i do.Injector, env, name string, reveal bo
 // runSecretStatus says whether one secret is set. A name the environment does not declare as a
 // secret is an error: an empty table would look like "not set".
 func runSecretStatus(cmd *cobra.Command, i do.Injector, s *Session, env, name string) error {
-	infos, err := s.Workspace.Secrets()
+	infos, err := s.Workspace.Secrets().List()
 	if err != nil {
 		return err
 	}
@@ -224,7 +224,7 @@ func runSecretLs(cmd *cobra.Command, i do.Injector, env, name string) error {
 	if err != nil {
 		return err
 	}
-	infos, err := s.Workspace.Secrets()
+	infos, err := s.Workspace.Secrets().List()
 	if err != nil {
 		return err
 	}
@@ -242,7 +242,7 @@ func runSecretCheck(cmd *cobra.Command, i do.Injector, env string) error {
 	if err != nil {
 		return err
 	}
-	infos, err := s.Workspace.Secrets()
+	infos, err := s.Workspace.Secrets().List()
 	if err != nil {
 		return err
 	}
@@ -323,7 +323,7 @@ func newSecretHostsCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			hosts := s.Workspace.AllowedSecretHosts()
+			hosts := s.Workspace.Secrets().AllowedHosts()
 			if len(hosts) == 0 {
 				fmt.Fprintln(cmd.ErrOrStderr(), "No hosts allowed. Secrets go only to the hosts the selected environment names, and to this computer.")
 				return nil
@@ -352,7 +352,7 @@ func newSecretAllowHostCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			host, err := s.Workspace.AllowSecretHost(args[0])
+			host, err := s.Workspace.Secrets().AllowHost(args[0])
 			if err != nil {
 				return &UsageError{Err: err}
 			}
@@ -372,7 +372,7 @@ func newSecretDenyHostCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			removed, err := s.Workspace.DenySecretHost(args[0])
+			removed, err := s.Workspace.Secrets().DenyHost(args[0])
 			if err != nil {
 				return &UsageError{Err: err}
 			}

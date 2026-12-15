@@ -15,6 +15,7 @@ import (
 
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/openapi"
+	tmpl "github.com/githugt/flowi/lib/template"
 )
 
 // SchemaLookup gives Describe the schemas learned (or imported) for a request
@@ -137,7 +138,7 @@ func newOperation(r model.Request, v model.RequestVersion, id string) operation 
 			op.host, rest = rest[:i+3+afterHost], rest[i+3+afterHost:]
 		}
 	}
-	pathPart, queryPart, _ := strings.Cut(rest, "?")
+	pathPart, queryPart, _ := tmpl.CutOutside(rest, '?')
 	op.path = pathTemplate(pathPart, &op.pathNames)
 	for _, pair := range strings.Split(queryPart, "&") {
 		if name, _, _ := strings.Cut(pair, "="); name != "" && !strings.Contains(name, "{{") {
@@ -167,7 +168,9 @@ func appendUnique(list []string, s string) []string {
 // pathTemplate turns {{id}} segments into {id} path parameters, collecting their names.
 func pathTemplate(p string, names *[]string) string {
 	out := templateRe.ReplaceAllStringFunc(p, func(m string) string {
-		inner := templateRe.FindStringSubmatch(m)[1]
+		// {{id ?? 'a1'}} is the parameter "id": what follows is what it is without one.
+		inner, _, _ := strings.Cut(templateRe.FindStringSubmatch(m)[1], "??")
+		inner = strings.TrimSpace(inner)
 		name := lastName.FindString(inner)
 		if name == "" {
 			name = "param"

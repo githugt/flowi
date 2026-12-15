@@ -26,7 +26,8 @@ export {
     RequestCall,
     RequestVersion,
     SetValue,
-    SubflowCall
+    SubflowCall,
+    TraceCheck
 } from "./models.js";
 
 import * as $models from "./models.js";

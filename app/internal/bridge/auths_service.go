@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -58,6 +59,7 @@ func (s *AuthsService) State() AuthsView {
 // Before: the screen sent each of these and moved on at once, so a refusal came as a notice somewhere else and the form
 // had already been closed or cleared.
 func (s *AuthsService) settle(start func(done func(error))) error {
+	w := s.app.watch()
 	out := make(chan error, 1)
 	s.app.actor.Do(func() {
 		start(func(err error) {
@@ -67,7 +69,7 @@ func (s *AuthsService) settle(start func(done func(error))) error {
 			out <- err
 		})
 	})
-	return <-out
+	return awaitErr(w, out)
 }
 
 var errNoAuthName = errors.New("give the authentication a name: requests use it by that name")
@@ -270,7 +272,7 @@ func (s *AuthsService) view() AuthsView {
 		v.Auths = append(v.Auths, NamedAuthView{
 			Key: namedAuthKey(a), Collection: string(a.Collection), CollectionName: a.CollectionName, Name: a.Name,
 			Description: a.Description, Scheme: "scheme:" + a.Auth.Type, SchemeLabel: labels[a.Auth.Type],
-			Fields: suggestSecrets(a.Name, authFields(a.Auth.Type, a.Auth.Params)), Uses: nonNil(a.Uses),
+			Fields: suggestSecrets(a.Name, withFlowChoices(authFields(a.Auth.Type, a.Auth.Params), a.Auth.Type, flowPaths(s.app.workspace.Collections(), a.Collection))), Uses: nonNil(a.Uses),
 		})
 	}
 	return v
@@ -285,4 +287,86 @@ func suggestSecrets(authName string, fields []AuthFieldView) []AuthFieldView {
 		}
 	}
 	return fields
+}
+
+// flowPaths are the flows of the collection, by path: what a flow authentication can run.
+func flowPaths(collections []model.Collection, id model.ID) []string {
+	out := []string{}
+	for _, c := range collections {
+		if c.Manifest.ID != id {
+			continue
+		}
+		for _, f := range c.Flows {
+			out = append(out, f.Path)
+		}
+	}
+	return out
+}
+
+// withFlowChoices tells the fields that name a flow which flows the collection has, in their help, so a path is not typed
+// from memory. Other schemes' fields are returned as they are.
+func withFlowChoices(fields []AuthFieldView, scheme string, flows []string) []AuthFieldView {
+	if scheme != model.AuthFlow {
+		return fields
+	}
+	has := "The collection has no flows yet: make one that signs in (a request step, and the values to hand back as its outputs)."
+	if len(flows) > 0 {
+		has = "Flows of this collection: " + strings.Join(flows, ", ") + "."
+	}
+	for i, f := range fields {
+		if f.Name == "flow" || f.Name == "refresh" {
+			fields[i].Help += " " + has
+		}
+	}
+	return fields
+}
+
+// FlowTrialItemView is one thing a flow authentication would put on a request.
+type FlowTrialItemView struct {
+	Where string `json:"where"` // header, cookie or query
+	Name  string `json:"name"`
+	Value string `json:"value"` // masked
+}
+
+// FlowTrialView is what trying a flow authentication found.
+type FlowTrialView struct {
+	OK      bool                `json:"ok"`
+	Items   []FlowTrialItemView `json:"items"`
+	Expires string              `json:"expires"` // RFC 3339; "" when it is used until the server refuses it
+	Detail  string              `json:"detail"`  // what happened, in a sentence
+	TookMs  int64               `json:"tookMs"`
+}
+
+// tryTimeout bounds a trial: a sign-in that waits longer than this is not going to finish.
+const tryTimeout = 2 * time.Minute
+
+// Try runs the flow of the saved flow authentication key in environment env ("" for the selected one) and says what it
+// would put on a request, with the values masked. Nothing is sent and nothing is kept, so the next send signs in as it
+// would have. The flow makes the calls it makes. It runs off the actor, and may wait for the vault's passphrase.
+func (s *AuthsService) Try(key, env string) (FlowTrialView, error) {
+	var a vm.NamedAuth
+	var ok bool
+	s.app.actor.Do(func() {
+		a, ok = s.find(key)
+		if env == "" {
+			env = s.app.workspace.SelectedEnv()
+		}
+	})
+	if !ok {
+		return FlowTrialView{}, errAuthGone
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), tryTimeout)
+	defer cancel()
+	t, err := s.app.backend.TryFlowAuth(ctx, a.Collection, a.Name, env)
+	if err != nil {
+		return FlowTrialView{}, errors.New(vm.ErrorText(err))
+	}
+	out := FlowTrialView{OK: t.OK, Items: []FlowTrialItemView{}, Detail: t.Detail, TookMs: t.Took.Milliseconds()}
+	if !t.Expires.IsZero() {
+		out.Expires = t.Expires.Format(time.RFC3339)
+	}
+	for _, it := range t.Items {
+		out.Items = append(out.Items, FlowTrialItemView{Where: it.Where, Name: it.Name, Value: it.Value})
+	}
+	return out, nil
 }

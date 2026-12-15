@@ -98,12 +98,8 @@ func Undefined(err error) []string {
 	return names
 }
 
-// compileCheck is compile for a bare expression (an assert check, a when): a placeholder inside one of its string
-// literals is replaced by its value first (see interpolate).
-func compileCheck(src string) (*expression, error) { return compile(interpolate(src)) }
-
-// compile rewrites and compiles one expression.
-func compile(src string) (*expression, error) {
+// compileUncached rewrites and compiles one expression.
+func compileUncached(src string) (*expression, error) {
 	rewritten := rewrite(src)
 	tree, err := parser.Parse(rewritten)
 	if err != nil {

@@ -112,7 +112,7 @@ func workspaceWithoutUserCreation(t *testing.T) (vm.Backend, model.ID, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := ws.Mount(root)
+	m, err := ws.Collections().Mount(root)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,8 +38,9 @@ type SearchEntryView struct {
 func (s *WorkspaceService) SearchIndex() []SearchEntryView {
 	s.app.treeReady.wait()
 	out := []SearchEntryView{}
+	schedules := s.app.backend.Schedules() // off the actor: the library reads the schedule files
 	s.app.actor.Do(func() {
-		for _, e := range s.app.workspace.SearchIndex(s.app.backend.Schedules()) {
+		for _, e := range s.app.workspace.SearchIndex(schedules) {
 			v := SearchEntryView{
 				ID: e.ID, Kind: e.Kind, Title: e.Title, Method: e.Method, Type: e.Type, Status: e.Status, Tags: e.Tags, Where: e.Where,
 				Detail: e.Detail, Node: e.Node, Screen: e.Screen, ScreenLabel: e.ScreenLabel, Fields: []SearchFieldView{}, Body: e.Body, Uses: nonNil(e.Uses),

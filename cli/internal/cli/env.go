@@ -49,7 +49,7 @@ func newEnvNew(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			file, err := s.Workspace.NewEnvironment(args[0])
+			file, err := s.Workspace.Environments().New(args[0])
 			if err != nil {
 				return err
 			}
@@ -77,7 +77,7 @@ func newEnvSet(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			added, err := s.Workspace.SetEnvironmentVar(args[0], args[1], args[2], k)
+			added, err := s.Workspace.Environments().SetVar(args[0], args[1], args[2], k)
 			if err != nil {
 				return refusedAsUsage(err)
 			}
@@ -103,7 +103,7 @@ func newEnvUnset(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			removed, err := s.Workspace.UnsetEnvironmentVar(args[0], args[1])
+			removed, err := s.Workspace.Environments().UnsetVar(args[0], args[1])
 			if err != nil {
 				return refusedAsUsage(err)
 			}
@@ -130,11 +130,11 @@ func newEnvImport(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, err := s.Workspace.FindCollection(collection)
+			id, err := s.Workspace.Collections().Find(collection)
 			if err != nil {
 				return &UsageError{Err: err}
 			}
-			added, err := s.Workspace.ImportEnvironments(id, names...)
+			added, err := s.Workspace.Environments().Import(id, names...)
 			if err != nil {
 				return err
 			}
@@ -165,11 +165,11 @@ func newEnvShare(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, err := s.Workspace.FindCollection(collection)
+			id, err := s.Workspace.Collections().Find(collection)
 			if err != nil {
 				return &UsageError{Err: err}
 			}
-			file, existed, notes, err := s.Workspace.ShareEnvironment(id, args[0], force)
+			file, existed, notes, err := s.Workspace.Environments().Share(id, args[0], force)
 			if err != nil {
 				return err
 			}
@@ -224,10 +224,10 @@ func runEnvLs(cmd *cobra.Command, i do.Injector) error {
 		return err
 	}
 	var rows []envRow
-	for _, e := range s.Workspace.Environments() {
+	for _, e := range s.Workspace.Environments().List() {
 		rows = append(rows, envRow{Name: e.Name, Vars: len(e.Vars), Source: "workspace"})
 	}
-	for _, sh := range s.Workspace.ShippedEnvironments() {
+	for _, sh := range s.Workspace.Environments().Shipped() {
 		rows = append(rows, envRow{Name: sh.Environment.Name, Vars: len(sh.Environment.Vars), Source: "collection " + sh.Name})
 	}
 	if do.MustInvoke[*GlobalOptions](i).Output == OutputJSON {

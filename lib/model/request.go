@@ -53,17 +53,23 @@ type RequestVersion struct {
 	Label string
 	// Name is a short title for the version ("Before the tax change"); the label
 	// ("1.1") stays what it is called everywhere else. Docs is its description.
-	Name    string
-	Method  string
-	URL     string
-	Query   []KeyValue
-	Headers []KeyValue
-	Body    Body
-	Extract []Extraction
-	Assert  []string
+	Name   string
+	Method string
+	URL    string
+	// Connection names the connection (flowi.yaml or workspace.yaml) the start of the address is taken from. It is a note
+	// for Flowi: the address itself is written out above, so the file means the same without it (see Connection).
+	Connection string
+	Query      []KeyValue
+	Headers    []KeyValue
+	Body       Body
+	Extract    []Extraction
+	Assert     []string
 	// Expect is the HTTP status the request is meant to answer with: "401", "400-499", "4xx" or a list ("200, 404").
 	// Set, the response must match it and the seeded "fail unless 2xx" hook stands aside (see ParseExpect).
 	Expect string
+	// Trace are assertions on the distributed trace the request produced, read from the tracing backend (trace.url)
+	// after the response. A request that has them sends a traceparent header naming a trace of its own (unless the request sets one), so the checks see only its trace. HTTP requests only.
+	Trace []TraceCheck
 	// Outcomes are the named ways the request can end (see Outcome). None (or an empty list): success and failure.
 	Outcomes []Outcome
 	Settings Settings

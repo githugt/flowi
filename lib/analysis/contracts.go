@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/respdocs"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -44,6 +45,9 @@ type Contract struct {
 	// Removed says the request version is gone: a changed API description no longer has it. Every consumer
 	// of it is broken, whatever it reads.
 	Removed bool
+	// Responses is what the OpenAPI description says about the version's responses (statuses and media types), nil
+	// when none was kept: the description was imported before Flowi kept it.
+	Responses respdocs.Docs
 }
 
 // Contracts finds the contract of one request version.
@@ -64,7 +68,9 @@ type FileContracts struct {
 // skipped.
 func (f FileContracts) Contract(c model.Collection, r model.Request, version string) (Contract, diag.List) {
 	if schemas, diags := readSchemas(r, version); len(schemas) > 0 {
-		return contractOf(SourceSchema, schemas), diags
+		c := contractOf(SourceSchema, schemas)
+		c.Responses, _ = respdocs.Read(r.File, version)
+		return c, diags
 	}
 	examples, diags := readExamples(r, version)
 	if len(examples) > 0 {

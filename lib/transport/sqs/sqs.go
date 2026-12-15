@@ -179,7 +179,7 @@ func send(ctx context.Context, client *awssqs.Client, queueURL string, op transp
 
 func sentMessage(op transport.Operation, id string) *transport.Message {
 	m := *op.Send
-	m.Direction, m.At = "sent", op.Now()
+	m.Direction, m.At = transport.DirectionSent, op.Now()
 	m.Headers = append(append([]transport.Header(nil), m.Headers...), transport.Header{Name: "message_id", Value: id})
 	return &m
 }
@@ -192,7 +192,7 @@ func receive(ctx context.Context, client *awssqs.Client, queueURL string, op tra
 	settle := func(ctx context.Context, kept, others []string) error {
 		return settleHandles(ctx, client, queueURL, s.deleteKept, kept, others)
 	}
-	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return headerValue(m, "message_id") }, pump, settle)
+	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, pump, settle)
 }
 
 type pollPlan struct {
@@ -275,14 +275,5 @@ func received(m types.Message, at time.Time) transport.Message {
 	for _, name := range names {
 		headers = append(headers, transport.Header{Name: name, Value: aws.ToString(m.MessageAttributes[name].StringValue)})
 	}
-	return transport.Message{Direction: "received", At: at, Headers: headers, Body: []byte(aws.ToString(m.Body))}
-}
-
-func headerValue(m transport.Message, name string) string {
-	for _, h := range m.Headers {
-		if h.Name == name {
-			return h.Value
-		}
-	}
-	return ""
+	return transport.Message{Direction: transport.DirectionReceived, At: at, Headers: headers, Body: []byte(aws.ToString(m.Body))}
 }

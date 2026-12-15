@@ -4,8 +4,10 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,61 +33,80 @@ type importKind struct {
 	arg         string // the argument's name in usage
 }
 
-func importKinds() []importKind {
-	return []importKind{
-		{flowi.ImportOpenAPI, "Import an OpenAPI document", "Import an OpenAPI 3.0/3.1 document: one request per operation (path versions /v1/, /v2/\n" +
+// importLongs is the long help of each import command.
+func importLongs() map[flowi.ImportKind]string {
+	return map[flowi.ImportKind]string{
+		flowi.ImportOpenAPI: "Import an OpenAPI 3.0/3.1 document: one request per operation (path versions /v1/, /v2/\n" +
 			"become request versions), bodies generated from schemas, response schemas kept as the\n" +
-			"request's contract for impact analysis, and flows suggested from links.", "<file>"},
-		{flowi.ImportAsyncAPI, "Import an AsyncAPI document", "Import an AsyncAPI 3.x document (2.x as far as it maps): one async request per operation, with the\n" +
+			"request's contract for impact analysis, and flows suggested from links.",
+		flowi.ImportAsyncAPI: "Import an AsyncAPI 3.x document (2.x as far as it maps): one async request per operation, with the\n" +
 			"protocol, server and channel and an example of the message it sends. A server whose protocol Flowi has no\n" +
-			"client for is reported (FLW-IMPORT-001) and its operations are left out. The document is kept in descriptions/.", "<file>"},
-		{flowi.ImportProto, "Import a .proto file as gRPC requests", "Import a .proto file: one gRPC request per method of its services, with an example message\n" +
+			"client for is reported (FLW-IMPORT-001) and its operations are left out. The document is kept in descriptions/.",
+		flowi.ImportProto: "Import a .proto file: one gRPC request per method of its services, with an example message\n" +
 			"(an array of one message for a method that streams from the client). The file and the local files it\n" +
 			"imports are copied to protos/ for the requests to compile; set {{env.grpc_server}} (or edit the server)\n" +
-			"to call them.", "<file>"},
-		{flowi.ImportArazzo, "Import an Arazzo document", "Import Arazzo 1.0/1.1 workflows as flows under flows/arazzo/. Steps call the collection's\n" +
+			"to call them.",
+		flowi.ImportArazzo: "Import Arazzo 1.0/1.1 workflows as flows under flows/arazzo/. Steps call the collection's\n" +
 			"requests by OpenAPI operationId, so import the OpenAPI document first. Anything without\n" +
-			"a Flowi equivalent is reported (FLW-IMPORT-001) and kept as a note node.", "<file>"},
-		{flowi.ImportPostman, "Import a Postman collection or environment", "Import a Postman v2.0/v2.1 collection (folders, requests, auth, bodies, saved responses as\n" +
+			"a Flowi equivalent is reported (FLW-IMPORT-001) and kept as a note node.",
+		flowi.ImportPostman: "Import a Postman v2.0/v2.1 collection (folders, requests, auth, bodies, saved responses as\n" +
 			"examples, collection variables as an environment) or a Postman environment file.\n" +
 			"Variables become {{env.x}} (or {{secret.x}} for credentials), dynamic variables become\n" +
-			"generators; scripts are reported.", "<file>"},
-		{flowi.ImportBruno, "Import a Bruno collection folder", "Import a Bruno collection folder: .bru requests with their folders, environments,\n" +
-			"inherited headers and auth, asserts and post-response variables (as extracts).", "<folder>"},
-		{flowi.ImportInsomnia, "Import an Insomnia export", "Import an Insomnia export (JSON format 4, or the YAML collection of Insomnia 10): folders, requests, auth\n" +
+			"generators; scripts are reported.",
+		flowi.ImportBruno: "Import a Bruno collection folder: .bru requests with their folders, environments,\n" +
+			"inherited headers and auth, asserts and post-response variables (as extracts).",
+		flowi.ImportInsomnia: "Import an Insomnia export (JSON format 4, or the YAML collection of Insomnia 10): folders, requests, auth\n" +
 			"(including OAuth 2.0 client credentials and password, digest, Hawk, OAuth 1.0 and AWS) and environments.\n" +
-			"{{ _.name }} becomes {{env.name}}; template tags and scripts are reported.", "<file>"},
-		{flowi.ImportThunderClient, "Import a Thunder Client collection or environment", "Import a Thunder Client collection export (folders, requests, auth, bodies, response tests) or an\n" +
-			"environment export. {{name}} becomes {{env.name}}; credentials become secret placeholders.", "<file>"},
-		{flowi.ImportHoppscotch, "Import a Hoppscotch collection or environment", "Import a Hoppscotch collection export (nested folders, requests, auth and headers inherited from\n" +
-			"folders) or an environment export. <<name>> becomes {{env.name}}; scripts are reported.", "<file>"},
-		{flowi.ImportOpenRPC, "Import an OpenRPC document", "Import an OpenRPC document (the description of a JSON-RPC 2.0 service): one request for each method, which POSTs\n" +
+			"{{ _.name }} becomes {{env.name}}; template tags and scripts are reported.",
+		flowi.ImportThunderClient: "Import a Thunder Client collection export (folders, requests, auth, bodies, response tests) or an\n" +
+			"environment export. {{name}} becomes {{env.name}}; credentials become secret placeholders.",
+		flowi.ImportHoppscotch: "Import a Hoppscotch collection export (nested folders, requests, auth and headers inherited from\n" +
+			"folders) or an environment export. <<name>> becomes {{env.name}}; scripts are reported.",
+		flowi.ImportOpenRPC: "Import an OpenRPC document (the description of a JSON-RPC 2.0 service): one request for each method, which POSTs\n" +
 			"the JSON-RPC envelope with example parameters, and the method's examples as pinned responses. The document's\n" +
-			"first server becomes the openrpc environment's base_url.", "<file>"},
-		{flowi.ImportHAR, "Import a HAR recording", "Import an HTTP Archive saved from a browser: one request per endpoint (ids in paths become\n" +
+			"first server becomes the openrpc environment's base_url.",
+		flowi.ImportHAR: "Import an HTTP Archive saved from a browser: one request per endpoint (ids in paths become\n" +
 			"{{id}}), a 2xx JSON response as each request's example, and a flow replaying the\n" +
-			"recording in order. Static resources are left out.", "<file>"},
-		{flowi.ImportHTTP, "Import a .http / .rest file", "Import a .http or .rest file (VS Code REST Client, JetBrains HTTP Client): one request per ### block,\n" +
+			"recording in order. Static resources are left out.",
+		flowi.ImportHTTP: "Import a .http or .rest file (VS Code REST Client, JetBrains HTTP Client): one request per ### block,\n" +
 			"file variables (@name = value) as an environment, credentials as secret placeholders. Response\n" +
-			"handlers and scripts are reported (FLW-IMPORT-001) and left out.", "<file|->"},
-		{flowi.ImportCurl, "Import curl commands", "Import curl commands (bash or Windows cmd quoting, as \"Copy as cURL\" writes them), one\n" +
-			"request per command. Use - to read them from standard input.", "<file|->"},
-		{flowi.ImportMermaid, "Import a Mermaid flowchart as a flow", "Import a Mermaid flowchart as a flow under flows/mermaid/. Labels follow Flowi's\n" +
+			"handlers and scripts are reported (FLW-IMPORT-001) and left out.",
+		flowi.ImportCurl: "Import curl commands (bash or Windows cmd quoting, as \"Copy as cURL\" writes them), one\n" +
+			"request per command. Use - to read them from standard input.",
+		flowi.ImportMermaid: "Import a Mermaid flowchart as a flow under flows/mermaid/. Labels follow Flowi's\n" +
 			"conventions (req: auth/login@2, delay: 2s, extract: token=$.data.token, set: x=1,\n" +
-			"assert: …, log: …, note: …); what does not resolve becomes a placeholder note.", "<file|->"},
+			"assert: …, log: …, note: …); what does not resolve becomes a placeholder note.",
 	}
+}
+
+// importKinds are the import commands, one per kind in the library's table, in its order.
+func importKinds() []importKind {
+	longs := importLongs()
+	var out []importKind
+	for _, k := range flowi.ImportKinds() {
+		arg := "<file>"
+		switch k.Source {
+		case flowi.SourceFolder:
+			arg = "<folder>"
+		case flowi.SourceFileOrPaste:
+			arg = "<file|->"
+		}
+		out = append(out, importKind{kind: k.Kind, short: k.Short, long: longs[k.Kind], arg: arg})
+	}
+	return out
 }
 
 func newImportCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "import",
-		Short: "Import requests and flows from OpenAPI, AsyncAPI, .proto, Arazzo, Postman, Bruno, Insomnia, Thunder Client, Hoppscotch, HAR, .http, curl or Mermaid",
+		Short: "Import requests and flows from OpenAPI, AsyncAPI, .proto, Arazzo, Postman, Bruno, Insomnia, Thunder Client, Hoppscotch, HAR, .http, curl, Mermaid or a gRPC server's reflection",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	for _, k := range importKinds() {
 		cmd.AddCommand(newImportKindCommand(i, k))
 	}
+	cmd.AddCommand(newImportGRPCCommand(i))
 	return cmd
 }
 
@@ -242,7 +263,7 @@ func finishImport(cmd *cobra.Command, w *flowi.Workspace, plan flowi.ImportPlan,
 		cmd.PrintErrf("%s skipped; nothing was written (use --partial to import the rest)\n", plural(skipped, "item"))
 		return Exit(ExitFailed)
 	}
-	report, err := w.ApplyImportReport(plan, flowi.ApplyOptions{Overwrite: f.force, SkipExisting: f.skip})
+	report, err := w.Imports().ApplyReport(plan, flowi.ApplyOptions{Overwrite: f.force, SkipExisting: f.skip})
 	if err != nil {
 		return err
 	}
@@ -268,22 +289,22 @@ func exitIfSkipped(skipped int) error {
 // be imported leaves no empty collection behind.
 func previewImport(cmd *cobra.Command, w *flowi.Workspace, src flowi.ImportSource, f importFlags, cwd string) (flowi.ImportPlan, error) {
 	if f.init == "" {
-		collection, err := w.FindCollection(f.collection)
+		collection, err := w.Collections().Find(f.collection)
 		if err != nil {
 			return flowi.ImportPlan{}, err
 		}
-		return w.PreviewImportSource(src, collection)
+		return w.Imports().Preview(src, collection)
 	}
-	plan, err := w.PreviewImportSourceNew(src, f.init)
+	plan, err := w.Imports().PreviewNew(src, f.init)
 	if err != nil || f.dryRun || skippedItems(plan) > 0 && !f.partial {
 		return plan, err // nothing will be written: create nothing either
 	}
-	m, err := w.InitCollection(f.init, collectionNameFor(f.init), true)
+	m, err := w.Collections().Init(f.init, collectionNameFor(f.init), true)
 	if err != nil {
 		return flowi.ImportPlan{}, err
 	}
 	cmd.Printf("Created collection %s (%s) at %s\n", m.Name, m.ID, displayPath(cwd, f.init))
-	return w.PreviewImportSource(src, m.ID)
+	return w.Imports().Preview(src, m.ID)
 }
 
 func writePlan(out io.Writer, output string, p flowi.ImportPlan) error {
@@ -345,7 +366,13 @@ func newExportCommand(i do.Injector) *cobra.Command {
 	}
 	arazzoCmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to look in")
 	arazzoCmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
-	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i))
+	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i), newExportK6Command(i),
+		newExportDescriptionCommand(i, "openapi", "OpenAPI", flowi.ExportGenerated,
+			"Write the collection's requests as an OpenAPI description, one operation per request, as Flowi\n"+
+				"keeps it in the collection (requests.openapi.yaml)"),
+		newExportDescriptionCommand(i, "asyncapi", "AsyncAPI", flowi.ExportGeneratedAsync,
+			"Write the collection's message requests as an AsyncAPI description, as Flowi keeps it in the\n"+
+				"collection (requests.asyncapi.yaml); a collection without message requests has none"))
 	return cmd
 }
 
@@ -363,11 +390,11 @@ func newExportMermaidCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			target, err := s.Workspace.FindFlow(args[0], collection)
+			target, err := s.Workspace.Flows().Find(args[0], collection)
 			if err != nil {
 				return err
 			}
-			out, err := s.Workspace.ExportMermaid(target)
+			out, err := s.Workspace.Exports().Mermaid(target)
 			if err != nil {
 				return err
 			}
@@ -375,6 +402,41 @@ func newExportMermaidCommand(i do.Injector) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to look in")
+	cmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
+	return cmd
+}
+
+func newExportDescriptionCommand(i do.Injector, use, title, item, long string) *cobra.Command {
+	var collection, outFile string
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: "Export a collection's requests as an " + title + " description",
+		Long:  long + ".\nWrites to standard output, or to the file given with -o.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := session(cmd, i)
+			if err != nil {
+				return err
+			}
+			id, err := s.Workspace.Collections().Find(collection)
+			if err != nil {
+				return err
+			}
+			// The description is derived and kept on disk; bring it up to date with the requests as they are now.
+			if err := s.Workspace.Collections().RegenerateDescription(id); err != nil {
+				return err
+			}
+			data, err := s.Workspace.Exports().Description(id, item)
+			if err != nil {
+				if errors.Is(err, flowi.ErrNoExport) || errors.Is(err, fs.ErrNotExist) {
+					return &UsageError{Err: fmt.Errorf("this collection has no %s description to export (it has no requests of that kind)", title)}
+				}
+				return err
+			}
+			return writeExport(cmd, do.MustInvoke[Env](i).Cwd, outFile, data)
+		},
+	}
+	cmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to export (default: the only one)")
 	cmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
 	return cmd
 }
@@ -396,11 +458,11 @@ func runExportArazzo(cmd *cobra.Command, i do.Injector, ref, collection, outFile
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.FindFlow(ref, collection)
+	target, err := s.Workspace.Flows().Find(ref, collection)
 	if err != nil {
 		return err
 	}
-	data, diags, err := s.Workspace.ExportArazzo(target)
+	data, diags, err := s.Workspace.Exports().Arazzo(target)
 	if err != nil {
 		return err
 	}
@@ -412,7 +474,7 @@ func runExportArazzo(cmd *cobra.Command, i do.Injector, ref, collection, outFile
 }
 
 func importedInto(w *flowi.Workspace, id model.ID) string {
-	for _, c := range w.Collections() {
+	for _, c := range w.Collections().List() {
 		if c.Manifest.ID == id {
 			return c.Manifest.Name
 		}

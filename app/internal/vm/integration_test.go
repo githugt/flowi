@@ -65,7 +65,7 @@ func openExample(t *testing.T) vm.Backend {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ws.Mount(filepath.Join(dir, "example")); err != nil {
+	if _, err := ws.Collections().Mount(filepath.Join(dir, "example")); err != nil {
 		t.Fatal(err)
 	}
 	return backend.New(ws, uithread.NewGuard(true)) // never marked: tests have no UI goroutine

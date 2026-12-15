@@ -33,19 +33,19 @@ func groupWorkspace(t *testing.T) (env, *Workspace) {
 
 func envFile(t *testing.T, w *Workspace, name string) string {
 	t.Helper()
-	for _, e := range w.Environments() {
+	for _, e := range w.Environments().List() {
 		if e.Name == name {
 			return e.File
 		}
 	}
-	t.Fatalf("no environment %q in %v", name, environmentNames(w.Environments()))
+	t.Fatalf("no environment %q in %v", name, environmentNames(w.Environments().List()))
 	return ""
 }
 
 // groupOf is the groups of an environment as one string, sorted and joined by "+"; "" is the default group.
 func groupOf(t *testing.T, w *Workspace, name string) string {
 	t.Helper()
-	for _, e := range w.Environments() {
+	for _, e := range w.Environments().List() {
 		if e.Name == name {
 			return strings.Join(e.Groups, "+")
 		}
@@ -57,23 +57,23 @@ func groupOf(t *testing.T, w *Workspace, name string) string {
 // Before: environments had no group, so a comparison held all of them however many sets of services they served.
 func TestSetEnvironmentGroups_Given_two_environments_When_moved_Then_they_are_in_the_group_after_a_reopen_and_keep_their_secrets(t *testing.T) {
 	e, w := groupWorkspace(t)
-	if err := w.SetSecret("a", "token", "fake-token"); err != nil {
+	if err := w.Secrets().Set("a", "token", "fake-token"); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetEnvironmentGroups([]string{envFile(t, w, "a"), envFile(t, w, "b")}, []string{"checkout"}, SaveOptions{})
+	err := w.Environments().SetGroups([]string{envFile(t, w, "a"), envFile(t, w, "b")}, []string{"checkout"}, SaveOptions{})
 	again := e.open(t)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 	if groupOf(t, w, "a") != "checkout" || groupOf(t, w, "b") != "checkout" || groupOf(t, w, "c") != "" {
-		t.Fatalf("groups %+v", w.Environments())
+		t.Fatalf("groups %+v", w.Environments().List())
 	}
 	if groupOf(t, again, "a") != "checkout" {
-		t.Fatalf("the group did not survive a reopen: %+v", again.Environments())
+		t.Fatalf("the group did not survive a reopen: %+v", again.Environments().List())
 	}
-	if got := model.EnvironmentGroups(again.Environments()); !slices.Equal(got, []string{"checkout"}) {
+	if got := model.EnvironmentGroups(again.Environments().List()); !slices.Equal(got, []string{"checkout"}) {
 		t.Fatalf("groups %v", got)
 	}
 	stored, err := again.secrets().Names(vault.WorkspaceScope)
@@ -86,7 +86,7 @@ func TestSetEnvironmentGroups_Given_two_environments_When_moved_Then_they_are_in
 }
 
 func environmentByName(w *Workspace, name string) model.Environment {
-	for _, e := range w.Environments() {
+	for _, e := range w.Environments().List() {
 		if e.Name == name {
 			return e
 		}
@@ -97,11 +97,11 @@ func environmentByName(w *Workspace, name string) model.Environment {
 func TestSetEnvironmentGroups_Given_the_empty_name_When_moved_Then_the_environment_is_back_in_the_default_group(t *testing.T) {
 	_, w := groupWorkspace(t)
 	a := envFile(t, w, "a")
-	if err := w.SetEnvironmentGroups([]string{a}, []string{"checkout"}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{a}, []string{"checkout"}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetEnvironmentGroups([]string{a}, nil, SaveOptions{})
+	err := w.Environments().SetGroups([]string{a}, nil, SaveOptions{})
 
 	data, _ := os.ReadFile(a)
 	if err != nil || groupOf(t, w, "a") != "" || strings.Contains(string(data), "groups:") {
@@ -125,7 +125,7 @@ func TestSetEnvironmentGroups_Given_a_bad_name_or_an_unknown_file_When_moved_The
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := w.SetEnvironmentGroups(tt.files, []string{tt.group}, SaveOptions{})
+			err := w.Environments().SetGroups(tt.files, []string{tt.group}, SaveOptions{})
 
 			if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{tt.want}) {
 				t.Fatalf("err %v, want %s", err, tt.want)
@@ -144,12 +144,12 @@ func TestSetEnvironmentGroups_Given_a_file_with_comments_When_moved_Then_it_is_r
 	w := e.open(t)
 	a := envFile(t, w, "a")
 
-	err := w.SetEnvironmentGroups([]string{a}, []string{"checkout"}, SaveOptions{})
+	err := w.Environments().SetGroups([]string{a}, []string{"checkout"}, SaveOptions{})
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteDropsComments}) || groupOf(t, w, "a") != "" {
 		t.Fatalf("err %v", err)
 	}
-	if err := w.SetEnvironmentGroups([]string{a}, []string{"checkout"}, SaveOptions{DropComments: true}); err != nil || groupOf(t, w, "a") != "checkout" {
+	if err := w.Environments().SetGroups([]string{a}, []string{"checkout"}, SaveOptions{DropComments: true}); err != nil || groupOf(t, w, "a") != "checkout" {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -159,7 +159,7 @@ func TestSetEnvironmentGroups_Given_an_environment_already_in_the_group_When_mov
 	writeGlobalEnv(t, e, "a", "# my notes\ngroups:\n  - checkout\n"+groupEnvA)
 	w := e.open(t)
 
-	err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"checkout"}, SaveOptions{})
+	err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"checkout"}, SaveOptions{})
 
 	if err != nil {
 		t.Fatalf("a no-op move was refused: %v", err)
@@ -174,17 +174,17 @@ func TestSetEnvironmentGroups_Given_an_environment_already_in_the_group_When_mov
 func TestAddEnvironmentGroup_Given_a_new_name_Then_the_group_exists_with_no_environment_and_survives_a_reopen(t *testing.T) {
 	e, w := groupWorkspace(t)
 
-	err := w.AddEnvironmentGroup("checkout")
+	err := w.Environments().AddGroup("checkout")
 	again := e.open(t)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, ws := range []*Workspace{w, again} {
-		if got := ws.EnvironmentGroups(); !slices.Equal(got, []string{"checkout"}) {
+		if got := ws.Environments().Groups(); !slices.Equal(got, []string{"checkout"}) {
 			t.Fatalf("groups %v", got)
 		}
-		if n := len(model.EnvironmentsInGroup(ws.Environments(), "checkout")); n != 0 {
+		if n := len(model.EnvironmentsInGroup(ws.Environments().List(), "checkout")); n != 0 {
 			t.Fatalf("%d environments in a group nobody was moved into", n)
 		}
 	}
@@ -192,15 +192,15 @@ func TestAddEnvironmentGroup_Given_a_new_name_Then_the_group_exists_with_no_envi
 
 func TestAddEnvironmentGroup_Given_a_bad_or_taken_name_Then_it_is_refused_with_FLW_REQ_014(t *testing.T) {
 	_, w := groupWorkspace(t)
-	if err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"used"}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"used"}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.AddEnvironmentGroup("listed"); err != nil {
+	if err := w.Environments().AddGroup("listed"); err != nil {
 		t.Fatal(err)
 	}
 
 	for _, name := range []string{"", "Default", " x", "used", "listed"} {
-		err := w.AddEnvironmentGroup(name)
+		err := w.Environments().AddGroup(name)
 
 		if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeRequestEnvGroupUse}) {
 			t.Errorf("%q: err %v", name, err)
@@ -210,32 +210,32 @@ func TestAddEnvironmentGroup_Given_a_bad_or_taken_name_Then_it_is_refused_with_F
 
 func TestRenameEnvironmentGroup_Given_a_group_with_environments_and_an_empty_one_Then_the_names_change_everywhere(t *testing.T) {
 	e, w := groupWorkspace(t)
-	if err := w.SetEnvironmentGroups([]string{envFile(t, w, "a"), envFile(t, w, "b")}, []string{"old"}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{envFile(t, w, "a"), envFile(t, w, "b")}, []string{"old"}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.AddEnvironmentGroup("empty"); err != nil {
+	if err := w.Environments().AddGroup("empty"); err != nil {
 		t.Fatal(err)
 	}
 
-	errFull := w.RenameEnvironmentGroup("old", "new", SaveOptions{})
-	errEmpty := w.RenameEnvironmentGroup("empty", "still-empty", SaveOptions{})
+	errFull := w.Environments().RenameGroup("old", "new", SaveOptions{})
+	errEmpty := w.Environments().RenameGroup("empty", "still-empty", SaveOptions{})
 	again := e.open(t)
 
 	if errFull != nil || errEmpty != nil {
 		t.Fatalf("errors %v %v", errFull, errEmpty)
 	}
-	if got := again.EnvironmentGroups(); !slices.Equal(got, []string{"new", "still-empty"}) {
+	if got := again.Environments().Groups(); !slices.Equal(got, []string{"new", "still-empty"}) {
 		t.Fatalf("groups %v", got)
 	}
 	if groupOf(t, again, "a") != "new" || groupOf(t, again, "b") != "new" {
-		t.Fatalf("environments %+v", again.Environments())
+		t.Fatalf("environments %+v", again.Environments().List())
 	}
 }
 
 func TestRenameEnvironmentGroup_Given_the_odd_cases_Then_each_is_refused_and_nothing_changes(t *testing.T) {
 	_, w := groupWorkspace(t)
 	for _, g := range []string{"one", "two"} {
-		if err := w.AddEnvironmentGroup(g); err != nil {
+		if err := w.Environments().AddGroup(g); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -248,12 +248,12 @@ func TestRenameEnvironmentGroup_Given_the_odd_cases_Then_each_is_refused_and_not
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := w.RenameEnvironmentGroup(tt.from, tt.to, SaveOptions{})
+			err := w.Environments().RenameGroup(tt.from, tt.to, SaveOptions{})
 
 			if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeRequestEnvGroupUse}) {
 				t.Fatalf("err %v", err)
 			}
-			if got := w.EnvironmentGroups(); !slices.Equal(got, []string{"one", "two"}) {
+			if got := w.Environments().Groups(); !slices.Equal(got, []string{"one", "two"}) {
 				t.Fatalf("groups %v", got)
 			}
 		})
@@ -262,26 +262,26 @@ func TestRenameEnvironmentGroup_Given_the_odd_cases_Then_each_is_refused_and_not
 
 func TestDeleteEnvironmentGroup_Given_a_group_with_an_environment_Then_it_goes_to_the_default_group_and_none_is_deleted(t *testing.T) {
 	e, w := groupWorkspace(t)
-	if err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"old"}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"old"}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.AddEnvironmentGroup("empty"); err != nil {
+	if err := w.Environments().AddGroup("empty"); err != nil {
 		t.Fatal(err)
 	}
 
-	errFull := w.DeleteEnvironmentGroup("old", SaveOptions{})
-	errEmpty := w.DeleteEnvironmentGroup("empty", SaveOptions{})
-	errDefault := w.DeleteEnvironmentGroup("", SaveOptions{})
+	errFull := w.Environments().DeleteGroup("old", SaveOptions{})
+	errEmpty := w.Environments().DeleteGroup("empty", SaveOptions{})
+	errDefault := w.Environments().DeleteGroup("", SaveOptions{})
 	again := e.open(t)
 
 	if errFull != nil || errEmpty != nil || errDefault == nil {
 		t.Fatalf("errors %v %v %v", errFull, errEmpty, errDefault)
 	}
-	if got := again.EnvironmentGroups(); len(got) != 0 {
+	if got := again.Environments().Groups(); len(got) != 0 {
 		t.Fatalf("groups %v", got)
 	}
-	if len(again.Environments()) != 3 || groupOf(t, again, "a") != "" {
-		t.Fatalf("environments %+v", again.Environments())
+	if len(again.Environments().List()) != 3 || groupOf(t, again, "a") != "" {
+		t.Fatalf("environments %+v", again.Environments().List())
 	}
 }
 
@@ -289,7 +289,7 @@ func TestDeleteEnvironmentGroup_Given_a_group_with_an_environment_Then_it_goes_t
 func TestSetEnvironmentGroups_Given_several_groups_Then_the_environment_is_in_each_and_they_are_sorted_without_repeats(t *testing.T) {
 	e, w := groupWorkspace(t)
 
-	err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"payments", "checkout", "payments"}, SaveOptions{})
+	err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"payments", "checkout", "payments"}, SaveOptions{})
 	again := e.open(t)
 
 	if err != nil {
@@ -299,22 +299,22 @@ func TestSetEnvironmentGroups_Given_several_groups_Then_the_environment_is_in_ea
 		t.Fatalf("groups %q", got)
 	}
 	for _, g := range []string{"checkout", "payments"} {
-		if in := model.EnvironmentsInGroup(again.Environments(), g); len(in) != 1 || in[0].Name != "a" {
+		if in := model.EnvironmentsInGroup(again.Environments().List(), g); len(in) != 1 || in[0].Name != "a" {
 			t.Errorf("%s holds %v", g, in)
 		}
 	}
-	if in := model.EnvironmentsInGroup(again.Environments(), ""); len(in) != 2 {
+	if in := model.EnvironmentsInGroup(again.Environments().List(), ""); len(in) != 2 {
 		t.Errorf("the default group holds %v", in)
 	}
 }
 
 func TestRenameEnvironmentGroup_Given_an_environment_in_two_groups_Then_only_the_renamed_one_changes(t *testing.T) {
 	_, w := groupWorkspace(t)
-	if err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"keep", "old"}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"keep", "old"}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.RenameEnvironmentGroup("old", "new", SaveOptions{})
+	err := w.Environments().RenameGroup("old", "new", SaveOptions{})
 
 	if err != nil || groupOf(t, w, "a") != "keep+new" {
 		t.Fatalf("err %v, groups %q", err, groupOf(t, w, "a"))
@@ -323,11 +323,11 @@ func TestRenameEnvironmentGroup_Given_an_environment_in_two_groups_Then_only_the
 
 func TestDeleteEnvironmentGroup_Given_an_environment_in_two_groups_Then_it_stays_in_the_other_one(t *testing.T) {
 	_, w := groupWorkspace(t)
-	if err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"keep", "old"}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"keep", "old"}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.DeleteEnvironmentGroup("old", SaveOptions{})
+	err := w.Environments().DeleteGroup("old", SaveOptions{})
 
 	if err != nil || groupOf(t, w, "a") != "keep" {
 		t.Fatalf("err %v, groups %q", err, groupOf(t, w, "a"))
@@ -337,11 +337,11 @@ func TestDeleteEnvironmentGroup_Given_an_environment_in_two_groups_Then_it_stays
 // Before: an environment's colour could be changed only in its own editor, one environment at a time.
 func TestSetEnvironmentColour_Given_two_environments_Then_both_change_after_a_reopen_and_the_rest_of_the_file_stays(t *testing.T) {
 	e, w := groupWorkspace(t)
-	if err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"checkout"}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"checkout"}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetEnvironmentColour([]string{envFile(t, w, "a"), envFile(t, w, "b")}, "purple", SaveOptions{})
+	err := w.Environments().SetColour([]string{envFile(t, w, "a"), envFile(t, w, "b")}, "purple", SaveOptions{})
 	again := e.open(t)
 
 	if err != nil {
@@ -361,11 +361,11 @@ func TestSetEnvironmentColour_Given_two_environments_Then_both_change_after_a_re
 func TestSetEnvironmentColour_Given_the_empty_colour_Then_the_default_is_back_and_no_colour_line_stays(t *testing.T) {
 	_, w := groupWorkspace(t)
 	a := envFile(t, w, "a")
-	if err := w.SetEnvironmentColour([]string{a}, "red", SaveOptions{}); err != nil {
+	if err := w.Environments().SetColour([]string{a}, "red", SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.SetEnvironmentColour([]string{a}, "", SaveOptions{})
+	err := w.Environments().SetColour([]string{a}, "", SaveOptions{})
 
 	data, _ := os.ReadFile(a)
 	if err != nil || strings.Contains(string(data), "colour:") {
@@ -392,7 +392,7 @@ func TestSetEnvironmentColour_Given_an_unknown_colour_file_or_comments_Then_it_i
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := w.SetEnvironmentColour(tt.files, tt.colour, SaveOptions{})
+			err := w.Environments().SetColour(tt.files, tt.colour, SaveOptions{})
 
 			if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{tt.want}) {
 				t.Fatalf("err %v, want %s", err, tt.want)
@@ -402,7 +402,7 @@ func TestSetEnvironmentColour_Given_an_unknown_colour_file_or_comments_Then_it_i
 			}
 		})
 	}
-	if err := w.SetEnvironmentColour([]string{b}, "red", SaveOptions{DropComments: true}); err != nil {
+	if err := w.Environments().SetColour([]string{b}, "red", SaveOptions{DropComments: true}); err != nil {
 		t.Fatalf("with the comments allowed to go: %v", err)
 	}
 }
@@ -412,7 +412,7 @@ func TestSetEnvironmentGroups_Given_the_default_token_beside_a_group_Then_it_is_
 	e, w := groupWorkspace(t)
 	a := envFile(t, w, "a")
 
-	err := w.SetEnvironmentGroups([]string{a}, []string{"checkout", model.DefaultGroupToken}, SaveOptions{})
+	err := w.Environments().SetGroups([]string{a}, []string{"checkout", model.DefaultGroupToken}, SaveOptions{})
 	again := e.open(t)
 
 	if err != nil {
@@ -421,13 +421,13 @@ func TestSetEnvironmentGroups_Given_the_default_token_beside_a_group_Then_it_is_
 	if got := environmentByName(again, "a"); !got.InGroup("") || !got.InGroup("checkout") {
 		t.Fatalf("groups %v", got.Groups)
 	}
-	if got := model.EnvironmentsInGroup(again.Environments(), ""); len(got) != 3 {
+	if got := model.EnvironmentsInGroup(again.Environments().List(), ""); len(got) != 3 {
 		t.Fatalf("the default group holds %d environments, want all 3", len(got))
 	}
-	if got := again.EnvironmentGroups(); !slices.Equal(got, []string{"checkout"}) {
+	if got := again.Environments().Groups(); !slices.Equal(got, []string{"checkout"}) {
 		t.Fatalf("the token showed up as a group: %v", got)
 	}
-	if err := w.SetEnvironmentGroups([]string{a}, []string{model.DefaultGroupToken}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{a}, []string{model.DefaultGroupToken}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(a)
@@ -438,11 +438,11 @@ func TestSetEnvironmentGroups_Given_the_default_token_beside_a_group_Then_it_is_
 
 func TestDeleteEnvironmentGroup_Given_an_environment_in_default_and_the_group_Then_it_stays_in_default(t *testing.T) {
 	_, w := groupWorkspace(t)
-	if err := w.SetEnvironmentGroups([]string{envFile(t, w, "a")}, []string{"old", model.DefaultGroupToken}, SaveOptions{}); err != nil {
+	if err := w.Environments().SetGroups([]string{envFile(t, w, "a")}, []string{"old", model.DefaultGroupToken}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.DeleteEnvironmentGroup("old", SaveOptions{})
+	err := w.Environments().DeleteGroup("old", SaveOptions{})
 
 	if err != nil || !environmentByName(w, "a").InGroup("") || len(environmentByName(w, "a").Groups) != 0 {
 		t.Fatalf("err %v groups %v", err, environmentByName(w, "a").Groups)

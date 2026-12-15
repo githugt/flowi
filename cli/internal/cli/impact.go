@@ -62,11 +62,11 @@ func runImpact(cmd *cobra.Command, i do.Injector, ref string, f impactFlags) err
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.FindRequest(ref, f.collection)
+	target, err := s.Workspace.Requests().Find(ref, f.collection)
 	if err != nil {
 		return err
 	}
-	rep, diags, err := s.Workspace.Impact(target, f.version)
+	rep, diags, err := s.Workspace.Analysis().Impact(target, f.version)
 	if err != nil {
 		return err
 	}
@@ -107,11 +107,11 @@ func runImpactAgainst(cmd *cobra.Command, i do.Injector, f impactFlags) error {
 	if err != nil {
 		return err
 	}
-	collection, err := s.Workspace.FindCollection(f.collection)
+	collection, err := s.Workspace.Collections().Find(f.collection)
 	if err != nil {
 		return err
 	}
-	res, diags, err := s.Workspace.ImpactAgainst(collection, f.spec, src.Data)
+	res, diags, err := s.Workspace.Specs().ImpactAgainst(collection, f.spec, src.Data)
 	if err != nil {
 		return err
 	}

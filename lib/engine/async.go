@@ -66,7 +66,7 @@ func (x *execution) finishAsync(ctx context.Context, post []HookRef, b builtAsyn
 		x.fail(StatusError, diag.List{diag.New(diag.CodeAsyncProtocol, diag.Location{}, map[string]string{"protocol": b.protocol})})
 		return
 	}
-	if !x.checkAsyncSecretDestination(b.op) {
+	if !x.attachSchemaRegistry(&b) || !x.checkAsyncSecretDestination(b.op) {
 		return
 	}
 	x.emitAsyncSent(b)
@@ -154,6 +154,11 @@ func (x *execution) failAsync(err error, res transport.Result, rc model.AsyncRec
 			"got": itoa(len(res.Received)), "want": itoa(rc.Count), "timeout": rc.Timeout.String()})})
 		return
 	}
+	var codecErr *transport.CodecError
+	if errors.As(err, &codecErr) {
+		x.registryFailure(codecErr.Error())
+		return
+	}
 	var se *graphqlws.ServerError
 	if errors.As(err, &se) {
 		x.fail(StatusError, diag.List{diag.New(diag.CodeGraphQLSubscription, diag.Location{}, map[string]string{"detail": x.r.secrets.String(se.Detail)})})
@@ -195,6 +200,7 @@ func (x *execution) renderAsync(lenient bool) (builtAsync, diag.List) {
 	}
 	b.op.TLS = tlsCfg
 	b.op.Clock = x.r.deps.Clock
+	b.op.Root, b.op.AllowOutsideRoot = x.c.collection.Root, x.cfg.filesOutside
 	if rc := b.op.Receive; rc != nil && !lenient {
 		rc.Match = x.matcher(x.version.Async.Receive.Match)
 	}
@@ -410,8 +416,8 @@ func scopeMessage(m RecordMessage) map[string]any {
 		headers[strings.ToLower(h.Name)] = h.Value
 	}
 	var body any = m.Body.Text
-	if m.Body.JSON != nil {
-		body = scopeValue(m.Body.JSON)
+	if m.Body.Parsed() != nil {
+		body = m.Body.Scoped()
 	}
 	return map[string]any{"direction": m.Direction, "headers": headers, "body": body, "text": m.Body.Text,
 		"key": m.Key, "partition": int(m.Partition), "offset": int(m.Offset), "sequence": int(m.Sequence)} //nolint:gosec // stream sequences fit an int on the 64-bit targets we build for

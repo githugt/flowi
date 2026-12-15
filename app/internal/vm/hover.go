@@ -74,7 +74,7 @@ func (ws *Workspace) Hover(nodeID string, problems []Problem) HoverCard {
 		ws.hoverEnvironment(&card, n)
 	case NodeBroken:
 		card.Kind = "Unreadable " + strings.TrimSuffix(n.Tree, "s")
-		problems = append([]Problem{{Severity: "error", Code: "", Brief: n.Detail, Hint: "Fix the file in a text editor; Flowi reads it again when it changes."}}, problems...)
+		problems = append([]Problem{{Severity: "error", Code: "", Brief: n.Detail, Hint: "Click the row to open it in your editor, keep one side of a git conflict, or switch on the merge driver; Flowi reads it again when it changes."}}, problems...)
 	case NodeMissing:
 		card.Kind = "Missing collection"
 		card.Facts = append(card.Facts, HoverFact{"Folder", strings.TrimSuffix(n.Label, " (missing)")})
@@ -220,7 +220,7 @@ func (ws *Workspace) hoverCollection(card *HoverCard, n TreeNode, c model.Collec
 	switch {
 	case n.Scratch:
 		card.Kind = "Drafts"
-		card.Description = "Try-outs that are not saved to a folder yet. Unused drafts are moved to the trash after a while."
+		card.Description = "Try-outs that are not saved to a folder yet. They stay until you delete or save them; Settings can move unused ones to the trash after a number of days."
 	case n.Draft:
 		card.Facts = append(card.Facts, HoverFact{"Saved", "not to a folder yet"})
 	case c.Root != "":

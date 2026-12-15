@@ -60,7 +60,8 @@ func TestCollection_PlanChain_Given_a_confirmed_link_Then_the_plan_has_the_steps
 	if b.Called("NewFlow reach-get") || b.Called("SaveFlow") {
 		t.Fatalf("a plan must write nothing: %v", b.CallLog())
 	}
-	if len(plan.Chain.Notes) != 1 || !strings.Contains(plan.Chain.Notes[0], "no responses") {
+	// Before: it said to send the requests first even when the link it needed was already known.
+	if len(plan.Chain.Notes) != 0 {
 		t.Fatalf("notes %v", plan.Chain.Notes)
 	}
 }

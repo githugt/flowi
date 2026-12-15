@@ -110,3 +110,38 @@ func TestInfer_should_produce_only_decoded_JSON_shapes(t *testing.T) {
 		t.Fatalf("properties is %T", got["properties"])
 	}
 }
+
+func TestFormatOf_should_name_the_same_formats_as_before_the_quick_checks(t *testing.T) {
+	// Before: every string of a response went through a date parse, an address parse and a URL parse. The quick checks
+	// in front of them must not change what is recognised.
+	cases := map[string]string{
+		"123e4567-e89b-12d3-a456-426614174000": "uuid",
+		"2026-01-02T15:04:05Z":                 "date-time",
+		"2026-01-02T15:04:05.123+02:00":        "date-time",
+		"2026-01-02 15:04:05":                  "",
+		"2026-01-02t15:04:05Z":                 "",
+		"2026-13-02T15:04:05Z":                 "",
+		"ada@example.test":                     "email",
+		"Ada <ada@example.test>":               "",
+		"ada@localhost":                        "",
+		"https://example.test/a?b=1":           "uri",
+		"HTTP://EXAMPLE.TEST":                  "uri",
+		"http:example":                         "",
+		"ftp://example.test":                   "",
+		"//example.test":                       "",
+		"open":                                 "",
+		"":                                     "",
+	}
+
+	for in, want := range cases {
+		if got := formatOf(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFormatOf_should_not_allocate_for_plain_text(t *testing.T) {
+	if allocs := testing.AllocsPerRun(100, func() { formatOf("a note about an order that is open") }); allocs > 0 {
+		t.Fatalf("%.0f allocations for plain text", allocs)
+	}
+}

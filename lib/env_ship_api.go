@@ -12,7 +12,7 @@ import (
 	"github.com/githugt/flowi/lib/vault"
 )
 
-// ErrEnvironmentVar is what SetEnvironmentVar and UnsetEnvironmentVar wrap when the request cannot be done as asked: a
+// ErrEnvironmentVar is what Environments.SetVar and Environments.UnsetVar wrap when the request cannot be done as asked: a
 // nameless variable, a value that does not fit its kind, or a secret. The caller made a mistake; nothing was written.
 var ErrEnvironmentVar = errors.New("environment variable request refused")
 
@@ -52,8 +52,10 @@ type ShippedEnvironment struct {
 	Environment model.Environment
 }
 
-// ShippedEnvironments lists the environments the mounted collections ship that the workspace lacks, in mount order.
-func (w *Workspace) ShippedEnvironments() []ShippedEnvironment {
+// Shipped lists the environments the mounted collections ship that the workspace lacks, in mount order.
+func (fa Environments) Shipped() []ShippedEnvironment {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	var out []ShippedEnvironment
@@ -67,15 +69,17 @@ func (w *Workspace) ShippedEnvironments() []ShippedEnvironment {
 	return out
 }
 
-// ImportEnvironments copies the environments a collection ships that the workspace lacks into the workspace, and
+// Import copies the environments a collection ships that the workspace lacks into the workspace, and
 // returns their names. only limits it to those names; a name the collection does not ship is FLW-REQ-004. A secret
-// comes over as a declaration: its value is set with SetSecret. A base environment is created before the one that
+// comes over as a declaration: its value is set with Secrets.Set. A base environment is created before the one that
 // builds on it, and a base the workspace will not have is left out, because the file would name an environment that
 // does not exist. Colour, protection and each variable's kind are kept.
 //
 // Before: only the app could do this; a CI job or a colleague working in a terminal copied the files by hand.
-func (w *Workspace) ImportEnvironments(collection model.ID, only ...string) ([]string, error) {
-	shipped, _, err := w.CollectionEnvironments(collection)
+func (fa Environments) Import(collection model.ID, only ...string) ([]string, error) {
+	w := fa.w
+
+	shipped, _, err := w.Environments().ForCollection(collection)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +88,7 @@ func (w *Workspace) ImportEnvironments(collection model.ID, only ...string) ([]s
 			return nil, diagErr(diag.CodeRequestEnvUnknown, map[string]string{"env": name})
 		}
 	}
-	have := environmentNames(w.Environments())
+	have := environmentNames(w.Environments().List())
 	var added []string
 	for _, e := range inBaseOrder(shipped, have) {
 		if slices.Contains(have, e.Name) || (len(only) > 0 && !slices.Contains(only, e.Name)) {
@@ -101,7 +105,7 @@ func (w *Workspace) ImportEnvironments(collection model.ID, only ...string) ([]s
 
 // copyEnvironment creates e in the workspace under a fresh id.
 func (w *Workspace) copyEnvironment(e model.Environment, have []string) error {
-	file, err := w.NewEnvironment(e.Name)
+	file, err := w.Environments().New(e.Name)
 	if err != nil {
 		return err
 	}
@@ -115,13 +119,13 @@ func (w *Workspace) copyEnvironment(e model.Environment, have []string) error {
 	}
 	created.Vars = make([]model.EnvVar, len(e.Vars))
 	for i, v := range e.Vars {
-		created.Vars[i] = model.EnvVar{Name: v.Name, Value: v.Value, Secret: v.Secret, Kind: v.Kind}
+		created.Vars[i] = model.EnvVar{Name: v.Name, Value: v.Value, Secret: v.Secret, Kind: v.Kind, Provider: v.Provider, Ref: v.Ref}
 	}
-	return w.SaveEnvironment(created, SaveOptions{DropComments: true}) // the file was created a moment ago: it has none
+	return w.Environments().Save(created, SaveOptions{DropComments: true}) // the file was created a moment ago: it has none
 }
 
 func (w *Workspace) environmentByFile(file string) (model.Environment, bool) {
-	envs := w.Environments()
+	envs := w.Environments().List()
 	i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.File == file })
 	if i < 0 {
 		return model.Environment{}, false
@@ -165,14 +169,16 @@ func inBaseOrder(envs []model.Environment, have []string) []model.Environment {
 	return out
 }
 
-// SetEnvironmentVar sets the plain variable name of the workspace's environment env, adding it when it is new. kind
+// SetVar sets the plain variable name of the workspace's environment env, adding it when it is new. kind
 // says what the value is read as (model.VarString for text); a value that does not fit its kind is refused. A secret
-// variable is refused: its value belongs in the vault (SetSecret, DeclareSecret). It reports whether the variable
+// variable is refused: its value belongs in the vault (Secrets.Set, Secrets.Declare). It reports whether the variable
 // was added (false: its value was replaced). An unknown environment is FLW-REQ-004.
 //
 // Before: a variable could be set only by editing the file or in the app, so a script or CI job could not prepare an
 // environment.
-func (w *Workspace) SetEnvironmentVar(env, name, value string, kind model.VarKind) (added bool, err error) {
+func (fa Environments) SetVar(env, name, value string, kind model.VarKind) (added bool, err error) {
+	w := fa.w
+
 	v := model.EnvVar{Name: name, Value: value, Kind: kind}
 	if name == "" {
 		return false, refuseVar("a variable needs a name")
@@ -193,12 +199,14 @@ func (w *Workspace) SetEnvironmentVar(env, name, value string, kind model.VarKin
 	default:
 		e.Vars[i] = v
 	}
-	return added, w.SaveEnvironment(e, SaveOptions{})
+	return added, w.Environments().Save(e, SaveOptions{})
 }
 
-// UnsetEnvironmentVar removes the plain variable name from the workspace's environment env. A secret is refused (the
+// UnsetVar removes the plain variable name from the workspace's environment env. A secret is refused (the
 // declaration and its stored value are removed together by the app). It reports whether the variable was there.
-func (w *Workspace) UnsetEnvironmentVar(env, name string) (removed bool, err error) {
+func (fa Environments) UnsetVar(env, name string) (removed bool, err error) {
+	w := fa.w
+
 	e, err := w.environmentNamed(env)
 	if err != nil {
 		return false, err
@@ -211,11 +219,11 @@ func (w *Workspace) UnsetEnvironmentVar(env, name string) (removed bool, err err
 		return false, refuseVar("%q is a secret of the environment %q: remove it in the app so its stored value goes with it", name, env)
 	}
 	e.Vars = slices.Delete(slices.Clone(e.Vars), i, i+1)
-	return true, w.SaveEnvironment(e, SaveOptions{})
+	return true, w.Environments().Save(e, SaveOptions{})
 }
 
 func (w *Workspace) environmentNamed(name string) (model.Environment, error) {
-	envs := w.Environments()
+	envs := w.Environments().List()
 	i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == name })
 	if i < 0 {
 		return model.Environment{}, w.envNotInWorkspace(name)
@@ -229,7 +237,7 @@ func (w *Workspace) environmentNamed(name string) (model.Environment, error) {
 //
 // Before: `flowi secret set local password` answered "environment not found" for an environment `env ls` listed.
 func (w *Workspace) envNotInWorkspace(name string) error {
-	for _, s := range w.ShippedEnvironments() {
+	for _, s := range w.Environments().Shipped() {
 		if s.Environment.Name == name {
 			return diagErr(diag.CodeRequestEnvShipped, map[string]string{"env": name, "collection": s.Name})
 		}

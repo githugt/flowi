@@ -21,6 +21,9 @@ type AuthFieldHelp struct {
 // AuthFieldHelpOf is the help of a scheme's parameter; the zero value for one that has none yet.
 // Before: an API key's "in" showed as an empty box named "in", and nothing said it is where the key is sent.
 func AuthFieldHelpOf(scheme, field string) AuthFieldHelp {
+	if scheme == model.AuthFlow {
+		return flowFieldHelp(field)
+	}
 	if scheme != model.AuthAPIKey {
 		return AuthFieldHelp{}
 	}
@@ -39,6 +42,45 @@ func AuthFieldHelpOf(scheme, field string) AuthFieldHelp {
 			Options:   model.APIKeyLocations(),
 			Default:   model.APIKeyDefaultLocation,
 			EmptyNote: "Left empty, the key is sent in a " + model.APIKeyDefaultLocation + ".",
+		}
+	}
+	return AuthFieldHelp{}
+}
+
+// flowFieldHelp is the help of a flow authentication's parameter.
+func flowFieldHelp(field string) AuthFieldHelp {
+	switch field {
+	case "flow":
+		return AuthFieldHelp{
+			Label: "flow (signs in)",
+			Help:  "The flow that signs in, by its path in this collection, such as auth/sign-in. What it returns (its outputs) is read below as {{outputs.name}}.",
+		}
+	case "refresh":
+		return AuthFieldHelp{
+			Label: "refresh flow (optional)",
+			Help:  "Runs instead of the flow when the sign-in has run out and there is one to renew. It reads what the last sign-in returned as its inputs of the same names (a refresh_token input, for example). If it fails, the flow above runs.",
+		}
+	case "header":
+		return AuthFieldHelp{Label: "header", Default: "Authorization", EmptyNote: "Left empty, it is sent as the Authorization header."}
+	case "value":
+		return AuthFieldHelp{
+			Label: "value (what is sent)",
+			Help:  "For example Bearer {{outputs.token}}. It can read the flow's outputs as {{outputs.name}}, and the environment and secrets as any template does.",
+		}
+	case "cookie":
+		return AuthFieldHelp{Label: "cookie (optional)", Help: "Sent as a cookie, as name=value: session={{outputs.session}}."}
+	case "expires":
+		return AuthFieldHelp{
+			Label:     "valid for",
+			Help:      "How long the sign-in is used: a time such as 50m, a number of seconds, or {{outputs.expires_in}}. A little less is used, so a request is not sent with one that runs out on the way.",
+			EmptyNote: "Left empty, it is used until the server refuses it.",
+		}
+	case "recover_on":
+		return AuthFieldHelp{
+			Label:     "run again when the server answers",
+			Help:      "Statuses that mean the sign-in is no longer good, separated by commas (401, 419). The flow runs again and the request is sent once more. A sign-in that was just made is not run again.",
+			Default:   "401",
+			EmptyNote: "Left empty, 401.",
 		}
 	}
 	return AuthFieldHelp{}

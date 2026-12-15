@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/githugt/flowi/lib/internal/sendscope"
+
 	"github.com/coder/websocket"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -99,7 +101,7 @@ func demoWorkspaceWith(t *testing.T, adjust func(*WorkspaceOptions)) *Workspace 
 	moveEnvironmentsToWorkspace(t, e, dir)
 	w := e.open(t)
 	mustMount(t, w, dir)
-	if err := w.SetSecret("local", "password", "demo"); err != nil {
+	if err := w.Secrets().Set("local", "password", "demo"); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -126,7 +128,7 @@ func shareEnvironments(t *testing.T, w *Workspace, e env) {
 	if err := os.MkdirAll(to, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, env := range w.Environments() {
+	for _, env := range w.Environments().List() {
 		data, err := os.ReadFile(env.File)
 		if err != nil {
 			t.Fatal(err)
@@ -147,7 +149,7 @@ func TestFindRequest_should_match_id_path_and_path_with_suffix(t *testing.T) {
 	w := demoWorkspace(t)
 
 	for _, ref := range []string{"01JA0000000000000000000010", "auth/login", "auth/login.req.yaml", "requests/auth/login.req.yaml"} {
-		got, err := w.FindRequest(ref, "")
+		got, err := w.Requests().Find(ref, "")
 
 		if err != nil || got.Request != "01JA0000000000000000000010" || got.Collection != "01JA0000000000000000000001" {
 			t.Errorf("%s: got %+v %v", ref, got, err)
@@ -158,7 +160,7 @@ func TestFindRequest_should_match_id_path_and_path_with_suffix(t *testing.T) {
 func TestFindRequest_Given_unknown_Then_FLW_REQ_001(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, err := w.FindRequest("auth/nope", "")
+	_, err := w.Requests().Find("auth/nope", "")
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeRequestNotFound {
@@ -175,8 +177,8 @@ func TestFindRequest_Given_same_path_in_two_collections_Then_FLW_REQ_002_until_c
 	_ = os.WriteFile(manifest, data, 0o644)
 	mustMount(t, w, other)
 
-	_, ambiguous := w.FindRequest("auth/login", "")
-	got, err := w.FindRequest("auth/login", "Copy")
+	_, ambiguous := w.Requests().Find("auth/login", "")
+	got, err := w.Requests().Find("auth/login", "Copy")
 
 	var le *diag.ListError
 	if !errors.As(ambiguous, &le) || le.List[0].Code != diag.CodeRequestAmbiguous || le.List[0].Args["count"] != "2" {
@@ -189,9 +191,9 @@ func TestFindRequest_Given_same_path_in_two_collections_Then_FLW_REQ_002_until_c
 
 func TestSendRequest_should_send_example_login_against_demoserver(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 
-	s, err := w.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	s, err := w.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,12 +209,12 @@ func TestSendRequest_should_send_example_login_against_demoserver(t *testing.T) 
 
 func TestSendRequest_should_run_example_verify_hook_flow(t *testing.T) {
 	w := demoWorkspace(t)
-	login, _ := w.FindRequest("auth/login", "")
-	verify, _ := w.FindRequest("auth/verify", "")
-	s, _ := w.SendRequest(context.Background(), login, SendOptions{Env: "local", PreferVersion: "2", With: map[string]string{"email": "a@example.com"}})
+	login, _ := w.Requests().Find("auth/login", "")
+	verify, _ := w.Requests().Find("auth/verify", "")
+	s, _ := w.Sending().Send(context.Background(), login, SendOptions{Env: "local", PreferVersion: "2", With: map[string]string{"email": "a@example.com"}})
 	first := drain(s)
 
-	s, err := w.SendRequest(context.Background(), verify, SendOptions{Env: "local", With: map[string]string{
+	s, err := w.Sending().Send(context.Background(), verify, SendOptions{Env: "local", With: map[string]string{
 		"token": first.Record.Outputs["token"].(string), "subject": first.Record.Outputs["subject"].(string), "code": "1",
 	}})
 	if err != nil {
@@ -227,9 +229,9 @@ func TestSendRequest_should_run_example_verify_hook_flow(t *testing.T) {
 
 func TestSendRequest_Given_unknown_env_Then_FLW_REQ_004(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 
-	_, err := w.SendRequest(context.Background(), target, SendOptions{Env: "prod"})
+	_, err := w.Sending().Send(context.Background(), target, SendOptions{Env: "prod"})
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeRequestEnvUnknown {
@@ -239,16 +241,16 @@ func TestSendRequest_Given_unknown_env_Then_FLW_REQ_004(t *testing.T) {
 
 func TestSendRequest_Given_collection_validation_error_Then_blocked(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	file := filepath.Join(c.Root, "requests", "auth", "login.req.yaml")
 	data, _ := os.ReadFile(file)
 	_ = os.WriteFile(file, []byte(strings.Replace(string(data), `default: "1"`, `default: "7"`, 1)), 0o644)
 	if _, err := w.Reload(Change{Root: c.Root, File: file, Op: ChangeModified}); err != nil {
 		t.Fatal(err)
 	}
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 
-	_, err := w.SendRequest(context.Background(), target, SendOptions{Env: "local"})
+	_, err := w.Sending().Send(context.Background(), target, SendOptions{Env: "local"})
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeVersionDefaultAbsent {
@@ -258,13 +260,13 @@ func TestSendRequest_Given_collection_validation_error_Then_blocked(t *testing.T
 
 func TestPinExample_should_write_example_next_to_request(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
-	s, _ := w.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	target, _ := w.Requests().Find("auth/login", "")
+	s, _ := w.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	res := drain(s)
 
-	file, err := w.PinExample(*res.Record, "")
+	file, err := w.Examples().Pin(*res.Record, "")
 
-	want := filepath.Join(w.Collections()[0].Root, "requests", "auth", "login.examples", "200.json")
+	want := filepath.Join(w.Collections().List()[0].Root, "requests", "auth", "login.examples", "200.json")
 	if err != nil || file != want {
 		t.Fatalf("file %s err %v", file, err)
 	}
@@ -272,15 +274,15 @@ func TestPinExample_should_write_example_next_to_request(t *testing.T) {
 
 func TestClearCookies_should_remove_jar_files(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
-	s, _ := w.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	target, _ := w.Requests().Find("auth/login", "")
+	s, _ := w.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	drain(s)
-	jar := filepath.Join(w.DataDir(w.Collections()[0].Manifest.ID), "cookies", "jar.json")
+	jar := filepath.Join(w.Collections().DataDir(w.Collections().List()[0].Manifest.ID), "cookies", "jar.json")
 	if _, err := os.Stat(jar); err != nil {
 		t.Fatalf("no jar after send: %v", err)
 	}
 
-	err := w.ClearCookies("")
+	err := w.Sending().ClearCookies("")
 
 	if _, statErr := os.Stat(jar); err != nil || !os.IsNotExist(statErr) {
 		t.Fatalf("clear %v, jar %v", err, statErr)
@@ -294,15 +296,15 @@ func TestSendRequest_Given_passphrase_vault_Then_asks_before_the_send_starts(t *
 	e.opts.Passphrase = func() (string, error) { prompts++; return "correct horse", nil }
 	shareEnvironments(t, w, e)
 	pw := e.open(t)
-	mustMount(t, pw, w.Collections()[0].Root)
-	if err := pw.SetSecret("local", "password", "demo"); err != nil { // creates a passphrase vault
+	mustMount(t, pw, w.Collections().List()[0].Root)
+	if err := pw.Secrets().Set("local", "password", "demo"); err != nil { // creates a passphrase vault
 		t.Fatal(err)
 	}
 	reopened := e.open(t)
 	prompts = 0
-	target, _ := reopened.FindRequest("auth/login", "")
+	target, _ := reopened.Requests().Find("auth/login", "")
 
-	s, err := reopened.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	s, err := reopened.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	askedBeforeEvents := prompts
 	res := drain(s)
 
@@ -317,10 +319,10 @@ func TestSendRequest_Given_overrides_for_every_secret_Then_vault_not_unlocked(t 
 	e.opts.Passphrase = func() (string, error) { t.Error("prompted although every secret is overridden"); return "", nil }
 	shareEnvironments(t, w, e)
 	pw := e.open(t)
-	mustMount(t, pw, w.Collections()[0].Root)
-	target, _ := pw.FindRequest("auth/login", "")
+	mustMount(t, pw, w.Collections().List()[0].Root)
+	target, _ := pw.Requests().Find("auth/login", "")
 
-	s, err := pw.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	s, err := pw.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,22 +333,22 @@ func TestSendRequest_Given_overrides_for_every_secret_Then_vault_not_unlocked(t 
 
 func TestPinExample_Given_name_with_path_Then_FLW_REQ_007_and_nothing_written(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
-	s, _ := w.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	target, _ := w.Requests().Find("auth/login", "")
+	s, _ := w.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	res := drain(s)
 
 	for _, name := range []string{"../../escape", "a/b", ".hidden", "x\\y", ""} {
 		if name == "" {
 			continue // "" means "name it after the status"
 		}
-		_, err := w.PinExample(*res.Record, name)
+		_, err := w.Examples().Pin(*res.Record, name)
 
 		var le *diag.ListError
 		if !errors.As(err, &le) || le.List[0].Code != diag.CodeRequestExampleName {
 			t.Errorf("%q: got %v", name, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(w.Collections()[0].Root, "requests", "escape.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(w.Collections().List()[0].Root, "requests", "escape.json")); !os.IsNotExist(err) {
 		t.Fatal("file written outside the examples directory")
 	}
 	if err := CheckExampleName("ok-name_1.v2"); err != nil {
@@ -360,9 +362,9 @@ func TestWorkspace_should_hand_run_events_to_the_Observe_option(t *testing.T) {
 	w := demoWorkspaceWith(t, func(o *WorkspaceOptions) {
 		o.Observe = func(ev engine.Event) { mu.Lock(); names = append(names, ev.EventName()); mu.Unlock() }
 	})
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 
-	s, err := w.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	s, err := w.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,15 +381,15 @@ func TestWorkspace_should_hand_run_events_to_the_Observe_option(t *testing.T) {
 // last response was saved on disk.
 func TestLastResponse_should_return_what_the_last_send_saved(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindRequest("auth/login", "")
-	_, before := w.LastResponse(target, "1")
-	s, err := w.SendRequest(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
+	target, _ := w.Requests().Find("auth/login", "")
+	_, before := w.Responses().Last(target, "1")
+	s, err := w.Sending().Send(context.Background(), target, SendOptions{Env: "local", With: map[string]string{"email": "a@example.com"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	drain(s)
 
-	rec, after := w.LastResponse(target, "1")
+	rec, after := w.Responses().Last(target, "1")
 
 	if before || !after || rec.Status != 200 || rec.Version != "1" {
 		t.Fatalf("before %v after %v record %+v", before, after, rec)
@@ -409,8 +411,8 @@ func TestSendRequest_should_run_an_async_request_end_to_end(t *testing.T) {
 		_, _, _ = c.Read(r.Context()) // hold until the client closes
 	}))
 	t.Cleanup(srv.Close)
-	c := w.Collections()[0]
-	target, err := w.NewAsyncRequest(c.Manifest.ID, "rpc/echo", "ws")
+	c := w.Collections().List()[0]
+	target, err := w.Requests().NewAsync(c.Manifest.ID, "rpc/echo", "ws")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,11 +421,11 @@ func TestSendRequest_should_run_an_async_request_end_to_end(t *testing.T) {
 	r.Versions[0].Async.Send = &model.AsyncSend{Body: model.Body{JSON: `{"n":1}`}}
 	r.Versions[0].Async.Receive = &model.AsyncReceive{Timeout: 5 * time.Second}
 	r.Versions[0].Assert = []string{`body.echo.n == 1`}
-	if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	s, err := w.SendRequest(t.Context(), target, SendOptions{Env: "local"})
+	s, err := w.Sending().Send(t.Context(), target, SendOptions{Env: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,10 +436,10 @@ func TestSendRequest_should_run_an_async_request_end_to_end(t *testing.T) {
 	if res.Status != engine.StatusPassed || res.Record == nil || res.Record.Kind != engine.KindAsync || len(res.Record.Messages) != 2 {
 		t.Fatalf("result %+v diags %v", res, res.Diags)
 	}
-	if _, _, ok := w.SchemaFor(target, "1", SchemaPart{Kind: "message"}); !ok {
+	if _, _, ok := w.Schemas().For(target, "1", SchemaPart{Kind: "message"}); !ok {
 		t.Fatal("the received message was not learned")
 	}
-	if rec, ok := w.LastResponse(target, "1"); !ok || rec.Kind != engine.KindAsync {
+	if rec, ok := w.Responses().Last(target, "1"); !ok || rec.Kind != engine.KindAsync {
 		t.Fatalf("last response %+v ok %v", rec, ok)
 	}
 }
@@ -445,7 +447,7 @@ func TestSendRequest_should_run_an_async_request_end_to_end(t *testing.T) {
 func TestNewAsyncRequest_should_refuse_an_unknown_protocol(t *testing.T) {
 	w := demoWorkspace(t)
 
-	_, err := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "x/y", "pigeon")
+	_, err := w.Requests().NewAsync(w.Collections().List()[0].Manifest.ID, "x/y", "pigeon")
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeAsyncProtocol {
@@ -457,7 +459,7 @@ func TestNewAsyncRequest_should_create_a_loadable_request_for_every_protocol(t *
 	for i, protocol := range model.AsyncProtocols() {
 		w := demoWorkspace(t)
 
-		target, err := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, fmt.Sprintf("new/r%d", i), protocol)
+		target, err := w.Requests().NewAsync(w.Collections().List()[0].Manifest.ID, fmt.Sprintf("new/r%d", i), protocol)
 
 		if err != nil {
 			t.Fatalf("%s: %v", protocol, err)
@@ -475,9 +477,9 @@ func TestNewAsyncRequest_should_create_a_loadable_request_for_every_protocol(t *
 func TestNewAsyncRequest_for_Service_Bus_should_only_peek_by_default(t *testing.T) {
 	w := demoWorkspace(t)
 
-	target, err := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "bus/orders", model.ProtocolServiceBus)
+	target, err := w.Requests().NewAsync(w.Collections().List()[0].Manifest.ID, "bus/orders", model.ProtocolServiceBus)
 	_, r, _ := w.requestFor(target)
-	other, _ := w.NewAsyncRequest(w.Collections()[0].Manifest.ID, "mq/orders", model.ProtocolMQTT)
+	other, _ := w.Requests().NewAsync(w.Collections().List()[0].Manifest.ID, "mq/orders", model.ProtocolMQTT)
 	_, o, _ := w.requestFor(other)
 
 	got := r.Versions[0].Async.Binding
@@ -491,7 +493,7 @@ func TestNewAsyncRequest_for_Service_Bus_should_only_peek_by_default(t *testing.
 
 func TestSendRequest_Given_error_in_flow_it_does_not_run_Then_still_sent(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	file := filepath.Join(c.Root, "flows", "unrelated.arazzo.yaml")
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)
@@ -502,13 +504,13 @@ func TestSendRequest_Given_error_in_flow_it_does_not_run_Then_still_sent(t *test
 	if _, err := w.Reload(Change{Root: c.Root, File: file, Op: ChangeCreated}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(w.Validate(), func(d diag.Diagnostic) bool { return d.File == file && d.Severity == diag.SeverityError }) {
+	if !slices.ContainsFunc(w.Maintenance().Validate(), func(d diag.Diagnostic) bool { return d.File == file && d.Severity == diag.SeverityError }) {
 		t.Fatal("the flow should be invalid, or the test proves nothing")
 	}
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 	_, req, _ := w.requestFor(target)
 
-	err := w.sendable(c, "local", flowFilesNotRun(w.Collections(), c, req))
+	err := w.sendable(c, "local", sendscope.FlowFilesNotRun(w.Collections().List(), c, req))
 
 	if err != nil {
 		t.Fatalf("a flow the send does not run blocked it: %v", err)
@@ -519,22 +521,22 @@ func TestSendRequest_Given_error_in_flow_it_does_not_run_Then_still_sent(t *test
 // every other request being sent, with an error about a request the user was not sending.
 func TestSendRequest_Given_error_in_another_request_Then_still_sent_but_the_broken_one_is_not(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	broken, err := w.NewDatasetRequest(c.Manifest.ID, "db/write", model.DriverSQLite)
+	c := w.Collections().List()[0]
+	broken, err := w.Requests().NewDataset(c.Manifest.ID, "db/write", model.DriverSQLite)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, b, _ := w.requestFor(broken)
 	b.Versions[0].Dataset.Query = "DELETE FROM users"
-	if err := w.SaveRequest(broken, b, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(broken, b, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	_, b, _ = w.requestFor(broken)
-	target, _ := w.FindRequest("auth/login", "")
+	target, _ := w.Requests().Find("auth/login", "")
 	_, req, _ := w.requestFor(target)
 
-	other := w.sendable(c, "local", filesNotRun(w.Collections(), c, req))
-	own := w.sendable(c, "local", filesNotRun(w.Collections(), c, b))
+	other := w.sendable(c, "local", sendscope.OfSend(w.Collections().List(), c, req))
+	own := w.sendable(c, "local", sendscope.OfSend(w.Collections().List(), c, b))
 
 	if other != nil {
 		t.Fatalf("a request the send does not run blocked it: %v", other)

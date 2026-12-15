@@ -12,9 +12,9 @@ your own git repository, and secrets never leave your machine.
 |---|---|---|---|---|---|
 | GET | Query | Unary | WebSocket | PostgreSQL | CSV |
 | POST | Mutation | Server streaming | Server-Sent Events | MySQL | XLSX |
-| PUT | Subscription | gRPC-Web | MQTT | MariaDB | Parquet |
-| PATCH | Variables | | Kafka | SQLite | Folder of files |
-| DELETE | Named operations | | AMQP 0-9-1 | | |
+| PUT | Subscription | Client streaming | MQTT | MariaDB | Parquet |
+| PATCH | Variables | Bidirectional streaming | Kafka | SQLite | Folder of files |
+| DELETE | Named operations | gRPC-Web | AMQP 0-9-1 | | |
 | HEAD | POST or GET | | AMQP 1.0 | | |
 | OPTIONS | | | NATS | | |
 | QUERY | | | Redis | | |
@@ -30,8 +30,8 @@ events you set, and shows them like any other message request.
 gRPC methods come from server reflection or `.proto` files. Databases and data files are queried with SQL, with values
 passed as parameters, and queries only read unless you allow writes.
 
-You can bring in what you already have: OpenAPI, AsyncAPI, `.proto`, Arazzo, Postman, Bruno, Insomnia, HAR, `.http` files and curl
-commands.
+You can bring in what you already have: OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch,
+Thunder Client, HAR, `.http` files and curl commands.
 
 ## Why Flowi
 
@@ -51,13 +51,13 @@ commands.
 
 ## Requests
 
-One editor covers every kind of request: `{{templates}}` from environments, secrets and generators, several **versions**
-of a request, **hooks**, checks on the answer, values extracted from it, pinned examples and a history of responses.
+One editor covers every kind of request: `{{templates}}` from environments, secrets and generators, several **variants**
+of a request, **hooks**, assertions on the answer, values extracted from it, pinned examples and a history of responses.
 The collage above shows six real answers: an HTTP login whose token feeds the next step, a gRPC call found by server
 reflection, an SQS message sent and read back, a NATS request that waits for its reply, a PostgreSQL query with a
 parameter, and a SQL query over a CSV file.
 
-![The request editor with a response](app/docs/images/api-explorer.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/api-explorer.png"><img alt="The request editor with a response" src="app/docs/images/api-explorer.png"></picture>
 
 A **message request** can send, receive, or both. It subscribes first, sends, then collects the reply, so nothing is
 missed. Set how many messages to wait for and a timeout, filter them with a condition, and check or extract values from
@@ -67,8 +67,10 @@ connection when it opens, and is masked everywhere it could show.
 
 ![Receiving server-sent events, with message requests for each protocol in the tree](app/docs/images/async-messages.png)
 
-A **flowi overlay** is a named variant you lay over a request when you send it: the same call as a VIP customer, over a
-slow connection, or with a bad token. Flowi shows what it changes before it writes anything.
+A **scenario** is a named set of changes you lay over a request when you send it: the same call as a VIP customer, over a
+slow connection, or with a bad token. Flowi shows what it changes before it writes anything. (Scenarios are stored as
+`overlays/*.flowi-overlay.yaml` and the CLI still calls them overlays; an **OpenAPI Overlay** is a different thing, a file
+that edits an API description.)
 
 ## Flows
 
@@ -76,21 +78,22 @@ Drag steps onto the canvas, wire them together and press Run. Steps can be reque
 subflows, webhooks and more. Dotted arcs show which values pass from one step to the next, and each step turns green or
 red as it runs. Open any step to see what it sent and what came back, or run only part of the flow.
 
-![A flow with a batch loop and a run-until loop](app/docs/images/flow-editor.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/flow-editor.png"><img alt="A flow after a run: a loop that runs its steps three times, two at a time, and two branches run together" src="app/docs/images/flow-editor.png"></picture>
 
 The flow above signs in, probes the API three times with a **batch**, polls with **run until** the answer says `ready`,
 and asserts the result. Loops are boxes: the steps inside repeat, and the run log shows every round.
 
 Every step has **outcomes**: success and failure to begin with, and you can add your own, such as "401" or "slow". Drag
 from an outcome to the step that should run when it happens, so a failed login can lead somewhere instead of stopping
-the run. The **Checks** menu runs a flow across a matrix of environments and overlays, checks that another user cannot
-reach what the flow made, looks for drift, and draws a sequence diagram of the last run.
+the run. The **Analyze** menu runs a flow across a matrix of environments and scenarios, checks that another user cannot
+reach what the flow made, looks for drift, and draws a sequence diagram of the last run. **Run in CI…** in the Run
+menu shows the command, a JUnit report option, GitHub Actions and GitLab CI jobs and the secrets a job needs.
 
 Every flow is also a readable file you can edit in the **Code** view, written as an
 [Arazzo](https://spec.openapis.org/arazzo/latest.html) workflow so that other tools can read it. Flows export to Arazzo
 and Mermaid.
 
-![The Arazzo file view of a flow](app/docs/images/arazzo-code.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/arazzo-code.png"><img alt="The Arazzo file view of a flow" src="app/docs/images/arazzo-code.png"></picture>
 
 ## Replayer
 
@@ -99,7 +102,7 @@ a real API in *record* mode and it forwards each call, saves the answer and turn
 requests. It can also misbehave on purpose, to test retries and error handling: answer a share of calls with an error,
 drop the connection or add a delay. A single call can ask for it with a header, such as `X-Flowi-Fault: error:418`.
 
-![The replayer answering calls, with a share of injected faults](app/docs/images/replayer.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples, a share of them with an injected fault" src="app/docs/images/replayer.png"></picture>
 
 ## Scheduler
 
@@ -107,7 +110,7 @@ Run flows on a cron schedule, each with its own time zone, from the app or witho
 server starts a flow when it receives an HTTP call with a trigger token. The screen draws the next runs on a 24-hour
 timeline.
 
-![Schedules, the next 24 hours and the HTTP trigger](app/docs/images/scheduler.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/scheduler.png"><img alt="Schedules, the next 24 hours and the HTTP trigger" src="app/docs/images/scheduler.png"></picture>
 
 ## Blueprints
 
@@ -115,7 +118,7 @@ Blueprints are templates. Flow blueprints give you a whole flow to copy and adap
 you add to many requests, such as signing in first or cleaning up after. Start from one, or save what you built as a
 blueprint.
 
-![The blueprints screen](app/docs/images/blueprints.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/blueprints.png"><img alt="The blueprints screen" src="app/docs/images/blueprints.png"></picture>
 
 ## Drift checking
 
@@ -124,7 +127,7 @@ sorts the differences into *missing* (a required field is gone), *changed* (a fi
 the schema does not know). When a change is intended, press **Accept** and the next check measures against the new
 shape. The dialog also gives the command that runs the same check in CI.
 
-![A drift check: a missing field and a changed type, with Accept and the CI command](app/docs/images/drift-check.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/drift-check.png"><img alt="A drift check: a missing field and a changed type, with Accept and the CI command" src="app/docs/images/drift-check.png"></picture>
 
 ## Collection governance
 
@@ -142,12 +145,15 @@ Keep a growing collection in order, and catch mistakes while you work.
 - **Impact, coverage and access.** See what uses a request and whether it still fits, how much of an API description
   your flows exercise, and whether another user can reach what a flow made.
 
-![A collection's endpoints grouped by status, with the kind of each request](app/docs/images/collection-status.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/collection-status.png"><img alt="A collection's endpoints grouped by status, with the kind of each request" src="app/docs/images/collection-status.png"></picture>
 
 ## Also included
 
 - **Named authentication.** Define "staging admin" or "partner API" once in the collection's `auths` folder and pick it
   on any request, including a WebSocket or SSE one.
+- **Authentication schemes.** Besides bearer tokens, basic auth and API keys, a request can sign in with OAuth 1.0a or
+  2.0, a JWT, Digest, AWS Signature v4, Hawk, NTLM, DPoP, an HTTP message signature (RFC 9421) or a client certificate
+  (mTLS).
 - **Environment comparison.** See every variable of several environments side by side, with differences and gaps
   marked. A secret shows only whether it has a value, never the value.
 - **Schema generation.** Flowi writes an OpenAPI or AsyncAPI description from your requests and the schemas it learned.
@@ -159,7 +165,7 @@ Keep a growing collection in order, and catch mistakes while you work.
   secrets, never text in a file.
 - **Drafts, a trash, a command palette and themes**, including a high-contrast one.
 
-![Environments side by side: a secret shows only whether it has a value](app/docs/images/env-compare.png)
+<picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/env-compare.png"><img alt="Environments side by side: a secret shows only whether it has a value" src="app/docs/images/env-compare.png"></picture>
 
 ## Folder structure
 
@@ -199,7 +205,7 @@ my-collection/
 ├─ blueprints/
 │  └─ two-calls.blueprint.yaml      a flow or hook blueprint
 ├─ overlays/
-│  └─ vip.flowi-overlay.yaml        a named variant laid over a request when it is sent
+│  └─ vip.flowi-overlay.yaml        a scenario, laid over a request when it is sent
 ├─ descriptions/
 │  ├─ requests.openapi.yaml         written by Flowi from the requests, rewritten after every change: do not edit
 │  ├─ requests.asyncapi.yaml        the same for message requests
@@ -300,15 +306,19 @@ Download the package for your system from the [releases page](https://github.com
 The command is `flowi-app`. To build it yourself, see the [app README](app/README.md), which also lists what the
 window needs on Linux.
 
-To try it with data, mount the example collection in [`lib/examples`](lib/examples) (the folder icon in the sidebar)
-and start its demo server.
+To try it with data, choose **Try the example** on the welcome or home screen, or in the sidebar. Flowi opens a small
+collection, starts its demo server and selects its environment, so its flows run at once. The server stops when the app
+quits. From the command line, mount the example collection in [`lib/examples`](lib/examples) and start its demo server
+by hand, as the [library README](lib/README.md) describes.
 
 ## Command line and library
 
 **[`cli/`](cli)** is the `flowi` command, one static binary. It runs the same collections and flows in CI or on a server:
-`flowi send` and `flowi run` (with JUnit, JSON and Markdown reports), `flowi drift`, `flowi impact`, `flowi coverage`,
+`flowi send` and `flowi run` (with JUnit, JSON, Markdown and HTML reports), `flowi drift`, `flowi impact`, `flowi coverage`,
 `flowi access`, `flowi secret check` to fail early on a missing secret, `flowi import` and `flowi export`, `flowi serve`
 for schedules, triggers and the replayer, and `flowi merge-driver install` so that git can merge flow files.
+
+**[`editors/vscode/`](editors/vscode)** is a thin VS Code extension over the CLI: Send and Run CodeLens, validation problems from `flowi validate`, and the JSON Schemas for YAML completion.
 
 ```bash
 go install github.com/githugt/flowi/cli/cmd/flowi@latest

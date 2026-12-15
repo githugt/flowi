@@ -3,6 +3,7 @@
 package bruno
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -60,7 +61,7 @@ func (b requestBuilder) build() (model.Request, bool) {
 	v.Assert = b.asserts()
 	v.Extract = b.extracts()
 	b.report()
-	req := model.Request{Meta: model.Meta{Name: cmpOr(meta.value("name"), b.it.Name)}, Versions: []model.RequestVersion{v}}
+	req := model.Request{Meta: model.Meta{Name: cmp.Or(meta.value("name"), b.it.Name)}, Versions: []model.RequestVersion{v}}
 	if docs, ok := find(b.blocks, "docs"); ok {
 		req.Description = strings.TrimSpace(docs.text)
 	}
@@ -114,17 +115,11 @@ func (b requestBuilder) auth(mode string, v *model.RequestVersion) {
 	switch mode {
 	case "", "none":
 	case "bearer":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: b.t.Bearer(param(a, "token"))})
+		b.t.SetBearer(v, param(a, "token"))
 	case "basic":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: b.t.Basic(param(a, "username"), param(a, "password"))})
+		b.t.SetBasic(v, param(a, "username"), param(a, "password"))
 	case "apikey":
-		key := cmpOr(param(a, "key"), "api_key")
-		value := b.t.APIKey(key, param(a, "value"))
-		if param(a, "placement") == "queryparams" {
-			v.Query = append(v.Query, model.KeyValue{Key: key, Value: value})
-			return
-		}
-		v.Headers = append(v.Headers, model.KeyValue{Key: key, Value: value})
+		b.t.SetAPIKey(v, param(a, "key"), param(a, "value"), param(a, "placement") == "queryparams")
 	default:
 		b.it.Unmapped("auth mode "+mode, "left out", "set the credentials up with headers or a pre-hook")
 	}

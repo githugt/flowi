@@ -3,6 +3,7 @@
 package httpx
 
 import (
+	"cmp"
 	"errors"
 	"math/rand/v2"
 	"net/http"
@@ -60,7 +61,7 @@ func failureKind(a Attempt) string {
 
 // delay is the backoff before attempt n+1.
 func (p RetryPolicy) delay(n int, r *rand.Rand) time.Duration {
-	base := cmpOr(p.base, retryBaseDelay)
+	base := cmp.Or(p.base, retryBaseDelay)
 	d := base
 	if p.Backoff != "constant" {
 		d = base << min(n, 30) // bounded shift; capped just below
@@ -70,13 +71,6 @@ func (p RetryPolicy) delay(n int, r *rand.Rand) time.Duration {
 	}
 	if p.Jitter {
 		d = time.Duration(r.Int64N(int64(d) + 1))
-	}
-	return d
-}
-
-func cmpOr(d, fallback time.Duration) time.Duration {
-	if d == 0 {
-		return fallback
 	}
 	return d
 }

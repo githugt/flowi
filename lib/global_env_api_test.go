@@ -31,7 +31,7 @@ func writeGlobalEnv(t *testing.T, e env, name, content string) {
 
 func envNames(w *Workspace) []string {
 	var out []string
-	for _, e := range w.Collections()[0].Environments {
+	for _, e := range w.Collections().List()[0].Environments {
 		out = append(out, e.Name)
 	}
 	return out
@@ -50,7 +50,7 @@ func TestOpenWorkspace_should_give_every_collection_the_global_environments(t *t
 	if got := envNames(again); !slices.Equal(got, []string{"shared", "local", "staging"}) {
 		t.Fatalf("environments = %v, want the global one first, then the ones the collection ships", got)
 	}
-	if got := environmentNames(again.Environments()); !slices.Equal(got, []string{"shared"}) {
+	if got := environmentNames(again.Environments().List()); !slices.Equal(got, []string{"shared"}) {
 		t.Fatalf("workspace environments = %v, want only the global one", got)
 	}
 }
@@ -63,7 +63,7 @@ func TestSecrets_should_scope_global_environment_secrets_to_the_workspace(t *tes
 	mustMount(t, w, copyDir(t, filepath.Join("examples", "user-creation")))
 	w = e.open(t)
 
-	if err := w.SetSecret("shared", "token", "s3cret"); err != nil {
+	if err := w.Secrets().Set("shared", "token", "s3cret"); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := w.secrets().Names(vault.WorkspaceScope)
@@ -100,7 +100,7 @@ func TestValidate_should_not_flag_a_global_environment_shared_by_collections_as_
 	mustMount(t, w, other)
 	w = e.open(t)
 
-	got := w.Validate()
+	got := w.Maintenance().Validate()
 
 	for _, d := range got {
 		if d.Code == diag.CodeIDDuplicate && strings.Contains(d.File, "shared.yaml") {
@@ -111,7 +111,7 @@ func TestValidate_should_not_flag_a_global_environment_shared_by_collections_as_
 
 func TestCollectionEnvironments_should_read_the_collections_own_environment_files(t *testing.T) {
 	w := demoWorkspace(t) // its environments were moved to the workspace
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	dir := filepath.Join(c.Root, "environments")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -120,8 +120,8 @@ func TestCollectionEnvironments_should_read_the_collections_own_environment_file
 		t.Fatal(err)
 	}
 
-	got, diags, err := w.CollectionEnvironments(c.Manifest.ID)
-	_, _, unknown := w.CollectionEnvironments("nope")
+	got, diags, err := w.Environments().ForCollection(c.Manifest.ID)
+	_, _, unknown := w.Environments().ForCollection("nope")
 
 	if err != nil || len(diags) != 0 || len(got) != 1 || got[0].Name != "shared" {
 		t.Fatalf("got %+v, diags %v, err %v", got, diags, err)
@@ -137,7 +137,7 @@ func TestCollectionEnvironments_should_read_the_collections_own_environment_file
 func TestCollectionEnvironments_Given_no_environments_directory_Then_none(t *testing.T) {
 	w := demoWorkspace(t)
 
-	got, diags, err := w.CollectionEnvironments(w.Collections()[0].Manifest.ID)
+	got, diags, err := w.Environments().ForCollection(w.Collections().List()[0].Manifest.ID)
 
 	if err != nil || len(diags) != 0 || len(got) != 0 {
 		t.Fatalf("got %+v, diags %v, err %v", got, diags, err)
@@ -147,21 +147,21 @@ func TestCollectionEnvironments_Given_no_environments_directory_Then_none(t *tes
 func TestShareEnvironment_Given_a_workspace_environment_When_shared_Then_the_collection_holds_it_without_secret_values(t *testing.T) {
 	// Before: environments could be imported from a collection but never exported to one.
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	file, err := w.NewEnvironment("partner")
+	c := w.Collections().List()[0]
+	file, err := w.Environments().New("partner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	envs := w.Environments()
+	envs := w.Environments().List()
 	env := envs[slices.IndexFunc(envs, func(e model.Environment) bool { return e.File == file })]
 	env.Colour = "blue"
 	env.Vars = []model.EnvVar{{Name: "base_url", Value: "http://partner.example"}, {Name: "token", Secret: true}, {Name: "n", Value: "5", Kind: model.VarKind("number")}}
-	if err := w.SaveEnvironment(env, SaveOptions{}); err != nil {
+	if err := w.Environments().Save(env, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	shared, existed, notes, err := w.ShareEnvironment(c.Manifest.ID, "partner", false)
-	got, _, readErr := w.CollectionEnvironments(c.Manifest.ID)
+	shared, existed, notes, err := w.Environments().Share(c.Manifest.ID, "partner", false)
+	got, _, readErr := w.Environments().ForCollection(c.Manifest.ID)
 
 	if err != nil || existed || len(notes) != 0 || readErr != nil {
 		t.Fatalf("err %v, existed %t, notes %v, read %v", err, existed, notes, readErr)
@@ -179,8 +179,8 @@ func TestShareEnvironment_Given_a_workspace_environment_When_shared_Then_the_col
 
 func TestShareEnvironment_Given_a_file_already_there_When_shared_Then_it_is_kept_until_overwrite_is_set(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
-	if _, err := w.NewEnvironment("partner"); err != nil {
+	c := w.Collections().List()[0]
+	if _, err := w.Environments().New("partner"); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(c.Root, "environments")
@@ -192,9 +192,9 @@ func TestShareEnvironment_Given_a_file_already_there_When_shared_Then_it_is_kept
 		t.Fatal(err)
 	}
 
-	_, existed, _, err := w.ShareEnvironment(c.Manifest.ID, "partner", false)
+	_, existed, _, err := w.Environments().Share(c.Manifest.ID, "partner", false)
 	kept, _ := os.ReadFile(mine)
-	_, existedAgain, _, errAgain := w.ShareEnvironment(c.Manifest.ID, "partner", true)
+	_, existedAgain, _, errAgain := w.Environments().Share(c.Manifest.ID, "partner", true)
 	replaced, _ := os.ReadFile(mine)
 
 	if err != nil || !existed || string(kept) != sharedEnv {
@@ -207,20 +207,20 @@ func TestShareEnvironment_Given_a_file_already_there_When_shared_Then_it_is_kept
 
 func TestShareEnvironment_Given_a_base_the_collection_lacks_When_shared_Then_a_note_names_it(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	for _, n := range []string{"base", "child"} {
-		if _, err := w.NewEnvironment(n); err != nil {
+		if _, err := w.Environments().New(n); err != nil {
 			t.Fatal(err)
 		}
 	}
-	envs := w.Environments()
+	envs := w.Environments().List()
 	child := envs[slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == "child" })]
 	child.Extends = "base"
-	if err := w.SaveEnvironment(child, SaveOptions{}); err != nil {
+	if err := w.Environments().Save(child, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	_, _, notes, err := w.ShareEnvironment(c.Manifest.ID, "child", false)
+	_, _, notes, err := w.Environments().Share(c.Manifest.ID, "child", false)
 
 	if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "builds on base") {
 		t.Fatalf("err %v, notes %v", err, notes)
@@ -229,11 +229,11 @@ func TestShareEnvironment_Given_a_base_the_collection_lacks_When_shared_Then_a_n
 
 func TestShareEnvironment_Given_an_unknown_environment_or_collection_or_a_bad_name_When_shared_Then_it_is_refused(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	_, _, _, noEnv := w.ShareEnvironment(c.Manifest.ID, "nope", false)
-	_, _, _, noColl := w.ShareEnvironment("nope", "x", false)
-	_, _, _, badName := w.ShareEnvironment(c.Manifest.ID, "../x", false)
+	_, _, _, noEnv := w.Environments().Share(c.Manifest.ID, "nope", false)
+	_, _, _, noColl := w.Environments().Share("nope", "x", false)
+	_, _, _, badName := w.Environments().Share(c.Manifest.ID, "../x", false)
 
 	if noEnv == nil || noColl == nil || badName == nil {
 		t.Fatalf("refusals: %v / %v / %v", noEnv, noColl, badName)
@@ -244,18 +244,18 @@ func TestShareEnvironment_Given_an_unknown_environment_or_collection_or_a_bad_na
 func TestNewEnvironment_Given_a_name_with_a_space_Then_it_is_made_unless_names_spaces_is_off(t *testing.T) {
 	w := demoWorkspace(t)
 
-	file, err := w.NewEnvironment("My staging")
+	file, err := w.Environments().New("My staging")
 
 	if err != nil || filepath.Base(file) != "My staging.yaml" {
 		t.Fatalf("file %q err %v", file, err)
 	}
-	if err := w.SetSetting(settings.LayerUser, "names.spaces", "false"); err != nil {
+	if err := w.Settings().Set(settings.LayerUser, "names.spaces", "false"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.NewEnvironment("My prod"); err == nil {
+	if _, err := w.Environments().New("My prod"); err == nil {
 		t.Fatal("names.spaces is off: a space is refused")
 	}
-	if _, err := w.NewEnvironment("My-prod"); err != nil {
+	if _, err := w.Environments().New("My-prod"); err != nil {
 		t.Fatalf("a name without a space still works: %v", err)
 	}
 }

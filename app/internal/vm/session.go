@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"mime"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,7 +36,10 @@ const (
 // in one directory: the open tabs, and (when the user wants it) the run log
 // and the response history. Its methods block on the disk: call them through
 // a Worker.
-type SessionStore struct{ dir string }
+type SessionStore struct {
+	dir string
+	mu  sync.Mutex // the history's files and index change together
+}
 
 // NewSessionStore keeps the session in dir, created when first written.
 func NewSessionStore(dir string) *SessionStore { return &SessionStore{dir: dir} }
@@ -81,25 +87,17 @@ func (s *SessionStore) LoadLog() ([]string, error) {
 	return out, s.read("log.json", &out)
 }
 
-// SaveHistory stores the response history.
-func (s *SessionStore) SaveHistory(items []StoredExchange) error {
-	return s.write("history.json", items)
-}
-
-// LoadHistory reads the stored response history.
-func (s *SessionStore) LoadHistory() ([]StoredExchange, error) {
-	var out []StoredExchange
-	return out, s.read("history.json", &out)
-}
-
 // DropHistory removes the stored run log and history (the setting that keeps
 // them is off, so they should not linger).
 func (s *SessionStore) DropHistory() error {
 	var first error
-	for _, name := range []string{"log.json", "history.json"} {
+	for _, name := range []string{"log.json", oldHistoryFile} {
 		if err := os.Remove(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) && first == nil {
 			first = fmt.Errorf("removing %s: %w", name, err)
 		}
+	}
+	if err := s.ClearExchanges(); err != nil && first == nil {
+		first = err
 	}
 	return first
 }
@@ -125,10 +123,11 @@ func (s *SessionStore) write(name string, v any) error {
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", name, err)
 	}
-	if err := os.MkdirAll(s.dir, sessionDirMode); err != nil {
-		return fmt.Errorf("creating %s: %w", s.dir, err)
+	path := filepath.Join(s.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), sessionDirMode); err != nil {
+		return fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
 	}
-	tmp, err := os.CreateTemp(s.dir, name+".*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(name)+".*")
 	if err != nil {
 		return fmt.Errorf("writing %s: %w", name, err)
 	}
@@ -144,12 +143,13 @@ func (s *SessionStore) write(name string, v any) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("writing %s: %w", name, err)
 	}
-	return os.Rename(tmp.Name(), filepath.Join(s.dir, name))
+	return os.Rename(tmp.Name(), path)
 }
 
 // StoredExchange is an Exchange as kept on disk: the record is already
 // masked of secrets by the library.
 type StoredExchange struct {
+	Key        string         `json:"-"` // the file it is kept in; not part of the file
 	ID         int            `json:"id"`
 	At         time.Time      `json:"at"`
 	Title      string         `json:"title"`
@@ -161,15 +161,10 @@ type StoredExchange struct {
 	Record     *engine.Record `json:"record,omitempty"`
 }
 
-// Export is the history as it can be stored, newest first.
-func (h *History) Export() []StoredExchange {
-	out := make([]StoredExchange, 0, min(len(h.items), MaxStoredHistory))
-	for _, ex := range h.items[:min(len(h.items), MaxStoredHistory)] {
-		out = append(out, StoredExchange{ID: ex.ID, At: ex.At, Title: ex.Title, Collection: ex.Target.Collection, Request: ex.Target.Request,
-			Version: ex.Version, RunID: ex.Result.RunID, Status: ex.Result.Status, Record: ex.Result.Record})
-	}
-	budgetBodies(out, maxStoredBodyBytes, maxStoredBody)
-	return out
+// StoredOf is an exchange as it is kept on disk.
+func StoredOf(ex Exchange) StoredExchange {
+	return StoredExchange{Key: ex.Key, ID: ex.ID, At: ex.At, Title: ex.Title, Collection: ex.Target.Collection, Request: ex.Target.Request,
+		Version: ex.Version, RunID: ex.Result.RunID, Status: ex.Result.Status, Record: ex.Result.Record}
 }
 
 const (
@@ -203,9 +198,62 @@ func budgetBodies(items []StoredExchange, budget, one int) {
 			continue
 		}
 		cp := *rec
-		cp.Body.Text, cp.Body.Base64, cp.Body.JSON, cp.Body.Dropped = "", "", nil, why
+		cp.Body = cp.Body.WithoutTree()
+		cp.Body.Text, cp.Body.Base64, cp.Body.Dropped = "", "", why
 		items[i].Record = &cp
 	}
+}
+
+// withoutParsedJSON is rec without the parsed copy of a JSON body that its text already holds. The record is copied
+// before it is changed, so the history in memory keeps its parsed tree.
+//
+// Before: Body.JSON was written next to Body.Text and was not counted in the budget, so a JSON body took about twice
+// the room in history.json that the budget allowed for it.
+func withoutParsedJSON(rec *engine.Record) *engine.Record {
+	if rec == nil {
+		return rec
+	}
+	cp := *rec
+	if cp.Body.Text != "" {
+		cp.Body = cp.Body.WithoutTree() // a received body's tree is lazy: asking whether it has one would parse it
+	}
+	if b := cp.Request.Body; b != nil && b.Text != "" {
+		nb := b.WithoutTree()
+		cp.Request.Body = &nb
+	}
+	return &cp
+}
+
+// reparseJSON puts back the parsed tree of a JSON body that was stored as text only. History files of older versions
+// carry the tree; they are left as they are.
+func reparseJSON(rec *engine.Record) {
+	if rec == nil {
+		return
+	}
+	restoreJSON(&rec.Body, rec.Body.ContentType)
+	if b := rec.Request.Body; b != nil {
+		restoreJSON(b, b.ContentType)
+	}
+}
+
+func restoreJSON(b *engine.Body, contentType string) {
+	if b.Parsed() != nil || b.Text == "" || b.ParseErr != "" || b.Dropped != "" {
+		return
+	}
+	media, _, err := mime.ParseMediaType(contentType)
+	if err != nil || (media != "application/json" && !strings.HasSuffix(media, "+json")) {
+		return
+	}
+	dec := json.NewDecoder(strings.NewReader(b.Text))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return
+	}
+	b.JSON = v
 }
 
 // Restore adds stored exchanges, newest first, behind what the history
@@ -218,9 +266,10 @@ func (h *History) Restore(stored []StoredExchange) {
 	restored := make([]Exchange, len(stored))
 	for i := len(stored) - 1; i >= 0; i-- { // oldest first, so ids grow with age
 		st := stored[i]
+		reparseJSON(st.Record)
 		h.nextID++
 		restored[i] = Exchange{ID: h.nextID, At: st.At, Title: st.Title, Target: flowi.RequestTarget{Collection: st.Collection, Request: st.Request},
-			Version: st.Version, Result: engine.SendResult{RunID: st.RunID, Status: st.Status, Record: st.Record}}
+			Version: st.Version, Result: engine.SendResult{RunID: st.RunID, Status: st.Status, Record: st.Record}, Key: st.Key}
 	}
 	h.items = append(h.items, restored...)
 	h.changed()
@@ -231,6 +280,8 @@ func (l *RunLog) Restore(lines []string) {
 	l.lines = slices.Concat(lines, l.lines)
 	l.at = slices.Concat(make([]time.Time, len(lines)), l.at)
 	l.refs = slices.Concat(make([]LogRef, len(lines)), l.refs)
+	l.total += len(lines)
+	l.epoch++
 	if over := len(l.lines) - maxLogLines; over > 0 {
 		l.lines, l.at, l.refs = l.lines[over:], l.at[over:], l.refs[over:]
 	}

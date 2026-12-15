@@ -13,6 +13,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as vm$0 from "../vm/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as model$0 from "../../../lib/model/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -127,6 +130,20 @@ export function Close(node) {
 export function CompareDisk(node) {
     return $Call.ByID(1412538376, node).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType2($result);
+    }));
+}
+
+/**
+ * CompareIgnoring is CompareWith that leaves out the fields of the body that ignore names, as JSONPath patterns
+ * ($.items[*].id): the fields that change on every send. The library parses the patterns and counts what it left out.
+ * @param {string} node
+ * @param {number} id
+ * @param {string[]} ignore
+ * @returns {$CancellablePromise<$models.ResponseDiffView>}
+ */
+export function CompareIgnoring(node, id, ignore) {
+    return $Call.ByID(2892506504, node, id, ignore).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType3($result);
     }));
 }
 
@@ -421,6 +438,18 @@ export function IntrospectGraphQL(node) {
 }
 
 /**
+ * KafkaSchemaForm is the Schema Registry form of a Kafka request for a value format ("none", "avro", "protobuf" or
+ * "json"): the fields that apply and where an empty registry address comes from.
+ * @param {string} format
+ * @returns {$CancellablePromise<vm$0.KafkaSchemaForm>}
+ */
+export function KafkaSchemaForm(format) {
+    return $Call.ByID(1306642057, format).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType13($result);
+    }));
+}
+
+/**
  * Keep stores the unsaved edits of the open requests among nodes in their
  * edit slots, as the autosave would. Moving a request takes its edit slot
  * along, but closing its tab first dropped what the autosave had not stored
@@ -506,7 +535,7 @@ export function LiveSend(node, text) {
  */
 export function LiveState(node) {
     return $Call.ByID(3948806757, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType14($result);
     }));
 }
 
@@ -537,7 +566,7 @@ export function MakeJSONRPC(node) {
  */
 export function MatrixChoices(node) {
     return $Call.ByID(1769827061, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
+        return $$createType15($result);
     }));
 }
 
@@ -551,7 +580,7 @@ export function MatrixChoices(node) {
  */
 export function Missing(node) {
     return $Call.ByID(3886754734, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType16($result);
     }));
 }
 
@@ -573,7 +602,7 @@ export function NewVersion(node, label) {
  */
 export function Open(node) {
     return $Call.ByID(4108184050, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType16($result);
+        return $$createType17($result);
     }));
 }
 
@@ -700,7 +729,19 @@ export function PrettyJSON(text) {
  */
 export function PreviewOverlay(node) {
     return $Call.ByID(538770798, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType17($result);
+        return $$createType18($result);
+    }));
+}
+
+/**
+ * Response is the response an open request shows, for a window that was told of one it does not hold. It is nil when
+ * the request is not open or shows none.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.ResponseView | null>}
+ */
+export function Response(node) {
+    return $Call.ByID(359812349, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType20($result);
     }));
 }
 
@@ -722,7 +763,7 @@ export function Revert(node) {
  */
 export function RouteChoices(node, outcome) {
     return $Call.ByID(827475457, node, outcome).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType19($result);
+        return $$createType22($result);
     }));
 }
 
@@ -731,7 +772,8 @@ export function RouteChoices(node, outcome) {
  * the outcome. It is the edit dragging from the outcome's port makes, written to the flow's file at once: the flow need
  * not be open. A flow that is open with unsaved changes is refused, so they are not saved along with it; a save that
  * fails (the file changed on disk) is undone and says why. The file keeps its layout, comments and order: the arrow is
- * one more entry in the step's after_outcome (or after_failure_of) list.
+ * one more entry in the step's after_outcome (or after_failure_of) list. node is the request's tab the outcome was
+ * dragged from: a tab that was closed meanwhile gets no arrow.
  * @param {string} node
  * @param {string} outcome
  * @param {string} flowNode
@@ -753,7 +795,7 @@ export function RouteOutcome(node, outcome, flowNode, $from, to) {
  */
 export function RunMatrix(node, dims) {
     return $Call.ByID(4177743998, node, dims).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType20($result);
+        return $$createType23($result);
     }));
 }
 
@@ -872,7 +914,7 @@ export function SaveToOverlay(node, chosen) {
  */
 export function SavedValues(node) {
     return $Call.ByID(2794581183, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType25($result);
     }));
 }
 
@@ -883,7 +925,7 @@ export function SavedValues(node) {
  */
 export function Schemas(node) {
     return $Call.ByID(208416882, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType24($result);
+        return $$createType27($result);
     }));
 }
 
@@ -929,7 +971,7 @@ export function Send(node, hooks) {
  */
 export function SendsTo(node) {
     return $Call.ByID(3570470080, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1029,6 +1071,9 @@ export function SetBodyKind(node, kind) {
 
 /**
  * SetBodyText sets the text of a text body, in the chosen format's field.
+ * 
+ * The view that follows leaves the text out (BodyKept): the window sent it and holds it. Before: every keystroke sent
+ * the whole body to Go and the whole body back, about 3 to 4 MB of JSON for a 1 MB body.
  * @param {string} node
  * @param {string} text
  * @returns {$CancellablePromise<void>}
@@ -1284,6 +1329,19 @@ export function SetSnippetFormat(node, format) {
 }
 
 /**
+ * SetTraceChecks replaces the trace entries with the rows of the editor, and says what is wrong with each row ("" for a
+ * good one). A row with a problem is kept, so a half-written entry is not lost; the send reports it.
+ * @param {string} node
+ * @param {vm$0.TraceRow[]} rows
+ * @returns {$CancellablePromise<string[]>}
+ */
+export function SetTraceChecks(node, rows) {
+    return $Call.ByID(339876222, node, rows).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * SetURL sets the URL; a query string typed into it moves to the query rows.
  * @param {string} node
  * @param {string} url
@@ -1324,7 +1382,7 @@ export function SetVersionDetails(node, name, docs) {
  */
 export function Settings(node) {
     return $Call.ByID(2559697551, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType26($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1368,7 +1426,7 @@ export function ShowStored(node, version, name) {
  */
 export function SpecOrigin(node) {
     return $Call.ByID(255391863, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType30($result);
     }));
 }
 
@@ -1380,7 +1438,7 @@ export function SpecOrigin(node) {
  */
 export function StoredResponses(node) {
     return $Call.ByID(137001887, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1395,7 +1453,7 @@ export function StoredResponses(node) {
  */
 export function Suggest(node, text, caret) {
     return $Call.ByID(3675986336, node, text, caret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType30($result);
+        return $$createType33($result);
     }));
 }
 
@@ -1438,7 +1496,7 @@ export function SwitchType(node, id) {
  */
 export function TemplateSpans(node, text) {
     return $Call.ByID(5657029, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType32($result);
+        return $$createType35($result);
     }));
 }
 
@@ -1453,6 +1511,17 @@ export function TestConnection(node) {
 }
 
 /**
+ * TraceChecks lists the trace entries of the selected version of an open request.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.TraceChecksView>}
+ */
+export function TraceChecks(node) {
+    return $Call.ByID(152494814, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType36($result);
+    }));
+}
+
+/**
  * TryResult tries the request's checks, extractions and outcome rules (as they are now, edits included) on the
  * response the request shows, with no request sent: you see what a rule would do while you write it, and a POST
  * that creates data does not create another record. Only HTTP responses are tried; for any other the lists are empty.
@@ -1461,7 +1530,7 @@ export function TestConnection(node) {
  */
 export function TryResult(node) {
     return $Call.ByID(219392538, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType33($result);
+        return $$createType37($result);
     }));
 }
 
@@ -1474,8 +1543,20 @@ export function TryResult(node) {
  */
 export function URLSpans(node, text) {
     return $Call.ByID(4003298604, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType32($result);
+        return $$createType35($result);
     }));
+}
+
+/**
+ * UseConnection starts the address of the request with the connection called name: its address is written into the
+ * request, as text, and the name is noted beside it. The request is the file's own from then on (it works where the
+ * connection is not defined); the note only lets a later change of the connection reach it.
+ * @param {string} node
+ * @param {string} name
+ * @returns {$CancellablePromise<void>}
+ */
+export function UseConnection(node, name) {
+    return $Call.ByID(2949732897, node, name);
 }
 
 /**
@@ -1485,7 +1566,7 @@ export function URLSpans(node, text) {
  */
 export function UsedBy(node) {
     return $Call.ByID(3438422550, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType34($result);
+        return $$createType38($result);
     }));
 }
 
@@ -1498,7 +1579,7 @@ export function UsedBy(node) {
  */
 export function VariableCard(expr) {
     return $Call.ByID(947929308, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType35($result);
+        return $$createType39($result);
     }));
 }
 
@@ -1511,7 +1592,7 @@ export function VariableCard(expr) {
  */
 export function VariableHint(expr) {
     return $Call.ByID(1651662155, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType36($result);
+        return $$createType40($result);
     }));
 }
 
@@ -1529,27 +1610,31 @@ const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = $models.FlowiOverlayDiffView.createFrom;
 const $$createType11 = $models.GeneratedView.createFrom;
 const $$createType12 = $models.GraphQLSchemaView.createFrom;
-const $$createType13 = $models.LiveView.createFrom;
-const $$createType14 = $models.RequestMatrixChoices.createFrom;
-const $$createType15 = $models.MissingView.createFrom;
-const $$createType16 = $models.RequestView.createFrom;
-const $$createType17 = $models.OverlayPreviewView.createFrom;
-const $$createType18 = $models.RouteChoiceView.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = $models.MatrixView.createFrom;
-const $$createType21 = $models.SavedValueView.createFrom;
+const $$createType13 = vm$0.KafkaSchemaForm.createFrom;
+const $$createType14 = $models.LiveView.createFrom;
+const $$createType15 = $models.RequestMatrixChoices.createFrom;
+const $$createType16 = $models.MissingView.createFrom;
+const $$createType17 = $models.RequestView.createFrom;
+const $$createType18 = $models.OverlayPreviewView.createFrom;
+const $$createType19 = $models.ResponseView.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);
+const $$createType21 = $models.RouteChoiceView.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = $models.SchemaView.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = $models.SendsToView.createFrom;
-const $$createType26 = $models.RequestSettingsView.createFrom;
-const $$createType27 = $models.SpecOriginView.createFrom;
-const $$createType28 = $models.StoredView.createFrom;
-const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = $models.SuggestView.createFrom;
-const $$createType31 = $models.SpanView.createFrom;
+const $$createType23 = $models.MatrixView.createFrom;
+const $$createType24 = $models.SavedValueView.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = $models.SchemaView.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = $models.SendsToView.createFrom;
+const $$createType29 = $models.RequestSettingsView.createFrom;
+const $$createType30 = $models.SpecOriginView.createFrom;
+const $$createType31 = $models.StoredView.createFrom;
 const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = $models.ResultTryView.createFrom;
-const $$createType34 = $models.UsedByView.createFrom;
-const $$createType35 = $models.VarCardView.createFrom;
-const $$createType36 = $models.VariableHintView.createFrom;
+const $$createType33 = $models.SuggestView.createFrom;
+const $$createType34 = $models.SpanView.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = $models.TraceChecksView.createFrom;
+const $$createType37 = $models.ResultTryView.createFrom;
+const $$createType38 = $models.UsedByView.createFrom;
+const $$createType39 = $models.VarCardView.createFrom;
+const $$createType40 = $models.VariableHintView.createFrom;

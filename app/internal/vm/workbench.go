@@ -45,6 +45,11 @@ func (r *Request) Configured(s Section) bool {
 	if d := v.SQL(); d != nil && datasetConfigured(*d, s) {
 		return true
 	}
+	return r.sectionConfigured(v, s)
+}
+
+// sectionConfigured reports whether version v has something in section s, whatever its type.
+func (r *Request) sectionConfigured(v model.RequestVersion, s Section) bool {
 	switch s {
 	case SectionParams:
 		return slices.ContainsFunc(v.Query, func(kv model.KeyValue) bool { return !kv.Disabled })

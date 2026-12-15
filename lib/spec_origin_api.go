@@ -30,9 +30,11 @@ type overlayLayer struct {
 	data []byte
 }
 
-// SpecOrigin says which kept spec makes the request's version label and
+// Origin says which kept spec makes the request's version label and
 // what its overlays set; ErrNotFromSpec when none makes it.
-func (w *Workspace) SpecOrigin(t RequestTarget, label string) (SpecOrigin, error) {
+func (fa Specs) Origin(t RequestTarget, label string) (SpecOrigin, error) {
+	w := fa.w
+
 	c, req, err := w.requestFor(t)
 	if err != nil {
 		return SpecOrigin{}, err

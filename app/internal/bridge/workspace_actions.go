@@ -203,18 +203,11 @@ func (s *WorkspaceService) deleteQuestion(n vm.TreeNode, ids []string) DeleteQue
 	uses := s.usesOfDeleted(ids)
 	if n.Kind == vm.NodeFolder {
 		requests, flows := ws.ContentsOf(n.ID)
-		var what []string
-		if requests > 0 {
-			what = append(what, fmt.Sprintf("%d requests", requests))
-		}
-		if flows > 0 {
-			what = append(what, fmt.Sprintf("%d flows", flows))
-		}
-		if len(what) == 0 {
-			return DeleteQuestion{} // an empty folder just goes
-		}
-		text := fmt.Sprintf("Delete the folder %s and everything in it (%s)? It goes to the Trash as one item, and Undo brings it back.", ws.Display(n.ID), strings.Join(what, ", "))
-		return withUses(DeleteQuestion{Text: text}, uses, "")
+		// A folder goes to the Trash as one item and a toast offers Undo, so it is not asked about as well: a question and
+		// an Undo for the same delete was both. It asks only when the delete would leave flow steps pointing at nothing.
+		// Before: "Delete the folder X and everything in it (3 requests)? ... Undo brings it back."
+		_, _ = requests, flows
+		return withUses(DeleteQuestion{}, uses, " Undo brings the folder back.")
 	}
 	var envs, effects []string
 	others := 0
@@ -269,7 +262,7 @@ func (s *WorkspaceService) usesOfDeleted(ids []string) []deleteUse {
 }
 
 // placesRunning is what runs the requests and flows named, except the places skip says go too.
-func placesRunning(b vm.Backend, targets []flowi.RequestTarget, names map[flowi.RequestTarget]string, flowTargets []flowi.FlowTarget, flowNames map[flowi.FlowTarget]string, skip func(analysis.Caller) bool) []deleteUse {
+func placesRunning(b vm.ChangesBackend, targets []flowi.RequestTarget, names map[flowi.RequestTarget]string, flowTargets []flowi.FlowTarget, flowNames map[flowi.FlowTarget]string, skip func(analysis.Caller) bool) []deleteUse {
 	var out []deleteUse
 	if len(targets) > 0 {
 		callers := b.Callers(targets)
@@ -352,84 +345,137 @@ func (s *WorkspaceService) Do(action string, ids []string, text, protocol string
 	s.app.actor.Do(func() { s.do(action, ids, strings.TrimSpace(text), protocol) })
 }
 
+// rowAction is what a menu action works with: the rows it was asked on and the ways to report back.
+type rowAction struct {
+	ws       *vm.Workspace
+	emit     Emit
+	n        vm.TreeNode // the first row
+	ids      []string
+	text     string
+	protocol string
+	prefix   string // the folder the new item goes in, with its trailing slash
+	open     func(node string)
+	fail     func(err error)
+}
+
+func (a rowAction) flowTarget() flowi.FlowTarget {
+	return flowi.FlowTarget{Collection: a.n.Collection, Flow: a.n.Flow}
+}
+
+func (a rowAction) requestTarget() flowi.RequestTarget {
+	return flowi.RequestTarget{Collection: a.n.Collection, Request: a.n.Request}
+}
+
+// rowActions looks up the handler of each menu action by its name.
+func (s *WorkspaceService) rowActions() map[string]func(a rowAction) {
+	return map[string]func(a rowAction){
+		"open":      func(a rowAction) { a.open(a.n.ID) },
+		"duplicate": duplicateRow,
+		"rename":    renameRow,
+		"delete":    deleteRows,
+		"mermaid": func(a rowAction) {
+			a.ws.FlowMermaid(a.flowTarget(), func(chart string) { a.emit("clipboard", chart) }, a.fail)
+		},
+		"newRequest": func(a rowAction) { a.ws.CreateRequest(a.n.Collection, a.prefix+a.text, a.open, a.fail) },
+		"newAsync": func(a rowAction) {
+			a.ws.CreateAsyncRequest(a.n.Collection, a.prefix+a.text, a.protocol, a.open, a.fail)
+		},
+		"newGraphQL":     func(a rowAction) { a.ws.CreateGraphQLRequest(a.n.Collection, a.prefix+a.text, a.open, a.fail) },
+		"newGRPC":        func(a rowAction) { a.ws.CreateGRPCRequest(a.n.Collection, a.prefix+a.text, a.open, a.fail) },
+		"newDataset":     newDatasetRow,
+		"newDataFile":    newDatasetRow,
+		"newFolder":      newFolderRow,
+		"newEnvironment": newEnvironmentRow,
+		"newFlow": func(a rowAction) {
+			a.ws.CreateUntitledFlowIn(a.n.Collection, strings.TrimSuffix(a.prefix, "/"), a.open, a.fail)
+		},
+		"flowFromRequests": flowFromRows,
+	}
+}
+
 func (s *WorkspaceService) do(action string, ids []string, text, protocol string) {
 	ws, emit := s.app.workspace, s.app.emit
 	if len(ids) == 0 {
 		return
 	}
 	n := ws.Node(ids[0])
-	open := func(node string) { emit("open", node) }
-	fail := func(err error) { emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)}) }
 	prefix, _ := folderPrefix(n)
-	switch action {
-	case "open":
-		open(n.ID)
-	case "duplicate":
-		if n.Kind == vm.NodeFlow {
-			ws.DuplicateFlow(flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}, text, open, fail)
-		} else {
-			ws.DuplicateRequest(flowi.RequestTarget{Collection: n.Collection, Request: n.Request}, text, open, fail)
-		}
-	case "rename":
-		if text == "" || text == n.Path {
-			return
-		}
-		to := renamedPath(n.Path, text)
-		if to == n.Path {
-			return
-		}
-		switch n.Kind {
-		case vm.NodeFolder:
-			ws.RenameFolder(n, to, fail)
-		case vm.NodeFlow:
-			ws.MoveFlow(flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}, to, open, fail)
-		default:
-			ws.MoveRequest(flowi.RequestTarget{Collection: n.Collection, Request: n.Request}, n.Collection, to, open, fail)
-		}
-	case "delete":
-		kept := func(items []flowi.TrashedItem) {
-			if d := deletedNotice(items); len(d.IDs) > 0 {
-				emit("deleted", d)
-			}
-		}
-		if n.Kind == vm.NodeFolder {
-			ws.DeleteFolder(n, kept, fail)
-		} else {
-			ws.Delete(ids, func([]string) {}, kept, fail)
-		}
-	case "mermaid":
-		ws.FlowMermaid(flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}, func(chart string) { emit("clipboard", chart) }, fail)
-	case "newRequest":
-		ws.CreateRequest(n.Collection, prefix+text, open, fail)
-	case "newAsync":
-		ws.CreateAsyncRequest(n.Collection, prefix+text, protocol, open, fail)
-	case "newGraphQL":
-		ws.CreateGraphQLRequest(n.Collection, prefix+text, open, fail)
-	case "newGRPC":
-		ws.CreateGRPCRequest(n.Collection, prefix+text, open, fail)
-	case "newDataset", "newDataFile":
-		ws.CreateDatasetRequest(n.Collection, prefix+text, protocol, open, fail)
-	case "newFolder":
-		tree := n.Tree
-		if tree == "" {
-			tree = "requests"
-		}
-		ws.CreateFolder(n.Collection, tree, prefix+text, fail)
-	case "newEnvironment":
-		if text != "" {
-			ws.CreateEnvironment(text, open, fail)
-		}
-	case "newFlow":
-		ws.CreateUntitledFlowIn(n.Collection, strings.TrimSuffix(prefix, "/"), open, fail)
-	case "flowFromRequests":
-		requests := ids
-		if len(ids) == 1 {
-			requests = ws.RequestsUnder(n.ID)
-		}
-		ws.FlowFromRequests(n.Collection, "", requests, open, fail)
-	default:
-		emit("notice", Notice{Level: "info", Text: fmt.Sprintf("%s is not available in the new window yet.", action)})
+	a := rowAction{ws: ws, emit: emit, n: n, ids: ids, text: text, protocol: protocol, prefix: prefix,
+		open: func(node string) { emit("open", node) },
+		fail: func(err error) { emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)}) },
 	}
+	handle, ok := s.rowActions()[action]
+	if !ok {
+		emit("notice", Notice{Level: "info", Text: fmt.Sprintf("%s is not available in the new window yet.", action)})
+		return
+	}
+	handle(a)
+}
+
+func duplicateRow(a rowAction) {
+	if a.n.Kind == vm.NodeFlow {
+		a.ws.DuplicateFlow(a.flowTarget(), a.text, a.open, a.fail)
+	} else {
+		a.ws.DuplicateRequest(a.requestTarget(), a.text, a.open, a.fail)
+	}
+}
+
+func renameRow(a rowAction) {
+	n := a.n
+	if a.text == "" || a.text == n.Path {
+		return
+	}
+	to := renamedPath(n.Path, a.text)
+	if to == n.Path {
+		return
+	}
+	switch n.Kind {
+	case vm.NodeFolder:
+		a.ws.RenameFolder(n, to, a.fail)
+	case vm.NodeFlow:
+		a.ws.MoveFlow(a.flowTarget(), to, a.open, a.fail)
+	default:
+		a.ws.MoveRequest(a.requestTarget(), n.Collection, to, a.open, a.fail)
+	}
+}
+
+func deleteRows(a rowAction) {
+	kept := func(items []flowi.TrashedItem) {
+		if d := deletedNotice(items); len(d.IDs) > 0 {
+			a.emit("deleted", d)
+		}
+	}
+	if a.n.Kind == vm.NodeFolder {
+		a.ws.DeleteFolder(a.n, kept, a.fail)
+	} else {
+		a.ws.Delete(a.ids, func([]string) {}, kept, a.fail)
+	}
+}
+
+func newDatasetRow(a rowAction) {
+	a.ws.CreateDatasetRequest(a.n.Collection, a.prefix+a.text, a.protocol, a.open, a.fail)
+}
+
+func newFolderRow(a rowAction) {
+	tree := a.n.Tree
+	if tree == "" {
+		tree = "requests"
+	}
+	a.ws.CreateFolder(a.n.Collection, tree, a.prefix+a.text, a.fail)
+}
+
+func newEnvironmentRow(a rowAction) {
+	if a.text != "" {
+		a.ws.CreateEnvironment(a.text, a.open, a.fail)
+	}
+}
+
+func flowFromRows(a rowAction) {
+	requests := a.ids
+	if len(a.ids) == 1 {
+		requests = a.ws.RequestsUnder(a.n.ID)
+	}
+	a.ws.FlowFromRequests(a.n.Collection, "", requests, a.open, a.fail)
 }
 
 // NewScratchRequest creates an "untitled" request in the Scratch draft and

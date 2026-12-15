@@ -120,3 +120,18 @@ func TestReportStatus_Given_an_unreadable_report_When_read_Then_it_does_not_coun
 		t.Fatal("an unreadable report counted as passed")
 	}
 }
+
+// Before: every ReadDir error read as "no folder", so a folder that could not be listed was never pruned and
+// nobody heard about it.
+func TestPruneRuns_Given_a_path_that_is_not_a_folder_When_pruned_Then_the_error_is_returned(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "runs")
+	if err := os.WriteFile(file, []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := pruneRuns(file, 1, 0, reportStatus, os.Remove)
+
+	if err == nil || removed != 0 {
+		t.Fatalf("removed %d err %v", removed, err)
+	}
+}

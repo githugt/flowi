@@ -37,7 +37,10 @@ func (e *SyntaxError) Error() string {
 // Parse splits src into text and {{…}} expressions and compiles each
 // expression. A "}}" outside a placeholder is ordinary text (JSON bodies are
 // full of them); a "{{" without a closing "}}" is an error.
-func Parse(src string) (Template, error) {
+func Parse(src string) (Template, error) { return (*Cache)(nil).Parse(src) }
+
+// Parse is the package-level Parse with c's compiled expressions reused (c may be nil).
+func (c *Cache) Parse(src string) (Template, error) {
 	var t Template
 	rest, offset := src, 0
 	for rest != "" {
@@ -49,7 +52,7 @@ func Parse(src string) (Template, error) {
 		if start > 0 {
 			t.segments = append(t.segments, segment{text: rest[:start]})
 		}
-		body, consumed, err := placeholder(rest[start:], offset+start)
+		body, consumed, err := c.placeholder(rest[start:], offset+start)
 		if err != nil {
 			return Template{}, err
 		}
@@ -62,7 +65,7 @@ func Parse(src string) (Template, error) {
 
 // placeholder compiles the expression at the start of s (which begins with
 // "{{") and reports how many bytes it consumed.
-func placeholder(s string, offset int) (*expression, int, error) {
+func (c *Cache) placeholder(s string, offset int) (*expression, int, error) {
 	end := closingDelim(s, len(openDelim))
 	if end < 0 {
 		return nil, 0, &SyntaxError{Offset: offset, Detail: `missing "}}"`}
@@ -71,7 +74,7 @@ func placeholder(s string, offset int) (*expression, int, error) {
 	if src == "" {
 		return nil, 0, &SyntaxError{Offset: offset, Detail: "empty expression"}
 	}
-	e, err := compile(src)
+	e, err := c.compile(src)
 	if err != nil {
 		return nil, 0, &SyntaxError{Offset: offset, Detail: err.Error()}
 	}

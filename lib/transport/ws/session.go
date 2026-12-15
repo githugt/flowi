@@ -52,7 +52,7 @@ func (s *session) read(ctx context.Context) {
 			}
 			return
 		}
-		s.inbox.Push(transport.Message{Direction: "received", At: s.now(), Body: data, Type: frameName(kind)})
+		s.inbox.Push(transport.Message{Direction: transport.DirectionReceived, At: s.now(), Body: data, Type: frameName(kind)})
 	}
 }
 
@@ -63,7 +63,7 @@ func (s *session) Send(ctx context.Context, m transport.Message) (transport.Mess
 	if err := s.conn.Write(ctx, kind, m.Body); err != nil {
 		return m, fmt.Errorf("sending: %w", err)
 	}
-	m.Direction, m.At, m.Type = "sent", s.now(), frameName(kind)
+	m.Direction, m.At, m.Type = transport.DirectionSent, s.now(), frameName(kind)
 	return m, nil
 }
 

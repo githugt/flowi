@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/githugt/flowi/lib/internal/secretcmd"
+
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/internal/nodes"
@@ -80,6 +82,9 @@ type runner struct {
 	// outputs are the flow's declared outputs as the run ended (see keepOutputs).
 	outputs []report.OutputValue
 
+	// registries are the Schema Registry clients of the run (see kafka_schema.go).
+	registries registryCache
+
 	conns connections // connections kept open between steps, closed when the run ends
 	// pool is the HTTP transports of a flow run, so its requests share connections (http.reuse_connections). Nil for
 	// a send, which has one request and starts cold.
@@ -100,12 +105,15 @@ func newRunState(d Deps, seed uint64, events chan<- Event) *runner {
 		sealed: make(chan struct{}), abortedSendWait: 2 * time.Second,
 		deps: d, events: events, runID: d.NewID(), seed: seed, limits: limits, ctx: context.Background(),
 		gen:      lockedGenerator(template.NewGeneration(seed, d.Clock).Func()),
-		secrets:  &secretTracker{vault: d.Vault, environ: d.Environ},
+		secrets:  &secretTracker{vault: d.Vault, environ: d.Environ, providers: secretcmd.NewResolver(d.SecretProviders, d.SecretRunner)},
 		rng:      rand.New(rand.NewPCG(seed, seed^delaySeedSalt)), //nolint:gosec // delays need reproducibility, not unpredictability
 		limit:    defaultRunLimit,
 		laneJars: "isolated",
 	}
 	r.conns.onUncollected = r.warnUncollected
+	if r.deps.FlowAuth == nil {
+		r.deps.FlowAuth = NewFlowAuthCache()
+	}
 	if r.deps.Saved == nil {
 		r.deps.Saved = NewSaved() // kept values reach later steps of this run, and end with it
 	}

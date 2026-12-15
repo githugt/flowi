@@ -19,7 +19,15 @@ func WriteHTML(w io.Writer, r Run) error {
 	p.line(0, `<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`)
 	p.line(0, "<title>%s: %s</title>", title, html.EscapeString(r.Status))
 	p.line(0, "<style>%s</style></head><body>", htmlStyle)
-	p.line(0, `<h1>%s <span class="status %s">%s %s</span></h1>`, title, cssClass(r.Status), statusMark(r.Status, false), html.EscapeString(r.Status))
+	htmlRun(p, r, 1)
+	p.line(0, "</body></html>")
+	return p.err
+}
+
+// htmlRun writes one run: its heading (level 1 on a page of its own, 2 inside a merged page), facts and steps.
+func htmlRun(p *printer, r Run, level int) {
+	title := html.EscapeString(runTitle(r))
+	p.line(0, `<h%d>%s <span class="status %s">%s %s</span></h%d>`, level, title, cssClass(r.Status), statusMark(r.Status, false), html.EscapeString(r.Status), level)
 	p.line(0, `<table class="facts">`)
 	fact := func(k, v string) { p.line(1, "<tr><th>%s</th><td>%s</td></tr>", k, v) }
 	fact("Run", "<code>"+html.EscapeString(r.ID)+"</code>")
@@ -39,7 +47,7 @@ func WriteHTML(w io.Writer, r Run) error {
 		p.line(0, `<p class="aborted"><strong>Aborted</strong> (%s after %s); in flight: %s</p>`,
 			html.EscapeString(r.Aborted.Reason), html.EscapeString(fmt.Sprint(r.Aborted.Grace)), html.EscapeString(strings.Join(r.Aborted.Inflight, ", ")))
 	}
-	p.line(0, "<h2>Steps</h2>")
+	p.line(0, "<h%d>Steps</h%d>", level+1, level+1)
 	htmlNodes(p, r.Nodes, 0)
 	htmlDiagnostics(p, "Warnings", r.Warnings)
 	if len(r.Notes) > 0 {
@@ -57,8 +65,6 @@ func WriteHTML(w io.Writer, r Run) error {
 		}
 		p.line(0, "</table>")
 	}
-	p.line(0, "</body></html>")
-	return p.err
 }
 
 func htmlNodes(p *printer, nodes []Node, depth int) {

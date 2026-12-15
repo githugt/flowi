@@ -45,7 +45,9 @@ type SecretMoved struct {
 //
 // Before: a flagged credential came with the advice to move it to the vault by hand: find the file, make the secret,
 // type the value again, replace the text.
-func (w *Workspace) MoveValueToSecret(m MoveToSecret) (SecretMoved, error) {
+func (fa Secrets) MoveValueToSecret(m MoveToSecret) (SecretMoved, error) {
+	w := fa.w
+
 	if !slices.Contains(changes.MovableLists(), m.List) {
 		return SecretMoved{}, fmt.Errorf("this value is not in a header, a query parameter, a form field or a variable of the request, so it has to be moved by hand")
 	}
@@ -78,11 +80,11 @@ func (w *Workspace) MoveValueToSecret(m MoveToSecret) (SecretMoved, error) {
 	ref := "{{secret." + secret + "}}"
 	// The vault first, the file after: a failure between them leaves the value stored and the file as it was, and never a
 	// file that no longer holds the value with the value nowhere.
-	if err := w.DeclareSecret(m.Environment, secret, value); err != nil {
+	if err := w.Secrets().Declare(m.Environment, secret, value); err != nil {
 		return SecretMoved{}, fmt.Errorf("storing the value as the secret %s: %w", secret, err)
 	}
 	(*rows)[at].Value = scheme + ref
-	if err := w.SaveRequest(t, req, SaveOptions{Expect: sum}); err != nil {
+	if err := w.Requests().Save(t, req, SaveOptions{Expect: sum}); err != nil {
 		return SecretMoved{}, fmt.Errorf("the value is stored as the secret %s in %s, but the request could not be changed to read it: %w", secret, m.Environment, err)
 	}
 	return SecretMoved{Secret: secret, Environment: m.Environment, Reference: scheme + ref}, nil
@@ -91,7 +93,7 @@ func (w *Workspace) MoveValueToSecret(m MoveToSecret) (SecretMoved, error) {
 // checkSecretFree says the secret can be made in env: the environment exists, and no secret or variable of that name is
 // there with a value that this would replace.
 func (w *Workspace) checkSecretFree(env, secret string) error {
-	envs := w.Environments()
+	envs := w.Environments().List()
 	i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == env })
 	if i < 0 {
 		return w.envNotInWorkspace(env)
@@ -99,7 +101,7 @@ func (w *Workspace) checkSecretFree(env, secret string) error {
 	if j := slices.IndexFunc(envs[i].Vars, func(v model.EnvVar) bool { return v.Name == secret }); j >= 0 && !envs[i].Vars[j].Secret {
 		return fmt.Errorf("%q is a plain variable of the environment %q: pick another name for the secret", secret, env)
 	}
-	infos, err := w.Secrets()
+	infos, err := w.Secrets().List()
 	if err != nil {
 		return err // a locked vault: nothing can be stored, and nothing has been changed
 	}

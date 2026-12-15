@@ -222,3 +222,19 @@ func TestCardFacts_Given_a_receive_with_no_timeout_Then_the_wait_says_until_stop
 		t.Fatalf("got count %d wait %q", got.ReceiveCount, got.ReceiveWait)
 	}
 }
+
+func TestCardFacts_Given_a_fallback_in_the_address_Then_the_target_keeps_the_whole_template(t *testing.T) {
+	// Before: the card showed "/orders/{{orderId ", cut at the "?" of "??".
+	// Arrange
+	c := cardCollection()
+	c.Requests[0].Versions[0].URL = "https://shop.test/orders/{{orderId ?? 'ord_1'}}?full=1"
+	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R1"}}}
+
+	// Act
+	got := vm.CardFacts(c, n)
+
+	// Assert
+	if want := "/orders/{{orderId ?? 'ord_1'}}"; got.Target != want {
+		t.Errorf("Target = %q, want %q", got.Target, want)
+	}
+}

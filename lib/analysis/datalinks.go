@@ -98,11 +98,8 @@ func writerOf(name string, earlier []model.Node) string {
 
 // flattenNodes lists nodes and everything inside them in document order.
 func flattenNodes(list []model.Node, out []model.Node) []model.Node {
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		out = append(out, n)
-		for _, child := range n.Children() {
-			out = flattenNodes(child, out)
-		}
 	}
 	return out
 }

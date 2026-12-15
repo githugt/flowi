@@ -19,18 +19,20 @@
   --container: #4a3a2a;
   --fail: #e5534b;
   /* The colours a person may give a step (card header tile); the same in every theme, as saturated mid-tones. */
-  --c-blue: #3d6fd6; --c-green: #2e9d6a; --c-amber: #d4912a; --c-pink: #d6558a; --c-purple: #8a63d2; --c-teal: #1f9bab; --c-black: #2a2d34; --c-red: #d6453d; --c-sky: #5bc0de; --on-tile: #fff;
+  --c-blue: #3d6fd6; --c-green: #2e9d6a; --c-amber: #d4912a; --c-pink: #d6558a; --c-purple: #8560d0; --c-teal: #1f9bab; --c-black: #2a2d34; --c-red: #d2413a; --c-sky: #5bc0de; --on-tile: #fff;
+  /* The ink on each tile: white or near-black, whichever reads better (contrast.test.ts holds icons to 3:1 and badge text to 4.5:1). */
+  --on-c-blue: #fff; --on-c-green: #10131a; --on-c-amber: #10131a; --on-c-pink: #10131a; --on-c-purple: #fff; --on-c-teal: #10131a; --on-c-black: #fff; --on-c-red: #fff; --on-c-sky: #10131a;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
   :root {
     --bg: #ffffff;
-    --panel: #f7f8fa;
-    --chrome: #f1f2f5;
+    --panel: #f5f6f8;
+    --chrome: #eceef2;
     --line: rgb(0 0 0 / 0.1);
     --text: #1b1d22;
     --muted: #616874;
-    --accent: #4a63e0;
+    --accent: #3d55d6;
     --on-accent: #ffffff;
     --fail: #c62f2f; /* the dark theme's red gave 3.7:1 on white */
     --request: #dbe8fb;
@@ -56,10 +58,7 @@
 /* "System" also follows the OS's more-contrast setting: strong edges and brighter muted text, in the dark and the light scheme. A
    chosen theme is left alone. Before: only the High contrast theme did this, and it had to be picked by hand. */
 @media (prefers-contrast: more) {
-  :root:not([data-theme]) { --line: rgb(255 255 255 / 0.7); --muted: #d0d3da; }
-}
-@media (prefers-contrast: more) and (prefers-color-scheme: light) {
-  :root:not([data-theme]) { --line: rgb(0 0 0 / 0.7); --muted: #3b414d; }
+  :root:not([data-theme]) { --line: light-dark(rgb(0 0 0 / 0.7), rgb(255 255 255 / 0.7)); --muted: light-dark(#3b414d, #d0d3da); }
 }
 /* Thin scrollbars in the window's colours; the wide system ones were the one part left unthemed. */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent; }
@@ -89,26 +88,43 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   /* Tree rows, and the taller rows of lists and tables. appearance.density 'compact' shrinks all of these. */
   --row-h: max(26px, calc(var(--font-size, 13px) * 2)); --row-h-lg: max(30px, calc(var(--font-size, 13px) * 2.3));
   --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-xl: 14px; --r-pill: 999px;
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.38);
-  /* Edges and lift on filled controls and cards: a darker or lighter line, a card lifted off the page, and the drop
-     shadows of the graph's bars, edge cards and step cards (filters, for SVG). */
+  --sp-0-5: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-2-5: 10px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+  /* The width of the column a list screen keeps (.shell-page). */
+  --page-col: 820px;
+  /* Icon sizes: Icon's size="xs|sm|md|lg" (a number still works). Strokes are 2 at xs and 1.6 above, so a small icon does not blur. */
+  --ic-xs: 12px; --ic-sm: 14px; --ic-md: 16px; --ic-lg: 20px;
+  /* Three weights: running text, a label or heading, and the one thing that must stand out (a status code, a screen's name). */
+  --fw-normal: 400; --fw-strong: 600; --fw-bold: 700;
+  /* Letter-spacing: none, a hair closed up for a large figure, a hair open for a small caption, and the open one of capitals (.eyebrow) and a spelled-out code. */
+  --ls-tight: -0.01em; --ls-wide: 0.03em; --ls-caps: 0.05em; --ls-code: 0.12em;
+  /* The two typefaces the app ships (main.ts), with the system's behind them for what they lack. appearance.font and
+     appearance.mono_font replace them (lib/app/app.svelte.ts). */
+  --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Elevation, three steps, each with its own dark and light strength (light-dark follows the theme's color-scheme, so the
+     system and chosen light themes share one value): --elev-1 the slight lift of the work surface and the open tab off the frame,
+     --elev-2 a card or bar lifted off the page, --elev-3 a menu, popover or dialog. The older names below are aliases. */
+  --elev-1: 0 1px 3px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.24));
+  --elev-2: 0 1px 2px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.3)), 0 6px 18px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.38));
+  --elev-3: 0 1px 2px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 10px 28px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.38));
+  --shadow: var(--elev-3); --shadow-soft: var(--elev-1); --shadow-lift: var(--elev-2);
+  /* Edges and lift on filled controls and cards: a darker or lighter line, and the drop shadows of the graph's bars, edge
+     cards and step cards (filters, for SVG). */
   --shade: rgb(0 0 0 / 0.22); --shine: rgb(255 255 255 / 0.2);
-  --shadow-lift: 0 6px 18px rgb(0 0 0 / 0.38);
-  --float: drop-shadow(0 2px 8px rgb(0 0 0 / 0.28));
-  --float-node: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3)) drop-shadow(0 6px 14px rgb(0 0 0 / 0.22));
-  --float-node-hover: drop-shadow(0 2px 2px rgb(0 0 0 / 0.34)) drop-shadow(0 10px 20px rgb(0 0 0 / 0.28));
+  --float: drop-shadow(0 2px 8px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.28)));
+  --float-node: drop-shadow(0 1px 1px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.3))) drop-shadow(0 6px 14px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.22)));
+  --float-node-hover: drop-shadow(0 2px 2px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.34))) drop-shadow(0 10px 20px light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.28)));
   /* The surface ladder. Depth comes from steps of lightness, not from borders. --chrome is the window's frame
      (sidebar, tab strip, footer), --bg the pane that holds the work, --panel a card, field or popup on that pane,
      --raised something lifted (the open tab, a segmented control's selection) and --sunk a well for code and
      output. Themes that name only --bg and --panel get a --chrome, --raised and --sunk derived from them. */
   --raised: color-mix(in srgb, var(--panel) 93%, var(--text));
-  --raised-2: var(--raised);
   --raised-3: color-mix(in srgb, var(--panel) 86%, var(--text));
   --sunk: color-mix(in srgb, var(--chrome) 55%, var(--bg));
   /* A stronger line, for a field that must read as an edge. */
   --line-strong: color-mix(in srgb, var(--text) 14%, transparent);
+  /* The edge of an input, select or textarea: a field must read as a field (about 2:1 on its pane, stronger than --line). */
+  --line-field: color-mix(in srgb, var(--text) 24%, transparent);
   /* Hover is a neutral tint, selection a tint of the accent, so the two never look alike. */
   --tint-hover: color-mix(in srgb, var(--text) 6%, transparent);
   --tint-sel: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -130,7 +146,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 /* A menu or popover fades in and rises 4 px: one animation for all of them. The reduced-motion rule below makes it instant. */
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px); } }
 .pop-in { animation: pop-in var(--t-fast) var(--ease-out); }
-/* A status that changed (lib/motion.ts `changed`): the row tints in the new status's colour and fades back over --t-wash,
+/* A status that changed (lib/ui/motion.ts `changed`): the row tints in the new status's colour and fades back over --t-wash,
    and the mark inside it (.pingmark) sends out one ring. `data-changed` names the tone; the action restarts the animation. */
 @keyframes wash { 0%, 35% { background-color: var(--wash, color-mix(in srgb, var(--accent) 28%, transparent)); } }
 @keyframes ping { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(3); } }
@@ -148,14 +164,11 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 /* A dot that breathes while something is running (the chain builder's step in flight). The reduced-motion rule below runs it once. */
 @keyframes blink { 50% { opacity: .35; } }
 .blink { animation: blink 1.2s ease-in-out infinite; }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); } }
-:root[data-mode='light'] { --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 28px rgb(0 0 0 / 0.12); }
 /* The themes that name only --bg and --panel get a frame derived from --bg: darker than the pane, and in the light
    themes only a touch, not nearly black. */
 :root[data-theme='solarized-dark'], :root[data-theme='nord'], :root[data-theme='anuppuccin-dark'] { --chrome: color-mix(in srgb, var(--bg) 62%, black); }
 :root[data-theme='high-contrast'] { --chrome: #000000; }
 :root[data-theme='solarized-light'], :root[data-theme='anuppuccin-light'] { --chrome: color-mix(in srgb, var(--bg) 92%, var(--text)); }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --chrome: #f1f2f5; } }
 
 /* Interaction states for every control. Each selector sits inside :where(), so it has no specificity of its own:
    a component's own background, transition or transform for the same control always wins, and only controls
@@ -175,17 +188,33 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; }
 }
 
+/* Text utilities shared by many screens. A screen that needs something different declares its own rule, which wins. */
+.muted { color: var(--muted); }
+.muted-note { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
+.err { color: var(--fail-text); }
+.spacer { flex: 1; }
+/* A small caption in capitals over a group (a figure's name, a section): 11 px is for bold or capitals only, and this is both. */
+.eyebrow { font-size: var(--fs-xs); font-weight: var(--fw-strong); text-transform: uppercase; letter-spacing: var(--ls-caps); color: var(--muted); }
+/* Figures that change (a time, a size, a count) keep one width per digit, so a column of them does not shimmer. */
+.num { font-variant-numeric: tabular-nums; }
+
 /* A small count beside a tab or heading ("Messages 3"): muted until the tab is the open one. */
-.count { display: inline-block; min-width: 16px; box-sizing: border-box; margin-left: 6px; padding: 0 5px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text); font: 600 var(--fs-xs)/16px var(--font, system-ui); text-align: center; }
+.count { display: inline-block; min-width: 16px; box-sizing: border-box; margin-left: var(--sp-1-5); padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text); font: var(--fw-strong) var(--fs-xs)/16px var(--font, system-ui); font-variant-numeric: tabular-nums; text-align: center; }
 .active > .count, .on > .count, [aria-selected='true'] > .count { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 
-/* Status colours. The dark set is the default; light themes get a darker set that reads on white. */
+/* Status colours: each is light-dark(light, dark), one definition for the system theme and the chosen ones (it follows the root's color-scheme, which every light theme sets). The light half is darker, to read on white. */
 :root {
-  --ok: #4caf84; --warn: #e0a43a; --dirty: #f0a35e; --info: #5eb0ef; --literal: #c586c0; --pending: #e0c34a; --data: #a78bfa;
+  --ok: light-dark(#156b46, #4caf84); --warn: light-dark(#895306, #e0a43a); --dirty: light-dark(#944a09, #f0a35e); --info: light-dark(#0c6780, #5eb0ef); --literal: light-dark(#8a3e9e, #c586c0); --pending: light-dark(#745c00, #e0c34a); --data: light-dark(#6d28d9, #a78bfa);
+  
   /* The status colours as 16% tints, for pills and badges: a status is the colour on its own tint, plus a shape. */
   --ok-t: color-mix(in srgb, var(--ok) 16%, transparent); --warn-t: color-mix(in srgb, var(--warn) 16%, transparent);
   --fail-t: color-mix(in srgb, var(--fail) 16%, transparent); --info-t: color-mix(in srgb, var(--info) 16%, transparent);
   --data-t: color-mix(in srgb, var(--data) 16%, transparent);
+  /* The failure colour as small text, on a surface or on its own tint: --fail leans toward the text colour until it reads at 4.5:1
+     in the dark, light and high-contrast themes. A fill, dot or line stays --fail. */
+  --fail-text: color-mix(in srgb, var(--fail) 35%, var(--text));
+  /* The same for the other status colours as text on their own tint (a Status pill): a 16% tint of the colour under it costs it about a third of its contrast. */
+  --ok-text: color-mix(in srgb, var(--ok) 35%, var(--text)); --warn-text: color-mix(in srgb, var(--warn) 35%, var(--text)); --info-text: color-mix(in srgb, var(--info) 35%, var(--text)); --data-text: color-mix(in srgb, var(--data) 35%, var(--text));
   /* The send button, one colour per mode. Each keeps white text at 4.5:1 or better; the accent
      itself (#6ea8fe) gave white text only about 2.3:1, which read as washed out. */
   --act-send: #2f6fe0; --act-receive: #0e7d6b; --act-both: #7a4fd6; --on-act: #fff;
@@ -196,31 +225,23 @@ svg.view-moving * { filter: none !important; transition: none !important; }
    The stops and the ink are reset here too, or a swatch would inherit the root's choice: every swatch showed the
    picked colour, and the outline's blue ink. */
 :root, [data-send] {
-  --send-a: #d4541a; --send-b: #c0365a; --on-send: #fff;
+  --send-a: #c94a16; --send-b: #c0365a; --on-send: #fff;
   --send-fill: linear-gradient(135deg, var(--send-a), var(--send-b));
   --send-glow: color-mix(in srgb, var(--send-b) 30%, transparent);
   --send-edge: inset 0 1px 0 rgb(255 255 255 / 0.25);
   /* The everyday primary button: the accent running slightly toward the data colour, no glow. */
   --primary-fill: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 72%, var(--data))); --on-primary: var(--on-accent);
 }
-[data-send='violet'] { --send-a: #5a78ee; --send-b: #8a63d8; }
-[data-send='emerald'] { --send-a: #1f9e70; --send-b: #157a57; }
-[data-send='cyan'] { --send-a: #0f8fb0; --send-b: #3a62d6; }
+[data-send='violet'] { --send-a: #4c68e6; --send-b: #7a52c8; }
+[data-send='emerald'] { --send-a: #17805a; --send-b: #157a57; }
+[data-send='cyan'] { --send-a: #0b7894; --send-b: #3a62d6; }
 /* An outline: the accent on its own tint, with a soft glow. */
 [data-send='outline'] { --send-fill: var(--tint-accent); --on-send: var(--accent); --send-glow: color-mix(in srgb, var(--accent) 35%, transparent); --send-edge: inset 0 0 0 1px var(--accent); }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --ok: #156b46; --warn: #895306; --dirty: #944a09; --info: #0c6780; --literal: #8a3e9e; --pending: #745c00; --data: #6d28d9; } }
-:root[data-mode='light'] {
-  --ok: #156b46; --warn: #895306; --dirty: #944a09; --info: #0c6780; --literal: #8a3e9e; --pending: #745c00; --data: #6d28d9;
-}
 :root[data-theme='high-contrast'], :root[data-theme='high-contrast'][data-send] { --on-accent: #000; --act-send: var(--accent); --act-receive: var(--accent); --act-both: var(--accent); --on-act: #000; --send-fill: var(--accent); --on-send: #000; --send-glow: transparent; --send-edge: inset 0 0 0 1px var(--text); }
 
-/* Syntax colours for code (bodies, messages, schemas, snippets): lib/highlight.ts and the code editor mark
+/* Syntax colours for code (bodies, messages, schemas, snippets): lib/code/highlight.ts and the code editor mark
    text with tok-* classes. Templates use --literal, as they do in the address field. */
-:root { --syn-key: #79b8ff; --syn-string: #9ece6a; --syn-number: #ff9e64; --syn-atom: #56b6c2; --syn-punct: var(--muted); }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --syn-key: #0b5cad; --syn-string: #2f7d32; --syn-number: #b45309; --syn-atom: #0e7490; } }
-:root[data-mode='light'] {
-  --syn-key: #0b5cad; --syn-string: #2f7d32; --syn-number: #b45309; --syn-atom: #0e7490;
-}
+:root { --syn-key: light-dark(#0b5cad, #79b8ff); --syn-string: light-dark(#2f7d32, #9ece6a); --syn-number: light-dark(#b45309, #ff9e64); --syn-atom: light-dark(#0e7490, #56b6c2); --syn-punct: var(--muted); }
 .tok-propertyName { color: var(--syn-key); }
 .tok-string { color: var(--syn-string); }
 .tok-propertyName.tok-string, .tok-propertyName .tok-string { color: var(--syn-key); }
@@ -232,6 +253,9 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 .tok-template * { color: var(--literal); } /* the editor nests a string's own span inside the mark */
 
 html, body, #app { height: 100%; margin: 0; }
+/* What is typed is what shows: both typefaces would join "!=" or "->" into one sign, which misleads in a URL, a body or a
+   rule. !important, because any `font:` shorthand turns ligatures back on. */
+*, *::before, *::after { font-variant-ligatures: none !important; }
 
 /* One visible focus ring for keyboard users everywhere; fields show it whenever they hold the caret. */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -240,11 +264,11 @@ html, body, #app { height: 100%; margin: 0; }
 /* A field shows a ring, not an outline: a hairline of the accent and a soft halo, kept inside the field's own corners. */
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--tint-accent); }
 /* The native menu of a select (WebKit) takes the option's own font and fell back to a serif; name the stack outright. */
-option, optgroup { font-family: var(--font, -apple-system), BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-weight: 400; }
+option, optgroup { font-family: var(--font), system-ui, sans-serif; font-weight: var(--fw-normal); }
 body {
   background: var(--bg);
   color: var(--text);
-  font: var(--font-size, 13px)/1.4 var(--font, -apple-system), BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font: var(--font-size, 13px)/1.4 var(--font), system-ui, sans-serif;
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
@@ -257,13 +281,19 @@ body {
 
 /* The shell of a list screen (Authentications, Blueprints): the page, its note, a card for each entry with a top row
    and tags. One place for the padding and card look, so the screens do not each style themselves. */
-.shell-page { position: absolute; inset: 0; overflow: auto; padding: 28px 32px 56px; max-width: 820px; }
-.shell-note { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 4px; }
-.shell-card { border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); padding: 8px 12px; margin: 8px 0; }
-.shell-top { display: flex; align-items: center; gap: 10px; }
+/* The scroller fills the tab (its scrollbar at the window's edge); the 820px column is kept by padding, which is a share of the scroller's width. */
+.shell-page { position: absolute; inset: 0; overflow: auto; padding: calc(var(--sp-6) + var(--sp-1)) max(var(--sp-8), calc(100% - calc(var(--page-col) + var(--sp-8)))) calc(var(--sp-8) + var(--sp-6)) var(--sp-8); }
+.shell-note { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1); }
+.shell-card { border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); padding: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; }
+.shell-top { display: flex; align-items: center; gap: var(--sp-2-5); }
 .shell-spacer { flex: 1; }
-.shell-tag { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 8px; color: var(--muted); }
+.shell-tag { font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 0 var(--sp-2); color: var(--muted); }
 
+/* Simple (appearance.view) gives controls more room to aim at: 32px targets, 28px small ones, a taller row. Advanced keeps the sizes
+   above, so nothing about today's window changes there; compact below still wins when it is chosen. */
+:root[data-view='simple'] {
+  --ctl-h: max(32px, calc(var(--font-size, 13px) * 2.45)); --ctl-h-sm: max(28px, calc(var(--font-size, 13px) * 2.15)); --row-h: max(30px, calc(var(--font-size, 13px) * 2.3));
+}
 /* appearance.density: compact trades room for how much fits on screen; type sizes stay as they are. */
 :root[data-density='compact'] {
   --ctl-h: max(24px, calc(var(--font-size, 13px) * 1.85)); --ctl-h-sm: max(20px, calc(var(--font-size, 13px) * 1.55)); --row-h: max(22px, calc(var(--font-size, 13px) * 1.7)); --row-h-lg: max(26px, calc(var(--font-size, 13px) * 2));
@@ -277,7 +307,7 @@ body {
   --request: #1f3a5f; --strip: #3a2f5f; --action: #2f4a3a; --container: #4a3a2a; color-scheme: dark;
 }
 [data-theme='light'], [data-theme='flowi-light'] {
-  --bg: #ffffff; --panel: #f7f8fa; --chrome: #f1f2f5; --line: rgb(0 0 0 / 0.1); --text: #1b1d22; --muted: #616874; --accent: #4a63e0; --on-accent: #ffffff; --fail: #c62f2f;
+  --bg: #ffffff; --panel: #f5f6f8; --chrome: #eceef2; --line: rgb(0 0 0 / 0.1); --text: #1b1d22; --muted: #616874; --accent: #3d55d6; --on-accent: #ffffff; --fail: #c62f2f;
   --request: #dbe8fb; --strip: #e6defa; --action: #dcf0e3; --container: #f6e8d6; color-scheme: light;
 }
 [data-theme='high-contrast'] {
@@ -305,43 +335,36 @@ body {
 }
 
 [data-theme='anuppuccin-light'] {
-  --bg: #eff1f5; --panel: #e6e9ef; --line: #ccd0da; --text: #4c4f69; --muted: #5c5f77; --accent: #1c58e0; --on-accent: #ffffff;
+  --bg: #eff1f5; --panel: #e6e9ef; --line: #ccd0da; --text: #4c4f69; --muted: #5c5f77; --accent: #1a53d6; --on-accent: #ffffff;
   --request: #d4e1fb; --strip: #e3dcf7; --action: #d9efdf; --container: #f5e6d3; --fail: #c00c33; color-scheme: light;
 }
 
 /* Colours of the verbs (HTTP methods and message protocols); the light set reads on a light background. */
-:root { --v-GET: #35c58a; --v-POST: #f4b84a; --v-PUT: #60a5fa; --v-PATCH: #b59af7; --v-DELETE: #f06470; --v-QUERY: #e0b0ff; --v-WS: #2dd4bf; --v-SSE: #38bdf8; --v-MQTT: #ff8a5b; --v-KAFKA: #e879f9; --v-AMQP: #a3e635; --v-NATS: #818cf8; --v-GRPC: #5eead4; --v-GQL: #f472b6; --v-SQL: #f2c14e; --v-REDIS: #ff6b6b; --v-SQS: #fb923c; --v-SNS: #fb7185; --v-BUS: #4aa8ff; --v-PUBSUB: #22d3ee; --v-OTHER: #a7b3c6; --v-POSTGRES: #6aa3f0; --v-MYSQL: #f0a03c; --v-MARIADB: #d4838f; --v-SQLITE: #5fd0c5; --v-CSV: #7bd88f; --v-XLSX: #3dbb7a; --v-PARQUET: #b79cf7; }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --v-GET: #147d57; --v-POST: #8a5700; --v-PUT: #245ddb; --v-PATCH: #7042b8; --v-DELETE: #c43142; --v-QUERY: #8e3fb8; --v-WS: #0f766e; --v-SSE: #0369a1; --v-MQTT: #b4441a; --v-KAFKA: #a21caf; --v-AMQP: #4d7c0f; --v-NATS: #4338ca; --v-GRPC: #0f766e; --v-GQL: #be185d; --v-SQL: #966800; --v-REDIS: #b91c1c; --v-SQS: #b45309; --v-SNS: #be123c; --v-BUS: #0b5cad; --v-PUBSUB: #0e7490; --v-OTHER: #536178; --v-POSTGRES: #2f5fb8; --v-MYSQL: #9a5a00; --v-MARIADB: #a8485a; --v-SQLITE: #0f766e; --v-CSV: #2f7d3c; --v-XLSX: #12784a; --v-PARQUET: #6d3fc4; } }
-:root[data-mode='light'] { --v-GET: #147d57; --v-POST: #8a5700; --v-PUT: #245ddb; --v-PATCH: #7042b8; --v-DELETE: #c43142; --v-QUERY: #8e3fb8; --v-WS: #0f766e; --v-SSE: #0369a1; --v-MQTT: #b4441a; --v-KAFKA: #a21caf; --v-AMQP: #4d7c0f; --v-NATS: #4338ca; --v-GRPC: #0f766e; --v-GQL: #be185d; --v-SQL: #966800; --v-REDIS: #b91c1c; --v-SQS: #b45309; --v-SNS: #be123c; --v-BUS: #0b5cad; --v-PUBSUB: #0e7490; --v-OTHER: #536178; --v-POSTGRES: #2f5fb8; --v-MYSQL: #9a5a00; --v-MARIADB: #a8485a; --v-SQLITE: #0f766e; --v-CSV: #2f7d3c; --v-XLSX: #12784a; --v-PARQUET: #6d3fc4; }
+:root { --v-GET: light-dark(#147d57, #35c58a); --v-POST: light-dark(#8a5700, #f4b84a); --v-PUT: light-dark(#245ddb, #60a5fa); --v-PATCH: light-dark(#7042b8, #b59af7); --v-DELETE: light-dark(#c43142, #f06470); --v-QUERY: light-dark(#8e3fb8, #e0b0ff); --v-WS: light-dark(#0f766e, #2dd4bf); --v-SSE: light-dark(#0369a1, #38bdf8); --v-MQTT: light-dark(#b4441a, #ff8a5b); --v-KAFKA: light-dark(#a21caf, #e879f9); --v-AMQP: light-dark(#4d7c0f, #a3e635); --v-NATS: light-dark(#4338ca, #818cf8); --v-GRPC: light-dark(#0f766e, #5eead4); --v-GQL: light-dark(#be185d, #f472b6); --v-SQL: light-dark(#966800, #f2c14e); --v-REDIS: light-dark(#b91c1c, #ff6b6b); --v-SQS: light-dark(#b45309, #fb923c); --v-SNS: light-dark(#be123c, #fb7185); --v-BUS: light-dark(#0b5cad, #4aa8ff); --v-PUBSUB: light-dark(#0e7490, #22d3ee); --v-OTHER: light-dark(#536178, #a7b3c6); --v-POSTGRES: light-dark(#2f5fb8, #6aa3f0); --v-MYSQL: light-dark(#9a5a00, #f0a03c); --v-MARIADB: light-dark(#a8485a, #d4838f); --v-SQLITE: light-dark(#0f766e, #5fd0c5); --v-CSV: light-dark(#2f7d3c, #7bd88f); --v-XLSX: light-dark(#12784a, #3dbb7a); --v-PARQUET: light-dark(#6d3fc4, #b79cf7); }
 
 /* Development statuses (model.StatusColors): a status is drawn in one of these, never in a colour of its own, so every
-   one can be held to 4.5:1 on every theme's frame, pane and panel (lib/devstatus.test.ts). The dark set is the default;
-   the light set reads on the light themes. */
-:root { --st-gray: #aab2c0; --st-blue: #90b4ff; --st-sky: #5fc3ee; --st-teal: #3fc7b5; --st-green: #4fc58a; --st-amber: #e6b04a; --st-red: #ff9d93; --st-pink: #f693bb; --st-purple: #c3a9ff; }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --st-gray: #5b6472; --st-blue: #2459c7; --st-sky: #0a6b8f; --st-teal: #0a7165; --st-green: #17703f; --st-amber: #8a5a00; --st-red: #b42318; --st-pink: #b3306a; --st-purple: #6a3fc0; } }
-:root[data-mode='light'] { --st-gray: #5b6472; --st-blue: #2459c7; --st-sky: #0a6b8f; --st-teal: #0a7165; --st-green: #17703f; --st-amber: #8a5a00; --st-red: #b42318; --st-pink: #b3306a; --st-purple: #6a3fc0; }
+   one can be held to 4.5:1 on every theme's frame, pane and panel (lib/tree/devstatus.test.ts). Each is light-dark(light, dark): one definition for the
+   system theme and the chosen ones; the light half reads on the light themes. */
+:root { --st-gray: light-dark(#5b6472, #aab2c0); --st-blue: light-dark(#2459c7, #90b4ff); --st-sky: light-dark(#0a6b8f, #5fc3ee); --st-teal: light-dark(#0a7165, #3fc7b5); --st-green: light-dark(#17703f, #4fc58a); --st-amber: light-dark(#8a5a00, #e6b04a); --st-red: light-dark(#b42318, #ff9d93); --st-pink: light-dark(#b3306a, #f693bb); --st-purple: light-dark(#6a3fc0, #c3a9ff); }
 
 /* Flows have a pill too. */
-:root { --v-FLOW: #e0b0ff; }
-@media (prefers-color-scheme: light) { :root:not([data-theme]) { --v-FLOW: #7e22ce; } }
-:root[data-mode='light'] { --v-FLOW: #7e22ce; }
+:root { --v-FLOW: light-dark(#7e22ce, #e0b0ff); }
 
 /* Fields: one look for every select, text input and textarea. The selector sits inside :where(), so a component
    that wants a bare or denser field only has to say what differs. Text in a field can be selected, though the
    body's cannot. */
 :where(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])) {
-  box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md);
-  padding: 4px 8px; font: inherit; -webkit-user-select: text; user-select: text;
+  box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line-field); border-radius: var(--r-md);
+  padding: var(--sp-1) var(--sp-2); font: inherit; -webkit-user-select: text; user-select: text;
   transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);
 }
-:where(select, textarea, input):where(:hover:not(:focus, :disabled)) { border-color: var(--line-strong); }
+:where(select, textarea, input):where(:hover:not(:focus, :disabled)) { border-color: color-mix(in srgb, var(--text) 45%, transparent); }
 :where(select, textarea, input):where(:disabled) { opacity: var(--op-disabled-field); }
 :where(select, textarea, input)::placeholder { color: var(--muted); }
-/* A select draws the app's own chevron in place of the platform's arrow. The room for it is !important, so a component
-   that sets its own padding shorthand cannot put text under the chevron. */
-select { appearance: none; -webkit-appearance: none; padding-right: 26px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(140 146 158)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 7px center; background-size: 14px; }
+/* A select drops the platform's arrow (Select.svelte draws the chevron, as a mask painted in --muted). The room for it is !important, so a component that sets its own padding shorthand cannot put text under the chevron. */
+select { appearance: none; -webkit-appearance: none; padding-right: calc(var(--sp-6) + var(--sp-0-5)) !important; }
 
 /* ui.hide_sensitive: values marked .sensitive are blurred for a talk or a screenshot. Only a screen filter: the text is
    still in the page, so it cannot be selected or focused into view by accident, but it is not removed. */
-:root[data-hide-sensitive='true'] .sensitive { filter: blur(6px); user-select: none; }
+:root[data-hide-sensitive='true'] .sensitive { filter: blur(6px); -webkit-user-select: none; user-select: none; }
 :root[data-hide-sensitive='true'] .sensitive :where(input, textarea) { pointer-events: none; }

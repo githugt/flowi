@@ -45,10 +45,10 @@ func newWorkspaceLsCommand(i do.Injector) *cobra.Command {
 
 func printMounts(cmd *cobra.Command, s *Session) error {
 	names := map[model.ID]string{}
-	for _, c := range s.Workspace.Collections() {
+	for _, c := range s.Workspace.Collections().List() {
 		names[c.Manifest.ID] = c.Manifest.Name
 	}
-	missing := s.Workspace.Missing()
+	missing := s.Workspace.Collections().Missing()
 	tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tNAME\tPATH\tSTATUS")
 	for _, m := range s.Workspace.Model().Collections {
@@ -71,7 +71,7 @@ func newWorkspaceMountCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			m, err := s.Workspace.Mount(args[0])
+			m, err := s.Workspace.Collections().Mount(args[0])
 			if err != nil {
 				return err
 			}
@@ -91,7 +91,7 @@ func newWorkspaceUnmountCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.Unmount(model.ID(args[0])); err != nil {
+			if err := s.Workspace.Collections().Unmount(model.ID(args[0])); err != nil {
 				return err
 			}
 			cmd.Printf("Unmounted %s\n", args[0])
@@ -110,7 +110,7 @@ func newWorkspaceLocateCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.Relocate(model.ID(args[0]), args[1]); err != nil {
+			if err := s.Workspace.Collections().Relocate(model.ID(args[0]), args[1]); err != nil {
 				return err
 			}
 			cmd.Printf("Located %s at %s\n", args[0], args[1])

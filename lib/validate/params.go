@@ -21,8 +21,8 @@ import (
 func checkParams(ix *index) diag.List {
 	specs := sites.SpecsByType()
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			if spec, ok := specs[n.Value.Type]; ok {
 				out = append(out, nodeParamProblems(n, spec)...)
 			}

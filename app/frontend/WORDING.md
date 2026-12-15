@@ -30,8 +30,8 @@ A confirmation says what goes, what stays, and whether **Undo** brings it back:
 - A **step** is a box on the canvas. The file format calls it a node; messages for people say "step".
 - A **branch** is one of the paths of a Route or a Group. Do not say "lane" or "strip" in text.
 - **Drafts** is the place for requests and flows that are not in a collection folder yet.
-- A **request** has **versions**; the footer says "Request ver. 2", the application says "Flowi v1.4".
-- Explain a term the first time it matters, from `lib/glossary.ts`: Arazzo, drift, seed, digest.
+- A **request** has **variants** (not "versions"); the footer says "Variant 2"; the build number is in About.
+- Explain a term the first time it matters, from `lib/home/glossary.ts`: Arazzo, drift, seed, digest.
 
 ## Labels and placeholders
 
@@ -45,3 +45,14 @@ A confirmation says what goes, what stays, and whether **Undo** brings it back:
 - Use the window's words (step, name), not the file's (node, id).
 - Do not blame the person ("you entered…"); say what is wrong with the value.
 - Count with `plural()`: "1 step", "2 steps", "0 steps".
+
+## One name per thing
+
+- **Scenario**: a named set of changes laid over a request (the file format and the CLI call it an overlay). **OpenAPI
+  Overlay** is the other thing, a file that edits an API description; the two are never offered side by side.
+- **Assertions**: the rules a response must meet (the Assert section). **Analyze**: a flow's matrix, access, drift and
+  sequence tools. **API coverage & contract**: the screen that measures coverage and a spec change. **Problems**: what
+  Flowi finds wrong. "Check" alone means none of these.
+- **Usage reporting**: what is sent to the project, never "Telemetry".
+- **Build / Environments / Run / Quality**: the four areas of the tools; a tool is named the same in the rail, the
+  menus and the palette (`lib/app/screens.ts` is the one list).

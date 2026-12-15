@@ -76,6 +76,7 @@ func (s *RequestService) SelectFlowiOverlay(node, name string) {
 // FlowiOverlayDiff lists what saving the working copy as a flowi overlay
 // would store, for the save dialog.
 func (s *RequestService) FlowiOverlayDiff(node string) (FlowiOverlayDiffView, error) {
+	w := s.app.watch()
 	done := make(chan struct {
 		v   FlowiOverlayDiffView
 		err error
@@ -99,7 +100,10 @@ func (s *RequestService) FlowiOverlayDiff(node string) (FlowiOverlayDiffView, er
 			}{v, err}
 		})
 	})
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return FlowiOverlayDiffView{}, werr
+	}
 	return r.v, r.err
 }
 
@@ -109,12 +113,16 @@ func (s *RequestService) FlowiOverlayDiff(node string) (FlowiOverlayDiffView, er
 // overlay's file has comments the rewrite would lose: ask, then call it again
 // with dropComments.
 func (s *RequestService) SaveAsFlowiOverlay(node, name, description string, shared []int, dropComments bool) (needsConfirm bool, err error) {
+	w := s.app.watch()
 	done := make(chan error, 1)
 	s.with(node, func(o *openRequest) {
 		in := flowi.SaveOverlayInput{Name: name, Description: description, Shared: shared}
 		o.req.SaveAsOverlay(in, dropComments, func(err error) { done <- err })
 	})
-	err = <-done
+	err, werr := await(w, done)
+	if werr != nil {
+		return false, werr
+	}
 	if vm.IsDropsComments(err) {
 		return true, nil
 	}
@@ -156,7 +164,7 @@ func (s *RequestService) FlowiOverlayText(node, name string) (string, error) {
 		return "", err
 	}
 	var text string
-	s.app.actor.Do(func() { text, err = s.app.backend.OverlayText(collection, name) })
+	text, err = s.app.backend.OverlayText(collection, name)
 	return text, err
 }
 
@@ -165,7 +173,7 @@ func (s *RequestService) FlowiOverlayText(node, name string) (string, error) {
 func (s *RequestService) SaveFlowiOverlayText(node, name, text string) string {
 	collection, err := s.collectionOf(node)
 	if err == nil {
-		s.app.actor.Do(func() { err = s.app.backend.WriteOverlayText(collection, name, text) })
+		err = s.app.backend.WriteOverlayText(collection, name, text)
 	}
 	if err != nil {
 		return vm.ErrorText(err)
@@ -208,14 +216,9 @@ func flowsUsingOverlay(c model.Collection, name string) []string {
 }
 
 func nodesUseOverlay(list []model.Node, name string) bool {
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		if n.Request != nil && n.Request.Overlay == name {
 			return true
-		}
-		for _, child := range n.Children() {
-			if nodesUseOverlay(child, name) {
-				return true
-			}
 		}
 	}
 	return false
@@ -227,7 +230,7 @@ func (s *RequestService) DeleteFlowiOverlay(node, name string) error {
 	if err != nil {
 		return err
 	}
-	s.app.actor.Do(func() { err = s.app.backend.DeleteOverlay(collection, name) })
+	err = s.app.backend.DeleteOverlay(collection, name)
 	if err != nil {
 		return err
 	}
@@ -257,7 +260,7 @@ func (s *RequestService) ExportFlowiOverlay(node, name string) (SpecExportView, 
 		return SpecExportView{}, err
 	}
 	var res flowi.OverlayExport
-	s.app.actor.Do(func() { res, err = s.app.backend.ExportOverlayAsSpec(collection, name) })
+	res, err = s.app.backend.ExportOverlayAsSpec(collection, name)
 	if err != nil {
 		return SpecExportView{}, err
 	}
@@ -291,7 +294,7 @@ func (s *RequestService) SaveSpecExport(file, text string) (string, error) {
 		return "", err
 	}
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		return "", fmt.Errorf("saving the overlay: %w", err)
+		return "", fmt.Errorf("saving the OpenAPI Overlay: %w", err)
 	}
 	return path, nil
 }

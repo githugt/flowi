@@ -71,7 +71,7 @@ func (x *execution) checkGraphQLErrors(requestBody string) {
 	if x.record == nil {
 		return
 	}
-	x.reportGraphQLErrors([]any{x.record.Body.JSON}, requestBody)
+	x.reportGraphQLErrors([]any{x.record.Body.Parsed()}, requestBody)
 }
 
 // reportGraphQLErrors is checkGraphQLErrors for the answers it is given: the response of a query, or the events of a

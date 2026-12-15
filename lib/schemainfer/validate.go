@@ -23,11 +23,14 @@ type Violation struct {
 
 const resourceURL = "flowi://schema.json"
 
-// Validate checks sample (decoded JSON) against schema. Formats are asserted
-// (a date-time that is not one is a violation). A schema that does not compile
-// is ErrBadSchema. Nothing is cached: schemas are small and rarely checked
-// more than once per send.
-func Validate(schema Schema, sample any) ([]Violation, error) {
+// Compiled is a schema compiled for checking samples; it can be kept and used again, and from several goroutines.
+type Compiled struct {
+	schema *jsonschema.Schema
+}
+
+// Compile prepares schema for Validate. Formats are asserted (a date-time that is not one is a violation). A schema
+// that does not compile is ErrBadSchema.
+func Compile(schema Schema) (*Compiled, error) {
 	c := jsonschema.NewCompiler()
 	c.AssertFormat()
 	if err := c.AddResource(resourceURL, map[string]any(schema)); err != nil {
@@ -37,7 +40,22 @@ func Validate(schema Schema, sample any) ([]Violation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBadSchema, err)
 	}
-	err = compiled.Validate(sample)
+	return &Compiled{schema: compiled}, nil
+}
+
+// Validate checks sample (decoded JSON) against schema: Compile and Compiled.Validate in one step. Callers that
+// check the same schema again and again keep the Compiled instead.
+func Validate(schema Schema, sample any) ([]Violation, error) {
+	compiled, err := Compile(schema)
+	if err != nil {
+		return nil, err
+	}
+	return compiled.Validate(sample)
+}
+
+// Validate checks sample (decoded JSON) against the compiled schema.
+func (c *Compiled) Validate(sample any) ([]Violation, error) {
+	err := c.schema.Validate(sample)
 	var verr *jsonschema.ValidationError
 	if err == nil {
 		return nil, nil

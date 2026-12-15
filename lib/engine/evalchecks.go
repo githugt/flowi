@@ -49,8 +49,8 @@ func responseScope(rec Record) template.Scope {
 // responseOf is the response as a request's extractions and checks see it, from a stored record.
 func responseOf(rec Record) nodes.Response {
 	var body any = rec.Body.Text
-	if rec.Body.JSON != nil {
-		body = scopeValue(rec.Body.JSON)
+	if rec.Body.Parsed() != nil {
+		body = rec.Body.Scoped()
 	}
 	return nodes.Response{Status: rec.Status, Header: headerOf(&rec), Body: body, Text: rec.Body.Text, Time: rec.Timings.Total}
 }

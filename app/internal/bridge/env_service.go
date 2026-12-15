@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/githugt/flowi/lib/model"
 
@@ -20,6 +21,10 @@ type EnvRow struct {
 	Override  bool   `json:"override"`
 	// Kind is how Value is read: "" text, "number", "boolean" or "json" (an object or list).
 	Kind string `json:"kind"`
+	// Provider and Ref: a secret read from an external provider (a name from the personal secrets.providers) with this
+	// reference, instead of from the vault. Both or neither.
+	Provider string `json:"provider"`
+	Ref      string `json:"ref"`
 }
 
 // EnvView is an open environment as its screen shows it.
@@ -36,12 +41,22 @@ type EnvView struct {
 	OnDisk    bool     `json:"onDisk"`
 	NeedsDrop bool     `json:"needsDrop"`
 	Error     string   `json:"error,omitempty"`
+	// Providers are the names defined in the personal setting secrets.providers, which a secret may be read from. They
+	// are defined only there: no screen of a collection or an environment defines or changes one.
+	Providers []string `json:"providers"`
+	// ProvidersNote says where providers are defined, and that none is yet when the list is empty.
+	ProvidersNote string `json:"providersNote"`
 }
 
 // EnvironmentService is the set of environments open in the window.
 type EnvironmentService struct {
 	app  *App
 	envs map[string]*vm.Environment // by tree node id; used on the actor only
+
+	usedMu  sync.Mutex
+	usedGen uint64 // the workspace generation usedNames was worked out for
+	usedOK  bool
+	used    []string
 }
 
 // Open opens the environment of a tree node, or returns the one already
@@ -99,7 +114,7 @@ func (s *EnvironmentService) SetRows(node string, rows []EnvRow) {
 	s.with(node, func(e *vm.Environment) {
 		out := make([]vm.EnvVarRow, len(rows))
 		for i, r := range rows {
-			out[i] = vm.EnvVarRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: model.VarKind(r.Kind)}
+			out[i] = vm.EnvVarRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: model.VarKind(r.Kind), Provider: r.Provider, Ref: r.Ref}
 		}
 		e.SetRows(out)
 	})
@@ -128,9 +143,9 @@ func (s *EnvironmentService) Revert(node string) {
 func envViewOf(node string, e *vm.Environment) EnvView {
 	rows := make([]EnvRow, 0)
 	for _, r := range e.Rows() {
-		rows = append(rows, EnvRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: string(r.Kind)})
+		rows = append(rows, EnvRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: string(r.Kind), Provider: r.Provider, Ref: r.Ref})
 	}
-	return EnvView{Node: node, Name: e.Name(), Rows: rows, Colour: e.Colour(), Protected: e.Protected(), Colours: model.EnvColours(), Extends: e.Extends(), Bases: bases(e), Dirty: e.Dirty(), OnDisk: e.ChangedOnDisk(), NeedsDrop: e.NeedsDropConfirm(), Error: e.Err()}
+	return EnvView{Node: node, Name: e.Name(), Rows: rows, Colour: e.Colour(), Protected: e.Protected(), Colours: model.EnvColours(), Extends: e.Extends(), Bases: bases(e), Dirty: e.Dirty(), OnDisk: e.ChangedOnDisk(), NeedsDrop: e.NeedsDropConfirm(), Error: e.Err(), Providers: e.Providers(), ProvidersNote: e.ProvidersNote()}
 }
 
 // bases is never nil, so the front end can loop over it.
@@ -157,11 +172,13 @@ func (s *EnvironmentService) States() []EnvStateView {
 	envs := s.app.backend.Environments()
 	infos, err := s.app.backend.Secrets()
 	var selected string
-	var used []string
+	var cols []model.Collection
+	var gen uint64
 	s.app.actor.Do(func() {
 		selected = s.app.workspace.SelectedEnv()
-		used = namesInUse(s.app.workspace.Collections())
+		cols, gen = s.app.workspace.Collections(), s.app.workspace.Generation()
 	})
+	used := s.namesInUse(cols, gen)
 	out := []EnvStateView{}
 	for _, st := range vm.EnvironmentStates(envs, infos, selected, err == nil, used) {
 		v := EnvStateView{File: st.File, Name: st.Name, Active: st.Active, Issues: []EnvIssueView{}}
@@ -171,4 +188,16 @@ func (s *EnvironmentService) States() []EnvStateView {
 		out = append(out, v)
 	}
 	return out
+}
+
+// namesInUse scans every templated text, off the actor, once per workspace generation.
+//
+// Before: the scan ran on the UI goroutine each time the window asked, which is after every change.
+func (s *EnvironmentService) namesInUse(cols []model.Collection, gen uint64) []string {
+	s.usedMu.Lock()
+	defer s.usedMu.Unlock()
+	if !s.usedOK || s.usedGen != gen {
+		s.used, s.usedGen, s.usedOK = namesInUse(cols), gen, true
+	}
+	return s.used
 }

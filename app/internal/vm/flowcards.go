@@ -14,6 +14,7 @@ import (
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/card"
+	"github.com/githugt/flowi/lib/template"
 )
 
 // CardsOf is the card of every step of f, nested ones included, by node id.
@@ -297,7 +298,7 @@ func bodyKind(b model.Body) string {
 // pathOf is a request URL without its scheme and host: the path a person
 // recognises. A leading template ({{env.base_url}}) stands for the host.
 func pathOf(url string) string {
-	url, _, _ = strings.Cut(url, "?")
+	url, _, _ = template.CutOutside(url, '?')
 	if i := strings.Index(url, "}}"); i >= 0 && strings.HasPrefix(url, "{{") {
 		return url[i+2:]
 	}

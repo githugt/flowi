@@ -39,19 +39,31 @@ type Tree struct {
 	Selected     string            `json:"selected"`
 }
 
-func kindNames() map[vm.NodeKind]string {
-	return map[vm.NodeKind]string{
-		vm.NodeCollection:        "collection",
-		vm.NodeMissing:           "missing",
-		vm.NodeRequestsGroup:     "requests",
-		vm.NodeFolder:            "folder",
-		vm.NodeRequest:           "request",
-		vm.NodeEnvironmentsGroup: "environments",
-		vm.NodeEnvironment:       "environment",
-		vm.NodeFlowsGroup:        "flows",
-		vm.NodeFlow:              "flow",
-		vm.NodeBroken:            "broken",
+// kindName is the name the window knows a tree node kind by. A switch, not a map built per tree node.
+func kindName(k vm.NodeKind) string {
+	switch k {
+	case vm.NodeCollection:
+		return "collection"
+	case vm.NodeMissing:
+		return "missing"
+	case vm.NodeRequestsGroup:
+		return "requests"
+	case vm.NodeFolder:
+		return "folder"
+	case vm.NodeRequest:
+		return "request"
+	case vm.NodeEnvironmentsGroup:
+		return "environments"
+	case vm.NodeEnvironment:
+		return "environment"
+	case vm.NodeFlowsGroup:
+		return "flows"
+	case vm.NodeFlow:
+		return "flow"
+	case vm.NodeBroken:
+		return "broken"
 	}
+	return ""
 }
 
 // WorkspaceService is the workspace tree and the selected environment.
@@ -181,7 +193,7 @@ func (s *WorkspaceService) nodes(ids []string) []TreeNode {
 	for _, id := range ids {
 		n := s.app.workspace.Node(id)
 		out = append(out, TreeNode{
-			ID: id, Label: s.app.workspace.Display(id), Kind: kindNames()[n.Kind],
+			ID: id, Label: s.app.workspace.Display(id), Kind: kindName(n.Kind),
 			Method: n.Method, Type: n.Type, TypeName: n.TypeName, Where: n.Where, Name: entryName(n), Draft: n.Draft, Scratch: n.Scratch, Tree: n.Tree, Detail: n.Detail, Status: markOf(n), Tags: n.Tags, Children: s.nodes(s.app.workspace.Children(id)),
 		})
 	}

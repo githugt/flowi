@@ -9,6 +9,7 @@
 package insomnia
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -199,7 +200,7 @@ type variable struct {
 func dataOf(env map[string]any) []variable {
 	data := asMap(env["data"])
 	var out []variable
-	for _, k := range sortedKeys(data) {
+	for _, k := range slices.Sorted(maps.Keys(data)) {
 		switch v := data[k].(type) {
 		case map[string]any, []any:
 			out = append(out, variable{name: k, nested: true})

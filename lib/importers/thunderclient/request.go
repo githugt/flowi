@@ -3,6 +3,7 @@
 package thunderclient
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ func (im *importer) request(r map[string]any, folders []string) {
 }
 
 func (t *translator) version(r map[string]any) model.RequestVersion {
-	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(orElse(loose.Str(r["method"]), "GET"))}
+	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmp.Or(loose.Str(r["method"]), "GET"))}
 	raw, hadUserinfo := importers.StripUserinfo(loose.Str(r["url"]))
 	if hadUserinfo {
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Item.Redact("credentials in the URL", "Authorization")})
@@ -54,13 +55,6 @@ func (t *translator) version(r map[string]any) model.RequestVersion {
 	v.Assert = t.tests(r["tests"])
 	t.ReportUnknown()
 	return v
-}
-
-func orElse(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // pairs reads enabled name/value rows (Thunder Client marks the off ones isDisabled).
@@ -98,6 +92,12 @@ func (t *translator) queryParams(inline string, rows any) []model.KeyValue {
 }
 
 // auth maps Thunder Client's auth block ({type, <type>: {...}}).
+// thunderAWSRule is the AWS signature auth block, with the Thunder Client field each parameter comes from.
+func thunderAWSRule() importers.AuthRule {
+	return importers.AuthRule{Scheme: model.AuthAWSSigV4, Fields: []importers.AuthField{{Key: "access_key_id", Src: "accessKeyId"},
+		{Key: "secret_access_key", Src: "secretAccessKey"}, {Key: "session_token", Src: "sessionToken"}, {Key: "region", Src: "region"}, {Key: "service", Src: "service"}}}
+}
+
 func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	if a == nil {
 		return
@@ -105,32 +105,25 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	switch typ := loose.Str(a["type"]); typ {
 	case "", "none":
 	case "bearer":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Bearer(loose.Str(a["bearer"]))})
+		t.SetBearer(v, loose.Str(a["bearer"]))
 	case "basic":
 		b := loose.Map(a["basic"])
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(loose.Str(b["username"]), loose.Str(b["password"]))})
+		t.SetBasic(v, loose.Str(b["username"]), loose.Str(b["password"]))
 	case "apikey":
 		k := loose.Map(a["apikey"])
-		key := orElse(loose.Str(k["key"]), "api_key")
-		out := t.APIKey(key, loose.Str(k["value"]))
-		if strings.EqualFold(loose.Str(k["addTo"]), "query") {
-			v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})
-		} else {
-			v.Headers = append(v.Headers, model.KeyValue{Key: key, Value: out})
-		}
+		t.SetAPIKey(v, loose.Str(k["key"]), loose.Str(k["value"]), strings.EqualFold(loose.Str(k["addTo"]), "query"))
 	case "oauth2":
 		t.oauth2(loose.Map(a["oauth2"]), v)
 	case "aws":
 		x := loose.Map(a["aws"])
-		v.Auth = t.AuthBlock(model.AuthAWSSigV4, "access_key_id", loose.Str(x["accessKeyId"]), "secret_access_key", loose.Str(x["secretAccessKey"]),
-			"session_token", loose.Str(x["sessionToken"]), "region", loose.Str(x["region"]), "service", loose.Str(x["service"]))
+		t.SetAuthBlock(v, thunderAWSRule(), func(src string, _ bool) string { return loose.Str(x[src]) })
 	default:
 		t.Item.Unmapped("auth type "+typ, "left out", "set the credentials up with headers or a pre-hook")
 	}
 }
 
 func (t *translator) oauth2(o map[string]any, v *model.RequestVersion) {
-	grant := orElse(loose.Str(o["grantType"]), "authorization_code")
+	grant := cmp.Or(loose.Str(o["grantType"]), "authorization_code")
 	switch grant {
 	case "client_credentials", "password":
 		v.Auth = t.AuthBlock(model.AuthOAuth2, "grant", grant, "token_url", loose.Str(o["tokenUrl"]), "client_id", loose.Str(o["clientId"]),

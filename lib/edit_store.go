@@ -17,7 +17,7 @@ import (
 	"github.com/githugt/flowi/lib/model"
 )
 
-// A request's working copy (its dirty edit, see StoreEdit) is kept in the workspace's data directory, one file per
+// A request's working copy (its dirty edit, see storeEdit) is kept in the workspace's data directory, one file per
 // request id, and not in the request file. The app saves it every few seconds while someone types, so when it lived
 // in the request file a `git add -A` committed half-typed headers and tokens, and every autosave touched a tracked
 // file. The file is private to the person (mode 0600), follows the request when it is moved or renamed (the id does
@@ -32,7 +32,7 @@ const editsDirName = "edits"
 const staleEditAge = 30 * 24 * time.Hour
 
 func (w *Workspace) editsDir(collection model.ID) string {
-	return filepath.Join(w.DataDir(collection), editsDirName)
+	return filepath.Join(w.Collections().DataDir(collection), editsDirName)
 }
 
 func (w *Workspace) editFile(collection, request model.ID) string {

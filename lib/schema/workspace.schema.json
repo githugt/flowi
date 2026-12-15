@@ -36,6 +36,21 @@
         }
       }
     },
+    "connections": {
+      "type": "array",
+      "description": "Named services: the start of an address (an HTTP URL, a message server, a gRPC target or a database connection string). A request that uses one holds the address as text and notes the connection's name (connection:); changing the connection here rewrites that start in those requests.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+          "description": { "type": "string" },
+          "url": { "type": "string", "description": "The address, a template that can read {{env.…}}; it cannot read a secret." },
+          "auth": { "type": "string", "description": "The named authentication a request that uses this connection and has none of its own signs in with." }
+        }
+      }
+    },
     "environment_groups": {
       "type": "array",
       "description": "The environment groups the person made, so a group can exist with no environment in it. A group an environment file names exists as well.",

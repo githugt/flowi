@@ -262,6 +262,20 @@ export function NewScratchFlow() {
 }
 
 /**
+ * NewScratchFrom makes a try-out request from what was typed or pasted on the Home page and asks the window to open
+ * it. kind is url, curl or http. It returns the secret variables the request refers to in place of credentials in the
+ * text, so the window can say where to give them their values. Text that cannot be read makes nothing.
+ * @param {string} kind
+ * @param {string} text
+ * @returns {$CancellablePromise<string[]>}
+ */
+export function NewScratchFrom(kind, text) {
+    return $Call.ByID(3921445358, kind, text).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType6($result);
+    }));
+}
+
+/**
  * NewScratchRequest creates an "untitled" request in the Scratch draft and
  * asks the window to open it: the quickest way to try an API.
  * @returns {$CancellablePromise<void>}
@@ -350,6 +364,17 @@ export function RevealNode(node) {
  */
 export function RevealWorkspace() {
     return $Call.ByID(3228723440);
+}
+
+/**
+ * SaveDrafts keeps try-out requests (tree rows) in the collection or request folder a row stands for, each with its
+ * unsaved edit and under a name made from its address. The window closes their tabs first, as for a move.
+ * @param {string[]} nodes
+ * @param {string} row
+ * @returns {$CancellablePromise<void>}
+ */
+export function SaveDrafts(nodes, row) {
+    return $Call.ByID(413000711, nodes, row);
 }
 
 /**

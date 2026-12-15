@@ -19,6 +19,7 @@ import (
 type ImportKindView struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
+	Group   string `json:"group"`  // the menu section the kind is listed in
 	Source  string `json:"source"` // file, folder or paste (a file or pasted text)
 	Overlay bool   `json:"overlay"`
 }
@@ -97,14 +98,6 @@ type ImportView struct {
 	Detected string `json:"detected,omitempty"`
 }
 
-func importLabels() map[flowi.ImportKind]string {
-	return map[flowi.ImportKind]string{
-		flowi.ImportOpenAPI: "OpenAPI", flowi.ImportAsyncAPI: "AsyncAPI", flowi.ImportProto: "gRPC .proto", flowi.ImportArazzo: "Arazzo",
-		flowi.ImportPostman: "Postman", flowi.ImportBruno: "Bruno", flowi.ImportInsomnia: "Insomnia", flowi.ImportThunderClient: "Thunder Client", flowi.ImportHoppscotch: "Hoppscotch", flowi.ImportOpenRPC: "OpenRPC", flowi.ImportHAR: "HAR", flowi.ImportHTTP: ".http file",
-		flowi.ImportCurl: "curl", flowi.ImportMermaid: "Mermaid",
-	}
-}
-
 // ImportService is the import wizard.
 type ImportService struct {
 	app   *App
@@ -114,7 +107,7 @@ type ImportService struct {
 
 // newImportService builds the service for the import wizard.
 func newImportService(a *App) *ImportService {
-	s := &ImportService{app: a, vm: vm.NewImportWizard(a.backend, a.worker, a.workspace), first: newFirstLoad()}
+	s := &ImportService{app: a, vm: vm.NewImportWizard(a.backend, a.worker, a.workspace), first: newFirstLoad(a.opened)}
 	s.vm.SetScheduler(a.scheduler)
 	sweepPasted(os.TempDir(), stalePasteAge, time.Now())
 	s.vm.OnChange(func() {
@@ -241,15 +234,8 @@ func (s *ImportService) view() ImportView {
 	v.Target = s.vm.TargetName()
 	v.TargetRow = targetRow(s.app.workspace, w.Collection(), w.Folder())
 	v.Previewed = w.Summary() != "" // the summary exists once a preview is shown
-	for _, k := range vm.ImportKinds() {
-		src := "file"
-		switch vm.SourceModeOf(k) {
-		case vm.SourceFolder:
-			src = "folder"
-		case vm.SourceFileOrPaste:
-			src = "paste"
-		}
-		v.Kinds = append(v.Kinds, ImportKindView{ID: string(k), Label: importLabels()[k], Source: src, Overlay: vm.SupportsOverlay(k)})
+	for _, k := range flowi.ImportKinds() {
+		v.Kinds = append(v.Kinds, ImportKindView{ID: string(k.Kind), Label: k.Label, Group: k.Group, Source: string(k.Source), Overlay: vm.SupportsOverlay(k.Kind)})
 	}
 	for _, c := range w.Choices() {
 		v.Collections = append(v.Collections, Choice{ID: string(c.ID), Label: c.Name, Path: c.Name})

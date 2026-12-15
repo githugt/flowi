@@ -71,7 +71,7 @@ func runScheduleAdd(cmd *cobra.Command, i do.Injector, name string, f scheduleFl
 	if err != nil {
 		return err
 	}
-	err = s.Workspace.AddSchedule(model.Schedule{Name: name, Flow: f.flow, Collection: f.collection, Cron: f.cron,
+	err = s.Workspace.Schedules().Add(model.Schedule{Name: name, Flow: f.flow, Collection: f.collection, Cron: f.cron,
 		Env: f.env, Inputs: inputs, TZ: f.tz, Disabled: f.disabled, OnFailure: f.onFailure, OnSuccess: f.onSuccess})
 	if err != nil {
 		return err
@@ -117,7 +117,7 @@ func newScheduleLsCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows := scheduleRows(s.Workspace.Schedules(), time.Now())
+			rows := scheduleRows(s.Workspace.Schedules().List(), time.Now())
 			if do.MustInvoke[*GlobalOptions](i).Output == OutputJSON {
 				return writeJSONLines(cmd.OutOrStdout(), rows)
 			}
@@ -173,7 +173,7 @@ func newScheduleRmCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.RemoveSchedule(args[0]); err != nil {
+			if err := s.Workspace.Schedules().Remove(args[0]); err != nil {
 				return err
 			}
 			cmd.Printf("Removed schedule %s\n", args[0])

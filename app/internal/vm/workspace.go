@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -74,6 +75,7 @@ type snapshot struct {
 	envs        []string
 	environment []model.Environment // the workspace's own, shared by every collection
 	defaultEnv  string
+	seq         uint64 // taken when the build started; a snapshot older than the applied one is dropped
 }
 
 // Workspace is the workspace tree and the selected environment.
@@ -81,7 +83,7 @@ type snapshot struct {
 // State changes happen on the UI goroutine only (through the worker's
 // poster); the watch goroutine reads the backend and posts.
 type Workspace struct {
-	b              Backend
+	b              WorkspaceBackend
 	w              *Worker
 	snap           snapshot
 	env            string
@@ -96,10 +98,21 @@ type Workspace struct {
 
 	watchCtx  context.Context    // the app's lifetime, from Watch
 	stopWatch context.CancelFunc // stops the current watch; Rewatch replaces it
+
+	buildSeq   atomic.Uint64 // numbers snapshot builds (any goroutine)
+	applied    uint64        // counts snapshots applied; see Generation
+	appliedSeq uint64        // the seq of the snapshot in snap (UI goroutine)
+}
+
+// build reads the workspace into a snapshot; seq is taken from buildSeq before the build is started.
+func (ws *Workspace) build(seq uint64) snapshot {
+	s := buildSnapshot(ws.b)
+	s.seq = seq
+	return s
 }
 
 // NewWorkspace returns an empty workspace view-model; call Load.
-func NewWorkspace(b Backend, w *Worker) *Workspace {
+func NewWorkspace(b WorkspaceBackend, w *Worker) *Workspace {
 	return &Workspace{b: b, w: w, watchRetry: 2 * time.Second, touched: map[string]time.Time{}, labels: map[string]string{}, snap: snapshot{nodes: map[string]TreeNode{}, children: map[string][]string{}}}
 }
 
@@ -117,7 +130,8 @@ func (ws *Workspace) OnFileChanged(f func(file string)) { ws.onFile = append(ws.
 
 // Load reads the workspace in the background and refreshes the tree.
 func (ws *Workspace) Load() {
-	Run(ws.w, func() snapshot { return buildSnapshot(ws.b) }, ws.apply)
+	seq := ws.buildSeq.Add(1)
+	Run(ws.w, func() snapshot { return ws.build(seq) }, ws.apply)
 }
 
 // Watch reloads files changed on disk until ctx ends. Call Rewatch after
@@ -183,21 +197,45 @@ func (ws *Workspace) watchOnce(ctx context.Context, first bool) (failed bool) {
 		return false
 	}
 	for ch := range changes {
-		if ch.Err != nil {
-			if first {
-				ws.reportWatchProblem(ch.Err)
+		// Before: each changed file got its own full snapshot and notify, so a git checkout of 200 files rebuilt and
+		// re-emitted everything 200 times. Now the changes already waiting are reloaded together, then one snapshot.
+		batch := []flowi.Change{ch}
+	drain:
+		for {
+			select {
+			case more, ok := <-changes:
+				if !ok {
+					break drain
+				}
+				batch = append(batch, more)
+			default:
+				break drain
 			}
-			failed = true
-			continue // a failing watcher ends the channel
 		}
-		if _, err := ws.b.Reload(ch); err != nil {
-			continue // the Problems panel shows what is wrong with the file
+		var files []string
+		for _, c := range batch {
+			if c.Err != nil {
+				if first {
+					ws.reportWatchProblem(c.Err)
+				}
+				failed = true
+				continue // a failing watcher ends the channel
+			}
+			if _, err := ws.b.Reload(c); err != nil {
+				continue // the Problems panel shows what is wrong with the file
+			}
+			files = append(files, c.File)
 		}
-		snap := buildSnapshot(ws.b)
+		if len(files) == 0 {
+			continue
+		}
+		snap := ws.build(ws.buildSeq.Add(1))
 		ws.w.Post(func() {
 			ws.apply(snap)
-			for _, f := range ws.onFile {
-				f(ch.File)
+			for _, file := range files {
+				for _, f := range ws.onFile {
+					f(file)
+				}
 			}
 		})
 	}
@@ -218,7 +256,12 @@ func (ws *Workspace) reportWatchProblem(err error) {
 func (ws *Workspace) OnWatchProblem(f func(error)) { ws.onWatchProblem = append(ws.onWatchProblem, f) }
 
 func (ws *Workspace) apply(s snapshot) {
+	if s.seq != 0 && s.seq < ws.appliedSeq {
+		return // a build that began before the applied one: it would put old state back
+	}
+	ws.appliedSeq = max(ws.appliedSeq, s.seq)
 	ws.snap = s
+	ws.applied++
 	// "No environment" is a choice, not a name that went missing: a reload (every
 	// send causes one) must not put the default back.
 	if !ws.envChosen || ws.env != "" {
@@ -450,11 +493,14 @@ func (ws *Workspace) TouchAt(nodeID string, at time.Time) {
 // redraws the tree.
 const touchRefresh = 30 * time.Second
 
+// Generation changes every time the tree is replaced, so a caller can cache what it worked out from Collections.
+func (ws *Workspace) Generation() uint64 { return ws.applied }
+
 // Collections are the loaded collections.
 func (ws *Workspace) Collections() []model.Collection { return ws.snap.collections }
 
 // buildSnapshot reads the backend; it runs off the UI goroutine.
-func buildSnapshot(b Backend) snapshot {
+func buildSnapshot(b WorkspaceBackend) snapshot {
 	s := snapshot{collections: b.Collections(), drafts: map[model.ID]bool{}, nodes: map[string]TreeNode{}, children: map[string][]string{}}
 	add := func(parent string, n TreeNode) {
 		s.nodes[n.ID] = n
@@ -712,4 +758,19 @@ func WhereOf(collection, itemPath string) string {
 		parts = append(parts, strings.Split(dir, "/")...)
 	}
 	return strings.Join(parts, " / ")
+}
+
+// WorkspaceBackend is what Workspace uses of the workspace.
+type WorkspaceBackend interface {
+	AuthBackend
+	BlueprintsBackend
+	CollectionsBackend
+	EnvironmentsBackend
+	FlowsBackend
+	OverlaysBackend
+	PreferencesBackend
+	ProtocolsBackend
+	RequestsBackend
+	SchemaStoreBackend
+	TreeBackend
 }

@@ -29,7 +29,7 @@ var ErrInvalidServeOptions = errors.New("invalid serve options")
 // still going after ServeOptions.ShutdownTimeout and had to be cancelled.
 var ErrShutdownTimeout = errors.New("requests or runs were still going at the shutdown timeout and were cancelled")
 
-// ServeOptions configure Serve. Start from ServeDefaults, which fills them
+// ServeOptions configure Serve. Start from Serving.Defaults, which fills them
 // from settings, and change what the caller was asked to.
 type ServeOptions struct {
 	ReplayAddr  string // host:port; "" uses serve.replay_addr; port 0 picks a free one
@@ -40,6 +40,9 @@ type ServeOptions struct {
 	Faults   replay.Faults
 	Sequence bool // replay a request's responses one call at a time
 	CORS     bool // let browsers call the replayer
+	// Strict answers a call that breaks the API description with 400 and an RFC 9457 problem document (see
+	// replay.Options.Strict). Refused with Record, Forward and PassThrough, which exist to answer calls nothing knows.
+	Strict bool
 	// PassThrough is an upstream base URL for the calls nothing saved can answer: they are forwarded there and the
 	// answer relayed, without saving anything. Calls a saved response can answer are still replayed.
 	PassThrough string
@@ -90,7 +93,7 @@ type ServeOptions struct {
 	// ValkeyAddr (host:port) shares run records and schedule ticks with
 	// other instances through a Valkey or Redis server; "" uses
 	// serve.valkey_addr, and empty there means no sharing. The password is
-	// ValkeyPassword. The server may be down: serve then runs on its own.
+	// Secrets.ValkeyPassword. The server may be down: serve then runs on its own.
 	ValkeyAddr string
 	ValkeyTLS  bool
 
@@ -109,9 +112,11 @@ type ServeOptions struct {
 	replaySleep func(ctx context.Context, d time.Duration) error // the replayer's latency wait
 }
 
-// ServeDefaults returns the options settings call for.
-func (w *Workspace) ServeDefaults() ServeOptions {
-	r := w.Settings(Scope{})
+// Defaults returns the options settings call for.
+func (fa Serving) Defaults() ServeOptions {
+	w := fa.w
+
+	r := w.Settings().Resolved(Scope{})
 	str := func(key string) string { v, _ := r.Get(key); s, _ := v.Value.(string); return s }
 	dur := func(key string) time.Duration { v, _ := r.Get(key); d, _ := v.Value.(time.Duration); return d }
 	num := func(key string) int { v, _ := r.Get(key); n, _ := v.Value.(int64); return int(n) }
@@ -125,7 +130,7 @@ func (w *Workspace) ServeDefaults() ServeOptions {
 
 // resolve fills blanks from settings and rejects what cannot work.
 func (w *Workspace) resolveServe(o ServeOptions) (ServeOptions, error) {
-	o = fillServeDefaults(o, w.ServeDefaults())
+	o = fillServeDefaults(o, w.Serving().Defaults())
 	return o, validateServe(o)
 }
 
@@ -166,6 +171,8 @@ func validateServe(o ServeOptions) error {
 		return fmt.Errorf("%w: --cors with --record would let any web page read the real API through your network position", ErrInvalidServeOptions)
 	case o.CORS && (o.Forward != "" || o.PassThrough != ""):
 		return fmt.Errorf("%w: browsers (CORS) together with forwarding would let any web page read the real API through your network position", ErrInvalidServeOptions)
+	case o.Strict && (o.Record != "" || o.Forward != "" || o.PassThrough != ""):
+		return fmt.Errorf("%w: strict mode refuses the calls the API description does not have; forwarding and recording send them on", ErrInvalidServeOptions)
 	case faultsErr != nil:
 		return fmt.Errorf("%w: %w", ErrInvalidServeOptions, faultsErr)
 	case o.Faults.Active() && o.Record != "":
@@ -234,7 +241,7 @@ func (s *Server) Wait() error {
 	return s.err
 }
 
-// Serve starts the replayer, the HTTP triggers and the schedules, as
+// Start starts the replayer, the HTTP triggers and the schedules, as
 // ServeOptions say. Listeners are opened before it returns, so a port in
 // use is an error here. It runs until ctx ends; call Wait to shut down
 // gracefully:
@@ -248,7 +255,9 @@ func (s *Server) Wait() error {
 // Goroutine ownership: Serve starts one goroutine per listener, one for
 // the scheduler, one for live reload and one supervisor; they all end
 // before Wait returns.
-func (w *Workspace) Serve(ctx context.Context, o ServeOptions) (*Server, error) {
+func (fa Serving) Start(ctx context.Context, o ServeOptions) (*Server, error) {
+	w := fa.w
+
 	o, err := w.resolveServe(o)
 	if err != nil {
 		return nil, err

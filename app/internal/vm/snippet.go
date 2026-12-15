@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/engine"
@@ -22,7 +23,7 @@ const secretPlaceholder = "<secret>"
 // library without sending, as one of the snippet formats. With secrets
 // excluded (the default) their values never leave the library.
 type Snippet struct {
-	b        Backend
+	b        RequestsBackend
 	w        *Worker
 	ws       *Workspace
 	req      *Request
@@ -36,11 +37,12 @@ type Snippet struct {
 	env      string // the environment the preview was made for
 	closed   bool
 	onChange []func()
+	stopSoon func() // cancels the refresh RefreshSoon waits to run
 }
 
 // NewSnippet returns the snippet view-model of req. excludeSecrets is the
 // starting state of the exclude toggle (ui.snippet_exclude_secrets).
-func NewSnippet(b Backend, w *Worker, ws *Workspace, req *Request, excludeSecrets bool) *Snippet {
+func NewSnippet(b RequestsBackend, w *Worker, ws *Workspace, req *Request, excludeSecrets bool) *Snippet {
 	s := &Snippet{b: b, w: w, ws: ws, req: req, format: snippet.Curl, exclude: excludeSecrets}
 	ws.OnChange(s.EnvironmentChanged)
 	return s
@@ -96,7 +98,38 @@ func (s *Snippet) SetExclude(exclude bool) {
 }
 
 // Close stops the view-model: a closed request tab refreshes nothing.
-func (s *Snippet) Close() { s.closed = true }
+func (s *Snippet) Close() {
+	s.closed = true
+	s.cancelSoon()
+}
+
+// SnippetDelay is how long the preview waits after the last edit before it is made again.
+const SnippetDelay = 150 * time.Millisecond
+
+// RefreshSoon is Refresh for a keystroke: it waits SnippetDelay after the last edit, so typing makes one preview
+// instead of one per key (each of which renders the whole request, body included). Without a scheduler it refreshes
+// at once.
+//
+// Before: every keystroke ran PreviewRequest and sent the snippet with the body in it.
+func (s *Snippet) RefreshSoon() {
+	sched := s.req.sched
+	if sched == nil {
+		s.Refresh()
+		return
+	}
+	s.cancelSoon()
+	s.stopSoon = sched.After(SnippetDelay, func() {
+		s.stopSoon = nil
+		s.Refresh()
+	})
+}
+
+func (s *Snippet) cancelSoon() {
+	if s.stopSoon != nil {
+		s.stopSoon()
+		s.stopSoon = nil
+	}
+}
 
 // EnvironmentChanged refreshes the preview when the workspace's selected
 // environment is not the one it was made for.
@@ -117,6 +150,7 @@ func (s *Snippet) Refresh() {
 	if s.closed {
 		return
 	}
+	s.cancelSoon() // a refresh now covers the one that was waiting
 	t, v := s.req.Target(), s.req.Current()
 	env := s.ws.SelectedEnv()
 	s.env = env

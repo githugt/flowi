@@ -3,6 +3,7 @@
 package nats
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,7 +34,7 @@ func (Transport) Open(_ context.Context, op transport.Operation) (transport.Sess
 			inbox.Fail(fmt.Errorf("the connection to the server was lost: %w", err))
 		}
 	})
-	subject := cmpOr(op.Binding["reply_to"], op.Channel)
+	subject := cmp.Or(op.Binding["reply_to"], op.Channel)
 	handler := func(m *natsgo.Msg) { inbox.Push(coreMessage(m, op.Now())) }
 	if q := op.Binding["queue_group"]; q != "" {
 		_, err = nc.QueueSubscribe(subject, q, handler)

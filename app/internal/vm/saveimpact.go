@@ -12,7 +12,7 @@ import (
 // it, that is fine today. It judges the consumers against the request as saved and as edited, and keeps the ones
 // that are only broken by the edit.
 type SaveImpact struct {
-	b        Backend
+	b        ChangesBackend
 	w        *Worker
 	target   flowi.RequestTarget
 	draft    model.Request
@@ -22,7 +22,7 @@ type SaveImpact struct {
 }
 
 // NewSaveImpact returns the check for draft, an edited copy of the request at t; call Load.
-func NewSaveImpact(b Backend, w *Worker, t flowi.RequestTarget, draft model.Request) *SaveImpact {
+func NewSaveImpact(b ChangesBackend, w *Worker, t flowi.RequestTarget, draft model.Request) *SaveImpact {
 	return &SaveImpact{b: b, w: w, target: t, draft: cloneRequest(draft)}
 }
 

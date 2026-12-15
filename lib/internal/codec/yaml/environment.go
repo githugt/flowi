@@ -67,7 +67,7 @@ func (m *mapping) envVar(e entry) model.EnvVar {
 	case *ast.MappingNode:
 		sm, _ := m.d.mapping(e.value, e.path, e.key)
 		if sm.has("secret") {
-			return model.EnvVar{Name: e.key, Secret: sm.secretFlag()}
+			return sm.secretVar(e)
 		}
 		return m.jsonVar(e, n)
 	}
@@ -89,15 +89,20 @@ func (m *mapping) jsonVar(e entry, n ast.Node) model.EnvVar {
 	return model.EnvVar{Name: e.key, Value: string(data), Kind: model.VarJSON}
 }
 
-// secretFlag reads {secret: true}. A value next to it is reported and
-// dropped so it cannot be committed by accident through `flowi fmt`.
-func (m *mapping) secretFlag() bool {
-	secret := m.boolean("secret")
+// secretVar reads {secret: true}, optionally with `provider` and `ref` (the value comes from an external provider
+// the person defined in their own settings). A value next to it is reported and dropped so it cannot be committed
+// by accident through `flowi fmt`.
+func (m *mapping) secretVar(at entry) model.EnvVar {
+	v := model.EnvVar{Name: at.key, Secret: m.boolean("secret")}
+	v.Provider, v.Ref = m.str("provider"), m.str("ref")
 	if e, ok := m.take("value"); ok {
 		m.d.typeError(e.path, e.keyNode, "value", "absent (secret values belong in the vault)")
 	}
 	m.closeStrict()
-	return secret
+	if (v.Provider == "") != (v.Ref == "") {
+		m.d.typeError(at.path, at.keyNode, at.key, "both `provider` and `ref`, or neither")
+	}
+	return v
 }
 
 // EncodeEnvironment writes an environment in canonical form.
@@ -120,7 +125,11 @@ func (c *Codec) EncodeEnvironment(env model.Environment) ([]byte, error) {
 // a typo is kept for the person to fix and `flowi validate` can say what is wrong.
 func envVarValue(v model.EnvVar) any {
 	if v.Secret {
-		return yaml.MapSlice{{Key: "secret", Value: true}}
+		out := yaml.MapSlice{{Key: "secret", Value: true}}
+		if v.Provider != "" {
+			out = append(out, yaml.MapItem{Key: "provider", Value: v.Provider}, yaml.MapItem{Key: "ref", Value: v.Ref})
+		}
+		return out
 	}
 	if v.Kind == model.VarString {
 		return v.Value

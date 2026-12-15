@@ -198,3 +198,21 @@ func TestCheck_should_refuse_a_hook_that_is_not_an_http_address_or_an_env_refere
 		}
 	}
 }
+
+// Before: with no Getenv the scheduler read the process environment itself; now the caller hands it the
+// environment, and a variable that is only in the process is not seen.
+func TestScheduler_Given_environ_option_Then_env_address_is_read_from_it(t *testing.T) {
+	a := newAlerts("failed", "boom")
+	adjust := func(o *scheduler.Options) {
+		a.adjust(o)
+		o.Getenv = nil
+		o.Environ = []string{"OTHER=1", "SLACK_HOOK=https://hooks.example/from-environ"}
+	}
+	r := startWith(t, "2026-10-09 12:00", adjust, hooked("nightly", "env:SLACK_HOOK", ""))
+
+	r.tick(5*time.Minute, 1)
+
+	if got := a.next(t); got.addr != "https://hooks.example/from-environ" {
+		t.Fatalf("alert %+v", got)
+	}
+}

@@ -102,17 +102,10 @@ func StepComment(c model.Collection, n model.Node) string {
 // StepComments is the comment of every step of f, nested ones included, by step id.
 func StepComments(c model.Collection, f model.Flow) map[string]string {
 	out := map[string]string{}
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for _, n := range list {
-			if text := StepComment(c, n); text != "" {
-				out[n.ID] = text
-			}
-			for _, child := range n.Children() {
-				walk(child)
-			}
+	for n := range model.Walk(f.Nodes) {
+		if text := StepComment(c, n); text != "" {
+			out[n.ID] = text
 		}
 	}
-	walk(f.Nodes)
 	return out
 }

@@ -61,7 +61,7 @@ func newBlueprintLsCommand(i do.Injector) *cobra.Command {
 				return err
 			}
 			g := do.MustInvoke[*GlobalOptions](i)
-			found := blueprintsOf(s.Workspace.Collections(), collection)
+			found := blueprintsOf(s.Workspace.Collections().List(), collection)
 			if g.Output == OutputJSON {
 				return writeJSON(cmd.OutOrStdout(), found)
 			}
@@ -119,11 +119,11 @@ func newBlueprintShowCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			target, err := s.Workspace.FindBlueprint(args[0], collection)
+			target, err := s.Workspace.Blueprints().Find(args[0], collection)
 			if err != nil {
 				return err
 			}
-			bp, err := s.Workspace.Blueprint(target)
+			bp, err := s.Workspace.Blueprints().Get(target)
 			if err != nil {
 				return err
 			}
@@ -137,7 +137,7 @@ func newBlueprintShowCommand(i do.Injector) *cobra.Command {
 func printBlueprint(cmd *cobra.Command, i do.Injector, ws *flowi.Workspace, target flowi.BlueprintTarget, bp model.Blueprint) error {
 	out := cmd.OutOrStdout()
 	var owner model.Collection
-	for _, c := range ws.Collections() {
+	for _, c := range ws.Collections().List() {
 		if c.Manifest.ID == target.Collection {
 			owner = c
 		}
@@ -173,18 +173,18 @@ func newBlueprintCreateCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			flow, err := s.Workspace.FindFlow(fromFlow, collection)
+			flow, err := s.Workspace.Flows().Find(fromFlow, collection)
 			if err != nil {
 				return err
 			}
 			if name == "" {
 				name = filepath.Base(args[0])
 			}
-			target, err := s.Workspace.CreateBlueprint(flow, args[0], name)
+			target, err := s.Workspace.Blueprints().Create(flow, args[0], name)
 			if err != nil {
 				return err
 			}
-			bp, err := s.Workspace.Blueprint(target)
+			bp, err := s.Workspace.Blueprints().Get(target)
 			if err != nil {
 				return err
 			}

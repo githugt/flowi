@@ -4,6 +4,7 @@ package httpx
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"fmt"
 	"io"
@@ -286,7 +287,7 @@ func (m multipartBody) write(mw *multipart.Writer) error {
 func writeFilePart(mw *multipart.Writer, p Part, path string) error {
 	h := textproto.MIMEHeader{}
 	h.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": p.Name, "filename": filepath.Base(p.File)}))
-	h.Set("Content-Type", cmpOrString(p.ContentType, contentTypeOf(path)))
+	h.Set("Content-Type", cmp.Or(p.ContentType, contentTypeOf(path)))
 	w, err := mw.CreatePart(h)
 	if err != nil {
 		return err
@@ -298,11 +299,4 @@ func writeFilePart(mw *multipart.Writer, p Part, path string) error {
 	defer closeQuietly(f)
 	_, err = io.Copy(w, f)
 	return err
-}
-
-func cmpOrString(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
 }

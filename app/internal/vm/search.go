@@ -182,6 +182,10 @@ func maskCredentials(text string) string {
 var templateRef = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
 var refPath = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*`)
 
+// quotedText is a string written inside a template, as it looks in marshalled JSON ('x' or \"x\"): what is in it is
+// text, not a name that is read.
+var quotedText = regexp.MustCompile(`'[^']*'|\\"[^"]*?\\"`)
+
 // usesOf lists the names a request or flow reads in its {{ }} templates: each path as written ("secret.api_key"), and its
 // last part for the namespaces a person thinks of by name ("api_key" for env., secret., vars., var. and inputs.), then the
 // named authentications. Sorted, each once, and at most maxSearchUses.
@@ -199,7 +203,7 @@ func usesOf(v any, auths []string) []string {
 		}
 	}
 	for _, m := range templateRef.FindAllStringSubmatch(string(raw), -1) {
-		for _, path := range refPath.FindAllString(m[1], -1) {
+		for _, path := range refPath.FindAllString(quotedText.ReplaceAllString(m[1], " "), -1) {
 			add(path)
 			head, rest, ok := strings.Cut(path, ".")
 			if ok && slices.Contains([]string{"env", "secret", "vars", "var", "inputs", "input"}, head) {
@@ -221,20 +225,13 @@ func (ws *Workspace) flowEntry(n TreeNode, f model.Flow) SearchEntry {
 	e := SearchEntry{ID: n.ID, Kind: SearchFlow, Title: ws.Display(n.ID), Type: n.Type, Status: n.Status.Name, Tags: n.Tags, Where: n.Where, Node: n.ID}
 	e.Fields = appendField(e.Fields, "Path", f.Path)
 	steps := 0
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for _, step := range list {
-			if steps == maxSearchSteps {
-				return
-			}
-			steps++
-			e.Fields = appendField(e.Fields, "Step", firstNonEmpty(step.Name, step.ID))
-			for _, children := range step.Children() {
-				walk(children)
-			}
+	for step := range model.Walk(f.Nodes) {
+		if steps == maxSearchSteps {
+			break
 		}
+		steps++
+		e.Fields = appendField(e.Fields, "Step", firstNonEmpty(step.Name, step.ID))
 	}
-	walk(f.Nodes)
 	e.Uses = usesOf(f, nil)
 	return e
 }

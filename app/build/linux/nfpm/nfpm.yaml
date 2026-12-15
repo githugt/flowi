@@ -30,6 +30,8 @@ contents:
     dst: "/usr/share/applications/flowi.desktop"
   - src: "./LICENSE"
     dst: "/usr/share/licenses/flowi/LICENSE"
+  - src: "./frontend/public/fonts-license.txt"
+    dst: "/usr/share/licenses/flowi/fonts-license.txt"
 
 # What the window needs: GTK 4, WebKitGTK 6.0 and libsoup 3 (Ubuntu 24.04+ / Debian 13+), plus the two helpers
 # WebKit starts to sandbox its web content: bubblewrap and xdg-dbus-proxy. Without them the window dies at start.

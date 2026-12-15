@@ -27,6 +27,7 @@ const (
 	KindStrip     = "strip"     // consecutive actions, collapsible into a pill
 	KindAction    = "action"    // one node on its own (fetch, webhook, needs, concurrent)
 	KindContainer = "container" // parallel, condition, batch, run_till with lanes
+	KindFolded    = "folded"    // a group of steps folded to one block (see model.Node.Group)
 )
 
 // Sizes in canvas units.
@@ -58,6 +59,7 @@ const (
 	boxAddH            = 44                               // …and below the last of them: the "+ Add a step"
 	exitGutter         = 10                               // how far right of a stacked step the arrow leaving it runs down
 	gutterStep         = 8                                // each further port of that step runs this much further out, so two arrows do not overlap
+	foldedW, foldedH   = 240, 48                          // a folded group: one block with its name and how it went
 	entryGutter        = 12                               // how far left of a stacked step the arrow into it runs down
 )
 
@@ -193,6 +195,8 @@ type Diagram struct {
 	Units []Unit `json:"units"`
 	Edges []Edge `json:"edges"`
 	Lanes []Lane `json:"lanes"`
+	// Groups are the frames of the groups of steps (see model.Node.Group), outermost first; none when the flow has no group.
+	Groups []GroupBox `json:"groups,omitempty"`
 }
 
 // Unit returns the unit with id.
@@ -232,6 +236,7 @@ func Layout(f model.Flow, manual map[string]Point, collapsed map[string]bool, op
 	markDown(&d)
 	applyManual(&d, manual)
 	markCurves(&d)
+	d.Groups = groupBoxes(f.Nodes, d)
 	return d
 }
 
@@ -277,20 +282,13 @@ func (l *layouter) failEdges(nodes []model.Node) {
 			unitOf[n] = u.ID
 		}
 	}
-	var walk func(list []model.Node)
-	walk = func(list []model.Node) {
-		for _, n := range list {
-			target, ok := strings.CutPrefix(n.OnError, "goto:")
-			from, to := unitOf[n.ID], unitOf[strings.TrimSpace(target)]
-			if ok && from != "" && to != "" && from != to {
-				l.edges = append(l.edges, Edge{From: from, To: to, Fail: true, Goto: true})
-			}
-			for _, child := range n.Children() {
-				walk(child)
-			}
+	for n := range model.Walk(nodes) {
+		target, ok := strings.CutPrefix(n.OnError, "goto:")
+		from, to := unitOf[n.ID], unitOf[strings.TrimSpace(target)]
+		if ok && from != "" && to != "" && from != to {
+			l.edges = append(l.edges, Edge{From: from, To: to, Fail: true, Goto: true})
 		}
 	}
-	walk(nodes)
 }
 
 // listResult is a laid-out node list: its size and its first and last
@@ -307,7 +305,7 @@ func (l *layouter) list(nodes []model.Node, path string, x, y int64, parent stri
 	nodes = withoutRedundantNeeds(nodes)
 	groups := group(nodes, l.attached)
 	if l.cards != nil {
-		groups = cardGroups(nodes)
+		groups = l.foldGroups(nodes, cardGroups(nodes))
 	}
 	y0, y := y, rowTop(nodes, groups, y)
 	res := listResult{}
@@ -371,6 +369,9 @@ func rowTop(nodes []model.Node, groups []groupSpan, y int64) int64 {
 func (l *layouter) connect(u Unit, needs model.Node, prevLasts []string, unitOf map[string]string) {
 	from, explicit := deps(needs, prevLasts, unitOf)
 	for _, dep := range from {
+		if dep == u.ID {
+			continue // a folded group's steps wait for each other: inside the block, not an arrow
+		}
 		l.edges = append(l.edges, Edge{From: dep, To: u.ID, Needs: explicit})
 	}
 	for _, id := range needs.AfterFailureOf {
@@ -400,6 +401,9 @@ func (l *layouter) place(u Unit, n model.Node, x, y int64) (Unit, []string) {
 		c := l.cards[n.ID]
 		u.W, u.H, u.Card, u.Ports = cardW, cardHeight(c), true, cardPorts(c)
 		u.Y = y + baseline - cardInPort
+	case KindFolded:
+		u.W, u.H = foldedW, foldedH
+		u.Y = y + baseline - foldedH/2
 	case KindStrip, KindAction:
 		u.W, u.H = stripPad+int64(len(u.Nodes))*actionW, stripH
 		if l.collapsed[u.ID] && u.Kind == KindStrip {
@@ -728,7 +732,8 @@ func group(nodes []model.Node, attached bool) []groupSpan {
 		kind := unitKind(nodes[i])
 		end := i + 1
 		if kind == KindStrip {
-			for end < len(nodes) && unitKind(nodes[end]) == KindStrip && !owned[end] {
+			// A strip stops where a group starts or ends: the frame of a group must not cut a unit.
+			for end < len(nodes) && unitKind(nodes[end]) == KindStrip && !owned[end] && nodes[end].Group == nodes[i].Group {
 				end++
 			}
 		}

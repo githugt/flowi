@@ -234,3 +234,23 @@ func TestFlowRun_RunPart_Given_only_a_part_run_saved_Then_it_does_not_stand_in(t
 		t.Errorf("problems %q: a part run is not a run of the flow", problems)
 	}
 }
+
+func TestFlowRun_LoadSavedSeed_Given_it_was_loaded_Then_the_part_questions_answer_from_memory(t *testing.T) {
+	// Before: each PartProblems and PartSeedNote read up to 50 run reports from disk on the UI goroutine.
+	r, b, w := skipFixture(t, nil)
+	b.RunList = []flowi.RunSummary{{ID: "run1", Status: "passed", Started: time.Date(2026, 1, 2, 14, 3, 0, 0, time.UTC)}}
+	b.RunDetails = map[string]flowi.RunDetail{"run1": {ID: "run1", Outputs: map[string]map[string]any{"a": {"x": "1"}}}}
+	loaded := make(chan struct{}, 1)
+	r.LoadSavedSeed(func() { loaded <- struct{}{} })
+	w.Wait()
+	<-loaded
+	b.Mu.Lock()
+	b.RunList = nil // the disk no longer has it
+	b.Mu.Unlock()
+
+	note := r.PartSeedNote("b", vm.ScopeOnly)
+
+	if !strings.Contains(note, "saved run at") {
+		t.Fatalf("note %q: the kept saved run was not used", note)
+	}
+}

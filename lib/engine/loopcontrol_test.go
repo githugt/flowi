@@ -66,11 +66,13 @@ func TestLoopControl_Given_leave_in_a_sequential_batch_Then_the_next_items_never
 }
 
 func TestLoopControl_Given_leave_in_a_concurrent_batch_Then_running_items_finish_and_no_new_one_starts(t *testing.T) {
+	// Before: item 0 could leave before item 1 had started, which then rightly never did, and the test failed.
 	f := newFixture(t)
 	p := newProbe()
-	left := make(chan struct{})
+	running, left := make(chan struct{}), make(chan struct{})
 	p.behave["gate"] = func(ctx context.Context, s *nodes.State) nodes.Outcome {
 		if s.Path == "users[1]/gate" { // item 1 is running when item 0 leaves
+			close(running)
 			select {
 			case <-left:
 			case <-ctx.Done():
@@ -80,6 +82,10 @@ func TestLoopControl_Given_leave_in_a_concurrent_batch_Then_running_items_finish
 	}
 	realControl, _ := nodes.Lookup("loop_control")
 	leaver := func(ctx context.Context, n model.Node, s *nodes.State) nodes.Outcome {
+		select {
+		case <-running:
+		case <-ctx.Done():
+		}
 		defer close(left)
 		return realControl(ctx, n, s)
 	}

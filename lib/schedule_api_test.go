@@ -26,11 +26,11 @@ func TestAddSchedule_should_save_to_workspace_yaml_and_survive_reopening(t *test
 	e := newEnv(t)
 	w := e.open(t)
 
-	if err := w.AddSchedule(nightly()); err != nil {
+	if err := w.Schedules().Add(nightly()); err != nil {
 		t.Fatal(err)
 	}
 
-	got := e.open(t).Schedules()
+	got := e.open(t).Schedules().List()
 	if len(got) != 1 || got[0].Name != "nightly" || got[0].Cron != "0 3 * * *" || got[0].Inputs[0].Value != "a@example.com" {
 		t.Fatalf("schedules %+v", got)
 	}
@@ -44,14 +44,14 @@ func TestAddSchedule_Given_a_bad_schedule_Then_refused_and_nothing_saved(t *test
 	e := newEnv(t)
 	w := e.open(t)
 	dup := nightly()
-	if err := w.AddSchedule(dup); err != nil {
+	if err := w.Schedules().Add(dup); err != nil {
 		t.Fatal(err)
 	}
 	badCron := nightly()
 	badCron.Name, badCron.Cron = "other", "nope"
 
-	errDup := w.AddSchedule(dup)
-	errCron := w.AddSchedule(badCron)
+	errDup := w.Schedules().Add(dup)
+	errCron := w.Schedules().Add(badCron)
 
 	for name, err := range map[string]error{"duplicate": errDup, "bad cron": errCron} {
 		var list *diag.ListError
@@ -59,7 +59,7 @@ func TestAddSchedule_Given_a_bad_schedule_Then_refused_and_nothing_saved(t *test
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(e.open(t).Schedules()) != 1 {
+	if len(e.open(t).Schedules().List()) != 1 {
 		t.Fatal("a refused schedule was saved")
 	}
 }
@@ -67,14 +67,14 @@ func TestAddSchedule_Given_a_bad_schedule_Then_refused_and_nothing_saved(t *test
 func TestRemoveSchedule_should_remove_by_name_and_refuse_unknown_names(t *testing.T) {
 	e := newEnv(t)
 	w := e.open(t)
-	if err := w.AddSchedule(nightly()); err != nil {
+	if err := w.Schedules().Add(nightly()); err != nil {
 		t.Fatal(err)
 	}
 
-	errUnknown := w.RemoveSchedule("nope")
-	errRemove := w.RemoveSchedule("nightly")
+	errUnknown := w.Schedules().Remove("nope")
+	errRemove := w.Schedules().Remove("nightly")
 
-	if errUnknown == nil || errRemove != nil || len(e.open(t).Schedules()) != 0 {
+	if errUnknown == nil || errRemove != nil || len(e.open(t).Schedules().List()) != 0 {
 		t.Fatalf("unknown: %v, remove: %v", errUnknown, errRemove)
 	}
 }
@@ -92,7 +92,7 @@ func TestValidate_should_report_schedule_problems_at_their_line_in_workspace_yam
 		t.Fatal(err)
 	}
 
-	diags := e.open(t).Validate()
+	diags := e.open(t).Maintenance().Validate()
 
 	byCode := map[diag.Code]diag.Diagnostic{}
 	var serve []diag.Diagnostic
@@ -120,7 +120,7 @@ func TestResolveSchedule_should_find_the_flow_it_names(t *testing.T) {
 	s := nightly()
 	s.Flow = "no-such-flow"
 
-	_, err := w.ResolveSchedule(s)
+	_, err := w.Schedules().Resolve(s)
 
 	var list *diag.ListError
 	if !errors.As(err, &list) || list.List[0].Code != diag.CodeFlowNotFound {
@@ -134,16 +134,16 @@ func TestSaveSchedule_should_replace_the_named_schedule_in_place(t *testing.T) {
 	first, second := nightly(), nightly()
 	second.Name = "hourly"
 	for _, s := range []model.Schedule{first, second} {
-		if err := w.AddSchedule(s); err != nil {
+		if err := w.Schedules().Add(s); err != nil {
 			t.Fatal(err)
 		}
 	}
 	edited := first
 	edited.Name, edited.Cron, edited.Disabled = "nightly-eu", "0 4 * * *", true
 
-	err := e.open(t).SaveSchedule("nightly", edited)
+	err := e.open(t).Schedules().Save("nightly", edited)
 
-	got := e.open(t).Schedules()
+	got := e.open(t).Schedules().List()
 	if err != nil || len(got) != 2 || got[0].Name != "nightly-eu" || got[0].Cron != "0 4 * * *" || !got[0].Disabled || got[1].Name != "hourly" {
 		t.Fatalf("schedules %+v err %v", got, err)
 	}
@@ -155,7 +155,7 @@ func TestSaveSchedule_Given_a_bad_edit_Then_refused_and_the_schedule_is_unchange
 	other := nightly()
 	other.Name = "hourly"
 	for _, s := range []model.Schedule{nightly(), other} {
-		if err := w.AddSchedule(s); err != nil {
+		if err := w.Schedules().Add(s); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -163,27 +163,27 @@ func TestSaveSchedule_Given_a_bad_edit_Then_refused_and_the_schedule_is_unchange
 	badCron.Cron = "nope"
 	clash.Name = "hourly" // another schedule's name
 
-	errCron := w.SaveSchedule("nightly", badCron)
-	errClash := w.SaveSchedule("nightly", clash)
-	errMissing := w.SaveSchedule("nothing", nightly())
+	errCron := w.Schedules().Save("nightly", badCron)
+	errClash := w.Schedules().Save("nightly", clash)
+	errMissing := w.Schedules().Save("nothing", nightly())
 
-	if errCron == nil || errClash == nil || errMissing == nil || w.Schedules()[0].Cron != "0 3 * * *" {
-		t.Fatalf("errors %v / %v / %v; schedules %+v", errCron, errClash, errMissing, w.Schedules())
+	if errCron == nil || errClash == nil || errMissing == nil || w.Schedules().List()[0].Cron != "0 3 * * *" {
+		t.Fatalf("errors %v / %v / %v; schedules %+v", errCron, errClash, errMissing, w.Schedules().List())
 	}
 }
 
 func TestSaveSchedule_should_allow_keeping_the_name(t *testing.T) {
 	e := newEnv(t)
 	w := e.open(t)
-	if err := w.AddSchedule(nightly()); err != nil {
+	if err := w.Schedules().Add(nightly()); err != nil {
 		t.Fatal(err)
 	}
 	same := nightly()
 	same.Cron = "30 3 * * *"
 
-	err := w.SaveSchedule("nightly", same)
+	err := w.Schedules().Save("nightly", same)
 
-	if err != nil || w.Schedules()[0].Cron != "30 3 * * *" {
-		t.Fatalf("err %v schedules %+v", err, w.Schedules())
+	if err != nil || w.Schedules().List()[0].Cron != "30 3 * * *" {
+		t.Fatalf("err %v schedules %+v", err, w.Schedules().List())
 	}
 }

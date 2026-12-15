@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -32,15 +33,16 @@ type Session struct {
 	traces    *otel.Exporter // nil unless otel.endpoint is set
 }
 
-// Shutdown sends the traces still queued. It satisfies the injector's
-// shutdown hook, which runs after the command has finished.
+// Shutdown closes the workspace and sends the traces still queued. It satisfies
+// the injector's shutdown hook, which runs after the command has finished.
 func (s *Session) Shutdown(ctx context.Context) error {
+	closeErr := s.Workspace.Close()
 	if s.traces == nil {
-		return nil
+		return closeErr
 	}
 	ctx, cancel := context.WithTimeout(ctx, traceFlushTimeout)
 	defer cancel()
-	return s.traces.Close(ctx)
+	return errors.Join(closeErr, s.traces.Close(ctx))
 }
 
 // SessionOption adjusts OpenSession.

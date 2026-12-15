@@ -66,18 +66,21 @@ func sourceList(sources []SourceDescription) []any {
 // extension) is read through the importer: its first workflow becomes the
 // flow, and what has no Flowi equivalent is reported by Import.
 func DecodeFlow(file, path string, data []byte, o FlowOptions) (model.Flow, diag.List) {
-	var root map[string]any
-	if err := yaml.Unmarshal(data, &root); err != nil {
+	// One parse serves both the standard part (as plain maps) and the embedded flow (in file order).
+	// Before: the document was parsed once into maps and again in order, and parsing was most of the time
+	// opening a collection with many flows.
+	doc, err := parseOrdered(data)
+	if err != nil {
 		if line, ok := mergeconflict.Find(data); ok {
 			return model.Flow{Path: path, File: file}, diag.List{diag.New(diag.CodeFileConflict, diag.Location{File: file, Pos: diag.Position{Line: line, Column: 1}}, nil)}
 		}
 		return model.Flow{Path: path, File: file}, invalid(err.Error())
 	}
-	workflows := mapsOf(root["workflows"])
+	workflows := mapsOf(plain(valueOf(doc, "workflows")))
 	if len(workflows) == 0 {
 		return model.Flow{Path: path, File: file}, invalid("the document has no workflows")
 	}
-	ownBytes, ok, err := ownFlowBytes(data)
+	ownBytes, ok, err := ownFlowOf(doc)
 	if err != nil {
 		return model.Flow{Path: path, File: file}, invalid(err.Error())
 	}
@@ -106,10 +109,24 @@ func decodeForeign(file, path string, data []byte, o FlowOptions) (model.Flow, d
 // file without a digest (written by hand) is not checked.
 func driftDiags(f model.Flow, fileWorkflow map[string]any, file string) diag.List {
 	want, _ := fileWorkflow["x-flowi-digest"].(string)
-	if want == "" || want == stepsDigest(fileWorkflow["steps"]) {
+	if want == "" || want == readDigest(fileWorkflow["steps"]) || want == stepsDigest(fileWorkflow["steps"]) {
 		return nil
 	}
 	return diag.List{diag.New(diag.CodeArazzoDrift, diag.Location{File: file, Path: "$.workflows[0].steps"}, map[string]string{"flow": f.Label()})}
+}
+
+// readDigest is the digest of steps that were just parsed from a file: one write, with no parse and write again.
+// stepsDigest writes the steps, reads them back and writes them again so that Go-typed steps and read ones give the
+// same bytes; steps that came from a parse are already in that shape, so the first write is the canonical text.
+// A match is the unedited case. A mismatch is not proof of drift, so driftDiags then asks stepsDigest, which keeps
+// its verdict exactly as it was. Before: every flow opened paid for a write, a parse and a second write.
+func readDigest(steps any) string {
+	data, err := yaml.Marshal(steps)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // stepsDigest is a hash of the standard steps in canonical form (parsed and
@@ -166,10 +183,47 @@ func OwnBody(data []byte) (body []byte, ok bool, err error) { return ownFlowByte
 // ownFlowBytes is the x-flowi-flow of the first workflow, as YAML in the order
 // it was written (a node's params are ordered). ok is false when there is none.
 func ownFlowBytes(data []byte) ([]byte, bool, error) {
-	var doc yaml.MapSlice
-	if err := yaml.UnmarshalWithOptions(data, &doc, yaml.UseOrderedMap()); err != nil {
+	doc, err := parseOrdered(data)
+	if err != nil {
 		return nil, false, err
 	}
+	return ownFlowOf(doc)
+}
+
+// parseOrdered reads a YAML document with its maps in file order.
+func parseOrdered(data []byte) (yaml.MapSlice, error) {
+	var doc yaml.MapSlice
+	if err := yaml.UnmarshalWithOptions(data, &doc, yaml.UseOrderedMap()); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+// plain turns the ordered maps of a parsed document into map[string]any, as a plain parse gives them.
+func plain(v any) any {
+	switch x := v.(type) {
+	case yaml.MapSlice:
+		out := make(map[string]any, len(x))
+		for _, item := range x {
+			key, ok := item.Key.(string)
+			if !ok {
+				key = fmt.Sprint(item.Key)
+			}
+			out[key] = plain(item.Value)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = plain(item)
+		}
+		return out
+	}
+	return v
+}
+
+// ownFlowOf is ownFlowBytes for a document that is already parsed.
+func ownFlowOf(doc yaml.MapSlice) ([]byte, bool, error) {
 	workflows, _ := valueOf(doc, "workflows").([]any)
 	if len(workflows) == 0 {
 		return nil, false, nil

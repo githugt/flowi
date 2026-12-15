@@ -62,3 +62,28 @@ func TestFilled_has_Given_a_kept_name_Then_bare_and_vars_reads_are_filled_but_wi
 		t.Fatalf("bare %v, vars. %v, with. %v", bare, viaVars, viaWith)
 	}
 }
+
+func TestIndexKeptNames_should_give_what_KeptNames_gives_for_every_request(t *testing.T) {
+	// Before: the analysis called KeptNames for each request node, and each call walked the whole workspace; the
+	// index now scans the workspace once per collection, and this keeps the two answers the same.
+	a := keptCollection("A",
+		keepingRequest("r1", "one", model.Extraction{Name: "own1", Keep: model.KeepRequest}, model.Extraction{Name: "shared", Keep: model.KeepCollection}),
+		keepingRequest("r2", "two", model.Extraction{Name: "own2", Keep: model.KeepRequest}, model.Extraction{Name: "everywhere", Keep: model.KeepGlobal}))
+	a.Flows = []model.Flow{{Path: "f", File: "f.arazzo.yaml", Nodes: []model.Node{{ID: "s", Type: "set", Values: []model.SetValue{{Name: "fromflow", Keep: model.KeepCollection}, {Name: "gflow", Keep: model.KeepGlobal}}}}}}
+	b := keptCollection("B", keepingRequest("r3", "three", model.Extraction{Name: "other", Keep: model.KeepCollection}, model.Extraction{Name: "bglobal", Keep: model.KeepGlobal}))
+	cs := []model.Collection{a, b}
+	ix := newIndex(cs)
+
+	for _, c := range cs {
+		for _, r := range c.Requests {
+			want := KeptNames(cs, c.Manifest.ID, r.ID)
+			got := ix.keptNames(c.Manifest.ID, r.ID)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s/%s:\n got %v\nwant %v", c.Manifest.ID, r.ID, got, want)
+			}
+		}
+	}
+	if len(KeptNames(cs, "A", "r1")) == 0 {
+		t.Fatal("the fixture keeps nothing, so the comparison proves nothing")
+	}
+}

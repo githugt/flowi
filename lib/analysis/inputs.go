@@ -19,7 +19,7 @@ type need struct {
 // scopeRoots are the names a request template can start with that are not
 // bare inputs.
 func scopeRoots() []string {
-	return []string{"env", "secret", "with", "vars", "var", "collection_var", "saved", "inputs", "nodes", "request", "response", "status", "run", "item", "index"}
+	return []string{"env", "secret", "outputs", "with", "vars", "var", "collection_var", "saved", "inputs", "nodes", "request", "response", "status", "run", "item", "index"}
 }
 
 // needs lists what version v's templates read from with, vars or a bare
@@ -95,7 +95,7 @@ func missingInputs(ix *index, n sites.Located[model.Node], c model.Collection, r
 
 func fillersOf(ix *index, n model.Node, c model.Collection, r model.Request, v model.RequestVersion) filled {
 	f := filled{with: map[string]bool{}, vars: ix.preHookVars(c, r, v), env: map[string]bool{}, defaults: map[string]bool{}, kept: map[string]bool{}}
-	for _, k := range KeptNames(ix.collections, c.Manifest.ID, r.ID) {
+	for _, k := range ix.keptNames(c.Manifest.ID, r.ID) {
 		f.kept[k.Name] = true
 	}
 	for _, kv := range v.Variables {

@@ -44,38 +44,38 @@ func fuzzServer(t *testing.T) *httptest.Server {
 func fuzzWorkspace(t *testing.T, srv *httptest.Server, extra ...model.Field) (*Workspace, FlowTarget) {
 	t.Helper()
 	w := newEnv(t).open(t)
-	m, err := w.InitCollection(t.TempDir(), "fuzz", true)
+	m, err := w.Collections().Init(t.TempDir(), "fuzz", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reqTarget, err := w.NewRequest(m.ID, "create")
+	reqTarget, err := w.Requests().New(m.ID, "create")
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := requestOf(t, w, reqTarget)
 	r.Versions = []model.RequestVersion{{Label: "1", Method: "POST", URL: "{{env.base_url}}/pets", Body: model.Body{JSON: `{"name": "rex", "age": 3}`}}}
-	if err := w.SaveRequest(reqTarget, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(reqTarget, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	envFile, err := w.NewEnvironment("local")
+	envFile, err := w.Environments().New("local")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range w.Environments() {
+	for _, e := range w.Environments().List() {
 		if e.File == envFile {
 			e.Vars = []model.EnvVar{{Name: "base_url", Value: srv.URL}}
-			if err := w.SaveEnvironment(e, SaveOptions{}); err != nil {
+			if err := w.Environments().Save(e, SaveOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	target, err := w.NewFlow(m.ID, "fuzz")
+	target, err := w.Flows().New(m.ID, "fuzz")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, flow, _ := w.flowFor(target)
 	flow.Nodes = []model.Node{{ID: "fuzz-create", Type: "fuzz", Params: extra, Request: &model.RequestCall{Request: model.Ref{ID: r.ID, Path: "create"}}}}
-	if err := w.SaveFlow(target, flow, SaveOptions{}); err != nil {
+	if err := w.Flows().Save(target, flow, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	return w, target
@@ -123,10 +123,10 @@ func TestFuzzStep_Given_a_request_without_a_json_body_Then_it_says_so(t *testing
 	srv := fuzzServer(t)
 	w, target := fuzzWorkspace(t, srv)
 	_, flow, _ := w.flowFor(target)
-	reqTarget, _ := w.FindRequest("create", "")
+	reqTarget, _ := w.Requests().Find("create", "")
 	r := requestOf(t, w, reqTarget)
 	r.Versions[0].Body = model.Body{}
-	if err := w.SaveRequest(reqTarget, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(reqTarget, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	_ = flow

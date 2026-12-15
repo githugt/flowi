@@ -23,6 +23,13 @@ type EnvVar struct {
 	// Kind says what Value is read as. "" is text. A number, a boolean or an object keeps its type when
 	// the variable is used on its own, so {"n": {{env.count}}} sends a number and not "5".
 	Kind VarKind
+	// Provider and Ref say that a secret's value comes from an external provider instead of the vault: Provider
+	// names a provider the person defined in their own settings (secrets.providers), Ref is the reference handed to
+	// it, as one argument and never through a shell (for `op read` the reference is op://vault/item/field). Only a
+	// Secret may have them. The file names a provider and a reference, never a command, so a collection cannot
+	// make Flowi run anything.
+	Provider string
+	Ref      string
 }
 
 // VarKind is the type of a variable's value.
@@ -82,7 +89,7 @@ type Environment struct {
 	// environment can serve several sets. Sorted, without repeats. None means the default group alone; the entry
 	// DefaultGroupToken keeps the environment in the default group as well as in the named ones. The apps compare the
 	// environments of one group at a time. The `groups:` line goes wherever the environment file goes (git, when it is
-	// shared); a group can also exist with no environment in it (see Workspace.EnvironmentGroups).
+	// shared); a group can also exist with no environment in it (see flowi.Environments.Groups).
 	Groups []string
 	// Extends names the environment this one builds on: its plain variables apply unless this one sets the same name.
 	// Secrets are not inherited, because a secret's value lives in the vault under the environment that declares it.

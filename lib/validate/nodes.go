@@ -35,8 +35,8 @@ func checkNodes(ix *index) diag.List {
 	known := model.NodeTypes()
 	required := requiredFields()
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci, c := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			out = append(out, checkNodeShape(n, known, required)...)
 		}
 		for _, l := range sites.NodeLists(c) {
@@ -63,7 +63,7 @@ func checkNodeShape(n sites.Located[model.Node], known []model.NodeType, require
 	}
 	rules := paramRequired()[t]
 	if rule, ok := required[t]; ok {
-		rules = append(rules, rule)
+		rules = append(slices.Clone(rules), rule) // the shared list is not appended to in place
 	}
 	for _, rule := range rules {
 		if rule.missing(n.Value) {

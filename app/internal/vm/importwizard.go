@@ -33,33 +33,33 @@ type CollectionChoice struct {
 	Name string
 }
 
-// SourceMode is how a kind's source is chosen.
-type SourceMode int
+// SourceMode is how a kind's source is chosen; the table of kinds in the library says which.
+type SourceMode = flowi.ImportSourceMode
 
 // Source modes.
 const (
-	SourceFile        SourceMode = iota // a file
-	SourceFolder                        // a folder (Bruno)
-	SourceFileOrPaste                   // a file or pasted text (curl, Mermaid)
+	SourceFile        = flowi.SourceFile
+	SourceFolder      = flowi.SourceFolder
+	SourceFileOrPaste = flowi.SourceFileOrPaste
 )
 
 // SourceModeOf is how the wizard asks for a kind's source. Any kind but a folder can also be
 // pasted as text: SourceFileOrPaste only says the kind is usually pasted (a command, a sketch).
 func SourceModeOf(kind flowi.ImportKind) SourceMode {
-	switch kind {
-	case flowi.ImportBruno:
-		return SourceFolder
-	case flowi.ImportCurl, flowi.ImportMermaid, flowi.ImportHTTP:
-		return SourceFileOrPaste
+	info, ok := flowi.ImportKindInfoOf(kind)
+	if !ok {
+		return SourceFile
 	}
-	return SourceFile
+	return info.Source
 }
 
 // ImportKinds are the kinds the wizard offers, in menu order.
 func ImportKinds() []flowi.ImportKind {
-	return []flowi.ImportKind{flowi.ImportOpenAPI, flowi.ImportAsyncAPI, flowi.ImportProto, flowi.ImportArazzo, flowi.ImportPostman, flowi.ImportBruno,
-		flowi.ImportInsomnia, flowi.ImportThunderClient, flowi.ImportHoppscotch, flowi.ImportOpenRPC,
-		flowi.ImportHAR, flowi.ImportHTTP, flowi.ImportCurl, flowi.ImportMermaid}
+	var out []flowi.ImportKind
+	for _, k := range flowi.ImportKinds() {
+		out = append(out, k.Kind)
+	}
+	return out
 }
 
 // ImportItem is one item of the import report (Postman, Bruno, HAR,
@@ -99,7 +99,7 @@ type ImportRow struct {
 // shown. Items that cannot be imported block the import until the user
 // chooses to import the rest.
 type ImportWizard struct {
-	b           Backend
+	b           ImportWizardBackend
 	w           *Worker
 	ws          *Workspace
 	choices     []CollectionChoice
@@ -126,7 +126,7 @@ const ImportPreviewDelay = 400 * time.Millisecond
 
 // NewImportWizard returns a wizard for OpenAPI; ws is reloaded after an
 // import.
-func NewImportWizard(b Backend, w *Worker, ws *Workspace) *ImportWizard {
+func NewImportWizard(b ImportWizardBackend, w *Worker, ws *Workspace) *ImportWizard {
 	return &ImportWizard{b: b, w: w, ws: ws, kind: flowi.ImportOpenAPI}
 }
 
@@ -760,4 +760,10 @@ func (iw *ImportWizard) collectionName(id model.ID) string {
 		}
 	}
 	return string(id)
+}
+
+// ImportWizardBackend is what ImportWizard uses of the workspace.
+type ImportWizardBackend interface {
+	CollectionsBackend
+	ImportBackend
 }

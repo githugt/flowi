@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/githugt/flowi/lib/internal/sendscope"
+
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/graphqlx"
@@ -32,7 +34,7 @@ type RequestTarget struct {
 	Request    model.ID
 }
 
-// SendOptions configure SendRequest.
+// SendOptions configure Sending.Send.
 type SendOptions struct {
 	Env           string            // environment name; "" uses defaults.environment
 	Version       string            // pin a version
@@ -47,19 +49,21 @@ type SendOptions struct {
 	// kept and listed under it. Nothing is applied; Overlay wins if both are set.
 	OverlayLabel string
 
-	// UseEdit sends the request's dirty edit (see StoreEdit) in place of
+	// UseEdit sends the request's dirty edit (see storeEdit) in place of
 	// the saved version it started from, when the version asked for
 	// (Version, or the default) is that base. Flow runs, serve and the CLI
 	// never set it.
 	UseEdit bool
 }
 
-// FindRequest resolves a request reference as users type it: an id, or a
+// Find resolves a request reference as users type it: an id, or a
 // path ("auth/login", optionally with requests/ and .req.yaml). collection
 // narrows the search by name or id. Problems are *diag.ListError:
 // FLW-REQ-001 (no match), FLW-REQ-002 (several collections match),
 // FLW-WS-005 (unknown collection).
-func (w *Workspace) FindRequest(ref, collection string) (RequestTarget, error) {
+func (fa Requests) Find(ref, collection string) (RequestTarget, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)
@@ -112,10 +116,12 @@ func (w *Workspace) oneCollection(name string) (model.Collection, error) {
 	return cs[0], nil
 }
 
-// ResolveCollection picks the collection a command acts on: by name or id,
+// Resolve picks the collection a command acts on: by name or id,
 // or the only mounted one when name is empty. Problems are *diag.ListError
 // (FLW-WS-005 unknown, FLW-WS-004 several mounted and none named).
-func (w *Workspace) ResolveCollection(name string) (model.Manifest, error) {
+func (fa Collections) Resolve(name string) (model.Manifest, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, err := w.oneCollection(name)
@@ -129,23 +135,25 @@ func diagErr(c diag.Code, args map[string]string) error {
 	return diag.List{diag.New(c, diag.Location{}, args)}.Err()
 }
 
-// SendRequest starts sending a request. The request's collection (and the
+// Send starts sending a request. The request's collection (and the
 // collections it depends on) must validate without errors, and the
 // environment must exist; otherwise a *diag.ListError is returned and
 // nothing is sent. The send runs until its Events are drained and Wait
 // returns.
-func (w *Workspace) SendRequest(ctx context.Context, t RequestTarget, o SendOptions) (*engine.Send, error) {
+func (fa Sending) Send(ctx context.Context, t RequestTarget, o SendOptions) (*engine.Send, error) {
+	w := fa.w
+
 	return w.startSend(ctx, t, o, true)
 }
 
-// startSend is SendRequest. With learn false the send neither checks nor learns the response schemas, so it leaves the
+// startSend is Sending.Send. With learn false the send neither checks nor learns the response schemas, so it leaves the
 // stored ones exactly as they are (a drift check sends this way).
 func (w *Workspace) startSend(ctx context.Context, t RequestTarget, o SendOptions, learn bool) (*engine.Send, error) {
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
 	}
-	if err := w.sendable(c, o.Env, filesNotRun(w.Collections(), c, r)); err != nil {
+	if err := w.sendable(c, o.Env, sendscope.OfSend(w.Collections().List(), c, r)); err != nil {
 		return nil, err
 	}
 	if err := w.unlockFor(c, o.Env); err != nil {
@@ -212,13 +220,15 @@ func withEditApplied(r model.Request, o SendOptions) (model.Request, string) {
 	return r, r.EditBase
 }
 
-// PreviewRequest renders version v of request t, as shown in an editor and
+// Preview renders version v of request t, as shown in an editor and
 // not necessarily saved, the way a send would after its pre-hooks: nothing
 // is sent and no hook runs (see engine.PreviewSend). v replaces the saved
 // version with its label. Names that cannot be resolved stay as written.
 // The vault is read, and may prompt, only when includeSecrets asks for the
 // real values.
-func (w *Workspace) PreviewRequest(t RequestTarget, v model.RequestVersion, o SendOptions, includeSecrets bool) (engine.Preview, error) {
+func (fa Sending) Preview(t RequestTarget, v model.RequestVersion, o SendOptions, includeSecrets bool) (engine.Preview, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return engine.Preview{}, err
@@ -246,13 +256,17 @@ func (w *Workspace) PreviewRequest(t RequestTarget, v model.RequestVersion, o Se
 // it connects to the broker or database the version names, signs in with the credentials it uses and disconnects,
 // without sending, publishing, reading or changing anything (see engine.ProbeSend). v replaces the saved version
 // with its label. The vault is read, and may prompt, because signing in needs the real secrets.
-func (w *Workspace) TestConnection(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (engine.Probe, error) {
+func (fa Sending) TestConnection(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (engine.Probe, error) {
+	w := fa.w
+
 	return w.testConnection(ctx, t, &v, o)
 }
 
-// TestSavedConnection is TestConnection for the version a send would use (o.Version, o.PreferVersion or the
+// TestSavedConnection is Sending.TestConnection for the version a send would use (o.Version, o.PreferVersion or the
 // request's default), as saved.
-func (w *Workspace) TestSavedConnection(ctx context.Context, t RequestTarget, o SendOptions) (engine.Probe, error) {
+func (fa Sending) TestSavedConnection(ctx context.Context, t RequestTarget, o SendOptions) (engine.Probe, error) {
+	w := fa.w
+
 	return w.testConnection(ctx, t, nil, o)
 }
 
@@ -285,7 +299,9 @@ func (w *Workspace) testConnection(ctx context.Context, t RequestTarget, v *mode
 // replaces the saved version of the same label (the screen's edit). The vault
 // is unlocked first when the call's metadata reads a secret. A version that is
 // not a gRPC call is FLW-GRPC-001.
-func (w *Workspace) GRPCMethods(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) ([]grpcx.Method, error) {
+func (fa Sending) GRPCMethods(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) ([]grpcx.Method, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
@@ -316,7 +332,9 @@ func (w *Workspace) GRPCMethods(ctx context.Context, t RequestTarget, v model.Re
 // document, as a POST; nothing is recorded or run as a hook. v replaces the saved version of the same label (the
 // screen's edit). The vault is unlocked first when the request reads a secret. A version that is not a GraphQL call
 // is refused.
-func (w *Workspace) GraphQLSchema(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (graphqlx.Schema, error) {
+func (fa Sending) GraphQLSchema(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (graphqlx.Schema, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return graphqlx.Schema{}, err
@@ -349,7 +367,9 @@ func (w *Workspace) GraphQLSchema(ctx context.Context, t RequestTarget, v model.
 // the same label) and keeps the connection open for the caller to send over and read from; the caller closes it.
 // The vault is unlocked first when the request reads a secret. A request that is not a message request, or whose
 // protocol cannot be kept open, is refused.
-func (w *Workspace) OpenConnection(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (*engine.Kept, error) {
+func (fa Sending) OpenConnection(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (*engine.Kept, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
@@ -388,7 +408,7 @@ func (w *Workspace) requestFor(t RequestTarget) (model.Collection, model.Request
 // sendable refuses a send whose collection has validation errors (in its
 // own files or its dependencies'), or whose environment does not exist. Flows the
 // send does not run are left out: a broken flow, even one that uses this request, does not stop the request
-// from being sent (see flowFilesNotRun); a flow run leaves out what the flow does not call or send (filesNotRunByFlow).
+// from being sent (see sendscope.FlowFilesNotRun); a flow run leaves out what the flow does not call or send (sendscope.OfFlow).
 func (w *Workspace) sendable(c model.Collection, env string, skipped map[string]bool) error {
 	if env != "" && !slices.ContainsFunc(c.Environments, func(e model.Environment) bool { return e.Name == env }) {
 		return diagErr(diag.CodeRequestEnvUnknown, map[string]string{"env": env, "collection": c.Manifest.Name})
@@ -420,7 +440,7 @@ func (w *Workspace) unlockFor(c model.Collection, env string) error {
 // unlockWith is unlockFor for a run whose process environment differs from the workspace's.
 func (w *Workspace) unlockWith(c model.Collection, env string, environ []string) error {
 	if env == "" {
-		v, _ := w.Settings(Scope{Collection: c.Manifest.ID}).Get("defaults.environment")
+		v, _ := w.Settings().Resolved(Scope{Collection: c.Manifest.ID}).Get("defaults.environment")
 		env, _ = v.Value.(string)
 	}
 	for _, e := range c.Environments {
@@ -428,7 +448,7 @@ func (w *Workspace) unlockWith(c model.Collection, env string, environ []string)
 			continue
 		}
 		for _, v := range e.Vars {
-			if v.Secret && !overridden(environ, e.Name, v.Name) {
+			if v.Secret && v.Provider == "" && !overridden(environ, e.Name, v.Name) {
 				return vaultErr(w.secrets().Unlock())
 			}
 		}
@@ -453,16 +473,18 @@ func underAny(file string, roots []string) bool {
 
 func (w *Workspace) engineDeps() engine.Deps {
 	return engine.Deps{
-		Lookup: engineLookup{w}, Schemas: schemaChecker{w}, Vault: w.secrets(), Environ: w.opts.Environ,
-		DataDir: w.DataDir, CookieStore: w.cookieStore, Clock: time.Now, NewID: func() string { return string(w.newID()) },
-		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, Saved: w.saved,
-		Phases: w.opts.Phases,
+		Lookup: engineLookup{w}, Schemas: schemaChecker{w}, Vault: w.secrets(), SecretProviders: w.secretProviders(), Environ: w.opts.Environ,
+		DataDir: w.Collections().DataDir, CookieStore: w.cookieStore, Clock: time.Now, NewID: func() string { return string(w.newID()) },
+		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, FlowAuth: w.flowAuth, Saved: w.saved, SendPool: w.sendPool, Exprs: w.exprs,
+		Phases: w.opts.Phases, Connections: func() []model.Connection { return w.Model().Connections },
 	}
 }
 
 // DataDir is where the workspace keeps a collection's data: saved
 // responses, downloads and cookies.
-func (w *Workspace) DataDir(collection model.ID) string {
+func (fa Collections) DataDir(collection model.ID) string {
+	w := fa.w
+
 	return workspace.DataDir(w.opts.Paths, w.opts.Name, collection)
 }
 
@@ -484,10 +506,12 @@ func (w *Workspace) secrets() *vault.Vault {
 	return w.vault
 }
 
-// PinExample saves a send's record as a pinned example next to its
+// Pin saves a send's record as a pinned example next to its
 // request (<request>.examples/<name>.json; name defaults to the status).
 // Pinned examples are committed with the collection.
-func (w *Workspace) PinExample(rec engine.Record, name string) (string, error) {
+func (fa Examples) Pin(rec engine.Record, name string) (string, error) {
+	w := fa.w
+
 	if err := CheckExampleName(name); err != nil {
 		return "", err
 	}
@@ -498,11 +522,13 @@ func (w *Workspace) PinExample(rec engine.Record, name string) (string, error) {
 	return engine.PinExample(rec, r.File, name)
 }
 
-// ExampleTaken reports whether pinning rec as name (empty: its status) would replace an example that is already there.
+// Taken reports whether pinning rec as name (empty: its status) would replace an example that is already there.
 //
 // Before: pinning wrote over an example of the same name without a word, so a second 200 replaced the first one that
 // was committed.
-func (w *Workspace) ExampleTaken(rec engine.Record, name string) (bool, error) {
+func (fa Examples) Taken(rec engine.Record, name string) (bool, error) {
+	w := fa.w
+
 	if err := CheckExampleName(name); err != nil {
 		return false, err
 	}
@@ -535,7 +561,9 @@ func CheckExampleName(name string) error {
 
 // ClearCookies deletes the saved cookie jar of a collection (name or id),
 // or of every mounted collection when collection is "".
-func (w *Workspace) ClearCookies(collection string) error {
+func (fa Sending) ClearCookies(collection string) error {
+	w := fa.w
+
 	w.mu.RLock()
 	cs, err := w.collectionsNamed(collection)
 	w.mu.RUnlock()

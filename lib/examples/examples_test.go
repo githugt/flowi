@@ -30,12 +30,12 @@ func TestExamples_should_load_validate_and_format_without_changes(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := w.Mount(collection); err != nil {
+			if _, err := w.Collections().Mount(collection); err != nil {
 				t.Fatal(err)
 			}
 
-			diags := w.Validate()
-			changes, _, err := w.Format("")
+			diags := w.Maintenance().Validate()
+			changes, _, err := w.Maintenance().Format("")
 
 			for _, d := range diags {
 				msg, _ := diag.English().Message(d)

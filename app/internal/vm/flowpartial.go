@@ -171,15 +171,15 @@ type savedSeed struct {
 	found  bool
 }
 
-// savedSeed reads it; found is false when the flow has no saved run, and detail is then empty (never nil maps).
-func (r *FlowRun) savedSeed() *savedSeed {
+// readSavedSeed reads it from the library, which parses up to 50 run reports: call it off the UI goroutine. found is
+// false when the flow has no saved run, and detail is then empty (never nil maps).
+func readSavedSeed(b SavedRunsBackend, target flowi.FlowTarget) *savedSeed {
 	none := &savedSeed{detail: flowi.RunDetail{Outputs: map[string]map[string]any{}}}
-	target := r.doc.Target()
-	for _, run := range r.b.FlowRuns(target, 0) {
+	for _, run := range b.FlowRuns(target, 0) {
 		if !run.Counted() {
 			continue
 		}
-		d, err := r.b.FlowRunDetail(target, run.ID)
+		d, err := b.FlowRunDetail(target, run.ID)
 		if err != nil {
 			return none
 		}
@@ -189,6 +189,39 @@ func (r *FlowRun) savedSeed() *savedSeed {
 		return &savedSeed{detail: d, run: run, found: true}
 	}
 	return none
+}
+
+// LoadSavedSeed reads the flow's latest saved run on the worker, keeps it until the next run of this window ends, and
+// then calls done on the UI goroutine. PartProblems, PartSeedNote and PartInputs read the kept one: call this first.
+// Before: they read up to 50 run reports from disk on the UI goroutine at every call.
+func (r *FlowRun) LoadSavedSeed(done func()) {
+	if r.saved != nil {
+		done()
+		return
+	}
+	gen, target := r.savedGen, r.doc.Target()
+	Run(r.w, func() *savedSeed { return readSavedSeed(r.b, target) }, func(s *savedSeed) {
+		if gen == r.savedGen && r.saved == nil {
+			r.saved = s
+		}
+		done()
+	})
+}
+
+// forgetSavedSeed drops the kept saved run: a run that just ended may have saved a newer one, and a load that is still
+// under way must not store the older.
+func (r *FlowRun) forgetSavedSeed() { r.saved, r.savedGen = nil, r.savedGen+1 }
+
+// savedSeed is the kept saved run (see LoadSavedSeed); until one is loaded it is as if the flow had none. A headless
+// test, whose inline worker runs at once on the caller, loads it here.
+func (r *FlowRun) savedSeed() *savedSeed {
+	if r.saved == nil && r.w.inline {
+		r.LoadSavedSeed(func() {})
+	}
+	if r.saved == nil {
+		return &savedSeed{detail: flowi.RunDetail{Outputs: map[string]map[string]any{}}}
+	}
+	return r.saved
 }
 
 // priorVars are the variables a part run starts with: the ones the last run in this window ended with, else the saved

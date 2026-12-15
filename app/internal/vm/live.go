@@ -58,7 +58,7 @@ type LiveMessage struct {
 // Goroutine ownership: Connect starts one reader goroutine per connection; it ends when Disconnect cancels its context
 // or the connection ends. It never waits for the UI goroutine while the UI goroutine waits for it. Everything else runs on the UI goroutine.
 type Live struct {
-	b        Backend
+	b        ProtocolsBackend
 	w        *Worker
 	state    LiveState
 	err      string
@@ -88,7 +88,7 @@ type Live struct {
 }
 
 // NewLive returns the live connection of a request, not yet connected.
-func NewLive(b Backend, w *Worker) *Live { return &Live{b: b, w: w, state: LiveIdle} }
+func NewLive(b ProtocolsBackend, w *Worker) *Live { return &Live{b: b, w: w, state: LiveIdle} }
 
 // OnChange registers f to run when anything about the connection changes.
 func (l *Live) OnChange(f func()) { l.onChange = append(l.onChange, f) }

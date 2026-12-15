@@ -21,6 +21,10 @@ vars:
     secret: true           # the value is in the vault, never in the file
 ```
 
+A secret can be read from another tool instead of the vault: `api_key: { secret: true, provider: op, ref: "op://vault/item/field" }`.
+`provider` names an entry of the personal setting `secrets.providers` (`name=command`, see the CLI README); `ref` is passed to that
+command as one argument, never through a shell. Both or neither must be given. A file never holds a command.
+
 ## Variable types
 
 A scalar keeps its type: `30` is a number, `true` a boolean, `"30"` text; an object or a list is held as JSON. A
@@ -60,3 +64,7 @@ Rules:
   environments. Running a request or a flow with an environment does not depend on its group.
 - An environment that `extends:` one that is missing from one of its groups still gets its values, but the comparison
   of that group does not list the base as a column, so `flowi validate` warns (`FLW-REQ-013`) and the apps note it.
+- Two checks concern secrets set with `FLOWI_SECRET_<ENV>_<NAME>`. An environment named `serve` (any case) is reserved
+  for `flowi serve`'s own secrets, so its override variables are ignored: `flowi validate` warns (`FLW-REQ-017`). Two
+  secrets whose variable is spelled the same (environment `prod_db` with `password`, and `prod` with `db_password`)
+  would be set together by that one variable: it warns too (`FLW-REQ-018`).

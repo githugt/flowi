@@ -68,6 +68,7 @@ func namedAuthProblems(c model.Collection) diag.List {
 		if a.Auth.Use != "" {
 			problems = []string{"a named authentication cannot use another one"}
 		}
+		problems = append(problems, flowAuthProblems(c, a.Auth)...)
 		if seen[a.Name] {
 			problems = append(problems, fmt.Sprintf("another authentication is also named %q", a.Name))
 		}
@@ -102,6 +103,36 @@ func authProblems(v model.RequestVersion) []string {
 	for _, kv := range a.Params {
 		if !slices.Contains(known, kv.Key) {
 			out = append(out, fmt.Sprintf("%s has no parameter %q (it has %s)", a.Type, kv.Key, strings.Join(known, ", ")))
+		}
+	}
+	if a.Type == model.AuthFlow && authParam(a, "flow") == "" {
+		out = append(out, "a flow authentication needs the flow to run (the parameter flow)")
+	}
+	return out
+}
+
+func authParam(a *model.Auth, key string) string {
+	for _, kv := range a.Params {
+		if kv.Key == key {
+			return strings.TrimSpace(kv.Value)
+		}
+	}
+	return ""
+}
+
+// flowAuthProblems says which flow a flow authentication names that the collection does not have.
+func flowAuthProblems(c model.Collection, a model.Auth) []string {
+	if a.Type != model.AuthFlow {
+		return nil
+	}
+	var out []string
+	for _, key := range []string{"flow", "refresh"} {
+		name := authParam(&a, key)
+		if name == "" {
+			continue
+		}
+		if !slices.ContainsFunc(c.Flows, func(f model.Flow) bool { return f.Path == name || f.Name == name }) {
+			out = append(out, fmt.Sprintf("the %s %q is not a flow of this collection", key, name))
 		}
 	}
 	return out

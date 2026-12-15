@@ -7,9 +7,11 @@ import (
 	"github.com/githugt/flowi/lib/model"
 )
 
-// InitCollection creates a new, empty collection in dir and optionally
+// Init creates a new, empty collection in dir and optionally
 // mounts it.
-func (w *Workspace) InitCollection(dir, name string, mount bool) (model.Manifest, error) {
+func (fa Collections) Init(dir, name string, mount bool) (model.Manifest, error) {
+	w := fa.w
+
 	return w.initCollection(dir, name, w.newID(), mount)
 }
 
@@ -26,7 +28,7 @@ func (w *Workspace) initCollection(dir, name string, id model.ID, mount bool) (m
 	if !mount {
 		return m, nil
 	}
-	return w.Mount(dir)
+	return w.Collections().Mount(dir)
 }
 
 func (w *Workspace) workspaceWritable() error {

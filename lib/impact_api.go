@@ -16,7 +16,9 @@ import (
 // else its last saved response (design §9). version limits the report to
 // one version; "" reports all of them. An unknown version is a
 // *diag.ListError (FLW-VER-004); diags are unreadable examples.
-func (w *Workspace) Impact(t RequestTarget, version string) (analysis.Report, diag.List, error) {
+func (fa Analysis) Impact(t RequestTarget, version string) (analysis.Report, diag.List, error) {
+	w := fa.w
+
 	_, r, err := w.requestFor(t)
 	if err != nil {
 		return analysis.Report{}, nil, err
@@ -34,7 +36,9 @@ func (w *Workspace) Impact(t RequestTarget, version string) (analysis.Report, di
 // Callers lists, for each request in ts, the flow steps (and inline hook steps) of every mounted collection that run
 // it: what a delete would leave pointing at nothing. A request nothing runs has no entry. It reads no examples, so it is
 // cheap enough to ask for a whole selection while a menu opens.
-func (w *Workspace) Callers(ts []RequestTarget) map[RequestTarget][]analysis.Caller {
+func (fa Analysis) Callers(ts []RequestTarget) map[RequestTarget][]analysis.Caller {
+	w := fa.w
+
 	targets := make([]analysis.Target, len(ts))
 	for i, t := range ts {
 		targets[i] = analysis.Target{Collection: t.Collection, Request: t.Request}
@@ -53,7 +57,9 @@ func (w *Workspace) Callers(ts []RequestTarget) map[RequestTarget][]analysis.Cal
 
 // FlowCallers lists, for each flow in ts, what runs it: the subflow steps and the hook steps of every mounted
 // collection. A flow nothing runs has no entry. It is what a delete of the flow would leave failing with FLW-REF-002.
-func (w *Workspace) FlowCallers(ts []FlowTarget) map[FlowTarget][]analysis.Caller {
+func (fa Analysis) FlowCallers(ts []FlowTarget) map[FlowTarget][]analysis.Caller {
+	w := fa.w
+
 	targets := make([]analysis.FlowTarget, len(ts))
 	for i, t := range ts {
 		targets[i] = analysis.FlowTarget{Collection: t.Collection, Flow: t.Flow}
@@ -73,7 +79,9 @@ func (w *Workspace) FlowCallers(ts []FlowTarget) map[FlowTarget][]analysis.Calle
 // ImpactOfDraft is Impact for request t as it would be once draft, an edited copy of it, is saved: nothing is
 // written. Compare it with Impact to see what the edit would break for the request's consumers (a removed extraction
 // a flow reads, say).
-func (w *Workspace) ImpactOfDraft(t RequestTarget, draft model.Request) (analysis.Report, diag.List, error) {
+func (fa Analysis) ImpactOfDraft(t RequestTarget, draft model.Request) (analysis.Report, diag.List, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	cs := slices.Clone(w.collections)
@@ -95,7 +103,7 @@ func (w *Workspace) ImpactOfDraft(t RequestTarget, draft model.Request) (analysi
 }
 
 func (w *Workspace) contracts() analysis.FileContracts {
-	return analysis.FileContracts{DataDir: w.DataDir}
+	return analysis.FileContracts{DataDir: w.Collections().DataDir}
 }
 
 // contractWarnings are validate's contract phase (design §7.1): reads of
@@ -109,7 +117,9 @@ func (w *Workspace) contractWarnings(cs []model.Collection) diag.List {
 // CollectionImpact is the impact report of every request of the collection that something uses (a flow, a hook, a
 // check), against the contract each has: what a page of the collection needs to say, per operation, whether what
 // reads its responses still fits. A request nothing uses has no report.
-func (w *Workspace) CollectionImpact(collection model.ID) ([]analysis.Report, error) {
+func (fa Analysis) CollectionImpact(collection model.ID) ([]analysis.Report, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	if _, ok := w.collection(collection); !ok {

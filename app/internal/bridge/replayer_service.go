@@ -17,6 +17,8 @@ type ReplayerForm struct {
 	Latency  string `json:"latency"`
 	Sequence bool   `json:"sequence"`
 	CORS     bool   `json:"cors"`
+	// Strict answers a call that breaks the API description with a 400 problem document; not with forwarding.
+	Strict bool `json:"strict"`
 	// Forward is what happens to a call no saved response can answer: "" not found, "pass" send it to a real API,
 	// "save" also save the real answer.
 	Forward string `json:"forward"`
@@ -51,7 +53,11 @@ type TrafficRow struct {
 	Version string `json:"version"`
 	Example string `json:"example"`
 	Source  string `json:"source"`
-	Delay   string `json:"delay"`
+	// Synthesized says the answer was built from the API description, not taken from an example or a saved response;
+	// SourceNote says so in words ("" for any other answer).
+	Synthesized bool   `json:"synthesized"`
+	SourceNote  string `json:"sourceNote"`
+	Delay       string `json:"delay"`
 }
 
 // RecordedView is what the replayer saved as new requests while it forwarded calls no saved request matched.
@@ -79,11 +85,23 @@ type ReplayerView struct {
 
 const maxTrafficShown = 300
 
-func replayerStates() map[vm.ReplayerState]string {
-	return map[vm.ReplayerState]string{
-		vm.ReplayerStopped: "stopped", vm.ReplayerStarting: "starting", vm.ReplayerRunning: "running", vm.ReplayerStopping: "stopping",
+// replayerStateName is the name the window knows a replayer state by.
+func replayerStateName(s vm.ReplayerState) string {
+	switch s {
+	case vm.ReplayerStopped:
+		return "stopped"
+	case vm.ReplayerStarting:
+		return "starting"
+	case vm.ReplayerRunning:
+		return "running"
+	case vm.ReplayerStopping:
+		return "stopping"
 	}
+	return ""
 }
+
+// replayerEmitEvery is the shortest time between two replayer views.
+const replayerEmitEvery = 33 * time.Millisecond
 
 // ReplayerService runs the replayer of `flowi serve` inside the app and
 // shows its traffic.
@@ -95,10 +113,12 @@ type ReplayerService struct {
 
 // newReplayerService builds the service for the replayer.
 func newReplayerService(a *App) *ReplayerService {
-	s := &ReplayerService{app: a, vm: vm.NewReplayer(a.backend, a.worker), first: newFirstLoad()}
+	s := &ReplayerService{app: a, vm: vm.NewReplayer(a.backend, a.worker), first: newFirstLoad(a.opened)}
+	// Throttled to about 30 Hz, latest wins: each proxied call changes the view.
+	t := newThrottle(a.actor, replayerEmitEvery, func() { a.emit("replayer", s.view()) })
 	s.vm.OnChange(func() {
 		s.first.mark()
-		a.emit("replayer", s.view())
+		t.Call()
 	})
 	return s
 }
@@ -159,7 +179,7 @@ func (s *ReplayerService) Close() { s.vm.Close() }
 func (s *ReplayerService) view() ReplayerView {
 	f := s.vm.Form()
 	v := ReplayerView{
-		State: replayerStates()[s.vm.State()], Addr: s.vm.Addr(), Error: s.vm.Err(), Notes: nonNil(s.vm.Notes()),
+		State: replayerStateName(s.vm.State()), Addr: s.vm.Addr(), Error: s.vm.Err(), Notes: nonNil(s.vm.Notes()),
 		Form: ReplayerForm(f), Targets: s.targets(), Traffic: []TrafficRow{},
 	}
 	entries := s.vm.Entries()
@@ -201,6 +221,9 @@ func trafficRowOf(e replay.Entry) TrafficRow {
 		Seq: e.Seq, At: e.At.Local().Format(time.TimeOnly), Method: e.Method, Path: e.Path, Status: e.Status, Match: e.Match,
 		Request: e.Request, Duration: e.Duration.Round(time.Millisecond).String(), Remote: e.Remote,
 		Version: e.Version, Example: e.Example, Source: e.Source,
+	}
+	if e.Source == replay.SourceSynthesized {
+		row.Synthesized, row.SourceNote = true, "Made up from the API description: no example or saved response had this status"
 	}
 	if e.Latency > 0 {
 		row.Delay = e.Latency.Round(time.Millisecond).String()

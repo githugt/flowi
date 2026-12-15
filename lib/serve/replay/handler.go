@@ -35,7 +35,11 @@ type Options struct {
 	// Rand returns a number in [0, 1) for each roll (default: math/rand/v2). Tests inject a fixed one.
 	Rand     func() float64
 	Sequence bool // walk a request's responses one call at a time
-	CORS     bool // answer browsers: Access-Control-* headers and preflights
+	// Strict answers a call that breaks the API description (a path or method it does not have, a missing or wrong
+	// parameter, a body that does not fit the request schema) with 400 and an RFC 9457 problem document, instead of
+	// a saved response. See strict.go. Not for record or forward mode, which exist to answer calls nothing knows.
+	Strict bool
+	CORS   bool // answer browsers: Access-Control-* headers and preflights
 
 	// Hosts, when set, are the host names (without port) a call may use in
 	// its Host header; others are refused with 403. A listener on loopback
@@ -292,9 +296,13 @@ func (h *Handler) decide(r *http.Request) answer {
 	if err != nil {
 		return problem(r, http.StatusBadRequest, MatchBad, err.Error())
 	}
-	look := h.idx.Load().find(r.Method, splitPath(r.URL.Path), r.URL.Query())
+	parts := splitPath(r.URL.Path)
+	look := h.idx.Load().find(r.Method, parts, r.URL.Query())
 	found := p.narrow(look.candidates)
 	if len(found) == 0 {
+		if h.opts.Strict && len(look.candidates) == 0 {
+			return strictNotFound(r, look.allow)
+		}
 		return h.notFound(r, look.allow)
 	}
 	rt := found[0].route
@@ -302,7 +310,13 @@ func (h *Handler) decide(r *http.Request) answer {
 		h.opts.Logger.Debug("response file skipped", "Event", "ReplayFileSkipped", "File", file, "Error", err)
 	})
 	c := chooser{sequence: h.opts.Sequence, next: func() int { return h.nextInSequence(rt) }}
-	resp, ok := c.pick(rs, p)
+	call := callOf(r, rs, rt.params(parts), h.opts.Strict)
+	if h.opts.Strict {
+		if a, bad := strictCheck(r, rt, rt.params(parts), call); bad {
+			return a
+		}
+	}
+	resp, _, ok := c.pick(rs, p, call)
 	wait := h.opts.Latency
 	if p.hasLatency {
 		wait = p.latency
@@ -312,6 +326,8 @@ func (h *Handler) decide(r *http.Request) answer {
 		a.wait = wait
 		return a
 	}
+	resp = filledIn(resp, call)
+	wait = min(wait+resp.delay, maxLatency)
 	return answer{status: resp.status, match: MatchOK, wait: wait, route: &rt, resp: &resp}
 }
 

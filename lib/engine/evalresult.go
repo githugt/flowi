@@ -51,12 +51,14 @@ type ResultTry struct {
 // TryResult tries everything a request does with a response (its checks, its extract: block and its outcomes) on the
 // response already in rec, without sending anything: what a rule would do is seen while it is written, and a POST
 // that creates data does not create another record to try it. sent is the status the send ended with; success and
-// failure follow it, as the engine's own rules for them cannot be run again without the hooks.
+// failure follow it, as the engine's own rules for them cannot be run again without the hooks. judged is what the send
+// said about each check it ran: a check that is still written the same keeps that verdict, since the send had the
+// variables it may read.
 //
-// Like EvalChecks, what only a send has (variables, the environment, the cookie jar) cannot be judged: such a check or
-// rule is unknown, and an extraction that needs the jar finds nothing.
-func TryResult(rec Record, sent Status, v model.RequestVersion) ResultTry {
-	out := ResultTry{Status: sent, Checks: EvalChecks(rec, v.Assert)}
+// Like EvalChecks, what only a send has (variables, the environment, the cookie jar) cannot be judged: such a rule, or
+// such a check the send did not run, is unknown, and an extraction that needs the jar finds nothing.
+func TryResult(rec Record, sent Status, judged []CheckEval, v model.RequestVersion) ResultTry {
+	out := ResultTry{Status: sent, Checks: asSent(EvalChecks(rec, v.Assert), judged)}
 	if sent == StatusPassed && slices.ContainsFunc(out.Checks, func(c CheckEval) bool { return c.Verdict == CheckFailed }) {
 		out.Status = StatusFailed
 	}
@@ -64,6 +66,18 @@ func TryResult(rec Record, sent Status, v model.RequestVersion) ResultTry {
 	out.Outcomes = EvalOutcomes(rec, out.Status, v.EffectiveOutcomes())
 	out.Reads = BodyReads(rec, v)
 	return out
+}
+
+// asSent replaces the verdict of each tried check that the send itself ran.
+// Before: a check that reads what the request extracted (token != empty) passed in the send and was then counted as
+// "0 of 1", since a try without a send cannot read the variable.
+func asSent(tried, judged []CheckEval) []CheckEval {
+	for i, c := range tried {
+		if at := slices.IndexFunc(judged, func(j CheckEval) bool { return j.Line == c.Line }); at >= 0 {
+			tried[i] = judged[at]
+		}
+	}
+	return tried
 }
 
 // EvalExtracts runs each extraction on the response in rec, in order.

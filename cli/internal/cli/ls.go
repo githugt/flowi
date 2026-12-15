@@ -38,11 +38,11 @@ func newLsCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for _, c := range s.Workspace.Collections() {
+			for _, c := range s.Workspace.Collections().List() {
 				printCollection(cmd.OutOrStdout(), c, sections, tag, status)
 			}
 			if slices.Contains(sections, "envs") {
-				printEnvironments(cmd.OutOrStdout(), s.Workspace.Environments())
+				printEnvironments(cmd.OutOrStdout(), s.Workspace.Environments().List())
 			}
 			return nil
 		},

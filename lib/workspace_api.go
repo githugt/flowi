@@ -17,11 +17,13 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/internal/authx"
 	yamlcodec "github.com/githugt/flowi/lib/internal/codec/yaml"
+	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/internal/ids"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/serve/tokens"
 	"github.com/githugt/flowi/lib/settings"
 	"github.com/githugt/flowi/lib/store"
+	"github.com/githugt/flowi/lib/template"
 	"github.com/githugt/flowi/lib/vault"
 	"github.com/githugt/flowi/lib/workspace"
 )
@@ -102,8 +104,15 @@ type Workspace struct {
 	cookieMem sync.Map // model.ID → *httpx.MemoryStore: the jars of cookies.storage "memory"
 	vault     *vault.Vault
 
+	learned  schemaMemo      // the body shapes the stored schemas already hold
+	compiled compiledSchemas // the stored schemas checks use, compiled
+
 	lintMu   sync.Mutex             // guards lintMemo
 	lintMemo map[lintKeyT]diag.List // what linting a kept description found, by its inputs
+
+	// writeLocks holds one *sync.Mutex per collection (model.ID). A save holds it from reading what it edits to
+	// reloading the result, so two saves of the same collection cannot both start from the same snapshot.
+	writeLocks sync.Map
 
 	exampleMu sync.Mutex    // guards example
 	example   *exampleState // the example collection and demo server this workspace opened, nil when none
@@ -114,6 +123,15 @@ type Workspace struct {
 	// authTokens keeps OAuth 2.0 tokens between sends for as long as the
 	// workspace is open.
 	authTokens *authx.TokenCache
+	// flowAuth keeps what flow authentications produced (see model.AuthFlow) between sends, in memory.
+	flowAuth *engine.FlowAuthCache
+
+	// sendPool keeps the HTTP transports of the sends made from here, so a send to a host reuses the connection the
+	// last one opened (http.fresh_connections turns that off). It is reset when settings change and closed with the
+	// workspace; a flow run has a pool of its own.
+	sendPool *httpx.Pool
+	// exprs keeps the compiled template expressions of the sends and runs made from here.
+	exprs *template.Cache
 
 	// saved holds the values extract and set steps keep (keep:) for as long as the workspace is open.
 	saved *engine.Saved
@@ -129,7 +147,7 @@ type Workspace struct {
 	missing     []model.ID
 	globalEnvs  []model.Environment // the workspace's environments, shared by every collection
 	// replays are the collections opened from run bundles, with the options that make every run in them a
-	// replay of the recording (see KeepBundle).
+	// replay of the recording (see Runs.KeepBundle).
 	replays map[model.ID]replayOf
 	// documentEnvs is, for each collection opened from an Arazzo document, the environment made from its server.
 	documentEnvs map[model.ID]string
@@ -140,6 +158,38 @@ type Workspace struct {
 	// git, so overwriting it could lose the user's data for good.
 	modelProblems diag.List
 	userProblems  diag.List
+}
+
+// lockCollection serialises the writes of collection: it returns the function that releases the lock. Take it before
+// reading the state a write is built from, and never while holding w.mu. It is not re-entrant: code that holds it
+// calls writeAndReloadLocked.
+func (w *Workspace) lockCollection(collection model.ID) (unlock func()) {
+	m, _ := w.writeLocks.LoadOrStore(collection, &sync.Mutex{})
+	mu := m.(*sync.Mutex) //nolint:forcetypeassert // only *sync.Mutex is ever stored
+	mu.Lock()
+	return mu.Unlock
+}
+
+// lockCollections takes the write locks of two collections (one when they are the same), always in the same order so
+// that two moves in opposite directions cannot wait on each other. It returns the function that releases both.
+func (w *Workspace) lockCollections(a, b model.ID) (unlock func()) {
+	if a == b {
+		return w.lockCollection(a)
+	}
+	if b < a {
+		a, b = b, a
+	}
+	unlockA := w.lockCollection(a)
+	unlockB := w.lockCollection(b)
+	return func() { unlockB(); unlockA() }
+}
+
+// Close releases what the workspace owns outside its files: the example collection's demo server and temporary
+// folder. Call it when the program ends. It is safe to call more than once.
+func (w *Workspace) Close() error {
+	w.Examples().Close()
+	w.sendPool.Close()
+	return nil
 }
 
 // OpenWorkspace opens (creating on first use) a workspace and loads every
@@ -156,7 +206,10 @@ func OpenWorkspace(ctx context.Context, o WorkspaceOptions) (*Workspace, diag.Li
 		ids: ids.NewSource(time.Now, rand.Reader),
 	}
 	w.authTokens = authx.NewPersistentTokenCache(vaultTokens{w})
+	w.flowAuth = engine.NewFlowAuthCache()
 	w.saved = engine.NewSaved()
+	w.sendPool = &httpx.Pool{}
+	w.exprs = template.NewCache()
 	w.store.SetRunning(o.Version)
 	ws, diags, err := workspace.LoadOrCreate(o.Paths, o.Name, codec, w.ids)
 	if err != nil {
@@ -189,6 +242,7 @@ func (w *Workspace) userSettingsFile() string {
 func (w *Workspace) loadUserSettings() (diag.List, error) {
 	lv, diags, err := readUserLayer(w.userSettingsFile(), w.codec, w.schema)
 	w.user = lv
+	w.sendPool.Reset() // the file may have changed what a transport is built from
 	w.userProblems = blocking(diags)
 	return diags, err
 }
@@ -258,15 +312,19 @@ func (w *Workspace) Model() model.Workspace {
 	return w.model
 }
 
-// Collections returns the loaded collections in mount order.
-func (w *Workspace) Collections() []model.Collection {
+// List returns the loaded collections in mount order.
+func (fa Collections) List() []model.Collection {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return slices.Clone(w.collections)
 }
 
 // Missing returns the ids of mounted collections that could not be found.
-func (w *Workspace) Missing() []model.ID {
+func (fa Collections) Missing() []model.ID {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return slices.Clone(w.missing)
@@ -274,14 +332,16 @@ func (w *Workspace) Missing() []model.ID {
 
 // Mount adds the collection in dir to the workspace and loads it. Paths
 // are stored absolute, except that a leading "~" is kept.
-func (w *Workspace) Mount(dir string) (model.Manifest, error) {
+func (fa Collections) Mount(dir string) (model.Manifest, error) {
+	w := fa.w
+
 	m, err := w.mount(dir)
 	if err != nil {
 		return m, err
 	}
 	// Best effort: the generated description is derived, and a collection that
 	// cannot be written to still works.
-	_ = w.RegenerateDescription(m.ID)
+	_ = w.Collections().RegenerateDescription(m.ID)
 	return m, nil
 }
 
@@ -350,7 +410,9 @@ func (w *Workspace) saveModel(next model.Workspace) error {
 }
 
 // Unmount removes a collection from the workspace. Its files are untouched.
-func (w *Workspace) Unmount(id model.ID) error {
+func (fa Collections) Unmount(id model.ID) error {
+	w := fa.w
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	next, err := workspace.Unmount(w.model, id)
@@ -367,7 +429,9 @@ func (w *Workspace) Unmount(id model.ID) error {
 
 // Relocate points a mounted collection at a new directory, which must hold
 // the same collection.
-func (w *Workspace) Relocate(id model.ID, dir string) error {
+func (fa Collections) Relocate(id model.ID, dir string) error {
+	w := fa.w
+
 	c, _, err := w.store.Load(workspace.ExpandPath(dir, w.opts.Home))
 	if errors.Is(err, store.ErrNotCollection) {
 		return diag.List{notCollection(dir)}.Err()

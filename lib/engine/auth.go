@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/authx"
 	"github.com/githugt/flowi/lib/internal/httpx"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -25,7 +27,13 @@ func (x *execution) authenticate(ctx context.Context, b *built) (authx.Signer, b
 	if b.auth == nil || b.auth.Type == model.AuthMutualTLS {
 		return nil, true
 	}
-	signer, err := authx.New(*b.auth, x.authEnv())
+	var signer authx.Signer
+	var err error
+	if b.auth.Type == model.AuthFlow {
+		signer, err = x.newFlowSigner(*b.auth)
+	} else {
+		signer, err = authx.New(*b.auth, x.authEnv())
+	}
 	if err != nil {
 		x.failAuth(err)
 		return nil, false
@@ -100,15 +108,34 @@ func withQueryParam(raw, name, value string) string {
 	return u.String()
 }
 
+// recoverer is a Signer that can renew its credentials when a send was refused, and says so (a flow authentication).
+type recoverer interface {
+	authx.Signer
+	Recover(ctx context.Context, resp *httpx.Response) (bool, error)
+}
+
 // answerChallenge sends the request again, with credentials, when the
 // scheme answers a 401 (Digest) and the response to the first send is one.
 func (x *execution) answerChallenge(ctx context.Context, client *httpx.Client, signer authx.Signer, b *built, attempts []httpx.Attempt) ([]httpx.Attempt, error) {
-	ch, ok := signer.(authx.Challenger)
-	if !ok || len(attempts) == 0 {
+	if len(attempts) == 0 {
 		return attempts, nil
 	}
 	last := attempts[len(attempts)-1]
-	if last.Response == nil || !ch.Challenge(last.Response) {
+	switch s := signer.(type) {
+	case authx.Challenger:
+		if last.Response == nil || !s.Challenge(last.Response) {
+			return attempts, nil
+		}
+	case recoverer:
+		again, err := s.Recover(ctx, last.Response)
+		if err != nil {
+			x.failAuth(err)
+			return attempts, nil
+		}
+		if !again {
+			return attempts, nil
+		}
+	default:
 		return attempts, nil
 	}
 	if err := x.applyAuth(ctx, signer, b); err != nil {
@@ -130,7 +157,7 @@ func (x *execution) clientOptionsFor(b built) (httpx.Options, bool) {
 	if b.auth == nil || b.auth.Type != model.AuthMutualTLS {
 		return o, true
 	}
-	cert, err := loadClientCert(*b.auth, x.c.collection.Root)
+	cert, err := loadClientCert(*b.auth, x.c.collection.Root, x.cfg.filesOutside)
 	if err != nil {
 		x.failAuth(err)
 		return o, false
@@ -190,7 +217,7 @@ func withoutUnusableDefault(v model.RequestVersion) (model.RequestVersion, *diag
 	return v, &note
 }
 
-func loadClientCert(a model.Auth, root string) (tls.Certificate, error) {
+func loadClientCert(a model.Auth, root string, outside bool) (tls.Certificate, error) {
 	values := map[string]string{}
 	for _, kv := range a.Params {
 		values[kv.Key] = kv.Value
@@ -201,17 +228,42 @@ func loadClientCert(a model.Auth, root string) (tls.Certificate, error) {
 	if values["cert"] == "" || values["key"] == "" {
 		return tls.Certificate{}, fmt.Errorf("mtls auth needs cert and key (PEM files)")
 	}
-	path := func(p string) string {
-		if filepath.IsAbs(p) {
-			return p
-		}
-		return filepath.Join(root, p)
+	certPath, err := confinedAuthPath(root, "cert", values["cert"], outside)
+	if err != nil {
+		return tls.Certificate{}, err
 	}
-	cert, err := tls.LoadX509KeyPair(path(values["cert"]), path(values["key"]))
+	keyPath, err := confinedAuthPath(root, "key", values["key"], outside)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("mtls auth: %w", err)
 	}
 	return cert, nil
+}
+
+// confinedAuthPath is the file an mtls parameter names, kept inside the collection folder (symlinks resolved).
+// Before: an absolute path or "../.." was used as written, so a cloned collection could make a request read any
+// PEM-shaped file on the machine and present it to its own server. A call with no collection root is not confined, and
+// neither is one where the personal setting files.allow_outside_collection is on (certificates often live in ~/certs).
+func confinedAuthPath(root, param, p string, outside bool) (string, error) {
+	if root == "" {
+		return p, nil
+	}
+	resolved, err := rootpath.Resolve(root, p)
+	switch {
+	case errors.Is(err, rootpath.ErrOutside) && outside:
+		if filepath.IsAbs(p) {
+			return p, nil
+		}
+		return filepath.Join(root, p), nil
+	case errors.Is(err, rootpath.ErrOutside):
+		return "", fmt.Errorf("mtls auth: the %s file \"%s\" is outside the collection folder: move it into the collection, or turn on the setting files.allow_outside_collection (a collection cannot turn it on)", param, p)
+	case err != nil:
+		return "", fmt.Errorf("mtls auth: the %s file %q: %w", param, p, err)
+	}
+	return resolved, nil
 }
 
 func checkParams(a model.Auth) error {

@@ -68,11 +68,11 @@ func runAccess(cmd *cobra.Command, i do.Injector, ref string, f accessFlags) err
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.FindFlow(ref, f.collection)
+	target, err := s.Workspace.Flows().Find(ref, f.collection)
 	if err != nil {
 		return err
 	}
-	rep, err := s.Workspace.CheckAccess(cmd.Context(), target, flowi.AccessOptions{
+	rep, err := s.Workspace.Flows().CheckAccess(cmd.Context(), target, flowi.AccessOptions{
 		Env: f.env, Owner: f.owner, Others: f.others, Steps: f.steps, Inputs: inputs, Seed: f.seed,
 	})
 	if err != nil {

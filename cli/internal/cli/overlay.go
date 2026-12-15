@@ -58,7 +58,7 @@ func newOverlayLsCommand(i do.Injector) *cobra.Command {
 				return err
 			}
 			found := []jsonOverlay{}
-			for _, c := range s.Workspace.Collections() {
+			for _, c := range s.Workspace.Collections().List() {
 				if collection != "" && c.Manifest.Name != collection && string(c.Manifest.ID) != collection {
 					continue
 				}
@@ -102,11 +102,11 @@ func newOverlayShowCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, err := s.Workspace.ResolveCollection(collection)
+			c, err := s.Workspace.Collections().Resolve(collection)
 			if err != nil {
 				return err
 			}
-			o, err := s.Workspace.Overlay(c.ID, args[0])
+			o, err := s.Workspace.Overlays().Get(c.ID, args[0])
 			if err != nil {
 				return err
 			}
@@ -133,11 +133,11 @@ func newOverlayRmCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, err := s.Workspace.ResolveCollection(collection)
+			c, err := s.Workspace.Collections().Resolve(collection)
 			if err != nil {
 				return err
 			}
-			if err := s.Workspace.DeleteOverlay(c.ID, args[0]); err != nil {
+			if err := s.Workspace.Overlays().Delete(c.ID, args[0]); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Deleted flowi overlay %s.\n", args[0])
@@ -164,11 +164,11 @@ func newOverlayExportCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, err := s.Workspace.ResolveCollection(collection)
+			c, err := s.Workspace.Collections().Resolve(collection)
 			if err != nil {
 				return err
 			}
-			res, err := s.Workspace.ExportOverlayAsSpec(c.ID, args[0])
+			res, err := s.Workspace.Exports().OverlayAsSpec(c.ID, args[0])
 			if err != nil {
 				return err
 			}

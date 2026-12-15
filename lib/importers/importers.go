@@ -10,7 +10,9 @@ package importers
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -262,9 +264,7 @@ func RedactJSON(v any) (any, int) {
 	case map[string]any:
 		out, n := make(map[string]any, len(x)), 0
 		for k, item := range x {
-			text, isText := item.(string)
-			isReference := isText && HasVar(text) // a {{variable}}, not a credential itself
-			if SensitiveHeader(k) && !isReference {
+			if namesCredential(k, item) {
 				out[k] = Redacted
 				n++
 				continue
@@ -284,4 +284,59 @@ func RedactJSON(v any) (any, int) {
 		return out, n
 	}
 	return v, 0
+}
+
+// RedactJSONShared is RedactJSON for a caller that only reads the result: an
+// object or list with nothing to redact is v's own, not a copy. v is not
+// changed. Copying a large body to read it costs more than the reading.
+func RedactJSONShared(v any) (any, int) {
+	switch x := v.(type) {
+	case map[string]any:
+		var out map[string]any // a copy, made at the first value that differs
+		n := 0
+		for k, item := range x {
+			clean, c := any(Redacted), 1
+			if !namesCredential(k, item) {
+				clean, c = RedactJSONShared(item)
+			}
+			if c == 0 {
+				continue
+			}
+			if out == nil {
+				out = maps.Clone(x)
+			}
+			out[k] = clean
+			n += c
+		}
+		if out == nil {
+			return x, 0
+		}
+		return out, n
+	case []any:
+		var out []any
+		n := 0
+		for i, item := range x {
+			clean, c := RedactJSONShared(item)
+			if c == 0 {
+				continue
+			}
+			if out == nil {
+				out = slices.Clone(x)
+			}
+			out[i] = clean
+			n += c
+		}
+		if out == nil {
+			return x, 0
+		}
+		return out, n
+	}
+	return v, 0
+}
+
+// namesCredential reports whether the value under key is a credential: the
+// key names one, and the value is not a {{variable}} standing for it.
+func namesCredential(key string, value any) bool {
+	text, isText := value.(string)
+	return SensitiveHeader(key) && (!isText || !HasVar(text))
 }

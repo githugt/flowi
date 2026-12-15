@@ -191,27 +191,12 @@ func (im *impactor) flowByPath(collection model.ID, path string) (model.Flow, bo
 }
 
 func findNode(nodes []model.Node, id string) (model.Node, bool) {
-	for _, n := range nodes {
+	for n := range model.Walk(nodes) {
 		if n.ID == id {
 			return n, true
 		}
-		for _, list := range n.Children() {
-			if m, ok := findNode(list, id); ok {
-				return m, true
-			}
-		}
 	}
 	return model.Node{}, false
-}
-
-// walkNodes calls fn for every node of nodes, containers included.
-func walkNodes(nodes []model.Node, fn func(model.Node)) {
-	for _, n := range nodes {
-		fn(n)
-		for _, list := range n.Children() {
-			walkNodes(list, fn)
-		}
-	}
 }
 
 // request fills in the impact of a request that was added, changed, moved or deleted.
@@ -387,13 +372,12 @@ func (im *impactor) stillRuns(c analysis.Caller, id model.ID) bool {
 	if !ok {
 		return false // the flow went too
 	}
-	found := false
-	walkNodes(f.Nodes, func(n model.Node) {
+	for n := range model.Walk(f.Nodes) {
 		if n.Request != nil && n.Request.Request.ID == id {
-			found = true
+			return true
 		}
-	})
-	return found
+	}
+	return false
 }
 
 // flow fills in the impact of a flow: what runs it, and what its change does to a schedule.

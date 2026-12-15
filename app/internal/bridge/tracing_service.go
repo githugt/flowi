@@ -49,7 +49,7 @@ func newTracingService(a *App, t vm.Tracer) *TracingService {
 	if t == nil {
 		t = noTracer{}
 	}
-	s := &TracingService{app: a, vm: vm.NewTracing(a.backend, a.worker, t, buildinfo.Version()), first: newFirstLoad()}
+	s := &TracingService{app: a, vm: vm.NewTracing(a.backend, a.worker, t, buildinfo.Version()), first: newFirstLoad(a.opened)}
 	s.vm.OnChange(func() {
 		s.first.mark()
 		a.emit("tracing", s.view())

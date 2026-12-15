@@ -102,3 +102,36 @@ func TestScheduleRunner_Restart_Given_a_stopped_runner_Then_it_stays_stopped(t *
 		t.Fatalf("state %v, started %d times", r.State(), len(b.ServedWith))
 	}
 }
+
+func TestScheduleRunner_Restart_Given_it_is_still_starting_Then_it_restarts_once_up(t *testing.T) {
+	// Before: Restart was ignored while Starting, so the server came up with the settings from before the change.
+	b := &vmtest.Backend{}
+	r, q := startScheduleRunner(t, b)
+	r.Start()
+
+	r.Restart()
+	q.run(1) // the first server is up, and stops at once
+	stopping := r.State()
+	q.run(1) // the waiter reports the stop, and the runner starts again
+	q.run(1) // the new server is up
+
+	if stopping != vm.ScheduleStopping || r.State() != vm.ScheduleRunning || len(b.ServedWith) != 2 {
+		t.Fatalf("while stopping %v, now %v, started %d times", stopping, r.State(), len(b.ServedWith))
+	}
+}
+
+func TestScheduleRunner_Close_Given_it_is_still_starting_Then_the_server_is_stopped_and_it_ends_stopped(t *testing.T) {
+	// Before: the cancel func was stored only once the server ran, so Close during Starting stopped nothing.
+	b := &vmtest.Backend{}
+	r, q := startScheduleRunner(t, b)
+	r.Start()
+
+	q.settleClose(r.Close)
+	for r.State() != vm.ScheduleStopped {
+		q.run(1)
+	}
+
+	if r.State() != vm.ScheduleStopped {
+		t.Fatalf("state %v", r.State())
+	}
+}

@@ -1,0 +1,33 @@
+# export k6 writes a k6 script from a flow or a folder of requests; variables become -e environment variables and
+# secrets are never written into the file.
+env FLOWI_SECRET_LOCAL_PASSWORD=$PASSWORD
+exec flowi workspace mount ./example
+
+exec flowi export k6 user-creation
+stdout 'import http from "k6/http"'
+stdout 'export default function'
+stdout 'http.request\("POST", `\$\{__ENV.base_url\}/v1/login`'
+stdout '\$\{__ENV.SECRET_password\}'
+stdout 'nodes.login.token'
+stdout 'k6 run -e '
+! stdout $PASSWORD
+stderr 'Not exported:'
+
+exec flowi export k6 user-creation -o load.js
+! stdout .
+exists load.js
+grep 'tags: \{ name: "auth/login" \}' load.js
+! grep $PASSWORD load.js
+
+# A folder of requests: sent once each, in path order, with extracted values carried on.
+exec flowi export k6 --requests auth
+stdout 'step auth_login'
+stdout 'Bearer \$\{nodes.auth_login.token\}'
+
+# Exactly one of a flow and --requests; a folder with nothing in it is not a script.
+! exec flowi export k6
+stderr 'not both and not neither'
+! exec flowi export k6 user-creation --requests auth
+stderr 'not both and not neither'
+! exec flowi export k6 --requests nothing-here
+stderr 'nothing-here'

@@ -32,7 +32,7 @@ func newFmtCommand(i do.Injector) *cobra.Command {
 			if len(args) == 1 {
 				dir = args[0]
 			}
-			changes, blocked, err := s.Workspace.Format(dir)
+			changes, blocked, err := s.Workspace.Maintenance().Format(dir)
 			if err != nil {
 				return err
 			}

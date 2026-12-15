@@ -23,8 +23,8 @@ func TestStoreEdit_should_keep_exactly_one_slot(t *testing.T) {
 	target := loginTarget(t, w)
 	base := requestOf(t, w, target).Versions[0].Label
 
-	first := w.StoreEdit(target, base, editOf("http://one"), SaveOptions{})
-	second := w.StoreEdit(target, base, editOf("http://two"), SaveOptions{})
+	first := w.storeEdit(target, base, editOf("http://one"), SaveOptions{})
+	second := w.storeEdit(target, base, editOf("http://two"), SaveOptions{})
 
 	r := requestOf(t, w, target)
 	data, _ := os.ReadFile(r.File)
@@ -48,7 +48,7 @@ func TestStoreEdit_should_not_write_the_request_file_at_all(t *testing.T) {
 	r := requestOf(t, w, target)
 	before, _ := os.ReadFile(r.File)
 
-	err := w.StoreEdit(target, r.Versions[0].Label, editOf("http://typing"), SaveOptions{})
+	err := w.storeEdit(target, r.Versions[0].Label, editOf("http://typing"), SaveOptions{})
 
 	after, _ := os.ReadFile(r.File)
 	if err != nil || !bytes.Equal(before, after) {
@@ -71,7 +71,7 @@ func TestEdit_Given_an_earlier_release_wrote_it_into_the_request_file_Then_loadi
 	}
 	loaded := requestOf(t, w, target)
 	kept, _ := os.ReadFile(w.editFile(target.Collection, target.Request))
-	saveErr := w.SaveRequest(target, loaded, SaveOptions{}) // the next write of the file leaves the edit out
+	saveErr := w.Requests().Save(target, loaded, SaveOptions{}) // the next write of the file leaves the edit out
 	file, _ := os.ReadFile(r.File)
 
 	if loaded.Edit == nil || loaded.Edit.URL != "http://legacy-edit" || !strings.Contains(string(kept), "http://legacy-edit") {
@@ -87,7 +87,7 @@ func TestStoreEdit_should_leave_saved_versions_untouched(t *testing.T) {
 	target := loginTarget(t, w)
 	before := requestOf(t, w, target).Versions
 
-	err := w.StoreEdit(target, before[0].Label, editOf("http://x"), SaveOptions{})
+	err := w.storeEdit(target, before[0].Label, editOf("http://x"), SaveOptions{})
 
 	after := requestOf(t, w, target).Versions
 	if err != nil || !slices.EqualFunc(before, after, func(a, b model.RequestVersion) bool {
@@ -101,9 +101,9 @@ func TestPromoteEdit_Given_empty_label_Then_overwrites_the_base_and_clears_the_s
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	base := requestOf(t, w, target).Versions[0].Label
-	_ = w.StoreEdit(target, base, editOf("http://promoted"), SaveOptions{})
+	_ = w.storeEdit(target, base, editOf("http://promoted"), SaveOptions{})
 
-	err := w.PromoteEdit(target, "", SaveOptions{})
+	err := w.promoteEdit(target, "", SaveOptions{})
 
 	r := requestOf(t, w, target)
 	if err != nil || r.Edit != nil || r.EditBase != "" || r.Versions[0].URL != "http://promoted" || r.Versions[0].Label != base {
@@ -115,9 +115,9 @@ func TestPromoteEdit_Given_new_label_Then_adds_a_version_and_clears_the_slot(t *
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r0 := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r0.Versions[0].Label, editOf("http://new"), SaveOptions{})
+	_ = w.storeEdit(target, r0.Versions[0].Label, editOf("http://new"), SaveOptions{})
 
-	err := w.PromoteEdit(target, "9.9", SaveOptions{})
+	err := w.promoteEdit(target, "9.9", SaveOptions{})
 
 	r := requestOf(t, w, target)
 	i := slices.IndexFunc(r.Versions, func(v model.RequestVersion) bool { return v.Label == "9.9" })
@@ -130,9 +130,9 @@ func TestPromoteEdit_Given_existing_label_Then_FLW_WRITE_004_and_slot_kept(t *te
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r0 := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r0.Versions[0].Label, editOf("http://x"), SaveOptions{})
+	_ = w.storeEdit(target, r0.Versions[0].Label, editOf("http://x"), SaveOptions{})
 
-	err := w.PromoteEdit(target, r0.Versions[0].Label, SaveOptions{})
+	err := w.promoteEdit(target, r0.Versions[0].Label, SaveOptions{})
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteEditLabel}) || requestOf(t, w, target).Edit == nil {
 		t.Fatalf("err %v", err)
@@ -142,9 +142,9 @@ func TestPromoteEdit_Given_existing_label_Then_FLW_WRITE_004_and_slot_kept(t *te
 func TestPromoteEdit_Given_missing_base_and_empty_label_Then_FLW_WRITE_004(t *testing.T) {
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
-	_ = w.StoreEdit(target, "no-such-version", editOf("http://x"), SaveOptions{})
+	_ = w.storeEdit(target, "no-such-version", editOf("http://x"), SaveOptions{})
 
-	err := w.PromoteEdit(target, "", SaveOptions{})
+	err := w.promoteEdit(target, "", SaveOptions{})
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteEditLabel}) {
 		t.Fatalf("err %v", err)
@@ -155,7 +155,7 @@ func TestPromoteEdit_Given_no_edit_Then_FLW_WRITE_003(t *testing.T) {
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 
-	err := w.PromoteEdit(target, "", SaveOptions{})
+	err := w.promoteEdit(target, "", SaveOptions{})
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteEditNone}) {
 		t.Fatalf("err %v", err)
@@ -165,9 +165,9 @@ func TestPromoteEdit_Given_no_edit_Then_FLW_WRITE_003(t *testing.T) {
 func TestDiscardEdit_should_clear_the_slot(t *testing.T) {
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
-	_ = w.StoreEdit(target, requestOf(t, w, target).Versions[0].Label, editOf("http://x"), SaveOptions{})
+	_ = w.storeEdit(target, requestOf(t, w, target).Versions[0].Label, editOf("http://x"), SaveOptions{})
 
-	err := w.DiscardEdit(target, SaveOptions{})
+	err := w.Requests().DiscardEdit(target, SaveOptions{})
 
 	r := requestOf(t, w, target)
 	data, _ := os.ReadFile(r.File)
@@ -183,7 +183,7 @@ func TestStoreEdit_Given_the_file_has_comments_Then_the_edit_is_still_kept_and_t
 	original, _ := os.ReadFile(r.File)
 	_ = os.WriteFile(r.File, append([]byte("# keep me\n"), original...), 0o644)
 
-	err := w.StoreEdit(target, r.Versions[0].Label, editOf("http://x"), SaveOptions{})
+	err := w.storeEdit(target, r.Versions[0].Label, editOf("http://x"), SaveOptions{})
 
 	after, _ := os.ReadFile(r.File)
 	if err != nil || !strings.HasPrefix(string(after), "# keep me") || requestOf(t, w, target).Edit == nil {
@@ -195,7 +195,7 @@ func TestSend_should_ignore_the_edit_slot(t *testing.T) {
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r.Versions[0].Label, editOf("http://must-not-be-used.invalid"), SaveOptions{})
+	_ = w.storeEdit(target, r.Versions[0].Label, editOf("http://must-not-be-used.invalid"), SaveOptions{})
 
 	_, saved, err := w.requestFor(target)
 
@@ -210,10 +210,10 @@ func TestPromoteEdit_Given_a_label_equal_to_an_existing_one_Then_FLW_WRITE_004(t
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r0 := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r0.Versions[0].Label, editOf("http://x"), SaveOptions{})
+	_ = w.storeEdit(target, r0.Versions[0].Label, editOf("http://x"), SaveOptions{})
 	same := r0.Versions[0].Label + ".0"
 
-	err := w.PromoteEdit(target, same, SaveOptions{})
+	err := w.promoteEdit(target, same, SaveOptions{})
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteEditLabel}) || requestOf(t, w, target).Edit == nil {
 		t.Fatalf("err %v", err)
@@ -226,9 +226,9 @@ func TestPromoteEdit_Given_a_label_with_a_version_word_Then_it_is_saved_without_
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r0 := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r0.Versions[0].Label, editOf("http://new"), SaveOptions{})
+	_ = w.storeEdit(target, r0.Versions[0].Label, editOf("http://new"), SaveOptions{})
 
-	err := w.PromoteEdit(target, "Version 9.9", SaveOptions{})
+	err := w.promoteEdit(target, "Version 9.9", SaveOptions{})
 
 	r := requestOf(t, w, target)
 	i := slices.IndexFunc(r.Versions, func(v model.RequestVersion) bool { return v.Label == "9.9" })
@@ -242,16 +242,16 @@ func TestEdit_should_survive_a_full_reload_and_go_away_with_a_promotion_or_a_dis
 	target := loginTarget(t, w)
 	r := requestOf(t, w, target)
 	base := r.Versions[0].Label
-	_ = w.StoreEdit(target, base, editOf("http://typed"), SaveOptions{})
+	_ = w.storeEdit(target, base, editOf("http://typed"), SaveOptions{})
 	root := w.collections[0].Root
 
 	_, rescanErr := w.Reload(Change{Root: root, File: root, Op: ChangeRescan})
 	afterRescan := requestOf(t, w, target)
 	_, statKept := os.Stat(w.editFile(target.Collection, target.Request))
-	discardErr := w.DiscardEdit(target, SaveOptions{})
+	discardErr := w.Requests().DiscardEdit(target, SaveOptions{})
 	_, statDiscarded := os.Stat(w.editFile(target.Collection, target.Request))
-	_ = w.StoreEdit(target, base, editOf("http://again"), SaveOptions{})
-	promoteErr := w.PromoteEdit(target, "", SaveOptions{})
+	_ = w.storeEdit(target, base, editOf("http://again"), SaveOptions{})
+	promoteErr := w.promoteEdit(target, "", SaveOptions{})
 	_, statPromoted := os.Stat(w.editFile(target.Collection, target.Request))
 	promoted := requestOf(t, w, target)
 
@@ -270,7 +270,7 @@ func TestEdit_Given_the_kept_file_is_unreadable_Then_the_request_loads_without_a
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
+	_ = w.storeEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
 	if err := os.WriteFile(w.editFile(target.Collection, target.Request), []byte("edit: [broken\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestEdit_Given_the_request_is_gone_Then_only_an_old_working_copy_is_pruned(
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
+	_ = w.storeEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
 	dir := w.editsDir(target.Collection)
 	old, fresh := filepath.Join(dir, "R-old.yaml"), filepath.Join(dir, "R-fresh.yaml")
 	for _, f := range []string{old, fresh} {
@@ -317,12 +317,12 @@ func TestValidate_Given_a_working_copy_cannot_be_read_Then_it_says_so(t *testing
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	r := requestOf(t, w, target)
-	_ = w.StoreEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
+	_ = w.storeEdit(target, r.Versions[0].Label, editOf("http://typed"), SaveOptions{})
 	if err := os.WriteFile(w.editFile(target.Collection, target.Request), []byte("edit: [broken\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	got := w.Validate()
+	got := w.Maintenance().Validate()
 
 	if !hasCode(got, diag.CodeFileUnreadable) {
 		t.Fatalf("diagnostics %v", got)

@@ -64,15 +64,27 @@ type ownNames struct {
 	kept []flowi.KeptName
 }
 
-func (s *RequestService) ownNames(o *openRequest) ownNames {
-	var n ownNames
+// ownNamesOf takes kept from keptOf, read before the caller went onto the UI goroutine.
+func ownNamesOf(o *openRequest, kept []flowi.KeptName) ownNames {
+	n := ownNames{kept: kept}
 	for _, kv := range o.req.Current().Variables {
 		if kv.Key != "" {
 			n.vars = append(n.vars, kv.Key)
 		}
 	}
-	n.kept = s.app.backend.KeptNames(o.req.Target())
 	return n
+}
+
+// keptOf reads what other sends keep for the open request of node. It calls the library, so it is called off the UI
+// goroutine. Before: the spans read it on the UI goroutine, at every keystroke.
+func (s *RequestService) keptOf(node string) []flowi.KeptName {
+	var t flowi.RequestTarget
+	open := false
+	s.with(node, func(o *openRequest) { t, open = o.req.Target(), true })
+	if !open {
+		return nil
+	}
+	return s.app.backend.KeptNames(t)
 }
 
 // all is every such name, for the "is it set" check.

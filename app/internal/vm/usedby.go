@@ -25,7 +25,7 @@ type UsedByRow struct {
 // UsedBy is the request screen's "Used by" tab (design §9): every
 // consumer of the request with ✓/⚠/✗, from impact analysis.
 type UsedBy struct {
-	b        Backend
+	b        ChangesBackend
 	w        *Worker
 	target   flowi.RequestTarget
 	rows     []UsedByRow
@@ -34,7 +34,7 @@ type UsedBy struct {
 }
 
 // NewUsedBy returns the tab's view-model; call Load.
-func NewUsedBy(b Backend, w *Worker, t flowi.RequestTarget) *UsedBy {
+func NewUsedBy(b ChangesBackend, w *Worker, t flowi.RequestTarget) *UsedBy {
 	return &UsedBy{b: b, w: w, target: t}
 }
 

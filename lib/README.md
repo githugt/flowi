@@ -26,7 +26,7 @@ fill in a form, check the result. Flowi keeps a library of **requests** and chai
 |---|---|---|
 | Model and storage | `model`, `store`, `workspace`, `validate`, `schema` | Collections, requests, flows and environments as YAML; validation with positioned diagnostics (`FLW-…` codes); JSON Schemas for editors |
 | Requests | `engine`, `template`, `transport`, `grpcx`, `graphqlx`, `snippet` | HTTP, GraphQL (query, mutation and subscription; POST or GET; with variables), gRPC and message requests (Kafka, MQTT, AMQP, NATS, Redis, SQS, SNS, Pub/Sub, Service Bus, WebSocket, SSE); `{{templates}}` and generators; cookies, retries, HTTP/3; code snippets (curl and more) |
-| Flows | `engine`, `blueprint`, `analysis` | Flow runtime with 20+ node types (extract, assert, condition, batch, parallel, run_till, subflow, …); reports (JUnit, JSON, Markdown); templates; impact analysis |
+| Flows | `engine`, `blueprint`, `analysis` | Flow runtime with 20+ node types (extract, assert, condition, batch, parallel, run_till, subflow, …); reports (JUnit, JSON, Markdown, HTML, text, Mermaid); templates; impact analysis |
 | Secrets | `vault` | Encrypted vault with the key in the OS keychain; secrets are masked everywhere |
 | Interop | `openapi`, `asyncapi`, `arazzo`, `importers/*`, `mermaid`, `specoverlay` | Import and export, with a per-item report; nothing is guessed |
 | Serving | `serve/*` | The replayer (saved responses as a fake API, or record from a real one), HTTP flow triggers and cron schedules, with a clean shutdown |
@@ -48,17 +48,19 @@ ws, problems, err := flowi.OpenWorkspace(ctx, flowi.WorkspaceOptions{
 })
 // problems are what the files got wrong; err is only for system failures
 
-flow, _ := ws.FindFlow("user-creation", "")
-run, _ := ws.RunFlow(ctx, flow, flowi.RunOptions{Env: "local"})
+flow, _ := ws.Flows().Find("user-creation", "")
+run, _ := ws.Flows().Run(ctx, flow, flowi.RunOptions{Env: "local"})
 fmt.Println(run.Wait().Status) // run.Events() streams progress while it runs
 ```
 
-`ws.FindRequest` and `ws.SendRequest` do the same for a single request.
+`ws.Requests().Find` and `ws.Sending().Send` do the same for a single request.
 
 ## Try it
 
 `examples/user-creation` is a complete collection, and `examples/demoserver` is the small API it talks to.
-With the [CLI](https://github.com/githugt/flowi/tree/master/cli) installed:
+In the desktop app, **Try the example** does all of this in one click: it starts the demo server, mounts the collection
+and selects its `demo` environment. The steps below are for the command line, with the
+[CLI](https://github.com/githugt/flowi/tree/master/cli) installed:
 
 ```bash
 go run ./examples/demoserver/cmd/flowi-demo-server &   # http://127.0.0.1:8080, password "demo"
@@ -77,6 +79,8 @@ flowi impact auth/login                                # who uses this request, 
 - [Node reference](docs/reference/nodes.md): every node type and its parameters.
 - [Environment reference](docs/reference/environments.md): the environment file, variable types and groups.
 - [Status and tags reference](docs/reference/status-and-tags.md): development status, tags, and how a folder's apply.
+- [Trace assertions](docs/trace-assertions.md): `trace:` checks on the trace a request produced (Tempo, Jaeger).
+- [Kafka and the Schema Registry](docs/kafka-schema-registry.md): Avro, Protobuf and JSON Schema messages.
 - [Development guide](docs/development.md): layout, rules, how to work on all three repositories.
 - [Design decisions](docs/adr): one short record per decision.
 - [Changelog](CHANGELOG.md).

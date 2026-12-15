@@ -1,0 +1,17 @@
+# flowi mcp speaks MCP over stdin and stdout; the secret never shows.
+env FLOWI_SECRET_LOCAL_PASSWORD=$PASSWORD
+exec flowi workspace mount ./example
+
+stdin requests.jsonl
+exec flowi mcp
+stdout '"serverInfo":\{"name":"flowi"'
+stdout 'flowi_validate'
+stdout 'http_status\\": 200'
+! stdout $PASSWORD
+! stderr $PASSWORD
+
+-- requests.jsonl --
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"flowi_send","arguments":{"request":"auth/login","env":"local","with":{"email":"ada@example.com"}}}}

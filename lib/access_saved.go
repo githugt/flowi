@@ -23,7 +23,7 @@ func (w *Workspace) accessFile(t FlowTarget) string {
 	if !names.Valid(string(t.Flow)) || !names.Valid(string(t.Collection)) {
 		return ""
 	}
-	return filepath.Join(w.DataDir(t.Collection), "access", string(t.Flow)+".json")
+	return filepath.Join(w.Collections().DataDir(t.Collection), "access", string(t.Flow)+".json")
 }
 
 // saveAccess keeps rep as the flow's last access check, replacing the one before. The file is a cache of a result,
@@ -51,7 +51,9 @@ func (w *Workspace) saveAccess(t FlowTarget, rep AccessReport, at time.Time) {
 }
 
 // LastAccess is the last access check run for the flow, if one was kept.
-func (w *Workspace) LastAccess(t FlowTarget) (SavedAccess, bool) {
+func (fa Flows) LastAccess(t FlowTarget) (SavedAccess, bool) {
+	w := fa.w
+
 	file := w.accessFile(t)
 	if file == "" {
 		return SavedAccess{}, false

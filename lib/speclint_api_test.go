@@ -51,12 +51,12 @@ func TestLintSpecs_Given_a_kept_description_When_linted_Then_it_shows_in_Validat
 	w, c := petsCollection(t)
 	writeKept(t, collectionRoot(t, w, c), "pets.openapi.yaml", bareSpec)
 
-	got, err := w.LintSpecs(c)
+	got, err := w.Specs().Lint(c)
 
 	if err != nil || len(got) != 1 || got[0].Code != diag.CodeSpecInfo || got[0].Args["spec"] != "pets" {
 		t.Fatalf("findings %v err %v, want the missing info.description", got, err)
 	}
-	if all := specCodes(w.Validate()); len(all) != 1 || all[0] != diag.CodeSpecInfo {
+	if all := specCodes(w.Maintenance().Validate()); len(all) != 1 || all[0] != diag.CodeSpecInfo {
 		t.Fatalf("Validate carries %v", all)
 	}
 }
@@ -68,7 +68,7 @@ func TestLintSpecs_Given_an_overlay_that_adds_the_description_When_linted_Then_i
 	writeKept(t, root, "pets.openapi.yaml", bareSpec)
 	writeKept(t, root, "pets.edits.overlay.yaml", "overlay: 1.0.0\ninfo: {title: edits, version: 1.0.0}\nactions:\n  - target: $.info\n    update: {description: The pet shop}\n")
 
-	got, err := w.LintSpecs(c)
+	got, err := w.Specs().Lint(c)
 
 	if err != nil || len(got) != 0 {
 		t.Fatalf("findings %v err %v, want none", got, err)
@@ -82,7 +82,7 @@ func TestLintSpecs_Given_a_lint_file_When_linted_Then_a_rule_is_off_another_an_e
 	writeKept(t, root, SpecLintFile, "rules:\n  info-description: off\n  path-case: error\n  typo: off\n")
 	writeKept(t, root, "shop.openapi.yaml", "openapi: 3.0.3\ninfo: {title: Shop, version: '1'}\npaths:\n  /Shop:\n    get: {summary: s, operationId: s, tags: [s], security: [], responses: {'200': {description: ok}}}\n")
 
-	got, err := w.LintSpecs(c)
+	got, err := w.Specs().Lint(c)
 
 	if err != nil || len(got) != 2 {
 		t.Fatalf("findings %v err %v", got, err)
@@ -96,12 +96,12 @@ func TestLintSpecs_Given_a_changed_description_When_linted_again_Then_the_memo_d
 	w, c := petsCollection(t)
 	root := collectionRoot(t, w, c)
 	writeKept(t, root, "pets.openapi.yaml", bareSpec)
-	if got, _ := w.LintSpecs(c); len(got) != 1 {
+	if got, _ := w.Specs().Lint(c); len(got) != 1 {
 		t.Fatalf("first: %v", got)
 	}
 
 	writeKept(t, root, "pets.openapi.yaml", bareSpec[:len(bareSpec)-1]+"\n  /dogs:\n    get: {responses: {'200': {description: ok}}}\n")
-	got, _ := w.LintSpecs(c)
+	got, _ := w.Specs().Lint(c)
 
 	if len(got) < 5 {
 		t.Fatalf("second: %v, want the new operation's gaps as well", got)
@@ -111,7 +111,7 @@ func TestLintSpecs_Given_a_changed_description_When_linted_again_Then_the_memo_d
 func TestLintSpecs_Given_an_unknown_collection_Then_an_error(t *testing.T) {
 	w, _ := petsCollection(t)
 
-	if _, err := w.LintSpecs(model.ID("nope")); err == nil {
+	if _, err := w.Specs().Lint(model.ID("nope")); err == nil {
 		t.Fatal("no error")
 	}
 }
@@ -121,16 +121,16 @@ func TestSetSpecLintRule_Given_choices_When_set_and_read_back_Then_the_file_says
 	root := collectionRoot(t, w, c)
 	writeKept(t, root, "pets.openapi.yaml", bareSpec)
 
-	if err := w.SetSpecLintRule(c, "path-case", "error"); err != nil {
+	if err := w.Specs().SetLintRule(c, "path-case", "error"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetSpecLintRule(c, "operation-tags", "off"); err != nil {
+	if err := w.Specs().SetLintRule(c, "operation-tags", "off"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetSpecLintRule(c, "operation-id", "warning"); err != nil { // the default: nothing to write
+	if err := w.Specs().SetLintRule(c, "operation-id", "warning"); err != nil { // the default: nothing to write
 		t.Fatal(err)
 	}
-	rules, err := w.SpecLintRules(c)
+	rules, err := w.Specs().LintRules(c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestSetSpecLintRule_Given_choices_When_set_and_read_back_Then_the_file_says
 	if want := "# How seriously each rule about the API description is taken: off, note, warning or error.\nrules:\n  path-case: error\n  operation-tags: off\n"; string(data) != want {
 		t.Fatalf("file:\n%s", data)
 	}
-	if got, _ := w.LintSpecs(c); len(specCodes(got)) != 1 { // only info-description is left: tags off, path ok
+	if got, _ := w.Specs().Lint(c); len(specCodes(got)) != 1 { // only info-description is left: tags off, path ok
 		t.Fatalf("findings %v", got)
 	}
 }
@@ -158,10 +158,10 @@ func TestSetSpecLintRule_Given_a_file_with_comments_When_a_rule_is_set_Then_the_
 	root := collectionRoot(t, w, c)
 	writeKept(t, root, SpecLintFile, "# agreed in the API guild\nrules:\n  path-case: warning  # gateway needs it\n")
 
-	if err := w.SetSpecLintRule(c, "path-case", "error"); err != nil {
+	if err := w.Specs().SetLintRule(c, "path-case", "error"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetSpecLintRule(c, "operation-tags", "off"); err != nil {
+	if err := w.Specs().SetLintRule(c, "operation-tags", "off"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -177,7 +177,7 @@ func TestLintSpecs_Given_a_finding_When_validated_Then_it_has_the_line_it_is_on_
 	root := collectionRoot(t, w, c)
 	writeKept(t, root, "pets.openapi.yaml", "openapi: 3.0.3\ninfo: {title: Pets, version: '1', description: d}\npaths:\n  /pets:\n    get:\n      summary: List\n      operationId: l\n      security: []\n      responses: {'200': {description: ok}}\n")
 
-	got, err := w.LintSpecs(c)
+	got, err := w.Specs().Lint(c)
 
 	if err != nil || len(got) != 1 || got[0].Code != diag.CodeSpecTags || got[0].Pos.Line != 5 {
 		t.Fatalf("findings = %+v %v, want the missing tag on line 5 (the get)", got, err)
@@ -192,7 +192,7 @@ func TestValidate_Given_a_missing_tag_When_the_rule_is_a_note_Then_it_is_no_prob
 	writeKept(t, root, "pets.openapi.yaml", "openapi: 3.0.3\ninfo: {title: Pets, version: '1', description: d}\npaths:\n  /pets:\n    get:\n      summary: List\n      operationId: l\n      security: []\n      responses: {'200': {description: ok}}\n")
 	tagProblems := func() []diag.Diagnostic {
 		var out []diag.Diagnostic
-		for _, d := range w.Validate() {
+		for _, d := range w.Maintenance().Validate() {
 			if d.Code == diag.CodeSpecTags {
 				out = append(out, d)
 			}
@@ -201,8 +201,8 @@ func TestValidate_Given_a_missing_tag_When_the_rule_is_a_note_Then_it_is_no_prob
 	}
 
 	byDefault := tagProblems()
-	notes, _ := w.LintSpecs(c)
-	if err := w.SetSpecLintRule(c, "operation-tags", "warning"); err != nil {
+	notes, _ := w.Specs().Lint(c)
+	if err := w.Specs().SetLintRule(c, "operation-tags", "warning"); err != nil {
 		t.Fatal(err)
 	}
 	chosen := tagProblems()
@@ -224,7 +224,7 @@ func TestLintSpecs_Given_a_place_an_overlay_added_When_validated_Then_the_line_i
 	writeKept(t, root, "pets.openapi.yaml", "openapi: 3.0.3\ninfo: {title: Pets, version: '1', description: d}\npaths:\n  /pets:\n    get:\n      summary: List\n      operationId: l\n      tags: [t]\n      security: []\n      responses: {'200': {description: ok}}\n")
 	writeKept(t, root, "pets.edits.overlay.yaml", "overlay: 1.0.0\ninfo: {title: edits, version: 1.0.0}\nactions:\n  - target: $.paths\n    update: {/dogs: {get: {operationId: d, tags: [t], security: [], responses: {'200': {description: ok}}}}}\n")
 
-	got := specDiagnostics(w.Validate())
+	got := specDiagnostics(w.Maintenance().Validate())
 
 	if len(got) != 1 || got[0].Code != diag.CodeSpecSummary || got[0].Path != "$.paths.'/dogs'.get" || got[0].Pos.Line != 3 {
 		t.Fatalf("findings = %+v, want the new get, on the line of paths:", got)
@@ -254,7 +254,7 @@ func TestLintSpecs_Given_asyncapi_openrpc_and_proto_kept_When_linted_Then_each_i
 		t.Fatal(err)
 	}
 
-	got, err := w.LintSpecs(c)
+	got, err := w.Specs().Lint(c)
 
 	if err != nil {
 		t.Fatal(err)
@@ -273,14 +273,14 @@ func TestLintSpecs_Given_asyncapi_openrpc_and_proto_kept_When_linted_Then_each_i
 
 func TestSetSpecLintRule_Given_the_default_level_When_set_Then_the_choice_is_forgotten(t *testing.T) {
 	w, c := petsCollection(t)
-	if err := w.SetSpecLintRule(c, "path-case", "error"); err != nil {
+	if err := w.Specs().SetLintRule(c, "path-case", "error"); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := w.SetSpecLintRule(c, "path-case", ""); err != nil {
+	if err := w.Specs().SetLintRule(c, "path-case", ""); err != nil {
 		t.Fatal(err)
 	}
-	rules, _ := w.SpecLintRules(c)
+	rules, _ := w.Specs().LintRules(c)
 
 	for _, r := range rules {
 		if r.Chosen {
@@ -292,10 +292,10 @@ func TestSetSpecLintRule_Given_the_default_level_When_set_Then_the_choice_is_for
 func TestSetSpecLintRule_Given_a_wrong_name_or_level_Then_nothing_is_written(t *testing.T) {
 	w, c := petsCollection(t)
 
-	if err := w.SetSpecLintRule(c, "made-up", "off"); err == nil {
+	if err := w.Specs().SetLintRule(c, "made-up", "off"); err == nil {
 		t.Fatal("a made-up rule was accepted")
 	}
-	if err := w.SetSpecLintRule(c, "path-case", "loud"); err == nil {
+	if err := w.Specs().SetLintRule(c, "path-case", "loud"); err == nil {
 		t.Fatal("a made-up level was accepted")
 	}
 	if _, err := os.Stat(filepath.Join(collectionRoot(t, w, c), "descriptions", SpecLintFile)); err == nil {
@@ -313,9 +313,9 @@ func TestExportDescription_Given_a_kept_description_with_an_overlay_When_exporte
 	writeKept(t, root, "requests.openapi.yaml", "openapi: 3.0.3\ninfo: {title: generated, version: '1'}\npaths: {}\n")
 	writeKept(t, root, "orders.asyncapi.yaml", "asyncapi: 2.6.0\ninfo: {title: o, version: '1'}\nchannels: {}\n")
 
-	items, err := w.ExportItems(c)
-	got, gotErr := w.ExportDescription(c, "kept:pets.openapi.yaml")
-	generated, _ := w.ExportDescription(c, ExportGenerated)
+	items, err := w.Exports().Items(c)
+	got, gotErr := w.Exports().Description(c, "kept:pets.openapi.yaml")
+	generated, _ := w.Exports().Description(c, ExportGenerated)
 
 	if err != nil || gotErr != nil {
 		t.Fatalf("items err %v, export err %v", err, gotErr)
@@ -330,10 +330,10 @@ func TestExportDescription_Given_a_kept_description_with_an_overlay_When_exporte
 	if !strings.Contains(string(got), "The pet shop") || !strings.Contains(string(generated), "generated") {
 		t.Fatalf("kept:\n%s\ngenerated:\n%s", got, generated)
 	}
-	if _, err := w.ExportDescription(c, "kept:nope.openapi.yaml"); !errors.Is(err, ErrNoExport) {
+	if _, err := w.Exports().Description(c, "kept:nope.openapi.yaml"); !errors.Is(err, ErrNoExport) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := w.ExportItems("nope"); err == nil {
+	if _, err := w.Exports().Items("nope"); err == nil {
 		t.Fatal("an unknown collection gave no error")
 	}
 }
@@ -349,9 +349,9 @@ func TestExportDescription_Given_a_proto_file_When_exported_Then_it_is_saved_as_
 		t.Fatal(err)
 	}
 
-	items, err := w.ExportItems(c)
-	got, gotErr := w.ExportDescription(c, "proto:pets/pet.proto")
-	_, escapeErr := w.ExportDescription(c, "proto:../flowi.yaml")
+	items, err := w.Exports().Items(c)
+	got, gotErr := w.Exports().Description(c, "proto:pets/pet.proto")
+	_, escapeErr := w.Exports().Description(c, "proto:../flowi.yaml")
 
 	if err != nil || gotErr != nil || len(items) != 1 || items[0].ID != "proto:pets/pet.proto" || items[0].File != "pet.proto" {
 		t.Fatalf("items %+v err %v, export err %v", items, err, gotErr)
@@ -369,28 +369,28 @@ func TestExportDescription_Given_a_proto_file_When_exported_Then_it_is_saved_as_
 func TestExportDescription_Given_graphql_requests_When_exported_Then_their_operations_are_written_under_their_requests(t *testing.T) {
 	w, c := petsCollection(t)
 	for path, query := range map[string]string{"orders/list": "query Orders { orders { id } }", "orders/pay": "mutation Pay($id: ID!) { pay(id: $id) }"} {
-		target, err := w.NewRequest(c, path)
+		target, err := w.Requests().New(c, path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r := requestOf(t, w, target)
 		r.Versions = []model.RequestVersion{{Label: "1", Method: "POST", URL: "http://x/graphql", Body: model.Body{GraphQL: &model.GraphQL{Query: query}}}}
-		if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+		if err := w.Requests().Save(target, r, SaveOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	plain, err := w.NewRequest(c, "health")
+	plain, err := w.Requests().New(c, "health")
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := requestOf(t, w, plain)
 	r.Versions = []model.RequestVersion{{Label: "1", Method: "GET", URL: "http://x/health"}}
-	if err := w.SaveRequest(plain, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(plain, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	items, err := w.ExportItems(c)
-	got, gotErr := w.ExportDescription(c, ExportGraphQL)
+	items, err := w.Exports().Items(c)
+	got, gotErr := w.Exports().Description(c, ExportGraphQL)
 
 	if err != nil || gotErr != nil {
 		t.Fatalf("items err %v, export err %v", err, gotErr)
@@ -412,12 +412,12 @@ func TestExportDescription_Given_graphql_requests_When_exported_Then_their_opera
 func TestExportItems_Given_no_graphql_request_Then_there_is_no_operations_item(t *testing.T) {
 	w, c := petsCollection(t)
 
-	items, err := w.ExportItems(c)
+	items, err := w.Exports().Items(c)
 
 	if err != nil || slices.ContainsFunc(items, func(i ExportItem) bool { return i.ID == ExportGraphQL }) {
 		t.Fatalf("items %+v err %v", items, err)
 	}
-	if _, err := w.ExportDescription(c, ExportGraphQL); !errors.Is(err, ErrNoExport) {
+	if _, err := w.Exports().Description(c, ExportGraphQL); !errors.Is(err, ErrNoExport) {
 		t.Fatalf("err = %v", err)
 	}
 }

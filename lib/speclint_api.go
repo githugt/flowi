@@ -46,8 +46,10 @@ type SpecRule struct {
 // ErrNoSpecRule is returned for a rule or a level the linter does not have.
 var ErrNoSpecRule = errors.New("that is not a spec rule or not a level (off, note, warning or error)")
 
-// SpecLintRules lists the rules with their level in the collection's lint file.
-func (w *Workspace) SpecLintRules(collection model.ID) ([]SpecRule, error) {
+// LintRules lists the rules with their level in the collection's lint file.
+func (fa Specs) LintRules(collection model.ID) ([]SpecRule, error) {
+	w := fa.w
+
 	root, err := w.collectionRoot(collection)
 	if err != nil {
 		return nil, err
@@ -64,10 +66,12 @@ func (w *Workspace) SpecLintRules(collection model.ID) ([]SpecRule, error) {
 	return out, nil
 }
 
-// SetSpecLintRule sets how seriously a rule is taken in the collection: "off", "note", "warning" or "error", or "" for the
+// SetLintRule sets how seriously a rule is taken in the collection: "off", "note", "warning" or "error", or "" for the
 // rule's default. Only that rule's line changes: the comments in the file, and the order of its other lines, stay
 // (speclint.Edit says when a file has to be written again).
-func (w *Workspace) SetSpecLintRule(collection model.ID, rule, level string) error {
+func (fa Specs) SetLintRule(collection model.ID, rule, level string) error {
+	w := fa.w
+
 	if speclint.DefaultLevel(rule) == "" || !slices.Contains([]string{"", speclint.LevelOff, speclint.LevelNote, speclint.LevelWarning, speclint.LevelError}, level) {
 		return ErrNoSpecRule
 	}
@@ -106,11 +110,13 @@ func (w *Workspace) collectionRoot(collection model.ID) (string, error) {
 // IsSpecDiagnostic reports whether d is a finding about an API description (FLW-SPEC-*), not about a request or flow.
 func IsSpecDiagnostic(d diag.Diagnostic) bool { return len(d.Code) > 9 && d.Code[:9] == "FLW-SPEC-" }
 
-// LintSpecs checks the API descriptions a collection kept at import, as they are with the overlays laid over them, so
+// Lint checks the API descriptions a collection kept at import, as they are with the overlays laid over them, so
 // a description added in an overlay clears its finding. Notes are included: they are suggestions that Validate leaves
 // out. Each finding points at the kept file by the YAML path of the
 // place in the effective description. Nothing is written.
-func (w *Workspace) LintSpecs(collection model.ID) (diag.List, error) {
+func (fa Specs) Lint(collection model.ID) (diag.List, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	c, ok := w.collection(collection)
 	w.mu.RUnlock()
@@ -123,7 +129,7 @@ func (w *Workspace) LintSpecs(collection model.ID) (diag.List, error) {
 }
 
 // specDiags are the problems with every collection's kept descriptions, as a validation reports them: a note is left
-// out, since it is a suggestion and LintSpecs is where it shows. Callers hold mu.
+// out, since it is a suggestion and Specs.Lint is where it shows. Callers hold mu.
 //
 // Before: a missing tag was a warning in the Problems list of every collection that kept a description.
 func (w *Workspace) specDiags(cs []model.Collection) diag.List {
@@ -289,7 +295,9 @@ func (w *Workspace) lintRemember(k lintKeyT, l diag.List) {
 
 // DescriptionFiles lists the API descriptions a collection kept and the linter reads, as paths relative to the
 // collection: the OpenAPI, Swagger, AsyncAPI and OpenRPC documents in descriptions/ and the .proto files in protos/.
-func (w *Workspace) DescriptionFiles(collection model.ID) ([]string, error) {
+func (fa Specs) DescriptionFiles(collection model.ID) ([]string, error) {
+	w := fa.w
+
 	root, err := w.collectionRoot(collection)
 	if err != nil {
 		return nil, err

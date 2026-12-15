@@ -48,9 +48,9 @@ func imageTypes() map[string]bool {
 func ResponseKindOf(b engine.Body) ResponseKind {
 	media := mediaType(b.ContentType)
 	switch {
-	case b.Size == 0 && b.Text == "" && b.Base64 == "" && b.JSON == nil && b.File == "":
+	case b.Size == 0 && b.Text == "" && b.Base64 == "" && b.Parsed() == nil && b.File == "":
 		return RespNone
-	case b.JSON != nil:
+	case b.Parsed() != nil:
 		return RespJSON
 	case media == "application/pdf":
 		return RespPDF
@@ -106,7 +106,13 @@ func BodyHex(b engine.Body) string {
 	if b.Base64 == "" {
 		return ""
 	}
-	data, err := base64.StdEncoding.DecodeString(b.Base64)
+	// Before: all the base64 was decoded (a copy of the whole body) and then cut to HexBytes. Four characters make three
+	// bytes, so only the characters of the shown bytes are decoded; a stray character past them goes unnoticed.
+	encoded := b.Base64
+	if shown := (HexBytes + 2) / 3 * 4; len(encoded) > shown {
+		encoded = encoded[:shown]
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return ""
 	}

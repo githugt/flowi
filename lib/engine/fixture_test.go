@@ -19,6 +19,7 @@ import (
 
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/settings"
+	"github.com/githugt/flowi/lib/template"
 	"github.com/githugt/flowi/lib/transport"
 	"github.com/githugt/flowi/lib/vault"
 )
@@ -91,7 +92,7 @@ func (l *fakeLookup) Settings(collection model.ID, folder string, version model.
 
 // fixture is a collection, a test API and a vault.
 type fixture struct {
-	t       *testing.T
+	t       testing.TB
 	saved   *Saved // nil: each send has its own, as in a program that keeps nothing
 	srv     *httptest.Server
 	hits    atomic.Int32
@@ -133,7 +134,7 @@ func (f *fixture) lastEcho() map[string]string {
 	return f.echoHeaders
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{t: t, dataDir: t.TempDir(), release: make(chan struct{}), hold: make(chan struct{}), held: make(chan struct{}, 8)}
 	f.srv = httptest.NewServer(f.handler())
@@ -348,7 +349,7 @@ func (f *fixture) deps() Deps {
 		DataDir: func(id model.ID) string { return filepath.Join(f.dataDir, string(id)) },
 		Clock:   time.Now, Transports: f.transports, GRPC: f.grpc, Dataset: f.dataset,
 		NewID: func() string { return fmt.Sprintf("01JC%022d", f.seq.Add(1)) },
-		Saved: f.saved,
+		Saved: f.saved, Exprs: template.NewCache(),
 	}
 }
 

@@ -62,7 +62,7 @@ func serveTriggers(t *testing.T, w *Workspace, mutate func(*ServeOptions)) (*Ser
 	o := ServeOptions{NoReplay: true, TriggerAddr: "127.0.0.1:0", ShutdownTimeout: 5 * time.Second}
 	mutate(&o)
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := w.Serve(ctx, o)
+	s, err := w.Serving().Start(ctx, o)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -74,7 +74,7 @@ func serveTriggers(t *testing.T, w *Workspace, mutate func(*ServeOptions)) (*Ser
 func TestServe_Given_a_trigger_address_open_to_the_network_without_TLS_Then_it_is_refused(t *testing.T) {
 	// Before: the trigger server only warned, and the bearer token crossed the network in clear text.
 	w := demoWorkspace(t)
-	if _, err := w.NewTriggerToken(); err != nil {
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,7 +87,7 @@ func TestServe_Given_a_trigger_address_open_to_the_network_without_TLS_Then_it_i
 
 func TestServe_Given_insecure_listen_Then_the_exposed_address_is_allowed_and_a_note_says_it_is_plain_HTTP(t *testing.T) {
 	w := demoWorkspace(t)
-	if _, err := w.NewTriggerToken(); err != nil {
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -104,7 +104,7 @@ func TestServe_Given_insecure_listen_Then_the_exposed_address_is_allowed_and_a_n
 
 func TestServe_Given_a_certificate_Then_the_trigger_endpoint_speaks_HTTPS_and_not_plain_HTTP(t *testing.T) {
 	w := demoWorkspace(t)
-	token, err := w.NewTriggerToken()
+	token, err := w.Auth().NewTriggerToken()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestServe_Given_a_certificate_Then_the_trigger_endpoint_speaks_HTTPS_and_no
 
 func TestServe_Given_a_certificate_Then_an_exposed_address_needs_no_insecure_flag(t *testing.T) {
 	w := demoWorkspace(t)
-	if _, err := w.NewTriggerToken(); err != nil {
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
 	cert, key, _ := selfSigned(t)
@@ -149,7 +149,7 @@ func TestServe_Given_a_certificate_Then_an_exposed_address_needs_no_insecure_fla
 
 func TestServe_Given_a_certificate_without_a_key_or_unreadable_files_Then_it_is_invalid_options(t *testing.T) {
 	w := demoWorkspace(t)
-	if _, err := w.NewTriggerToken(); err != nil {
+	if _, err := w.Auth().NewTriggerToken(); err != nil {
 		t.Fatal(err)
 	}
 	cert, _, _ := selfSigned(t)

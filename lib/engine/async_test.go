@@ -134,7 +134,7 @@ func TestSend_Async_should_receive_and_check_extract_and_assert(t *testing.T) {
 		t.Fatalf("status %s diags %v", res.Status, res.Diags)
 	}
 	rec := res.Record
-	if len(rec.Messages) != 2 || rec.Body.JSON == nil || rec.Outputs["first"] != "x" {
+	if len(rec.Messages) != 2 || rec.Body.Parsed() == nil || rec.Outputs["first"] != "x" {
 		t.Fatalf("record %+v", rec)
 	}
 }

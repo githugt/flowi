@@ -129,7 +129,7 @@ func tableOf(rec *engine.Record) *TableView {
 	if rec.Kind != engine.KindDataset {
 		return nil
 	}
-	body, ok := rec.Body.JSON.(map[string]any)
+	body, ok := rec.Body.Parsed().(map[string]any)
 	if !ok {
 		return nil // the query failed: there is no result
 	}

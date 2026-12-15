@@ -29,19 +29,30 @@ type DetailsView struct {
 // flow is open under it.
 func (s *PanelsService) Details(node string) DetailsView {
 	d := DetailsView{Rows: []DetailRow{}}
+	// The view is built on the actor; the activity is read from the library afterwards, off it.
+	var reqTarget *flowi.RequestTarget
+	var flowTarget *flowi.FlowTarget
 	s.app.actor.Do(func() {
 		if o, ok := s.app.requests.reqs[node]; ok {
 			d = requestDetails(s.app.requests.view(node, o), s.app.workspace.SelectedEnv())
-			if a, err := s.app.backend.RequestActivity(o.req.Target()); err == nil {
-				d.Rows = append(d.Rows, activityRows(a, "Last sent")...)
-			}
+			t := o.req.Target()
+			reqTarget = &t
 		} else if o, ok := s.app.flows.docs[node]; ok {
 			d = flowDetails(s.app.flows.view(node, o))
-			if a, err := s.app.backend.FlowActivity(o.doc.Target()); err == nil {
-				d.Rows = append(d.Rows, activityRows(a, "Last run")...)
-			}
+			t := o.doc.Target()
+			flowTarget = &t
 		}
 	})
+	if reqTarget != nil {
+		if a, err := s.app.backend.RequestActivity(*reqTarget); err == nil {
+			d.Rows = append(d.Rows, activityRows(a, "Last sent")...)
+		}
+	}
+	if flowTarget != nil {
+		if a, err := s.app.backend.FlowActivity(*flowTarget); err == nil {
+			d.Rows = append(d.Rows, activityRows(a, "Last run")...)
+		}
+	}
 	return d
 }
 

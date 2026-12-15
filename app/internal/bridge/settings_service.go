@@ -63,6 +63,12 @@ type Appearance struct {
 	Accent string `json:"accent"`
 	// SendButton is the colour of the Send button: orange, violet, emerald, cyan or outline.
 	SendButton string `json:"sendButton"`
+	// RequestLayout is where a response goes: auto, side-by-side or stacked.
+	RequestLayout string `json:"requestLayout"`
+	// View is how much the window shows: simple or advanced.
+	View string `json:"view"`
+	// ViewSwitch shows the Simple | Advanced switch in the tab bar (appearance.view_switch).
+	ViewSwitch bool `json:"viewSwitch"`
 	// Density is how much room rows and controls take: comfortable or compact.
 	Density string `json:"density"`
 	Font    string `json:"font"`
@@ -102,7 +108,7 @@ type SettingsService struct {
 
 // newSettingsService builds the service for the settings page.
 func newSettingsService(a *App) *SettingsService {
-	s := &SettingsService{app: a, vm: vm.NewSettings(a.backend, a.worker), first: newFirstLoad()}
+	s := &SettingsService{app: a, vm: vm.NewSettings(a.backend, a.worker), first: newFirstLoad(a.opened)}
 	s.vm.OnChange(func() {
 		s.first.mark()
 		a.emit("settings", s.view())
@@ -175,6 +181,12 @@ func (s *SettingsService) fillAppearance(a *Appearance, f vm.SettingField) {
 		a.Accent = f.Value
 	case "appearance.send_button":
 		a.SendButton = f.Value
+	case "appearance.request_layout":
+		a.RequestLayout = f.Value
+	case "appearance.view":
+		a.View = f.Value
+	case "appearance.view_switch":
+		a.ViewSwitch = f.Value != "false"
 	case "appearance.density":
 		a.Density = f.Value
 	case "appearance.font":

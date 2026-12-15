@@ -119,7 +119,7 @@ type SchedulesService struct {
 
 // newSchedulesService builds the service for the scheduler.
 func newSchedulesService(a *App) *SchedulesService {
-	s := &SchedulesService{app: a, vm: vm.NewSchedules(a.backend, a.worker, a.workspace), runner: vm.NewScheduleRunner(a.backend, a.worker), first: newFirstLoad()}
+	s := &SchedulesService{app: a, vm: vm.NewSchedules(a.backend, a.worker, a.workspace), runner: vm.NewScheduleRunner(a.backend, a.worker), first: newFirstLoad(a.opened)}
 	s.vm.OnChange(func() {
 		s.first.mark()
 		a.emit("schedules", s.view())
@@ -196,9 +196,13 @@ func (s *SchedulesService) NewToken() (string, error) {
 		token string
 		err   error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.app.actor.Do(func() { s.vm.NewToken(func(token string, err error) { ch <- result{token, err} }) })
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return "", werr
+	}
 	if r.err == nil {
 		s.app.actor.Do(s.runner.Restart) // the old token keeps working in a running runner until it restarts
 	}
@@ -207,9 +211,10 @@ func (s *SchedulesService) NewToken() (string, error) {
 
 // await runs an action on the actor and waits, off it, for its outcome.
 func (s *SchedulesService) await(start func(done func(error))) string {
+	w := s.app.watch()
 	ch := make(chan error, 1)
 	s.app.actor.Do(func() { start(func(err error) { ch <- err }) })
-	if err := <-ch; err != nil {
+	if err := awaitErr(w, ch); err != nil {
 		return vm.ErrorText(err)
 	}
 	return ""

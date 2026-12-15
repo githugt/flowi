@@ -6,6 +6,8 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/githugt/flowi/lib/internal/secretcmd"
+
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/vault"
@@ -19,16 +21,23 @@ import (
 // (nodes in different lanes read secrets at once). Lookup holds mu while
 // asking the vault, so a passphrase prompt is never shown twice at once.
 type secretTracker struct {
-	vault   *vault.Vault
-	mu      sync.Mutex
-	masker  vault.Masker
-	missing []missingSecret
-	environ []string
+	vault *vault.Vault
+	// providers reads the secrets that come from an external provider and keeps the answers for the run.
+	providers *secretcmd.Resolver
+	mu        sync.Mutex
+	masker    vault.Masker
+	missing   []missingSecret
+	environ   []string
 	// lockErr is why the vault could not be unlocked. Once set, the vault
 	// is not asked again during the run: a wrong passphrase would otherwise
 	// be asked for on every render.
 	lockErr error
+	// providerErrs are the secrets an external provider could not give, by environment and name.
+	providerErrs map[missingSecret]*secretcmd.Error
 }
+
+// secretSource is where a secret declared with a provider is read from.
+type secretSource struct{ provider, ref string }
 
 type missingSecret struct{ env, name string }
 
@@ -60,14 +69,17 @@ func (n secretNamespace) Lookup(name string) (any, bool) {
 	}
 	n.t.mu.Lock()
 	defer n.t.mu.Unlock()
+	if src, ok := n.env.providers[name]; ok {
+		return n.t.providerValueLocked(n.env.name, name, src)
+	}
 	if n.t.lockErr != nil {
-		if value, ok := vault.Overridden(n.t.environ, n.env.name, name); ok {
+		if value, ok := vault.CollectionOverridden(n.t.environ, n.env.name, name); ok {
 			n.t.masker = n.t.masker.With(value)
 			return value, true
 		}
 		return nil, false
 	}
-	value, ok, err := n.t.vault.Get(vault.Entry{Collection: n.scope(), Environment: n.env.id, Name: name}, n.env.name)
+	value, ok, err := n.t.vault.GetCollection(vault.Entry{Collection: n.scope(), Environment: n.env.id, Name: name}, n.env.name)
 	if err != nil {
 		n.t.lockErr = err
 		return nil, false
@@ -78,6 +90,43 @@ func (n secretNamespace) Lookup(name string) (any, bool) {
 	}
 	n.t.masker = n.t.masker.With(value)
 	return value, true
+}
+
+// providerValueLocked reads a secret through its external provider. An environment variable
+// FLOWI_SECRET_<ENV>_<NAME> still wins, as for a vault secret. The value is masked like any secret, so the secret
+// host check sees it too. A failure is remembered for problems and counts as a missing secret.
+func (t *secretTracker) providerValueLocked(env, name string, src secretSource) (any, bool) {
+	if value, ok := vault.CollectionOverridden(t.environ, env, name); ok {
+		t.masker = t.masker.With(value)
+		return value, true
+	}
+	value, err := t.providers.Resolve(src.provider, src.ref)
+	if err != nil {
+		var pe *secretcmd.Error
+		if !errors.As(err, &pe) {
+			pe = &secretcmd.Error{Kind: secretcmd.KindFailed, Provider: src.provider, Detail: err.Error()}
+		}
+		if t.providerErrs == nil {
+			t.providerErrs = map[missingSecret]*secretcmd.Error{}
+		}
+		t.providerErrs[missingSecret{env, name}] = pe
+		t.addMissingLocked(env, name)
+		return nil, false
+	}
+	t.masker = t.masker.With(value)
+	return value, true
+}
+
+// providerProblem is the diagnostic for a secret its provider could not give.
+func providerProblem(env, name string, pe *secretcmd.Error) diag.Diagnostic {
+	args := map[string]string{"env": env, "name": name, "provider": pe.Provider, "detail": pe.Detail, "timeout": pe.Timeout.String()}
+	switch pe.Kind {
+	case secretcmd.KindUnknown:
+		return diag.New(diag.CodeSecretProviderUnknown, diag.Location{}, args)
+	case secretcmd.KindTimeout:
+		return diag.New(diag.CodeSecretProviderTimeout, diag.Location{}, args)
+	}
+	return diag.New(diag.CodeSecretProviderFailed, diag.Location{}, args)
 }
 
 // addMissingLocked records an unset secret; callers hold mu.
@@ -125,6 +174,10 @@ func (t *secretTracker) problems(e environment, needed []string) diag.List {
 	}
 	out := make(diag.List, 0, len(needed))
 	for _, name := range needed {
+		if pe, ok := t.providerErrs[missingSecret{env, name}]; ok {
+			out = append(out, providerProblem(env, name, pe))
+			continue
+		}
 		if e.shipped {
 			// A shipped environment (the collection's own file) has no vault entry: its secrets come from the process environment.
 			out = append(out, diag.New(diag.CodeSecretShipped, diag.Location{}, map[string]string{"name": name, "env": env, "var": vault.OverrideName(env, name)}))

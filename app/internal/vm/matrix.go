@@ -35,7 +35,7 @@ type MatrixCell struct {
 // RunMatrix runs the flow once for every combination of the dimensions' values (the first dimension varies slowest)
 // and reports each. Cells run one after the other; a cell that cannot start (an unknown environment) is an error cell
 // and the others still run. It must be called off the UI goroutine, since it waits for every run.
-func RunMatrix(ctx context.Context, b Backend, t flowi.FlowTarget, base flowi.RunOptions, dims []MatrixDim) ([]MatrixCell, error) {
+func RunMatrix(ctx context.Context, b MatrixBackend, t flowi.FlowTarget, base flowi.RunOptions, dims []MatrixDim) ([]MatrixCell, error) {
 	return RunMatrixProgress(ctx, b, t, base, dims, nil)
 }
 
@@ -45,7 +45,7 @@ type MatrixProgress func(done, total int)
 // RunMatrixProgress is RunMatrix that reports progress (nil for none). When ctx is cancelled it returns the cells that
 // ended with ctx's error, so what ran is not lost.
 // Before: a matrix showed only "busy" until the last cell, and the cells already run were thrown away when it stopped.
-func RunMatrixProgress(ctx context.Context, b Backend, t flowi.FlowTarget, base flowi.RunOptions, dims []MatrixDim, progress MatrixProgress) ([]MatrixCell, error) {
+func RunMatrixProgress(ctx context.Context, b MatrixBackend, t flowi.FlowTarget, base flowi.RunOptions, dims []MatrixDim, progress MatrixProgress) ([]MatrixCell, error) {
 	if err := checkMatrix(dims, "input"); err != nil {
 		return nil, err
 	}
@@ -77,13 +77,13 @@ func eachCell(ctx context.Context, dims []MatrixDim, progress MatrixProgress, ce
 // RunRequestMatrix sends the saved request once for every combination of the dimensions' values (env, overlay or
 // with.<name>, a value for one of the request's bare names) and reports each. The responses are not saved: a matrix is
 // a check, not a history. It must be called off the UI goroutine, since it waits for every send.
-func RunRequestMatrix(ctx context.Context, b Backend, t flowi.RequestTarget, base flowi.SendOptions, dims []MatrixDim) ([]MatrixCell, error) {
+func RunRequestMatrix(ctx context.Context, b MatrixBackend, t flowi.RequestTarget, base flowi.SendOptions, dims []MatrixDim) ([]MatrixCell, error) {
 	return RunRequestMatrixProgress(ctx, b, t, base, dims, nil)
 }
 
 // RunRequestMatrixProgress is RunRequestMatrix that reports progress (nil for none) and returns the cells that ended
 // when ctx is cancelled.
-func RunRequestMatrixProgress(ctx context.Context, b Backend, t flowi.RequestTarget, base flowi.SendOptions, dims []MatrixDim, progress MatrixProgress) ([]MatrixCell, error) {
+func RunRequestMatrixProgress(ctx context.Context, b MatrixBackend, t flowi.RequestTarget, base flowi.SendOptions, dims []MatrixDim, progress MatrixProgress) ([]MatrixCell, error) {
 	if err := checkMatrix(dims, "with"); err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func cellOptions(base flowi.RunOptions, dims []MatrixDim, labels []string) flowi
 	return o
 }
 
-func runCell(ctx context.Context, b Backend, t flowi.FlowTarget, o flowi.RunOptions, labels []string) MatrixCell {
+func runCell(ctx context.Context, b MatrixBackend, t flowi.FlowTarget, o flowi.RunOptions, labels []string) MatrixCell {
 	cell := MatrixCell{Labels: labels}
 	running, err := b.RunFlow(ctx, t, o)
 	if err != nil {
@@ -193,7 +193,7 @@ func sendCellOptions(base flowi.SendOptions, dims []MatrixDim, labels []string) 
 	return o
 }
 
-func sendCell(ctx context.Context, b Backend, t flowi.RequestTarget, o flowi.SendOptions, labels []string) MatrixCell {
+func sendCell(ctx context.Context, b MatrixBackend, t flowi.RequestTarget, o flowi.SendOptions, labels []string) MatrixCell {
 	cell := MatrixCell{Labels: labels}
 	sending, err := b.Send(ctx, t, o)
 	if err != nil {
@@ -235,4 +235,10 @@ func problemOf(status engine.Status, diags diag.List) string {
 		}
 	}
 	return "the run " + string(status)
+}
+
+// MatrixBackend is what Matrix uses of the workspace.
+type MatrixBackend interface {
+	RequestsBackend
+	RunnerBackend
 }

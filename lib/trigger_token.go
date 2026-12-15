@@ -33,14 +33,18 @@ func (w *Workspace) triggerTokenEntry() vault.Entry {
 
 // TriggerToken returns the bearer token that authorises HTTP flow triggers.
 // ok is false when none is set, in which case triggers stay off.
-func (w *Workspace) TriggerToken() (token string, ok bool, err error) {
+func (fa Auth) TriggerToken() (token string, ok bool, err error) {
+	w := fa.w
+
 	token, ok, err = w.secrets().Get(w.triggerTokenEntry(), triggerTokenEnv)
 	return token, ok, vaultErr(err)
 }
 
 // HasTriggerToken reports whether a trigger token exists, in the vault or as
 // an environment override, without reading its value.
-func (w *Workspace) HasTriggerToken() (bool, error) {
+func (fa Auth) HasTriggerToken() (bool, error) {
+	w := fa.w
+
 	if _, ok := vault.Overridden(w.opts.Environ, triggerTokenEnv, triggerTokenName); ok {
 		return true, nil
 	}
@@ -54,7 +58,9 @@ func (w *Workspace) HasTriggerToken() (bool, error) {
 
 // NewTriggerToken stores a fresh random token, replacing any earlier one,
 // and returns it. This is the only time the value is shown to a user.
-func (w *Workspace) NewTriggerToken() (string, error) {
+func (fa Auth) NewTriggerToken() (string, error) {
+	w := fa.w
+
 	raw := make([]byte, triggerTokenSize)
 	if _, err := rand.Read(raw); err != nil {
 		return "", fmt.Errorf("generating a token: %w", err)
@@ -114,7 +120,9 @@ func (w *Workspace) clock() time.Time {
 // expires after lifetime (0: never) and returns its secret, which is not kept and cannot be shown again. A flow
 // pattern is a path such as smoke/* where * matches any characters; a call that names no environment is refused for
 // a token limited to some.
-func (w *Workspace) NewScopedTriggerToken(name string, flows, envs []string, lifetime time.Duration) (string, TriggerTokenInfo, error) {
+func (fa Auth) NewScopedTriggerToken(name string, flows, envs []string, lifetime time.Duration) (string, TriggerTokenInfo, error) {
+	w := fa.w
+
 	if name == legacyTokenName {
 		return "", TriggerTokenInfo{}, diagErr(diag.CodeServeToken, map[string]string{"detail": `"default" names the single token of earlier releases; pick another name`})
 	}
@@ -126,9 +134,11 @@ func (w *Workspace) NewScopedTriggerToken(name string, flows, envs []string, lif
 }
 
 // TriggerTokens lists every trigger token, the single full-power one of earlier releases first when it exists.
-func (w *Workspace) TriggerTokens() ([]TriggerTokenInfo, error) {
+func (fa Auth) TriggerTokens() ([]TriggerTokenInfo, error) {
+	w := fa.w
+
 	var out []TriggerTokenInfo
-	if has, err := w.HasTriggerToken(); err != nil {
+	if has, err := w.Auth().HasTriggerToken(); err != nil {
 		return nil, err
 	} else if has {
 		out = append(out, TriggerTokenInfo{Name: legacyTokenName, Legacy: true})
@@ -146,9 +156,11 @@ func (w *Workspace) TriggerTokens() ([]TriggerTokenInfo, error) {
 
 // RevokeTriggerToken removes a token by name or id; it stops working at once, also in a running `flowi serve`.
 // "default" removes the single token of earlier releases (unless FLOWI_SECRET_SERVE_TRIGGER_TOKEN supplies it).
-func (w *Workspace) RevokeTriggerToken(ref string) error {
+func (fa Auth) RevokeTriggerToken(ref string) error {
+	w := fa.w
+
 	if ref == legacyTokenName {
-		if has, err := w.HasTriggerToken(); err != nil {
+		if has, err := w.Auth().HasTriggerToken(); err != nil {
 			return err
 		} else if !has {
 			return diagErr(diag.CodeServeToken, map[string]string{"detail": "there is no default token"})
@@ -160,9 +172,11 @@ func (w *Workspace) RevokeTriggerToken(ref string) error {
 
 // RotateTriggerToken gives the token ref (a name or id) a new secret, keeping its scopes and starting its lifetime
 // again, and returns the secret. The old secret stops working at once. "default" replaces the single token.
-func (w *Workspace) RotateTriggerToken(ref string) (string, TriggerTokenInfo, error) {
+func (fa Auth) RotateTriggerToken(ref string) (string, TriggerTokenInfo, error) {
+	w := fa.w
+
 	if ref == legacyTokenName {
-		secret, err := w.NewTriggerToken()
+		secret, err := w.Auth().NewTriggerToken()
 		return secret, TriggerTokenInfo{Name: legacyTokenName, Legacy: true}, err
 	}
 	t, secret, err := w.triggerTokens().Rotate(ref)
@@ -174,7 +188,7 @@ func (w *Workspace) RotateTriggerToken(ref string) (string, TriggerTokenInfo, er
 
 // anyTriggerToken says whether triggers have a token to be called with: the single one or a named one.
 func (w *Workspace) anyTriggerToken() (bool, error) {
-	if has, err := w.HasTriggerToken(); err != nil || has {
+	if has, err := w.Auth().HasTriggerToken(); err != nil || has {
 		return has, err
 	}
 	list, err := w.triggerTokens().List()

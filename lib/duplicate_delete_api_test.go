@@ -15,9 +15,9 @@ func TestDuplicateRequest_should_copy_the_request_with_a_new_id_and_no_edit(t *t
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
-	_ = w.StoreEdit(target, source.Versions[0].Label, editOf("http://unsaved"), SaveOptions{})
+	_ = w.storeEdit(target, source.Versions[0].Label, editOf("http://unsaved"), SaveOptions{})
 
-	copied, err := w.DuplicateRequest(target, "auth/login-copy")
+	copied, err := w.Requests().Duplicate(target, "auth/login-copy")
 
 	after := requestOf(t, w, copied)
 	original := requestOf(t, w, target)
@@ -34,8 +34,8 @@ func TestDuplicateRequest_Given_an_existing_path_or_bad_path_Then_FLW_WRITE_002(
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
 
-	_, exists := w.DuplicateRequest(target, source.Path)
-	_, bad := w.DuplicateRequest(target, "../escape")
+	_, exists := w.Requests().Duplicate(target, source.Path)
+	_, bad := w.Requests().Duplicate(target, "../escape")
 
 	if !slices.Equal(codesOfErr(exists), []diag.Code{diag.CodeWriteRequestPath}) || !slices.Equal(codesOfErr(bad), []diag.Code{diag.CodeWriteRequestPath}) {
 		t.Fatalf("exists %v bad %v", exists, bad)
@@ -46,12 +46,12 @@ func TestDuplicateRequestTo_should_copy_into_another_collection_and_leave_the_or
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
-	other, err := w.InitCollection(filepath.Join(t.TempDir(), "other"), "Other", true)
+	other, err := w.Collections().Init(filepath.Join(t.TempDir(), "other"), "Other", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	copied, err := w.DuplicateRequestTo(target, other.ID, "users/signin")
+	copied, err := w.Requests().DuplicateTo(target, other.ID, "users/signin")
 
 	_, after, findErr := w.requestFor(copied)
 	_, original, originalErr := w.requestFor(target)
@@ -67,7 +67,7 @@ func TestDuplicateRequestTo_Given_an_unknown_collection_Then_FLW_WS_005(t *testi
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 
-	_, err := w.DuplicateRequestTo(target, "NOPE", "x")
+	_, err := w.Requests().DuplicateTo(target, "NOPE", "x")
 
 	if !slices.Equal(codesOfErr(err), []diag.Code{diag.CodeWSUnknownCollection}) {
 		t.Fatalf("err %v", err)
@@ -79,7 +79,7 @@ func TestDeleteRequest_should_remove_the_file_and_the_request(t *testing.T) {
 	target := loginTarget(t, w)
 	source := requestOf(t, w, target)
 
-	err := w.DeleteRequest(target)
+	err := w.Requests().Delete(target)
 
 	_, _, findErr := w.requestFor(target)
 	_, statErr := os.Stat(source.File)
@@ -93,7 +93,7 @@ func TestDeleteRequest_Given_an_unknown_request_Then_FLW_REQ_001(t *testing.T) {
 	target := loginTarget(t, w)
 	target.Request = "nope"
 
-	err := w.DeleteRequest(target)
+	err := w.Requests().Delete(target)
 
 	if !slices.Equal(codesOfErr(err), []diag.Code{diag.CodeRequestNotFound}) {
 		t.Fatalf("err %v", err)
@@ -104,7 +104,7 @@ func TestDuplicateFlow_should_copy_the_flow_with_a_new_id(t *testing.T) {
 	w := demoWorkspace(t)
 	target, source := userCreation(t, w)
 
-	copied, err := w.DuplicateFlow(target, "user-creation-copy")
+	copied, err := w.Flows().Duplicate(target, "user-creation-copy")
 
 	_, after, findErr := w.flowFor(copied)
 	if err != nil || findErr != nil || after.ID == source.ID || after.Path != "user-creation-copy" || len(after.Nodes) != len(source.Nodes) {
@@ -120,7 +120,7 @@ func TestDeleteFlow_should_remove_the_flow_and_its_layout_file(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := w.DeleteFlow(target)
+	err := w.Flows().Delete(target)
 
 	_, _, findErr := w.flowFor(target)
 	_, flowStat := os.Stat(source.File)
@@ -132,15 +132,15 @@ func TestDeleteFlow_should_remove_the_flow_and_its_layout_file(t *testing.T) {
 
 func TestDeleteEnvironment_should_remove_the_file_and_the_environment(t *testing.T) {
 	w := demoWorkspace(t)
-	file, err := w.NewEnvironment("scratch-env")
+	file, err := w.Environments().New("scratch-env")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = w.DeleteEnvironment(file)
+	err = w.Environments().Delete(file)
 
 	_, statErr := os.Stat(file)
-	after := w.Collections()[0]
+	after := w.Collections().List()[0]
 	for _, e := range after.Environments {
 		if e.File == file {
 			t.Fatalf("environment still loaded: %+v", e)
@@ -154,7 +154,7 @@ func TestDeleteEnvironment_should_remove_the_file_and_the_environment(t *testing
 func TestDeleteEnvironment_Given_an_unknown_file_Then_FLW_REQ_004(t *testing.T) {
 	w := demoWorkspace(t)
 
-	err := w.DeleteEnvironment("/nowhere/x.yaml")
+	err := w.Environments().Delete("/nowhere/x.yaml")
 
 	if !slices.Equal(codesOfErr(err), []diag.Code{diag.CodeRequestEnvUnknown}) {
 		t.Fatalf("err %v", err)
@@ -168,11 +168,11 @@ func TestDuplicateRequest_should_keep_a_custom_name(t *testing.T) {
 	target := loginTarget(t, w)
 	r := requestOf(t, w, target)
 	r.Name = "Sign in with a password"
-	if err := w.SaveRequest(target, r, SaveOptions{DropComments: true}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{DropComments: true}); err != nil {
 		t.Fatal(err)
 	}
 
-	copied, err := w.DuplicateRequest(target, "auth/login-copy")
+	copied, err := w.Requests().Duplicate(target, "auth/login-copy")
 
 	if after := requestOf(t, w, copied); err != nil || after.Name != "Sign in with a password" {
 		t.Fatalf("err %v name %q", err, after.Name)
@@ -185,7 +185,7 @@ func TestDuplicateRequest_Given_a_name_with_spaces_Then_the_file_is_file_safe_an
 	w := demoWorkspace(t)
 	target := loginTarget(t, w)
 
-	copied, err := w.DuplicateRequest(target, "auth/Login copy")
+	copied, err := w.Requests().Duplicate(target, "auth/Login copy")
 
 	after := requestOf(t, w, copied)
 	if err != nil || after.Path != "auth/Login-copy" || after.Name != "Login copy" {
@@ -197,7 +197,7 @@ func TestDuplicateFlow_Given_a_name_with_spaces_Then_the_file_is_file_safe_and_t
 	w := demoWorkspace(t)
 	target, _ := userCreation(t, w)
 
-	copied, err := w.DuplicateFlow(target, "User creation copy")
+	copied, err := w.Flows().Duplicate(target, "User creation copy")
 
 	_, after, findErr := w.flowFor(copied)
 	if err != nil || findErr != nil || after.Path != "User-creation-copy" || after.Name != "User creation copy" {

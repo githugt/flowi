@@ -13,11 +13,11 @@ import (
 
 func completionTexts(t *testing.T, w *Workspace, flow, nodePath string) []string {
 	t.Helper()
-	target, err := w.FindFlow(flow, "")
+	target, err := w.Flows().Find(flow, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := w.Completions(target, nodePath)
+	got, err := w.completions(target, nodePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,9 +75,9 @@ func TestCompletions_inside_a_batch_offer_item_and_index(t *testing.T) {
 
 func TestCompletions_Given_unknown_node_path_Then_error(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindFlow("user-creation", "")
+	target, _ := w.Flows().Find("user-creation", "")
 
-	_, err := w.Completions(target, "$.nodes[99]")
+	_, err := w.completions(target, "$.nodes[99]")
 
 	if err == nil {
 		t.Fatal("no error")
@@ -92,7 +92,7 @@ func TestCompletionsIn_use_the_draft_flow(t *testing.T) {
 	draft := f
 	draft.Nodes = append([]model.Node{f.Nodes[3]}, append(slices.Clone(f.Nodes[:3]), f.Nodes[4:]...)...) // verify first
 
-	got, err := w.CompletionsIn(target.Collection, draft, "$.nodes[0]")
+	got, err := w.Flows().Completions(target.Collection, draft, "$.nodes[0]")
 
 	for _, c := range got {
 		if strings.HasPrefix(c.Text, "nodes.login") {
@@ -106,12 +106,12 @@ func TestCompletionsIn_use_the_draft_flow(t *testing.T) {
 
 func TestResponseFields_should_offer_the_body_fields_a_request_is_known_to_return(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindRequest("auth/login", "")
+	target, err := w.Requests().Find("auth/login", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := w.ResponseFields(target, "")
+	got, err := w.Requests().ResponseFields(target, "")
 
 	if err != nil {
 		t.Fatal(err)

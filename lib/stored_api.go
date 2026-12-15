@@ -32,19 +32,21 @@ type StoredResponse struct {
 	Size    int64
 }
 
-// StoredResponses lists what is kept for request t: pinned examples first,
+// Stored lists what is kept for request t: pinned examples first,
 // then saved responses, each by version and name. A file that cannot be read
 // is listed without a status: it can still be deleted.
-func (w *Workspace) StoredResponses(t RequestTarget) ([]StoredResponse, error) {
+func (fa Responses) Stored(t RequestTarget) ([]StoredResponse, error) {
+	w := fa.w
+
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
 	}
 	out := listExamples(r.File)
-	versions, _ := os.ReadDir(filepath.Join(w.DataDir(c.Manifest.ID), "responses", string(r.ID)))
+	versions, _ := os.ReadDir(filepath.Join(w.Collections().DataDir(c.Manifest.ID), "responses", string(r.ID)))
 	for _, v := range versions {
 		if v.IsDir() && names.Valid(v.Name()) {
-			out = append(out, listDir(filepath.Join(w.DataDir(c.Manifest.ID), "responses", string(r.ID), v.Name()), StoredSaved, v.Name())...)
+			out = append(out, listDir(filepath.Join(w.Collections().DataDir(c.Manifest.ID), "responses", string(r.ID), v.Name()), StoredSaved, v.Name())...)
 		}
 	}
 	return out, nil
@@ -121,14 +123,16 @@ func (w *Workspace) storedFile(t RequestTarget, kind, version, name string) (str
 		if !names.Valid(version) {
 			return "", fmt.Errorf("%q is not a plain version label", version)
 		}
-		return filepath.Join(w.DataDir(c.Manifest.ID), "responses", string(r.ID), version, name+".json"), nil
+		return filepath.Join(w.Collections().DataDir(c.Manifest.ID), "responses", string(r.ID), version, name+".json"), nil
 	}
 	return "", ErrStoredKind
 }
 
-// DeleteStoredResponse removes one stored response. A response that is
+// DeleteStored removes one stored response. A response that is
 // already gone is not an error.
-func (w *Workspace) DeleteStoredResponse(t RequestTarget, kind, version, name string) error {
+func (fa Responses) DeleteStored(t RequestTarget, kind, version, name string) error {
+	w := fa.w
+
 	file, err := w.storedFile(t, kind, version, name)
 	if err != nil {
 		return err
@@ -139,9 +143,11 @@ func (w *Workspace) DeleteStoredResponse(t RequestTarget, kind, version, name st
 	return nil
 }
 
-// StoredRecord reads a saved response as the record it was, to show it again.
+// Record reads a saved response as the record it was, to show it again.
 // Pinned examples are not records and are not read here.
-func (w *Workspace) StoredRecord(t RequestTarget, version, name string) (engine.Record, error) {
+func (fa Responses) Record(t RequestTarget, version, name string) (engine.Record, error) {
+	w := fa.w
+
 	file, err := w.storedFile(t, StoredSaved, version, name)
 	if err != nil {
 		return engine.Record{}, err

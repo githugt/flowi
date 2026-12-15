@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/githugt/flowi/app/internal/vm"
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -63,12 +64,15 @@ type ResultTryView struct {
 // that creates data does not create another record. Only HTTP responses are tried; for any other the lists are empty.
 func (s *RequestService) TryResult(node string) ResultTryView {
 	out := ResultTryView{Checks: []CheckEvalView{}, Extracts: []ExtractTryView{}, Outcomes: []OutcomeTryView{}, Taken: []string{}, Reads: []BodyReadView{}}
+	var target flowi.RequestTarget
+	s.with(node, func(o *openRequest) { target = o.req.Target() })
+	routes := s.routesOf(target.Collection, target.Request) // reads the library: before the UI goroutine
 	s.with(node, func(o *openRequest) {
 		ex, ok := s.shownExchange(o)
 		if !ok || ex.Result.Record == nil || ex.Result.Record.Kind != "" {
 			return
 		}
-		try := engine.TryResult(*ex.Result.Record, ex.Result.Status, o.req.Current())
+		try := engine.TryResult(*ex.Result.Record, ex.Result.Status, ex.Result.Checks, o.req.Current())
 		out.At = ex.At.Local().Format(time.TimeOnly)
 		out.Passed = try.Status == engine.StatusPassed
 		for _, c := range try.Checks {
@@ -84,7 +88,6 @@ func (s *RequestService) TryResult(node string) ResultTryView {
 		for _, r := range try.Reads {
 			out.Reads = append(out.Reads, BodyReadView{Path: r.Path, Kind: r.Kind, By: r.By})
 		}
-		routes := s.routesOf(o.req.Target().Collection, o.req.Target().Request)
 		for _, e := range try.Outcomes {
 			v := OutcomeTryView{Name: e.Name, Rule: e.Rule, Verdict: e.Verdict, Note: e.Note, Routes: []RouteView{}}
 			for _, r := range routes {
@@ -101,8 +104,12 @@ func (s *RequestService) TryResult(node string) ResultTryView {
 	return out
 }
 
-// routesOf lists the arrows the flows of the collection draw from the request's outcomes.
+// routesOf lists the arrows the flows of the collection draw from the request's outcomes. It reads the library, so it
+// is called off the UI goroutine. Before: TryResult called it on the UI goroutine.
 func (s *RequestService) routesOf(collection, request model.ID) []vm.OutcomeRoute {
+	if collection == "" {
+		return nil
+	}
 	for _, c := range s.app.backend.Collections() {
 		if c.Manifest.ID == collection {
 			return vm.OutcomeRoutes(c, request)
@@ -162,6 +169,7 @@ func (s *RequestService) RouteOutcome(node, outcome, flowNode, from, to string) 
 	if outcome == "" {
 		return errors.New("choose the outcome to route")
 	}
+	w := s.app.watch()
 	done := make(chan error, 1) // buffered: with an inline actor the save answers before this call waits
 	s.app.actor.Do(func() {
 		if _, open := s.reqs[node]; !open {
@@ -170,7 +178,7 @@ func (s *RequestService) RouteOutcome(node, outcome, flowNode, from, to string) 
 		}
 		s.app.flows.addArrow(flowNode, from, to, outcome, done)
 	})
-	return <-done
+	return awaitErr(w, done)
 }
 
 // addArrow edits and saves the flow of flowNode (opening it if it is not open) and reports the result on done.

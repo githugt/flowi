@@ -108,7 +108,7 @@ func TestSend_GRPC_should_call_the_method_and_record_the_response(t *testing.T) 
 	if rec.Kind != KindGRPC || rec.Request.Method != "GRPC" || rec.Request.URL != "grpc://api:50051/acme.Orders/Get" || rec.Outcome != OutcomeOK || rec.GRPCCode != "OK" {
 		t.Fatalf("record kind %q request %+v outcome %q code %q", rec.Kind, rec.Request, rec.Outcome, rec.GRPCCode)
 	}
-	if len(rec.Messages) != 2 || rec.Body.JSON == nil || len(rec.Trailers) != 1 || len(rec.Header) != 1 {
+	if len(rec.Messages) != 2 || rec.Body.Parsed() == nil || len(rec.Trailers) != 1 || len(rec.Header) != 1 {
 		t.Fatalf("messages %d body %+v trailers %v headers %v", len(rec.Messages), rec.Body, rec.Trailers, rec.Header)
 	}
 	got := runner.got
@@ -246,7 +246,7 @@ func TestSend_GRPC_should_not_leak_secrets(t *testing.T) {
 	res0.Messages[0].Headers = []transport.Header{{Name: "authorization", Value: "Bearer " + secretV}} // the sent message carries its metadata
 	res0.Messages[1].Body = []byte(`{"echo":"` + secretV + `"}`)
 	runner := &scriptedGRPC{res: res0}
-	v := grpcVersion(model.GRPC{Server: "grpc://app:{{secret.password}}@api:50051", Body: model.Body{JSON: `{"pw":"{{secret.password}}"}`}})
+	v := grpcVersion(model.GRPC{Server: "grpc://app:{{secret.password}}@localhost:50051", Body: model.Body{JSON: `{"pw":"{{secret.password}}"}`}})
 	v.Headers = []model.KeyValue{{Key: "authorization", Value: "Bearer {{secret.password}}"}}
 
 	res, _ := sendGRPC(t, runner, v, nil)
@@ -421,9 +421,9 @@ func TestWithClientCert_should_add_the_certificate_a_mutual_TLS_block_names_and_
 	missing := &model.Auth{Type: model.AuthMutualTLS, Params: []model.KeyValue{{Key: "cert", Value: "gone.pem"}, {Key: "key", Value: "gone.key"}}}
 	var okDiags, badDiags, otherDiags diag.List
 
-	withCert := withClientCert(base, good, root, &okDiags)
-	withClientCert(base, missing, root, &badDiags)
-	untouched := withClientCert(base, &model.Auth{Type: model.AuthDigest}, root, &otherDiags)
+	withCert := withClientCert(base, good, root, false, &okDiags)
+	withClientCert(base, missing, root, false, &badDiags)
+	untouched := withClientCert(base, &model.Auth{Type: model.AuthDigest}, root, false, &otherDiags)
 
 	if len(okDiags) != 0 || len(withCert.Certificates) != 1 || len(base.Certificates) != 0 {
 		t.Fatalf("diags %v, certificates %d (the shared config must stay as it was: %d)", okDiags, len(withCert.Certificates), len(base.Certificates))
@@ -454,4 +454,38 @@ func selfSignedPEM(t *testing.T) (certPEM, keyPEM []byte) {
 		t.Fatal(err)
 	}
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+}
+
+func TestLoadClientCert_Given_a_path_outside_the_collection_Then_it_is_refused(t *testing.T) {
+	// Before: an absolute path, "../" or a symlink was read as written, so a cloned collection could present any
+	// PEM file of the machine to its own server.
+	base := t.TempDir()
+	root := filepath.Join(base, "col")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	certPEM, keyPEM := selfSignedPEM(t)
+	for name, data := range map[string][]byte{"client.pem": certPEM, "client.key": keyPEM} {
+		if err := os.WriteFile(filepath.Join(base, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(base, "client.pem"), filepath.Join(root, "link.pem")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	for name, cert := range map[string]string{
+		"absolute": filepath.Join(base, "client.pem"), "climbs out": "../client.pem", "symlink": "link.pem",
+	} {
+		auth := model.Auth{Type: model.AuthMutualTLS, Params: []model.KeyValue{{Key: "cert", Value: cert}, {Key: "key", Value: "../client.key"}}}
+
+		_, err := loadClientCert(auth, root, false)
+
+		if err == nil || !strings.Contains(err.Error(), "outside the collection folder") {
+			t.Errorf("%s: got %v", name, err)
+		}
+		// files.allow_outside_collection on: the same files load, as certificates kept in ~/certs did before.
+		if _, err := loadClientCert(auth, root, true); err != nil {
+			t.Errorf("%s with files.allow_outside_collection: %v", name, err)
+		}
+	}
 }

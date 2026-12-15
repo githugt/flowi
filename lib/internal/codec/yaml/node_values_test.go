@@ -87,6 +87,26 @@ func TestNode_Given_curved_arrows_When_saved_and_loaded_Then_they_round_trip_and
 	}
 }
 
+func TestNode_Given_a_note_and_a_group_When_saved_and_loaded_Then_they_round_trip_and_none_writes_nothing(t *testing.T) {
+	// Before: a step could not carry a note, and steps could not be gathered in a named box.
+	const src = "id: 01J9ZB3M4N5P6Q7R8S9T0VWXYZ\nnodes:\n  - id: pause\n    type: delay\n    note: wait for the queue\n    group: session\n    group_color: teal\n    group_note: logs in\n    duration: 2s\n"
+	c := newCodec()
+
+	f, diags := c.DecodeFlow("f.flow.yaml", "f", []byte(src))
+	requireNoDiagnostics(t, diags)
+	out, err := c.EncodeFlow(f)
+	n := &f.Nodes[0]
+	n.Note, n.Group, n.GroupColor, n.GroupNote = "", "", "", ""
+	plain, perr := c.EncodeFlow(f)
+
+	if err != nil || perr != nil || !bytes.Equal(out, []byte(src)) {
+		t.Fatalf("err %v %v output:\n%s", err, perr, out)
+	}
+	if bytes.Contains(plain, []byte("note")) || bytes.Contains(plain, []byte("group")) {
+		t.Fatalf("nothing set must write no line:\n%s", plain)
+	}
+}
+
 func TestFlow_Given_inputs_When_saved_Then_their_order_and_types_are_kept(t *testing.T) {
 	const src = `id: 01J9ZB3M4N5P6Q7R8S9T0VWXYZ
 inputs:

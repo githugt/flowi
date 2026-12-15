@@ -15,7 +15,7 @@ import (
 
 func userCreation(t *testing.T, w *Workspace) (FlowTarget, model.Flow) {
 	t.Helper()
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestFlowLayout_Given_no_file_Then_empty(t *testing.T) {
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
 
-	l, diags, err := w.FlowLayout(target)
+	l, diags, err := w.Flows().Layout(target)
 
 	if err != nil || len(diags) != 0 || len(l.Nodes) != 0 || l.Flow != f.ID {
 		t.Fatalf("layout %+v %v %v", l, diags, err)
@@ -42,8 +42,8 @@ func TestSaveFlowLayout_should_round_trip_and_drop_unknown_ids(t *testing.T) {
 	target, f := userCreation(t, w)
 	l := model.Layout{Nodes: map[string]model.Point{"login": {X: 10, Y: -20}, "ghost": {X: 1, Y: 1}}, Collapsed: []string{"session", "ghost"}}
 
-	err := w.SaveFlowLayout(target, l)
-	got, diags, loadErr := w.FlowLayout(target)
+	err := w.Flows().SaveLayout(target, l)
+	got, diags, loadErr := w.Flows().Layout(target)
 
 	file := strings.TrimSuffix(f.File, ".arazzo.yaml") + ".layout.yaml"
 	data, _ := os.ReadFile(file)
@@ -61,7 +61,7 @@ func TestFlowLayout_Given_malformed_file_Then_diagnostic_not_error(t *testing.T)
 		t.Fatal(err)
 	}
 
-	l, diags, err := w.FlowLayout(target)
+	l, diags, err := w.Flows().Layout(target)
 
 	if err != nil || len(diags) == 0 || len(l.Nodes) != 0 {
 		t.Fatalf("layout %+v diags %v err %v", l, diags, err)
@@ -73,7 +73,7 @@ func TestSaveFlow_should_write_canonical_and_reload(t *testing.T) {
 	target, f := userCreation(t, w)
 	f.Description = "Edited on the canvas."
 
-	err := w.SaveFlow(target, f, SaveOptions{})
+	err := w.Flows().Save(target, f, SaveOptions{})
 
 	_, got, _ := w.flowFor(target)
 	if err != nil || got.Description != "Edited on the canvas." {
@@ -89,7 +89,7 @@ func TestSaveFlow_Given_comments_Then_FLW_WRITE_001(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := w.SaveFlow(target, f, SaveOptions{})
+	err := w.Flows().Save(target, f, SaveOptions{})
 
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteDropsComments}) {
 		t.Fatalf("got %v", err)
@@ -98,11 +98,11 @@ func TestSaveFlow_Given_comments_Then_FLW_WRITE_001(t *testing.T) {
 
 func TestNewFlow_should_create_and_reject_bad_paths(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 
-	target, err := w.NewFlow(c.Manifest.ID, "journeys/signup")
-	_, bad := w.NewFlow(c.Manifest.ID, "../x")
-	_, dup := w.NewFlow(c.Manifest.ID, "user-creation")
+	target, err := w.Flows().New(c.Manifest.ID, "journeys/signup")
+	_, bad := w.Flows().New(c.Manifest.ID, "../x")
+	_, dup := w.Flows().New(c.Manifest.ID, "user-creation")
 
 	_, f, findErr := w.flowFor(target)
 	if err != nil || findErr != nil || f.Path != "journeys/signup" || len(f.Nodes) != 0 {
@@ -139,8 +139,8 @@ func TestNewUntitledFlow_should_pick_the_next_free_name_without_asking_for_a_pat
 	w := demoWorkspace(t)
 	flow, _ := onboardingFlow(t, w)
 
-	first, err1 := w.NewUntitledFlow(flow.Collection)
-	second, err2 := w.NewUntitledFlow(flow.Collection)
+	first, err1 := w.Flows().NewUntitled(flow.Collection)
+	second, err2 := w.Flows().NewUntitled(flow.Collection)
 
 	if err1 != nil || err2 != nil {
 		t.Fatalf("%v %v", err1, err2)
@@ -156,9 +156,9 @@ func TestNewUntitledFlow_should_pick_the_next_free_name_without_asking_for_a_pat
 // Validate: the example flows are full of them and must stay clean.
 func TestFlowCompatibility_should_name_the_steps_other_Arazzo_tools_cannot_run(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindFlow("user-creation", "")
+	target, _ := w.Flows().Find("user-creation", "")
 
-	got := w.FlowCompatibility(target)
+	got := w.Flows().Compatibility(target)
 
 	if len(got) == 0 {
 		t.Fatal("the example flow has Flowi-only steps")
@@ -168,27 +168,27 @@ func TestFlowCompatibility_should_name_the_steps_other_Arazzo_tools_cannot_run(t
 			t.Fatalf("diagnostic %+v", d)
 		}
 	}
-	if diags := w.Validate(); slices.ContainsFunc(diags, func(d diag.Diagnostic) bool { return d.Code == diag.CodeArazzoCustom }) {
+	if diags := w.Maintenance().Validate(); slices.ContainsFunc(diags, func(d diag.Diagnostic) bool { return d.Code == diag.CodeArazzoCustom }) {
 		t.Fatal("Validate raises the custom-step warning")
 	}
 }
 
 func TestFlowCompatibility_should_name_what_an_async_step_loses_in_arazzo(t *testing.T) {
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	req := saveAsync(t, w, "rpc/ask", &model.Async{Protocol: "ws", Server: "ws://h", Channel: "c",
 		Send: &model.AsyncSend{}, Receive: &model.AsyncReceive{Match: "body.ok"}})
-	flow, err := w.NewFlow(c.Manifest.ID, "ask-flow")
+	flow, err := w.Flows().New(c.Manifest.ID, "ask-flow")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, f, _ := w.flowFor(flow)
 	f.Nodes = []model.Node{{ID: "ask", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: req.Request, Path: "rpc/ask"}}}}
-	if err := w.SaveFlow(flow, f, SaveOptions{}); err != nil {
+	if err := w.Flows().Save(flow, f, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
-	got := w.FlowCompatibility(flow)
+	got := w.Flows().Compatibility(flow)
 
 	if len(got) != 2 || got[0].Code != diag.CodeArazzoLimit || got[1].Code != diag.CodeArazzoLimit {
 		t.Fatalf("got %v", got)
@@ -200,7 +200,7 @@ func TestFlowSource_should_show_the_draft_as_flow_text_and_as_the_arazzo_file(t 
 	target, f := userCreation(t, w)
 	f.Outputs = append(f.Outputs, model.Output{Name: "added", Value: "1"}) // an unsaved edit
 
-	src, err := w.FlowSource(target, f)
+	src, err := w.Flows().Source(target, f)
 
 	if err != nil || !strings.Contains(src.Flow, "added") || !strings.Contains(src.Flow, "nodes:") ||
 		!strings.HasPrefix(src.File, "arazzo:") || !strings.Contains(src.File, "x-flowi-flow") {
@@ -211,9 +211,9 @@ func TestFlowSource_should_show_the_draft_as_flow_text_and_as_the_arazzo_file(t 
 func TestParseFlowSource_should_round_trip_what_FlowSource_shows(t *testing.T) {
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
-	src, _ := w.FlowSource(target, f)
+	src, _ := w.Flows().Source(target, f)
 
-	got, diags, err := w.ParseFlowSource(target, src.Flow)
+	got, diags, err := w.Flows().ParseSource(target, src.Flow)
 
 	if err != nil || len(diags) != 0 || len(got.Nodes) != len(f.Nodes) || got.ID != f.ID || got.File != f.File || got.Path != f.Path {
 		t.Fatalf("got %+v %v %v", got, diags, err)
@@ -224,7 +224,7 @@ func TestParseFlowSource_Given_broken_text_Then_diagnostics_and_no_error(t *test
 	w := demoWorkspace(t)
 	target, _ := userCreation(t, w)
 
-	_, diags, err := w.ParseFlowSource(target, "nodes: [oops\n")
+	_, diags, err := w.Flows().ParseSource(target, "nodes: [oops\n")
 
 	if err != nil || len(diags) == 0 {
 		t.Fatalf("diags %v err %v", diags, err)
@@ -235,7 +235,7 @@ func TestParseFlowSource_Given_unknown_key_Then_diagnostic(t *testing.T) {
 	w := demoWorkspace(t)
 	target, _ := userCreation(t, w)
 
-	_, diags, _ := w.ParseFlowSource(target, "bogus: 1\nnodes: []\n")
+	_, diags, _ := w.Flows().ParseSource(target, "bogus: 1\nnodes: []\n")
 
 	if len(diags) == 0 {
 		t.Fatal("an unknown key should be reported")
@@ -247,10 +247,10 @@ func TestCheckFlowDraft_should_report_what_is_wrong_with_the_flow_and_nothing_el
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
 	f.Nodes = append(f.Nodes, model.Node{ID: "ghost", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "01JZZZZZZZZZZZZZZZZZZZZZZZ"}}})
-	before := w.Validate()
+	before := w.Maintenance().Validate()
 
 	// Act
-	got := w.CheckFlowDraft(target, f)
+	got := w.Flows().CheckDraft(target, f)
 
 	// Assert
 	if !slices.ContainsFunc(got, func(d diag.Diagnostic) bool { return d.Code == diag.CodeRefUnknownRequest }) {
@@ -261,7 +261,7 @@ func TestCheckFlowDraft_should_report_what_is_wrong_with_the_flow_and_nothing_el
 			t.Errorf("%v is about another file than the flow being edited", d)
 		}
 	}
-	if len(w.Validate()) != len(before) {
+	if len(w.Maintenance().Validate()) != len(before) {
 		t.Error("checking a draft must not change the workspace")
 	}
 }
@@ -270,7 +270,7 @@ func TestCheckFlowDraft_Given_a_sound_flow_Then_nothing_is_reported(t *testing.T
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
 
-	if got := w.CheckFlowDraft(target, f); len(got) != 0 {
+	if got := w.Flows().CheckDraft(target, f); len(got) != 0 {
 		t.Fatalf("got %v", got)
 	}
 }
@@ -280,7 +280,7 @@ func TestCheckFlowDraft_Given_a_sound_flow_Then_nothing_is_reported(t *testing.T
 func TestSaveFlow_Given_the_file_changed_since_it_was_loaded_When_saving_with_Expect_Then_FLW_WRITE_005_and_the_file_is_kept(t *testing.T) {
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
-	loaded, err := w.FlowSum(target)
+	loaded, err := w.Flows().Sum(target)
 	if err != nil || loaded == "" {
 		t.Fatalf("sum %q err %v", loaded, err)
 	}
@@ -291,7 +291,7 @@ func TestSaveFlow_Given_the_file_changed_since_it_was_loaded_When_saving_with_Ex
 	}
 	f.Description = "Mine."
 
-	err = w.SaveFlow(target, f, SaveOptions{Expect: loaded})
+	err = w.Flows().Save(target, f, SaveOptions{Expect: loaded})
 
 	after, _ := os.ReadFile(f.File)
 	if codes := codesOfErr(err); !slices.Equal(codes, []diag.Code{diag.CodeWriteChangedOnDisk}) || string(after) != changed {
@@ -302,11 +302,11 @@ func TestSaveFlow_Given_the_file_changed_since_it_was_loaded_When_saving_with_Ex
 func TestSaveFlow_Given_an_unchanged_file_or_no_Expect_Then_it_saves(t *testing.T) {
 	w := demoWorkspace(t)
 	target, f := userCreation(t, w)
-	loaded, _ := w.FlowSum(target)
+	loaded, _ := w.Flows().Sum(target)
 	f.Description = "First."
-	first := w.SaveFlow(target, f, SaveOptions{Expect: loaded})
-	stale := w.SaveFlow(target, f, SaveOptions{Expect: loaded}) // the first save changed the file: this one is stale
-	overwrite := w.SaveFlow(target, f, SaveOptions{})           // no Expect: an overwrite on purpose
+	first := w.Flows().Save(target, f, SaveOptions{Expect: loaded})
+	stale := w.Flows().Save(target, f, SaveOptions{Expect: loaded}) // the first save changed the file: this one is stale
+	overwrite := w.Flows().Save(target, f, SaveOptions{})           // no Expect: an overwrite on purpose
 
 	if first != nil || overwrite != nil || !slices.Equal(codesOfErr(stale), []diag.Code{diag.CodeWriteChangedOnDisk}) {
 		t.Fatalf("first %v stale %v overwrite %v", first, stale, overwrite)
@@ -317,13 +317,13 @@ func TestFlowSource_Given_only_some_steps_Then_the_text_reads_back_as_those_step
 	// Before: the app copied steps to the clipboard through this text with nothing showing it holds up for a flow
 	// that is only steps, or that a stray paste is refused.
 	w := demoWorkspace(t)
-	c := w.Collections()[0]
+	c := w.Collections().List()[0]
 	target := FlowTarget{Collection: c.Manifest.ID, Flow: c.Flows[0].ID}
 	some := model.Flow{Nodes: c.Flows[0].Nodes[:1]}
 
-	text, err := w.FlowSource(target, some)
-	back, diags, readErr := w.ParseFlowSource(target, text.Flow)
-	_, junk, _ := w.ParseFlowSource(target, "https://example.com/x")
+	text, err := w.Flows().Source(target, some)
+	back, diags, readErr := w.Flows().ParseSource(target, text.Flow)
+	_, junk, _ := w.Flows().ParseSource(target, "https://example.com/x")
 
 	if err != nil || readErr != nil || diags.HasErrors() || len(back.Nodes) != 1 || back.Nodes[0].ID != some.Nodes[0].ID {
 		t.Fatalf("text %q: read back %d nodes, %v, %v, %v", text.Flow, len(back.Nodes), diags, err, readErr)
@@ -334,13 +334,13 @@ func TestFlowSource_Given_only_some_steps_Then_the_text_reads_back_as_those_step
 }
 
 func TestParseFlowSnippet_Given_a_request_named_by_path_alone_Then_it_is_read_and_the_flow_text_form_refuses_it(t *testing.T) {
-	// Before: steps copied for another collection name each request by path alone, but ParseFlowSource insisted on an id.
+	// Before: steps copied for another collection name each request by path alone, but Flows.ParseSource insisted on an id.
 	w := demoWorkspace(t)
 	target, _ := userCreation(t, w)
 	text := "id: " + string(target.Flow) + "\nnodes:\n  - id: call\n    type: request\n    request:\n      path: auth/login\n"
 
-	got, diags, err := w.ParseFlowSnippet(target, text)
-	_, strict, _ := w.ParseFlowSource(target, text)
+	got, diags, err := w.Flows().ParseSnippet(target, text)
+	_, strict, _ := w.Flows().ParseSource(target, text)
 
 	if err != nil || len(diags) != 0 || len(got.Nodes) != 1 || got.Nodes[0].Request.Request.Path != "auth/login" || got.Nodes[0].Request.Request.ID != "" {
 		t.Fatalf("got %+v diags %v err %v", got.Nodes, diags, err)

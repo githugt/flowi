@@ -384,8 +384,10 @@ func TestDelete_Given_a_folder_Then_it_goes_to_the_trash_and_Undo_brings_it_back
 	if !ok || len(d.IDs) != 1 || !b.Called("DeleteFolderToTrash requests/invoices") {
 		t.Fatalf("told %+v; calls %v", pub.last["deleted"], b.Calls)
 	}
-	if !strings.Contains(menu.Confirm, "Trash") || strings.Contains(menu.Confirm, "cannot be undone") {
-		t.Errorf("the question must not say it is permanent: %q", menu.Confirm)
+	// Before: it also asked "Delete the folder … and everything in it? … Undo brings it back": a question and an Undo for
+	// the same delete. A folder that goes to the Trash is not asked about; the toast offers Undo.
+	if menu.Confirm != "" {
+		t.Errorf("a trashable folder asks nothing, because Undo is offered: %q", menu.Confirm)
 	}
 }
 

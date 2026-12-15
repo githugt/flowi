@@ -11,7 +11,7 @@ import (
 // request's collection, which every standalone send of that collection
 // shares.
 type Cookies struct {
-	b          Backend
+	b          CookieJarBackend
 	w          *Worker
 	collection string
 	rows       []flowi.CookieInfo
@@ -21,7 +21,7 @@ type Cookies struct {
 }
 
 // NewCookies returns the tab's view-model; call Load.
-func NewCookies(b Backend, w *Worker, collection model.ID) *Cookies {
+func NewCookies(b CookieJarBackend, w *Worker, collection model.ID) *Cookies {
 	return &Cookies{b: b, w: w, collection: string(collection)}
 }
 

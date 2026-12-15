@@ -179,7 +179,7 @@ func (r *run) send(ctx context.Context) (*transport.Message, error) {
 		return nil, fmt.Errorf("sending to %s: %s", r.t.address, r.t.redact(err.Error()))
 	}
 	m := *r.op.Send
-	m.Direction, m.At = "sent", r.op.Now()
+	m.Direction, m.At = transport.DirectionSent, r.op.Now()
 	return &m, nil
 }
 

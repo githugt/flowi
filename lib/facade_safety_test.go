@@ -30,7 +30,7 @@ func TestFormat_should_refuse_files_whose_content_it_would_lose(t *testing.T) {
 	}
 	w = newEnvFrom(t, w).reopen(t)
 
-	changes, blocked, err := w.Format("")
+	changes, blocked, err := w.Maintenance().Format("")
 
 	if err != nil {
 		t.Fatal(err)
@@ -65,8 +65,8 @@ func TestSetSetting_should_refuse_to_overwrite_a_broken_settings_file(t *testing
 		t.Fatal(err)
 	}
 
-	setErr := w.SetSetting(settings.LayerUser, "timeout", "20s")
-	resetErr := w.ResetSetting(settings.LayerUser, "timeout")
+	setErr := w.Settings().Set(settings.LayerUser, "timeout", "20s")
+	resetErr := w.Settings().Reset(settings.LayerUser, "timeout")
 
 	var le *diag.ListError
 	if !errors.As(setErr, &le) || le.List[0].Code != diag.CodeYAMLSyntax || !errors.As(resetErr, &le) {
@@ -93,9 +93,9 @@ func TestWorkspaceWrites_should_refuse_a_broken_workspace_file(t *testing.T) {
 	}
 
 	errs := []error{
-		func() error { _, err := w.Mount(copyCollection(t, "app")); return err }(),
-		func() error { _, err := w.InitCollection(filepath.Join(t.TempDir(), "x"), "x", true); return err }(),
-		w.SetSetting(settings.LayerWorkspace, "defaults.environment", "staging"),
+		func() error { _, err := w.Collections().Mount(copyCollection(t, "app")); return err }(),
+		func() error { _, err := w.Collections().Init(filepath.Join(t.TempDir(), "x"), "x", true); return err }(),
+		w.Settings().Set(settings.LayerWorkspace, "defaults.environment", "staging"),
 	}
 
 	for i, err := range errs {
@@ -128,8 +128,8 @@ func TestOpenWorkspace_should_keep_loading_when_one_collection_is_unreadable(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(again.Collections()) != 1 || len(again.Missing()) != 1 {
-		t.Fatalf("collections %d missing %d", len(again.Collections()), len(again.Missing()))
+	if len(again.Collections().List()) != 1 || len(again.Collections().Missing()) != 1 {
+		t.Fatalf("collections %d missing %d", len(again.Collections().List()), len(again.Collections().Missing()))
 	}
 	if !hasCode(diags, diag.CodeFileUnreadable) {
 		t.Fatalf("got %v", codesOf(diags))
@@ -140,7 +140,7 @@ func TestReload_should_rescan_the_whole_collection(t *testing.T) {
 	w := newEnv(t).open(t)
 	dir := copyCollection(t, "identity")
 	mustMount(t, w, dir)
-	root := w.Collections()[0].Root
+	root := w.Collections().List()[0].Root
 	extra := filepath.Join(dir, "requests", "extra.req.yaml")
 	if err := os.WriteFile(extra, []byte("id: 01J9ZH3M4N5P6Q7R8S9T0VWXYZ\nname: Extra\nversions:\n  \"1\":\n    url: /x\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -148,8 +148,8 @@ func TestReload_should_rescan_the_whole_collection(t *testing.T) {
 
 	_, err := w.Reload(Change{Root: root, File: root, Op: ChangeRescan})
 
-	if err != nil || len(w.Collections()[0].Requests) != 2 {
-		t.Fatalf("err %v requests %d", err, len(w.Collections()[0].Requests))
+	if err != nil || len(w.Collections().List()[0].Requests) != 2 {
+		t.Fatalf("err %v requests %d", err, len(w.Collections().List()[0].Requests))
 	}
 }
 

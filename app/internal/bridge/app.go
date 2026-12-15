@@ -23,27 +23,30 @@ type Emit func(name string, data any)
 // window registers them from the main goroutine while the actor already
 // reaches them, so none may be created on first use.
 type App struct {
-	actor     *Actor
-	backend   vm.Backend
-	worker    *vm.Worker
-	workspace *vm.Workspace
-	send      *vm.Send
-	log       *vm.RunLog
-	history   *vm.History
-	problems  *vm.Problems
-	scheduler vm.Scheduler // autosave timers
-	pickers   Pickers
-	wsFile    WorkspaceFile       // nil when the app was built without one (tests)
-	specs     SpecOverlays        // nil when the app was built without them (tests)
-	variables CollectionVariables // nil when the app was built without them (tests)
-	quit      func()
-	treeReady *firstLoad // the workspace tree has loaded once
-	emit      Emit
-	logger    *slog.Logger // for what the app cannot report in the window
-	changelog string       // CHANGELOG.md as it was when the app was built, for the welcome screen
+	actor              *Actor
+	backend            vm.Backend
+	worker             *vm.Worker
+	workspace          *vm.Workspace
+	send               *vm.Send
+	log                *vm.RunLog
+	history            *vm.History
+	problems           *vm.Problems
+	scheduler          vm.Scheduler // autosave timers
+	pickers            Pickers
+	wsFile             WorkspaceFile       // nil when the app was built without one (tests)
+	specs              SpecOverlays        // nil when the app was built without them (tests)
+	variables          CollectionVariables // nil when the app was built without them (tests)
+	connections        Connections         // nil when the app was built without them (tests)
+	connectionsService *ConnectionsService
+	quit               func()
+	treeReady          *firstLoad // the workspace tree has loaded once
+	emit               Emit
+	logger             *slog.Logger // for what the app cannot report in the window
+	changelog          string       // CHANGELOG.md as it was when the app was built, for the welcome screen
 	// openProblems is what opening the workspace reported, for the
-	// Problems panel's notice; set once, in NewApp.
+	// Problems panel's notice; set in NewApp, or by SetOpenProblems once a workspace that was opened in the background is.
 	openProblems diag.List
+	opened       <-chan struct{} // closed when the workspace is open; nil when it was open from the start (WithOpening)
 	// matrices are the matrix runs in progress, which a Cancel reaches by node.
 	matrices matrixRuns
 
@@ -59,15 +62,19 @@ type App struct {
 	importer   *ImportService
 	schedules  *SchedulesService
 	replayer   *ReplayerService
+	examples   *ExamplesService
 	blueprints *BlueprintsService
 	auths      *AuthsService
 	trash      *TrashService
 	checks     *ChecksService
+	ci         *CIService
+	git        *GitService
 	collection *CollectionService
 	hooks      *HooksService
 	session    *SessionService
 	welcome    *WelcomeService
 	tracing    *TracingService
+	runner     *RunnerService
 	passphrase *PassphraseService
 }
 
@@ -77,9 +84,11 @@ type Option func(*appOptions)
 type appOptions struct {
 	logger       *slog.Logger
 	openProblems diag.List
+	opened       <-chan struct{}
 	wsFile       WorkspaceFile
 	specs        SpecOverlays
 	variables    CollectionVariables
+	connections  Connections
 	changelog    string
 	tracer       vm.Tracer
 }
@@ -100,6 +109,12 @@ func WithTracer(t vm.Tracer) Option {
 	return func(o *appOptions) { o.tracer = t }
 }
 
+// WithOpening says the workspace is still being opened, and that opened is closed when it is: the first answers wait
+// for it (without the time limit they have after it), and what opening reported comes with SetOpenProblems.
+func WithOpening(opened <-chan struct{}) Option {
+	return func(o *appOptions) { o.opened = opened }
+}
+
 // WithOpenProblems passes on what flowi.OpenWorkspace reported. The Problems
 // panel then says so, and lists them, as soon as the window shows.
 func WithOpenProblems(l diag.List) Option {
@@ -114,7 +129,7 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	}
 	w := vm.NewWorker(actor.Post)
 	if actor.inline {
-		w = vm.NewInlineWorker()
+		w = vm.NewInlineWorkerPosting(actor.Post)
 	}
 	if actor.OnPanic == nil {
 		actor.OnPanic = func(any) { // the stack is in the log; the person gets a plain line
@@ -124,11 +139,11 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	ws := vm.NewWorkspace(b, w)
 	log, history := vm.NewRunLog(), vm.NewHistory()
 	a := &App{actor: actor, backend: b, worker: w, workspace: ws, emit: emit, log: log, history: history,
-		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, specs: o.specs, variables: o.variables}
+		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, specs: o.specs, variables: o.variables, connections: o.connections}
 	a.send.OnResult(a.problems.SetRun)
 	a.send.OnPrompt(a.promptPerson)
 	a.scheduler = vm.NewTimerScheduler(actor.Post)
-	a.treeReady = newFirstLoad()
+	a.treeReady = newFirstLoad(a.opened)
 	a.buildServices(o.logger, o.tracer)
 	return a
 }
@@ -163,16 +178,31 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.importer = newImportService(a)
 	a.schedules = newSchedulesService(a)
 	a.replayer = newReplayerService(a)
+	a.examples = newExamplesService(a)
 	a.blueprints = newBlueprintsService(a)
 	a.auths = newAuthsService(a)
+	a.connectionsService = newConnectionsService(a)
 	a.trash = &TrashService{app: a}
 	a.checks = &ChecksService{app: a}
+	a.ci = &CIService{app: a}
+	a.git = &GitService{app: a}
 	a.collection = &CollectionService{app: a}
 	a.hooks = newHooksService(a)
 	a.session = newSessionService(a, logger)
 	a.welcome = newWelcomeService(a)
 	a.passphrase = newPassphraseService(a)
 	a.tracing = newTracingService(a, tracer) // after settings: it follows their changes
+	a.runner = newRunnerService(a)
+}
+
+// SetOpenProblems tells the Problems panel what opening the workspace reported, for a workspace that was opened in the
+// background (WithOpening). Call it once the workspace is open; it may be called from any goroutine.
+func (a *App) SetOpenProblems(l diag.List) {
+	a.actor.Do(func() {
+		a.openProblems = l
+		a.panels.whole = true
+		a.panels.flush()
+	})
 }
 
 // Start loads the workspace and watches its files until ctx ends. Every
@@ -187,12 +217,13 @@ func (a *App) Start(ctx context.Context) {
 		})
 		a.workspace.OnLabelChange(func() { a.emit("workspace", a.tree.tree()) })
 		a.workspace.OnChange(func() { a.emit("sidebar", a.tree.sidebarView()) }) // a row that is gone leaves Recent
+		a.workspace.OnChange(a.requests.reloadSettings)                          // workspace.yaml may change them
+		a.settings.vm.OnChange(a.requests.reloadSettings)                        // so may the settings page
 		a.workspace.OnWatchProblem(func(err error) {
 			a.emit("notice", Notice{Level: "error", Text: "Changes made outside Flowi may not show up: the file watcher failed (" + vm.ErrorText(err) + "). Flowi tries again."})
 		})
 		a.workspace.Load()
 		a.workspace.Watch(ctx)
-		a.problems.Refresh()
 		a.tracing.vm.Reload() // traces flow from the first send, without the Tracing page being opened
 	})
 	go a.lockVaultWhenIdle(ctx)
@@ -251,17 +282,29 @@ func (a *App) Schedules() *SchedulesService { return a.schedules }
 // Replayer is the service for the replayer screen.
 func (a *App) Replayer() *ReplayerService { return a.replayer }
 
+// Examples is the service for the Examples tab of a request and the replayer feed.
+func (a *App) Examples() *ExamplesService { return a.examples }
+
 // Blueprints is the service for the blueprints library.
 func (a *App) Blueprints() *BlueprintsService { return a.blueprints }
 
 // Auths is the service for the Authentications screen.
 func (a *App) Auths() *AuthsService { return a.auths }
 
+// Connections is the service for the Connections screen.
+func (a *App) Connections() *ConnectionsService { return a.connectionsService }
+
 // Trash is the service for the trash.
 func (a *App) Trash() *TrashService { return a.trash }
 
 // Checks is the service for the Checks screen.
 func (a *App) Checks() *ChecksService { return a.checks }
+
+// Git is the service for conflicted files and the repository chores.
+func (a *App) Git() *GitService { return a.git }
+
+// CI is the service for the "Run in CI…" dialog.
+func (a *App) CI() *CIService { return a.ci }
 
 // Collection is the service for the page of one collection.
 func (a *App) Collection() *CollectionService { return a.collection }
@@ -278,6 +321,9 @@ func (a *App) Welcome() *WelcomeService { return a.welcome }
 // Tracing is the service for the Tracing page.
 func (a *App) Tracing() *TracingService { return a.tracing }
 
+// Run is the service for the Run window.
+func (a *App) Run() *RunnerService { return a.runner }
+
 // Passphrase is the service for the vault's passphrase question.
 func (a *App) Passphrase() *PassphraseService { return a.passphrase }
 
@@ -292,7 +338,7 @@ func newRequestService(a *App) *RequestService {
 		now := a.send.Involved()
 		for node, o := range s.reqs {
 			if t := o.req.Target(); slices.Contains(now, t) || slices.Contains(before, t) {
-				a.emit("request", s.view(node, o))
+				s.publish(node, o)
 			}
 		}
 		before = now
@@ -367,15 +413,22 @@ func (a *App) KeepEdits() (lost bool) {
 // KeepFlowEdits stores the unsaved edits of every open flow, which have no edit
 // slot, for the next start (FlowService.Open brings them back). It returns the
 // first failure; the quit then stays cancelled. Call it off the actor.
-func (a *App) KeepFlowEdits() (err error) {
+func (a *App) KeepFlowEdits() error {
+	// The copies are taken on the actor, the writes happen here, off it.
+	var jobs []func() error
 	a.actor.Do(func() {
 		for _, o := range a.flows.docs {
-			if err = o.doc.KeepEdits(); err != nil {
-				return
+			if job := o.doc.KeepEditsJob(); job != nil {
+				jobs = append(jobs, job)
 			}
 		}
 	})
-	return err
+	for _, job := range jobs {
+		if err := job(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DirtyEnvironments counts the environments with unsaved edits: they cannot be

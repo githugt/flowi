@@ -15,11 +15,11 @@ import (
 
 func collectionRoot(t *testing.T, w *Workspace, c model.ID) string {
 	t.Helper()
-	i := slices.IndexFunc(w.Collections(), func(x model.Collection) bool { return x.Manifest.ID == c })
+	i := slices.IndexFunc(w.Collections().List(), func(x model.Collection) bool { return x.Manifest.ID == c })
 	if i < 0 {
 		t.Fatalf("no collection %s", c)
 	}
-	return w.Collections()[i].Root
+	return w.Collections().List()[i].Root
 }
 
 func writeDescriptions(t *testing.T, root string, names ...string) {
@@ -42,7 +42,7 @@ func TestKeptSpecs_should_list_kept_specs_with_their_overlays_in_order(t *testin
 		"pets.edits.overlay.yaml", "shop.openapi.json", "requests.openapi.yaml", "requests.asyncapi.yaml")
 	dir := filepath.Join(root, "descriptions")
 
-	got, err := w.KeptSpecs(c)
+	got, err := w.Specs().Kept(c)
 
 	if err != nil || len(got) != 2 {
 		t.Fatalf("specs %+v err %v, want pets and shop (requests.openapi.yaml is generated)", got, err)
@@ -60,7 +60,7 @@ func TestKeptSpecs_should_list_kept_specs_with_their_overlays_in_order(t *testin
 func TestKeptSpecs_Given_no_descriptions_folder_Then_none(t *testing.T) {
 	w, c := petsCollection(t)
 
-	got, err := w.KeptSpecs(c)
+	got, err := w.Specs().Kept(c)
 
 	if err != nil || len(got) != 0 {
 		t.Fatalf("specs %v err %v", got, err)
@@ -70,17 +70,17 @@ func TestKeptSpecs_Given_no_descriptions_folder_Then_none(t *testing.T) {
 func TestPreviewSpecUpdate_should_keep_a_saved_edit_and_take_a_new_operation(t *testing.T) {
 	w, c := petsCollection(t)
 	src := readFixture(t, "openapi/testdata/petstore30.yaml")
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Name: "pets.openapi.yaml", Data: src}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: "pets.openapi.yaml", Data: src}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	edited := requestAt(t, w, c, "pets/getPet")
 	edited.Versions[0].Docs = "mine"
 	edited.Versions[0].Assert = []string{"status == 200"}
-	if err := w.SaveRequest(RequestTarget{Collection: c, Request: edited.ID}, edited, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(RequestTarget{Collection: c, Request: edited.ID}, edited, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	newer := bytes.Replace(src, []byte("paths:\n"), []byte(`paths:
@@ -91,9 +91,9 @@ func TestPreviewSpecUpdate_should_keep_a_saved_edit_and_take_a_new_operation(t *
       responses: {"200": {description: ok}}
 `), 1)
 
-	plan, err = w.PreviewSpecUpdate(c, "pets", newer)
+	plan, err = w.Specs().PreviewUpdate(c, "pets", newer)
 	if err == nil {
-		err = w.ApplyImport(plan, ApplyOptions{Overwrite: true})
+		err = w.Imports().Apply(plan, ApplyOptions{Overwrite: true})
 	}
 
 	if err != nil {
@@ -109,7 +109,7 @@ func TestPreviewSpecUpdate_should_keep_a_saved_edit_and_take_a_new_operation(t *
 func TestPreviewSpecUpdate_Given_an_unknown_name_Then_ErrNoKeptSpec(t *testing.T) {
 	w, c := petsCollection(t)
 
-	_, err := w.PreviewSpecUpdate(c, "nope", nil)
+	_, err := w.Specs().PreviewUpdate(c, "nope", nil)
 
 	if !errors.Is(err, ErrNoKeptSpec) {
 		t.Fatalf("err %v", err)

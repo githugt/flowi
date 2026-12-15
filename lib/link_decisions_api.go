@@ -45,7 +45,9 @@ var ErrLinkDecisionIncomplete = errors.New("a link decision needs the request, t
 func (d LinkDecision) key() [4]string { return [4]string{d.Request, d.Input, d.From, d.Field} }
 
 // LinkDecisions lists the decisions a collection has recorded, in the order of its file.
-func (w *Workspace) LinkDecisions(collection model.ID) ([]LinkDecision, error) {
+func (fa Analysis) LinkDecisions(collection model.ID) ([]LinkDecision, error) {
+	w := fa.w
+
 	root, err := w.collectionRoot(collection)
 	if err != nil {
 		return nil, err
@@ -56,7 +58,9 @@ func (w *Workspace) LinkDecisions(collection model.ID) ([]LinkDecision, error) {
 
 // DecideLink records a decision. A decision about the same candidate replaces the one before it, so confirming what
 // was rejected (or the other way) is one change.
-func (w *Workspace) DecideLink(collection model.ID, d LinkDecision) error {
+func (fa Analysis) DecideLink(collection model.ID, d LinkDecision) error {
+	w := fa.w
+
 	if d.Request == "" || d.Input == "" || d.From == "" || d.Field == "" {
 		return ErrLinkDecisionIncomplete
 	}
@@ -67,7 +71,9 @@ func (w *Workspace) DecideLink(collection model.ID, d LinkDecision) error {
 }
 
 // ForgetLinkDecision takes a decision back: the candidate is suggested again, if it still fits.
-func (w *Workspace) ForgetLinkDecision(collection model.ID, d LinkDecision) error {
+func (fa Analysis) ForgetLinkDecision(collection model.ID, d LinkDecision) error {
+	w := fa.w
+
 	return w.changeLinkDecisions(collection, func(list []LinkDecision) []LinkDecision {
 		return slices.DeleteFunc(list, func(x LinkDecision) bool { return x.key() == d.key() })
 	})

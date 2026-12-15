@@ -1,14 +1,17 @@
 import { mount } from 'svelte'
+// Inter and JetBrains Mono ship inside the app (public/fonts-license.txt), so it looks the same on every system.
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource-variable/jetbrains-mono/wght.css'
 import './app.css'
 import App from './App.svelte'
-import { reportUnhandled, frontendReport, mayReport } from './lib/errors'
+import { reportUnhandled, frontendReport, mayReport } from '$lib/app/errors'
 import { SystemService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
-import { ui } from './lib/ui.svelte'
-import { dropPointerFocusOnBlur } from './lib/focusring'
-import { installDropGuard } from './lib/dropguard'
-import { watchEdits } from './lib/settleedits'
-import { busy } from './lib/busy.svelte'
-import { keepsNativeMenu } from './lib/nativemenu'
+import { ui } from '$lib/app/ui.svelte'
+import { dropPointerFocusOnBlur } from '$lib/app/focusring'
+import { installDropGuard } from '$lib/app/dropguard'
+import { watchEdits } from '$lib/app/settleedits'
+import { busy } from '$lib/app/busy.svelte'
+import { keepsNativeMenu } from '$lib/menu/nativemenu'
 
 // Calls to Go that nobody awaited still show their errors.
 window.addEventListener('unhandledrejection', (e) => reportUnhandled(e.reason, (text, level) => ui.toast(text, level)))

@@ -104,7 +104,7 @@ func echoOf(t *testing.T, res SendResult) map[string]any {
 	if res.Record == nil {
 		t.Fatalf("no record; diags %v", res.Diags)
 	}
-	data, _ := res.Record.Body.JSON.(map[string]any)["data"].(map[string]any)
+	data, _ := res.Record.Body.Parsed().(map[string]any)["data"].(map[string]any)
 	echo, _ := data["echo"].(map[string]any)
 	return echo
 }
@@ -125,7 +125,7 @@ func TestSend_Given_a_graphql_body_Then_it_posts_query_variables_and_operation_n
 		!strings.Contains(echo["query"].(string), "user(id: $id)") {
 		t.Fatalf("status %v method %s echo %v diags %v", res.Status, res.Record.Request.Method, echo, res.Diags)
 	}
-	data := res.Record.Body.JSON.(map[string]any)["data"].(map[string]any)
+	data := res.Record.Body.Parsed().(map[string]any)["data"].(map[string]any)
 	if data["contentType"] != "application/json" || !strings.Contains(data["accept"].(string), "application/json") {
 		t.Fatalf("headers sent: %v", data)
 	}

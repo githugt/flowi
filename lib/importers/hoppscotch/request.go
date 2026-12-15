@@ -3,6 +3,7 @@
 package hoppscotch
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -63,7 +64,7 @@ func (t *translator) credential(where, name, value string) string {
 }
 
 func (t *translator) version(r map[string]any, in inherited) model.RequestVersion {
-	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(orElse(loose.Str(r["method"]), "GET"))}
+	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmp.Or(loose.Str(r["method"]), "GET"))}
 	raw, hadUserinfo := importers.StripUserinfo(loose.Str(r["endpoint"]))
 	if hadUserinfo {
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Item.Redact("credentials in the URL", "Authorization")})
@@ -81,13 +82,6 @@ func (t *translator) version(r map[string]any, in inherited) model.RequestVersio
 	v.Body = t.body(loose.Map(r["body"]), &v)
 	t.ReportUnknown()
 	return v
-}
-
-func orElse(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // rows are the active key/value rows (Hoppscotch marks the ones in use active).
@@ -126,19 +120,18 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	switch typ := loose.Str(a["authType"]); typ {
 	case "none":
 	case "basic":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(t.unref(loose.Str(a["username"])), t.unref(loose.Str(a["password"])))})
+		t.SetBasic(v, t.unref(loose.Str(a["username"])), t.unref(loose.Str(a["password"])))
 	case "bearer":
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Bearer(t.unref(loose.Str(a["token"])))})
+		t.SetBearer(v, t.unref(loose.Str(a["token"])))
 	case "api-key":
 		t.apiKey(a, v)
-	case "digest":
-		v.Auth = t.AuthBlock(model.AuthDigest, "username", t.unref(loose.Str(a["username"])), "password", t.unref(loose.Str(a["password"])))
-	case "aws-signature":
-		v.Auth = t.AuthBlock(model.AuthAWSSigV4, "access_key_id", t.unref(loose.Str(a["accessKey"])), "secret_access_key", t.unref(loose.Str(a["secretKey"])),
-			"session_token", t.unref(loose.Str(a["serviceToken"])), "region", t.unref(loose.Str(a["region"])), "service", t.unref(loose.Str(a["serviceName"])))
-	case "hawk":
-		v.Auth = t.AuthBlock(model.AuthHawk, "id", t.unref(loose.Str(a["authId"])), "key", t.unref(loose.Str(a["authKey"])),
-			"algorithm", strings.ToLower(strings.ReplaceAll(loose.Str(a["algorithm"]), "-", "")), "ext", loose.Str(a["extraData"]))
+	case "digest", "aws-signature", "hawk":
+		t.SetAuthBlock(v, hoppscotchAuthRules()[typ], func(src string, plain bool) string {
+			if plain {
+				return loose.Str(a[src])
+			}
+			return t.unref(loose.Str(a[src]))
+		})
 	case "oauth-2":
 		t.oauth2(loose.Map(a["grantTypeInfo"]), v)
 	default:
@@ -146,14 +139,19 @@ func (t *translator) auth(a map[string]any, v *model.RequestVersion) {
 	}
 }
 
-func (t *translator) apiKey(a map[string]any, v *model.RequestVersion) {
-	key := orElse(loose.Str(a["key"]), "api_key")
-	out := t.APIKey(key, t.unref(loose.Str(a["value"])))
-	if strings.EqualFold(loose.Str(a["addTo"]), "QUERY_PARAMS") {
-		v.Query = append(v.Query, model.KeyValue{Key: key, Value: out})
-		return
+// hoppscotchAuthRules are the auth types that become an auth block, with the Hoppscotch field each parameter comes from.
+func hoppscotchAuthRules() map[string]importers.AuthRule {
+	return map[string]importers.AuthRule{
+		"digest": {Scheme: model.AuthDigest, Fields: []importers.AuthField{{Key: "username", Src: "username"}, {Key: "password", Src: "password"}}},
+		"aws-signature": {Scheme: model.AuthAWSSigV4, Fields: []importers.AuthField{{Key: "access_key_id", Src: "accessKey"}, {Key: "secret_access_key", Src: "secretKey"},
+			{Key: "session_token", Src: "serviceToken"}, {Key: "region", Src: "region"}, {Key: "service", Src: "serviceName"}}},
+		"hawk": {Scheme: model.AuthHawk, Fields: []importers.AuthField{{Key: "id", Src: "authId"}, {Key: "key", Src: "authKey"},
+			{Key: "algorithm", Src: "algorithm", Plain: true, Algorithm: true}, {Key: "ext", Src: "extraData", Plain: true}}},
 	}
-	v.Headers = append(v.Headers, model.KeyValue{Key: key, Value: out})
+}
+
+func (t *translator) apiKey(a map[string]any, v *model.RequestVersion) {
+	t.SetAPIKey(v, loose.Str(a["key"]), t.unref(loose.Str(a["value"])), strings.EqualFold(loose.Str(a["addTo"]), "QUERY_PARAMS"))
 }
 
 func (t *translator) oauth2(g map[string]any, v *model.RequestVersion) {
@@ -164,7 +162,7 @@ func (t *translator) oauth2(g map[string]any, v *model.RequestVersion) {
 			"client_secret", t.unref(loose.Str(g["clientSecret"])), "scope", loose.Str(g["scopes"]),
 			"username", t.unref(loose.Str(g["username"])), "password", t.unref(loose.Str(g["password"])))
 	default:
-		t.Item.Unmapped("OAuth 2.0 grant "+orElse(grant, "authorization_code"), "left out", "it needs a person to approve it in a browser; fetch the token another way and send it as a Bearer header")
+		t.Item.Unmapped("OAuth 2.0 grant "+cmp.Or(grant, "authorization_code"), "left out", "it needs a person to approve it in a browser; fetch the token another way and send it as a Bearer header")
 	}
 }
 

@@ -12,9 +12,10 @@ ldflags := if os() == "macos" { "-ldflags=-extldflags=-Wl,-no_warn_duplicate_lib
 # "object file was built for newer 'macOS' version than being linked". The compiler and the linker both read this.
 export MACOSX_DEPLOYMENT_TARGET := "13.0"
 
-# Build the frontend, then start the app.
-run *args: frontend
-    go run {{ldflags}} . "$@"
+# Build the app, then start it. Not `go run`: that names the process after this folder ("app"), which nobody can find
+# in a system monitor.
+run *args: build
+    exec ./bin/flowi-app "$@"
 
 # Serve the front end in a plain browser over a made-up workspace (no web view, no real workspace; nothing is saved).
 # Open http://localhost:5173 (just uidev -port 5200 for another port).

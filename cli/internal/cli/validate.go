@@ -28,7 +28,7 @@ func newValidateCommand(i do.Injector) *cobra.Command {
 				return err
 			}
 			if env != "" && len(args) == 0 {
-				needs, err := s.Workspace.PreflightAll(env)
+				needs, err := s.Workspace.Flows().PreflightAll(env)
 				if err != nil {
 					return err
 				}
@@ -60,7 +60,7 @@ func newValidateCommand(i do.Injector) *cobra.Command {
 // (whose results already include the problems found while opening it).
 func validateTarget(s *Session, args []string) (diag.List, error) {
 	if len(args) == 1 {
-		return s.Workspace.ValidateDir(args[0])
+		return s.Workspace.Maintenance().ValidateDir(args[0])
 	}
-	return s.Workspace.Validate(), nil
+	return s.Workspace.Maintenance().Validate(), nil
 }

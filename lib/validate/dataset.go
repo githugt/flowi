@@ -91,7 +91,7 @@ func queryProblem(query string, allowWrites bool) string {
 		return ""
 	}
 	if err := readonly.Check(query); err != nil {
-		return err.Error() + ". To run statements that change data, turn on 'Allow this query to change data' on the request, or the setting datasets.allow_writes for all (Settings > Requests)"
+		return err.Error() + ". To run statements that change data, turn on the setting datasets.allow_writes (Settings > Requests) and 'Allow this query to change data' on the request; both are off by default"
 	}
 	return ""
 }

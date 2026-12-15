@@ -13,15 +13,15 @@ import (
 
 // wrapKinds are the containers a run of steps can be wrapped in, with the node type each is.
 func wrapKinds() map[string]model.NodeType {
-	return map[string]model.NodeType{"loop": "batch", "group": "parallel", "route": "condition"}
+	return map[string]model.NodeType{"loop": "batch", "parallel": "parallel", "route": "condition"}
 }
 
-// Wrap puts the steps ids, which must sit next to each other in one list, inside a new container of kind (loop, group
+// Wrap puts the steps ids, which must sit next to each other in one list, inside a new container of kind (loop, parallel
 // or route) that takes their place, and returns the container's id and the other steps that read the wrapped steps'
 // results. It is one undo step.
 //
 // The wrapped steps keep their order. Arrows into the run from outside move to the container, and arrows from later
-// steps to a wrapped step now point at the container. A group holds them in its first lane (the second is empty, for
+// steps to a wrapped step now point at the container. A parallel step holds them in its first lane (the second is empty, for
 // the person to fill); a route holds them in a first case whose condition is "true", so nothing changes until it is
 // edited. A loop has no list to repeat over yet: the person says what to repeat.
 //
@@ -30,7 +30,7 @@ func wrapKinds() map[string]model.NodeType {
 func (d *FlowDoc) Wrap(ids []string, kind string) (string, []string, error) {
 	typ, ok := wrapKinds()[kind]
 	if !ok {
-		return "", nil, fmt.Errorf("a step can be wrapped in a loop, a group or a route, not %q", kind)
+		return "", nil, fmt.Errorf("a step can be wrapped in a loop, a parallel step or a route, not %q", kind)
 	}
 	var made string
 	var readBy []string

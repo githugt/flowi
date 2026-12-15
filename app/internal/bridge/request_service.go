@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"net/http"
 	"path"
 	"slices"
 	"strconv"
@@ -24,29 +25,34 @@ import (
 
 // ResponseView is what a request screen shows of its latest send.
 type ResponseView struct {
+	Rev   int    `json:"rev"` // changes whenever anything else here does
 	Title string `json:"title"`
 	At    string `json:"at"`
 	Took  string `json:"took"` // how long the send took, "" when not measured
 	Size  string `json:"size"` // the body's size, "" when unknown
 	// Facts is the line about how the response came ("HTTP/2 · gzip 12 KB → 340 KB · 2 redirects"), and Hops the redirects it
 	// passed through, one line each.
-	Facts        string          `json:"facts"`
-	Hops         []string        `json:"hops"`
-	Passed       bool            `json:"passed"`
-	Status       string          `json:"status"` // the engine's status: passed, failed, error…
-	Code         string          `json:"code"`   // what the Response tab shows after its name: the HTTP status, the gRPC code, or the engine's status
-	Sent         []PartView      `json:"sent"`
-	Received     []PartView      `json:"received"`
-	Diags        []string        `json:"diags"`
-	CheckResults []CheckEvalView `json:"checkResults"`       // what the send itself said about each check it ran, in order
-	Checks       []string        `json:"checks"`             // the checks (assert lines) this response judged; ones added or edited since are untried
-	Extracted    []ExtractedView `json:"extracted"`          // what each extraction the send tried took from the response; ones added or renamed since are absent
-	BodyJSON     any             `json:"bodyJson,omitempty"` // the parsed JSON body, for the tree; absent for other bodies and large ones
-	BodyXML      string          `json:"bodyXml,omitempty"`  // the body text of an XML response (not HTML), for the tree and the multi-status list; absent otherwise and when large
-	Phases       []PhaseView     `json:"phases"`
-	Messages     []MessageView   `json:"messages"`
-	Table        *TableView      `json:"table,omitempty"`    // the rows of a dataset response
-	BodyNote     string          `json:"bodyNote,omitempty"` // why no body shows: it was large and went to a file
+	Facts    string     `json:"facts"`
+	Hops     []string   `json:"hops"`
+	Passed   bool       `json:"passed"`
+	Status   string     `json:"status"` // the engine's status: passed, failed, error…
+	Code     string     `json:"code"`   // what the Response tab shows after its name: the HTTP status, the gRPC code, or the engine's status
+	Reason   string     `json:"reason"` // the HTTP status in words ("Not Found"); "" for another kind of code
+	Origin   string     `json:"origin"` // where a response that was not sent just now came from; "" otherwise
+	Sent     []PartView `json:"sent"`
+	Received []PartView `json:"received"`
+	Diags    []string   `json:"diags"`
+	// Conformance is what the response check (validate_responses) said about this response, apart from Diags.
+	Conformance  []vm.ConformanceFinding `json:"conformance"`
+	CheckResults []CheckEvalView         `json:"checkResults"`       // what the send itself said about each check it ran, in order
+	Checks       []string                `json:"checks"`             // the checks (assert lines) this response judged; ones added or edited since are untried
+	Extracted    []ExtractedView         `json:"extracted"`          // what each extraction the send tried took from the response; ones added or renamed since are absent
+	BodyJSON     any                     `json:"bodyJson,omitempty"` // the parsed JSON body, for the tree; absent for other bodies and large ones
+	BodyXML      string                  `json:"bodyXml,omitempty"`  // the body text of an XML response (not HTML), for the tree and the multi-status list; absent otherwise and when large
+	Phases       []PhaseView             `json:"phases"`
+	Messages     []MessageView           `json:"messages"`
+	Table        *TableView              `json:"table,omitempty"`    // the rows of a dataset response
+	BodyNote     string                  `json:"bodyNote,omitempty"` // why no body shows: it was large and went to a file
 	// BodyKind says what the body is, for picking a viewer: none, json, xml, html, image, pdf, text or binary; ""
 	// for a response with no single body (messages, gRPC, a query). ContentType is the type it came as.
 	BodyKind    string `json:"bodyKind"`
@@ -57,48 +63,64 @@ type ResponseView struct {
 	// Diagnosis says in plain words why a failed send failed, with the evidence and what could fix it; absent when the
 	// send passed or the failure is not one vm.Diagnose can explain (the window then shows the response as it is).
 	Diagnosis *vm.Diagnosis `json:"diagnosis,omitempty"`
+	// NoReply is set when the send failed and left nothing of an answer (see vm.NoReply): the window shows why it failed
+	// and no result card, timings or body toolbar.
+	NoReply bool `json:"noReply,omitempty"`
+	// Older is set when the send after this response was refused or failed without a response of its own, so this one
+	// is the previous response, kept on screen.
+	Older bool `json:"older,omitempty"`
+	// ShowsPrevious is set when the response under a failed send's banner is an older one that is really shown (Older, and
+	// with something to see): the banner then speaks of "the previous response" and the response is dimmed.
+	ShowsPrevious bool `json:"showsPrevious,omitempty"`
+	// HeaderCount is how many header rows the response lists (the headers, and a gRPC call's trailers).
+	HeaderCount int `json:"headerCount"`
 }
 
 // RequestView is an open request as its screen shows it.
 type RequestView struct {
-	Node           string               `json:"node"`
-	Name           string               `json:"name"`
-	Path           string               `json:"path"`
-	Kind           string               `json:"kind"`  // http, async, grpc or dataset
-	Type           string               `json:"type"`  // the id of its type in Types: http, grpc, async:ws, db:postgres, file:csv
-	Types          []TypeChoice         `json:"types"` // every type it can be switched to
-	Verb           string               `json:"verb"`  // GET, POST …, or the protocol (MQTT, GRPC …): what the tab and pickers colour
-	Versions       []string             `json:"versions"`
-	VersionNames   []string             `json:"versionNames"` // each version's title, "" when it has none; in the order of Versions
-	Selected       string               `json:"selected"`
-	Default        string               `json:"default"`
-	Dirty          bool                 `json:"dirty"`
-	OnDisk         bool                 `json:"onDisk"` // the file changed on disk
-	NeedsDrop      bool                 `json:"needsDrop"`
-	Error          string               `json:"error,omitempty"`
-	Current        model.RequestVersion `json:"current"`
-	FullURL        string               `json:"fullUrl"`    // the URL with its query rows, as typed in the URL bar
-	ReplayPath     string               `json:"replayPath"` // the path the replayer answers this request on (HTTP only)
-	HookChain      []string             `json:"hookChain"`
-	BodyKind       string               `json:"bodyKind"`   // none, text, form, file or graphql
-	BodyFormat     string               `json:"bodyFormat"` // json, xml, yaml or raw
-	Multipart      bool                 `json:"multipart"`
-	Auth           AuthView             `json:"auth"`
-	Sending        bool                 `json:"sending"`
-	SendPhase      string               `json:"sendPhase"` // while sending: where the request is (dns, connect, tls, waiting, receiving); "" when not known
-	SendError      string               `json:"sendError,omitempty"`
-	Response       *ResponseView        `json:"response,omitempty"`
-	Snippet        SnippetView          `json:"snippet"`
-	Pipeline       []PipelineRowView    `json:"pipeline"`
-	Live           []MessageView        `json:"live"`           // messages received so far by a running request
-	ShowingHistory bool                 `json:"showingHistory"` // the response is an earlier exchange, not the latest send
-	Exchanges      []ExchangeChoice     `json:"exchanges"`      // this request's sends of the session, newest first, for the response picker
-	InScratch      bool                 `json:"inScratch"`      // a try-out request in the Scratch draft: saving it asks where to keep it
-	Async          *AsyncInfo           `json:"async,omitempty"`
-	GRPC           *GRPCInfo            `json:"grpc,omitempty"`
-	Dataset        *DatasetInfo         `json:"dataset,omitempty"`
-	GraphQL        *vm.GraphQLInfo      `json:"graphql,omitempty"`    // for a GraphQL body: its operations, the one that runs and what is wrong
-	Connection     *ConnectionView      `json:"connection,omitempty"` // for a message or database request: the Test connection button and its last result
+	Node         string               `json:"node"`
+	Name         string               `json:"name"`
+	Path         string               `json:"path"`
+	Kind         string               `json:"kind"`  // http, async, grpc or dataset
+	Type         string               `json:"type"`  // the id of its type in Types: http, grpc, async:ws, db:postgres, file:csv
+	Types        []TypeChoice         `json:"types"` // every type it can be switched to
+	Verb         string               `json:"verb"`  // GET, POST …, or the protocol (MQTT, GRPC …): what the tab and pickers colour
+	Versions     []string             `json:"versions"`
+	VersionNames []string             `json:"versionNames"` // each version's title, "" when it has none; in the order of Versions
+	Selected     string               `json:"selected"`
+	Default      string               `json:"default"`
+	Dirty        bool                 `json:"dirty"`
+	OnDisk       bool                 `json:"onDisk"` // the file changed on disk
+	NeedsDrop    bool                 `json:"needsDrop"`
+	Error        string               `json:"error,omitempty"`
+	Current      model.RequestVersion `json:"current"`
+	FullURL      string               `json:"fullUrl"`    // the URL with its query rows, as typed in the URL bar
+	LinkedWith   string               `json:"linkedWith"` // the connection the address starts with, "" for none (see model.Connection)
+	ReplayPath   string               `json:"replayPath"` // the path the replayer answers this request on (HTTP only)
+	HookChain    []string             `json:"hookChain"`
+	BodyKind     string               `json:"bodyKind"`   // none, text, form, file or graphql
+	BodyFormat   string               `json:"bodyFormat"` // json, xml, yaml or raw
+	Multipart    bool                 `json:"multipart"`
+	Auth         AuthView             `json:"auth"`
+	Sending      bool                 `json:"sending"`
+	SendPhase    string               `json:"sendPhase"` // while sending: where the request is (dns, connect, tls, waiting, receiving); "" when not known
+	SendError    string               `json:"sendError,omitempty"`
+	Response     *ResponseView        `json:"response,omitempty"`
+	ResponseKept int                  `json:"responseKept,omitempty"` // in an event: the rev of the response left out because it was sent before
+	// BodyKept is "json" or "text" in the echo of an edit of the body's text: Current's body text is left out, because
+	// the window sent it a moment ago and holds it. Every other view carries the body.
+	BodyKept       string            `json:"bodyKept,omitempty"`
+	Snippet        SnippetView       `json:"snippet"`
+	Pipeline       []PipelineRowView `json:"pipeline"`
+	Live           []MessageView     `json:"live"`           // messages received so far by a running request
+	ShowingHistory bool              `json:"showingHistory"` // the response is an earlier exchange, not the latest send
+	Exchanges      []ExchangeChoice  `json:"exchanges"`      // this request's sends of the session, newest first, for the response picker
+	InScratch      bool              `json:"inScratch"`      // a try-out request in the Scratch draft: saving it asks where to keep it
+	Async          *AsyncInfo        `json:"async,omitempty"`
+	GRPC           *GRPCInfo         `json:"grpc,omitempty"`
+	Dataset        *DatasetInfo      `json:"dataset,omitempty"`
+	GraphQL        *vm.GraphQLInfo   `json:"graphql,omitempty"`    // for a GraphQL body: its operations, the one that runs and what is wrong
+	Connection     *ConnectionView   `json:"connection,omitempty"` // for a message or database request: the Test connection button and its last result
 
 	// Parts are the parts of a multipart form body, for its editor.
 	Parts []MultipartPartView `json:"parts"`
@@ -110,6 +132,14 @@ type RequestView struct {
 	FlowiOverlays     []FlowiOverlayView `json:"flowiOverlays"`     // those of the collection
 	FlowiOverlayNotes []string           `json:"flowiOverlayNotes"` // what the chosen one does not fit or has drifted from
 	FlowiOverlayMarks []FlowiOverlayMark `json:"flowiOverlayMarks"` // the header and query rows the chosen overlays set
+
+	// What the editor and the response pane decide from this request, worked out in vm (requestrules.go).
+	Sections      vm.EditorSections `json:"sections"`      // the sections it has: all, the ones drawn as tabs, the ones Simple names
+	CheckContext  string            `json:"checkContext"`  // what a check or an extract on it can read
+	CheckExample  string            `json:"checkExample"`  // the example the checks' help gives
+	SimpleBody    string            `json:"simpleBody"`    // the choice Simple mode's body picker shows
+	Hooks         vm.HookSummary    `json:"hooks"`         // how the hooks of the last send went
+	ShowsMessages bool              `json:"showsMessages"` // the response pane has a Messages tab
 }
 
 // ExchangeChoice is one send of the request in the response picker.
@@ -154,10 +184,16 @@ type openRequest struct {
 	format vm.ViewFormat
 	shown  *vm.Exchange // an exchange of the history the user opened, instead of the latest send
 	live   *vm.Live     // the connection kept open from the screen of a message request
+
+	echoBody  string           // "json" or "text" while the body text just typed is applied: its echo leaves the text out
+	rendered  renderedResponse // the response last rendered
+	published int              // the rev of the response last sent to the window
 }
 
 // RequestService is the set of requests open in the window.
 type RequestService struct {
+	responses int // how many responses were rendered: the next one's rev
+
 	app  *App
 	reqs map[string]*openRequest // by tree node id; used on the actor only
 }
@@ -167,29 +203,95 @@ type RequestService struct {
 func (s *RequestService) Open(node string) (RequestView, error) {
 	var v RequestView
 	var err error
-	s.app.actor.Do(func() { v, err = s.open(node) })
+	var read func() func()
+	var coll model.ID
+	s.app.actor.Do(func() { coll = s.toOpen(node) })
+	pre := s.prefetch(coll) // reads the disk: not on the UI goroutine
+	s.app.actor.Do(func() { read, err = s.openDoc(node, pre) })
+	if err != nil {
+		return v, err
+	}
+	// The saved response goes in the first view, read here, off the UI goroutine. Before: it followed in an event, which
+	// a window that is still starting can miss, and the tab said "Not sent".
+	show := func() {}
+	if read != nil {
+		show = read()
+	}
+	s.app.actor.Do(func() {
+		show()
+		v, err = s.open(node)
+	})
 	return v, err
 }
 
+// open is Open for a caller on the UI goroutine: a saved response follows in an event.
 func (s *RequestService) open(node string) (RequestView, error) {
-	if o, ok := s.reqs[node]; ok {
-		return s.view(node, o), nil
+	read, err := s.openDoc(node, nil)
+	if err != nil {
+		return RequestView{}, err
+	}
+	if read != nil {
+		vm.Run(s.app.worker, read, func(show func()) { show() })
+	}
+	return s.view(node, s.reqs[node]), nil
+}
+
+// docPrefetch is what a new request tab reads from the library before it is made: the "Leave secrets out" setting of
+// its snippet and the overlays of its collection.
+type docPrefetch struct {
+	exclude  bool
+	overlays []model.Overlay
+}
+
+// toOpen is the collection of node when its request is not open yet, else "". Called on the UI goroutine.
+func (s *RequestService) toOpen(node string) model.ID {
+	if _, ok := s.reqs[node]; ok {
+		return ""
+	}
+	if n := s.app.workspace.Node(node); n.Kind == vm.NodeRequest {
+		return n.Collection
+	}
+	return ""
+}
+
+// prefetch reads a docPrefetch for a request of coll; nil for "". It calls the library: not on the UI goroutine.
+func (s *RequestService) prefetch(coll model.ID) *docPrefetch {
+	if coll == "" {
+		return nil
+	}
+	p := &docPrefetch{exclude: s.snippetExcludesSecrets()}
+	if list, err := s.app.backend.Overlays(coll); err == nil {
+		p.overlays = list
+	}
+	return p
+}
+
+// openDoc makes the open request of node, unless there is one. For a new one it returns how to read the saved
+// response (see vm.Send.ReadSaved). pre is what Open read off the UI goroutine; a caller already on it passes nil, and
+// the tab reads it through the worker. Before: openDoc read the settings and the overlays here, on the UI goroutine.
+func (s *RequestService) openDoc(node string, pre *docPrefetch) (func() func(), error) {
+	if _, ok := s.reqs[node]; ok {
+		return nil, nil
 	}
 	n := s.app.workspace.Node(node)
 	if n.Kind != vm.NodeRequest {
-		return RequestView{}, fmt.Errorf("%q is not a request", node)
+		return nil, fmt.Errorf("%q is not a request", node)
 	}
 	c, ok := s.app.workspace.Collection(n.Collection)
 	if !ok {
-		return RequestView{}, fmt.Errorf("collection of %q is not loaded", node)
+		return nil, fmt.Errorf("collection of %q is not loaded", node)
 	}
 	i := slices.IndexFunc(c.Requests, func(r model.Request) bool { return r.ID == n.Request })
 	if i < 0 {
-		return RequestView{}, fmt.Errorf("request of %q not found", node)
+		return nil, fmt.Errorf("request of %q not found", node)
 	}
 	req := vm.NewRequest(s.app.backend, s.app.worker, c, c.Requests[i])
 	req.SetScheduler(s.app.scheduler)
-	o := &openRequest{req: req, format: vm.ViewJSON, snip: vm.NewSnippet(s.app.backend, s.app.worker, s.app.workspace, req, s.snippetExcludesSecrets()), live: vm.NewLive(s.app.backend, s.app.worker)}
+	exclude := true // until the setting is read, secrets stay out of the snippet
+	if pre != nil {
+		exclude = pre.exclude
+	}
+	o := &openRequest{req: req, format: vm.ViewJSON, snip: vm.NewSnippet(s.app.backend, s.app.worker, s.app.workspace, req, exclude), live: vm.NewLive(s.app.backend, s.app.worker)}
 	o.live.OnChange(func() { s.app.emit("live", liveViewOf(node, o.live)) })
 	o.live.OnRecord(func(t flowi.RequestTarget, version string, rec *engine.Record, err error) {
 		if err != nil {
@@ -201,18 +303,30 @@ func (s *RequestService) open(node string) (RequestView, error) {
 	})
 	req.OnChange(func() {
 		s.app.workspace.SetLabel(node, shownLabel(s.app.workspace, node, req))
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
-	req.OnEdit(o.snip.Refresh)
-	o.snip.OnChange(func() { s.app.emit("request", s.view(node, o)) })
+	req.OnEdit(o.snip.RefreshSoon)
+	o.snip.OnChange(func() { s.publish(node, o) })
 	o.snip.Refresh()
 	s.reqs[node] = o
 	// The tab's first view lists the overlays: an event sent after it could be lost while the window is still starting.
-	if list, err := s.app.backend.Overlays(c.Manifest.ID); err == nil {
-		req.SetOverlays(list)
+	if pre != nil {
+		req.SetOverlays(pre.overlays)
+	} else {
+		coll := c.Manifest.ID
+		vm.Run(s.app.worker, func() *docPrefetch { return s.prefetch(coll) }, func(p *docPrefetch) {
+			if s.reqs[node] != o {
+				return // closed, or opened again, while it was read
+			}
+			req.SetOverlays(p.overlays)
+			if p.exclude != exclude {
+				o.snip.SetExclude(p.exclude) // publishes
+				return
+			}
+			s.publish(node, o)
+		})
 	}
-	s.app.send.LoadSaved(req)
-	return s.view(node, o), nil
+	return s.app.send.ReadSaved(req), nil
 }
 
 // Close forgets the open request of a tree node; unsaved edits stay in its
@@ -268,9 +382,13 @@ func (s *RequestService) NewVersion(node, label string) error {
 // true, deleting nothing, when the file has comments the rewrite would lose:
 // ask, then call it again with dropComments.
 func (s *RequestService) DeleteVersion(node string, dropComments bool) (needsConfirm bool, err error) {
+	w := s.app.watch()
 	done := make(chan error, 1)
 	s.with(node, func(o *openRequest) { o.req.DeleteVersion(dropComments, func(err error) { done <- err }) })
-	err = <-done // the vm answers on the actor, after the save worker is done; this call is not on the actor
+	err, werr := await(w, done) // the vm answers on the actor, after the save worker is done; this call is not on the actor
+	if werr != nil {
+		return false, werr
+	}
 	if vm.IsDropsComments(err) {
 		return true, nil
 	}
@@ -310,7 +428,7 @@ func (s *RequestService) Cancel(node string) {
 func (s *RequestService) SetFormat(node, format string) {
 	s.with(node, func(o *openRequest) {
 		o.format = map[string]vm.ViewFormat{"json": vm.ViewJSON, "text": vm.ViewText, "raw": vm.ViewRaw}[format]
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 }
 
@@ -331,8 +449,12 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	v := RequestView{
 		Node: node, Name: d.Name, Path: d.Path, Kind: kind, Type: vm.TypeOf(r.Current()), Types: typeChoices(), Verb: vm.Verb(r.Current()), Versions: r.Labels(), VersionNames: versionNamesOf(d), Selected: r.SelectedLabel(), Default: d.Default,
 		BodyKind: string(r.BodyKind()), BodyFormat: string(r.BodyFormat()), Multipart: r.Multipart(), Auth: authViewOf(r, s.app.workspace.NamedAuths()),
-		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(r.Current()), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
+		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(vm.WithOwnQuery(r.Current())), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
 		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendPhase: s.app.send.TraceFor(t).Phase(), SendError: s.app.send.ErrFor(t),
+	}
+	v.LinkedWith = s.linkedConnection(o)
+	if o.echoBody != "" {
+		v.BodyKept, v.Current.Body.JSON, v.Current.Body.Text = o.echoBody, "", ""
 	}
 	v.FlowiOverlay, v.FlowiOverlays, v.FlowiOverlayNotes = r.OverlayName(), flowiOverlaysOf(r), nonNil(r.OverlayNotes())
 	v.FlowiOverlayMarks = flowiOverlayMarksOf(r)
@@ -349,18 +471,15 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	}
 	v.Exchanges = exchangesOf(s.app.history.Items(), t, o.shown)
 	hasPost := slices.ContainsFunc(v.Pipeline, func(p PipelineRowView) bool { return p.Kind == "section" && strings.EqualFold(p.Title, postHooksTitle) })
-	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(s.app.backend, t.Collection, r.Current()), last, hasPost)...)
+	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(r.Settings(), r.Current()), last, hasPost)...)
+	s.decide(&v)
 	switch ex, ok := s.app.send.LastFor(t); {
 	case o.shown != nil:
-		v.Response = responseOf(*o.shown, o.format)
-		v.Response.Title = "History · " + v.Response.Title
+		v.Response = s.responseFor(o, *o.shown, true, false)
 		v.ShowingHistory = true
 	case ok:
-		v.Response = responseOf(ex, o.format)
-		// A send that produced no response of its own leaves an older one on screen: that one is not what failed.
-		if s.app.send.RefusedFor(t) {
-			v.Response.Diagnosis = nil
-		}
+		// A send that produced no response of its own leaves an older one on screen.
+		v.Response = s.responseFor(o, ex, false, s.app.send.RefusedFor(t))
 	}
 	return v
 }
@@ -388,21 +507,24 @@ func isXMLType(contentType string) bool {
 func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 	rv := &ResponseView{
 		Title: ex.Title, At: ex.At.Local().Format(time.TimeOnly), Passed: ex.Result.Status == engine.StatusPassed,
-		Status: string(ex.Result.Status), Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
+		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
 	}
 	for _, e := range vm.ExtractedOf(ex) {
 		rv.Extracted = append(rv.Extracted, ExtractedView{Name: e.Name, Value: e.Value, Found: e.Found})
 	}
-	rv.Diags = append(rv.Diags, vm.DiagLines(ex.Result.Diags)...)
+	rest, conform := vm.SplitConformance(ex.Result.Diags)
+	rv.Diags = append(rv.Diags, vm.DiagLines(rest)...)
+	rv.Conformance = append(rv.Conformance, conform...)
 	for _, c := range ex.Result.Checks {
 		rv.CheckResults = append(rv.CheckResults, CheckEvalView{Line: c.Line, Verdict: c.Verdict, Note: c.Note})
 	}
 	rv.Code = string(ex.Result.Status)
 	if rec := ex.Result.Record; rec != nil {
 		rv.Code = codeOf(rec, rv.Code)
+		rv.Reason = reasonOf(rec)
 		detail := vm.NodeDetail{Status: "sent", Record: rec}
-		if rec.Body.JSON != nil && rec.Body.Size <= maxTreeBody {
-			rv.BodyJSON = rec.Body.JSON
+		if rec.Body.Parsed() != nil && rec.Body.Size <= maxTreeBody {
+			rv.BodyJSON = rec.Body.Parsed()
 		}
 		if isXMLType(rec.Body.ContentType) && rec.Body.Text != "" && rec.Body.Size <= maxTreeBody {
 			rv.BodyXML = rec.Body.Text
@@ -426,7 +548,9 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 		if !rv.Passed {
 			rv.Diagnosis = diagnosisOf(ex)
 		}
+		rv.NoReply = vm.NoReply(rec, ex.Result.Status)
 	}
+	rv.HeaderCount = headerCountOf(rv.Received)
 	return rv
 }
 
@@ -455,6 +579,7 @@ func (s *RequestService) PinExample(node, name string) (string, error) {
 		file string
 		err  error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
 		ex, ok := s.app.send.LastFor(o.req.Target())
@@ -470,7 +595,10 @@ func (s *RequestService) PinExample(node, name string) (string, error) {
 			ch <- result{file, err}
 		})
 	})
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return "", werr
+	}
 	return r.file, r.err
 }
 
@@ -499,6 +627,7 @@ type ResponseDiffView struct {
 	Truncated    int          `json:"truncated"`
 	Hidden       int          `json:"hidden"`   // credential-named values left out of the comparison
 	Volatile     int          `json:"volatile"` // headers that change on every send, skipped
+	Ignored      int          `json:"ignored"`  // changes left out because their field is ignored
 }
 
 func changeViews(cs []respdiff.Change) []ChangeView {
@@ -512,7 +641,7 @@ func changeViews(cs []respdiff.Change) []ChangeView {
 // ComparePrevious compares the response the request shows with the one sent before it (the same request and
 // version, from this session's history): the status, the headers, and the body by JSON path or by line.
 func (s *RequestService) ComparePrevious(node string) (ResponseDiffView, error) {
-	return s.compare(node, 0)
+	return s.compare(node, 0, nil)
 }
 
 // CompareWith compares the response the request shows with another send of the same request, by its id in the
@@ -520,15 +649,22 @@ func (s *RequestService) ComparePrevious(node string) (ResponseDiffView, error) 
 // the request: the person picked it, to see what a version changed in the answer. Without an id the comparison is
 // with the send before, of the same version, as it always was.
 func (s *RequestService) CompareWith(node string, id int) (ResponseDiffView, error) {
-	return s.compare(node, id)
+	return s.compare(node, id, nil)
+}
+
+// CompareIgnoring is CompareWith that leaves out the fields of the body that ignore names, as JSONPath patterns
+// ($.items[*].id): the fields that change on every send. The library parses the patterns and counts what it left out.
+func (s *RequestService) CompareIgnoring(node string, id int, ignore []string) (ResponseDiffView, error) {
+	return s.compare(node, id, ignore)
 }
 
 // compare diffs the shown response with the send before it (with == 0) or with the send called with.
-func (s *RequestService) compare(node string, with int) (ResponseDiffView, error) {
+func (s *RequestService) compare(node string, with int, ignore []string) (ResponseDiffView, error) {
 	type result struct {
 		view ResponseDiffView
 		err  error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
 		shown, ok := s.shownExchange(o)
@@ -564,16 +700,19 @@ func (s *RequestService) compare(node string, with int) (ResponseDiffView, error
 		if newer.ID != 0 && older.ID > newer.ID {
 			older, newer = newer, older
 		}
-		d := respdiff.Compare(*older.Result.Record, *newer.Result.Record, respdiff.Options{})
+		d := respdiff.Compare(*older.Result.Record, *newer.Result.Record, respdiff.Options{Ignore: ignore})
 		label := func(ex vm.Exchange) string {
 			return ex.At.Format("15:04:05") + " · " + strconv.Itoa(ex.Result.Record.Status)
 		}
 		ch <- result{view: ResponseDiffView{
 			Older: label(older), Newer: label(newer), OlderVersion: older.Version, NewerVersion: newer.Version, Same: d.Same(), OldStatus: d.OldStatus, NewStatus: d.NewStatus,
-			Headers: changeViews(d.Headers), Body: changeViews(d.Body), BodyMode: d.BodyMode, Truncated: d.Truncated, Hidden: d.Hidden, Volatile: d.Volatile,
+			Headers: changeViews(d.Headers), Body: changeViews(d.Body), BodyMode: d.BodyMode, Truncated: d.Truncated, Hidden: d.Hidden, Volatile: d.Volatile, Ignored: d.Ignored,
 		}}
 	})
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return ResponseDiffView{}, werr
+	}
 	return r.view, r.err
 }
 
@@ -590,6 +729,7 @@ func (s *RequestService) BugReport(node string) (BugReportView, error) {
 		view BugReportView
 		err  error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
 		ex, ok := s.app.send.LastFor(o.req.Target())
@@ -604,7 +744,10 @@ func (s *RequestService) BugReport(node string) (BugReportView, error) {
 		rep := bugreport.Build(*ex.Result.Record, opts)
 		ch <- result{view: BugReportView{Text: rep.Markdown, Masked: append([]string{}, rep.Masked...)}}
 	})
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return BugReportView{}, werr
+	}
 	return r.view, r.err
 }
 
@@ -663,7 +806,7 @@ func (s *RequestService) ShowExchange(node string, id int) {
 				o.shown = &ex
 			}
 		}
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 }
 
@@ -671,12 +814,19 @@ func (s *RequestService) ShowExchange(node string, id int) {
 func (s *RequestService) ShowLatest(node string) {
 	s.with(node, func(o *openRequest) {
 		o.shown = nil
-		s.app.emit("request", s.view(node, o))
+		s.publish(node, o)
 	})
 }
 
+// reloadSettings reads the settings of every open request again, off the UI goroutine.
+func (s *RequestService) reloadSettings() {
+	for _, o := range s.reqs {
+		o.req.LoadSettings()
+	}
+}
+
 // snippetExcludesSecrets is ui.snippet_exclude_secrets: what the "Leave secrets out" toggle of a request's code
-// snippet starts as. It was always on, whatever the setting said.
+// snippet starts as. It was always on, whatever the setting said. It calls the library: not on the UI goroutine.
 func (s *RequestService) snippetExcludesSecrets() bool {
 	v, ok := s.app.backend.Settings("").Get("ui.snippet_exclude_secrets")
 	exclude, _ := v.Value.(bool)
@@ -825,6 +975,14 @@ func codeOf(rec *engine.Record, fallback string) string {
 		return strconv.Itoa(rec.Status)
 	}
 	return fallback
+}
+
+// reasonOf is the HTTP status in words, for the response's headline. Another protocol's code is already a word.
+func reasonOf(rec *engine.Record) string {
+	if rec.Kind == engine.KindGRPC || rec.HasMessages() || rec.Kind == engine.KindDataset {
+		return ""
+	}
+	return http.StatusText(rec.Status)
 }
 
 // versionNamesOf are the titles of the request's versions, in order.

@@ -39,7 +39,9 @@ func (s SpecImpact) Broken() bool { return len(s.Breakages) > 0 }
 // memory, with the overlays kept for the description, and writes nothing. Each request version in it is
 // judged by the response schemas it now has; a request version the kept copy had and spec lacks is broken
 // for everyone who uses it. Without a kept copy only what spec has can be judged, never what it dropped.
-func (w *Workspace) ImpactAgainst(collection model.ID, name string, spec []byte) (SpecImpact, diag.List, error) {
+func (fa Specs) ImpactAgainst(collection model.ID, name string, spec []byte) (SpecImpact, diag.List, error) {
+	w := fa.w
+
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	c, ok := w.collection(collection)

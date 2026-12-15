@@ -33,6 +33,7 @@ func (s *FlowService) copySteps(node string, ids []string, portable bool) (strin
 		text string
 		err  error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	err := s.edit(node, func(o *openFlow) error {
 		o.doc.CopyText(ids, portable,
@@ -44,7 +45,10 @@ func (s *FlowService) copySteps(node string, ids []string, portable bool) (strin
 	if err != nil {
 		return "", err
 	}
-	r := <-ch // waits off the actor: the worker posts the answer to it
+	r, werr := await(w, ch) // waits off the actor: the worker posts the answer to it
+	if werr != nil {
+		return "", werr
+	}
 	return r.text, r.err
 }
 
@@ -68,6 +72,7 @@ func (s *FlowService) PasteSteps(node, text string) (Pasted, error) {
 		byName    []string
 		err       error
 	}
+	w := s.app.watch()
 	ch := make(chan result, 1)
 	err := s.edit(node, func(o *openFlow) error {
 		o.doc.PasteText(text, o.selected,
@@ -79,7 +84,10 @@ func (s *FlowService) PasteSteps(node, text string) (Pasted, error) {
 	if err != nil {
 		return Pasted{}, err
 	}
-	r := <-ch
+	r, werr := await(w, ch)
+	if werr != nil {
+		return Pasted{}, werr
+	}
 	if r.err != nil {
 		return Pasted{}, r.err
 	}

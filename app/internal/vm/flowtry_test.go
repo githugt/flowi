@@ -144,3 +144,23 @@ func TestRunTry_Given_steps_of_a_hook_flow_Then_only_the_drafts_own_steps_are_co
 		t.Fatalf("login %+v", got.Steps[0])
 	}
 }
+
+// Before: a step's outputs had no response body, because the engine leaves it out of its events, so a cleanup run after
+// a failed try could not read {{nodes.create.body.id}} and the builder could not see what a list returned.
+func TestRunTry_Given_a_step_with_a_json_response_Then_its_outputs_hold_the_body(t *testing.T) {
+	// Arrange
+	record := engine.RecordCaptured{Path: "create", Node: "create", Record: engine.Record{Status: 201, Body: engine.Body{JSON: map[string]any{"id": "o-1"}}}}
+	b := &vmtest.Backend{NextRun: &vmtest.Running{
+		EventList: []engine.Event{started("create"), record, finished("create", engine.StatusPassed, 5), engine.RunFinished{Status: engine.StatusPassed}},
+		Result:    engine.RunResult{Status: engine.StatusPassed},
+	}}
+
+	// Act
+	got, err := vm.RunTry(context.Background(), b, "C1", tryDraft(), flowi.RunOptions{}, nil)
+
+	// Assert
+	body, _ := got.Outputs["create"]["body"].(map[string]any)
+	if err != nil || body["id"] != "o-1" {
+		t.Fatalf("outputs %v err %v", got.Outputs, err)
+	}
+}

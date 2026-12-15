@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/model"
@@ -110,7 +111,7 @@ func (s *FlowService) AddRouteByStatus(node, step string) (string, error) {
 	return id, err
 }
 
-// Wrap puts the selected steps, which must sit next to each other, inside a new loop, group or route (kind) and selects
+// Wrap puts the selected steps, which must sit next to each other, inside a new loop, parallel step or route (kind) and selects
 // it. Other steps that read the wrapped steps' results are named in a notice, since they may not find them any more.
 func (s *FlowService) Wrap(node, kind string) (string, error) {
 	var id string
@@ -137,4 +138,87 @@ func wrapReadersText(readBy []string) string {
 		who = "1 step outside reads"
 	}
 	return "Wrapped. " + who + " what the wrapped steps made (" + strings.Join(readBy, ", ") + "): check they still find it."
+}
+
+// SetNote sets the line of text shown above step ("" takes it away). A note is not a step: no arrow reaches it and a
+// run never reads it. One undo step.
+func (s *FlowService) SetNote(node, step, text string) error {
+	return s.edit(node, func(o *openFlow) error {
+		if err := o.doc.SetNote(step, text); err != nil {
+			return err
+		}
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
+}
+
+// Group gathers the selected steps, which must sit next to each other, in a group called name ("" picks a free
+// "Group n"). A group is a framed, foldable label on the canvas; the run does not change. Returns the group's id (its
+// first step's). One undo step.
+func (s *FlowService) Group(node, name string) (string, error) {
+	var id string
+	err := s.edit(node, func(o *openFlow) error {
+		sel := o.selection()
+		if err := o.doc.Group(sel, name); err != nil {
+			return err
+		}
+		id = groupIDOf(o.doc, sel[0])
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
+	return id, err
+}
+
+// groupIDOf is the id of the group step is in: its first step's. "" when it is in none.
+func groupIDOf(d *vm.FlowDoc, step string) string {
+	for _, g := range d.Diagram().Groups {
+		if slices.Contains(g.Steps, step) {
+			return g.ID
+		}
+	}
+	return ""
+}
+
+// Ungroup takes apart the group step is in; its steps stay where they are. One undo step.
+func (s *FlowService) Ungroup(node, step string) error {
+	return s.edit(node, func(o *openFlow) error {
+		if err := o.doc.Ungroup(step); err != nil {
+			return err
+		}
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
+}
+
+// RenameGroup renames the group step is in; "" takes it apart.
+func (s *FlowService) RenameGroup(node, step, name string) error {
+	return s.edit(node, func(o *openFlow) error {
+		if err := o.doc.RenameGroup(step, name); err != nil {
+			return err
+		}
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
+}
+
+// SetGroupColour gives the frame of the group step is in a colour ("" for the default).
+func (s *FlowService) SetGroupColour(node, step, colour string) error {
+	return s.edit(node, func(o *openFlow) error {
+		if err := o.doc.SetGroupColour(step, colour); err != nil {
+			return err
+		}
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
+}
+
+// SetGroupNote sets the line of text shown above the group step is in ("" takes it away).
+func (s *FlowService) SetGroupNote(node, step, text string) error {
+	return s.edit(node, func(o *openFlow) error {
+		if err := o.doc.SetGroupNote(step, text); err != nil {
+			return err
+		}
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
 }

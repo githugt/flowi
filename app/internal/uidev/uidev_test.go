@@ -76,7 +76,7 @@ func flowNode(t *testing.T, app *bridge.App, label string) string {
 func run(t *testing.T, app *bridge.App, f *feed, node string) bridge.RunView {
 	t.Helper()
 	app.Flows().Run(node, nil)
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) { // real HTTP and a real run: polls the published views
 		if v, ok := f.get("flow").(bridge.FlowView); ok && v.Node == node && !v.Run.Running && len(v.Run.Statuses) > 0 {
 			return v.Run
 		}
@@ -101,7 +101,7 @@ func TestFixture_Should_show_requests_four_environments_and_two_flows_in_the_tre
 	requests, flows := inShop(nodesOf(app, "request")), inShop(nodesOf(app, "flow"))
 	envs := app.Workspace().Tree().Environments
 
-	if requests != 6 || flows != 2 || len(envs) != 4 { // six: the shop also has a request that cancels an order, for the chain builder
+	if requests != 6 || flows != 3 || len(envs) != 4 { // six requests: the shop also has one that cancels an order, for the chain builder; three flows: checkout, soak and the sign-in one
 		t.Fatalf("%d requests, %d flows, environments %v", requests, flows, envs)
 	}
 }
@@ -145,7 +145,7 @@ func TestFixture_Given_the_long_flow_Then_it_has_300_steps_and_every_one_passes(
 }
 
 func TestFixture_Given_a_request_When_it_is_sent_Then_the_canned_response_shows(t *testing.T) {
-	app, f := start(t)
+	app, _ := start(t)
 	var login string
 	for _, n := range nodesOf(app, "request") {
 		if n.Label == "Login" {
@@ -158,13 +158,53 @@ func TestFixture_Given_a_request_When_it_is_sent_Then_the_canned_response_shows(
 
 	app.Requests().Send(login, "")
 
+	// Before: this read the last "request" event, but a response is sent to the window once: a view published again
+	// after that leaves it out (ResponseKept says which one the window holds). When another publish came between two
+	// polls the test never saw the response and failed after its ten seconds. The window asks for a response it does
+	// not hold with Response, and so does this.
 	var title string
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && title == ""; time.Sleep(10 * time.Millisecond) {
-		if v, ok := f.get("request").(bridge.RequestView); ok && v.Response != nil {
-			title = v.Response.Title
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && title == ""; time.Sleep(10 * time.Millisecond) { // real HTTP and a real run: polls the published views
+		if r := app.Requests().Response(login); r != nil {
+			title = r.Title
 		}
 	}
 	if !strings.Contains(title, "200") {
 		t.Fatalf("response title %q", title)
+	}
+}
+
+func TestFixture_Given_a_response_already_sent_When_the_view_is_published_again_Then_the_event_leaves_it_out_but_Response_still_has_it(t *testing.T) {
+	// This is why the test above asks with Response: anything that republishes the view after the send (the code
+	// snippet finishing, an edit, a format change) makes the last event come without the response.
+	app, f := start(t)
+	var login string
+	for _, n := range nodesOf(app, "request") {
+		if n.Label == "Login" {
+			login = n.ID
+		}
+	}
+	if _, err := app.Requests().Open(login); err != nil {
+		t.Fatal(err)
+	}
+	app.Requests().Send(login, "")
+	var first *bridge.ResponseView
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && first == nil; time.Sleep(10 * time.Millisecond) { // real HTTP and a real run: polls the published views
+		first = app.Requests().Response(login)
+	}
+	if first == nil {
+		t.Fatal("no response arrived")
+	}
+	time.Sleep(50 * time.Millisecond) // real HTTP send: lets what it publishes settle; the app has no quiescence hook
+
+	app.Requests().SetFormat(login, "json")
+	app.Requests().SetFormat(login, "json") // the same format again: the view is the same, so the response is kept
+
+	v, _ := f.get("request").(bridge.RequestView)
+	held := app.Requests().Response(login)
+	if held == nil || held.Title == "" {
+		t.Fatalf("the response cannot be asked for any more: %+v", held)
+	}
+	if v.Response != nil || v.ResponseKept == 0 {
+		t.Fatalf("the last event must leave the response out and say which one the window holds: response %v kept %d", v.Response != nil, v.ResponseKept)
 	}
 }

@@ -16,11 +16,11 @@ import (
 func keptPets(t *testing.T) (*Workspace, model.ID) {
 	t.Helper()
 	w, c := petsCollection(t)
-	plan, err := w.PreviewImportSource(ImportSource{Kind: ImportOpenAPI, Name: "pets.openapi.yaml", Data: readFixture(t, "openapi/testdata/petstore30.yaml")}, c)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: "pets.openapi.yaml", Data: readFixture(t, "openapi/testdata/petstore30.yaml")}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.ApplyImport(plan, ApplyOptions{}); err != nil {
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	return w, c
@@ -96,7 +96,7 @@ func TestPreviewSpecOverlay_should_say_what_the_overlay_carries_and_what_stays_i
 			v := r.Versions[0]
 			tt.edit(&v)
 
-			p, err := w.PreviewSpecOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
+			p, err := w.Specs().PreviewOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
 
 			if err != nil {
 				t.Fatal(err)
@@ -117,15 +117,15 @@ func TestApplySpecOverlay_should_survive_an_update_from_the_spec(t *testing.T) {
 	target := RequestTarget{Collection: c, Request: r.ID}
 	r.Versions[0].Docs = "Lists the pets."
 	r.Versions[0].Query = append(r.Versions[0].Query, model.KeyValue{Key: "page", Value: "2"})
-	if err := w.SaveRequest(target, r, SaveOptions{}); err != nil {
+	if err := w.Requests().Save(target, r, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	p, err := w.PreviewSpecOverlay(target, r.Versions[0])
+	p, err := w.Specs().PreviewOverlay(target, r.Versions[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = w.ApplySpecOverlay(p, all(p))
+	err = w.Specs().ApplyOverlay(p, all(p))
 
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +140,7 @@ func TestApplySpecOverlay_should_survive_an_update_from_the_spec(t *testing.T) {
 	if v.Docs != "Lists the pets." || !slices.ContainsFunc(v.Query, func(kv model.KeyValue) bool { return kv.Key == "page" }) {
 		t.Fatalf("a fresh import of the spec with its overlays: %+v", v)
 	}
-	again, err := w.PreviewSpecOverlay(target, requestAt(t, w, c, "pets/listPets").Versions[0])
+	again, err := w.Specs().PreviewOverlay(target, requestAt(t, w, c, "pets/listPets").Versions[0])
 	if err != nil || len(again.Changes) != 2 || slices.ContainsFunc(again.Changes, func(ch OverlayChange) bool { return !ch.Saved }) {
 		t.Fatalf("after saving, both changes are there and saved: %+v %v", again.Changes, err)
 	}
@@ -152,13 +152,13 @@ func TestApplySpecOverlay_should_replace_what_it_said_about_the_operation(t *tes
 	target := RequestTarget{Collection: c, Request: r.ID}
 	v := r.Versions[0]
 	v.Docs = "first"
-	p, _ := w.PreviewSpecOverlay(target, v)
-	if err := w.ApplySpecOverlay(p, all(p)); err != nil {
+	p, _ := w.Specs().PreviewOverlay(target, v)
+	if err := w.Specs().ApplyOverlay(p, all(p)); err != nil {
 		t.Fatal(err)
 	}
 	v.Docs = "second"
-	p, _ = w.PreviewSpecOverlay(target, v)
-	if err := w.ApplySpecOverlay(p, all(p)); err != nil {
+	p, _ = w.Specs().PreviewOverlay(target, v)
+	if err := w.Specs().ApplyOverlay(p, all(p)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -175,12 +175,12 @@ func TestApplySpecOverlay_Given_nothing_chosen_Then_the_overlay_is_removed(t *te
 	target := RequestTarget{Collection: c, Request: r.ID}
 	v := r.Versions[0]
 	v.Docs = "mine"
-	p, _ := w.PreviewSpecOverlay(target, v)
-	if err := w.ApplySpecOverlay(p, all(p)); err != nil {
+	p, _ := w.Specs().PreviewOverlay(target, v)
+	if err := w.Specs().ApplyOverlay(p, all(p)); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.ApplySpecOverlay(p, nil)
+	err := w.Specs().ApplyOverlay(p, nil)
 
 	if _, statErr := os.Stat(p.Spec.Edits); err != nil || !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("err %v, the overlay is still there: %v", err, statErr)
@@ -195,7 +195,7 @@ func TestPreviewSpecOverlay_Given_a_request_from_no_spec_Then_ErrNotFromSpec(t *
 	}
 	r := requestAt(t, w, c, "pets/listPets")
 
-	_, err := w.PreviewSpecOverlay(RequestTarget{Collection: c, Request: r.ID}, r.Versions[0])
+	_, err := w.Specs().PreviewOverlay(RequestTarget{Collection: c, Request: r.ID}, r.Versions[0])
 
 	if !errors.Is(err, ErrNotFromSpec) {
 		t.Fatalf("err %v", err)
@@ -208,12 +208,12 @@ func TestApplySpecOverlay_Given_an_operation_without_parameters_Then_one_action_
 	v := r.Versions[0]
 	v.Query = []model.KeyValue{{Key: "dryRun", Value: "true"}}
 	v.Headers = []model.KeyValue{{Key: "X-Request", Value: "{{request_id}}"}}
-	p, err := w.PreviewSpecOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
+	p, err := w.Specs().PreviewOverlay(RequestTarget{Collection: c, Request: r.ID}, v)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = w.ApplySpecOverlay(p, all(p))
+	err = w.Specs().ApplyOverlay(p, all(p))
 
 	kept, _ := keptSpecNamed(collectionRoot(t, w, c), "pets")
 	fresh, importErr := importKept(kept)

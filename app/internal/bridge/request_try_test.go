@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -64,5 +65,19 @@ func TestRequestService_TryResult_Given_no_response_yet_Then_there_is_nothing_to
 
 	if got.At != "" || got.Checks == nil || got.Extracts == nil || got.Outcomes == nil || got.Taken == nil || len(got.Outcomes) != 0 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestRequestService_TryResult_Given_the_send_judged_a_check_that_reads_a_variable_Then_it_counts_as_the_send_said(t *testing.T) {
+	// Before: the count under the response was "0 of 1" for a check the send had passed.
+	reqs, v, _, b := openLogin(t)
+	b.NextSend.Result.Checks = []engine.CheckEval{{Line: "token != empty", Verdict: engine.CheckPassed}}
+	reqs.SetAssert(v.Node, []string{"token != empty"})
+	reqs.Send(v.Node, "")
+
+	got := reqs.TryResult(v.Node)
+
+	if len(got.Checks) != 1 || got.Checks[0].Verdict != "passed" {
+		t.Fatalf("checks %+v", got.Checks)
 	}
 }

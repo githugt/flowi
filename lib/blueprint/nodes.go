@@ -55,13 +55,3 @@ func cloneNode(n model.Node, edit func(*model.Node)) model.Node {
 	edit(&n)
 	return n
 }
-
-// walkNodes calls visit for every node in the tree, in document order.
-func walkNodes(nodes []model.Node, visit func(model.Node)) {
-	for _, n := range nodes {
-		visit(n)
-		for _, list := range n.Children() {
-			walkNodes(list, visit)
-		}
-	}
-}

@@ -520,7 +520,6 @@ func TestDiagnose_Given_a_failure_it_does_not_recognise_Then_there_is_no_diagnos
 		{"400 with no fields", failed(400, nil, "bad request")},
 		{"422 whose errors are not about fields", failed(422, nil, map[string]any{"errors": []any{"boom", float64(3)}})},
 		{"an untrusted certificate", noAnswer("tls: failed to verify certificate: x509: certificate signed by unknown authority")},
-		{"connection refused", noAnswer("dial tcp 127.0.0.1:9: connect: connection refused")},
 		{"no answer, no error text", noAnswer("")},
 		{"an async record", async},
 	}
@@ -560,5 +559,68 @@ func TestDiagnose_Given_a_response_that_arrived_between_two_seconds_When_it_says
 
 	if got.RetryAt != "2026-12-03T12:36:07Z" {
 		t.Errorf("retryAt = %q, want the next whole second after 12:36:06.4", got.RetryAt)
+	}
+}
+
+// Before: a refused connection or an unknown host got no diagnosis, only Go's "dial tcp … connection refused".
+func TestDiagnose_Given_a_refused_connection_When_diagnosed_Then_it_names_the_address_and_the_base_url(t *testing.T) {
+	rec := noAnswer("dial tcp 127.0.0.1:8080: connect: connection refused")
+	rec.Request.URL = "http://localhost:8080/orders"
+
+	d := Diagnose(rec, nil)
+
+	if d == nil || d.Kind != DiagRefused || !strings.Contains(d.Title, "localhost:8080") || !has(d.Evidence, "base URL") {
+		t.Fatalf("diagnosis %+v", d)
+	}
+}
+
+func TestDiagnose_Given_an_unknown_host_When_diagnosed_Then_it_says_the_name_was_not_found(t *testing.T) {
+	rec := noAnswer("dial tcp: lookup api.exampel.test: no such host")
+	rec.Request.URL = "https://api.exampel.test/orders"
+
+	d := Diagnose(rec, nil)
+
+	if d == nil || d.Kind != DiagDNS || !strings.Contains(d.Title, "api.exampel.test") || !has(d.Evidence, "base URL") {
+		t.Fatalf("diagnosis %+v", d)
+	}
+}
+
+func TestPlainError_Given_common_failures_When_worded_Then_no_go_text_is_left(t *testing.T) {
+	cases := map[string]string{
+		"listen tcp 127.0.0.1:8080: bind: address already in use": "already in use",
+		"dial tcp 10.0.0.1:80: connect: connection refused":       "refused",
+		"dial tcp: lookup nope.test: no such host":                "host name could not be found",
+		"read tcp 1.2.3.4:5: i/o timeout":                         "did not answer in time",
+		"open /etc/secret: permission denied":                     "Permission was denied",
+		"open /tmp/missing.yaml: no such file or directory":       "not found",
+	}
+	for raw, want := range cases {
+		got, ok := plainError(fmt.Errorf("%s", raw))
+
+		if !ok || !strings.Contains(got, want) || strings.Contains(got, "tcp") {
+			t.Errorf("%q -> %q (%v), want a sentence with %q", raw, got, ok, want)
+		}
+	}
+	if _, ok := plainError(fmt.Errorf("something else broke")); ok {
+		t.Error("an error nothing recognises must be left as it is")
+	}
+}
+
+// Before: the code came first ("FLW-WRITE-005: …"), so the sentence started with a string nobody reads.
+func TestErrorText_Given_a_diagnostic_When_rendered_Then_the_sentence_comes_first_and_the_code_last(t *testing.T) {
+	err := diag.List{diag.New(diag.CodeImportExists, diag.Location{}, map[string]string{"count": "1", "files": "a.req.yaml"})}.Err()
+
+	got := ErrorText(err)
+
+	if strings.HasPrefix(got, "FLW-") || !strings.HasSuffix(got, "[FLW-IMPORT-003]") {
+		t.Fatalf("text %q", got)
+	}
+}
+
+func TestErrorText_Given_an_address_in_use_When_rendered_Then_it_is_a_plain_sentence(t *testing.T) {
+	got := ErrorText(fmt.Errorf("start: %w", fmt.Errorf("listen tcp 127.0.0.1:8080: bind: address already in use")))
+
+	if strings.Contains(got, "listen tcp") || !strings.Contains(got, "already in use") {
+		t.Fatalf("text %q", got)
 	}
 }

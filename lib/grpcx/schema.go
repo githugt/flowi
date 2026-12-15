@@ -16,6 +16,8 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
 
+	"github.com/githugt/flowi/lib/internal/rootpath"
+
 	// The well-known types are registered by importing them: a schema that
 	// imports google/protobuf/timestamp.proto resolves it from here, and
 	// protojson converts them.
@@ -117,15 +119,9 @@ func splitMethod(m string) (service, method string, ok bool) {
 // (and the collection root itself) with no protoc, and registers them with
 // everything they import.
 func compileProtos(ctx context.Context, c Call) (*protoregistry.Files, error) {
-	roots := make([]string, 0, len(c.Imports)+1)
-	for _, imp := range c.Imports {
-		roots = append(roots, filepath.Join(c.Root, filepath.FromSlash(imp)))
-	}
-	roots = append(roots, c.Root)
-	names := make([]string, 0, len(c.Protos))
-	for _, p := range c.Protos {
-		abs := filepath.Join(c.Root, filepath.FromSlash(p))
-		names = append(names, nameUnderRoots(abs, roots))
+	roots, names, err := confinedProtoPaths(c)
+	if err != nil {
+		return nil, &SchemaError{Detail: err.Error(), Proto: true}
 	}
 	compiler := protocompile.Compiler{Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{ImportPaths: roots})}
 	compiled, err := compiler.Compile(ctx, names...)
@@ -139,6 +135,45 @@ func compileProtos(ctx context.Context, c Call) (*protoregistry.Files, error) {
 		}
 	}
 	return files, nil
+}
+
+// confinedProtoPaths are the import roots (the call's Imports, then Root) and the names of its .proto files, every
+// one kept inside the collection folder with symlinks resolved. Before: "../../.." in Protos or Imports, an absolute
+// path or a symlink made the compiler read any file of the machine from a cloned collection.
+func confinedProtoPaths(c Call) (roots, names []string, err error) {
+	if c.Root == "" {
+		return nil, nil, errors.New("the call has no collection folder to read .proto files from")
+	}
+	resolve := func(p string) (string, error) {
+		r, err := rootpath.Resolve(c.Root, p)
+		if errors.Is(err, rootpath.ErrOutside) && c.AllowOutsideRoot {
+			if filepath.IsAbs(p) {
+				return p, nil
+			}
+			return filepath.Join(c.Root, p), nil
+		}
+		return r, err
+	}
+	for _, imp := range c.Imports {
+		r, err := resolve(filepath.FromSlash(imp))
+		if err != nil {
+			return nil, nil, fmt.Errorf("the import path %q: %w", imp, err)
+		}
+		roots = append(roots, r)
+	}
+	root, err := rootpath.Resolve(c.Root, ".")
+	if err != nil {
+		return nil, nil, fmt.Errorf("the collection folder: %w", err)
+	}
+	roots = append(roots, root)
+	for _, p := range c.Protos {
+		abs, err := resolve(filepath.FromSlash(p))
+		if err != nil {
+			return nil, nil, fmt.Errorf("the .proto file %q: %w", p, err)
+		}
+		names = append(names, nameUnderRoots(abs, roots))
+	}
+	return roots, names, nil
 }
 
 // nameUnderRoots is the name of the file abs as an import path: relative to

@@ -12,7 +12,7 @@ import (
 // send: the plain-language explanation, a preview of the report for the
 // level under consideration, and the choice itself.
 type Telemetry struct {
-	b        Backend
+	b        PreferencesBackend
 	w        *Worker
 	client   telemetry.Client
 	level    string
@@ -22,7 +22,7 @@ type Telemetry struct {
 
 // NewTelemetry returns the dialog's view-model; call Load. client describes
 // this program in previews.
-func NewTelemetry(b Backend, w *Worker, client telemetry.Client) *Telemetry {
+func NewTelemetry(b PreferencesBackend, w *Worker, client telemetry.Client) *Telemetry {
 	return &Telemetry{b: b, w: w, client: client, level: "off"}
 }
 
@@ -52,7 +52,7 @@ func (t *Telemetry) Load() {
 	})
 }
 
-func levelSetting(b Backend) string {
+func levelSetting(b PreferencesBackend) string {
 	v, _ := b.Settings("").Get("telemetry")
 	if s, ok := v.Value.(string); ok && s != "" {
 		return s

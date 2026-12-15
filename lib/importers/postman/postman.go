@@ -11,6 +11,7 @@ package postman
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -75,7 +76,7 @@ func (im *importer) collection(c collection) importers.Result {
 		im.result.Environments = append(im.result.Environments, env)
 	}
 	im.result.Items = append(im.result.Items, top)
-	im.walk(c.Item, nil, c.Auth, cmpOr(importers.FileName(c.Info.Name), "collection")+"-auth", "item")
+	im.walk(c.Item, nil, c.Auth, cmp.Or(importers.FileName(c.Info.Name), "collection")+"-auth", "item")
 	return im.result
 }
 
@@ -112,7 +113,7 @@ func reportScripts(it *importers.Item, owner string, events []event) {
 			continue
 		}
 		what := map[string]string{"prerequest": "pre-request script", "test": "test script"}[e.Listen]
-		it.Unmapped(owner+" "+cmpOr(what, e.Listen+" script"), "left out", "scripts are JavaScript; use hooks and extract or assert nodes instead")
+		it.Unmapped(owner+" "+cmp.Or(what, e.Listen+" script"), "left out", "scripts are JavaScript; use hooks and extract or assert nodes instead")
 	}
 }
 
@@ -124,7 +125,7 @@ func (im *importer) walk(items []item, folders []string, inherited *auth, scope,
 		switch {
 		case it.Item != nil:
 			folderAuth, folderScope := inherited, scope
-			subfolders := append(append([]string{}, folders...), cmpOr(importers.FileName(it.Name), "folder"))
+			subfolders := append(append([]string{}, folders...), cmp.Or(importers.FileName(it.Name), "folder"))
 			if it.Auth != nil && it.Auth.Type != "inherit" {
 				folderAuth, folderScope = it.Auth, strings.Join(subfolders, "-")+"-auth"
 			}
@@ -145,7 +146,7 @@ func (im *importer) walk(items []item, folders []string, inherited *auth, scope,
 }
 
 func (im *importer) request(it item, folders []string, inherited *auth, scope string, loc diag.Location) {
-	path := strings.Join(append(append([]string{}, folders...), cmpOr(importers.FileName(it.Name), "request")), "/")
+	path := strings.Join(append(append([]string{}, folders...), cmp.Or(importers.FileName(it.Name), "request")), "/")
 	rep := importers.Item{Name: path, Source: loc}
 	req, err := decodeRequest(it.Request)
 	switch {
@@ -167,7 +168,7 @@ func (im *importer) request(it item, folders []string, inherited *auth, scope st
 // version builds the request's only version, reporting into rep.
 func (im *importer) version(rep *importers.Item, req decoded, inherited *auth, scope string) model.RequestVersion {
 	t := &translator{Translator: importers.Translator{Item: rep}, it: rep}
-	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmpOr(req.method, "GET"))}
+	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmp.Or(req.method, "GET"))}
 	v.URL, v.Query = t.url(req.url)
 	if t.userinfo {
 		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: rep.Redact("credentials in the URL", "Authorization")})
@@ -198,7 +199,7 @@ func (im *importer) examples(rep *importers.Item, path string, responses []saved
 		if r.Code == 0 {
 			continue
 		}
-		name := taken.Unique(cmpOr(importers.FileName(r.Name), strconv.Itoa(r.Code)))
+		name := taken.Unique(cmp.Or(importers.FileName(r.Name), strconv.Itoa(r.Code)))
 		ex := importers.Example{RequestPath: path, Name: name, Version: "1", Status: r.Code, Body: r.Body}
 		var parsed any
 		if json.Unmarshal([]byte(r.Body), &parsed) == nil {
@@ -235,7 +236,7 @@ func importEnvironment(src []byte, file string) (importers.Result, diag.List) {
 		return importers.Result{}, invalid(file, "a Postman environment has a name and values")
 	}
 	it := importers.Item{Name: "environment " + e.Name, Source: diag.Location{File: file, Pos: diag.Position{Line: 1, Column: 1}}}
-	env := model.Environment{Meta: model.Meta{Name: cmpOr(importers.FileName(strings.ToLower(e.Name)), "postman")}}
+	env := model.Environment{Meta: model.Meta{Name: cmp.Or(importers.FileName(strings.ToLower(e.Name)), "postman")}}
 	for _, v := range e.Values {
 		if v.Key == "" || v.Enabled != nil && !*v.Enabled {
 			continue
@@ -243,13 +244,6 @@ func importEnvironment(src []byte, file string) (importers.Result, diag.List) {
 		env.Vars = append(env.Vars, envVar(&it, v.Key, string(v.Value), v.Type == "secret"))
 	}
 	return importers.Result{Environments: []model.Environment{env}, Items: []importers.Item{it}}, nil
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // isJSONString reports whether data is a JSON string (as opposed to an
@@ -264,7 +258,7 @@ func isJSONString(data []byte) bool {
 func (im *importer) named(scope string, from *auth, block model.Auth) *model.Auth {
 	if !slices.ContainsFunc(im.result.Auths, func(n model.NamedAuth) bool { return n.Name == scope }) {
 		im.result.Auths = append(im.result.Auths, model.NamedAuth{
-			Meta: model.Meta{Name: scope, Description: "Imported from Postman: the " + cmpOr(from.Type, "") + " authentication set on a collection or folder"},
+			Meta: model.Meta{Name: scope, Description: "Imported from Postman: the " + cmp.Or(from.Type, "") + " authentication set on a collection or folder"},
 			Auth: block,
 		})
 	}

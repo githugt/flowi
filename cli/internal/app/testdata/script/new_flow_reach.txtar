@@ -1,0 +1,34 @@
+# new flow --reach builds the flow that gets to a request: the requests that make the values it reads, then the request.
+# Before: the chain builder existed only in the app, so a flow that reached a request was written by hand on the command line.
+exec flowi workspace mount ./example
+
+exec flowi new flow --reach auth/verify --dry-run
+stdout 'Would create flow reach-verify, which reaches auth/verify in 2 steps'
+stdout '1\. login \(auth/login\)'
+stdout '2\. verify \(auth/verify\): .*subject from step login, token from step login'
+stderr 'Nothing in the collection makes'
+stderr 'client_id, code, email'
+! exists example/flows/reach-verify.arazzo.yaml
+
+exec flowi new flow --reach auth/verify
+stdout 'Created flow reach-verify'
+grep 'request:' example/flows/reach-verify.arazzo.yaml
+grep 'nodes.login.token' example/flows/reach-verify.arazzo.yaml
+
+# The flow is ordinary and validates; a second one gets the next free name.
+exec flowi validate
+exec flowi new flow --reach auth/verify
+stdout 'Created flow reach-verify-2'
+
+# A name of your own, and JSON output.
+exec flowi new flow mine --reach auth/verify --output json
+stdout '"flow": "mine"'
+stdout '"created": true'
+
+# Unknown request, and --reach does not combine with a blueprint.
+! exec flowi new flow --reach nope
+stderr 'nope'
+! exec flowi new flow --reach auth/verify --from x
+stderr 'different ways'
+! exec flowi new flow
+stderr '--reach'

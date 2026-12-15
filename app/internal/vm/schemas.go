@@ -22,7 +22,7 @@ type SchemaItem struct {
 // of a request, read in the background. Reload them after each send: a send
 // may have learned or widened one.
 type Schemas struct {
-	b        Backend
+	b        SchemaStoreBackend
 	w        *Worker
 	req      *Request
 	items    []SchemaItem
@@ -30,7 +30,7 @@ type Schemas struct {
 }
 
 // NewSchemas returns the schemas view of req; call Load.
-func NewSchemas(b Backend, w *Worker, req *Request) *Schemas {
+func NewSchemas(b SchemaStoreBackend, w *Worker, req *Request) *Schemas {
 	return &Schemas{b: b, w: w, req: req}
 }
 

@@ -3,6 +3,7 @@
 package postman
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -46,6 +47,7 @@ var (
 	reName      = regexp.MustCompile(`^[A-Za-z_]\w*$`)
 	reWord      = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 	reStrLit    = regexp.MustCompile(reString)
+	reMatcher   = regexp.MustCompile(`^(.*)\(\s*(.+?)\s*\)$`) // a matcher call: name(argument)
 )
 
 // translateScripts turns the test script of a request into extracts and asserts on v, and keeps what it cannot
@@ -64,7 +66,7 @@ func translateScripts(rep *importers.Item, v *model.RequestVersion, events []eve
 				tr.statement(stmt)
 			}
 		default:
-			label := cmpOr(map[string]string{"prerequest": "pre-request script"}[e.Listen], e.Listen+" script")
+			label := cmp.Or(map[string]string{"prerequest": "pre-request script"}[e.Listen], e.Listen+" script")
 			tr.result.kept = append(tr.result.kept, "// "+label+"\n"+strings.TrimSpace(text))
 		}
 		total.translated += tr.result.translated
@@ -244,7 +246,7 @@ func (t *scriptTranslator) expect(subject, matcher string) bool {
 	if !ok {
 		return false
 	}
-	call := regexp.MustCompile(`^(.*)\(\s*(.+?)\s*\)$`).FindStringSubmatch(matcher)
+	call := reMatcher.FindStringSubmatch(matcher)
 	name, arg := matcher, ""
 	if call != nil {
 		name, arg = call[1], call[2]

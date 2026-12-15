@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -185,5 +186,25 @@ func TestRegistry_Run_Given_writes_not_allowed_should_refuse_a_write(t *testing.
 
 	if !errors.Is(err, readonly.ErrNotReadOnly) {
 		t.Fatalf("got %v, want ErrNotReadOnly", err)
+	}
+}
+
+func TestSource_Given_a_server_with_query_options_should_refuse_it_and_not_write(t *testing.T) {
+	// Before: "shop.db?mode=rw&x=#" went into the URI as it was and swallowed the query_only pragma and mode=ro.
+	dir := seededDatabase(t)
+	source := dataset.Default()[model.DriverSQLite]
+
+	for _, server := range []string{"shop.db?mode=rw&x=#", "shop.db#frag", "sqlite://shop.db?mode=rwc"} {
+		_, err := source.Query(context.Background(), dataset.Query{
+			Driver: model.DriverSQLite, Server: server, Root: dir, Statement: "DELETE FROM customers", Limit: 1,
+		})
+
+		if err == nil || !strings.Contains(err.Error(), "cannot contain ?") {
+			t.Errorf("%s: got %v", server, err)
+		}
+	}
+	after, err := runSQLite(t, dir, "SELECT count(*) FROM customers")
+	if err != nil || after.Rows[0][0] != int64(3) {
+		t.Fatalf("rows left %v (%v)", after.Rows, err)
 	}
 }

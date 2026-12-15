@@ -36,7 +36,7 @@ linters:
         text: G304
       # The library adapter and the test fake implement vm.Backend method by
       # method; the interface documents each method once.
-      - path: internal/(backend/workspace|vm/vmtest/vmtest)\.go
+      - path: internal/(backend|vm/vmtest)/[^/]+\.go
         linters: [revive]
         text: "exported: exported method"
       # Environment access is allowed only where the plan places it.

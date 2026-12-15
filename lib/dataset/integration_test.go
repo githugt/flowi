@@ -81,7 +81,7 @@ func (s store) seed(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%s did not come up: is the compose file running? (just test-integration)", s.driver)
 		}
-		time.Sleep(time.Second)
+		time.Sleep(time.Second) // real database container coming up: nothing to hook
 	}
 	for _, statement := range []string{
 		"DROP TABLE IF EXISTS customers",

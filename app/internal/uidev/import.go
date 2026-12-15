@@ -46,7 +46,7 @@ func (s *importSandbox) open() (*flowi.Workspace, model.ID, error) {
 			s.err = fmt.Errorf("opening the import sandbox: %w", err)
 			return
 		}
-		m, err := ws.InitCollection(filepath.Join(dir, "demo"), "demo", true)
+		m, err := ws.Collections().Init(filepath.Join(dir, "demo"), "demo", true)
 		if err != nil {
 			s.err = fmt.Errorf("making the import sandbox collection: %w", err)
 			return
@@ -99,7 +99,7 @@ func (b *Backend) PreviewImportSource(src flowi.ImportSource, collection model.I
 	if err != nil {
 		return flowi.ImportPlan{}, err
 	}
-	plan, err := ws.PreviewImportSource(src, id)
+	plan, err := ws.Imports().Preview(src, id)
 	plan.Collection = collection // the screen knows the made-up collection by its own id
 	return plan, err
 }
@@ -112,7 +112,7 @@ func (b *Backend) ApplyImportReport(p flowi.ImportPlan, o flowi.ApplyOptions) (f
 	}
 	into := p.Collection
 	p.Collection = id
-	report, err := ws.ApplyImportReport(p, o)
+	report, err := ws.Imports().ApplyReport(p, o)
 	if err != nil {
 		return report, err
 	}
@@ -123,7 +123,7 @@ func (b *Backend) ApplyImportReport(p flowi.ImportPlan, o flowi.ApplyOptions) (f
 // mirror copies the sandbox collection's requests and flows into the made-up collection into.
 func (b *Backend) mirror(ws *flowi.Workspace, from, into model.ID) {
 	var sandbox model.Collection
-	for _, c := range ws.Collections() {
+	for _, c := range ws.Collections().List() {
 		if c.Manifest.ID == from {
 			sandbox = c
 		}

@@ -62,6 +62,7 @@ func (s *RequestService) IntrospectGraphQL(node string) (GraphQLSchemaView, erro
 		schema graphqlx.Schema
 		err    error
 	}
+	w := s.app.watch()
 	done := make(chan result, 1)
 	asked := false
 	s.with(node, func(o *openRequest) {
@@ -74,7 +75,10 @@ func (s *RequestService) IntrospectGraphQL(node string) (GraphQLSchemaView, erro
 	if !asked {
 		return GraphQLSchemaView{}, errors.New("only a GraphQL request has a schema to ask for")
 	}
-	r := <-done
+	r, werr := await(w, done)
+	if werr != nil {
+		return GraphQLSchemaView{}, werr
+	}
 	if r.err != nil {
 		return GraphQLSchemaView{}, r.err
 	}

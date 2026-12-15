@@ -22,6 +22,9 @@ type Manifest struct {
 	// the same name, so the value that differs per API (a base URL) can still
 	// differ per environment.
 	Variables []KeyValue
+	// Connections are the services the collection names once ({{conn.name}}, see Connection). The workspace's own
+	// (Workspace.Connections) are read too, after these.
+	Connections []Connection
 	// Statuses are the development statuses the collection adds to the defaults (DefaultStatuses), or whose colour and
 	// icon it changes by using a default's name. Manifest.StatusList is the whole list.
 	Statuses []Status

@@ -21,8 +21,8 @@ type Dataset struct {
 	Params []string
 	// Limit is the most rows kept; 0 means DefaultDatasetLimit. More rows than that are cut and the result says so.
 	Limit int
-	// Writes lets this query change data: the read-only guards are off for it. Off is the default; the setting
-	// datasets.allow_writes does the same for every query.
+	// Writes asks for this query to change data. It takes effect only when the personal setting
+	// datasets.allow_writes is on as well (a collection file cannot turn that on), and never under datasets.read_only.
 	Writes bool
 }
 

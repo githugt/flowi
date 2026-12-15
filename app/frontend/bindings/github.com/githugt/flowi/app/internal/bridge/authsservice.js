@@ -132,9 +132,24 @@ export function Tokens() {
     }));
 }
 
+/**
+ * Try runs the flow of the saved flow authentication key in environment env ("" for the selected one) and says what it
+ * would put on a request, with the values masked. Nothing is sent and nothing is kept, so the next send signs in as it
+ * would have. The flow makes the calls it makes. It runs off the actor, and may wait for the vault's passphrase.
+ * @param {string} key
+ * @param {string} env
+ * @returns {$CancellablePromise<$models.FlowTrialView>}
+ */
+export function Try(key, env) {
+    return $Call.ByID(3531448933, key, env).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType5($result);
+    }));
+}
+
 // Private type creation functions
 const $$createType0 = $models.AuthPreviewView.createFrom;
 const $$createType1 = $models.AuthReview.createFrom;
 const $$createType2 = $models.AuthsView.createFrom;
 const $$createType3 = $models.TokenView.createFrom;
 const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $models.FlowTrialView.createFrom;

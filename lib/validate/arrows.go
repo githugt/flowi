@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
-	"github.com/githugt/flowi/lib/internal/sites"
 	"github.com/githugt/flowi/lib/internal/yamlpath"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -15,8 +14,8 @@ import (
 // checkArrows reports a step whose arrows are asked to be drawn in a way the canvas does not know.
 func checkArrows(ix *index) diag.List {
 	var out diag.List
-	for _, c := range ix.collections {
-		for _, n := range sites.AllNodes(c) {
+	for ci := range ix.collections {
+		for _, n := range ix.nodes[ci] {
 			if n.Value.ArrowStyle == "" || slices.Contains(model.NodeArrowStyles(), n.Value.ArrowStyle) {
 				continue
 			}

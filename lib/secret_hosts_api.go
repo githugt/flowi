@@ -19,9 +19,11 @@ import (
 
 const secretHostsKey = "secrets.allowed_hosts"
 
-// AllowedSecretHosts lists the hosts the person has allowed to receive secrets, in the order they were added.
-func (w *Workspace) AllowedSecretHosts() []string {
-	v, _ := w.Settings(Scope{}).Get(secretHostsKey)
+// AllowedHosts lists the hosts the person has allowed to receive secrets, in the order they were added.
+func (fa Secrets) AllowedHosts() []string {
+	w := fa.w
+
+	v, _ := w.Settings().Resolved(Scope{}).Get(secretHostsKey)
 	switch list := v.Value.(type) {
 	case []string:
 		return slices.Clone(list)
@@ -37,28 +39,32 @@ func (w *Workspace) AllowedSecretHosts() []string {
 	return nil
 }
 
-// AllowSecretHost lets secrets go to host: "api.example.com" (any port), "api.example.com:8443" (that port) or
+// AllowHost lets secrets go to host: "api.example.com" (any port), "api.example.com:8443" (that port) or
 // "*.example.com" (any subdomain). An address (https://api.example.com/x) is cut down to its host. Allowing a host
 // twice changes nothing; the host as stored is returned.
-func (w *Workspace) AllowSecretHost(host string) (string, error) {
+func (fa Secrets) AllowHost(host string) (string, error) {
+	w := fa.w
+
 	h, err := cleanSecretHost(host)
 	if err != nil {
 		return "", err
 	}
-	list := w.AllowedSecretHosts()
+	list := w.Secrets().AllowedHosts()
 	if slices.Contains(list, h) {
 		return h, nil
 	}
 	return h, w.updateLayer(settings.LayerUser, func(s model.Settings) { s[secretHostsKey] = append(list, h) })
 }
 
-// DenySecretHost takes host off the allowed list; false when it was not on it.
-func (w *Workspace) DenySecretHost(host string) (bool, error) {
+// DenyHost takes host off the allowed list; false when it was not on it.
+func (fa Secrets) DenyHost(host string) (bool, error) {
+	w := fa.w
+
 	h, err := cleanSecretHost(host)
 	if err != nil {
 		return false, err
 	}
-	list := w.AllowedSecretHosts()
+	list := w.Secrets().AllowedHosts()
 	i := slices.Index(list, h)
 	if i < 0 {
 		return false, nil

@@ -50,6 +50,9 @@ type Backend struct {
 	varsMu sync.Mutex
 	vars   []model.KeyValue // the collection variables the page edits; nothing is saved to disk
 
+	connMu sync.Mutex
+	conns  []model.Connection // the workspace's connections; nothing is saved to disk
+
 	descMu  sync.Mutex
 	removed map[string]bool // the made-up descriptions the page has removed; nothing is deleted from disk
 
@@ -109,6 +112,12 @@ func (b *Backend) SetSpecLintRule(_ model.ID, rule, level string) error {
 func New() *Backend {
 	b := &vmtest.Backend{Cols: append(append([]model.Collection{Collection()}, sidebarCollections()...), whyFailedCollection()), Name: "UI development"}
 	b.DraftIDs = map[model.ID]bool{vmtest.ScratchID: true}
+	// A flow authentication, so its form and "Try it" can be looked at: the sign-in flow and what trying it finds.
+	b.Cols[0].Flows = append(b.Cols[0].Flows, model.Flow{Meta: model.Meta{ID: "01JUIDEVFLOWAUTH000000001", Name: "Sign in"}, Path: "auth/sign-in"})
+	b.Cols[0].Auths = append(b.Cols[0].Auths, model.NamedAuth{Meta: model.Meta{ID: "01JUIDEVFLOWAUTH000000002", Name: "session", Description: "Signs in by running a flow"},
+		Auth: model.Auth{Type: model.AuthFlow, Params: []model.KeyValue{{Key: "flow", Value: "auth/sign-in"}, {Key: "value", Value: "Bearer {{outputs.token}}"}, {Key: "expires", Value: "{{outputs.expires_in}}"}}}})
+	b.FlowTrial = engine.FlowAuthTrial{OK: true, Took: 420 * time.Millisecond, Expires: time.Now().Add(59 * time.Minute), Detail: "signed in",
+		Items: []engine.FlowAuthItem{{Where: "header", Name: "Authorization", Value: "Bearer ••••"}}}
 	// Values that other requests keep (extract rows with a keep setting), so the address bar, the suggestions and the
 	// Variables tab's saved values can be looked at.
 	b.KeptList = []flowi.KeptName{{Name: "example_id", Scope: model.KeepCollection, Source: "orders/create-an-order.yaml"}}
@@ -147,6 +156,7 @@ func New() *Backend {
 		b.RunList = append([]flowi.RunSummary{{ID: id, Env: "staging", Status: status, Started: started.Add(time.Duration(i) * time.Hour), Duration: 1500 * time.Millisecond,
 			Nodes: []flowi.RunNodeSummary{{ID: "login", Type: "request", Status: "passed", Duration: 200 * time.Millisecond}, {ID: FailingStep, Type: "request", Status: status, Duration: 300 * time.Millisecond}}}}, b.RunList...)
 	}
+	madeUpExamples(b)
 	madeUpSchedules(b) // four schedules in four states, for Home's "Needs you" and the Schedules rows
 	return &Backend{Backend: b, vars: madeUpVariables()}
 }
@@ -341,6 +351,7 @@ func responseOf(id model.ID) (engine.Record, engine.Status) {
 	case "R-login":
 		rec.Request = engine.SentRequest{Method: "POST", URL: "https://staging.shop.example/login"}
 		rec.Body = engine.Body{JSON: map[string]any{"token": "demo-token", "expires_in": 3600}, ContentType: "application/json", Size: 44}
+		rec.Outputs = map[string]any{"token": "demo-token"} // what its extraction takes
 	case "R-orders":
 		rec.Request.URL = "https://staging.shop.example/orders"
 		rec.Body = engine.Body{JSON: map[string]any{"items": []any{map[string]any{"id": "o-1", "total": 19.9}, map[string]any{"id": "o-2", "total": 4.5}}}, ContentType: "application/json", Size: 80}

@@ -76,14 +76,14 @@ func runSend(cmd *cobra.Command, i do.Injector, ref string, f sendFlags) error {
 	if err != nil {
 		return err
 	}
-	target, err := s.Workspace.FindRequest(ref, f.collection)
+	target, err := s.Workspace.Requests().Find(ref, f.collection)
 	if err != nil {
 		return err
 	}
 	if f.check {
 		return runCheck(cmd, s.Workspace, target, opts)
 	}
-	send, err := s.Workspace.SendRequest(cmd.Context(), target, opts)
+	send, err := s.Workspace.Sending().Send(cmd.Context(), target, opts)
 	if err != nil {
 		return err
 	}
@@ -161,7 +161,7 @@ func finishSend(cmd *cobra.Command, ws *flowi.Workspace, res engine.SendResult, 
 		if name == pinDefault {
 			name = ""
 		}
-		file, err := ws.PinExample(*res.Record, name)
+		file, err := ws.Examples().Pin(*res.Record, name)
 		if err != nil {
 			return err
 		}
@@ -210,7 +210,7 @@ func logSendFinished(i do.Injector, t flowi.RequestTarget, res engine.SendResult
 // response body; the exit code says it: 0 connected, 4 the service did not answer or refused the sign-in, 2 the
 // request could not be rendered or has no connection test (gRPC-Web).
 func runCheck(cmd *cobra.Command, ws *flowi.Workspace, target flowi.RequestTarget, opts flowi.SendOptions) error {
-	probe, err := ws.TestSavedConnection(cmd.Context(), target, opts)
+	probe, err := ws.Sending().TestSavedConnection(cmd.Context(), target, opts)
 	if err != nil {
 		return err
 	}

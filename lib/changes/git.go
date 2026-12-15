@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -59,8 +61,71 @@ func (g ExecGit) bin() string {
 	return g.Bin
 }
 
+// hardening is passed to every git command. A collection folder is somebody else's data: it can come from a clone or a
+// download, and its .git/config is then as untrusted as its YAML. git runs programs that config names, and it does so
+// on plain read commands. What this neutralises, and what it does not:
+//
+//   - core.fsmonitor: `status` runs the program it names. Forced off (the config value false also means no built-in
+//     monitor daemon).
+//   - core.hooksPath: pointed at the null device, so no hook of the repository (nor a hooks path it sets) can run.
+//     The read-only commands used here run no hooks anyway; this keeps it so if one is added.
+//   - core.attributesFile: emptied, so a user-wide attributes file cannot pull in a filter. Attributes in the
+//     repository itself (.gitattributes, .git/info/attributes) still apply.
+//   - filter.<name>.clean/smudge/process (run by `status` on a file whose attributes name the filter): neutralised by
+//     filterOverrides, which finds the names in the config and empties each of them.
+//   - submodules: `status` is told to ignore them (--ignore-submodules=all), because git would run status inside
+//     each submodule and read that repository's own config.
+//   - ls-tree, rev-parse and `cat-file --batch` by object id run no filter, textconv or external diff at all.
+//
+// Not neutralised: the system and global git config of the user (they are the user's own, and may hold
+// safe.directory, which this relies on), system attributes, and any program a future subcommand would run. Add a
+// subcommand only after reading what it can execute.
+var hardening = []string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "core.attributesFile="} //nolint:gochecknoglobals // a read-only list
+
+// filterOverrides returns -c arguments that empty every content filter the repository's config defines. An empty
+// clean, smudge or process command is no command, and required=false stops git from failing for want of one.
+// The config is only listed, which runs nothing.
+func (g ExecGit) filterOverrides(ctx context.Context, dir string) ([]string, error) {
+	out, err := g.run(ctx, dir, "config", "--name-only", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process|required)$`)
+	if err != nil {
+		var f *gitFailure
+		if errors.As(err, &f) && f.exit == 1 {
+			return nil, nil // exit 1 is "no such key": there is no filter
+		}
+		return nil, fmt.Errorf("listing the git filters: %w", err)
+	}
+	seen := map[string]bool{}
+	var args []string
+	for _, key := range strings.Split(string(out), "\x00") {
+		name, ok := strings.CutPrefix(key, "filter.")
+		if !ok {
+			continue
+		}
+		i := strings.LastIndex(name, ".") // the filter's name may itself hold dots
+		if i < 1 || seen[name[:i]] {
+			continue
+		}
+		seen[name[:i]] = true
+		base := "filter." + name[:i] + "."
+		args = append(args, "-c", base+"clean=", "-c", base+"smudge=", "-c", base+"process=", "-c", base+"required=false")
+	}
+	return args, nil
+}
+
+// subcommand is the first argument that is not a leading "-c name=value" pair.
+func subcommand(args []string) string {
+	for len(args) >= 2 && args[0] == "-c" {
+		args = args[2:]
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
+}
+
 func (g ExecGit) command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	full := append([]string{"--no-optional-locks", "-C", dir}, args...)
+	full := append([]string{"--no-optional-locks", "-C", dir}, hardening...)
+	full = append(full, args...)
 	return exec.CommandContext(ctx, g.bin(), full...) //nolint:gosec // a fixed set of read-only subcommands; dir is a collection folder passed as one argument, never through a shell
 }
 
@@ -80,7 +145,7 @@ func (g ExecGit) run(ctx context.Context, dir string, args ...string) ([]byte, e
 	if errors.As(err, &exit) {
 		return nil, &gitFailure{args: args, exit: exit.ExitCode(), detail: strings.TrimSpace(stderr.String())}
 	}
-	return nil, fmt.Errorf("running git %s: %w", args[0], err)
+	return nil, fmt.Errorf("running git %s: %w", subcommand(args), err)
 }
 
 // gitFailure is a git command that ran and said no.
@@ -91,7 +156,7 @@ type gitFailure struct {
 }
 
 func (e *gitFailure) Error() string {
-	return fmt.Sprintf("git %s exited with %d: %s", e.args[0], e.exit, e.detail)
+	return fmt.Sprintf("git %s exited with %d: %s", subcommand(e.args), e.exit, e.detail)
 }
 
 // prefix is where dir sits inside its repository ("" at the top, else "sub/dir/"), and ErrNotRepository when it
@@ -137,7 +202,12 @@ func (g ExecGit) Status(ctx context.Context, dir string) (Status, error) {
 	}
 	// --no-renames: a rename is a deleted file and a new one here; the review matches them by id, which also
 	// finds a rename git has not been told about yet.
-	out, err := g.run(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--", ".")
+	filters, err := g.filterOverrides(ctx, dir)
+	if err != nil {
+		return Status{}, err
+	}
+	args := slices.Concat(filters, []string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all", "--", "."})
+	out, err := g.run(ctx, dir, args...)
 	if err != nil {
 		return Status{}, fmt.Errorf("reading the git status: %w", err)
 	}

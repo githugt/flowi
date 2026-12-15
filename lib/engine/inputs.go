@@ -74,7 +74,7 @@ func (r *runner) renderOutputs(outs []model.Output, sc template.Scope) (map[stri
 // evalTemplate renders src keeping the type of a single expression, and
 // registers results built from secrets.
 func (r *runner) evalTemplate(src string, sc template.Scope) (any, error) {
-	tpl, err := template.Parse(src)
+	tpl, err := sc.Cache.Parse(src)
 	if err != nil {
 		return nil, err
 	}

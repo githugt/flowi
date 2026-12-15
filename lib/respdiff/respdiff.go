@@ -55,6 +55,8 @@ type Diff struct {
 	// Hidden counts credential-named values left out of the comparison, and Volatile the headers that change on
 	// every send (Date, a request id) and were skipped.
 	Hidden, Volatile int
+	// Ignored counts the changes of a JSON body left out because their path is ignored (Options.Ignore).
+	Ignored int
 }
 
 // Same reports whether the two responses do not differ in anything compared.
@@ -66,6 +68,9 @@ func (d Diff) Same() bool {
 type Options struct {
 	// MaxChanges is how many changes of the body are listed; 0 means 200.
 	MaxChanges int
+	// Ignore are the places of a JSON body to leave out (see Pattern); text that is not a pattern is skipped. A
+	// change at an ignored path is not listed and is counted in Diff.Ignored.
+	Ignore []string
 }
 
 const (
@@ -93,7 +98,8 @@ func Compare(older, newer engine.Record, o Options) Diff {
 	}
 	d := Diff{OldStatus: older.Status, NewStatus: newer.Status}
 	d.Headers = compareHeaders(older.Header, newer.Header, &d)
-	compareBodies(older.Body, newer.Body, o.MaxChanges, &d)
+	ignore, _ := ParsePatterns(o.Ignore)
+	compareBodies(older.Body, newer.Body, o.MaxChanges, ignore, &d)
 	return d
 }
 
@@ -138,17 +144,17 @@ func compareHeaders(a, b []engine.Header, d *Diff) []Change {
 	return out
 }
 
-func compareBodies(a, b engine.Body, limit int, d *Diff) {
+func compareBodies(a, b engine.Body, limit int, ignore []Pattern, d *Diff) {
 	switch {
-	case a.JSON != nil && b.JSON != nil:
+	case a.Parsed() != nil && b.Parsed() != nil:
 		d.BodyMode = "json"
-		ra, na := importers.RedactJSON(a.JSON)
-		rb, nb := importers.RedactJSON(b.JSON)
+		ra, na := importers.RedactJSONShared(a.Parsed()) // only read below
+		rb, nb := importers.RedactJSONShared(b.Parsed())
 		d.Hidden += max(na, nb)
 		var c collector
-		c.max = limit
+		c.max, c.ignore = limit, ignore
 		walk(&c, "$", ra, rb)
-		d.Body, d.Truncated = c.out, c.over
+		d.Body, d.Truncated, d.Ignored = c.out, c.over, c.ignored
 	case textOf(a) != "" || textOf(b) != "":
 		d.BodyMode = "text"
 		d.Body, d.Truncated = lineChanges(textOf(a), textOf(b), limit)
@@ -164,8 +170,8 @@ func textOf(b engine.Body) string {
 	if b.Text != "" {
 		return b.Text
 	}
-	if b.JSON != nil {
-		if p, err := json.MarshalIndent(b.JSON, "", "  "); err == nil {
+	if b.Parsed() != nil {
+		if p, err := json.MarshalIndent(b.Parsed(), "", "  "); err == nil {
 			return string(p)
 		}
 	}
@@ -176,6 +182,9 @@ type collector struct {
 	out  []Change
 	over int
 	max  int
+	// ignore are the paths left out, and ignored how many changes were.
+	ignore  []Pattern
+	ignored int
 }
 
 func (c *collector) add(ch Change) {
@@ -186,22 +195,37 @@ func (c *collector) add(ch Change) {
 	c.out = append(c.out, ch)
 }
 
+// skip reports that the change at path need not be written out: it is ignored, or beyond the limit (and counted).
+func (c *collector) skip(path string) bool {
+	for _, p := range c.ignore {
+		if p.Matches(path) {
+			c.ignored++
+			return true
+		}
+	}
+	if len(c.out) < c.max {
+		return false
+	}
+	c.over++
+	return true
+}
+
 // walk lists where a and b differ. Arrays are compared by position: a change of order shows as the values that
 // moved, and an item added in the middle shows as every item after it changing.
 func walk(c *collector, path string, a, b any) {
 	switch x := a.(type) {
 	case map[string]any:
 		if y, ok := b.(map[string]any); ok {
-			for _, k := range sortedKeys(x) {
+			for _, k := range slices.Sorted(maps.Keys(x)) {
 				p := path + keyPath(k)
 				if yv, has := y[k]; has {
 					walk(c, p, x[k], yv)
-				} else {
+				} else if !c.skip(p) {
 					c.add(Change{Path: p, Kind: Removed, Old: show(x[k])})
 				}
 			}
-			for _, k := range sortedKeys(y) {
-				if _, has := x[k]; !has {
+			for _, k := range slices.Sorted(maps.Keys(y)) {
+				if _, has := x[k]; !has && !c.skip(path+keyPath(k)) {
 					c.add(Change{Path: path + keyPath(k), Kind: Added, New: show(y[k])})
 				}
 			}
@@ -212,18 +236,19 @@ func walk(c *collector, path string, a, b any) {
 			for i := 0; i < len(x) || i < len(y); i++ {
 				p := path + "[" + strconv.Itoa(i) + "]"
 				switch {
-				case i >= len(y):
-					c.add(Change{Path: p, Kind: Removed, Old: show(x[i])})
-				case i >= len(x):
-					c.add(Change{Path: p, Kind: Added, New: show(y[i])})
-				default:
+				case i < len(x) && i < len(y):
 					walk(c, p, x[i], y[i])
+				case c.skip(p):
+				case i < len(x):
+					c.add(Change{Path: p, Kind: Removed, Old: show(x[i])})
+				default:
+					c.add(Change{Path: p, Kind: Added, New: show(y[i])})
 				}
 			}
 			return
 		}
 	}
-	if show(a) != show(b) || kindOf(a) != kindOf(b) {
+	if !same(a, b) && !c.skip(path) {
 		c.add(Change{Path: path, Kind: Changed, Old: show(a), New: show(b)})
 	}
 }
@@ -244,8 +269,6 @@ func kindOf(v any) string {
 	return "number"
 }
 
-func sortedKeys(m map[string]any) []string { return slices.Sorted(maps.Keys(m)) }
-
 // keyPath writes a key as .name, or as ["any key"] when it is not a plain name.
 func keyPath(k string) string {
 	if k != "" && strings.IndexFunc(k, func(r rune) bool {
@@ -257,16 +280,32 @@ func keyPath(k string) string {
 	return "[" + string(q) + "]"
 }
 
-// show is a value as short text: a string as written, an object or array as JSON, cut at 80 characters.
-func show(v any) string {
+// same reports whether two values that are not both objects or both lists read the same. Plainly equal ones are
+// not written out. Before: every value of both bodies was written out to compare it, and only the 80 characters
+// shown were compared, so a long value that differed further on read as unchanged.
+func same(a, b any) bool {
+	switch a.(type) {
+	case nil, bool, string, float64, int, int64, json.Number: // types == cannot panic on
+		if a == b {
+			return true
+		}
+	}
+	return kindOf(a) == kindOf(b) && text(a) == text(b)
+}
+
+// show is a value as short text: text cut at 80 characters.
+func show(v any) string { return short(text(v)) }
+
+// text is a value written out: a string as written, an object or array as JSON.
+func text(v any) string {
 	if s, ok := v.(string); ok {
-		return short(strconv.Quote(s))
+		return strconv.Quote(s)
 	}
 	p, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Sprint(v)
 	}
-	return short(string(p))
+	return string(p)
 }
 
 func short(s string) string {

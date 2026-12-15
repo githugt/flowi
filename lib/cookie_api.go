@@ -27,7 +27,9 @@ type CookieInfo struct {
 
 // Cookies lists the cookies in the saved jar of a collection (name or id),
 // without those that have expired.
-func (w *Workspace) Cookies(collection string) ([]CookieInfo, error) {
+func (fa Sending) Cookies(collection string) ([]CookieInfo, error) {
+	w := fa.w
+
 	store, err := w.jarStore(collection)
 	if err != nil {
 		return nil, err
@@ -46,7 +48,9 @@ func (w *Workspace) Cookies(collection string) ([]CookieInfo, error) {
 // DeleteCookie removes the cookie with key (CookieInfo.Key) from the saved
 // jar of a collection. A send running at that moment may write the cookie
 // back when it finishes.
-func (w *Workspace) DeleteCookie(collection, key string) error {
+func (fa Sending) DeleteCookie(collection, key string) error {
+	w := fa.w
+
 	store, err := w.jarStore(collection)
 	if err != nil {
 		return err

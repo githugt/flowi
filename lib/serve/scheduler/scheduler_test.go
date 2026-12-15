@@ -459,3 +459,26 @@ func TestScheduler_Given_a_claimer_that_fails_Then_the_tick_still_runs(t *testin
 		t.Fatalf("runs %v logs:\n%s", got, r.logs)
 	}
 }
+
+// Before: the claim ran under context.Background(), so stopping the scheduler could not cut a slow claim short,
+// and a claim that failed because of the stop still let the tick run.
+func TestScheduler_Given_the_scheduler_stops_during_a_claim_Then_the_claim_is_cancelled_and_no_run_starts(t *testing.T) {
+	entered := make(chan struct{})
+	claim := func(ctx context.Context, _ string, _ time.Duration) (bool, error) {
+		close(entered)
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	r := startWith(t, "2026-10-09 12:00", func(o *scheduler.Options) { o.Claim = claim }, every("often", "*/5 * * * *"))
+
+	r.clock.advance(5 * time.Minute)
+	<-entered
+	r.stop()
+	<-r.done
+
+	select {
+	case req := <-r.runs.fires:
+		t.Fatalf("a run started after the stop: %+v", req)
+	default:
+	}
+}

@@ -28,18 +28,18 @@ func saveReport(t *testing.T, dir, id string, status string, nodes ...report.Nod
 
 func TestFlowRuns_should_list_saved_runs_newest_first_and_skip_unreadable_files(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	saveReport(t, dir, "01A", "passed", report.Node{ID: "login", Type: "request", Status: "passed", Duration: 120 * time.Millisecond})
 	saveReport(t, dir, "01C", "failed", report.Node{ID: "login", Type: "request", Status: "failed"})
 	if err := os.WriteFile(filepath.Join(dir, "01B.json"), []byte("{broken"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	got := w.FlowRuns(target, 0)
+	got := w.Runs().List(target, 0)
 
 	if len(got) != 2 || got[0].ID != "01C" || got[1].ID != "01A" {
 		t.Fatalf("runs %+v", got)
@@ -47,16 +47,16 @@ func TestFlowRuns_should_list_saved_runs_newest_first_and_skip_unreadable_files(
 	if n := got[1].Nodes[0]; got[1].Duration != 3*time.Second || n.ID != "login" || n.Duration != 120*time.Millisecond {
 		t.Fatalf("summary %+v", got[1])
 	}
-	if one := w.FlowRuns(target, 1); len(one) != 1 || one[0].ID != "01C" {
+	if one := w.Runs().List(target, 1); len(one) != 1 || one[0].ID != "01C" {
 		t.Fatalf("limit: %+v", one)
 	}
 }
 
 func TestFlowRuns_Given_no_runs_Then_empty(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindFlow("user-creation", "")
+	target, _ := w.Flows().Find("user-creation", "")
 
-	if got := w.FlowRuns(target, 0); len(got) != 0 {
+	if got := w.Runs().List(target, 0); len(got) != 0 {
 		t.Fatalf("runs %+v", got)
 	}
 }
@@ -64,11 +64,11 @@ func TestFlowRuns_Given_no_runs_Then_empty(t *testing.T) {
 func TestFlowRunDetail_should_return_each_nodes_outputs_and_the_final_variables(t *testing.T) {
 	// Arrange
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestFlowRunDetail_should_return_each_nodes_outputs_and_the_final_variables(
 	_ = f.Close()
 
 	// Act
-	got, err := w.FlowRunDetail(target, "01A")
+	got, err := w.Runs().Detail(target, "01A")
 
 	// Assert
 	if err != nil || got.Vars["token"] != "abc" {
@@ -92,11 +92,11 @@ func TestFlowRunDetail_should_return_each_nodes_outputs_and_the_final_variables(
 func TestFlowRunDetail_should_record_what_each_step_did_including_steps_inside_a_batch(t *testing.T) {
 	// Arrange
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestFlowRunDetail_should_record_what_each_step_did_including_steps_inside_a
 	_ = f.Close()
 
 	// Act
-	got, err := w.FlowRunDetail(target, "01B")
+	got, err := w.Runs().Detail(target, "01B")
 
 	// Assert
 	step := got.Steps["create"]
@@ -128,11 +128,11 @@ func TestFlowRunDetail_Given_a_request_that_was_retried_Then_sent_is_its_last_at
 	// Before: a saved step kept its attempts in the file but the detail dropped them, so two runs could not be compared
 	// by what they asked for, only by what came back.
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestFlowRunDetail_Given_a_request_that_was_retried_Then_sent_is_its_last_at
 		{ID: "pause", Type: "wait", Status: "passed"}}})
 	_ = f.Close()
 
-	got, err := w.FlowRunDetail(target, "01C")
+	got, err := w.Runs().Detail(target, "01C")
 
 	if err != nil || got.Steps["list"].Sent != "GET https://shop.example.test/products?page=2" {
 		t.Fatalf("sent %q err %v", got.Steps["list"].Sent, err)
@@ -156,10 +156,10 @@ func TestFlowRunDetail_Given_a_request_that_was_retried_Then_sent_is_its_last_at
 
 func TestFlowRunDetail_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refuses_it(t *testing.T) {
 	w := demoWorkspace(t)
-	target, _ := w.FindFlow("user-creation", "")
+	target, _ := w.Flows().Find("user-creation", "")
 
 	for _, id := range []string{"../../flowi", "a/b", "", ".."} {
-		if _, err := w.FlowRunDetail(target, id); err == nil {
+		if _, err := w.Runs().Detail(target, id); err == nil {
 			t.Errorf("run id %q was accepted", id)
 		}
 	}
@@ -168,18 +168,18 @@ func TestFlowRunDetail_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refus
 func TestDeleteFlowRun_Given_a_saved_run_When_deleted_Then_only_that_run_is_gone(t *testing.T) {
 	// Before: saved runs could not be removed from the app; they piled up until the engine pruned the oldest.
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	saveReport(t, dir, "01A", "passed")
 	saveReport(t, dir, "01B", "failed")
 
-	err = w.DeleteFlowRun(target, "01A")
-	again := w.DeleteFlowRun(target, "01A")
+	err = w.Runs().Delete(target, "01A")
+	again := w.Runs().Delete(target, "01A")
 
-	got := w.FlowRuns(target, 0)
+	got := w.Runs().List(target, 0)
 	if err != nil || again != nil || len(got) != 1 || got[0].ID != "01B" {
 		t.Fatalf("err %v again %v runs %+v", err, again, got)
 	}
@@ -187,12 +187,12 @@ func TestDeleteFlowRun_Given_a_saved_run_When_deleted_Then_only_that_run_is_gone
 
 func TestDeleteFlowRun_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refuses_it(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = w.DeleteFlowRun(target, "../../flows/x")
+	err = w.Runs().Delete(target, "../../flows/x")
 
 	if err == nil {
 		t.Fatal("deleted a path outside the runs folder")
@@ -201,11 +201,11 @@ func TestDeleteFlowRun_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refus
 
 func TestClearFlowRuns_Given_saved_runs_and_a_broken_one_When_cleared_Then_every_report_is_gone_and_other_files_stay(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	saveReport(t, dir, "01A", "passed")
 	saveReport(t, dir, "01B", "failed")
 	if err := os.WriteFile(filepath.Join(dir, "01C.json"), []byte("{broken"), 0o644); err != nil {
@@ -215,22 +215,22 @@ func TestClearFlowRuns_Given_saved_runs_and_a_broken_one_When_cleared_Then_every
 		t.Fatal(err)
 	}
 
-	n, err := w.ClearFlowRuns(target)
+	n, err := w.Runs().Clear(target)
 
 	_, kept := os.Stat(filepath.Join(dir, "notes.txt"))
-	if err != nil || n != 3 || len(w.FlowRuns(target, 0)) != 0 || kept != nil {
-		t.Fatalf("n %d err %v runs %+v kept %v", n, err, w.FlowRuns(target, 0), kept)
+	if err != nil || n != 3 || len(w.Runs().List(target, 0)) != 0 || kept != nil {
+		t.Fatalf("n %d err %v runs %+v kept %v", n, err, w.Runs().List(target, 0), kept)
 	}
 }
 
 func TestClearFlowRuns_Given_a_flow_never_run_Then_nothing_is_removed(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	n, err := w.ClearFlowRuns(target)
+	n, err := w.Runs().Clear(target)
 
 	if err != nil || n != 0 {
 		t.Fatalf("n %d err %v", n, err)
@@ -240,11 +240,11 @@ func TestClearFlowRuns_Given_a_flow_never_run_Then_nothing_is_removed(t *testing
 func TestFlowRunSteps_Given_a_batch_with_a_step_inside_Then_the_instances_fold_into_one_step_on_the_runs_clock(t *testing.T) {
 	// Before: a saved run could only be read as top-level outcomes, so there was no way to show its steps or a timeline.
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestFlowRunSteps_Given_a_batch_with_a_step_inside_Then_the_instances_fold_i
 	}
 	f.Close()
 
-	got, err := w.FlowRunSteps(target, "01A")
+	got, err := w.Runs().Steps(target, "01A")
 
 	if err != nil || len(got.Steps) != 3 || got.Status != "failed" {
 		t.Fatalf("err %v steps %+v", err, got)
@@ -284,12 +284,12 @@ func TestFlowRunSteps_Given_a_batch_with_a_step_inside_Then_the_instances_fold_i
 
 func TestFlowRunSteps_Given_an_id_that_climbs_out_of_the_runs_folder_Then_refuses_it(t *testing.T) {
 	w := demoWorkspace(t)
-	target, err := w.FindFlow("user-creation", "")
+	target, err := w.Flows().Find("user-creation", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = w.FlowRunSteps(target, "../x")
+	_, err = w.Runs().Steps(target, "../x")
 
 	if err == nil {
 		t.Fatal("read a path outside the runs folder")
@@ -301,8 +301,8 @@ func TestFlowRunDetail_Given_a_run_that_kept_the_request_and_variables_Then_each
 	// run inspector's Sent and Variables tabs could not show a difference in a header, a body or a mid-run variable.
 	// Arrange
 	w := demoWorkspace(t)
-	target, _ := w.FindFlow("user-creation", "")
-	dir := filepath.Join(w.DataDir(target.Collection), "runs", string(target.Flow))
+	target, _ := w.Flows().Find("user-creation", "")
+	dir := filepath.Join(w.Collections().DataDir(target.Collection), "runs", string(target.Flow))
 	saveReport(t, dir, "01D", "passed",
 		report.Node{ID: "login", Type: "request", Status: "passed", Outcomes: []string{"success"},
 			Attempts: []report.Attempt{{N: 1, Method: "POST", URL: "https://x.test/login"}},
@@ -311,7 +311,7 @@ func TestFlowRunDetail_Given_a_run_that_kept_the_request_and_variables_Then_each
 		report.Node{ID: "wait", Type: "wait", Status: "passed"})
 
 	// Act
-	got, err := w.FlowRunDetail(target, "01D")
+	got, err := w.Runs().Detail(target, "01D")
 
 	// Assert
 	if err != nil {

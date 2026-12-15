@@ -23,7 +23,9 @@ import (
 // change (a commit sees no noise), and removed when the collection has
 // neither requests nor flows. It runs after every change to a request, a flow
 // or a learned schema, and when a collection is mounted.
-func (w *Workspace) RegenerateDescription(collection model.ID) error {
+func (fa Collections) RegenerateDescription(collection model.ID) error {
+	w := fa.w
+
 	c, ok := w.loadedCollection(collection)
 	if !ok {
 		return nil
@@ -84,18 +86,18 @@ type schemaLookup struct {
 }
 
 func (s schemaLookup) RequestSchema(r model.Request, version string) (map[string]any, bool) {
-	schema, _, ok := s.w.SchemaFor(RequestTarget{Collection: s.collection, Request: r.ID}, version, SchemaPart{Kind: "request"})
+	schema, _, ok := s.w.Schemas().For(RequestTarget{Collection: s.collection, Request: r.ID}, version, SchemaPart{Kind: "request"})
 	return schema, ok
 }
 
 func (s schemaLookup) ResponseSchemas(r model.Request, version string) map[int]map[string]any {
 	t := RequestTarget{Collection: s.collection, Request: r.ID}
 	out := map[int]map[string]any{}
-	for _, part := range s.w.ListSchemas(t, version) {
+	for _, part := range s.w.Schemas().List(t, version) {
 		if part.Kind != "response" {
 			continue
 		}
-		if schema, _, ok := s.w.SchemaFor(t, version, part); ok {
+		if schema, _, ok := s.w.Schemas().For(t, version, part); ok {
 			out[part.Status] = schema
 		}
 	}
@@ -103,6 +105,6 @@ func (s schemaLookup) ResponseSchemas(r model.Request, version string) map[int]m
 }
 
 func (s schemaLookup) MessageSchema(r model.Request, version string) (map[string]any, bool) {
-	schema, _, ok := s.w.SchemaFor(RequestTarget{Collection: s.collection, Request: r.ID}, version, SchemaPart{Kind: "message"})
+	schema, _, ok := s.w.Schemas().For(RequestTarget{Collection: s.collection, Request: r.ID}, version, SchemaPart{Kind: "message"})
 	return schema, ok
 }

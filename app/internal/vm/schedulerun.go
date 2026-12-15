@@ -39,15 +39,16 @@ type UpcomingRun struct {
 // launches one goroutine that waits for the server to finish; Close waits for
 // it.
 type ScheduleRunner struct {
-	b  Backend
+	b  ServingBackend
 	w  *Worker
-	wg sync.WaitGroup
+	wg tracker
 
 	state    ScheduleRunnerState
 	err      string
 	notes    []string
 	upcoming []UpcomingRun
 	trigger  string
+	cancelMu sync.Mutex // Close reads cancel off the UI goroutine
 	cancel   context.CancelFunc
 	restart  bool // Restart was asked while running: start again when the stop is done
 	closed   atomic.Bool
@@ -55,7 +56,9 @@ type ScheduleRunner struct {
 }
 
 // NewScheduleRunner returns a stopped runner.
-func NewScheduleRunner(b Backend, w *Worker) *ScheduleRunner { return &ScheduleRunner{b: b, w: w} }
+func NewScheduleRunner(b ServingBackend, w *Worker) *ScheduleRunner {
+	return &ScheduleRunner{b: b, w: w}
+}
 
 // OnChange registers f to run (on the UI goroutine) after anything changes.
 func (r *ScheduleRunner) OnChange(f func()) { r.onChange = append(r.onChange, f) }
@@ -81,6 +84,19 @@ func (r *ScheduleRunner) Upcoming() []UpcomingRun { return r.upcoming }
 // TriggerAddr is where HTTP triggers listen while the runner runs; "" otherwise.
 func (r *ScheduleRunner) TriggerAddr() string { return r.trigger }
 
+// setCancel stores the func that stops the server, or nil; cancelFunc reads it from any goroutine.
+func (r *ScheduleRunner) setCancel(c context.CancelFunc) {
+	r.cancelMu.Lock()
+	r.cancel = c
+	r.cancelMu.Unlock()
+}
+
+func (r *ScheduleRunner) cancelFunc() context.CancelFunc {
+	r.cancelMu.Lock()
+	defer r.cancelMu.Unlock()
+	return r.cancel
+}
+
 // Start starts the schedules. Starting twice, or while stopping, does nothing.
 func (r *ScheduleRunner) Start() {
 	if r.state != ScheduleStopped || r.closed.Load() {
@@ -90,28 +106,51 @@ func (r *ScheduleRunner) Start() {
 	r.state = ScheduleStarting
 	r.changed()
 	ctx, cancel := context.WithCancel(context.Background())
+	// Before: the cancel func was stored only once the server ran, so Close while it was starting could not stop it
+	// and the server leaked; Close also read the field from another goroutine.
+	r.setCancel(cancel)
 	type started struct {
 		srv Serving
 		err error
 	}
-	Run(r.w, func() started {
+	r.wg.Add(1) // Close waits for the start to finish, so it can stop a server that comes up after it
+	RunFail(r.w, func() started {
+		defer r.wg.Done()
 		o := r.b.ServeDefaults()
 		o.NoReplay = true
 		srv, err := r.b.Serve(ctx, o)
+		if err == nil && r.closed.Load() {
+			cancel()
+			_ = srv.Wait()
+			return started{err: errRunnerClosed}
+		}
 		return started{srv, err}
 	}, func(s started) {
 		if s.err != nil {
 			cancel()
-			r.state, r.err = ScheduleStopped, ErrorText(s.err)
+			r.setCancel(nil)
+			r.restart = false
+			r.state = ScheduleStopped
+			if !errors.Is(s.err, errRunnerClosed) {
+				r.err = ErrorText(s.err)
+			}
 			r.changed()
 			return
 		}
 		r.running(cancel, s.srv)
+	}, func(err error) {
+		cancel()
+		r.setCancel(nil)
+		r.state, r.err = ScheduleStopped, ErrorText(err)
+		r.changed()
 	})
 }
 
+var errRunnerClosed = errors.New("the schedule runner was closed")
+
 func (r *ScheduleRunner) running(cancel context.CancelFunc, srv Serving) {
-	r.state, r.cancel, r.notes, r.trigger = ScheduleRunning, cancel, srv.Notes(), srv.TriggerAddr()
+	r.state, r.notes, r.trigger = ScheduleRunning, srv.Notes(), srv.TriggerAddr()
+	r.setCancel(cancel)
 	for _, u := range srv.Upcoming() {
 		r.upcoming = append(r.upcoming, UpcomingRun{Name: u.Name, At: u.At})
 	}
@@ -120,10 +159,16 @@ func (r *ScheduleRunner) running(cancel context.CancelFunc, srv Serving) {
 		err := srv.Wait()
 		r.w.Post(func() { r.stopped(err) })
 	})
+	// A Restart or a Close that came while it was starting: the server just started has the old settings, so stop it
+	// (stopped starts it again for a restart).
+	if r.restart || r.closed.Load() {
+		r.Stop()
+	}
 }
 
 func (r *ScheduleRunner) stopped(err error) {
-	r.state, r.cancel, r.notes, r.upcoming, r.trigger = ScheduleStopped, nil, nil, nil, ""
+	r.state, r.notes, r.upcoming, r.trigger = ScheduleStopped, nil, nil, ""
+	r.setCancel(nil)
 	// A forced stop is the shutdown timeout doing its job, not a failure.
 	if err != nil && !errors.Is(err, flowi.ErrShutdownTimeout) {
 		r.err = ErrorText(err)
@@ -140,6 +185,10 @@ func (r *ScheduleRunner) stopped(err error) {
 // schedule changed the rows and not what fired, and a token made after a leak did not revoke the old one. A runner
 // that is not running stays as it is.
 func (r *ScheduleRunner) Restart() {
+	if r.state == ScheduleStarting {
+		r.restart = true // running() applies it: Before, a Restart while starting was dropped and the old settings stayed
+		return
+	}
 	if r.state != ScheduleRunning {
 		return
 	}
@@ -149,11 +198,12 @@ func (r *ScheduleRunner) Restart() {
 
 // Stop asks the runner to stop; runs in progress finish first.
 func (r *ScheduleRunner) Stop() {
-	if r.state != ScheduleRunning || r.cancel == nil {
+	cancel := r.cancelFunc()
+	if r.state != ScheduleRunning || cancel == nil {
 		return
 	}
 	r.state = ScheduleStopping
-	r.cancel()
+	cancel()
 	r.changed()
 }
 
@@ -161,7 +211,7 @@ func (r *ScheduleRunner) Stop() {
 // the UI goroutine.
 func (r *ScheduleRunner) Close() {
 	r.closed.Store(true) // a restart that is waiting for the stop must not start a server nobody will close
-	if c := r.cancel; c != nil {
+	if c := r.cancelFunc(); c != nil {
 		c()
 	}
 	r.wg.Wait()

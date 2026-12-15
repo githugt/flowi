@@ -129,3 +129,34 @@ func TestCompare_should_tell_binary_bodies_apart_by_digest_and_size(t *testing.T
 		t.Fatalf("%+v same %v", d, same.Same())
 	}
 }
+
+func TestCompare_should_see_a_change_beyond_the_part_of_a_value_it_shows(t *testing.T) {
+	// Before: only the 80 characters shown were compared, so these two responses read as the same.
+	long := strings.Repeat("a", 200)
+	older := jsonRec(200, map[string]any{"note": long + "1"})
+	newer := jsonRec(200, map[string]any{"note": long + "2"})
+
+	d := respdiff.Compare(older, newer, respdiff.Options{})
+
+	if d.Same() || len(d.Body) != 1 || d.Body[0].Path != "$.note" || d.Body[0].Kind != respdiff.Changed {
+		t.Fatalf("got %q", paths(d.Body))
+	}
+}
+
+func TestCompare_should_mask_a_credential_inside_an_added_object_and_leave_the_responses_as_they_were(t *testing.T) {
+	// Arrange
+	added := map[string]any{"user": "sam", "password": "fake-not-real"}
+	older := jsonRec(200, map[string]any{"items": []any{}})
+	newer := jsonRec(200, map[string]any{"items": []any{added}})
+
+	// Act
+	d := respdiff.Compare(older, newer, respdiff.Options{})
+
+	// Assert
+	if len(d.Body) != 1 || strings.Contains(d.Body[0].New, "fake-not-real") || !strings.Contains(d.Body[0].New, "(redacted)") || d.Hidden != 1 {
+		t.Fatalf("got %q, hidden %d", paths(d.Body), d.Hidden)
+	}
+	if added["password"] != "fake-not-real" {
+		t.Fatalf("the response was changed: %v", added)
+	}
+}

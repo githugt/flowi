@@ -4,6 +4,7 @@ package vm
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 
@@ -36,7 +37,7 @@ func ScanFlow(f model.Flow) FlowVars {
 	collectWrites(f.Nodes, set)
 	read := matches(varReadPattern, string(text))
 	v := FlowVars{
-		Set:     sortedKeys(set),
+		Set:     slices.Sorted(maps.Keys(set)),
 		Read:    read,
 		Secrets: matches(secretPattern, string(text)),
 	}
@@ -53,15 +54,12 @@ func ScanFlow(f model.Flow) FlowVars {
 // collectUses records, for every step at any depth, the variables it writes and the ones its own text reads. A
 // container's own text leaves out its children (they are listed on their own), and a set step's target is a write, not a read.
 func collectUses(list []model.Node, writers, readers map[string][]string) {
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		for _, name := range writesOf(n) {
 			writers[name] = appendOnce(writers[name], n.ID)
 		}
 		for _, name := range matches(varReadPattern, ownText(n)) {
 			readers[name] = appendOnce(readers[name], n.ID)
-		}
-		for _, child := range n.Children() {
-			collectUses(child, writers, readers)
 		}
 	}
 }
@@ -84,12 +82,9 @@ func ownText(n model.Node) string {
 }
 
 func collectWrites(list []model.Node, set map[string]bool) {
-	for _, n := range list {
+	for n := range model.Walk(list) {
 		for _, name := range writesOf(n) {
 			set[name] = true
-		}
-		for _, child := range n.Children() {
-			collectWrites(child, set)
 		}
 	}
 }
@@ -118,14 +113,5 @@ func matches(re *regexp.Regexp, text string) []string {
 	for _, m := range re.FindAllStringSubmatch(text, -1) {
 		seen[m[1]] = true
 	}
-	return sortedKeys(seen)
-}
-
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
+	return slices.Sorted(maps.Keys(seen))
 }

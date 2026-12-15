@@ -5,6 +5,8 @@ package flowi
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -67,18 +69,22 @@ func ProblemHost(d diag.Diagnostic) string {
 }
 
 // IgnoredProblems lists what the collection has chosen not to be told about, in the order of its file.
-func (w *Workspace) IgnoredProblems(collection model.ID) ([]IgnoreRule, error) {
+func (fa Analysis) IgnoredProblems(collection model.ID) ([]IgnoreRule, error) {
+	w := fa.w
+
 	root, err := w.collectionRoot(collection)
 	if err != nil {
 		return nil, err
 	}
-	rules, _ := readIgnoreFile(filepath.Join(root, IgnoredProblemsFile))
-	return rules, nil
+	rules, _, err := readIgnoreFile(filepath.Join(root, IgnoredProblemsFile))
+	return rules, err
 }
 
 // IgnoreProblem adds rule to the collection's ignored problems: the problem is left out of Validate and of the spec
 // findings from then on. A rule that is already there is not added twice.
-func (w *Workspace) IgnoreProblem(collection model.ID, rule IgnoreRule) error {
+func (fa Analysis) IgnoreProblem(collection model.ID, rule IgnoreRule) error {
+	w := fa.w
+
 	if rule.Code == "" || diag.DefaultSeverity(rule.Code) == diag.SeverityError || !knownCode(rule.Code) {
 		return ErrNotIgnorable
 	}
@@ -92,7 +98,9 @@ func (w *Workspace) IgnoreProblem(collection model.ID, rule IgnoreRule) error {
 }
 
 // StopIgnoringProblem takes rule out of the collection's ignored problems: it is reported again.
-func (w *Workspace) StopIgnoringProblem(collection model.ID, rule IgnoreRule) error {
+func (fa Analysis) StopIgnoringProblem(collection model.ID, rule IgnoreRule) error {
+	w := fa.w
+
 	rule.File = filepath.ToSlash(rule.File)
 	return w.changeIgnored(collection, func(rules []IgnoreRule) []IgnoreRule {
 		return slices.DeleteFunc(rules, func(r IgnoreRule) bool { return r == rule })
@@ -108,8 +116,16 @@ func (w *Workspace) changeIgnored(collection model.ID, change func([]IgnoreRule)
 	if err != nil {
 		return err
 	}
+	return w.applyIgnoreChange(root, change)
+}
+
+// applyIgnoreChange rewrites the ignore file of the collection at root with change applied to its rules.
+func (w *Workspace) applyIgnoreChange(root string, change func([]IgnoreRule) []IgnoreRule) error {
 	file := filepath.Join(root, IgnoredProblemsFile)
-	rules, old := readIgnoreFile(file)
+	rules, old, err := readIgnoreFile(file)
+	if err != nil {
+		return err // writing over a file that was not understood would lose what the person wrote in it
+	}
 	next := change(slices.Clone(rules))
 	if slices.Equal(next, rules) {
 		return nil
@@ -126,16 +142,22 @@ func (w *Workspace) changeIgnored(collection model.ID, change func([]IgnoreRule)
 	return store.Apply([]store.FileChange{{File: file, Old: old, New: renderIgnoreFile(next)}})
 }
 
-// readIgnoreFile reads the file; a missing or unreadable one ignores nothing. The text is returned for the change
-// record. An entry without a code, or with a code the program does not know, is left out.
-func readIgnoreFile(file string) ([]IgnoreRule, []byte) {
+// readIgnoreFile reads the file; a missing one ignores nothing and is not an error. The text is returned for the
+// change record. An entry without a code is left out.
+//
+// Before: a file that could not be read or parsed was treated as empty without a word, so one typo switched every
+// rule off and a later change overwrote the file. Now the error says which file and why; the rules are nil.
+func readIgnoreFile(file string) ([]IgnoreRule, []byte, error) {
 	data, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, nil
+	}
 	if err != nil {
-		return nil, nil
+		return nil, nil, fmt.Errorf("reading %s: %w", IgnoredProblemsFile, err)
 	}
 	root, err := yamldoc.Decode(data)
 	if err != nil {
-		return nil, data
+		return nil, data, fmt.Errorf("reading %s: it is not valid YAML, so none of its rules apply: %w", IgnoredProblemsFile, err)
 	}
 	list, _ := root["ignore"].([]any)
 	var out []IgnoreRule
@@ -149,7 +171,7 @@ func readIgnoreFile(file string) ([]IgnoreRule, []byte) {
 		}
 		out = append(out, IgnoreRule{Code: diag.Code(strings.TrimSpace(code)), File: filepath.ToSlash(strings.TrimSpace(file)), Host: strings.TrimSpace(host)})
 	}
-	return out, data
+	return out, data, nil
 }
 
 func renderIgnoreFile(rules []IgnoreRule) []byte {
@@ -184,7 +206,11 @@ func dropIgnored(l diag.List, roots []string) diag.List {
 		if root == "" {
 			continue
 		}
-		if r, _ := readIgnoreFile(filepath.Join(root, IgnoredProblemsFile)); len(r) > 0 {
+		r, _, err := readIgnoreFile(filepath.Join(root, IgnoredProblemsFile))
+		if err != nil {
+			slog.Warn("the ignored problems file could not be used; every problem is reported", "Event", "IgnoreFileUnusable", "Root", root, "Error", err)
+		}
+		if len(r) > 0 {
 			rules[root] = r
 		}
 	}

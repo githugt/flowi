@@ -192,3 +192,32 @@ func TestSettingsVM_ResetGroup_Given_a_failure_Then_reports_it_on_the_field(t *t
 		t.Fatalf("problem %q", got)
 	}
 }
+
+// Before: nothing in the app showed that validate_responses was a setting; it is drawn from the schema, so these
+// keep it there as a choice of off, warn and error.
+func TestSettingsVM_Given_the_schema_When_listed_Then_validate_responses_is_a_choice_of_off_warn_error(t *testing.T) {
+	s, _, _ := newSettingsVM(t, nil)
+
+	f := field(s, "validate_responses")
+
+	if f.Key.Name == "" || f.Value != "off" || !slices.Equal(f.Key.Enum, []string{"off", "warn", "error"}) {
+		t.Fatalf("field %+v", f)
+	}
+}
+
+func TestRequestVM_AvailableSettings_Given_validate_responses_When_listed_Then_http_gets_it_and_a_message_request_does_not(t *testing.T) {
+	http, _ := newRequestVM(t, sampleBackend())
+	msg := cloudRequest(t)
+	has := func(r *vm.Request) bool {
+		for _, a := range r.AvailableSettings() {
+			if a.Key == "validate_responses" {
+				return slices.Equal(a.Choices, []string{"off", "warn", "error"})
+			}
+		}
+		return false
+	}
+
+	if !has(http) || has(msg) {
+		t.Fatalf("http %v message %v", has(http), has(msg))
+	}
+}

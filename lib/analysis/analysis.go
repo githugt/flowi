@@ -3,6 +3,7 @@
 package analysis
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -154,7 +155,7 @@ func consumerWarnings(rep Report, u VersionUsage, c Consumer) diag.List {
 		}
 		at := diag.Location{File: r.File, Path: r.Path}
 		if r.Kind == ReadInput {
-			out = append(out, diag.New(diag.CodeContractInput, at, map[string]string{"node": cmpOr(r.ReaderName, r.Reader), "name": r.Target, "request": rep.named(), "version": u.Version}))
+			out = append(out, diag.New(diag.CodeContractInput, at, map[string]string{"node": cmp.Or(r.ReaderName, r.Reader), "name": r.Target, "request": rep.named(), "version": u.Version}))
 			continue
 		}
 		out = append(out, diag.New(diag.CodeContractBroken, at, map[string]string{
@@ -169,7 +170,7 @@ func consumerWarnings(rep Report, u VersionUsage, c Consumer) diag.List {
 func readerName(c Consumer, r Read) string {
 	switch {
 	case r.Reader != "":
-		return `node "` + cmpOr(r.ReaderName, r.Reader) + `"`
+		return `node "` + cmp.Or(r.ReaderName, r.Reader) + `"`
 	case c.Kind == KindRequest:
 		return "the request"
 	case c.Flow != "":

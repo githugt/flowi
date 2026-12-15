@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -112,21 +113,12 @@ func Write(w io.Writer, b Bundle) error {
 			return fmt.Errorf("writing %s: %w", sequenceName, err)
 		}
 	}
-	for _, name := range sortedKeys(b.Files) {
+	for _, name := range slices.Sorted(maps.Keys(b.Files)) {
 		if err := put(filesPrefix+name, b.Files[name]); err != nil {
 			return fmt.Errorf("writing %s: %w", name, err)
 		}
 	}
 	return zw.Close()
-}
-
-func sortedKeys(m map[string][]byte) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // ErrNotBundle is returned for a file that is not a bundle.

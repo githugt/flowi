@@ -1,28 +1,31 @@
 <script lang="ts">
-  import { windowPaste } from './lib/paste'
-  import { loadActive, rememberable, saveActive } from './lib/activetab'
-  import { watermarkHints } from './lib/watermark'
-  import { isMac } from './lib/commands'
-  import { createTabSaver } from './lib/tabsave'
-  import Button from './Button.svelte'
-  import { markerAt, slotAmong } from './lib/reorder'
-  import { screenOf } from './lib/screens'
-  import { pageCollection } from './lib/collectionpage'
+  import { windowPaste } from '$lib/request/paste'
+  import { loadActive, rememberable, saveActive } from '$lib/app/activetab'
+  import { watermarkHints } from '$lib/home/watermark'
+  import { isMac } from '$lib/menu/commands'
+  import { createTabSaver } from '$lib/app/tabsave'
+  import Button from './components/ui/Button.svelte'
+  import { markerAt, slotAmong } from '$lib/ui/reorder'
+  import { runnerScreen, screenOf } from '$lib/app/screens'
+  import { pageCollection } from '$lib/collection/collectionpage'
   import { onMount, tick } from 'svelte'
+  import { on } from '$lib/app/bus'
   import { SessionService, WorkspaceService } from '../bindings/github.com/githugt/flowi/app/internal/bridge'
-  import { closeNotice, closePlan, hasFolder, type CloseMode } from './lib/tabmenu'
-  import { app } from './lib/app.svelte'
-  import Sidebar from './Sidebar.svelte'
-  import Splitter from './Splitter.svelte'
-  import Rail from './Rail.svelte'
-  import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from './lib/sidebar'
-  import Verb from './Verb.svelte'
-  import Icon from './Icon.svelte'
-  import { ui, type MenuItem } from './lib/ui.svelte'
-  import { newMenu, promptNewEnvironment, rowDeleter } from './lib/menus'
-  import EnvOffers from './EnvOffers.svelte'
-  import { room } from './lib/motion'
-  import { tabLive, tabLiveWords } from './lib/tablive'
+  import { closeNotice, closePlan, hasFolder, type CloseMode } from '$lib/menu/tabmenu'
+  import { app } from '$lib/app/app.svelte'
+  import Sidebar from './components/shell/Sidebar.svelte'
+  import Splitter from './components/ui/Splitter.svelte'
+  import Rail from './components/shell/Rail.svelte'
+  import ViewSwitch from './components/ui/ViewSwitch.svelte'
+  import EnvPicker from './components/env/EnvPicker.svelte'
+  import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from '$lib/tree/sidebar'
+  import Verb from './components/display/Verb.svelte'
+  import Icon from './components/display/Icon.svelte'
+  import { ui } from '$lib/app/ui.svelte'
+  import { newMenu, promptNewEnvironment, rowDeleter } from '$lib/menu/menus'
+  import EnvOffers from './components/env/EnvOffers.svelte'
+  import { room } from '$lib/ui/motion'
+  import { tabLive, tabLiveWords } from '$lib/app/tablive'
 
   let sidebarWidth = $state(260)
 
@@ -51,13 +54,7 @@
     if (!was && collapsed && app.restored && app.sidebarMode === 'auto' && shouldExplainFold(store)) ui.toast(FOLD_NOTE)
   })
   // Ctrl+B and the palette fold or unfold it.
-  let seenToggles = app.sidebarToggles
-  $effect(() => {
-    const n = app.sidebarToggles
-    if (n === seenToggles) return
-    seenToggles = n
-    collapsed = !collapsed
-  })
+  onMount(() => on('toggle-sidebar', () => (collapsed = !collapsed)))
   // Pinning is for the kind of tab in front (a screen counts as a request tab).
   function pinOpen() {
     const kind = kindOf(app.active) === 'flow' ? 'flow' : 'request'
@@ -71,46 +68,32 @@
     savePins(store, pins)
     collapsed = true
   }
-  import FlowEditor from './FlowEditor.svelte'
-  import RequestEditor from './RequestEditor.svelte'
-  import Overlays from './Overlays.svelte'
-  import PasteOffer from './PasteOffer.svelte'
-  import HooksEditor from './HooksEditor.svelte'
-  import HomeScreen from './HomeScreen.svelte'
-  import Logo from './Logo.svelte'
-  import WelcomeScreen from './WelcomeScreen.svelte'
-  import AboutScreen from './AboutScreen.svelte'
-  import TelemetryScreen from './TelemetryScreen.svelte'
-  import TracingScreen from './TracingScreen.svelte'
-  import Announcements from './Announcements.svelte'
-  import Busy from './Busy.svelte'
-  import EnvEditor from './EnvEditor.svelte'
-  import { crashDetails } from './lib/crashtext'
-  import { copy } from './lib/clip'
-  import Footer from './Footer.svelte'
-  import SettingsScreen from './SettingsScreen.svelte'
-  import SecretsScreen from './SecretsScreen.svelte'
-  import ManagerScreen from './ManagerScreen.svelte'
-  import ImportScreen from './ImportScreen.svelte'
-  import SchedulesScreen from './SchedulesScreen.svelte'
-  import ReplayerScreen from './ReplayerScreen.svelte'
-  import BlueprintsScreen from './BlueprintsScreen.svelte'
-  import AuthsScreen from './AuthsScreen.svelte'
-  import TrashScreen from './TrashScreen.svelte'
-  import EnvCompareScreen from './EnvCompareScreen.svelte'
-  import EnvManageScreen from './EnvManageScreen.svelte'
-  import ChecksScreen from './ChecksScreen.svelte'
-  import CollectionScreen from './CollectionScreen.svelte'
-  import ChangesScreen from './ChangesScreen.svelte'
-  import { changesCollection } from './lib/changes'
-  import IconButton from './IconButton.svelte'
-  import { bandColour, envSwatch } from './lib/envcolours'
-  import { createAltTap, isWindows } from './lib/altmenu'
-  import { actionForKey, pageAnswersShortcuts } from './lib/mainmenu'
+  import FlowEditor from './components/flow/FlowEditor.svelte'
+  import RequestEditor from './components/request/RequestEditor.svelte'
+  import Overlays from './components/overlays/Overlays.svelte'
+  import PasteOffer from './components/request/PasteOffer.svelte'
+  import HooksEditor from './components/request/HooksEditor.svelte'
+  import HomeScreen from './components/screens/HomeScreen.svelte'
+  import Logo from './components/display/Logo.svelte'
+  import WelcomeScreen from './components/screens/WelcomeScreen.svelte'
+  import Announcements from './components/shell/Announcements.svelte'
+  import Busy from './components/display/Busy.svelte'
+  import EnvEditor from './components/env/EnvEditor.svelte'
+  import { crashDetails } from '$lib/app/crashtext'
+  import { copy } from '$lib/ui/clip'
+  import Footer from './components/shell/Footer.svelte'
+  import { runner } from '$lib/run/runnerstate.svelte'
+  import CollectionScreen from './components/screens/CollectionScreen.svelte'
+  import { changesCollection } from '$lib/collection/changes'
+  import IconButton from './components/ui/IconButton.svelte'
+  import { bandColour, envSwatch } from '$lib/env/envcolours'
+  import { createAltTap, isWindows } from '$lib/menu/altmenu'
+  import { actionForKey, pageAnswersShortcuts } from '$lib/menu/mainmenu'
+  import { afterClose, stripKey, tabStop } from '$lib/keys/stripkeys'
   import { Events } from '@wailsio/runtime'
-  import { loadZoom, saveZoom, zoomForKey } from './lib/zoom'
-  import { windowTitle } from './lib/wintitle'
-  import { windowKeyAction } from './lib/shortcuts'
+  import { loadZoom, saveZoom, zoomForKey } from '$lib/keys/zoom'
+  import { windowTitle } from '$lib/app/wintitle'
+  import { windowKeyAction } from '$lib/keys/shortcuts'
 
   onMount(() => app.init())
 
@@ -218,13 +201,18 @@
   // The picker takes the colour of the environment it shows, so a production one cannot be mistaken for a test one.
   const selectedSwatch = $derived(envSwatch(app.tree?.envColours?.[app.tree?.selected ?? '']))
   const band = $derived(bandColour(app.tree))
-  // The environment chip's menu: "No environment", each environment (the current one ticked), then a way to make one.
-  function environmentMenu(): MenuItem[] {
-    const selected = app.tree?.selected ?? ''
-    const choices = ['', ...(app.tree?.environments ?? [])]
-    const items: MenuItem[] = choices.map((name) => ({ label: name || 'No environment', checked: name === selected, run: () => app.selectEnvironment(name) }))
-    return [...items, { label: '', separator: true, run: () => {} }, { label: 'New environment…', run: promptNewEnvironment }, { label: 'Manage environments…', run: () => app.openScreen('screen:envmanage', 'Manage environments') }, { label: 'Compare environments…', run: () => app.openScreen('screen:envcompare', 'Compare environments') }]
+  // The environment chip's panel (EnvPicker): where it opens, when it is open.
+  let envPicker = $state<{ x: number; y: number } | null>(null)
+  const openEnvironment = (name: string) => {
+    const n = app.environmentNode(name)
+    if (n) void app.open(n)
   }
+  // A collection that comes to the front brings up the environment it is pinned to (lib/env/envpin).
+  $effect(() => {
+    app.active
+    app.tree
+    if (app.restored) app.followPin()
+  })
 
   // Tabs are reordered by dragging with the pointer (the browser's own drag and drop
   // is not reliable in the window's web view). A press only becomes a drag after a few pixels.
@@ -300,6 +288,28 @@
     e.preventDefault()
   }
 
+  // The strip is one tab stop (the tab in front, or the one with focus); the arrows, Home and End move focus and Enter or
+  // Space choose, as a click does. Delete closes the tab in focus. Ctrl+W is the menu's, not handled here.
+  let focusedTab = $state<string | null>(null)
+  const stop = $derived(tabStop(app.tabs.map((t) => t.node), focusedTab, app.active))
+  const tabOf = (el: EventTarget | null) => (el as HTMLElement | null)?.closest<HTMLElement>('[data-tab]')?.dataset.tab ?? null
+  const focusTab = (node: string) => strip?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(node)}"] .name`)?.focus()
+  function stripKeys(e: KeyboardEvent) {
+    const nodes = app.tabs.map((t) => t.node)
+    const node = tabOf(e.target)
+    const act = stripKey(e.key, node === null ? -1 : nodes.indexOf(node), nodes.length, { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, shift: e.shiftKey })
+    if (!act || node === null) return
+    e.preventDefault()
+    if (act.kind === 'focus') return focusTab(nodes[act.index])
+    // A tab with unsaved edits asks first, and the question has the focus; a clean one passes focus to its neighbour.
+    const next = afterClose(act.index, nodes.length)
+    if (next !== null && !app.isDirty(node)) focusTab(nodes[next])
+    void app.requestClose(node)
+  }
+  function stripFocusOut(e: FocusEvent) {
+    if (!strip?.contains(e.relatedTarget as Node | null)) focusedTab = null
+  }
+
   function tabUp() {
     if (tabDrag?.active) app.moveTabTo(tabDrag.node, tabDrag.slot)
     dragged = !!tabDrag?.active
@@ -309,6 +319,11 @@
     window.removeEventListener('pointercancel', tabUp)
   }
 </script>
+
+<!-- A screen that is not on the first paint is its own chunk; this shows for the moment it takes to load. -->
+{#snippet loading()}
+  <div class="opening" role="status" aria-busy="true"><span>Loading…</span></div>
+{/snippet}
 
 <svelte:window onpagehide={() => saveTabs.flush()} onpaste={onWindowPaste} />
 
@@ -327,10 +342,10 @@
       {#if !collapsed}
         <button class="home" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onpointerdown={(e) => e.stopPropagation()} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
       {/if}
-      <div class="strip" role="tablist" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} onscroll={measureOverflow} onwheel={stripWheel}>
+      <div class="strip" role="tablist" tabindex="-1" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} onscroll={measureOverflow} onwheel={stripWheel} onkeydown={stripKeys} onfocusin={(e) => (focusedTab = tabOf(e.target))} onfocusout={stripFocusOut}>
         {#each app.tabs as t (t.node)}
           {@const verb = t.kind === 'flow' ? 'FLOW' : app.requests[t.node]?.verb || app.find(t.node)?.method || ''}
-          {@const live = tabLive(t.node, app.lives, app.flows)}
+          {@const live = t.node === runnerScreen.id && runner.running ? 'running' : tabLive(t.node, app.lives, app.flows)}
           <div
             class="tab"
             class:active={t.node === app.active}
@@ -342,16 +357,16 @@
             onpointerdown={(e) => tabDown(e, t.node)}
             oncontextmenu={(e) => tabMenu(e, t.node)}
           >
-            <button class="name" role="tab" aria-selected={t.node === app.active} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
+            <button class="name" role="tab" aria-selected={t.node === app.active} aria-controls={t.node === app.active ? 'doc-body' : undefined} tabindex={t.node === stop ? 0 : -1} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
               <span class="dirty" class:on={app.isDirty(t.node)}>●</span>
               <span class="lead">
-                {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size={14} />{/if}
+                {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size="sm" />{/if}
                 <!-- A badge on the verb, so a connection opening moves nothing. Only while it is live does it pulse. -->
                 {#if live}<span class="livedot" aria-hidden="true"></span>{/if}
               </span>
               <span class="title">{app.find(t.node)?.label ?? t.label}</span>{#if live}<span class="sr-only">, {tabLiveWords(live)}</span>{/if}
             </button>
-            <span class="x"><IconButton icon="close" size={12} label="Close {app.find(t.node)?.label ?? t.label}" onclick={() => app.requestClose(t.node)} /></span>
+            <span class="x"><IconButton icon="close" size="xs" label="Close {app.find(t.node)?.label ?? t.label}" tabindex={-1} onclick={() => app.requestClose(t.node)} /></span>
           </div>
         {/each}
       </div>
@@ -360,16 +375,17 @@
         {@const strip0 = strip?.getBoundingClientRect()}
         <div class="dropmark" style:left={`${tabDrag.markX}px`} style:top={`${strip0?.top ?? 0}px`} style:height={`${strip0?.height ?? 0}px`} aria-hidden="true"><span>Drop here</span></div>
         <div class="ghost" style:left={`${tabDrag.x + 12}px`} style:top={`${tabDrag.y + 10}px`} aria-hidden="true">
-          {#if screenOf(tabDrag.node)}<Icon name={screenOf(tabDrag.node)!.icon} size={14} />{/if}
+          {#if screenOf(tabDrag.node)}<Icon name={screenOf(tabDrag.node)!.icon} size="sm" />{/if}
           {app.find(tabDrag.node)?.label ?? t?.label}
         </div>
       {/if}
       <div class="fixed">
         <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu({ x: r.left, y: r.bottom + 4 })) }}><Icon name="plus" /></button>
+        {#if app.settings?.appearance.viewSwitch !== false}<ViewSwitch />{/if}
         {#if app.tree}
           <!-- Always shown, even with no environments yet: it is where a new user learns they need one. -->
-          <button class="envsel" class:none={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="menu"
-            onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, environmentMenu()) }}>
+          <button class="envsel" class:none={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="dialog"
+            onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); envPicker = { x: r.right, y: r.bottom + 4 } }}>
             <span class="envdot" aria-hidden="true"></span>
             <span class="envname">{app.tree.selected || 'No environment'}</span>
             <svg class="envchev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
@@ -380,7 +396,7 @@
     {#if band}<div class="envband" style:--env={band} role="presentation" title="The environment in use is tinted"></div>{/if}
     <!-- Below the tab strip, not above it: the window's top 40 points are its (invisible) title bar. -->
     <EnvOffers />
-    <main class="body">
+    <main class="body" id="doc-body">
       {#key tab?.node}
       <svelte:boundary onerror={(e) => console.error('a tab failed to display', e)}>
       {#if tab && tab.kind === 'flow' && app.flows[tab.node]}
@@ -404,39 +420,43 @@
       {:else if tab && tab.node === 'screen:welcome'}
         <WelcomeScreen />
       {:else if tab && tab.node === 'screen:about'}
-        <AboutScreen />
+        {#await import('./components/screens/AboutScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:telemetry'}
-        <TelemetryScreen />
+        {#await import('./components/screens/TelemetryScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:tracing'}
-        <TracingScreen />
+        {#await import('./components/screens/TracingScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:settings'}
-        <SettingsScreen />
+        {#await import('./components/screens/SettingsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:secrets'}
-        <SecretsScreen />
+        {#await import('./components/screens/SecretsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:auths'}
-        <AuthsScreen />
+        {#await import('./components/screens/AuthsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:connections'}
+        {#await import('./components/screens/ConnectionsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:blueprints'}
-        <BlueprintsScreen />
+        {#await import('./components/screens/BlueprintsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:trash'}
-        <TrashScreen />
+        {#await import('./components/screens/TrashScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:envmanage'}
-        <EnvManageScreen />
+        {#await import('./components/screens/EnvManageScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:envcompare'}
-        <EnvCompareScreen />
+        {#await import('./components/screens/EnvCompareScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:checks'}
-        <ChecksScreen />
+        {#await import('./components/screens/ChecksScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && changesCollection(tab.node)}
-        {#key tab.node}<ChangesScreen node={tab.node} />{/key}
+        {#key tab.node}{#await import('./components/screens/ChangesScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && pageCollection(tab.node)}
         {#key tab.node}<CollectionScreen node={tab.node} />{/key}
+      {:else if tab && tab.node === runnerScreen.id}
+        {#await import('./components/screens/RunnerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:replayer'}
-        <ReplayerScreen />
+        {#await import('./components/screens/ReplayerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:schedules'}
-        <SchedulesScreen />
+        {#await import('./components/screens/SchedulesScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:import'}
-        <ImportScreen />
+        {#await import('./components/screens/ImportScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:manager'}
-        <ManagerScreen />
+        {#await import('./components/screens/ManagerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab}
         <div class="empty" role="status"><strong>{tab.label}</strong> cannot be shown in this window.<br /><Button small onclick={() => app.requestClose(tab.node)}>Close tab</Button></div>
       {:else if !app.restored}
@@ -465,31 +485,37 @@
     <Footer />
   </section>
 </div>
+{#if envPicker && app.tree}
+  <EnvPicker x={envPicker.x} y={envPicker.y} names={app.tree.environments} colours={app.tree.envColours ?? {}} selected={app.tree.selected} pinned={app.envPins[app.activeCollection] ?? ''} collection={app.activeCollectionLabel}
+    onselect={(n) => app.selectEnvironment(n)} onopen={openEnvironment} onpin={(n) => app.pinEnvironment(n)} onunpin={() => app.unpinEnvironment()} onnew={promptNewEnvironment}
+    onmanage={() => app.openScreen('screen:envmanage', 'Manage environments')} oncompare={() => app.openScreen('screen:envcompare', 'Compare environments')} onclose={() => (envPicker = null)} />
+{/if}
 <Overlays />
 <PasteOffer />
 
 <style>
-  .shell { display: flex; height: 100%; }
+  /* The frame (sidebar, tab strip, footer) is one background and the work is a surface laid on it (.body).
+     Before: every part was a near-identical grey split by hairlines, so nothing read as the place to work. */
+  .shell { display: flex; height: 100%; background: var(--chrome); }
   .crashed { margin: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--fail) 45%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--fail) 8%, transparent); }
   .crashed p { margin: 0 0 var(--sp-2); }
   .crashed .row { display: flex; gap: var(--sp-2); }
   section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* The window's buttons sit over the top-left corner, which the rail is too narrow to clear. */
-  .folded .tabs { padding-left: 48px; }
+  .folded .tabs { padding-left: calc(var(--sp-8) + var(--sp-4)); }
   .tabs {
     height: 44px;
     flex: none;
     display: flex;
-    align-items: flex-end;
-    background: var(--chrome);
+    align-items: center;
     --wails-draggable: drag;
   }
-  .envband { height: 2px; flex: none; background: var(--env); }
+  .envband { height: 2px; flex: none; margin: calc(var(--sp-1) * -1) var(--sp-5) var(--sp-0-5) var(--sp-3); border-radius: var(--r-pill); background: var(--env); }
   /* The way back to Home, ahead of the tabs and outside their scrolling strip, so it is always there. */
-  .home { flex: none; align-self: center; --wails-draggable: no-drag; margin: 0 0 0 8px; padding: 4px; display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-md); opacity: 0.85; }
+  .home { flex: none; align-self: center; --wails-draggable: no-drag; margin: 0 0 0 var(--sp-2); padding: var(--sp-1); display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-md); opacity: 0.85; }
   .home:hover { background: var(--tint-hover); opacity: 1; }
   .home.on { background: var(--tint-sel); opacity: 1; }
-  .strip { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; align-self: stretch; }
+  .strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-1); overflow-x: auto; scrollbar-width: none; align-self: stretch; }
   .strip::-webkit-scrollbar { display: none; }
   /* A soft edge where more tabs are scrolled out of sight. A mask reads only alpha, so black is opaque, not a colour. */
   .strip.fade-right { mask-image: linear-gradient(to right, black calc(100% - 32px), transparent); }
@@ -501,28 +527,27 @@
     align-items: center;
     max-width: 240px;
     border: 1px solid transparent;
-    border-bottom: 0;
-    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    border-radius: var(--r-md);
     --wails-draggable: no-drag;
     transition: background-color var(--t-fast) var(--ease-out);
   }
   .tab.dragging { opacity: 0.35; cursor: grabbing; }
   .ghost {
-    position: fixed; z-index: var(--z-drag); pointer-events: none; display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+    position: fixed; z-index: var(--z-drag); pointer-events: none; display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-3);
     background: var(--raised); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r-md); box-shadow: var(--shadow); white-space: nowrap;
   }
   .dropmark { position: fixed; z-index: var(--z-drag-mark); width: 2px; margin-left: -1px; background: var(--accent); border-radius: 1px; pointer-events: none; }
   .dropmark span {
     /* Left of the marker: the ghost trails the pointer to the right and hid a centred label. */
-    position: absolute; top: 100%; right: 0; transform: translate(-4px, 4px); padding: 1px 6px; white-space: nowrap;
-    font-size: var(--fs-xs); color: var(--on-accent); background: var(--accent); border-radius: var(--r-sm);
+    position: absolute; top: 100%; right: 0; transform: translate(-4px, 4px); padding: 1px var(--sp-1-5); white-space: nowrap;
+    font-size: var(--fs-sm); color: var(--on-accent); background: var(--accent); border-radius: var(--r-sm);
   }
   /* A tab that is opening keeps its title at full size while its width grows, so the text does not re-flow. */
   .tab:global([data-moving]) .name { flex-shrink: 0; }
   .tab:hover { background: var(--tint-hover); }
-  .tab.active { background: var(--bg); border-color: var(--line); margin-bottom: -1px; position: relative; z-index: 2; }
+  .tab.active { background: var(--bg); border-color: var(--line); box-shadow: var(--shadow-soft); }
   .tab button { background: none; border: 0; color: var(--text); font: inherit; }
-  .tab .name { display: flex; align-items: center; gap: 6px; padding: 8px 6px 8px 8px; min-width: 0; }
+  .tab .name { display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-1-5) var(--sp-1-5) var(--sp-2); min-width: 0; }
   .tab:not(.active) .name { color: var(--muted); }
   .lead { position: relative; display: inline-flex; align-items: center; }
   /* A green dot on the corner of a tab with a live connection or a running flow. The ring around it is the tab's own
@@ -534,20 +559,24 @@
   @keyframes livepulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(3); opacity: 0; } }
   .tab .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The edited dot's room is always kept, so editing never resizes a tab. */
-  .dirty { width: 8px; font-size: 8px; color: var(--dirty); visibility: hidden; }
+  .dirty { width: 8px; font-size: var(--fs-sm); color: var(--dirty); visibility: hidden; }
   .dirty.on { visibility: visible; }
-  .tab .x { display: flex; padding-right: var(--sp-1); }
-  .fixed { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 8px 6px; --wails-draggable: no-drag; }
-  .plus { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); padding: 3px 5px; display: grid; place-items: center; }
+  /* Close shows on the open tab, under the pointer and with the keyboard in the tab; its room is always kept, so
+     pointing at a tab never resizes it. Before: every tab drew its own cross. */
+  .tab .x { display: flex; padding-right: var(--sp-1); opacity: 0; }
+  .tab.active .x, .tab:hover .x, .tab:focus-within .x { opacity: 1; }
+  @media (hover: none) { .tab .x { opacity: 1; } }
+  .fixed { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); padding: 0 var(--sp-2-5) 0 var(--sp-1-5); --wails-draggable: no-drag; }
+  .plus { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1) var(--sp-1-5); display: grid; place-items: center; }
   .plus:hover { color: var(--text); border-color: var(--accent); }
   .envsel.tinted { background: color-mix(in srgb, var(--env) 30%, var(--bg)); border-color: var(--env); }
   .envsel.none { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
-  .envsel { display: flex; align-items: center; gap: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; padding: 3px 8px 3px 10px; max-width: 180px; }
+  .envsel { display: flex; align-items: center; gap: var(--sp-1-5); background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-2-5); max-width: 180px; }
   .envdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--env, var(--muted)); }
   .envsel.none .envdot { background: var(--warn); }
   .envname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .envchev { flex: none; color: var(--muted); }
-  .body { flex: 1; min-height: 0; position: relative; background: var(--bg); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .body { flex: 1; min-height: 0; position: relative; overflow: hidden; margin-right: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-soft); }
   .empty { color: var(--muted); text-align: center; margin-top: 20vh; }
   .watermark { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); margin-top: 16vh; color: var(--muted); }
   .watermark :global(svg) { opacity: 0.5; }
@@ -555,7 +584,7 @@
   .watermark dl { display: grid; grid-template-columns: auto auto; gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-sm); }
   .watermark dt { text-align: right; }
   .watermark dd { margin: 0; }
-  .watermark kbd { font-family: var(--mono); padding: 1px 6px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
+  .watermark kbd { font-family: var(--mono); padding: 1px var(--sp-1-5); border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
   .opening { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); margin-top: 20vh; color: var(--muted); }
-  .err { position: absolute; left: 16px; bottom: 16px; color: var(--fail); display: flex; align-items: center; gap: 8px; }
+  .err { position: absolute; left: 16px; bottom: 16px; color: var(--fail-text); display: flex; align-items: center; gap: var(--sp-2); }
 </style>

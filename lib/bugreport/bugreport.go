@@ -251,8 +251,8 @@ func (b *builder) headerBlock(title string, hs []engine.Header) {
 // bodyText is the body as text with credential-named JSON fields masked, and how it was cut ("" when it was not).
 func (b *builder) bodyText(body engine.Body, side string) (text, cut string) {
 	switch {
-	case body.JSON != nil:
-		redacted, n := importers.RedactJSON(body.JSON)
+	case body.Parsed() != nil:
+		redacted, n := importers.RedactJSON(body.Parsed())
 		if n > 0 {
 			b.note(fmt.Sprintf("%d JSON field%s named like a credential (%s body)", n, plural(n), side))
 		}

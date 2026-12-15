@@ -142,6 +142,11 @@ func formatOf(v string) string {
 }
 
 func isDateTime(v string) bool {
+	// RFC 3339 has the year, a dash at 4 and a T at 10, so most text is turned away here. Before: time.Parse ran on
+	// every string of every response and built an error for each one that was not a date.
+	if len(v) < len("2006-01-02T15:04:05Z") || v[4] != '-' || v[10] != 'T' {
+		return false
+	}
 	_, err := time.Parse(time.RFC3339, v)
 	return err == nil
 }
@@ -169,6 +174,9 @@ func isUUID(v string) bool {
 // isEmail wants a plain address with a dotted domain; a display name or a
 // bare local@host is not one.
 func isEmail(v string) bool {
+	if !strings.Contains(v, "@") { // an address has one; this skips the parser for nearly every string
+		return false
+	}
 	a, err := mail.ParseAddress(v)
 	if err != nil || a.Address != v {
 		return false
@@ -178,6 +186,14 @@ func isEmail(v string) bool {
 }
 
 func isURI(v string) bool {
+	if !hasPrefixFold(v, "http://") && !hasPrefixFold(v, "https://") { // the only schemes that count, and they need "//"
+		return false
+	}
 	u, err := url.Parse(v)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// hasPrefixFold is strings.HasPrefix ignoring case.
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }

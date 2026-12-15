@@ -193,60 +193,80 @@ func ConvertVersion(v model.RequestVersion, id string) (model.RequestVersion, []
 
 // carryOf reads what v has that another type could take, and notes what only its own type uses.
 func carryOf(v model.RequestVersion) carry {
-	var c carry
 	switch {
 	case v.GRPC != nil:
-		g := v.GRPC
-		c.address, c.body, c.headers = g.Server, g.Body, v.Headers
-		if g.Method != "" {
-			c.lost = append(c.lost, "the method "+g.Method)
-		}
-		if len(g.Proto) > 0 || len(g.Import) > 0 {
-			c.lost = append(c.lost, "the proto files")
-		}
+		return carryOfGRPC(v)
 	case v.Async != nil:
-		a := v.Async
-		if AsyncHeadersAreConnection(a.Protocol) {
-			c.address, c.headers = model.TargetURL(a.Protocol, a.Server, a.Channel), v.Headers
-		} else if a.Server != "" || a.Channel != "" {
-			c.lost = append(c.lost, "the server and "+strings.ToLower(model.AsyncEndpointHint(a.Protocol).Channel))
-		}
-		if a.Send != nil {
-			c.body = a.Send.Body
-			if !AsyncHeadersAreConnection(a.Protocol) {
-				c.headers = a.Send.Headers
-			}
-		}
-		if len(a.Binding) > 0 {
-			c.lost = append(c.lost, "the protocol's options")
-		}
-		if a.Receive != nil && (a.Receive.Count != 0 || a.Receive.Timeout > 0 || a.Receive.Match != "") {
-			c.lost = append(c.lost, "what it waits for")
-		}
+		return carryOfAsync(v)
 	case v.SQL() != nil:
-		d := v.SQL()
-		if strings.TrimSpace(d.Query) != "" {
-			c.lost = append(c.lost, "the query")
+		return carryOfSQL(*v.SQL())
+	}
+	return carryOfHTTP(v)
+}
+
+func carryOfGRPC(v model.RequestVersion) carry {
+	var c carry
+	g := v.GRPC
+	c.address, c.body, c.headers = g.Server, g.Body, v.Headers
+	if g.Method != "" {
+		c.lost = append(c.lost, "the method "+g.Method)
+	}
+	if len(g.Proto) > 0 || len(g.Import) > 0 {
+		c.lost = append(c.lost, "the proto files")
+	}
+	return c
+}
+
+func carryOfAsync(v model.RequestVersion) carry {
+	var c carry
+	a := v.Async
+	if AsyncHeadersAreConnection(a.Protocol) {
+		c.address, c.headers = model.TargetURL(a.Protocol, a.Server, a.Channel), v.Headers
+	} else if a.Server != "" || a.Channel != "" {
+		c.lost = append(c.lost, "the server and "+strings.ToLower(model.AsyncEndpointHint(a.Protocol).Channel))
+	}
+	if a.Send != nil {
+		c.body = a.Send.Body
+		if !AsyncHeadersAreConnection(a.Protocol) {
+			c.headers = a.Send.Headers
 		}
-		if d.Server != "" {
-			c.lost = append(c.lost, "where the data is")
+	}
+	if len(a.Binding) > 0 {
+		c.lost = append(c.lost, "the protocol's options")
+	}
+	if a.Receive != nil && (a.Receive.Count != 0 || a.Receive.Timeout > 0 || a.Receive.Match != "") {
+		c.lost = append(c.lost, "what it waits for")
+	}
+	return c
+}
+
+func carryOfSQL(d model.Dataset) carry {
+	var c carry
+	if strings.TrimSpace(d.Query) != "" {
+		c.lost = append(c.lost, "the query")
+	}
+	if d.Server != "" {
+		c.lost = append(c.lost, "where the data is")
+	}
+	if len(d.Params) > 0 {
+		c.lost = append(c.lost, "the query's values")
+	}
+	return c
+}
+
+func carryOfHTTP(v model.RequestVersion) carry {
+	var c carry
+	c.address, c.body, c.headers, c.query = v.URL, v.Body, v.Headers, v.Query
+	if g := v.Body.GraphQL; g != nil {
+		// Another type has no GraphQL body: the operation travels as the JSON it is sent as.
+		c.body = model.Body{}
+		if !g.IsZero() {
+			c.body.JSON = graphQLPayloadJSON(*g)
 		}
-		if len(d.Params) > 0 {
-			c.lost = append(c.lost, "the query's values")
-		}
-	default:
-		c.address, c.body, c.headers, c.query = v.URL, v.Body, v.Headers, v.Query
-		if g := v.Body.GraphQL; g != nil {
-			// Another type has no GraphQL body: the operation travels as the JSON it is sent as.
-			c.body = model.Body{}
-			if !g.IsZero() {
-				c.body.JSON = graphQLPayloadJSON(*g)
-			}
-		}
-		// GET and POST are what any type implies (a message is sent, a body is posted), so only another method is noted.
-		if m := strings.ToUpper(v.Method); m != "" && m != "GET" && m != "POST" {
-			c.method = m
-		}
+	}
+	// GET and POST are what any type implies (a message is sent, a body is posted), so only another method is noted.
+	if m := strings.ToUpper(v.Method); m != "" && m != "GET" && m != "POST" {
+		c.method = m
 	}
 	return c
 }

@@ -23,6 +23,7 @@ func (c *Codec) DecodeWorkspace(file string, data []byte) (model.Workspace, diag
 	ws.Collections = m.mounts()
 	ws.Schedules = m.schedules()
 	ws.EnvironmentGroups = m.stringList("environment_groups")
+	ws.Connections = m.connections()
 	ws.Settings = c.settingsChild(d, m, settings.LayerWorkspace)
 	m.closeStrict()
 	return ws, d.diags
@@ -107,6 +108,7 @@ func (c *Codec) EncodeWorkspace(ws model.Workspace) ([]byte, error) {
 	o.put("collections", mounts)
 	o.put("schedules", encodeSchedules(ws.Schedules))
 	o.put("environment_groups", stringsToYAML(ws.EnvironmentGroups))
+	o.put("connections", encodeConnections(ws.Connections))
 	o.put("settings", c.encodeSettings(ws.Settings))
 	return marshal(o.items)
 }

@@ -56,6 +56,17 @@ exec flowi export arazzo arazzo/fetchName -o out.arazzo.yaml
 exists out.arazzo.yaml
 grep 'workflowId: fetchName' out.arazzo.yaml
 
+# export openapi writes the generated description; asyncapi needs message requests.
+exec flowi export openapi
+stdout '^openapi: '
+stdout 'getPet'
+exec flowi export openapi --collection pets -o out.openapi.yaml
+exists out.openapi.yaml
+grep 'openapi:' out.openapi.yaml
+! exec flowi export asyncapi
+stderr 'no AsyncAPI description'
+! exec flowi export openapi --collection nope
+
 # Documents of the wrong kind are refused.
 ! exec flowi import arazzo pets.yaml --collection pets
 stderr 'FLW-IMPORT-002'

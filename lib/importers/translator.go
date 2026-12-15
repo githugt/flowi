@@ -3,6 +3,7 @@
 package importers
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -133,4 +134,54 @@ func (t *Translator) AuthBlock(scheme string, pairs ...string) *model.Auth {
 		a.Params = append(a.Params, model.KeyValue{Key: name, Value: value})
 	}
 	return a
+}
+
+// AuthField maps one parameter of an auth block (Key, the model's name) to the source document's field (Src).
+type AuthField struct {
+	Key, Src string
+	// Plain marks a value that is not a credential and not run through the importer's reference rewrite.
+	Plain bool
+	// Algorithm lower-cases the value and drops its dashes ("HMAC-SHA256" is "hmacsha256").
+	Algorithm bool
+}
+
+// AuthRule is how one source auth type becomes an auth block: the scheme and its fields.
+type AuthRule struct {
+	Scheme string
+	Fields []AuthField
+}
+
+// SetAuthBlock puts the auth block that rule describes on v. get reads a source field; its plain argument is the
+// field's Plain flag, so an importer can leave plain fields out of its {{ _.x }} rewrite.
+func (t *Translator) SetAuthBlock(v *model.RequestVersion, rule AuthRule, get func(src string, plain bool) string) {
+	pairs := make([]string, 0, 2*len(rule.Fields))
+	for _, f := range rule.Fields {
+		val := get(f.Src, f.Plain)
+		if f.Algorithm {
+			val = strings.ToLower(strings.ReplaceAll(val, "-", ""))
+		}
+		pairs = append(pairs, f.Key, val)
+	}
+	v.Auth = t.AuthBlock(rule.Scheme, pairs...)
+}
+
+// SetBearer adds the Authorization header of a bearer token to v.
+func (t *Translator) SetBearer(v *model.RequestVersion, token string) {
+	v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Bearer(token)})
+}
+
+// SetBasic adds the Authorization header of basic authentication to v.
+func (t *Translator) SetBasic(v *model.RequestVersion, user, password string) {
+	v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: t.Basic(user, password)})
+}
+
+// SetAPIKey adds an API key to v, to the query when inQuery and to the headers otherwise. An empty key is api_key.
+func (t *Translator) SetAPIKey(v *model.RequestVersion, key, value string, inQuery bool) {
+	key = cmp.Or(key, "api_key")
+	kv := model.KeyValue{Key: key, Value: t.APIKey(key, value)}
+	if inQuery {
+		v.Query = append(v.Query, kv)
+		return
+	}
+	v.Headers = append(v.Headers, kv)
 }

@@ -8,6 +8,7 @@
 package bruno
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -221,7 +222,7 @@ func (im *importer) request(file string) {
 	if !ok {
 		return
 	}
-	req.Path = im.taken.Unique(cmpOr(requestPath(file), "request"))
+	req.Path = im.taken.Unique(cmp.Or(requestPath(file), "request"))
 	it.Name = req.Path
 	im.result.Requests = append(im.result.Requests, req)
 }
@@ -240,7 +241,7 @@ func (im *importer) environments() {
 }
 
 func environment(it *importers.Item, file string, blocks []block) model.Environment {
-	env := model.Environment{Meta: model.Meta{Name: cmpOr(importers.FileName(strings.ToLower(strings.TrimSuffix(path.Base(file), ".bru"))), "bruno")}}
+	env := model.Environment{Meta: model.Meta{Name: cmp.Or(importers.FileName(strings.ToLower(strings.TrimSuffix(path.Base(file), ".bru"))), "bruno")}}
 	var secrets []string
 	if b, ok := find(blocks, "vars:secret"); ok {
 		secrets = b.list
@@ -272,11 +273,4 @@ func secretNames(blocks []block, declared []string) []string {
 		}
 	}
 	return out
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

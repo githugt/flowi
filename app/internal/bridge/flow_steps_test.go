@@ -3,6 +3,7 @@
 package bridge_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -51,12 +52,34 @@ func TestFlowService_ConvertStep_Given_an_unknown_step_Then_it_is_refused(t *tes
 	}
 }
 
-func TestFlowView_Steps_Then_the_popup_gets_the_thirteen_entries(t *testing.T) {
-	_, v, _ := openSignup(t)
+func TestFlowService_Catalogs_Then_the_popup_gets_the_thirteen_entries_and_the_palette_every_type(t *testing.T) {
+	flows, _, _ := openSignup(t)
 
-	if len(v.Steps) != 13 || v.Steps[0].Name != "Request" || v.Steps[0].Description == "" {
-		t.Fatalf("steps %+v", v.Steps)
+	c := flows.Catalogs()
+
+	if len(c.Steps) != 13 || c.Steps[0].Name != "Request" || c.Steps[0].Description == "" || len(c.Palette) == 0 {
+		t.Fatalf("catalogs %+v", c)
 	}
+}
+
+// Before: every FlowView carried the palette and the step popup's list, and a view goes out on every edit.
+func TestFlowView_Given_an_open_flow_Then_it_carries_no_static_catalog(t *testing.T) {
+	flows, v, _ := openSignup(t)
+
+	view, _ := json.Marshal(v)
+	catalogs, _ := json.Marshal(flows.Catalogs())
+
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(view, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := keys["palette"]; has {
+		t.Fatal("the view still carries the palette")
+	}
+	if _, has := keys["steps"]; has {
+		t.Fatal("the view still carries the step list")
+	}
+	t.Logf("each flow view is %d bytes smaller: that is the size of the catalogs", len(catalogs))
 }
 
 func TestFlowService_SetColor_Given_a_colour_Then_the_card_carries_it_and_undo_takes_it_back(t *testing.T) {
@@ -80,6 +103,44 @@ func TestFlowService_SetColor_Given_an_unknown_colour_Then_it_is_refused(t *test
 
 	if err := flows.SetColor(v.Node, "b", "chartreuse"); err == nil {
 		t.Fatal("expected an error")
+	}
+}
+
+func TestFlowService_SetNote_Given_text_Then_the_card_carries_it_and_undo_takes_it_back(t *testing.T) {
+	// Arrange
+	flows, v, pub := openSignup(t)
+
+	// Act
+	err := flows.SetNote(v.Node, "b", "why this runs second")
+	noted := lastView(pub).Cards["b"].Note
+	flows.Undo(v.Node)
+	cleared := lastView(pub).Cards["b"].Note
+
+	// Assert
+	// Before: a step could carry no note.
+	if err != nil || noted != "why this runs second" || cleared != "" {
+		t.Fatalf("err %v noted %q cleared %q", err, noted, cleared)
+	}
+}
+
+func TestFlowService_Group_Given_two_selected_steps_Then_the_view_has_one_frame_with_both_and_ungroup_removes_it(t *testing.T) {
+	// Arrange
+	flows, v, pub := openSignup(t)
+	flows.Select(v.Node, "a")
+	flows.ToggleSelect(v.Node, "b")
+
+	// Act
+	id, err := flows.Group(v.Node, "session")
+	framed := lastView(pub).Diagram.Groups
+	errUngroup := flows.Ungroup(v.Node, "b")
+	after := lastView(pub).Diagram.Groups
+
+	// Assert
+	if err != nil || id != "a" || len(framed) != 1 || framed[0].Name != "session" || len(framed[0].Steps) != 2 {
+		t.Fatalf("id %q err %v groups %+v", id, err, framed)
+	}
+	if errUngroup != nil || len(after) != 0 {
+		t.Errorf("after ungroup %+v err %v", after, errUngroup)
 	}
 }
 

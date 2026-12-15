@@ -89,13 +89,13 @@ func pubSubMessage(m *goredis.Message, at time.Time) transport.Message {
 	if m.Pattern != "" {
 		headers = append(headers, transport.Header{Name: "pattern", Value: m.Pattern})
 	}
-	return transport.Message{Direction: "received", At: at, Type: m.Channel, Headers: headers, Body: []byte(m.Payload)}
+	return transport.Message{Direction: transport.DirectionReceived, At: at, Type: m.Channel, Headers: headers, Body: []byte(m.Payload)}
 }
 
 // sentMessage is the message as sent, with extra headers (a stream entry id).
 func sentMessage(op transport.Operation, extra []transport.Header) *transport.Message {
 	m := *op.Send
-	m.Direction, m.At = "sent", op.Now()
+	m.Direction, m.At = transport.DirectionSent, op.Now()
 	m.Headers = append(append([]transport.Header(nil), m.Headers...), extra...)
 	return &m
 }

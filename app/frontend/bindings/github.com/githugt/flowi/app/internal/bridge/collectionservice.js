@@ -29,6 +29,17 @@ export function CancelTryChain(collection, request) {
 }
 
 /**
+ * ChainGoals lists what a flow of the collection can be built to reach.
+ * @param {string} collection
+ * @returns {$CancellablePromise<$models.ChainGoal[]>}
+ */
+export function ChainGoals(collection) {
+    return $Call.ByID(1985544664, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * Changes reviews the collection against the last git commit: what changed, in terms of requests, flows,
  * environments and authentications; who uses it and what would break; which new text looks like a credential. It
  * only reads. A collection in no repository, or a machine without git, comes back as a state with a message, not as an
@@ -38,7 +49,7 @@ export function CancelTryChain(collection, request) {
  */
 export function Changes(collection) {
     return $Call.ByID(4038818428, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
 }
 
@@ -49,7 +60,7 @@ export function Changes(collection) {
  */
 export function ChangesBrief(collection) {
     return $Call.ByID(3072326044, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType3($result);
     }));
 }
 
@@ -63,7 +74,7 @@ export function ChangesBrief(collection) {
  */
 export function CheckDrift(collection, flow) {
     return $Call.ByID(1923157700, collection, flow).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType4($result);
     }));
 }
 
@@ -78,7 +89,7 @@ export function CheckDrift(collection, flow) {
  */
 export function CheckRequestDrift(collection, request) {
     return $Call.ByID(411619977, collection, request).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType5($result);
     }));
 }
 
@@ -122,7 +133,7 @@ export function DecideLink(collection, request, input, $from, field, rejected) {
  */
 export function DriftWrites(collection, flow) {
     return $Call.ByID(2510946070, collection, flow).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
@@ -146,6 +157,41 @@ export function ForgetLinkDecision(collection, request, input, $from, field) {
  */
 export function IgnoredProblems(collection) {
     return $Call.ByID(70113719, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType8($result);
+    }));
+}
+
+/**
+ * LookChain sends the request at path (a list, a query, a message to wait for) with what it needs first, and remembers
+ * what it returned, so the next plan of the chain can say which field holds a value. Like TryChain it keeps no flow
+ * and no run, asks first in a protected environment (confirmed), and CancelTryChain stops it.
+ * 
+ * Before: a source that had never been sent could not be wired at all, and the dialog said to go and send it by hand.
+ * @param {string} collection
+ * @param {string} request
+ * @param {string} path
+ * @param {$models.ChainChoices} choices
+ * @param {string} env
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<$models.ChainLook>}
+ */
+export function LookChain(collection, request, path, choices, env, confirmed) {
+    return $Call.ByID(2858829177, collection, request, path, choices, env, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType9($result);
+    }));
+}
+
+/**
+ * LookChainWrites says which steps LookChain would send that change data, for the question before it runs them in a
+ * protected environment.
+ * @param {string} collection
+ * @param {string} request
+ * @param {string} path
+ * @param {$models.ChainChoices} choices
+ * @returns {$CancellablePromise<string[]>}
+ */
+export function LookChainWrites(collection, request, path, choices) {
+    return $Call.ByID(4273619881, collection, request, path, choices).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType6($result);
     }));
 }
@@ -165,7 +211,7 @@ export function IgnoredProblems(collection) {
  */
 export function MoveToSecret(collection, request, version, list, name, secret) {
     return $Call.ByID(3610713223, collection, request, version, list, name, secret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType10($result);
     }));
 }
 
@@ -176,7 +222,7 @@ export function MoveToSecret(collection, request, version, list, name, secret) {
  */
 export function Page(collection) {
     return $Call.ByID(3565427192, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
+        return $$createType11($result);
     }));
 }
 
@@ -191,7 +237,7 @@ export function Page(collection) {
  */
 export function PlanChain(collection, request, choices) {
     return $Call.ByID(3157036901, collection, request, choices).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType12($result);
     }));
 }
 
@@ -231,7 +277,7 @@ export function RemoveDescription(collection, file) {
  */
 export function RunChainCleanup(collection, request, choices, env, confirmed) {
     return $Call.ByID(2348782475, collection, request, choices, env, confirmed).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType10($result);
+        return $$createType13($result);
     }));
 }
 
@@ -281,7 +327,7 @@ export function SetSpecText(collection, name, item, field, value) {
  */
 export function SpecRules(collection) {
     return $Call.ByID(3796917371, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType12($result);
+        return $$createType15($result);
     }));
 }
 
@@ -293,7 +339,7 @@ export function SpecRules(collection) {
  */
 export function SpecTexts(collection, name) {
     return $Call.ByID(1608355920, collection, name).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
+        return $$createType17($result);
     }));
 }
 
@@ -327,7 +373,7 @@ export function StopIgnoring(collection, code, file, host) {
  */
 export function TryChain(collection, request, choices, env, confirmed) {
     return $Call.ByID(318620477, collection, request, choices, env, confirmed).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType10($result);
+        return $$createType13($result);
     }));
 }
 
@@ -341,7 +387,7 @@ export function TryChain(collection, request, choices, env, confirmed) {
  */
 export function TryChainCleanupWrites(collection, request, choices) {
     return $Call.ByID(4088368071, collection, request, choices).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
@@ -355,7 +401,7 @@ export function TryChainCleanupWrites(collection, request, choices) {
  */
 export function TryChainWrites(collection, request, choices) {
     return $Call.ByID(2298720965, collection, request, choices).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
@@ -368,24 +414,27 @@ export function TryChainWrites(collection, request, choices) {
  */
 export function VariableTable(collection, env) {
     return $Call.ByID(1384919361, collection, env).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType18($result);
     }));
 }
 
 // Private type creation functions
-const $$createType0 = $models.ReviewView.createFrom;
-const $$createType1 = $models.ReviewBriefView.createFrom;
-const $$createType2 = $models.DriftRun.createFrom;
-const $$createType3 = $models.DriftSent.createFrom;
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = $models.IgnoredProblemView.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = $models.SecretMovedView.createFrom;
-const $$createType8 = $models.CollectionPage.createFrom;
-const $$createType9 = $models.ChainPlan.createFrom;
-const $$createType10 = $models.ChainTry.createFrom;
-const $$createType11 = $models.PageRule.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = $models.SpecTextView.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = $models.PageVariables.createFrom;
+const $$createType0 = $models.ChainGoal.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.ReviewView.createFrom;
+const $$createType3 = $models.ReviewBriefView.createFrom;
+const $$createType4 = $models.DriftRun.createFrom;
+const $$createType5 = $models.DriftSent.createFrom;
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = $models.IgnoredProblemView.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $models.ChainLook.createFrom;
+const $$createType10 = $models.SecretMovedView.createFrom;
+const $$createType11 = $models.CollectionPage.createFrom;
+const $$createType12 = $models.ChainPlan.createFrom;
+const $$createType13 = $models.ChainTry.createFrom;
+const $$createType14 = $models.PageRule.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = $models.SpecTextView.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = $models.PageVariables.createFrom;

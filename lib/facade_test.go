@@ -64,7 +64,7 @@ func (e env) open(t *testing.T) *Workspace {
 
 func mustMount(t *testing.T, w *Workspace, dir string) {
 	t.Helper()
-	if _, err := w.Mount(dir); err != nil {
+	if _, err := w.Collections().Mount(dir); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -85,10 +85,10 @@ func TestOpenWorkspace_should_create_default_and_load_mounted_collections(t *tes
 
 	again := e.open(t)
 
-	if again.Model().Name != "default-workspace" || len(again.Collections()) != 2 {
-		t.Fatalf("got %+v with %d collections", again.Model(), len(again.Collections()))
+	if again.Model().Name != "default-workspace" || len(again.Collections().List()) != 2 {
+		t.Fatalf("got %+v with %d collections", again.Model(), len(again.Collections().List()))
 	}
-	if diags := again.Validate(); len(diags) != 0 {
+	if diags := again.Maintenance().Validate(); len(diags) != 0 {
 		t.Fatalf("unexpected %v", codesOf(diags))
 	}
 }
@@ -111,8 +111,8 @@ func TestOpenWorkspace_Given_missing_mount_Then_FLW_WS_001_and_other_collections
 	if len(diags) != 1 || diags[0].Code != diag.CodeWSMissing || diags[0].Pos.Line == 0 {
 		t.Fatalf("got %+v", diags)
 	}
-	if len(again.Collections()) != 1 || len(again.Missing()) != 1 {
-		t.Fatalf("collections %d missing %d", len(again.Collections()), len(again.Missing()))
+	if len(again.Collections().List()) != 1 || len(again.Collections().Missing()) != 1 {
+		t.Fatalf("collections %d missing %d", len(again.Collections().List()), len(again.Collections().Missing()))
 	}
 }
 
@@ -122,7 +122,7 @@ func TestValidate_should_fill_positions(t *testing.T) {
 	app := copyCollection(t, "app")
 	mustMount(t, w, app)
 
-	diags := w.Validate()
+	diags := w.Maintenance().Validate()
 
 	if len(diags) != 1 || diags[0].Code != diag.CodeRefNotMounted {
 		t.Fatalf("got %v", codesOf(diags))
@@ -138,7 +138,7 @@ func TestValidateDir_should_resolve_dependencies_from_mounted_collections(t *tes
 	mustMount(t, w, copyCollection(t, "identity"))
 	unmounted := copyCollection(t, "app")
 
-	diags, err := w.ValidateDir(unmounted)
+	diags, err := w.Maintenance().ValidateDir(unmounted)
 
 	if err != nil || len(diags) != 0 {
 		t.Fatalf("err %v diags %v", err, codesOf(diags))
@@ -148,7 +148,7 @@ func TestValidateDir_should_resolve_dependencies_from_mounted_collections(t *tes
 func TestValidateDir_Given_non_collection_Then_FLW_WS_003(t *testing.T) {
 	w := newEnv(t).open(t)
 
-	_, err := w.ValidateDir(t.TempDir())
+	_, err := w.Maintenance().ValidateDir(t.TempDir())
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeWSNotCollection {
@@ -166,7 +166,7 @@ func TestFormat_should_repair_cross_collection_path_hint(t *testing.T) {
 	mustMount(t, w, identity)
 	mustMount(t, w, copyCollection(t, "app"))
 
-	changes, _, err := w.Format("")
+	changes, _, err := w.Maintenance().Format("")
 
 	if err != nil {
 		t.Fatal(err)
@@ -180,20 +180,20 @@ func TestInitCollection_should_create_and_mount(t *testing.T) {
 	w := newEnv(t).open(t)
 	dir := filepath.Join(t.TempDir(), "fresh")
 
-	m, err := w.InitCollection(dir, "fresh", true)
+	m, err := w.Collections().Init(dir, "fresh", true)
 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Name != "fresh" || len(w.Collections()) != 1 || w.Collections()[0].Manifest.ID != m.ID {
-		t.Fatalf("manifest %+v collections %d", m, len(w.Collections()))
+	if m.Name != "fresh" || len(w.Collections().List()) != 1 || w.Collections().List()[0].Manifest.ID != m.ID {
+		t.Fatalf("manifest %+v collections %d", m, len(w.Collections().List()))
 	}
 }
 
 func TestMount_should_reject_non_collection_dir_with_FLW_WS_003(t *testing.T) {
 	w := newEnv(t).open(t)
 
-	_, err := w.Mount(t.TempDir())
+	_, err := w.Collections().Mount(t.TempDir())
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeWSNotCollection {
@@ -206,7 +206,7 @@ func TestMount_should_reject_duplicate_with_FLW_WS_002(t *testing.T) {
 	dir := copyCollection(t, "identity")
 	mustMount(t, w, dir)
 
-	_, err := w.Mount(dir)
+	_, err := w.Collections().Mount(dir)
 
 	var le *diag.ListError
 	if !errors.As(err, &le) || le.List[0].Code != diag.CodeWSAlreadyMounted {
@@ -218,21 +218,21 @@ func TestUnmount_and_Relocate(t *testing.T) {
 	w := newEnv(t).open(t)
 	dir := copyCollection(t, "identity")
 	mustMount(t, w, dir)
-	id := w.Collections()[0].Manifest.ID
+	id := w.Collections().List()[0].Manifest.ID
 	moved := filepath.Join(t.TempDir(), "moved")
 	if err := os.Rename(dir, moved); err != nil {
 		t.Fatal(err)
 	}
 
-	relocateErr := w.Relocate(id, moved)
-	unmountErr := w.Unmount(id)
-	again := w.Unmount(id)
+	relocateErr := w.Collections().Relocate(id, moved)
+	unmountErr := w.Collections().Unmount(id)
+	again := w.Collections().Unmount(id)
 
 	if relocateErr != nil || unmountErr != nil {
 		t.Fatal(relocateErr, unmountErr)
 	}
-	if again == nil || len(w.Collections()) != 0 {
-		t.Fatalf("second unmount %v, collections %d", again, len(w.Collections()))
+	if again == nil || len(w.Collections().List()) != 0 {
+		t.Fatalf("second unmount %v, collections %d", again, len(w.Collections().List()))
 	}
 }
 
@@ -241,11 +241,11 @@ func TestSettings_should_layer_user_workspace_collection_folder_env_flag(t *test
 	w := e.open(t)
 	app := copyCollection(t, "app")
 	mustMount(t, w, app)
-	appID := w.Collections()[0].Manifest.ID
-	if err := w.SetSetting(settings.LayerUser, "timeout", "9s"); err != nil {
+	appID := w.Collections().List()[0].Manifest.ID
+	if err := w.Settings().Set(settings.LayerUser, "timeout", "9s"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetSetting(settings.LayerWorkspace, "timeout", "8s"); err != nil {
+	if err := w.Settings().Set(settings.LayerWorkspace, "timeout", "8s"); err != nil {
 		t.Fatal(err)
 	}
 	tests := []struct {
@@ -271,7 +271,7 @@ func TestSettings_should_layer_user_workspace_collection_folder_env_flag(t *test
 				t.Fatal(err)
 			}
 
-			v, ok := ws.Settings(tt.scope).Get("timeout")
+			v, ok := ws.Settings().Resolved(tt.scope).Get("timeout")
 
 			if !ok || v.Value != tt.want || v.Layer != tt.wantLayer {
 				t.Fatalf("got %+v", v)
@@ -296,7 +296,7 @@ func TestSetSetting_should_reject_collection_layer_and_personal_at_workspace(t *
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := w.SetSetting(tt.layer, tt.key, tt.value)
+			err := w.Settings().Set(tt.layer, tt.key, tt.value)
 
 			var le *diag.ListError
 			if !errors.As(err, &le) || le.List[0].Code != tt.code {
@@ -309,12 +309,12 @@ func TestSetSetting_should_reject_collection_layer_and_personal_at_workspace(t *
 func TestResetSetting_should_return_to_default(t *testing.T) {
 	e := newEnv(t)
 	w := e.open(t)
-	if err := w.SetSetting(settings.LayerUser, "timeout", "9s"); err != nil {
+	if err := w.Settings().Set(settings.LayerUser, "timeout", "9s"); err != nil {
 		t.Fatal(err)
 	}
 
-	err := w.ResetSetting(settings.LayerUser, "timeout")
-	v, _ := e.open(t).Settings(Scope{}).Get("timeout")
+	err := w.Settings().Reset(settings.LayerUser, "timeout")
+	v, _ := e.open(t).Settings().Resolved(Scope{}).Get("timeout")
 
 	if err != nil || v.Layer != settings.LayerDefault {
 		t.Fatalf("err %v value %+v", err, v)
@@ -330,10 +330,10 @@ func TestReload_should_update_collection_after_file_change(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	diags, err := w.Reload(Change{Root: w.Collections()[0].Root, File: file})
+	diags, err := w.Reload(Change{Root: w.Collections().List()[0].Root, File: file})
 
-	if err != nil || len(diags) != 0 || w.Collections()[0].Requests[0].Name != "Check" {
-		t.Fatalf("err %v diags %v name %q", err, codesOf(diags), w.Collections()[0].Requests[0].Name)
+	if err != nil || len(diags) != 0 || w.Collections().List()[0].Requests[0].Name != "Check" {
+		t.Fatalf("err %v diags %v name %q", err, codesOf(diags), w.Collections().List()[0].Requests[0].Name)
 	}
 }
 
