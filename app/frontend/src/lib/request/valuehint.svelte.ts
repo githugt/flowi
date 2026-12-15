@@ -1,8 +1,9 @@
-// The one-time hint under a response: "Point at a value and press + check / extract". It shows until a value has been
-// picked once (by that button or a click), then never again. Kept in the browser's storage, a per-person look and not
+// The one-time hint under a response: "Click a value to check it or take it into a variable". It shows until a value
+// has been picked once, then never again. Kept in the browser's storage, a per-person look and not
 // part of any request; the page works without it.
 // Before: the hint "Click a value to check or extract it." stayed under every response for good, and the actions
-// themselves showed only after a click, so nothing on a value said it could be checked.
+// themselves showed only after a click, so nothing on a value said it could be checked. A hover button "+ check /
+// extract" then said so on every value, but it only picked the row, as a click on the row does, so it is gone.
 const KEY = 'flowi.hint.pickValue'
 
 function load(): boolean {

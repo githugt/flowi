@@ -160,10 +160,6 @@
         {#if mark?.kind === 'changed' && mark.was}<span class="was" aria-hidden="true" title="The value in the last good response">was {mark.was}</span>{/if}
         {#if mark}<span class="sr">({markWords[mark.kind]}{mark.kind === 'changed' && mark.was ? `, was ${mark.was}` : ''})</span>{/if}
       </button>
-      {#if !container && selected !== path}
-        <!-- The way in to a check or an extraction, shown with the row's hover or focus: it picks the value, which opens the actions under it. -->
-        <span class="try"><Button small variant="ghost" tabindex={-1} aria-label={`Check or extract ${path}`} style="min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-xs)" title="Check or extract this value: add an assertion, take it into a variable, or add an outcome" onclick={() => onpick(path)}>+ check / extract</Button></span>
-      {/if}
       {#if own && onignore}
         <span class="ign"><Button small variant="ghost" tabindex={-1} aria-label={`Ignore ${path}`} style="min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-sm)" title="Ignore this field: leave it out of the marks from now on (an id or a time that changes on every send)" onclick={() => onignore(path)}>Ignore</Button></span>
       {/if}
@@ -230,9 +226,6 @@
   /* The one-click Ignore: shown with the row's hover or focus, and taking no height of its own. */
   .ign { flex: none; align-self: center; display: flex; align-items: center; height: 0; opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
   .row:hover .ign, .row:focus-within .ign { opacity: 1; }
-  /* The "+ check / extract" of a value: shown with the row's hover or focus, taking no height of its own. */
-  .try { flex: none; align-self: center; display: flex; align-items: center; height: 0; opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
-  .row:hover .try, .row:focus-within .try { opacity: 1; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   button { background: none; border: 0; color: inherit; font: inherit; padding: 0; text-align: left; }
   .twist { display: inline-flex; align-items: center; justify-content: center; width: 14px; color: var(--muted); }

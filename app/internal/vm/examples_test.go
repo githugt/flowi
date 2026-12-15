@@ -132,6 +132,31 @@ func TestExamples_List_Given_examples_and_a_saved_response_When_listed_Then_each
 	}
 }
 
+func TestExamples_List_Given_no_example_When_a_learned_schema_still_answers_Then_the_list_says_so_instead_of_reading_as_served_by_examples(t *testing.T) {
+	// Before: the strip was green and said the replayer could serve the request even after the last example was
+	// deleted, because a schema learned from a send went on answering with a made-up body.
+	e, b, tg := examplesFor(t, postService())
+	b.Examples.Explained = replay.Explanation{Found: true, Name: "synthesized-200", Status: 200, Source: replay.SourceSynthesized}
+
+	withSchema, err1 := e.List(tg, false)
+	b.Examples.Explained = replay.Explanation{Found: true, Name: "last", Status: 200, Source: replay.SourceSaved}
+	withSaved, _ := e.List(tg, false)
+	b.Examples.Explained = replay.Explanation{}
+	nothing, err2 := e.List(tg, false)
+	_, _ = b.SaveExample(tg.Target, "", jsonFile("Created", 201, `{"id": 1}`))
+	withExample, err3 := e.List(tg, false)
+
+	if err1 != nil || err2 != nil || err3 != nil {
+		t.Fatalf("errors %v %v %v", err1, err2, err3)
+	}
+	if withSaved.Answer != vm.AnswerSaved {
+		t.Errorf("a saved response answers, but the list says %q", withSaved.Answer)
+	}
+	if withSchema.Answer != vm.AnswerSchema || nothing.Answer != vm.AnswerNothing || withExample.Answer != "" {
+		t.Errorf("answers %q %q %q", withSchema.Answer, nothing.Answer, withExample.Answer)
+	}
+}
+
 func TestExamples_New_Given_no_example_yet_When_made_by_hand_Then_it_is_the_default_and_the_second_is_not(t *testing.T) {
 	e, b, tg := examplesFor(t, postService())
 

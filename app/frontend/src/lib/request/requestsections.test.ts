@@ -27,7 +27,7 @@ describe('offeredSections', () => {
 
 describe('the Advanced sections', () => {
   it('names the sections few requests need', () => {
-    expect(ADVANCED_SECTIONS).toEqual(['Variables', 'Settings', 'Hooks', 'Schema', 'Cookies'])
+    expect(ADVANCED_SECTIONS).toEqual(['Trace', 'Variables', 'Settings', 'Hooks', 'Schema', 'Cookies'])
     expect(isAdvancedSection('Body')).toBe(false)
     expect(isAdvancedSection('Hooks')).toBe(true)
   })

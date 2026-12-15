@@ -189,12 +189,16 @@ func cookieViewOf(k flowi.CookieInfo) CookieView {
 
 // DeleteCookie removes one cookie from the collection's jar.
 func (s *RequestService) DeleteCookie(node, key string) {
-	s.with(node, func(o *openRequest) { _ = s.app.backend.DeleteCookie(string(o.req.Collection().Manifest.ID), key) })
+	if t, _, ok := s.targetOf(node); ok {
+		_ = s.app.backend.DeleteCookie(string(t.Collection), key)
+	}
 }
 
 // ClearCookies empties the collection's jar.
 func (s *RequestService) ClearCookies(node string) {
-	s.with(node, func(o *openRequest) { _ = s.app.backend.ClearCookies(string(o.req.Collection().Manifest.ID)) })
+	if t, _, ok := s.targetOf(node); ok {
+		_ = s.app.backend.ClearCookies(string(t.Collection))
+	}
 }
 
 // StoredView is a response kept for a request: a saved response or a pinned example.
@@ -211,59 +215,63 @@ type StoredView struct {
 // then the responses its sends and the recorder saved.
 func (s *RequestService) StoredResponses(node string) []StoredView {
 	out := []StoredView{}
-	s.with(node, func(o *openRequest) {
-		list, err := s.app.backend.StoredResponses(o.req.Target())
-		if err != nil {
-			return
-		}
-		for _, r := range list {
-			out = append(out, StoredView{Kind: r.Kind, Version: r.Version, Name: r.Name, Status: r.Status, At: r.At.Local().Format("2006-01-02 15:04:05"), Size: r.Size})
-		}
-	})
+	t, _, ok := s.targetOf(node)
+	if !ok {
+		return out
+	}
+	list, err := s.app.backend.StoredResponses(t)
+	if err != nil {
+		return out
+	}
+	for _, r := range list {
+		out = append(out, StoredView{Kind: r.Kind, Version: r.Version, Name: r.Name, Status: r.Status, At: r.At.Local().Format("2006-01-02 15:04:05"), Size: r.Size})
+	}
 	return out
 }
 
 // DeleteStored removes one stored response. It returns the problem, "" when done.
 func (s *RequestService) DeleteStored(node, kind, version, name string) string {
-	problem := ""
-	s.with(node, func(o *openRequest) {
-		if err := s.app.backend.DeleteStoredResponse(o.req.Target(), kind, version, name); err != nil {
-			problem = vm.ErrorText(err)
-		}
-	})
-	return problem
+	t, _, ok := s.targetOf(node)
+	if !ok {
+		return ""
+	}
+	if err := s.app.backend.DeleteStoredResponse(t, kind, version, name); err != nil {
+		return vm.ErrorText(err)
+	}
+	return ""
 }
 
 // ShowStored shows a saved response in the response pane, as the history does.
 // It returns the problem, "" when shown.
 func (s *RequestService) ShowStored(node, version, name string) string {
-	problem := ""
+	t, _, ok := s.targetOf(node)
+	if !ok {
+		return ""
+	}
+	rec, err := s.app.backend.StoredRecord(t, version, name)
+	if err != nil {
+		return vm.ErrorText(err)
+	}
 	s.with(node, func(o *openRequest) {
-		rec, err := s.app.backend.StoredRecord(o.req.Target(), version, name)
-		if err != nil {
-			problem = vm.ErrorText(err)
-			return
-		}
-		ex := vm.Exchange{At: rec.At, Title: "Saved " + name + " · v" + version, Target: o.req.Target(), Version: version, Result: engine.SendResult{Status: engine.StatusPassed, Record: &rec}, Kept: "saved " + name}
+		ex := vm.Exchange{At: rec.At, Title: "Saved " + name + " · v" + version, Target: t, Version: version, Result: engine.SendResult{Status: engine.StatusPassed, Record: &rec}, Kept: "saved " + name}
 		o.shown = &ex
 		s.publish(node, o)
 	})
-	return problem
+	return ""
 }
 
 // PinStored pins a saved response as an example named example (empty: its
 // status) and returns the file written.
 func (s *RequestService) PinStored(node, version, name, example string) (string, error) {
-	var file string
-	var err error
-	s.with(node, func(o *openRequest) {
-		var rec engine.Record
-		if rec, err = s.app.backend.StoredRecord(o.req.Target(), version, name); err != nil {
-			return
-		}
-		file, err = s.app.backend.PinExample(rec, example)
-	})
-	return file, err
+	t, _, ok := s.targetOf(node)
+	if !ok {
+		return "", nil
+	}
+	rec, err := s.app.backend.StoredRecord(t, version, name)
+	if err != nil {
+		return "", err
+	}
+	return s.app.backend.PinExample(rec, example)
 }
 
 // ExampleTaken says whether pinning the response shown (stored "" ) or the saved response (version and stored name) as
@@ -271,23 +279,28 @@ func (s *RequestService) PinStored(node, version, name, example string) (string,
 //
 // Before: pinning wrote over an example of the same name without a word.
 func (s *RequestService) ExampleTaken(node, version, stored, example string) (bool, error) {
-	var taken bool
-	var err error
-	s.with(node, func(o *openRequest) {
-		var rec engine.Record
-		if stored != "" {
-			if rec, err = s.app.backend.StoredRecord(o.req.Target(), version, stored); err != nil {
-				return
-			}
-		} else if ex, ok := s.app.send.LastFor(o.req.Target()); ok && ex.Result.Record != nil {
-			rec = *ex.Result.Record
-		} else {
-			err = errors.New("send the request first")
-			return
+	t, _, ok := s.targetOf(node)
+	if !ok {
+		return false, nil
+	}
+	var rec engine.Record
+	if stored != "" {
+		var err error
+		if rec, err = s.app.backend.StoredRecord(t, version, stored); err != nil {
+			return false, err
 		}
-		taken, err = s.app.backend.ExampleTaken(rec, example)
-	})
-	return taken, err
+	} else {
+		found := false
+		s.with(node, func(_ *openRequest) {
+			if ex, ok := s.app.send.LastFor(t); ok && ex.Result.Record != nil {
+				rec, found = *ex.Result.Record, true
+			}
+		})
+		if !found {
+			return false, errors.New("send the request first")
+		}
+	}
+	return s.app.backend.ExampleTaken(rec, example)
 }
 
 // SaveBody writes the body of the response shown to a file the user picks in the
@@ -337,13 +350,14 @@ func (s *RequestService) PinWarning(node string) string {
 
 // PinStoredWarning is PinWarning for a saved response of the request.
 func (s *RequestService) PinStoredWarning(node, version, name string) string {
-	var warning string
-	s.with(node, func(o *openRequest) {
-		if rec, err := s.app.backend.StoredRecord(o.req.Target(), version, name); err == nil {
-			warning = pinWarningFor(rec)
-		}
-	})
-	return warning
+	t, _, ok := s.targetOf(node)
+	if !ok {
+		return ""
+	}
+	if rec, err := s.app.backend.StoredRecord(t, version, name); err == nil {
+		return pinWarningFor(rec)
+	}
+	return ""
 }
 
 // pinWarningFor is the whole warning for pinning rec: the credential headers, then what the body will be.

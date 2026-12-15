@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// PersonalString reads a text setting at its effective value ("" when unset). It reads the settings, so call it from
-// a worker or the actor like the other settings readers.
+// PersonalString reads a text setting at its effective value ("" when unset). It reads the settings through the library, so
+// call it from a worker or a service method, never inside the UI goroutine's function (the actor).
 func PersonalString(b Backend, key string) string {
 	v, ok := b.Settings("").Get(key)
 	if !ok {
