@@ -4,16 +4,19 @@ import { markValueHintSeen, valueHint } from '$lib/request/valuehint.svelte'
 import json from '../../components/code/JsonNode.svelte?raw'
 import pane from '../../components/response/ResponsePane.svelte?raw'
 
-// Before: Check and Extract appeared only after a value was clicked, and a hint that never went away said "Click a
-// value to check or extract it".
-describe('the hover affordance on response values', () => {
-  it('Given a value row Then it carries a "+ check / extract" that picks the value on hover or focus', () => {
-    expect(json).toContain('+ check / extract')
-    expect(json).toContain('onclick={() => onpick(path)}>+ check / extract')
-    expect(json).toMatch(/\.row:hover \.try, \.row:focus-within \.try \{ opacity: 1; \}/)
+// Before: a "+ check / extract" button showed on the hover of every value and did no more than a click on the row.
+describe('picking a value', () => {
+  it('Given a value row Then a click picks it and there is no second button for the same thing', () => {
+    expect(json).toContain('onclick={() => onpick(path)}')
+    expect(json).not.toContain('check / extract')
+    expect(pane).not.toContain('check / extract')
   })
-  it('Given a container row Then it has none: only a value can be checked', () => {
-    expect(json).toContain('{#if !container && selected !== path}')
+})
+
+describe('the picked value under the tree', () => {
+  it('Given an object or an array Then it is not shown again under the tree, and the copies are in the actions menu', () => {
+    expect(pane).toContain("typeof pickedValue !== 'object'")
+    expect(pane).not.toContain('label="Copy value"')
   })
 })
 

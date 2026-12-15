@@ -343,6 +343,15 @@ func (s *RequestService) Close(node string) {
 	})
 }
 
+// targetOf is what a call to the library about the open request node needs: its target and its selected version. It is
+// read on the actor, and the library is then called off it. ok is false when the request is not open.
+// Before: those calls (the cookies, the stored responses, the kept values, the schemas) ran inside the actor's function
+// and the app logged "library call ... on the UI goroutine".
+func (s *RequestService) targetOf(node string) (t flowi.RequestTarget, version string, ok bool) {
+	s.with(node, func(o *openRequest) { t, version, ok = o.req.Target(), o.req.SelectedLabel(), true })
+	return t, version, ok
+}
+
 func (s *RequestService) with(node string, f func(o *openRequest)) {
 	s.app.actor.Do(func() {
 		if o, ok := s.reqs[node]; ok {

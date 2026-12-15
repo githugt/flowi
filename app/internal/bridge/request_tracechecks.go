@@ -19,10 +19,10 @@ type TraceChecksView struct {
 // TraceChecks lists the trace entries of the selected version of an open request.
 func (s *RequestService) TraceChecks(node string) TraceChecksView {
 	out := TraceChecksView{Rows: []vm.TraceRow{}}
-	s.with(node, func(o *openRequest) {
-		out.Rows = vm.TraceRowsOf(o.req.Current().Trace)
-		out.Note = vm.TraceSetupNote(s.app.backend)
-	})
+	s.with(node, func(o *openRequest) { out.Rows = vm.TraceRowsOf(o.req.Current().Trace) })
+	// The note reads the personal settings, which is a library call: not on the UI goroutine.
+	// Before: it was read inside the actor's function, and the app logged "library call Settings on the UI goroutine".
+	out.Note = vm.TraceSetupNote(s.app.backend)
 	return out
 }
 

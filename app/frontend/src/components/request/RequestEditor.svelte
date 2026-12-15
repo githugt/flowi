@@ -149,7 +149,9 @@
   // order. The others are under More, at the end of the row. The open section always has a tab.
   const ordered = $derived.by(() => {
     const main = app.advanced ? mainOf : simpleMain
-    return [...main.filter((s) => sections.includes(s)), ...sections.filter((s) => !main.includes(s))]
+    const rest = sections.filter((s) => !main.includes(s))
+    // The rarely used sections come last, so a wide row fills its tabs with the others first and they stay under More.
+    return [...main.filter((s) => sections.includes(s)), ...rest.filter((s) => !isAdvancedSection(s)), ...rest.filter(isAdvancedSection)]
   })
   let navWidth = $state(0)
   let reqWidth = $state(0)
@@ -190,7 +192,7 @@
   const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
   const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
   const iconOf = (s: string) =>
-    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Trace: 'checks', Outcomes: 'checks', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
+    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
   const configured = (s: string) => sectionConfigured(view, s)
   // The count badge: how many rows the section holds. Sections that are not lists keep the dot.

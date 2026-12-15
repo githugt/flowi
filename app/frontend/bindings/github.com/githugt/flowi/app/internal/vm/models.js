@@ -1378,6 +1378,16 @@ export class ExamplesList {
              */
             this["defaultLabel"] = "";
         }
+        if (!("answer" in $$source)) {
+            /**
+             * Answer says what the replayer answers with when there is no example: AnswerSaved (a response a send kept),
+             * AnswerSchema (a body made from the schema the sends learned) or AnswerNothing (no response matches). "" when
+             * examples answer, and for kinds it does not serve.
+             * @member
+             * @type {string}
+             */
+            this["answer"] = "";
+        }
 
         Object.assign(this, $$source);
     }

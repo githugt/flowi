@@ -15,6 +15,7 @@
   import { sizeText } from '$lib/format/bytesize'
   import { app } from '$lib/app/app.svelte'
   import { ui } from '$lib/app/ui.svelte'
+  import { exampleChanges } from '$lib/app/examplechanges.svelte'
   import { ExamplesService, RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { ExamplesList, SavedRow, RequestView } from '$lib/app/types'
 
@@ -48,6 +49,7 @@
     } catch (e) {
       fail(e)
     }
+    exampleChanges.noted()
     load()
   }
 
@@ -59,6 +61,7 @@
   async function make(how: string, version = '', saved = '') {
     try {
       const name = await ExamplesService.New(node, how, version, saved)
+      exampleChanges.noted()
       ui.toast('Added an example. Opening it.')
       onopen(name)
     } catch (e) {
@@ -106,11 +109,21 @@
   {@const k = list.kind}
   <div class="wrap">
   <div class="strip" role="status">
-    <span class="dot" aria-hidden="true"></span>
-    <span>
-      <b>{k.ready}</b> {list.examples.length} {list.examples.length === 1 ? 'example' : 'examples'},
-      {#if list.defaultLabel}default <b>{list.defaultLabel}</b>{:else if list.examples.length}<span class="warn">no default</span>{:else}none yet{/if}.
-    </span>
+    <span class="dot {list.answer}" aria-hidden="true"></span>
+    <!-- Before: green and "can serve this request" with no example at all, because a schema learned from a send kept
+         answering after the example made from it was deleted. -->
+    {#if list.answer === 'saved'}
+      <span><b>No examples.</b> The replayer answers with the response your last send saved. Make an example from it to keep and edit it.</span>
+    {:else if list.answer === 'schema'}
+      <span><b>No examples.</b> The replayer still answers from the schema your sends learned, with made-up values. Write an example to choose the answer yourself.</span>
+    {:else if list.answer === 'nothing'}
+      <span><b>No examples.</b> The replayer has nothing to answer this request with.</span>
+    {:else}
+      <span>
+        <b>{k.ready}</b> {list.examples.length} {list.examples.length === 1 ? 'example' : 'examples'},
+        {#if list.defaultLabel}default <b>{list.defaultLabel}</b>{:else if list.examples.length}<span class="warn">no default</span>{:else}none yet{/if}.
+      </span>
+    {/if}
     <span class="spacer"></span>
     {#if k.served}<Button small onclick={() => app.openScreen('screen:replayer', 'Replayer')}>Open the replayer feed</Button>{/if}
   </div>
@@ -169,7 +182,7 @@
     {#if !list.saved.length}<p class="muted-note">A send saves its response here; the setting responses.save chooses which.</p>{/if}
   {/if}
 
-  {#if app.advanced && k.served}<ExampleTry {node} kind={k} />{/if}
+  {#if app.advanced && k.served}<ExampleTry {node} kind={k} listed={list} />{/if}
   </div>
 {/if}
 
@@ -184,6 +197,8 @@
   .err { color: var(--fail-text); margin: 0; }
   .strip { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--sunk); font-size: var(--fs-sm); margin-bottom: var(--sp-3); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  .dot.schema { background: var(--warn); }
+  .dot.nothing { background: var(--muted); }
   .warn { color: var(--warn); }
   .head { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
   h3 { margin: 0; font-size: var(--fs-md); }

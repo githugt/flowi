@@ -21,6 +21,7 @@
   import JsonNode from '../code/JsonNode.svelte'
   import { isSmallBody } from '$lib/response/smallbody'
   import { childPath, matchPaths, stepMatch, MATCH_LIMIT } from '$lib/response/jsonpath'
+  import { findText } from '$lib/response/textsearch'
   import { isFindKey } from '$lib/keys/editorkeys'
   import { describeValue, valueAt, visiblePaths } from '$lib/response/jsonvalue'
   import XmlNode from '../code/XmlNode.svelte'
@@ -30,7 +31,6 @@
   import { statusPill } from '$lib/response/statustone'
   import ResultGrid from './ResultGrid.svelte'
   import Button from '../ui/Button.svelte'
-  import CopyButton from '../ui/CopyButton.svelte'
   import Dropdown from '../ui/Dropdown.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
@@ -125,7 +125,8 @@
   const wanted = $derived(pickShape(chosenFormat, { isDataset: view.kind === 'dataset', hasTable: !!r?.table, bodyKind: r?.bodyKind ?? '', hasHtml: !!r?.bodyHtml, smallJson: smallBody && !diffView.on }))
   const jsonBody = $derived(r?.bodyJson !== undefined && r?.bodyJson !== null)
   // The pretty text is what Go laid out, so a big number keeps every digit.
-  const prettyText = $derived(r?.received.find((p) => p.kind === 'code')?.code)
+  const codePart = $derived(r?.received.find((p) => p.kind === 'code'))
+  const prettyText = $derived(codePart?.code)
   function pickFormat(f: string) {
     chosenFormat = f
     if (shapeIsFormat(f) && !readonly) RequestService.SetFormat(view.node, f)
@@ -240,23 +241,34 @@
     hitAt = -1
   })
   function goHit(back: boolean) {
+    if (!tree) {
+      hitAt = stepMatch(hitAt, found.length, back) // the text views mark their matches and scroll to the one at
+      return
+    }
     hitAt = stepMatch(hitAt, hits.length, back)
     if (hitAt < 0) return
     picked = hits[hitAt]
     const row = [...(bodyEl?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].find((el) => el.dataset.path === picked)
     row?.scrollIntoView({ block: 'nearest' })
   }
-  // A search is made in the tree, so typing one over the pretty text shows the tree until the box is emptied.
-  const shape = $derived(wanted === 'json' && jsonBody && query ? 'tree' : wanted)
+  // Before: typing a search over the pretty text showed the tree until the box was emptied; now the view stays.
+  const shape = $derived(wanted)
   const tree = $derived(shape === 'tree' && jsonBody)
   const prettyShown = $derived(shape === 'json' && jsonBody && !!prettyText)
   const hits = $derived(tree && appliedQuery ? matchPaths(r?.bodyJson, appliedQuery) : [])
+  // The text views (Pretty, Text, Raw) search the text itself: its matches are marked in it.
+  const textShown = $derived((shape === 'text' || shape === 'raw') && !!codePart && !tree && !prettyShown)
+  const found = $derived(prettyShown || textShown ? findText(codePart?.code ?? '', appliedQuery) : [])
+  const hitCount = $derived(tree ? hits.length : found.length)
   // The rows a search keeps, worked out once for the tree instead of by every row.
   const visible = $derived(tree && appliedQuery ? visiblePaths(r?.bodyJson, appliedQuery, childPath) : null)
   // The picked value in full, with a JSON string laid out and a JWT read open.
   const pickedValue = $derived(tree && picked ? valueAt(r?.bodyJson, picked) : undefined)
   const valueView = $derived(pickedValue === undefined ? null : describeValue(pickedValue))
-  const panelWanted = $derived(!!valueView && (valueView.long || !!valueView.pretty || !!valueView.jwt))
+  // A value that does not fit its row: a long text, a text holding JSON, a token. An object or an array is not one, the
+  // tree under it already shows what is in it, and its copy is in the actions' menu.
+  // Before: picking any object or array opened the whole of it again under the tree, with a second copy button.
+  const panelWanted = $derived(!!valueView && typeof pickedValue !== 'object' && (valueView.long || !!valueView.pretty || !!valueView.jwt))
   // An XML answer (WebDAV's 207 Multi-Status among them) is read in the window; a body that is not well-formed stays text.
   const xml = $derived(r?.bodyXml ? parseXml(r.bodyXml) : null)
   const xmlRoot = $derived(xml && 'root' in xml ? xml.root : null)
@@ -853,12 +865,12 @@
           <span class="grow"></span>
           {#if headerCount >= 8}<input class="narrow" type="search" placeholder="Filter headers" aria-label="Filter headers" bind:value={headerQuery} spellcheck="false" />{/if}
         {:else}
-          {#if tree || prettyShown || xmlTree}
+          {#if tree || prettyShown || xmlTree || textShown}
             <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
             {#if query && !xmlTree}
-              <span class="muted-note hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
-              <Button small variant="ghost" disabled={!hits.length} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
-              <Button small variant="ghost" disabled={!hits.length} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
+              <span class="muted-note hitcount" role="status">{hitCount ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hitCount}${hitCount >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
+              <Button small variant="ghost" disabled={!hitCount} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
+              <Button small variant="ghost" disabled={!hitCount} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
             {/if}
           {:else}<span class="grow"></span>{/if}
           <span class="formats"><Segmented label="Body format" items={formats} value={shape} onpick={pickFormat} /></span>
@@ -907,13 +919,13 @@
       <div class="body"><BodyMedia {r} onsave={saveBody} /></div>
     {:else if tab === 'received' && (tree || prettyShown)}
       {#if prettyShown}
-        <div class="body well pretty"><Code text={prettyText ?? ''} lang="json" /></div>
+        <div class="body well pretty"><Code text={prettyText ?? ''} lang="json" {found} at={hitAt} /></div>
       {:else}
       <div class="body well mono" role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
         {#key fold.epoch}
           <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} deep={smallBody} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
         {/key}
-        {#if !picked && !valueHint.seen}<p class="legend hint">Point at a value and press <b>+ check / extract</b>, or click it.</p>{/if}
+        {#if !picked && !valueHint.seen}<p class="legend hint">Click a value to check it or take it into a variable.</p>{/if}
         {#if treeMarks && marks && marks.total}<p class="legend">Marks: <b class="m-chg">~</b> changed · <b class="m-add">+</b> new · <b class="m-del">−</b> gone. Hover a changed value to see what it was.</p>{/if}
       </div>
       {/if}
@@ -921,8 +933,6 @@
         <section class="valuepanel" aria-label="The picked value">
           <header>
             <code class="path">{picked}</code>
-            <CopyButton small variant="ghost" text={valueView.text} what="the value" label="Copy value" />
-            {#if valueView.pretty}<CopyButton small variant="ghost" text={valueView.pretty} what="the value, laid out" label="Copy laid out" />{/if}
           </header>
           {#if valueView.jwt}
             <p class="muted-note">A JSON Web Token, read open. Its signature is not checked here.</p>
@@ -953,7 +963,7 @@
       <SentView parts={r.sent} kind={view.kind} />
     {:else}
       <div class="body">
-        <Parts parts={received} />
+        <Parts parts={received} findIn={textShown ? codePart : undefined} {found} at={hitAt} />
       </div>
     {/if}
     </div>

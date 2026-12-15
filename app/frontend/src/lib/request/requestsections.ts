@@ -3,8 +3,12 @@
 // stood beside Params and Headers on a request no flow used, and Variables, Settings, Hooks, Schema and Cookies, which
 // most requests never touch, were as prominent as Body.
 
-/** The sections few requests need: they are the last entries under More, below a rule. */
-export const ADVANCED_SECTIONS = ['Variables', 'Settings', 'Hooks', 'Schema', 'Cookies']
+/**
+ * The sections few requests need: they are the last entries under More, below a rule, and they take a tab of the row only
+ * when they are the section that is open. Trace is one: it needs a tracing backend most people have not set up.
+ * Before: Trace, being third from last of the usual order, took a tab of its own as soon as the row was wide enough.
+ */
+export const ADVANCED_SECTIONS = ['Trace', 'Variables', 'Settings', 'Hooks', 'Schema', 'Cookies']
 
 export const isAdvancedSection = (s: string): boolean => ADVANCED_SECTIONS.includes(s)
 

@@ -10,9 +10,11 @@
   import Toggle from '../ui/Toggle.svelte'
   import { errorText } from '$lib/app/errors'
   import { ExamplesService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
-  import type { ExampleKind, ExampleTry } from '$lib/app/types'
+  import type { ExampleKind, ExampleTry, ExamplesList } from '$lib/app/types'
 
-  let { node, kind }: { node: string; kind: ExampleKind } = $props()
+  // `listed` is the list of examples this answers from: a new one (an example added, deleted, starred or changed) asks again.
+  // Before: only a change of the sample asked, so "Answers: 200" went on naming an example that was deleted, and a new one never answered.
+  let { node, kind, listed }: { node: string; kind: ExampleKind; listed: ExamplesList } = $props()
 
   let body = $state('')
   let steer = $state<'none' | 'example' | 'status'>('none')
@@ -24,6 +26,7 @@
   // The sample is sent to Go a moment after the last change; a late answer to an older call is dropped.
   let latest = 0
   $effect(() => {
+    void listed
     const call = { body, example: steer === 'example' ? value : '', status: steer === 'status' ? Number(value) || 0 : 0, sequence }
     const mine = ++latest
     const timer = setTimeout(async () => {

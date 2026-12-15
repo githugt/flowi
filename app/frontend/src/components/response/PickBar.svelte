@@ -87,7 +87,11 @@
   const moreItems = $derived.by<MenuItem[]>(() => {
     const path = picked
     const items: MenuItem[] = [{ label: 'Copy path', onselect: () => void copy(path, path) }]
-    if (pickedValue !== undefined) items.push({ label: 'Copy value', onselect: () => void copy(describeValue(pickedValue).text, 'the value') })
+    if (pickedValue !== undefined) {
+      const shown = describeValue(pickedValue)
+      items.push({ label: 'Copy value', onselect: () => void copy(shown.text, 'the value') })
+      if (shown.pretty) items.push({ label: 'Copy value, laid out', onselect: () => void copy(shown.pretty, 'the value, laid out') })
+    }
     if (onignore) items.push({ label: 'Ignore in comparisons', title: 'Leave this field out of the marks: for an id or a time that changes on every send', separated: true, onselect: () => onignore(path) })
     return items
   })

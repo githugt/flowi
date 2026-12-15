@@ -102,5 +102,7 @@ func (s *RequestService) Schemas(node string) []SchemaView {
 // DeleteSchema removes a schema; the next send learns it again.
 func (s *RequestService) DeleteSchema(node, kind string, status int) {
 	part := flowi.SchemaPart{Kind: kind, Status: status}
-	s.with(node, func(o *openRequest) { _ = s.app.backend.DeleteSchema(o.req.Target(), o.req.SelectedLabel(), part) })
+	if t, label, ok := s.targetOf(node); ok {
+		_ = s.app.backend.DeleteSchema(t, label, part)
+	}
 }

@@ -14,6 +14,7 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/examplefile"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/serve/replay"
 )
 
 // ExamplesTarget is the request an Examples tab belongs to: the request, and the version the schemas are kept for.
@@ -283,7 +284,18 @@ type ExamplesList struct {
 	Examples     []ExampleRow `json:"examples"`
 	Saved        []SavedRow   `json:"saved"`
 	DefaultLabel string       `json:"defaultLabel"` // the outcome of the default example; "" when none is marked
+	// Answer says what the replayer answers with when there is no example: AnswerSaved (a response a send kept),
+	// AnswerSchema (a body made from the schema the sends learned) or AnswerNothing (no response matches). "" when
+	// examples answer, and for kinds it does not serve.
+	Answer string `json:"answer"`
 }
+
+// What the replayer answers a request with, when it has no example.
+const (
+	AnswerSaved   = "saved"
+	AnswerSchema  = "schema"
+	AnswerNothing = "nothing"
+)
 
 const timeLayout = "2006-01-02 15:04"
 
@@ -305,6 +317,17 @@ func (e *Examples) List(tg ExamplesTarget, advanced bool) (ExamplesList, error) 
 			out.DefaultLabel = o.Label
 		}
 		out.Examples = append(out.Examples, row)
+	}
+	if len(out.Examples) == 0 && k.Served {
+		// The replayer's own choosing says it: a response a send kept, or a schema learned from one, keeps answering after
+		// the example made from it is deleted, and "no examples" must not read as "the replayer can serve this".
+		out.Answer = AnswerNothing
+		if ex, err := e.be.TryExampleCall(tg.Target, tg.Version.Label, flowi.ExampleCall{}); err == nil && ex.Found {
+			out.Answer = AnswerSaved
+			if ex.Source == replay.SourceSynthesized {
+				out.Answer = AnswerSchema
+			}
+		}
 	}
 	stored, _ := e.be.StoredResponses(tg.Target)
 	for _, s := range stored {

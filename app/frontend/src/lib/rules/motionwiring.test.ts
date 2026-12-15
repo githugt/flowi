@@ -128,7 +128,7 @@ describe('copy in place', () => {
 
   it('is used where a plain Copy button was', () => {
     // Before: the address was a permanent "SendsTo" row; it is the ResolvedAddress popover now.
-    for (const name of ['request/ResolvedAddress', 'code/CliLine', 'env/VariableCard', 'response/ResponsePane']) {
+    for (const name of ['request/ResolvedAddress', 'code/CliLine', 'env/VariableCard']) {
       const src = readFileSync(new URL(`../../components/${name}.svelte`, import.meta.url), 'utf8')
       expect(src, name).toContain('<CopyButton ')
     }
