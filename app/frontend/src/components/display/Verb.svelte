@@ -23,5 +23,6 @@
     border: 1px solid color-mix(in srgb, var(--v) 50%, transparent);
     box-shadow: 0 0 6px color-mix(in srgb, var(--v) 30%, transparent);
   }
-  .pill.compact { min-width: 3.4em; padding: 0 var(--sp-1-5); line-height: 1.5; box-shadow: none; }
+  /* The chip of a list or tree row, as the mockup draws it: a tint and no outline, small type, tight padding (a row's 30px holds a chip of about 16). */
+  .pill.compact { min-width: 0; font-family: var(--mono); font-weight: var(--fw-strong); font-size: calc(var(--fs-xs) - 1.5px); line-height: 1; padding: var(--sp-0-5) var(--sp-1); border-color: transparent; border-radius: var(--r-sm); box-shadow: none; }
 </style>

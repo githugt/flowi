@@ -14,7 +14,7 @@ export interface RailTools {
   settings: Screen | undefined
 }
 
-/** The tools in the order of the four areas (Build, Environments, Run, Quality); inside an area the list's own order. */
+/** The tools in the order of the four areas (Runner, Build, Environments, Quality); inside an area the list's own order. */
 export function byArea(list: Screen[]): Screen[] {
   const rank = (s: Screen) => (s.area ? AREAS.indexOf(s.area) : AREAS.length)
   return [...list].sort((a, b) => rank(a) - rank(b))
@@ -30,10 +30,33 @@ export function areaHeading(list: Screen[], i: number): string | undefined {
 export function railTools(all: Screen[] = screens): RailTools {
   const rail = all.filter((s) => s.rail)
   return {
-    pinned: rail.filter((s) => PINNED_TOOLS.includes(s.id)),
+    pinned: PINNED_TOOLS.flatMap((id) => rail.filter((s) => s.id === id)),
     more: byArea(rail.filter((s) => !PINNED_TOOLS.includes(s.id) && s.id !== 'screen:settings')),
     settings: rail.find((s) => s.id === 'screen:settings'),
   }
+}
+
+/** A run of the Tools section: an area's name and its tools. */
+export interface ToolGroup {
+  area: string
+  tools: Screen[]
+}
+
+/**
+ * What the sidebar's Tools section lists: the tools of each area under its name, Runner first. Settings is not among them:
+ * it is the gear at the foot of the sidebar. Simple keeps Secrets.
+ * Before: the sidebar had a row of icons for five tools and a ⋯ menu for the rest.
+ */
+export function toolGroups(advanced: boolean, all: Screen[] = screens): ToolGroup[] {
+  const { pinned, more } = railTools(all)
+  const listed = byArea([...pinned, ...more]).filter((s) => advanced || s.id === 'screen:secrets')
+  const groups: ToolGroup[] = []
+  for (const s of listed) {
+    const last = groups[groups.length - 1]
+    if (last && last.area === s.area) last.tools.push(s)
+    else groups.push({ area: s.area ?? '', tools: [s] })
+  }
+  return groups
 }
 
 /** How long the pointer rests on the folded rail before the tree opens by itself; a click opens it at once. */

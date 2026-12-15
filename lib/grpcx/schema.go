@@ -44,7 +44,7 @@ func Methods(ctx context.Context, c Call) ([]Method, error) {
 		}
 		return methodsIn(files), nil
 	}
-	conn, err := dial(c)
+	conn, _, err := dial(c)
 	if err != nil {
 		return nil, err
 	}

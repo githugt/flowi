@@ -269,3 +269,23 @@ func TestSessionStore_SeenVersion_should_be_empty_first_then_what_was_marked(t *
 		t.Fatalf("got %q %v", got, err)
 	}
 }
+
+func TestSession_should_keep_the_tab_groups_between_runs(t *testing.T) {
+	s := vm.NewSessionStore(t.TempDir())
+	groups := []vm.TabGroup{{ID: "g1", Name: "Orders", Colour: "red", Collapsed: true, Rows: []string{"r:C1:R1", "r:C1:R2"}}}
+
+	saveErr := s.SaveTabGroups(groups)
+	got, loadErr := s.LoadTabGroups()
+
+	if saveErr != nil || loadErr != nil || len(got) != 1 || got[0].Name != "Orders" || !got[0].Collapsed || !slices.Equal(got[0].Rows, groups[0].Rows) {
+		t.Fatalf("save %v load %v groups %+v", saveErr, loadErr, got)
+	}
+}
+
+func TestSession_Given_no_tab_groups_saved_Then_loads_none_without_error(t *testing.T) {
+	got, err := vm.NewSessionStore(filepath.Join(t.TempDir(), "not-yet")).LoadTabGroups()
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("groups %v err %v", got, err)
+	}
+}

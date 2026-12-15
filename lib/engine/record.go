@@ -85,6 +85,57 @@ type Timings struct {
 	Total   time.Duration `json:"total"`
 }
 
+// Network is what the connection of the final attempt looked like, for the window's Network view. Everything in it is
+// public to anyone on the path: addresses, protocol versions and the server's certificates, never a secret.
+type Network struct {
+	Host   string   `json:"host,omitempty"`   // the host the request named
+	Addrs  []string `json:"addrs,omitempty"`  // every address the lookup gave, in the order given
+	Remote string   `json:"remote,omitempty"` // the address connected to, ip:port
+	Local  string   `json:"local,omitempty"`  // this side, ip:port
+	Reused bool     `json:"reused,omitempty"` // an open connection carried the request: no lookup, connect or handshake
+	// Wrote is when the whole request had been written, from the start of the attempt.
+	Wrote time.Duration `json:"wrote,omitempty"`
+	Proxy string        `json:"proxy,omitempty"` // the proxy it went through, without credentials
+	TLS   *TLSRecord    `json:"tls,omitempty"`
+}
+
+// TLSRecord is what a TLS handshake agreed on.
+type TLSRecord struct {
+	Version    string       `json:"version"`
+	Cipher     string       `json:"cipher,omitempty"`
+	ALPN       string       `json:"alpn,omitempty"`
+	ServerName string       `json:"server_name,omitempty"`
+	Resumed    bool         `json:"resumed,omitempty"`
+	Verified   bool         `json:"verified"`
+	Chain      []CertRecord `json:"chain,omitempty"` // the server's certificates, the leaf first
+}
+
+// CertRecord is one certificate of a chain.
+type CertRecord struct {
+	Subject   string    `json:"subject"`
+	Issuer    string    `json:"issuer"`
+	NotBefore time.Time `json:"not_before"`
+	NotAfter  time.Time `json:"not_after"`
+	Names     []string  `json:"names,omitempty"`
+	Key       string    `json:"key,omitempty"`
+	Signature string    `json:"signature,omitempty"`
+}
+
+// networkOf is the record form of what the transport saw of the connection; nil for none.
+func networkOf(c *httpx.Conn) *Network {
+	if c == nil {
+		return nil
+	}
+	n := &Network{Host: c.Host, Addrs: c.Addrs, Remote: c.Remote, Local: c.Local, Reused: c.Reused, Wrote: c.Wrote, Proxy: c.Proxy}
+	if t := c.TLS; t != nil {
+		n.TLS = &TLSRecord{Version: t.Version, Cipher: t.Cipher, ALPN: t.ALPN, ServerName: t.ServerName, Resumed: t.Resumed, Verified: t.Verified}
+		for _, c := range t.Chain {
+			n.TLS.Chain = append(n.TLS.Chain, CertRecord{Subject: c.Subject, Issuer: c.Issuer, NotBefore: c.NotBefore, NotAfter: c.NotAfter, Names: c.Names, Key: c.Key, Signature: c.Signature})
+		}
+	}
+	return n
+}
+
 // AttemptRecord is one attempt: a status, or the error that stopped it.
 type AttemptRecord struct {
 	Status   int           `json:"status,omitempty"`
@@ -114,6 +165,7 @@ type Record struct {
 	Redirects []Hop           `json:"redirects,omitempty"`
 	Timings   Timings         `json:"timings"`
 	Attempts  []AttemptRecord `json:"attempts"`
+	Network   *Network        `json:"network,omitempty"`
 	Outputs   map[string]any  `json:"outputs,omitempty"`
 
 	// Kind is "async" for an async request; "" is an HTTP one. An async
@@ -505,4 +557,5 @@ func fillResponse(r *Record, resp *httpx.Response) {
 	}
 	t := resp.Timings
 	r.Timings = Timings{DNS: t.DNS, Connect: t.Connect, TLS: t.TLS, TTFB: t.TTFB, Total: t.Total}
+	r.Network = networkOf(resp.Conn)
 }

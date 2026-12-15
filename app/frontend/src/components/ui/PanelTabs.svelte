@@ -36,7 +36,7 @@
   const fit = $derived(
     fitTabs(
       items.map((t) => t.id),
-      Object.fromEntries(items.map((t) => [t.id, tabWidth(t.label, marked(t))])),
+      Object.fromEntries(items.map((t) => [t.id, tabWidth(t.label, marked(t), !!t.icon)])),
       room,
       active ? [...keep, active] : keep,
     ),

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -61,6 +62,7 @@ type runnerSession struct {
 
 	result  *vm.RunnerResult
 	started time.Time // of the run that is going or ended last
+	runNo   int       // how many runs this window has started: a list kept from an earlier one is not this run's
 	// saved are the servers whose answers came from saved responses in the run that ended last.
 	saved []string
 	offer *RunnerOffer
@@ -105,6 +107,47 @@ func (s *RunnerService) Open(row, mode string) (RunWindow, error) {
 	return s.render()
 }
 
+// OpenGroup starts a window for requests picked one by one, the requests of a group of tabs: rows are the tree rows of
+// the tabs in the order they run, and title says where the run is from. They may be of different collections; a row that
+// is not a request is left out. mode is as for Open.
+func (s *RunnerService) OpenGroup(rows []string, title, mode string) (RunWindow, error) {
+	var err error
+	s.app.actor.Do(func() {
+		if s.sess != nil && s.sess.phase == runRunning {
+			err = errors.New("a run is going: stop it or wait for it to end")
+			return
+		}
+		err = s.openGroup(rows, title, mode)
+	})
+	if err != nil {
+		return RunWindow{}, err
+	}
+	return s.render()
+}
+
+func (s *RunnerService) openGroup(rows []string, title, mode string) error {
+	ws := s.app.workspace
+	var list []vm.GroupRequest
+	for _, row := range rows {
+		n := ws.Node(row)
+		if n.Kind != vm.NodeRequest {
+			continue
+		}
+		c, ok := ws.Collection(n.Collection)
+		if !ok {
+			continue
+		}
+		if i := slices.IndexFunc(c.Requests, func(q model.Request) bool { return q.ID == n.Request }); i >= 0 {
+			list = append(list, vm.GroupRequest{Collection: c, Request: c.Requests[i]})
+		}
+	}
+	run, err := vm.NewGroupRunner(title, list)
+	if err != nil {
+		return err
+	}
+	return s.install(run, list[0].Collection, mode, nil, "")
+}
+
 func (s *RunnerService) open(row, mode string) error {
 	ws := s.app.workspace
 	n := ws.Node(row)
@@ -132,6 +175,17 @@ func (s *RunnerService) open(row, mode string) error {
 	if err != nil {
 		return err
 	}
+	var flow *model.Flow
+	if scope == vm.RunFlow {
+		i := slices.IndexFunc(c.Flows, func(f model.Flow) bool { return f.ID == n.Flow })
+		flow = &c.Flows[i]
+	}
+	return s.install(run, c, mode, flow, row)
+}
+
+// install makes run the open window. flow is the flow it was opened from, with its row, or nil. On the actor.
+func (s *RunnerService) install(run *vm.Runner, c model.Collection, mode string, flow *model.Flow, row string) error {
+	ws := s.app.workspace
 	rev := 0
 	if s.sess != nil {
 		rev = s.sess.rev + 1 // views of the new list must not look older than the last one of the old
@@ -141,9 +195,8 @@ func (s *RunnerService) open(row, mode string) error {
 		mode = runHere
 	}
 	s.sess = &runnerSession{run: run, rev: rev, env: ws.SelectedEnv(), method: mode, phase: runSetup, sched: defaultSchedule(c.Manifest.Name), inputs: map[string]string{}}
-	if scope == vm.RunFlow {
-		i := slices.IndexFunc(c.Flows, func(f model.Flow) bool { return f.ID == n.Flow })
-		f := c.Flows[i]
+	if flow != nil {
+		f := *flow
 		s.sess.kept = &keptFlow{node: row, path: f.Path, name: cmp.Or(f.Name, f.Path), id: f.ID, own: true}
 		s.sess.sched.Name = cmp.Or(f.Name, f.Path)
 		s.sess.keptSig = s.sess.signature()
@@ -407,11 +460,30 @@ func (s *RunnerService) writesOf(coll model.ID, draft model.Flow) map[string]str
 	return out
 }
 
+// draftWrites lists the steps of draft that change data. A run of picked requests names requests of other collections,
+// which a collection can look up only by itself: each collection's part is asked about in that collection, and the answers
+// are put together. parts is empty for any other run, which is asked as a whole.
+func (s *RunnerService) draftWrites(coll model.ID, draft model.Flow, parts []vm.CollectionDraft) ([]flowi.FlowWrite, error) {
+	if len(parts) == 0 {
+		return s.app.backend.DraftFlowWrites(coll, draft)
+	}
+	var all []flowi.FlowWrite
+	for _, part := range parts {
+		list, err := s.app.backend.DraftFlowWrites(part.Collection, part.Flow)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, list...)
+	}
+	return all, nil
+}
+
 // Writes says, one line each, which ticked steps change data, for the question before a run in a protected environment.
 func (s *RunnerService) Writes() ([]string, error) {
 	var (
 		draft model.Flow
 		coll  model.ID
+		parts []vm.CollectionDraft
 		err   error
 	)
 	s.app.actor.Do(func() {
@@ -420,12 +492,13 @@ func (s *RunnerService) Writes() ([]string, error) {
 			return
 		}
 		coll = s.sess.run.Collection().Manifest.ID
+		parts = s.sess.run.WriteDrafts()
 		draft, err = s.sess.run.Draft("run", true)
 	})
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.app.backend.DraftFlowWrites(coll, draft)
+	list, err := s.draftWrites(coll, draft, parts)
 	if err != nil {
 		return nil, err
 	}
@@ -451,7 +524,7 @@ func (s *RunnerService) build() RunWindow {
 		Warnings: []RunnerWarningView{}, Inputs: []RunnerInput{}, Envs: nonNil(s.app.workspace.Environments()),
 		Env: x.env, Protected: slices.Contains(s.app.workspace.ProtectedEnvs(), x.env),
 		Fail: x.run.Fail, Retries: x.run.Retries, Iterations: x.run.Iterations, Timeout: x.run.Timeout, Wait: x.run.Wait,
-		Notice: x.notice, Info: x.info, Offer: x.offer, Schedule: x.scheduleView(),
+		RunNo: x.runNo, Notice: x.notice, Info: x.info, Offer: x.offer, Schedule: x.scheduleView(),
 	}
 	for _, w := range warns {
 		text, fix := "", ""
@@ -520,7 +593,7 @@ func rowResult(r *vm.RunnerStepResult, rounds int) *RunnerRowResult {
 	if r == nil || r.State == vm.ResultWaiting {
 		return nil
 	}
-	out := &RunnerRowResult{State: r.State, Millis: r.Millis, Passed: r.Passed, Failed: r.Failed, Problem: r.Problem, Code: r.Code}
+	out := &RunnerRowResult{State: r.State, Millis: r.Millis, Passed: r.Passed, Failed: r.Failed, Problem: r.Problem, Code: r.Code, Calls: len(r.Calls)}
 	if r.State == vm.ResultRunning && !r.Since.IsZero() {
 		out.Since = r.Since.UnixMilli()
 	}
@@ -530,6 +603,127 @@ func rowResult(r *vm.RunnerStepResult, rounds int) *RunnerRowResult {
 		}
 	}
 	return out
+}
+
+// callLabel names a time a step ran: the time round of the list it was in, or the lane of a loop inside it.
+func callLabel(lane string, rounds int) string {
+	if lane == "" {
+		if rounds > 1 {
+			return "Time 1"
+		}
+		return "Once"
+	}
+	if n, err := strconv.Atoi(strings.Trim(lane, "[]")); err == nil {
+		if rounds > 1 {
+			return fmt.Sprintf("Time %d of %d", n+1, rounds)
+		}
+		return fmt.Sprintf("Time %d", n+1)
+	}
+	return lane
+}
+
+func callState(st engine.Status) string {
+	switch st {
+	case engine.StatusPassed:
+		return vm.ResultPassed
+	case engine.StatusFailed, engine.StatusError:
+		return vm.ResultFailed
+	}
+	return vm.ResultSkipped
+}
+
+func callRowOf(i int, c *vm.RunnerCall, rounds int) RunnerCallRow {
+	row := RunnerCallRow{Index: i, Label: callLabel(c.Lane, rounds), State: callState(c.Status), Millis: c.Millis, Problem: c.Problem, Tries: c.Tries, Sent: c.Record != nil}
+	if c.Record != nil {
+		row.Code = codeOf(c.Record, string(c.Status))
+	} else if c.Code != "" {
+		row.Code = c.Code
+	}
+	return row
+}
+
+// callsOf is the calls of the step with this id so far, and the number of times the list was asked to run. On the actor.
+func (s *RunnerService) callsOf(id string) ([]*vm.RunnerCall, int, error) {
+	x := s.sess
+	if x == nil {
+		return nil, 0, errors.New("the Run window is not open")
+	}
+	i := slices.IndexFunc(x.run.Steps(), func(st vm.RunnerStep) bool { return st.ID == id })
+	if i < 0 {
+		return nil, 0, errors.New("there is no such step")
+	}
+	if x.result == nil {
+		return nil, x.run.Iterations, nil
+	}
+	r := x.result.Steps[x.run.Steps()[i].Node]
+	if r == nil {
+		return nil, x.run.Iterations, nil
+	}
+	return r.Calls, x.run.Iterations, nil
+}
+
+// Sequence is the calls of the run from the from-th on, in the order they ended: what happened, in sequence, step after step
+// and time round after time round. The window asks for what it has not got yet, so a long run is not sent over and over.
+func (s *RunnerService) Sequence(from int) (RunnerSequence, error) {
+	var (
+		out RunnerSequence
+		err error
+	)
+	s.app.actor.Do(func() {
+		x := s.sess
+		if x == nil {
+			err = errors.New("the Run window is not open")
+			return
+		}
+		out = RunnerSequence{Run: x.runNo, Rows: []RunnerSeqRow{}}
+		if x.result == nil {
+			return
+		}
+		out.Total = len(x.result.Order)
+		steps := x.run.Steps()
+		for i := max(from, 0); i < len(x.result.Order); i++ {
+			at := x.result.Order[i]
+			j := slices.IndexFunc(steps, func(st vm.RunnerStep) bool { return st.Node == at.Node })
+			if j < 0 {
+				continue
+			}
+			c := x.result.Steps[at.Node].Calls[at.Index]
+			row := callRowOf(at.Index, c, x.run.Iterations)
+			round := ""
+			if x.run.Iterations > 1 {
+				round = row.Label
+			}
+			out.Rows = append(out.Rows, RunnerSeqRow{Seq: i, Step: steps[j].ID, Name: steps[j].Name, Verb: steps[j].Verb, Round: round, RunnerCallRow: row})
+		}
+	})
+	return out, err
+}
+
+// Call is one time the step ran, with what it sent and what came back.
+func (s *RunnerService) Call(id string, index int) (RunnerCallView, error) {
+	var (
+		calls  []*vm.RunnerCall
+		rounds int
+		err    error
+	)
+	s.app.actor.Do(func() { calls, rounds, err = s.callsOf(id) })
+	if err != nil {
+		return RunnerCallView{}, err
+	}
+	if index < 0 || index >= len(calls) {
+		return RunnerCallView{}, errors.New("the step did not run that many times")
+	}
+	c := calls[index]
+	v := RunnerCallView{Row: callRowOf(index, c, rounds), Reason: c.Reason}
+	if c.Record == nil {
+		if c.Status == engine.StatusPassed || c.Status == engine.StatusFailed || c.Status == engine.StatusError {
+			v.Note = "This time sent nothing, or the run was too long to keep what it sent."
+		}
+		return v, nil
+	}
+	ex := vm.Exchange{Title: v.Row.Label, Result: engine.SendResult{Status: c.Status, Record: c.Record, Diags: c.Diags, Checks: c.Checks}}
+	v.Response = responseOf(ex, vm.ViewJSON)
+	return v, nil
 }
 
 // inputsView lists the flow's inputs, for a run of a flow that asks for some.
@@ -813,10 +1007,14 @@ func (s *RunnerService) StartAgainstSaved(hosts []string, confirmed bool) (RunWi
 
 // runPlan is everything a run needs, read once on the actor.
 type runPlan struct {
-	coll   model.Collection
-	draft  model.Flow
-	nodes  []string
-	flow   model.ID // the flow being run, "" for a list
+	coll  model.Collection
+	draft model.Flow
+	nodes []string
+	flow  model.ID // the flow being run, "" for a list
+	// reach is the collections other than coll whose requests the list sends (a run of picked requests); parts, for such a
+	// run, is its steps one collection at a time, which is how a question about what they write is asked.
+	reach  []model.ID
+	parts  []vm.CollectionDraft
 	env    string
 	inputs map[string]string
 	prot   bool
@@ -838,6 +1036,7 @@ func (s *RunnerService) planRun() (runPlan, error) {
 			p.coll, p.flow, p.env, p.inputs = x.run.Collection(), x.run.FlowID(), x.env, givenInputs(x.inputs)
 			p.prot = slices.Contains(s.app.workspace.ProtectedEnvs(), x.env)
 			p.draft, err = x.run.Draft(x.nameOrDefault(), false)
+			p.reach, p.parts = x.run.Reach(), x.run.WriteDrafts()
 			for _, st := range x.run.Steps() {
 				if st.On {
 					p.nodes = append(p.nodes, st.Node)
@@ -899,6 +1098,7 @@ func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, erro
 			own = x
 			x.phase, x.result, x.offer, x.saved, x.notice, x.info = runRunning, &vm.RunnerResult{Steps: map[string]*vm.RunnerStepResult{}}, nil, hosts, "", ""
 			x.started = time.Now()
+			x.runNo++
 			x.rev++
 			s.publish(true)
 		}
@@ -955,6 +1155,7 @@ func (s *RunnerService) begin(ctx context.Context, p runPlan, opts flowi.RunOpti
 		opts.Draft = &p.draft
 		return s.app.backend.RunFlow(ctx, flowi.FlowTarget{Collection: p.coll.Manifest.ID, Flow: p.flow}, opts)
 	}
+	opts.Reach = p.reach
 	return s.app.backend.TryFlow(ctx, p.coll.Manifest.ID, p.draft, opts)
 }
 
@@ -964,7 +1165,7 @@ func (s *RunnerService) refuseUnconfirmed(p runPlan, confirmed bool) error {
 	if !p.prot || confirmed {
 		return nil
 	}
-	writes, err := s.app.backend.DraftFlowWrites(p.coll.Manifest.ID, p.draft)
+	writes, err := s.draftWrites(p.coll.Manifest.ID, p.draft, p.parts)
 	if err == nil && len(writes) == 0 {
 		return nil
 	}

@@ -13,7 +13,7 @@ export interface RowNode extends TreeNode {
   children?: RowNode[] | null
 }
 
-export type SectionId = 'requests' | 'flows' | 'environments'
+export type SectionId = 'requests' | 'flows' | 'environments' | 'tools'
 export type PanelTab = 'all' | 'recent'
 export type ViewMode = 'tree' | 'list'
 
@@ -21,6 +21,8 @@ export const SECTIONS: { id: SectionId; title: string; open: boolean }[] = [
   { id: 'requests', title: 'Requests', open: true },
   { id: 'flows', title: 'Flows', open: true },
   { id: 'environments', title: 'Environments', open: false },
+  // The tools (Runner, Build, Environments, Quality) as rows, where the sidebar's bottom row of icons was.
+  { id: 'tools', title: 'Tools', open: false },
 ]
 
 const GROUP_OF: Record<'requests' | 'flows', string> = { requests: 'requests', flows: 'flows' }
@@ -36,6 +38,7 @@ const GROUP_OF: Record<'requests' | 'flows', string> = { requests: 'requests', f
  * Before: Flows listed every collection, so most of its rows led nowhere.
  */
 export function sectionRoots(roots: TreeNode[], section: SectionId, favourites: string[], keepEmpty = true): RowNode[] {
+  if (section === 'tools') return []
   if (section === 'environments') return roots.filter((r) => r.kind === 'environments').flatMap((r) => r.children ?? [])
   const picked = roots
     .filter((r) => r.kind === 'collection' || r.kind === 'missing')

@@ -27,6 +27,7 @@ type RunnerRowResult struct {
 	Problem string `json:"problem"` // why the first failure failed
 	Code    string `json:"code"`
 	Lane    string `json:"lane"`  // "2 of 5" for the second time round, "" when the list ran once
+	Calls   int    `json:"calls"` // how many times it ran, each of which RunnerService.Calls lists
 	Since   int64  `json:"since"` // while it runs: when its call started, in milliseconds since 1970
 }
 
@@ -108,6 +109,7 @@ type RunnerAction struct {
 // RunWindow is the whole window.
 type RunWindow struct {
 	Rev            int                 `json:"rev"`
+	RunNo          int                 `json:"runNo"` // which run of this window the result is of; a new run starts the sequence over
 	Scope          string              `json:"scope"`
 	Title          string              `json:"title"`
 	Collection     string              `json:"collection"`
@@ -174,4 +176,43 @@ type RunnerSuggestions struct {
 	Done  bool              `json:"done"` // the list has all of them, in this order, already
 	Flows []RunnerFlowOffer `json:"flows"`
 	Note  string            `json:"note"` // why there are no steps to show
+}
+
+// RunnerCallRow is one time a step ran, in the list under the step.
+type RunnerCallRow struct {
+	Index   int    `json:"index"`
+	Label   string `json:"label"` // "Time 2 of 5", or the lane's name; "Once" when the list ran once
+	State   string `json:"state"` // passed, failed or skipped
+	Millis  int64  `json:"millis"`
+	Code    string `json:"code"`    // the HTTP status, gRPC code or the engine's word for how it ended; "" when it sent nothing
+	Problem string `json:"problem"` // why it failed
+	Tries   int    `json:"tries"`   // more than 1 for a step that was tried again
+	Sent    bool   `json:"sent"`    // its request and response were kept, so RunnerService.Call can show them
+}
+
+// RunnerCallView is one time a step ran: what it sent and what came back.
+type RunnerCallView struct {
+	Row RunnerCallRow `json:"row"`
+	// Response is the exchange as the Response tab of a request shows it; nil when the step sent nothing or the run was
+	// too long to keep it (then Note says which).
+	Response *ResponseView `json:"response"`
+	Note     string        `json:"note"`
+	Reason   string        `json:"reason"` // why a skipped call was skipped
+}
+
+// RunnerSeqRow is one call in the order things happened: which step, which time round, and how it went.
+type RunnerSeqRow struct {
+	Seq   int    `json:"seq"`
+	Step  string `json:"step"` // the row's id, as RunnerService.Call takes it
+	Name  string `json:"name"`
+	Verb  string `json:"verb"`
+	Round string `json:"round"` // "Time 2 of 3" for a list run more than once, "" when it ran once
+	RunnerCallRow
+}
+
+// RunnerSequence is the calls from one place on.
+type RunnerSequence struct {
+	Run   int            `json:"run"`
+	Total int            `json:"total"` // how many calls the run has made so far
+	Rows  []RunnerSeqRow `json:"rows"`
 }

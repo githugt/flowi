@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -387,4 +388,58 @@ func TestRunner_Start_Given_steps_that_end_in_quick_succession_before_a_slow_one
 		close(hold)
 		app.Run().WaitRun()
 	})
+}
+
+// Before: a list run several times showed only the last time round of each step, and nothing of what a step sent.
+func TestRunner_Sequence_Given_a_list_run_three_times_Then_the_calls_come_in_the_order_they_happened_and_each_can_be_opened(t *testing.T) {
+	// Arrange
+	app, b, _ := runShop(t)
+	rec := func(status int) engine.Record {
+		return engine.Record{Status: status, Request: engine.SentRequest{Method: "POST", URL: "https://shop.example/orders"}}
+	}
+	var ev []engine.Event
+	for i, status := range []int{201, 500, 201} {
+		lane, path := fmt.Sprintf("[%d]", i), fmt.Sprintf("create[%d]", i)
+		fin := engine.NodeFinished{Node: "create", Path: path, Lane: lane, Status: engine.StatusPassed, Duration: 5 * time.Millisecond}
+		if status == 500 {
+			fin.Status = engine.StatusFailed
+		}
+		ev = append(ev, engine.NodeStarted{Node: "create", Path: path, Lane: lane}, engine.RecordCaptured{Node: "create", Path: path, Record: rec(status)}, fin)
+	}
+	ev = append(ev, engine.RunFinished{Status: engine.StatusFailed})
+	b.NextRun = &vmtest.Running{EventList: ev, Result: engine.RunResult{Status: engine.StatusFailed}}
+	_, _ = app.Run().Open("c:C1", "")
+	_, _ = app.Run().SetIterations(3)
+
+	// Act
+	v, err := ended(app)(app.Run().Start(false))
+	seq, callsErr := app.Run().Sequence(0)
+	later, _ := app.Run().Sequence(2)
+	second, secondErr := app.Run().Call("orders/create", 1)
+	_, outOfRange := app.Run().Call("orders/create", 3)
+	_, noStep := app.Run().Call("orders/none", 0)
+
+	// Assert
+	if err != nil || callsErr != nil || secondErr != nil {
+		t.Fatalf("%v %v %v", err, callsErr, secondErr)
+	}
+	if row := v.Groups[0].Steps[0]; row.Result == nil || row.Result.Calls != 3 {
+		t.Errorf("the row says how many times it ran: %+v", row.Result)
+	}
+	calls := seq.Rows
+	if len(calls) != 3 || seq.Total != 3 || calls[0].Round != "Time 1 of 3" || calls[2].Round != "Time 3 of 3" || calls[1].State != "failed" || calls[0].State != "passed" || !calls[1].Sent {
+		t.Fatalf("sequence %+v", seq)
+	}
+	if calls[1].Code != "500" || calls[1].Step != "orders/create" || calls[1].Name == "" || calls[1].Index != 1 {
+		t.Errorf("second %+v", calls[1])
+	}
+	if len(later.Rows) != 1 || later.Rows[0].Seq != 2 || seq.Run != 1 || v.RunNo != 1 {
+		t.Errorf("from 2: %+v run %d/%d", later, seq.Run, v.RunNo)
+	}
+	if second.Response == nil || second.Response.Code != "500" || second.Row.Label != "Time 2 of 3" {
+		t.Errorf("second call %+v", second)
+	}
+	if outOfRange == nil || noStep == nil {
+		t.Errorf("out of range %v, no such step %v", outOfRange, noStep)
+	}
 }

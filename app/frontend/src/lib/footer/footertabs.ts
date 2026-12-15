@@ -24,6 +24,15 @@ export const TAB_LABEL: Record<FooterTab, string> = {
   results: 'Results',
 }
 
+/** The icon a tab has in the Advanced window, where the five that are always there are icons and leave the room to the work. */
+export const TAB_ICON: Partial<Record<FooterTab, string>> = {
+  details: 'info',
+  log: 'log',
+  problems: 'alert',
+  history: 'clock',
+  activity: 'bolt',
+}
+
 export const TAB_TIP: Record<FooterTab, string> = {
   details: 'The details of what is open',
   log: 'Sent requests and runs, line by line',
@@ -76,7 +85,8 @@ export function switchKind(s: FooterState, from: EditorKind, to: EditorKind): Fo
 }
 
 /** A rough width of a tab in px, so the bar can tell how many fit before the menu: its label, its padding and its mark. */
-export function tabWidth(label: string, marked: boolean): number {
+export function tabWidth(label: string, marked: boolean, icon = false): number {
+  if (icon) return 34 + (marked ? 22 : 0)
   return 18 + Math.ceil(label.length * 6.6) + (marked ? 26 : 0)
 }
 

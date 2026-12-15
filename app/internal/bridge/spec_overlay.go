@@ -91,17 +91,22 @@ func (s *RequestService) SpecOrigin(node string) SpecOriginView {
 	if s.app.specs == nil {
 		return v
 	}
-	s.with(node, func(o *openRequest) {
-		t := o.req.Target()
-		origin, err := s.app.specs.SpecOrigin(t, o.req.SelectedLabel())
-		if err != nil {
-			return // from no spec (ErrNotFromSpec), or one that no longer reads: nothing to mark
-		}
-		v.Spec, v.Name, v.Collection = origin.Spec, origin.Name, string(t.Collection)
-		for _, f := range origin.Fields {
-			v.Fields = append(v.Fields, OverlayFieldView{Section: f.Section, Key: f.Key, File: f.File})
-		}
-	})
+	// The request is read on the actor and the spec is read here, off it: reading it is disk and parsing.
+	var t flowi.RequestTarget
+	var label string
+	found := false
+	s.with(node, func(o *openRequest) { t, label, found = o.req.Target(), o.req.SelectedLabel(), true })
+	if !found {
+		return v
+	}
+	origin, err := s.app.specs.SpecOrigin(t, label)
+	if err != nil {
+		return v // from no spec (ErrNotFromSpec), or one that no longer reads: nothing to mark
+	}
+	v.Spec, v.Name, v.Collection = origin.Spec, origin.Name, string(t.Collection)
+	for _, f := range origin.Fields {
+		v.Fields = append(v.Fields, OverlayFieldView{Section: f.Section, Key: f.Key, File: f.File})
+	}
 	return v
 }
 
@@ -144,12 +149,15 @@ func (s *RequestService) SaveToOverlay(node string, chosen []int) error {
 	}
 	s.with(node, func(o *openRequest) {
 		o.req.SaveThen(false, func() {
-			if err := s.app.specs.ApplySpecOverlay(plan, chosen); err != nil {
-				s.app.emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)})
-				return
-			}
-			s.app.emit("notice", Notice{Level: "info", Text: "Saved, and written to " + "descriptions/" + filepath.Base(plan.Spec.Edits)})
-			s.app.emit("spec-origin", node)
+			// Writing the overlay is disk: it runs on the worker, not on the UI goroutine this callback is called on.
+			s.app.worker.Post(func() {
+				if err := s.app.specs.ApplySpecOverlay(plan, chosen); err != nil {
+					s.app.emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)})
+					return
+				}
+				s.app.emit("notice", Notice{Level: "info", Text: "Saved, and written to " + "descriptions/" + filepath.Base(plan.Spec.Edits)})
+				s.app.emit("spec-origin", node)
+			})
 		})
 	})
 	return nil
@@ -160,11 +168,15 @@ func (s *RequestService) overlayPlan(node string) (flowi.OverlayPlan, error) {
 	if s.app.specs == nil {
 		return flowi.OverlayPlan{}, errNoSpecs
 	}
-	var plan flowi.OverlayPlan
-	err := fmt.Errorf("request %s is not open", node)
-	s.with(node, func(o *openRequest) {
-		plan, err = s.app.specs.PreviewSpecOverlay(o.req.Target(), o.req.Current())
-	})
+	var t flowi.RequestTarget
+	var cur model.RequestVersion
+	found := false
+	s.with(node, func(o *openRequest) { t, cur, found = o.req.Target(), o.req.Current(), true })
+	if !found {
+		return flowi.OverlayPlan{}, fmt.Errorf("previewing the spec overlay: request %s is not open", node)
+	}
+	// The preview reads the spec: off the actor.
+	plan, err := s.app.specs.PreviewSpecOverlay(t, cur)
 	if err != nil {
 		return flowi.OverlayPlan{}, fmt.Errorf("previewing the spec overlay: %w", err)
 	}
@@ -208,9 +220,7 @@ func (s *ManagerService) KeptSpecs(collection string) ([]KeptSpecView, error) {
 	if s.app.specs == nil {
 		return out, nil
 	}
-	var specs []flowi.KeptSpec
-	var err error
-	s.app.actor.Do(func() { specs, err = s.app.specs.KeptSpecs(model.ID(collection)) })
+	specs, err := s.app.specs.KeptSpecs(model.ID(collection)) // reads files: off the actor
 	if err != nil {
 		return nil, fmt.Errorf("listing the kept specs: %w", err)
 	}
@@ -240,13 +250,10 @@ func (s *ManagerService) PreviewSpecUpdate(collection, name, source string) (Spe
 	if err != nil {
 		return SpecUpdateView{}, err
 	}
-	var plan flowi.ImportPlan
-	s.app.actor.Do(func() {
-		plan, err = s.app.specs.PreviewSpecUpdate(model.ID(collection), name, data)
-		if err == nil {
-			s.pending = &pendingSpecUpdate{collection: collection, name: name, source: source, plan: plan}
-		}
-	})
+	plan, err := s.app.specs.PreviewSpecUpdate(model.ID(collection), name, data) // reads and parses the spec: off the actor
+	if err == nil {
+		s.app.actor.Do(func() { s.pending = &pendingSpecUpdate{collection: collection, name: name, source: source, plan: plan} })
+	}
 	if err != nil {
 		return SpecUpdateView{}, fmt.Errorf("previewing the update: %w", err)
 	}
@@ -271,6 +278,7 @@ func (s *ManagerService) PreviewSpecUpdate(collection, name, source string) (Spe
 // one the person looked at.
 func (s *ManagerService) ApplySpecUpdate(collection, name, source string) error {
 	var err error
+	var plan flowi.ImportPlan
 	s.app.actor.Do(func() {
 		p := s.pending
 		switch {
@@ -282,8 +290,11 @@ func (s *ManagerService) ApplySpecUpdate(collection, name, source string) error 
 			return
 		}
 		s.pending = nil
-		err = s.app.specs.ApplyImport(p.plan, flowi.ApplyOptions{Overwrite: true})
+		plan = p.plan
 	})
+	if err == nil {
+		err = s.app.specs.ApplyImport(plan, flowi.ApplyOptions{Overwrite: true}) // writes the files: off the actor
+	}
 	if err != nil {
 		return fmt.Errorf("updating from the spec: %w", err)
 	}

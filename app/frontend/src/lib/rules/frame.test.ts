@@ -7,8 +7,9 @@ import settings from '../../components/screens/SettingsScreen.svelte?raw'
 describe('the window frame', () => {
   it('lays the work on a rounded surface over one background', () => {
     // Before: sidebar, tab strip, editor and footer were near-identical greys split by hairlines.
-    expect(app).toMatch(/\.shell \{[^}]*background: var\(--chrome\)/)
-    expect(app).toMatch(/\.body \{[^}]*margin-right: var\(--sp-2\)[^}]*border-radius: var\(--r-lg\)/)
+    // Now the frame has a soft glow of the theme's accent behind it, and the sidebar and the work are cards on it (--r-xl).
+    expect(app).toMatch(/\.shell \{[^}]*radial-gradient[^}]*var\(--chrome\)/)
+    expect(app).toMatch(/\.body \{[^}]*margin: 0 var\(--sp-2\) var\(--sp-2\) var\(--sp-1\)[^}]*border-radius: var\(--r-xl\)/)
     expect(app).toMatch(/\.tab\.active \{[^}]*background: var\(--bg\)[^}]*box-shadow: var\(--shadow-soft\)/)
   })
 

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
-import { advancedShown, ADVANCED_SECTIONS, isAdvancedSection, offeredSections } from './requestsections'
-import { advancedSections, setAdvancedSections } from './advancedsections.svelte'
+import { describe, expect, it } from 'vitest'
+import { ADVANCED_SECTIONS, isAdvancedSection, offeredSections } from './requestsections'
 import editor from '../../components/request/RequestEditor.svelte?raw'
 
 const all = ['Params', 'Headers', 'Body', 'Auth', 'Extract', 'Assert', 'Outcomes', 'Variables', 'Settings', 'Hooks', 'Docs']
@@ -32,36 +31,20 @@ describe('the Advanced sections', () => {
     expect(isAdvancedSection('Body')).toBe(false)
     expect(isAdvancedSection('Hooks')).toBe(true)
   })
-  it('shows the strip when it was opened, or when the open section is one of its own', () => {
-    expect(advancedShown(false, all, 'Body')).toBe(false)
-    expect(advancedShown(true, all, 'Body')).toBe(true)
-    expect(advancedShown(false, all, 'Hooks')).toBe(true)
-  })
-  it('shows nothing for a request that has none of them', () => {
-    expect(advancedShown(true, ['Params', 'Body'], 'Body')).toBe(false)
-  })
-})
-
-describe('the remembered Advanced state', () => {
-  beforeEach(() => localStorage.clear())
-
-  it('keeps the choice in storage', () => {
-    setAdvancedSections(true)
-
-    expect(advancedSections.open).toBe(true)
-    expect(localStorage.getItem('flowi.advancedSections')).toBe('open')
-
-    setAdvancedSections(false)
-
-    expect(localStorage.getItem('flowi.advancedSections')).toBe('closed')
-  })
 })
 
 describe('the request editor', () => {
-  it('Given the section tabs Then the Advanced sections have a disclosure and no tab or More entry', () => {
+  it('Given the section tabs Then the Advanced sections are the last entries under More, and there is no Advanced button', () => {
+    // Before: an Advanced button opened a second row of them, and More was a second place to look.
     expect(editor).toContain('offeredSections(allSections')
-    expect(editor).toContain('const tabbable = $derived(ordered.filter((s) => !isAdvancedSection(s)))')
-    expect(editor).toContain('aria-controls="advanced-sections"')
-    expect(editor).toContain('setAdvancedSections(!advancedOn)')
+    expect(editor).toContain('const tabbable = $derived(ordered)')
+    expect(editor).toContain("{ separator: true, value: '', label: '' }")
+    expect(editor).not.toContain('advanced-sections')
+    expect(editor).not.toContain('setAdvancedSections')
+  })
+
+  it('Given the Simple view Then it gets as many tabs as fit, so Assertions is not run out of the row', () => {
+    expect(editor).toContain('simpleThatFit(navWidth - NAV_PAD')
+    expect(editor).toContain('const labelled = $derived(!app.advanced || navWidth')
   })
 })

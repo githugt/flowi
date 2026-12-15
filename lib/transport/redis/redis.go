@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -99,6 +100,9 @@ func newClient(op transport.Operation) (*goredis.Client, string, error) {
 	opts.DisableIdentity = true
 	opts.MaxRetries = -1
 	opts.DialTimeout = connectTimeout
+	if op.Watch != nil {
+		opts.Dialer = op.Watch.DialContext(&net.Dialer{Timeout: connectTimeout})
+	}
 	return goredis.NewClient(opts), opts.Addr, nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 
@@ -274,9 +275,9 @@ func (x *execution) newGRPCRecord(b builtGRPC, res grpcx.Result, err error) *Rec
 		RequestPath: x.c.request.Path, Version: x.version.Label, VersionSource: x.source, At: x.r.deps.Clock(),
 		Request: b.sent, Kind: KindGRPC, Proto: "grpc", Outcome: grpcOutcome(res, err), Overlay: x.c.overlayName(),
 		GRPCCode: grpcCodeName(res.Code), GRPCMessage: res.Message,
-		Timings:  Timings{Connect: res.Connect, Total: res.Total},
-		Attempts: []AttemptRecord{{Duration: res.Total}},
-		Header:   headersOfTransport(res.Header), Trailers: headersOfTransport(res.Trailer),
+		Timings:  Timings{Connect: res.Connect, TLS: tlsTook(res), Total: res.Total},
+		Attempts: []AttemptRecord{{Duration: res.Total}}, Network: networkOf(res.Conn),
+		Header: headersOfTransport(res.Header), Trailers: headersOfTransport(res.Trailer),
 	}
 	if err != nil {
 		rec.Attempts[0].Error = err.Error()
@@ -289,6 +290,14 @@ func (x *execution) newGRPCRecord(b builtGRPC, res grpcx.Result, err error) *Rec
 		rec.Body = Body{Text: res.Message, Size: int64(len(res.Message))} // the status message is all the server said
 	}
 	return rec
+}
+
+// tlsTook is how long the TLS handshake took; zero for a plaintext call, which has none.
+func tlsTook(res grpcx.Result) time.Duration {
+	if res.Conn == nil || res.Conn.TLS == nil {
+		return 0
+	}
+	return res.Handshake
 }
 
 func headersOfTransport(hs []transport.Header) []Header {

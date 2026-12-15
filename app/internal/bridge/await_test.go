@@ -113,6 +113,18 @@ func (b guardedBackend) Settings(id model.ID) settings.Resolved {
 	b.g.Check("Settings")
 	return b.Backend.Settings(id)
 }
+func (b guardedBackend) KeptNames(t flowi.RequestTarget) []flowi.KeptName {
+	b.g.Check("KeptNames")
+	return b.Backend.KeptNames(t)
+}
+func (b guardedBackend) ResponseFields(t flowi.RequestTarget, version string) ([]flowi.Completion, error) {
+	b.g.Check("ResponseFields")
+	return b.Backend.ResponseFields(t, version)
+}
+func (b guardedBackend) Completions(c model.ID, f model.Flow, path string) ([]flowi.Completion, error) {
+	b.g.Check("Completions")
+	return b.Backend.Completions(c, f, path)
+}
 func (b guardedBackend) FlowRuns(t flowi.FlowTarget, n int) []flowi.RunSummary {
 	b.g.Check("FlowRuns")
 	return b.Backend.FlowRuns(t, n)
@@ -160,6 +172,85 @@ func TestApp_Given_a_marked_guard_When_screens_read_the_library_Then_no_call_run
 
 	if problemsErr != nil || noteErr != nil || keepErr != nil {
 		t.Fatalf("part problems %v, seed note %v, keep %v", problemsErr, noteErr, keepErr)
+	}
+	select {
+	case r := <-violations:
+		t.Fatalf("a library call ran on the actor: %v", r)
+	default:
+	}
+}
+
+func TestApp_Given_a_marked_guard_When_an_open_request_is_asked_what_it_lacks_suggests_and_is_noted_Then_no_library_call_runs_on_the_actor(t *testing.T) {
+	// Before: Missing and Suggest read the kept names (and Suggest the setting for how many to offer) inside the actor, and
+	// NoteOpened read the "keep history" setting there, and the flow editor's Complete and ExpressionNames read the kept names
+	// and the backend's completions there: each logged a UIThreadViolation in the desktop app.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	g := uithread.NewGuard(true)
+	actor := bridge.NewActor(ctx)
+	actor.MarkGuard(g)
+	violations := make(chan any, 16)
+	actor.OnPanic = func(r any) { violations <- r }
+	c := vmtest.SampleCollection()
+	c.Flows = []model.Flow{{Meta: model.Meta{ID: "F1", Name: "Signup"}, Path: "signup", File: "/c/flows/signup.arazzo.yaml", Nodes: []model.Node{
+		{ID: "a", Type: "set", Params: []model.Field{{Key: "target", Value: "vars.x"}, {Key: "value", Value: "1"}}},
+	}}}
+	app := bridge.NewApp(guardedBackend{&vmtest.Backend{Cols: []model.Collection{c}}, g}, actor, (&published{}).emit)
+	app.Start(ctx)
+	req, _ := findNode(app.Workspace().Tree().Roots, "request")
+	v, err := app.Requests().Open(req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app.Requests().Missing(v.Node)
+	app.Requests().Suggest(v.Node, "{{", 2)
+	app.Requests().ExpressionNames(v.Node)
+	app.Workspace().NoteOpened(req.ID)
+	app.Workspace().ToggleFavourite(req.ID)
+	app.Workspace().ClearRecent()
+	flow, _ := findNode(app.Workspace().Tree().Roots, "flow")
+	fv, err := app.Flows().Open(flow.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Flows().Complete(fv.Node, "{{", 2)
+	app.Flows().ExpressionNames(fv.Node)
+
+	select {
+	case r := <-violations:
+		t.Fatalf("a library call ran on the actor: %v", r)
+	default:
+	}
+}
+
+func TestApp_Given_a_marked_guard_When_an_environment_is_opened_and_changed_Then_no_library_call_runs_on_the_actor(t *testing.T) {
+	// Before: building the environment's view read the secret provider names from the personal settings inside the actor,
+	// and logged a UIThreadViolation in the desktop app each time an environment opened or changed.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	g := uithread.NewGuard(true)
+	actor := bridge.NewActor(ctx)
+	actor.MarkGuard(g)
+	violations := make(chan any, 16)
+	actor.OnPanic = func(r any) { violations <- r }
+	b := guardedBackend{&vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}, g}
+	app := bridge.NewApp(b, actor, (&published{}).emit)
+	app.Start(ctx)
+	env, ok := findNode(app.Workspace().Tree().Roots, "environment")
+	if !ok {
+		t.Fatal("no environment in the sample")
+	}
+
+	v, err := app.Environments().Open(env.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Environments().SetProtected(v.Node, true)
+	again, err := app.Environments().Open(env.ID)
+
+	if err != nil || !again.Protected || again.Providers == nil {
+		t.Fatalf("reopened view %+v err %v", again, err)
 	}
 	select {
 	case r := <-violations:

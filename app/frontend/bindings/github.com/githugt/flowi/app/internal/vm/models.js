@@ -2074,6 +2074,372 @@ export class KafkaSchemaForm {
 }
 
 /**
+ * NetCert is one certificate of the chain the server showed.
+ */
+export class NetCert {
+    /**
+     * Creates a new NetCert instance.
+     * @param {Partial<NetCert>} [$$source = {}] - The source object to create the NetCert.
+     */
+    constructor($$source = {}) {
+        if (!("role" in $$source)) {
+            /**
+             * Server, Intermediate or Root
+             * @member
+             * @type {string}
+             */
+            this["role"] = "";
+        }
+        if (!("subject" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["subject"] = "";
+        }
+        if (!("issuer" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["issuer"] = "";
+        }
+        if (!("valid" in $$source)) {
+            /**
+             * "6 Dec 2026 → 6 Mar 2027"
+             * @member
+             * @type {string}
+             */
+            this["valid"] = "";
+        }
+        if (!("expiry" in $$source)) {
+            /**
+             * "expires in 81 days", "expired 3 days ago"
+             * @member
+             * @type {string}
+             */
+            this["expiry"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["tone"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["key"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["signed"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["names"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NetCert instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {NetCert}
+     */
+    static createFrom($$source = {}) {
+        const $$createField8_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("names" in $$parsedSource) {
+            $$parsedSource["names"] = $$createField8_0($$parsedSource["names"]);
+        }
+        return new NetCert(/** @type {Partial<NetCert>} */($$parsedSource));
+    }
+}
+
+/**
+ * NetFact is one labelled fact: "Protocol  HTTP/2".
+ */
+export class NetFact {
+    /**
+     * Creates a new NetFact instance.
+     * @param {Partial<NetFact>} [$$source = {}] - The source object to create the NetFact.
+     */
+    constructor($$source = {}) {
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["tone"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * an address, a name or a cipher: set in the code face
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["mono"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * More is a second line under the value: the other addresses a name led to.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["more"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NetFact instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {NetFact}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("more" in $$parsedSource) {
+            $$parsedSource["more"] = $$createField4_0($$parsedSource["more"]);
+        }
+        return new NetFact(/** @type {Partial<NetFact>} */($$parsedSource));
+    }
+}
+
+/**
+ * NetSection is a group of facts under a title.
+ */
+export class NetSection {
+    /**
+     * Creates a new NetSection instance.
+     * @param {Partial<NetSection>} [$$source = {}] - The source object to create the NetSection.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * route, connection, security, transfer, call, traffic, result
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * the worst tone among its facts, for the mark on its heading
+             * @member
+             * @type {string | undefined}
+             */
+            this["tone"] = undefined;
+        }
+        if (!("facts" in $$source)) {
+            /**
+             * @member
+             * @type {NetFact[]}
+             */
+            this["facts"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NetSection instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {NetSection}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType33;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("facts" in $$parsedSource) {
+            $$parsedSource["facts"] = $$createField3_0($$parsedSource["facts"]);
+        }
+        return new NetSection(/** @type {Partial<NetSection>} */($$parsedSource));
+    }
+}
+
+/**
+ * NetStep is one thing that happened, in order.
+ */
+export class NetStep {
+    /**
+     * Creates a new NetStep instance.
+     * @param {Partial<NetStep>} [$$source = {}] - The source object to create the NetStep.
+     */
+    constructor($$source = {}) {
+        if (!("stage" in $$source)) {
+            /**
+             * lookup, connect, tls, redirect, request, wait, response, attempt, call, run
+             * @member
+             * @type {string}
+             */
+            this["stage"] = "";
+        }
+        if (!("title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["detail"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * how long it took, as "12 ms"
+             * @member
+             * @type {string | undefined}
+             */
+            this["took"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["tone"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NetStep instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {NetStep}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new NetStep(/** @type {Partial<NetStep>} */($$parsedSource));
+    }
+}
+
+/**
+ * NetworkView is the Network tab of one response.
+ */
+export class NetworkView {
+    /**
+     * Creates a new NetworkView instance.
+     * @param {Partial<NetworkView>} [$$source = {}] - The source object to create the NetworkView.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * Kind is what the tab is about: http, grpc, async, db or file ("" when the record has no network to show).
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("headline" in $$source)) {
+            /**
+             * "HTTP/2 over TLS 1.3 · 159.89.140.122:443"
+             * @member
+             * @type {string}
+             */
+            this["headline"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["tone"] = undefined;
+        }
+        if (!("steps" in $$source)) {
+            /**
+             * @member
+             * @type {NetStep[]}
+             */
+            this["steps"] = [];
+        }
+        if (!("sections" in $$source)) {
+            /**
+             * @member
+             * @type {NetSection[]}
+             */
+            this["sections"] = [];
+        }
+        if (!("certs" in $$source)) {
+            /**
+             * @member
+             * @type {NetCert[]}
+             */
+            this["certs"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Note says what is not shown and why, when that is not obvious.
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NetworkView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {NetworkView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType35;
+        const $$createField4_0 = $$createType37;
+        const $$createField5_0 = $$createType39;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("steps" in $$parsedSource) {
+            $$parsedSource["steps"] = $$createField3_0($$parsedSource["steps"]);
+        }
+        if ("sections" in $$parsedSource) {
+            $$parsedSource["sections"] = $$createField4_0($$parsedSource["sections"]);
+        }
+        if ("certs" in $$parsedSource) {
+            $$parsedSource["certs"] = $$createField5_0($$parsedSource["certs"]);
+        }
+        return new NetworkView(/** @type {Partial<NetworkView>} */($$parsedSource));
+    }
+}
+
+/**
  * SavedRow is a response a send kept, in the list under the examples.
  */
 export class SavedRow {
@@ -2471,12 +2837,12 @@ export class SchemaView {
      * @returns {SchemaView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType33;
-        const $$createField4_0 = $$createType33;
-        const $$createField6_0 = $$createType35;
-        const $$createField7_0 = $$createType37;
-        const $$createField8_0 = $$createType38;
-        const $$createField13_0 = $$createType39;
+        const $$createField3_0 = $$createType41;
+        const $$createField4_0 = $$createType41;
+        const $$createField6_0 = $$createType43;
+        const $$createField7_0 = $$createType45;
+        const $$createField8_0 = $$createType46;
+        const $$createField13_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("inferred" in $$parsedSource) {
             $$parsedSource["inferred"] = $$createField3_0($$parsedSource["inferred"]);
@@ -2497,6 +2863,69 @@ export class SchemaView {
             $$parsedSource["body"] = $$createField13_0($$parsedSource["body"]);
         }
         return new SchemaView(/** @type {Partial<SchemaView>} */($$parsedSource));
+    }
+}
+
+/**
+ * TabGroup is a group of open tabs as it is kept: its look, and the rows of its tabs in tab order.
+ */
+export class TabGroup {
+    /**
+     * Creates a new TabGroup instance.
+     * @param {Partial<TabGroup>} [$$source = {}] - The source object to create the TabGroup.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("colour" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["colour"] = "";
+        }
+        if (!("collapsed" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["collapsed"] = false;
+        }
+        if (!("rows" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["rows"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TabGroup instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {TabGroup}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField4_0($$parsedSource["rows"]);
+        }
+        return new TabGroup(/** @type {Partial<TabGroup>} */($$parsedSource));
     }
 }
 
@@ -2608,7 +3037,7 @@ export class TraceRow {
      * @returns {TraceRow}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType41;
+        const $$createField4_0 = $$createType49;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attributes" in $$parsedSource) {
             $$parsedSource["attributes"] = $$createField4_0($$parsedSource["attributes"]);
@@ -2650,13 +3079,21 @@ const $$createType28 = KafkaChoice.createFrom;
 const $$createType29 = $Create.Array($$createType28);
 const $$createType30 = KafkaField.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = SchemaRow.createFrom;
+const $$createType32 = NetFact.createFrom;
 const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = SchemaChange.createFrom;
+const $$createType34 = NetStep.createFrom;
 const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = SchemaProblem.createFrom;
+const $$createType36 = NetSection.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = $Create.Map($Create.Any, $Create.Any);
-const $$createType39 = BodyCheck.createFrom;
-const $$createType40 = TraceAttr.createFrom;
+const $$createType38 = NetCert.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = SchemaRow.createFrom;
 const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = SchemaChange.createFrom;
+const $$createType43 = $Create.Array($$createType42);
+const $$createType44 = SchemaProblem.createFrom;
+const $$createType45 = $Create.Array($$createType44);
+const $$createType46 = $Create.Map($Create.Any, $Create.Any);
+const $$createType47 = BodyCheck.createFrom;
+const $$createType48 = TraceAttr.createFrom;
+const $$createType49 = $Create.Array($$createType48);

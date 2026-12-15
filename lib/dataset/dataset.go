@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/githugt/flowi/lib/dataset/readonly"
+	"github.com/githugt/flowi/lib/internal/netwatch"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -35,6 +36,9 @@ type Query struct {
 	AllowWrites bool
 	// Timeout bounds connecting and running together; 0 means DefaultTimeout.
 	Timeout time.Duration
+	// Watch, when set, notes the address the query connected to and what its TLS handshake agreed on. The SQL sources
+	// connect through it; a file source has no connection and leaves it empty.
+	Watch *netwatch.Watch
 }
 
 // DefaultTimeout is how long a query may take when it sets no timeout.

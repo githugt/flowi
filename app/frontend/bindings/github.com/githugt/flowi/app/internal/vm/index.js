@@ -31,11 +31,17 @@ export {
     KafkaChoice,
     KafkaField,
     KafkaSchemaForm,
+    NetCert,
+    NetFact,
+    NetSection,
+    NetStep,
+    NetworkView,
     SavedRow,
     SchemaChange,
     SchemaProblem,
     SchemaRow,
     SchemaView,
+    TabGroup,
     TraceAttr,
     TraceRow
 } from "./models.js";

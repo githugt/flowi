@@ -50,6 +50,7 @@ type ResponseView struct {
 	BodyJSON     any                     `json:"bodyJson,omitempty"` // the parsed JSON body, for the tree; absent for other bodies and large ones
 	BodyXML      string                  `json:"bodyXml,omitempty"`  // the body text of an XML response (not HTML), for the tree and the multi-status list; absent otherwise and when large
 	Phases       []PhaseView             `json:"phases"`
+	Network      vm.NetworkView          `json:"network"` // what happened on the way (the Network tab)
 	Messages     []MessageView           `json:"messages"`
 	Table        *TableView              `json:"table,omitempty"`    // the rows of a dataset response
 	BodyNote     string                  `json:"bodyNote,omitempty"` // why no body shows: it was large and went to a file
@@ -507,7 +508,7 @@ func isXMLType(contentType string) bool {
 func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 	rv := &ResponseView{
 		Title: ex.Title, At: ex.At.Local().Format(time.TimeOnly), Passed: ex.Result.Status == engine.StatusPassed,
-		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
+		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Network: vm.NetworkOf(nil, time.Time{}), Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
 	}
 	for _, e := range vm.ExtractedOf(ex) {
 		rv.Extracted = append(rv.Extracted, ExtractedView{Name: e.Name, Value: e.Value, Found: e.Found})
@@ -530,6 +531,7 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 			rv.BodyXML = rec.Body.Text
 		}
 		rv.Phases = phasesOf(rec.Timings)
+		rv.Network = vm.NetworkOf(rec, time.Now())
 		rv.Took = vm.TookText(rec.Timings.Total)
 		rv.Size = sizeOf(rec)
 		rv.Facts, rv.Hops = vm.ResponseFacts(rec), vm.RedirectLines(rec)

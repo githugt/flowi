@@ -12,6 +12,7 @@ import { installDropGuard } from '$lib/app/dropguard'
 import { watchEdits } from '$lib/app/settleedits'
 import { busy } from '$lib/app/busy.svelte'
 import { keepsNativeMenu } from '$lib/menu/nativemenu'
+import { markFrame } from '$lib/menu/ownframe'
 
 // Calls to Go that nobody awaited still show their errors.
 window.addEventListener('unhandledrejection', (e) => reportUnhandled(e.reason, (text, level) => ui.toast(text, level)))
@@ -45,4 +46,5 @@ installDropGuard(window)
 // A call to Go that waits shows a thin bar, and after five seconds a notice (Busy.svelte).
 busy.install(window)
 
+markFrame()
 mount(App, { target: document.getElementById('app')! })

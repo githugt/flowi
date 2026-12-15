@@ -116,10 +116,11 @@ func (s *WorkspaceService) sidebarView() SidebarView {
 	return view
 }
 
-// remember keeps the sidebar's memory on disk and tells the window; call it on the actor after a change.
-func (s *WorkspaceService) remember() {
+// remember keeps the sidebar's memory on disk and tells the window; call it on the actor after a change. keep is
+// keepRecent, read before going onto the actor: the setting is read from the library, which is not done on the UI goroutine.
+func (s *WorkspaceService) remember(keep bool) {
 	file := s.sidebar().File()
-	if !s.keepRecent() {
+	if !keep {
 		file.Recent = nil
 	}
 	if m := &s.memory; m.writer != nil {
@@ -138,27 +139,30 @@ func (s *WorkspaceService) Sidebar() SidebarView {
 
 // ToggleFavourite stars the collection of tree row `node`, or takes its star off.
 func (s *WorkspaceService) ToggleFavourite(node string) {
+	keep := s.keepRecent() // off the actor: it reads the settings
 	s.app.actor.Do(func() {
 		if s.sidebar().ToggleFavourite(node) {
-			s.remember()
+			s.remember(keep)
 		}
 	})
 }
 
 // NoteOpened records that the window opened request or flow row `node`, for the Recent tab.
 func (s *WorkspaceService) NoteOpened(node string) {
+	keep := s.keepRecent() // off the actor: it reads the settings
 	s.app.actor.Do(func() {
 		if s.sidebar().NoteOpened(node) {
-			s.remember()
+			s.remember(keep)
 		}
 	})
 }
 
 // ClearRecent empties the Recent tab.
 func (s *WorkspaceService) ClearRecent() {
+	keep := s.keepRecent() // off the actor: it reads the settings
 	s.app.actor.Do(func() {
 		s.sidebar().ClearRecent()
-		s.remember()
+		s.remember(keep)
 	})
 }
 

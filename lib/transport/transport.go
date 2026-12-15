@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/githugt/flowi/lib/internal/netwatch"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -89,6 +90,10 @@ type Operation struct {
 	// Codec, when set, converts message bodies between what the request shows and what is on the wire: a Kafka
 	// request with a Schema Registry schema shows JSON and sends Avro or Protobuf. Only the Kafka transport uses it.
 	Codec BodyCodec
+	// Watch, when set, notes the address the run connected to and what its TLS handshake agreed on. A transport dials
+	// through it (Watch.DialContext) and takes its TLS settings from Operation.TLS, which the caller has wrapped; one
+	// that cannot (a cloud SDK) leaves it empty and the run simply has nothing noted.
+	Watch *netwatch.Watch
 }
 
 // BodyCodec converts the body of a message. Encode takes the body as the request has it and returns what goes on the

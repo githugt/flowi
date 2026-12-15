@@ -99,9 +99,7 @@ func frameName(kind websocket.MessageType) string {
 }
 
 func tlsTransport(op transport.Operation) *http.Transport {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.TLSClientConfig = op.TLS
-	return t
+	return transport.HTTPTransport(op)
 }
 
 func send(ctx context.Context, conn *websocket.Conn, op transport.Operation) (*transport.Message, error) {

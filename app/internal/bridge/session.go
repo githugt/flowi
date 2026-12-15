@@ -104,6 +104,30 @@ func (s *SessionService) SaveTabs(rows []string) {
 	s.writer.Queue("tabs", func() error { return s.store.SaveTabs(rows) })
 }
 
+// SaveTabGroups stores the groups of the open tabs, with the rows of each one's tabs.
+func (s *SessionService) SaveTabGroups(groups []vm.TabGroup) {
+	s.writer.Queue("tabgroups", func() error { return s.store.SaveTabGroups(groups) })
+}
+
+// RestoreTabGroups returns the groups of the last session's tabs, to put on the tabs that Restore brought back. It is
+// empty when the tabs are not restored.
+func (s *SessionService) RestoreTabGroups() []vm.TabGroup {
+	if restoreTabs, _ := s.prefs(); !restoreTabs {
+		return []vm.TabGroup{}
+	}
+	groups, err := s.store.LoadTabGroups()
+	if err != nil {
+		s.logger.Warn("the last session's tab groups could not be restored", "Event", "SessionRestoreProblem", "Error", err)
+	}
+	if groups == nil {
+		return []vm.TabGroup{}
+	}
+	for i := range groups {
+		groups[i].Rows = nonNil(groups[i].Rows)
+	}
+	return groups
+}
+
 func (s *SessionService) prefs() (restoreTabs, keepHistory bool) {
 	r := s.app.backend.Settings("")
 	if v, ok := r.Get("ui.restore_tabs"); ok {

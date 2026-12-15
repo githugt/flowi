@@ -4,6 +4,7 @@ package vm_test
 
 import (
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -11,6 +12,7 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 
+	"github.com/githugt/flowi/app/internal/uithread"
 	"github.com/githugt/flowi/app/internal/vm"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
 )
@@ -272,5 +274,82 @@ func TestProblems_Given_a_warning_from_a_flow_run_Then_it_is_listed_ignorable_an
 	// Assert
 	if afterDrop != 0 || len(p.Items()) != 0 || r.Warnings() != 0 {
 		t.Fatalf("after ignoring: dropped %d, then %v, warnings %d", afterDrop, p.Items(), r.Warnings())
+	}
+}
+
+// readsOffTheUI is a backend that notes the goroutine its ignore rules were read on.
+type readsOffTheUI struct {
+	*vmtest.Backend
+	readOn atomic.Uint64
+}
+
+func (r *readsOffTheUI) IgnoredProblems(c model.ID) ([]flowi.IgnoreRule, error) {
+	r.readOn.Store(uithread.GoroutineID())
+	return r.Backend.IgnoredProblems(c)
+}
+
+func TestProblems_Given_a_send_that_finishes_first_Then_the_ignore_rules_are_read_off_the_UI_goroutine_and_still_filter_it(t *testing.T) {
+	// Before: the first send after a collection opened read the ignore file on the UI goroutine (the guard logged a UIThreadViolation).
+	// Arrange: a worker that posts to a queue the test drains, as the app's UI goroutine does
+	ui := uithread.GoroutineID()
+	b := &readsOffTheUI{Backend: &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}}
+	posted := make(chan func(), 16)
+	w := vm.NewWorker(func(f func()) { posted <- f })
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	w.Wait()
+	for len(posted) > 0 {
+		(<-posted)()
+	}
+	p := vm.NewProblems(b, w, ws)
+	rule := flowi.IgnoreRule{Code: diag.CodeRunDeprecated}
+	_ = b.IgnoreProblem("C1", rule)
+	target := flowi.RequestTarget{Collection: "C1", Request: "R1"}
+	deprecated := diag.New(diag.CodeRunDeprecated, diag.Location{}, map[string]string{"request": "Login", "notice": "gone on 1 May"})
+	deprecated.Severity = diag.SeverityWarning
+	failed := diag.New(diag.CodeRunExpectFailed, diag.Location{}, map[string]string{"request": "Login", "expected": "200", "status": "500"})
+
+	// Act
+	p.SetRun(target, diag.List{deprecated, failed})
+	w.Wait()
+	for len(posted) > 0 {
+		(<-posted)()
+	}
+
+	// Assert: read on a worker goroutine, and what the collection ignores is not listed
+	if got := b.readOn.Load(); got == 0 || got == ui {
+		t.Errorf("the ignore rules were read on goroutine %d, the UI goroutine is %d", got, ui)
+	}
+	if items := p.Items(); len(items) != 1 || items[0].Code != string(diag.CodeRunExpectFailed) {
+		t.Fatalf("items %+v", items)
+	}
+}
+
+func TestProblems_Given_two_sends_that_finish_before_the_rules_are_read_Then_the_newer_report_stays(t *testing.T) {
+	// Arrange
+	b := &readsOffTheUI{Backend: &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}}
+	posted := make(chan func(), 16)
+	w := vm.NewWorker(func(f func()) { posted <- f })
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	w.Wait()
+	for len(posted) > 0 {
+		(<-posted)()
+	}
+	p := vm.NewProblems(b, w, ws)
+	target := flowi.RequestTarget{Collection: "C1", Request: "R1"}
+	failed := diag.New(diag.CodeRunExpectFailed, diag.Location{}, map[string]string{"request": "Login", "expected": "200", "status": "500"})
+
+	// Act: the first send reports a failure and the second, a moment later, passes
+	p.SetRun(target, diag.List{failed})
+	p.SetRun(target, nil)
+	w.Wait()
+	for len(posted) > 0 {
+		(<-posted)()
+	}
+
+	// Assert
+	if items := p.Items(); len(items) != 0 {
+		t.Fatalf("the older report came back over the newer: %+v", items)
 	}
 }

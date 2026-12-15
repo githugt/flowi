@@ -12,6 +12,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/httpx"
+	"github.com/githugt/flowi/lib/internal/netwatch"
 	"github.com/githugt/flowi/lib/internal/nodes"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/template"
@@ -198,7 +199,8 @@ func (x *execution) renderAsync(lenient bool) (builtAsync, diag.List) {
 	if err != nil {
 		diags = append(diags, diag.New(diag.CodeHTTPFailed, diag.Location{}, map[string]string{"detail": err.Error()}))
 	}
-	b.op.TLS = tlsCfg
+	watch := netwatch.New()
+	b.op.Watch, b.op.TLS = watch, watch.TLS(tlsCfg)
 	b.op.Clock = x.r.deps.Clock
 	b.op.Root, b.op.AllowOutsideRoot = x.c.collection.Root, x.cfg.filesOutside
 	if rc := b.op.Receive; rc != nil && !lenient {
@@ -336,7 +338,7 @@ func (x *execution) newAsyncRecord(b builtAsync, res transport.Result, err error
 		RequestPath: x.c.request.Path, Version: x.version.Label, VersionSource: x.source, At: x.r.deps.Clock(),
 		Request: b.sent, Kind: KindAsync, Proto: b.protocol, Outcome: outcomeOf(err), Overlay: x.c.overlayName(),
 		Timings:  Timings{Connect: res.Connect, Total: res.Total},
-		Attempts: []AttemptRecord{{Duration: res.Total}},
+		Attempts: []AttemptRecord{{Duration: res.Total}}, Network: networkOf(b.op.Watch.Conn()),
 	}
 	if err != nil {
 		rec.Attempts[0].Error = err.Error()

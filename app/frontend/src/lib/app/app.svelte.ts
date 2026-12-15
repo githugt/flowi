@@ -12,6 +12,7 @@ import { latest } from './latest'
 import { errorText } from './errors'
 import { live } from './live'
 import { moved } from '$lib/ui/reorder'
+import { dissolved, groupLabel, groupMoved, joined, left, newGroupId, nextColour, nodesOf, pruned, outOf, putIn, restoredOn, savedOf, settled, type SavedGroup, type TabGroup } from './tabgroups'
 import { runnerScreen, screens } from './screens'
 import { runner } from '$lib/run/runnerstate.svelte'
 import { failed, headline, tabTitle } from '$lib/run/runner'
@@ -54,6 +55,8 @@ export interface Tab {
   node: string
   label: string
   kind: string
+  /** The group the tab is in (`AppState.groups`), if any. The tabs of a group are next to each other. */
+  group?: string
 }
 
 /** How long Undo stays on a toast after a delete. */
@@ -66,6 +69,8 @@ class AppState {
   /** The open request uses {{env.…}} values and no environment is selected: set by MissingBar, which the chip reads to turn amber. */
   envWanted = $state(false)
   tabs = $state<Tab[]>([])
+  /** The groups the tabs may be in, in the order of their first tab. A group has at least one tab. */
+  groups = $state<TabGroup[]>([])
   active = $state('')
   flows = $state<Record<string, FlowView>>({})
   history = $state<Record<string, HistoryRow[]>>({})
@@ -454,6 +459,7 @@ class AppState {
       }
       const front = activeToRestore(this.tabRows, loadActive())
       if (front && opened.length) this.active = front
+      await this.restoreGroups()
     } finally {
       this.restored = true
     }
@@ -488,6 +494,25 @@ class AppState {
   /** Chooses the Simple or Advanced view; it is kept as a setting. */
   setView(v: 'simple' | 'advanced') {
     void SettingsService.Set('appearance.view', v)
+  }
+
+  /** Puts the groups of the last session on the tabs that came back. */
+  async restoreGroups() {
+    try {
+      const saved = (await SessionService.RestoreTabGroups()) as SavedGroup[]
+      if (!saved.length) return
+      const back = restoredOn(this.tabs, saved)
+      this.tabs = back.tabs
+      this.groups = back.groups
+    } catch {
+      // the groups are a convenience: without them the tabs are simply not grouped
+    }
+  }
+
+  /** The groups as they are kept: for the tabs that are restored, with their rows. */
+  get groupsToKeep(): SavedGroup[] {
+    const rows = new Set(this.tabRows)
+    return savedOf(this.tabs, this.groups, (n) => rows.has(n))
   }
 
   /** The rows of the tabs worth restoring: documents, not screens or editors made from them. */
@@ -587,6 +612,29 @@ class AppState {
     if (env !== undefined && runner.view && runner.view.env !== env) await runner.call(RunnerService.SetEnv(env))
     const tab = this.tabs.find((t) => t.node === id)
     if (tab && runner.view) tab.label = tabTitle(runner.view.title)
+  }
+
+  /**
+   * Opens the Run tab on the requests of a group, in tab order, whatever collections they are in. With mode "flow" the form
+   * that keeps the list as a flow is what is asked for: it takes the focus.
+   */
+  async openGroupRunner(id: string, mode: string) {
+    const rows = nodesOf(this.tabs, id).filter((n) => this.tabs.find((t) => t.node === n)?.kind === 'request')
+    const g = this.groups.find((x) => x.id === id)
+    if (!rows.length || !g) return
+    const tabId = runnerScreen.id
+    this.openScreen(tabId, runnerScreen.title)
+    if (runner.running) return void ui.toast('A run is going. Stop it, or wait for it to end, to start another.')
+    runner.onfinished = (v) => {
+      if (this.active === tabId || !v.result) return
+      ui.toast(`Run finished: ${headline(v.result)}`, failed(v.result) ? 'error' : 'info', { action: { label: 'Show', run: () => this.openScreen(tabId, runnerScreen.title) } })
+    }
+    await runner.openGroup(rows, groupLabel(g, rows.length), mode === 'flow' ? '' : mode)
+    const env = this.environmentForRun(rows[0])
+    if (env !== undefined && runner.view && runner.view.env !== env) await runner.call(RunnerService.SetEnv(env))
+    const tab = this.tabs.find((t) => t.node === tabId)
+    if (tab && runner.view) tab.label = tabTitle(runner.view.title)
+    if (mode === 'flow') runner.keepFocus = true
   }
 
   /** The tree node of the environment called name. */
@@ -702,6 +750,73 @@ class AppState {
     if (next !== this.tabs) this.tabs = next
   }
 
+  /** Moves a tab to index `to` of the tab list, as a drag does: it joins the group it is dropped in, or leaves its own. `atEnd`: dropped past the last tab drawn. `out`: dropped on a tab of no group. */
+  dropTab(node: string, to: number, atEnd = false, into = '', out = false) {
+    this.moveTabTo(node, to)
+    // Dropped on a tab that is in no group: it is out of its own, even when that tab is next to the group's edge.
+    if (out) {
+      this.tabs = outOf(this.tabs, node)
+      return this.#prune()
+    }
+    // Dropped on a tab of a group: it joins that group at the place it was dropped, edges included.
+    if (into && this.groups.some((g) => g.id === into)) {
+      this.tabs = putIn(this.tabs, node, into)
+      return this.#prune()
+    }
+    this.tabs = settled(this.tabs, node)
+    // Past the last tab of the bar is out of a group: that is how a group at the end of the bar is left by dragging.
+    if (atEnd && this.tabs[this.tabs.length - 1]?.node === node) this.tabs = left(this.tabs, node)
+    this.#prune()
+  }
+
+  #prune() {
+    const kept = pruned(this.groups, this.tabs)
+    if (kept.length !== this.groups.length) this.groups = kept
+  }
+
+  /** Puts a tab in a new group (named and coloured by the next free colour) and returns its id. */
+  groupTab(node: string): string {
+    const id = newGroupId(this.groups.map((g) => g.id))
+    this.groups = [...this.groups, { id, name: '', colour: nextColour(this.groups), collapsed: false }]
+    this.tabs = joined(this.tabs, node, id)
+    this.#prune()
+    return id
+  }
+
+  /** Puts a tab at the end of a group. */
+  addToGroup(node: string, id: string) {
+    if (!this.groups.some((g) => g.id === id)) return
+    this.tabs = joined(this.tabs, node, id)
+    this.#prune()
+  }
+
+  removeFromGroup(node: string) {
+    this.tabs = left(this.tabs, node)
+    this.#prune()
+  }
+
+  /** Changes a group's name, colour or whether it is folded. */
+  setGroup(id: string, change: Partial<Pick<TabGroup, 'name' | 'colour' | 'collapsed'>>) {
+    this.groups = this.groups.map((g) => (g.id === id ? { ...g, ...change } : g))
+  }
+
+  /** Takes the tabs out of a group; they stay open. */
+  ungroup(id: string) {
+    this.tabs = dissolved(this.tabs, id)
+    this.#prune()
+  }
+
+  /** Moves a group, as one, to index `to` of the tabs that are not in it. */
+  dropGroup(id: string, to: number) {
+    this.tabs = groupMoved(this.tabs, id, to)
+    this.#prune()
+  }
+
+  /** Closes every tab of a group; one with unsaved edits asks first, as it does alone. */
+  async closeGroup(id: string) {
+    for (const node of nodesOf(this.tabs, id)) await this.requestClose(node)
+  }
+
   /** Closes a tab, asking first when its document has unsaved edits. */
   async requestClose(node: string) {
     if (node === runnerScreen.id && runner.running) return ui.confirm('Stop the run?', 'Closing this tab cancels the run that is going.', () => void this.close(node), 'Stop and close')
@@ -762,6 +877,7 @@ class AppState {
     if (i < 0) return
     this.#reopenable = rememberClosed(this.#reopenable, { node, kind: this.tabs[i].kind })
     this.tabs.splice(i, 1)
+    this.#prune()
     if (node === runnerScreen.id) runner.forget()
     this.#closed.close(node)
     forgetNodeUi(node)

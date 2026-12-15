@@ -492,3 +492,78 @@ func TestFoldRun_Given_a_step_that_fails_and_then_passes_Then_it_ends_as_failed(
 		t.Errorf("state %q, want failed", got)
 	}
 }
+
+func TestFoldRun_Given_a_list_run_three_times_Then_every_time_round_of_a_step_is_kept_with_what_it_sent(t *testing.T) {
+	// Arrange
+	rec := func(status int) engine.Record {
+		return engine.Record{Status: status, Request: engine.SentRequest{Method: "GET", URL: "https://shop.example/orders?page=1"}}
+	}
+	run := &vmtest.Running{
+		EventList: []engine.Event{
+			engine.NodeStarted{Node: "get", Path: "get[0]", Lane: "[0]"}, engine.RecordCaptured{Node: "get", Path: "get[0]", Record: rec(200)},
+			engine.NodeFinished{Node: "get", Path: "get[0]", Lane: "[0]", Status: engine.StatusPassed, Duration: 10 * time.Millisecond},
+			engine.NodeStarted{Node: "get", Path: "get[1]", Lane: "[1]"}, engine.RecordCaptured{Node: "get", Path: "get[1]", Record: rec(500)},
+			engine.NodeFinished{Node: "get", Path: "get[1]", Lane: "[1]", Status: engine.StatusFailed, Duration: 20 * time.Millisecond},
+			engine.NodeStarted{Node: "get", Path: "get[2]", Lane: "[2]"}, engine.RecordCaptured{Node: "get", Path: "get[2]", Record: rec(201)},
+			engine.NodeFinished{Node: "get", Path: "get[2]", Lane: "[2]", Status: engine.StatusPassed, Duration: 30 * time.Millisecond},
+		},
+		Result: engine.RunResult{Status: engine.StatusFailed},
+	}
+
+	// Act
+	res := vm.FoldRun(run, []string{"get"}, nil)
+
+	// Assert
+	if want := []vm.CallAt{{Node: "get", Index: 0}, {Node: "get", Index: 1}, {Node: "get", Index: 2}}; !slices.Equal(res.Order, want) {
+		t.Errorf("order %v, want %v", res.Order, want)
+	}
+	calls := res.Steps["get"].Calls
+	if len(calls) != 3 {
+		t.Fatalf("calls %d, want 3", len(calls))
+	}
+	for i, want := range []int{200, 500, 201} {
+		if calls[i].Record == nil || calls[i].Record.Status != want || calls[i].Lane != "["+string(rune('0'+i))+"]" {
+			t.Errorf("call %d: %+v", i, calls[i])
+		}
+	}
+	if calls[1].Status != engine.StatusFailed || calls[1].Millis != 20 {
+		t.Errorf("failed call %+v", calls[1])
+	}
+}
+
+func TestFoldRun_Given_a_step_that_sent_nothing_Then_its_call_has_no_record_and_a_record_is_not_carried_to_the_next_call(t *testing.T) {
+	// Arrange
+	run := &vmtest.Running{
+		EventList: []engine.Event{
+			engine.RecordCaptured{Node: "get", Path: "get[0]", Record: engine.Record{Status: 200}},
+			engine.NodeFinished{Node: "get", Path: "get[0]", Lane: "[0]", Status: engine.StatusPassed},
+			engine.NodeFinished{Node: "get", Path: "get[1]", Lane: "[1]", Status: engine.StatusSkipped, Reason: "its when was false"},
+		},
+		Result: engine.RunResult{Status: engine.StatusPassed},
+	}
+
+	// Act
+	calls := vm.FoldRun(run, []string{"get"}, nil).Steps["get"].Calls
+
+	// Assert
+	if len(calls) != 2 || calls[0].Record == nil || calls[1].Record != nil || calls[1].Reason != "its when was false" {
+		t.Fatalf("calls %+v", calls)
+	}
+}
+
+func TestFoldRun_Given_two_steps_run_twice_Then_the_order_is_the_sequence_the_calls_ended_in(t *testing.T) {
+	// Arrange
+	fin := func(node, lane string) engine.Event {
+		return engine.NodeFinished{Node: node, Path: node + lane, Lane: lane, Status: engine.StatusPassed}
+	}
+	run := &vmtest.Running{EventList: []engine.Event{fin("a", "[0]"), fin("b", "[0]"), fin("a", "[1]"), fin("b", "[1]")}, Result: engine.RunResult{Status: engine.StatusPassed}}
+
+	// Act
+	res := vm.FoldRun(run, []string{"a", "b"}, nil)
+
+	// Assert
+	want := []vm.CallAt{{"a", 0}, {"b", 0}, {"a", 1}, {"b", 1}}
+	if !slices.Equal(res.Order, want) {
+		t.Fatalf("order %v, want %v", res.Order, want)
+	}
+}

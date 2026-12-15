@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -130,6 +131,8 @@ func (s *RequestService) VariableHint(expr string) VariableHintView {
 // variables and the built-in functions.
 func (s *RequestService) Suggest(node, text string, caret int) SuggestView {
 	v := SuggestView{Items: []SuggestionView{}}
+	limit := s.suggestMax() // the settings and the kept names are read off the UI goroutine
+	kept := s.keptOf(node)
 	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
 		var own []string
@@ -145,8 +148,8 @@ func (s *RequestService) Suggest(node, text string, caret int) SuggestView {
 			}
 		}
 		src := vm.RequestSource(vars, secrets, own, shared)
-		src.Kept = keptItems(s.app.backend.KeptNames(o.req.Target()))
-		c := vm.Suggest(text, byteOffsetOf(text, caret), src, vm.WithLimit(s.suggestMax()))
+		src.Kept = keptItems(kept)
+		c := vm.Suggest(text, byteOffsetOf(text, caret), src, vm.WithLimit(limit))
 		v.From, v.To = utf16Index(text, c.From), utf16Index(text, c.To)
 		for _, it := range c.Items {
 			v.Items = append(v.Items, SuggestionView{Insert: it.Insert, Detail: it.Detail, Apply: it.Apply})
@@ -170,16 +173,17 @@ func (s *RequestService) suggestMax() int {
 // template open before caret (a UTF-16 index).
 func (s *FlowService) Complete(node, text string, caret int) SuggestView {
 	v := SuggestView{Items: []SuggestionView{}}
-	_ = s.edit(node, func(o *openFlow) error {
-		all := s.completionsFor(node, o)
-		byteCaret := byteOffsetOf(text, caret)
-		matches, start := vm.Complete(text, byteCaret, all)
-		v.From, v.To = utf16Index(text, start), utf16Index(text, byteCaret)
-		for _, m := range matches {
-			v.Items = append(v.Items, SuggestionView{Insert: m.Text, Detail: m.Detail})
-		}
-		return nil
-	})
+	l, found := s.lookupFor(node)
+	if !found {
+		return v
+	}
+	all := s.resolve(l)
+	byteCaret := byteOffsetOf(text, caret)
+	matches, start := vm.Complete(text, byteCaret, all)
+	v.From, v.To = utf16Index(text, start), utf16Index(text, byteCaret)
+	for _, m := range matches {
+		v.Items = append(v.Items, SuggestionView{Insert: m.Text, Detail: m.Detail})
+	}
 	return v
 }
 
@@ -194,33 +198,67 @@ func (s *SystemService) ExpressionVocabulary(context string) []SuggestionView {
 	return out
 }
 
-// completionsFor are the names the templates of the selected step of o can read: the backend's, and what a
-// post-hook reads from the request's extract: block. The extracted names come first so that a failure of the
-// backend's lookup, which the field can do without, does not take them away.
-func (s *FlowService) completionsFor(node string, o *openFlow) []flowi.Completion {
-	var all []flowi.Completion
+// completionLookup is what completionsFor read of the open flow on the actor, for resolve to finish with the library:
+// the names from the hooks that come before the kept ones and those after them, the request whose kept names to read,
+// and what the backend needs to name what the selected step can read.
+type completionLookup struct {
+	before, after []flowi.Completion
+	kept          flowi.RequestTarget
+	hasKept       bool
+	collection    model.ID
+	draft         model.Flow
+	path          string
+}
+
+// completionsFor reads what the templates of the selected step of o can read from the open documents: what a
+// post-hook reads from the request's extract: block and the request's own variables. Call it on the actor; resolve
+// then asks the library, which is not done there. Before: the kept names and the backend's names were read here.
+func (s *FlowService) completionsFor(node string, o *openFlow) completionLookup {
+	var l completionLookup
 	for _, name := range s.app.hooks.extractedFor(node) {
 		if bareOK(name) {
-			all = append(all, flowi.Completion{Text: name, Detail: "extracted from the response"})
+			l.before = append(l.before, flowi.Completion{Text: name, Detail: "extracted from the response"})
 		}
-		all = append(all, flowi.Completion{Text: extractedRef(name), Detail: "extracted from the response"})
+		l.before = append(l.before, flowi.Completion{Text: extractedRef(name), Detail: "extracted from the response"})
 	}
-	all = append(all, keptCompletions(s.app.hooks.keptFor(node))...)
+	l.kept, l.hasKept = s.app.hooks.keptTargetFor(node)
 	for _, name := range s.app.hooks.defaultsFor(node) {
 		if bareOK(name) {
-			all = append(all, flowi.Completion{Text: name, Detail: "request variable"})
+			l.after = append(l.after, flowi.Completion{Text: name, Detail: "request variable"})
 		}
-		all = append(all, flowi.Completion{Text: varsRef(name), Detail: "request variable"})
+		l.after = append(l.after, flowi.Completion{Text: varsRef(name), Detail: "request variable"})
 	}
-	path := ""
 	if o.selected != "" {
-		path = o.doc.NodePath(o.selected)
+		l.path = o.doc.NodePath(o.selected)
 	}
-	named, err := s.app.backend.Completions(o.doc.Collection().Manifest.ID, o.doc.Draft(), path)
+	l.collection, l.draft = o.doc.Collection().Manifest.ID, o.doc.Draft()
+	return l
+}
+
+// resolve is the names the templates of the selected step can read: the extracted ones come first so that a failure
+// of the backend's lookup, which the field can do without, does not take them away. It calls the library: not on the actor.
+func (s *FlowService) resolve(l completionLookup) []flowi.Completion {
+	all := l.before
+	if l.hasKept {
+		all = append(all, keptCompletions(s.app.backend.KeptNames(l.kept))...)
+	}
+	all = append(all, l.after...)
+	named, err := s.app.backend.Completions(l.collection, l.draft, l.path)
 	if err != nil {
 		return all // no names is no problem for the field
 	}
 	return append(all, named...)
+}
+
+// lookupFor reads the completion lookup of the open flow node, and says whether there is one.
+func (s *FlowService) lookupFor(node string) (completionLookup, bool) {
+	var l completionLookup
+	found := false
+	_ = s.edit(node, func(o *openFlow) error {
+		l, found = s.completionsFor(node, o), true
+		return nil
+	})
+	return l, found
 }
 
 // ExpressionNames lists the names an expression in the selected step can read, written out in
@@ -228,12 +266,13 @@ func (s *FlowService) completionsFor(node string, o *openFlow) []flowi.Completio
 // fields known from their pinned examples or last saved responses.
 func (s *FlowService) ExpressionNames(node string) []SuggestionView {
 	out := []SuggestionView{}
-	_ = s.edit(node, func(o *openFlow) error {
-		for _, c := range s.completionsFor(node, o) {
-			out = append(out, SuggestionView{Insert: c.Text, Detail: c.Detail})
-		}
-		return nil
-	})
+	l, found := s.lookupFor(node)
+	if !found {
+		return out
+	}
+	for _, c := range s.resolve(l) {
+		out = append(out, SuggestionView{Insert: c.Text, Detail: c.Detail})
+	}
 	return out
 }
 
@@ -265,7 +304,11 @@ func bareOK(name string) bool { return plainName.MatchString(name) }
 // can read, written out in full ("env.base_url", "vars.page"), and the request's own variables as bare names.
 func (s *RequestService) ExpressionNames(node string) []SuggestionView {
 	out := []SuggestionView{}
+	var target flowi.RequestTarget
+	var label string
+	open := false
 	s.with(node, func(o *openRequest) {
+		target, label, open = o.req.Target(), o.req.SelectedLabel(), true
 		vars, _ := s.app.workspace.VariableNames()
 		for _, n := range slices.Sorted(slices.Values(vars)) {
 			out = append(out, SuggestionView{Insert: "env." + n, Detail: "environment"})
@@ -279,17 +322,21 @@ func (s *RequestService) ExpressionNames(node string) []SuggestionView {
 			}
 			out = append(out, SuggestionView{Insert: varsRef(kv.Key), Detail: "request variable"})
 		}
-		for _, c := range keptCompletions(s.app.backend.KeptNames(o.req.Target())) {
-			out = append(out, SuggestionView{Insert: c.Text, Detail: c.Detail})
-		}
-		// What the request is known to return, from its schema, examples or last saved response: no
-		// send is needed to offer body.data.id.
-		if fields, err := s.app.backend.ResponseFields(o.req.Target(), o.req.SelectedLabel()); err == nil {
-			for _, f := range fields {
-				out = append(out, SuggestionView{Insert: f.Text, Detail: f.Detail})
-			}
-		}
 	})
+	if !open {
+		return out
+	}
+	// The kept names and what the request is known to return are read from the library, off the UI goroutine.
+	for _, c := range keptCompletions(s.app.backend.KeptNames(target)) {
+		out = append(out, SuggestionView{Insert: c.Text, Detail: c.Detail})
+	}
+	// What the request is known to return, from its schema, examples or last saved response: no
+	// send is needed to offer body.data.id.
+	if fields, err := s.app.backend.ResponseFields(target, label); err == nil {
+		for _, f := range fields {
+			out = append(out, SuggestionView{Insert: f.Text, Detail: f.Detail})
+		}
+	}
 	return out
 }
 

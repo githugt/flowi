@@ -10,6 +10,8 @@
   import { RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { RequestView } from '$lib/app/types'
   import Parts from './Parts.svelte'
+  import SentView from './SentView.svelte'
+  import NetworkView from './NetworkView.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Icon from '../display/Icon.svelte'
   import { flowEnd, groupPipeline } from '$lib/request/pipelinegroups'
@@ -69,6 +71,7 @@
     onresend,
     onfield,
     onshowfield,
+    readonly = false,
   }: {
     view: RequestView
     /** Opens the request's Assert section. */
@@ -79,6 +82,12 @@
     onfield?: (index: number) => void
     /** Shows a rejected field in the request's body. */
     onshowfield?: (index: number) => void
+    /**
+     * The response of a call a run made, not of an open request (the Run window shows each request it sent this way): it is
+     * read, copied and searched like any other, but nothing here acts on a request, so there are no hooks, no pinning, no
+     * comparing, no extracting and no checks to add.
+     */
+    readonly?: boolean
   } = $props()
   // What the pane was showing when the tab was left (lib/app/nodeui): switching to another tab and back remounts it.
   // Before: the response tab, the body format, the search, the picked node and the scroll all started over.
@@ -88,10 +97,10 @@
   const hookSteps = $derived(view.pipeline.filter((p) => p.kind === 'node'))
   const hookPassed = $derived(view.hooks.passed)
   const hookFailed = $derived(view.hooks.failed)
-  type RespTab = 'received' | 'sent' | 'timing' | 'messages' | 'pipeline'
+  type RespTab = 'received' | 'sent' | 'timing' | 'network' | 'messages' | 'pipeline'
   let pickedTab = $state<RespTab>((kept.respTab || 'received') as RespTab)
   // Simple has the response, the request sent and, when a send went wrong in a hook, the hooks: the other tabs are not drawn at all.
-  const tab = $derived<RespTab>(app.advanced || pickedTab === 'received' || pickedTab === 'sent' || pickedTab === 'messages' || (pickedTab === 'pipeline' && hookFailed > 0) ? pickedTab : 'received')
+  const tab = $derived<RespTab>(readonly && pickedTab === 'pipeline' ? 'received' : app.advanced || pickedTab === 'received' || pickedTab === 'sent' || pickedTab === 'messages' || (pickedTab === 'pipeline' && hookFailed > 0) ? pickedTab : 'received')
   let section = $state(kept.respSection)
   let headerQuery = $state('')
   const r = $derived(view.response)
@@ -119,7 +128,7 @@
   const prettyText = $derived(r?.received.find((p) => p.kind === 'code')?.code)
   function pickFormat(f: string) {
     chosenFormat = f
-    if (shapeIsFormat(f)) RequestService.SetFormat(view.node, f)
+    if (shapeIsFormat(f) && !readonly) RequestService.SetFormat(view.node, f)
   }
   // Go ends the pipeline with the engine's own steps under a "Built in" heading (schema learning):
   // they run with every send, hooks or not, so they are drawn apart from the hooks.
@@ -133,7 +142,8 @@
     { id: 'sent', label: 'Request sent' },
     ...(view.showsMessages ? [{ id: 'messages', label: 'Messages', count: r?.messages.length || undefined }] : []),
     ...(app.advanced && view.kind === 'http' ? [{ id: 'timing', label: 'Timing' }] : []),
-    ...(app.advanced || hookFailed > 0 ? [{ id: 'pipeline', label: 'Hooks' }] : []),
+    ...(app.advanced ? [{ id: 'network', label: 'Network' }] : []),
+    ...(!readonly && (app.advanced || hookFailed > 0) ? [{ id: 'pipeline', label: 'Hooks' }] : []),
   ])
   // The hook steps (the request itself is not one) and how they went.
   const hookWaiting = $derived(view.hooks.waiting)
@@ -288,6 +298,7 @@
     received: 'Send the request to see its response.',
     sent: 'Send the request to see exactly what went out.',
     timing: 'Send the request to see where the time went.',
+    network: 'Send the request to see how it travelled: the route, the connection and its security.',
     messages: 'Send to see the messages sent and received.',
   }
 
@@ -571,6 +582,15 @@
     const items: MenuItem[] = [
       ...(tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
       ...(tab === 'received' && tree && !headersShown ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
+      ...(readonly ? [] : requestItems()),
+    ]
+    if (r.table) items.push({ label: 'Copy as CSV', onselect: copyCsv })
+    return items
+  })
+  // What acts on the request the response came from: not offered for a call of a run.
+  const requestItems = (): MenuItem[] => {
+    if (!r) return []
+    return [
       { label: 'Pin as example…', separated: tab === 'received', onselect: pin },
       { label: 'Save body…', onselect: saveBody },
       { label: 'Compare with previous', title: 'How this response differs from the one sent before it: status, headers and body', onselect: () => comparePrevious() },
@@ -578,9 +598,7 @@
       ...exchanges.filter((e) => !e.current).slice(0, MAX_COMPARE).map((e) => ({ label: `Compare with ${e.label}`, title: 'How this response differs from that one', onselect: () => comparePrevious(e.id) })),
       { label: 'Copy for a bug report', title: 'The request and this response as Markdown, with credentials masked', onselect: copyReport },
     ]
-    if (r.table) items.push({ label: 'Copy as CSV', onselect: copyCsv })
-    return items
-  })
+  }
 
   async function pin() {
     ui.prompt({
@@ -611,7 +629,7 @@
 
 <!-- The actions on the picked value, on the line under it in the tree. -->
 {#snippet pickActions()}
-  <PickBar {view} {picked} pickedValue={tree ? pickedValue : xmlTree ? xmlPickedText : undefined} onextract={extract} onignore={tree && diffOn ? ignoreNow : undefined} onadded={(section) => { showResultsSection(view.node, section); openFooterTab('results') }} />
+  {#if !readonly}<PickBar {view} {picked} pickedValue={tree ? pickedValue : xmlTree ? xmlPickedText : undefined} onextract={extract} onignore={tree && diffOn ? ignoreNow : undefined} onadded={(section) => { showResultsSection(view.node, section); openFooterTab('results') }} />{/if}
 {/snippet}
 
 {#snippet timeline(rows: typeof view.pipeline)}
@@ -714,7 +732,7 @@
     {/if}
     <!-- Why a failed send failed: only for a response Flowi can explain (Go leaves the diagnosis out when the send was
          refused and the response is an older one), and outside the dimmed wrapper, which is for that older response. -->
-    {#if tab === 'received' && r.diagnosis}
+    {#if tab === 'received' && r.diagnosis && !readonly}
       {#key r.at}
         <DiagnosisCard {view} diagnosis={r.diagnosis} {onresend} {onfield} {onshowfield} onticket={view.showingHistory ? undefined : copyReport} onapplied={(label) => (applied = { label, fromId: exchanges[Math.max(exchangeAt, 0)]?.id ?? -1 })} />
       {/key}
@@ -731,7 +749,7 @@
         {#if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
         {#if r.size}<span class="fig num" title="Size of the response body">{r.size}</span>{/if}
         <span class="grow"></span>
-        {#if app.advanced}
+        {#if app.advanced && !readonly}
           <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: these open it. -->
           {#if view.kind === 'http'}
             <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><span class="k">Checks</span> <b class="num {chip.tone}">{checksFigure(chip)}</b></Button>
@@ -744,7 +762,7 @@
             <Button small variant="ghost" title="{extracted.title}. Open the values in the panel at the foot of the window" onclick={() => { showResultsSection(view.node, 'extract'); openFooterTab('results') }}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></Button>
           {:else if extracted}<span class="figure" title={extracted.title}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></span>{/if}
         {/if}
-        {#if problems}<Button small variant="ghost" danger aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}><Icon name="alert" size="xs" /> {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size="xs" /></Button>{/if}
+        {#if problems && !readonly}<Button small variant="ghost" danger aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}><Icon name="alert" size="xs" /> {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size="xs" /></Button>{/if}
       </div>
     {/if}
     <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
@@ -856,6 +874,10 @@
       {/if}
     {:else if tab === 'timing' && !r.phases.length}
       <EmptyState icon="clock" title="No timings" hint="This send did not record where its time went." />
+    {:else if tab === 'network' && !r.network.kind}
+      <EmptyState icon="globe" title="No network details" hint="This send did not record how it travelled." />
+    {:else if tab === 'network'}
+      <div class="body"><NetworkView net={r.network} /></div>
     {:else if tab === 'messages' && !r.messages.length}
       <EmptyState icon="stream" title="No messages" hint="Nothing was sent or received." />
     {:else if tab === 'timing'}
@@ -927,9 +949,11 @@
           </div>
         {/each}
       </div>
+    {:else if tab === 'sent'}
+      <SentView parts={r.sent} kind={view.kind} />
     {:else}
       <div class="body">
-        <Parts parts={tab === 'received' ? received : r.sent} />
+        <Parts parts={received} />
       </div>
     {/if}
     </div>

@@ -147,6 +147,13 @@ func run() error {
 		Reveal:   func(folder string) error { return wails.Env.OpenFileManager(folder, false) },
 		OpenFile: func(path string) error { return wails.Browser.OpenFile(path) },
 	})
+	ownFrame := drawsOwnFrame(runtime.GOOS, os.Getenv)
+	round := ownFrame && canRoundFrameless
+	background, backgroundType := application.NewRGB(15, 17, 22), application.BackgroundTypeSolid
+	if round {
+		// The window behind the page is clear, so the page's rounded corners show what is behind the window.
+		background, backgroundType = application.NewRGBA(0, 0, 0, 0), application.BackgroundTypeTransparent
+	}
 	window := wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Flowi",
 		Width:  1360,
@@ -162,11 +169,18 @@ func run() error {
 			TitleBar: application.MacTitleBarHiddenInset,
 		},
 		Linux:            application.LinuxWindow{Icon: appIcon},
-		BackgroundColour: application.NewRGB(15, 17, 22),
-		URL:              "/",
+		BackgroundColour: background,
+		BackgroundType:   backgroundType,
+		// Linux and Windows get no title bar: the page draws the window's buttons in its tab strip and the strip drags the window
+		// (frame.go says when, and how to keep the system's own).
+		Frameless: ownFrame,
+		URL:       startURL(ownFrame, round),
 	})
 
-	if runtime.GOOS == "windows" {
+	if round {
+		window.RegisterHook(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { application.InvokeSync(clearFramelessBackground) })
+	}
+	if runtime.GOOS == "windows" && !ownFrame {
 		hideMenuBarUntilAlt(wails, window)
 	}
 

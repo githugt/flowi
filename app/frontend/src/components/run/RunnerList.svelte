@@ -13,6 +13,7 @@
   // Go owns the list and the order; this draws it and sends back what was done.
   import { RunnerService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from '$lib/app/app.svelte'
+  import { runner } from '$lib/run/runnerstate.svelte'
   import { ui } from '$lib/app/ui.svelte'
   import { plural } from '$lib/format/plural'
   import { canReorder, dropTarget, elapsedText, filterGroups, groupState, resultText, resultTone, type RunnerRow, type RunWindow } from '$lib/run/runner'
@@ -39,6 +40,12 @@
     if (!current) return
     void tick().then(() => list?.querySelector(`[data-step="${CSS.escape(current)}"]`)?.scrollIntoView({ block: 'nearest' }))
   })
+
+  // A step's request is shut by pressing the step again; another step opens in its place.
+  function pick(id: string) {
+    runner.picked = runner.picked === id ? '' : id
+    runner.pickedCall = -1
+  }
 
   function drop(id: string) {
     const target = dropTarget(dragging, id)
@@ -98,7 +105,7 @@
         {/if}
         {#each g.steps as r (r.id)}
           {@const res = r.result}
-          <li class="rw" data-step={r.id} class:now={res?.state === 'running'} class:off={setup && !r.on} class:ind={g.name && named} class:above={over === r.id && dragging !== r.id} class:dragged={dragging === r.id}
+          <li class="rw" data-step={r.id} class:now={res?.state === 'running'} class:picked={!setup && runner.picked === r.id} class:off={setup && !r.on} class:ind={g.name && named} class:above={over === r.id && dragging !== r.id} class:dragged={dragging === r.id}
               draggable={reorder && r.on ? 'true' : undefined} ondragstart={(e) => { dragging = r.id; e.dataTransfer?.setData('text/plain', r.id) }} ondragend={() => (dragging = over = '')}
               ondragover={(e) => { if (dragging) { e.preventDefault(); over = r.id } }} ondrop={(e) => { e.preventDefault(); drop(r.id) }}>
             {#if setup}
@@ -113,7 +120,11 @@
               <span class="no">{r.pos}</span>
             {/if}
             <Verb verb={r.verb || 'GET'} compact />
-            <span class="nm" title={r.name}>{r.name}</span>
+            {#if !setup && res}
+              <span class="nm" title={r.name}><Button type="button" variant="link" onclick={() => pick(r.id)} title="What it sent and what came back" aria-current={runner.picked === r.id ? 'true' : undefined}>{r.name}</Button></span>
+            {:else}
+              <span class="nm" title={r.name}>{r.name}</span>
+            {/if}
             <span class="bd">
               {#if setup}
                 {#if r.warn}<span class="wi" role="img" aria-label={r.warn} title={r.warn}><Icon name="alert" size="sm" /></span>{/if}
@@ -123,8 +134,8 @@
                 {res.state === 'running' ? ['running', elapsedText(res.since, now)].filter(Boolean).join(' · ') : resultText(res)}
               {/if}
             </span>
+            {#if !setup && res?.problem}<p class="why" role="note">{res.problem}{#if res.code} <code>{res.code}</code>{/if}</p>{/if}
           </li>
-          {#if !setup && res?.problem}<li class="why" role="note">{res.problem}{#if res.code} <code>{res.code}</code>{/if}</li>{/if}
         {/each}
       {/each}
     </ul>
@@ -157,6 +168,12 @@
   .rw, .grp { display: grid; grid-template-columns: 24px 20px 22px auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1-5); min-height: 30px; padding: 0 var(--sp-2); border-radius: var(--r-md); border-top: 2px solid transparent; }
   .rw:hover { background: var(--tint-hover); }
   .rw.now { background: var(--tint-sel); }
+  .rw.picked { background: var(--tint-sel); }
+  .rw { position: relative; grid-template-rows: minmax(30px, auto); }
+  /* A pressed button is scaled a little (app.css), which would make it the box its stretched area is measured from. */
+  .nm :global(button:active) { transform: none; }
+  .nm :global(button)::after { content: ''; position: absolute; inset: 0; }
+  .nm :global(button) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rw.ind { padding-left: var(--sp-5); }
   .rw.off .nm, .rw.off :global(.verb) { opacity: 0.55; }
   .rw.dragged { opacity: 0.5; }
@@ -174,7 +191,7 @@
   .st.ok { color: var(--ok); }
   .st.bad { color: var(--fail-text); }
   .st.info { background: var(--info); width: 8px; height: 8px; justify-self: center; }
-  .why { margin: 0 var(--sp-2) var(--sp-1) calc(var(--sp-8) + var(--sp-6)); color: var(--fail-text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+  .why { grid-column: 1 / -1; margin: 0 0 var(--sp-1-5) calc(var(--sp-6) + var(--sp-5)); color: var(--fail-text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
   .note { margin: var(--sp-1) var(--sp-4) var(--sp-4); padding: var(--sp-2-5) var(--sp-3); display: flex; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); line-height: 1.45; flex: none; }
   .note.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: var(--warn-t); }
   .note :global(svg) { flex: none; margin-top: var(--sp-0-5); color: var(--warn); }

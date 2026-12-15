@@ -13,23 +13,24 @@
   import { ui } from '$lib/app/ui.svelte'
   import { rowMenu } from '$lib/menu/menus'
   import { hasCollections, tryExample } from '$lib/home/example'
-  import { areaHeading, areaTitle, railTools } from '$lib/tree/railtools'
   import { errorText } from '$lib/app/errors'
   import { WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import TreeItem from './TreeItem.svelte'
   import SearchField from '../ui/SearchField.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import Icon from '../display/Icon.svelte'
+  import ToolsList from './ToolsList.svelte'
   import MainMenuButton from './MainMenuButton.svelte'
   import { screens } from '$lib/app/screens'
   import type { TreeNode } from '$lib/app/types'
   import type { RailGroup } from '$lib/tree/railgroups'
   import { filterTree, firstLeaf } from '$lib/tree/treefilter'
   import { filterChoices, filterTerms } from '$lib/tree/sidefilter'
+  import { areaTitle, railTools, toolGroups } from '$lib/tree/railtools'
   import { SECTIONS, countLeaves, leavesOf, loadTab, loadView, saveTab, saveView, sectionRoots, sectionsFor, type PanelTab, type ViewMode } from '$lib/tree/sidebarview'
   import IconButton from '../ui/IconButton.svelte'
   import Button from '../ui/Button.svelte'
-  import Tabs from '../ui/Tabs.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import SidebarSection from './SidebarSection.svelte'
   import SidebarFilter from './SidebarFilter.svelte'
   import HoverCard from '../display/HoverCard.svelte'
@@ -42,11 +43,26 @@
   // "Jump to…" narrows the tree to the rows that match, with the groups leading to them.
   let query = $state('')
   let jumpField = $state<HTMLInputElement>()
+  // The field is behind the search button, to leave the room to the list; it is there while something is typed in it, and when the
+  // floating panel of the folded rail shows it. Ctrl+K (Find in the sidebar) opens it.
+  let jumpOpen = $state(false)
+  const showJump = $derived(jumpOpen || !!query)
+  function toggleJump() {
+    if (showJump) {
+      query = ''
+      jumpOpen = false
+    } else {
+      jumpOpen = true
+      tick().then(() => jumpField?.focus())
+    }
+  }
   // Cmd/Ctrl+K focuses the field of the sidebar that is open. The peeking one (floating from the rail) is focused
   // by Rail, which opens it first; only a request made since this sidebar appeared counts.
   onMount(() =>
     on('jump', () => {
-      if (!peek) tick().then(() => (jumpField?.focus(), jumpField?.select()))
+      if (peek) return
+      jumpOpen = true
+      tick().then(() => (jumpField?.focus(), jumpField?.select()))
     }),
   )
   // The tree filters 80 ms after the last keystroke, not on each one: in a collection of thousands of rows every
@@ -80,11 +96,13 @@
   const problemRows = $derived(new Set(app.panels.problems.flatMap((p) => (p.node ? [p.node] : []))))
   const filtered = $derived(filterTree(app.tree?.roots ?? [], filterQuery, { problems: problemRows }))
   const searching = $derived(!!filterQuery.trim())
+  const { settings } = railTools()
+  const toolCount = $derived(toolGroups(app.advanced).reduce((n, g) => n + g.tools.length, 0))
   const sections = $derived(
     sectionsFor(group).map((id) => {
       const meta = SECTIONS.find((s) => s.id === id)!
       const roots = sectionRoots(filtered, id, app.sidebar.favourites, !searching)
-      return { ...meta, roots, count: countLeaves(roots) }
+      return { ...meta, roots, count: id === 'tools' ? (searching ? 0 : toolCount) : countLeaves(roots) }
     }),
   )
   // The sections on show: while searching, one with nothing to show is left out.
@@ -184,12 +202,6 @@
     syncStops()
   }
 
-  // Nine icons did not fit the narrowest sidebar and pushed Settings past its edge, out of reach. The tools used most
-  // stay as icons, Settings stays last, and the rest are named in a menu, where there is room for the words too.
-  const { pinned: tools, more, settings } = railTools()
-  let moreOpen = $state(false)
-  let moreAt = $state<MenuAt>({ x: 0, y: 0 })
-  const moreActive = $derived(more.some((s) => s.id === app.active))
 
   // Marked rows get a bar saying how many, with what applies to all of them: marking was invisible beyond
   // the highlight, so it was not clear it had worked or what to do next.
@@ -233,42 +245,46 @@
   // Only macOS draws its window buttons over the sidebar's top-left corner (a hidden inset title bar): elsewhere the
   // room kept for them is just empty space before the workspace selector.
   const onMac = isMac()
-  const moreItems = $derived<MenuItem[]>(more.map((t, i) => ({ label: t.title, heading: areaHeading(more, i), icon: t.icon, active: app.active === t.id, onselect: () => app.openScreen(t.id, t.title) })))
 </script>
 
-<aside style:width={`${width}px`}>
-  <div class="head" class:peeking={peek} class:mac={onMac}>
-    {#if !peek}<MainMenuButton />{/if}
-    <button class="ws" aria-haspopup="menu" aria-expanded={wsOpen} title="Workspace" onclick={(e) => { wsAt = anchorAt(e.currentTarget.getBoundingClientRect(), { gap: -4 }); wsOpen = !wsOpen }}>
-      <span class="avatar" aria-hidden="true">{(app.tree?.name ?? '?').slice(0, 1).toUpperCase()}</span><span class="wsname">{app.tree?.name ?? ''}</span><span class="caret" aria-hidden="true"><Icon name="chevd" size="xs" /></span>
-    </button>
-    {#if wsOpen}
-      <Menu at={wsAt} minWidth={200} label="Workspace" items={wsItems} onclose={() => (wsOpen = false)} />
-    {/if}
-    <!-- The way into Find anything, beside the workspace: a small magnifier, the key on hover. Floating from the folded rail, the rail has its own. -->
-    {#if !peek}
-      <span class="searchbtn"><IconButton icon="search" size="sm" label="Search" hint="Search · {isMac() ? '⌘K' : 'Ctrl+K'}" onclick={() => app.onMenu('jump')} /></span>
-    {/if}
-    {#if peek}
-      <button class="pin" title="Keep the sidebar open for this kind of tab" onclick={(e) => { e.stopPropagation(); onpin?.() }}>Pin open</button>
-    {:else if onfold}
-      <button class="pin" title="Fold the sidebar to a rail" aria-label="Fold the sidebar" onclick={onfold}>«</button>
-    {/if}
-  </div>
-  {#if whole}
-    <Tabs size="sm" label="Sidebar" active={tab} onpick={pickTab} items={[{ id: 'all', label: 'All' }, { id: 'recent', label: 'Recent' }]}>
-      <span class="views" role="group" aria-label="Show as">
-        <!-- Home, as an icon beside +: its logo in the tab bar is easy to take for decoration. Floating from the folded rail,
-             the rail's own Home button is beside it. Before: a row of its own, with the word, above these tabs. -->
-        {#if !peek}
-          <span class:on={app.active === 'screen:home'}><IconButton icon="home" size="sm" label="Home" hint="Home: what needs you, and what ran while you were away" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')} /></span>
-        {/if}
-        <IconButton icon="plus" size="sm" label="New collection" hint="New collection" onclick={() => (ui.newCollection = true)} />
-        <span class:on={view === 'tree'}><IconButton icon="tree" size="sm" label="Tree view" hint="Show as a tree" aria-pressed={view === 'tree'} onclick={() => pickView('tree')} /></span>
-        <span class:on={view === 'list'}><IconButton icon="list" size="sm" label="List view" hint="Show as a list, with where each one lives" aria-pressed={view === 'list'} onclick={() => pickView('list')} /></span>
-      </span>
-    </Tabs>
+{#snippet workspace()}
+  <button class="ws" aria-haspopup="menu" aria-expanded={wsOpen} title="Workspace" onclick={(e) => { wsAt = anchorAt(e.currentTarget.getBoundingClientRect(), { gap: -4 }); wsOpen = !wsOpen }}>
+    <span class="avatar" aria-hidden="true">{(app.tree?.name ?? '?').slice(0, 1).toUpperCase()}</span><span class="wsname">{app.tree?.name ?? ''}</span><span class="caret" aria-hidden="true"><Icon name="chevd" size="xs" /></span>
+  </button>
+  {#if wsOpen}
+    <Menu at={wsAt} minWidth={200} label="Workspace" items={wsItems} onclose={() => (wsOpen = false)} />
   {/if}
+{/snippet}
+
+<aside class:peeking={peek} style:width={`${width}px`}>
+  <!-- Floating from the folded rail there is no head: the panel starts level with the work card, over nothing of the tab bar. -->
+  {#if !peek}
+  <div class="head" class:mac={onMac}>
+    <MainMenuButton />
+    {@render workspace()}
+  </div>
+  {/if}
+  <div class="sidecard">
+    <!-- Floating from the rail the head is not drawn (it would sit over the tab bar), so the workspace is the first row of the card. -->
+    {#if peek}<div class="wsrow">{@render workspace()}</div>{/if}
+    <!-- All or Recent as the window's inset switch, and at its right the three things that change what the list shows: search it, how it is laid out. Home and
+         New collection are not here: Home is the logo in the tab bar, and New collection is a + on the Requests heading. -->
+    <div class="shead">
+      {#if whole}
+        <Segmented pill inset label="Sidebar" items={[{ id: 'all', label: 'All' }, { id: 'recent', label: 'Recent' }]} value={tab} onpick={pickTab} />
+      {/if}
+      <span class="views" role="group" aria-label="Show as">
+        <span class:on={showJump}><IconButton icon="search" size="sm" label="Search the list" hint="Search the list: type:grpc, tag:x, status:y" aria-pressed={showJump} onclick={toggleJump} /></span>
+        {#if whole}<IconButton icon={view === 'tree' ? 'list' : 'tree'} size="sm" label={view === 'tree' ? 'Show as a list' : 'Show as a tree'} hint={view === 'tree' ? 'Show as a list, with where each one lives' : 'Show as a tree'} onclick={() => pickView(view === 'tree' ? 'list' : 'tree')} />{/if}
+        <!-- Pin open (floating from the rail) or fold (open): at the right of the row, beside All | Recent. -->
+        {#if peek}
+          <IconButton icon="pin" size="sm" label="Pin open" hint="Keep the sidebar open for this kind of tab" onclick={(e) => { e.stopPropagation(); onpin?.() }} />
+        {:else if onfold}
+          <span class="flip"><IconButton icon="chevr" size="sm" label="Fold the sidebar" hint="Fold the sidebar to a rail" onclick={onfold} /></span>
+        {/if}
+      </span>
+    </div>
+  {#if showJump}
   <div class="jump">
     <SearchField bind:value={query} bind:el={jumpField} placeholder="Jump to…" label="Jump to a request, flow or environment (type:grpc, tag:x, status:y, in:collection and has:problems narrow it)" onkeydown={jumpKeys} />
     <span class="filterbtn" class:on={filtersOn}>
@@ -276,6 +292,7 @@
     </span>
     {#if filterOpen}<SidebarFilter bind:query {choices} x={filterAt.x} y={filterAt.y} onclose={() => (filterOpen = false)} />{/if}
   </div>
+  {/if}
   <div class="tree" role="tree" aria-label="Requests, flows and environments" aria-multiselectable="true" tabindex="-1" bind:this={treeEl} onfocusin={treeFocus} onkeydown={treeKeys} onscrollcapture={() => hover.leave()}>
     {#if recentTab}
       <div class="scroll">
@@ -300,11 +317,12 @@
         </div>
       {/if}
       {#each shown as s, at (s.id)}
-        <SidebarSection name={s.id} title={s.title} count={s.count} open={s.open} index={at} total={shown.length}>
+        <SidebarSection name={s.id} title={s.title} count={s.count} open={s.open} index={at} total={shown.length} action={s.id === 'requests' ? { label: 'New collection', run: () => (ui.newCollection = true) } : undefined}>
+          {#if s.id === 'tools'}<ToolsList />{/if}
           {#each rowsOf(s) as node, i (node.id)}
             <TreeItem {node} depth={0} section={s.id} flat={listed} pos={i + 1} size={rowsOf(s).length} tint={!listed && app.rainbow.length ? app.rainbow[i % app.rainbow.length] : ''} query={filterQuery} />
           {/each}
-          {#if !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'} <Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
+          {#if s.id !== 'tools' && !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'} <Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
         </SidebarSection>
       {/each}
     {/if}
@@ -323,49 +341,55 @@
       <button title="Clear the selection (Esc)" onclick={() => (app.marked = [])}>Clear</button>
     </div>
   {/if}
-  <!-- Floating from the folded rail, the tools are already on that rail beside it: a second row of them here only
-       repeated them, and its More menu never opened (the panel closed first). -->
-  {#if !peek}
-  <nav class="rail" aria-label="Tools">
-    {#each tools as t}
-      <button title={areaTitle(t)} aria-label={t.title} class:on={app.active === t.id} onclick={() => app.openScreen(t.id, t.title)}><Icon name={t.icon} /></button>
-    {/each}
-    <button class="morebtn" class:on={moreActive || moreOpen} title="More tools" aria-label="More tools" aria-haspopup="menu" aria-expanded={moreOpen} onclick={(e) => { moreAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true, above: true, gap: -2 }); moreOpen = !moreOpen }}>⋯</button>
-    {#if settings}
-      <button class="end" title={settings.title} aria-label={settings.title} class:on={app.active === settings.id} onclick={() => app.openScreen(settings.id, settings.title)}><Icon name={settings.icon} /></button>
-    {/if}
-    {#if moreOpen}
-      <Menu at={moreAt} label="More tools" items={moreItems} onclose={() => (moreOpen = false)} />
-    {/if}
+  <!-- Floating from the folded rail, the gear is already on that rail beside it: a second one here only repeated it.
+       The other tools are the Tools section above. -->
+  {#if !peek && settings}
+  <nav class="rail" aria-label="Settings">
+    <button class="end" title={areaTitle(settings)} aria-label={settings.title} class:on={app.active === settings.id} onclick={() => app.openScreen(settings.id, settings.title)}><Icon name={settings.icon} /></button>
   </nav>
   {/if}
+  </div>
 </aside>
 
 <style>
+  /* The head (menu, workspace, fold) stays on the frame, level with the tab strip beside it; the rest is a card under it. */
   aside {
     flex: none;
     display: flex;
     flex-direction: column;
-    background: var(--chrome);
     min-height: 0;
+    margin: 0 var(--sp-1) 0 var(--sp-2);
+  }
+  /* Floating from the rail it is a card over the work, level with the work card, and the card casts the shadow. */
+  aside.peeking { margin-left: var(--sp-1); }
+  aside.peeking .sidecard { box-shadow: var(--shadow); background: var(--panel); }
+  .sidecard {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--panel) 80%, var(--chrome));
+    border: 1px solid var(--line);
+    border-radius: var(--r-xl);
+    box-shadow: var(--card-shadow);
+    margin-bottom: var(--sp-2);
   }
   .head { position: relative; height: 44px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); --wails-draggable: drag; }
   .head.mac { padding-left: calc(var(--sp-8) * 2 + var(--sp-5)); }
-  .head.mac.peeking { padding-left: calc(var(--sp-8) + var(--sp-5)); }
   .ws {
     --wails-draggable: no-drag; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-1-5); margin-left: calc(var(--sp-1-5) * -1);
     background: none; border: 0; border-radius: var(--r-md); color: var(--text); font: inherit; font-weight: var(--fw-strong);
   }
   .ws:hover, .ws[aria-expanded='true'] { background: var(--tint-hover); }
+  .wsrow { padding: var(--sp-1-5) var(--sp-2) 0; }
+  .wsrow .ws { width: 100%; margin-left: 0; }
   .avatar { flex: none; width: 22px; height: 22px; border-radius: var(--r-md); display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--data)); color: var(--on-accent); font-size: var(--fs-xs); font-weight: var(--fw-bold); }
   .wsname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .caret { display: inline-flex; color: var(--muted); }
-  .searchbtn { --wails-draggable: no-drag; flex: none; display: inline-flex; }
-  .pin { --wails-draggable: no-drag; margin-left: auto; white-space: nowrap; flex: none; background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 1px var(--sp-2); }
-  .pin:hover { color: var(--text); border-color: var(--accent); }
   .jump { margin: var(--sp-1-5) var(--sp-2); display: flex; align-items: center; gap: var(--sp-0-5); }
-  :global(aside > .tabs) { margin: 0 var(--sp-2); }
-  .views { display: inline-flex; gap: 1px; }
+  .flip { display: inline-flex; transform: scaleX(-1); }
+  .shead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) 0; }
+  .views { display: inline-flex; gap: 1px; margin-left: auto; }
   .views > span { display: inline-flex; border-radius: var(--r-md); }
   .views > span.on { background: var(--tint-sel); }
   .views > span.on :global(.iconbtn) { color: var(--text); }
@@ -378,13 +402,11 @@
   .firstrun { margin: var(--sp-2); }
   .empty { margin: var(--sp-0-5) var(--sp-2) var(--sp-1-5) calc(var(--sp-6) + var(--sp-0-5)); color: var(--muted); font-size: var(--fs-sm); }
   .jump > :global(:first-child) { flex: 1; min-width: 0; }
-  /* The tools sit in a strip at the foot, out of the way of the tree; their menu opens upward. */
-  .rail { position: relative; flex: none; display: flex; gap: var(--sp-0-5); padding: var(--sp-1-5) var(--sp-2); border-top: 1px solid var(--line); }
-  .rail .end { margin-left: auto; }
-  .rail .morebtn { font-size: var(--fs-md, 15px); line-height: 1; min-width: 28px; }
-  .rail button { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1-5) var(--sp-2); display: grid; place-items: center; }
-  .rail button:hover { color: var(--text); background: var(--tint-hover); }
-  .rail button.on { color: var(--accent); background: var(--tint-sel); }
+  /* The gear sits in a strip at the foot, out of the way of the tree. */
+  .rail { position: relative; flex: none; display: flex; padding: var(--sp-1-5) var(--sp-2); border-top: 1px solid var(--line); }
+  .rail .end { margin-left: auto; background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1-5) var(--sp-2); display: grid; place-items: center; }
+  .rail .end:hover { color: var(--text); background: var(--tint-hover); }
+  .rail .end.on { color: var(--accent); background: var(--tint-sel); }
   /* The sections are one scrolling list with pinned headings (SidebarSection); so is the Recent tab. */
   .tree { flex: 1; min-height: 0; overflow: auto; }
   .scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-1-5) var(--sp-3); }
