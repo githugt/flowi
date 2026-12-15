@@ -3,13 +3,17 @@
 package dataset
 
 import (
+	"crypto/tls"
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
+
+	"github.com/githugt/flowi/lib/internal/netwatch"
 )
 
 // mysqlSource serves MySQL and MariaDB with go-sql-driver/mysql, a pure Go driver. The server is a URL:
@@ -22,6 +26,10 @@ func openMySQL(q Query) (*sql.DB, error) {
 	cfg, err := mysqlConfig(q)
 	if err != nil {
 		return nil, err
+	}
+	if q.Watch != nil {
+		cfg.DialFunc = q.Watch.DialContext(&net.Dialer{Timeout: q.Timeout})
+		watchTLS(cfg, q.Watch)
 	}
 	connector, err := mysql.NewConnector(cfg)
 	if err != nil {
@@ -50,6 +58,25 @@ func mysqlConfig(q Query) (*mysql.Config, error) {
 		cfg.TLSConfig = values[0]
 	}
 	return cfg, nil
+}
+
+// watchTLS settles the TLS option into a configuration the watch wraps, as the driver would have settled it: the same
+// settings for the same words, so watching changes nothing about the connection.
+func watchTLS(cfg *mysql.Config, w *netwatch.Watch) {
+	switch cfg.TLSConfig {
+	case "true":
+		cfg.TLS = &tls.Config{} //nolint:gosec // exactly what the driver makes of tls=true: the Go default floor (TLS 1.2) applies
+	case "skip-verify", "preferred":
+		cfg.TLS = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the option the request asked for, as the driver treats it
+		cfg.AllowFallbackToPlaintext = cfg.TLSConfig == "preferred"
+	default:
+		return
+	}
+	if !cfg.TLS.InsecureSkipVerify {
+		cfg.TLS.ServerName, _, _ = net.SplitHostPort(cfg.Addr)
+	}
+	cfg.TLS = w.TLS(cfg.TLS)
+	cfg.TLSConfig = ""
 }
 
 func withPort(host string) string {

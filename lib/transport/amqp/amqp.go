@@ -97,7 +97,7 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 		}
 	}
 	conn, err := amqp091.DialConfig(tg.url.String(), amqp091.Config{
-		TLSClientConfig: op.TLS, Dial: amqp091.DefaultDial(dialTimeout), Heartbeat: 10 * time.Second,
+		TLSClientConfig: op.TLS, Dial: dialer(op), Heartbeat: 10 * time.Second,
 	})
 	if err != nil {
 		return transport.Result{}, fmt.Errorf("connecting to %s: %s", tg.url.Redacted(), tg.redact(err.Error()))

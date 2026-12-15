@@ -68,20 +68,21 @@ func (s *HooksService) defaultsFor(row string) []string {
 	return nil
 }
 
-// keptFor lists the names other sends keep for the request whose hook document is under row (every phase reads
-// them). Nothing for a row that is not a hook document. Call it on the actor.
-func (s *HooksService) keptFor(row string) []flowi.KeptName {
+// keptTargetFor is the request whose hook document is under row, whose kept names (the names other sends keep, which
+// every phase reads) are then read from the library: not on the actor. False for a row that is not a hook document.
+// Call it on the actor.
+func (s *HooksService) keptTargetFor(row string) (flowi.RequestTarget, bool) {
 	for request := range s.hooks {
 		for _, p := range vm.HookPhases() {
 			if row != hookRow(request, p) {
 				continue
 			}
 			if o, ok := s.app.Requests().reqs[request]; ok {
-				return s.app.backend.KeptNames(o.req.Target())
+				return o.req.Target(), true
 			}
 		}
 	}
-	return nil
+	return flowi.RequestTarget{}, false
 }
 
 // Open opens the hooks of an open request. Its two documents are then open

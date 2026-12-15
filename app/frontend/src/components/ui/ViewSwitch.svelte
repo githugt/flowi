@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Simple | Advanced, with both words on it, as a sliding pill (a mode of the whole window, so it is the one filled shape in the bar). Simple is the calmer window; Advanced is every
+  // Simple | Advanced, with both words on it, as a sliding pill (a mode of the whole window). It lives in the status bar, so it is sized to
+  // sit in a row of the bar's height without making it taller; the tab bar keeps its room for tabs. Simple is the calmer window; Advanced is every
   // control and detail. The choice is the appearance.view setting, so it is kept.
   import Segmented from './Segmented.svelte'
   import { app } from '$lib/app/app.svelte'
@@ -11,9 +12,10 @@
 </script>
 
 <span class="view" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
-  <Segmented pill label="View" {items} value={app.advanced ? 'advanced' : 'simple'} onpick={(v) => app.setView(v === 'advanced' ? 'advanced' : 'simple')} />
+  <Segmented pill inset label="View" {items} value={app.advanced ? 'advanced' : 'simple'} onpick={(v) => app.setView(v === 'advanced' ? 'advanced' : 'simple')} />
 </span>
 
 <style>
-  .view { display: inline-flex; flex: none; }
+  /* The pill is the bar's row less a hair at top and bottom: the row's height is the control height, and the bar does not grow for it. */
+  .view { display: inline-flex; flex: none; --pill-inset: 2px; --pill-gap: 2px; --pill-h: calc(var(--ctl-h) - 10px); --pill-px: var(--sp-2-5); font-size: var(--fs-sm); }
 </style>

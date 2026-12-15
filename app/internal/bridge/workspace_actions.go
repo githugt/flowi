@@ -58,24 +58,42 @@ func actionNames() map[vm.Action]string {
 // Menu is the context menu for the given rows (one row, or the marked rows).
 func (s *WorkspaceService) Menu(ids []string) []MenuEntry {
 	var out []MenuEntry
+	var facts *deleteFacts
 	s.app.actor.Do(func() {
 		ws, names := s.app.workspace, actionNames()
 		for _, item := range ws.MenuFor(ids) {
 			if _, ported := names[item.Action]; ported {
-				out = append(out, s.entry(item, ids))
+				e, f := s.entry(item, ids)
+				out = append(out, e)
+				if f != nil {
+					facts = f
+				}
 			}
 		}
 		out = withMove(out, ws, ids)
 		out = withLabelsEntry(out, ws, ids)
 	})
+	// What deleting would leave broken is asked of the library, which is not done on the UI goroutine: the entry was built
+	// there from the tree, and its question is filled in here.
+	// Before: the menu asked it on the UI goroutine (a library call that reads every flow) and the app logged a violation.
+	if facts != nil {
+		q := s.ask(*facts)
+		for i := range out {
+			if out[i].Action == "delete" {
+				out[i].Confirm, out[i].ConfirmTitle, out[i].ConfirmAction = q.Text, q.Title, q.Action
+			}
+		}
+	}
 	return out
 }
 
-func (s *WorkspaceService) entry(item vm.MenuItem, ids []string) MenuEntry {
+// entry is the menu entry for item. For Delete it also returns what the question needs (see ask), read from the tree here.
+func (s *WorkspaceService) entry(item vm.MenuItem, ids []string) (MenuEntry, *deleteFacts) {
 	ws := s.app.workspace
 	n := ws.Node(ids[0])
 	e := MenuEntry{Action: actionNames()[item.Action], Label: menuLabel(item)}
 	_, where := folderPrefix(n)
+	var facts *deleteFacts
 	switch item.Action {
 	case vm.ActDuplicate:
 		e.Prompt = &Prompt{Title: "Duplicate", Label: "Path", Initial: n.Path + "-copy"}
@@ -91,8 +109,9 @@ func (s *WorkspaceService) entry(item vm.MenuItem, ids []string) MenuEntry {
 		e.Prompt = &Prompt{Title: title, Label: "Name", Initial: path.Base(n.Path)}
 		e.Guard = "dirty"
 	case vm.ActDelete:
-		q := s.deleteQuestion(n, ids)
-		e.Confirm, e.ConfirmTitle, e.ConfirmAction, e.Guard = q.Text, q.Title, q.Action, "dirty"
+		f := s.deleteFactsOf(n, ids)
+		e.Guard = "dirty"
+		facts = &f
 	case vm.ActNewRequest, vm.ActNewGraphQLRequest, vm.ActNewGRPCRequest:
 		e.Prompt = &Prompt{Title: strings.TrimSuffix(e.Label, "…"), Label: nameLabel(where)}
 	case vm.ActNewAsyncRequest:
@@ -109,7 +128,7 @@ func (s *WorkspaceService) entry(item vm.MenuItem, ids []string) MenuEntry {
 	case vm.ActNewEnvironment:
 		e.Prompt = &Prompt{Title: "New environment", Label: "Name"}
 	}
-	return e
+	return e, facts
 }
 
 func menuLabel(item vm.MenuItem) string {
@@ -196,58 +215,88 @@ func nameLabel(where string) string {
 	return fmt.Sprintf("Name (in %s)", where)
 }
 
-// deleteQuestion says what deleting the rows takes with it, and what it leaves broken: the flow steps that run a
-// request that goes.
-func (s *WorkspaceService) deleteQuestion(n vm.TreeNode, ids []string) DeleteQuestion {
+// deleteFacts is what the delete question needs, read from the tree on the UI goroutine (deleteFactsOf); ask then puts it to the
+// library, which must not be done there.
+type deleteFacts struct {
+	folder bool
+	envs   []deleteEnv
+	others int
+	uses   callerQuery
+}
+
+// deleteEnv is an environment among the rows being deleted.
+type deleteEnv struct{ name, file string }
+
+// callerQuery is a question for the library, "what runs these requests and flows", with what to leave out of the answer.
+type callerQuery struct {
+	targets     []flowi.RequestTarget
+	names       map[flowi.RequestTarget]string
+	flowTargets []flowi.FlowTarget
+	flowNames   map[flowi.FlowTarget]string
+	skip        func(analysis.Caller) bool
+}
+
+// run puts the query to the library. Not on the UI goroutine.
+func (q callerQuery) run(b vm.ChangesBackend) []deleteUse {
+	return placesRunning(b, q.targets, q.names, q.flowTargets, q.flowNames, q.skip)
+}
+
+// deleteFactsOf reads what the delete question is about: the requests and flows among the rows (the places that run them
+// are asked later), and the environments. It reads the tree only, so it runs on the UI goroutine.
+func (s *WorkspaceService) deleteFactsOf(n vm.TreeNode, ids []string) deleteFacts {
 	ws := s.app.workspace
-	uses := s.usesOfDeleted(ids)
-	if n.Kind == vm.NodeFolder {
-		requests, flows := ws.ContentsOf(n.ID)
+	f := deleteFacts{folder: n.Kind == vm.NodeFolder, uses: s.usesOfDeleted(ids)}
+	for _, id := range ids {
+		if node := ws.Node(id); node.Kind == vm.NodeEnvironment {
+			f.envs = append(f.envs, deleteEnv{name: ws.Display(id), file: node.File})
+		} else {
+			f.others++
+		}
+	}
+	return f
+}
+
+// ask says what deleting the rows takes with it, and what it leaves broken: the flow steps that run a request that goes.
+// It asks the library, so it must not run on the UI goroutine.
+func (s *WorkspaceService) ask(f deleteFacts) DeleteQuestion {
+	uses := f.uses.run(s.app.backend)
+	if f.folder {
 		// A folder goes to the Trash as one item and a toast offers Undo, so it is not asked about as well: a question and
 		// an Undo for the same delete was both. It asks only when the delete would leave flow steps pointing at nothing.
 		// Before: "Delete the folder X and everything in it (3 requests)? ... Undo brings it back."
-		_, _ = requests, flows
 		return withUses(DeleteQuestion{}, uses, " Undo brings the folder back.")
 	}
 	var envs, effects []string
-	others := 0
-	for _, id := range ids {
-		if ws.Node(id).Kind == vm.NodeEnvironment {
-			envs = append(envs, ws.Display(id))
-			if impact, err := s.app.backend.EnvironmentImpact(ws.Node(id).File); err == nil {
-				if text := envEffects(ws.Display(id), impact); text != "" {
-					effects = append(effects, text)
-				}
+	for _, e := range f.envs {
+		envs = append(envs, e.name)
+		if impact, err := s.app.backend.EnvironmentImpact(e.file); err == nil {
+			if text := envEffects(e.name, impact); text != "" {
+				effects = append(effects, text)
 			}
-		} else {
-			others++
 		}
 	}
-	return withUses(DeleteQuestion{Text: leafDeleteQuestion(envs, others, effects)}, uses, " Undo brings the request back.")
+	return withUses(DeleteQuestion{Text: leafDeleteQuestion(envs, f.others, effects)}, uses, " Undo brings the request back.")
 }
 
-// usesOfDeleted lists the places, outside everything being deleted, that run a request or a flow among rows ids (or
-// inside a folder among them): flow steps, hook steps and subflow steps. Steps in a flow that goes with them are not a
-// problem: they go too.
-func (s *WorkspaceService) usesOfDeleted(ids []string) []deleteUse {
+// usesOfDeleted is the question "what, outside everything being deleted, runs a request or a flow among rows ids (or inside a
+// folder among them)": flow steps, hook steps and subflow steps. Steps in a flow that goes with them are not a problem: they
+// go too. It only reads the tree; the answer is the library's (callerQuery.run).
+func (s *WorkspaceService) usesOfDeleted(ids []string) callerQuery {
 	ws := s.app.workspace
-	names := map[flowi.RequestTarget]string{}
-	flowNames := map[flowi.FlowTarget]string{}
-	var targets []flowi.RequestTarget
-	var flowTargets []flowi.FlowTarget
+	q := callerQuery{names: map[flowi.RequestTarget]string{}, flowNames: map[flowi.FlowTarget]string{}}
 	going := map[string]bool{}
 	var visit func(id string)
 	visit = func(id string) {
 		switch n := ws.Node(id); n.Kind {
 		case vm.NodeRequest:
 			t := flowi.RequestTarget{Collection: n.Collection, Request: n.Request}
-			names[t] = cmp.Or(n.Label, n.Path)
-			targets = append(targets, t)
+			q.names[t] = cmp.Or(n.Label, n.Path)
+			q.targets = append(q.targets, t)
 			going[n.File] = true
 		case vm.NodeFlow:
 			t := flowi.FlowTarget{Collection: n.Collection, Flow: n.Flow}
-			flowNames[t] = cmp.Or(n.Label, n.Path)
-			flowTargets = append(flowTargets, t)
+			q.flowNames[t] = cmp.Or(n.Label, n.Path)
+			q.flowTargets = append(q.flowTargets, t)
 			going[n.File] = true
 		default:
 			for _, child := range ws.Children(id) {
@@ -258,7 +307,8 @@ func (s *WorkspaceService) usesOfDeleted(ids []string) []deleteUse {
 	for _, id := range ids {
 		visit(id)
 	}
-	return placesRunning(s.app.backend, targets, names, flowTargets, flowNames, func(c analysis.Caller) bool { return going[c.File] })
+	q.skip = func(c analysis.Caller) bool { return going[c.File] }
+	return q
 }
 
 // placesRunning is what runs the requests and flows named, except the places skip says go too.
@@ -291,13 +341,17 @@ func placesRunning(b vm.ChangesBackend, targets []flowi.RequestTarget, names map
 // request editor: the same question, with the same warning about what runs them. Text is empty when the delete just
 // goes (it can be undone), though an editor may still want to say what it is about to do.
 func (s *WorkspaceService) DeleteQuestion(ids []string) DeleteQuestion {
-	var q DeleteQuestion
+	var facts deleteFacts
+	var ok bool
 	s.app.actor.Do(func() {
 		if len(ids) > 0 {
-			q = s.deleteQuestion(s.app.workspace.Node(ids[0]), ids)
+			facts, ok = s.deleteFactsOf(s.app.workspace.Node(ids[0]), ids), true
 		}
 	})
-	return q
+	if !ok {
+		return DeleteQuestion{}
+	}
+	return s.ask(facts)
 }
 
 // MoveQuestion is what the window asks before moving request rows into row (a collection or a request folder): a
@@ -306,7 +360,8 @@ func (s *WorkspaceService) DeleteQuestion(ids []string) DeleteQuestion {
 //
 // Before: MoveInto asked nothing, and the flows then showed "unknown request".
 func (s *WorkspaceService) MoveQuestion(ids []string, row string) DeleteQuestion {
-	var q DeleteQuestion
+	var q callerQuery
+	var asked bool
 	s.app.actor.Do(func() {
 		ws := s.app.workspace
 		collection, _, ok := moveDestination(ws, row)
@@ -324,9 +379,12 @@ func (s *WorkspaceService) MoveQuestion(ids []string, row string) DeleteQuestion
 			names[t] = cmp.Or(n.Label, n.Path)
 			targets = append(targets, t)
 		}
-		q = withMoveUses(placesRunning(s.app.backend, targets, names, nil, nil, func(analysis.Caller) bool { return false }))
+		q, asked = callerQuery{targets: targets, names: names, skip: func(analysis.Caller) bool { return false }}, true
 	})
-	return q
+	if !asked {
+		return DeleteQuestion{}
+	}
+	return withMoveUses(q.run(s.app.backend)) // the library is asked off the UI goroutine
 }
 
 // Inside lists the request rows at or below a row: the tabs an action on it

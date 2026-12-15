@@ -195,9 +195,9 @@ func dial(ctx context.Context, op transport.Operation) (net.Conn, error) {
 	}
 	switch strings.ToLower(u.Scheme) {
 	case "mqtt":
-		return dialTCP(ctx, withPort(u, "1883"), nil)
+		return dialTCP(ctx, withPort(u, "1883"), nil, op)
 	case "mqtts":
-		return dialTCP(ctx, withPort(u, "8883"), tlsFor(op, u))
+		return dialTCP(ctx, withPort(u, "8883"), tlsFor(op, u), op)
 	case "ws", "wss":
 		return dialWebSocket(ctx, op)
 	}
@@ -222,20 +222,21 @@ func tlsFor(op transport.Operation, u *url.URL) *tls.Config {
 	return cfg
 }
 
-func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (net.Conn, error) {
-	d := &net.Dialer{}
-	if cfg != nil {
-		conn, err := (&tls.Dialer{NetDialer: d, Config: cfg}).DialContext(ctx, "tcp", addr)
-		if err != nil {
-			return nil, fmt.Errorf("connecting to %s: %w", addr, err)
-		}
-		return conn, nil
-	}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+func dialTCP(ctx context.Context, addr string, cfg *tls.Config, op transport.Operation) (net.Conn, error) {
+	dial := op.Watch.DialContext(&net.Dialer{})
+	conn, err := dial(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", addr, err)
 	}
-	return conn, nil
+	if cfg == nil {
+		return conn, nil
+	}
+	secured := tls.Client(conn, cfg)
+	if err := secured.HandshakeContext(ctx); err != nil {
+		_ = conn.Close() // the handshake failed: the raw connection is of no use
+		return nil, fmt.Errorf("connecting to %s: %w", addr, err)
+	}
+	return secured, nil
 }
 
 func dialWebSocket(ctx context.Context, op transport.Operation) (net.Conn, error) {

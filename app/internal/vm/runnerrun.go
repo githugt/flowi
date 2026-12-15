@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 )
 
@@ -31,6 +32,36 @@ type RunnerStepResult struct {
 	Problem string // why the first failure failed, in a sentence
 	Code    string // the diagnostic code behind Problem
 	Lane    string // which time round that failure was: "[2]" for the third; "" when the list ran once
+	// Calls is every time the step ran, in the order they ended: one for each time round of the list (and each lane of a
+	// loop inside it). Append-only, and its elements are never changed once added, so a copy of the slice header is a
+	// snapshot.
+	Calls []*RunnerCall
+}
+
+// RunnerCall is one time the step ran: what it sent and what came back, for the window to drill into.
+type RunnerCall struct {
+	Lane   string // "[2]" for the third time round; "" when the list ran once
+	Status engine.Status
+	Millis int64
+	// Reason says why it did not run, for a call that was skipped.
+	Reason  string
+	Tries   int
+	Problem string // why it failed, in a sentence
+	Code    string // the diagnostic code behind Problem
+	Diags   diag.List
+	Checks  []engine.CheckEval
+	// Record is the request as sent and the response; nil when the step sent nothing, and for the calls past
+	// MaxKeptRecords of a run, whose bodies are not kept so a very long run does not fill the memory.
+	Record *engine.Record
+}
+
+// MaxKeptRecords is how many calls of one run keep their request and response for the window to show.
+const MaxKeptRecords = 2000
+
+// CallAt names a call: the step (by its id in the flow) and the place of the call in that step's Calls.
+type CallAt struct {
+	Node  string
+	Index int
 }
 
 // RunnerResult is how a run of the list went.
@@ -38,6 +69,8 @@ type RunnerResult struct {
 	Steps    map[string]*RunnerStepResult // by the step's id in the flow
 	Status   string                       // the run's: passed, failed, error, cancelled or aborted; "" while it goes
 	Duration time.Duration
+	// Order is every call of every step in the order they ended: what happened, in sequence. Append-only like Calls.
+	Order []CallAt
 	// Problem is what stopped the run when no step is to blame (the flow did not validate, an output could not be worked out).
 	Problem string
 }
@@ -49,6 +82,8 @@ func FoldRun(running Running, nodes []string, progress func(*RunnerResult)) Runn
 	for _, n := range nodes {
 		res.Steps[n] = &RunnerStepResult{}
 	}
+	records := map[string]*engine.Record{} // by the path of the node instance, until it finishes
+	kept := 0
 	notify := func() {
 		if progress != nil {
 			progress(&res)
@@ -64,10 +99,19 @@ func FoldRun(running Running, nodes []string, progress func(*RunnerResult)) Runn
 		case engine.RecordCaptured:
 			if st, ok := res.Steps[ev.Node]; ok {
 				st.Method, st.URL, st.HTTP = ev.Record.Request.Method, withoutQuery(ev.Record.Request.URL), ev.Record.Status
+				rec := ev.Record
+				records[ev.Path] = &rec // a retry's record replaces the one before it
 			}
 		case engine.NodeFinished:
 			if st, ok := res.Steps[ev.Node]; ok {
 				st.finish(ev)
+				call := st.Calls[len(st.Calls)-1]
+				res.Order = append(res.Order, CallAt{Node: ev.Node, Index: len(st.Calls) - 1})
+				if rec := records[ev.Path]; rec != nil && kept < MaxKeptRecords {
+					call.Record = rec
+					kept++
+				}
+				delete(records, ev.Path)
 				notify()
 			}
 		case engine.RunFinished:
@@ -90,6 +134,11 @@ func FoldRun(running Running, nodes []string, progress func(*RunnerResult)) Runn
 // finish adds one time round of the step to its result.
 func (st *RunnerStepResult) finish(ev engine.NodeFinished) {
 	st.Millis += ev.Duration.Milliseconds()
+	call := &RunnerCall{Lane: ev.Lane, Status: ev.Status, Millis: ev.Duration.Milliseconds(), Reason: ev.Reason, Tries: ev.Tries, Diags: ev.Diags, Checks: ev.Checks}
+	if ev.Status == engine.StatusFailed || ev.Status == engine.StatusError {
+		call.Problem, call.Code = stepProblem(ev, st.HTTP)
+	}
+	st.Calls = append(st.Calls, call)
 	switch ev.Status {
 	case engine.StatusPassed:
 		st.Passed++

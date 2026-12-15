@@ -4,6 +4,7 @@ package ws_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/githugt/flowi/lib/internal/netwatch"
 	"github.com/githugt/flowi/lib/transport"
 	"github.com/githugt/flowi/lib/transport/ws"
 )
@@ -250,5 +252,40 @@ func TestProbe_should_make_the_handshake_and_say_when_it_is_refused(t *testing.T
 
 	if good != nil || bad == nil || !strings.Contains(bad.Error(), "401") {
 		t.Fatalf("good %v, bad %v", good, bad)
+	}
+}
+
+func TestRun_Given_a_watched_run_Then_the_watch_has_the_address_it_connected_to(t *testing.T) {
+	server := serve(t, func(ctx context.Context, c *websocket.Conn, _ *http.Request) { waitClosed(ctx, c) })
+	w := netwatch.New()
+
+	_, err := ws.New().Run(t.Context(), transport.Operation{Server: server, Send: &transport.Message{Body: []byte("hi")}, Watch: w})
+
+	c := w.Conn()
+	if err != nil || c == nil || c.Remote != strings.TrimPrefix(server, "ws://") || c.Local == "" || c.TLS != nil {
+		t.Fatalf("err %v conn %+v, want a plain connection to %s", err, c, server)
+	}
+}
+
+func TestRun_Given_a_watched_wss_run_Then_the_watch_has_what_the_TLS_handshake_agreed_on(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.CloseNow() }()
+		waitClosed(r.Context(), c)
+	}))
+	t.Cleanup(srv.Close)
+	w := netwatch.New()
+	cfg := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the test server's own certificate
+
+	_, err := ws.New().Run(t.Context(), transport.Operation{
+		Server: "wss" + strings.TrimPrefix(srv.URL, "https"), Send: &transport.Message{Body: []byte("hi")}, TLS: w.TLS(cfg), Watch: w,
+	})
+
+	c := w.Conn()
+	if err != nil || c == nil || c.TLS == nil || !strings.HasPrefix(c.TLS.Version, "TLS 1.") || len(c.TLS.Chain) == 0 {
+		t.Fatalf("err %v conn %+v", err, c)
 	}
 }

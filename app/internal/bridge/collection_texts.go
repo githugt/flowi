@@ -5,7 +5,6 @@ package bridge
 import (
 	"fmt"
 
-	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -33,9 +32,7 @@ func (s *CollectionService) SpecTexts(collection, name string) ([]SpecTextView, 
 	if s.app.specs == nil {
 		return out, errNoSpecs
 	}
-	var texts []flowi.SpecText
-	var err error
-	s.app.actor.Do(func() { texts, err = s.app.specs.SpecTexts(model.ID(collection), name) })
+	texts, err := s.app.specs.SpecTexts(model.ID(collection), name) // reads files: off the actor
 	if err != nil {
 		return nil, fmt.Errorf("reading the texts of %s: %w", name, err)
 	}
@@ -56,12 +53,10 @@ func (s *CollectionService) SetSpecText(collection, name, item, field, value str
 	if s.app.specs == nil {
 		return errNoSpecs
 	}
-	var err error
-	s.app.actor.Do(func() {
-		if err = s.app.specs.SetSpecText(model.ID(collection), name, item, field, value); err == nil {
-			s.app.workspace.Load()
-		}
-	})
+	err := s.app.specs.SetSpecText(model.ID(collection), name, item, field, value) // writes a file: off the actor
+	if err == nil {
+		s.app.actor.Do(s.app.workspace.Load)
+	}
 	if err != nil {
 		return fmt.Errorf("saving the text: %s", vm.ErrorText(err))
 	}

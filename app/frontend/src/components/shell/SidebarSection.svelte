@@ -6,11 +6,30 @@
   // Before: the tree had no sections; Environments sat among the collections and Flows were inside each one.
   import { tick, type Snippet } from 'svelte'
   import { rowsInView, scrollByToRows } from '$lib/tree/sectionscroll'
-  import Icon from '../display/Icon.svelte'
   import Button from '../ui/Button.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import { readFold, writeFold, type FoldStorage } from '$lib/ui/foldstate'
 
-  let { name, title, count, open = false, index = 0, total = 1, children }: { name: string; title: string; count?: number; open?: boolean; index?: number; total?: number; children: Snippet } = $props()
+  let {
+    name,
+    title,
+    count,
+    open = false,
+    index = 0,
+    total = 1,
+    action,
+    children,
+  }: {
+    name: string
+    title: string
+    count?: number
+    open?: boolean
+    index?: number
+    total?: number
+    /** A + at the heading's right that shows while it is pointed at or focused (New collection on Requests). */
+    action?: { label: string; run: () => void }
+    children: Snippet
+  } = $props()
 
   function store(): FoldStorage | undefined {
     try {
@@ -56,10 +75,10 @@
 <section class="section" class:open={shown}>
   <div class="head" bind:this={headEl} bind:offsetHeight={headH} style:--i={index} style:--after={total - 1 - index} style:--hh={headH ? `${headH}px` : undefined}>
     <Button variant="ghost" small aria-expanded={shown} aria-controls={body} data-tree-stop tabindex={-1} onclick={toggle}>
-      <span class="twist" class:open={shown} aria-hidden="true"><Icon name="chevr" size="xs" /></span>
       <span class="title">{title}</span>
       {#if count !== undefined}<span class="n num" aria-label="{count} rows">{count}</span>{/if}
     </Button>
+    {#if action}<span class="add"><IconButton icon="plus" size="sm" label={action.label} hint={action.label} onclick={action.run} /></span>{/if}
   </div>
   {#if shown}<div class="body" bind:this={bodyEl} id={body} role="group" aria-label={title}>{@render children()}</div>{/if}
 </section>
@@ -68,11 +87,13 @@
   /* The section has no box: its heading and rows are children of the scrolling list, so the heading can stay pinned to
      its edges for the whole list (a sticky element cannot leave its parent). */
   .section { display: contents; }
-  .head { --h: var(--hh, calc(var(--row-h-lg) + 1px)); position: sticky; top: calc(var(--i) * var(--h)); bottom: calc(var(--after) * var(--h)); z-index: var(--z-handle); background: var(--chrome); border-top: 1px solid var(--line); }
-  .section:first-child > .head { border-top-color: transparent; } /* the same height as the others, so one measure serves all */
-  .head :global(.ghost) { display: flex; align-items: center; width: 100%; justify-content: flex-start; gap: var(--sp-1-5); min-height: var(--row-h-lg); padding: 0 var(--sp-2); border-radius: 0; font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; }
-  .twist { display: inline-flex; transition: transform var(--t-fast) var(--ease-out); }
-  .twist.open { transform: rotate(90deg); }
-  .n { margin-left: auto; font-weight: var(--fw-strong); letter-spacing: 0; }
-  .body { padding: 0 var(--sp-1-5) var(--sp-1-5); }
+  .head { --h: var(--hh, calc(var(--row-h-lg) + 1px)); position: sticky; top: calc(var(--i) * var(--h)); bottom: calc(var(--after) * var(--h)); z-index: var(--z-handle); background: color-mix(in srgb, var(--panel) 80%, var(--chrome)); /* the card's own, so the pinned heading hides the rows under it without a band */ }
+  .head :global(.ghost) { display: flex; align-items: center; width: 100%; justify-content: flex-start; gap: var(--sp-1-5); min-height: var(--row-h-lg); padding: 0 var(--sp-4) 0 var(--sp-2); border-radius: 0; font-size: var(--fs-xs); font-weight: var(--fw-strong); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
+  /* A plain label, as the mockup's: no band behind it, no fold arrow; it still folds on a click, and the count tells a folded one from an empty one. */
+  .head :global(.ghost:hover) { background: none; color: var(--text); }
+  /* The + sits before the count and shows while the heading is pointed at or holds the focus. */
+  .add { position: absolute; right: calc(var(--sp-4) + 28px); top: 50%; transform: translateY(-50%); opacity: 0; }
+  .head:hover .add, .head:focus-within .add { opacity: 1; }
+  .n { margin-left: auto; font-weight: var(--fw-normal); letter-spacing: 0; }
+  .body { padding: 0 var(--sp-2) var(--sp-1-5); }
 </style>

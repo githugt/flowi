@@ -6,7 +6,7 @@
  * and the command palette use these names and no others.
  * Before: about twenty destinations stood in one flat list, in an order of their own in each place.
  */
-export const AREAS = ['Build', 'Environments', 'Run', 'Quality'] as const
+export const AREAS = ['Runner', 'Build', 'Environments', 'Quality'] as const
 export type Area = (typeof AREAS)[number]
 
 export interface Screen {
@@ -24,17 +24,19 @@ export interface Screen {
 }
 
 export const screens: Screen[] = [
+  // Runner first, in the order the tools matter: what was sent, what runs by itself, where the time went.
+  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Runner' },
+  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Runner' },
+  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Runner' },
   { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true, area: 'Build' },
   { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true, area: 'Build' },
-  { id: 'screen:secrets', title: 'Secrets', icon: 'key', menu: 'secrets', rail: true, area: 'Environments' },
-  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Run' },
-  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Run' },
-  { id: 'screen:checks', title: 'API coverage & contract', icon: 'checks', menu: 'checks', rail: true, area: 'Quality' },
-  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Run' },
-  { id: 'screen:auths', title: 'Authentications', icon: 'auth', menu: 'auths', rail: true, area: 'Build' },
-  { id: 'screen:connections', title: 'Connections', icon: 'globe', menu: 'connections', rail: true, area: 'Build' },
   { id: 'screen:blueprints', title: 'Blueprints', icon: 'blueprint', menu: 'blueprints', rail: true, area: 'Build' },
   { id: 'screen:trash', title: 'Trash', icon: 'trash', menu: 'trash', rail: true, area: 'Build' },
+  // What a request signs in with and talks to sits with the secrets and the environments they come from.
+  { id: 'screen:secrets', title: 'Secrets', icon: 'key', menu: 'secrets', rail: true, area: 'Environments' },
+  { id: 'screen:auths', title: 'Authentications', icon: 'auth', menu: 'auths', rail: true, area: 'Environments' },
+  { id: 'screen:connections', title: 'Connections', icon: 'globe', menu: 'connections', rail: true, area: 'Environments' },
+  { id: 'screen:checks', title: 'API coverage & contract', icon: 'checks', menu: 'checks', rail: true, area: 'Quality' },
   { id: 'screen:settings', title: 'Settings', icon: 'settings', menu: 'settings', rail: true },
   { id: 'screen:home', title: 'Home', icon: 'home', menu: 'home', rail: false },
   { id: 'screen:welcome', title: 'Welcome', icon: 'home', menu: 'welcome', rail: false },

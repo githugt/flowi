@@ -8,6 +8,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 
+	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/transport"
 )
 
@@ -64,6 +65,10 @@ type Result struct {
 	Warnings []string
 	Connect  time.Duration
 	Total    time.Duration
+	// Conn is what the connection looked like (addresses, and the TLS handshake when there was one); nil when none was made.
+	Conn *httpx.Conn
+	// Handshake is how long the transport handshake took (the TLS one, or the plain connection's).
+	Handshake time.Duration
 }
 
 // Method is one method of a service, for pickers and validation.

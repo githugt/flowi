@@ -362,3 +362,31 @@ func TestRecordSize_Given_a_thousand_bytes_Then_it_is_counted_in_the_same_units_
 		t.Fatalf("size %q", got)
 	}
 }
+
+func TestInputParts_Given_a_sent_JSON_body_that_was_never_parsed_Then_it_is_shown_indented_with_its_digits_kept(t *testing.T) {
+	rec := engine.Record{Request: engine.SentRequest{Method: "POST", URL: "https://x.test/o",
+		Body: &engine.Body{Text: `{"id":12345678901234567890,"items":[1,2]}`, ContentType: "application/json"}}}
+
+	parts := vm.InputParts(model.Node{}, vm.NodeDetail{Status: "passed", Record: &rec})
+
+	var body string
+	for _, p := range parts {
+		if p.Heading == "Body" {
+			body = p.Code
+		}
+	}
+	if !strings.Contains(body, "\n  \"id\": 12345678901234567890,") {
+		t.Fatalf("the body was not indented with its digits kept:\n%s", body)
+	}
+}
+
+func TestInputParts_Given_a_sent_body_that_is_not_JSON_Then_it_is_shown_as_it_went(t *testing.T) {
+	rec := engine.Record{Request: engine.SentRequest{Method: "SQL", URL: "db",
+		Body: &engine.Body{Text: "SELECT 1", ContentType: "application/sql"}}}
+
+	parts := vm.InputParts(model.Node{}, vm.NodeDetail{Status: "passed", Record: &rec})
+
+	if last := parts[len(parts)-1]; last.Code != "SELECT 1" {
+		t.Fatalf("got %q", last.Code)
+	}
+}

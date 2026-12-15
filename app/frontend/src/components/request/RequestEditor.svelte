@@ -10,8 +10,7 @@
   import { markCheckAdded } from '$lib/home/welcome'
   import { nodeUi, setNodeUi } from '$lib/app/nodeui'
   import { bodyWrap, setBodyWrap } from '$lib/response/bodywrap.svelte'
-  import { advancedSections, setAdvancedSections } from '$lib/request/advancedsections.svelte'
-  import { advancedShown, isAdvancedSection, offeredSections } from '$lib/request/requestsections'
+  import { isAdvancedSection, offeredSections } from '$lib/request/requestsections'
   import { headerWord, sectionTitle } from '$lib/request/sectiontitle'
   import { isLetter } from '$lib/keys/keymatch'
   import Select from '../ui/Select.svelte'
@@ -158,10 +157,28 @@
   // The height of the response under the request, when it goes there.
   let belowHeight = $state(320)
   let moreWidth = $state(0)
-  const fitting = $derived(app.advanced ? tabsThatFit(navWidth, moreWidth || MORE_W, ordered.filter((s) => !isAdvancedSection(s)).length) : simpleMain.filter((x) => sections.includes(x)).length)
-  // The rarely used sections are not tabs and not under More: they are behind the Advanced disclosure.
-  const tabbable = $derived(ordered.filter((s) => !isAdvancedSection(s)))
-  const advancedSecs = $derived(ordered.filter(isAdvancedSection))
+  // Simple names five sections (as words: its tabs have no icons), and Advanced every one (as icons); either gets as many tabs as the row
+  // holds and the rest go under More.
+  // Before: Simple always drew its five with their words, so in a narrow pane Assertions ran out of the row and could not be reached.
+  // A gRPC request's message is its Body and what it waits for is a Stream.
+  const titleOf = (s: string) => sectionTitle(view.kind, s)
+  const simpleTabs = $derived(simpleMain.filter((x) => sections.includes(x)))
+  const SIMPLE_CHAR_W = 7 // a letter of a tab's word, and
+  const SIMPLE_TAB_PAD = 28 // its padding and the gap after it
+  function simpleThatFit(room: number, names: string[]): number {
+    let used = 0
+    let n = 0
+    for (const name of names) {
+      used += name.length * SIMPLE_CHAR_W + SIMPLE_TAB_PAD
+      if (used > room) break
+      n++
+    }
+    return Math.max(1, n)
+  }
+  const fitting = $derived(app.advanced ? tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length) : simpleThatFit(navWidth - NAV_PAD - (moreWidth || MORE_W), simpleTabs.map(titleOf)))
+  // The rarely used sections (Variables, Settings, Hooks, Schema, Cookies) are under More, after the others, below a rule.
+  // Before: they were behind an Advanced button of their own that opened a second row, and More was a second place to look.
+  const tabbable = $derived(ordered)
   const mainSecs = $derived.by(() => {
     const shown = tabbable.slice(0, fitting)
     if (shown.includes(section) || !shown.length) return shown
@@ -172,19 +189,21 @@
   // Advanced shows every tab's name when the row is wide enough for all of them, and only the open one's when it is not.
   const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
   const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
-  // A gRPC request's message is its Body and what it waits for is a Stream.
-  const titleOf = (s: string) => sectionTitle(view.kind, s)
   const iconOf = (s: string) =>
     ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Trace: 'checks', Outcomes: 'checks', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
   const configured = (s: string) => sectionConfigured(view, s)
   // The count badge: how many rows the section holds. Sections that are not lists keep the dot.
   const counts = $derived(sectionCounts(view))
-  const moreOptions = $derived<DropOption[]>(moreSecs.map((s) => ({ value: s, label: titleOf(s), icon: iconOf(s), dot: configured(s), count: counts[s] })))
+  const moreOptions = $derived.by<DropOption[]>(() => {
+    const option = (s: string): DropOption => ({ value: s, label: titleOf(s), icon: iconOf(s), dot: configured(s), count: counts[s] })
+    const usual = moreSecs.filter((s) => !isAdvancedSection(s)).map(option)
+    const seldom = moreSecs.filter(isAdvancedSection).map(option)
+    return usual.length && seldom.length ? [...usual, { separator: true, value: '', label: '' }, ...seldom] : [...usual, ...seldom]
+  })
   // The section, the hook mode and the replay bar are kept per node, so a tab switch (which remounts this) leaves them.
   let expectProblem = $state('') // what is wrong with the text typed in Expected status; '' when nothing is
   const section = $derived(sections.includes(chosen) ? chosen : sections[0])
-  const advancedOn = $derived(advancedShown(advancedSections.open, sections, section))
   // The open menu: the Send button's (how to send) or the Save button's (versions).
   let menu = $state<'send' | 'save' | null>(null)
   // What is in the address box decides what the bar offers: named connections while it is empty, and, once there is an address,
@@ -721,7 +740,7 @@
     <!-- The method and the address are one field: one outline and one focus ring around both. -->
     <div class="addr">
     {#if view.kind === 'http'}
-      <Dropdown pill title="Method" options={methodOptions} value={v.Method} width="108px" onpick={pickMethod} />
+      <Dropdown title="Method" options={methodOptions} value={v.Method} onpick={pickMethod} />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url">
         <TemplateField
@@ -744,7 +763,7 @@
       {/if}
     {:else if view.async}
       {@const ab = view.async.block}
-      <Dropdown pill title="Protocol" options={protocolOptions} value={ab.Protocol} width="110px" onpick={(p) => RequestService.SetProtocol(node, p)} />
+      <Dropdown title="Protocol" options={protocolOptions} value={ab.Protocol} onpick={(p) => RequestService.SetProtocol(node, p)} />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
@@ -755,7 +774,7 @@
       {@const db = view.dataset.block}
       {@const fileSource = isFileDriver(db.Driver)}
       <!-- A file source switches only between file types, and a database only between databases: they are different kinds of source. -->
-      <Dropdown pill title={fileSource ? 'File type' : 'Database'} options={view.dataset.drivers.filter((x) => isFileDriver(x.id) === fileSource).map((x) => ({ value: x.id, label: x.label, tone: protocolVerb(x.id) }))} value={db.Driver} width="130px"
+      <Dropdown title={fileSource ? 'File type' : 'Database'} options={view.dataset.drivers.filter((x) => isFileDriver(x.id) === fileSource).map((x) => ({ value: x.id, label: x.label, tone: protocolVerb(x.id) }))} value={db.Driver}
         onpick={(id) => RequestService.SetDataset(node, { ...db, Driver: id })} />
       {#if !hasAddress && offersConnections}<ConnectionPicker {node} onpick={startWith} />{/if}
       <div class="url">
@@ -886,18 +905,7 @@
               <Dropdown icon title="More sections" label="More" options={moreOptions} value={moreSecs.includes(section) ? section : ''} onpick={(sec) => (chosen = sec)} />
             </span>
           {/if}
-          {#if advancedSecs.length}
-            <!-- Variables, Settings, Hooks, Schema and Cookies: seldom needed, one click away, and the choice is remembered. -->
-            <span class="advbtn"><Button small variant="ghost" aria-expanded={advancedOn} aria-controls="advanced-sections" title="Variables, settings, hooks, schema and cookies of this request" onclick={() => setAdvancedSections(!advancedOn)}>Advanced <Icon name={advancedOn ? 'chevd' : 'chevr'} size="xs" /></Button></span>
-          {/if}
         </div>
-        {#if advancedOn}
-          <div class="advstrip" id="advanced-sections" role="group" aria-label="Advanced sections">
-            {#each advancedSecs as sec (sec)}
-              <Button small variant="ghost" pressed={section === sec} title={titleOf(sec)} onclick={() => (chosen = sec)}><Icon name={iconOf(sec)} size="sm" />{titleOf(sec)}{#if counts[sec]}<span class="count">{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}</Button>
-            {/each}
-          </div>
-        {/if}
         {#if section === 'Body'}
           <div class="typebar">
             {#if app.advanced}
@@ -1127,7 +1135,9 @@
   .addr:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint-accent); }
   /* The fields inside draw no edge of their own: the bar does. */
   .addr :global(input), .addr :global(.field), .addr :global(.box) { background: none; border: 0; box-shadow: none; min-height: 0; }
-  .addr :global(.dd .btn) { background: none; border: 0; border-right: 1px solid var(--line); border-radius: var(--r-lg) 0 0 var(--r-lg); min-height: 36px; }
+  /* The verb is as wide as its word (GET, DELETE, WEBSOCKET) with a little room: a fixed width left a gap after GET and not enough after DELETE. */
+  .addr :global(.dd) { flex: none; }
+  .addr :global(.dd .btn) { min-width: 64px; gap: var(--sp-2); background: none; border: 0; border-right: 1px solid var(--line); border-radius: var(--r-lg) 0 0 var(--r-lg); min-height: 36px; }
   .addr > .url2 { padding-right: var(--sp-1-5); }
   .url { flex: 1; min-width: 0; }
   .pick { display: flex; gap: var(--sp-1); padding-right: var(--sp-1-5); }
@@ -1194,8 +1204,6 @@
   :global(:root[data-view='simple']) .tab { height: calc(var(--tabbar-h) - 10px); min-height: 0; padding: 0 var(--sp-3); border-bottom: 0; border-radius: var(--r-sm); }
   :global(:root[data-view='simple']) .tab :global(svg) { display: none; }
   :global(:root[data-view='simple']) .tab.on, :global(:root[data-view='simple']) .tab.on:hover:not(:disabled) { background: var(--tint-accent); font-weight: var(--fw-strong); }
-  .advbtn { flex: none; margin: 0 0 var(--sp-1) var(--sp-1); }
-  .advstrip { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); flex: none; }
   .more-secs { flex: none; margin: 0 0 var(--sp-1) auto; padding-left: var(--sp-1-5); }
   :global(:root[data-view='simple']) .more-secs { margin: 0 0 0 auto; }
   .more-secs.on :global(.btn) { border-color: var(--accent); }
@@ -1221,6 +1229,8 @@
   /* Inside the address bar the buttons are shorter than the bar, so it frames them. */
   .send .more { border-radius: 0 var(--r-md) var(--r-md) 0; display: inline-flex; align-items: center; justify-content: center; }
   .send .act.more { border-left: 1px solid var(--shade); }
+  /* Simple has no options button after it: the right edge is rounded too. */
+  .send .main:last-child { border-radius: var(--r-md); }
   .addr .send { margin-right: var(--sp-1); }
   .addr .send button { min-height: var(--ctl-h); }
   .send:not(.savegrp) { gap: 0; }

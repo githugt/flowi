@@ -12,6 +12,7 @@
   import { serviceChips } from '$lib/app/services'
   import { errorText } from '$lib/app/errors'
   import DetailsPane from './DetailsPane.svelte'
+  import ViewSwitch from '../ui/ViewSwitch.svelte'
   import Button from '../ui/Button.svelte'
   import Splitter from '../ui/Splitter.svelte'
   import PanelTabs from '../ui/PanelTabs.svelte'
@@ -20,22 +21,25 @@
   import type { TabItem } from '../ui/Tabs.svelte'
   import Severity from '../display/Severity.svelte'
   import { runChip } from '$lib/run/runstate'
-  import ActivityChip from './ActivityChip.svelte'
+  import Icon from '../display/Icon.svelte'
+  import { isMac } from '$lib/menu/commands'
   import ActivityList from './ActivityList.svelte'
-  import { createActivityHub } from '$lib/run/activityhub.svelte'
-  import { activityItems, serviceItems } from '$lib/run/activity'
+  import type { ActivityHub } from '$lib/run/activityhub.svelte'
   import { changesChip, changesNode, type ReviewBrief } from '$lib/collection/changes'
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import { on } from '$lib/app/bus'
   import { onEvent } from '$lib/app/events'
   import { keyRows } from '$lib/ui/footerkeys'
   import { dock } from '$lib/ui/motion'
-  import { TAB_LABEL, TAB_TIP, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from '$lib/footer/footertabs'
+  import { TAB_ICON, TAB_LABEL, TAB_TIP, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from '$lib/footer/footertabs'
   import { closeFooterPanel, footerDock, openFooterTab } from '$lib/footer/footerdock.svelte'
   import { LIVE, runPanelsOf } from '$lib/run/runpanels.svelte'
   import { flowActions } from '$lib/flow/flowactions'
   import { openStepTarget } from '$lib/flow/opentarget'
   import { resultTry } from '$lib/response/resulttry.svelte'
   import { resultsChip } from '$lib/response/resultlane'
+
+  let { hub }: { hub: ActivityHub } = $props()
 
   // The tab open is the panel's (lib/footerdock), so the Runs tab, the response's chip and the palette can ask for one. A tab that
   // belongs to a kind of editor is drawn only while that kind is in front, and the panel remembers what each kind had open.
@@ -128,11 +132,10 @@
   const services = $derived(serviceChips(app.services))
   // Flows and sends in progress in any open tab.
   const running = $derived(runChip(Object.values(app.flows), Object.values(app.requests)))
-  // The same, named and with a way to stop each, for the open tabs and the services (the replayer, the schedules): the Activity
-  // chip beside it, which is always there. It replaces the words while something is going on.
-  const activity = $derived([...activityItems(app.tabs, app.lives, app.flows, app.requests, (t) => app.find(t.node)?.label ?? t.label, (t) => app.find(t.node)?.method), ...serviceItems(app.services)])
-  // The list's state, shared by the chip's popover and the Activity panel ("Keep open as a panel").
-  const hub = createActivityHub(() => activity)
+  // The same, named and with a way to stop each (the open tabs and the services): the Activity card in the sidebar is the way in, and the
+  // Activity tab here is the one list. The words below give way to it while something is going on. The state is the window's (App.svelte).
+  const activity = $derived(hub.items)
+  onMount(() => on('activity', () => openFooterTab('activity')))
   $effect(() => hub.watch('panel', open === 'activity'))
   // The panel's height is the person's to set, and is kept (the handle does that). The run inspector and Results have more to show
   // across and down than the lists do, so they keep a height of their own and open taller.
@@ -147,9 +150,12 @@
   const items = $derived(app.panels.problems.length)
   // Results is a tab only while it is open: the response says how the checks did and is the way in, so a closed tab
   // here said the same a second time. The palette and the response's Checks open it.
+  // In the Advanced window the five that are always there are icons, with what they are on hover: more room for the work, and they
+  // are learned once. The run inspector and Results keep their words, as they belong to what is in front.
   const tabs = $derived<TabItem[]>(
     tabsFor(kind).filter((id) => id !== 'results' || open === 'results').map((id) => {
-      const base = { id, label: TAB_LABEL[id], title: TAB_TIP[id] }
+      const icon = app.advanced ? TAB_ICON[id] : undefined
+      const base = { id, label: TAB_LABEL[id], title: icon ? `${TAB_LABEL[id]}: ${TAB_TIP[id]}` : TAB_TIP[id], icon }
       if (id === 'problems') return { ...base, count: items || undefined, tone: errors > 0 ? ('fail' as const) : undefined }
       if (id === 'history') return { ...base, count: app.panels.history.length || undefined }
       if (id === 'activity') return { ...base, count: hub.items.length || undefined }
@@ -159,8 +165,8 @@
     }),
   )
 
-  // Simple keeps the status bar to Idle and the collection: a panel's tab is drawn only while that panel is open or, for Problems, when there is one.
-  const shownTabs = $derived(app.advanced ? tabs : tabs.filter((t) => t.id === open || (t.id === 'problems' && items > 0)))
+  // Simple keeps the status bar calm: a panel's tab is drawn only while that panel is open or, for Problems, when there is one, as a small chip.
+  const shownTabs = $derived(app.advanced ? tabs : tabs.filter((t) => t.id === open || (t.id === 'problems' && items > 0)).map((t) => (t.id === 'problems' ? { ...t, chip: true } : t)))
 
   // What opening the workspace found shows once, unasked: the panel opens on it.
   let openedOnProblems = false
@@ -243,9 +249,8 @@
       <span class="sum"></span>
       <Button variant="ghost" small onclick={() => PanelsService.ClearHistory()}>Clear</Button>
     {/if}
-    <!-- Always drawn: the Activity chip is how the hub is found, so it stays with nothing running. -->
+    <!-- The services (the replayer, the schedules) while they run, and the words for a send or a run when the Activity list has nothing. -->
     <span class="svcs">
-      <ActivityChip items={activity} {hub} ondock={() => openFooterTab('activity')} />
       {#if running && !activity.length}<span class="svc busy" title={running.title}><span class="runtext"><span class="dot" aria-hidden="true"></span>{running.text}</span></span>{/if}
       {#each services as s (s.id)}
         <span class="svc" class:busy={s.busy}><Button variant="ghost" small title={s.title} onclick={() => app.openScreen(s.screen, s.id === 'replayer' ? 'Replayer' : 'Schedules')}><span class="dot" aria-hidden="true"></span>{s.text}</Button></span>
@@ -253,6 +258,10 @@
     </span>
     {#if app.settings?.appearance.hideSensitive}<Button variant="ghost" small title="Secrets are blurred on screen. Click to show them again." onclick={() => SettingsService.Set('ui.hide_sensitive', 'false')}>Secrets hidden</Button>{/if}
     {#if app.advanced && verLabel}<span class="ver-tab" title="A request can keep several variants, different shapes of the same call. This is the one open here, and the scenarios laid over it.">{verLabel}</span>{/if}
+    <!-- Find anything: the field is the way in (the same box as the shortcut), here and not in the busy bar above, at the right beside where you are. -->
+    <button class="find" type="button" aria-label="Find anything in the workspace" title="Find a request, URL, body, flow step, variable, response or run" onclick={() => app.onMenu('jump')}>
+      <Icon name="search" size="sm" /><span class="ft">Search</span><kbd>{isMac() ? '⌘K' : 'Ctrl K'}</kbd>
+    </button>
     {#if where.name}
       {#if where.scratch}
         <span class="where-tab" title="Drafts: not in a collection folder yet. Save one to keep it.">Drafts</span>
@@ -263,6 +272,8 @@
         {#if changes}<button class="chg {changes.tone}" title={changes.title} onclick={() => app.openScreen(changesNode(where.collection), `Changes · ${where.name}`)}>{changes.text}</button>{/if}
       {/if}
     {/if}
+    <!-- Simple | Advanced: a mode of the whole window, at the corner of the bar, where it is not in the way of the tabs. -->
+    {#if app.settings?.appearance.viewSwitch !== false}<span class="mode"><ViewSwitch /></span>{/if}
     </div>
   </div>
   {#if open}
@@ -340,8 +351,13 @@
   footer { flex: none; background: var(--chrome); display: flex; flex-direction: column; border-top: 2px solid var(--env, transparent); }
   .row { display: flex; align-items: center; gap: var(--sp-0-5); padding: 0 var(--sp-2); height: var(--ctl-h); }
   /* Everything after the tabs: the panel's own buttons, the services, the request's version and where the tab in front lives. */
+  .find { flex: none; width: 150px; margin: 0 var(--sp-1-5); display: flex; align-items: center; gap: var(--sp-2); height: calc(var(--ctl-h) - 6px); padding: 0 var(--sp-1-5) 0 var(--sp-2-5); background: var(--sunk); border: 0; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+  .find:hover { box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); }
+  .find .ft { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .find kbd { flex: none; font-family: var(--mono); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); border-radius: var(--r-md); background: var(--tint-hover); box-shadow: inset 0 0 0 1px var(--line); }
   .rest { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--sp-0-5); }
   .panel { display: flex; flex-direction: column; }
+  .mode { flex: none; display: inline-flex; margin-left: var(--sp-2); }
   .dotmark { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   .dotmark.fail { background: var(--fail); }
   .dotmark.run { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }

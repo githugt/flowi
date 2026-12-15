@@ -53,6 +53,8 @@ type Problems struct {
 	refreshing     bool // a validation is running
 	refreshPending bool // another was asked for meanwhile; one more run covers every such ask
 	ignored        map[model.ID][]flowi.IgnoreRule
+	ignoredEpoch   int            // counts InvalidateIgnored, so a read that was overtaken by a change is not kept
+	reportSeq      map[runKey]int // the newest report asked for each request or flow, so a late answer does not replace a newer one
 }
 
 // NewProblems returns the panel's view-model; it refreshes whenever ws
@@ -101,6 +103,7 @@ func (p *Problems) Refresh() {
 			for _, f := range p.onChange {
 				f()
 			}
+			p.warmIgnored()
 		}
 		if p.refreshPending {
 			p.refreshPending = false
@@ -110,24 +113,53 @@ func (p *Problems) Refresh() {
 }
 
 // InvalidateIgnored forgets the ignore rules read so far; call it when a collection's ignore file may have changed.
-func (p *Problems) InvalidateIgnored() { p.ignored = nil }
+func (p *Problems) InvalidateIgnored() {
+	p.ignored = nil
+	p.ignoredEpoch++
+}
 
-// ignoredRules returns the collection's ignore rules, reading the file once until InvalidateIgnored.
+// withIgnored calls done, on the UI goroutine, with the collection's ignore rules. They are read once until InvalidateIgnored: done
+// is called at once when they already are, and else after the file is read on a worker goroutine (a library call does not run on the
+// UI goroutine). An unreadable file gives no rules and is not remembered, so the next ask tries again.
 //
-// Before: the file was read on the UI goroutine after every send.
-func (p *Problems) ignoredRules(c model.ID) []flowi.IgnoreRule {
+// Before: the first send after a collection opened read the file on the UI goroutine (and before that, every send did).
+func (p *Problems) withIgnored(c model.ID, done func([]flowi.IgnoreRule)) {
 	if rules, ok := p.ignored[c]; ok {
-		return rules
+		done(rules)
+		return
 	}
-	rules, err := p.b.IgnoredProblems(c)
-	if err != nil {
-		return nil // not cached: the next ask tries again
+	asked := p.ignoredEpoch
+	type read struct {
+		rules []flowi.IgnoreRule
+		err   error
 	}
-	if p.ignored == nil {
-		p.ignored = map[model.ID][]flowi.IgnoreRule{}
+	Run(p.w, func() read {
+		rules, err := p.b.IgnoredProblems(c)
+		return read{rules, err}
+	}, func(r read) {
+		if r.err != nil {
+			done(nil)
+			return
+		}
+		// The file changed while it was read: what was read may be old, so it is used this once and not kept.
+		if asked == p.ignoredEpoch {
+			if p.ignored == nil {
+				p.ignored = map[model.ID][]flowi.IgnoreRule{}
+			}
+			p.ignored[c] = r.rules
+		}
+		done(r.rules)
+	})
+}
+
+// warmIgnored reads the ignore rules of every collection not read yet, in the background, so that the first send or run finds them
+// read.
+func (p *Problems) warmIgnored() {
+	for _, c := range p.ws.Collections() {
+		if _, ok := p.ignored[c.Manifest.ID]; !ok {
+			p.withIgnored(c.Manifest.ID, func([]flowi.IgnoreRule) {})
+		}
 	}
-	p.ignored[c] = rules
-	return rules
 }
 
 func (p *Problems) problemOf(d diag.Diagnostic) Problem {
@@ -247,11 +279,17 @@ func (p *Problems) SetFlowRun(t flowi.FlowTarget, l diag.List) { p.setReported(f
 func (p *Problems) IgnoredFor(t flowi.FlowTarget) func(diag.Diagnostic) bool {
 	k := flowKey(t)
 	root, file, _ := p.place(k)
-	rules := p.ignoredRules(t.Collection)
-	if root == "" || len(rules) == 0 {
+	if root == "" {
 		return func(diag.Diagnostic) bool { return false }
 	}
+	// The run does not wait for the file: warnings asked about before it is read are kept, and the report when the run ends (SetFlowRun)
+	// leaves out what the collection ignores. Mostly the rules are read already (warmIgnored).
+	var rules []flowi.IgnoreRule
+	p.withIgnored(t.Collection, func(r []flowi.IgnoreRule) { rules = r })
 	return func(d diag.Diagnostic) bool {
+		if len(rules) == 0 {
+			return false
+		}
 		d.File = file
 		return slices.ContainsFunc(rules, func(r flowi.IgnoreRule) bool { return r.Matches(root, d) })
 	}
@@ -259,21 +297,32 @@ func (p *Problems) IgnoredFor(t flowi.FlowTarget) func(diag.Diagnostic) bool {
 
 func (p *Problems) setReported(k runKey, l diag.List) {
 	root, file, _ := p.place(k)
-	var kept diag.List
-	var rules []flowi.IgnoreRule
-	if root != "" {
-		rules = p.ignoredRules(k.collection)
+	if p.reportSeq == nil {
+		p.reportSeq = map[runKey]int{}
 	}
-	for _, d := range l {
-		if d.Severity != diag.SeverityError && d.File == "" {
-			d.File = file
+	p.reportSeq[k]++
+	seq := p.reportSeq[k]
+	keep := func(rules []flowi.IgnoreRule) {
+		if p.reportSeq[k] != seq { // a newer report came while the rules were read
+			return
 		}
-		if d.File != "" && slices.ContainsFunc(rules, func(r flowi.IgnoreRule) bool { return r.Matches(root, d) }) {
-			continue
+		var kept diag.List
+		for _, d := range l {
+			if d.Severity != diag.SeverityError && d.File == "" {
+				d.File = file
+			}
+			if d.File != "" && slices.ContainsFunc(rules, func(r flowi.IgnoreRule) bool { return r.Matches(root, d) }) {
+				continue
+			}
+			kept = append(kept, d)
 		}
-		kept = append(kept, d)
+		p.setRun(k, kept)
 	}
-	p.setRun(k, kept)
+	if root == "" {
+		keep(nil)
+		return
+	}
+	p.withIgnored(k.collection, keep)
 }
 
 // setRun lists diags as what the last send or run of k reported; none clears it.

@@ -6,19 +6,30 @@
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import TextInput from '../ui/TextInput.svelte'
+  import RunnerSequence from './RunnerSequence.svelte'
   // The right side of the Run window: where the run goes, which environment, how many times, what a failure does, and
   // what to keep it as. After a start it is the progress, then the result. Simple shows what most runs need; Advanced adds
   // retries, a time limit, a wait between steps and the steps that change data. Every sentence comes from Go.
   import { RunnerService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from '$lib/app/app.svelte'
+  import { runner } from '$lib/run/runnerstate.svelte'
   import { plural } from '$lib/format/plural'
-  import { commandFor, dayNames, everyChoices, failChoices, failed as didFail, headline, runMethods, wholeNumber, elapsedText, type RunWindow } from '$lib/run/runner'
+  import { commandFor, dayNames, everyChoices, failChoices, failed as didFail, firstToShow, headline, runMethods, wholeNumber, elapsedText, type RunWindow } from '$lib/run/runner'
   import { millisText } from '$lib/flow/chain'
 
   let { view, act, now, startSaved, keepGoing }: { view: RunWindow; act: (p: Promise<unknown>) => Promise<void>; now: number; startSaved: (host: string) => Promise<void>; keepGoing: () => Promise<void> } = $props()
 
   // What is typed stays until Go sends back another value (a new list opens, or the answer changes it).
   let name = $derived(view.kept.name)
+  // A menu that asked for "Save as a flow…" lands here with the name field ready to type in, once the form is drawn.
+  let nameBox = $state<HTMLInputElement>()
+  $effect(() => {
+    if (runner.keepFocus && nameBox) {
+      nameBox.focus()
+      nameBox.select()
+      runner.keepFocus = false
+    }
+  })
   let sName = $derived(view.schedule.name)
   let sAt = $derived(view.schedule.at)
   let iterations = $derived(String(view.iterations))
@@ -31,6 +42,15 @@
   const result = $derived(view.result)
   const command = $derived(commandFor(view))
   const sched = $derived(view.schedule)
+
+  // Once a run has ended the step worth looking at is open, so the answer to "what failed" is on screen without a click.
+  // Once for each run: a request the person shut is not opened again by the next update.
+  let openedFor = 0
+  $effect(() => {
+    if (view.phase !== 'finished' || openedFor === view.runNo) return
+    openedFor = view.runNo
+    if (!runner.picked) runner.picked = firstToShow(view)
+  })
 
   const pushSchedule = (every = sched.every, days = sched.days) => act(RunnerService.SetSchedule(sName, every, sAt, days))
   const toggleDay = (d: number) => pushSchedule(sched.every, sched.days.includes(d) ? sched.days.filter((x) => x !== d) : [...sched.days, d].sort())
@@ -143,7 +163,7 @@
         {:else}
           <p class="hint">{view.method === 'here' ? 'Then a schedule, the command line and the app can all run it again.' : 'A schedule and a command run a saved flow, so this list is saved as one first.'}</p>
           <div class="keep">
-            <TextInput bind:value={name} label="Flow name" placeholder="Name of the flow" />
+            <TextInput bind:el={nameBox} bind:value={name} label="Flow name" placeholder="Name of the flow" />
             <Button type="button" onclick={() => act(RunnerService.SaveAsFlow(name))}>Save as flow</Button>
           </div>
         {/if}
@@ -170,6 +190,7 @@
         <div class="stat"><div><small>Passed</small><b class="okc">{result.passed}</b></div><div><small>Failed</small><b>{result.failed}</b></div><div><small>Time</small><b>{elapsedText(result.since, now) || '0 s'}</b></div></div>
       </div>
       <div class="note" role="note"><div><b>{view.env || 'No environment'}</b>, {view.fail === 'go' ? 'keeps going on a failure' : view.fail === 'folder' ? 'skips the rest of a folder on a failure' : 'stops on the first failure'}.</div></div>
+      <RunnerSequence {view} />
     {:else if result}
       <div class="sec">
         <h4>Result</h4>
@@ -189,6 +210,7 @@
           </div>
         </div>
       {/if}
+      <RunnerSequence {view} />
     {/if}
   </div>
 </section>
@@ -197,6 +219,7 @@
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .rbody { flex: 1; min-height: 0; overflow: auto; padding: calc(var(--sp-3) + var(--sp-0-5)) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-4); }
   .rbody > * { flex: none; max-width: 640px; }
+  .rbody > :global(.seq) { max-width: none; }
   .sec { display: flex; flex-direction: column; gap: var(--sp-2); }
   .sec h4 { margin: 0; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); }

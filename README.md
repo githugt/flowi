@@ -163,7 +163,13 @@ Keep a growing collection in order, and catch mistakes while you work.
   wherever they could show.
 - **Safe imports.** An import shows a preview of every file and writes nothing until you confirm. Credentials become
   secrets, never text in a file.
-- **Drafts, a trash, a command palette and themes**, including a high-contrast one.
+- **Runner.** Choose Run… on a collection, a folder, a request, a flow or a group of tabs, tick and order the steps, and
+  run them. The result lists every iteration and each call in the order it happened; click a call to read what was
+  sent and what came back.
+- **Tab groups.** Name and colour tabs that belong together, fold them into one chip when you need the room, and run
+  them from the group's menu. Folding keeps the tab you are on in view.
+- **Simple or Advanced.** One switch in the status bar: Simple shows what you need to send a request and read the
+  answer, Advanced every control and detail.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="app/docs/images/light/env-compare.png"><img alt="Environments side by side: a secret shows only whether it has a value" src="app/docs/images/env-compare.png"></picture>
 

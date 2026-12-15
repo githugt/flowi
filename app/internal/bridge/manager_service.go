@@ -158,31 +158,27 @@ func (s *ManagerService) Discard(id string) { s.app.actor.Do(func() { s.vm.Disca
 //
 // Before: the question said "everything in it" and nothing of the flows elsewhere that ran its requests.
 func (s *ManagerService) DiscardQuestion(id string) DeleteQuestion {
-	var q DeleteQuestion
-	s.app.actor.Do(func() {
-		for _, c := range s.app.backend.Collections() {
-			if c.Manifest.ID != model.ID(id) {
-				continue
-			}
-			names := map[flowi.RequestTarget]string{}
-			flowNames := map[flowi.FlowTarget]string{}
-			var targets []flowi.RequestTarget
-			var flowTargets []flowi.FlowTarget
-			for _, r := range c.Requests {
-				t := flowi.RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
-				names[t], targets = cmp.Or(r.Name, r.Path), append(targets, t)
-			}
-			for _, f := range c.Flows {
-				t := flowi.FlowTarget{Collection: c.Manifest.ID, Flow: f.ID}
-				flowNames[t], flowTargets = cmp.Or(f.Name, f.Path), append(flowTargets, t)
-			}
-			q = DeleteQuestion{Text: discardText(c.Manifest.Name, len(c.Requests), len(c.Flows))}
-			uses := placesRunning(s.app.backend, targets, names, flowTargets, flowNames, func(cl analysis.Caller) bool { return cl.CollectionID == c.Manifest.ID })
-			q = withUses(q, uses, "")
-			return
+	// The collections are read from the library, and what runs them is asked of it, both off the UI goroutine.
+	for _, c := range s.app.backend.Collections() {
+		if c.Manifest.ID != model.ID(id) {
+			continue
 		}
-	})
-	return q
+		names := map[flowi.RequestTarget]string{}
+		flowNames := map[flowi.FlowTarget]string{}
+		var targets []flowi.RequestTarget
+		var flowTargets []flowi.FlowTarget
+		for _, r := range c.Requests {
+			t := flowi.RequestTarget{Collection: c.Manifest.ID, Request: r.ID}
+			names[t], targets = cmp.Or(r.Name, r.Path), append(targets, t)
+		}
+		for _, f := range c.Flows {
+			t := flowi.FlowTarget{Collection: c.Manifest.ID, Flow: f.ID}
+			flowNames[t], flowTargets = cmp.Or(f.Name, f.Path), append(flowTargets, t)
+		}
+		uses := placesRunning(s.app.backend, targets, names, flowTargets, flowNames, func(cl analysis.Caller) bool { return cl.CollectionID == c.Manifest.ID })
+		return withUses(DeleteQuestion{Text: discardText(c.Manifest.Name, len(c.Requests), len(c.Flows))}, uses, "")
+	}
+	return DeleteQuestion{}
 }
 
 // discardText is the plain question for discarding a draft collection.

@@ -65,7 +65,7 @@ func (fa Flows) Try(ctx context.Context, collection model.ID, draft model.Flow, 
 		return nil, err
 	}
 	o = w.withDocumentEnv(collection, o)
-	c = withRequests(c, o.DraftRequests)
+	c = withRequests(w.reaching(c, o.Reach), o.DraftRequests)
 	if _, missing := flowioverlay.Resolve(c.Overlays, o.Overlay, ""); o.Overlay != "" && missing != "" {
 		return nil, diagErr(diag.CodeOverlayNotFound, map[string]string{"name": missing})
 	}
@@ -90,6 +90,9 @@ func (fa Flows) Try(ctx context.Context, collection model.ID, draft model.Flow, 
 		Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars}
 	deps := w.engineDeps()
 	deps.Transport, deps.Environ = o.Transport, environ
+	if len(o.Reach) > 0 {
+		deps.Lookup = reachLookup{Lookup: deps.Lookup, reach: o.Reach}
+	}
 	if len(o.DraftRequests) > 0 {
 		deps.Lookup = draftLookup{Lookup: deps.Lookup, collection: collection, drafts: o.DraftRequests}
 	}

@@ -54,6 +54,26 @@ func (s *SessionStore) LoadTabs() ([]string, error) {
 	return out, s.read("tabs.json", &out)
 }
 
+// TabGroup is a group of open tabs as it is kept: its look, and the rows of its tabs in tab order.
+type TabGroup struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Colour    string   `json:"colour"`
+	Collapsed bool     `json:"collapsed"`
+	Rows      []string `json:"rows"`
+}
+
+// SaveTabGroups stores the groups of the open tabs.
+func (s *SessionStore) SaveTabGroups(groups []TabGroup) error {
+	return s.write("tabgroups.json", groups)
+}
+
+// LoadTabGroups reads the stored groups; a missing file is no groups, a damaged one an error and no groups.
+func (s *SessionStore) LoadTabGroups() ([]TabGroup, error) {
+	var out []TabGroup
+	return out, s.read("tabgroups.json", &out)
+}
+
 // WelcomeShown reports whether the welcome page was opened on an earlier run. A missing marker means it was not.
 func (s *SessionStore) WelcomeShown() (bool, error) {
 	_, err := os.Stat(filepath.Join(s.dir, welcomeMarker))

@@ -15,6 +15,7 @@ import (
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/bridge"
+	"github.com/githugt/flowi/app/internal/vm"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
 )
 
@@ -366,6 +367,26 @@ func TestSessionService_should_keep_and_restore_the_open_tabs(t *testing.T) {
 
 	if strings.Join(got, ",") != "r:C1:R1,f:C1:F1" {
 		t.Fatalf("restored %v", got)
+	}
+}
+
+func TestSessionService_should_keep_and_restore_the_tab_groups_only_when_tabs_are_restored(t *testing.T) {
+	c := vmtest.SampleCollection()
+	b := &vmtest.Backend{Cols: []model.Collection{c}, Session: t.TempDir(), Values: map[string]any{"ui.restore_tabs": true}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+
+	app.Session().SaveTabGroups([]vm.TabGroup{{ID: "g1", Name: "Orders", Colour: "blue", Rows: []string{"r:C1:R1"}}})
+	app.Shutdown() // waits for the queued write
+	quiet := bridge.WithLogger(slog.New(slog.DiscardHandler))
+	got := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit, quiet).Session().RestoreTabGroups()
+	b.Values["ui.restore_tabs"] = false
+	off := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit, quiet).Session().RestoreTabGroups()
+
+	if len(got) != 1 || got[0].Name != "Orders" || len(got[0].Rows) != 1 {
+		t.Fatalf("restored %+v", got)
+	}
+	if off == nil || len(off) != 0 {
+		t.Fatalf("with the tabs not restored: %+v", off)
 	}
 }
 

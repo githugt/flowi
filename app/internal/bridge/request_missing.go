@@ -33,6 +33,7 @@ type MissingView struct {
 func (s *RequestService) Missing(node string) MissingView {
 	v := MissingView{Vars: []MissingVar{}}
 	infos, err := s.app.backend.Secrets() // off the actor: it reads the vault
+	kept := s.keptOf(node)                // and so does the list of kept names
 	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
 		env := s.app.workspace.SelectedEnv()
@@ -40,7 +41,7 @@ func (s *RequestService) Missing(node string) MissingView {
 			secrets = withValues(secrets, s.app.workspace.SelectedChain(), infos)
 		}
 		cur := o.req.Current()
-		known := knownWithOwn(vm.NewNameChecker(vars, secrets), append(keysOf(cur.Variables), keptNamesOf(s.app.backend.KeptNames(o.req.Target()))...))
+		known := knownWithOwn(vm.NewNameChecker(vars, secrets), append(keysOf(cur.Variables), keptNamesOf(kept)...))
 		v.Environment = env
 		v.Vars = missingVars(templatedTexts(cur), known)
 	})

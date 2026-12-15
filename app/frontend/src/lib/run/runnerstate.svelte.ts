@@ -24,14 +24,32 @@ class RunnerState {
 
   /** Opens the window for a row of the tree, replacing the one before it (not while a run is going). */
   async open(row: string, mode: string) {
+    await this.#begin(() => RunnerService.Open(row, mode))
+  }
+
+  /** Opens the window for requests picked one by one (the tabs of a group), in the order given. */
+  async openGroup(rows: string[], title: string, mode: string) {
+    await this.#begin(() => RunnerService.OpenGroup(rows, title, mode))
+  }
+
+  /** The step picked in the list or the sequence, and the call of it that was picked (-1: the one worth looking at). */
+  picked = $state('')
+  pickedCall = $state(-1)
+
+  /** Asked for by a menu that wants the name of the flow to be typed next: the form takes the focus once it is drawn. */
+  keepFocus = $state(false)
+
+  async #begin(ask: () => Promise<unknown>) {
     this.#window++
     this.view = null
+    this.picked = ''
+    this.pickedCall = -1
     this.failed = ''
     this.starting = false
     this.#stop ??= onEvent('runner', (v: RunWindow) => {
       if (v && this.view && v.rev > this.view.rev) this.#show(v)
     })
-    await this.call(RunnerService.Open(row, mode))
+    await this.call(ask())
   }
 
   /** Shows what an action answered: the whole window as it is now, or why it could not be done. */
@@ -61,6 +79,8 @@ class RunnerState {
   forget() {
     this.#window++
     this.view = null
+    this.picked = ''
+    this.pickedCall = -1
     this.failed = ''
     this.starting = false
     this.#stop?.()

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import app from '../../App.svelte?raw'
 import sidebar from './Sidebar.svelte?raw'
 import rail from './Rail.svelte?raw'
+import footer from './Footer.svelte?raw'
 import palette from './CommandPalette.svelte?raw'
 import state from '$lib/app/app.svelte.ts?raw'
 import commands from '$lib/menu/commands.ts?raw'
@@ -10,15 +11,17 @@ import commands from '$lib/menu/commands.ts?raw'
 // Home was a logo with no name, and the Activity chip was drawn only while something ran.
 
 describe('search in plain sight', () => {
-  it('Given the sidebar head When read Then a small search icon sits beside the workspace selector, with the key in its tooltip', () => {
-    // Before: a wide "Search… Ctrl+K" button sat in the tab bar, away from the workspace and costing the tabs room.
-    expect(sidebar).toContain('<IconButton icon="search"')
-    expect(sidebar).toContain('label="Search"')
-    expect(sidebar).toContain("hint=\"Search · {isMac() ? '⌘K' : 'Ctrl+K'}\"")
-    expect(sidebar).toContain("onclick={() => app.onMenu('jump')}")
-    expect(sidebar.indexOf('class="ws"')).toBeLessThan(sidebar.indexOf('<IconButton icon="search"'))
-    expect(sidebar.indexOf('<IconButton icon="search"')).toBeLessThan(sidebar.indexOf('title="Fold the sidebar to a rail"'))
-    expect(sidebar).not.toContain('Search…')
+  it('Given the footer When read Then a Find field with the key shown opens the search, and the sidebar head has no search icon', () => {
+    // Before: a small search icon sat beside the workspace selector, in the busiest part of the window.
+    expect(footer).toContain('class="find"')
+    expect(footer).toContain("onclick={() => app.onMenu('jump')}")
+    expect(footer).toContain("{isMac() ? '⌘K' : 'Ctrl K'}")
+    // It sits at the right of the footer, in the group with where you are, and not in the middle.
+    expect(footer.indexOf('class="find"')).toBeGreaterThan(footer.indexOf('<div class="rest"'))
+    expect(footer.indexOf('class="find"')).toBeLessThan(footer.indexOf('{#if where.name}'))
+    // The head has none; the list has a button that opens its own "Jump to…" field.
+    expect(sidebar.slice(sidebar.indexOf('<div class="head"'), sidebar.indexOf('{#if whole}'))).not.toContain('icon="search"')
+    expect(sidebar).toContain('{#if showJump}')
   })
 
   it('Given the folded rail When read Then it has the same icon, and the tab bar has no search button any more', () => {
@@ -37,15 +40,11 @@ describe('search in plain sight', () => {
 })
 
 describe('Home by name', () => {
-  it('Given the sidebar When read Then Home is a named icon beside New collection, marked when it is the page in front', () => {
-    const home = sidebar.indexOf('icon="home" size="sm" label="Home"')
-
-    // Before: "Home" had a full row of its own between the workspace and the tabs.
-    expect(home).toBeGreaterThan(sidebar.indexOf('<Tabs size="sm" label="Sidebar"'))
-    expect(home).toBeLessThan(sidebar.indexOf('label="New collection"'))
-    expect(sidebar).toContain("<span class:on={app.active === 'screen:home'}>")
-    expect(sidebar).toContain("app.openScreen('screen:home', 'Home')")
-    expect(sidebar).toContain("aria-current={app.active === 'screen:home' ? 'page' : undefined}")
+  it('Given the sidebar When read Then it has no Home button: Home is the one in the tab bar', () => {
+    // Before: Home was an icon in the sidebar as well, beside the one in the tab bar.
+    expect(sidebar).not.toContain('icon="home"')
+    expect(sidebar).not.toContain("openScreen('screen:home'")
+    expect(app).toContain("screen:home")
   })
 
   it('Given a session with tabs to restore When the window opens Then a notice offers Home if something needs the person', () => {

@@ -54,9 +54,11 @@ const BASELINE: Record<string, [number, number, number]> = {
   'RunMenu.svelte': [3, 0, 0],
   'RunsTab.svelte': [1, 0, 0],
   'Segmented.svelte': [1, 0, 0],
+  'WindowControls.svelte': [3, 0, 0], // the window's own buttons, where there is no title bar: they are not like any other button
   'SettingsScreen.svelte': [2, 0, 0],
   'Sidebar.svelte': [8, 0, 0],
   'SkipChip.svelte': [1, 0, 0],
+  'ToolsList.svelte': [1, 0, 0], // a row that is an icon and a name, as the tree's rows are
   'StepPopup.svelte': [1, 0, 0],
   'Tabs.svelte': [1, 0, 0],
   'TelemetryScreen.svelte': [1, 0, 0],
@@ -101,6 +103,7 @@ const LOCAL_BUTTON_RULES: Record<string, number> = {
   'RunMenu.svelte': 4,
   // The shared segmented control; three of its rules are its pill form (the Simple | Advanced switch).
   'Segmented.svelte': 9,
+  'WindowControls.svelte': 3,
   'Sidebar.svelte': 4,
   // The shared tab bar; the ninth rule is its form as a list down the side (Settings).
   'Tabs.svelte': 9,

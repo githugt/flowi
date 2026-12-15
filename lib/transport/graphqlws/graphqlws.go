@@ -145,8 +145,7 @@ func dial(ctx context.Context, op transport.Operation) (*websocket.Conn, error) 
 	for _, h := range op.Headers {
 		header.Add(h.Name, h.Value)
 	}
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.TLSClientConfig = op.TLS
+	t := transport.HTTPTransport(op)
 	target := wsURL(op.Server, op.Channel)
 	conn, resp, err := websocket.Dial( //nolint:bodyclose // the library hands back a response whose body is already read and closed
 		ctx, target, &websocket.DialOptions{HTTPHeader: header, HTTPClient: &http.Client{Transport: t}, Subprotocols: []string{Subprotocol}})

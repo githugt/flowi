@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PINNED_TOOLS, railTools } from './railtools'
+import { PINNED_TOOLS, railTools, toolGroups } from './railtools'
 
 describe('railTools', () => {
   it('should keep the pinned tools as icons, Settings last and the rest under more', () => {
@@ -18,5 +18,32 @@ describe('railTools', () => {
 
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids).not.toContain('screen:home')
+  })
+})
+
+describe('toolGroups', () => {
+  it('should list Runner first as Replayer, Schedules, Tracing and every tool once, with no Settings among them', () => {
+    // Before: the sidebar had a row of five icons and a ⋯ menu, and the areas were named only in that menu.
+    const groups = toolGroups(true)
+
+    expect(groups[0].area).toBe('Runner')
+    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Schedules', 'Tracing'])
+    expect(groups.map((g) => g.area)).toEqual(['Runner', 'Build', 'Environments', 'Quality'])
+    const ids = groups.flatMap((g) => g.tools.map((s) => s.id))
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids).not.toContain('screen:settings')
+  })
+
+  it('should keep Authentications and Connections with Secrets, and Trash with the collections', () => {
+    const area = (id: string) => toolGroups(true).find((g) => g.tools.some((s) => s.id === id))?.area
+
+    expect(area('screen:auths')).toBe('Environments')
+    expect(area('screen:connections')).toBe('Environments')
+    expect(area('screen:secrets')).toBe('Environments')
+    expect(area('screen:trash')).toBe('Build')
+  })
+
+  it('should keep only Secrets in Simple', () => {
+    expect(toolGroups(false).flatMap((g) => g.tools.map((s) => s.id))).toEqual(['screen:secrets'])
   })
 })

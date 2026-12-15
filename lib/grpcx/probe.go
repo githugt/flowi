@@ -30,7 +30,7 @@ func Probe(ctx context.Context, c Call) error {
 			return err
 		}
 	}
-	conn, err := dial(c)
+	conn, _, err := dial(c)
 	if err != nil {
 		return err
 	}

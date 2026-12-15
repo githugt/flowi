@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -60,6 +61,9 @@ func connectOptions(op transport.Operation) []natsgo.Option {
 	// fails with "secure connection not available".
 	if strings.HasPrefix(strings.ToLower(op.Server), "tls://") && op.TLS != nil {
 		opts = append(opts, natsgo.Secure(op.TLS))
+	}
+	if op.Watch != nil {
+		opts = append(opts, natsgo.SetCustomDialer(watchedDialer{op.Watch.DialContext(&net.Dialer{Timeout: connectTimeout})}))
 	}
 	if t := op.Binding["token"]; t != "" {
 		opts = append(opts, natsgo.Token(t))
