@@ -80,7 +80,7 @@
   // A click on a row opens it and puts the panel away; the workspace button and its menu in the head, and the Jump to
   // field, are not rows.
   function opened(e: MouseEvent) {
-    if ((e.target as HTMLElement).closest('.head, .jump')) return
+    if ((e.target as HTMLElement).closest('.head, .wsrow, .shead, .jump')) return
     peek = false
   }
   function pressedOutside(e: PointerEvent) {
@@ -108,13 +108,17 @@
 
   // Cmd/Ctrl+K while the sidebar is folded shows the panel with its Jump to field focused, without pinning it.
   onMount(() =>
-    on('jump', () => {
+    on('jump', async () => {
       enter(shown || 'collections')
-      tick().then(() => {
-        const field = wrap?.querySelector<HTMLInputElement>('.jump input')
-        field?.focus()
-        field?.select()
-      })
+      await tick()
+      // The panel's field is behind its search button: open it first.
+      if (!wrap?.querySelector('.jump input')) {
+        wrap?.querySelector<HTMLButtonElement>('button[aria-label="Search the list"]')?.click()
+        await tick()
+      }
+      const field = wrap?.querySelector<HTMLInputElement>('.jump input')
+      field?.focus()
+      field?.select()
     }),
   )
   // Whatever opened a tab (Enter in the field, a row) puts the panel away.
@@ -129,8 +133,9 @@
 <svelte:window onpointerup={dropped} onpointerdown={pressedOutside} onkeydown={escaped} />
 
 <div class="wrap" bind:this={wrap} onpointerenter={() => hover()} onpointerleave={leave} role="presentation">
+  <!-- The main menu button is on the window's frame, level with the tab bar, and the rail's card starts under it, level with the work card. -->
+  <div class="spacer"><MainMenuButton /></div>
   <nav class="rail" aria-label="Sidebar">
-    <div class="spacer"><MainMenuButton /></div>
     <button class="homebtn" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
     <button class="expand" title="Show the sidebar" aria-label="Show the sidebar" onclick={onexpand}><Icon name="list" /></button>
     <IconButton icon="search" size="md" label="Search" hint={`Search · ${isMac() ? '⌘K' : 'Ctrl+K'}`} onclick={() => app.onMenu('jump')} />
@@ -144,7 +149,7 @@
     {#each railButtons as t, i (t.id)}
       {@const isMore = t.id === 'more'}
       {@const area = (t as Screen).area}
-      <!-- A rule where one area (Build, Environments, Run, Quality) gives way to the next; each tool's tooltip names its area. -->
+      <!-- A rule where one area (Runner, Build, Environments, Quality) gives way to the next; each tool's tooltip names its area. -->
       {#if area && i > 0 && area !== (railButtons[i - 1] as Screen).area}<span class="areasep" role="separator" aria-hidden="true"></span>{/if}
       <button title={isMore ? 'More tools' : areaTitle(t as Screen)} aria-label={t.title} aria-haspopup={isMore ? 'menu' : undefined} aria-expanded={isMore ? moreOpen : undefined} class:on={isMore ? moreActive || moreOpen : app.active === t.id} onclick={(e) => (isMore ? toggleMore(e.currentTarget) : app.openScreen(t.id, t.title))}>{#if isMore}⋯{:else}<Icon name={t.icon} />{/if}</button>
     {/each}
@@ -158,9 +163,9 @@
 </div>
 
 <style>
-  .wrap { position: relative; flex: none; }
-  .rail { width: 40px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-0-5); padding: 0 var(--sp-1) var(--sp-2); background: var(--chrome); }
-  .spacer { height: 44px; flex: none; --wails-draggable: drag; width: 100%; display: flex; align-items: center; justify-content: center; }
+  .wrap { position: relative; flex: none; display: flex; flex-direction: column; }
+  .rail { width: 40px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-0-5); padding: var(--sp-1-5) var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--panel) 80%, var(--chrome)); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--card-shadow); margin: 0 0 var(--sp-2) var(--sp-2); flex: 1; min-height: 0; }
+  .spacer { height: 44px; flex: none; --wails-draggable: drag; width: calc(40px + var(--sp-2)); padding-left: var(--sp-2); box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
   .grow { flex: 1; }
   .areasep { width: 16px; height: 1px; background: var(--line); margin: var(--sp-1) 0; flex: none; }
   .rail button { background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1-5); display: grid; place-items: center; }
@@ -170,5 +175,6 @@
   .rail .homebtn { margin-bottom: var(--sp-2); padding: var(--sp-1-5); }
   .rail .homebtn.on { background: var(--tint-sel); }
   /* Floating, over the canvas: the layout does not move. */
-  .peek { position: absolute; z-index: var(--z-menu); top: 0; bottom: 0; left: 40px; box-shadow: var(--shadow); display: flex; }
+  /* Starts level with the work card, under the tab bar: nothing of the tab bar shows through, and the card casts its own shadow (Sidebar). */
+  .peek { position: absolute; z-index: var(--z-menu); top: 44px; bottom: 0; left: 40px; display: flex; }
 </style>

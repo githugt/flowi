@@ -87,7 +87,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   --ctl-h: max(28px, calc(var(--font-size, 13px) * 2.15)); --ctl-h-sm: max(24px, calc(var(--font-size, 13px) * 1.85));
   /* Tree rows, and the taller rows of lists and tables. appearance.density 'compact' shrinks all of these. */
   --row-h: max(26px, calc(var(--font-size, 13px) * 2)); --row-h-lg: max(30px, calc(var(--font-size, 13px) * 2.3));
-  --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-xl: 14px; --r-pill: 999px;
+  --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-xl: 14px; --r-2xl: 18px; --r-pill: 999px;
   --sp-0-5: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-2-5: 10px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
   /* The width of the column a list screen keeps (.shell-page). */
   --page-col: 820px;
@@ -108,6 +108,8 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   --elev-2: 0 1px 2px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.3)), 0 6px 18px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.38));
   --elev-3: 0 1px 2px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 10px 28px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.38));
   --shadow: var(--elev-3); --shadow-soft: var(--elev-1); --shadow-lift: var(--elev-2);
+  /* The window's frame: a soft glow of the theme's own accent behind the cards (none in high contrast), and the lift of a card on it. */
+  --glow-a: color-mix(in srgb, var(--accent) 15%, transparent); --glow-b: color-mix(in srgb, var(--data) 9%, transparent); --card-shadow: var(--elev-2);
   /* Edges and lift on filled controls and cards: a darker or lighter line, and the drop shadows of the graph's bars, edge
      cards and step cards (filters, for SVG). */
   --shade: rgb(0 0 0 / 0.22); --shine: rgb(255 255 255 / 0.2);
@@ -265,6 +267,9 @@ html, body, #app { height: 100%; margin: 0; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--tint-accent); }
 /* The native menu of a select (WebKit) takes the option's own font and fell back to a serif; name the stack outright. */
 option, optgroup { font-family: var(--font), system-ui, sans-serif; font-weight: var(--fw-normal); }
+/* A window with no title bar and a clear background (Linux; app/frame.go): the page draws its rounded corners, and the edge that the system's frame would. */
+:root[data-round], :root[data-round] body { background: transparent; }
+:root[data-round]:not([data-maximised]) .shell { border-radius: var(--r-2xl); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-strong); }
 body {
   background: var(--bg);
   color: var(--text);
@@ -311,6 +316,7 @@ body {
   --request: #dbe8fb; --strip: #e6defa; --action: #dcf0e3; --container: #f6e8d6; color-scheme: light;
 }
 [data-theme='high-contrast'] {
+  --glow-a: transparent; --glow-b: transparent; --card-shadow: none;
   --bg: #000000; --panel: #0a0a0a; --line: #ffffff; --text: #ffffff; --muted: #d0d0d0; --accent: #ffd700; --on-accent: #000000;
   --request: #00264d; --strip: #2a0050; --action: #003d1a; --container: #4d2600; --fail: #ff5555; color-scheme: dark;
 }

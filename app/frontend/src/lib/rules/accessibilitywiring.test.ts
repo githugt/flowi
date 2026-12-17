@@ -142,10 +142,13 @@ describe('GraphQL and type-bar leftovers (item 67)', () => {
 describe('making a collection from the sidebar', () => {
   it('should put a labelled + beside the view buttons, and one under Collections on the folded rail, each opening the dialog', async () => {
     const rail = (await import('../../components/shell/Rail.svelte?raw')).default as string
-    const views = sidebar.slice(sidebar.indexOf('<span class="views"'), sidebar.indexOf('</Tabs>'))
-    expect(views).toContain('label="New collection"')
-    expect(views).toContain('ui.newCollection = true')
-    expect(sidebar.slice(sidebar.indexOf('<div class="head"'), sidebar.indexOf('{#if whole}'))).not.toContain('New collection')
+    // Now the + is on the Requests heading, shown when the heading is pointed at (SidebarSection's action), and not among the view buttons.
+    const section = (await import('../../components/shell/SidebarSection.svelte?raw')).default as string
+    expect(sidebar).toContain("label: 'New collection', run: () => (ui.newCollection = true)")
+    expect(section).toContain('{#if action}')
+    expect(section).toContain('.head:hover .add, .head:focus-within .add { opacity: 1; }')
+    expect(sidebar.slice(sidebar.indexOf('<span class="views"'), sidebar.indexOf('{#if showJump}'))).not.toContain('New collection')
+    expect(sidebar.slice(sidebar.indexOf('<div class="head"'), sidebar.indexOf('<div class="sidecard">'))).not.toContain('New collection')
     expect(rail).toContain("g.id === 'collections'")
     expect(rail).toContain('label="New collection"')
     expect(rail).toContain('ui.newCollection = true')

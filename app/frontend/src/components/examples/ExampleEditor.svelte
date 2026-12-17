@@ -20,6 +20,7 @@
   import { errorText } from '$lib/app/errors'
   import { app } from '$lib/app/app.svelte'
   import { ui } from '$lib/app/ui.svelte'
+  import { exampleChanges } from '$lib/app/examplechanges.svelte'
   import { ExamplesService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { ExampleDoc, ExampleEdit, ExampleTest, ExampleSchema as SchemaView, RequestView } from '$lib/app/types'
 
@@ -77,6 +78,7 @@
     if (!doc) return
     try {
       await ExamplesService.Save(node, $state.snapshot(doc))
+      exampleChanges.noted()
       const fresh = (await ExamplesService.Open(node, name))
       edit = fresh
       saved = JSON.stringify(fresh.doc)

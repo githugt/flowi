@@ -174,6 +174,8 @@ limited to the schemes that work when a connection opens (API key, OAuth 2.0, JW
 **Impact analysis** of what uses a request; **schema generation**, which writes an OpenAPI or AsyncAPI description from
 your requests and the schemas learned from their answers; **OpenTelemetry tracing** of runs, off by default and never
 including bodies, headers or secrets; drafts you can try things in before saving; a trash for abandoned drafts; a
+**Runner** that lists every iteration and call of a run in the order it happened; **tab groups** you can name, colour,
+fold and run; a **Simple | Advanced** switch in the status bar; a
 command palette; themes, including a high-contrast one; and a settings screen where every setting is explained.
 
 ## Install a release

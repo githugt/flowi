@@ -200,7 +200,7 @@ describe('what finished', () => {
 
     const gone = finishedSince(before, [{ id: 'flow:b' }], 6000, (i) => `note of ${i.name}`)
 
-    expect(gone).toEqual([{ id: 'flow:a', kind: 'flow', node: 'a', name: 'flow:a', detail: 'Flow', endedAt: 6000, took: 5000, note: 'note of flow:a' }])
+    expect(gone).toEqual([{ id: 'flow:a', kind: 'flow', node: 'a', name: 'flow:a', detail: 'Flow', endedAt: 6000, took: 5000, note: 'note of flow:a', ok: null }])
   })
 
   it('Given nothing gone When looked at again Then nothing finished', () => {
@@ -211,7 +211,7 @@ describe('what finished', () => {
   })
 
   it('Given a flow that finished twice When kept Then it is listed once, newest first, and the list is cut', () => {
-    const f = (id: string, endedAt: number): FinishedItem => ({ id, kind: 'flow', node: id, name: id, detail: '', endedAt, took: 0, note: '' })
+    const f = (id: string, endedAt: number): FinishedItem => ({ id, kind: 'flow', node: id, name: id, detail: '', endedAt, took: 0, note: '', ok: null })
     let list = keepFinished([], [f('a', 1), f('b', 2)])
     list = keepFinished(list, [f('a', 3)])
 
@@ -247,5 +247,16 @@ describe('the words of an Activity row', () => {
     expect(rowNote({ ...base, kind: 'send' }, '1 s')).toEqual([{ t: 'waiting for the response · ' }, { t: '1 s', b: true }])
     expect(rowNote({ ...base, kind: 'service' }, '1 s')).toEqual([{ t: 'Answering calls' }])
     expect(rowNote({ ...base, kind: 'connection', host: 'shop' }, '9 s')).toEqual([{ t: 'shop', b: true }, { t: ' · ' }, { t: 'open for ' }, { t: '9 s', b: true }])
+  })
+})
+
+describe('what the Activity card counts', () => {
+  it('Given a row that went away When its outcome is asked for Then finishedSince records it', () => {
+    const before: ActivityItem[] = [{ id: 'flow:a', kind: 'flow', node: 'a', name: 'a', state: 'Running', detail: '', stop: 'cancel-flow', since: 1000 }]
+
+    const gone = finishedSince(before, [], 9000, () => '', () => false)
+
+    expect(gone[0].ok).toBe(false)
+    expect(finishedSince(before, [], 9000)[0].ok).toBeNull()
   })
 })

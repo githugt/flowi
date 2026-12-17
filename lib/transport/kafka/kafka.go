@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -192,6 +193,9 @@ func newClient(brokers []string, useTLS bool, op transport.Operation, cfg settin
 	opts := []kgo.Opt{
 		kgo.SeedBrokers(brokers...), kgo.ClientID("flowi"), kgo.DialTimeout(dialTimeout),
 		kgo.RecordDeliveryTimeout(deliveryTimeout), kgo.RetryTimeout(deliveryTimeout),
+	}
+	if op.Watch != nil {
+		opts = append(opts, kgo.Dialer(op.Watch.DialContext(&net.Dialer{Timeout: dialTimeout})))
 	}
 	if useTLS {
 		tlsCfg := op.TLS

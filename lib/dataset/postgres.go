@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -23,6 +24,13 @@ func openPostgres(q Query) (*sql.DB, error) {
 		return nil, fmt.Errorf("the postgres server is wrong: %w", errHidingPassword(err))
 	}
 	cfg.ConnectTimeout = q.Timeout
+	if q.Watch != nil {
+		cfg.DialFunc = q.Watch.DialContext(&net.Dialer{Timeout: q.Timeout})
+		cfg.TLSConfig = q.Watch.TLS(cfg.TLSConfig)
+		for _, fb := range cfg.Fallbacks {
+			fb.TLSConfig = q.Watch.TLS(fb.TLSConfig)
+		}
+	}
 	if !q.AllowWrites {
 		cfg.RuntimeParams["default_transaction_read_only"] = "on"
 	}

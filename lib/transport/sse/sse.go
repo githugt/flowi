@@ -81,9 +81,7 @@ func open(ctx context.Context, op transport.Operation) (*http.Response, error) {
 	if id := op.Binding["last_event_id"]; id != "" {
 		req.Header.Set("Last-Event-ID", id)
 	}
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.TLSClientConfig = op.TLS
-	resp, err := (&http.Client{Transport: t}).Do(req)
+	resp, err := (&http.Client{Transport: transport.HTTPTransport(op)}).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", op.Server, err)
 	}

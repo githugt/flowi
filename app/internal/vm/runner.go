@@ -27,6 +27,7 @@ const (
 	RunFolder     = "folder"
 	RunRequest    = "request"
 	RunFlow       = "flow"
+	RunGroup      = "group" // requests picked one by one (a group of tabs), from any collections
 )
 
 // What a failed step does.
@@ -54,7 +55,11 @@ type RunnerStep struct {
 	Group   string   // the folder it comes from, or the flow's group; "" for none
 	Request model.ID // the request it sends; "" for a flow step that sends none
 	Node    string   // its id in the flow that runs
-	On      bool
+	// Collection is the collection the request is in, and Path its path there, for a run of requests picked from several
+	// collections (RunGroup), where ID is the request's id. Empty for every other run, whose steps are all of one collection.
+	Collection model.ID
+	Path       string
+	On         bool
 	// Sets and Reads are the values it keeps for later steps and the ones it needs that nothing in its own file gives,
 	// by name: what the order check works from.
 	Sets  []string
@@ -131,6 +136,80 @@ func NewRunner(c model.Collection, scope, ref string) (*Runner, error) {
 	r.assignNodes()
 	r.first = slices.Clone(r.steps)
 	return r, nil
+}
+
+// GroupRequest is a request picked for a run of RunGroup, with the collection it is in.
+type GroupRequest struct {
+	Collection model.Collection
+	Request    model.Request
+}
+
+// NewGroupRunner lists a run of the requests in list, in that order, from whatever collections they are in. The first
+// one's collection is the one the run is made in (its settings, and where a kept flow is written); the others are reached
+// by id (Reach). title says where the run is from: "Orders" for a group of tabs of that name.
+func NewGroupRunner(title string, list []GroupRequest) (*Runner, error) {
+	if len(list) == 0 {
+		return nil, errors.New("there is no request to run")
+	}
+	r := &Runner{scope: RunGroup, c: list[0].Collection, title: title, Fail: RunStops, Iterations: 1}
+	several := slices.ContainsFunc(list, func(g GroupRequest) bool { return g.Collection.Manifest.ID != list[0].Collection.Manifest.ID })
+	seen := map[model.ID]bool{}
+	for _, g := range list {
+		if seen[g.Request.ID] {
+			continue // a request twice in the list would be one line with two results
+		}
+		seen[g.Request.ID] = true
+		group := dirOf(g.Request.Path)
+		if several {
+			group = g.Collection.Manifest.Name
+		}
+		s := requestStep(g.Request, group)
+		s.ID, s.Path, s.Collection = string(g.Request.ID), g.Request.Path, g.Collection.Manifest.ID
+		r.steps = append(r.steps, s)
+	}
+	r.assignNodes()
+	r.first = slices.Clone(r.steps)
+	return r, nil
+}
+
+// Reach is the collections, other than the one the run is made in, whose requests the ticked steps send: what the run
+// has to be allowed to name (flowi.RunOptions.Reach).
+func (r *Runner) Reach() []model.ID {
+	var out []model.ID
+	for _, s := range r.steps {
+		if s.On && s.Collection != "" && s.Collection != r.c.Manifest.ID && !slices.Contains(out, s.Collection) {
+			out = append(out, s.Collection)
+		}
+	}
+	return out
+}
+
+// CollectionDraft is the steps a run sends of one collection, as a flow of that collection.
+type CollectionDraft struct {
+	Collection model.ID
+	Flow       model.Flow
+}
+
+// WriteDrafts is the ticked steps of a run of picked requests, one flow for each collection they are of, in the order the
+// collections first come, each step naming its request as that collection's own flow would. A question about what the
+// steps change is asked a collection at a time with them. nil for any other run.
+func (r *Runner) WriteDrafts() []CollectionDraft {
+	if r.scope != RunGroup {
+		return nil
+	}
+	var out []CollectionDraft
+	for _, s := range r.steps {
+		if !s.On {
+			continue
+		}
+		i := slices.IndexFunc(out, func(d CollectionDraft) bool { return d.Collection == s.Collection })
+		if i < 0 {
+			out = append(out, CollectionDraft{Collection: s.Collection, Flow: model.Flow{Meta: model.Meta{Name: "run"}}})
+			i = len(out) - 1
+		}
+		out[i].Flow.Nodes = append(out[i].Flow.Nodes, model.Node{ID: s.Node, Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: s.Request, Path: cmp.Or(s.Path, s.ID)}}})
+	}
+	return out
 }
 
 // path0 is the folder of a request path: "orders/create" is "orders", "health" is "".
@@ -260,7 +339,7 @@ func (r *Runner) assignNodes() {
 		if r.steps[i].Node != "" {
 			continue
 		}
-		id := stepNodeID(r.steps[i].ID, taken)
+		id := stepNodeID(cmp.Or(r.steps[i].Path, r.steps[i].ID), taken)
 		taken[id] = true
 		r.steps[i].Node = id
 	}
@@ -518,7 +597,7 @@ func (r *Runner) UseRequests(paths []string) {
 	}
 	for i := range add {
 		if add[i].Node == "" {
-			add[i].Node = stepNodeID(add[i].ID, taken)
+			add[i].Node = stepNodeID(cmp.Or(add[i].Path, add[i].ID), taken)
 		}
 		taken[add[i].Node] = true
 	}
@@ -607,7 +686,11 @@ func (r *Runner) nodes() []model.Node {
 		if r.Wait > 0 && len(nodes) > 0 {
 			nodes = append(nodes, model.Node{ID: "wait_" + strconv.Itoa(len(nodes)), Type: "delay", Params: []model.Field{{Key: "duration", Value: (time.Duration(r.Wait) * time.Millisecond).String()}}})
 		}
-		nodes = append(nodes, model.Node{ID: s.Node, Type: "request", Group: s.Group, Request: &model.RequestCall{Request: model.Ref{ID: s.Request, Path: s.ID}}})
+		ref := model.Ref{ID: s.Request, Path: cmp.Or(s.Path, s.ID)}
+		if s.Collection != r.c.Manifest.ID {
+			ref.Collection = string(s.Collection) // of another collection; empty for the run's own, which a flow names plainly
+		}
+		nodes = append(nodes, model.Node{ID: s.Node, Type: "request", Group: s.Group, Request: &model.RequestCall{Request: ref}})
 	}
 	r.applyFail(nodes)
 	for i := range nodes {

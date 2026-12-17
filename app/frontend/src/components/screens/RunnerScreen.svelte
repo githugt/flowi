@@ -112,7 +112,8 @@
   {:else}
     <div class="cols"><p class="muted wait" role="status">{runner.failed ? '' : 'Opening…'}</p></div>
   {/if}
-  {#if runner.failed}<p class="alert fail" role="alert">{runner.failed}</p>{/if}
+  <!-- Why the last thing asked was refused (a name to give, requests of several collections that cannot be kept as a flow). -->
+  {#if runner.failed}<p class="alert fail" role="alert">{runner.failed}</p>{:else if view?.notice}<p class="alert fail" role="alert">{view.notice}</p>{/if}
   <footer class="foot">
     {#if view}<span class="muted meta" role="status">{footerLine(view)}</span>{/if}
     <span class="sp"></span>

@@ -160,25 +160,33 @@ func sentParts(rec engine.Record) []Part {
 	if rec.HasMessages() {
 		for _, m := range rec.Messages {
 			if m.Direction == "sent" {
-				text, lang, _ := RenderBody(m.Body, ViewJSON)
-				if text == "" {
-					text, lang, _ = RenderBody(m.Body, ViewRaw)
-				}
+				text, lang := sentBodyText(m.Body)
 				parts = append(parts, Part{Heading: "Message sent", Kind: PartCode, Code: text, Lang: lang})
 			}
 		}
 		return parts
 	}
 	if b := rec.Request.Body; b != nil {
-		text, lang, ok := RenderBody(*b, ViewJSON)
-		if !ok {
-			text, lang, _ = RenderBody(*b, ViewRaw)
-		}
-		if text != "" {
+		if text, lang := sentBodyText(*b); text != "" {
 			parts = append(parts, Part{Heading: "Body", Kind: PartCode, Code: text, Lang: lang})
 		}
 	}
 	return parts
+}
+
+// sentBodyText is a body that went out, laid out to be read: JSON indented, as the response's is, whether or not the
+// engine kept it parsed (a body written by hand is text that happens to be JSON), else the text as it is.
+func sentBodyText(b engine.Body) (text, lang string) {
+	if text, lang, ok := RenderBody(b, ViewJSON); ok && text != "" {
+		return text, lang
+	}
+	text, lang, _ = RenderBody(b, ViewRaw)
+	if src := []byte(text); b.Text != "" && json.Valid(src) {
+		var out bytes.Buffer
+		indentPrefix(&out, src, bodyShowLimit+1)
+		return out.String(), LangJSON
+	}
+	return text, lang
 }
 
 // MessageRow is one message of a message request, in the order it went or came.

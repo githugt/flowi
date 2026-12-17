@@ -50,6 +50,7 @@ type ResponseView struct {
 	BodyJSON     any                     `json:"bodyJson,omitempty"` // the parsed JSON body, for the tree; absent for other bodies and large ones
 	BodyXML      string                  `json:"bodyXml,omitempty"`  // the body text of an XML response (not HTML), for the tree and the multi-status list; absent otherwise and when large
 	Phases       []PhaseView             `json:"phases"`
+	Network      vm.NetworkView          `json:"network"` // what happened on the way (the Network tab)
 	Messages     []MessageView           `json:"messages"`
 	Table        *TableView              `json:"table,omitempty"`    // the rows of a dataset response
 	BodyNote     string                  `json:"bodyNote,omitempty"` // why no body shows: it was large and went to a file
@@ -342,6 +343,15 @@ func (s *RequestService) Close(node string) {
 	})
 }
 
+// targetOf is what a call to the library about the open request node needs: its target and its selected version. It is
+// read on the actor, and the library is then called off it. ok is false when the request is not open.
+// Before: those calls (the cookies, the stored responses, the kept values, the schemas) ran inside the actor's function
+// and the app logged "library call ... on the UI goroutine".
+func (s *RequestService) targetOf(node string) (t flowi.RequestTarget, version string, ok bool) {
+	s.with(node, func(o *openRequest) { t, version, ok = o.req.Target(), o.req.SelectedLabel(), true })
+	return t, version, ok
+}
+
 func (s *RequestService) with(node string, f func(o *openRequest)) {
 	s.app.actor.Do(func() {
 		if o, ok := s.reqs[node]; ok {
@@ -507,7 +517,7 @@ func isXMLType(contentType string) bool {
 func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 	rv := &ResponseView{
 		Title: ex.Title, At: ex.At.Local().Format(time.TimeOnly), Passed: ex.Result.Status == engine.StatusPassed,
-		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
+		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Network: vm.NetworkOf(nil, time.Time{}), Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
 	}
 	for _, e := range vm.ExtractedOf(ex) {
 		rv.Extracted = append(rv.Extracted, ExtractedView{Name: e.Name, Value: e.Value, Found: e.Found})
@@ -530,6 +540,7 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 			rv.BodyXML = rec.Body.Text
 		}
 		rv.Phases = phasesOf(rec.Timings)
+		rv.Network = vm.NetworkOf(rec, time.Now())
 		rv.Took = vm.TookText(rec.Timings.Total)
 		rv.Size = sizeOf(rec)
 		rv.Facts, rv.Hops = vm.ResponseFacts(rec), vm.RedirectLines(rec)

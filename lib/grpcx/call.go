@@ -47,7 +47,7 @@ func Run(ctx context.Context, c Call) (Result, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout())
 	defer cancel()
-	conn, err := dial(c)
+	conn, seen, err := dial(c)
 	if err != nil {
 		return Result{}, err
 	}
@@ -78,16 +78,17 @@ func Run(ctx context.Context, c Call) (Result, error) {
 		runUnary(out, conn, path, md, in[0], c, &res)
 	}
 	res.Total = c.now().Sub(started)
+	res.Conn, res.Handshake = seen.seen()
 	return res, err
 }
 
 func (c Call) sentHeaders() []transport.Header { return append([]transport.Header(nil), c.Metadata...) }
 
 // dial makes the connection (lazily: nothing is sent until the first call).
-func dial(c Call) (*grpc.ClientConn, error) {
+func dial(c Call) (*grpc.ClientConn, *recorder, error) {
 	hostport, useTLS := model.GRPCTarget(c.Server)
 	if hostport == "" {
-		return nil, errors.New("a gRPC call needs a server")
+		return nil, nil, errors.New("a gRPC call needs a server")
 	}
 	creds := credentials.TransportCredentials(insecure.NewCredentials())
 	if useTLS {
@@ -97,11 +98,12 @@ func dial(c Call) (*grpc.ClientConn, error) {
 		}
 		creds = credentials.NewTLS(cfg)
 	}
-	conn, err := grpc.NewClient(hostport, grpc.WithTransportCredentials(creds))
+	rec := newRecorder(creds, c.now)
+	conn, err := grpc.NewClient(hostport, grpc.WithTransportCredentials(rec))
 	if err != nil {
-		return nil, fmt.Errorf("connecting to %s: %w", hostport, err)
+		return nil, nil, fmt.Errorf("connecting to %s: %w", hostport, err)
 	}
-	return conn, nil
+	return conn, rec, nil
 }
 
 // outgoingContext attaches the metadata: names lower-cased. The value of a

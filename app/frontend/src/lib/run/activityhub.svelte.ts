@@ -37,9 +37,21 @@ export function createActivityHub(listed: () => ActivityItem[]) {
   let finished = $state<FinishedItem[]>([])
   let before: ActivityItem[] = []
   const how = (i: ActivityItem) => (i.kind === 'flow' ? (app.flows[i.node]?.run.error || app.flows[i.node]?.run.summary || '') : '')
+  // How a row came out, for the colour of its bar in the Activity card: a flow by its run, a send by its response.
+  const okOf = (i: ActivityItem): boolean | null => {
+    if (i.kind === 'flow') {
+      const r = app.flows[i.node]?.run
+      return r ? !r.failed && !r.error : null
+    }
+    if (i.kind === 'send') {
+      const v = app.requests[i.node]
+      return v ? !v.sendError && v.response?.status === 'passed' : null
+    }
+    return null
+  }
   $effect(() => {
     const now = items
-    const gone = finishedSince(before, now, Date.now(), how)
+    const gone = finishedSince(before, now, Date.now(), how, okOf)
     before = now
     if (gone.length) finished = keepFinished(untrack(() => finished), gone)
   })

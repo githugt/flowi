@@ -160,20 +160,22 @@ export interface FinishedItem {
   took: number
   /** How it came out, when the tab says ("3 of 4 steps passed"); empty when nothing is known. */
   note: string
+  /** Whether it passed: null when nothing says (a connection that closed, a service that stopped). */
+  ok: boolean | null
 }
 
-/** How many finished rows the hub keeps. */
-export const KEEP_FINISHED = 8
+/** How many finished rows the hub keeps: the list shows the latest few, and the Activity card's strip draws them all. */
+export const KEEP_FINISHED = 24
 
 /**
  * The rows of `before` that are not in `now`: they ended since the last look. `noteOf` words how one came out.
  * Before: a run that ended left no trace, so there was nowhere to go back to what had just finished.
  */
-export function finishedSince(before: ActivityItem[], now: Pick<ActivityItem, 'id'>[], at: number, noteOf: (i: ActivityItem) => string = () => ''): FinishedItem[] {
+export function finishedSince(before: ActivityItem[], now: Pick<ActivityItem, 'id'>[], at: number, noteOf: (i: ActivityItem) => string = () => '', okOf: (i: ActivityItem) => boolean | null = () => null): FinishedItem[] {
   const still = new Set(now.map((i) => i.id))
   return before
     .filter((i) => !still.has(i.id))
-    .map((i) => ({ id: i.id, kind: i.kind, node: i.node, name: i.name, detail: i.detail, verb: i.verb, endedAt: at, took: Math.max(0, at - (i.since ?? at)), note: noteOf(i) }))
+    .map((i) => ({ id: i.id, kind: i.kind, node: i.node, name: i.name, detail: i.detail, verb: i.verb, endedAt: at, took: Math.max(0, at - (i.since ?? at)), note: noteOf(i), ok: okOf(i) }))
 }
 
 /** The newest finished rows first, one per row id (a flow that ran twice shows its latest), cut to `max`. */

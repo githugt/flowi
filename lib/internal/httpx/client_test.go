@@ -440,3 +440,59 @@ func TestClient_Given_a_client_certificate_Then_a_server_that_requires_one_accep
 		t.Fatalf("with the certificate: %+v", with)
 	}
 }
+
+func TestClient_Given_an_HTTP2_TLS_server_Then_the_response_says_where_it_connected_and_what_TLS_agreed(t *testing.T) {
+	srv := httptest.NewUnstartedServer(protoHandler())
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	o := defaultOptions()
+	o.Version, o.CAFiles = "2", []string{tlsCAFile(t, srv)}
+
+	a := get(t, newClient(t, o), srv.URL)
+
+	c := a.Response.Conn
+	if c == nil || c.Remote == "" || c.Local == "" || c.Reused || c.Host == "" {
+		t.Fatalf("connection %+v", c)
+	}
+	if c.TLS == nil || !strings.HasPrefix(c.TLS.Version, "TLS 1.") || c.TLS.Cipher == "" || c.TLS.ALPN != "h2" || !c.TLS.Verified {
+		t.Fatalf("TLS %+v", c.TLS)
+	}
+	if len(c.TLS.Chain) == 0 || c.TLS.Chain[0].NotAfter.IsZero() || c.TLS.Chain[0].Key == "" {
+		t.Fatalf("chain %+v", c.TLS.Chain)
+	}
+	if c.Wrote <= 0 {
+		t.Fatalf("the request was written at %v", c.Wrote)
+	}
+}
+
+func TestClient_Given_a_second_request_on_the_same_client_Then_the_connection_is_reused_and_has_no_lookup(t *testing.T) {
+	srv := httptest.NewServer(protoHandler())
+	defer srv.Close()
+	c := newClient(t, defaultOptions())
+
+	_ = get(t, c, srv.URL)
+	second := get(t, c, srv.URL)
+
+	if conn := second.Response.Conn; conn == nil || !conn.Reused || conn.TLS != nil {
+		t.Fatalf("connection %+v", conn)
+	}
+}
+
+func TestClient_Given_a_proxy_for_the_host_Then_the_connection_names_it_without_credentials(t *testing.T) {
+	srv := httptest.NewServer(protoHandler())
+	defer srv.Close()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "via proxy") }))
+	defer proxy.Close()
+	o := defaultOptions()
+	o.Proxy = &httpproxy.Config{HTTPProxy: "http://user:secret@" + strings.TrimPrefix(proxy.URL, "http://")}
+
+	a := get(t, newClient(t, o), "http://origin.example.test/")
+
+	if a.Err != nil || a.Response.Conn == nil {
+		t.Fatalf("got %+v", a)
+	}
+	if got := a.Response.Conn.Proxy; got != proxy.URL || strings.Contains(got, "secret") {
+		t.Fatalf("proxy %q, want %q with no credentials", got, proxy.URL)
+	}
+}

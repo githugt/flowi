@@ -1,10 +1,14 @@
-// Which sections of a request the editor offers, and which of them sit behind "Advanced".
+// Which sections of a request the editor offers, and which of them go last under More.
 // Before: every request showed sixteen sections. Outcomes is a flow concept (the arrows a step can leave by), yet it
 // stood beside Params and Headers on a request no flow used, and Variables, Settings, Hooks, Schema and Cookies, which
 // most requests never touch, were as prominent as Body.
 
-/** The sections few requests need: behind the Advanced disclosure, not among the tabs or under More. */
-export const ADVANCED_SECTIONS = ['Variables', 'Settings', 'Hooks', 'Schema', 'Cookies']
+/**
+ * The sections few requests need: they are the last entries under More, below a rule, and they take a tab of the row only
+ * when they are the section that is open. Trace is one: it needs a tracing backend most people have not set up.
+ * Before: Trace, being third from last of the usual order, took a tab of its own as soon as the row was wide enough.
+ */
+export const ADVANCED_SECTIONS = ['Trace', 'Variables', 'Settings', 'Hooks', 'Schema', 'Cookies']
 
 export const isAdvancedSection = (s: string): boolean => ADVANCED_SECTIONS.includes(s)
 
@@ -21,10 +25,4 @@ export interface SectionFacts {
 export function offeredSections(all: string[], f: SectionFacts): string[] {
   const outcomes = f.usedInFlow || f.hasOutcomes || !!f.outcomesOpen
   return outcomes ? all : all.filter((s) => s !== 'Outcomes')
-}
-
-/** Whether the Advanced strip shows: the person opened it, or the open section is one of its own. */
-export function advancedShown(open: boolean, sections: string[], current: string): boolean {
-  const own = sections.filter(isAdvancedSection)
-  return own.length > 0 && (open || own.includes(current))
 }

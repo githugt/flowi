@@ -10,6 +10,7 @@
   import { errorText } from '$lib/app/errors'
   import { app } from '$lib/app/app.svelte'
   import { ui } from '$lib/app/ui.svelte'
+  import { exampleChanges } from '$lib/app/examplechanges.svelte'
   import { ExamplesService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { ExamplesFeed, FeedRow } from '$lib/app/types'
 
@@ -30,10 +31,13 @@
       if (mine === asked) loadError = errorText(e)
     }
   }
-  // Asked again whenever the tree changes: a collection opened, a request or an example added or removed.
-  // Before: it asked once when the tab opened, so it still said "0 of 0" after the example collection was opened.
+  // Asked again whenever the tree changes (a collection opened, a request added or removed) or an example is changed in
+  // this window: examples are files, so they do not change the tree.
+  // Before: it asked once when the tab opened, so it still said "0 of 0" after the example collection was opened, and
+  // it kept the old chips after an example was added, starred or deleted.
   $effect(() => {
     void app.tree
+    void exampleChanges.count
     untrack(load)
   })
 

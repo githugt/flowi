@@ -5,12 +5,16 @@
   import { filterHeaders, isSetCookie, markHeaders, parseSetCookie, type MarkedRow } from '$lib/response/headerview'
   import { markSymbol, markWords } from '$lib/response/diffmarks'
   import type { Change } from '$lib/response/respdiff'
+  import type { Found } from '$lib/response/textsearch'
 
   let {
     parts,
     changes = [],
     sheet = false,
     query = '',
+    findIn,
+    found = [],
+    at = -1,
   }: {
     parts: PartView[]
     /** What changed in the headers since an earlier response: marked in the Headers table. */
@@ -18,6 +22,10 @@
     /** The response's Headers tab: nothing folded, a rule between rows, values in the code face, filtered by `query`. */
     sheet?: boolean
     query?: string
+    /** The part whose text a body search marks (the Text and Raw views), with the places found in it and the one at. */
+    findIn?: PartView
+    found?: readonly Found[]
+    at?: number
   } = $props()
   const marked = $derived(changes.length > 0)
   // The filter of each headers table, by heading: shown only when a table is long enough to need one.
@@ -67,7 +75,7 @@
         {@render rows(p)}
       {/if}
     {:else}
-      <Code text={p.code ?? ''} />
+      <Code text={p.code ?? ''} found={p === findIn ? found : []} at={p === findIn ? at : -1} />
     {/if}
   </section>
 {/each}

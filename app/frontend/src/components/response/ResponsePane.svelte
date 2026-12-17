@@ -10,6 +10,8 @@
   import { RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { RequestView } from '$lib/app/types'
   import Parts from './Parts.svelte'
+  import SentView from './SentView.svelte'
+  import NetworkView from './NetworkView.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Icon from '../display/Icon.svelte'
   import { flowEnd, groupPipeline } from '$lib/request/pipelinegroups'
@@ -19,6 +21,7 @@
   import JsonNode from '../code/JsonNode.svelte'
   import { isSmallBody } from '$lib/response/smallbody'
   import { childPath, matchPaths, stepMatch, MATCH_LIMIT } from '$lib/response/jsonpath'
+  import { findText } from '$lib/response/textsearch'
   import { isFindKey } from '$lib/keys/editorkeys'
   import { describeValue, valueAt, visiblePaths } from '$lib/response/jsonvalue'
   import XmlNode from '../code/XmlNode.svelte'
@@ -28,7 +31,6 @@
   import { statusPill } from '$lib/response/statustone'
   import ResultGrid from './ResultGrid.svelte'
   import Button from '../ui/Button.svelte'
-  import CopyButton from '../ui/CopyButton.svelte'
   import Dropdown from '../ui/Dropdown.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
@@ -69,6 +71,7 @@
     onresend,
     onfield,
     onshowfield,
+    readonly = false,
   }: {
     view: RequestView
     /** Opens the request's Assert section. */
@@ -79,6 +82,12 @@
     onfield?: (index: number) => void
     /** Shows a rejected field in the request's body. */
     onshowfield?: (index: number) => void
+    /**
+     * The response of a call a run made, not of an open request (the Run window shows each request it sent this way): it is
+     * read, copied and searched like any other, but nothing here acts on a request, so there are no hooks, no pinning, no
+     * comparing, no extracting and no checks to add.
+     */
+    readonly?: boolean
   } = $props()
   // What the pane was showing when the tab was left (lib/app/nodeui): switching to another tab and back remounts it.
   // Before: the response tab, the body format, the search, the picked node and the scroll all started over.
@@ -88,10 +97,10 @@
   const hookSteps = $derived(view.pipeline.filter((p) => p.kind === 'node'))
   const hookPassed = $derived(view.hooks.passed)
   const hookFailed = $derived(view.hooks.failed)
-  type RespTab = 'received' | 'sent' | 'timing' | 'messages' | 'pipeline'
+  type RespTab = 'received' | 'sent' | 'timing' | 'network' | 'messages' | 'pipeline'
   let pickedTab = $state<RespTab>((kept.respTab || 'received') as RespTab)
   // Simple has the response, the request sent and, when a send went wrong in a hook, the hooks: the other tabs are not drawn at all.
-  const tab = $derived<RespTab>(app.advanced || pickedTab === 'received' || pickedTab === 'sent' || pickedTab === 'messages' || (pickedTab === 'pipeline' && hookFailed > 0) ? pickedTab : 'received')
+  const tab = $derived<RespTab>(readonly && pickedTab === 'pipeline' ? 'received' : app.advanced || pickedTab === 'received' || pickedTab === 'sent' || pickedTab === 'messages' || (pickedTab === 'pipeline' && hookFailed > 0) ? pickedTab : 'received')
   let section = $state(kept.respSection)
   let headerQuery = $state('')
   const r = $derived(view.response)
@@ -116,10 +125,11 @@
   const wanted = $derived(pickShape(chosenFormat, { isDataset: view.kind === 'dataset', hasTable: !!r?.table, bodyKind: r?.bodyKind ?? '', hasHtml: !!r?.bodyHtml, smallJson: smallBody && !diffView.on }))
   const jsonBody = $derived(r?.bodyJson !== undefined && r?.bodyJson !== null)
   // The pretty text is what Go laid out, so a big number keeps every digit.
-  const prettyText = $derived(r?.received.find((p) => p.kind === 'code')?.code)
+  const codePart = $derived(r?.received.find((p) => p.kind === 'code'))
+  const prettyText = $derived(codePart?.code)
   function pickFormat(f: string) {
     chosenFormat = f
-    if (shapeIsFormat(f)) RequestService.SetFormat(view.node, f)
+    if (shapeIsFormat(f) && !readonly) RequestService.SetFormat(view.node, f)
   }
   // Go ends the pipeline with the engine's own steps under a "Built in" heading (schema learning):
   // they run with every send, hooks or not, so they are drawn apart from the hooks.
@@ -133,7 +143,8 @@
     { id: 'sent', label: 'Request sent' },
     ...(view.showsMessages ? [{ id: 'messages', label: 'Messages', count: r?.messages.length || undefined }] : []),
     ...(app.advanced && view.kind === 'http' ? [{ id: 'timing', label: 'Timing' }] : []),
-    ...(app.advanced || hookFailed > 0 ? [{ id: 'pipeline', label: 'Hooks' }] : []),
+    ...(app.advanced ? [{ id: 'network', label: 'Network' }] : []),
+    ...(!readonly && (app.advanced || hookFailed > 0) ? [{ id: 'pipeline', label: 'Hooks' }] : []),
   ])
   // The hook steps (the request itself is not one) and how they went.
   const hookWaiting = $derived(view.hooks.waiting)
@@ -230,23 +241,34 @@
     hitAt = -1
   })
   function goHit(back: boolean) {
+    if (!tree) {
+      hitAt = stepMatch(hitAt, found.length, back) // the text views mark their matches and scroll to the one at
+      return
+    }
     hitAt = stepMatch(hitAt, hits.length, back)
     if (hitAt < 0) return
     picked = hits[hitAt]
     const row = [...(bodyEl?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].find((el) => el.dataset.path === picked)
     row?.scrollIntoView({ block: 'nearest' })
   }
-  // A search is made in the tree, so typing one over the pretty text shows the tree until the box is emptied.
-  const shape = $derived(wanted === 'json' && jsonBody && query ? 'tree' : wanted)
+  // Before: typing a search over the pretty text showed the tree until the box was emptied; now the view stays.
+  const shape = $derived(wanted)
   const tree = $derived(shape === 'tree' && jsonBody)
   const prettyShown = $derived(shape === 'json' && jsonBody && !!prettyText)
   const hits = $derived(tree && appliedQuery ? matchPaths(r?.bodyJson, appliedQuery) : [])
+  // The text views (Pretty, Text, Raw) search the text itself: its matches are marked in it.
+  const textShown = $derived((shape === 'text' || shape === 'raw') && !!codePart && !tree && !prettyShown)
+  const found = $derived(prettyShown || textShown ? findText(codePart?.code ?? '', appliedQuery) : [])
+  const hitCount = $derived(tree ? hits.length : found.length)
   // The rows a search keeps, worked out once for the tree instead of by every row.
   const visible = $derived(tree && appliedQuery ? visiblePaths(r?.bodyJson, appliedQuery, childPath) : null)
   // The picked value in full, with a JSON string laid out and a JWT read open.
   const pickedValue = $derived(tree && picked ? valueAt(r?.bodyJson, picked) : undefined)
   const valueView = $derived(pickedValue === undefined ? null : describeValue(pickedValue))
-  const panelWanted = $derived(!!valueView && (valueView.long || !!valueView.pretty || !!valueView.jwt))
+  // A value that does not fit its row: a long text, a text holding JSON, a token. An object or an array is not one, the
+  // tree under it already shows what is in it, and its copy is in the actions' menu.
+  // Before: picking any object or array opened the whole of it again under the tree, with a second copy button.
+  const panelWanted = $derived(!!valueView && typeof pickedValue !== 'object' && (valueView.long || !!valueView.pretty || !!valueView.jwt))
   // An XML answer (WebDAV's 207 Multi-Status among them) is read in the window; a body that is not well-formed stays text.
   const xml = $derived(r?.bodyXml ? parseXml(r.bodyXml) : null)
   const xmlRoot = $derived(xml && 'root' in xml ? xml.root : null)
@@ -288,6 +310,7 @@
     received: 'Send the request to see its response.',
     sent: 'Send the request to see exactly what went out.',
     timing: 'Send the request to see where the time went.',
+    network: 'Send the request to see how it travelled: the route, the connection and its security.',
     messages: 'Send to see the messages sent and received.',
   }
 
@@ -571,6 +594,15 @@
     const items: MenuItem[] = [
       ...(tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
       ...(tab === 'received' && tree && !headersShown ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
+      ...(readonly ? [] : requestItems()),
+    ]
+    if (r.table) items.push({ label: 'Copy as CSV', onselect: copyCsv })
+    return items
+  })
+  // What acts on the request the response came from: not offered for a call of a run.
+  const requestItems = (): MenuItem[] => {
+    if (!r) return []
+    return [
       { label: 'Pin as example…', separated: tab === 'received', onselect: pin },
       { label: 'Save body…', onselect: saveBody },
       { label: 'Compare with previous', title: 'How this response differs from the one sent before it: status, headers and body', onselect: () => comparePrevious() },
@@ -578,9 +610,7 @@
       ...exchanges.filter((e) => !e.current).slice(0, MAX_COMPARE).map((e) => ({ label: `Compare with ${e.label}`, title: 'How this response differs from that one', onselect: () => comparePrevious(e.id) })),
       { label: 'Copy for a bug report', title: 'The request and this response as Markdown, with credentials masked', onselect: copyReport },
     ]
-    if (r.table) items.push({ label: 'Copy as CSV', onselect: copyCsv })
-    return items
-  })
+  }
 
   async function pin() {
     ui.prompt({
@@ -611,7 +641,7 @@
 
 <!-- The actions on the picked value, on the line under it in the tree. -->
 {#snippet pickActions()}
-  <PickBar {view} {picked} pickedValue={tree ? pickedValue : xmlTree ? xmlPickedText : undefined} onextract={extract} onignore={tree && diffOn ? ignoreNow : undefined} onadded={(section) => { showResultsSection(view.node, section); openFooterTab('results') }} />
+  {#if !readonly}<PickBar {view} {picked} pickedValue={tree ? pickedValue : xmlTree ? xmlPickedText : undefined} onextract={extract} onignore={tree && diffOn ? ignoreNow : undefined} onadded={(section) => { showResultsSection(view.node, section); openFooterTab('results') }} />{/if}
 {/snippet}
 
 {#snippet timeline(rows: typeof view.pipeline)}
@@ -714,7 +744,7 @@
     {/if}
     <!-- Why a failed send failed: only for a response Flowi can explain (Go leaves the diagnosis out when the send was
          refused and the response is an older one), and outside the dimmed wrapper, which is for that older response. -->
-    {#if tab === 'received' && r.diagnosis}
+    {#if tab === 'received' && r.diagnosis && !readonly}
       {#key r.at}
         <DiagnosisCard {view} diagnosis={r.diagnosis} {onresend} {onfield} {onshowfield} onticket={view.showingHistory ? undefined : copyReport} onapplied={(label) => (applied = { label, fromId: exchanges[Math.max(exchangeAt, 0)]?.id ?? -1 })} />
       {/key}
@@ -731,7 +761,7 @@
         {#if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
         {#if r.size}<span class="fig num" title="Size of the response body">{r.size}</span>{/if}
         <span class="grow"></span>
-        {#if app.advanced}
+        {#if app.advanced && !readonly}
           <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: these open it. -->
           {#if view.kind === 'http'}
             <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><span class="k">Checks</span> <b class="num {chip.tone}">{checksFigure(chip)}</b></Button>
@@ -744,7 +774,7 @@
             <Button small variant="ghost" title="{extracted.title}. Open the values in the panel at the foot of the window" onclick={() => { showResultsSection(view.node, 'extract'); openFooterTab('results') }}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></Button>
           {:else if extracted}<span class="figure" title={extracted.title}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></span>{/if}
         {/if}
-        {#if problems}<Button small variant="ghost" danger aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}><Icon name="alert" size="xs" /> {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size="xs" /></Button>{/if}
+        {#if problems && !readonly}<Button small variant="ghost" danger aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}><Icon name="alert" size="xs" /> {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size="xs" /></Button>{/if}
       </div>
     {/if}
     <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
@@ -835,12 +865,12 @@
           <span class="grow"></span>
           {#if headerCount >= 8}<input class="narrow" type="search" placeholder="Filter headers" aria-label="Filter headers" bind:value={headerQuery} spellcheck="false" />{/if}
         {:else}
-          {#if tree || prettyShown || xmlTree}
+          {#if tree || prettyShown || xmlTree || textShown}
             <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
             {#if query && !xmlTree}
-              <span class="muted-note hitcount" role="status">{hits.length ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hits.length}${hits.length >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
-              <Button small variant="ghost" disabled={!hits.length} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
-              <Button small variant="ghost" disabled={!hits.length} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
+              <span class="muted-note hitcount" role="status">{hitCount ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hitCount}${hitCount >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
+              <Button small variant="ghost" disabled={!hitCount} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
+              <Button small variant="ghost" disabled={!hitCount} title="Next match (Enter)" onclick={() => goHit(false)}>↓</Button>
             {/if}
           {:else}<span class="grow"></span>{/if}
           <span class="formats"><Segmented label="Body format" items={formats} value={shape} onpick={pickFormat} /></span>
@@ -856,6 +886,10 @@
       {/if}
     {:else if tab === 'timing' && !r.phases.length}
       <EmptyState icon="clock" title="No timings" hint="This send did not record where its time went." />
+    {:else if tab === 'network' && !r.network.kind}
+      <EmptyState icon="globe" title="No network details" hint="This send did not record how it travelled." />
+    {:else if tab === 'network'}
+      <div class="body"><NetworkView net={r.network} /></div>
     {:else if tab === 'messages' && !r.messages.length}
       <EmptyState icon="stream" title="No messages" hint="Nothing was sent or received." />
     {:else if tab === 'timing'}
@@ -885,13 +919,13 @@
       <div class="body"><BodyMedia {r} onsave={saveBody} /></div>
     {:else if tab === 'received' && (tree || prettyShown)}
       {#if prettyShown}
-        <div class="body well pretty"><Code text={prettyText ?? ''} lang="json" /></div>
+        <div class="body well pretty"><Code text={prettyText ?? ''} lang="json" {found} at={hitAt} /></div>
       {:else}
       <div class="body well mono" role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
         {#key fold.epoch}
           <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} deep={smallBody} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
         {/key}
-        {#if !picked && !valueHint.seen}<p class="legend hint">Point at a value and press <b>+ check / extract</b>, or click it.</p>{/if}
+        {#if !picked && !valueHint.seen}<p class="legend hint">Click a value to check it or take it into a variable.</p>{/if}
         {#if treeMarks && marks && marks.total}<p class="legend">Marks: <b class="m-chg">~</b> changed · <b class="m-add">+</b> new · <b class="m-del">−</b> gone. Hover a changed value to see what it was.</p>{/if}
       </div>
       {/if}
@@ -899,8 +933,6 @@
         <section class="valuepanel" aria-label="The picked value">
           <header>
             <code class="path">{picked}</code>
-            <CopyButton small variant="ghost" text={valueView.text} what="the value" label="Copy value" />
-            {#if valueView.pretty}<CopyButton small variant="ghost" text={valueView.pretty} what="the value, laid out" label="Copy laid out" />{/if}
           </header>
           {#if valueView.jwt}
             <p class="muted-note">A JSON Web Token, read open. Its signature is not checked here.</p>
@@ -927,9 +959,11 @@
           </div>
         {/each}
       </div>
+    {:else if tab === 'sent'}
+      <SentView parts={r.sent} kind={view.kind} />
     {:else}
       <div class="body">
-        <Parts parts={tab === 'received' ? received : r.sent} />
+        <Parts parts={received} findIn={textShown ? codePart : undefined} {found} at={hitAt} />
       </div>
     {/if}
     </div>

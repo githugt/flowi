@@ -22,25 +22,28 @@ type SavedValueView struct {
 // live in memory: they are gone when Flowi closes.
 func (s *RequestService) SavedValues(node string) []SavedValueView {
 	out := []SavedValueView{}
-	s.with(node, func(o *openRequest) {
-		for _, v := range s.app.backend.SavedValues(o.req.Target()) {
+	if t, _, ok := s.targetOf(node); ok {
+		for _, v := range s.app.backend.SavedValues(t) {
 			out = append(out, SavedValueView{Name: v.Name, Scope: v.Scope, Value: savedText(v.Value)})
 		}
-	})
+	}
 	return out
 }
 
 // ForgetSaved drops one kept value of the request's view: scope is request, collection or global.
 func (s *RequestService) ForgetSaved(node, scope, name string) {
-	s.with(node, func(o *openRequest) { s.app.backend.ForgetSaved(scope, o.req.Target(), name) })
+	if t, _, ok := s.targetOf(node); ok {
+		s.app.backend.ForgetSaved(scope, t, name)
+	}
 }
 
 // ClearSaved drops every value kept for this request's collection, its own and its requests', and says how many went.
 // Global values belong to no collection: ForgetSaved drops those one at a time.
 func (s *RequestService) ClearSaved(node string) int {
-	n := 0
-	s.with(node, func(o *openRequest) { n = s.app.backend.ClearSaved(o.req.Target().Collection) })
-	return n
+	if t, _, ok := s.targetOf(node); ok {
+		return s.app.backend.ClearSaved(t.Collection)
+	}
+	return 0
 }
 
 // savedText writes a kept value as one short line.

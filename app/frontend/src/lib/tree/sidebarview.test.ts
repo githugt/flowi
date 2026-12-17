@@ -90,8 +90,8 @@ describe('leavesOf, countLeaves and subtitle', () => {
 })
 
 describe('sectionsFor', () => {
-  it('shows all three sections, or only the part a rail icon stands for', () => {
-    expect(sectionsFor('')).toEqual(['requests', 'flows', 'environments'])
+  it('shows all four sections, or only the part a rail icon stands for', () => {
+    expect(sectionsFor('')).toEqual(['requests', 'flows', 'environments', 'tools'])
     expect(sectionsFor('collections')).toEqual(['requests'])
     expect(sectionsFor('flows')).toEqual(['flows'])
     expect(sectionsFor('environments')).toEqual(['environments'])

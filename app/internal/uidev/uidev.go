@@ -271,6 +271,8 @@ func (b *Backend) Send(_ context.Context, t flowi.RequestTarget, _ flowi.SendOpt
 	rec, status := responseOf(t.Request)
 	if t.Request == "R-create" {
 		rec, status = b.desk.answer(rec)
+		rec.Request = madeUpOrder(rec.Request)
+		rec.Body.RawSize, rec.Body.Encoding = rec.Body.Size/3, "gzip" // it came compressed
 	}
 	rec.Version = "1"
 	rec.At = time.Now()
@@ -355,8 +357,44 @@ func responseOf(id model.ID) (engine.Record, engine.Status) {
 	case "R-orders":
 		rec.Request.URL = "https://staging.shop.example/orders"
 		rec.Body = engine.Body{JSON: map[string]any{"items": []any{map[string]any{"id": "o-1", "total": 19.9}, map[string]any{"id": "o-2", "total": 4.5}}}, ContentType: "application/json", Size: 80}
+	case "M-grpc": // a call over TLS that the server answers with a status
+		rec.Status, rec.Kind, rec.Proto, rec.Outcome = 0, engine.KindGRPC, "grpc", engine.OutcomeOK
+		rec.Request = engine.SentRequest{Method: model.ProtocolVerbGRPC, URL: "grpcs://orders.shop.example:443/example.ExampleService/GetExample"}
+		rec.GRPCCode, rec.GRPCMessage = "OK", ""
+		rec.Timings = engine.Timings{Connect: 31 * time.Millisecond, TLS: 22 * time.Millisecond, Total: 96 * time.Millisecond}
+		rec.Network = madeUpNetwork()
+		rec.Network.Wrote, rec.Network.TLS.ServerName = 0, "orders.shop.example"
+		at := time.Now()
+		rec.Messages = []engine.RecordMessage{
+			{Direction: "sent", At: at, Body: engine.Body{Text: `{"id":"o-3"}`, Size: 12}},
+			{Direction: "received", At: at.Add(40 * time.Millisecond), Body: engine.Body{Text: `{"id":"o-3","total":39.8}`, ContentType: "application/json", JSON: map[string]any{"id": "o-3", "total": 39.8}, Size: 25}},
+		}
+		rec.Body = rec.Messages[1].Body
+	case "M-mqtt":
+		at := time.Now()
+		rec.Status, rec.Kind, rec.Proto, rec.Outcome = 0, engine.KindAsync, model.ProtocolMQTT, engine.OutcomeTimeout
+		rec.Request = engine.SentRequest{Method: "MQTT", URL: "mqtt://broker:1883/sensors/temp"}
+		rec.Timings = engine.Timings{Connect: 14 * time.Millisecond, Total: 5 * time.Second}
+		rec.Network = &engine.Network{Remote: "198.51.100.5:1883", Local: "192.0.2.15:47212"}
+		rec.Messages = []engine.RecordMessage{
+			{Direction: "received", At: at, Body: engine.Body{Text: `{"c":21.4}`, Size: 10}},
+			{Direction: "received", At: at.Add(2 * time.Second), Body: engine.Body{Text: `{"c":21.6}`, Size: 10}},
+		}
+		rec.Body = rec.Messages[0].Body
+	case "M-pg":
+		rec.Status, rec.Kind, rec.Proto, rec.Outcome = 0, engine.KindDataset, "postgres", engine.OutcomeOK
+		rec.Request = engine.SentRequest{Method: "POSTGRES", URL: "postgres://app:••••••@db.example:5432/shop"}
+		rec.Timings = engine.Timings{Total: 14 * time.Millisecond}
+		rec.Network = madeUpNetwork()
+		rec.Network.Remote, rec.Network.TLS.ALPN, rec.Network.TLS.ServerName = "198.51.100.9:5432", "", "db.example"
+		rows := []any{map[string]any{"id": 1, "total": 120}, map[string]any{"id": 2, "total": 340}}
+		rec.Body = engine.Body{JSON: map[string]any{"columns": []any{"id", "total"}, "rows": rows, "row_count": 2, "truncated": false}, Size: 90}
 	case "R-create":
+		rec.Network = madeUpNetwork()
 		rec.Status = 201
+		rec.Timings = engine.Timings{DNS: 9 * time.Millisecond, Connect: 18 * time.Millisecond, TLS: 34 * time.Millisecond, TTFB: 182 * time.Millisecond, Total: 197 * time.Millisecond}
+		rec.Network.Wrote = 62 * time.Millisecond
+		rec.Body.RawSize, rec.Body.Encoding = 24, "gzip"
 		rec.Request = engine.SentRequest{Method: "POST", URL: "https://staging.shop.example/orders"}
 		rec.Body = engine.Body{JSON: map[string]any{"id": "o-3", "total": 39.8}, ContentType: "application/json", Size: 30}
 	case "R-pay":
@@ -432,4 +470,38 @@ func paced(events []engine.Event, pause time.Duration) <-chan engine.Event {
 		}
 	}()
 	return ch
+}
+
+// madeUpOrder gives the "Create an order" send the headers and the body a real one has, so the Request sent tab has a
+// table to filter and a body to read: nine headers (the credential masked, as the engine masks it) and a JSON body.
+func madeUpOrder(req engine.SentRequest) engine.SentRequest {
+	req.Header = []engine.Header{
+		{Name: "Accept", Value: "application/json"},
+		{Name: "Accept-Encoding", Value: "gzip, br"},
+		{Name: "Authorization", Value: "Bearer ••••••"},
+		{Name: "Content-Length", Value: "92"},
+		{Name: "Content-Type", Value: "application/json"},
+		{Name: "Idempotency-Key", Value: "7f3c2a10-5b1e-4c55-9d0a-0f2c8f6a41de"},
+		{Name: "User-Agent", Value: "Flowi/dev"},
+		{Name: "X-Request-Id", Value: "req-0042"},
+		{Name: "X-Tenant", Value: "demo-shop"},
+	}
+	text := "{\"items\":[{\"sku\":\"A-100\",\"qty\":2}],\"currency\":\"EUR\",\"note\":\"leave at the door\"}"
+	req.Body = &engine.Body{Text: text, ContentType: "application/json", Size: int64(len(text))}
+	return req
+}
+
+// madeUpNetwork is the connection a send over TLS to the demo host had: where the name led, what the handshake agreed on
+// and the chain the server showed, so the Network tab has something to lay out.
+func madeUpNetwork() *engine.Network {
+	now := time.Now()
+	return &engine.Network{
+		Host: "staging.shop.example", Addrs: []string{"203.0.113.40", "203.0.113.41", "2001:db8::40"}, Remote: "203.0.113.40:443", Local: "192.0.2.15:51822",
+		Wrote: 41 * time.Millisecond,
+		TLS: &engine.TLSRecord{Version: "TLS 1.3", Cipher: "TLS_AES_128_GCM_SHA256", ALPN: "h2", ServerName: "staging.shop.example", Verified: true, Chain: []engine.CertRecord{
+			{Subject: "CN=*.shop.example", Issuer: "C=US, O=Example Trust, CN=Example CA R3", NotBefore: now.AddDate(0, 0, -9), NotAfter: now.AddDate(0, 0, 81), Key: "EC P-256", Signature: "ECDSA-SHA384", Names: []string{"*.shop.example", "shop.example"}},
+			{Subject: "C=US, O=Example Trust, CN=Example CA R3", Issuer: "C=US, O=Example Trust, CN=Example Root", NotBefore: now.AddDate(-1, 0, 0), NotAfter: now.AddDate(3, 0, 0), Key: "EC P-384", Signature: "ECDSA-SHA384"},
+			{Subject: "C=US, O=Example Trust, CN=Example Root", Issuer: "C=US, O=Example Trust, CN=Example Root", NotBefore: now.AddDate(-6, 0, 0), NotAfter: now.AddDate(9, 0, 0), Key: "EC P-384", Signature: "ECDSA-SHA384"},
+		}},
+	}
 }

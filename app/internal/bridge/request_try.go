@@ -133,29 +133,30 @@ type RouteChoiceView struct {
 // it, each step after it in the same list that no arrow from that outcome leads to yet. Empty when no flow sends the request.
 func (s *RequestService) RouteChoices(node, outcome string) []RouteChoiceView {
 	out := []RouteChoiceView{}
-	s.with(node, func(o *openRequest) {
-		t := o.req.Target()
-		for _, c := range s.app.backend.Collections() {
-			if c.Manifest.ID != t.Collection {
+	t, _, ok := s.targetOf(node)
+	if !ok {
+		return out
+	}
+	for _, c := range s.app.backend.Collections() {
+		if c.Manifest.ID != t.Collection {
+			continue
+		}
+		routes := vm.OutcomeRoutes(c, t.Request)
+		for _, src := range vm.RouteSources(c, t.Request) {
+			if !src.Offers(outcome) {
 				continue
 			}
-			routes := vm.OutcomeRoutes(c, t.Request)
-			for _, src := range vm.RouteSources(c, t.Request) {
-				if !src.Offers(outcome) {
+			for _, to := range src.Targets {
+				if slices.ContainsFunc(routes, func(r vm.OutcomeRoute) bool {
+					return r.Outcome == outcome && r.Flow == src.FlowLabel && r.From == src.From.Name && r.To == to.Name
+				}) {
 					continue
 				}
-				for _, to := range src.Targets {
-					if slices.ContainsFunc(routes, func(r vm.OutcomeRoute) bool {
-						return r.Outcome == outcome && r.Flow == src.FlowLabel && r.From == src.From.Name && r.To == to.Name
-					}) {
-						continue
-					}
-					out = append(out, RouteChoiceView{FlowNode: "f:" + string(c.Manifest.ID) + ":" + string(src.Flow), FlowLabel: src.FlowLabel,
-						From: src.From.ID, FromName: src.From.Name, To: to.ID, ToName: to.Name})
-				}
+				out = append(out, RouteChoiceView{FlowNode: "f:" + string(c.Manifest.ID) + ":" + string(src.Flow), FlowLabel: src.FlowLabel,
+					From: src.From.ID, FromName: src.From.Name, To: to.ID, ToName: to.Name})
 			}
 		}
-	})
+	}
 	return out
 }
 

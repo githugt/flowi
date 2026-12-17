@@ -4,6 +4,7 @@
   // Before: seven hand-made bars with their own padding and badges, most without arrow keys, some without a tab role.
   import type { Snippet } from 'svelte'
   import { tabKeyTarget } from '$lib/keys/tabkeys'
+  import Icon from '../display/Icon.svelte'
 
   export interface TabItem {
     id: string
@@ -16,6 +17,10 @@
     disabled?: boolean
     /** Something follows the label through `after` (a dot, a pill), so the tab is wider than its words. */
     mark?: boolean
+    /** An icon in place of the words (the label is still what a screen reader and the tooltip say). The tab in front is a tinted pill, not a line. */
+    icon?: string
+    /** The tab is a small pill of its own, with the words (a status in a bar, such as Problems). */
+    chip?: boolean
   }
 
   let {
@@ -77,9 +82,12 @@
       aria-selected={active === t.id}
       tabindex={t.id === stop ? 0 : -1}
       class:on={active === t.id}
+      class:icon={!!t.icon}
+      class:chip={t.chip}
       disabled={t.disabled}
       title={t.title}
-      onclick={() => onpick(t.id)}>{t.label}{#if t.count !== undefined}<span class="count" class:fail={t.tone === 'fail'}>{t.count}</span>{/if}{#if after}{@render after(t)}{/if}</button>
+      aria-label={t.icon ? t.label : undefined}
+      onclick={() => onpick(t.id)}>{#if t.icon}<Icon name={t.icon} size="md" />{:else}{t.label}{/if}{#if t.count !== undefined}<span class="count" class:fail={t.tone === 'fail'}>{t.count}</span>{/if}{#if after}{@render after(t)}{/if}</button>
   {/each}
   {#if children}<span class="grow"></span>{@render children()}{/if}
 </div>
@@ -101,6 +109,13 @@
   button:disabled { opacity: var(--op-disabled); cursor: default; }
   .count { color: var(--text); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); }
   .count.fail { background: var(--fail-t); color: var(--fail-text); font-weight: var(--fw-bold); }
+  /* An icon tab: the tab in front is a tinted pill, and a count sits on it as a small badge. */
+  .tabs button.icon { align-items: center; gap: var(--sp-1); margin: 0; border-bottom: 0; border-radius: var(--r-md); padding: var(--sp-1) var(--sp-1-5); }
+  .tabs.bare button.icon { align-self: center; }
+  .tabs button.icon.on { background: var(--tint-sel); }
+  /* A chip tab: a pill with its words, and the count inside it. */
+  .tabs button.chip { align-self: center; border-bottom: 0; border-radius: var(--r-pill); background: var(--tint-hover); padding: var(--sp-0-5) var(--sp-2-5); }
+  .tabs button.chip.on { background: var(--tint-sel); }
   .grow { flex: 1; }
   .tabs.vertical { flex-direction: column; align-items: stretch; border-bottom: 0; }
   .vertical button { align-items: center; justify-content: space-between; padding: var(--sp-1-5) var(--sp-2); margin-bottom: 0; border-bottom: 0; border-radius: var(--r-md); text-align: left; }

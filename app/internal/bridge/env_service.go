@@ -53,10 +53,14 @@ type EnvironmentService struct {
 	app  *App
 	envs map[string]*vm.Environment // by tree node id; used on the actor only
 
-	usedMu  sync.Mutex
-	usedGen uint64 // the workspace generation usedNames was worked out for
-	usedOK  bool
-	used    []string
+	// providers are the secret provider names of the personal settings, as last read. They come from the library, so they
+	// are read off the actor (providerNames) and the views built on it use this copy.
+	provMu    sync.Mutex
+	providers []string
+	usedMu    sync.Mutex
+	usedGen   uint64 // the workspace generation usedNames was worked out for
+	usedOK    bool
+	used      []string
 }
 
 // Open opens the environment of a tree node, or returns the one already
@@ -64,9 +68,10 @@ type EnvironmentService struct {
 func (s *EnvironmentService) Open(node string) (EnvView, error) {
 	var v EnvView
 	var err error
+	s.readProviders()
 	s.app.actor.Do(func() {
 		if e, ok := s.envs[node]; ok {
-			v = envViewOf(node, e)
+			v = s.viewOf(node, e)
 			return
 		}
 		n := s.app.workspace.Node(node)
@@ -75,10 +80,10 @@ func (s *EnvironmentService) Open(node string) (EnvView, error) {
 			return
 		}
 		e := vm.NewEnvironment(s.app.backend, s.app.worker, s.app.workspace.Environment(), n.File)
-		e.OnChange(func() { s.app.emit("environment", envViewOf(node, e)) })
+		e.OnChange(func() { s.app.emit("environment", s.viewOf(node, e)) })
 		e.OnSaved(s.app.workspace.Load) // nothing watches the environments directory
 		s.envs[node] = e
-		v = envViewOf(node, e)
+		v = s.viewOf(node, e)
 	})
 	return v, err
 }
@@ -87,6 +92,7 @@ func (s *EnvironmentService) Open(node string) (EnvView, error) {
 func (s *EnvironmentService) Close(node string) { s.app.actor.Do(func() { delete(s.envs, node) }) }
 
 func (s *EnvironmentService) with(node string, f func(e *vm.Environment)) {
+	s.readProviders()
 	s.app.actor.Do(func() {
 		if e, ok := s.envs[node]; ok {
 			f(e)
@@ -140,12 +146,38 @@ func (s *EnvironmentService) Revert(node string) {
 	s.with(node, func(e *vm.Environment) { e.Revert() })
 }
 
+// readProviders reads the provider names from the personal settings. It calls the library, so it runs off the actor, before
+// the step that builds a view: a view built on the actor takes what this kept.
+// Before: the view read the settings itself, on the actor.
+func (s *EnvironmentService) readProviders() {
+	names := vm.SecretProviderNames(s.app.backend)
+	s.provMu.Lock()
+	s.providers = names
+	s.provMu.Unlock()
+}
+
+// providerNames is what readProviders last read, never nil.
+func (s *EnvironmentService) providerNames() []string {
+	s.provMu.Lock()
+	defer s.provMu.Unlock()
+	return append([]string{}, s.providers...)
+}
+
+// viewOf is the open environment e as its screen shows it. It runs on the actor and calls no library function.
+func (s *EnvironmentService) viewOf(node string, e *vm.Environment) EnvView {
+	v := envViewOf(node, e)
+	v.Providers = s.providerNames()
+	v.ProvidersNote = vm.SecretProvidersNote(v.Providers)
+	return v
+}
+
+// envViewOf is the view without the providers, which the service adds (they come from the settings, off the actor).
 func envViewOf(node string, e *vm.Environment) EnvView {
 	rows := make([]EnvRow, 0)
 	for _, r := range e.Rows() {
 		rows = append(rows, EnvRow{Name: r.Name, Value: r.Value, Secret: r.Secret, SecretSet: r.SecretSet, Override: r.Override, Kind: string(r.Kind), Provider: r.Provider, Ref: r.Ref})
 	}
-	return EnvView{Node: node, Name: e.Name(), Rows: rows, Colour: e.Colour(), Protected: e.Protected(), Colours: model.EnvColours(), Extends: e.Extends(), Bases: bases(e), Dirty: e.Dirty(), OnDisk: e.ChangedOnDisk(), NeedsDrop: e.NeedsDropConfirm(), Error: e.Err(), Providers: e.Providers(), ProvidersNote: e.ProvidersNote()}
+	return EnvView{Node: node, Name: e.Name(), Rows: rows, Colour: e.Colour(), Protected: e.Protected(), Colours: model.EnvColours(), Extends: e.Extends(), Bases: bases(e), Dirty: e.Dirty(), OnDisk: e.ChangedOnDisk(), NeedsDrop: e.NeedsDropConfirm(), Error: e.Err()}
 }
 
 // bases is never nil, so the front end can loop over it.

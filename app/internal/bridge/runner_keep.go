@@ -39,6 +39,8 @@ func (s *RunnerService) SaveAsFlow(name string) (RunWindow, error) {
 			err = errors.New("a run is going: stop it first")
 		case x.kept != nil:
 			err = errors.New("this is kept as a flow already: update it instead")
+		case len(x.run.Reach()) > 0:
+			err = errors.New("these requests are of more than one collection, and a flow can name only requests of its own collection: untick the others to keep it as a flow")
 		default:
 			x.name = strings.TrimSpace(name)
 			if path = vm.FlowPathOf(x.name); path == "" {

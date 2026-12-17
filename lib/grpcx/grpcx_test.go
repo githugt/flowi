@@ -497,3 +497,36 @@ func TestRun_should_name_the_protobuf_type_of_each_message(t *testing.T) {
 		t.Fatalf("types %q and %q", res.Messages[0].Type, res.Messages[1].Type)
 	}
 }
+
+func TestRun_should_say_where_it_connected_and_what_the_TLS_handshake_agreed_on(t *testing.T) {
+	creds, clientTLS := selfSignedCreds(t)
+	f := startServer(t, true, creds)
+	c := call(f, "acme.orders.v1.Orders/Get", `{"id": "3"}`)
+	c.Server = "grpcs://" + f.Addr
+	c.TLS = clientTLS
+
+	res, err := grpcx.Run(t.Context(), c)
+
+	if err != nil || res.Conn == nil {
+		t.Fatalf("err %v conn %+v", err, res.Conn)
+	}
+	if res.Conn.Remote != f.Addr || res.Conn.Local == "" {
+		t.Fatalf("addresses %+v, want the server %s", res.Conn, f.Addr)
+	}
+	if tl := res.Conn.TLS; tl == nil || !strings.HasPrefix(tl.Version, "TLS 1.") || tl.ALPN != "h2" || len(tl.Chain) == 0 {
+		t.Fatalf("TLS %+v", res.Conn.TLS)
+	}
+	if res.Handshake <= 0 {
+		t.Fatalf("handshake took %v", res.Handshake)
+	}
+}
+
+func TestRun_should_say_a_plaintext_call_had_no_TLS(t *testing.T) {
+	f := startServer(t, true, nil)
+
+	res, err := grpcx.Run(t.Context(), call(f, "acme.orders.v1.Orders/Get", `{"id": "3"}`))
+
+	if err != nil || res.Conn == nil || res.Conn.TLS != nil || res.Conn.Remote != f.Addr {
+		t.Fatalf("err %v conn %+v", err, res.Conn)
+	}
+}

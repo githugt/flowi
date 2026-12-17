@@ -13,6 +13,7 @@ import (
 	"github.com/githugt/flowi/lib/dataset"
 	"github.com/githugt/flowi/lib/dataset/readonly"
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/netwatch"
 	"github.com/githugt/flowi/lib/internal/nodes"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/vault"
@@ -236,6 +237,9 @@ func (x *execution) renderDataset(lenient bool) (builtDataset, diag.List) {
 		secret: x.r.secrets.derived, verbatim: lenient,
 	})
 	b.query.Timeout = x.cfg.timeout
+	if isNetworkDriver(b.query.Driver) {
+		b.query.Watch = netwatch.New()
+	}
 	b.query.AllowOutsideRoot = x.cfg.datasetOutside
 	d := x.version.SQL()
 	// datasets.read_only wins over everything that allows a write. Writing needs the personal setting AND the
@@ -340,7 +344,7 @@ func (x *execution) newDatasetRecord(b builtDataset, res dataset.Result, err err
 		RequestPath: x.c.request.Path, Version: x.version.Label, VersionSource: x.source, At: x.r.deps.Clock(),
 		Request: b.sent, Kind: KindDataset, Proto: b.query.Driver, Outcome: datasetOutcome(err), Overlay: x.c.overlayName(),
 		Timings:  Timings{Total: res.Duration},
-		Attempts: []AttemptRecord{{Duration: res.Duration}},
+		Attempts: []AttemptRecord{{Duration: res.Duration}}, Network: networkOf(b.query.Watch.Conn()),
 	}
 	if err != nil {
 		rec.Attempts[0].Error = x.r.secrets.String(err.Error())

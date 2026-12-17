@@ -65,6 +65,10 @@ type RunOptions struct {
 	// Draft runs this flow in place of the saved one (an editor's unsaved edits): it keeps the saved flow's id and
 	// file, so what the run reports belongs to the same flow. nil runs the file as saved.
 	Draft *model.Flow
+	// Reach lists collections, by id, whose requests and flows a draft may name by collection id although its own collection
+	// does not depend on them, in Flows.Try only: the Runner puts requests of several collections in one run. Nothing is
+	// declared in any file. A caller sets it only for requests a person chose; the command line never does.
+	Reach []model.ID
 	// DraftRequests stand in for the saved requests of the same id, in Flows.Try only: requests as the author of the
 	// draft is about to write them. Nothing of them is written.
 	DraftRequests []model.Request

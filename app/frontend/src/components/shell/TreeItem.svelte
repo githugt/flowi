@@ -29,8 +29,10 @@
   // section: the part of the sidebar the row is in; a collection is in two (Requests and Flows), so its fold is kept
   // for each. flat: the list view, a row with its place under its name, and no folding.
   let { node, depth, parent, tint = '', query = '', section = '', flat = false, pos = 0, size = 0 }: { node: RowNode; depth: number; parent?: RowNode; tint?: string; query?: string; section?: SectionId | ''; flat?: boolean; /** Its place among the rows beside it, and how many there are (1-based): what a screen reader says as "3 of 9". */ pos?: number; size?: number } = $props()
-  // Each level indents by this much; the guide line under a group sits at the middle of its chevron.
-  const INDENT = 12
+  // Each level indents by this much (the mockup's 14); the guide line under a group sits at the middle of its chevron.
+  // A request has no chevron, so its chip starts at the row's own padding, level with the chevron of a folder beside it.
+  // Before: it kept an empty slot where the chevron would be, which put the chip 20px in from the highlight's left edge.
+  const INDENT = 14
   const foldKey = $derived(node.kind === 'collection' && section ? `${section}|${node.id}` : node.id)
   const open = $derived(treeState.isOpen(foldKey))
   const shown = $derived(open || !!query)
@@ -225,10 +227,10 @@
     class:dropBefore={app.treeDrop?.id === node.id && !app.treeDrop.into && !app.treeDrop.after}
     class:dropAfter={app.treeDrop?.id === node.id && !app.treeDrop.into && app.treeDrop.after}
     class:dropInto={!!dropKind && app.treeDrop?.id === node.id && app.treeDrop.into}
-    data-tree-row={node.id} style:--tint={tint || undefined} data-markable={markable ? '' : undefined} data-drop={dropKind || undefined} style:padding-left={flat ? undefined : `${8 + depth * INDENT}px`}
+    data-tree-row={node.id} style:--tint={tint || undefined} data-markable={markable ? '' : undefined} data-drop={dropKind || undefined} style:margin-left={flat || !depth ? undefined : `${depth * INDENT}px`} style:width={flat || !depth ? undefined : `calc(100% - ${depth * INDENT}px)`}
     onclick={click} onkeydown={keys} onkeyup={keyup} oncontextmenu={contextmenu} onpointerdown={(e) => { hover.leave(); down(e) }} onpointermove={move} onpointerup={up} onpointercancel={up}
     onpointerenter={(e) => hover.enter(e.currentTarget, node.id)} onpointerleave={() => hover.leaveSoon()} onfocus={(e) => hover.enter(e.currentTarget, node.id)} onblur={() => hover.leave()}>
-    {#if !flat}<span class="twist" class:open={shown} aria-hidden="true">{#if branch}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>{/if}</span>{/if}
+    {#if !flat && branch}<span class="twist" class:open={shown} aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg></span>{/if}
     {#if isFolder}<span class="folder" aria-hidden="true"><Icon name="folder" size="sm" /></span>
     {:else if node.kind === 'collection' && node.scratch}<span class="folder" aria-hidden="true"><Icon name="note" size="sm" /></span>
     {:else if node.kind === 'environment'}<span class="folder" aria-hidden="true"><Icon name="globe" size="sm" /></span>
@@ -237,7 +239,7 @@
     {#if node.status}<StatusIcon mark={node.status} size="xs" />{/if}
     {#if markable && app.isDirty(node.id)}<span class="dirtydot" title="Unsaved changes" role="img" aria-label="Unsaved changes"></span>{/if}
     {#if node.kind === 'environment'}
-      {#if app.tree?.selected === node.label}<span class="active">Active</span>{/if}
+      {#if app.tree?.selected === node.label}<span class="flag">Active</span>{/if}
       {#if app.envIssues[node.id]}<span class="issues">{app.envIssues[node.id]} unresolved</span>{/if}
     {/if}
     {#if result}<span class="result pingmark {result}" title={result === 'passed' ? 'The last run passed' : 'The last run failed'} role="img" aria-label={result === 'passed' ? 'The last run passed' : 'The last run failed'}><Mark g={result === 'passed' ? '✓' : '✗'} /></span>{/if}
@@ -273,17 +275,17 @@
   .row {
     display: flex;
     align-items: center;
-    gap: var(--sp-1-5);
+    gap: var(--sp-2);
     width: 100%;
     text-align: left;
     background: none;
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: var(--r-lg);
     color: var(--text);
     font: inherit;
-    font-size: var(--fs-md);
+    font-size: calc(var(--fs-md) - 0.5px);
     height: var(--row-h);
-    padding-block: 0;
+    padding: 0 var(--sp-2);
     cursor: default;
   }
   .row.dragging { opacity: 0.5; }
@@ -293,7 +295,8 @@
   .row:hover { background: var(--tint-hover); }
   /* A mark is a tint and a ring, so it does not rest on the colour alone. */
   .row.marked { background: color-mix(in srgb, var(--accent) 32%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .row.active { background: var(--tint-sel); }
+  /* The open row is a tint with a ring in the accent, as the mockup draws it. */
+  .row.active { background: var(--tint-sel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
   /* The ring and the bar mark keyboard focus only; the open row is shown by its fill. */
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: inset 3px 0 0 var(--accent); }
   /* A collection reads a little stronger than the folders and requests under it. Only folders have the folder icon, so a
@@ -307,7 +310,8 @@
   .sub { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The star sits over the end of a collection's row: faint until the row is pointed at, then solid, and it stays when on. */
   .starslot { flex: none; width: 24px; }
-  .star { position: absolute; right: 2px; top: calc((var(--row-h) - 24px) / 2); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
+  /* 16px from the list's edge, as the mockup's, so the scrollbar (10px, over the edge when it shows) does not reach it. Before: 10px. */
+  .star { position: absolute; right: var(--sp-2); top: calc((var(--row-h) - 24px) / 2); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
   .item:hover > .star, .star:focus-within, .star.on { opacity: 1; }
   .star.on { color: var(--warn); }
   .star.on :global(.iconbtn) { color: var(--warn); }
@@ -318,15 +322,16 @@
   .label mark { background: none; color: var(--accent); font-weight: var(--fw-bold); }
   .dirtydot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: var(--sp-1); }
   /* An environment row: a green "Active" flag for the one sends use, and what is unresolved in it, at the row's end. */
-  .active { flex: none; margin-left: auto; padding: 1px var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: var(--fw-strong); color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+  /* Named flag, not active: the open row has the class active too, and this green pill was drawn on it (green, smaller type, a capsule). */
+  .flag { flex: none; margin-left: auto; padding: 1px var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: var(--fw-strong); color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
   .issues { flex: none; margin-left: auto; font-size: var(--fs-sm); color: var(--muted); }
-  .active + .issues { margin-left: var(--sp-1); }
+  .flag + .issues { margin-left: var(--sp-1); }
   .result { flex: none; font-size: var(--fs-sm); margin-left: var(--sp-1); transition: color var(--t-base) var(--ease-out); }
   .result.passed { color: var(--ok); }
   .result.failed { color: var(--fail-text); }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Wide enough for the longest short verb (KAFKA, PATCH) so the names after the pills line up. */
-  .method { flex: none; min-width: 48px; display: inline-flex; }
+  .method { flex: none; min-width: 36px; display: inline-flex; }
   /* A guide line down a group's children, shown while the pointer is over the tree. */
   .kids { position: relative; }
   .kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--guide); width: 1px; background: var(--line); opacity: 0; pointer-events: none; transition: opacity var(--t-base) var(--ease-out); }

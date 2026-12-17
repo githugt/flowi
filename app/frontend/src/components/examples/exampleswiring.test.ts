@@ -18,6 +18,25 @@ describe('examples wiring', () => {
     expect(editor).toContain('<ExamplesTab {view} />')
   })
 
+  it('should ask "Try a call" again when the list of examples changes, not only when the sample changes', () => {
+    // Before: only a change of the sample asked, so after an example was deleted, starred or added in the panel,
+    // "How it picked" and "Answers" went on describing the old files until the tab was reopened.
+    expect(list).toContain('<ExampleTry {node} kind={k} listed={list} />')
+    expect(tryout).toContain('void listed')
+  })
+
+  it('should not call the replayer ready when there is no example, but say what answers instead', () => {
+    expect(list).toContain("list.answer === 'saved'")
+    expect(list).toContain("list.answer === 'schema'")
+    expect(list).toContain("list.answer === 'nothing'")
+  })
+
+  it('should tell the replayer feed when an example is changed in the panel, since examples do not change the tree', () => {
+    // Before: the feed listed examples once per tree change, so a replayer tab left open kept the old chips.
+    for (const src of [list, example]) expect(src).toContain('exampleChanges.noted()')
+    expect(feed).toContain('void exampleChanges.count')
+  })
+
   it('should keep the open example and what was typed in it for the node, across a tab switch', () => {
     // Before: a tab switch would have shown the list again and dropped the unsaved edit.
     setNodeUi('r:ex', { example: { name: 'created', draft: null } })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canReorder, commandFor, dropTarget, filterGroups, footerLine, groupState, headline, resultText, runnableRow, wholeNumber, type RunnerGroup, type RunnerRow, type RunWindow } from './runner'
+import { callText, openCall, canReorder, commandFor, dropTarget, firstToShow, filterGroups, footerLine, groupState, headline, resultText, runnableRow, wholeNumber, type RunnerGroup, type RunnerRow, type RunWindow } from './runner'
 
 const row = (id: string, name: string, on = true): RunnerRow => ({ id, name, verb: 'GET', on, pos: 0, warn: '', write: false, result: null })
 const group = (name: string, steps: RunnerRow[]): RunnerGroup => ({ name, first: steps[0].id, ticked: steps.filter((s) => s.on).length, steps })
@@ -63,7 +63,7 @@ describe('reordering', () => {
 
 describe('results', () => {
   it('words a step that ran more than once with its passes and time', () => {
-    const r = { state: 'failed', millis: 1500, passed: 2, failed: 1, problem: '', code: '', lane: '' } as const
+    const r = { state: 'failed', millis: 1500, passed: 2, failed: 1, problem: '', code: '', lane: '', calls: 3 } as const
 
     expect(resultText(r)).toBe('2 of 3 passed · 1.5 s')
     expect(resultText({ ...r, state: 'skipped' })).toBe('not run')
@@ -100,5 +100,34 @@ describe('wholeNumber', () => {
     expect(wholeNumber('-4', 0, 10, 3)).toBe(0)
     expect(wholeNumber('', 1, 999, 7)).toBe(7)
     expect(wholeNumber('abc', 1, 999, 7)).toBe(7)
+  })
+})
+
+describe('the calls of a step', () => {
+  const call = (index: number, state: string, code = '', millis = 0, tries = 1) => ({ index, label: `Time ${index + 1}`, state, millis, code, problem: '', tries, sent: true })
+  const row = (id: string, state: string, calls: number, on = true) => ({ id, name: id, verb: 'GET', on, pos: 1, warn: '', write: false, result: { state, millis: 1, passed: 1, failed: 0, problem: '', code: '', lane: '', calls } })
+  const window = (steps: ReturnType<typeof row>[]) => ({ groups: [{ name: '', first: steps[0].id, ticked: steps.length, steps }] }) as unknown as RunWindow
+
+  const seq = (step: string, index: number, state: string) => ({ ...call(index, state), seq: 0, step, name: step, verb: 'GET', round: '' })
+
+  it('opens the call that was picked, else the first call of the step that failed, else its last', () => {
+    const rows = [seq('a', 0, 'passed'), seq('b', 0, 'passed'), seq('a', 1, 'failed'), seq('b', 1, 'passed')]
+    expect(openCall(rows, 'a', -1)).toBe(rows[2])
+    expect(openCall(rows, 'b', -1)).toBe(rows[3])
+    expect(openCall(rows, 'a', 0)).toBe(rows[0])
+    expect(openCall(rows, 'a', 5)).toBeUndefined()
+    expect(openCall(rows, '', -1)).toBeUndefined()
+    expect(openCall(rows, 'c', -1)).toBeUndefined()
+  })
+
+  it('words a call by its code, its tries and its time, leaving out what is not known', () => {
+    expect(callText(call(0, 'passed', '200', 1500))).toBe('200 · 1.5 s')
+    expect(callText(call(0, 'failed', '503', 20, 3))).toBe('503 · 3 tries · 20 ms')
+    expect(callText(call(0, 'skipped'))).toBe('')
+  })
+
+  it('opens the step that failed after a run, and none when nothing failed', () => {
+    expect(firstToShow(window([row('a', 'passed', 3), row('b', 'failed', 1), row('c', 'failed', 1)]))).toBe('b')
+    expect(firstToShow(window([row('a', 'passed', 1), row('b', 'passed', 3)]))).toBe('')
   })
 })

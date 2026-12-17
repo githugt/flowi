@@ -5,13 +5,14 @@ import { mainItems } from '$lib/menu/mainmenu'
 import { commandList } from '$lib/menu/commands'
 import rail from '../../components/shell/Rail.svelte?raw'
 import sidebar from '../../components/shell/Sidebar.svelte?raw'
+import tools from '../../components/shell/ToolsList.svelte?raw'
 
 // Before: about twenty destinations stood in one flat list, in a different order in the rail, the menus and the palette,
 // and the same screen had two names (Telemetry and Usage reporting).
 describe('the four areas', () => {
-  it('Given the screens Then each tool belongs to Build, Environments, Run or Quality, or to none', () => {
+  it('Given the screens Then each tool belongs to Runner, Build, Environments or Quality, or to none', () => {
     for (const s of screens) expect(s.area === undefined || AREAS.includes(s.area)).toBe(true)
-    expect(AREAS).toEqual(['Build', 'Environments', 'Run', 'Quality'])
+    expect(AREAS).toEqual(['Runner', 'Build', 'Environments', 'Quality'])
   })
   it('Given every tool of the rail Then it is in an area, so none is left outside the grouping', () => {
     const loose = screens.filter((s) => s.rail && s.id !== 'screen:settings' && !s.area)
@@ -31,7 +32,9 @@ describe('the four areas', () => {
     expect(headings.every((h) => AREAS.includes(h as never))).toBe(true)
     expect(new Set(headings).size).toBe(headings.length)
     expect(rail).toContain('areaTitle(t as Screen)')
-    expect(sidebar).toContain('areaTitle(t)')
+    // The sidebar lists them in its Tools section, each row naming its area on hover.
+    expect(sidebar).toContain('<ToolsList />')
+    expect(tools).toContain('areaTitle(t)')
   })
   it('Given the Linux menu Then it lists the areas, each with the names of its screens', () => {
     for (const area of AREAS) {

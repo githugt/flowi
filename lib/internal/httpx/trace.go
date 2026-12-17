@@ -5,6 +5,7 @@ package httpx
 import (
 	"context"
 	"crypto/tls"
+	"net"
 	"net/http/httptrace"
 	"sync"
 	"time"
@@ -37,10 +38,16 @@ type timing struct {
 	dnsStart, connectStart, tlsStart time.Time
 	dns, connect, tls                time.Duration
 	firstByte                        time.Time
+	start                            time.Time
+	wrote                            time.Duration
+	addrs                            []string
+	reused                           bool
+	idle                             time.Duration
+	remote, local                    string
 }
 
 func newTiming(now func() time.Time, onPhase func(Phase)) *timing {
-	return &timing{now: now, onPhase: onPhase}
+	return &timing{now: now, onPhase: onPhase, start: now()}
 }
 
 // phaseOrder numbers the phases in the order a request goes through them.
@@ -78,11 +85,12 @@ func (t *timing) phase(p Phase) {
 func withTrace(ctx context.Context, t *timing) context.Context {
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		DNSStart:             func(httptrace.DNSStartInfo) { t.mark(&t.dnsStart); t.phase(PhaseDNS) },
-		DNSDone:              func(httptrace.DNSDoneInfo) { t.since(&t.dns, t.dnsStart) },
+		DNSDone:              func(i httptrace.DNSDoneInfo) { t.since(&t.dns, t.dnsStart); t.resolved(i.Addrs) },
+		GotConn:              func(i httptrace.GotConnInfo) { t.connected(i) },
 		ConnectStart:         func(string, string) { t.mark(&t.connectStart); t.phase(PhaseConnect) },
 		ConnectDone:          func(string, string, error) { t.since(&t.connect, t.connectStart) },
 		TLSHandshakeStart:    func() { t.mark(&t.tlsStart); t.phase(PhaseTLS) },
-		WroteRequest:         func(httptrace.WroteRequestInfo) { t.phase(PhaseWaiting) },
+		WroteRequest:         func(httptrace.WroteRequestInfo) { t.since(&t.wrote, t.start); t.phase(PhaseWaiting) },
 		TLSHandshakeDone:     func(tls.ConnectionState, error) { t.since(&t.tls, t.tlsStart) },
 		GotFirstResponseByte: func() { t.mark(&t.firstByte); t.phase(PhaseReceiving) },
 	})
@@ -110,4 +118,34 @@ func (t *timing) result(start, end time.Time) Timings {
 		r.TTFB = t.firstByte.Sub(start)
 	}
 	return r
+}
+
+// resolved keeps the addresses the lookup gave, in order.
+func (t *timing) resolved(addrs []net.IPAddr) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.addrs = t.addrs[:0]
+	for _, a := range addrs {
+		t.addrs = append(t.addrs, a.String())
+	}
+}
+
+// connected keeps which connection carried the request: its addresses, and whether it was one already open.
+func (t *timing) connected(i httptrace.GotConnInfo) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.reused, t.idle = i.Reused, i.IdleTime
+	if i.Conn != nil {
+		t.remote, t.local = i.Conn.RemoteAddr().String(), i.Conn.LocalAddr().String()
+	}
+}
+
+// conn is what the trace saw of the connection; nil when it saw none (a transport that is not the network).
+func (t *timing) conn() *Conn {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.remote == "" {
+		return nil
+	}
+	return &Conn{Addrs: append([]string(nil), t.addrs...), Remote: t.remote, Local: t.local, Reused: t.reused, Idle: t.idle, Wrote: t.wrote}
 }

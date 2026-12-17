@@ -104,6 +104,8 @@ type Response struct {
 	Encoding  string // Content-Encoding that was decoded; "" if none or unknown
 	Redirects []Hop
 	Timings   Timings
+	// Conn is the connection that carried the request; nil when the transport was not the network (a replay).
+	Conn *Conn
 }
 
 // Attempt is one try at sending the request. Exactly one of Response and
@@ -251,7 +253,22 @@ func (c *Client) attempt(ctx context.Context, r Request, n int) Attempt {
 	}
 	got.Redirects = *hops
 	got.Timings = timing.result(start, c.opts.Clock())
+	got.Conn = c.connOf(timing, r, resp)
 	return Attempt{Response: got, Duration: got.Timings.Total}
+}
+
+// connOf is what the attempt's connection looked like: the trace's addresses, the proxy and the TLS the response came over.
+func (c *Client) connOf(t *timing, r Request, resp *http.Response) *Conn {
+	conn := t.conn()
+	if conn == nil {
+		return nil
+	}
+	conn.Host = hostOf(r.URL)
+	conn.TLS = TLSInfoOf(resp.TLS)
+	if u, err := url.Parse(r.URL); err == nil && c.opts.Proxy != nil {
+		conn.Proxy = proxyShown(c.opts.Proxy.ProxyFunc(), u)
+	}
+	return conn
 }
 
 func (c *Client) send(ctx context.Context, r Request) (*http.Response, error) {

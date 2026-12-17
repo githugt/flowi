@@ -12,6 +12,10 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as vm$0 from "../vm/models.js";
+
 /**
  * Restore brings back the last session's run log and response history (when
  * ui.keep_history is on) and returns the tab rows to open (when
@@ -22,6 +26,26 @@ export function Restore() {
     return $Call.ByID(2825168387).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
     }));
+}
+
+/**
+ * RestoreTabGroups returns the groups of the last session's tabs, to put on the tabs that Restore brought back. It is
+ * empty when the tabs are not restored.
+ * @returns {$CancellablePromise<vm$0.TabGroup[]>}
+ */
+export function RestoreTabGroups() {
+    return $Call.ByID(1526402522).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
+ * SaveTabGroups stores the groups of the open tabs, with the rows of each one's tabs.
+ * @param {vm$0.TabGroup[]} groups
+ * @returns {$CancellablePromise<void>}
+ */
+export function SaveTabGroups(groups) {
+    return $Call.ByID(3638981477, groups);
 }
 
 /**
@@ -45,3 +69,5 @@ export function ShowWelcome() {
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = vm$0.TabGroup.createFrom;
+const $$createType2 = $Create.Array($$createType1);

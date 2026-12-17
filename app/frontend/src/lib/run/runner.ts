@@ -24,6 +24,12 @@ export type RunnerResult = Opt<bridge.RunnerResultView, 'since'>
 
 export type RunnerAction = bridge.RunnerAction
 
+export type RunnerCallRow = bridge.RunnerCallRow
+
+export type RunnerSeqRow = bridge.RunnerSeqRow
+
+export type RunnerCallView = Opt<bridge.RunnerCallView, 'response'>
+
 export type RunWindow = bridge.RunWindow
 
 export type RunnerNeed = bridge.RunnerNeed
@@ -161,4 +167,26 @@ export function wholeNumber(text: string, min: number, max: number, fallback: nu
   const n = Math.trunc(Number(text.trim()))
   if (text.trim() === '' || !Number.isFinite(n)) return fallback
   return Math.min(max, Math.max(min, n))
+}
+
+/** The step to open once a run has ended: the first that failed, so the answer to "what went wrong" is on screen; "" when none did. */
+export function firstToShow(view: RunWindow): string {
+  return view.groups.flatMap((g) => g.steps).find((s) => s.on && s.result?.state === 'failed')?.id ?? ''
+}
+
+/**
+ * The call of the sequence that is open: the one picked, else, for a step picked in the list, its first that failed or its
+ * last; undefined when nothing is picked or the step has not run yet.
+ */
+export function openCall(rows: readonly RunnerSeqRow[], step: string, call: number): RunnerSeqRow | undefined {
+  if (!step) return undefined
+  const mine = rows.filter((r) => r.step === step)
+  if (call >= 0) return mine.find((r) => r.index === call)
+  return mine.find((r) => r.state === 'failed') ?? mine[mine.length - 1]
+}
+
+/** What a call's row says after its name: the code it came back with and how long it took. */
+export function callText(c: RunnerCallRow): string {
+  const tries = c.tries > 1 ? `${c.tries} tries` : ''
+  return [c.code, tries, c.millis > 0 ? millisText(c.millis) : ''].filter(Boolean).join(' · ')
 }

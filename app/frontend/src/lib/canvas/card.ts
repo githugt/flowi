@@ -66,7 +66,7 @@ export function typeIcon(type: string): string {
 /** The icon of a summary row (Face rows name theirs by key). */
 export function rowIcon(key: string): string {
   const icons: Record<string, string> = {
-    inputs: 'params', send: 'send', receive: 'stream', connection: 'binding', hooks: 'hooks', outcomes: 'checks',
+    inputs: 'params', send: 'send', receive: 'stream', connection: 'binding', hooks: 'hooks', outcomes: 'outcome',
     settings: 'settings', values: 'variables', checks: 'assert', steps: 'list', message: 'docs',
   }
   return icons[key] ?? 'list'

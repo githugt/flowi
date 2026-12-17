@@ -53,25 +53,25 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 	// The tools sit in four areas, named as the screens, the Linux menu and the command palette name them (screens.ts).
 	workspace := menu.AddSubmenu("Workspace")
 	add(workspace, menuAction{"Home", "", "home"}, menuAction{"", "", ""})
+	add(workspace.AddSubmenu("Runner"),
+		menuAction{"Replayer…", "", "replayer"},
+		menuAction{"Schedules…", "", "schedules"},
+		menuAction{"Tracing…", "", "tracing"},
+		menuAction{"", "", ""},
+		menuAction{"Run in CI…", "", "run-in-ci"},
+	)
 	add(workspace.AddSubmenu("Build"),
 		menuAction{"Import…", "CmdOrCtrl+I", "import"},
 		menuAction{"Collections…", "", "collections"},
-		menuAction{"Authentications…", "", "auths"},
-		menuAction{"Connections…", "", "connections"},
 		menuAction{"Blueprints…", "", "blueprints"},
 		menuAction{"Trash…", "", "trash"},
 	)
 	add(workspace.AddSubmenu("Environments"),
 		menuAction{"Secrets…", "", "secrets"},
+		menuAction{"Authentications…", "", "auths"},
+		menuAction{"Connections…", "", "connections"},
 		menuAction{"Manage environments…", "", "envmanage"},
 		menuAction{"Compare environments…", "", "envcompare"},
-	)
-	add(workspace.AddSubmenu("Run"),
-		menuAction{"Schedules…", "", "schedules"},
-		menuAction{"Replayer…", "", "replayer"},
-		menuAction{"Tracing…", "", "tracing"},
-		menuAction{"", "", ""},
-		menuAction{"Run in CI…", "", "run-in-ci"},
 	)
 	add(workspace.AddSubmenu("Quality"),
 		menuAction{"API coverage & contract…", "", "checks"},

@@ -29,6 +29,18 @@ export function Back() {
 }
 
 /**
+ * Call is one time the step ran, with what it sent and what came back.
+ * @param {string} id
+ * @param {number} index
+ * @returns {$CancellablePromise<$models.RunnerCallView>}
+ */
+export function Call(id, index) {
+    return $Call.ByID(1467927249, id, index).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * Cancel stops the run that is going. The step in flight is aborted and nothing after it is sent.
  * @returns {$CancellablePromise<void>}
  */
@@ -93,6 +105,21 @@ export function OpenFlow(node) {
 }
 
 /**
+ * OpenGroup starts a window for requests picked one by one, the requests of a group of tabs: rows are the tree rows of
+ * the tabs in the order they run, and title says where the run is from. They may be of different collections; a row that
+ * is not a request is left out. mode is as for Open.
+ * @param {string[]} rows
+ * @param {string} title
+ * @param {string} mode
+ * @returns {$CancellablePromise<$models.RunWindow>}
+ */
+export function OpenGroup(rows, title, mode) {
+    return $Call.ByID(1948417704, rows, title, mode).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * Reset puts the list back as it was when the window opened.
  * @returns {$CancellablePromise<$models.RunWindow>}
  */
@@ -123,6 +150,18 @@ export function SaveAsFlow(name) {
 export function ScheduleIt() {
     return $Call.ByID(4109540233).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
+    }));
+}
+
+/**
+ * Sequence is the calls of the run from the from-th on, in the order they ended: what happened, in sequence, step after step
+ * and time round after time round. The window asks for what it has not got yet, so a long run is not sent over and over.
+ * @param {number} $from
+ * @returns {$CancellablePromise<$models.RunnerSequence>}
+ */
+export function Sequence($from) {
+    return $Call.ByID(768738176, $from).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
     }));
 }
 
@@ -287,7 +326,7 @@ export function StartAgainstSaved(hosts, confirmed) {
  */
 export function Suggest(goal) {
     return $Call.ByID(4266017149, goal).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType3($result);
     }));
 }
 
@@ -351,11 +390,13 @@ export function View() {
  */
 export function Writes() {
     return $Call.ByID(1312857045).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType4($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.RunWindow.createFrom;
-const $$createType1 = $models.RunnerSuggestions.createFrom;
-const $$createType2 = $Create.Array($Create.Any);
+const $$createType1 = $models.RunnerCallView.createFrom;
+const $$createType2 = $models.RunnerSequence.createFrom;
+const $$createType3 = $models.RunnerSuggestions.createFrom;
+const $$createType4 = $Create.Array($Create.Any);
