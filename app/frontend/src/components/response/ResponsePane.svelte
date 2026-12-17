@@ -762,7 +762,7 @@
         <span class="verdict" class:pop={settling}><Status tone={headline.tone} large><span class="num">{r.code}</span>{#if headline.words}<span class="words">{headline.words}</span>{/if}</Status></span>
         {#if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
         {#if r.size}<span class="fig num" title="Size of the response body">{r.size}</span>{/if}
-        {#if app.advanced && r.facts && !r.hops.length}<span class="fig facts" title={FACTS_HELP}>{r.facts}</span>{/if}
+        {#if app.advanced && r.facts && !r.hops.length}<span class="fig how" title={FACTS_HELP}>{r.facts}</span>{/if}
         {#if app.advanced && exchanges.length < 2}<span class="fig num" title="When the response came">{r.at}</span>{/if}
         <span class="grow"></span>
         {#if app.advanced && !readonly}
@@ -807,7 +807,7 @@
       {#if app.advanced && r.origin}<span class="muted-note">{r.origin}</span>{/if}
       {#if app.advanced && r.facts && (r.hops.length || !showStrip)}
         {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size="xs" /></Button>
-        {:else}<span class="muted-note facts" title={FACTS_HELP}>{r.facts}</span>{/if}
+        {:else}<span class="muted-note how" title={FACTS_HELP}>{r.facts}</span>{/if}
       {/if}
       <!-- The picker's label already says the time; with one response the strip does. -->
       {#if app.advanced && !showStrip && exchanges.length < 2}<span class="muted-note">{r.at}</span>{/if}
@@ -982,7 +982,7 @@
   .strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); -webkit-user-select: text; user-select: text; }
   .verdict { display: inline-flex; }
   .verdict .words { font-weight: var(--fw-normal); }
-  .facts { cursor: help; }
+  .how { cursor: help; }
   .fig { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
   .fig.slow { color: var(--warn); }
   .fig.verySlow { color: var(--fail-text); }
