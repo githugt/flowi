@@ -79,7 +79,13 @@ func sidebarNotice(code diag.Code, what string, err error) Notice {
 func (s *WorkspaceService) loadSidebar() {
 	m := &s.memory
 	m.once.Do(func() {
-		m.store = vm.NewSessionStore(s.app.backend.SessionDir())
+		dir := s.app.backend.SessionDir()
+		if dir == "" {
+			// No session folder (tests, mostly): the sidebar is kept in memory only. Before: the store was made with
+			// the empty folder, so the sidebar was saved as sidebar.json in whatever folder the app ran in.
+			return
+		}
+		m.store = vm.NewSessionStore(dir)
 		m.writer = vm.NewSessionWriter(func(err error) {
 			s.app.emit("notice", sidebarNotice(diag.CodeSidebarSave, "favourites and recent list", err))
 		})

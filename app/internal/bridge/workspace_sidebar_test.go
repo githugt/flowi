@@ -50,6 +50,28 @@ func TestWorkspaceService_Given_a_star_and_opened_rows_When_the_app_restarts_The
 	}
 }
 
+// Before: with no session folder the sidebar was saved as sidebar.json in the folder the app ran in, so the tests left
+// one in app/internal/bridge.
+func TestWorkspaceService_Given_no_session_folder_When_a_collection_is_starred_Then_no_file_is_written_and_the_star_shows(t *testing.T) {
+	// Arrange
+	here := t.TempDir()
+	t.Chdir(here)
+	app, _ := sidebarApp(t, map[string]any{"ui.keep_history": true}, "")
+
+	// Act
+	app.Workspace().ToggleFavourite("c:C1")
+	app.Workspace().NoteOpened("r:C1:R3")
+	app.Shutdown()
+
+	// Assert
+	if left, _ := os.ReadDir(here); len(left) != 0 {
+		t.Fatalf("files written where the app ran: %v", left)
+	}
+	if view := app.Workspace().Sidebar(); !slices.Equal(view.Favourites, []string{"c:C1"}) {
+		t.Fatalf("favourites %v", view.Favourites)
+	}
+}
+
 // Before: n/a (new). Someone who keeps no history does not expect a list of what they opened on disk; their stars stay.
 func TestWorkspaceService_Given_history_is_not_kept_When_the_app_restarts_Then_only_the_stars_come_back(t *testing.T) {
 	dir := t.TempDir()
