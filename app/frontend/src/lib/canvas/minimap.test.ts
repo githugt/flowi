@@ -29,7 +29,7 @@ describe('minimapWorthIt', () => {
 })
 
 describe('the canvas', () => {
-  it('draws the minimap rectangle with a stroke that does not shrink, and Esc closes the box of the step and leaves it selected', async () => {
+  it('draws the minimap rectangle with a stroke that does not shrink, and Esc closes the box of the step first, then lets go of the selection', async () => {
     // @ts-ignore node module in a vitest-only test
     const { readFileSync } = await import('node:fs')
     const canvas = readFileSync(new URL('../../components/flow/Canvas.svelte', import.meta.url), 'utf8') as string
@@ -37,7 +37,9 @@ describe('the canvas', () => {
     expect(minimap).toContain('vector-effect: non-scaling-stroke')
     expect(minimap).toContain('x={mini.x}')
     // Before: Esc cleared the selection (`onselect('', false)`), so the card, the inspector and the side panel lost the step with the box.
-    expect(canvas).toContain('dismissedSel = dismissedFor(selection)\n      return')
+    expect(canvas).toContain('dismissedSel = dismissedFor(selection)\n        return')
+    // Before: Esc never let go of the selection, so a step stayed selected for good.
+    expect(canvas).toContain("if (selection.length && !open) {\n        onselect('', false)")
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checksFigure, headlineOf, extractedFigure } from './headline'
+import { checksFigure, headlineOf, extractedFigure, FACTS_HELP } from './headline'
 import pane from '../../components/response/ResponsePane.svelte?raw'
 
 describe('the response headline', () => {
@@ -35,8 +35,17 @@ describe('the response headline', () => {
     expect(pane.indexOf('class="strip"')).toBeLessThan(pane.indexOf('<header'))
     // outside the strip that scrolls: in a short pane it pushed the headers out of sight
     expect(pane.indexOf('class="strip"')).toBeLessThan(pane.indexOf('<div class="chrome">'))
+    // The status is a chip (a pill with its mark), and the strip is on every tab; a flat coloured word was tried and was too bland.
     expect(pane).toMatch(/<Status tone=\{headline\.tone\} large>/)
+    expect(pane).toContain('const showStrip = $derived(!!headline && !noReply)')
     expect(pane).toContain('aria-label="Results: {chip.text}"')
     expect(pane).not.toContain('class="rchip')
+  })
+})
+
+describe('the facts line', () => {
+  it('explains its codes on hover, since the line has no room to', () => {
+    expect(FACTS_HELP).toContain('br is Brotli')
+    expect(FACTS_HELP).toContain('the size on the wire, then once unpacked')
   })
 })

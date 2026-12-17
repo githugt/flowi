@@ -74,6 +74,18 @@ describe('edge geometry', () => {
     expect(g.dataArcs([{ from: 'a', to: 'b', label: 'token' }], new Set()).at(0)?.hot).toBe(false)
   })
 
+  it('draws a data arc with square corners, or as a curve when the step chose curved arrows', () => {
+    // Before: always a Bezier, so with squared arrows it was the one curved line on the canvas.
+    const data = [{ from: 'a', to: 'b', label: 'token' }]
+
+    const square = geom([a, b], []).dataArcs(data, new Set())[0].d
+    const curved = geom([a, b], [], {}, ['a']).dataArcs(data, new Set())[0].d
+
+    expect(square).not.toContain('C')
+    expect(square).toContain('Q')
+    expect(curved).toMatch(/ C/)
+  })
+
   it('draws a level curve between Start, End and their cards', () => {
     expect(curve(0, 10, 100, 10)).toBe('M0,10 C50,10 50,10 100,10')
   })

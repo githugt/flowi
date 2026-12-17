@@ -251,14 +251,17 @@
     <g class="note"><rect x="10" y="-34" width={w - 20} height="26" rx="8" /><text x="20" y="-17">{clipWidth(note, Math.floor((w - 40) / 6.2))}<title>{note}</title></text></g>
   {/if}
   {#if noting && toolbar}
-    <NoteField x={10} y={userNoteY - 2} w={Math.max(180, w - 20)} value={userNote} label="Note above the step" placeholder="A line about this step" onsave={(t) => { noting = false; onnote?.(t) }} oncancel={() => (noting = false)} />
+    <NoteField x={10} y={userNoteY - 2} w={Math.max(180, w - 20)} value={userNote} label="Note above the step" centred placeholder="A line about this step" onsave={(t) => { noting = false; onnote?.(t) }} oncancel={() => (noting = false)} />
   {:else if userNote}
-    <g class="usernote"><rect x="10" y={userNoteY} width={Math.min(w - 20, 20 + userNote.length * 6.4)} height="26" rx="8" /><text x="20" y={userNoteY + 17}>{clipWidth(userNote, Math.floor((w - 40) / 6.2))}<title>{userNote}</title></text></g>
+    <!-- Centred over the card; before, the note started at its left edge. -->
+    {@const pillW = Math.min(w - 20, 20 + userNote.length * 6.4)}
+    {@const pillX = (w - pillW) / 2}
+    <g class="usernote"><rect x={pillX} y={userNoteY} width={pillW} height="26" rx="8" /><text x={w / 2} y={userNoteY + 17} text-anchor="middle">{clipWidth(userNote, Math.floor((w - 40) / 6.2))}<title>{userNote}</title></text></g>
     {#if toolbar}
       <g class="noteX" role="button" tabindex="-1" aria-label="Remove the note" onpointerdown={(e) => e.stopPropagation()} onclick={() => onnote?.('')} onkeydown={() => {}}>
         <title>Remove the note</title>
-        <circle cx={10 + Math.min(w - 20, 20 + userNote.length * 6.4) + 4} cy={userNoteY + 13} r="9" />
-        <g class="xicon" transform={`translate(${10 + Math.min(w - 20, 20 + userNote.length * 6.4) - 2} ${userNoteY + 7})`}><Icon name="close" size="xs" /></g>
+        <circle cx={pillX + pillW + 4} cy={userNoteY + 13} r="9" />
+        <g class="xicon" transform={`translate(${pillX + pillW - 2} ${userNoteY + 7})`}><Icon name="close" size="xs" /></g>
       </g>
     {/if}
   {/if}
