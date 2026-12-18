@@ -90,6 +90,8 @@ class AppState {
   services = $state<ServiceState>(structuredClone(noServices))
   panels = $state.raw<Panels>({ log: [], logSeq: 0, problems: [], summary: '', history: [], opening: '' })
   error = $state('')
+  // Whether the request in front puts its response under it (the editor says so), so the footer's layout button knows which way it is.
+  responseStacked = $state(false)
   marked = $state<string[]>([])
   /** The row a dragged row would be put before or after (reordering the tree). */
   /** into: the dragged requests go inside the row (a collection or request folder), not beside it. */
@@ -702,7 +704,12 @@ class AppState {
       }
     } else if (n.kind === 'request') {
       try {
-        this.requests[n.id] = holdingReceived((await RequestService.Open(n.id)))
+        const before = this.requests[n.id]
+        const opened = holdingReceived((await RequestService.Open(n.id)))
+        // The code snippet is made a moment after the request opens, and its event can reach the window before the answer to Open does. That
+        // event holds the newer view (the snippet's text), so a first open keeps it instead of putting the older one, with an empty snippet, over it.
+        // Before: the Code tab and the URL bar's code button showed nothing until the format was changed.
+        if (before !== undefined || this.requests[n.id] === undefined) this.requests[n.id] = opened
       } catch (e) {
         this.error = errorText(e)
         return

@@ -155,6 +155,8 @@
           <strong>What it will do</strong>
           <ul>{#each preview as l}<li class={l.tone}>{l.text}</li>{/each}</ul>
         </div>
+        <!-- The examples it can serve are part of setting it up, so they stay under the settings; the calls it answers are the right-hand column. -->
+        <ExamplesFeed />
       </div>
       <div class="logcol">
         {#if view.recorded.count > 0}
@@ -165,7 +167,6 @@
             <p class="note">They are saved in the collection's requests folder. Find them in the sidebar under that folder.</p>
           </div>
         {/if}
-        <ExamplesFeed />
         <TrafficLog rows={view.traffic} addr={view.addr} />
       </div>
     </div>
@@ -178,7 +179,7 @@
   .bar { position: sticky; top: 0; display: flex; align-items: center; gap: var(--sp-2-5); padding: calc(var(--sp-3) + var(--sp-0-5)) 0 var(--sp-2-5); background: var(--bg); border-bottom: 1px solid var(--line); }
   .state { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-strong); }
   .cols { display: flex; flex-direction: column; gap: var(--sp-4); }
-  /* While it runs, the calls it answers are beside the settings, not below them. */
+  /* While it runs, the calls it answers are beside the settings (and the examples under them), not below. */
   .running .cols { flex-direction: row; align-items: flex-start; }
   .running .formcol { flex: none; width: 440px; }
   .running .logcol { flex: 1; min-width: 0; }

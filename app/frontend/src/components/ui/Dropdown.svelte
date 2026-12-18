@@ -26,7 +26,10 @@
   // as wide as the button at least.
   let at = $state<MenuAt>({ x: 0, y: 0 })
   let minW = $state(0)
-  const current = $derived(options.find((o) => o.value === value))
+  // A separator has a value of '' like "nothing picked" does: it is not an option, so it is never the current one.
+  // Before: the More menu (a separator between its two groups) took the separator for the choice, and so showed an empty
+  // button, and left room for a tick on every row of the menu.
+  const current = $derived(options.find((o) => !o.separator && o.value === value))
   // The button is named by what it is for and what it shows ("Method: GET"), not by the option alone. The tooltip is on
   // the button itself, where a screen reader finds it; it was on the wrapper around it.
   // Before: a Dropdown with only a title was announced by its chosen option alone ("GET, button"), or not at all.

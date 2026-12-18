@@ -11,6 +11,7 @@
   import type { Item } from '$lib/code/exprcomplete'
   import { checkNotes, checkStates, triedStates, type CheckOutcome, type CheckTry } from '$lib/checks/checks'
   import { debounced } from '$lib/app/debounce'
+  import { sectionTone } from '$lib/request/sectiontones'
   import type { Starter } from '$lib/checks/assertstarters'
 
   let {
@@ -133,7 +134,7 @@
   </div>
 {/if}
 {#if !local.length && !bulk && !rows}
-  <EmptyState icon="assert" title="No assertions" hint="A failing assertion fails the send." compact>
+  <EmptyState icon="assert" tone={sectionTone('Assert')} title="No assertions" hint="A failing assertion fails the send." compact>
     <Button onclick={add}>Add assertion</Button><Button onclick={startBulk}>Bulk edit</Button>
   </EmptyState>
 {/if}

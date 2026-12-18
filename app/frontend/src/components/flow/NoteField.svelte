@@ -3,13 +3,14 @@
   // keeps what was typed; Escape puts it back as it was.
   import { onMount } from 'svelte'
 
-  let { x, y, w, value = '', label, placeholder = '', onsave, oncancel }: {
+  let { x, y, w, value = '', label, placeholder = '', centred = false, onsave, oncancel }: {
     x: number
     y: number
     w: number
     value?: string
     label: string
     placeholder?: string
+    centred?: boolean // the typed text sits in the middle, as a note over a step does once it is kept
     onsave: (text: string) => void
     oncancel: () => void
   } = $props()
@@ -35,6 +36,7 @@
     bind:this={input}
     bind:value={text}
     class="field"
+    class:centred
     type="text"
     aria-label={label}
     {placeholder}
@@ -50,5 +52,6 @@
 </foreignObject>
 
 <style>
+  .field.centred { text-align: center; }
   .field { box-sizing: border-box; width: 100%; height: 28px; padding: 0 var(--sp-2-5); border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--panel); color: var(--text); font: inherit; font-size: var(--cv-md); outline: none; }
 </style>

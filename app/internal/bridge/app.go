@@ -50,32 +50,34 @@ type App struct {
 	// matrices are the matrix runs in progress, which a Cancel reaches by node.
 	matrices matrixRuns
 
-	tree       *WorkspaceService
-	flows      *FlowService
-	requests   *RequestService
-	envService *EnvironmentService
-	panels     *PanelsService
-	settings   *SettingsService
-	secrets    *SecretsService
-	manager    *ManagerService
-	system     *SystemService
-	importer   *ImportService
-	schedules  *SchedulesService
-	replayer   *ReplayerService
-	examples   *ExamplesService
-	blueprints *BlueprintsService
-	auths      *AuthsService
-	trash      *TrashService
-	checks     *ChecksService
-	ci         *CIService
-	git        *GitService
-	collection *CollectionService
-	hooks      *HooksService
-	session    *SessionService
-	welcome    *WelcomeService
-	tracing    *TracingService
-	runner     *RunnerService
-	passphrase *PassphraseService
+	tree          *WorkspaceService
+	flows         *FlowService
+	requests      *RequestService
+	envService    *EnvironmentService
+	panels        *PanelsService
+	settings      *SettingsService
+	secrets       *SecretsService
+	manager       *ManagerService
+	system        *SystemService
+	importer      *ImportService
+	schedules     *SchedulesService
+	replayer      *ReplayerService
+	examples      *ExamplesService
+	blueprints    *BlueprintsService
+	auths         *AuthsService
+	trash         *TrashService
+	checks        *ChecksService
+	ci            *CIService
+	git           *GitService
+	collection    *CollectionService
+	hooks         *HooksService
+	session       *SessionService
+	welcome       *WelcomeService
+	tracing       *TracingService
+	runner        *RunnerService
+	passphrase    *PassphraseService
+	workspaceList *WorkspaceListService
+	workspaces    *WorkspaceList // nil when the app was built without it (tests)
 }
 
 // Option changes how NewApp builds the app.
@@ -86,6 +88,7 @@ type appOptions struct {
 	openProblems diag.List
 	opened       <-chan struct{}
 	wsFile       WorkspaceFile
+	workspaces   *WorkspaceList
 	specs        SpecOverlays
 	variables    CollectionVariables
 	connections  Connections
@@ -139,7 +142,7 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	ws := vm.NewWorkspace(b, w)
 	log, history := vm.NewRunLog(), vm.NewHistory()
 	a := &App{actor: actor, backend: b, worker: w, workspace: ws, emit: emit, log: log, history: history,
-		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, specs: o.specs, variables: o.variables, connections: o.connections}
+		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, workspaces: o.workspaces, specs: o.specs, variables: o.variables, connections: o.connections}
 	a.send.OnResult(a.problems.SetRun)
 	a.send.OnPrompt(a.promptPerson)
 	a.scheduler = vm.NewTimerScheduler(actor.Post)
@@ -191,6 +194,7 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.session = newSessionService(a, logger)
 	a.welcome = newWelcomeService(a)
 	a.passphrase = newPassphraseService(a)
+	a.workspaceList = &WorkspaceListService{app: a}
 	a.tracing = newTracingService(a, tracer) // after settings: it follows their changes
 	a.runner = newRunnerService(a)
 }

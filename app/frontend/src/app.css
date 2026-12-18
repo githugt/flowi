@@ -351,7 +351,10 @@ body {
 /* Development statuses (model.StatusColors): a status is drawn in one of these, never in a colour of its own, so every
    one can be held to 4.5:1 on every theme's frame, pane and panel (lib/tree/devstatus.test.ts). Each is light-dark(light, dark): one definition for the
    system theme and the chosen ones; the light half reads on the light themes. */
-:root { --st-gray: light-dark(#5b6472, #aab2c0); --st-blue: light-dark(#2459c7, #90b4ff); --st-sky: light-dark(#0a6b8f, #5fc3ee); --st-teal: light-dark(#0a7165, #3fc7b5); --st-green: light-dark(#17703f, #4fc58a); --st-amber: light-dark(#8a5a00, #e6b04a); --st-red: light-dark(#b42318, #ff9d93); --st-pink: light-dark(#b3306a, #f693bb); --st-purple: light-dark(#6a3fc0, #c3a9ff); }
+:root { --st-gray: light-dark(#5b6472, #aab2c0); --st-blue: light-dark(#2459c7, #90b4ff); --st-sky: light-dark(#0a6b8f, #5fc3ee); --st-teal: light-dark(#0a7165, #3fc7b5); --st-green: light-dark(#17703f, #4fc58a); --st-amber: light-dark(#8a5a00, #e6b04a); --st-red: light-dark(#b42318, #ff9d93); --st-pink: light-dark(#b3306a, #f693bb); --st-purple: light-dark(#6a3fc0, #c3a9ff);
+  /* The same five hues for icons, which are thin strokes and need more colour than text does: the --st-* set is pastel in the dark theme so that small words
+     stay readable on a tint. They hold 3:1 (the bar for a graphic) on the pane, the panel and the frame of every theme. */
+  --ic-blue: light-dark(#2459c7, #5b8cff); --ic-sky: light-dark(#0a78a8, #25b3f5); --ic-teal: light-dark(#08806f, #17c9a9); --ic-pink: light-dark(#c0286e, #f4568f); --ic-purple: light-dark(#6a3fc0, #a67bff); }
 
 /* Flows have a pill too. */
 :root { --v-FLOW: light-dark(#7e22ce, #e0b0ff); }

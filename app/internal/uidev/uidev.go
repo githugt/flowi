@@ -176,6 +176,8 @@ func Collection() model.Collection {
 	login.Versions[0].Assert = []string{"status == 200"}
 	orders := get("R-orders", "orders/list", "List orders", "GET", "{{env.base_url}}/orders", nil)
 	create := get("R-create", "orders/create", "Create an order", "POST", "{{env.base_url}}/orders", &model.Body{JSON: `{"sku": "A-100", "quantity": 2}`})
+	// Hooks to look at: one from the folder (every order request runs it first) and one of its own, after the response.
+	create.Hooks = model.Hooks{Post: []model.HookStep{{Inline: []model.Node{{ID: "note", Name: "Note the order id", Type: "log", Params: []model.Field{{Key: "value", Value: "{{order_id}}"}}}}}}}
 	pay := get("R-pay", "orders/pay", "Pay for an order", "POST", "{{env.base_url}}/orders/{{order_id}}/pay", &model.Body{JSON: `{"card": "tok_visa"}`})
 	health := get("R-health", "health", "Health", "GET", "{{env.base_url}}/health", nil)
 	cancel := get("R-cancel", "orders/cancel", "Cancel an order", "DELETE", "{{env.base_url}}/orders/{{order_id}}", nil)
@@ -211,9 +213,14 @@ func Collection() model.Collection {
 	}
 
 	return model.Collection{
-		Root:     "/demo",
+		Root: "/demo",
+		// Hook blueprints to add from a request's Hooks section.
+		Blueprints: []model.Blueprint{
+			{Meta: model.Meta{ID: "B-log", Name: "Log the response"}, Path: "hooks/log-response", Phase: "post", Body: model.Flow{Nodes: []model.Node{{ID: "log", Name: "Log the response", Type: "log", Params: []model.Field{{Key: "value", Value: "{{response.status}}"}}}}}},
+			{Meta: model.Meta{ID: "B-wait", Name: "Pause before sending"}, Path: "hooks/pause", Phase: "pre", Body: model.Flow{Nodes: []model.Node{{ID: "pause", Name: "Pause", Type: "delay", Params: []model.Field{{Key: "duration", Value: "300ms"}}}}}},
+		},
 		Manifest: model.Manifest{Meta: model.Meta{ID: "C-demo", Name: "Demo shop", Description: "The shop API: log in, order, pay."}, Variables: madeUpVariables(), File: "/demo/flowi.yaml", Statuses: []model.Status{{Name: "needs-design", Color: "purple", Icon: "bookmark"}}},
-		Folders:  []model.Folder{{Dir: "requests/orders", Status: "in-development", Tags: []string{"orders"}, File: "/demo/requests/orders/_folder.yaml"}},
+		Folders:  []model.Folder{{Dir: "requests/orders", Status: "in-development", Tags: []string{"orders"}, File: "/demo/requests/orders/_folder.yaml", Hooks: model.Hooks{Pre: []model.HookStep{{Inline: []model.Node{{ID: "desk", Name: "Wait for the order desk", Type: "delay", Params: []model.Field{{Key: "duration", Value: "200ms"}}}}}}}}},
 		Environments: []model.Environment{
 			{Meta: model.Meta{Name: "staging"}, File: "/demo/environments/staging.yaml", Vars: []model.EnvVar{{Name: "base_url", Value: "https://staging.shop.example"}, {Name: "password", Secret: true}, {Name: "retries", Value: "3"}, {Name: "region", Value: "eu"}}},
 			{Meta: model.Meta{Name: "local"}, File: "/demo/environments/local.yaml", Vars: []model.EnvVar{{Name: "base_url", Value: "http://localhost:8080"}, {Name: "retries", Value: "3", Kind: model.VarNumber}, {Name: "region", Value: "eu"}}},

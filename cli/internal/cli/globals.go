@@ -14,6 +14,7 @@ import (
 // GlobalOptions are the persistent flags shared by every command.
 type GlobalOptions struct {
 	ConfigDir string
+	Workspace string // the workspace to open for this run (folder or name); "" opens the chosen one
 	LogLevel  string
 	LogFile   string
 	Output    string
@@ -30,6 +31,7 @@ type Env struct {
 func addGlobalFlags(root *cobra.Command, g *GlobalOptions) {
 	f := root.PersistentFlags()
 	f.StringVar(&g.ConfigDir, "config-dir", "", "directory for Flowi's own files (default: FLOWI_CONFIG_DIR or the OS config dir)")
+	f.StringVar(&g.Workspace, "workspace", "", "workspace to open for this run, by folder or name (default: FLOWI_WORKSPACE, or the one chosen with \"workspaces use\")")
 	f.StringVar(&g.LogLevel, "log-level", "", "log level: debug, info, warn or error")
 	f.StringVar(&g.LogFile, "log-file", "", "append logs to this file instead of standard error")
 	f.StringVar(&g.Output, "output", OutputText, "output format: text, json or github (workflow annotations; also automatic when GITHUB_ACTIONS is set); FLOWI_OUTPUT sets the default")

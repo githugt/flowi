@@ -67,6 +67,21 @@ func TestPipeline_should_list_pre_hooks_then_the_request_then_post_hooks(t *test
 	}
 }
 
+func TestPipeline_should_say_where_each_hook_step_was_declared_and_what_it_does(t *testing.T) {
+	rows := pipelineOf(t, nil)
+
+	step := rows[1]
+	if step.Level != "version" || step.Summary != "value: x" {
+		t.Fatalf("a hook step says level %q and summary %q", step.Level, step.Summary)
+	}
+	if step.Source != "" {
+		t.Errorf("a step of the request itself names no other file: %q", step.Source)
+	}
+	if rows[3].Level != "" || rows[3].Summary != "" {
+		t.Errorf("the request row is not a hook step: %+v", rows[3])
+	}
+}
+
 func TestFlowTone_should_say_how_the_last_send_went(t *testing.T) {
 	r, _ := newRequestVM(t, sampleBackend())
 	run := func(events ...engine.Event) *vm.Trace {

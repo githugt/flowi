@@ -24,15 +24,6 @@ export const TAB_LABEL: Record<FooterTab, string> = {
   results: 'Results',
 }
 
-/** The icon a tab has in the Advanced window, where the five that are always there are icons and leave the room to the work. */
-export const TAB_ICON: Partial<Record<FooterTab, string>> = {
-  details: 'info',
-  log: 'log',
-  problems: 'alert',
-  history: 'clock',
-  activity: 'bolt',
-}
-
 export const TAB_TIP: Record<FooterTab, string> = {
   details: 'The details of what is open',
   log: 'Sent requests and runs, line by line',

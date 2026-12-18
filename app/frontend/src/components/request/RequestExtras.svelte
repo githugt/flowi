@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { sectionTone } from '$lib/request/sectiontones'
   import Icon from '../display/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Button from '../ui/Button.svelte'
   import { snippetCopied } from '$lib/request/snippetnote'
+  import { snippetLang } from '$lib/code/snippetlang'
   import Select from '../ui/Select.svelte'
   import Toggle from '../ui/Toggle.svelte'
   import EmptyState from '../display/EmptyState.svelte'
@@ -95,12 +97,12 @@
     <Button disabled={!view.snippet.text} onclick={() => copyText(view.snippet.text)}>Copy</Button>
   </div>
   {#if view.snippet.error}<p class="err">{view.snippet.error}</p>{/if}
-  <Code text={view.snippet.text} />
+  <Code text={view.snippet.text} lang={snippetLang(view.snippet.format)} />
 {:else if which === 'usedby'}
   {#if !used}<p class="muted-note">Looking…</p>
   {:else}
     {#if used.error}<p class="err">{used.error}</p>{/if}
-    {#if !used.rows.length}<EmptyState icon="usedby" title="Nothing uses this request yet" compact />{/if}
+    {#if !used.rows.length}<EmptyState icon="usedby" tone={sectionTone('Used by')} title="Nothing uses this request yet" compact />{/if}
     {#each used.rows as r}
       {#if r.header}<h5>{r.header}</h5>
       {:else}
@@ -121,7 +123,7 @@
   {#if rows.length}
     <p class="muted-note">Settings this variant sets for itself; everything else comes from the layers above (collection, workspace, you).</p>
   {:else}
-    <EmptyState icon="settings" title="No settings of its own" hint="Everything comes from the collection, the workspace and your own settings. Add one above to change it for this variant only." compact />
+    <EmptyState icon="settings" tone={sectionTone('Settings')} title="No settings of its own" hint="Everything comes from the collection, the workspace and your own settings. Add one above to change it for this variant only." compact />
   {/if}
   {#each rows as r, i}
     {@const spec = settings?.available.find((a) => a.key === r.key)}
@@ -141,7 +143,7 @@
   {#each problems as p}<p class="err">{p}</p>{/each}
 {:else if which === 'schema'}
   {#if schemas && !schemas.length}
-    <EmptyState icon="schema" title="No schema yet" hint="A send learns one from the request and response bodies while “Learn schemas from sends” is on (Settings → Requests), and checks later sends against it." compact />
+    <EmptyState icon="schema" tone={sectionTone('Schema')} title="No schema yet" hint="A send learns one from the request and response bodies while “Learn schemas from sends” is on (Settings → Requests), and checks later sends against it." compact />
   {:else}
     <p class="muted-note">What a send learned about this version's request and responses, or what a spec said. Contracts are used to check what flows read from them.</p>
   {/if}
@@ -158,7 +160,7 @@
     <Button disabled={!cookies?.cookies.length} onclick={() => ui.confirm('Clear all cookies?', `Remove all ${cookies?.cookies.length ?? 0} saved cookies of this collection? Signed-in sessions end.`, async () => { await RequestService.ClearCookies(node); loadCookies() }, 'Clear all')}>Clear all</Button>
   </div>
   {#if cookies?.error}<p class="err">{cookies.error}</p>{/if}
-  {#if cookies && !cookies.cookies.length}<EmptyState icon="cookie" title="The jar is empty" hint="Cookies a server sets are kept here for later sends." compact />{/if}
+  {#if cookies && !cookies.cookies.length}<EmptyState icon="cookie" tone={sectionTone('Cookies')} title="The jar is empty" hint="Cookies a server sets are kept here for later sends." compact />{/if}
   {#each cookies?.cookies ?? [] as c (c.key)}
     <div class="cookie">
       <div><strong>{c.name}</strong> <span class="muted-note">{c.domain}{c.path}</span>

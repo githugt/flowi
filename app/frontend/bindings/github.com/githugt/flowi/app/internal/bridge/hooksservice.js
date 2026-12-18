@@ -26,6 +26,30 @@ export function AddBlueprint(request, key) {
 }
 
 /**
+ * AddBlueprintNow adds a hook blueprint's steps to an open request and saves it, without the hook editor: the
+ * Hooks section of the request uses it. It returns "" when added, "drops-comments" when the file's comments
+ * would be lost (call it again with dropComments), "editor-open" when the request's hook editor is open (add it
+ * there, or save and close it first), or the problem.
+ * @param {string} request
+ * @param {string} key
+ * @param {boolean} dropComments
+ * @returns {$CancellablePromise<string>}
+ */
+export function AddBlueprintNow(request, key, dropComments) {
+    return $Call.ByID(2701747987, request, key, dropComments);
+}
+
+/**
+ * Blueprints lists the hook blueprints that can be added to a request, for the Hooks section's "Add from a blueprint".
+ * @returns {$CancellablePromise<$models.Choice[]>}
+ */
+export function Blueprints() {
+    return $Call.ByID(273065215).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * Close closes the hook editor, dropping unsaved edits.
  * @param {string} request
  * @returns {$CancellablePromise<void>}
@@ -42,7 +66,7 @@ export function Close(request) {
  */
 export function Open(request) {
     return $Call.ByID(62842359, request).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
 }
 
@@ -67,4 +91,6 @@ export function SaveDroppingComments(request) {
 }
 
 // Private type creation functions
-const $$createType0 = $models.HooksView.createFrom;
+const $$createType0 = $models.Choice.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.HooksView.createFrom;

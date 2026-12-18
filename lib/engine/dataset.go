@@ -346,6 +346,10 @@ func (x *execution) newDatasetRecord(b builtDataset, res dataset.Result, err err
 		Timings:  Timings{Total: res.Duration},
 		Attempts: []AttemptRecord{{Duration: res.Duration}}, Network: networkOf(b.query.Watch.Conn()),
 	}
+	if err == nil && res.Run > 0 {
+		// Where the time went: opening the store, the store answering, then reading the rows (what is left of the total).
+		rec.Timings = Timings{Connect: res.Connect, TTFB: res.Connect + res.Run, Total: res.Duration}
+	}
 	if err != nil {
 		rec.Attempts[0].Error = x.r.secrets.String(err.Error())
 		return rec

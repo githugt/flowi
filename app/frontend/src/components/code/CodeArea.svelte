@@ -32,7 +32,7 @@
     name?: string
     minHeight?: number
     /** Drawn inside the box while it is empty and not focused; a click goes through to the editor. */
-    empty?: { icon: string; title: string; hint: string }
+    empty?: { icon: string; title: string; hint: string; tone?: string }
     /** Passed to the editor: where its undo history is kept across a tab switch, whether long lines wrap, and the template completion and marks. */
     keep?: string
     wrap?: boolean
@@ -64,7 +64,7 @@
     <CodeEditor bind:this={editor} label={label || name} {value} {lang} {keep} {wrap} {suggest} {completer} {spans} {marks} {markFocus} onvariable={cardNode ? (expr, at) => (card = { expr, at }) : undefined} holdWhileFocused onchange={oninput} />
     {#if empty && !value && !focused}
       <button class="inside" type="button" tabindex="-1" aria-label={empty.title} onclick={() => editor?.focus()}>
-        <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} compact />
+        <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} tone={empty.tone} compact />
       </button>
     {/if}
   </div>

@@ -138,7 +138,19 @@ export function edgeGeometry(input: GeomInput) {
       const y2 = at(b).y + b.h
       const drop = 36 + Math.min(60, Math.abs(x2 - x1) / 8)
       const hot = a.nodes.some((n) => selected.has(n)) || b.nodes.some((n) => selected.has(n))
-      out.push({ d: `M${x1},${y1} C${x1},${y1 + drop} ${x2},${y2 + drop} ${x2},${y2 + 4}`, label: e.label, lx: (x1 + x2) / 2, ly: Math.max(y1, y2) + drop * 0.75 + 4, hot })
+      if (curved.has(a.id)) {
+        // One depth for both control points, below the lower of the two ends: a cord hung between them, level in the middle
+        // and leaving and entering straight. Before: each control point hung `drop` under its own end, so when the cards
+        // were of different heights the curve was lopsided and came into the higher one in a hook.
+        const hang = Math.max(y1, y2) + drop
+        const sag = (6 * hang + y1 + y2 + 4) / 8 // where the curve is at its lowest, halfway along
+        out.push({ d: `M${x1},${y1} C${x1},${hang} ${x2},${hang} ${x2},${y2 + 4}`, label: e.label, lx: (x1 + x2) / 2, ly: sag + 14, hot })
+        continue
+      }
+      // Squared, like the arrows between steps: down from the one, across under both, up into the other.
+      // Before: always a Bezier, so with the arrows set to squared this was the one curved line on the canvas.
+      const low = Math.max(y1, y2) + drop * 0.75
+      out.push({ d: roundedPath([{ x: x1, y: y1 }, { x: x1, y: low }, { x: x2, y: low }, { x: x2, y: y2 + 4 }]), label: e.label, lx: (x1 + x2) / 2, ly: low - 6, hot })
     }
     return out
   }

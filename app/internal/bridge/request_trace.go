@@ -45,6 +45,9 @@ type PipelineRowView struct {
 	Kind     string  `json:"kind"` // section, node, api or builtin (the engine's own step, see builtInRows)
 	Title    string  `json:"title"`
 	Detail   string  `json:"detail"`
+	Level    string  `json:"level,omitempty"`   // a hook step: collection, folder, request or version
+	Source   string  `json:"source,omitempty"`  // a hook step of the collection or a folder: the file it is written in
+	Summary  string  `json:"summary,omitempty"` // a hook step: what it does, in a line
 	Method   string  `json:"method,omitempty"`
 	Tip      string  `json:"tip,omitempty"`
 	State    string  `json:"state"` // idle, running, passed, failed or not-run
@@ -52,9 +55,9 @@ type PipelineRowView struct {
 	Duration float64 `json:"ms"`
 }
 
-func phasesOf(t engine.Timings) []PhaseView {
+func phasesOf(t engine.Timings, kind string) []PhaseView {
 	out := []PhaseView{}
-	for _, p := range vm.Waterfall(t) {
+	for _, p := range vm.Waterfall(t, kind) {
 		out = append(out, PhaseView{Name: p.Name, StartMs: ms(p.Start), Ms: ms(p.Duration)})
 	}
 	return out
@@ -103,7 +106,7 @@ func pipelineOf(r *vm.Request, trace *vm.Trace) []PipelineRowView {
 	for _, row := range r.Pipeline(trace) {
 		kind := map[vm.RowKind]string{vm.RowSection: "section", vm.RowNode: "node", vm.RowAPI: "api"}[row.Kind]
 		state := map[vm.StepState]string{vm.StepIdle: "idle", vm.StepRunning: "running", vm.StepPassed: "passed", vm.StepFailed: "failed", vm.StepNotRun: "not-run"}[row.State]
-		out = append(out, PipelineRowView{Kind: kind, Title: row.Title, Detail: row.Detail, Method: row.Method, Tip: row.Tip, State: state, Reason: row.Reason, Duration: ms(row.Duration)})
+		out = append(out, PipelineRowView{Kind: kind, Title: row.Title, Detail: row.Detail, Level: row.Level, Source: row.Source, Summary: row.Summary, Method: row.Method, Tip: row.Tip, State: state, Reason: row.Reason, Duration: ms(row.Duration)})
 	}
 	return out
 }

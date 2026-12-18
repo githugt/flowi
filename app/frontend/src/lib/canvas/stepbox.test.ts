@@ -56,11 +56,11 @@ describe('whether the box of a step shows', () => {
 })
 
 describe('the canvas and the editor', () => {
-  it('Given a click on the empty canvas Then it never calls onselect: only the box is let go of', () => {
+  it('Given a click on the empty canvas Then it lets go of the box first, and of the selection when no box is left', () => {
     const background = canvas.slice(canvas.indexOf('function backgroundClicked'), canvas.indexOf('// The arrow picked by a click'))
 
-    expect(background).not.toContain('onselect(')
-    expect(background).toContain('dismissedSel = dismissedFor(selection)')
+    expect(background).toContain('if (closing) dismissedSel = dismissedFor(selection)')
+    expect(background).toContain("else if (selection.length) onselect('', false)")
   })
 
   it('Given a press on the empty canvas Then it starts a pan and decides on release, by how far it went', () => {
@@ -82,9 +82,11 @@ describe('the canvas and the editor', () => {
     expect(canvas).toContain("if (dismissedSel && dismissedSel !== k) dismissedSel = ''")
   })
 
-  it('Given Esc Then it closes the box when there is one, and does not touch the selection', () => {
+  it('Given Esc Then it closes the box when there is one, and the next Esc lets go of the selection', () => {
     expect(canvas).toContain('docked.some((u) => !pins.includes(u.nodes[0]))')
-    expect(canvas).not.toMatch(/Escape[^\n]*\n[^\n]*onselect\(''/)
+    const esc = canvas.slice(canvas.indexOf('// The next Esc, with no box left'), canvas.indexOf("if (ev.key === 'Escape') pickedEdge"))
+    expect(esc.indexOf('dismissedSel = dismissedFor(selection)')).toBeGreaterThan(-1)
+    expect(esc.indexOf('dismissedSel = dismissedFor(selection)')).toBeLessThan(esc.indexOf("onselect('', false)"))
   })
 
   it('Given the editor Then the canvas selection goes to Go as it is, and nothing dismisses the inspector', () => {

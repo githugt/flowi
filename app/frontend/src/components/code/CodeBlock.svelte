@@ -13,6 +13,7 @@
   import { xmlLanguage } from '$lib/code/xmllang'
   import { sqlLanguage } from '$lib/code/sqllang'
   import { graphqlLanguage } from '$lib/code/graphqllang'
+  import { javascriptLanguage, pythonLanguage } from '$lib/code/scriptlang'
   import { templatePattern, type CodeLang } from '$lib/code/highlight'
   import type { Found } from '$lib/response/textsearch'
 
@@ -22,7 +23,7 @@
   let host: HTMLDivElement
   let view: EditorView | undefined
 
-  const languageFor = (l: CodeLang) => (l === 'yaml' ? yaml() : l === 'json' ? json() : l === 'xml' ? xmlLanguage : l === 'sql' ? sqlLanguage : l === 'graphql' ? graphqlLanguage : [])
+  const languageFor = (l: CodeLang) => (l === 'yaml' ? yaml() : l === 'json' ? json() : l === 'xml' ? xmlLanguage : l === 'sql' ? sqlLanguage : l === 'graphql' ? graphqlLanguage : l === 'javascript' ? javascriptLanguage : l === 'python' ? pythonLanguage : [])
 
   // {{templates}} are Flowi's own, so they are marked in every language.
   const templates = new MatchDecorator({ regexp: new RegExp(templatePattern.source, 'g'), decoration: Decoration.mark({ class: 'tok-template' }) })

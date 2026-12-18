@@ -3,6 +3,7 @@
 package vm
 
 import (
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,10 +42,15 @@ type PipelineRow struct {
 	Key    string // what the engine's events name it by
 	Title  string // a node's name, the request's name, a section's heading
 	Detail string // what it is: "log · request hook"; the status for the request
-	Method string // RowAPI: the HTTP method
-	Tip    string // RowAPI: the URL
-	State  StepState
-	Reason string // why it failed
+	// Level, Source and Summary are for a hook step: where it was declared (collection, folder, request or version), the file it is
+	// written in when that is not the request's own (relative to the collection), and the line the flow editor puts under its name.
+	Level   string
+	Source  string
+	Summary string
+	Method  string // RowAPI: the HTTP method
+	Tip     string // RowAPI: the URL
+	State   StepState
+	Reason  string // why it failed
 	// Duration is how long the step took, once it finished (zero before).
 	Duration time.Duration
 }
@@ -248,14 +254,28 @@ func (r *Request) phaseRows(heading, phase string, refs []engine.HookRef, trace 
 		stepKey := phase + ":" + ref.Level + ":" + strconv.Itoa(i)
 		nodes, resolved := r.hookNodes(ref)
 		if !resolved {
-			rows = append(rows, rowFor(stepKey, "flow "+ref.Label(), ref.Level+" hook, not shown here", trace))
+			row := rowFor(stepKey, "flow "+ref.Label(), ref.Level+" hook, not shown here", trace)
+			rows = append(rows, r.hookStep(row, ref, ref.Label()))
 			continue
 		}
 		for _, n := range nodes {
-			rows = append(rows, rowFor(stepKey+"/"+n.ID, nodeTitle(n), string(n.Type)+" · "+ref.Level+" hook", trace))
+			row := rowFor(stepKey+"/"+n.ID, nodeTitle(n), string(n.Type)+" · "+ref.Level+" hook", trace)
+			rows = append(rows, r.hookStep(row, ref, NodeSummary(n)))
 		}
 	}
 	return rows
+}
+
+// hookStep says where a hook step's row was declared and what it does.
+func (r *Request) hookStep(row PipelineRow, ref engine.HookRef, summary string) PipelineRow {
+	row.Level, row.Summary = ref.Level, summary
+	if ref.Level == "collection" || ref.Level == "folder" {
+		row.Source = ref.File
+		if rel, err := filepath.Rel(r.coll.Root, ref.File); err == nil && !strings.HasPrefix(rel, "..") {
+			row.Source = rel
+		}
+	}
+	return row
 }
 
 func rowFor(key, title, detail string, trace *Trace) PipelineRow {

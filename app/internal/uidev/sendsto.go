@@ -4,6 +4,7 @@ package uidev
 
 import (
 	"errors"
+	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/engine"
@@ -44,5 +45,24 @@ func (b *Backend) PreviewRequest(_ flowi.RequestTarget, v model.RequestVersion, 
 		Gen:    func(name string, _ []any) (any, error) { return "sample-" + name, nil },
 	}
 	pieces := tpl.Pieces(scope)
-	return engine.Preview{URL: pieces, Masked: engine.PreviewRequest{Method: v.Method}}, nil
+	// What the Code section writes its snippet from: the rendered address, the enabled headers and the body as written.
+	var url strings.Builder
+	for _, p := range pieces {
+		url.WriteString(p.Text)
+	}
+	masked := engine.PreviewRequest{Method: v.Method, URL: url.String()}
+	for _, h := range v.Headers {
+		if !h.Disabled {
+			masked.Headers = append(masked.Headers, engine.Header{Name: h.Key, Value: h.Value})
+		}
+	}
+	switch {
+	case v.Dataset != nil:
+		masked.Method, masked.URL, masked.BodyKind, masked.Body = "SQL", v.Dataset.Server, "text", v.Dataset.Query
+	case v.Body.JSON != "":
+		masked.BodyKind, masked.Body = "text", v.Body.JSON
+	case v.Body.Text != "":
+		masked.BodyKind, masked.Body = "text", v.Body.Text
+	}
+	return engine.Preview{URL: pieces, Masked: masked}, nil
 }

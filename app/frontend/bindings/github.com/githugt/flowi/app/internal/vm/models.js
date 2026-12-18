@@ -1416,6 +1416,52 @@ export class ExamplesList {
 }
 
 /**
+ * FactRow is one line of the response's detail popover: what it is, its value, and a sentence for the hover that says
+ * what the label means (the strip has no room to, and a code such as "br" is the server's word, not the reader's).
+ */
+export class FactRow {
+    /**
+     * Creates a new FactRow instance.
+     * @param {Partial<FactRow>} [$$source = {}] - The source object to create the FactRow.
+     */
+    constructor($$source = {}) {
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+        if (!("hint" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["hint"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FactRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FactRow}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FactRow(/** @type {Partial<FactRow>} */($$parsedSource));
+    }
+}
+
+/**
  * FeedExample is an example as a chip of the feed.
  */
 export class FeedExample {
@@ -2450,6 +2496,68 @@ export class NetworkView {
 }
 
 /**
+ * ResponseDetail is what the strip says of how a response came: the protocol and the compression stay on the strip, and
+ * the rest opens from the compression's button. Empty for a message exchange or a gRPC call, which have no such facts.
+ * 
+ * Before: one line, "HTTP/2 · br 3.0 KB → 40.3 KB · 2 redirects", in a pill that did not say which size was which.
+ */
+export class ResponseDetail {
+    /**
+     * Creates a new ResponseDetail instance.
+     * @param {Partial<ResponseDetail>} [$$source = {}] - The source object to create the ResponseDetail.
+     */
+    constructor($$source = {}) {
+        if (!("proto" in $$source)) {
+            /**
+             * "HTTP/2"; "" when unknown
+             * @member
+             * @type {string}
+             */
+            this["proto"] = "";
+        }
+        if (!("encoding" in $$source)) {
+            /**
+             * "br", "gzip"; "" when the body was not compressed
+             * @member
+             * @type {string}
+             */
+            this["encoding"] = "";
+        }
+        if (!("redirects" in $$source)) {
+            /**
+             * "2 redirects"; "" when there were none
+             * @member
+             * @type {string}
+             */
+            this["redirects"] = "";
+        }
+        if (!("rows" in $$source)) {
+            /**
+             * @member
+             * @type {FactRow[]}
+             */
+            this["rows"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ResponseDetail instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ResponseDetail}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType41;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField3_0($$parsedSource["rows"]);
+        }
+        return new ResponseDetail(/** @type {Partial<ResponseDetail>} */($$parsedSource));
+    }
+}
+
+/**
  * SavedRow is a response a send kept, in the list under the examples.
  */
 export class SavedRow {
@@ -2847,12 +2955,12 @@ export class SchemaView {
      * @returns {SchemaView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType41;
-        const $$createField4_0 = $$createType41;
-        const $$createField6_0 = $$createType43;
-        const $$createField7_0 = $$createType45;
-        const $$createField8_0 = $$createType46;
-        const $$createField13_0 = $$createType47;
+        const $$createField3_0 = $$createType43;
+        const $$createField4_0 = $$createType43;
+        const $$createField6_0 = $$createType45;
+        const $$createField7_0 = $$createType47;
+        const $$createField8_0 = $$createType48;
+        const $$createField13_0 = $$createType49;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("inferred" in $$parsedSource) {
             $$parsedSource["inferred"] = $$createField3_0($$parsedSource["inferred"]);
@@ -3047,7 +3155,7 @@ export class TraceRow {
      * @returns {TraceRow}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType49;
+        const $$createField4_0 = $$createType51;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attributes" in $$parsedSource) {
             $$parsedSource["attributes"] = $$createField4_0($$parsedSource["attributes"]);
@@ -3097,13 +3205,15 @@ const $$createType36 = NetSection.createFrom;
 const $$createType37 = $Create.Array($$createType36);
 const $$createType38 = NetCert.createFrom;
 const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = SchemaRow.createFrom;
+const $$createType40 = FactRow.createFrom;
 const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = SchemaChange.createFrom;
+const $$createType42 = SchemaRow.createFrom;
 const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = SchemaProblem.createFrom;
+const $$createType44 = SchemaChange.createFrom;
 const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = $Create.Map($Create.Any, $Create.Any);
-const $$createType47 = BodyCheck.createFrom;
-const $$createType48 = TraceAttr.createFrom;
-const $$createType49 = $Create.Array($$createType48);
+const $$createType46 = SchemaProblem.createFrom;
+const $$createType47 = $Create.Array($$createType46);
+const $$createType48 = $Create.Map($Create.Any, $Create.Any);
+const $$createType49 = BodyCheck.createFrom;
+const $$createType50 = TraceAttr.createFrom;
+const $$createType51 = $Create.Array($$createType50);

@@ -27,11 +27,11 @@
   import type { ActivityHub } from '$lib/run/activityhub.svelte'
   import { changesChip, changesNode, type ReviewBrief } from '$lib/collection/changes'
   import { onMount, untrack } from 'svelte'
-  import { on } from '$lib/app/bus'
+  import { emit, on } from '$lib/app/bus'
   import { onEvent } from '$lib/app/events'
   import { keyRows } from '$lib/ui/footerkeys'
   import { dock } from '$lib/ui/motion'
-  import { TAB_ICON, TAB_LABEL, TAB_TIP, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from '$lib/footer/footertabs'
+  import { TAB_LABEL, TAB_TIP, EVERYWHERE, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from '$lib/footer/footertabs'
   import { closeFooterPanel, footerDock, openFooterTab } from '$lib/footer/footerdock.svelte'
   import { LIVE, runPanelsOf } from '$lib/run/runpanels.svelte'
   import { flowActions } from '$lib/flow/flowactions'
@@ -125,6 +125,8 @@
     )
   })
   const changes = $derived(changesChip(brief))
+  // The layout button is for a request: a flow or a screen has no response to move.
+  const requestInFront = $derived(app.tabs.find((t) => t.node === app.active)?.kind === 'request')
 
   // The open request's version and overlays, kept up to date by the request view the window already holds.
   const verLabel = $derived(footerLabel(app.requests[app.active]?.selected ?? '', app.requests[app.active]?.flowiOverlay ?? '', app.requests[app.active]?.versions?.length ?? 0))
@@ -150,12 +152,12 @@
   const items = $derived(app.panels.problems.length)
   // Results is a tab only while it is open: the response says how the checks did and is the way in, so a closed tab
   // here said the same a second time. The palette and the response's Checks open it.
-  // In the Advanced window the five that are always there are icons, with what they are on hover: more room for the work, and they
-  // are learned once. The run inspector and Results keep their words, as they belong to what is in front.
+  // In the Advanced window the five that are always there are one button while the panel is shut (the launcher, with the problems
+  // count on it), and all of them as words once it is open: more room for the work, and one thing to learn. The run inspector and
+  // Results keep their words always, as they belong to what is in front.
   const tabs = $derived<TabItem[]>(
     tabsFor(kind).filter((id) => id !== 'results' || open === 'results').map((id) => {
-      const icon = app.advanced ? TAB_ICON[id] : undefined
-      const base = { id, label: TAB_LABEL[id], title: icon ? `${TAB_LABEL[id]}: ${TAB_TIP[id]}` : TAB_TIP[id], icon }
+      const base = { id, label: TAB_LABEL[id], title: TAB_TIP[id] }
       if (id === 'problems') return { ...base, count: items || undefined, tone: errors > 0 ? ('fail' as const) : undefined }
       if (id === 'history') return { ...base, count: app.panels.history.length || undefined }
       if (id === 'activity') return { ...base, count: hub.items.length || undefined }
@@ -166,7 +168,18 @@
   )
 
   // Simple keeps the status bar calm: a panel's tab is drawn only while that panel is open or, for Problems, when there is one, as a small chip.
-  const shownTabs = $derived(app.advanced ? tabs : tabs.filter((t) => t.id === open || (t.id === 'problems' && items > 0)).map((t) => (t.id === 'problems' ? { ...t, chip: true } : t)))
+  const shownTabs = $derived(
+    app.advanced ? (open ? tabs : tabs.filter((t) => t.id === 'inspector' || t.id === 'results')) : tabs.filter((t) => t.id === open || (t.id === 'problems' && items > 0)).map((t) => (t.id === 'problems' ? { ...t, chip: true } : t)),
+  )
+
+  // The launcher opens the panel on the tab it had (Problems while there are errors, so what needs a look is what opens), and shuts it
+  // when it is open.
+  let lastGeneral = $state<FooterTab>('details')
+  $effect(() => {
+    if (open && EVERYWHERE.includes(open)) lastGeneral = open
+  })
+  const launchTab = $derived<FooterTab>(errors > 0 ? 'problems' : lastGeneral)
+  const launchTitle = 'Panels: details, run log, problems, response history and activity'
 
   // What opening the workspace found shows once, unasked: the panel opens on it.
   let openedOnProblems = false
@@ -236,6 +249,13 @@
 
 <footer style:--env={band}>
   <div class="row" bind:clientWidth={rowW}>
+    {#if app.advanced}
+      <span class="launch" class:open={!!open}>
+        <IconButton icon="panel" size="sm" label="Panels" hint={open ? 'Hide the panel' : launchTitle} aria-pressed={!!open} onclick={() => (open ? closeFooterPanel() : openFooterTab(launchTab))} />
+        {#if !open && items}<span class="lbadge" class:fail={errors > 0} role="img" aria-label={`${items} ${items === 1 ? 'problem' : 'problems'}`}>{items}</span>
+        {:else if !open && activity.length}<span class="ldot" role="img" aria-label="Something is running"></span>{/if}
+      </span>
+    {/if}
     {#if shownTabs.length}<PanelTabs label="Panels" items={shownTabs} active={open} onpick={(id) => pick(id as FooterTab)} room={tabRoom} keep={['inspector', 'results']} after={mark} />{/if}
     <div class="rest" bind:clientWidth={restW}>
     {#if open === 'problems'}
@@ -272,6 +292,13 @@
         {#if changes}<button class="chg {changes.tone}" title={changes.title} onclick={() => app.openScreen(changesNode(where.collection), `Changes · ${where.name}`)}>{changes.text}</button>{/if}
       {/if}
     {/if}
+    <!-- Window controls, before the mode switch: fold the sidebar, and (Advanced, with a request in front) put the response beside the request or under it. -->
+    <span class="win">
+      <IconButton icon="sidebar" size="sm" label="Fold or unfold the sidebar" hint={`Fold or unfold the sidebar (${isMac() ? '⌘B' : 'Ctrl+B'})`} onclick={() => emit('toggle-sidebar')} />
+      {#if app.advanced && requestInFront}
+        <IconButton icon={app.responseStacked ? 'layoutstack' : 'layoutside'} size="sm" label={app.responseStacked ? 'Response: under the request' : 'Response: beside the request'} hint={app.responseStacked ? 'The response is under the request. Click to put it beside.' : 'The response is beside the request. Click to put it under.'} onclick={() => void SettingsService.Set('appearance.request_layout', app.responseStacked ? 'side-by-side' : 'stacked').catch(ui.fail)} />
+      {/if}
+    </span>
     <!-- Simple | Advanced: a mode of the whole window, at the corner of the bar, where it is not in the way of the tabs. -->
     {#if app.settings?.appearance.viewSwitch !== false}<span class="mode"><ViewSwitch /></span>{/if}
     </div>
@@ -357,7 +384,13 @@
   .find kbd { flex: none; font-family: var(--mono); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); border-radius: var(--r-md); background: var(--tint-hover); box-shadow: inset 0 0 0 1px var(--line); }
   .rest { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--sp-0-5); }
   .panel { display: flex; flex-direction: column; }
+  .win { flex: none; display: inline-flex; align-items: center; margin-left: var(--sp-2); }
   .mode { flex: none; display: inline-flex; margin-left: var(--sp-2); }
+  .launch { position: relative; flex: none; display: inline-flex; margin-right: var(--sp-1); }
+  .launch.open :global(.iconbtn) { color: var(--accent); background: var(--tint-sel); }
+  .lbadge { position: absolute; top: -2px; right: -4px; min-width: 14px; padding: 0 var(--sp-1); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 30%, var(--chrome)); color: var(--text); font-size: var(--fs-sm); line-height: 14px; text-align: center; pointer-events: none; }
+  .lbadge.fail { background: var(--fail); color: var(--on-accent); }
+  .ldot { position: absolute; top: 2px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); animation: svcblink 1s ease-in-out infinite; pointer-events: none; }
   .dotmark { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   .dotmark.fail { background: var(--fail); }
   .dotmark.run { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
@@ -369,7 +402,7 @@
   .svc :global(.dot) { display: inline-block; width: 7px; height: 7px; margin-right: var(--sp-1-5); border-radius: 50%; background: var(--ok); }
   .svc.busy :global(.dot) { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
   @keyframes svcblink { 50% { opacity: 0.3; } }
-  @media (prefers-reduced-motion: reduce) { .svc.busy :global(.dot), .dotmark.run { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .svc.busy :global(.dot), .dotmark.run, .ldot { animation: none; } }
   .ver-tab { margin-left: auto; color: var(--text); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-3) var(--sp-0-5) var(--sp-2-5); margin-right: var(--sp-0-5); border-right: 1px solid var(--line); white-space: nowrap; }
   .ver-tab + .where-tab { margin-left: var(--sp-2); }
   .where-tab { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-1) var(--sp-0-5) 0; white-space: nowrap; cursor: default; }
@@ -380,7 +413,8 @@
   .chg.warn { background: var(--warn-t); color: var(--warn); }
   .chg.fail { background: var(--fail-t); color: var(--fail-text); }
   .sum { color: var(--muted); font-size: var(--fs-sm); margin-left: var(--sp-3); }
-  .body { overflow: auto; padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); background: var(--sunk); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; }
+  /* border-box, so the height the handle sets is the panel's whole height: with padding outside it, the Activity list (which has none) was 12 px shorter than every other tab. */
+  .body { box-sizing: border-box; overflow: auto; padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); background: var(--sunk); font: var(--fs-sm) var(--mono); -webkit-user-select: text; user-select: text; }
   .body.flush { padding: 0; font-family: var(--font, system-ui); }
   /* The inspector and Results lay themselves out and scroll inside: the body only holds them, and never takes more than most of a short window. */
   .body.tall { overflow: hidden; max-height: 62vh; }

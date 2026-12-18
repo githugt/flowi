@@ -31,14 +31,13 @@ export function groupPipeline<T extends PipelineStep>(rows: T[]): PipelineGroup<
   return groups.filter((g) => g.steps.length).map((g) => ({ ...g, tone: toneOf(g.steps) }))
 }
 
-const RAN = ['passed', 'failed', 'running']
+const DONE = ['passed', 'running']
 
-// Where the run's line ends, given each visible step's state in order: at the step that failed, else at the last that
-// ran. Steps after that never ran, so there is nothing to join them to. Before any send nothing has run, and the line
-// shows the whole way (ran is false).
-export function flowEnd(states: string[]): { end: number; ran: boolean } {
-  const failed = states.indexOf('failed')
-  const lastRan = states.findLastIndex((s) => RAN.includes(s))
-  const end = failed >= 0 ? failed : lastRan >= 0 ? lastRan : states.length - 1
-  return { end, ran: lastRan >= 0 }
+// How far the green fill of the run's line reaches, given each visible step's state in order: to the last step that
+// passed or is running; when a step failed, to the step before it, with a red stretch from there to the failed one
+// (bad is its index, or -1). ok is -1 when nothing has run, and then there is no fill at all.
+export function flowFill(states: string[]): { ok: number; bad: number } {
+  const bad = states.indexOf('failed')
+  if (bad >= 0) return { ok: bad > 0 ? states.slice(0, bad).findLastIndex((s) => DONE.includes(s)) : -1, bad }
+  return { ok: states.findLastIndex((s) => DONE.includes(s)), bad: -1 }
 }

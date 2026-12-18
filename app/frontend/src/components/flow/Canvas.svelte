@@ -207,13 +207,18 @@
     else if (openSeen) open = null
   })
 
-  // A click on the empty canvas closes what is open over it and the box of the selected step, not the selection.
+  // A click on the empty canvas closes what is open over it, then the box of the selected step (the step stays selected, so the
+  // run inspector keeps showing it), and a click with no box left lets go of the selection.
+  // Before: it never let go of the selection, so a step could not be unselected by clicking away, with or without Edit.
+  const boxOpen = () => docked.some((u) => !pins.includes(u.nodes[0]))
   function backgroundClicked() {
+    const closing = !!open || !!pickedEdge || !!pickedGroup || boxOpen()
     open = null
     pickedEdge = ''
     pickedGroup = ''
     pickedPorts = { unit: '', ports: [] }
-    dismissedSel = dismissedFor(selection)
+    if (closing) dismissedSel = dismissedFor(selection)
+    else if (selection.length) onselect('', false)
   }
 
   // The arrow picked by a click says when its step runs: when the one before succeeds, when it fails, or either
@@ -297,9 +302,17 @@
     // With nothing in progress, Esc closes the box of the selected step, as a click on the empty canvas does; the step stays
     // selected (not while typing in a field, and not when something open over the card, such as an expression's help, has
     // just taken the Esc to close itself).
-    if (ev.key === 'Escape' && !ev.defaultPrevented && !pickedE && docked.some((u) => !pins.includes(u.nodes[0])) && !(ev.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) {
-      dismissedSel = dismissedFor(selection)
-      return
+    // The next Esc, with no box left to close, lets go of the selection (before, nothing could: the step stayed lit).
+    const typing = !!(ev.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')
+    if (ev.key === 'Escape' && !ev.defaultPrevented && !pickedE && !typing) {
+      if (boxOpen()) {
+        dismissedSel = dismissedFor(selection)
+        return
+      }
+      if (selection.length && !open) {
+        onselect('', false)
+        return
+      }
     }
     if (!pickedE) return
     if (ev.key === 'Escape') pickedEdge = ''

@@ -103,8 +103,15 @@ export function modifiedFields<T extends { userSet: boolean }>(fields: T[]): T[]
   return fields.filter((f) => f.userSet)
 }
 
+// Other words for a setting, found by the search box though neither its name nor its description says them. The names
+// stay as they are: these are what a person types who calls it something else.
+// Before: typing "vertical" or "horizontal" found nothing, so the request layout setting looked absent.
+const ALSO: Record<string, string> = {
+  'appearance.request_layout': 'vertical horizontal orientation split panes above below beside under side by side stack stacked',
+}
+
 /** Whether a setting matches what was typed in the search box. */
 export function matches(f: { name: string; description: string }, query: string): boolean {
   const q = query.trim()
-  return !q || [f.name, labelOf(f.name), f.description].some((t) => contains(t, q))
+  return !q || [f.name, labelOf(f.name), f.description, ALSO[f.name] ?? ''].some((t) => contains(t, q))
 }

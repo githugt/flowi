@@ -91,6 +91,22 @@ export function row(node: HTMLElement, params: { quiet?: boolean; gap?: number; 
 }
 
 /**
+ * The sidebar unfolding: it slides in from the left edge of the window to its place over the slow duration, and the work beside it
+ * is pushed along by the room it takes, so nothing jumps at the end. Its own width does not change, so its contents are not re-laid
+ * out on the way. Only the opening moves: folding it away is at once, as the rail takes its place. Under reduced motion the duration is 0.
+ * Before: it was there in one frame.
+ */
+export function drawer(node: HTMLElement, params: { quiet?: boolean } = {}): TransitionConfig {
+  const width = node.offsetWidth
+  const duration = params.quiet ? 0 : tokenMs('--t-slow')
+  return {
+    duration,
+    easing: tokenEase('--ease-out'),
+    css: duration ? (_t, u) => `margin-left: ${-width * u}px;` : undefined,
+  }
+}
+
+/**
  * A panel under the work (the footer's, whichever tab opens it: Activity, the run inspector, results) opening: it slides up from
  * under the pane over the slow duration, the whole of its height, as the mockup's dock does; its contents fade in a beat later
  * (the run inspector's and the results' own animation), so it never shows half laid out. Only the opening moves; it goes at once when it is closed. It plays when the panel is opened while

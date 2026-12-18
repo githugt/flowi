@@ -36,6 +36,16 @@ export function railTools(all: Screen[] = screens): RailTools {
   }
 }
 
+// One colour for each area's tools, so the Tools section reads as four groups at a glance instead of a column of grey icons. They are the label
+// strong icon colours of app.css (--ic-*, the --st-* label colours are too pale for a thin stroke); red, amber and green are left out, as in the request sections, because they already mean fail, warn and pass.
+const AREA_TONES: Record<string, string> = { Runner: 'blue', Build: 'teal', Environments: 'purple', Quality: 'sky' }
+
+/** The colour of an area's tool icons as a CSS value (`var(--ic-blue)`), or undefined for a tool outside the areas. */
+export function areaTone(area: string | undefined): string | undefined {
+  const name = area ? AREA_TONES[area] : undefined
+  return name ? `var(--ic-${name})` : undefined
+}
+
 /** A run of the Tools section: an area's name and its tools. */
 export interface ToolGroup {
   area: string

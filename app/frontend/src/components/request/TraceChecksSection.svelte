@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sectionTone } from '$lib/request/sectiontones'
   // The Trace section of an HTTP request: list, add, edit and remove its `trace:` checks (a span name, with * for any run
   // of characters, and what must hold of it). The rules, the problems and the YAML are Go's (vm.TraceRow); this form
   // keeps what is being typed while Go round-trips the edit. The tracing backend is a personal setting: when it is empty
@@ -71,7 +72,7 @@
   <p class="muted-note">Each check looks at the trace the system produced for this request. The span name is exact, or uses <code>*</code> for any run of characters, as in <code>db.*</code>. An entry with no span only checks that nothing in the trace failed.</p>
 
   {#if !rows.length}
-    <EmptyState icon="trace" title="No trace checks" hint="Check that a span exists, how many there are, how long they took and what they carried." />
+    <EmptyState icon="trace" tone={sectionTone('Trace')} title="No trace checks" hint="Check that a span exists, how many there are, how long they took and what they carried." />
   {/if}
   {#each rows as row, i (i)}
     <div class="card" aria-label="Trace check {i + 1}">

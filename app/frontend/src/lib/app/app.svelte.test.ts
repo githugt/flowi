@@ -54,6 +54,44 @@ describe('app.open', () => {
     expect(app.tabs.map((t) => t.node).sort()).toEqual(['f:B', 'r:A'])
   })
 
+  // Before: the snippet is made a moment after Open, and its event can come first; the older answer to Open then replaced it, so the Code tab and the
+  // URL bar's code button were empty until the format was changed.
+  it('should keep the view an event brought while Open was answering, which has the snippet, over the older one Open gives', async () => {
+    // Arrange
+    const { app } = await freshWindow()
+    quietStart()
+    const slow = fake.deferred<unknown>()
+    fake.answer('RequestService.Open', () => slow.promise)
+    await app.init()
+
+    // Act
+    const opening = app.open(node('r:A', 'request'))
+    fake.emit('request', { node: 'r:A', snippet: { text: 'curl http://x', format: 'curl' } })
+    slow.resolve({ node: 'r:A', snippet: { text: '', format: 'curl' } })
+    await opening
+
+    // Assert
+    expect(app.requests['r:A']?.snippet.text).toBe('curl http://x')
+  })
+
+  it('should use the answer to Open when no event came, and when the document was open already', async () => {
+    // Arrange
+    const { app } = await freshWindow()
+    quietStart()
+    let n = 0
+    fake.answer('RequestService.Open', () => ({ node: 'r:A', snippet: { text: `v${++n}` } }))
+    await app.init()
+
+    // Act
+    await app.open(node('r:A', 'request'))
+    const first = app.requests['r:A']?.snippet.text
+    await app.open(node('r:A', 'request'))
+
+    // Assert
+    expect(first).toBe('v1')
+    expect(app.requests['r:A']?.snippet.text).toBe('v2')
+  })
+
   it('should not open a second tab for a document that is open, and say why when Go refuses to open one', async () => {
     // Arrange
     const { app } = await freshWindow()

@@ -84,3 +84,20 @@ func TestHookRef_Label_should_name_flow_path_or_inline(t *testing.T) {
 		t.Fatalf("labels %q %q", flow.Label(), in.Label())
 	}
 }
+
+func TestChainForNamesTheFileEachStepIsWrittenIn(t *testing.T) {
+	c, r, v := layeredCollection()
+	c.Manifest.File = "/w/flowi.yaml"
+	c.Folders[0].File = "/w/requests/a/b/_folder.yaml"
+	r.File = "/w/requests/a/b/login.req.yaml"
+
+	chain := ChainFor(c, r, v)
+
+	got := map[string]string{}
+	for _, h := range chain.Pre {
+		got[h.Level+":"+h.Step.Inline[0].ID] = h.File
+	}
+	if got["collection:c-pre"] != "/w/flowi.yaml" || got["folder:ab-pre"] != "/w/requests/a/b/_folder.yaml" || got["request:r-pre"] != "/w/requests/a/b/login.req.yaml" || got["version:v-pre"] != "/w/requests/a/b/login.req.yaml" {
+		t.Errorf("files by step = %v", got)
+	}
+}

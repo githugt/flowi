@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flowEnd, groupPipeline } from './pipelinegroups'
+import { flowFill, groupPipeline, toneOf } from './pipelinegroups'
 
 const step = (kind: string, title: string, state = 'passed') => ({ kind, title, state })
 
@@ -34,21 +34,34 @@ describe('groupPipeline', () => {
   })
 })
 
-describe('flowEnd', () => {
-  // Before: the line ran past a failure to the last step, so a failed run looked as if everything after it had run too.
-  it('stops at the step that failed', () => {
-    expect(flowEnd(['passed', 'passed', 'failed', 'idle', 'idle'])).toEqual({ end: 2, ran: true })
+describe('flowFill', () => {
+  it('reaches the last step that passed', () => {
+    expect(flowFill(['passed', 'passed', 'idle', 'idle'])).toEqual({ ok: 1, bad: -1 })
+    expect(flowFill(['passed', 'passed', 'passed'])).toEqual({ ok: 2, bad: -1 })
   })
 
-  it('goes to the last step when all passed', () => {
-    expect(flowEnd(['passed', 'passed', 'passed'])).toEqual({ end: 2, ran: true })
+  it('reaches the step that is running', () => {
+    expect(flowFill(['passed', 'passed', 'running', 'idle'])).toEqual({ ok: 2, bad: -1 })
+  })
+
+  // Before: the line ran past a failure to the last step, so a failed run looked as if everything after it had run too.
+  it('goes red from the last step that passed to the one that failed, and no further', () => {
+    expect(flowFill(['passed', 'passed', 'failed', 'idle', 'idle'])).toEqual({ ok: 1, bad: 2 })
+    expect(flowFill(['failed', 'idle'])).toEqual({ ok: -1, bad: 0 })
+  })
+
+  it('is empty before anything has run, and for a response saved earlier', () => {
+    expect(flowFill(['idle', 'idle', 'idle'])).toEqual({ ok: -1, bad: -1 })
+    expect(flowFill(['idle', 'idle', 'saved'])).toEqual({ ok: -1, bad: -1 })
   })
 
   it('leaves out a step that is paused after the ones that ran', () => {
-    expect(flowEnd(['passed', 'passed', 'not-run'])).toEqual({ end: 1, ran: true })
+    expect(flowFill(['passed', 'passed', 'not-run'])).toEqual({ ok: 1, bad: -1 })
   })
+})
 
-  it('shows the whole way before anything has run', () => {
-    expect(flowEnd(['idle', 'idle', 'idle'])).toEqual({ end: 2, ran: false })
+describe('a step that comes from an earlier send', () => {
+  it('does not make its card read as passed', () => {
+    expect(toneOf([{ kind: 'builtin', title: 'schema', state: 'saved' }])).toBe('')
   })
 })

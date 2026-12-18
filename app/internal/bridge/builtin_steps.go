@@ -30,13 +30,18 @@ func schemaFindings() map[diag.Code]bool {
 
 // builtInRows are the timeline rows of the engine's own steps for a request:
 // a "Built in" heading and the schema step, in the state the last send left
-// it. on says whether schemas.infer is on for the request; last is its latest
-// exchange, if any.
+// it ("saved" for a response kept from before, whose schema is the one an earlier
+// send left). on says whether schemas.infer is on for the request; last is its
+// latest exchange, if any.
 func builtInRows(on bool, last *vm.Exchange, hasPost bool) []PipelineRowView {
 	step := PipelineRowView{Kind: "builtin", Title: "schema", Detail: "learns the body schema and checks each send against it · " + schemaSetting, State: "idle"}
 	switch {
 	case !on:
 		step.State, step.Reason = "not-run", "Off: the setting "+schemaSetting+" is false."
+	case last != nil && last.Kept != "" && last.Result.Record != nil:
+		// A response kept from before (a saved one) was not checked by this window: the schema is what an earlier send
+		// left, which is not the one a send now would learn or check against.
+		step.State, step.Reason = "saved", "Not run for this response: it was "+last.Kept+". The schema is from the send that made it; send again to check against the current one."
 	case last != nil && last.Result.Record != nil:
 		step.State = "passed"
 		for _, d := range last.Result.Diags {

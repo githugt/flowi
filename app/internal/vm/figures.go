@@ -43,26 +43,71 @@ func SizeText(n int64) string {
 	return fmt.Sprintf("%.1f MB", float64(n)/megabyte)
 }
 
-// ResponseFacts is the line of facts about how a response came: the HTTP version, the compression with its size on
-// the wire and decoded, and the redirects it passed through. "" when there is nothing to say (a message exchange, or a
-// plain HTTP/1.1 response that was not compressed or redirected).
+// FactRow is one line of the response's detail popover: what it is, its value, and a sentence for the hover that says
+// what the label means (the strip has no room to, and a code such as "br" is the server's word, not the reader's).
+type FactRow struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Hint  string `json:"hint"`
+}
+
+// ResponseDetail is what the strip says of how a response came: the protocol and the compression stay on the strip, and
+// the rest opens from the compression's button. Empty for a message exchange or a gRPC call, which have no such facts.
 //
-// Before: the record kept Proto, RawSize and Redirects but nothing showed them, and a 4 KB response read as 340 KB.
-func ResponseFacts(rec *engine.Record) string {
+// Before: one line, "HTTP/2 · br 3.0 KB → 40.3 KB · 2 redirects", in a pill that did not say which size was which.
+type ResponseDetail struct {
+	Proto     string    `json:"proto"`     // "HTTP/2"; "" when unknown
+	Encoding  string    `json:"encoding"`  // "br", "gzip"; "" when the body was not compressed
+	Redirects string    `json:"redirects"` // "2 redirects"; "" when there were none
+	Rows      []FactRow `json:"rows"`
+}
+
+// ResponseDetailOf reads the detail from a record. at and origin are the time it came and where it was kept ("saved earlier").
+func ResponseDetailOf(rec *engine.Record, at, origin string) ResponseDetail {
+	out := ResponseDetail{Rows: []FactRow{}}
 	if rec == nil || rec.HasMessages() || rec.Kind != "" {
-		return ""
+		return out
 	}
-	var parts []string
-	if v := protoText(rec.Proto); v != "" && v != "HTTP/1.1" {
-		parts = append(parts, v)
+	out.Proto, out.Encoding = protoText(rec.Proto), rec.Body.Encoding
+	if out.Proto != "" {
+		out.Rows = append(out.Rows, FactRow{"Protocol", out.Proto, "The version of HTTP the server answered with."})
 	}
-	if rec.Body.Encoding != "" && rec.Body.RawSize > 0 {
-		parts = append(parts, fmt.Sprintf("%s %s → %s", rec.Body.Encoding, SizeText(rec.Body.RawSize), SizeText(rec.Body.Size)))
+	if out.Encoding != "" && rec.Body.RawSize > 0 {
+		out.Rows = append(out.Rows,
+			FactRow{"Compression", encodingName(out.Encoding), "How the server packed the body to send it. br is Brotli; gzip, deflate and zstd are the others."},
+			FactRow{"On the wire", SizeText(rec.Body.RawSize), "The bytes that crossed the network."},
+			FactRow{"Unpacked", unpackedText(rec.Body.RawSize, rec.Body.Size), "The size of the body once it was unpacked, which is what you read."})
+	} else if rec.Body.Size >= 0 {
+		out.Rows = append(out.Rows, FactRow{"Body size", SizeText(rec.Body.Size), "The size of the body. It was not compressed."})
 	}
 	if n := len(rec.Redirects); n > 0 {
-		parts = append(parts, plural(n, "redirect"))
+		out.Redirects = plural(n, "redirect")
+		out.Rows = append(out.Rows, FactRow{"Redirects", out.Redirects, "The hops this response passed through."})
 	}
-	return strings.Join(parts, " · ")
+	if at != "" {
+		out.Rows = append(out.Rows, FactRow{"Received", strings.TrimSpace(at + " " + origin), "When the response came, and where it was kept if it is an earlier one."})
+	}
+	return out
+}
+
+// unpackedText is the unpacked size with how much smaller the wire size was: "40.3 KB (13× smaller on the wire)".
+func unpackedText(wire, unpacked int64) string {
+	text := SizeText(unpacked)
+	if wire > 0 && unpacked >= 2*wire {
+		text += fmt.Sprintf(" (%d× smaller on the wire)", (unpacked+wire/2)/wire)
+	}
+	return text
+}
+
+// encodingName writes a Content-Encoding the way people say it, with the code the server used: "Brotli (br)".
+func encodingName(e string) string {
+	switch strings.ToLower(e) {
+	case "br":
+		return "Brotli (br)"
+	case "zstd":
+		return "Zstandard (zstd)"
+	}
+	return e
 }
 
 // protoText writes the protocol the way people say it: "HTTP/2", not "HTTP/2.0".

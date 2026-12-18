@@ -21,7 +21,9 @@
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
   import { showCodeLabel } from '$lib/request/snippetnote'
-  import { COMMON_HEADERS, headerValues, implicitHeaders } from '$lib/request/headernames'
+  import { COMMON_HEADERS, STARTER_HEADERS, headerValues, implicitHeaders } from '$lib/request/headernames'
+  import { sectionTone } from '$lib/request/sectiontones'
+  import HookPlan from './HookPlan.svelte'
   import { modeLoss } from '$lib/request/modeloss'
   import { errorText } from '$lib/app/errors'
   import LabelsForm from '../dialogs/LabelsForm.svelte'
@@ -156,6 +158,9 @@
   let navWidth = $state(0)
   let reqWidth = $state(0)
   const stacked = $derived(stacksResponse(app.settings?.appearance.requestLayout, reqWidth, app.settings?.appearance.fontSize))
+  $effect(() => {
+    if (app.active === node) app.responseStacked = stacked
+  })
   // The height of the response under the request, when it goes there.
   let belowHeight = $state(320)
   let moreWidth = $state(0)
@@ -192,7 +197,7 @@
   const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
   const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
   const iconOf = (s: string) =>
-    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
+    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Connection: 'binding', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
   const configured = (s: string) => sectionConfigured(view, s)
   // The count badge: how many rows the section holds. Sections that are not lists keep the dot.
@@ -332,6 +337,8 @@
     if (view.bodyKind !== 'text') await RequestService.SetBodyKind(node, 'text')
     if (id === 'json' || view.bodyFormat === 'json') await RequestService.SetBodyFormat(node, id)
   }
+  // What the empty Body offers: the same four choices as Simple's body picker, as tiles.
+  const bodyStarts = [{ id: 'json', label: 'JSON', icon: 'json' }, { id: 'form', label: 'Form', icon: 'form' }, { id: 'raw', label: 'Text', icon: 'text' }, { id: 'file', label: 'File', icon: 'upload' }]
   const formatOptions: DropOption[] = formats.map((f) => ({ value: f, label: f.toUpperCase() }))
   const authOptions = $derived<DropOption[]>([...authKinds.map(([value, label]) => ({ value, label })), ...(view.auth.kind === 'basic' ? [{ value: 'basic', label: 'Basic (Authorization header)' }] : []), { value: 'use', label: 'Named authentication' }, ...view.auth.schemes.map((s) => ({ value: s.id, label: s.label }))])
   // The collection's named authentications, and the one in use even when it is gone, so the picker can say so.
@@ -492,8 +499,15 @@
   function unstackOverlay(name: string) {
     RequestService.SelectFlowiOverlay(node, stack.filter((n) => n !== name).join('+'))
   }
+  const VARIANT_INFO = {
+    label: 'What are variants and overlays?',
+    paragraphs: [
+      'A variant is another saved version of this request, kept in the same file beside the first: the same call with a different body, headers or checks. The label names it (2, 1.1…).',
+      'An overlay (a scenario) is a set of changes laid over a variant when it is sent, such as a VIP customer, a slow server or a bad token. It copies nothing, can be shared by many requests, and can be stacked: a later one wins.',
+    ],
+  }
   function newVersion() {
-    ui.prompt({ title: 'New variant', label: 'Label', initial: '', done: (label) => RequestService.NewVersion(node, label).catch(fail) })
+    ui.prompt({ title: 'New variant', label: 'Label', initial: '', info: VARIANT_INFO, done: (label) => RequestService.NewVersion(node, label).catch(fail) })
   }
   async function deleteVersion(drop = false) {
     try {
@@ -728,13 +742,6 @@
   }
 </script>
 
-<!-- The engine's own steps after the hooks (schema learning), which no hook names. -->
-{#snippet builtIns()}
-  {#each view.pipeline.filter((p) => p.kind === 'builtin') as b}
-    <p class="muted-note builtin">Built in, after the hooks: <strong>{b.title}</strong> {b.state === 'not-run' ? `is off (${b.reason})` : `— ${b.detail}`}</p>
-  {/each}
-{/snippet}
-
 <svelte:window {onkeydown} />
 
 <div class="req" bind:clientWidth={reqWidth}>
@@ -827,7 +834,7 @@
       {#if app.advanced}<button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size="sm" /></button>{/if}
       {#if menu === 'send'}<Menu at={menuAt} minWidth={150} label="Send options" items={sendItems} onclose={() => (menu = null)} />{/if}
     </div>
-    <SendLine {node} sending={view.sending} newest={view.exchanges?.[0]?.id} answered={!!view.exchanges?.[0] && isAnswered(view.exchanges[0].label)} phases={view.response?.phases ?? []} stage={view.sendPhase ?? ''} />
+    <SendLine {node} sending={view.sending} newest={view.exchanges?.[0]?.id} answered={!!view.exchanges?.[0] && isAnswered(view.exchanges[0].label)} phases={view.response?.phases ?? []} stage={view.sendPhase ?? ''} showResult={app.advanced} />
     </div>
   </header>
   <RequestTypeBar {view} {node} onmanage={() => (overlaysOpen = true)} onnew={newVersion}>
@@ -897,7 +904,7 @@
           <div class="sectabs" role="tablist" aria-label="Request sections" tabindex="-1" onkeydown={sectionKeys}>
           {#each mainSecs as sec}
             <!-- Icons keep six tabs and More in a narrow pane; the open tab also shows its name, the others say it on hover. -->
-            <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} onclick={() => (chosen = sec)}>
+            <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} style:--tone={sectionTone(sec)} onclick={() => (chosen = sec)}>
               <Icon name={iconOf(sec)} size="md" />{#if section === sec || labelled}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
             </button>
           {/each}
@@ -938,7 +945,7 @@
           <div class="typebar"><Dropdown title="Auth type" options={authOptions} value={view.auth.kind} onpick={pickAuth} /></div>
         {/if}
         <div class="section">
-          {#if view.kind === 'dataset' && section === 'Credentials'}
+          {#if view.kind === 'dataset' && section === 'Connection'}
             <DatasetSections {view} {section} />
           {:else if ['Message', 'Receive', 'Credentials', 'Binding', 'Proto'].includes(section)}
             <MessageSections {view} {section} />
@@ -947,12 +954,12 @@
           {:else if section === 'Params'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
-              empty={{ icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
+              empty={{ tone: sectionTone('Params'), icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
           {:else if section === 'Headers'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             {@const sendHeaders = view.async && !view.async.headersAreConnection}
             <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
-              empty={{ icon: 'headers', title: `No ${headerWord(view.kind)}s`, hint: view.kind === 'grpc' ? 'Metadata travels with the call, the way headers do for HTTP. Credentials go in Auth.' : headersHint(view.async ? (sendHeaders ? 'send' : 'connect') : 'http'), add: `Add ${headerWord(view.kind)}` }} />
+              empty={{ tone: sectionTone('Headers'), starters: view.kind === 'http' && !view.async ? STARTER_HEADERS : [], icon: 'headers', title: `No ${headerWord(view.kind)}s`, hint: view.kind === 'grpc' ? 'Metadata travels with the call, the way headers do for HTTP. Credentials go in Auth.' : headersHint(view.async ? (sendHeaders ? 'send' : 'connect') : 'http'), add: `Add ${headerWord(view.kind)}` }} />
             {#if view.kind === 'http' && !view.async}
               {@const implicit = implicitHeaders({ body: v.Body, method: v.Method, subscription: view.graphql?.kind === 'subscription', headers: (v.Headers ?? []).filter((h) => !h.Disabled).map((h) => h.Key), hasAuth: ['bearer', 'basic', 'header'].includes(view.auth.kind) })}
               {#each implicit as h (h.name)}
@@ -965,7 +972,7 @@
             {#if view.bodyKind === 'text'}
               <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => setBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
                 suggest={(t, c) => RequestService.Suggest(node, t, c)} spans={(t) => RequestService.TemplateSpans(node, t)}
-                empty={{ icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
+                empty={{ tone: sectionTone('Body'), icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
               <!-- Always in the page, so a change in the text is announced (a region that appears with its text is not). -->
               <div class="statuslines" role="status">
               {#if xmlProblem}<p class="xmlnote bad">Not well-formed XML: line {xmlProblem.line}, column {xmlProblem.column}: {xmlProblem.message}</p>
@@ -975,7 +982,7 @@
               </div>
             {:else if view.bodyKind === 'form' && !view.multipart}
               <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
-                empty={{ icon: 'list', title: 'No form fields', hint: 'Each field is sent as name=value.', add: 'Add field' }} />
+                empty={{ tone: sectionTone('Body'), icon: 'list', title: 'No form fields', hint: 'Each field is sent as name=value.', add: 'Add field' }} />
             {:else if view.bodyKind === 'form'}
               <PartsEditor parts={view.parts} onchange={(p) => RequestService.SetParts(node, p)} />
             {:else if view.bodyKind === 'graphql'}
@@ -983,11 +990,15 @@
             {:else if view.bodyKind === 'file'}
               <Field label="File path"><TextInput mono value={v.Body.File} ontext={(t) => RequestService.SetBodyFile(node, t)} /></Field>
             {:else}
-              <EmptyState icon="body" title="No body" hint="Pick a body type above to send text, a form or a file." compact />
+              <EmptyState icon="body" title="No body" hint="Start from a type. GraphQL is in the list above." tone={sectionTone('Body')} compact>
+                <div class="tiles" role="group" aria-label="Body type">
+                  {#each bodyStarts as b (b.id)}<button type="button" class="tile" onclick={() => pickSimpleBody(b.id)}><Icon name={b.icon} size="md" />{b.label}</button>{/each}
+                </div>
+              </EmptyState>
             {/if}
           {:else if section === 'Auth'}
             {#if view.auth.kind === 'none'}
-              <EmptyState icon="auth" title={view.auth.default ? 'No auth of its own' : 'No auth'} hint={view.auth.defaultNote || 'Pick a type above. Keep credentials out of the file: use {{secret.name}}.'} compact>
+              <EmptyState icon="auth" tone={sectionTone('Auth')} title={view.auth.default ? 'No auth of its own' : 'No auth'} hint={view.auth.defaultNote || 'Pick a type above. Keep credentials out of the file: use {{secret.name}}.'} compact>
                 <Button onclick={() => pickAuth('bearer')}>Bearer token</Button><Button onclick={() => pickAuth('scheme:basic')}>Basic</Button>
               </EmptyState>
             {:else if view.auth.kind === 'use'}
@@ -1016,7 +1027,7 @@
             {/if}
             <AuthPreview preview={view.auth.preview} />
           {:else if section === 'Extract' && !extract.length}
-            <EmptyState icon="extract" title="Nothing extracted" hint="Take a value out of the response into a variable, for later requests and steps." compact>
+            <EmptyState icon="extract" tone={sectionTone('Extract')} title="Nothing extracted" hint="Take a value out of the response into a variable, for later requests and steps." compact>
               <Button onclick={() => extract.push(newExtraction())}>Add extraction</Button>
             </EmptyState>
           {:else if section === 'Extract'}
@@ -1074,22 +1085,19 @@
           {:else if section === 'Variables'}
             {#if v.Variables?.length}<p class="muted-note">Default values, read as {'{{name}}'} or {'{{vars.name}}'}; the environment's variable of the same name wins.</p>{/if}
             <KVRows rows={v.Variables} describe onchange={(r) => RequestService.SetRows(node, 'variables', r)}
-              empty={{ icon: 'variables', title: 'No variables', hint: "Defaults read as {{name}}; the environment's variable of the same name wins.", add: 'Add variable' }} />
+              empty={{ tone: sectionTone('Variables'), icon: 'variables', title: 'No variables', hint: "Defaults read as {{name}}; the environment's variable of the same name wins.", add: 'Add variable' }} />
             {#key view.response?.at}<SavedValues {node} />{/key}
           {:else if section === 'Settings'}
             <RequestExtras {view} which="settings" />
           {:else if section === 'Schema'}
             <RequestExtras {view} which="schema" />
           {:else if section === 'Hooks' && !view.hookChain.length}
-            <EmptyState icon="hooks" title="No hooks" hint="Hooks run steps before the request is sent and after its response." compact>
+            <EmptyState icon="hooks" tone={sectionTone('Hooks')} title="No hooks" hint="Hooks run steps before the request is sent and after its response." compact>
               <Button onclick={() => app.openHooks(node, view.name)}>Add hooks…</Button>
             </EmptyState>
-            {@render builtIns()}
+            <HookPlan {view} />
           {:else if section === 'Hooks'}
-            <p class="muted-note">Steps that run before the request is sent and after its response, from this request and the levels above it.</p>
-            <ol class="chain">{#each view.hookChain as h}<li>{h}</li>{/each}</ol>
-            <Button variant="link" onclick={() => app.openHooks(node, view.name)}>Edit this request's hooks…</Button>
-            {@render builtIns()}
+            <HookPlan {view} />
           {:else if section === 'Code'}
             <RequestExtras {view} which="snippet" />
           {:else if section === 'Examples'}
@@ -1105,7 +1113,7 @@
               <div class="docsview"><Markdown text={v.Docs} /></div>
             {:else}
               <AreaField mono={false} value={v.Docs} oninput={(t) => RequestService.SetDocs(node, t)}
-                empty={{ icon: 'docs', title: 'No notes', hint: 'Click to write about this request, in Markdown.' }} />
+                empty={{ tone: sectionTone('Docs'), icon: 'docs', title: 'No notes', hint: 'Click to write about this request, in Markdown.' }} />
             {/if}
           {/if}
         </div>
@@ -1141,6 +1149,15 @@
   .addr :global(.dd) { flex: none; }
   .addr :global(.dd .btn) { min-width: 64px; gap: var(--sp-2); background: none; border: 0; border-right: 1px solid var(--line); border-radius: var(--r-lg) 0 0 var(--r-lg); min-height: 36px; }
   .addr > .url2 { padding-right: var(--sp-1-5); }
+  /* Everything after the address (the resolved-address eye, the connection check, the code and chain controls, Send) is one step
+     apart from its neighbour. Each used to bring its own space, and the eye, the chain control and Send had none on the side
+     that touches the next. The SendLine bars are not part of it. */
+  .addr > .url ~ :global(:not(.track, .result)), .addr > .url2 ~ :global(:not(.track, .result)) { margin-left: var(--sp-1); }
+  /* A 24 px icon control has 4 px of room round its 16 px glyph, so 4 px between two of them is 12 px between their glyphs; Send is a
+     solid shape with none, and 4 px made it 8 and look closer than the rest. Eight makes it 12 as well. */
+  .addr > .url ~ .send, .addr > .url2 ~ .send { margin-left: var(--sp-2); }
+  /* Simple has none of those icon controls before Send: the address is what is next to it, and 4 px is as much as is round it on the other side. */
+  :global(:root[data-view='simple']) .addr > .url ~ .send, :global(:root[data-view='simple']) .addr > .url2 ~ .send { margin-left: var(--sp-1); }
   .url { flex: 1; min-width: 0; }
   .pick { display: flex; gap: var(--sp-1); padding-right: var(--sp-1-5); }
   .url2 { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1-5); }
@@ -1198,7 +1215,9 @@
   .tabcount { position: absolute; top: 1px; right: -2px; min-width: 14px; margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-sm); line-height: 14px; }
   .tab.on .tabcount { position: static; margin-left: var(--sp-0-5); }
   .tab:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--line); }
-  .tab.on, .tab.on:hover:not(:disabled) { color: var(--text); border-bottom-color: var(--accent); }
+  .tab.on, .tab.on:hover:not(:disabled) { color: var(--text); border-bottom-color: var(--tone, var(--accent)); }
+  /* The open section's own colour: its icon and its line. Sections without one keep the accent line and the grey icon. */
+  .tab.on :global(svg) { color: var(--tone, currentColor); }
   /* Simple: words, and the open one a filled shape rather than a thin underline. */
   /* The filled shape sits inside the bar, centred, at a fixed height. Before: the shape was the platform button's 32px minimum plus
      padding plus a 4px margin, taller than the 38px bar, so it stuck up over the row above. */
@@ -1212,6 +1231,11 @@
   .labelsbox { flex: none; padding: var(--sp-0-5) var(--sp-0-5) var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
   .docsbar { flex: none; display: flex; gap: var(--sp-0-5); padding: 0 0 var(--sp-1-5); }
   .docsview { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-0-5); }
+  /* The empty Body: the four ways to start, as tiles. Their icon takes the section's colour from the empty state they sit in. */
+  .tiles { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+  .tile { display: grid; justify-items: center; gap: var(--sp-1); min-width: 68px; padding: var(--sp-2) var(--sp-2) var(--sp-1-5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--text); font-size: var(--fs-sm); }
+  .tile :global(svg) { color: var(--tone, var(--muted)); }
+  .tile:hover { border-color: var(--tone, var(--accent)); }
   .typebar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5) var(--sp-2-5); padding: var(--sp-1-5) var(--sp-2-5); border-bottom: 1px solid var(--line); }
   .pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5) var(--sp-2-5); }
   /* Every main action is a gradient with a soft glow: Send in the colour chosen in Settings, listening and the
@@ -1234,7 +1258,9 @@
   /* Simple has no options button after it: the right edge is rounded too. */
   .send .main:last-child { border-radius: var(--r-md); }
   .addr .send { margin-right: var(--sp-1); }
-  .addr .send button { min-height: var(--ctl-h); }
+  /* The same gap all round, in Simple and Advanced: the bar's height less its border and a gap (the one at the right) above and below.
+     Simple's taller control height left 2px above and below and 4px at the right, which made the edge look cramped. */
+  .addr .send button { min-height: calc(var(--addr-h) - 2px - 2 * var(--sp-1)); }
   .send:not(.savegrp) { gap: 0; }
   /* While a send runs the button is a stop button: the danger colour, a square, and the time so far. */
   .send.cancel { --act-glow: transparent; --act-ink: var(--on-accent); }
@@ -1260,8 +1286,6 @@
   .xchip.none { background: var(--fail-t); color: var(--fail-text); }
   .x { border: 0; color: var(--muted); }
   code { font-family: var(--mono); }
-  .builtin { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
-  .chain { margin: 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); font: var(--fs-sm) var(--mono); }
   .keepauth { margin-top: var(--sp-2); }
   .fieldnote { margin: 0 0 var(--sp-1-5); }
   .implicit { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); }

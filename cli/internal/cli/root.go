@@ -42,6 +42,7 @@ func NewRootCommand(i do.Injector) *cobra.Command {
 		newVersionCommand(),
 		newInitCommand(i),
 		newWorkspaceCommand(i),
+		newWorkspacesCommand(i),
 		newLsCommand(i),
 		newValidateCommand(i),
 		newFmtCommand(i),

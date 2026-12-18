@@ -19,6 +19,7 @@
     query = '',
     hint = '',
     compact = false,
+    tone,
     learn = '',
     onclear,
     children,
@@ -30,6 +31,8 @@
     query?: string
     hint?: string
     compact?: boolean
+    /** A colour (`var(--ic-blue)`) for the icon and its disc; none keeps them grey. */
+    tone?: string
     learn?: string
     onclear?: () => void
     children?: Snippet
@@ -38,7 +41,7 @@
   const heading = $derived(title ?? (kind === 'filtered' ? (query ? `Nothing matches “${query}”` : 'Nothing matches') : ''))
 </script>
 
-<div class="empty" class:compact role={kind === 'filtered' ? 'status' : undefined}>
+<div class="empty" class:compact class:tinted={!!tone} style:--tone={tone} role={kind === 'filtered' ? 'status' : undefined}>
   <span class="disc"><Icon name={mark} size={compact ? 26 : 36} /></span>
   <strong>{heading}</strong>
   {#if hint}<span class="hint">{hint}</span>{/if}
@@ -49,6 +52,7 @@
 <style>
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1-5); text-align: center; padding: var(--sp-6); min-height: 0; }
   .disc { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); margin-bottom: var(--sp-1-5); }
+  .tinted .disc { background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); }
   .compact .disc { width: 56px; height: 56px; }
   strong { color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   .compact strong { font-size: var(--fs-md); }

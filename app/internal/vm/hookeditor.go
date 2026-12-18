@@ -278,7 +278,10 @@ func (e *HookEditor) stepsOf(p HookPhase, draft model.Flow) []model.HookStep {
 
 // Blueprints are the blueprints that can be used as hooks: those without
 // parameters, which nothing could fill.
-func (e *HookEditor) Blueprints(ws *Workspace) []BlueprintChoice {
+func (e *HookEditor) Blueprints(ws *Workspace) []BlueprintChoice { return HookBlueprints(ws) }
+
+// HookBlueprints are the blueprints of the workspace that can be added to a request as hooks.
+func HookBlueprints(ws *Workspace) []BlueprintChoice {
 	var out []BlueprintChoice
 	for _, b := range ws.Blueprints() {
 		if len(b.Params) == 0 && len(b.Nodes) > 0 {

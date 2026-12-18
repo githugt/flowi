@@ -3,6 +3,9 @@
   import Mark from '../display/Mark.svelte'
   import Code from '../code/Code.svelte'
   import { checksFigure, headlineOf, extractedFigure } from '$lib/response/headline'
+  import { kindOf, phaseTime, phaseWord, timingSegments } from '$lib/response/timingbar'
+  import { statusMeaning } from '$lib/response/statusmeaning'
+  import Popover from '../ui/Popover.svelte'
   let showHops = $state(false)
   import { tick, untrack } from 'svelte'
   import { nodeUi, setNodeUi } from '$lib/app/nodeui'
@@ -14,7 +17,7 @@
   import NetworkView from './NetworkView.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Icon from '../display/Icon.svelte'
-  import { flowEnd, groupPipeline } from '$lib/request/pipelinegroups'
+  import { flowFill, groupPipeline } from '$lib/request/pipelinegroups'
   import Problem from '../display/Problem.svelte'
   import EmptyState from '../display/EmptyState.svelte'
   import Skeleton from '../display/Skeleton.svelte'
@@ -31,6 +34,7 @@
   import { statusPill } from '$lib/response/statustone'
   import ResultGrid from './ResultGrid.svelte'
   import Button from '../ui/Button.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Dropdown from '../ui/Dropdown.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
@@ -104,6 +108,11 @@
   let section = $state(kept.respSection)
   let headerQuery = $state('')
   const r = $derived(view.response)
+  // The bar of where the time went, and the popover of how the response came that opens from the compression's button.
+  const timing = $derived(timingSegments(r?.phases ?? []))
+  let detailAt = $state<MenuAt | null>(null)
+  let timingAt = $state<MenuAt | null>(null)
+  let netAt = $state<MenuAt | null>(null)
   // Go replaces the whole view on every update, so an effect that reads `view.node` runs each time. This does not.
   // Before: one send compared the response with the earlier one about eight times, megabytes each time.
   const nodeId = $derived(view.node)
@@ -151,19 +160,21 @@
   // One line runs behind every tick, from the first to the last, so the steps read as one run across the cards.
   // It is measured, not computed from the CSS, because a step's height depends on how its text wraps.
   let cardsEl = $state<HTMLElement>()
-  let flow = $state({ top: 0, height: 0, x: 0, ran: false })
+  let flow = $state({ top: 0, height: 0, x: 0, ok: 0, bad: 0 })
   function measureFlow() {
     const ticks = cardsEl ? [...cardsEl.querySelectorAll<HTMLElement>('.tick')] : []
-    if (!cardsEl || ticks.length < 2) return void (flow = { top: 0, height: 0, x: 0, ran: false })
+    if (!cardsEl || ticks.length < 2) return void (flow = { top: 0, height: 0, x: 0, ok: 0, bad: 0 })
     // After a send the line carries on only as far as the run did: to the step that failed, or the last that ran.
     // Steps after that never ran, so there is nothing to join them to. Before any send it shows the whole way.
     const states = ticks.map((t) => t.getAttribute('aria-label') ?? '')
-    const { end, ran } = flowEnd(states)
+    const { ok, bad } = flowFill(states)
     const box = cardsEl.getBoundingClientRect()
     const centre = (t: HTMLElement) => t.getBoundingClientRect().top + t.offsetHeight / 2 - box.top
     const first = ticks[0].getBoundingClientRect()
     const top = centre(ticks[0])
-    flow = { top, height: centre(ticks[end]) - top, x: first.left + first.width / 2 - box.left, ran }
+    const to = (i: number) => (i < 0 ? 0 : centre(ticks[i]) - top)
+    // The grey track runs the whole way; the green fill runs to the last step that passed, and red carries on to the one that failed.
+    flow = { top, height: centre(ticks[ticks.length - 1]) - top, x: first.left + first.width / 2 - box.left, ok: to(ok), bad: bad >= 0 ? to(bad) - to(ok) : 0 }
   }
   $effect(() => {
     void foldedCards
@@ -190,7 +201,9 @@
   const chip = $derived(resultsChip(resultTry(view.node)))
   const headline = $derived(r ? headlineOf(r.code, r.passed, r.reason) : null)
   // The strip over the body says the status once; the tab shows it only when the strip is not on screen.
-  const showStrip = $derived(tab === 'received' && !!headline && !noReply)
+  // On every tab, so the status, time, size and how it came do not change place or style when the tab does.
+  // Before: only on Response; the other tabs showed the code as a small pill in the tab and the facts as a boxed pill below.
+  const showStrip = $derived(!!headline && !noReply)
   const extracted = $derived(extractedFigure(r?.extracted ?? []))
   // Simple stays quiet when all is well; anything that went wrong (a check, an extraction, a hook, a bad status) is one chip.
   const problems = $derived((tally && !tally.ok ? 1 : 0) + (extracted?.lost ? 1 : 0) + (hookFailed > 0 ? 1 : 0) + (headline?.tone === 'bad' ? 1 : 0))
@@ -298,14 +311,26 @@
   const headerTables = $derived((r?.received ?? []).filter((p) => p.kind === 'table' && (p.heading === 'Headers' || p.heading === 'Trailers')))
   const headerCount = $derived(r?.headerCount ?? 0)
   const headersShown = $derived(tab === 'received' && section === 'headers' && headerTables.length > 0)
+  // The values the request extracted are a third part beside the body and the headers, in every kind of request.
+  // Before: they were a table above the tabs, pushing the body down; for HTTP the headline opened them in the footer.
+  const extractedTables = $derived((r?.received ?? []).filter((p) => p.kind === 'table' && p.heading === 'Extracted'))
+  const extractedCount = $derived(extractedTables.reduce((n, p) => n + (p.rows?.length ?? 0), 0))
+  // The strip names the extracted values too, unless the pane is narrow and the tab already says how many (a value that was lost still shows).
+  const showExtracted = $derived(!!extracted && !(compact && extractedTables.length > 0 && !extracted.lost))
+  // What the status chip says when hovered: the status in plain words.
+  const chipTitle = $derived(r ? [r.title, statusMeaning(r.code)].filter(Boolean).join('. ') : '')
+  // The short form of the Network tab: the route, the connection and its security, and the first certificate the server showed.
+  const netSections = $derived((r?.network?.sections ?? []).filter((x) => ['route', 'connection', 'security'].includes(x.id)))
+  const netCert = $derived(r?.network?.certs?.[0])
+  const extractedShown = $derived(tab === 'received' && section === 'extracted' && extractedTables.length > 0)
   // What the Response tab lists. The tree shows the body itself, and the Timing tab the timings, so neither
   // is listed again here; the headers are in their own tab.
   const received = $derived(
-    (r?.received ?? []).filter((p) => !headerTables.includes(p) && !(bodyShown && p.kind === 'code') && !(r?.phases.length && p.heading === 'Timings')),
+    (r?.received ?? []).filter((p) => !headerTables.includes(p) && !extractedTables.includes(p) && !(bodyShown && p.kind === 'code') && !(r?.phases.length && p.heading === 'Timings')),
   )
   // The tree, the table and the multi-status list show only the body, so any other table (what a gRPC or message
-  // request extracted) is kept above it. For HTTP the extracted values are named in the headline, which opens them.
-  const factParts = $derived(bodyShown ? received.filter((p) => p.kind === 'table' && !(view.kind === 'http' && extracted && p.heading === 'Extracted')) : [])
+  // request sent or got back) is kept above it. The extracted values have a tab of their own.
+  const factParts = $derived(bodyShown ? received.filter((p) => p.kind === 'table') : [])
   const emptyHint: Record<string, string> = {
     received: 'Send the request to see its response.',
     sent: 'Send the request to see exactly what went out.',
@@ -520,7 +545,8 @@
   const headerChanges = $derived(diffOn && tree && marks ? (diffed?.diff.headers ?? []) : [])
   const sectionTabs = $derived<TabItem[]>([
     { id: 'body', label: 'Body' },
-    { id: 'headers', label: 'Headers', ...(headerChanges.length ? { mark: true } : { count: headerCount }) },
+    ...(headerTables.length ? [{ id: 'headers', label: 'Headers', ...(headerChanges.length ? { mark: true } : { count: headerCount }) }] : []),
+    ...(extractedTables.length ? [{ id: 'extracted', label: 'Extracted', count: extractedCount }] : []),
   ])
   // What changed is marked in the tree: asking for it from another view goes there.
   function showChanges() {
@@ -593,7 +619,7 @@
     if (!r) return []
     const items: MenuItem[] = [
       ...(tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
-      ...(tab === 'received' && tree && !headersShown ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
+      ...(tab === 'received' && tree && !headersShown && !extractedShown ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
       ...(readonly ? [] : requestItems()),
     ]
     if (r.table) items.push({ label: 'Copy as CSV', onselect: copyCsv })
@@ -645,8 +671,8 @@
 {/snippet}
 
 {#snippet timeline(rows: typeof view.pipeline)}
-  <div class="cards" bind:this={cardsEl} style:--flow-top={`${flow.top}px`} style:--flow-h={`${flow.height}px`} style:--flow-x={`${flow.x}px`}>
-    {#if flow.height > 0}<span class="flow" class:ok={flow.ran} aria-hidden="true"></span>{/if}
+  <div class="cards" bind:this={cardsEl} style:--flow-top={`${flow.top}px`} style:--flow-h={`${flow.height}px`} style:--flow-x={`${flow.x}px`} style:--flow-ok={`${flow.ok}px`} style:--flow-bad={`${flow.bad}px`}>
+    {#if flow.height > 0}<span class="flow" aria-hidden="true"><span class="fill"></span><span class="fill bad"></span></span>{/if}
     {#each groupPipeline(rows) as g (g.title + g.steps[0].title)}
       {@const key = g.title || g.steps[0].title}
       {@const folded = g.title !== '' && foldedCards.has(key)}
@@ -662,7 +688,7 @@
           <ol class="timeline">
             {#each g.steps as row}
               <li class="tl {row.state}" class:api={row.kind === 'api'} class:builtin={row.kind === 'builtin'}>
-                <span class="tick" aria-label={row.state}>{#if row.state === 'passed'}<Icon name="check" size="xs" />{:else if row.state === 'failed'}<Icon name="close" size="xs" />{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size="xs" />{:else}○{/if}</span>
+                <span class="tick" aria-label={row.state}>{#if row.state === 'passed'}<Icon name="tick" size="sm" stroke={2.4} />{:else if row.state === 'failed'}<Icon name="cross" size="sm" stroke={2.4} />{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size="xs" />{:else if row.state === 'saved'}<Icon name="clock" size="xs" />{:else}<i class="idle" aria-hidden="true"></i>{/if}</span>
                 <div class="what">
                   <span class="st">{row.title}</span>{#if row.kind === 'builtin'}<span class="tag">built in</span>{/if}{#if row.kind === 'builtin' && row.state === 'not-run'}<span class="tag paused">paused</span>{/if}
                   <span class="muted-note">{row.kind === 'api' ? (row.method ?? '') + ' ' + (row.tip ?? '') : row.detail}</span>
@@ -689,6 +715,13 @@
 <!-- Not a closer of anything (Menu and Popover own those): a press outside the tree lets go of the picked value. -->
 <svelte:document onpointerdown={letGoOfPick} />
 
+<!-- Every action on the response is in this one menu (a button, so the keyboard reaches it; the arrow keys move in it). It sits at the end of the
+     result line, or, with no strip, in the row above the body. Before: it always had a row of its own, which took the height of a line from the body. -->
+{#snippet actionsMenu()}
+  <span class="acts"><IconButton icon="more" size="md" label="Actions on this response" hint="Actions on this response: copy, save, pin, compare" aria-haspopup="menu" aria-expanded={!!actionsAt} onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))} /></span>
+  {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
+{/snippet}
+
 <section aria-busy={view.sending} tabindex="-1" bind:this={paneEl} bind:clientWidth={paneW}>
   <div class="sr" role="status" aria-live="polite">{announced}</div>
   <div class="bar">
@@ -696,10 +729,13 @@
       {#snippet after(t)}
         <!-- Every tab is there before a send, as httpie has it: each says "Not sent" until there is something to show. -->
         {#if t.id === 'received'}
-          {#if r && !showStrip}{@const pill = statusPill(r.code, r.passed)}<span class="popwrap" class:pop={settling}><Status tone={pill.tone}>{pill.text}</Status></span>{:else if view.sending}<b class="tone">…</b>{/if}
+          {#if r && showStrip && headline}<span class="popwrap" class:pop={settling} title={chipTitle}><Status tone={headline.tone}><span class="num">{r.code}</span>{#if headline.words}<span class="words">{headline.words}</span>{/if}</Status></span>
+          {:else if r}{@const pill = statusPill(r.code, r.passed)}<span class="popwrap" class:pop={settling}><Status tone={pill.tone}>{pill.text}</Status></span>{:else if view.sending}<b class="tone">…</b>{/if}
         {:else if t.id === 'pipeline' && pipeTone}<b class="tone {pipeTone}">●</b>{/if}
       {/snippet}
     </Tabs>
+    <!-- Outside the tabs, which scroll sideways when they do not fit: the menu must not go with them. -->
+    {#if tab === 'received' && r && !noReply}<span class="barend">{@render actionsMenu()}</span>{/if}
   </div>
   {#if testFailed && tab === 'received'}<ConnectionFailed node={view.node} info={testFailed} />{/if}
   {#if tab === 'pipeline'}
@@ -752,30 +788,74 @@
       <p class="went" role="status"><Mark g="✓ It went through after: {afterFix}." /></p>
     {/if}
     <div class="prev" class:stale={previous}>
-    <!-- One strip: the status code with its Status mark (a shape as well as a colour), then the time and the size, then what the
-         checks and the extractions did, as ghost buttons that open the panel at the foot. Before: a large coloured number, two
-         boxed figures and four more buttons in three styles, and the same status again in the tab. -->
+    <!-- One strip: the status code with its Status mark (a shape as well as a colour), the time and the protocol, a button for
+         the rest of how the response came (the compression, the sizes, the redirects), and what the checks and the
+         extractions did, as ghost buttons that open the panel at the foot. Under it, where the time went. Before: a pill of
+         codes and sizes that did not say what they were, and a time that could only be taken apart in the Timing tab. -->
     {#if showStrip && headline}
       <div class="strip" role="group" aria-label="Result of the send" title={r.title}>
-        <span class="verdict" class:pop={settling}><Status tone={headline.tone} large><span class="num">{r.code}</span>{#if headline.words}<span class="words">{headline.words}</span>{/if}</Status></span>
-        {#if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
-        {#if r.size}<span class="fig num" title="Size of the response body">{r.size}</span>{/if}
-        <span class="grow"></span>
-        {#if app.advanced && !readonly}
-          <!-- What the request's checks, extractions and outcome rules do with this response is in the footer: these open it. -->
-          {#if view.kind === 'http'}
-            <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title="What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window" onclick={() => toggleFooterTab('results')}><span class="k">Checks</span> <b class="num {chip.tone}">{checksFigure(chip)}</b></Button>
+        <!-- What the request's checks, extractions and outcome rule do with this response is in the footer: these open it. -->
+        {#snippet resultsFigures()}
+          {#if app.advanced && !readonly}
+            <span class="results">
+              {#if view.kind === 'http'}
+                {@const figure = checksFigure(chip)}
+                <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title={figure === 'None' ? 'This request has no checks yet: open the panel at the foot of the window to add some' : 'What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window'} onclick={() => toggleFooterTab('results')}><span class="cdot {chip.tone}" class:none={figure === 'None'} aria-hidden="true"></span><span class="k">Checks</span> <b class="num {chip.tone}" class:none={figure === 'None'}>{figure === 'None' ? 'none' : figure}</b></Button>
+              {/if}
+              {#if tally && view.kind !== 'http'}
+                {#if onchecks}<Button small variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><span class="k">Checks</span> <b class="num" class:ok={tally.ok} class:bad={!tally.ok}><Mark g={`${tally.ok ? '✓' : '✗'} ${tally.text}`} /></b></Button>
+                {:else}<span class="figure"><span class="k">Checks</span> <b class="num" class:ok={tally.ok} class:bad={!tally.ok}><Mark g={`${tally.ok ? '✓' : '✗'} ${tally.text}`} /></b></span>{/if}
+              {/if}
+              {#if extracted && showExtracted && view.kind === 'http'}
+                <Button small variant="ghost" title={extractedTables.length ? `${extracted.title}. Show the values` : `${extracted.title}. Open the values in the panel at the foot of the window`} onclick={() => { if (extractedTables.length) { pickedTab = 'received'; section = 'extracted' } else { showResultsSection(view.node, 'extract'); openFooterTab('results') } }}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></Button>
+              {:else if extracted && showExtracted}<span class="figure" title={extracted.title}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></span>{/if}
+            </span>
           {/if}
-          {#if tally && view.kind !== 'http'}
-            {#if onchecks}<Button small variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><span class="k">Checks</span> <b class="num" class:ok={tally.ok} class:bad={!tally.ok}><Mark g={`${tally.ok ? '✓' : '✗'} ${tally.text}`} /></b></Button>
-            {:else}<span class="figure"><span class="k">Checks</span> <b class="num" class:ok={tally.ok} class:bad={!tally.ok}><Mark g={`${tally.ok ? '✓' : '✗'} ${tally.text}`} /></b></span>{/if}
-          {/if}
-          {#if extracted && view.kind === 'http'}
-            <Button small variant="ghost" title="{extracted.title}. Open the values in the panel at the foot of the window" onclick={() => { showResultsSection(view.node, 'extract'); openFooterTab('results') }}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></Button>
-          {:else if extracted}<span class="figure" title={extracted.title}><span class="k">Extracted</span> <b class:bad={extracted.lost}>{extracted.text}</b></span>{/if}
-        {/if}
-        {#if problems && !readonly}<Button small variant="ghost" danger aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}><Icon name="alert" size="xs" /> {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size="xs" /></Button>{/if}
+        {/snippet}
+        <div class="line">
+          <!-- Each figure that has more behind it opens it: the time, where it went; the protocol, how the request travelled; the size, how the response came. -->
+          {#if r.took && app.advanced && timing.length}
+            <Button small variant="ghost" aria-haspopup="dialog" aria-expanded={!!timingAt} aria-label="Where the time went: {r.took}" title="Where the time went: the bar under the address, with its figures" onclick={(e) => (timingAt = timingAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}><span class="fig num {tookTone(r.took)}">{r.took}</span> <Icon name="chevd" size="xs" /></Button>
+          {:else if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
+          {#if app.advanced && r.detail.proto && netSections.length}
+            <Button small variant="ghost" aria-haspopup="dialog" aria-expanded={!!netAt} aria-label="How the request travelled: {r.detail.proto}" title="How the request travelled: route, protocol, security and certificate" onclick={(e) => (netAt = netAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}><span class="fig">{r.detail.proto}</span> <Icon name="chevd" size="xs" /></Button>
+          {:else if app.advanced && r.detail.proto}<span class="fig" title="The version of HTTP the server answered with">{r.detail.proto}</span>{/if}
+          {#if app.advanced && r.detail.rows.length}
+            <Button small variant="ghost" aria-haspopup="dialog" aria-expanded={!!detailAt} aria-label="How the response came: {r.detail.encoding ? r.detail.encoding + ', ' : ''}{r.size}" title="How the response came: the compression, the sizes and the redirects" onclick={(e) => (detailAt = detailAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>{r.detail.encoding || r.size} <Icon name="chevd" size="xs" /></Button>
+          {:else if r.size}<span class="fig num" title="Size of the response body">{r.size}</span>{/if}
+          {#if r.origin}<span class="fig kept" title="This response was not sent just now">{r.origin}</span>{/if}
+          <span class="grow"></span>
+          {@render resultsFigures()}
+          {#if problems && !readonly}<Button small variant="ghost" danger aria-label="{problems} {problems === 1 ? 'problem' : 'problems'}: show why" title="Show what went wrong" onclick={openProblems}><Icon name="alert" size="xs" /> {problems} {problems === 1 ? 'problem' : 'problems'} <Icon name="chevd" size="xs" /></Button>{/if}
+        </div>
       </div>
+      {#if netAt}
+        <Popover x={netAt.x} y={netAt.y} width={340} height={80 + netSections.reduce((n, x) => n + 30 + x.facts.length * 22, 0) + (netCert ? 110 : 0)} maxHeight="70vh" label="How the request travelled" onclose={() => (netAt = null)}>
+          {#each netSections as sec (sec.id)}
+            <h4 class="nethead">{sec.title}</h4>
+            <dl class="how">{#each sec.facts as f, i (i)}<dt>{f.label}</dt><dd class:mono={f.mono}>{f.value}</dd>{/each}</dl>
+          {/each}
+          {#if netCert}
+            <h4 class="nethead">Certificate</h4>
+            <dl class="how"><dt>Issued to</dt><dd>{netCert.subject}</dd><dt>Issued by</dt><dd>{netCert.issuer}</dd><dt>Valid</dt><dd>{netCert.valid}</dd></dl>
+          {/if}
+          <Button small variant="ghost" onclick={() => { netAt = null; pickedTab = 'network' }}>Open the Network tab</Button>
+        </Popover>
+      {/if}
+      {#if timingAt}
+        <Popover x={timingAt.x} y={timingAt.y} width={280} height={60 + timing.length * 26 + 56} label="Where the time went" onclose={() => (timingAt = null)}>
+          <ul class="phases">
+            {#each timing as t (t.name)}<li><span class="pdot {t.kind}" aria-hidden="true"></span><span class="qname">{phaseWord(t.name)}</span><span class="qms num">{phaseTime(t.ms)}</span></li>{/each}
+            <li class="ptotal"><span class="qname">Total</span><span class="qms num">{r.took}</span></li>
+          </ul>
+          <Button small variant="ghost" onclick={() => { timingAt = null; pickedTab = 'timing' }}>Open the Timing tab</Button>
+        </Popover>
+      {/if}
+      {#if detailAt}
+        <Popover x={detailAt.x} y={detailAt.y} width={320} height={230} label="How the response came" onclose={() => (detailAt = null)}>
+          <dl class="how">{#each r.detail.rows as row (row.label)}<dt title={row.hint}>{row.label}</dt><dd>{row.value}</dd>{/each}</dl>
+        </Popover>
+      {/if}
     {/if}
     <!-- The rows above the body: they may take up to 40% of the pane together and scroll inside that, so the body keeps the rest. -->
     <div class="chrome">
@@ -800,13 +880,12 @@
           <Button small variant="ghost" aria-label="Newer response" title="Newer response" disabled={exchangeAt <= 0} onclick={() => showExchange(exchangeAt - 1)}>→</Button>
         </span>
       {/if}
-      {#if app.advanced && r.origin}<span class="muted-note">{r.origin}</span>{/if}
-      {#if app.advanced && r.facts}
-        {#if r.hops.length}<Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.facts} <Icon name={showHops ? 'chevd' : 'chevr'} size="xs" /></Button>
-        {:else}<span class="meta" title="How the response came">{r.facts}</span>{/if}
+      {#if app.advanced && r.hops.length}
+        <Button small variant="ghost" aria-expanded={showHops} title="The redirects this response passed through" onclick={() => (showHops = !showHops)}>{r.detail.redirects} <Icon name={showHops ? 'chevd' : 'chevr'} size="xs" /></Button>
       {/if}
-      <!-- The picker's label already says the time. -->
-      {#if app.advanced && exchanges.length < 2}<span class="muted-note">{r.at}</span>{/if}
+      <!-- The picker's label already says the time; with one response the strip does. -->
+      {#if app.advanced && !showStrip && exchanges.length < 2}<span class="muted-note">{r.at}</span>{/if}
+      {#if app.advanced && !showStrip && r.origin}<span class="muted-note">{r.origin}</span>{/if}
       {#if app.advanced && tab === 'received' && marks}
         <span class="chg" class:same={isSame(marks)} role="status" title={[compact ? changeSummary(marks) + '.' : '', moreNote(marks), baseline?.picked ? 'Compared with the response you picked.' : 'Compared with the last good response of this request.'].filter(Boolean).join(' ')}>{#if isSame(marks)}<Mark g="✓ " />{/if}{compact ? shortSummary(marks) : changeSummary(marks)}</span>
         <Button small variant="ghost" pressed={diffOn && tree} title={diffOn && tree ? 'Showing what changed in the headers and body: click for the plain response' : 'Mark what changed in the headers and body against the last good response'} onclick={showChanges}>{compact ? 'Changes' : 'Show changes'}</Button>
@@ -822,14 +901,8 @@
         <Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!ignoredAt} title="Fields left out of the marks for this request" onclick={(e) => (ignoredAt = ignoredAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}>{ignored.length} ignored</Button>
         {#if ignoredAt}<Menu at={ignoredAt} minWidth={190} label="Fields left out of the marks" items={ignoredItems} onclose={() => (ignoredAt = null)} />{/if}
       {/if}
-      {#if tab === 'received' && !noReply}
-        <span class="grow"></span>
-        <!-- Every action on the response is in this one menu (a button, so the keyboard reaches it; the arrow keys move in it). -->
-        <span class="acts"><Button small variant="ghost" aria-haspopup="menu" aria-expanded={!!actionsAt} aria-label="Actions on this response" title="Actions on this response: copy, save, pin, compare" onclick={(e) => (actionsAt = actionsAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect(), { end: true }))}><Icon name="more" size="md" /></Button></span>
-        {#if actionsAt}<Menu at={actionsAt} minWidth={190} label="Actions on this response" items={actionItems} onclose={() => (actionsAt = null)} />{/if}
-      {/if}
     </header>
-    {#if tab === 'received' && !headersShown && factParts.length}<div class="facts"><Parts parts={factParts} /></div>{/if}
+    {#if tab === 'received' && !headersShown && !extractedShown && factParts.length}<div class="facts"><Parts parts={factParts} /></div>{/if}
     {#if compared}
       <section class="compare" aria-label="Comparison with the previous response">
         <div class="cmphead">
@@ -854,8 +927,8 @@
     <!-- One row over the response: its two parts, then what belongs to the part in front. -->
     {#if tab === 'received' && !noReply}
       <div class="viewbar">
-        {#if headerTables.length}
-          <Tabs label="Response part" bare size="sm" items={sectionTabs} active={headersShown ? 'headers' : 'body'} onpick={(id) => (section = id === 'headers' ? id : '')}>
+        {#if headerTables.length || extractedTables.length}
+          <Tabs label="Response part" bare size="sm" items={sectionTabs} active={headersShown ? 'headers' : extractedShown ? 'extracted' : 'body'} onpick={(id) => (section = id === 'body' ? '' : id)}>
             {#snippet after(t)}
               {#if t.id === 'headers' && headerChanges.length}<span class="changed">{headerChanges.length} changed</span>{/if}
             {/snippet}
@@ -864,9 +937,11 @@
         {#if headersShown}
           <span class="grow"></span>
           {#if headerCount >= 8}<input class="narrow" type="search" placeholder="Filter headers" aria-label="Filter headers" bind:value={headerQuery} spellcheck="false" />{/if}
+        {:else if extractedShown}
+          <span class="grow"></span>
         {:else}
           {#if tree || prettyShown || xmlTree || textShown}
-            <input type="search" placeholder="Search the body" bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
+            <input type="search" placeholder={compact ? 'Search' : 'Search the body'} bind:value={query} spellcheck="false" onkeydown={(e) => e.key === 'Enter' && goHit(e.shiftKey)} />
             {#if query && !xmlTree}
               <span class="muted-note hitcount" role="status">{hitCount ? `${hitAt >= 0 ? hitAt + 1 + ' of ' : ''}${hitCount}${hitCount >= MATCH_LIMIT ? '+' : ''}` : 'No matches'}</span>
               <Button small variant="ghost" disabled={!hitCount} title="Previous match (Shift+Enter)" onclick={() => goHit(true)}>↑</Button>
@@ -898,7 +973,7 @@
       <div class="body">
         {#each r.phases as p}
           <div class="phase"><span class="pname">{p.name}</span>
-            <div class="track"><div class="bar2" style:margin-left={`${(p.startMs / total) * 100}%`} style:width={`${Math.max((p.ms / total) * 100, 0.8)}%`}></div></div>
+            <div class="track"><div class="bar2 {kindOf(p.name)}" style:margin-left={`${(p.startMs / total) * 100}%`} style:width={`${Math.max((p.ms / total) * 100, 0.8)}%`}></div></div>
             <span class="pms">{p.ms.toFixed(1)} ms</span></div>
         {/each}
         <!-- The whole send: where the last phase ends, which also counts any gaps between phases. -->
@@ -908,6 +983,8 @@
       <div class="body"><MessageFeed messages={r.messages} /></div>
     {:else if headersShown}
       <div class="body sheet"><Parts parts={headerTables} changes={headerChanges} query={headerQuery} sheet /></div>
+    {:else if extractedShown}
+      <div class="body sheet"><Parts parts={extractedTables} sheet /></div>
     {:else if tab === 'received' && rowsShown && r.table}
       <div class="body">
         <ResultGrid table={r.table} />
@@ -973,14 +1050,46 @@
 <style>
   /* The status pops once when a send arrives (the reduced-motion rule in app.css makes it instant). */
   .popwrap { display: inline-flex; }
-  .popwrap.pop, .verdict.pop { animation: statuspop var(--t-slow) var(--ease-out); }
+  .popwrap.pop { animation: statuspop var(--t-slow) var(--ease-out); }
   /* The strip: the status (code and words, with its Status mark) first, the time and the size beside it, and the buttons that open the checks and the values at the right. */
-  .strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); -webkit-user-select: text; user-select: text; }
-  .verdict { display: inline-flex; }
-  .verdict .words { font-weight: var(--fw-normal); }
+  .strip { container-type: inline-size; flex: none; padding: var(--sp-1) var(--sp-1) 0 var(--sp-2); border-bottom: 1px solid var(--line); -webkit-user-select: text; user-select: text; }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+  /* A narrow strip: closer figures, the spacer takes no room, and below that the word "Checks" goes (its button still says what it is), so the
+     checks and the actions stay on the line with the status instead of taking a row of their own. */
+  @container (max-width: 520px) {
+    .line { column-gap: var(--sp-1-5); }
+    .line > .grow { margin-inline: calc(var(--sp-1-5) * -1); }
+  }
+  @container (max-width: 430px) { .results .k { display: none; } }
+  .popwrap .words { font-weight: var(--fw-normal); margin-left: var(--sp-1); }
   .fig { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
   .fig.slow { color: var(--warn); }
   .fig.verySlow { color: var(--fail-text); }
+  .fig.kept { font-style: italic; }
+  /* The checks and extractions stay together: when the strip is narrow they wrap as a pair, not one word at a time. */
+  .results { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
+  .cdot { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--muted); margin-right: var(--sp-1); display: inline-block; }
+  .cdot.ok { background: var(--ok); }
+  .cdot.bad { background: var(--fail-text); }
+  .cdot.none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .strip b.none { color: var(--muted); font-weight: var(--fw-normal); }
+  /* The figures behind the coloured bar under the address: a dot in the segment's colour, the phase, its time. */
+  .phases { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+  .phases li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-2); }
+  .phases .ptotal { border-top: 1px solid var(--line); padding-top: var(--sp-1); font-weight: var(--fw-strong); grid-template-columns: 1fr auto; }
+  .qname { color: var(--muted); }
+  .ptotal .qname { color: inherit; }
+  .qms { font-variant-numeric: tabular-nums; }
+  .pdot { width: 7px; height: 7px; border-radius: var(--r-pill); }
+  .pdot.setup { background: var(--data); }
+  .pdot.wait { background: var(--info); }
+  .pdot.download { background: var(--ok); }
+  /* The popover's rows: the label with the explanation on hover (dotted underline says so), and the value. */
+  .nethead { margin: var(--sp-2) 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
+  dl.how dd.mono { font-family: var(--mono); }
+  dl.how { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-sm); }
+  dl.how dt { color: var(--muted); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+  dl.how dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
   .strip .k { color: var(--muted); font-weight: var(--fw-normal); }
   .strip b { font-weight: var(--fw-strong); }
   .strip b.ok { color: var(--ok); }
@@ -1003,6 +1112,8 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* border-box: with height 100% and padding the pane was 24 px taller than the room it is in, so what sits at its bottom (the Result lane) ran over the footer. */
   section { box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; padding: var(--sp-3); gap: var(--sp-2); }
+  /* Nothing in it (the actions are in the strip): no row, no gap. */
+  header:not(:has(> *)) { display: none; }
   header { display: flex; gap: var(--sp-1-5) var(--sp-2-5); align-items: center; flex-wrap: wrap; }
   /* A narrow pane with the picker: the picker and the actions share the first line, the rest follows on the second. */
   header.picks { column-gap: var(--sp-1-5); }
@@ -1016,7 +1127,6 @@
   .vtext { margin: var(--sp-1) 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-sm)/1.5 var(--mono); -webkit-user-select: text; user-select: text; }
   .picker { display: inline-flex; align-items: center; gap: var(--sp-0-5); }
   .preview { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); color-scheme: light; background: Canvas; }
-  .meta { padding: 1px var(--sp-2); border-radius: var(--r-pill); background: var(--tint-hover); color: var(--text); font: var(--fw-strong) var(--fs-xs)/16px var(--mono); font-variant-numeric: tabular-nums; }
   .ok { color: var(--ok); }
   .bad { color: var(--fail-text); }
   .hops { margin: 0 0 var(--sp-2); padding-left: var(--sp-6); color: var(--muted); font: var(--fs-sm) var(--mono); }
@@ -1039,6 +1149,7 @@
   .note summary { color: var(--muted); cursor: default; }
   .note .err { white-space: pre-wrap; }
   /* Flush with the pane's top, as tall as the request's tab bar beside it, so the two line up. */
+  .barend { margin-left: auto; flex: none; align-self: center; padding-left: var(--sp-1); }
   .bar { display: flex; align-items: flex-end; height: var(--tabbar-h); box-sizing: border-box; margin: calc(var(--sp-3) * -1) calc(var(--sp-3) * -1) 0; padding: 0 var(--sp-2); border-bottom: 1px solid var(--line); flex: none; }
   .tone { font-size: var(--fs-sm); }
   .tone.run { color: var(--accent); }
@@ -1059,15 +1170,18 @@
   .mstat { color: var(--muted); font-size: var(--fs-sm); margin-left: auto; text-align: right; }
   .mstat.bad { color: var(--fail-text); }
   .viewbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-height: var(--ctl-h); border-bottom: 1px solid var(--line); }
-  .viewbar input { flex: 1; min-width: 120px; padding: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-1); }
+  .viewbar input { flex: 1 1 0; min-width: 72px; padding: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-1); }
   .viewbar input.narrow { flex: 0 1 190px; }
-  .formats { display: flex; margin: 0 0 var(--sp-1) auto; }
+  .formats { display: flex; flex: none; margin: 0 0 var(--sp-1) auto; }
   .changed { padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--warn-t); color: var(--warn); font-size: var(--fs-xs); font-weight: var(--fw-strong); }
   .hitcount { font-size: var(--fs-sm); white-space: nowrap; }
   .path { color: var(--muted); font: var(--fs-sm) var(--mono); }
   .phase { display: grid; grid-template-columns: 80px 1fr 70px; gap: var(--sp-2); align-items: center; margin: var(--sp-1-5) 0; font-size: var(--fs-sm); }
   .track { background: var(--bg); border-radius: var(--r-sm); height: 10px; }
   .bar2 { background: var(--accent); height: 10px; border-radius: var(--r-sm); }
+  .bar2.setup { background: var(--data); }
+  .bar2.wait { background: var(--info); }
+  .bar2.download { background: var(--ok); }
   .pname { color: var(--muted); }
   .total { border-top: 1px solid var(--line); padding-top: var(--sp-1-5); }
   .total .pname, .total .pms { color: var(--text); font-weight: var(--fw-strong); }
@@ -1080,13 +1194,16 @@
   /* The run's line: centred on the ticks (measured), over the card backgrounds and the headings, and under
      the ticks. */
   .flow { position: absolute; left: calc(var(--flow-x) - 1px); top: var(--flow-top); height: var(--flow-h); width: 2px; background: var(--line); pointer-events: none; }
-  .flow.ok { background: var(--ok); }
+  /* The green bleeds down the track as the steps pass, and a failed step takes it on in red. */
+  .flow .fill { position: absolute; left: 0; top: 0; width: 100%; height: var(--flow-ok); background: var(--ok); transition: height var(--t-slow) var(--ease-out); }
+  .flow .fill.bad { top: var(--flow-ok); height: var(--flow-bad); background: var(--fail); }
   .hcard { border: 1px solid var(--line); border-radius: var(--r-lg, 10px); background: var(--panel); overflow: hidden; }
   .hcard.passed { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); background: color-mix(in srgb, var(--ok) 6%, var(--panel)); }
   .hcard.failed { border-color: color-mix(in srgb, var(--fail) 45%, var(--line)); background: color-mix(in srgb, var(--fail) 7%, var(--panel)); }
   .hcard.off { border-style: dashed; border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, var(--panel)); }
-  .chead { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2-5); cursor: pointer; background: color-mix(in srgb, var(--text) 5%, var(--panel)); border-bottom: 1px solid var(--line); }
-  .chead:hover { background: var(--tint-hover); }
+  .chead { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2-5); cursor: pointer; position: relative; background: color-mix(in srgb, var(--text) 5%, var(--panel)); border-bottom: 1px solid var(--line); }
+  /* The heading paints over the run's line (it is positioned and comes after it), so its hover tint goes over its own opaque colour, not in its place. */
+  .chead:hover { background-image: linear-gradient(var(--tint-hover), var(--tint-hover)); }
   .chead:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .chead h5 { margin: 0; }
   .chev { display: grid; color: var(--muted); transition: transform 0.12s; }
@@ -1096,10 +1213,14 @@
   .tl { position: relative; display: flex; align-items: flex-start; gap: var(--sp-2-5); padding: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); }
   .timeline > li:last-child { padding-bottom: var(--sp-1); }
   .tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--muted); border: 2px solid var(--line); background: var(--bg); position: relative; z-index: 2; }
+  /* Not run yet: a small dot drawn in the ring. It was the text character ○, which sits off the middle of its box. */
+  .tick .idle { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .tl.passed .tick { color: var(--on-accent); background: var(--ok); border-color: var(--ok); }
   .tl.failed .tick { color: var(--on-accent); background: var(--fail); border-color: var(--fail); }
   .tl.running .tick { color: var(--accent); border-color: var(--accent); }
   .tl.not-run .tick { color: var(--warn); border-color: var(--warn); }
+  /* From an earlier send, not this one: the green of a pass, outlined and not filled. */
+  .tl.saved .tick { color: var(--ok); border-color: var(--ok); border-style: dashed; }
   .tl.api .tick { border-radius: var(--r-md); }
   .tl.api .st { color: var(--accent); }
   .what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--sp-0-5) var(--sp-2); align-items: baseline; padding-top: var(--sp-0-5); }

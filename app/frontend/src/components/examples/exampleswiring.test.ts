@@ -65,6 +65,16 @@ describe('examples wiring', () => {
     expect(replayer).toContain('<ExamplesFeed />')
   })
 
+  it('should keep the examples in the left column under the settings and what the replayer will do, and the calls it answers on the right', () => {
+    const left = replayer.slice(replayer.indexOf('<div class="formcol">'), replayer.indexOf('<div class="logcol">'))
+    const right = replayer.slice(replayer.indexOf('<div class="logcol">'), replayer.indexOf('</div>\n    </div>\n  </div>\n{/if}'))
+
+    expect(left).toContain('<ExamplesFeed />')
+    expect(left.indexOf('What it will do')).toBeLessThan(left.indexOf('<ExamplesFeed />'))
+    expect(right).not.toContain('<ExamplesFeed />')
+    expect(right).toContain('<TrafficLog')
+  })
+
   it('should not log to the console', () => {
     for (const source of [tab, list, example, schema, tryout, feed]) expect(source).not.toContain('console.')
   })

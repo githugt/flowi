@@ -30,8 +30,9 @@ import responsePane from '../../components/response/ResponsePane.svelte?raw'
 
 describe('response facts', () => {
   // Before: the HTTP version, compression and redirects were recorded and shown nowhere.
-  it('shows the facts line and the redirect hops', () => {
-    expect(responsePane).toContain('r.facts')
+  it('shows the protocol, the compression button and the redirect hops', () => {
+    expect(responsePane).toContain('r.detail.proto')
+    expect(responsePane).toContain('r.detail.rows')
     expect(responsePane).toContain('r.hops')
   })
 })

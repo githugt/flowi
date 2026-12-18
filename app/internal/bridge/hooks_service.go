@@ -172,6 +172,60 @@ func (s *HooksService) AddBlueprint(request, key string) {
 	})
 }
 
+// Blueprints lists the hook blueprints that can be added to a request, for the Hooks section's "Add from a blueprint".
+func (s *HooksService) Blueprints() []Choice {
+	out := []Choice{}
+	s.app.actor.Do(func() {
+		for _, bp := range vm.HookBlueprints(s.app.workspace) {
+			out = append(out, Choice{ID: blueprintKey(bp), Label: bp.Name + " (" + bp.Phase + ")", Path: bp.Path})
+		}
+	})
+	return out
+}
+
+// AddBlueprintNow adds a hook blueprint's steps to an open request and saves it, without the hook editor: the
+// Hooks section of the request uses it. It returns "" when added, "drops-comments" when the file's comments
+// would be lost (call it again with dropComments), "editor-open" when the request's hook editor is open (add it
+// there, or save and close it first), or the problem.
+func (s *HooksService) AddBlueprintNow(request, key string, dropComments bool) string {
+	w := s.app.watch()
+	ch := make(chan error, 1)
+	s.app.actor.Do(func() {
+		if _, open := s.hooks[request]; open {
+			ch <- errEditorOpen
+			return
+		}
+		o, ok := s.app.Requests().reqs[request]
+		if !ok {
+			ch <- errors.New("open the request first")
+			return
+		}
+		for _, bp := range vm.HookBlueprints(s.app.workspace) {
+			if blueprintKey(bp) == key {
+				editor := vm.NewHookEditor(s.app.backend, s.app.worker, o.req)
+				editor.InsertBlueprint(bp)
+				editor.Save(dropComments, func(err error) { ch <- err })
+				return
+			}
+		}
+		ch <- errors.New("that blueprint is gone")
+	})
+	err, werr := await(w, ch)
+	switch {
+	case werr != nil:
+		return vm.ErrorText(werr)
+	case err == nil:
+		return ""
+	case errors.Is(err, errEditorOpen):
+		return "editor-open"
+	case vm.IsDropsComments(err):
+		return "drops-comments"
+	}
+	return vm.ErrorText(err)
+}
+
+var errEditorOpen = errors.New("the hook editor is open for this request")
+
 func (s *HooksService) view(request string, h *openHooks) HooksView {
 	v := HooksView{
 		Request: request, Pre: hookRow(request, vm.PhasePre), Post: hookRow(request, vm.PhasePost), Message: hookRow(request, vm.PhaseMessage),

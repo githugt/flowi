@@ -18,7 +18,7 @@
     label?: string
     rows?: number
     /** Drawn inside the box while it is empty and not focused; a click goes through to the box. */
-    empty?: { icon: string; title: string; hint: string }
+    empty?: { icon: string; title: string; hint: string; tone?: string }
   } = $props()
 
   let local = $state('')
@@ -32,7 +32,7 @@
   {#if label}<span>{label}</span>{/if}
   <div class="box">
   {#if empty && !local && !focused}
-    <div class="inside" aria-hidden="true"><EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} compact /></div>
+    <div class="inside" aria-hidden="true"><EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} tone={empty.tone} compact /></div>
   {/if}
   <textarea
     class:mono

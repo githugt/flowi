@@ -41,10 +41,11 @@ type EditorSections struct {
 func Sections(s EditorShape) EditorSections {
 	switch s.Kind {
 	case KindDataset:
-		login := slices.Contains([]string{"postgres", "mysql", "mariadb"}, s.Driver) // the others take no login in the URL
+		// Connection: where the server is and who connects, the parts of the URL. The others (sqlite, data files) have no URL.
+		login := slices.Contains([]string{"postgres", "mysql", "mariadb"}, s.Driver)
 		cred := []string{}
 		if login {
-			cred = []string{"Credentials"}
+			cred = []string{"Connection"}
 		}
 		return EditorSections{
 			All:    slices.Concat([]string{"Query", "Values"}, cred, []string{"Extract", "Assert", "Outcomes", "Variables", "Settings", "Hooks", "Docs", "Code", "Examples", "Used by"}),

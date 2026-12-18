@@ -208,3 +208,17 @@ func TestSource_Given_a_server_with_query_options_should_refuse_it_and_not_write
 		t.Fatalf("rows left %v (%v)", after.Rows, err)
 	}
 }
+
+// Before: only the whole duration was kept, so a slow query could not be told from a slow connection or a long read.
+func TestRegistry_Run_should_split_the_time_into_connecting_running_and_reading(t *testing.T) {
+	dir := seededDatabase(t)
+
+	res, err := runSQLite(t, dir, "SELECT id FROM customers")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Connect <= 0 || res.Run <= 0 || res.Connect+res.Run > res.Duration {
+		t.Fatalf("connect %v, run %v, duration %v", res.Connect, res.Run, res.Duration)
+	}
+}

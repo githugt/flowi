@@ -61,6 +61,9 @@ export const ICONS: Record<string, string> = {
   stop: 'M6 6h12v12H6z',
   close: 'M6 6l12 12 M18 6L6 18',
   check: 'M5 12.5l4.5 4.5L19 7',
+  // The tick and the cross of a step's mark: smaller than check and close, so they sit in a ring with room round them.
+  tick: 'M7 12.5l3.3 3.3L17 8.8',
+  cross: 'M8.5 8.5l7 7 M15.5 8.5l-7 7',
   more: 'M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   graphql: 'M12 3l8 4.6v8.8L12 21l-8-4.6V7.6z M12 3l8 13.4H4z',
   grpc: 'M4 8h13 M13 4l4 4-4 4 M20 16H7 M11 12l-4 4 4 4',
@@ -103,6 +106,18 @@ export const ICONS: Record<string, string> = {
   archive: 'M3 5h18v4H3z M5 9v10h14V9 M10 13h4',
   bookmark: 'M7 3h10v18l-5-4-5 4z',
   alert: 'M12 3l10 18H2z M12 10v5 M12 18h.01',
+  // The four ways a body starts: braces (JSON), rows (a form), a letter (text), an arrow into a tray (a file).
+  json: 'M9 4c-3 0-3 2-3 4s0 3-2 4c2 1 2 2 2 4s0 4 3 4 M15 4c3 0 3 2 3 4s0 3 2 4c-2 1-2 2-2 4s0 4-3 4',
+  form: 'M4 6h16 M4 12h16 M4 18h10',
+  text: 'M5 6h14 M12 6v13 M9 19h6',
+  upload: 'M12 15V4 M7 9l5-5 5 5 M5 15v5h14v-5',
+  // The window with its left strip marked: the sidebar, to fold or unfold.
+  sidebar: 'M4 5h16v14H4z M9 5v14',
+  // The window split into two side by side, or one above the other: where the response goes in a request.
+  layoutside: 'M4 5h16v14H4z M12 5v14',
+  layoutstack: 'M4 5h16v14H4z M4 12h16',
+  // The window with a drawer at its foot: the footer's panels (details, log, problems, history, activity).
+  panel: 'M4 5h16v14H4z M4 14h16 M9 17h6',
   // The sidebar's tree view (its list view is `list`).
   tree: 'M4 5h5 M7 5v14 M7 12h5 M7 19h5 M15 9h5 M15 12h5 M15 19h5',
   tag: 'M3 12V4h8l10 10-8 8z M7.5 8h.01',

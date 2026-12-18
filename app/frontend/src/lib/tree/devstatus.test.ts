@@ -165,6 +165,32 @@ describe('status colours', () => {
   })
 })
 
+describe('icon colours', () => {
+  const IC = ['blue', 'sky', 'teal', 'pink', 'purple']
+
+  it('has the five hues of the request sections and the Tools, in both sets', () => {
+    expect(Object.keys(dark).filter((k) => k.startsWith('ic-')).sort()).toEqual(IC.map((c) => 'ic-' + c).sort())
+    expect(Object.keys(light).filter((k) => k.startsWith('ic-')).sort()).toEqual(IC.map((c) => 'ic-' + c).sort())
+  })
+
+  // Before: the icons took the --st-* label colours, which are pastel in the dark theme and read as washed out at 1.5px.
+  it('reach 3:1 (a graphic’s bar) on the pane, the panel and the frame of every theme, and are stronger than the label colours', () => {
+    const low: string[] = []
+    for (const [name, t] of Object.entries(themes())) {
+      for (const color of IC) {
+        const ink = (t.light ? light : dark)['ic-' + color]
+        for (const [where, bg] of Object.entries({ bg: t.bg, panel: t.panel, chrome: t.chrome })) {
+          const c = contrastRatio(ink, bg)
+          if (c < 3) low.push(`${name}: ${color} ${ink} on ${where} ${bg} is ${c.toFixed(2)}:1`)
+        }
+      }
+    }
+
+    expect(low).toEqual([])
+    expect(dark['ic-blue']).not.toBe(dark['st-blue'])
+  })
+})
+
 describe('status icons', () => {
   // The library names the icons a status may have (model.StatusIcons); the window draws each.
   const goSource = readFileSync(new URL('../../../../../lib/model/status.go', import.meta.url), 'utf8')

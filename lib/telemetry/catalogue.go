@@ -67,7 +67,7 @@ type EventSpec struct {
 func CommandNames() []string {
 	return []string{
 		"send", "run", "ls", "validate", "fmt", "serve", "import", "export", "new", "config", "secret", "env",
-		"workspace", "init", "schedule", "auth", "news", "changelog", "telemetry", "version", "impact", "diff", "migrate", "cookies",
+		"workspace", "workspaces", "init", "schedule", "auth", "news", "changelog", "telemetry", "version", "impact", "diff", "migrate", "cookies",
 		"blueprint", "overlay", "ignore", "access", "coverage", "drift", "schema", "merge-driver", "test", "mcp", "other",
 	}
 }

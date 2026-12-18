@@ -20,6 +20,7 @@
   import { streamNote } from '$lib/request/streamkind'
   import { parseCount, parseReceiveCount, showReceiveCount } from '$lib/format/count'
   import { sensitiveName } from '$lib/settings/sensitive'
+  import { sectionTone } from '$lib/request/sectiontones'
 
   let { view, section }: { view: RequestView; section: string } = $props()
   const node = $derived(view.node)
@@ -133,9 +134,9 @@
     {/if}
     <Button disabled={a ? !isJSON : false} onclick={prettify}>Prettify</Button>
   </div>
-  <CodeArea name="Message" value={msgText} lang={isJSON ? 'json' : 'text'} oninput={(t) => setMessage(t)} empty={{ icon: 'body', title: 'No message', hint: 'Click to write the message to send.' }} />
+  <CodeArea name="Message" value={msgText} lang={isJSON ? 'json' : 'text'} oninput={(t) => setMessage(t)} empty={{ tone: sectionTone('Message'), icon: 'body', title: 'No message', hint: 'Click to write the message to send.' }} />
 {:else if section === 'Receive' && !receive}
-  <EmptyState icon="stream" title={note.title} hint={note.hint} compact>
+  <EmptyState icon="stream" tone={sectionTone('Receive')} title={note.title} hint={note.hint} compact>
     {#if note.reads}<Button onclick={() => setReceiveOn(true)}>Wait for messages</Button>{/if}
   </EmptyState>
 {:else if section === 'Receive'}
@@ -171,7 +172,7 @@
     </Field>
   {/if}
   {#if a.cloud && authMode !== 'explicit'}
-    <EmptyState icon="auth" title="The provider's own credentials" hint="Found the provider's usual way (its environment variables, profile or signed-in session). Pick “Credentials written here” above to set them for this request." compact />
+    <EmptyState icon="auth" tone={sectionTone('Credentials')} title="The provider's own credentials" hint="Found the provider's usual way (its environment variables, profile or signed-in session). Pick “Credentials written here” above to set them for this request." compact />
   {:else}
     {#each shownCredentialNames as name}
       <Field label={name}><TextInput mono secret={sensitiveName(name)} placeholder={'{{secret.' + name + '}}'} value={credentials.find((c) => c.Key === name)?.Value ?? ''} ontext={(t) => setCredential(name, t)} /></Field>
@@ -195,11 +196,11 @@
   {#if isKafka}<KafkaSchemaFields format={registryFormat} valueOf={registryValue} onset={setRegistry} />{/if}
   {#if options.length}<p class="muted-note">The protocol's own options. Known names: {suggestedNames.join(', ') || 'none'}.{credentialNames.length ? ' Sign-in values are in the Credentials tab.' : ''}</p>{/if}
   <KVRows rows={options} keyLabel="option" suggestKeys={suggestedNames} onchange={(rows) => putBinding([...managed, ...rows], authMode, credentials)}
-    empty={{ icon: 'binding', title: 'No protocol options', hint: suggestedNames.length ? `The protocol's own options, such as ${suggestedNames.join(', ')}.` : 'This protocol takes no options of its own.', add: 'Add option' }} />
+    empty={{ tone: sectionTone('Binding'), icon: 'binding', title: 'No protocol options', hint: suggestedNames.length ? `The protocol's own options, such as ${suggestedNames.join(', ')}.` : 'This protocol takes no options of its own.', add: 'Add option' }} />
 {:else if section === 'Proto' && g}
   <p class="muted-note">Schema: {g.source === 'files' ? 'the .proto files below' : 'the server’s reflection (no files listed)'}.</p>
   <AreaField label=".proto files, relative to the collection (one per line)" rows={4} value={lines(g.block.Proto)} oninput={(t) => putGRPC((b) => (b.Proto = splitLines(t)))}
-    empty={{ icon: 'proto', title: 'Using reflection', hint: 'Click to list .proto files instead of asking the server.' }} />
+    empty={{ tone: sectionTone('Proto'), icon: 'proto', title: 'Using reflection', hint: 'Click to list .proto files instead of asking the server.' }} />
   <AreaField label="Import roots (one per line)" rows={3} value={lines(g.block.Import)} oninput={(t) => putGRPC((b) => (b.Import = splitLines(t)))} />
   <Toggle checked={g.block.Web ?? false} onchange={(on) => putGRPC((b) => (b.Web = on))} title="Send the call as an HTTP POST to a gRPC-Web proxy (Envoy, a gateway) at the http(s) address of the server. Needs the .proto files; a method that streams from the client cannot be called.">Call through gRPC-Web (an http:// or https:// server)</Toggle>
 {/if}

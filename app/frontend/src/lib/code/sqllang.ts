@@ -13,7 +13,8 @@ const keywords = new Set(
   (
     'select from where and or not in is null like ilike between exists case when then else end as on join inner left right full outer cross ' +
     'group by order having limit offset union all distinct with recursive values table show explain describe desc asc over partition ' +
-    'true false using natural fetch first next rows only for window except intersect any some cast'
+    'true false using natural fetch first next rows only for window except intersect any some cast ' +
+    'create view insert into update set delete drop alter add index primary key references default unique pragma temp temporary if replace'
   ).split(' '),
 )
 
