@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PINNED_TOOLS, areaTone, railTools, toolGroups } from './railtools'
+import { PINNED_TOOLS, railTools, toolGroups, toolTone } from './railtools'
 
 describe('railTools', () => {
   it('should keep the pinned tools as icons, Settings last and the rest under more', () => {
@@ -48,17 +48,27 @@ describe('toolGroups', () => {
   })
 })
 
-describe('areaTone', () => {
-  it('should give each area its own colour, none that already means fail, warn or pass, and none to a tool outside the areas', () => {
-    const tones = ['Runner', 'Build', 'Environments', 'Quality'].map((a) => areaTone(a))
+describe('toolTone', () => {
+  const listed = toolGroups(true).flatMap((g) => g.tools)
 
-    expect(new Set(tones).size).toBe(4)
-    for (const t of tones) expect(t).toMatch(/^var\(--ic-(blue|sky|teal|pink|purple)\)$/)
-    expect(areaTone(undefined)).toBeUndefined()
-    expect(areaTone('')).toBeUndefined()
+  it('should give every tool in the list one of the loader’s colours, never red, and a screen outside the list none', () => {
+    for (const s of listed) expect(toolTone(s.id), s.id).toMatch(/^var\(--ic-(blue|sky|teal|green|amber|pink|purple)\)$/)
+    expect(toolTone('screen:settings')).toBeUndefined()
+    expect(toolTone('nonsense')).toBeUndefined()
   })
 
-  it('should cover every area the tools use', () => {
-    for (const g of toolGroups(true)) expect(areaTone(g.area), g.area).toBeTruthy()
+  it('should give neighbours in the list different colours, so it reads as a run of colours', () => {
+    for (let i = 1; i < listed.length; i++) expect(toolTone(listed[i].id), listed[i].id).not.toBe(toolTone(listed[i - 1].id))
+  })
+
+  it('should use several of the hues, not one or two', () => {
+    expect(new Set(listed.map((s) => toolTone(s.id))).size).toBeGreaterThanOrEqual(6)
+  })
+
+  it('should keep a tool’s colour the same in Simple, where fewer tools are listed', () => {
+    const secrets = toolGroups(false).flatMap((g) => g.tools).find((s) => s.id === 'screen:secrets')
+
+    expect(secrets).toBeDefined()
+    expect(toolTone('screen:secrets')).toBe(toolTone(listed.find((s) => s.id === 'screen:secrets')!.id))
   })
 })

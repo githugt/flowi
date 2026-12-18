@@ -63,6 +63,11 @@ func (w *Workspaces) Rename(ref, display string) (WorkspaceInfo, error) {
 	return w.cat.Rename(ref, display)
 }
 
+// SetAvatar chooses the character that stands for a workspace (empty: the automatic one); its folder does not move.
+func (w *Workspaces) SetAvatar(ref, avatar string) (WorkspaceInfo, error) {
+	return w.cat.SetAvatar(ref, avatar)
+}
+
 // Use chooses the workspace that the next start opens.
 func (w *Workspaces) Use(ref string) (WorkspaceInfo, error) { return w.cat.Use(ref) }
 

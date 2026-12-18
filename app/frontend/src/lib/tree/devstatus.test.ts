@@ -166,9 +166,9 @@ describe('status colours', () => {
 })
 
 describe('icon colours', () => {
-  const IC = ['blue', 'sky', 'teal', 'pink', 'purple']
+  const IC = ['blue', 'sky', 'teal', 'green', 'amber', 'pink', 'purple']
 
-  it('has the five hues of the request sections and the Tools, in both sets', () => {
+  it('has the seven hues of the loader’s spectrum, in both sets', () => {
     expect(Object.keys(dark).filter((k) => k.startsWith('ic-')).sort()).toEqual(IC.map((c) => 'ic-' + c).sort())
     expect(Object.keys(light).filter((k) => k.startsWith('ic-')).sort()).toEqual(IC.map((c) => 'ic-' + c).sort())
   })

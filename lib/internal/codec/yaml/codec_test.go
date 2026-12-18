@@ -524,3 +524,24 @@ func TestDecodeEnvironment_should_round_trip_a_secret_with_a_provider_and_reject
 		t.Errorf("a provider without a reference: %+v", half)
 	}
 }
+
+func TestWorkspaceCodec_Given_an_avatar_Then_it_round_trips_and_an_empty_one_is_not_written(t *testing.T) {
+	c := newCodec()
+	withAvatar, err := c.EncodeWorkspace(model.Workspace{Meta: model.Meta{ID: "01J9ZA3M4N5P6Q7R8S9T0VWXYZ", Name: "W"}, Avatar: "frog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	without, err := c.EncodeWorkspace(model.Workspace{Meta: model.Meta{ID: "01J9ZA3M4N5P6Q7R8S9T0VWXYZ", Name: "W"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, diags := c.DecodeWorkspace("workspace.yaml", withAvatar)
+
+	if len(diags) != 0 || got.Avatar != "frog" {
+		t.Fatalf("got %q, %v\n%s", got.Avatar, diags, withAvatar)
+	}
+	if strings.Contains(string(without), "avatar") {
+		t.Fatalf("an empty avatar was written:\n%s", without)
+	}
+}

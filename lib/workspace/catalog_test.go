@@ -217,3 +217,77 @@ func TestCatalogResolve_Given_a_reference_that_climbs_out_of_the_folder_Then_it_
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestCatalogSetAvatar_Given_a_character_When_set_Then_it_is_listed_and_survives_a_reload(t *testing.T) {
+	c, _ := newCatalog(t)
+	w, err := c.Create("Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := c.SetAvatar(w.Name, "frog")
+
+	if err != nil || info.Avatar != "frog" {
+		t.Fatalf("got %+v, %v", info, err)
+	}
+	again, err := c.Resolve(w.Name, false)
+	if err != nil || again.Avatar != "frog" {
+		t.Fatalf("a fresh read lost it: %+v, %v", again, err)
+	}
+}
+
+func TestCatalogSetAvatar_Given_an_empty_id_Then_the_automatic_character_is_back(t *testing.T) {
+	c, _ := newCatalog(t)
+	w, _ := c.Create("Payments")
+	if _, err := c.SetAvatar(w.Name, "wizard"); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := c.SetAvatar(w.Name, "  ")
+
+	if err != nil || info.Avatar != "" {
+		t.Fatalf("got %+v, %v", info, err)
+	}
+}
+
+func TestCatalogSetAvatar_Given_a_malformed_id_Then_it_is_refused_and_nothing_is_written(t *testing.T) {
+	for _, bad := range []string{"Frog", "../x", "1frog", "a b", "frog\nwizard", "this-is-a-very-long-character-id-indeed"} {
+		t.Run(bad, func(t *testing.T) {
+			c, _ := newCatalog(t)
+			w, _ := c.Create("Payments")
+
+			_, err := c.SetAvatar(w.Name, bad)
+
+			if !errors.Is(err, ErrBadAvatar) {
+				t.Fatalf("got %v", err)
+			}
+			if got, _ := c.Resolve(w.Name, false); got.Avatar != "" {
+				t.Fatalf("it was written: %q", got.Avatar)
+			}
+		})
+	}
+}
+
+func TestCatalogSetAvatar_Given_an_unknown_workspace_Then_it_is_not_found(t *testing.T) {
+	c, _ := newCatalog(t)
+
+	_, err := c.SetAvatar("nope", "frog")
+
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func TestCatalogRename_Given_an_avatar_Then_renaming_keeps_it(t *testing.T) {
+	c, _ := newCatalog(t)
+	w, _ := c.Create("Payments")
+	if _, err := c.SetAvatar(w.Name, "owl"); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := c.Rename(w.Name, "Billing")
+
+	if err != nil || info.Avatar != "owl" {
+		t.Fatalf("got %+v, %v", info, err)
+	}
+}

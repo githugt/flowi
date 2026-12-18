@@ -526,6 +526,20 @@ func (w *Workspace) Rename(name string) error {
 	return w.saveModel(next)
 }
 
+// SetAvatar chooses the character that stands for the workspace, by its id, in workspace.yaml; empty goes back to the
+// automatic one. The window draws the character and knows which ids exist; a well-formed id is kept either way.
+func (w *Workspace) SetAvatar(avatar string) error {
+	avatar, err := workspace.CheckAvatar(avatar)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	next := w.model
+	next.Avatar = avatar
+	return w.saveModel(next)
+}
+
 // Folder is the folder holding workspace.yaml.
 func (w *Workspace) Folder() string {
 	w.mu.RLock()

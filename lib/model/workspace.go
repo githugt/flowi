@@ -30,6 +30,9 @@ type Schedule struct {
 // Workspace is the content of workspace.yaml.
 type Workspace struct {
 	Meta
+	// Avatar is the id of the character the person chose for this workspace (for the window to draw: "frog", "wizard").
+	// Empty means automatic: the window picks one from the folder's name. The library does not know the characters.
+	Avatar      string
 	Collections []Mount
 	Schedules   []Schedule
 	// EnvironmentGroups are the environment groups the person made, so that a group can exist with no environment in

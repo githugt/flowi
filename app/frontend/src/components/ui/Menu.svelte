@@ -3,6 +3,10 @@
     label: string
     onselect: () => void
     icon?: string
+    /** A workspace's seed (its folder name): its character is drawn in front of the label, in place of an icon. */
+    avatar?: string
+    /** The character chosen for that workspace, when the person chose one. */
+    avatarId?: string
     disabled?: boolean
     title?: string
     /** The item for the screen that is open now. */
@@ -35,6 +39,7 @@
   import Icon from '../display/Icon.svelte'
   import Mark from '../display/Mark.svelte'
   import Verb from '../display/Verb.svelte'
+  import WorkspaceAvatar from '../display/WorkspaceAvatar.svelte'
   import { menuPlace, type MenuAt } from '$lib/menu/menuanchor'
 
   // A menu that opens at a point (lib/menu/menuanchor: under a button, or wherever a right-click was), over a transparent
@@ -102,7 +107,7 @@
     {#if item.separated}<hr />{/if}
     {#if item.heading}<div class="hd" role="presentation">{item.heading}</div>{/if}
     <button role={item.checked === undefined ? 'menuitem' : item.multi ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={item.checked} class:on={item.active} class:danger={item.danger} disabled={item.disabled} title={item.title} onclick={() => choose(item)}>
-      {#if hasChecks}<span class="tick" aria-hidden="true"><Mark g={item.checked ? '✓' : ''} /></span>{/if}{#if item.icon}<Icon name={item.icon} size="md" />{/if}
+      {#if hasChecks}<span class="tick" aria-hidden="true"><Mark g={item.checked ? '✓' : ''} /></span>{/if}{#if item.avatar !== undefined}<WorkspaceAvatar seed={item.avatar} avatar={item.avatarId} size={20} />{:else if item.icon}<Icon name={item.icon} size="md" />{/if}
       {#if item.detail || item.tone || item.count || item.dot}
         <span class="grow">{#if item.tone}<Verb verb={item.tone} text={item.label} pill={false} />{:else}{item.label}{/if}{#if item.detail}<small>{item.detail}</small>{/if}</span>
         {#if item.count}<span class="count">{item.count}</span>{:else if item.dot}<span class="dot" aria-hidden="true"></span>{/if}

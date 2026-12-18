@@ -51,6 +51,11 @@
         }
       }
     },
+    "avatar": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "description": "The character the person chose for this workspace, by its id (for example frog or wizard). The window draws it; when it is missing or the window does not know it, the window picks one from the workspace's folder name."
+    },
     "environment_groups": {
       "type": "array",
       "description": "The environment groups the person made, so a group can exist with no environment in it. A group an environment file names exists as well.",

@@ -31,6 +31,7 @@
   import MoveDialog from '../dialogs/MoveDialog.svelte'
   import NewCollectionDialog from '../dialogs/NewCollectionDialog.svelte'
   import WorkspacesDialog from '../dialogs/WorkspacesDialog.svelte'
+  import PersonaPicker from '../dialogs/PersonaPicker.svelte'
   import LabelsDialog from '../dialogs/LabelsDialog.svelte'
   import LabelsManyDialog from '../dialogs/LabelsManyDialog.svelte'
   import PlaceDialog from '../dialogs/PlaceDialog.svelte'
@@ -132,6 +133,7 @@
 <MoveDialog />
 <NewCollectionDialog />
 <WorkspacesDialog />
+<PersonaPicker />
 <LabelsDialog />
 <LabelsManyDialog />
 <PlaceDialog />

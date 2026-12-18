@@ -9,7 +9,7 @@ Read `README.md` for the commands and `../lib/docs/development.md` for how the r
 - **Run `just check` before you call work done.** It tidies, lints, and runs every test with the race detector,
   including the script tests against the real binary and a no-cgo build. Run it in the background and write the
   output to a file.
-- **Never commit or push** unless the owner asks you to in that conversation.
+- **Never commit or push** unless the owner asks you to in that conversation. When they do, follow "Before you commit or push" in `../AGENTS.md`: run `just check` from the repository root (it covers `lib`, `cli` and `app`; this module's check covers only itself).
 - **Keep the binary free of cgo.** It must stay a single static binary on every platform.
 - **Put logic in `flowi-lib`.** A command parses flags, calls one library method, and prints the result. If you
   need a new rule, add it to the library, with its test, and call it from here.

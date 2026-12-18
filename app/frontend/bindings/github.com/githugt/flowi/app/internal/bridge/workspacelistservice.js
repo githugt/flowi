@@ -69,6 +69,17 @@ export function Restore(ref) {
 }
 
 /**
+ * SetAvatar chooses the character that stands for a workspace; an empty id goes back to the automatic one. The open one is
+ * changed through the workspace itself, which holds its file: writing the file under it would be undone by its next save.
+ * @param {string} ref
+ * @param {string} avatar
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetAvatar(ref, avatar) {
+    return $Call.ByID(3690856867, ref, avatar);
+}
+
+/**
  * Switch chooses another workspace and restarts the app into it. Flow edits that are not saved are kept as drafts, as a
  * quit keeps them; environment edits cannot be kept, so they stop the switch.
  * @param {string} ref

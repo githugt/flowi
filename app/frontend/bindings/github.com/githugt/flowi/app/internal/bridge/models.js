@@ -25914,6 +25914,14 @@ export class WorkspaceItem {
              */
             this["path"] = "";
         }
+        if (!("avatar" in $$source)) {
+            /**
+             * the character the person chose; empty: the window picks one from the folder's name
+             * @member
+             * @type {string}
+             */
+            this["avatar"] = "";
+        }
 
         Object.assign(this, $$source);
     }

@@ -36,14 +36,17 @@ export function railTools(all: Screen[] = screens): RailTools {
   }
 }
 
-// One colour for each area's tools, so the Tools section reads as four groups at a glance instead of a column of grey icons. They are the label
-// strong icon colours of app.css (--ic-*, the --st-* label colours are too pale for a thin stroke); red, amber and green are left out, as in the request sections, because they already mean fail, warn and pass.
-const AREA_TONES: Record<string, string> = { Runner: 'blue', Build: 'teal', Environments: 'purple', Quality: 'sky' }
+// One colour for each tool, so the Tools section is a run of the loader's spectrum (SendLine) instead of a column of grey icons. They are the strong icon
+// colours of app.css (--ic-*; the --st-* label colours are too pale for a thin stroke), taken in the loader's order down the list, so neighbours differ. A tool's
+// colour comes from its place in the full list (Advanced), not the one being shown, so Secrets is the same colour in Simple. Red is left out: it means fail.
+// Before: the four areas had a colour each (blue, teal, purple, sky), and the tools inside an area all looked the same.
+const SPECTRUM = ['pink', 'amber', 'green', 'teal', 'sky', 'blue', 'purple']
 
-/** The colour of an area's tool icons as a CSS value (`var(--ic-blue)`), or undefined for a tool outside the areas. */
-export function areaTone(area: string | undefined): string | undefined {
-  const name = area ? AREA_TONES[area] : undefined
-  return name ? `var(--ic-${name})` : undefined
+/** The colour of a tool's icon as a CSS value (`var(--ic-green)`), or undefined for a screen that is not in the Tools list. */
+export function toolTone(id: string, all: Screen[] = screens): string | undefined {
+  const { pinned, more } = railTools(all)
+  const at = byArea([...pinned, ...more]).findIndex((s) => s.id === id)
+  return at < 0 ? undefined : `var(--ic-${SPECTRUM[at % SPECTRUM.length]})`
 }
 
 /** A run of the Tools section: an area's name and its tools. */

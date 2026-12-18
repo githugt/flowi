@@ -150,7 +150,7 @@
   .page { position: absolute; inset: 0; overflow: auto; padding: calc(var(--sp-8) + var(--sp-4)) var(--sp-8) calc(var(--sp-8) + var(--sp-4)); background: radial-gradient(ellipse 700px 420px at 50% 0%, var(--tint-accent), transparent 70%); }
   .col { max-width: 660px; margin: 0 auto; }
   .hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: var(--sp-6); }
-  .logo { display: grid; filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--brand-tile) 30%, transparent)); }
+  .logo { display: grid; filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--brand-bar-1) 30%, transparent)); }
   h1 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-strong); letter-spacing: var(--ls-tight); }
   .muted { color: var(--muted); margin: 0; font-size: var(--fs-md); }
   h3 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-strong); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }

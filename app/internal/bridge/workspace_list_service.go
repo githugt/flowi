@@ -39,6 +39,7 @@ type WorkspaceItem struct {
 	Next        bool   `json:"next"`   // the one that opens at the next start
 	Hidden      bool   `json:"hidden"` // removed from the list, folder kept
 	Path        string `json:"path"`
+	Avatar      string `json:"avatar"` // the character the person chose; empty: the window picks one from the folder's name
 }
 
 // WorkspaceRemoved says what Remove did, for the toast.
@@ -77,7 +78,7 @@ func (s *WorkspaceListService) openName() string {
 }
 
 func (s *WorkspaceListService) itemOf(w flowi.WorkspaceInfo) WorkspaceItem {
-	return WorkspaceItem{Name: w.Name, Display: w.Display, Collections: w.Collections, Open: w.Name == s.openName(), Next: w.Active, Hidden: w.Hidden, Path: w.Path}
+	return WorkspaceItem{Name: w.Name, Display: w.Display, Collections: w.Collections, Open: w.Name == s.openName(), Next: w.Active, Hidden: w.Hidden, Path: w.Path, Avatar: w.Avatar}
 }
 
 // List returns every workspace, those that were removed from the list last and marked so.
@@ -141,6 +142,24 @@ func (s *WorkspaceListService) Rename(ref, display string) error {
 		return s.app.wsFile.Rename(display)
 	}
 	_, err = cat.Rename(ref, display)
+	return err
+}
+
+// SetAvatar chooses the character that stands for a workspace; an empty id goes back to the automatic one. The open one is
+// changed through the workspace itself, which holds its file: writing the file under it would be undone by its next save.
+func (s *WorkspaceListService) SetAvatar(ref, avatar string) error {
+	cat, err := s.catalog()
+	if err != nil {
+		return err
+	}
+	w, err := cat.Resolve(ref, false)
+	if err != nil {
+		return err
+	}
+	if w.Name == s.openName() && s.app.wsFile != nil {
+		return s.app.wsFile.SetAvatar(avatar)
+	}
+	_, err = cat.SetAvatar(ref, avatar)
 	return err
 }
 

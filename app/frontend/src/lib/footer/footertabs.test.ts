@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MORE_WIDTH, editorKind, fitTabs, inspectorMark, kindOfTab, switchKind, tabWidth, tabsFor, visibleTab, type FooterState } from './footertabs'
+import { EVERYWHERE, MORE_WIDTH, editorKind, footerTabTone, fitTabs, inspectorMark, kindOfTab, switchKind, tabWidth, tabsFor, visibleTab, type FooterState, type FooterTab } from './footertabs'
 import { footerDock, openFooterTab, toggleFooterTab, closeFooterPanel, footerShows } from './footerdock.svelte'
 
 describe('which tabs the footer has', () => {
@@ -141,5 +141,19 @@ describe('the mark on the run inspector\'s tab', () => {
     expect(inspectorMark({ running: false, runId: 'r1', failed: true, statuses: { a: 'passed', b: 'failed' } })).toBe('fail')
     expect(inspectorMark({ running: false, runId: 'r1', failed: true, statuses: { a: 'passed', b: 'error' } })).toBe('fail')
     expect(inspectorMark({ running: false, runId: 'r1', failed: false, statuses: { a: 'passed', b: 'skipped' } })).toBe('ok')
+  })
+})
+
+describe('footerTabTone', () => {
+  it('gives every footer tab one of the icon colours, never red, which means fail', () => {
+    const tabs: FooterTab[] = ['details', 'log', 'problems', 'history', 'activity', 'inspector', 'results']
+
+    for (const t of tabs) expect(footerTabTone(t), t).toMatch(/^var\(--ic-(blue|sky|teal|green|amber|pink|purple)\)$/)
+  })
+
+  it('tells the five tabs that are always there apart', () => {
+    const tones = EVERYWHERE.map((t) => footerTabTone(t))
+
+    expect(new Set(tones).size).toBe(EVERYWHERE.length)
   })
 })

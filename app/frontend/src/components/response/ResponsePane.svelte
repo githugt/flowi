@@ -51,6 +51,7 @@
   import { ui } from '$lib/app/ui.svelte'
   import { replaceExampleText } from '$lib/request/pinexample'
   import { app } from '$lib/app/app.svelte'
+  import { responseTabTone } from '$lib/response/tabtones'
   import { mediaKinds, pickShape, shapeIsFormat } from '$lib/response/bodyshape'
   import BodyMedia from './BodyMedia.svelte'
   import DiagnosisCard from './DiagnosisCard.svelte'
@@ -155,6 +156,9 @@
     ...(app.advanced ? [{ id: 'network', label: 'Network' }] : []),
     ...(!readonly && (app.advanced || hookFailed > 0) ? [{ id: 'pipeline', label: 'Hooks' }] : []),
   ])
+  // Each tab has a colour (lib/response/tabtones.ts), shown as the line under it only while it is open, as the request's sections do. Before, every tab
+  // showed its colour at once, and a row of coloured lines beside the answer pulled the eye away from it.
+  const toned = $derived(tabs.map((t) => ({ ...t, color: responseTabTone(t.id) })))
   // The hook steps (the request itself is not one) and how they went.
   const hookWaiting = $derived(view.hooks.waiting)
   // One line runs behind every tick, from the first to the last, so the steps read as one run across the cards.
@@ -725,7 +729,7 @@
 <section aria-busy={view.sending} tabindex="-1" bind:this={paneEl} bind:clientWidth={paneW}>
   <div class="sr" role="status" aria-live="polite">{announced}</div>
   <div class="bar">
-    <Tabs label="Response" bare items={tabs} active={tab} onpick={(id) => (pickedTab = id as RespTab)}>
+    <Tabs label="Response" bare items={toned} active={tab} onpick={(id) => (pickedTab = id as RespTab)}>
       {#snippet after(t)}
         <!-- Every tab is there before a send, as httpie has it: each says "Not sent" until there is something to show. -->
         {#if t.id === 'received'}

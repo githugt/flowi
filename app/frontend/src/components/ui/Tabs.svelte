@@ -21,6 +21,8 @@
     icon?: string
     /** The tab is a small pill of its own, with the words (a status in a bar, such as Problems). */
     chip?: boolean
+    /** A colour (`var(--ic-teal)`) for the line under the tab while it is in front, as the request's sections do. A tab behind has no line, so the strip stays quiet and only the open tab shows its colour. None keeps the accent line. */
+    color?: string
   }
 
   let {
@@ -84,6 +86,8 @@
       class:on={active === t.id}
       class:icon={!!t.icon}
       class:chip={t.chip}
+      class:toned={!!t.color}
+      style:--tone={t.color}
       disabled={t.disabled}
       title={t.title}
       aria-label={t.icon ? t.label : undefined}
@@ -106,6 +110,8 @@
   .fill button { flex: 1; justify-content: center; align-items: center; height: var(--tabbar-h); padding-block: 0; }
   button:hover:not(:disabled) { color: var(--text); }
   button.on { color: var(--text); border-bottom-color: var(--accent); }
+  /* A coloured tab takes its colour for the line only while it is in front; behind, it is as quiet as any other. */
+  button.toned.on { border-bottom-color: var(--tone); }
   button:disabled { opacity: var(--op-disabled); cursor: default; }
   .count { color: var(--text); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, transparent); }
   .count.fail { background: var(--fail-t); color: var(--fail-text); font-weight: var(--fw-bold); }

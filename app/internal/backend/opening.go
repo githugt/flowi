@@ -112,6 +112,15 @@ func (o *Opening) Rename(name string) error {
 	return ws.Rename(name)
 }
 
+// SetAvatar chooses the workspace's character.
+func (o *Opening) SetAvatar(avatar string) error {
+	ws, err := o.ready()
+	if err != nil {
+		return err
+	}
+	return ws.SetAvatar(avatar)
+}
+
 // Folder is the workspace's folder.
 func (o *Opening) Folder() string {
 	if ws, err := o.ready(); err == nil {

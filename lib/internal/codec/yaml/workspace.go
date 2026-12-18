@@ -20,6 +20,7 @@ func (c *Codec) DecodeWorkspace(file string, data []byte) (model.Workspace, diag
 		return ws, d.diags
 	}
 	ws.Meta = m.meta()
+	ws.Avatar = m.str("avatar")
 	ws.Collections = m.mounts()
 	ws.Schedules = m.schedules()
 	ws.EnvironmentGroups = m.stringList("environment_groups")
@@ -98,6 +99,7 @@ func encodeSchedules(list []model.Schedule) []any {
 func (c *Codec) EncodeWorkspace(ws model.Workspace) ([]byte, error) {
 	var o omap
 	putMeta(&o, ws.Meta)
+	o.put("avatar", ws.Avatar)
 	mounts := make([]any, 0, len(ws.Collections))
 	for _, mt := range ws.Collections {
 		var mo omap

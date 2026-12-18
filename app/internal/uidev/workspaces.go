@@ -56,4 +56,9 @@ func (f *fileOf) Rename(name string) error {
 	return err
 }
 
+func (f *fileOf) SetAvatar(avatar string) error {
+	_, err := f.cat.SetAvatar(f.open.Name, avatar)
+	return err
+}
+
 func (f *fileOf) Folder() string { return filepath.Clean(f.open.Path) }

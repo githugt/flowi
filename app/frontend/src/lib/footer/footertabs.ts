@@ -24,6 +24,24 @@ export const TAB_LABEL: Record<FooterTab, string> = {
   results: 'Results',
 }
 
+// The colour of each tab's line, from the icon colours of app.css (--ic-*), the loader's spectrum, so the strip is told apart by more than grey
+// words. The five that are always there run across it in the loader's order; the two that belong to an editor take a hue of their own.
+// Red is left out: it means fail (the Problems count turns red when there are errors).
+const TAB_HUE: Record<FooterTab, string> = {
+  details: 'sky',
+  log: 'green',
+  problems: 'pink',
+  history: 'amber',
+  activity: 'purple',
+  inspector: 'blue',
+  results: 'teal',
+}
+
+/** The colour of a footer tab as a CSS value (`var(--ic-teal)`). */
+export function footerTabTone(tab: FooterTab): string {
+  return `var(--ic-${TAB_HUE[tab]})`
+}
+
 export const TAB_TIP: Record<FooterTab, string> = {
   details: 'The details of what is open',
   log: 'Sent requests and runs, line by line',

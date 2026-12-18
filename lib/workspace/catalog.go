@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -38,7 +39,9 @@ type Info struct {
 	// Name is the folder under workspaces/: what the command line takes, and what never changes.
 	Name string `json:"name"`
 	// Display is the name the person gave it (workspace.yaml's name); renaming changes this and not the folder.
-	Display     string   `json:"display"`
+	Display string `json:"display"`
+	// Avatar is the character the person chose (workspace.yaml's avatar); empty when the window should pick one.
+	Avatar      string   `json:"avatar"`
 	ID          model.ID `json:"id"`
 	Path        string   `json:"path"`
 	Collections int      `json:"collections"`
@@ -125,7 +128,7 @@ func (c *Catalog) infoOf(name string, reg registry) Info {
 		if ws.Name != "" {
 			info.Display = ws.Name
 		}
-		info.ID, info.Collections = ws.ID, len(ws.Collections)
+		info.ID, info.Collections, info.Avatar = ws.ID, len(ws.Collections), ws.Avatar
 	}
 	return info
 }
@@ -316,6 +319,47 @@ func (c *Catalog) Rename(ref, display string) (Info, error) {
 		return Info{}, err
 	}
 	ws.Name = display
+	if err := Save(c.paths, c.codec, ws); err != nil {
+		return Info{}, err
+	}
+	reg, err := c.readRegistry()
+	if err != nil {
+		return Info{}, err
+	}
+	return c.infoOf(info.Name, reg), nil
+}
+
+// ErrBadAvatar is a character id that is not made of lower-case letters, digits and hyphens, or is too long.
+var ErrBadAvatar = errors.New("a character id is lower-case letters, digits and hyphens, and starts with a letter")
+
+var avatarID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// CheckAvatar trims a character id and says whether it is well formed; an empty one is (it means automatic).
+func CheckAvatar(avatar string) (string, error) {
+	avatar = strings.TrimSpace(avatar)
+	if avatar != "" && !avatarID.MatchString(avatar) {
+		return "", ErrBadAvatar
+	}
+	return avatar, nil
+}
+
+// SetAvatar chooses the character that stands for a workspace; an empty avatar goes back to the automatic one. The library
+// does not know which characters exist (the window draws them), so any well-formed id is kept, and a window that does
+// not know it falls back to the automatic one.
+func (c *Catalog) SetAvatar(ref, avatar string) (Info, error) {
+	avatar, err := CheckAvatar(avatar)
+	if err != nil {
+		return Info{}, err
+	}
+	info, err := c.Resolve(ref, false)
+	if err != nil {
+		return Info{}, err
+	}
+	ws, _, err := LoadOrCreate(c.paths, info.Name, c.codec, c.ids)
+	if err != nil {
+		return Info{}, err
+	}
+	ws.Avatar = avatar
 	if err := Save(c.paths, c.codec, ws); err != nil {
 		return Info{}, err
 	}

@@ -15,6 +15,7 @@ import (
 // WorkspaceFile is workspace.yaml: its name and the folder holding it.
 type WorkspaceFile interface {
 	Rename(name string) error
+	SetAvatar(avatar string) error
 	Folder() string
 }
 
