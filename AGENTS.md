@@ -18,12 +18,16 @@ Commit or push only when the owner asks you to in that conversation, and then do
 3. **Run the front end's checks** when you touched `app/frontend`: `npm run check` and `npm test` (the `app` check
    does both). Build it (`npm run build`) if you changed a binding, a token or a screen, and look at the change on
    screen as `app/AGENTS.md` says.
-4. **Read `git status` and the diff.** Nothing generated or built (`bin/`, `frontend/dist`, `node_modules`), nothing
+4. **Take out any local `replace` in `go.mod`.** A `replace github.com/githugt/flowi/lib => ../lib` is fine while you
+   check something locally (`go.work` already does the same, so you rarely need it), but it must be gone before you
+   commit: `go install github.com/githugt/flowi/cli/cmd/flowi@latest` refuses a module that has one, and CI fails the
+   pull request. Point the `require` at a tagged `lib` version or a commit instead (see `cli/AGENTS.md`).
+5. **Read `git status` and the diff.** Nothing generated or built (`bin/`, `frontend/dist`, `node_modules`), nothing
    from `.claude/`, no secrets, no stray scratch files. Stage what you mean to; a new file is untracked until you add it,
    and `git add -A` takes everything.
-5. **Write a Conventional Commit** (`feat:`, `fix:`, `docs:`…) that says what changed and why. Group unrelated work
+6. **Write a Conventional Commit** (`feat:`, `fix:`, `docs:`…) that says what changed and why. Group unrelated work
    into separate commits when the files allow it, so the history and the changelog stay readable.
-6. **Expect conflicts after a squash merge.** Pull requests here are usually squash merged: the branch's commits become
+7. **Expect conflicts after a squash merge.** Pull requests here are usually squash merged: the branch's commits become
    one new commit on `master`, and the branch's own commits are not in `master`'s history. A branch that is merged
    and then worked on further, or a branch started from another unmerged branch, no longer shares history with `master`:
    git sees the same changes twice and reports conflicts in files both sides touched, or tries to replay commits
@@ -32,4 +36,4 @@ Commit or push only when the owner asks you to in that conversation, and then do
    (`git cherry-pick`, or `git diff` and apply). When the work has to build on an unmerged branch, say so in the pull
    request, and expect to rebase it with `git rebase --onto origin/master <old-base> <branch>` once the first is merged.
    Never force-push a shared branch to sort this out, and never resolve a conflict by taking one side whole.
-7. **Say what you did not check.** After a push you cannot see CI from here: report the push, not a passing build.
+8. **Say what you did not check.** After a push you cannot see CI from here: report the push, not a passing build.

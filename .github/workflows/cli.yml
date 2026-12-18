@@ -35,6 +35,19 @@ jobs:
       # -race needs cgo at test time only; release builds stay cgo-free.
       - run: go test -race ./...
 
+  # `go install github.com/githugt/flowi/cli/cmd/flowi@latest` refuses a module whose go.mod has a replace directive, so one
+  # left in from a local check would break the install for everyone.
+  installable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: go.mod has no replace directive
+        run: |
+          if grep -nE '^\s*replace\b' go.mod; then
+            echo "::error file=cli/go.mod::replace directives stop 'go install ...@latest' from working: remove them and pin flowi/lib to a published version or commit (see cli/AGENTS.md)"
+            exit 1
+          fi
+
   nocgo:
     runs-on: ubuntu-latest
     steps:
