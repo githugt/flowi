@@ -21,12 +21,14 @@ type RemoveWorkspaceResult = workspace.RemoveResult
 
 // Errors of the workspace list, for errors.Is.
 var (
-	ErrNoSuchWorkspace       = workspace.ErrUnknown
-	ErrWorkspaceInUse        = workspace.ErrActive
-	ErrWorkspaceNameTaken    = workspace.ErrNameTaken
-	ErrWorkspaceNeedsAName   = workspace.ErrNoName
-	WorkspaceEnvironmentName = workspace.EnvWorkspace
+	ErrNoSuchWorkspace     = workspace.ErrUnknown
+	ErrWorkspaceInUse      = workspace.ErrActive
+	ErrWorkspaceNameTaken  = workspace.ErrNameTaken
+	ErrWorkspaceNeedsAName = workspace.ErrNoName
 )
+
+// WorkspaceEnvironmentName is the environment variable that names the workspace to open for one run.
+const WorkspaceEnvironmentName = workspace.EnvWorkspace
 
 // Workspaces manages the set of workspaces under a config folder: list, make, rename, choose the one that opens, put
 // one away and remove one. It opens none of them; OpenWorkspace does, by the name Selected gives.

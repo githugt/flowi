@@ -16,7 +16,7 @@ func newCatalog(t *testing.T) (*Catalog, settings.Paths) {
 	t.Helper()
 	p := settings.Paths{ConfigDir: t.TempDir()}
 	c := NewCatalog(p, codec(), testIDs())
-	c.trash = func(path string) error { return os.RemoveAll(path) } // stands for the system's trash
+	c.trash = os.RemoveAll // stands for the system's trash
 	return c, p
 }
 

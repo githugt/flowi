@@ -27,6 +27,20 @@ func DiscoverPaths(environ []string) (Paths, error) {
 	return Paths{ConfigDir: filepath.Join(base, "flowi")}, nil
 }
 
+// UserDataDir returns the folder a freedesktop desktop keeps a user's data in: $XDG_DATA_HOME when it is an absolute path,
+// else ~/.local/share. It is "" when there is no home folder. The system's trash lives under it on Linux.
+// It is here because environment variables are read only in this package.
+func UserDataDir() string {
+	if x := os.Getenv("XDG_DATA_HOME"); x != "" && filepath.IsAbs(x) {
+		return x
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".local", "share")
+}
+
 // Editor returns the user's editor command: $VISUAL, then $EDITOR, then
 // a platform default.
 func Editor(environ []string) string {

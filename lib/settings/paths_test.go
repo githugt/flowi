@@ -3,6 +3,7 @@
 package settings
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -55,5 +56,20 @@ func TestEditor(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestUserDataDir_should_prefer_an_absolute_XDG_DATA_HOME_and_ignore_a_relative_one(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	abs := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", abs)
+	if got := UserDataDir(); got != abs {
+		t.Errorf("absolute: got %q want %q", got, abs)
+	}
+
+	t.Setenv("XDG_DATA_HOME", "relative/share")
+	home, _ := os.UserHomeDir()
+	if got, want := UserDataDir(), filepath.Join(home, ".local", "share"); got != want {
+		t.Errorf("relative: got %q want %q", got, want)
 	}
 }

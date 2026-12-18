@@ -3,8 +3,8 @@
 package ostrash
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"os/exec"
 )
 
@@ -15,10 +15,10 @@ func move(path string) error {
 		`$p = $env:FLOWI_TRASH_PATH; ` +
 		`if (Test-Path -LiteralPath $p -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } ` +
 		`else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }`
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
-	cmd.Env = append(os.Environ(), "FLOWI_TRASH_PATH="+path)
+	cmd := exec.CommandContext(context.Background(), "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.Env = append(cmd.Environ(), "FLOWI_TRASH_PATH="+path)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%w: %v: %s", ErrUnavailable, err, out)
+		return fmt.Errorf("%w: %w: %s", ErrUnavailable, err, out)
 	}
 	return nil
 }

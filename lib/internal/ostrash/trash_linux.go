@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/githugt/flowi/lib/settings"
 )
 
 // move follows the freedesktop.org trash specification for the user's own trash: the folder goes to
@@ -22,7 +24,7 @@ func move(path string) error {
 	files, info := filepath.Join(root, "files"), filepath.Join(root, "info")
 	for _, d := range []string{files, info} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
-			return fmt.Errorf("%w: %v", ErrUnavailable, err)
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 	}
 	base := filepath.Base(path)
@@ -43,7 +45,7 @@ func move(path string) error {
 			break
 		}
 		if !os.IsExist(err) {
-			return fmt.Errorf("%w: %v", ErrUnavailable, err)
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		name = uniqueIn(files, base+" "+fmt.Sprint(time.Now().UnixNano()%1000))
 		infoFile = filepath.Join(info, name+".trashinfo")
@@ -56,14 +58,11 @@ func move(path string) error {
 }
 
 func trashRoot() string {
-	if x := os.Getenv("XDG_DATA_HOME"); x != "" && filepath.IsAbs(x) {
-		return filepath.Join(x, "Trash")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	data := settings.UserDataDir()
+	if data == "" {
 		return ""
 	}
-	return filepath.Join(home, ".local", "share", "Trash")
+	return filepath.Join(data, "Trash")
 }
 
 // encodePath writes an absolute path the way a .trashinfo wants it: percent-encoded, with the slashes left.
