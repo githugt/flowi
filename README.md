@@ -139,7 +139,7 @@ just run         # start the app
 just check       # tidy, lint and test every module
 ```
 
-Each part is tagged on its own, with its folder as a prefix: `lib/v0.4.1`, `cli/v0.4.1-alpha.1`, `app/v0.4.1-alpha.1`. A `cli/` or `app/` tag builds and publishes that part's release. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Each part is tagged on its own, with its folder as a prefix: `lib/v0.9.0`, `cli/v0.9.0`, `app/v0.9.0`. A `cli/` or `app/` tag builds and publishes that part's release. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
