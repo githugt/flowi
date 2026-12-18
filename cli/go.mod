@@ -10,7 +10,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/bufbuild/protocompile v0.14.1
 	github.com/coder/websocket v1.8.16
-	github.com/githugt/flowi/lib v0.0.0
+	github.com/githugt/flowi/lib v0.9.1-0.20261218005126-4c8d77a05c73
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/samber/do/v2 v2.1.0
 	github.com/spf13/cobra v1.10.2
@@ -154,6 +154,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.61.0 // indirect
 )
-
-// The library lives in this repository: build against it, not a published version.
-replace github.com/githugt/flowi/lib => ../lib

@@ -1,10 +1,31 @@
 :root {
   /* The flowi mark's colours (Logo.svelte, from build/appicon.svg). The brand does not change with the theme, so no theme sets these. */
-  --brand-tile: #e11d48;
-  --brand-wave-1: #c8153f;
-  --brand-wave-2: #9f1239;
+  --brand-tile: #14161d;
   --brand-ink: #ffffff;
-  --brand-dot: #ffe600;
+  --brand-bar-1: #ff5d98;
+  --brand-bar-2: #ffb938;
+  --brand-bar-3: #2cc0ff;
+  /* The colours of the workspace characters (WorkspaceAvatar.svelte). Like the brand, they do not change with the theme: each is drawn to read on its tile. */
+  --persona-ink: #14161d;
+  --persona-white: #fff;
+  --persona-amber: #ffb938;
+  --persona-pink: #ff5d98;
+  --persona-visor: #1b2340;
+  --persona-orange: #ff8a3d;
+  --persona-brown: #5b3f2a;
+  --persona-cream: #e8d3b0;
+  --persona-lime: #4be08f;
+  --persona-bear: #8a5a3c;
+  --persona-bearin: #d9a77c;
+  --persona-muzzle: #e8c9a0;
+  --persona-blush: #ffd1e0;
+  --persona-hat: #5b3fa0;
+  --persona-brim: #4a3290;
+  --persona-skin: #ffd9b8;
+  --persona-nose: #f2b79a;
+  --persona-grey: #c4cbdc;
+  --persona-steel: #7c87a4;
+  --persona-violet: #a78bfa;
   --bg: #131519;
   --panel: #1a1d22;
   --chrome: #0c0d10;
@@ -352,9 +373,11 @@ body {
    one can be held to 4.5:1 on every theme's frame, pane and panel (lib/tree/devstatus.test.ts). Each is light-dark(light, dark): one definition for the
    system theme and the chosen ones; the light half reads on the light themes. */
 :root { --st-gray: light-dark(#5b6472, #aab2c0); --st-blue: light-dark(#2459c7, #90b4ff); --st-sky: light-dark(#0a6b8f, #5fc3ee); --st-teal: light-dark(#0a7165, #3fc7b5); --st-green: light-dark(#17703f, #4fc58a); --st-amber: light-dark(#8a5a00, #e6b04a); --st-red: light-dark(#b42318, #ff9d93); --st-pink: light-dark(#b3306a, #f693bb); --st-purple: light-dark(#6a3fc0, #c3a9ff);
-  /* The same five hues for icons, which are thin strokes and need more colour than text does: the --st-* set is pastel in the dark theme so that small words
-     stay readable on a tint. They hold 3:1 (the bar for a graphic) on the pane, the panel and the frame of every theme. */
-  --ic-blue: light-dark(#2459c7, #5b8cff); --ic-sky: light-dark(#0a78a8, #25b3f5); --ic-teal: light-dark(#08806f, #17c9a9); --ic-pink: light-dark(#c0286e, #f4568f); --ic-purple: light-dark(#6a3fc0, #a67bff); }
+  /* The same hues for icons and tab lines, which are thin strokes and need more colour than text does: the --st-* set is pastel in the dark theme so that small words
+     stay readable on a tint. They are the loader's spectrum (SendLine: pink, amber, green, teal, sky, blue, purple), bright in the dark themes. They hold 3:1 (the bar
+     for a graphic) on the pane, the panel and the frame of every theme. Red is not among them: it means fail. */
+  --ic-blue: light-dark(#2459c7, #5c92ff); --ic-sky: light-dark(#0a78a8, #2cc0ff); --ic-teal: light-dark(#08806f, #1fd6b4); --ic-green: light-dark(#17803f, #3ddc84); --ic-amber: light-dark(#a86400, #ffb938);
+  --ic-pink: light-dark(#c0286e, #ff5d98); --ic-purple: light-dark(#6a3fc0, #b085ff); }
 
 /* Flows have a pill too. */
 :root { --v-FLOW: light-dark(#7e22ce, #e0b0ff); }

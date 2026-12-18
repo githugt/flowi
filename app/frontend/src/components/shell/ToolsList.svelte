@@ -3,17 +3,17 @@
   // screen as a tab; the row of the screen in front is marked like the open request in the tree.
   // Before: five of them were icons in a row at the foot of the sidebar and the rest were under ⋯.
   import { app } from '$lib/app/app.svelte'
-  import { areaTitle, areaTone, toolGroups } from '$lib/tree/railtools'
+  import { areaTitle, toolGroups, toolTone } from '$lib/tree/railtools'
   import Icon from '../display/Icon.svelte'
 
   const groups = $derived(toolGroups(app.advanced))
 </script>
 
 {#each groups as g (g.area)}
-  <div class="group" role="group" aria-label={g.area} style:--tone={areaTone(g.area)}>
+  <div class="group" role="group" aria-label={g.area}>
     {#if g.area}<div class="name">{g.area}</div>{/if}
     {#each g.tools as t (t.id)}
-      <button class="tool" class:on={app.active === t.id} title={areaTitle(t)} aria-current={app.active === t.id ? 'page' : undefined} onclick={() => app.openScreen(t.id, t.title)}>
+      <button class="tool" class:on={app.active === t.id} title={areaTitle(t)} style:--tone={toolTone(t.id)} aria-current={app.active === t.id ? 'page' : undefined} onclick={() => app.openScreen(t.id, t.title)}>
         <Icon name={t.icon} size="sm" /><span class="label">{t.title}</span>
       </button>
     {/each}

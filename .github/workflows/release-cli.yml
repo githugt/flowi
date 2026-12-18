@@ -1,6 +1,6 @@
 name: release-cli
 
-# Push a cli/v* tag (for example cli/v0.3.0-alpha.1) to release the command line tool.
+# Push a cli/v* tag (for example cli/v0.9.1) to release the command line tool.
 on:
   push:
     tags: ["cli/v*"]
@@ -29,6 +29,15 @@ jobs:
         env:
           OUTPUT: cli/RELEASE_NOTES.md
           GITHUB_REPO: ${{ github.repository }}
+      # What `go install ...@cli/v1.2.3` builds: this go.mod alone, with the published flowi/lib it names and not the copy in this
+      # repository (go.work would use that one). A replace directive makes `go install` refuse the module.
+      - name: builds as go install builds it
+        run: |
+          if grep -nE '^\s*replace\b' go.mod; then
+            echo "::error file=cli/go.mod::remove the replace directive: go install would refuse this module"
+            exit 1
+          fi
+          GOWORK=off go build ./...
       # A tag releases only code that passes its tests: before, a tag pushed on a red commit was published.
       - name: test
         run: go vet ./... && go test ./...

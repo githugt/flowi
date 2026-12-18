@@ -3,6 +3,9 @@
   import Button from '../ui/Button.svelte'
   import Checkbox from '../ui/Checkbox.svelte'
   import EmptyState from '../display/EmptyState.svelte'
+  import WorkspaceAvatar from '../display/WorkspaceAvatar.svelte'
+  import { workspaceSeed } from '$lib/workspaces/persona'
+  import { avatars, type PersonaAsk } from '$lib/workspaces/avatar.svelte'
   import { WorkspaceListService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from '$lib/app/ui.svelte'
   import { errorText } from '$lib/app/errors'
@@ -33,6 +36,7 @@
     }
   }
   $effect(() => {
+    void avatars.changes // a character was chosen, here or from the sidebar
     if (ui.workspaces) void load()
   })
 
@@ -65,6 +69,8 @@
       },
     })
 
+  const choosing = (w: WorkspaceItem): PersonaAsk => ({ name: w.name, display: w.display, seed: workspaceSeed(w.path, w.name), avatar: w.avatar })
+
   function startRemoving(w: WorkspaceItem) {
     removing = removing === w.name ? '' : w.name
     withFiles = false
@@ -90,6 +96,7 @@
     <p class="note">A workspace keeps your settings, environments, vault, drafts and trash, and the collections you opened in it. Flowi shows one at a time.</p>
     {#each visible as w (w.name)}
       <div class="row" class:open={w.open}>
+        <WorkspaceAvatar seed={workspaceSeed(w.path, w.name)} avatar={w.avatar} size={28} />
         <div class="who">
           <strong>{w.display}</strong>
           <span class="muted" title={w.path}>{w.collections} {w.collections === 1 ? 'collection' : 'collections'} · {w.name}</span>
@@ -97,6 +104,7 @@
         {#if w.open}<span class="badge">Open</span>{:else if w.next}<span class="badge next" title="Opens at the next start">Opens next</span>{/if}
         <span class="spacer"></span>
         {#if !w.open}<Button small disabled={busy} onclick={() => confirmSwitch(w)}>Switch</Button>{/if}
+        <Button small variant="ghost" disabled={busy} title="The little character that stands for {w.display}" onclick={() => (ui.persona = choosing(w))}>Character…</Button>
         <Button small variant="ghost" disabled={busy} onclick={() => rename(w)}>Rename</Button>
         <Button small variant="ghost" danger disabled={busy || w.open} title={w.open ? 'Switch to another workspace first' : 'Take it out of the list'} onclick={() => startRemoving(w)}>Remove…</Button>
       </div>
@@ -118,6 +126,7 @@
       <h4>Removed from the list</h4>
       {#each putAway as w (w.name)}
         <div class="row gone">
+          <WorkspaceAvatar seed={workspaceSeed(w.path, w.name)} avatar={w.avatar} size={28} />
           <div class="who"><strong>{w.display}</strong><span class="muted" title={w.path}>{w.path}</span></div>
           <span class="spacer"></span>
           <Button small disabled={busy} onclick={() => run(() => WorkspaceListService.Restore(w.name), `${w.display} is listed again`)}>Bring back</Button>

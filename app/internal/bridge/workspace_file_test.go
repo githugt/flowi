@@ -17,6 +17,7 @@ import (
 type fakeWorkspaceFile struct {
 	b      *vmtest.Backend
 	folder string
+	avatar string
 	err    error
 }
 
@@ -25,6 +26,14 @@ func (f *fakeWorkspaceFile) Rename(name string) error {
 		return f.err
 	}
 	f.b.Name = strings.TrimSpace(name)
+	return nil
+}
+
+func (f *fakeWorkspaceFile) SetAvatar(avatar string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.avatar = avatar
 	return nil
 }
 

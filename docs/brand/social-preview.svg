@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <title>Flowi</title>
+  <desc>The social preview card: the Flowi icon, the name and the tagline on a dark background, with the seven colours of the app's loader along the bottom.</desc>
+  <!-- Source of social-preview.png (1280 x 640, GitHub's size for a repository's social preview; it is uploaded in the repository's settings, not read from the
+       tree). The icon is drawn as in app/build/appicon.svg; the bar colours are the brand tokens in app/frontend/src/app.css and the loader's spectrum. Render:
+       rsvg-convert -w 1280 -h 640 social-preview.svg -o social-preview.png -->
+  <defs><clipPath id="tile"><rect width="100" height="100" rx="22.4"/></clipPath></defs>
+  <rect width="1280" height="640" fill="#14161d"/>
+  <g transform="translate(90 150) scale(3.4)">
+    <g clip-path="url(#tile)">
+      <rect width="100" height="100" fill="#1f2230"/>
+      <path d="M46.67 83.33V37.78C46.67 25.56 55.56 18.89 72.22 20" fill="none" stroke="#ffffff" stroke-width="11.1" stroke-linecap="round"/>
+      <g fill="none" stroke-width="7.2" stroke-linecap="round">
+        <path d="M25.56 46.67H68.89" stroke="#ff5d98"/>
+        <path d="M25.56 57.22H62.22" stroke="#ffb938"/>
+        <path d="M25.56 67.78H55.56" stroke="#2cc0ff"/>
+      </g>
+    </g>
+  </g>
+  <text x="460" y="290" font-family="Inter, 'Noto Sans', 'DejaVu Sans', sans-serif" font-size="140" font-weight="700" fill="#ffffff">Flowi</text>
+  <text x="464" y="360" font-family="Inter, 'Noto Sans', 'DejaVu Sans', sans-serif" font-size="31" fill="#b9bdcc">Test your whole backend from one fast desktop app.</text>
+  <text x="464" y="412" font-family="Inter, 'Noto Sans', 'DejaVu Sans', sans-serif" font-size="25" fill="#7f8498">HTTP · GraphQL · gRPC · queues · databases · flows in CI</text>
+  <g>
+    <rect x="0" y="600" width="183" height="40" fill="#ff5d98"/><rect x="183" y="600" width="183" height="40" fill="#ffb938"/><rect x="366" y="600" width="183" height="40" fill="#3ddc84"/>
+    <rect x="549" y="600" width="182" height="40" fill="#1fd6b4"/><rect x="731" y="600" width="183" height="40" fill="#2cc0ff"/><rect x="914" y="600" width="183" height="40" fill="#5c92ff"/>
+    <rect x="1097" y="600" width="183" height="40" fill="#b085ff"/>
+  </g>
+</svg>

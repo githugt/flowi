@@ -1,6 +1,7 @@
 // Window-level UI state that has no document: the context menu, the modal
 // dialog and the toasts.
 import type { MenuEntry } from './types'
+import type { PersonaAsk } from '$lib/workspaces/avatar.svelte'
 import { toastLife } from '$lib/ui/toastlife'
 import { errorText, isCancelled, reportUnhandled } from './errors'
 import { reopened } from './dialogretry'
@@ -106,6 +107,8 @@ class UIState {
   newCollection = $state(false)
   /** The Workspaces dialog: open while true. */
   workspaces = $state(false)
+  /** The character picker: the workspace it is choosing for. */
+  persona = $state<PersonaAsk | null>(null)
   /** The Move dialog: the request rows to move. */
   moving = $state<string[] | null>(null)
   /** The Tags and status dialog: the tree row of the request, flow or folder. */

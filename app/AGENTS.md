@@ -9,7 +9,7 @@ Instructions for AI coding agents (and a useful checklist for people) working in
 - **Run `just check` before you call work done.** It tidies, lints, runs the Go tests with the race detector,
   type-checks the Svelte code and runs the front end's unit tests. It takes minutes: run it in the background and
   write the output to a file.
-- **Never commit or push** unless the owner asks you to in that conversation.
+- **Never commit or push** unless the owner asks you to in that conversation. When they do, follow "Before you commit or push" in `../AGENTS.md`: run `just check` from the repository root (it covers `lib`, `cli` and `app`; this module's check covers only itself).
 - **Run `just bindings` after you change an exported method of a service** in `internal/bridge`, and do
   not edit `frontend/bindings` by hand: it is generated.
 - **Keep logic in Go.** Screen logic belongs in `internal/vm` (plain Go, no UI toolkit), shared with the tests,

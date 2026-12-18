@@ -9,7 +9,7 @@ parts of the repository fit together.
 
 - **Run `just check` before you call work done.** It tidies, lints and runs every test with the race detector.
   It takes minutes: run it in the background and write the output to a file.
-- **Never commit or push** unless the owner asks you to in that conversation.
+- **Never commit or push** unless the owner asks you to in that conversation. When they do, follow "Before you commit or push" in `../AGENTS.md`: run `just check` from the repository root (it covers `lib`, `cli` and `app`; this module's check covers only itself).
 - **Keep it free of UI and cgo.** No Wails, Fyne, Gio, Bubble Tea or cobra imports. Every dependency must build
   with `CGO_ENABLED=0` on macOS, Linux and Windows. Prefer the standard library; a new dependency is a long-term cost.
 - **Read environment variables only in the `settings` package.** Lint enforces it. Everything else receives

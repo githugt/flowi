@@ -31,7 +31,7 @@
   import { onEvent } from '$lib/app/events'
   import { keyRows } from '$lib/ui/footerkeys'
   import { dock } from '$lib/ui/motion'
-  import { TAB_LABEL, TAB_TIP, EVERYWHERE, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from '$lib/footer/footertabs'
+  import { TAB_LABEL, TAB_TIP, footerTabTone, EVERYWHERE, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from '$lib/footer/footertabs'
   import { closeFooterPanel, footerDock, openFooterTab } from '$lib/footer/footerdock.svelte'
   import { LIVE, runPanelsOf } from '$lib/run/runpanels.svelte'
   import { flowActions } from '$lib/flow/flowactions'
@@ -157,7 +157,7 @@
   // Results keep their words always, as they belong to what is in front.
   const tabs = $derived<TabItem[]>(
     tabsFor(kind).filter((id) => id !== 'results' || open === 'results').map((id) => {
-      const base = { id, label: TAB_LABEL[id], title: TAB_TIP[id] }
+      const base = { id, label: TAB_LABEL[id], title: TAB_TIP[id], color: footerTabTone(id) }
       if (id === 'problems') return { ...base, count: items || undefined, tone: errors > 0 ? ('fail' as const) : undefined }
       if (id === 'history') return { ...base, count: app.panels.history.length || undefined }
       if (id === 'activity') return { ...base, count: hub.items.length || undefined }

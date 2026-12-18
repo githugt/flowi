@@ -12,22 +12,20 @@ import (
 	"github.com/githugt/flowi/lib/store"
 )
 
-// The README's "Folder structure" section is the written contract of what Flowi puts on disk: collections in git,
+// The page docs/collection-layout.md is the written contract of what Flowi puts on disk: collections in git,
 // other people's collections, editors and CI scripts depend on these names. This test fails when the code starts using
-// a file kind or folder the section does not mention, so a change to the layout is a decision with the README open,
+// a file kind or folder the page does not mention, so a change to the layout is a decision with that page open,
 // not an accident. It checks the names the code uses, not the prose; it cannot tell that the prose is still right.
 //
-// The test reads the README from the repository, so it is skipped where the module is built on its own.
-func TestREADME_should_document_every_file_kind_and_folder_of_the_layout(t *testing.T) {
-	data, err := os.ReadFile("../README.md")
+// The test reads the page from the repository, so it is skipped where the module is built on its own.
+//
+// Before: the contract was the README's "Folder structure" section; it moved to its own page so the README can be short.
+func TestCollectionLayoutDoc_should_document_every_file_kind_and_folder_of_the_layout(t *testing.T) {
+	data, err := os.ReadFile("../docs/collection-layout.md")
 	if err != nil {
-		t.Skipf("no README beside the module: %v", err)
+		t.Skipf("no layout page beside the module: %v", err)
 	}
-	_, section, ok := strings.Cut(string(data), "## Folder structure")
-	if !ok {
-		t.Fatal("the README has no \"Folder structure\" section")
-	}
-	section, _, _ = strings.Cut(section, "\n## ")
+	section := string(data)
 
 	names := []string{
 		// A collection: files and suffixes the loader reads (store/discover.go).
@@ -42,7 +40,7 @@ func TestREADME_should_document_every_file_kind_and_folder_of_the_layout(t *test
 	}
 	for _, n := range names {
 		if !strings.Contains(section, n) {
-			t.Errorf("the README's Folder structure section does not mention %q", n)
+			t.Errorf("docs/collection-layout.md does not mention %q", n)
 		}
 	}
 }

@@ -23,9 +23,9 @@ describe('sectionTone', () => {
     expect(sectionTone('Receive')).toBe(sectionTone('Message'))
   })
 
-  it('never uses a colour that already means pass, warn or fail', () => {
+  it('uses the spectrum of the loader and never red, which means fail', () => {
     for (const s of ['Params', 'Values', 'Headers', 'Assert', 'Body', 'Message', 'Query', 'Auth', 'Credentials', 'Connection', 'Extract', 'Variables', 'Docs', 'Trace', 'Code', 'Receive', 'Schema', 'Proto', 'Examples', 'Binding', 'Settings', 'Cookies', 'Hooks', 'Outcomes', 'Used by']) {
-      expect(sectionTone(s)).not.toMatch(/green|amber|red/)
+      expect(sectionTone(s)).toMatch(/^var\(--ic-(blue|sky|teal|green|amber|pink|purple)\)$/)
     }
   })
 })

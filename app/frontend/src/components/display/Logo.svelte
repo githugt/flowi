@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The flowi mark: the app icon's tile (a white Fi whose F is a wave ending in the i's yellow dot), drawn from the
+  // The flowi mark: the app icon's tile (a white lowercase f whose crossbar is three bars: pink, amber and sky), drawn from the
   // same art as build/appicon.svg. It keeps its brand colours in every theme.
+  // Before: a crimson tile with a white Fi and a yellow dot.
   let { size = 20 }: { size?: number } = $props()
   // Each copy clips with its own id: copies on one page must not share one.
   const clip = `logo-tile-${Math.random().toString(36).slice(2)}`
@@ -10,22 +11,19 @@
   <defs><clipPath id={clip}><rect width="100" height="100" rx="22.4" /></clipPath></defs>
   <g clip-path={`url(#${clip})`}>
     <rect class="tile" width="100" height="100" />
-    <path class="wave1" d="M0 68C30 52 55 82 100 40V100H0Z" />
-    <path class="wave2" d="M0 84C30 70 58 96 100 62V100H0Z" />
-    <g class="ink" fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M26 78V26" />
-      <path d="M26 26Q40 12 54 26T76 26" />
-      <path d="M26 52H50" />
-      <path d="M78 52V76" />
+    <path class="ink" d="M46.67 83.33V37.78C46.67 25.56 55.56 18.89 72.22 20" fill="none" stroke-width="11.1" stroke-linecap="round" />
+    <g fill="none" stroke-width="7.2" stroke-linecap="round">
+      <path class="bar1" d="M25.56 46.67H68.89" />
+      <path class="bar2" d="M25.56 57.22H62.22" />
+      <path class="bar3" d="M25.56 67.78H55.56" />
     </g>
-    <circle class="dot" cx="78" cy="34" r="7" />
   </g>
 </svg>
 
 <style>
   .tile { fill: var(--brand-tile); }
-  .wave1 { fill: var(--brand-wave-1); }
-  .wave2 { fill: var(--brand-wave-2); }
   .ink { stroke: var(--brand-ink); }
-  .dot { fill: var(--brand-dot); }
+  .bar1 { stroke: var(--brand-bar-1); }
+  .bar2 { stroke: var(--brand-bar-2); }
+  .bar3 { stroke: var(--brand-bar-3); }
 </style>

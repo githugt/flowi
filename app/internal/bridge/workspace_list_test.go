@@ -138,3 +138,21 @@ func TestWorkspaceList_Rename_Given_the_open_workspace_Then_it_goes_through_the_
 		t.Fatalf("clash %v, ok %v, elsewhere %v", clash, ok, elsewhere)
 	}
 }
+
+func TestWorkspaceList_SetAvatar_Given_the_open_and_another_workspace_Then_each_is_changed_the_right_way_and_listed(t *testing.T) {
+	// Before: the character came only from the folder's name, and a person could not choose one.
+	app, _, _ := listApp(t)
+	other, _ := app.WorkspaceList().Create("Other")
+
+	open := app.WorkspaceList().SetAvatar("Open one", "wizard")
+	elsewhere := app.WorkspaceList().SetAvatar(other.Name, "frog")
+	bad := app.WorkspaceList().SetAvatar(other.Name, "No Good")
+	got, err := app.WorkspaceList().List()
+
+	if open != nil || elsewhere != nil || !errors.Is(bad, workspace.ErrBadAvatar) || err != nil {
+		t.Fatalf("open %v, elsewhere %v, bad %v, list %v", open, elsewhere, bad, err)
+	}
+	if got[1].Avatar != "frog" {
+		t.Fatalf("the other workspace's character is %q, want frog (list %+v)", got[1].Avatar, got)
+	}
+}

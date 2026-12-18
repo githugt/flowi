@@ -36,6 +36,9 @@
   import SidebarSection from './SidebarSection.svelte'
   import SidebarFilter from './SidebarFilter.svelte'
   import HoverCard from '../display/HoverCard.svelte'
+  import WorkspaceAvatar from '../display/WorkspaceAvatar.svelte'
+  import { workspaceSeed } from '$lib/workspaces/persona'
+  import { avatars } from '$lib/workspaces/avatar.svelte'
   import { hover } from '$lib/tree/hovercard.svelte'
 
   // peek: shown floating from the rail, with a Pin open button; otherwise it has the fold button.
@@ -237,6 +240,7 @@
   const fail = (e: unknown) => ui.toast(errorText(e), 'error')
   const renameWorkspace = () =>
     ui.prompt({ title: 'Rename workspace', label: 'Name', initial: app.tree?.name ?? '', done: (name) => WorkspaceService.RenameWorkspace(name).catch(fail) })
+  const chooseCharacter = () => ui.persona = { name: workspaceSeed(app.tree?.folder, ''), display: app.tree?.name ?? '', seed: workspaceSeed(app.tree?.folder, app.tree?.name ?? ''), avatar: avatars.open }
   const revealWorkspace = () => WorkspaceService.RevealWorkspace().catch(fail)
   const openSettings = () => app.openScreen('screen:settings', 'Settings')
   // The other workspaces, read each time the menu opens: choosing one switches to it (the app restarts into it).
@@ -244,14 +248,19 @@
   const openWorkspaces = () => {
     void WorkspaceListService.List().then((l) => (workspaces = (l ?? []).filter((w) => !w.hidden))).catch(() => (workspaces = []))
   }
+  // The open workspace's character: read at the start, and again whenever a choice is saved (the picker does that).
+  $effect(() => {
+    void avatars.load()
+  })
   const workspaceItems = $derived<MenuItem[]>(
-    workspaces.map((w, i) => ({ label: w.display, detail: `${w.collections} ${w.collections === 1 ? 'collection' : 'collections'}`, checked: w.open, heading: i === 0 ? 'Workspaces' : undefined, onselect: () => (w.open ? undefined : confirmSwitch(w)) })),
+    workspaces.map((w, i) => ({ label: w.display, avatar: workspaceSeed(w.path, w.name), avatarId: w.avatar, detail: `${w.collections} ${w.collections === 1 ? 'collection' : 'collections'}`, checked: w.open, heading: i === 0 ? 'Workspaces' : undefined, onselect: () => (w.open ? undefined : confirmSwitch(w)) })),
   )
   const wsItems = $derived<MenuItem[]>([
     ...workspaceItems,
     { label: 'New workspace…', onselect: () => newWorkspace(), separated: workspaceItems.length > 0, title: 'Make a workspace, or manage the ones you have' },
     { label: 'Manage workspaces…', onselect: () => (ui.workspaces = true) },
     { label: 'Rename workspace…', onselect: renameWorkspace, separated: true },
+    { label: 'Choose character…', onselect: chooseCharacter, title: 'The little character that stands for this workspace' },
     { label: 'Open folder', onselect: revealWorkspace, disabled: !app.tree?.folder, title: app.tree?.folder },
     { label: 'Settings', onselect: openSettings, separated: true },
   ])
@@ -262,7 +271,7 @@
 
 {#snippet workspace()}
   <button class="ws" aria-haspopup="menu" aria-expanded={wsOpen} title="Workspace" onclick={(e) => { wsAt = anchorAt(e.currentTarget.getBoundingClientRect(), { gap: -4 }); wsOpen = !wsOpen; if (wsOpen) openWorkspaces() }}>
-    <span class="avatar" aria-hidden="true">{(app.tree?.name ?? '?').slice(0, 1).toUpperCase()}</span><span class="wsname">{app.tree?.name ?? ''}</span><span class="caret" aria-hidden="true"><Icon name="chevd" size="xs" /></span>
+    <WorkspaceAvatar seed={workspaceSeed(app.tree?.folder, app.tree?.name ?? '')} avatar={avatars.open} size={22} /><span class="wsname">{app.tree?.name ?? ''}</span><span class="caret" aria-hidden="true"><Icon name="chevd" size="xs" /></span>
   </button>
   {#if wsOpen}
     <Menu at={wsAt} minWidth={200} label="Workspace" items={wsItems} onclose={() => (wsOpen = false)} />
@@ -394,7 +403,6 @@
   .ws:hover, .ws[aria-expanded='true'] { background: var(--tint-hover); }
   .wsrow { padding: var(--sp-1-5) var(--sp-2) 0; }
   .wsrow .ws { width: 100%; margin-left: 0; }
-  .avatar { flex: none; width: 22px; height: 22px; border-radius: var(--r-md); display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--data)); color: var(--on-accent); font-size: var(--fs-xs); font-weight: var(--fw-bold); }
   .wsname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .caret { display: inline-flex; color: var(--muted); }
   .jump { margin: var(--sp-1-5) var(--sp-2); display: flex; align-items: center; gap: var(--sp-0-5); }
