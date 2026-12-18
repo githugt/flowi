@@ -47,7 +47,7 @@ Everything is plain YAML in your own git repository, and secrets never leave you
 
 ## Download
 
-Take the package for your system from the **[releases page](https://github.com/githugt/flowi/releases)**.
+Take the package for your system from the **[releases page](https://github.com/githugt/flowi/releases)**. The app's releases are the ones named `app/v…`; the `cli/v…` ones are the command line tool.
 
 | System | Package |
 |---|---|
