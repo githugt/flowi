@@ -3,6 +3,8 @@
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
   import Select from '../ui/Select.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import Tip from '../display/Tip.svelte'
   import TextInput from '../ui/TextInput.svelte'
   // The shared Menu takes a separator as a rule above the next item.
   const menuItems = $derived.by((): MenuItem[] => {
@@ -28,6 +30,7 @@
   import ShortcutsDialog from '../shell/ShortcutsDialog.svelte'
   import MoveDialog from '../dialogs/MoveDialog.svelte'
   import NewCollectionDialog from '../dialogs/NewCollectionDialog.svelte'
+  import WorkspacesDialog from '../dialogs/WorkspacesDialog.svelte'
   import LabelsDialog from '../dialogs/LabelsDialog.svelte'
   import LabelsManyDialog from '../dialogs/LabelsManyDialog.svelte'
   import PlaceDialog from '../dialogs/PlaceDialog.svelte'
@@ -73,8 +76,20 @@
   <Menu at={{ x: ui.menu.x, y: ui.menu.y }} minWidth={190} items={menuItems} onclose={() => ui.closeMenu()} />
 {/if}
 
+{#snippet info()}
+  {#if ui.dialog?.kind === 'prompt' && ui.dialog.info}
+    {@const i = ui.dialog.info}
+    <span class="info">
+      <Tip width={320}>
+        {#snippet content()}{#each i.paragraphs as p, n (n)}<span style:display="block" style:margin-top={n ? 'var(--sp-2)' : '0'}>{p}</span>{/each}{/snippet}
+        <IconButton icon="info" size="xs" label={i.label} hint="" />
+      </Tip>
+    </span>
+  {/if}
+{/snippet}
+
 {#if ui.dialog}
-  <Modal title={ui.dialog.title} width={400} layer="above" alert={destructive} describedby={ui.dialog.kind === 'prompt' ? undefined : 'dialog-text'} onclose={() => ui.dismiss()} onsubmit={() => accept()}>
+  <Modal title={ui.dialog.title} width={400} layer="above" badge={ui.dialog.kind === 'prompt' && ui.dialog.info ? info : undefined} alert={destructive} describedby={ui.dialog.kind === 'prompt' ? undefined : 'dialog-text'} onclose={() => ui.dismiss()} onsubmit={() => accept()}>
     {#if ui.dialog.kind === 'prompt'}
       <Field label={ui.dialog.label}>
         <TextInput bind:el={input} bind:value={text} type={ui.dialog.secret ? 'password' : 'text'} />
@@ -116,6 +131,7 @@
 {#if ui.runInCi}<RunInCiDialog nodes={ui.runInCi.nodes} env={ui.runInCi.env} onclose={() => (ui.runInCi = null)} />{/if}
 <MoveDialog />
 <NewCollectionDialog />
+<WorkspacesDialog />
 <LabelsDialog />
 <LabelsManyDialog />
 <PlaceDialog />
@@ -128,5 +144,6 @@
   /* Positioned by the code above so the menu stays inside the window; Menu draws it. */
   .failed { margin: 0; padding: var(--sp-1-5) var(--sp-2); border: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--fail) 10%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
   .warning { margin: 0; padding: var(--sp-1-5) var(--sp-2); border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
+  .info { display: inline-flex; vertical-align: middle; margin-left: var(--sp-1); font-weight: var(--fw-normal); text-transform: none; letter-spacing: 0; }
   .dtext { margin: 0; line-height: 1.45; white-space: pre-line; max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }
 </style>

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
-import { arrived, bezier, changed, dock, fold, pop, room, row, sheet, statusTone, tokenEase, tokenMs, veil } from './motion'
+import { arrived, bezier, changed, dock, drawer, fold, pop, room, row, sheet, statusTone, tokenEase, tokenMs, veil } from './motion'
 import { tabLive, tabLiveWords } from '$lib/app/tablive'
 
 // The motion helpers read the tokens of app.css from the page. A test sets them on the root, as the sheet does.
@@ -274,5 +274,31 @@ describe('the dot on a live tab', () => {
     expect(tabLiveWords('live')).toBe('Connection open')
     expect(tabLiveWords('running')).toBe('Running')
     expect(tabLiveWords('')).toBe('')
+  })
+})
+
+describe('the sidebar unfolding', () => {
+  const side = () => {
+    const el = document.createElement('div')
+    Object.defineProperty(el, 'offsetWidth', { value: 260 })
+    return el
+  }
+
+  it('slides in from the left edge over the slow duration, by its own width', () => {
+    setTokens({ '--t-slow': '300ms', '--ease-out': 'ease' })
+
+    const t = drawer(side())
+
+    expect(t.duration).toBe(300)
+    expect(t.css?.(0, 1)).toBe('margin-left: -260px;')
+    expect(t.css?.(1, 0)).toBe('margin-left: 0px;')
+  })
+
+  it('does not run under reduced motion, nor when it is told to be quiet', () => {
+    setTokens({ '--t-slow': '0ms' })
+    expect(drawer(side()).duration).toBe(0)
+    expect(drawer(side()).css).toBeUndefined()
+    setTokens({ '--t-slow': '300ms' })
+    expect(drawer(side(), { quiet: true }).duration).toBe(0)
   })
 })

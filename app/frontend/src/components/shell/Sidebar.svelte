@@ -14,7 +14,9 @@
   import { rowMenu } from '$lib/menu/menus'
   import { hasCollections, tryExample } from '$lib/home/example'
   import { errorText } from '$lib/app/errors'
-  import { WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { WorkspaceListService, WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import type { WorkspaceItem } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge/models.js'
+  import { confirmSwitch, newWorkspace } from '$lib/workspaces/switching'
   import TreeItem from './TreeItem.svelte'
   import SearchField from '../ui/SearchField.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
@@ -237,8 +239,19 @@
     ui.prompt({ title: 'Rename workspace', label: 'Name', initial: app.tree?.name ?? '', done: (name) => WorkspaceService.RenameWorkspace(name).catch(fail) })
   const revealWorkspace = () => WorkspaceService.RevealWorkspace().catch(fail)
   const openSettings = () => app.openScreen('screen:settings', 'Settings')
+  // The other workspaces, read each time the menu opens: choosing one switches to it (the app restarts into it).
+  let workspaces = $state<WorkspaceItem[]>([])
+  const openWorkspaces = () => {
+    void WorkspaceListService.List().then((l) => (workspaces = (l ?? []).filter((w) => !w.hidden))).catch(() => (workspaces = []))
+  }
+  const workspaceItems = $derived<MenuItem[]>(
+    workspaces.map((w, i) => ({ label: w.display, detail: `${w.collections} ${w.collections === 1 ? 'collection' : 'collections'}`, checked: w.open, heading: i === 0 ? 'Workspaces' : undefined, onselect: () => (w.open ? undefined : confirmSwitch(w)) })),
+  )
   const wsItems = $derived<MenuItem[]>([
-    { label: 'Rename workspace…', onselect: renameWorkspace },
+    ...workspaceItems,
+    { label: 'New workspace…', onselect: () => newWorkspace(), separated: workspaceItems.length > 0, title: 'Make a workspace, or manage the ones you have' },
+    { label: 'Manage workspaces…', onselect: () => (ui.workspaces = true) },
+    { label: 'Rename workspace…', onselect: renameWorkspace, separated: true },
     { label: 'Open folder', onselect: revealWorkspace, disabled: !app.tree?.folder, title: app.tree?.folder },
     { label: 'Settings', onselect: openSettings, separated: true },
   ])
@@ -248,7 +261,7 @@
 </script>
 
 {#snippet workspace()}
-  <button class="ws" aria-haspopup="menu" aria-expanded={wsOpen} title="Workspace" onclick={(e) => { wsAt = anchorAt(e.currentTarget.getBoundingClientRect(), { gap: -4 }); wsOpen = !wsOpen }}>
+  <button class="ws" aria-haspopup="menu" aria-expanded={wsOpen} title="Workspace" onclick={(e) => { wsAt = anchorAt(e.currentTarget.getBoundingClientRect(), { gap: -4 }); wsOpen = !wsOpen; if (wsOpen) openWorkspaces() }}>
     <span class="avatar" aria-hidden="true">{(app.tree?.name ?? '?').slice(0, 1).toUpperCase()}</span><span class="wsname">{app.tree?.name ?? ''}</span><span class="caret" aria-hidden="true"><Icon name="chevd" size="xs" /></span>
   </button>
   {#if wsOpen}
@@ -262,6 +275,11 @@
   <div class="head" class:mac={onMac}>
     <MainMenuButton />
     {@render workspace()}
+    <!-- The gear is beside the workspace it belongs to, at the right of the head. Floating from the folded rail there is no head, and the
+         gear is already on that rail. -->
+    {#if settings}
+      <span class="cog" class:on={app.active === settings.id}><IconButton icon={settings.icon} size="sm" label={settings.title} hint={areaTitle(settings)} onclick={() => app.openScreen(settings.id, settings.title)} /></span>
+    {/if}
   </div>
   {/if}
   <div class="sidecard">
@@ -341,13 +359,6 @@
       <button title="Clear the selection (Esc)" onclick={() => (app.marked = [])}>Clear</button>
     </div>
   {/if}
-  <!-- Floating from the folded rail, the gear is already on that rail beside it: a second one here only repeated it.
-       The other tools are the Tools section above. -->
-  {#if !peek && settings}
-  <nav class="rail" aria-label="Settings">
-    <button class="end" title={areaTitle(settings)} aria-label={settings.title} class:on={app.active === settings.id} onclick={() => app.openScreen(settings.id, settings.title)}><Icon name={settings.icon} /></button>
-  </nav>
-  {/if}
   </div>
 </aside>
 
@@ -402,11 +413,9 @@
   .firstrun { margin: var(--sp-2); }
   .empty { margin: var(--sp-0-5) var(--sp-2) var(--sp-1-5) calc(var(--sp-6) + var(--sp-0-5)); color: var(--muted); font-size: var(--fs-sm); }
   .jump > :global(:first-child) { flex: 1; min-width: 0; }
-  /* The gear sits in a strip at the foot, out of the way of the tree. */
-  .rail { position: relative; flex: none; display: flex; padding: var(--sp-1-5) var(--sp-2); border-top: 1px solid var(--line); }
-  .rail .end { margin-left: auto; background: none; border: 0; border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1-5) var(--sp-2); display: grid; place-items: center; }
-  .rail .end:hover { color: var(--text); background: var(--tint-hover); }
-  .rail .end.on { color: var(--accent); background: var(--tint-sel); }
+  /* The gear, at the right of the head beside the workspace. */
+  .cog { --wails-draggable: no-drag; flex: none; margin-left: auto; display: inline-flex; }
+  .cog.on :global(.iconbtn) { color: var(--accent); background: var(--tint-sel); }
   /* The sections are one scrolling list with pinned headings (SidebarSection); so is the Recent tab. */
   .tree { flex: 1; min-height: 0; overflow: auto; }
   .scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-1-5) var(--sp-3); }

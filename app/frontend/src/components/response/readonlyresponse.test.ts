@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const response = { rev: 2, at: '10:00:02', title: 'Login', code: '200', passed: true, status: 'passed', bodyJson: { id: 1 }, received: [{ kind: 'code', heading: 'Body', code: '{"id": 1}' }], sent: [], messages: [], phases: [], extracted: [], checks: [], checkResults: [], diags: [], hops: [], facts: [] } as unknown as ResponseView
+const response = { rev: 2, at: '10:00:02', title: 'Login', code: '200', passed: true, status: 'passed', bodyJson: { id: 1 }, received: [{ kind: 'code', heading: 'Body', code: '{"id": 1}' }], sent: [], messages: [], phases: [], extracted: [], checks: [], checkResults: [], diags: [], hops: [], detail: { proto: '', encoding: '', redirects: '', rows: [] } } as unknown as ResponseView
 
 describe('the response panel for a call of a run', () => {
   it('Given a request that was sent Then the panel offers its Hooks tab and the actions that act on the request', async () => {

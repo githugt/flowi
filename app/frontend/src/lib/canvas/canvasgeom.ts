@@ -139,7 +139,12 @@ export function edgeGeometry(input: GeomInput) {
       const drop = 36 + Math.min(60, Math.abs(x2 - x1) / 8)
       const hot = a.nodes.some((n) => selected.has(n)) || b.nodes.some((n) => selected.has(n))
       if (curved.has(a.id)) {
-        out.push({ d: `M${x1},${y1} C${x1},${y1 + drop} ${x2},${y2 + drop} ${x2},${y2 + 4}`, label: e.label, lx: (x1 + x2) / 2, ly: Math.max(y1, y2) + drop * 0.75 + 4, hot })
+        // One depth for both control points, below the lower of the two ends: a cord hung between them, level in the middle
+        // and leaving and entering straight. Before: each control point hung `drop` under its own end, so when the cards
+        // were of different heights the curve was lopsided and came into the higher one in a hook.
+        const hang = Math.max(y1, y2) + drop
+        const sag = (6 * hang + y1 + y2 + 4) / 8 // where the curve is at its lowest, halfway along
+        out.push({ d: `M${x1},${y1} C${x1},${hang} ${x2},${hang} ${x2},${y2 + 4}`, label: e.label, lx: (x1 + x2) / 2, ly: sag + 14, hot })
         continue
       }
       // Squared, like the arrows between steps: down from the one, across under both, up into the other.

@@ -16,6 +16,7 @@
   import { prettifyGraphQL } from '$lib/code/graphqlfmt'
   import { parseDuration, showDuration } from '$lib/format/duration'
   import { requestVocabulary } from '$lib/code/vocabulary'
+  import { sectionTone } from '$lib/request/sectiontones'
   import type { DropOption, RequestView } from '$lib/app/types'
 
   let { view, node }: { view: RequestView; node: string } = $props()
@@ -72,7 +73,7 @@
   </div>
   <div class="pane query">
     <CodeArea label="Query" lang="graphql" minHeight={140} {completer} value={body.Query} oninput={(t) => set('query', t)}
-      empty={{ icon: 'body', title: 'Empty query', hint: 'Click to write a query, a mutation or a subscription.' }} />
+      empty={{ tone: sectionTone('Body'), icon: 'body', title: 'Empty query', hint: 'Click to write a query, a mutation or a subscription.' }} />
   </div>
   <!-- One status region that is always there: a region that appears with its text already in it is not announced. -->
   <div class="notes" role="status">
@@ -83,13 +84,13 @@
   </div>
   <div class="pane vars">
     <CodeArea label="Variables" lang="json" minHeight={90} value={body.Variables} oninput={(t) => set('variables', t)}
-      empty={{ icon: 'body', title: 'No variables', hint: 'Click to write a JSON object, such as {"id": "{{env.user_id}}"}.' }} />
+      empty={{ tone: sectionTone('Params'), icon: 'body', title: 'No variables', hint: 'Click to write a JSON object, such as {"id": "{{env.user_id}}"}.' }} />
   </div>
   <div class="notes" role="status">{#if info?.variablesProblem}<p class="note bad">{info.variablesProblem}</p>{/if}</div>
   {#if isSubscription}
     <div class="pane params">
       <CodeArea label="Connection params" lang="json" minHeight={64} value={body.ConnectionParams ?? ''} oninput={(t) => set('connection_params', t)}
-        empty={{ icon: 'body', title: 'No connection params', hint: 'Click to write the JSON object sent when the connection opens, such as {"authToken": "{{secret.token}}"}.' }} />
+        empty={{ tone: sectionTone('Params'), icon: 'body', title: 'No connection params', hint: 'Click to write the JSON object sent when the connection opens, such as {"authToken": "{{secret.token}}"}.' }} />
     </div>
     <div class="stream">
       <div class="row">

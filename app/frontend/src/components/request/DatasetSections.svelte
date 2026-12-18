@@ -13,7 +13,9 @@
   import TextInput from '../ui/TextInput.svelte'
   import Field from '../ui/Field.svelte'
   import EmptyState from '../display/EmptyState.svelte'
-  import { credentialsBlocked, isFileDriver, moveTemplatesToValues, valuesNote, serverCredentials, withServerCredentials } from '$lib/request/dataset'
+  import { sectionTone } from '$lib/request/sectiontones'
+  import KVRows from './KVRows.svelte'
+  import { credentialsBlocked, isFileDriver, moveTemplatesToValues, onlyKnownOptions, optionsOf, serverCredentials, serverOptions, serverTarget, valuesNote, withServerCredentials, withServerOptions, withServerTarget, DEFAULT_PORTS } from '$lib/request/dataset'
 
   let { view, section }: { view: RequestView; section: string } = $props()
   const node = $derived(view.node)
@@ -34,6 +36,15 @@
   const removeParam = (i: number) => put((b) => b.Params?.splice(i, 1))
   const creds = $derived(serverCredentials(block.Server) ?? { user: '', password: '' })
   const setCreds = (user: string, password: string) => put((b) => (b.Server = withServerCredentials(b.Server, user, password)))
+  // Where the connection goes: host, port and database are the parts of the server URL after the login.
+  const target = $derived(serverTarget(block.Server) ?? { host: '', port: '', database: '' })
+  const setTarget = (part: Partial<typeof target>) => put((b) => (b.Server = withServerTarget(b.Server, { ...target, ...part })))
+  // The options of the connection URL (after the `?`), written back into the server field like the login.
+  const known = $derived(optionsOf(block.Driver))
+  const urlOptions = $derived(serverOptions(block.Server))
+  const setOptions = (rows: { Key: string; Value: string }[]) => put((b) => (b.Server = withServerOptions(b.Server, rows)))
+  const optionValues = (key: string) => known.find((o) => o.name.toLowerCase() === key.trim().toLowerCase())?.values ?? []
+  const refused = $derived(onlyKnownOptions(block.Driver) ? urlOptions.filter((o) => !known.some((k) => k.name === o.Key)).map((o) => o.Key) : [])
   // A template in the statement is refused at send time: the value goes in the Values tab, and the fix does the move.
   const movable = $derived(moveTemplatesToValues(block.Query, block.Params ?? [], block.Driver))
   const moveToValues = () => movable && put((b) => ((b.Query = movable.query), (b.Params = movable.params)))
@@ -55,7 +66,7 @@
     value={block.Query}
     lang="sql"
     oninput={(t) => put((b) => (b.Query = t))}
-    empty={{ icon: 'body', title: 'No query', hint: 'Click to write the query: one SELECT, WITH, VALUES, SHOW, EXPLAIN or DESCRIBE.' }}
+    empty={{ tone: sectionTone('Query'), icon: 'body', title: 'No query', hint: 'Click to write the query: one SELECT, WITH, VALUES, SHOW, EXPLAIN or DESCRIBE.' }}
   />
   {#if movable}
     <p class="writes" role="alert"><Icon name="alert" size="xs" /> A template in the query is refused when you send. Values go in the <strong>Values</strong> tab: write <code>{placeholder}</code> here.
@@ -93,24 +104,41 @@
     rows
   </label>
   {#if limitError}<p class="writes" role="alert">{limitError}</p>{/if}
-{:else if section === 'Credentials'}
+{:else if section === 'Connection'}
+  <div class="connection">
   {#if credentialsBlocked(block.Server)}
     <p class="muted note" role="note">{credentialsBlocked(block.Server)}</p>
   {:else}
+    <div class="where">
+      <Field label="Host"><TextInput mono value={target.host} placeholder="db.example.com" ontext={(t) => setTarget({ host: t })} /></Field>
+      <Field label="Port"><TextInput mono value={target.port} placeholder={DEFAULT_PORTS[block.Driver] ?? ''} ontext={(t) => setTarget({ port: t })} /></Field>
+    </div>
+    <Field label="Database"><TextInput mono value={target.database} placeholder="shop" ontext={(t) => setTarget({ database: t })} /></Field>
     <Field label="User"><TextInput mono value={creds.user} placeholder="reader" ontext={(t) => setCreds(t, creds.password)} /></Field>
     <Field label="Password"><TextInput mono secret value={creds.password} placeholder={'{{secret.db_password}}'} ontext={(t) => setCreds(creds.user, t)} /></Field>
+    <h4 class="optionshead">Connection options</h4>
+    <KVRows rows={urlOptions.map((o) => ({ ...o, Description: '', Disabled: false }))} keyLabel="option" suggestKeys={known.map((o) => o.name)} valuesOf={optionValues} onchange={setOptions}
+      empty={{ tone: sectionTone('Connection'), icon: 'binding', title: 'No connection options', hint: known.length ? `Settings of the connection itself, such as ${known.map((o) => o.name).slice(0, 3).join(', ')}.` : 'This database takes no options in its address.', add: 'Add option', starters: known.map((o) => o.name) }} />
+    {#if refused.length}<p class="writes" role="alert">{block.Driver === 'mariadb' ? 'MariaDB' : 'MySQL'} takes only tls here: {refused.join(', ')} {refused.length > 1 ? 'are' : 'is'} refused when you send.</p>{/if}
+    {#if known.length}
+      <details class="muted note filenote">
+        <summary>What these options do</summary>
+        <ul>{#each known as o (o.name)}<li><code>{o.name}</code>: {o.hint}</li>{/each}</ul>
+      </details>
+    {/if}
   {/if}
   <p class="muted note">
-    The login is part of the connection URL in the server field: these two boxes write it there. Keep the password out of the file: write
+    The host, port, database and login are parts of the connection URL in the server field: these boxes write them there. Keep the password out of the file: write
     <code>{'{{secret.db_password}}'}</code> and give the secret its value under Secrets. Saving a request with a written password offers to do this for you.
   </p>
+  </div>
 {:else if section === 'Values'}
   {#if mismatch}
     <p class="writes" role="status">{mismatch.text}
       {#if mismatch.missing}<Button type="button" small onclick={addMissing}>Add {mismatch.missing === 1 ? 'the missing value' : 'the missing values'}</Button>{/if}</p>
   {/if}
   {#if params.length === 0}
-    <EmptyState icon="params" title="No values" hint={`Each value is sent for a placeholder of the query (${placeholder}), in order. Templates such as {{id}} work here.`} compact>
+    <EmptyState icon="params" tone={sectionTone('Values')} title="No values" hint={`Each value is sent for a placeholder of the query (${placeholder}), in order. Templates such as {{id}} work here.`} compact>
       <Button onclick={addParam}>Add value</Button>
     </EmptyState>
   {:else}
@@ -127,6 +155,11 @@
 
 <style>
   .note { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
+  /* The editor's section is a flex column that squeezes its children: this keeps the tab's own height, so the section scrolls instead. */
+  .connection { display: flex; flex-direction: column; gap: var(--sp-2); flex: none; }
+  .connection > .note, .connection > h4 { margin-top: 0; }
+  .where { display: grid; grid-template-columns: 1fr 6em; gap: var(--sp-2); }
+  .optionshead { margin: var(--sp-3) 0 var(--sp-1-5); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
   .filenote summary { cursor: pointer; }
   .filenote ul { margin: var(--sp-1-5) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); }
   .writes { color: var(--warn); font-size: var(--fs-sm); font-weight: var(--fw-strong); margin: var(--sp-2) 0 0; }

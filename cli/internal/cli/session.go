@@ -79,8 +79,12 @@ func OpenSession(ctx context.Context, g *GlobalOptions, env Env, keys vault.KeyS
 	if err := checkLogLevel(g.LogLevel); err != nil {
 		return nil, err
 	}
+	name, err := flowi.NewWorkspaces(paths).Selected(g.Workspace, env.Environ)
+	if err != nil {
+		return nil, &UsageError{Err: err}
+	}
 	wsOpts := flowi.WorkspaceOptions{
-		Paths: paths, Environ: env.Environ, Flags: g.FlagLayer(), Home: env.Home,
+		Paths: paths, Name: name, Environ: env.Environ, Flags: g.FlagLayer(), Home: env.Home,
 		Keys: keys, Passphrase: passphrase, UserAgent: "Flowi-CLI/" + buildinfo.Version(), Version: buildinfo.Version(),
 	}
 	traces, err := startTracing(cfg, g, paths, env, &wsOpts)

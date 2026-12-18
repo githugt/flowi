@@ -25,6 +25,8 @@ export interface PromptDialog {
   protocolsLabel?: string
   /** An extra choice asked with the text (a collection), answered as the third argument. */
   select?: { label: string; options: { id: string; label: string }[] }
+  /** An explanation behind an "i" beside the title: what the thing being named is (a variant), one paragraph per entry. */
+  info?: { label: string; paragraphs: string[] }
   /** A caution shown under the field (what the answer commits or reveals); "" or absent for none. */
   warning?: string
   /** The text is a password: typed out of sight. */
@@ -102,6 +104,8 @@ class UIState {
   place = $state<PlaceDialog | null>(null)
   /** The New collection dialog: open while true. */
   newCollection = $state(false)
+  /** The Workspaces dialog: open while true. */
+  workspaces = $state(false)
   /** The Move dialog: the request rows to move. */
   moving = $state<string[] | null>(null)
   /** The Tags and status dialog: the tree row of the request, flow or folder. */

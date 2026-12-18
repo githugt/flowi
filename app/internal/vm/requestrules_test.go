@@ -36,11 +36,11 @@ func TestSections_Given_SSEWithoutSendAndSNS_When_Listed_Then_MessageAndReceiveL
 	}
 }
 
-func TestSections_Given_Dataset_When_DriverTakesLoginInUrl_Then_CredentialsTab(t *testing.T) {
+func TestSections_Given_Dataset_When_DriverTakesLoginInUrl_Then_ConnectionTab(t *testing.T) {
 	pg := vm.Sections(vm.EditorShape{Kind: vm.KindDataset, Driver: "postgres"})
 	lite := vm.Sections(vm.EditorShape{Kind: vm.KindDataset, Driver: "sqlite"})
 
-	if !contains(pg.All, "Credentials") || !contains(pg.Main, "Credentials") || contains(lite.All, "Credentials") || contains(lite.Main, "Credentials") {
+	if !contains(pg.All, "Connection") || !contains(pg.Main, "Connection") || contains(lite.All, "Connection") || contains(lite.Main, "Connection") || contains(pg.All, "Credentials") {
 		t.Fatalf("pg = %v, sqlite = %v", pg, lite)
 	}
 }

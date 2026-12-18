@@ -29,6 +29,7 @@ func TestBuiltInRows_should_show_the_schema_step_as_the_last_send_left_it(t *tes
 		{name: "a send that matched", on: true, last: sent(), wantState: "passed"},
 		{name: "a send that learned a new schema", on: true, last: sent(diag.New(diag.CodeSchemaUpdated, diag.Location{}, nil)), wantState: "passed"},
 		{name: "a response that broke the schema", on: true, last: sent(diag.New(diag.CodeSchemaResponse, diag.Location{}, nil)), wantState: "failed", wantReason: true},
+		{name: "a response saved earlier", on: true, last: &vm.Exchange{Kept: "saved earlier", Result: engine.SendResult{Record: &engine.Record{Status: 200}}}, wantState: "saved", wantReason: true},
 		{name: "a send that never got a response", on: true, last: &vm.Exchange{}, wantState: "idle"},
 	}
 	for _, tt := range tests {

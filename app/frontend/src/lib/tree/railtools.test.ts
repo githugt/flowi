@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PINNED_TOOLS, railTools, toolGroups } from './railtools'
+import { PINNED_TOOLS, areaTone, railTools, toolGroups } from './railtools'
 
 describe('railTools', () => {
   it('should keep the pinned tools as icons, Settings last and the rest under more', () => {
@@ -45,5 +45,20 @@ describe('toolGroups', () => {
 
   it('should keep only Secrets in Simple', () => {
     expect(toolGroups(false).flatMap((g) => g.tools.map((s) => s.id))).toEqual(['screen:secrets'])
+  })
+})
+
+describe('areaTone', () => {
+  it('should give each area its own colour, none that already means fail, warn or pass, and none to a tool outside the areas', () => {
+    const tones = ['Runner', 'Build', 'Environments', 'Quality'].map((a) => areaTone(a))
+
+    expect(new Set(tones).size).toBe(4)
+    for (const t of tones) expect(t).toMatch(/^var\(--ic-(blue|sky|teal|pink|purple)\)$/)
+    expect(areaTone(undefined)).toBeUndefined()
+    expect(areaTone('')).toBeUndefined()
+  })
+
+  it('should cover every area the tools use', () => {
+    for (const g of toolGroups(true)) expect(areaTone(g.area), g.area).toBeTruthy()
   })
 })

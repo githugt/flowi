@@ -49,7 +49,12 @@ func run(dist string, port int) error {
 	emit := bridge.DedupeEmit(func(name string, data any) { wails.Event.Emit(name, data) })
 	backend := uidev.New()
 	defer func() { _ = backend.Close() }() // the import sandbox's folder in the temp directory
-	app := bridge.NewApp(backend, bridge.NewActor(ctx), emit, bridge.WithCollectionVariables(backend), bridge.WithConnections(backend), bridge.WithSpecOverlays(uidev.NewSpecs()))
+	workspaces, err := uidev.NewWorkspaces()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = workspaces.Close() }()
+	app := bridge.NewApp(backend, bridge.NewActor(ctx), emit, bridge.WithCollectionVariables(backend), bridge.WithConnections(backend), bridge.WithSpecOverlays(uidev.NewSpecs()), bridge.WithWorkspaceFile(workspaces.File), bridge.WithWorkspaces(workspaces.List))
 	wails = application.New(application.Options{
 		Name:        "Flowi UI development",
 		Description: "Flowi front end over a made-up workspace",
@@ -95,5 +100,6 @@ func services(app *bridge.App) []application.Service {
 		application.NewService(app.Welcome()),
 		application.NewService(app.Tracing()),
 		application.NewService(app.Run()),
+		application.NewService(app.WorkspaceList()),
 	}
 }

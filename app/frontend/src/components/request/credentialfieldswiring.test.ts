@@ -22,4 +22,20 @@ describe('credential fields', () => {
     expect(editor).toContain("view.auth.default ? 'No auth of its own' : 'No auth'")
     expect(editor).toContain('view.auth.defaultNote ||')
   })
+  it('Given a database request Then the Connection tab also lists the options of its connection URL, the known ones for its database to pick from', () => {
+    expect(dataset).toContain('<KVRows rows={urlOptions')
+    expect(dataset).toContain('suggestKeys={known.map((o) => o.name)}')
+    expect(dataset).toContain('starters: known.map((o) => o.name)')
+    expect(dataset).toContain('withServerOptions(b.Server, rows)')
+  })
+  it('Given a database request Then the Connection tab has Host, Port and Database boxes that write into the server URL', () => {
+    expect(dataset).toContain('<Field label="Host">')
+    expect(dataset).toContain('<Field label="Database">')
+    expect(dataset).toContain('withServerTarget(b.Server')
+  })
+  it('Given a database request Then its tab is called Connection, as it holds the address and the login, while a message request keeps Credentials', () => {
+    expect(editor).toContain("view.kind === 'dataset' && section === 'Connection'")
+    expect(dataset).toContain("section === 'Connection'")
+    expect(message).toContain("section === 'Credentials'")
+  })
 })

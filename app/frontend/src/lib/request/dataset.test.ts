@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { credentialsBlocked, moveServerPassword, moveTemplatesToValues, placeholderCount, valuesNote, serverCredentials, serverHasPassword, withServerCredentials } from './dataset'
+import { credentialsBlocked, moveServerPassword, moveTemplatesToValues, onlyKnownOptions, optionsOf, placeholderCount, valuesNote, serverCredentials, serverHasPassword, serverOptions, serverTarget, withServerCredentials, withServerOptions, withServerTarget } from './dataset'
 
 describe('serverHasPassword', () => {
   it('sees a password written into the URL', () => {
@@ -102,5 +102,48 @@ describe('valuesNote', () => {
     const n = valuesNote('select ?', 'mysql', 3)
     expect(n?.missing).toBe(0)
     expect(n?.text).toContain('The query has 1 placeholder and 3 values.')
+  })
+})
+
+describe('connection options', () => {
+  it('reads the options after the ? of a connection URL', () => {
+    expect(serverOptions('postgres://u:p@db:5432/shop?sslmode=require&application_name=Flowi%20demo')).toEqual([
+      { Key: 'sslmode', Value: 'require' },
+      { Key: 'application_name', Value: 'Flowi demo' },
+    ])
+    expect(serverOptions('postgres://db/shop')).toEqual([])
+    expect(serverOptions('shop.db')).toEqual([])
+  })
+
+  it('writes them back after the path, keeping the login, a template as it is written, and a fragment', () => {
+    const rows = [{ Key: 'sslmode', Value: 'verify-full' }, { Key: 'application_name', Value: '{{env.app}}' }, { Key: 'search_path', Value: 'a b' }, { Key: '', Value: '' }]
+    expect(withServerOptions('postgres://u:p@db/shop?old=1', rows)).toBe('postgres://u:p@db/shop?sslmode=verify-full&application_name={{env.app}}&search_path=a%20b')
+    expect(withServerOptions('postgres://u:p@db/shop?old=1', [])).toBe('postgres://u:p@db/shop')
+    expect(withServerOptions('shop.db', rows)).toBe('shop.db')
+  })
+
+  it('knows each database’s options, and that MySQL and MariaDB refuse every name but tls', () => {
+    expect(optionsOf('postgres').map((o) => o.name)).toContain('sslmode')
+    expect(optionsOf('mysql').map((o) => o.name)).toEqual(['tls'])
+    expect(optionsOf('sqlite')).toEqual([])
+    expect(onlyKnownOptions('mariadb')).toBe(true)
+    expect(onlyKnownOptions('postgres')).toBe(false)
+  })
+})
+
+describe('host, port and database', () => {
+  it('reads them from a connection URL, however the login and options sit around them', () => {
+    expect(serverTarget('postgres://app:pw@db.example:5432/shop?sslmode=require')).toEqual({ host: 'db.example', port: '5432', database: 'shop' })
+    expect(serverTarget('mysql://db.example')).toEqual({ host: 'db.example', port: '', database: '' })
+    expect(serverTarget('postgres://[::1]:5433/shop')).toEqual({ host: '[::1]', port: '5433', database: 'shop' })
+    expect(serverTarget('postgres://{{env.db_host}}:{{env.db_port}}/shop')).toEqual({ host: '{{env.db_host}}', port: '{{env.db_port}}', database: 'shop' })
+    expect(serverTarget('shop.db')).toBeNull()
+  })
+
+  it('writes them back, leaving the login, the options and the fragment alone', () => {
+    const t = { host: 'new.example', port: '6432', database: 'orders' }
+    expect(withServerTarget('postgres://app:pw@db.example:5432/shop?sslmode=require#x', t)).toBe('postgres://app:pw@new.example:6432/orders?sslmode=require#x')
+    expect(withServerTarget('postgres://db.example/shop', { host: 'db.example', port: '', database: '' })).toBe('postgres://db.example')
+    expect(withServerTarget('shop.db', t)).toBe('shop.db')
   })
 })

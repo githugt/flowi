@@ -31,15 +31,14 @@ func sidebarApp(t *testing.T, values map[string]any, session string) (*bridge.Ap
 // Before: there was no Recent tab and no stars. A star and what was opened must come back after a restart.
 func TestWorkspaceService_Given_a_star_and_opened_rows_When_the_app_restarts_Then_they_come_back(t *testing.T) {
 	dir := t.TempDir()
-	keep := map[string]any{"ui.keep_history": true}
-	app, _ := sidebarApp(t, keep, dir)
+	app, _ := sidebarApp(t, nil, dir)
 	ws := app.Workspace()
 
 	ws.ToggleFavourite("c:C1")
 	ws.NoteOpened("r:C1:R3")
 	ws.NoteOpened("f:C1:F1")
 	app.Shutdown()
-	again, _ := sidebarApp(t, keep, dir)
+	again, _ := sidebarApp(t, nil, dir)
 	view := again.Workspace().Sidebar()
 
 	if !slices.Equal(view.Favourites, []string{"c:C1"}) {
@@ -56,7 +55,7 @@ func TestWorkspaceService_Given_no_session_folder_When_a_collection_is_starred_T
 	// Arrange
 	here := t.TempDir()
 	t.Chdir(here)
-	app, _ := sidebarApp(t, map[string]any{"ui.keep_history": true}, "")
+	app, _ := sidebarApp(t, nil, "")
 
 	// Act
 	app.Workspace().ToggleFavourite("c:C1")
@@ -72,18 +71,19 @@ func TestWorkspaceService_Given_no_session_folder_When_a_collection_is_starred_T
 	}
 }
 
-// Before: n/a (new). Someone who keeps no history does not expect a list of what they opened on disk; their stars stay.
-func TestWorkspaceService_Given_history_is_not_kept_When_the_app_restarts_Then_only_the_stars_come_back(t *testing.T) {
+// Before: the recent list was written only with "ui.keep_history" (off by default), so a person who left that off found Recent empty
+// after every restart. The setting is for the run log and the response history; what was opened is kept either way.
+func TestWorkspaceService_Given_history_is_not_kept_When_the_app_restarts_Then_the_recent_rows_still_come_back(t *testing.T) {
 	dir := t.TempDir()
-	app, _ := sidebarApp(t, nil, dir)
+	app, _ := sidebarApp(t, map[string]any{"ui.keep_history": false}, dir)
 	app.Workspace().ToggleFavourite("c:C1")
 	app.Workspace().NoteOpened("r:C1:R3")
 	app.Shutdown()
 
-	again, _ := sidebarApp(t, nil, dir)
+	again, _ := sidebarApp(t, map[string]any{"ui.keep_history": false}, dir)
 	view := again.Workspace().Sidebar()
 
-	if len(view.Favourites) != 1 || len(view.Recent) != 0 {
+	if len(view.Favourites) != 1 || len(view.Recent) != 1 || view.Recent[0].ID != "r:C1:R3" {
 		t.Fatalf("view %+v", view)
 	}
 }

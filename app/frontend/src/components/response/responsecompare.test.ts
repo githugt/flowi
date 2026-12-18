@@ -20,7 +20,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const response = { rev: 2, at: '10:00:02', title: 'Orders', code: '200', passed: true, status: 'passed', bodyJson: { id: 1 }, received: [{ kind: 'code', heading: 'Body', code: '{"id": 1}' }], sent: [], messages: [], phases: [], extracted: [], checks: [], checkResults: [], diags: [], hops: [], facts: [] }
+const response = { rev: 2, at: '10:00:02', title: 'Orders', code: '200', passed: true, status: 'passed', bodyJson: { id: 1 }, received: [{ kind: 'code', heading: 'Body', code: '{"id": 1}' }], sent: [], messages: [], phases: [], extracted: [], checks: [], checkResults: [], diags: [], hops: [], detail: { proto: '', encoding: '', redirects: '', rows: [] } }
 
 /** A view of a request that was sent twice, as Go sends it: a new object for every update. */
 function view(more: Record<string, unknown> = {}): RequestView {

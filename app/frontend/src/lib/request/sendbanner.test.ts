@@ -43,7 +43,7 @@ describe('a response that has no answer in it', () => {
     expect(response).toContain('const showStrip = $derived(!!headline && !noReply)')
     expect(response).toContain('{#if showStrip && headline}')
     expect(response).toContain("{#if tab === 'received' && !noReply}\n      <div class=\"viewbar\">")
-    expect(response).toContain("{#if tab === 'received' && !noReply}\n        <span class=\"grow\"></span>")
+    expect(response).toContain("{#if tab === 'received' && r && !noReply}<span class=\"barend\">{@render actionsMenu()}</span>{/if}")
     expect(response).toContain('{#if r.diags.length && !noReply}')
     expect(response).toContain("{#if tab === 'received' && noReply}")
   })

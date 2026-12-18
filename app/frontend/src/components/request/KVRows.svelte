@@ -42,8 +42,8 @@
     describe?: boolean
     /** A checkbox on each row: unticked rows are kept but not sent. */
     toggle?: boolean
-    /** With no rows, an EmptyState in place of the bare Add, its button labelled `add`. */
-    empty?: { icon: string; title: string; hint: string; add: string }
+    /** With no rows, an EmptyState in place of the bare Add, its button labelled `add`. `tone` colours its icon; `starters` are names to add in one click (a header's name), each a new row with that name. */
+    empty?: { icon: string; title: string; hint: string; add: string; tone?: string; starters?: string[] }
     /** Rows a spec overlay sets, by key: the tooltip naming the overlay. */
     marks?: Record<string, string>
     /** Names to suggest while typing a key, and (for names with a fixed set of values) the values: in the form's key box and in bulk edit. */
@@ -83,6 +83,15 @@
     onchange(settled(local.filter((r) => r.Key.trim() !== '')))
   }
 
+  // A name picked from the empty state: its row is added with the name in, and the focus goes to the value.
+  async function addStarter(key: string) {
+    local.push({ Key: key, Value: '', Description: '', Disabled: false })
+    commit()
+    await tick()
+    const values = box?.querySelectorAll<HTMLInputElement>('.v')
+    values?.[values.length - 1]?.focus()
+  }
+
   // Bulk edit: the rows as "name: value" lines, for pasting or editing a list in one go. The text is
   // taken once on entry and then owned by the box; each edit is read back into rows.
   let bulk = $state(false)
@@ -120,7 +129,12 @@
 </script>
 
 {#if empty && !local.length && !bulk}
-  <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} compact>
+  <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} tone={empty.tone} compact>
+    {#if empty.starters?.length}
+      <div class="starters" role="group" aria-label="Common names">
+        {#each empty.starters as name (name)}<Button small title={`Add ${name}`} onclick={() => addStarter(name)}>+ {name}</Button>{/each}
+      </div>
+    {/if}
     <Button onclick={addRow}>{empty.add}</Button><Button onclick={startBulk}>Bulk edit</Button>
   </EmptyState>
 {/if}
@@ -200,6 +214,8 @@
   input:focus { border-color: var(--accent); }
   .k { flex: 0 0 30%; }
   button { background: none; border: 0; color: var(--muted); font: inherit; }
+  /* A row of its own above the buttons of the empty state. */
+  .starters { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-1-5); }
   .ghost { min-height: var(--row-h-lg); padding: var(--sp-1) var(--sp-2-5); border: 1px dashed var(--line); border-radius: var(--r-md); text-align: left; color: var(--muted); }
   .ghost:hover, .ghost:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--tint-hover); }
   .tools { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }

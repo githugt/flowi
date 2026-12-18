@@ -82,7 +82,7 @@
 {/if}
 
 <style>
-  .rb { position: relative; flex: none; display: inline-flex; margin-right: var(--sp-1-5); }
+  .rb { position: relative; flex: none; display: inline-flex; }
   /* The mark: a dot on the corner of the icon, ringed in the bar's colour so it reads over it. Its words are in the icon's name. */
   .dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--panel); pointer-events: none; }
   .dot.warn { background: var(--warn); }

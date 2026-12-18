@@ -11,6 +11,7 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/settings"
+	"github.com/githugt/flowi/lib/workspace"
 
 	"github.com/githugt/flowi/app/internal/backend"
 	"github.com/githugt/flowi/app/internal/uithread"
@@ -64,7 +65,7 @@ func TestWorkspace_Given_a_workspace_still_opening_When_a_call_is_made_Then_it_w
 
 func TestWorkspace_Given_a_workspace_still_opening_Then_its_name_and_session_folder_are_known_without_waiting(t *testing.T) {
 	ws, paths := openTempWorkspace(t)
-	opening := backend.NewOpening(backend.SessionDirOf(paths))
+	opening := backend.NewOpening(backend.SessionDirOf(paths, workspace.DefaultName))
 	b := backend.NewOver(opening, uithread.NewGuard(false))
 
 	dir, name := b.SessionDir(), b.WorkspaceName()

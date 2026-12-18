@@ -242,7 +242,8 @@
       {#if app.tree?.selected === node.label}<span class="flag">Active</span>{/if}
       {#if app.envIssues[node.id]}<span class="issues">{app.envIssues[node.id]} unresolved</span>{/if}
     {/if}
-    {#if result}<span class="result pingmark {result}" title={result === 'passed' ? 'The last run passed' : 'The last run failed'} role="img" aria-label={result === 'passed' ? 'The last run passed' : 'The last run failed'}><Mark g={result === 'passed' ? '✓' : '✗'} /></span>{/if}
+    <!-- Only a run that failed is marked: a tick on every row that passed is the usual case and tells the eye nothing. -->
+    {#if result === 'failed'}<span class="result pingmark {result}" title="The last run failed" role="img" aria-label="The last run failed"><Mark g="✗" /></span>{/if}
     {#if starrable}<span class="starslot" aria-hidden="true"></span>{/if}
   </button>
   {#if starrable}
@@ -327,7 +328,6 @@
   .issues { flex: none; margin-left: auto; font-size: var(--fs-sm); color: var(--muted); }
   .flag + .issues { margin-left: var(--sp-1); }
   .result { flex: none; font-size: var(--fs-sm); margin-left: var(--sp-1); transition: color var(--t-base) var(--ease-out); }
-  .result.passed { color: var(--ok); }
   .result.failed { color: var(--fail-text); }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Wide enough for the longest short verb (KAFKA, PATCH) so the names after the pills line up. */

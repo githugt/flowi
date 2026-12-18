@@ -105,13 +105,6 @@ func (s *WorkspaceService) sidebar() *vm.Sidebar {
 	return s.memory.vm
 }
 
-// keepRecent says whether the recent list is kept between sessions: it follows "ui.keep_history", the setting for what
-// the app remembers of your work. Starred collections are kept either way.
-func (s *WorkspaceService) keepRecent() bool {
-	_, keep := s.app.session.prefs()
-	return keep
-}
-
 // sidebarView builds the view; call it on the actor.
 func (s *WorkspaceService) sidebarView() SidebarView {
 	sb := s.sidebar()
@@ -122,13 +115,13 @@ func (s *WorkspaceService) sidebarView() SidebarView {
 	return view
 }
 
-// remember keeps the sidebar's memory on disk and tells the window; call it on the actor after a change. keep is
-// keepRecent, read before going onto the actor: the setting is read from the library, which is not done on the UI goroutine.
-func (s *WorkspaceService) remember(keep bool) {
+// remember keeps the sidebar's memory on disk and tells the window; call it on the actor after a change. The recent list is kept
+// whatever "ui.keep_history" says: that setting is for what was sent and answered (the run log, the response history), which can hold
+// values a person does not want left on disk, while this is only which requests and flows were opened, and a Recent tab that is empty after
+// every restart is of no use.
+// Before: it was kept only with "ui.keep_history", which is off by default, so Recent came back empty each time the app was opened.
+func (s *WorkspaceService) remember() {
 	file := s.sidebar().File()
-	if !keep {
-		file.Recent = nil
-	}
 	if m := &s.memory; m.writer != nil {
 		m.writer.Queue("sidebar", func() error { return m.store.SaveSidebar(file) })
 	}
@@ -145,30 +138,27 @@ func (s *WorkspaceService) Sidebar() SidebarView {
 
 // ToggleFavourite stars the collection of tree row `node`, or takes its star off.
 func (s *WorkspaceService) ToggleFavourite(node string) {
-	keep := s.keepRecent() // off the actor: it reads the settings
 	s.app.actor.Do(func() {
 		if s.sidebar().ToggleFavourite(node) {
-			s.remember(keep)
+			s.remember()
 		}
 	})
 }
 
 // NoteOpened records that the window opened request or flow row `node`, for the Recent tab.
 func (s *WorkspaceService) NoteOpened(node string) {
-	keep := s.keepRecent() // off the actor: it reads the settings
 	s.app.actor.Do(func() {
 		if s.sidebar().NoteOpened(node) {
-			s.remember(keep)
+			s.remember()
 		}
 	})
 }
 
 // ClearRecent empties the Recent tab.
 func (s *WorkspaceService) ClearRecent() {
-	keep := s.keepRecent() // off the actor: it reads the settings
 	s.app.actor.Do(func() {
 		s.sidebar().ClearRecent()
-		s.remember(keep)
+		s.remember()
 	})
 }
 

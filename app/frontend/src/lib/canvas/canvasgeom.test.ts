@@ -86,6 +86,20 @@ describe('edge geometry', () => {
     expect(curved).toMatch(/ C/)
   })
 
+  it('hangs a curved data arc from one depth at both ends, so a taller card does not make it lopsided', () => {
+    // Before: each control point hung under its own end, so cards of different heights gave a lopsided curve that hooked into the higher one.
+    const tall = { ...a, h: a.h + 40 }
+    const data = [{ from: 'a', to: 'b', label: 'token' }]
+
+    const arc = geom([tall, b], [], { b: { x: 400, y: 100 } }, ['a']).dataArcs(data, new Set())[0]
+    const m = /^M([\d.-]+),([\d.-]+) C([\d.-]+),([\d.-]+) ([\d.-]+),([\d.-]+) ([\d.-]+),([\d.-]+)$/.exec(arc.d)!.slice(1).map(Number)
+
+    expect(m[3]).toBe(m[5]) // both control points at one depth
+    expect(m[0]).toBe(m[2]) // leaves straight down
+    expect(m[4]).toBe(m[6]) // and comes in straight up
+    expect(arc.ly).toBeGreaterThan(Math.max(m[1], m[7])) // the label is under the curve
+  })
+
   it('draws a level curve between Start, End and their cards', () => {
     expect(curve(0, 10, 100, 10)).toBe('M0,10 C50,10 50,10 100,10')
   })

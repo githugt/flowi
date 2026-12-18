@@ -57,6 +57,13 @@ describe('matches', () => {
     expect(matches(f, 'proxy')).toBe(false)
     expect(matches(f, '  ')).toBe(true)
   })
+
+  // Before: "vertical" and "horizontal" found nothing, though the setting for where the response goes is there.
+  it('finds the request layout by the words vertical and horizontal, and still by its own', () => {
+    const layout = { name: 'appearance.request_layout', description: 'Where the GUI puts a response: auto, side-by-side or stacked.' }
+    for (const q of ['vertical', 'Horizontal', 'orientation', 'stacked', 'layout']) expect(matches(layout, q)).toBe(true)
+    expect(matches({ name: 'http.max_redirects', description: 'follow' }, 'vertical')).toBe(false)
+  })
 })
 
 describe('the name of a setting named in a hint', () => {

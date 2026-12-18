@@ -181,7 +181,7 @@ describe('the response chrome gives the body the room', () => {
     // Before: Copy body was a ghost button and Actions a secondary one with a label; now the menu holds Copy body, and its button is a ghost ⋯.
     expect(pane).toContain("...(tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : [])")
     expect(pane).not.toContain('>Copy body</Button>')
-    expect(pane).toContain('<Icon name="more" size="md" />')
+    expect(pane).toContain('<IconButton icon="more" size="md"')
     expect(pane).toContain("label: 'Expand all'")
     expect(pane).not.toContain('<Button small variant="ghost" onclick={() => foldAll(true)}>Expand all</Button>')
   })

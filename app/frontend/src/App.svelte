@@ -26,7 +26,7 @@
   import { ui } from '$lib/app/ui.svelte'
   import { newMenu, promptNewEnvironment, rowDeleter } from '$lib/menu/menus'
   import EnvOffers from './components/env/EnvOffers.svelte'
-  import { room } from '$lib/ui/motion'
+  import { drawer, room } from '$lib/ui/motion'
   import { tabLive, tabLiveWords } from '$lib/app/tablive'
   import TabGroupChip from './components/shell/TabGroupChip.svelte'
   import { barOf, dropIndex } from '$lib/app/tabgroups'
@@ -77,17 +77,13 @@
     savePins(store, pins)
     collapsed = true
   }
-  import FlowEditor from './components/flow/FlowEditor.svelte'
-  import RequestEditor from './components/request/RequestEditor.svelte'
   import Overlays from './components/overlays/Overlays.svelte'
   import PasteOffer from './components/request/PasteOffer.svelte'
-  import HooksEditor from './components/request/HooksEditor.svelte'
   import HomeScreen from './components/screens/HomeScreen.svelte'
   import Logo from './components/display/Logo.svelte'
   import WelcomeScreen from './components/screens/WelcomeScreen.svelte'
   import Announcements from './components/shell/Announcements.svelte'
   import Busy from './components/display/Busy.svelte'
-  import EnvEditor from './components/env/EnvEditor.svelte'
   import { crashDetails } from '$lib/app/crashtext'
   import { copy } from '$lib/ui/clip'
   import Footer from './components/shell/Footer.svelte'
@@ -404,8 +400,10 @@
   {#if collapsed}
     <Rail width={sidebarWidth} onexpand={() => (collapsed = false)} onpin={pinOpen} />
   {:else}
-    <Sidebar width={sidebarWidth} onfold={fold} />
-    <Splitter name="sidebar" side="left" min={200} max={520} bind:width={sidebarWidth} oncollapse={fold} />
+    <div class="side" in:drawer>
+      <Sidebar width={sidebarWidth} onfold={fold} />
+      <Splitter name="sidebar" side="left" min={200} max={520} bind:width={sidebarWidth} oncollapse={fold} />
+    </div>
   {/if}
   <section class:folded={collapsed}>
     <Busy />
@@ -481,19 +479,20 @@
       <svelte:boundary onerror={(e) => console.error('a tab failed to display', e)}>
       {#if tab && tab.kind === 'flow' && app.flows[tab.node]}
         {#key tab.node}
-          <FlowEditor view={app.flows[tab.node]} />
+          <!-- The flow editor (the canvas, the step editors) is read only when a flow is opened, as the screens are. -->
+          {#await import('./components/flow/FlowEditor.svelte')}{@render loading()}{:then m}<m.default view={app.flows[tab.node]} />{/await}
         {/key}
       {:else if tab && tab.kind === 'request' && app.requests[tab.node]}
         {#key tab.node}
-          <RequestEditor view={app.requests[tab.node]} />
+          {#await import('./components/request/RequestEditor.svelte')}{@render loading()}{:then m}<m.default view={app.requests[tab.node]} />{/await}
         {/key}
       {:else if tab && tab.kind === 'hooks' && app.hooks[tab.node.slice(6)]}
         {#key tab.node}
-          <HooksEditor view={app.hooks[tab.node.slice(6)]} />
+          {#await import('./components/request/HooksEditor.svelte')}{@render loading()}{:then m}<m.default view={app.hooks[tab.node.slice(6)]} />{/await}
         {/key}
       {:else if tab && tab.kind === 'environment' && app.envs[tab.node]}
         {#key tab.node}
-          <EnvEditor view={app.envs[tab.node]} />
+          {#await import('./components/env/EnvEditor.svelte')}{@render loading()}{:then m}<m.default view={app.envs[tab.node]} />{/await}
         {/key}
       {:else if tab && tab.node === 'screen:home'}
         <HomeScreen />
@@ -585,6 +584,7 @@
   .crashed .row { display: flex; gap: var(--sp-2); }
   /* The sidebar and the work side by side, and the footer across both. */
   .mid { flex: 1; min-height: 0; display: flex; }
+  .side { flex: none; display: flex; min-height: 0; }
   section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* The window's buttons sit over the top-left corner, which the rail is too narrow to clear. */
   .folded .tabs { padding-left: calc(var(--sp-8) + var(--sp-4)); }
@@ -659,7 +659,8 @@
   .plus { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1) var(--sp-1-5); display: grid; place-items: center; }
   .plus:hover { color: var(--text); border-color: var(--accent); }
   .envsel.tinted { background: color-mix(in srgb, var(--env) 30%, var(--bg)); border-color: var(--env); }
-  .envsel.none { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+  /* No environment where one is wanted: the edge is dashed, as a value with nothing behind it is (the missing-variable chip) and as a step left out is. */
+  .envsel.none { color: var(--warn); border-style: dashed; border-color: color-mix(in srgb, var(--warn) 70%, var(--line)); }
   .envsel { display: flex; align-items: center; gap: var(--sp-1-5); background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-2-5); max-width: 180px; }
   .envdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--env, var(--muted)); }
   .envsel.none .envdot { background: var(--warn); }

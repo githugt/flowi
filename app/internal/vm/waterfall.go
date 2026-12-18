@@ -15,6 +15,11 @@ const (
 	PhaseTLS      = "TLS"
 	PhaseWait     = "Waiting"
 	PhaseDownload = "Download"
+	// A data query's server wait and download are the store answering and the rows being read; a gRPC or messaging
+	// call's time after the connection is one piece, the call.
+	PhaseQuery = "Query"
+	PhaseFetch = "Fetch"
+	PhaseCall  = "Call"
 )
 
 // Phase is one bar of the waterfall: when it began, counted from the start
@@ -29,7 +34,11 @@ type Phase struct {
 // start, so waiting is what is left of TTFB after the set-up and the
 // download what is left of Total after TTFB. A phase that did not happen (a
 // reused connection has no DNS) is left out.
-func Waterfall(t engine.Timings) []Phase {
+//
+// kind is the record's kind ("" for HTTP): a data query names its two last phases Query and Fetch, and a gRPC or
+// messaging call, which has no first-byte time, shows what the connection did not take as one Call phase.
+// Before: such a call showed its connect and TLS and nothing after them, so the bar was far shorter than the send.
+func Waterfall(t engine.Timings, kind string) []Phase {
 	var out []Phase
 	at := time.Duration(0)
 	add := func(name string, d time.Duration) {
@@ -42,10 +51,17 @@ func Waterfall(t engine.Timings) []Phase {
 	add(PhaseConnect, t.Connect)
 	add(PhaseTLS, t.TLS)
 	if t.TTFB == 0 { // no response came: there was nothing to wait for or download
+		if kind == engine.KindGRPC || kind == engine.KindAsync {
+			add(PhaseCall, t.Total-at)
+		}
 		return out
 	}
-	add(PhaseWait, t.TTFB-at)
+	wait, download := PhaseWait, PhaseDownload
+	if kind == engine.KindDataset {
+		wait, download = PhaseQuery, PhaseFetch
+	}
+	add(wait, t.TTFB-at)
 	at = max(at, t.TTFB)
-	add(PhaseDownload, t.Total-at)
+	add(download, t.Total-at)
 	return out
 }

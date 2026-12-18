@@ -6,6 +6,7 @@
   import EmptyState from '../display/EmptyState.svelte'
   import Select from '../ui/Select.svelte'
   import { tick } from 'svelte'
+  import { sectionTone } from '$lib/request/sectiontones'
 
   interface Part {
     name: string
@@ -40,7 +41,7 @@
 
 <div class="parts" bind:this={box} onfocusin={() => (within = true)} onfocusout={leave}>
   {#if !local.length}
-    <EmptyState icon="list" title="No parts" hint="Each part is sent under its name, as text or as a file. Use several parts with the same name for several files." compact />
+    <EmptyState icon="list" tone={sectionTone('Body')} title="No parts" hint="Each part is sent under its name, as text or as a file. Use several parts with the same name for several files." compact />
   {/if}
   {#each local as p, i}
     <div class="row">

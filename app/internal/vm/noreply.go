@@ -17,5 +17,5 @@ func NoReply(rec *engine.Record, status engine.Status) bool {
 	b := rec.Body
 	hasBody := b.Size > 0 || b.Text != "" || b.Base64 != "" || b.Parsed() != nil || b.File != ""
 	return rec.Status == 0 && rec.GRPCCode == "" && len(rec.Header) == 0 && len(rec.Trailers) == 0 && len(rec.Messages) == 0 &&
-		!hasBody && len(Waterfall(rec.Timings)) == 0
+		!hasBody && len(Waterfall(rec.Timings, "")) == 0
 }

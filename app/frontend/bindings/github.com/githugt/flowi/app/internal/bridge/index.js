@@ -28,6 +28,7 @@ import * as SystemService from "./systemservice.js";
 import * as TracingService from "./tracingservice.js";
 import * as TrashService from "./trashservice.js";
 import * as WelcomeService from "./welcomeservice.js";
+import * as WorkspaceListService from "./workspacelistservice.js";
 import * as WorkspaceService from "./workspaceservice.js";
 export {
     AuthsService,
@@ -56,6 +57,7 @@ export {
     TracingService,
     TrashService,
     WelcomeService,
+    WorkspaceListService,
     WorkspaceService
 };
 
@@ -420,5 +422,7 @@ export {
     WireChoices,
     WireField,
     WirePreviewView,
-    WireTargetView
+    WireTargetView,
+    WorkspaceItem,
+    WorkspaceRemoved
 } from "./models.js";

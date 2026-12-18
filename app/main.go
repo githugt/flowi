@@ -10,6 +10,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/signal"
 	"runtime"
 	"sync/atomic"
@@ -71,9 +72,15 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("finding the config folder: %w", err)
 	}
+	// The workspace to open: FLOWI_WORKSPACE, or the one chosen in the window or with `flowi workspaces use`, or the default.
+	catalog := flowi.NewWorkspaces(paths)
+	workspaceName, err := catalog.Selected("", os.Environ())
+	if err != nil {
+		return fmt.Errorf("choosing the workspace: %w", err)
+	}
 	// The workspace is read on a goroutine of its own, after the window is up (see below): its first calls wait for it.
 	// Before: the window was created only once every collection was read, so a big workspace meant a wait with no window.
-	opening := backend.NewOpening(backend.SessionDirOf(paths))
+	opening := backend.NewOpening(backend.SessionDirOf(paths, workspaceName))
 	emit := bridge.DedupeEmit(func(name string, data any) { wails.Event.Emit(name, data) })
 	// The guard learns which goroutine is the UI actor, so a library call made on it is caught: it panics when
 	// FLOWI_DEBUG_UITHREAD is set (development), and is logged once per call otherwise.
@@ -82,7 +89,7 @@ func run() error {
 	actor := bridge.NewActor(ctx)
 	actor.MarkGuard(guard)
 	app = bridge.NewApp(backend.NewOver(opening, guard), actor, emit,
-		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpening(opening.Done()), bridge.WithWorkspaceFile(opening), bridge.WithSpecOverlays(opening), bridge.WithCollectionVariables(opening), bridge.WithConnections(opening))
+		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpening(opening.Done()), bridge.WithWorkspaceFile(opening), bridge.WithSpecOverlays(opening), bridge.WithCollectionVariables(opening), bridge.WithConnections(opening), bridge.WithWorkspaces(bridge.WorkspaceList{Catalog: catalog, Environ: os.Environ()}))
 
 	wails = application.New(application.Options{
 		Name:        "Flowi",
@@ -93,6 +100,10 @@ func run() error {
 				_ = ws.Close() // stops the example's demo server and removes its folder; Close never fails today
 			}
 			closeTracing(tracer)
+			// Switching workspace quits and starts again: the new process opens the workspace that was chosen.
+			if app.Relaunching() {
+				startAgain()
+			}
 		},
 		// Cmd+Q and the Quit menu item do not close the window first, so the
 		// guard sits here too.
@@ -125,6 +136,7 @@ func run() error {
 			application.NewService(app.Welcome()),
 			application.NewService(app.Tracing()),
 			application.NewService(app.Run()),
+			application.NewService(app.WorkspaceList()),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
@@ -216,7 +228,7 @@ func run() error {
 		}
 	})
 	app.Start(ctx)
-	go openInBackground(opening, paths, ask, askNew, tracer, app, func(err error) {
+	go openInBackground(opening, paths, workspaceName, ask, askNew, tracer, app, func(err error) {
 		slog.Error("the workspace could not be opened", "Event", "WorkspaceOpenFailed", "Error", err)
 		quit := func() { quitting.Store(true); wails.Quit() }
 		dialog := wails.Dialog.Error().SetTitle("Flowi could not open your workspace").SetMessage(vm.ErrorText(err))
@@ -227,9 +239,9 @@ func run() error {
 }
 
 // openInBackground opens the workspace, tells the Problems panel what that found, and reports a failure with fail.
-func openInBackground(opening *backend.Opening, paths settings.Paths, passphrase, newPassphrase func() (string, error), tracer *tracing.Holder, app *bridge.App, fail func(error)) {
+func openInBackground(opening *backend.Opening, paths settings.Paths, workspaceName string, passphrase, newPassphrase func() (string, error), tracer *tracing.Holder, app *bridge.App, fail func(error)) {
 	opening.Run(func() (*flowi.Workspace, diag.List, error) {
-		return openWorkspace(paths, os.Environ(), userHome(), passphrase, newPassphrase, tracer)
+		return openWorkspace(paths, workspaceName, os.Environ(), userHome(), passphrase, newPassphrase, tracer)
 	})
 	_, problems, err := opening.Result()
 	if err != nil {
@@ -253,13 +265,13 @@ func userHome() string {
 	return home
 }
 
-// openWorkspace opens the user's workspace; FLOWI_CONFIG_DIR points it at
-// another one. The problems it returns are what the files got wrong: the
+// openWorkspace opens the named workspace of the user; FLOWI_CONFIG_DIR points it at
+// another config folder. The problems it returns are what the files got wrong: the
 // window lists them in the Problems panel. passphrase asks for the vault's
 // passphrase where no OS keychain holds its key.
-func openWorkspace(paths settings.Paths, environ []string, home string, passphrase, newPassphrase func() (string, error), tracer *tracing.Holder) (*flowi.Workspace, diag.List, error) {
+func openWorkspace(paths settings.Paths, name string, environ []string, home string, passphrase, newPassphrase func() (string, error), tracer *tracing.Holder) (*flowi.Workspace, diag.List, error) {
 	ws, problems, err := flowi.OpenWorkspace(context.Background(), flowi.WorkspaceOptions{
-		Paths: paths, Environ: environ, Home: home, Keys: vault.OSKeyStore(), Passphrase: passphrase, NewPassphrase: newPassphrase,
+		Paths: paths, Name: name, Environ: environ, Home: home, Keys: vault.OSKeyStore(), Passphrase: passphrase, NewPassphrase: newPassphrase,
 		UserAgent: "Flowi-UI/" + buildinfo.Version(), Version: buildinfo.Version(),
 		// The holder forwards to whichever exporter the Tracing page has switched on, if any.
 		Observe: tracer.Observe, Traceparent: tracer.Traceparent,
@@ -280,4 +292,22 @@ func closeTracing(t *tracing.Holder) {
 	if err := t.Close(ctx); err != nil {
 		slog.Warn("traces were not all sent", "Event", "TraceFlushIncomplete", "Error", err)
 	}
+}
+
+// startAgain starts Flowi again with the arguments and environment of this run, detached from it, for a switch of
+// workspace. It is called as the app shuts down, so a failure is only logged: the window is already gone, and the choice
+// is kept, so the next start opens the new workspace.
+func startAgain() {
+	exe, err := os.Executable()
+	if err != nil {
+		slog.Warn("Flowi could not start again; start it to open the other workspace", "Event", "RelaunchFailed", "Error", err)
+		return
+	}
+	cmd := exec.CommandContext(context.Background(), exe, os.Args[1:]...) //nolint:gosec // this very program, with the arguments it was started with
+	cmd.Env = os.Environ()
+	if err := cmd.Start(); err != nil {
+		slog.Warn("Flowi could not start again; start it to open the other workspace", "Event", "RelaunchFailed", "Error", err)
+		return
+	}
+	_ = cmd.Process.Release()
 }

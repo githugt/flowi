@@ -37,15 +37,3 @@ export function extractedFigure(extracted: { name: string; found: boolean }[]): 
   const title = [found.length ? `Extracted: ${found.join(', ')}` : '', lost.length ? `Not found: ${lost.join(', ')}` : ''].filter(Boolean).join('. ')
   return { text: lost.length ? `${first[0]}${more} not found` : `${first[0]}${more}`, title, lost: lost.length > 0 }
 }
-
-/**
- * What the facts line ("HTTP/2 · br 3.0 KB → 40.3 KB") says, for its hover text: the codes are the server's own words, and
- * the line has no room to explain them.
- */
-export const FACTS_HELP = [
-  'How the response came:',
-  'HTTP/2 · the protocol version (HTTP/1.1 is not shown)',
-  'br · the compression the server used: br is Brotli, and gzip, deflate and zstd are the others',
-  '3.0 KB → 40.3 KB · the size on the wire, then once unpacked',
-  '2 redirects · the hops it passed through',
-].join('\n')

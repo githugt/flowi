@@ -30,18 +30,18 @@ type ResponseView struct {
 	At    string `json:"at"`
 	Took  string `json:"took"` // how long the send took, "" when not measured
 	Size  string `json:"size"` // the body's size, "" when unknown
-	// Facts is the line about how the response came ("HTTP/2 · gzip 12 KB → 340 KB · 2 redirects"), and Hops the redirects it
-	// passed through, one line each.
-	Facts    string     `json:"facts"`
-	Hops     []string   `json:"hops"`
-	Passed   bool       `json:"passed"`
-	Status   string     `json:"status"` // the engine's status: passed, failed, error…
-	Code     string     `json:"code"`   // what the Response tab shows after its name: the HTTP status, the gRPC code, or the engine's status
-	Reason   string     `json:"reason"` // the HTTP status in words ("Not Found"); "" for another kind of code
-	Origin   string     `json:"origin"` // where a response that was not sent just now came from; "" otherwise
-	Sent     []PartView `json:"sent"`
-	Received []PartView `json:"received"`
-	Diags    []string   `json:"diags"`
+	// Detail is how the response came: the protocol and compression for the strip, and the rows of the popover that opens
+	// from the compression. Hops are the redirects it passed through, one line each.
+	Detail   vm.ResponseDetail `json:"detail"`
+	Hops     []string          `json:"hops"`
+	Passed   bool              `json:"passed"`
+	Status   string            `json:"status"` // the engine's status: passed, failed, error…
+	Code     string            `json:"code"`   // what the Response tab shows after its name: the HTTP status, the gRPC code, or the engine's status
+	Reason   string            `json:"reason"` // the HTTP status in words ("Not Found"); "" for another kind of code
+	Origin   string            `json:"origin"` // where a response that was not sent just now came from; "" otherwise
+	Sent     []PartView        `json:"sent"`
+	Received []PartView        `json:"received"`
+	Diags    []string          `json:"diags"`
 	// Conformance is what the response check (validate_responses) said about this response, apart from Diags.
 	Conformance  []vm.ConformanceFinding `json:"conformance"`
 	CheckResults []CheckEvalView         `json:"checkResults"`       // what the send itself said about each check it ran, in order
@@ -517,7 +517,7 @@ func isXMLType(contentType string) bool {
 func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 	rv := &ResponseView{
 		Title: ex.Title, At: ex.At.Local().Format(time.TimeOnly), Passed: ex.Result.Status == engine.StatusPassed,
-		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Network: vm.NetworkOf(nil, time.Time{}), Messages: []MessageView{}, Hops: []string{}, Extracted: []ExtractedView{},
+		Status: string(ex.Result.Status), Origin: ex.Kept, Sent: []PartView{}, Received: []PartView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Checks: append([]string{}, ex.Checks...), CheckResults: []CheckEvalView{}, Phases: []PhaseView{}, Network: vm.NetworkOf(nil, time.Time{}), Messages: []MessageView{}, Hops: []string{}, Detail: vm.ResponseDetail{Rows: []vm.FactRow{}}, Extracted: []ExtractedView{},
 	}
 	for _, e := range vm.ExtractedOf(ex) {
 		rv.Extracted = append(rv.Extracted, ExtractedView{Name: e.Name, Value: e.Value, Found: e.Found})
@@ -539,11 +539,11 @@ func responseOf(ex vm.Exchange, f vm.ViewFormat) *ResponseView {
 		if isXMLType(rec.Body.ContentType) && rec.Body.Text != "" && rec.Body.Size <= maxTreeBody {
 			rv.BodyXML = rec.Body.Text
 		}
-		rv.Phases = phasesOf(rec.Timings)
+		rv.Phases = phasesOf(rec.Timings, rec.Kind)
 		rv.Network = vm.NetworkOf(rec, time.Now())
 		rv.Took = vm.TookText(rec.Timings.Total)
 		rv.Size = sizeOf(rec)
-		rv.Facts, rv.Hops = vm.ResponseFacts(rec), vm.RedirectLines(rec)
+		rv.Detail, rv.Hops = vm.ResponseDetailOf(rec, rv.At, rv.Origin), vm.RedirectLines(rec)
 		rv.BodyNote = bodyNoteOf(rec)
 		if singleBody(rec) {
 			rv.BodyKind, rv.ContentType = string(vm.ResponseKindOf(rec.Body)), rec.Body.ContentType

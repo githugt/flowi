@@ -30,10 +30,11 @@ type Opening struct {
 	err        error
 }
 
-// SessionDirOf is the folder of the session files for the default workspace under paths: what the workspace's
+// SessionDirOf is the folder of the session files for the named workspace under paths: what the workspace's
 // SessionDir says, worked out without opening it.
-func SessionDirOf(paths settings.Paths) string {
-	return filepath.Join(workspace.UserDir(paths, workspace.DefaultName, workspace.DefaultUser), "session")
+// Before: it was the default workspace's, whichever workspace was opened.
+func SessionDirOf(paths settings.Paths, name string) string {
+	return filepath.Join(workspace.UserDir(paths, name, workspace.DefaultUser), "session")
 }
 
 // NewOpening returns an Opening that Run completes. sessionDir is the folder of the session files, which the paths of

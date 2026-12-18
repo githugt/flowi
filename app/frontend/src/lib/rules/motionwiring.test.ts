@@ -75,7 +75,17 @@ describe('tabs', () => {
   it('open and close with the room transition, quietly while a session is being restored', () => {
     expect(app).toContain('in:room={{ quiet: !app.restored }}')
     expect(app).toContain('out:room')
-    expect(app).toContain("import { room } from '$lib/ui/motion'")
+    expect(app).toContain("import { drawer, room } from '$lib/ui/motion'")
+  })
+})
+
+describe('the sidebar', () => {
+  it('slides in from the left edge when it is unfolded, and folds away at once', () => {
+    expect(app).toContain('<div class="side" in:drawer>')
+    expect(app).not.toContain('out:drawer')
+    expect(fnBody('drawer')).toContain("tokenMs('--t-slow')")
+    // Its margin moves, not its width: the contents are not laid out again on the way.
+    expect(fnBody('drawer')).toContain('margin-left: ${-width * u}px')
   })
 })
 

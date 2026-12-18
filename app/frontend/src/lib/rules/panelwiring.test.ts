@@ -41,6 +41,10 @@ describe('Footer panel', () => {
     expect(footer).not.toContain('height: 220px')
     expect(footer).toContain('text-overflow: ellipsis')
   })
+  it('Given any tab Then the height the handle sets is the whole panel, padding included', () => {
+    // Before: the body was content-box and the Activity list has no padding, so Activity opened 12 px shorter than the other tabs.
+    expect(footer).toMatch(/\.body \{ box-sizing: border-box;/)
+  })
   it('Given work in progress Then the footer says what is running', () => {
     expect(footer).toContain('runChip(Object.values(app.flows), Object.values(app.requests))')
   })

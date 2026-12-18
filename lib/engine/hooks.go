@@ -21,7 +21,9 @@ const (
 // HookRef is one hook step and where it was declared.
 type HookRef struct {
 	Level string // collection | folder | request | version
-	Step  model.HookStep
+	// File is the file the step is written in: the collection's flowi.yaml, a folder's _folder.yaml or the request's own file.
+	File string
+	Step model.HookStep
 }
 
 // Label names the step for events and logs: the hook flow's path, or
@@ -45,32 +47,33 @@ type HookChain struct {
 // collection c. Folder hooks come from every _folder.yaml on the way down
 // to the request's folder.
 func ChainFor(c model.Collection, r model.Request, v model.RequestVersion) HookChain {
-	levels := []levelHooks{{levelCollection, c.Manifest.Hooks}}
+	levels := []levelHooks{{levelCollection, c.Manifest.File, c.Manifest.Hooks}}
 	for _, f := range ancestorFolders(c.Folders, r) {
-		levels = append(levels, levelHooks{levelFolder, f.Hooks})
+		levels = append(levels, levelHooks{levelFolder, f.File, f.Hooks})
 	}
-	levels = append(levels, levelHooks{levelRequest, r.Hooks}, levelHooks{levelVersion, v.Hooks})
+	levels = append(levels, levelHooks{levelRequest, r.File, r.Hooks}, levelHooks{levelVersion, r.File, v.Hooks})
 
 	var chain HookChain
 	for _, l := range levels {
-		chain.Pre = append(chain.Pre, refs(l.level, l.hooks.Pre)...)
-		chain.Message = append(chain.Message, refs(l.level, l.hooks.Message)...)
+		chain.Pre = append(chain.Pre, refs(l, l.hooks.Pre)...)
+		chain.Message = append(chain.Message, refs(l, l.hooks.Message)...)
 	}
 	for _, l := range slices.Backward(levels) {
-		chain.Post = append(chain.Post, refs(l.level, l.hooks.Post)...)
+		chain.Post = append(chain.Post, refs(l, l.hooks.Post)...)
 	}
 	return chain
 }
 
 type levelHooks struct {
 	level string
+	file  string
 	hooks model.Hooks
 }
 
-func refs(level string, steps []model.HookStep) []HookRef {
+func refs(l levelHooks, steps []model.HookStep) []HookRef {
 	out := make([]HookRef, len(steps))
 	for i, s := range steps {
-		out[i] = HookRef{Level: level, Step: s}
+		out[i] = HookRef{Level: l.level, File: l.file, Step: s}
 	}
 	return out
 }

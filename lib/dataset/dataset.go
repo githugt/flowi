@@ -51,7 +51,12 @@ type Result struct {
 	Rows    [][]any
 	// Truncated is true when the store had more rows than Limit.
 	Truncated bool
-	Duration  time.Duration
+	// Duration is the whole query, from the start of the run to the last row read.
+	Duration time.Duration
+	// Connect is the time to open the store and start the transaction; Run is the time the store took to answer the
+	// statement (until the first row was ready). The rest of Duration is reading the rows. Both are 0 where a source
+	// does not measure them.
+	Connect, Run time.Duration
 }
 
 // Source runs the queries of one kind of store.

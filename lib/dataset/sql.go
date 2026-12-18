@@ -36,6 +36,7 @@ func (s sqlSource) hide(err error, q Query) error {
 }
 
 func (s sqlSource) Query(ctx context.Context, q Query) (Result, error) {
+	start := time.Now()
 	db, err := s.open(q)
 	if err != nil {
 		return Result{}, fmt.Errorf("opening the connection: %w", s.hide(err, q))
@@ -48,6 +49,7 @@ func (s sqlSource) Query(ctx context.Context, q Query) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("connecting and starting a transaction: %w", s.hide(err, q))
 	}
+	connected := time.Now()
 	// A read-only query never commits: a rollback ends it whatever happened. One that may write commits once its
 	// rows are read.
 	defer func() { _ = tx.Rollback() }()
@@ -57,7 +59,9 @@ func (s sqlSource) Query(ctx context.Context, q Query) (Result, error) {
 		return Result{}, fmt.Errorf("running the query: %w", s.hide(err, q))
 	}
 	defer func() { _ = rows.Close() }()
+	answered := time.Now()
 	res, err := collect(rows, q.Limit)
+	res.Connect, res.Run = connected.Sub(start), answered.Sub(connected)
 	if err != nil || !q.AllowWrites {
 		return res, err
 	}

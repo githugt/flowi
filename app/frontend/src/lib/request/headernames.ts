@@ -6,6 +6,9 @@ export const COMMON_HEADERS = [
   'If-Modified-Since', 'Idempotency-Key', 'Origin', 'Referer', 'User-Agent', 'X-Request-Id', 'X-Forwarded-For', 'X-API-Key',
 ]
 
+/** Names offered in one click on an empty Headers section. Authorization is left out (Auth writes it), and Content-Type is kept: the body picks one for you, and this is how to choose another. */
+export const STARTER_HEADERS = ['Accept', 'Content-Type', 'User-Agent', 'Cache-Control', 'X-Request-Id']
+
 const CONTENT_TYPES = ['application/json', 'application/xml', 'application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain', 'text/html', 'application/octet-stream']
 
 const VALUES: Record<string, string[]> = {
