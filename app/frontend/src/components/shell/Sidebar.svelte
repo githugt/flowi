@@ -320,7 +320,7 @@
     {#if filterOpen}<SidebarFilter bind:query {choices} x={filterAt.x} y={filterAt.y} onclose={() => (filterOpen = false)} />{/if}
   </div>
   {/if}
-  <div class="tree" role="tree" aria-label="Requests, flows and environments" aria-multiselectable="true" tabindex="-1" bind:this={treeEl} onfocusin={treeFocus} onkeydown={treeKeys} onscrollcapture={() => hover.leave()}>
+  <div class="tree" class:last={app.marked.length <= 1} role="tree" aria-label="Requests, flows and environments" aria-multiselectable="true" tabindex="-1" bind:this={treeEl} onfocusin={treeFocus} onkeydown={treeKeys} onscrollcapture={() => hover.leave()}>
     {#if recentTab}
       <div class="scroll">
       <div class="recenthead">
@@ -426,10 +426,12 @@
   .cog.on :global(.iconbtn) { color: var(--accent); background: var(--tint-sel); }
   /* The sections are one scrolling list with pinned headings (SidebarSection); so is the Recent tab. */
   .tree { flex: 1; min-height: 0; overflow: auto; }
+  /* The card is round and the pinned headings are square: the last one would square off the card's foot, so the list (or the bar of marked rows under it) takes the card's curve. */
+  .tree.last { border-radius: 0 0 calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px); }
   .scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-1-5) var(--sp-3); }
   .selbar {
     display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-2-5); border-top: 1px solid var(--line);
-    font-size: var(--fs-sm); background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+    font-size: var(--fs-sm); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border-radius: 0 0 calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px);
   }
   .selbar .grow { flex: 1; }
   .selbar button { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); font: inherit; padding: var(--sp-0-5) var(--sp-2-5); }

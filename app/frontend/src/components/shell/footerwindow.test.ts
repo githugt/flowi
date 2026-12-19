@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import footer from './Footer.svelte?raw'
 import editor from '../request/RequestEditor.svelte?raw'
 import shell from '../../App.svelte?raw'
+import sidebar from './Sidebar.svelte?raw'
 
 describe('the footer’s window buttons', () => {
   it('fold the sidebar the way Ctrl+B does, before the Simple | Advanced switch', () => {
@@ -20,8 +21,18 @@ describe('the footer’s window buttons', () => {
   })
 })
 
+describe('the sidebar card’s foot', () => {
+  it('is rounded by the list, so the last pinned heading (Tools, folded) does not square it off', () => {
+    // Before: the pinned headings are square and the card is not clipped, so a folded Tools heading cut the card's lower corners.
+    expect(sidebar).toContain('class:last={app.marked.length <= 1}')
+    expect(sidebar).toMatch(/\.tree\.last \{[^}]*border-radius: 0 0 calc\(var\(--r-xl\) - 1px\) calc\(var\(--r-xl\) - 1px\)/)
+    expect(sidebar).toMatch(/\.selbar \{[^}]*border-radius: 0 0 calc\(var\(--r-xl\) - 1px\)/)
+  })
+})
+
 describe('no environment', () => {
-  it('is drawn with a dashed edge when one is wanted, as a missing value is', () => {
+  it('is drawn with a dashed edge, as a missing value is, and amber where one is wanted', () => {
     expect(shell).toMatch(/\.envsel\.none \{[^}]*border-style: dashed/)
+    expect(shell).toMatch(/\.envsel\.wanted \{[^}]*color: var\(--warn\)/)
   })
 })
