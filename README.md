@@ -14,8 +14,8 @@
   <a href="https://github.com/githugt/flowi/actions/workflows/app.yml"><img alt="app" src="https://github.com/githugt/flowi/actions/workflows/app.yml/badge.svg?branch=master"></a>
   <a href="https://github.com/githugt/flowi/actions/workflows/cli.yml"><img alt="cli" src="https://github.com/githugt/flowi/actions/workflows/cli.yml/badge.svg?branch=master"></a>
   <a href="https://github.com/githugt/flowi/actions/workflows/lib.yml"><img alt="lib" src="https://github.com/githugt/flowi/actions/workflows/lib.yml/badge.svg?branch=master"></a>
-  <img alt="Licence: AGPL-3.0 app and CLI, Apache-2.0 library" src="https://img.shields.io/badge/licence-AGPL--3.0%20%C2%B7%20Apache--2.0-5c92ff?style=flat-square">
-  <img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555?style=flat-square">
+  <img alt="Licence: AGPL-3.0 app and CLI, Apache-2.0 library" src="docs/badges/licence.svg">
+  <img alt="Windows, macOS and Linux" src="docs/badges/platforms.svg">
 </p>
 
 <p align="center">

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="178" height="20" role="img" aria-label="Licence: AGPL-3.0 app and CLI, Apache-2.0 library">
+  <title>Licence: AGPL-3.0 app and CLI, Apache-2.0 library</title>
+  <rect width="50" height="20" fill="#555"/>
+  <rect x="50" width="128" height="20" fill="#5c92ff"/>
+  <g fill="#fff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle" text-rendering="geometricPrecision">
+    <text x="25" y="14" textLength="40" lengthAdjust="spacingAndGlyphs">licence</text>
+    <text x="114" y="14" textLength="118" lengthAdjust="spacingAndGlyphs">AGPL-3.0 · Apache-2.0</text>
+  </g>
+</svg>
