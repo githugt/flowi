@@ -4,8 +4,9 @@ on:
   push:
     branches: [master]
     paths: [app/**, lib/**, .github/actions/**, .github/workflows/app.yml]
+  # No path filter on a pull request: the branch rules require test, lint and frontend, and a check that never starts is
+  # never reported, so a PR that only touched cli/ or the docs waited for ever ("Expected: waiting for status").
   pull_request:
-    paths: [app/**, lib/**, .github/actions/**, .github/workflows/app.yml]
 
 permissions:
   contents: read
