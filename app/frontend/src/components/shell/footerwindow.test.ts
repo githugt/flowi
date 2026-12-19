@@ -21,7 +21,8 @@ describe('the footer’s window buttons', () => {
 })
 
 describe('no environment', () => {
-  it('is drawn with a dashed edge when one is wanted, as a missing value is', () => {
+  it('is drawn with a dashed edge, as a missing value is, and amber where one is wanted', () => {
     expect(shell).toMatch(/\.envsel\.none \{[^}]*border-style: dashed/)
+    expect(shell).toMatch(/\.envsel\.wanted \{[^}]*color: var\(--warn\)/)
   })
 })

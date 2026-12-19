@@ -461,7 +461,7 @@
         <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu({ x: r.left, y: r.bottom + 4 })) }}><Icon name="plus" /></button>
         {#if app.tree}
           <!-- Always shown, even with no environments yet: it is where a new user learns they need one. -->
-          <button class="envsel" class:none={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="dialog"
+          <button class="envsel" class:none={!app.tree.selected} class:wanted={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="dialog"
             onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); envPicker = { x: r.right, y: r.bottom + 4 } }}>
             <span class="envdot" aria-hidden="true"></span>
             <span class="envname">{app.tree.selected || 'No environment'}</span>
@@ -659,11 +659,13 @@
   .plus { background: none; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); padding: var(--sp-1) var(--sp-1-5); display: grid; place-items: center; }
   .plus:hover { color: var(--text); border-color: var(--accent); }
   .envsel.tinted { background: color-mix(in srgb, var(--env) 30%, var(--bg)); border-color: var(--env); }
-  /* No environment where one is wanted: the edge is dashed, as a value with nothing behind it is (the missing-variable chip) and as a step left out is. */
-  .envsel.none { color: var(--warn); border-style: dashed; border-color: color-mix(in srgb, var(--warn) 70%, var(--line)); }
+  /* No environment: the edge is dashed, as a value with nothing behind it is (the missing-variable chip) and as a step left out is, on a light grey fill.
+     It turns light yellow and amber only where one is wanted, so a request with no {{env.…}} values is not nagged. */
+  .envsel.none { border-style: dashed; border-color: color-mix(in srgb, var(--muted) 55%, var(--line)); background: color-mix(in srgb, var(--muted) 16%, var(--bg)); }
+  .envsel.wanted { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 70%, var(--line)); background: color-mix(in srgb, var(--warn) 16%, var(--bg)); }
   .envsel { display: flex; align-items: center; gap: var(--sp-1-5); background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-2-5); max-width: 180px; }
   .envdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--env, var(--muted)); }
-  .envsel.none .envdot { background: var(--warn); }
+  .envsel.wanted .envdot { background: var(--warn); }
   .envname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .envchev { flex: none; color: var(--muted); }
   .body { flex: 1; min-height: 0; position: relative; overflow: hidden; margin: 0 var(--sp-2) var(--sp-2) var(--sp-1); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--card-shadow); }

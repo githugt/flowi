@@ -22,12 +22,13 @@ describe('bandColour', () => {
     expect(bandColour(null)).toBeUndefined()
   })
 
-  it('turns the chip amber only when the open request needs an environment that is not chosen', async () => {
-    // Before: the chip was amber whenever no environment was selected, even for a request with no {{env.…}} values.
+  it('draws the chip dashed whenever no environment is chosen, and amber only when the open request needs one', async () => {
+    // Before: the dashed edge showed only where an environment was wanted, so a plain "No environment" looked like any other chip.
     const app = (await import('../../App.svelte?raw')).default as string
     const bar = (await import('../../components/env/MissingBar.svelte?raw')).default as string
 
-    expect(app).toContain('class:none={!app.tree.selected && app.envWanted}')
+    expect(app).toContain('class:none={!app.tree.selected}')
+    expect(app).toContain('class:wanted={!app.tree.selected && app.envWanted}')
     expect(bar).toContain('app.envWanted = missing.vars.length > 0 && !missing.environment')
     expect(bar).toContain('return () => (app.envWanted = false)')
   })
