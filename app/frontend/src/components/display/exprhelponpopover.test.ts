@@ -13,7 +13,7 @@ describe('ExprHelp on Popover', () => {
   })
 
   it('gives the focus back to the ? and keeps a click inside the help from reaching a label around the ?', () => {
-    expect(help).toMatch(/function close\(\) \{\s*open = false\s*opener\?\.focus\(\)/)
+    expect(help).toMatch(/function close\(\) \{\s*open = false\s*if \(shut === mine\) shut = undefined\s*opener\?\.focus\(\)/)
     expect(help).toContain('class="help" onclick={(e) => e.stopPropagation()}')
   })
 })
