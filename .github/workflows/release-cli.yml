@@ -1,6 +1,8 @@
 name: release-cli
 
 # Push a cli/v* tag (for example cli/v0.9.1) to release the command line tool.
+# A release is a pre-release while its version starts with 0 (before 1.0), or when the tag has a - suffix (cli/v1.0.0-rc.1).
+# The tag itself stays v0.x.y: the Go proxy only knows a - suffix as a pre-release of its own.
 on:
   push:
     tags: ["cli/v*"]
@@ -51,4 +53,4 @@ jobs:
             cli/dist/*.zip
             cli/dist/checksums.txt
           body_path: cli/RELEASE_NOTES.md
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') || contains(github.ref_name, '/v0.') }}

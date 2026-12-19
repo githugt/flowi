@@ -3,6 +3,8 @@ name: release
 # Builds the app for each system and attaches the packages to a GitHub release.
 # Push an app/v* tag to release, or run it by hand from the Actions tab to build the packages
 # without releasing (they are kept as workflow artifacts for a week).
+# A release is a pre-release while its version starts with 0 (before 1.0), or when the tag has a - suffix (cli/v1.0.0-rc.1).
+# The tag itself stays v0.x.y: the Go proxy only knows a - suffix as a pre-release of its own.
 on:
   push:
     tags: ["app/v*"]
@@ -143,7 +145,7 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           files: packages/*
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') || contains(github.ref_name, '/v0.') }}
           generate_release_notes: true
           body: |
             ## Which file?
