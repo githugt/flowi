@@ -7,4 +7,4 @@ Exec=flowi-app
 Icon=flowi
 Terminal=false
 Categories=Development;
-StartupWMClass=flowi-app
+StartupWMClass=io.github.githugt.flowi

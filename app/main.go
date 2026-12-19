@@ -40,6 +40,12 @@ var assets embed.FS
 //go:embed build/appicon.png
 var appIcon []byte
 
+// linuxAppID is the id the window goes by on Linux (build/config.yml's productIdentifier). On Wayland the taskbar finds the
+// icon through it: the window's app_id must be the name of an installed .desktop file (build/linux/desktop is installed
+// under this name). Left to Wails it is the name of the executable, so a build that is not called flowi-app, such as a
+// `go run`, showed Wails' own icon in the taskbar.
+const linuxAppID = "io.github.githugt.flowi"
+
 // changelog is what the welcome screen shows the latest entry of.
 //
 //go:embed CHANGELOG.md
@@ -94,6 +100,7 @@ func run() error {
 	wails = application.New(application.Options{
 		Name:        "Flowi",
 		Description: "Flowi",
+		Linux:       application.LinuxOptions{ApplicationID: linuxAppID},
 		OnShutdown: func() {
 			app.Shutdown()
 			if ws, _, err := opening.Result(); err == nil && ws != nil {

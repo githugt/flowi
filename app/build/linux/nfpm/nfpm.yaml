@@ -27,7 +27,7 @@ contents:
   - src: "./build/appicon.png"
     dst: "/usr/share/icons/hicolor/128x128/apps/flowi.png"
   - src: "./build/linux/desktop"
-    dst: "/usr/share/applications/flowi.desktop"
+    dst: "/usr/share/applications/io.github.githugt.flowi.desktop"
   - src: "./LICENSE"
     dst: "/usr/share/licenses/flowi/LICENSE"
   - src: "./frontend/public/fonts-license.txt"
