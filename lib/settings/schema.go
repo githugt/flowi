@@ -202,6 +202,8 @@ func Schema() []Key {
 			Description: "How much the GUI shows: advanced (the default: every control and every detail) or simple (what you need to send a request, check the answer and run a flow; Params, Body, Headers, Auth and Assert stay in view)."},
 		{Name: "appearance.view_switch", Kind: KindBool, Default: true, FileLayers: personal,
 			Description: "Show the Simple | Advanced switch in the tab bar. Turn it off to keep the view chosen above without the switch; this page and the command palette still change it."},
+		{Name: "appearance.animations", Kind: KindBool, Default: true, FileLayers: personal,
+			Description: "Move things in the GUI: transitions, pulses and smooth scrolling (the default). Turn it off to have every change happen at once; the system's reduce-motion setting stops them too."},
 		{Name: "appearance.density", Kind: KindEnum, Default: "comfortable", Enum: []string{"comfortable", "compact"}, FileLayers: personal,
 			Description: "How much room the GUI's rows and controls take: comfortable (the default) or compact, to fit more on screen."},
 		{Name: "appearance.font", Kind: KindString, Default: "", FileLayers: personal,

@@ -514,6 +514,11 @@
           "default": true,
           "description": "Show the Simple | Advanced switch in the tab bar. Turn it off to keep the view without the switch."
         },
+        "animations": {
+          "type": "boolean",
+          "default": true,
+          "description": "Move things in the GUI: transitions, pulses and smooth scrolling (the default). Turn it off to have every change happen at once; the system's reduce-motion setting stops them too."
+        },
         "density": {
           "type": "string",
           "enum": [
