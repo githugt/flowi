@@ -345,6 +345,10 @@ export function underline(node: HTMLElement, active: unknown) {
       const at = (t: HTMLElement) => ({ left: `${t.offsetLeft}px`, top: `${t.offsetTop + t.offsetHeight - 2}px`, width: `${t.offsetWidth}px` })
       const drawn = document.createElement('span')
       drawn.setAttribute('aria-hidden', 'true')
+      // The tabs' own colour transition is held off while the line travels. Before: the colour was read as the new tab's
+      // border began to fade in, so the line was transparent and the underline seemed to jump.
+      const still = [old, to]
+      for (const t of still) t.style.transition = 'none'
       drawn.style.cssText = `position: absolute; height: 2px; pointer-events: none; background: ${getComputedStyle(to).borderBottomColor};`
       node.append(drawn)
       line = drawn
@@ -352,6 +356,8 @@ export function underline(node: HTMLElement, active: unknown) {
       const done = () => {
         drawn.remove()
         to.style.borderBottomColor = ''
+        void to.offsetWidth // the border is back before the transition is
+        for (const t of still) t.style.transition = ''
       }
       const slide = drawn.animate([at(old), at(to)], { duration: ms, easing: 'ease-in-out', fill: 'forwards' })
       slide.onfinish = done

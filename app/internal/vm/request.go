@@ -150,6 +150,7 @@ func (r *Request) applyEdit(edit *model.RequestVersion, base string) {
 	shown.Label = base
 	r.draft.Versions[i], r.selected = shown, i
 	r.dirty = !reflect.DeepEqual(shown, r.disk.Versions[i])
+	r.followKind() // a stored edit holds the version only: the hooks follow it again
 }
 
 // defaultIndex is the version shown first: the default, else the last.
@@ -378,6 +379,7 @@ func (r *Request) Edit(f func(v *model.RequestVersion)) {
 		return
 	}
 	f(&r.draft.Versions[r.selected])
+	r.followKind()
 	r.rev++
 	if sameSaved(r.draft, r.disk) && r.orphan == "" {
 		r.becameClean() // undone, or typed back to what the file holds
@@ -389,6 +391,16 @@ func (r *Request) Edit(f func(v *model.RequestVersion)) {
 	for _, f := range r.onEdit {
 		f()
 	}
+}
+
+// followKind keeps the hooks and outcomes Flowi gave the request suited to the kind of request the draft now is (see
+// flowi.Rehook). They are worked out from the saved request each time, so going back to the saved kind, or discarding,
+// brings back exactly what was there.
+func (r *Request) followKind() {
+	next := r.draft
+	next.Hooks = cloneRequest(r.disk).Hooks
+	next = flowi.Rehook(r.coll, r.disk, next)
+	r.draft.Hooks, r.draft.Versions = next.Hooks, next.Versions
 }
 
 // becameClean is for an edit that left the draft equal to the file: nothing is
@@ -412,6 +424,7 @@ func (r *Request) becameClean() {
 // SetDefault makes the selected version the request's default.
 func (r *Request) SetDefault() {
 	r.draft.Default = r.SelectedLabel()
+	r.followKind()
 	r.dirty = true
 	r.rev++
 	r.changed()

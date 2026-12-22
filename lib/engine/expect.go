@@ -4,6 +4,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/diag"
@@ -49,13 +50,55 @@ func (c HookChain) withoutStatusHook() HookChain {
 	out := c
 	out.Post = nil
 	for _, ref := range c.Post {
-		if ref.Step.Flow != nil || !slices.ContainsFunc(ref.Step.Inline, blueprint.IsStatusCheck) {
+		if ref.Step.Flow != nil || !slices.ContainsFunc(ref.Step.Inline, blueprint.ExpectsSuccess) {
 			out.Post = append(out.Post, ref)
 			continue
 		}
-		rest := slices.DeleteFunc(slices.Clone(ref.Step.Inline), blueprint.IsStatusCheck)
+		rest := slices.DeleteFunc(slices.Clone(ref.Step.Inline), blueprint.ExpectsSuccess)
 		if len(rest) > 0 {
 			ref.Step = model.HookStep{Inline: rest}
+			out.Post = append(out.Post, ref)
+		}
+	}
+	return out
+}
+
+// checksGraphQLErrors reports whether a post hook asserts on the answer's errors list, as the assert lines of a request
+// may: the request then judges them itself.
+func (c HookChain) checksGraphQLErrors() bool {
+	return slices.ContainsFunc(c.Post, func(ref HookRef) bool {
+		return slices.ContainsFunc(ref.Step.Inline, func(n model.Node) bool {
+			return n.Type == "assert" && slices.ContainsFunc(n.Params, func(f model.Field) bool {
+				check, ok := f.Value.(string)
+				return f.Key == "check" && ok && strings.Contains(check, "body.errors")
+			})
+		})
+	})
+}
+
+// suited gives the seeded post hook nodes the form of the variant v is. Hooks are copied into a request when it is made,
+// so one whose kind changed since (or whose unsaved edit changes it) still carries another's: a gRPC call or a
+// subscription would fail on an HTTP status it never has. A seeded node the variant has no counterpart for is left out;
+// a node the user wrote or edited is left as it is.
+func (c HookChain) suited(v model.RequestVersion) HookChain {
+	own := blueprint.DefaultPost(v).Body.Nodes
+	out := c
+	out.Post = nil
+	for _, ref := range c.Post {
+		if ref.Step.Flow != nil || !slices.ContainsFunc(ref.Step.Inline, blueprint.Seeded) {
+			out.Post = append(out.Post, ref)
+			continue
+		}
+		var nodes []model.Node
+		for _, n := range ref.Step.Inline {
+			if !blueprint.Seeded(n) {
+				nodes = append(nodes, n)
+			} else if j := slices.IndexFunc(own, func(o model.Node) bool { return o.ID == n.ID }); j >= 0 {
+				nodes = append(nodes, own[j])
+			}
+		}
+		if len(nodes) > 0 {
+			ref.Step = model.HookStep{Inline: nodes}
 			out.Post = append(out.Post, ref)
 		}
 	}

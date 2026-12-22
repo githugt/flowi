@@ -421,6 +421,7 @@ export {
     VarUse,
     VarValue,
     VariableHintView,
+    VariantView,
     VarsView,
     VaultView,
     WelcomeView,

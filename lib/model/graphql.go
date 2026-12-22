@@ -45,3 +45,13 @@ func (v RequestVersion) IsSubscription() bool {
 	op, err := graphqlx.Select(g.Query, g.Operation)
 	return err == nil && op.Kind == graphqlx.Subscription
 }
+
+// IsMutation says whether the operation the version runs is a GraphQL mutation.
+func (v RequestVersion) IsMutation() bool {
+	g := v.Body.GraphQL
+	if g == nil {
+		return false
+	}
+	op, err := graphqlx.Select(g.Query, g.Operation)
+	return err == nil && op.Kind == graphqlx.Mutation
+}

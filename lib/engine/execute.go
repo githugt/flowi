@@ -48,6 +48,8 @@ type execution struct {
 	checks []CheckEval
 	// messageHooks run for each message a message request keeps (see sendAsync).
 	messageHooks []HookRef
+	// hooksCheckErrors says a post hook reads the answer's errors list itself, so a non-empty one is not a failure.
+	hooksCheckErrors bool
 	// traceID is the trace the request was sent in, when the version has trace: checks (see startTrace).
 	traceID string
 }
@@ -61,6 +63,7 @@ func (r *runner) execute(ctx context.Context, c call) outcome {
 	}
 	chain, ok := x.hookChain()
 	x.messageHooks = chain.Message
+	x.hooksCheckErrors = chain.checksGraphQLErrors()
 	if ok && x.runPhase(ctx, chain.Pre, nodes.PhasePre) {
 		x.sendAndCheck(ctx, chain.Post)
 	}
@@ -210,7 +213,7 @@ func (x *execution) renderWith() (map[string]any, diag.List) {
 // than hooks.max_depth. A request never runs the hook it is being sent from (or one above it), so a hook that sends a
 // request of its own collection cannot recurse.
 func (x *execution) hookChain() (HookChain, bool) {
-	chain := ChainFor(x.c.collection, x.c.request, x.version).Filter(x.c.hooks)
+	chain := ChainFor(x.c.collection, x.c.request, x.version).Filter(x.c.hooks).suited(x.version)
 	if x.version.Expect != "" {
 		chain = chain.withoutStatusHook()
 	}

@@ -4,13 +4,13 @@ package bridge_test
 
 import (
 	"log/slog"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 
@@ -330,16 +330,24 @@ func TestBlueprintsService_State_Given_no_blueprints_Then_it_lists_the_built_in_
 
 	v := app.Blueprints().State()
 
-	want := map[string]string{"built-in/http-post": "post-hooks", "built-in/async-pre": "pre-hooks", "built-in/async-post": "post-hooks", "built-in/grpc-pre": "pre-hooks", "built-in/grpc-post": "post-hooks", "built-in/dataset-pre": "pre-hooks", "built-in/dataset-post": "post-hooks"}
-	got := map[string]string{}
+	starting := map[string]int{}
+	tabs := map[string]int{}
 	for _, b := range v.Blueprints {
-		if !b.BuiltIn || b.Name == "" || b.Group == "" || len(b.Steps) != b.Nodes || b.Steps[0].Type == "" || b.Steps[0].Detail == "" {
-			t.Fatalf("blueprint %+v, want a named built-in that says its group and lists its steps", b)
+		if !b.BuiltIn || b.Name == "" || b.Section == "" || len(b.Steps) != b.Nodes || b.Steps[0].Type == "" || (b.Tab != "flows" && b.Steps[0].Detail == "") {
+			t.Fatalf("blueprint %+v, want a named built-in that says where it is listed and lists its steps", b)
 		}
-		got[b.Key] = b.Kind
+		tabs[b.Tab]++
+		if b.Tab == "new" {
+			starting[b.DefaultOf]++
+		}
 	}
-	if !maps.Equal(got, want) {
-		t.Fatalf("built-ins %v, want %v", got, want)
+	for _, x := range v.Variants {
+		if starting[x.ID] == 0 {
+			t.Errorf("variant %s has no starting hooks", x.ID)
+		}
+	}
+	if len(v.Variants) != 14 || tabs["add-ons"] != len(blueprint.AddOns()) || tabs["flows"] != len(blueprint.Templates()) {
+		t.Fatalf("variants %d, tabs %v", len(v.Variants), tabs)
 	}
 }
 

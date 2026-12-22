@@ -37,12 +37,32 @@ func blueprintSteps(nodes []model.Node) []BlueprintStep {
 		if step.Name == "" {
 			step.Name = n.ID
 		}
-		if len(n.Params) > 0 {
-			step.Detail = fmt.Sprint(n.Params[0].Value)
-		}
+		step.Detail = stepDetail(n)
 		steps = append(steps, step)
 	}
 	return steps
+}
+
+// stepDetail is the step's first setting in words: what it logs, checks or repeats over, the values it sets, or the
+// parameter naming the request it sends.
+func stepDetail(n model.Node) string {
+	switch {
+	case n.Request != nil && n.Request.Request.Param != "":
+		return "sends " + n.Request.Request.Param
+	case len(n.Params) == 0:
+		return ""
+	}
+	values, ok := n.Params[0].Value.([]any)
+	if !ok {
+		return fmt.Sprint(n.Params[0].Value)
+	}
+	var sets []string
+	for _, v := range values {
+		if m, ok := v.(map[string]any); ok {
+			sets = append(sets, fmt.Sprintf("%v = %v", m["name"], m["value"]))
+		}
+	}
+	return strings.Join(sets, ", ")
 }
 
 // BlueprintView is a reusable blueprint of a mounted collection.
@@ -62,15 +82,31 @@ type BlueprintView struct {
 	Group string `json:"group"`
 	// ReplacesDefault marks a collection's own version of a built-in default: deleting it brings the built-in back.
 	ReplacesDefault bool `json:"replacesDefault,omitempty"`
-	// BuiltIn marks a blueprint Flowi ships, which new requests start with
-	// unless requests.seed_blueprint names others. It has no file and cannot
-	// be deleted.
+	// BuiltIn marks a blueprint Flowi ships: a variant's starting hooks, which new requests start with unless
+	// requests.seed_blueprint names others, an add-on or a flow template. It has no file and cannot be deleted.
 	BuiltIn bool `json:"builtIn,omitempty"`
+	// Tab is where the page lists it: "new" (starting hooks), "add-ons" or "flows". Section is its heading there.
+	Tab     string `json:"tab"`
+	Section string `json:"section"`
+	// DefaultOf is, for starting hooks, the variant or kind of request they are the default of, and Phase "pre" or
+	// "post".
+	DefaultOf string `json:"defaultOf,omitempty"`
+	Phase     string `json:"phase"`
+}
+
+// VariantView is a sort of request with starting hooks of its own.
+type VariantView struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"` // the kind whose default covers it: http, async, grpc or dataset
+	Group       string `json:"group"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
 }
 
 // BlueprintsView is the blueprint library.
 type BlueprintsView struct {
 	Blueprints  []BlueprintView `json:"blueprints"`
+	Variants    []VariantView   `json:"variants"`
 	Collections []Choice        `json:"collections"` // where a flow made from one can go
 }
 
@@ -188,14 +224,14 @@ func (s *BlueprintsService) New(collection, name, phase string) (string, error) 
 // `key` ("built-in/http-post") and returns the copy's key, for the editor.
 // When the collection already has one, that one's key is returned.
 func (s *BlueprintsService) Customize(key, collection string) (string, error) {
-	group, phase, ok := strings.Cut(strings.TrimPrefix(key, "built-in/"), "-")
+	of, phase, ok := cutPhase(strings.TrimPrefix(key, "built-in/"))
 	if !ok {
 		return "", errors.New("that is not a built-in blueprint")
 	}
 	var existing string
 	s.app.actor.Do(func() {
 		for _, bp := range s.app.workspace.Blueprints() {
-			if string(bp.Collection) == collection && bp.Path == flowi.DefaultBlueprintPath(group, phase) {
+			if string(bp.Collection) == collection && bp.Path == flowi.DefaultBlueprintPath(of, phase) {
 				existing = blueprintKey(bp)
 			}
 		}
@@ -203,7 +239,7 @@ func (s *BlueprintsService) Customize(key, collection string) (string, error) {
 	if existing != "" {
 		return existing, nil
 	}
-	t, err := s.app.backend.CustomizeDefault(model.ID(collection), group, phase)
+	t, err := s.app.backend.CustomizeDefault(model.ID(collection), of, phase)
 	if err != nil {
 		return "", errors.New(vm.ErrorText(err))
 	}
@@ -216,7 +252,7 @@ func (s *BlueprintsService) editable(key string) (vm.BlueprintChoice, error) {
 	var bp vm.BlueprintChoice
 	var ok bool
 	s.app.actor.Do(func() { bp, ok = s.find(key) })
-	if !ok {
+	if !ok || bp.BuiltIn {
 		return bp, errors.New("that blueprint is gone, or is built in and cannot be edited")
 	}
 	return bp, nil
@@ -239,8 +275,19 @@ func (s *BlueprintsService) UseAsDefault(key string) {
 	})
 }
 
+// cutPhase splits "http-write-post" into the variant or kind and the phase.
+func cutPhase(name string) (of, phase string, ok bool) {
+	for _, p := range []string{"pre", "post"} {
+		if of, found := strings.CutSuffix(name, "-"+p); found {
+			return of, p, true
+		}
+	}
+	return "", "", false
+}
+
+// find is the blueprint under key: one of a collection, or a built-in add-on or template, whose key is its id.
 func (s *BlueprintsService) find(key string) (vm.BlueprintChoice, bool) {
-	for _, bp := range s.app.workspace.Blueprints() {
+	for _, bp := range append(s.app.workspace.Blueprints(), vm.BuiltInBlueprints()...) {
 		if blueprintKey(bp) == key {
 			return bp, true
 		}
@@ -248,56 +295,93 @@ func (s *BlueprintsService) find(key string) (vm.BlueprintChoice, bool) {
 	return vm.BlueprintChoice{}, false
 }
 
-func blueprintKey(bp vm.BlueprintChoice) string { return fmt.Sprintf("%s/%s", bp.Collection, bp.ID) }
+func blueprintKey(bp vm.BlueprintChoice) string {
+	if bp.BuiltIn {
+		return string(bp.ID)
+	}
+	return fmt.Sprintf("%s/%s", bp.Collection, bp.ID)
+}
 
 func (s *BlueprintsService) view() BlueprintsView {
-	v := BlueprintsView{Blueprints: []BlueprintView{}, Collections: []Choice{}}
+	v := BlueprintsView{Blueprints: []BlueprintView{}, Variants: []VariantView{}, Collections: []Choice{}}
 	for _, c := range s.app.workspace.Collections() {
 		v.Collections = append(v.Collections, Choice{ID: string(c.Manifest.ID), Label: c.Manifest.Name, Path: c.Manifest.Name})
 	}
-	v.Blueprints = append(v.Blueprints, builtInBlueprints()...)
+	for _, x := range flowi.Variants() {
+		v.Variants = append(v.Variants, VariantView{ID: x.ID, Kind: x.Kind, Group: x.Group, Label: x.Label, Description: x.Description})
+	}
+	v.Blueprints = append(v.Blueprints, startingHooks()...)
+	for _, bp := range vm.BuiltInBlueprints() {
+		b := listed(bp)
+		b.Tab, b.Section = "add-ons", bp.Group
+		if b.Kind == "flow" {
+			b.Tab = "flows"
+		}
+		v.Blueprints = append(v.Blueprints, b)
+	}
 	for _, bp := range s.app.workspace.Blueprints() {
-		kind := "flow"
-		switch bp.Kind() {
-		case vm.BlueprintPostHooks:
-			kind = "post-hooks"
-		case vm.BlueprintPreHooks:
-			kind = "pre-hooks"
-		}
-		b := BlueprintView{
-			Key: blueprintKey(bp), Collection: string(bp.Collection), CollectionN: bp.CollectionName, Name: bp.Name, Path: bp.Path,
-			Description: bp.Description, Kind: kind, Params: []BlueprintParam{}, Nodes: len(bp.Nodes), Steps: blueprintSteps(bp.Nodes),
-			Group: "hooks",
-		}
-		if kind == "flow" {
-			b.Group = "flow"
-		} else if of, ok := strings.CutPrefix(bp.Path, "defaults/"); ok {
-			// defaults/<kind>-<phase>: the collection's own version of a built-in default.
-			if k, _, _ := strings.Cut(of, "-"); slices.Contains(flowi.DefaultKinds(), k) {
-				b.Group, b.ReplacesDefault = k, true
-			}
-		}
-		for _, p := range bp.Params {
-			b.Params = append(b.Params, BlueprintParam{Name: p.Name, Description: p.Description, Type: string(p.Type), Default: p.Default})
+		b := listed(bp)
+		switch of, phase, ok := cutPhase(strings.TrimPrefix(bp.Path, "defaults/")); {
+		case b.Kind == "flow":
+			b.Tab, b.Section = "flows", "Your templates"
+		case ok && strings.HasPrefix(bp.Path, "defaults/") && kindOfDefault(of) != "":
+			// defaults/<variant or kind>-<phase>: the collection's own version of a built-in default.
+			b.Tab, b.Group, b.DefaultOf, b.Phase, b.ReplacesDefault = "new", kindOfDefault(of), of, phase, true
+		default:
+			b.Tab, b.Section = "add-ons", "Your hooks"
 		}
 		v.Blueprints = append(v.Blueprints, b)
 	}
 	return v
 }
 
-// builtInBlueprints are the hooks new requests start with by default, per
-// kind of request (flowi-lib's requests.seed_blueprint "default").
-func builtInBlueprints() []BlueprintView {
+// kindOfDefault is the kind of request the default named of belongs to, "" when it names no default.
+func kindOfDefault(of string) string {
+	if slices.Contains(flowi.DefaultKinds(), of) {
+		return of
+	}
+	for _, x := range flowi.Variants() {
+		if x.ID == of {
+			return x.Kind
+		}
+	}
+	return ""
+}
+
+// listed is a blueprint as the page lists it, before it is placed on a tab.
+func listed(bp vm.BlueprintChoice) BlueprintView {
+	kind, group := "flow", "flow"
+	switch bp.Kind() {
+	case vm.BlueprintPostHooks:
+		kind, group = "post-hooks", "hooks"
+	case vm.BlueprintPreHooks:
+		kind, group = "pre-hooks", "hooks"
+	}
+	b := BlueprintView{
+		Key: blueprintKey(bp), Collection: string(bp.Collection), CollectionN: bp.CollectionName, Name: bp.Name, Path: bp.Path,
+		Description: bp.Description, Kind: kind, Params: []BlueprintParam{}, Nodes: len(bp.Nodes), Steps: blueprintSteps(bp.Nodes),
+		Group: group, BuiltIn: bp.BuiltIn, Phase: bp.Phase,
+	}
+	for _, p := range bp.Params {
+		b.Params = append(b.Params, BlueprintParam{Name: p.Name, Description: p.Description, Type: string(p.Type), Default: p.Default})
+	}
+	return b
+}
+
+// startingHooks are the hooks new requests start with by default, per variant of request (flowi-lib's
+// requests.seed_blueprint "default").
+func startingHooks() []BlueprintView {
 	var out []BlueprintView
-	for _, group := range flowi.DefaultKinds() {
-		for _, bp := range flowi.DefaultBlueprints(group) {
+	for _, x := range flowi.Variants() {
+		for _, bp := range flowi.DefaultBlueprints(x.ID) {
 			kind, phase := "post-hooks", "post"
 			if bp.Phase == "pre" {
 				kind, phase = "pre-hooks", "pre"
 			}
 			out = append(out, BlueprintView{
-				Key: "built-in/" + group + "-" + phase, CollectionN: "Built in", Name: bp.Name, Description: bp.Description,
-				Kind: kind, Params: []BlueprintParam{}, Nodes: len(bp.Body.Nodes), Steps: blueprintSteps(bp.Body.Nodes), Group: group, BuiltIn: true,
+				Key: "built-in/" + x.ID + "-" + phase, CollectionN: "Built in", Name: bp.Name, Description: bp.Description,
+				Kind: kind, Params: []BlueprintParam{}, Nodes: len(bp.Body.Nodes), Steps: blueprintSteps(bp.Body.Nodes), Group: x.Kind,
+				BuiltIn: true, Tab: "new", Section: x.Group, DefaultOf: x.ID, Phase: phase,
 			})
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -140,7 +141,8 @@ func TestHookEditor_Blueprints_should_offer_only_those_without_parameters_with_t
 
 	got := e.Blueprints(ws)
 
-	if len(got) != 2 || got[0].Phase != "post" || got[1].Phase != "pre" {
+	// The workspace's own come first, then the built-in add-ons.
+	if len(got) != 2+len(blueprint.AddOns()) || got[0].Phase != "post" || got[1].Phase != "pre" || got[0].BuiltIn || !got[2].BuiltIn {
 		t.Fatalf("got %+v", got)
 	}
 }

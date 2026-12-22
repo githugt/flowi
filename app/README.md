@@ -118,9 +118,14 @@ token, which you make on the same screen.
 
 ### Start from a blueprint
 
-A **blueprint** is a template. Flow blueprints give you a whole flow to copy and adapt; hook blueprints give you the pre
-and post steps you use again and again, such as signing in before a request or cleaning up after it. Create from one, or
-save what you built as a blueprint.
+A **blueprint** is a template. The page has three tabs:
+
+- **New requests:** the hooks a new request starts with, by type (HTTP read and write, the GraphQL, gRPC and message
+  kinds, databases and data files). They follow the request when its type changes, until you edit them.
+- **Add-ons:** extra checks and negative tests to add to a request.
+- **Flows:** templates such as sign in and call, poll until ready, and publish and await.
+
+You can also save your own hooks or flows as blueprints.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/blueprints.png"><img alt="The blueprints screen" src="docs/images/blueprints.png"></picture>
 
