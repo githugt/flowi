@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/build/appicon-windows.svg" width="128" alt="Flowi">
+  <img src="app/docs/images/flowi-intro.svg" width="900" alt="Go with the flow. Every protocol, backed by open standards. Flowi's icon turns into a boat that collects every kind of request: HTTP, GraphQL, gRPC, Kafka, SQL and files">
 </p>
 
 <h1 align="center">Flowi</h1>
