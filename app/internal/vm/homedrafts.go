@@ -4,6 +4,7 @@ package vm
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +32,7 @@ func DraftsOf(c model.Collection) []DraftItem {
 	for _, r := range requests {
 		v := workingVersion(r)
 		title := firstNonEmpty(r.Name, path.Base(r.Path))
-		if strings.HasPrefix(path.Base(r.Path), "untitled") && v.URL != "" {
+		if unnamed(r) && v.URL != "" {
 			title = addressName(v.URL)
 		}
 		out = append(out, DraftItem{Node: "r:" + string(c.Manifest.ID) + ":" + string(r.ID), Kind: JournalRequest, Verb: Verb(v), Title: title})
@@ -42,6 +43,11 @@ func DraftsOf(c model.Collection) []DraftItem {
 		out = append(out, DraftItem{Node: "f:" + string(c.Manifest.ID) + ":" + string(f.ID), Kind: JournalFlow, Verb: "FLOW", Title: firstNonEmpty(f.Name, path.Base(f.Path))})
 	}
 	return out
+}
+
+// unnamed says a try-out request was never given a name: it still has the "untitled" it was made with, or none.
+func unnamed(r model.Request) bool {
+	return strings.HasPrefix(path.Base(r.Path), "untitled") && (r.Name == "" || strings.HasPrefix(r.Name, "untitled"))
 }
 
 // workingVersion is the version a request opens on, with its unsaved edit where it has one: a try-out request that was
@@ -58,8 +64,31 @@ func workingVersion(r model.Request) model.RequestVersion {
 
 // addressName names a try-out request after its address: without the scheme, and without the query, which can hold a key.
 func addressName(url string) string {
-	url, _, _ = strings.Cut(model.RedactedTarget(url), "?")
-	return maskCredentials(trimURLScheme(url))
+	url, _, _ = strings.Cut(url, "?")
+	return trimURLScheme(maskAddress(url))
+}
+
+var (
+	hostPart = regexp.MustCompile(`[^.:]+`)
+	pathPart = regexp.MustCompile(`[^/?&#]+`)
+)
+
+// maskAddress cuts a password and whatever looks like a credential out of an address one part at a time, so that the
+// host and the plain words of the path still say which address it is.
+//
+// Before: the address was masked as one run of characters, and one id in its path left only "•••" of it.
+func maskAddress(address string) string {
+	scheme, rest, found := strings.Cut(model.RedactedTarget(address), "://")
+	if !found {
+		scheme, rest = "", scheme
+	} else {
+		scheme += "://"
+	}
+	host, tail := rest, ""
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		host, tail = rest[:i], rest[i:]
+	}
+	return scheme + hostPart.ReplaceAllStringFunc(host, maskCredentials) + pathPart.ReplaceAllStringFunc(tail, maskCredentials)
 }
 
 // SaveDrafts keeps try-out requests in folder of collection to: each with its unsaved edit, and under a name made from

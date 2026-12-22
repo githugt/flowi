@@ -1,5 +1,8 @@
 <script lang="ts">
   import Mark from '../display/Mark.svelte'
+  import Peek from '../display/Peek.svelte'
+  import PeekList from '../display/PeekList.svelte'
+  import { changed } from '$lib/ui/motion'
   import IconButton from '../ui/IconButton.svelte'
   // The page the window opens with after the first launch: what is set up here, a box to start something, what needs
   // the person, and a journal of what was sent and run. With nothing here yet it is a start page instead: the box, and
@@ -8,6 +11,7 @@
   import { onMount, tick } from 'svelte'
   import { emit } from '$lib/app/bus'
   import Button from '../ui/Button.svelte'
+  import ActivityBars from '../display/ActivityBars.svelte'
   import RunStrip from '../run/RunStrip.svelte'
   import Verb from '../display/Verb.svelte'
   import Markdown from '../display/Markdown.svelte'
@@ -17,7 +21,7 @@
   import { live } from '$lib/app/live'
   import { tryExample } from '$lib/home/example'
   import { screens } from '$lib/app/screens'
-  import { breakdownText, filterJournal, greeting, hiddenNeeds, journalDays, rowsToAdd, scheduleLine, startOf, startsBlank, unsentDrafts, visibleNeeds, type Draft, type Home, type JournalEntry, type NeedsYouItem } from '$lib/home/home'
+  import { breakdownText, filterJournal, foldRepeats, greeting, hiddenNeeds, journalDays, rowsToAdd, scheduleLine, startOf, startsBlank, unsentDrafts, visibleNeeds, type Draft, type Home, type JournalEntry, type JournalRow, type NeedsYouItem } from '$lib/home/home'
   import { saveDrafts } from '$lib/tree/move'
   import { recognise } from '$lib/request/paste'
   import { agoText } from '$lib/format/ago'
@@ -28,13 +32,22 @@
   import { runningAfter, type Since } from '$lib/home/home'
   import type { SchedulesView, TreeNode } from '$lib/app/types'
 
+  type Note = { version: string; kind: string; scope: string; text: string }
   let version = $state('')
   // Release notes since the last version that showed them; empty on the first launch and when nothing changed.
   let upgraded = $state('')
+  // The same releases entry by entry, to peek into; the Markdown above is what is shown should there be none.
+  let notes = $state<Note[]>([])
+  let openNote = $state(-1)
+  // The card shows the first few; the rest are a click away instead of behind a scroll bar of the card's own.
+  const NOTES = 6
+  let allNotes = $state(false)
+  const severalVersions = $derived(new Set(notes.map((n) => n.version)).size > 1)
   onMount(() =>
-    live<{ version: string; upgraded: string }>('welcome', () => WelcomeService.State(), (v) => {
+    live<{ version: string; upgraded: string; notes?: Note[] }>('welcome', () => WelcomeService.State(), (v) => {
       version = v.version
       upgraded = v.upgraded
+      notes = v.notes ?? []
     }),
   )
 
@@ -59,10 +72,15 @@
   // changes (a request renamed or deleted).
   let entries = $state<JournalEntry[]>([])
   let journalLoaded = $state(false)
+  // What the journal held when the page first read it: an entry that is not among them has just arrived, and says so.
+  let known = $state.raw<Set<string> | null>(null)
+  let openEntryId = $state('')
   function readJournal() {
     WelcomeService.Journal()
       .then((v) => {
-        entries = (v)?.entries ?? []
+        const read: JournalEntry[] = v?.entries ?? []
+        known ??= new Set(read.map((e) => e.id))
+        entries = read
         journalLoaded = true
       })
       .catch(ui.fail)
@@ -159,7 +177,20 @@
   const intent = $derived(startOf(typed))
   const matching = $derived(intent === 'search' ? filterJournal(entries, typed) : entries)
   let limit = $state(30)
-  const days = $derived(journalDays(matching.slice(0, limit)))
+  const days = $derived(journalDays(matching.slice(0, limit)).map((d) => ({ day: d.day, rows: foldRepeats(d.entries) })))
+  // Bars run oldest to newest; the journal is newest first.
+  const markOf = (e: JournalEntry) => ({ id: e.id, level: e.level, title: `${e.day} ${e.time} · ${e.title} · ${e.status}${e.took ? ' · ' + e.took : ''}` })
+  const recent = $derived(entries.slice(0, 40).reverse().map(markOf))
+  const todays = $derived(entries.filter((e) => e.day === 'Today').length)
+  const failing = $derived(entries.filter((e) => e.day === 'Today' && e.level === 'fail').length)
+  // The open row's sentence: how it went, and how long it took.
+  function saidOf(e: JournalRow): string {
+    const took = e.took ? ` in ${e.took}` : ''
+    const when = e.since === e.time ? `at ${e.time}` : `between ${e.since} and ${e.time}`
+    if (e.count > 1) return `${e.kind === 'flow' ? 'Ran' : 'Sent'} ${e.count} times ${when}, all ${e.status}.${e.took ? ` The latest took ${e.took}.` : ''}`
+    if (e.kind === 'flow') return `The run ${e.status}${took}.`
+    return /^\d/.test(e.status) ? `Answered ${e.status}${took}.` : `Ended ${e.status}${took}.`
+  }
 
   async function startFrom(kind: string, text: string) {
     try {
@@ -272,8 +303,24 @@
 
   {#if upgraded}
     <div class="upgraded" role="status">
-      <div class="head"><strong>Updated to {version}</strong><Button small onclick={() => WelcomeService.DismissUpgrade()}>Got it</Button></div>
-      <Markdown text={upgraded} />
+      <div class="head"><strong>{version.startsWith('dev') ? 'What is new' : `Updated to ${version}`}</strong><Button small onclick={() => WelcomeService.DismissUpgrade()}>Got it</Button></div>
+      {#if notes.length}
+        <PeekList label="What is new">
+          {#each allNotes ? notes : notes.slice(0, NOTES) as n, i (i)}
+            <!-- A line that opens unwraps itself: showing the same words again below would add nothing. -->
+            <Peek open={openNote === i} ontoggle={() => (openNote = openNote === i ? -1 : i)}>
+              {#snippet head()}
+                {#if severalVersions}<span class="ver">{n.version === 'Unreleased' ? '' : n.version}</span>{/if}
+                <span class="kind {n.kind}">{n.kind}</span>
+                <span class="note" class:whole={openNote === i}>{#if n.scope}<strong>{n.scope}</strong>{' '}{/if}{n.text}</span>
+              {/snippet}
+            </Peek>
+          {/each}
+        </PeekList>
+        {#if notes.length > NOTES}<Button variant="link" small onclick={() => (allNotes = !allNotes)}>{allNotes ? 'Show fewer' : `Show all ${notes.length}`}</Button>{/if}
+      {:else}
+        <Markdown text={upgraded} />
+      {/if}
     </div>
   {/if}
 
@@ -282,7 +329,7 @@
     <div class="strip" role="group" aria-label="Your setup">
       {#each tiles as t (t.label)}
         {#if t.screen || t.node}
-          <button class="stat" title={t.note || undefined} onclick={() => (t.screen ? open(t.screen) : app.open(t.node!))}><strong class:zero={t.n === 0}>{t.n}</strong><span>{t.label.toLowerCase()}</span></button>
+          <button class="stat" title={t.note || undefined} onclick={() => (t.screen ? open(t.screen) : app.open(t.node!))}><strong class:zero={t.n === 0} use:changed={String(t.n)}>{t.n}</strong><span>{t.label.toLowerCase()}</span></button>
         {:else}
           <div class="stat" title={t.note || undefined}><strong class:zero={t.n === 0}>{t.n}</strong><span>{t.label.toLowerCase()}</span></div>
         {/if}
@@ -325,30 +372,69 @@
     </section>
   {/if}
 
+  <!-- The schedules in one line: inside the activity card as its status strip, on its own when there is no card. -->
+  {#snippet strip()}
+    <section class="sched" aria-label="Schedules">
+      <i class="led" class:on={!scheduled || schedules?.runner?.state === 'running'} aria-hidden="true"></i>
+      {#if app.tree?.selected}<strong>{app.tree.selected}</strong>{/if}
+      <span class="what">
+        {#if scheduled}<strong>{scheduled.count}</strong><span>{#if scheduled.next}{' '}· {scheduled.next}{/if} · <span class:bad={scheduled.bad}>{scheduled.last}</span></span>{/if}
+        {#if !scheduled}<span>{todays} today</span>{/if}
+        {#if failing}<span class="bad">· {failing} failing{scheduled ? ' today' : ''}</span>{/if}
+      </span>
+      {#if scheduled?.history.length}<RunStrip marks={scheduled.history} />{/if}
+      {#if scheduled}<Button small onclick={() => open('screen:schedules')}>Schedules</Button>{/if}
+    </section>
+  {/snippet}
+
+  {#if scheduled && !(home && journalLoaded && !blank)}
+    <div class="alone">{@render strip()}</div>
+  {/if}
+
   {#if home && journalLoaded && !blank}
     <section class="journal" aria-label="Journal">
-      {#each days as d (d.day)}
-        <h2>{d.day}</h2>
-        <ol>
-          {#each d.entries as e (e.id)}
-            <li class="entry {e.level}">
-              <time>{e.time}</time>
-              <span class="rail" aria-hidden="true"></span>
-              <div class="card">
-                <div class="head">
-                  <Verb verb={e.verb} short compact />
-                  <span class="name"><Button variant="link" title="Open {e.title}" onclick={() => void openEntry(e)}>{e.title}</Button><span class="where">{e.where}</span></span>
-                  <span class="status">{e.status}</span>
-                  <Button small aria-label="{e.kind === 'flow' ? 'Run' : 'Send'} {e.title} again" onclick={() => void again(e)}>{e.kind === 'flow' ? 'Run again' : 'Send again'}</Button>
-                  {#if e.kind === 'request' && draftNodes.has(e.node)}<Button small aria-label="Save {e.title}" onclick={() => void keep(e.node)}>Save…</Button>{/if}
-                </div>
-                {#if e.reason}<p class="why sensitive">{e.reason}</p>{/if}
-              </div>
-            </li>
-          {/each}
-        </ol>
-      {/each}
-      {#if matching.length > limit}<p class="more"><Button variant="link" onclick={() => (limit += 30)}>Show older</Button></p>{/if}
+      <div class="log">
+        <header class="cardhead">
+          <div><strong>Activity</strong><span>{entries.length} {entries.length === 1 ? 'send or run' : 'sends and runs'}</span></div>
+          <span class="aside-end">
+            <span>Point to read · click to pin</span>
+            {#if recent.length > 1}<ActivityBars marks={recent} label="The last {recent.length} sends and runs" />{/if}
+          </span>
+        </header>
+        {@render strip()}
+        {#if days.length}
+          <PeekList>
+            {#each days as d (d.day)}
+              <h2>{d.day}</h2>
+              {#each d.rows as e (e.id)}
+                <Peek open={openEntryId === e.id} tone={e.level === 'fail' ? 'bad' : e.level === 'warn' ? 'warn' : 'ok'} fresh={!!known && !known.has(e.id)} ontoggle={() => (openEntryId = openEntryId === e.id ? '' : e.id)}>
+                  {#snippet head()}
+                    <time>{e.time}</time>
+                    <span class="verb"><Verb verb={e.verb} short compact /></span>
+                    <span class="name"><span class="title">{e.title}</span>{#if e.count > 1}<span class="times">×{e.count}</span>{/if}<span class="where">{e.where}</span></span>
+                    <span class="took num">{e.took}</span>
+                    <span class="end"><span class="status {e.level}">{e.status}</span></span>
+                  {/snippet}
+                  {#if e.address}<pre class="address sensitive">{e.address}</pre>{/if}
+                  <p class="said">{saidOf(e)}</p>
+                  {#if e.reason}<p class="why sensitive">{e.reason}</p>{/if}
+                  {#if e.steps?.length}
+                    <div class="steps" role="img" aria-label="{e.steps.filter((s) => s === 'ok').length} of {e.steps.length} steps passed">
+                      {#each e.steps as s, i (i)}<i class={s}></i>{/each}
+                    </div>
+                  {/if}
+                  <div class="acts">
+                    <Button small variant="primary" aria-label="{e.run ? 'Open the run of' : 'Open'} {e.title}" onclick={() => void openEntry(e)}>{e.run ? 'Open the run' : 'Open'}</Button>
+                    <Button small aria-label="{e.kind === 'flow' ? 'Run' : 'Send'} {e.title} again" onclick={() => void again(e)}>{e.kind === 'flow' ? 'Run again' : 'Send again'}</Button>
+                    {#if e.kind === 'request' && draftNodes.has(e.node)}<Button small aria-label="Save {e.title}" onclick={() => void keep(e.node)}>Save…</Button>{/if}
+                  </div>
+                </Peek>
+              {/each}
+            {/each}
+          </PeekList>
+        {/if}
+        {#if matching.length > limit}<footer><Button variant="link" small onclick={() => (limit += 30)}>Show older</Button></footer>{/if}
+      </div>
 
       {#if unsent.length}
         <h2>Not sent yet</h2>
@@ -384,15 +470,6 @@
     {/if}
   {/if}
 
-  {#if scheduled}
-    <section class="sched" aria-label="Schedules">
-      <Verb verb="FLOW" compact />
-      <span class="what"><strong>{scheduled.count}</strong><span>{#if scheduled.next} · {scheduled.next}{/if} · <span class:bad={scheduled.bad}>{scheduled.last}</span></span></span>
-      {#if scheduled.history.length}<RunStrip marks={scheduled.history} />{/if}
-      <Button small onclick={() => open('screen:schedules')}>Schedules</Button>
-    </section>
-  {/if}
-
   <div class="foot">
     <Button variant="link" title="About Flowi: the build number and the licence" onclick={() => open('screen:about')}>About Flowi</Button>
     <Button variant="link" onclick={() => open('screen:welcome')}>Welcome page</Button>
@@ -415,7 +492,8 @@
   h3 :global(.link) { text-transform: none; letter-spacing: 0; font-weight: var(--fw-normal); font-size: var(--fs-sm); color: var(--muted); text-decoration: underline; }
   h3 :global(.link:hover) { color: var(--text); }
   .aside { text-transform: none; letter-spacing: 0; font-weight: var(--fw-normal); }
-  .upgraded { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); margin: 0 0 var(--sp-3); max-height: 240px; overflow: auto; background: var(--tint-accent); }
+  .upgraded { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); margin: 0 0 var(--sp-3); background: var(--tint-accent); }
+  .upgraded :global(.md) { max-height: 240px; overflow: auto; }
   .upgraded .head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-1-5); }
   .strip { display: flex; flex-wrap: wrap; margin-top: var(--sp-4); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
   .stat { flex: 1 0 auto; display: flex; align-items: baseline; gap: var(--sp-1-5); padding: var(--sp-2) var(--sp-3); background: none; color: var(--text); border: 0; box-shadow: 1px 0 0 var(--line); border-radius: 0; font: inherit; white-space: nowrap; }
@@ -464,8 +542,15 @@
   .unsent .card { background: none; border-style: dashed; }
   .tail { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
   .hint { margin: var(--sp-1) var(--sp-0-5) 0; color: var(--muted); font-size: var(--fs-sm); }
-  /* The journal: a time, a dot on a line that runs down the day, and a card for what was sent or run. */
-  .journal h2 { margin: var(--sp-5) 0 var(--sp-1-5); font-size: var(--fs-md); font-weight: var(--fw-strong); }
+  /* The activity card: what it is, the state of things in one strip, then what was done, by day, on one rail. */
+  .log { margin-top: var(--sp-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); padding: var(--sp-3) var(--sp-3) var(--sp-2); }
+  .cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 0 var(--sp-1) var(--sp-2); }
+  .cardhead div { display: flex; align-items: baseline; gap: var(--sp-2); }
+  .cardhead strong { font-size: var(--fs-lg); font-weight: var(--fw-strong); }
+  .cardhead span { color: var(--muted); font-size: var(--fs-sm); }
+  .cardhead .aside-end { display: flex; align-items: center; gap: var(--sp-3); }
+  .log footer { border-top: 1px solid var(--line); margin-top: var(--sp-2); padding-top: var(--sp-2); }
+  .journal h2 { margin: var(--sp-3) 0 var(--sp-1); padding-left: var(--sp-2-5); color: var(--muted); font: var(--fw-bold) var(--fs-xs) var(--mono); letter-spacing: var(--ls-caps); text-transform: uppercase; }
   .journal ol { list-style: none; margin: 0; padding: 0; }
   .entry { display: grid; grid-template-columns: 46px 18px minmax(0, 1fr); align-items: stretch; --mark: var(--ok); }
   .entry.warn { --mark: var(--warn); }
@@ -480,10 +565,36 @@
   .name :global(.link) { color: var(--text); font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; }
   .where { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
   .status { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--mark) 16%, transparent); color: var(--mark); font-size: var(--fs-sm); font-weight: var(--fw-strong); line-height: 20px; white-space: nowrap; }
-  .why { margin: 0; padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); background: var(--fail-t); color: var(--fail-text); font: var(--fs-sm) var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .why { margin: 0 0 var(--sp-2); padding: var(--sp-1-5) var(--sp-3); border-radius: var(--r-md); background: var(--fail-t); color: var(--fail-text); font: var(--fs-sm) var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .said { margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+  .address { margin: 0 0 var(--sp-2); padding: var(--sp-1-5) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunk); font: var(--fs-sm) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  /* One flat segment for each step of the run. */
+  .steps { display: flex; gap: var(--sp-0-5); max-width: 360px; margin: 0 0 var(--sp-2); transform-origin: left; animation: grow-x var(--t-slow) var(--ease-out); }
+  .steps i { flex: 1; height: var(--sp-1); border-radius: var(--r-sm); background: var(--ok); }
+  .steps i.bad { background: var(--fail); }
+  .steps i.no { background: var(--line); }
+  .took { flex: none; color: var(--muted); font: var(--fs-sm) var(--mono); }
+  .end { flex: none; width: 96px; display: flex; justify-content: flex-end; }
+  .journal time { flex: none; width: 46px; padding: 0; }
+  .verb { flex: none; width: 46px; display: inline-flex; }
+  .title { font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; }
+  .times { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+  .status.ok { --mark: var(--ok); }
+  .status.warn { --mark: var(--warn); }
+  .status.fail { --mark: var(--fail); }
+  .t { flex: none; width: 46px; color: var(--muted); font: var(--fs-sm) var(--mono); }
+  .kind { flex: none; width: 66px; text-align: center; border: 1px solid var(--line); border-radius: var(--r-sm); font: var(--fs-sm) var(--mono); color: var(--muted); }
+  .kind.new { color: var(--accent); }
+  .kind.fixed { color: var(--warn); }
+  .ver { flex: none; min-width: 6ch; color: var(--muted); font: var(--fs-sm) var(--mono); }
+  .note { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .note.whole { white-space: normal; }
+  .led { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .led.on { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-t); }
   .none { margin: calc(var(--sp-5) + var(--sp-0-5)) var(--sp-0-5) 0; color: var(--muted); }
   .more { text-align: center; margin: var(--sp-2) 0 0; }
-  .sched { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .sched { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-3); background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); }
+  .alone { margin-top: var(--sp-4); }
   .sched .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sched .what span { color: var(--muted); font-size: var(--fs-sm); }
   .sched .what .bad { color: var(--fail-text); }

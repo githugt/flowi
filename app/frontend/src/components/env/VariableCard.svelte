@@ -101,7 +101,7 @@
           {#each card.rows as r (r.environment)}
             <tr class:cur={r.current}>
               <th scope="row">{r.environment}</th>
-              <td class:none={r.state === 'missing' || r.state === 'secret-unset'}><code>{rowText(r)}</code>{#if rowNote(r)} <span class="note">{rowNote(r)}</span>{/if}</td>
+              <td class:none={r.state === 'missing' || r.state === 'secret-unset'}><code>{rowText(r)}</code>{#if rowNote(r)}{' '}<span class="note">{rowNote(r)}</span>{/if}</td>
             </tr>
           {/each}
         </tbody>

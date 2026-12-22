@@ -180,7 +180,7 @@
             <div class="item" class:skipped={it.skipped}>
               <strong>{it.name}</strong>{#if it.skipped}<span class="tag">cannot be imported</span>{/if}
               {#each it.problems as p}
-                <div class="prob {p.severity}">{p.text}{#if p.where} <span class="muted">({p.where})</span>{/if}{#if p.hint}<div class="muted">{p.hint}</div>{/if}
+                <div class="prob {p.severity}">{p.text}{#if p.where}{' '}<span class="muted">({p.where})</span>{/if}{#if p.hint}<div class="muted">{p.hint}</div>{/if}
                   {#if p.excerpt?.length}<pre>{p.excerpt.join('\n')}</pre>{/if}</div>
               {/each}
             </div>

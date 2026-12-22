@@ -173,7 +173,7 @@
       {#if advice[c.id]?.length}
         <div class="advice" role="note">
           <strong>Keep your repo clean</strong>
-          {#each advice[c.id] as a}<p>{a}{#if a.includes('*.examples/')} <Button small onclick={() => addIgnore(c.id)}>Add to .gitignore</Button>{/if}</p>{/each}
+          {#each advice[c.id] as a}<p>{a}{#if a.includes('*.examples/')}{' '}<Button small onclick={() => addIgnore(c.id)}>Add to .gitignore</Button>{/if}</p>{/each}
         </div>
       {/if}
       {#each c.deps as d}

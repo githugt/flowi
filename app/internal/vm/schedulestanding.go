@@ -202,6 +202,33 @@ func runHistory(runs []flowi.RunSummary, env string, now time.Time) []RunMark {
 	return out
 }
 
+// RecentRun is a run of a scheduled flow, under the schedule it is listed with.
+type RecentRun struct {
+	Schedule string
+	Flow     FlowOption
+	Mark     RunMark
+}
+
+// RecentRuns are the newest n runs across the flows that have a schedule, newest first. A run stands once: under the
+// first schedule that names its environment, or else the first that shows it.
+func RecentRuns(standings []ScheduleStanding, n int) []RecentRun {
+	named := slices.Clone(standings)
+	slices.SortStableFunc(named, func(a, b ScheduleStanding) int { return cmp.Compare(min(len(b.Env), 1), min(len(a.Env), 1)) })
+	seen := map[string]bool{}
+	var out []RecentRun
+	for _, st := range named {
+		for _, m := range st.History {
+			key := string(st.Flow.ID) + "/" + m.ID
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, RecentRun{Schedule: st.Name, Flow: st.Flow, Mark: m})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b RecentRun) int { return b.Mark.At.Compare(a.Mark.At) })
+	return out[:min(n, len(out))]
+}
+
 // UnattendedRun is a flow no schedule runs whose newest run was not made at the window.
 type UnattendedRun struct {
 	Flow FlowOption

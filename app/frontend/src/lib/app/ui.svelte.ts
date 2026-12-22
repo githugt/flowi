@@ -1,6 +1,7 @@
 // Window-level UI state that has no document: the context menu, the modal
 // dialog and the toasts.
 import type { MenuEntry } from './types'
+import type { TileSet } from '$lib/menu/tiles'
 import type { PersonaAsk } from '$lib/workspaces/avatar.svelte'
 import { toastLife } from '$lib/ui/toastlife'
 import { errorText, isCancelled, reportUnhandled } from './errors'
@@ -14,6 +15,8 @@ export interface MenuItem {
   separator?: boolean
   /** Shown with a check: the current choice in a list of options. */
   checked?: boolean
+  /** A row of tiles in place of a line, under `label` as its heading. */
+  tiles?: TileSet[]
 }
 
 export interface PromptDialog {

@@ -135,7 +135,7 @@
                 {res.state === 'running' ? ['running', elapsedText(res.since, now)].filter(Boolean).join(' · ') : resultText(res)}
               {/if}
             </span>
-            {#if !setup && res?.problem}<p class="why" role="note">{res.problem}{#if res.code} <code>{res.code}</code>{/if}</p>{/if}
+            {#if !setup && res?.problem}<p class="why" role="note">{res.problem}{#if res.code}{' '}<code>{res.code}</code>{/if}</p>{/if}
           </li>
         {/each}
       {/each}

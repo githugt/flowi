@@ -459,7 +459,7 @@
         </div>
       {/if}
       <div class="fixed">
-        <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu({ x: r.left, y: r.bottom + 4 })) }}><Icon name="plus" /></button>
+        <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu()) }}><Icon name="plus" /></button>
         {#if app.tree}
           <!-- Always shown, even with no environments yet: it is where a new user learns they need one. -->
           <button class="envsel" class:none={!app.tree.selected} class:wanted={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="dialog"

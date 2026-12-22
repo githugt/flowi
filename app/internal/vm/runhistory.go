@@ -4,6 +4,7 @@ package vm
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,10 +14,13 @@ import (
 // RunHistory is the list of a flow's saved runs, newest first, and the
 // comparison of any of them with the newest.
 type RunHistory struct {
-	b        SavedRunsBackend
-	w        *Worker
-	target   flowi.FlowTarget
-	runs     []flowi.RunSummary
+	b      SavedRunsBackend
+	w      *Worker
+	target flowi.FlowTarget
+	runs   []flowi.RunSummary
+	// reasons is what each failed run recorded at its failed step, and passed what the last passing run recorded there.
+	reasons  map[string]RunReason
+	passed   RunReason
 	onChange []func()
 }
 
@@ -28,14 +32,114 @@ func NewRunHistory(b SavedRunsBackend, w *Worker, doc *FlowDoc) *RunHistory {
 // OnChange registers f to run when the list is reloaded.
 func (h *RunHistory) OnChange(f func()) { h.onChange = append(h.onChange, f) }
 
-// Load reads the saved runs again, off the UI goroutine.
+// Load reads the saved runs again, off the UI goroutine, and why the failed ones failed.
 func (h *RunHistory) Load() {
-	Run(h.w, func() []flowi.RunSummary { return h.b.FlowRuns(h.target, 0) }, func(runs []flowi.RunSummary) {
-		h.runs = runs
+	type loaded struct {
+		runs    []flowi.RunSummary
+		reasons map[string]RunReason
+		passed  RunReason
+	}
+	known := h.reasons
+	Run(h.w, func() loaded {
+		runs := h.b.FlowRuns(h.target, 0)
+		return loaded{runs, h.readReasons(runs, known), h.readPassed(runs)}
+	}, func(l loaded) {
+		h.runs, h.reasons, h.passed = l.runs, l.reasons, l.passed
 		for _, f := range h.onChange {
 			f()
 		}
 	})
+}
+
+// readReasons reads why each failed run failed. A saved report never changes, so one already read is kept.
+func (h *RunHistory) readReasons(runs []flowi.RunSummary, known map[string]RunReason) map[string]RunReason {
+	out := map[string]RunReason{}
+	for _, s := range runs {
+		i := firstFailedNode(s.Nodes)
+		if i < 0 {
+			continue
+		}
+		if r, ok := known[s.ID]; ok {
+			out[s.ID] = r
+			continue
+		}
+		out[s.ID] = h.readReason(s.ID, s.Nodes[i].ID)
+	}
+	return out
+}
+
+// readPassed reads what the last passing run recorded at the step the newest run failed at.
+func (h *RunHistory) readPassed(runs []flowi.RunSummary) RunReason {
+	latest, green := latestAndGreen(runs)
+	if green < 0 {
+		return RunReason{}
+	}
+	i := firstFailedNode(runs[latest].Nodes)
+	if i < 0 {
+		return RunReason{}
+	}
+	return h.readReason(runs[green].ID, runs[latest].Nodes[i].ID)
+}
+
+// readReason is what run id recorded at step. A report that cannot be read gives no reason: the row then only says
+// which step failed.
+func (h *RunHistory) readReason(id, step string) RunReason {
+	var r RunReason
+	if steps, err := h.b.FlowRunSteps(h.target, id); err == nil {
+		for _, st := range steps.Steps {
+			if st.ID == step {
+				r.Code = st.Code
+			}
+		}
+	}
+	if detail, err := h.b.FlowRunDetail(h.target, id); err == nil {
+		if problems := detail.Steps[step].Problems; len(problems) > 0 {
+			// The row already names the step, so a problem that starts with it does not say it twice.
+			r.Text = strings.TrimPrefix(plainProblem(problems[0]), step+": ")
+		}
+	}
+	return r
+}
+
+// plainProblem drops the diagnostic code a saved problem starts with: "FLW-RUN-001: assertion failed: x" reads "x".
+func plainProblem(line string) string {
+	if code, rest, ok := strings.Cut(line, ": "); ok && strings.HasPrefix(code, "FLW-") {
+		line = rest
+	}
+	return strings.TrimPrefix(line, "assertion failed: ")
+}
+
+// Row describes run i for the Runs tab; now decides "Today".
+func (h *RunHistory) Row(i int, now time.Time) RunRow {
+	return RunRowOf(h.runs[i], h.reasons[h.runs[i].ID], now)
+}
+
+// Failing says why the newest run of the flow failed, or nil when it did not.
+func (h *RunHistory) Failing() *RunFailing { return FailingOf(h.runs, h.reasons, h.passed) }
+
+// Timeline reads the saved run id and lays its steps out on the run's clock, off the UI goroutine. A history that has
+// not been loaded (a flow that is not open) reads the run's summary too, which names its steps.
+func (h *RunHistory) Timeline(id string, done func(RunTimelineView, error)) {
+	type result struct {
+		v   RunTimelineView
+		err error
+	}
+	loaded := h.runs
+	Run(h.w, func() result {
+		runs := loaded
+		if len(runs) == 0 {
+			runs = h.b.FlowRuns(h.target, 0)
+		}
+		var summary flowi.RunSummary
+		if i := slices.IndexFunc(runs, func(s flowi.RunSummary) bool { return s.ID == id }); i >= 0 {
+			summary = runs[i]
+		}
+		steps, err := h.b.FlowRunSteps(h.target, id)
+		if err != nil {
+			return result{err: err}
+		}
+		return result{v: TimelineOf(summary, steps)}
+	}, func(r result) { done(r.v, r.err) })
 }
 
 // Steps reads the saved run id step by step, off the UI goroutine.

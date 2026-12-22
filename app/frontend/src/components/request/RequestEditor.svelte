@@ -828,10 +828,10 @@
     <div class="send" class:cancel={view.sending} data-tone={view.sending ? 'send' : action.tone} style:--act={`var(--act-${action.tone})`}>
       <!-- One button for both, so its colour can change in place (a new element would have to appear at once). It keeps the
            keyboard focus through the send, too: the Send button used to be thrown away for a Cancel button. -->
-      <button class="act main" aria-label={view.sending ? `Cancel the send, running for ${elapsedText(sendMs)}${isPhase(view.sendPhase) ? `, ${phaseWords[view.sendPhase]}` : ''}` : undefined} disabled={!view.sending && pending} aria-busy={!view.sending && pending} onclick={() => (view.sending ? sendMs >= 400 && RequestService.Cancel(node) : void send())}>
+      <button class="act main key key-lit" aria-label={view.sending ? `Cancel the send, running for ${elapsedText(sendMs)}${isPhase(view.sendPhase) ? `, ${phaseWords[view.sendPhase]}` : ''}` : undefined} disabled={!view.sending && pending} aria-busy={!view.sending && pending} onclick={() => (view.sending ? sendMs >= 400 && RequestService.Cancel(node) : void send())}>
         {#if view.sending}<span class="stop" aria-hidden="true"></span>Cancel<span class="elapsed">{elapsedText(sendMs)}</span>{:else}{action.label}<kbd>{isMac() ? '⌘↵' : 'Ctrl+↵'}</kbd>{/if}
       </button>
-      {#if app.advanced}<button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size="sm" /></button>{/if}
+      {#if app.advanced}<button class="act more key key-lit" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size="sm" /></button>{/if}
       {#if menu === 'send'}<Menu at={menuAt} minWidth={150} label="Send options" items={sendItems} onclose={() => (menu = null)} />{/if}
     </div>
     <SendLine {node} sending={view.sending} newest={view.exchanges?.[0]?.id} answered={!!view.exchanges?.[0] && isAnswered(view.exchanges[0].label)} phases={view.response?.phases ?? []} stage={view.sendPhase ?? ''} showResult={app.advanced} />
@@ -1031,7 +1031,7 @@
               <Button onclick={() => extract.push(newExtraction())}>Add extraction</Button>
             </EmptyState>
           {:else if section === 'Extract'}
-            <p class="muted-note">Take a value out of the response into a variable, for later requests and steps.{#if view.kind !== 'http'} <ExprHelp context={checkContext} />{/if}</p>
+            <p class="muted-note">Take a value out of the response into a variable, for later requests and steps.{#if view.kind !== 'http'}{' '}<ExprHelp context={checkContext} />{/if}</p>
             {#each extract as e, i}
               <div class="row">
                 <input class="k" placeholder="variable" bind:value={e.Name} oninput={() => RequestService.SetExtract(node, extract)} spellcheck="false" />
@@ -1241,9 +1241,11 @@
   /* Every main action is a gradient with a soft glow: Send in the colour chosen in Settings, listening and the
      two-way modes in their own, so the mode still reads at a glance. */
   .send[data-tone='send'] { --act-fill: var(--send-fill); --act-glow: var(--send-glow); --act-ink: var(--on-send); }
-  .act { background: var(--act-fill); color: var(--act-ink); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 2px 6px var(--act-glow); }
-  .act:hover:not(:disabled) { background: var(--act-fill); filter: brightness(1.1); }
-  .act:active:not(:disabled) { filter: brightness(0.95); }
+  .act { background: var(--act-fill); color: var(--act-ink); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 2px 6px var(--act-glow); --key-side: color-mix(in srgb, var(--act) 55%, black); --key-hover-glow: var(--act-glow); }
+  .act:hover:not(:disabled) { background: var(--act-fill); }
+  /* The edge under the key is the face's own colour: Send's on a send, the failure colour while it cancels. */
+  .send[data-tone='send'] .act { --key-side: color-mix(in srgb, var(--send-b) 55%, black); }
+  .send.cancel .act { --key-side: color-mix(in srgb, var(--fail) 55%, black); }
   /* The floppy disk is the save everyone knows; the words stay as the tooltip and the name read aloud. */
   .saveicon { display: flex; align-items: center; gap: var(--sp-1-5); padding-inline: var(--sp-2); }
   .savetext { font-size: var(--fs-sm); }

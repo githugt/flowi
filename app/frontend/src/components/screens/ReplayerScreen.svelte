@@ -175,7 +175,7 @@
 {/if}
 
 <style>
-  .page { position: absolute; inset: 0; overflow: auto; padding: 0 var(--sp-8) calc(var(--sp-8) + var(--sp-6)); display: flex; flex-direction: column; gap: var(--sp-2-5); }
+  .page { position: absolute; inset: 0; overflow: auto; padding: 0 var(--sp-8) calc(var(--sp-8) + var(--sp-6)); display: flex; flex-direction: column; gap: var(--sp-2-5); container-type: inline-size; }
   .page:not(.running) { max-width: 980px; }
   .bar { position: sticky; top: 0; display: flex; align-items: center; gap: var(--sp-2-5); padding: calc(var(--sp-3) + var(--sp-0-5)) 0 var(--sp-2-5); background: var(--bg); border-bottom: 1px solid var(--line); }
   .state { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-strong); }
@@ -204,4 +204,10 @@
   .preview .bad { color: var(--fail-text); }
   .checks { display: flex; gap: var(--sp-5); flex-wrap: wrap; }
   .err { color: var(--fail-text); margin: 0; }
+  /* Too narrow for two columns: the calls go on top, at the full width, and the settings under them. */
+  @container (max-width: 820px) {
+    .running .cols { flex-direction: column; align-items: stretch; }
+    .running .formcol { width: auto; }
+    .running .logcol { order: -1; }
+  }
 </style>

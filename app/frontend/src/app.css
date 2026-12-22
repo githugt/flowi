@@ -156,7 +156,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
   /* Two more curves: what resizes while it stays on screen (a tab opening or closing), and a small confirmation that
-     overshoots a little (the tick of a copied value, a rejected field's tag landing on its line). Nothing else uses --ease-pop. */
+     overshoots a little (the tick of a copied value, a rejected field's tag landing on its line). Only a key springing back (below) uses it besides. */
   --ease-inout: cubic-bezier(.4, 0, .2, 1);
   --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms;
@@ -181,6 +181,15 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 [data-changed] .pingmark::after { animation: ping var(--t-ping) var(--ease-out); }
 /* A row that has just arrived: the same wash, in the accent, once. */
 .arrived { animation: wash var(--t-wash) var(--ease-out); }
+.arrived .pingmark::after { animation: ping var(--t-ping) var(--ease-out); }
+/* A list whose rows light an edge as you move along it (lib/ui/motion.ts `litrail`): the line slides from row to row. */
+.litlist { position: relative; }
+.litlist::after { content: ''; position: absolute; left: 0; top: 0; width: 2px; height: var(--lit-h, 0px); transform: translateY(var(--lit-top, 0px)); opacity: var(--lit-on, 0); background: var(--accent); pointer-events: none; transition: transform var(--t-base) var(--ease-out), height var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
+/* A bar of a timing chart draws itself from its start. */
+@keyframes grow-y {
+  from { transform: scaleY(0); }
+}
+@keyframes grow-x { from { transform: scaleX(0); } }
 /* A field the server rejected, drawn on its line of the body (CodeEditor): the bar of a picked line grows down from the top, the message tag lands with a small overshoot. */
 @keyframes fielderr-bar { from { transform: scaleY(0); transform-origin: top; } }
 @keyframes fielderr-tag { from { opacity: 0; transform: scale(.7); } }
@@ -260,15 +269,44 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   --send-fill: linear-gradient(135deg, var(--send-a), var(--send-b));
   --send-glow: color-mix(in srgb, var(--send-b) 30%, transparent);
   --send-edge: inset 0 1px 0 rgb(255 255 255 / 0.25);
-  /* The everyday primary button: the accent running slightly toward the data colour, no glow. */
-  --primary-fill: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 72%, var(--data))); --on-primary: var(--on-accent);
+  /* The everyday primary button: the theme's accent, flat; its raised edge is the key's, below. */
+  --primary-fill: var(--accent); --on-primary: var(--on-accent);
 }
+/* Flowi's own dark and light themes fill their main buttons and switches with a rich blue, white on it; every other theme keeps its
+   accent. Links, tabs and selection stay the accent: that blue is too deep to read as words on a dark ground.
+   Before: the accent filled the button, a pale periwinkle with dark words in the dark theme. */
+:root:not([data-theme]), [data-theme='dark'], [data-theme='classic'], [data-theme='flowi-dark'], [data-theme='light'], [data-theme='flowi-light'] { --primary-fill: #446bef; --on-primary: #ffffff; }
 [data-send='violet'] { --send-a: #4c68e6; --send-b: #7a52c8; }
 [data-send='emerald'] { --send-a: #17805a; --send-b: #157a57; }
 [data-send='cyan'] { --send-a: #0b7894; --send-b: #3a62d6; }
 /* An outline: the accent on its own tint, with a soft glow. */
 [data-send='outline'] { --send-fill: var(--tint-accent); --on-send: var(--accent); --send-glow: color-mix(in srgb, var(--accent) 35%, transparent); --send-edge: inset 0 0 0 1px var(--accent); }
 :root[data-theme='high-contrast'], :root[data-theme='high-contrast'][data-send] { --on-accent: #000; --act-send: var(--accent); --act-receive: var(--accent); --act-both: var(--accent); --on-act: #000; --send-fill: var(--accent); --on-send: #000; --send-glow: transparent; --send-edge: inset 0 0 0 1px var(--text); }
+
+/* A key: a button with a raised edge that goes down when pressed, springs back and leaves a ring (lib/ui/press puts
+   .down and .ring on it, so a quick click is still seen). key-accent and key-send are the filled ones; key-lit is a
+   filled one that brings its own edge colour. It moves by `translate` and `scale`, so a component's `transform` stays.
+   Before: the main buttons were flat blocks that only brightened, and a click barely showed. */
+:where(button.key) { position: relative; }
+:root button.key:not(:disabled) {
+  box-shadow: inset 0 0 0 99px var(--key-wash, transparent), var(--key-edge, inset 0 0 0 1px var(--line)), 0 var(--key-depth, 3px) 0 var(--key-side, color-mix(in srgb, var(--text) 18%, var(--bg))), 0 8px 16px var(--key-glow, transparent);
+  transition: translate var(--t-slow) var(--ease-pop), scale var(--t-slow) var(--ease-pop), box-shadow var(--t-base) var(--ease-out), background-color var(--t-fast) var(--ease-out);
+}
+:root button.key.small { --key-depth: 2px; }
+:root button.key.key-accent { --key-edge: inset 0 1px 0 var(--shine); --key-side: color-mix(in srgb, var(--primary-fill) 55%, black); --key-hover-glow: color-mix(in srgb, var(--primary-fill) 55%, transparent); --key-ring: var(--primary-fill); }
+:root button.key.key-send { --key-edge: var(--send-edge); --key-side: color-mix(in srgb, var(--send-b) 55%, black); --key-hover-glow: var(--send-glow); }
+:root button.key.key-lit { --key-edge: var(--send-edge); }
+/* Hovering shades the face and lights the floor under a filled key; it stays where it is. */
+:root button.key:is(.key-accent, .key-send, .key-lit):not(:disabled, .loading):hover { --key-wash: color-mix(in srgb, var(--text) 10%, transparent); --key-glow: var(--key-hover-glow); }
+:root button.key:not(:disabled):active { transform: none; }
+:root button.key.pressed:not(:disabled) { translate: 0 2px; box-shadow: inset 0 0 0 1px var(--accent); }
+:root button.key.key.down:not(:disabled) {
+  translate: 0 var(--key-depth, 3px); scale: .96; transition: none;
+  box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.35), inset 0 0 0 99px rgb(0 0 0 / 0.14), var(--key-edge, inset 0 0 0 1px var(--line));
+}
+button.key.ring::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 2px var(--key-ring, var(--accent)); animation: keyring var(--t-ping) var(--ease-out) forwards; }
+:root button.key.key-send { --key-ring: var(--send-b); }
+@keyframes keyring { to { inset: -10px; opacity: 0; } }
 
 /* Syntax colours for code (bodies, messages, schemas, snippets): lib/code/highlight.ts and the code editor mark
    text with tok-* classes. Templates use --literal, as they do in the address field. */

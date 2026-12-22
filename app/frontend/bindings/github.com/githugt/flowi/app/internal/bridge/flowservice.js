@@ -1021,6 +1021,18 @@ export function RunSteps(node, id) {
 }
 
 /**
+ * RunTimelineOf reads the saved run id of the flow as the Runs tab draws it.
+ * @param {string} node
+ * @param {string} id
+ * @returns {$CancellablePromise<$models.SavedTimelineView>}
+ */
+export function RunTimelineOf(node, id) {
+    return $Call.ByID(3050849246, node, id).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType25($result);
+    }));
+}
+
+/**
  * Running lists the nodes whose flow is running, so the window can ask before it closes them.
  * @returns {$CancellablePromise<string[]>}
  */
@@ -1153,7 +1165,7 @@ export function SelectAll(node) {
  */
 export function Sequence(node, others) {
     return $Call.ByID(1938749126, node, others).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType26($result);
     }));
 }
 
@@ -1487,7 +1499,7 @@ export function SetValues(node, rows) {
  */
 export function Source(node) {
     return $Call.ByID(1216649946, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType26($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1498,7 +1510,7 @@ export function Source(node) {
  */
 export function StandaloneArazzo(node) {
     return $Call.ByID(387293967, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1591,7 +1603,7 @@ export function Ungroup(node, step) {
  */
 export function WireChoices(node, $from, to) {
     return $Call.ByID(252791798, node, $from, to).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType28($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1605,7 +1617,7 @@ export function WireChoices(node, $from, to) {
  */
 export function WirePreview(node, $from, path) {
     return $Call.ByID(2928313070, node, $from, path).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType30($result);
     }));
 }
 
@@ -1620,7 +1632,7 @@ export function WirePreview(node, $from, path) {
  */
 export function WireTargets(node, $from, kind) {
     return $Call.ByID(421071552, node, $from, kind).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType31($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1673,10 +1685,11 @@ const $$createType21 = canvas$0.Slot.createFrom;
 const $$createType22 = $models.RunReportView.createFrom;
 const $$createType23 = $models.MatrixView.createFrom;
 const $$createType24 = $models.SavedRunView.createFrom;
-const $$createType25 = $models.SequenceView.createFrom;
-const $$createType26 = $models.FlowSourceView.createFrom;
-const $$createType27 = $models.StandaloneView.createFrom;
-const $$createType28 = $models.WireChoices.createFrom;
-const $$createType29 = $models.WirePreviewView.createFrom;
-const $$createType30 = $models.WireTargetView.createFrom;
-const $$createType31 = $Create.Array($$createType30);
+const $$createType25 = $models.SavedTimelineView.createFrom;
+const $$createType26 = $models.SequenceView.createFrom;
+const $$createType27 = $models.FlowSourceView.createFrom;
+const $$createType28 = $models.StandaloneView.createFrom;
+const $$createType29 = $models.WireChoices.createFrom;
+const $$createType30 = $models.WirePreviewView.createFrom;
+const $$createType31 = $models.WireTargetView.createFrom;
+const $$createType32 = $Create.Array($$createType31);

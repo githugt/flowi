@@ -20,9 +20,10 @@
   .framed { padding: 0 var(--sp-3) 0 var(--sp-2); min-height: var(--ctl-h); font-weight: var(--fw-strong); background: var(--raised); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
   .framed:hover:not(:disabled) { background: var(--raised-3); }
   .track { flex: none; width: 28px; height: 16px; border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); display: flex; align-items: center; padding: var(--sp-0-5); box-sizing: border-box; transition: background var(--t-fast) var(--ease-out); }
-  .on .track { background: var(--accent); box-shadow: none; }
+  .on .track { background: var(--primary-fill); box-shadow: none; }
   .ok.on .track { background: var(--ok); }
-  .on .knob { background: var(--on-accent); transform: translateX(12px); }
+  .on .knob { background: var(--on-primary); transform: translateX(12px); }
+  .ok.on .knob { background: var(--on-accent); }
   @media (forced-colors: active) { .track { box-shadow: none; border: 2px solid ButtonText; } .on .track { background: Highlight; border-color: Highlight; } .knob { background: ButtonText; } .on .knob { background: HighlightText; } }
   .knob { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform var(--t-fast) var(--ease-out); }
   .toggle:focus-visible .track { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -37,14 +37,17 @@ const inspection = (baselineId: string) => ({
 
 const view = (patch: Partial<FlowView['run']> = {}, selected = '') => ({ node: NODE, selected, run: { running: false, runId: 'r2', statuses: {}, results: {}, timeline: [], ...patch } }) as unknown as FlowView
 
+// A saved run as Go lists it; the dock reads only what each test gives.
+const saved = (r: { id: string; status: string; failed: boolean; label: string; counted: boolean }) => ({ day: '', clock: '', took: '', ms: 0, env: '', source: 'you', who: 'you', note: '', failedStep: '', at: 0, of: 0, ...r })
+
 beforeEach(() => {
   fake.reset()
   // What the inspector was set to is kept by flow (so the footer finds it as left): each test starts from the defaults.
   setDockPrefs(NODE, { compare: 'green', filter: 'all', tab: 'io' })
   app.history[NODE] = [
-    { id: 'r2', status: 'failed', failed: true, label: 'failed · 12:41:07', counted: true },
-    { id: 'part', status: 'passed', failed: false, label: 'passed · 12:30:00 · part of the flow', counted: false },
-    { id: 'r1', status: 'passed', failed: false, label: 'passed · yesterday', counted: true },
+    saved({ id: 'r2', status: 'failed', failed: true, label: 'failed · 12:41:07', counted: true }),
+    saved({ id: 'part', status: 'passed', failed: false, label: 'passed · 12:30:00 · part of the flow', counted: false }),
+    saved({ id: 'r1', status: 'passed', failed: false, label: 'passed · yesterday', counted: true }),
   ]
   fake.answer('FlowService.InspectRun', (_node: string, _id: string, baseline: string) => inspection(baseline))
   fake.answer('FlowService.InspectStep', () => ({ sent: [line('same', 'GET https://x.test/list')], received: [line('del', '  "sku": "MUG-01"'), line('add', '  "sku": "TEE-XL"')], checks: [], problems: [], vars: [], hasVars: false, sentFull: false, hasRequest: false, outcomes: [{ name: 'created', to: ['pay'], dangling: false }], extracted: [] }))
@@ -203,7 +206,7 @@ describe('edit and re-run from a step', () => {
   })
 
   it('Given a part run Then the dock says it never counts as a green run, and the editor wires the re-run to the menu', async () => {
-    app.history[NODE] = [{ id: 'r2', status: 'passed', failed: false, label: 'passed · part of the flow', counted: false }, ...app.history[NODE].slice(1)]
+    app.history[NODE] = [saved({ id: 'r2', status: 'passed', failed: false, label: 'passed · part of the flow', counted: false }), ...app.history[NODE].slice(1)]
     render(RunDock, { view: view(), run: LIVE, onselect: () => {} })
 
     await screen.findByText('This run covered part of the flow, so it never counts as a green run.')
@@ -286,13 +289,14 @@ describe('where the run dock is offered', () => {
   })
 
   // Before: the flow toolbar had an "Inspect run" button of its own, a second way in beside the Runs tab and the menu.
-  it('Given the editor and the Runs tab Then the Runs tab has the prominent button, and the toolbar has none beside the menu entry', () => {
+  it('Given the editor and the Runs tab Then the Runs tab offers Inspect on the open latest run, and the toolbar has none beside the menu entry', () => {
     expect(editor).not.toContain('inspectLabel')
     expect(editor).not.toContain('toggleInspector(node, panels.inspector ?? LIVE)')
     expect(editor).toContain("label: 'Inspect the last run'")
     expect(editor).toContain('Inspect run</Button>')
-    expect(runs).toMatch(/<Button variant="primary"[^>]*onclick=\{\(\) => toggleInspector\(view\.node, runs\[0\]\.id\)\}>/)
-    expect(runs).toContain('Inspect latest run</Button>')
+    // Before: a big "Inspect latest run" button headed the tab; now the latest run is open and carries the way into its requests and responses.
+    expect(runs).toContain("chosen === undefined ? (runs[0]?.id ?? '')")
+    expect(runs).toContain('>Requests and responses</Button>')
   })
 
   it('Given the footer Then its Open request button opens the request the selected step calls, and Edit and re-run reaches the editor\'s run menu', () => {

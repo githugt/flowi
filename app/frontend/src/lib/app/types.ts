@@ -100,6 +100,26 @@ export type PartView = Opt<bridge.PartView, 'lines' | 'rows' | 'code' | 'lang' |
 export type TestView = Opt<bridge.TestView, 'detail'>
 
 export type NodeData = Opt<bridge.NodeData, 'size' | 'table'>
+export interface RunOverview {
+  passed: number
+  total: number
+  median: string
+  medianMs: number
+  flaky: boolean
+}
+export interface RunFailing {
+  runId: string
+  step: string
+  name: string
+  at: number
+  of: number
+  reason: string
+  change: string
+  latest: number
+  lastPassed: number
+}
+export type SavedTimeline = bridge.SavedTimelineView
+export type ValueChip = bridge.ValueView
 
 /** One finding of the response check (validate_responses): a status, content type or body the API description does not document. */
 export type ConformanceFinding = vm.ConformanceFinding
@@ -107,11 +127,22 @@ export type ConformanceFinding = vm.ConformanceFinding
 export interface HistoryRow {
   label: string
   status: string
-  /** The run failed, errored or was aborted (Go decides). */
+  /** Go's answer: the run failed, errored or was aborted. */
   failed: boolean
   id: string
-  /** A run of the flow itself, not a part of it or a check: only those can be the last green run. */
-  counted: boolean
+  counted?: boolean
+  // What the Runs tab draws of the run (bridge.HistoryRow): Go words all of it.
+  day: string
+  clock: string
+  took: string
+  ms: number
+  env: string
+  source: string
+  who: string
+  note: string
+  failedStep: string
+  at: number
+  of: number
 }
 
 export type RunComparison = bridge.RunComparisonView

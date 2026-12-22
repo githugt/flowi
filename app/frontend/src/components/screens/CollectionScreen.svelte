@@ -359,7 +359,7 @@
                     {@render reading(e.impact, e.drift)}
                     {#if e.statuses.length}
                       <dt>Responses</dt>
-                      <dd class="codes">{#each e.statuses as s (s.status)}<span class="chip" class:seen={s.seen} title={s.seen ? 'A saved run got this status' : 'No saved run got this status'}>{s.status}</span>{/each}{#if e.unread} <span class="muted">{e.unread} fields unread</span>{/if}</dd>
+                      <dd class="codes">{#each e.statuses as s (s.status)}<span class="chip" class:seen={s.seen} title={s.seen ? 'A saved run got this status' : 'No saved run got this status'}>{s.status}</span>{/each}{#if e.unread}{' '}<span class="muted">{e.unread} fields unread</span>{/if}</dd>
                     {/if}
                   </dl>
                 </div>

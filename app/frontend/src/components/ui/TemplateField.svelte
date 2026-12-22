@@ -260,7 +260,7 @@
       {onkeydown}
     />
     {#if tip}
-      <div class="tip" role="tooltip" class:unset={!tip.hint.known} style:left={`${tip.left}px`}>{tip.hint.text}{#if cardNode} <span class="more">Alt+Enter for details</span>{/if}</div>
+      <div class="tip" role="tooltip" class:unset={!tip.hint.known} style:left={`${tip.left}px`}>{tip.hint.text}{#if cardNode}{' '}<span class="more">Alt+Enter for details</span>{/if}</div>
     {/if}
     <HiddenChars value={local} onclean={(t) => { local = t; oninput?.(t) }} />
     {#if open}

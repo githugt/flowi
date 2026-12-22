@@ -1,35 +1,52 @@
 <script lang="ts">
   import RunBars from './RunBars.svelte'
+  import RunSteps from './RunSteps.svelte'
   import EmptyState from '../display/EmptyState.svelte'
   import Button from '../ui/Button.svelte'
-  import Select from '../ui/Select.svelte'
   import Icon from '../display/Icon.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import Skeleton from '../display/Skeleton.svelte'
   import DiffLines from '../code/DiffLines.svelte'
   import { openExternal } from '$lib/app/openurl'
   import { FlowService, TracingService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from '$lib/app/app.svelte'
   import { errorText } from '$lib/app/errors'
-  import type { DiffView, FlowView, RunComparison } from '$lib/app/types'
-  import { statusMark } from '$lib/tree/statusmark'
-  import { lastGreenIndex } from '$lib/run/lastgreen'
+  import type { DiffView, FlowView, HistoryRow, RunComparison } from '$lib/app/types'
   import { plural } from '$lib/format/plural'
   import { ui } from '$lib/app/ui.svelte'
   import { arrived, row } from '$lib/ui/motion'
+  import { flowActions } from '$lib/flow/flowactions'
   import { inspectorOpen, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel, toggleShownRun } from '$lib/run/runpanels.svelte'
 
   let { view }: { view: FlowView } = $props()
   const runs = $derived(app.history[view.node] ?? [])
-  // Two runs are compared: from (the earlier) and to. Clicking a run in the list makes it "from" and
-  // compares it with the latest; the two lists change either end.
-  let from = $state(-1)
-  let to = $state(0)
+  const totals = $derived(app.trends[view.node])
+  const overview = $derived(totals?.overview)
+  const failing = $derived(totals?.failing?.step ? totals.failing : undefined)
+  // The bars are the latest runs of the flow itself, oldest first, as Go counts them.
+  const barIds = $derived(runs.filter((r) => r.counted !== false).slice(0, totals?.bars?.length ?? 0).reverse().map((r) => r.id))
+
+  // The latest run is open until another is, or it is closed.
+  let chosen = $state<string | null | undefined>(undefined)
+  const openId = $derived(chosen === undefined ? (runs[0]?.id ?? '') : (chosen ?? ''))
+
+  const filters = ['All', 'Failed', 'Mine', 'Scheduled'] as const
+  let filter = $state<(typeof filters)[number]>('All')
+  const keeps: Record<(typeof filters)[number], (r: HistoryRow) => boolean> = {
+    All: () => true,
+    Failed: (r) => r.failed,
+    Mine: (r) => r.source === 'you',
+    Scheduled: (r) => r.source === 'schedule',
+  }
+  const shownRuns = $derived(runs.filter(keeps[filter]))
+
+  // The run waiting for a second one to be compared with, then the two compared: the earlier one is "from".
+  let waiting = $state('')
+  let pair = $state<{ from: string; to: string } | null>(null)
   let diff = $state<DiffView[]>([])
   let depth = $state<RunComparison | null>(null)
   let open = $state<string | null>(null)
   let problem = $state('')
-  // The run the last click chose: its buttons (steps, timeline, trace) show under it.
-  let picked = $state('')
   // The saved runs that come when the tab opens are not "made": only a run that arrives after them is eased in.
   let seen = $state('')
   $effect(() => {
@@ -51,31 +68,55 @@
     FlowService.LoadHistory(view.node)
   })
 
-  async function compare(a: number, b: number) {
-    from = a
-    to = b
+  const indexOf = (id: string) => runs.findIndex((r) => r.id === id)
+  const changedBody = (step: string) => !!depth?.steps?.[step]
+  const changes = $derived(diff.filter((d) => d.changed || changedBody(d.step)))
+  const nameOf = (id: string) => {
+    const r = runs[indexOf(id)]
+    return r ? `${r.day} ${r.clock}` : ''
+  }
+
+  async function compare(a: string, b: string) {
+    // Runs are newest first, so the earlier of the two has the larger index.
+    const [from, to] = indexOf(a) >= indexOf(b) ? [a, b] : [b, a]
+    waiting = ''
+    pair = { from, to }
     open = null
     depth = null
+    diff = []
     problem = ''
-    if (a < 0 || a === b) {
-      diff = []
-      return
-    }
-    diff = (await FlowService.CompareRuns(view.node, a, b))
     try {
-      depth = (await FlowService.CompareRunDetail(view.node, a, b))
+      diff = await FlowService.CompareRuns(view.node, indexOf(from), indexOf(to))
+      depth = await FlowService.CompareRunDetail(view.node, indexOf(from), indexOf(to))
     } catch (e) {
       problem = errorText(e)
     }
   }
-  const changedBody = (step: string) => !!depth?.steps?.[step]
 
-  // The list changes under a comparison when runs go, so the picked runs and what was shown for them are let go.
+  // What a run is usually compared with, by name; any other is picked in the list.
+  function compareMenu(e: MouseEvent, id: string) {
+    const at = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const older = runs.slice(indexOf(id) + 1)
+    const before = older[0]
+    const passed = older.find((r) => r.status === 'passed')
+    ui.openMenu(at.left, at.bottom, [
+      { label: before ? `The run before it · ${before.day} ${before.clock}` : 'The run before it', disabled: !before, run: () => void compare(id, before!.id) },
+      { label: passed ? `The last run that passed · ${passed.day} ${passed.clock}` : 'The last run that passed', disabled: !passed, run: () => void compare(id, passed!.id) },
+      { label: 'Another run…', disabled: runs.length < 2, run: () => ((waiting = id), (filter = 'All')) },
+    ])
+  }
+
+  // A click on a run opens it, or, while one waits to be compared, compares the two.
+  function pick(id: string) {
+    if (waiting && waiting !== id) void compare(waiting, id)
+    else chosen = openId === id ? null : id
+  }
+
+  // The list changes under a comparison when runs go, so what was picked and shown for it is let go.
   function forgetPicks() {
-    from = -1
-    to = 0
-    diff = []
-    depth = null
+    waiting = ''
+    pair = null
+    chosen = undefined
     open = null
     problem = ''
   }
@@ -92,175 +133,182 @@
   }
   function runMenu(e: MouseEvent, id: string) {
     e.preventDefault()
-    picked = id
     ui.openMenu(e.clientX, e.clientY, [
-      { label: 'Show on canvas', checked: shown === id, run: () => toggleShownRun(view.node, id) },
+      { label: shown === id ? 'Stop showing on canvas' : 'Show on canvas cards', run: () => toggleShownRun(view.node, id) },
       { label: 'Steps', checked: panels.steps === id, run: () => toggleRunPanel(view.node, 'steps', id) },
       { label: 'Timeline', checked: panels.timeline === id, run: () => toggleRunPanel(view.node, 'timeline', id) },
-      { label: 'Inspect', checked: inspectorOpen(view.node, id), run: () => toggleInspector(view.node, id) },
+      { label: 'Requests and responses', checked: inspectorOpen(view.node, id), run: () => toggleInspector(view.node, id) },
+      { label: 'Compare with another run…', run: () => ((waiting = id), (filter = 'All')) },
       { label: '', separator: true, run: () => {} },
       { label: 'Clear this run', run: () => clearOne(id) },
       { label: 'Clear all runs…', run: clearAll },
     ])
   }
 
-  // When the latest run went wrong, the run to blame is the last one that worked: it is compared at once, and the card
-  // says so. It is done once for each latest run, so a comparison the person picks is not replaced.
-  const green = $derived(lastGreenIndex(runs))
-  let autoFor = ''
-  $effect(() => {
-    const latest = runs[0]?.id ?? ''
-    if (latest && green > 0 && autoFor !== latest) {
-      autoFor = latest
-      void compare(green, 0)
-    }
-  })
+  // It asks what any run asks (a protected environment, the inputs): the editor's Run menu does the running.
+  const rerun = (step: string, run: string) => flowActions(view.node)?.rerun(step, {}, run)
 </script>
 
 <div>
-  <!-- The run inspector is opened from here: a button you cannot miss at the top of the tab, not in the flow's toolbar.
-       Before: it was a ghost button on the list header, and for a while a second one in the flow's toolbar. -->
-  {#if runs.length}
-    <div class="inspect">
-      <Button variant="primary" title="Open the latest run in the run inspector in the footer: what happened, and what changed since the last run that passed" onclick={() => toggleInspector(view.node, runs[0].id)}><Icon name="search" size="sm" /> Inspect latest run</Button>
-      <p>What happened in the last run, and what changed since a run last passed.</p>
+  {#if view.run.error}<p class="err">{view.run.error}</p>{/if}
+
+  {#if failing}
+    <div class="failing" role="status">
+      <div class="top"><strong>Failing at {failing.name}</strong><span>step {failing.at} of {failing.of}</span></div>
+      {#if failing.reason}<div class="why">{failing.reason}</div>{/if}
+      <p>{failing.change}</p>
+      <div class="acts">
+        <Button small variant="primary" disabled={view.run.running} title="Run again from {failing.name}, reading the earlier steps from that run" onclick={() => rerun(failing.step, failing.runId)}>Re-run from {failing.name}</Button>
+        {#if failing.lastPassed >= 0}<Button small title="Compare it with the last run that passed" onclick={() => compare(runs[failing.lastPassed].id, failing.runId)}>What changed</Button>{/if}
+      </div>
     </div>
   {/if}
-  {#if view.run.summary || view.run.error}
-    <p class:err={!!view.run.error} class="last">{view.run.error || view.run.summary}</p>
-  {/if}
-  {#if app.trends[view.node]?.bars?.length}
-    <RunBars bars={app.trends[view.node].bars} />
-    <p class="trend" title="How long the latest runs usually take">{app.trends[view.node].trend}</p>
-    {#if app.trends[view.node].slowNote}<p class="muted">{app.trends[view.node].slowNote}</p>{/if}
-  {/if}
-  {#if green > 0}
-    <p class="since" role="status">
-      <strong>The latest run went wrong.</strong> Since the last run that passed ({runs[green].label}):
-      <Button small variant="ghost" onclick={() => compare(green, 0)}>Compare with it</Button>
-    </p>
-  {/if}
+
   <!-- Until the saved runs have been read the flow has no list at all, which is not the same as an empty one. -->
   {#if !app.history[view.node]}
     <Skeleton rows={3} label="Reading the saved runs" />
   {:else if !runs.length}
     <EmptyState icon="clock" title="No saved runs yet" hint="Each run of this flow is kept here, so two runs can be compared." compact />
-  {/if}
-  {#if runs.length}
-    <div class="listhead">
+  {:else}
+    {#if overview?.total}
+      <div class="sum"><span><strong>{overview.passed} of {overview.total}</strong> passed{overview.median ? ` · median ${overview.median}` : ''}</span>{#if overview.flaky}<span class="muted" title="It has both passed and failed, more than once">flaky</span>{/if}</div>
+    {/if}
+    {#if totals?.bars?.length}
+      <RunBars bars={totals.bars} ids={barIds} selected={openId} medianMs={overview?.medianMs ?? 0} onpick={(id) => { filter = 'All'; chosen = id }} />
+    {/if}
+    {#if totals?.slowNote}<p class="muted">{totals.slowNote}</p>{/if}
+
+    <div class="filters">
+      <Segmented items={filters.map((f) => ({ id: f, label: f }))} value={filter} onpick={(f) => (filter = f as typeof filter)} label="Which runs" />
+    </div>
+
+    {#if waiting}
+      <div class="note" role="status"><span>Pick a run to compare with {nameOf(waiting)}.</span><Button small variant="link" onclick={() => (waiting = '')}>Cancel</Button></div>
+    {/if}
+    {#if pair}
+      <section class="compare">
+        <div class="top"><strong>{nameOf(pair.from)} → {nameOf(pair.to)}</strong><Button small variant="link" onclick={() => (pair = null)}>Close</Button></div>
+        {#if problem}<p class="err">{problem}</p>{/if}
+        {#if changes.length}
+          <table>
+            <tbody>
+              {#each changes as d (d.step)}
+                <tr>
+                  <td>{d.name || d.step}</td>
+                  <td class="muted">{d.before || '–'}</td>
+                  <td>→</td>
+                  <td>{d.after || '–'}</td>
+                  <td class="gap">{#if changedBody(d.step)}<Button variant="link" small aria-expanded={open === d.step} title="Its outputs differ: click to see how" onclick={() => (open = open === d.step ? null : d.step)}>outputs</Button>{/if}</td>
+                </tr>
+                {@const lines = depth?.steps?.[d.step]}
+                {#if open === d.step && lines}
+                  <tr><td colspan="5"><DiffLines {lines} label={`Outputs of ${d.name || d.step}, line by line`} /></td></tr>
+                {/if}
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+        {#if diff.length}<p class="muted">{plural(diff.length - changes.length, 'step')} ended the same way.</p>{/if}
+        {#if depth?.vars?.length}
+          <h5>Variables that ended differently</h5>
+          <table>
+            <tbody>
+              {#each depth.vars as v (v.name)}
+                <tr><td>{v.name}</td><td class="val">{v.hadBefore ? v.before : '–'}</td><td>→</td><td class="val">{v.hadAfter ? v.after : '–'}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+      </section>
+    {/if}
+
+    <!-- A run that was just made opens its place at the top and a cleared one closes its gap; the list read for the first time does not. -->
+    {#each shownRuns as r, i (r.id)}
+      <div class="runitem" in:row={{ quiet: seen !== view.node }} out:row use:arrived={{ quiet: seen !== view.node }}>
+        {#if r.day !== shownRuns[i - 1]?.day}<h5>{r.day}</h5>{/if}
+        <div class="runrow">
+  <button class="run" class:active={openId === r.id || waiting === r.id} aria-expanded={openId === r.id} title={r.label} onclick={() => pick(r.id)} oncontextmenu={(e) => runMenu(e, r.id)}>
+            <span class="line">
+              <span class="dot {r.status}" role="img" aria-label={r.status || 'did not finish'}></span>
+              <strong>{r.clock}</strong>
+              <span class="note-text" class:bad={r.failed}>{r.note}</span>
+              {#if shown === r.id}<span class="tag">on canvas</span>{/if}
+              <!-- While picking, the duration makes room for the button, so how the run went stays readable. -->
+            {#if !waiting}<span class="muted">{r.took}</span>{/if}
+            </span>
+            {#if r.at}
+              <span class="reach" title="Stopped at step {r.at} of {r.of}">
+                <span class="track"><i style:width="{((r.at - 1) / r.of) * 100}%"></i><em style:left="{((r.at - 1) / r.of) * 100}%"></em></span>
+                <small>{r.at} of {r.of}</small>
+              </span>
+            {/if}
+          </button>
+          {#if waiting && waiting !== r.id}<Button small aria-label="Compare the run of {r.day} {r.clock}" onclick={() => void compare(waiting, r.id)}>Pick</Button>{/if}
+        </div>
+        {#if openId === r.id}
+          <div class="detail">
+            <p class="muted">{r.env ? `${r.env} · ` : ''}started by {r.who}</p>
+            {#key r.id}<RunSteps node={view.node} run={r.id} />{/key}
+            <div class="acts">
+              <!-- One run at a time is drawn on the canvas, so this is a button that says which way it goes, not a box to tick. -->
+              <Button small pressed={shown === r.id} title="Each card on the canvas takes the colour and the result of what this run did there; nothing runs" onclick={() => toggleShownRun(view.node, r.id)}>{shown === r.id ? 'Stop showing on canvas' : 'Show on canvas cards'}</Button>
+              <Button small pressed={inspectorOpen(view.node, r.id)} title="Each step's request, response and timing, in the run inspector at the foot of the window" onclick={() => toggleInspector(view.node, r.id)}>Requests and responses</Button>
+              <Button small aria-haspopup="menu" title="See what differs between this run and another" onclick={(e) => compareMenu(e, r.id)}>Compare <Icon name="chevd" size="xs" /></Button>
+              {#if r.failedStep}<Button small disabled={view.run.running} title="Run again from the step that failed, reading the earlier steps from this run" onclick={() => rerun(r.failedStep, r.id)}>Re-run from failure</Button>{/if}
+              {#if traces[r.id]}<Button small title="Open this run's trace in your tracing tool" onclick={() => openExternal(traces[r.id])}>Open trace</Button>{/if}
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/each}
+    {#if !shownRuns.length}<p class="muted">No runs match this filter.</p>{/if}
+
+    <div class="foot">
       <span>{plural(runs.length, 'saved run')}</span>
       <Button small variant="ghost" danger title="Delete every saved run of this flow" onclick={clearAll}>Clear all</Button>
     </div>
   {/if}
-  <!-- A run that was just made opens its place at the top and a cleared one closes its gap; the list read for the first time does not. -->
-  {#each runs as r, i (r.id)}
-   <div class="runitem" in:row={{ quiet: seen !== view.node }} out:row use:arrived={{ quiet: seen !== view.node }}>
-    <div class="runrow" role="presentation" oncontextmenu={(e) => runMenu(e, r.id)}>
-      <button class="run" class:active={i === from || i === to} onclick={() => { picked = r.id; void compare(i, 0) }}>
-        <span class="dot {r.status}" role="img" aria-label={r.status} title={r.status}>{statusMark(r.status)}</span>{r.label}{i === 0 ? ' (latest)' : ''}
-      </button>
-    </div>
-    {#if picked === r.id || panels.steps === r.id || panels.timeline === r.id || panels.inspector === r.id || shown === r.id}
-      <div class="acts">
-        <Button small variant="ghost" pressed={shown === r.id} title="Draw this run on the canvas: each card takes the colour and the box of what the run did there" onclick={() => toggleShownRun(view.node, r.id)}>Show on canvas</Button>
-        <Button small variant="ghost" pressed={panels.steps === r.id} title="List this run's steps: status, result and duration" onclick={() => toggleRunPanel(view.node, 'steps', r.id)}>Steps</Button>
-        <Button small variant="ghost" pressed={panels.timeline === r.id} title="Show this run as a timeline: when each step started and how long it took" onclick={() => toggleRunPanel(view.node, 'timeline', r.id)}>Timeline</Button>
-        <Button small variant="ghost" pressed={inspectorOpen(view.node, r.id)} title="Open this run in the run inspector in the footer, read against the last run that passed" onclick={() => toggleInspector(view.node, r.id)}>Inspect</Button>
-        {#if traces[r.id]}<Button small variant="ghost" title="Open this run's trace in your tracing tool" onclick={() => openExternal(traces[r.id])}>Open trace</Button>{/if}
-      </div>
-    {/if}
-   </div>
-  {/each}
-  {#if from >= 0 && from !== to}
-    <h5>Compare</h5>
-    <div class="pick">
-      <Select fill label="Earlier run" value={from} onchange={(e) => compare(Number(e.currentTarget.value), to)}>
-        {#each runs as r, i}<option value={i}>{r.label}{i === 0 ? ' (latest)' : ''}</option>{/each}
-      </Select>
-      <span>→</span>
-      <Select fill label="Later run" value={to} onchange={(e) => compare(from, Number(e.currentTarget.value))}>
-        {#each runs as r, i}<option value={i}>{r.label}{i === 0 ? ' (latest)' : ''}</option>{/each}
-      </Select>
-    </div>
-    {#if problem}<p class="err">{problem}</p>{/if}
-    <table>
-      <tbody>
-        {#each diff as d}
-          <tr class:changed={d.changed} class:body={changedBody(d.step)} onclick={() => changedBody(d.step) && (open = open === d.step ? null : d.step)}>
-            <td>{d.name || d.step}</td>
-            <td>{d.before || '–'}</td>
-            <td>→</td>
-            <td>{d.after || '–'}</td>
-            <td class="gap">{d.gap}{#if changedBody(d.step)}<span class="chev"><Button variant="link" small aria-expanded={open === d.step} title="Its outputs differ: click to see how" onclick={(e) => { e.stopPropagation(); open = open === d.step ? null : d.step }}><Icon name={open === d.step ? 'chevd' : 'chevr'} size="xs" /> outputs</Button></span>{/if}</td>
-          </tr>
-          {@const lines = depth?.steps?.[d.step]}
-          {#if open === d.step && lines}
-            <tr class="lines"><td colspan="5">
-              <DiffLines {lines} label={`Outputs of ${d.name || d.step}, line by line`} />
-            </td></tr>
-          {/if}
-        {/each}
-      </tbody>
-    </table>
-    {#if depth?.vars?.length}
-      <h5>Variables that ended differently</h5>
-      <table>
-        <tbody>
-          {#each depth.vars as v}
-            <tr class="changed">
-              <td>{v.name}</td>
-              <td class="val">{v.hadBefore ? v.before : '–'}</td>
-              <td>→</td>
-              <td class="val">{v.hadAfter ? v.after : '–'}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
-  {/if}
 </div>
 
 <style>
-  .muted, .last { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
-  .since { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--fail-t); }
-  .trend { margin: 0 0 var(--sp-2); font-family: var(--mono); font-size: var(--fs-sm); }
-  .listhead { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
-  .listhead > span { flex: 1; }
-  .inspect { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
-  .inspect :global(button) { width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: var(--sp-1-5); }
-  .inspect p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
+  .err { color: var(--fail-text); font-size: var(--fs-sm); margin: 0 0 var(--sp-2); }
+  .failing { margin: 0 0 var(--sp-3); padding: var(--sp-2-5); border: 1px solid var(--fail); border-radius: var(--r-lg); background: var(--fail-t); font-size: var(--fs-sm); }
+  .failing p { margin: var(--sp-1) 0 var(--sp-2); color: var(--muted); }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+  .failing .top strong { color: var(--fail-text); }
+  .why { margin-top: var(--sp-1); font-family: var(--mono); word-break: break-word; }
+  .sum { display: flex; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-1-5); font-size: var(--fs-sm); }
+  .filters { margin: var(--sp-2) 0 var(--sp-1); }
+  .note { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-2); border-radius: var(--r-md); background: var(--tint-sel); font-size: var(--fs-sm); }
+  .compare { margin: var(--sp-1-5) 0; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--fs-sm); }
   /* The wrapper holds its own margins, so the height that opens and closes is the whole of the run's place. */
   .runitem { display: flow-root; }
-  .runrow { display: flex; align-items: center; gap: var(--sp-2); }
-  .runrow .run { flex: 1; min-width: 0; }
-  .acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-1) calc(var(--sp-6) + var(--sp-1)); }
-  .run {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    width: 100%;
-    text-align: left;
-    background: none;
-    border: 0;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-sm);
-    padding: var(--sp-1) var(--sp-1-5);
-    border-radius: var(--r-md);
-  }
+  h5 { margin: var(--sp-2-5) 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+  .run { display: block; flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); padding: var(--sp-1-5) var(--sp-2); border-radius: var(--r-md); }
   .run:hover { background: var(--tint-hover); }
   .run.active { background: var(--tint-sel); }
-  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); color: var(--bg); font-size: var(--fs-xs); font-weight: var(--fw-bold); line-height: 14px; text-align: center; flex: none; }
+  .line { display: flex; align-items: center; gap: var(--sp-2); }
+  .note-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+  .note-text.bad { color: var(--fail-text); }
+  .reach { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+  .track { flex: 1; position: relative; height: var(--sp-1); border-radius: var(--r-pill); background: var(--line); }
+  .track i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-pill); background: var(--ok); }
+  .track em { position: absolute; top: calc(var(--sp-0-5) * -1); width: var(--sp-2); height: var(--sp-2); border-radius: var(--r-pill); background: var(--fail); }
+  .reach small { color: var(--muted); font-size: var(--fs-sm); }
+  .detail { padding: var(--sp-1) var(--sp-2) var(--sp-2) calc(var(--sp-6) + var(--sp-1)); }
+  .acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+  /* Quiet dots on a rail, as on Home: the words beside each say how it went, so colour is not the only sign. */
+  .runrow { position: relative; display: flex; align-items: center; gap: var(--sp-1-5); }
+  .runrow::before { content: ''; position: absolute; left: var(--sp-2); top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .dot { position: relative; width: 8px; height: 8px; margin: 0 var(--sp-0-5) 0 calc(var(--sp-0-5) * -1); border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 3px var(--panel); flex: none; }
   .dot.passed { background: var(--ok); }
   .dot.failed, .dot.error, .dot.aborted { background: var(--fail); }
-  h5 { margin: var(--sp-2-5) 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
-  table { width: 100%; font-size: var(--fs-sm); border-collapse: collapse; }
+  .run[aria-expanded='true'] .dot { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+  .tag { flex: none; padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--tint-accent); color: var(--accent); font-size: var(--fs-sm); }
+  table { width: 100%; border-collapse: collapse; }
   td { padding: var(--sp-0-5) var(--sp-1); }
-  .changed td { color: var(--accent); }
-  .gap { color: var(--muted); text-align: right; }
-  .pick { display: flex; align-items: center; gap: var(--sp-1-5); margin-bottom: var(--sp-1-5); }
-  tr.body { cursor: default; }
-  tr.body:hover td { background: var(--tint-hover); }
-  .chev { margin-left: var(--sp-2); }
+  .gap { text-align: right; }
   .val { font-family: var(--mono); word-break: break-all; }
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
 </style>

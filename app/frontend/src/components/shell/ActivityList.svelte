@@ -92,7 +92,7 @@
         <span class="ind"><span class="dot done" class:ok={ok === true} class:fail={ok === false} aria-hidden="true"></span></span>
         <span class="vb">{#if f.verb}<Verb verb={f.verb} compact short />{/if}</span>
         <span class="name">{f.name}</span>
-        <span class="sub">{#if f.note}<span class="chip" class:ok={ok === true} class:fail={ok === false}>{f.note}</span> {/if}{hub.kindWord(f.kind)} · {hub.finishedNote(f)}</span>
+        <span class="sub">{#if f.note}<span class="chip" class:ok={ok === true} class:fail={ok === false}>{f.note}</span>{' '}{/if}{hub.kindWord(f.kind)} · {hub.finishedNote(f)}</span>
         <span class="acts"><Button small variant="ghost" disabled={!hub.reachable(f.node)} title={hub.reachable(f.node) ? `Go to ${f.name}` : `${f.name} is no longer open`} aria-label="Open {f.name}" onclick={() => go(f.node, f.name)}>Open</Button></span>
       </div>
     {/each}

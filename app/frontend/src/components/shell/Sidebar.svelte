@@ -349,7 +349,7 @@
           {#each rowsOf(s) as node, i (node.id)}
             <TreeItem {node} depth={0} section={s.id} flat={listed} pos={i + 1} size={rowsOf(s).length} tint={!listed && app.rainbow.length ? app.rainbow[i % app.rainbow.length] : ''} query={filterQuery} />
           {/each}
-          {#if s.id !== 'tools' && !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'} <Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
+          {#if s.id !== 'tools' && !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'}{' '}<Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
         </SidebarSection>
       {/each}
     {/if}

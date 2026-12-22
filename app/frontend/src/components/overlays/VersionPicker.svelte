@@ -38,7 +38,7 @@
 
 <div class="picker">
   <button class="btn" aria-haspopup="menu" aria-expanded={open} aria-label="Variant and scenario" title="The variant of this request, and the scenarios laid over it: the same request as a VIP customer, a slow one…" onclick={(e) => { if (button.direct) return onnew(); at = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); open = !open }}>
-    {#if button.prefix}<span class="muted">{button.prefix}</span> {/if}{button.text}{#if !button.direct} <span class="caret"><Icon name="chevd" size="xs" /></span>{/if}
+    {#if button.prefix}<span class="muted">{button.prefix}</span>{' '}{/if}{button.text}{#if !button.direct}{' '}<span class="caret"><Icon name="chevd" size="xs" /></span>{/if}
   </button>
   {#if open}<Menu {at} minWidth={200} label="Variant and scenario" items={menuItems} onclose={() => (open = false)} />{/if}
 </div>

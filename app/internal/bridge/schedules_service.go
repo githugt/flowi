@@ -96,16 +96,30 @@ func (s *SchedulesService) PreviewCron(cron, tz string) CronPreviewView {
 	return CronPreviewView{Words: p.Words, Next: nonNil(p.Next), Error: p.Error}
 }
 
+// RecentRunView is a run of a scheduled flow, for the list of what ran lately.
+type RecentRunView struct {
+	Schedule string `json:"schedule"`
+	Flow     string `json:"flow"` // "Collection › path"
+	Node     string `json:"node"` // the flow's tree node, "" when none matches
+	Run      string `json:"run"`
+	Status   string `json:"status"`
+	At       string `json:"at"` // when it started, local time
+}
+
 // SchedulesView is the scheduler mode.
 type SchedulesView struct {
-	Runner       RunnerView     `json:"runner"`
-	Schedules    []ScheduleView `json:"schedules"`
-	Flows        []FlowChoice   `json:"flows"`
-	Environments []string       `json:"environments"`
-	TriggerAddr  string         `json:"triggerAddr"`
-	HasToken     bool           `json:"hasToken"`
-	Error        string         `json:"error,omitempty"`
+	Runner       RunnerView      `json:"runner"`
+	Schedules    []ScheduleView  `json:"schedules"`
+	Recent       []RecentRunView `json:"recent"`
+	Flows        []FlowChoice    `json:"flows"`
+	Environments []string        `json:"environments"`
+	TriggerAddr  string          `json:"triggerAddr"`
+	HasToken     bool            `json:"hasToken"`
+	Error        string          `json:"error,omitempty"`
 }
+
+// recentRuns is how many runs the list of what ran lately holds.
+const recentRuns = 8
 
 // SchedulesService edits the cron schedules and the HTTP trigger's token, and
 // runs them while the window is open when asked to; `flowi serve` runs them
@@ -247,6 +261,11 @@ func (s *SchedulesService) view() SchedulesView {
 			sv.Running = s.app.flowRunning(sv.Node)
 		}
 		v.Schedules = append(v.Schedules, sv)
+	}
+	v.Recent = []RecentRunView{}
+	for _, r := range vm.RecentRuns(standings, recentRuns) {
+		mark := runMarksOf([]vm.RunMark{r.Mark})[0]
+		v.Recent = append(v.Recent, RecentRunView{Schedule: r.Schedule, Flow: r.Flow.Label(), Node: flowNodeOf(r.Flow, true), Run: mark.Run, Status: mark.Status, At: mark.At})
 	}
 	return v
 }

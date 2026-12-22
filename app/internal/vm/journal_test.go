@@ -196,3 +196,24 @@ func TestJournal_Given_the_same_run_id_under_two_flows_Then_the_entries_still_ha
 		t.Fatalf("entries %+v", got)
 	}
 }
+
+func TestJournal_Given_a_draft_with_a_name_or_an_id_in_its_address_Then_it_stays_recognisable(t *testing.T) {
+	// Before: a named draft was listed by its address, and an id in the path left only "•••" of that.
+	cols := journalCollections()
+	cols[0].Requests = []model.Request{
+		{Meta: model.Meta{ID: "R1", Name: "webhook site"}, Path: "untitled", Versions: []model.RequestVersion{{Label: "1", Method: "GET"}}},
+		{Meta: model.Meta{ID: "R2"}, Path: "untitled-2", Versions: []model.RequestVersion{{Label: "1", Method: "GET"}}},
+	}
+	named, bare := saved("s1", "R1", 200, time.Minute), saved("s2", "R2", 200, time.Hour)
+	named.Request.URL = "https://webhook.site/1f3c9a70-52e1-4c6b-9d0e-7a1b2c3d4e5f"
+	bare.Request.URL = named.Request.URL
+
+	got := vm.Journal(journalBackend(named, bare), cols, map[model.ID]bool{"C1": true}, nil, at())
+
+	if len(got) != 2 || got[0].Title != "webhook site" || got[1].Title != "webhook.site/•••" {
+		t.Fatalf("entries %+v", got)
+	}
+	if got[1].Address != "POST https://webhook.site/•••" && got[1].Address != "GET https://webhook.site/•••" {
+		t.Errorf("address %q", got[1].Address)
+	}
+}

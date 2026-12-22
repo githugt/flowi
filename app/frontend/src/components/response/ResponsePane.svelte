@@ -63,7 +63,7 @@
   import { baselineChoices, baselineName, isAnswered, isBaselineCode, pickBaseline } from '$lib/response/baseline'
   import { isPhase, phaseWords } from '$lib/request/sendline'
   import { buildMarks, changedPaths, changeSummary, moreNote, isSame, shortSummary } from '$lib/response/diffmarks'
-  import { folding, row as slideRow, tokenMs } from '$lib/ui/motion'
+  import { changed, dwell, folding, row as slideRow, tokenMs } from '$lib/ui/motion'
   import { readsBelow as readsInside, readsByPath } from '$lib/response/readmarks'
   import { resultTry } from '$lib/response/resulttry.svelte'
   import { resultsChip } from '$lib/response/resultlane'
@@ -190,6 +190,10 @@
     watch.observe(cardsEl)
     return () => watch.disconnect()
   })
+  // A step is one line, opened for what it is and how it went. A failed one starts open: its reason is what is looked for.
+  let openSteps = $state<Record<string, boolean>>({})
+  let overStep = $state('') // the step under a resting pointer
+
   // Cards the owner has folded, by heading; every card starts open.
   let foldedCards = $state(new Set<string>())
   function toggleCard(key: string) {
@@ -691,13 +695,23 @@
         {/if}
         {#if !folded}
           <ol class="timeline" in:slideRow out:slideRow>
-            {#each g.steps as row}
-              <li class="tl {row.state}" class:api={row.kind === 'api'} class:builtin={row.kind === 'builtin'}>
-                <span class="tick" aria-label={row.state}>{#if row.state === 'passed'}<Icon name="tick" size="sm" stroke={2.4} />{:else if row.state === 'failed'}<Icon name="cross" size="sm" stroke={2.4} />{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size="xs" />{:else if row.state === 'saved'}<Icon name="clock" size="xs" />{:else}<i class="idle" aria-hidden="true"></i>{/if}</span>
+            {#each g.steps as row, i}
+              {@const id = `${key}/${i}/${row.title}`}
+              {@const about = row.kind === 'api' ? `${row.method ?? ''} ${row.tip ?? ''}`.trim() : row.detail}
+              {@const pinned = openSteps[id] ?? row.state === 'failed'}
+              {@const opened = pinned || overStep === id}
+              <li class="tl {row.state}" class:api={row.kind === 'api'} class:builtin={row.kind === 'builtin'} data-open={opened ? '' : undefined} use:changed={row.state} use:dwell={() => (overStep = id)} onpointerleave={() => (overStep = '')}>
+                <span class="tick pingmark" aria-label={row.state}>{#if row.state === 'passed'}<Icon name="tick" size="sm" stroke={2.4} />{:else if row.state === 'failed'}<Icon name="cross" size="sm" stroke={2.4} />{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size="xs" />{:else if row.state === 'saved'}<Icon name="clock" size="xs" />{:else}<i class="idle" aria-hidden="true"></i>{/if}</span>
                 <div class="what">
-                  <span class="st">{row.title}</span>{#if row.kind === 'builtin'}<span class="tag">built in</span>{/if}{#if row.kind === 'builtin' && row.state === 'not-run'}<span class="tag paused">paused</span>{/if}
-                  <span class="muted-note">{row.kind === 'api' ? (row.method ?? '') + ' ' + (row.tip ?? '') : row.detail}</span>
-                  {#if row.reason}<div class="err" class:off={row.state === 'not-run'}>{row.reason}</div>{/if}
+                  <button type="button" class="stline" aria-expanded={opened} onclick={() => { openSteps[id] = !pinned; if (pinned) overStep = '' }}>
+                    <span class="st">{row.title}</span>{#if row.kind === 'builtin'}<span class="tag">built in</span>{/if}{#if row.state === 'not-run'}<span class="tag paused">{row.kind === 'builtin' ? 'paused' : 'not run'}</span>{/if}
+                  </button>
+                  {#if opened}
+                    <div class="stmore" in:slideRow out:slideRow>
+                      <span class="muted-note">{about}</span>
+                      {#if row.reason}<div class="err" class:off={row.state === 'not-run'}>{row.reason}</div>{/if}
+                    </div>
+                  {/if}
                 </div>
                 {#if row.kind === 'builtin'}
                   <!-- The version's own schemas.infer: saved with the request, like its other settings. The icon is what a
@@ -1218,7 +1232,13 @@
   .chev.shut { transform: rotate(-90deg); }
   .hcard .count { margin-left: auto; font-size: var(--fs-sm); color: var(--muted); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 7%, transparent); }
   .timeline { list-style: none; margin: 0; padding: var(--sp-1-5) var(--sp-2-5); }
-  .tl { position: relative; display: flex; align-items: flex-start; gap: var(--sp-2-5); padding: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); }
+  .tl { position: relative; display: flex; align-items: flex-start; gap: var(--sp-2-5); padding: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); border-radius: var(--r-md); transition: background-color var(--t-fast) var(--ease-out); }
+  .tl:hover, .tl[data-open] { background: var(--tint-hover); }
+  .tl .tick { transition: box-shadow var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out), border-color var(--t-base) var(--ease-out); }
+  .tl[data-open] .tick { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+  .stline { all: unset; box-sizing: border-box; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); cursor: pointer; border-radius: var(--r-sm); }
+  .stline:focus-visible { outline: 2px solid var(--accent); }
+  .stmore { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--sp-0-5); user-select: text; -webkit-user-select: text; }
   .timeline > li:last-child { padding-bottom: var(--sp-1); }
   .tick { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--muted); border: 2px solid var(--line); background: var(--bg); position: relative; z-index: 2; }
   /* Not run yet: a small dot drawn in the ring. It was the text character ○, which sits off the middle of its box. */
@@ -1233,7 +1253,6 @@
   .tl.api .st { color: var(--accent); }
   .what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--sp-0-5) var(--sp-2); align-items: baseline; padding-top: var(--sp-0-5); }
   .st { font-weight: var(--fw-strong); }
-  .what .err { flex-basis: 100%; }
   .edit { margin-top: var(--sp-3); }
   .builtins { margin-top: var(--sp-4); }
   .tl.builtin .tick { border-style: dashed; }

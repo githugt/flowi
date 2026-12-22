@@ -9,6 +9,7 @@ import { SystemService } from '../bindings/github.com/githugt/flowi/app/internal
 import { ui } from '$lib/app/ui.svelte'
 import { dropPointerFocusOnBlur } from '$lib/app/focusring'
 import { installDropGuard } from '$lib/app/dropguard'
+import { installPress } from '$lib/ui/press'
 import { watchEdits } from '$lib/app/settleedits'
 import { busy } from '$lib/app/busy.svelte'
 import { keepsNativeMenu } from '$lib/menu/nativemenu'
@@ -45,6 +46,9 @@ installDropGuard(window)
 
 // A call to Go that waits shows a thin bar, and after five seconds a notice (Busy.svelte).
 busy.install(window)
+
+// A key button stays down long enough to be seen, then springs back and rings (app.css).
+installPress(window)
 
 markFrame()
 mount(App, { target: document.getElementById('app')! })

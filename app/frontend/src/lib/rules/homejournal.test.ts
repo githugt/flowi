@@ -17,7 +17,7 @@ vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async 
 // The Home page over a fake Go: a box to start from, and what was sent and run, by day.
 // Before: Home showed counts, schedules and feature ideas, and nothing of what the person had done.
 
-const entry = (patch: Partial<JournalEntry> = {}): JournalEntry => ({ id: 'send:1', kind: 'request', day: 'Today', time: '15:42', verb: 'POST', title: 'Create an order', where: 'Demo shop / orders', status: '422', level: 'fail', reason: 'sku: is out of stock', node: 'r:C1:R1', run: '', ...patch })
+const entry = (patch: Partial<JournalEntry> = {}): JournalEntry => ({ id: 'send:1', kind: 'request', day: 'Today', time: '15:42', verb: 'POST', title: 'Create an order', where: 'Demo shop / orders', status: '422', level: 'fail', reason: 'sku: is out of stock', node: 'r:C1:R1', run: '', address: '', took: '', steps: [], ...patch })
 
 const draft = (patch: Partial<Draft> = {}): Draft => ({ node: 'r:SCRATCH:R2', kind: 'request', verb: 'GET', title: 'api.test/health', ...patch })
 
@@ -42,6 +42,9 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+// A line of the journal shows its buttons once it is opened.
+const openLine = async (title: string) => fireEvent.click((await screen.findByText(title)).closest('button')!)
+
 const box = () => screen.findByRole('textbox', { name: 'Start or search' })
 
 describe('Home: the journal', () => {
@@ -53,6 +56,8 @@ describe('Home: the journal', () => {
     expect([...journal.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Today', 'Yesterday'])
     expect(journal.textContent).toContain('15:42')
     expect(journal.textContent).toContain('Demo shop / orders')
+    expect(journal.querySelectorAll('.why').length).toBe(0) // the reason waits for its line to be opened
+    await openLine('Create an order')
     expect(screen.getByText('sku: is out of stock').classList.contains('sensitive')).toBe(true)
     expect(journal.querySelectorAll('.why').length).toBe(1)
   })
@@ -61,6 +66,7 @@ describe('Home: the journal', () => {
     show([entry()])
     const asked = vi.fn()
     const off = on('send', asked)
+    await openLine('Create an order')
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Send Create an order again' }))
 
@@ -79,6 +85,58 @@ describe('Home: the journal', () => {
     show([])
 
     expect(await screen.findByText(/Nothing sent or run yet/)).toBeTruthy()
+  })
+})
+
+describe('Home: repeats', () => {
+  // Before: four sends of one request were four cards alike.
+  it('Given the same request sent in a row with one answer Then it is one line that says how many', async () => {
+    const ok = { status: '201', level: 'ok' as const, reason: '' }
+    show([entry({ ...ok, id: 'send:2', time: '02:40' }), entry({ ...ok, id: 'send:1', time: '02:12' })])
+
+    await openLine('Create an order')
+
+    expect(screen.getByText('×2')).toBeTruthy()
+    expect(screen.getByText('Sent 2 times between 02:12 and 02:40, all 201.')).toBeTruthy()
+  })
+})
+
+describe('Home: reading a row by resting on it', () => {
+  // Before: a row opened only on a click, so reading three of them was three clicks and three more to close.
+  it('Given two rows When the mouse rests on one Then it opens, and once one is kept open the mouse opens no other', async () => {
+    show([entry({ id: 'a', title: 'first', level: 'ok', reason: '', status: '200' }), entry({ id: 'b', title: 'second', node: 'r:C1:R2' })])
+    const head = async (t: string) => (await screen.findByText(t)).closest('button')!
+    const rest = async (t: string) => {
+      await fireEvent.pointerMove((await head(t)).closest('[data-row]')!, { pointerType: 'mouse' })
+    }
+
+    await rest('first')
+    expect((await head('first')).getAttribute('aria-expanded')).toBe('false') // not at once: passing over opens nothing
+    await waitFor(async () => expect((await head('first')).getAttribute('aria-expanded')).toBe('true'))
+
+    await fireEvent.click(await head('second'))
+    await rest('first')
+    await new Promise((r) => setTimeout(r, 260))
+    expect((await head('first')).getAttribute('aria-expanded')).toBe('false')
+    expect((await head('second')).getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
+describe('Home: what an upgrade brought', () => {
+  // Before: one block of Markdown, with new things and fixes read line by line.
+  it('Given notes When Home opens Then each is a line that says whether it is new or fixed, and opens to its full text', async () => {
+    show([])
+    fake.answer('WelcomeService.State', () => ({ version: '1.1.0', upgraded: '## 1.1.0', notes: [{ version: '1.1.0', kind: 'new', scope: 'flows', text: 'a canvas' }, { version: '1.1.0', kind: 'fixed', scope: '', text: 'a crash' }] }))
+    cleanup()
+    render(HomeScreen)
+
+    const list = await screen.findByRole('group', { name: 'What is new' })
+    await fireEvent.click(screen.getByText('a crash').closest('button')!)
+
+    expect([...list.querySelectorAll('.kind')].map((k) => k.textContent)).toEqual(['new', 'fixed'])
+    expect(list.querySelector('.note.whole')?.textContent).toBe('a crash')
+    // The scope and the text are two words, not one.
+    expect([...list.querySelectorAll('.note')][0].textContent).toBe('flows a canvas')
   })
 })
 
@@ -110,12 +168,12 @@ describe('Home: the start box', () => {
   it('Given words are typed Then the journal narrows to them, and Enter searches the saved responses', async () => {
     show([entry(), entry({ id: 'send:2', title: 'Login', where: 'Demo shop / auth', status: '200', level: 'ok', reason: '' })])
     const field = await box()
-    await screen.findByRole('button', { name: 'Send Login again' })
+    await screen.findByText('Login')
 
     await fireEvent.input(field, { target: { value: 'stock' } })
 
-    expect(screen.queryByRole('button', { name: 'Send Login again' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Send Create an order again' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('Login')).toBeNull())
+    expect(screen.getByText('Create an order')).toBeTruthy()
     await fireEvent.keyDown(field, { key: 'Enter' })
     expect([app.paletteOpen, app.findMode, app.findSeed]).toEqual([true, true, 'stock'])
     app.paletteOpen = false
@@ -179,7 +237,7 @@ describe('Home: drafts', () => {
   it('Given a draft that was sent Then it stands once, in the journal, with Send again and Save', async () => {
     show([entry({ node: 'r:SCRATCH:R2', title: 'api.test/health', where: 'Drafts' })], { drafts: [draft()] })
 
-    await screen.findByRole('button', { name: 'Send api.test/health again' })
+    await openLine('api.test/health')
 
     expect(screen.getByRole('button', { name: 'Save api.test/health' })).toBeTruthy()
     expect(screen.queryByRole('list', { name: 'Not sent yet' })).toBeNull()
@@ -188,7 +246,7 @@ describe('Home: drafts', () => {
   it('Given an entry of a request in a collection Then it offers no Save', async () => {
     show([entry()])
 
-    await screen.findByRole('button', { name: 'Send Create an order again' })
+    await openLine('Create an order')
 
     expect(screen.queryByRole('button', { name: 'Save Create an order' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Drafts' })).toBeNull()

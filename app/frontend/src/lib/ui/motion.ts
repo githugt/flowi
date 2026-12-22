@@ -394,3 +394,83 @@ export function folding(node: HTMLDetailsElement) {
   node.addEventListener('click', click)
   return { destroy: () => node.removeEventListener('click', click) }
 }
+
+/**
+ * On a list of peekable rows (`[data-row]`): the lit length of its rail is told to move to the row under the pointer or
+ * holding the focus, and to rest on the open one (`[data-open]`) otherwise. It only writes --lit-top, --lit-h and --lit-on;
+ * the list's CSS draws the line and slides it over --t-base, so with motion off it is simply there.
+ */
+export function litrail(node: HTMLElement) {
+  let near: HTMLElement | null = null
+  const rowOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('[data-row]') : null)
+  const place = () => {
+    const row = near?.isConnected ? near : node.querySelector<HTMLElement>('[data-row][data-open]')
+    node.style.setProperty('--lit-on', row ? '1' : '0')
+    if (!row) return
+    const box = row.getBoundingClientRect()
+    node.style.setProperty('--lit-top', `${box.top - node.getBoundingClientRect().top + node.scrollTop}px`)
+    node.style.setProperty('--lit-h', `${box.height}px`)
+  }
+  const to = (e: Event) => {
+    const row = rowOf(e.target)
+    if (row === near) return
+    near = row
+    place()
+  }
+  const away = () => {
+    near = null
+    place()
+  }
+  node.addEventListener('pointerover', to)
+  node.addEventListener('pointerleave', away)
+  node.addEventListener('focusin', to)
+  node.addEventListener('focusout', away)
+  const rows = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(place)
+  rows?.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-open'] })
+  // A row opening grows over a few frames: the line grows with it.
+  const size = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place)
+  size?.observe(node)
+  place()
+  return {
+    destroy() {
+      rows?.disconnect()
+      size?.disconnect()
+      node.removeEventListener('pointerover', to)
+      node.removeEventListener('pointerleave', away)
+      node.removeEventListener('focusin', to)
+      node.removeEventListener('focusout', away)
+    },
+  }
+}
+
+/** How long the pointer rests on a row before it opens to be read. */
+export const DWELL_MS = 180
+
+/**
+ * Calls `on` once a mouse has rested on the node for DWELL_MS. It waits for the pointer to move, so a row that slides
+ * under a still pointer, because one above it closed, does not open by itself.
+ */
+export function dwell(node: HTMLElement, on: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let then = on
+  const stop = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  const move = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || timer !== undefined) return
+    timer = setTimeout(() => then(), DWELL_MS)
+  }
+  node.addEventListener('pointermove', move)
+  node.addEventListener('pointerleave', stop)
+  return {
+    update(next: () => void) {
+      then = next
+    },
+    destroy() {
+      stop()
+      node.removeEventListener('pointermove', move)
+      node.removeEventListener('pointerleave', stop)
+    },
+  }
+}

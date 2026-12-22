@@ -144,6 +144,34 @@ type NodeData struct {
 	Messages []StepMessage `json:"messages"`
 	// Table holds the rows of a dataset step, so the Output tab shows a table as the request's response pane does.
 	Table *TableView `json:"table,omitempty"`
+	// Head is the headline of the Data tab, Takes and Gives the values the step took from others and passed on.
+	Head  HeadView    `json:"head"`
+	Takes []ValueView `json:"takes"`
+	Gives []ValueView `json:"gives"`
+}
+
+// HeadView is how a step's call ended, in big: see vm.Headline.
+type HeadView struct {
+	Code   string          `json:"code"`
+	Text   string          `json:"text"`
+	Bad    bool            `json:"bad"`
+	Reason string          `json:"reason"`
+	Phases []StepPhaseView `json:"phases"`
+	After  string          `json:"after"` // for a skipped step: the failed step that stopped the run before it
+}
+
+// StepPhaseView is a part of the time a call took.
+type StepPhaseView struct {
+	Name string `json:"name"` // connect, waiting or download
+	Ms   int64  `json:"ms"`
+}
+
+// ValueView is one value a step took from another, or passed on to one.
+type ValueView struct {
+	Name  string `json:"name"`
+	Step  string `json:"step"` // where it came from, or who uses it
+	Value string `json:"value"`
+	Known bool   `json:"known"` // the last run made the value
 }
 
 // StepMessage is one message of a message request in a step, with the way it went.
@@ -168,6 +196,58 @@ type HistoryRow struct {
 	// Counted says the run is a run of the flow itself, not a part of it or a check: only those can be the last green
 	// run a failed one is compared with.
 	Counted bool `json:"counted"`
+	// The rest is what the Runs tab draws of the run: see vm.RunRow.
+	Day        string `json:"day"`
+	Clock      string `json:"clock"`
+	Took       string `json:"took"`
+	Ms         int64  `json:"ms"`
+	Env        string `json:"env"`
+	Source     string `json:"source"` // you, schedule or other
+	Who        string `json:"who"`
+	Note       string `json:"note"`
+	FailedStep string `json:"failedStep"`
+	At         int    `json:"at"`
+	Of         int    `json:"of"`
+}
+
+// RunOverviewView is what the latest runs of the flow add up to.
+type RunOverviewView struct {
+	Passed   int    `json:"passed"`
+	Total    int    `json:"total"`
+	Median   string `json:"median"`
+	MedianMs int64  `json:"medianMs"`
+	Flaky    bool   `json:"flaky"`
+}
+
+// RunFailingView is why the newest run failed; Step is "" when it did not.
+type RunFailingView struct {
+	RunID      string `json:"runId"`
+	Step       string `json:"step"`
+	Name       string `json:"name"`
+	At         int    `json:"at"`
+	Of         int    `json:"of"`
+	Reason     string `json:"reason"`
+	Change     string `json:"change"`
+	Latest     int    `json:"latest"`     // index into the runs
+	LastPassed int    `json:"lastPassed"` // index into the runs, -1 for none
+}
+
+// TimelineStepView is one step of a saved run on its clock; a line with Gap set stands for that many steps left out.
+type TimelineStepView struct {
+	Gap    int     `json:"gap"`
+	Name   string  `json:"name"`
+	Status string  `json:"status"`
+	Took   string  `json:"took"`
+	Left   float64 `json:"left"`
+	Width  float64 `json:"width"`
+	Failed bool    `json:"failed"`
+	NotRun bool    `json:"notRun"`
+}
+
+// SavedTimelineView is a saved run's steps: all of them, and for a long flow the few that matter.
+type SavedTimelineView struct {
+	Steps []TimelineStepView `json:"steps"`
+	Short []TimelineStepView `json:"short"`
 }
 
 // DiffView is one step in the comparison of a saved run with the newest.
@@ -203,8 +283,10 @@ type HistoryEvent struct {
 	Trend    string `json:"trend"`
 	SlowNote string `json:"slowNote"`
 	// Bars are the latest runs of the flow and Steps those of each step by its id, both oldest first.
-	Bars  []RunBarView            `json:"bars"`
-	Steps map[string][]RunBarView `json:"steps"`
+	Bars     []RunBarView            `json:"bars"`
+	Steps    map[string][]RunBarView `json:"steps"`
+	Overview RunOverviewView         `json:"overview"`
+	Failing  RunFailingView          `json:"failing"`
 }
 
 // Run runs the saved flow in the selected environment. inputs override the
@@ -381,7 +463,8 @@ func (s *FlowService) NodeData(node, step, format string) (NodeData, error) {
 		}
 		d, ran := o.run.Detail(step)
 		if !ran {
-			data = NodeData{Step: step, Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Messages: []StepMessage{}}
+			data = NodeData{Step: step, Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Messages: []StepMessage{}, Head: HeadView{Phases: []StepPhaseView{}}}
+			data.Takes, data.Gives = stepValuesOf(o, step)
 			return nil
 		}
 		f := map[string]vm.ViewFormat{"json": vm.ViewJSON, "text": vm.ViewText, "raw": vm.ViewRaw}[format]
@@ -390,7 +473,15 @@ func (s *FlowService) NodeData(node, step, format string) (NodeData, error) {
 			Input: partsOf(vm.InputParts(n, d)), Output: partsOf(vm.OutputParts(n, d, f)),
 			Tests: testsOf(vm.TestRows(n, d)), Diags: append([]string{}, d.Diags...), Conformance: append([]vm.ConformanceFinding{}, d.Conformance...),
 			Kind: dataKind(d), Size: vm.RecordSize(d), Messages: stepMessagesOf(vm.MessageRows(d), d), Table: stepTable(d),
+			Head: headViewOf(vm.HeadlineOf(n, d)),
 		}
+		if d.Status == "skipped" {
+			data.Head.Reason = d.Reason
+			if d.Reason == "" {
+				data.Head.After = vm.StoppedBy(o.doc.Draft().Nodes, step, o.run.Detail)
+			}
+		}
+		data.Takes, data.Gives = stepValuesOf(o, step)
 		return nil
 	})
 	return data, err
@@ -609,8 +700,11 @@ func testsOf(rows []vm.TestRow) []TestView {
 
 func historyOf(h *vm.RunHistory) []HistoryRow {
 	out := []HistoryRow{}
-	for _, r := range h.Runs() {
-		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), ID: r.ID, Counted: r.Counted()})
+	now := time.Now()
+	for i, r := range h.Runs() {
+		row := h.Row(i, now)
+		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), ID: r.ID, Counted: r.Counted(),
+			Day: row.Day, Clock: row.Clock, Took: row.Took, Ms: row.Ms, Env: r.Env, Source: row.Source, Who: row.Who, Note: row.Note, FailedStep: row.FailedStep, At: row.At, Of: row.Of})
 	}
 	return out
 }
@@ -630,7 +724,8 @@ func historyEvent(node string, h *vm.RunHistory) HistoryEvent {
 	for id, bars := range vm.StepBarsOf(h.Runs()) {
 		steps[id] = runBarViews(bars)
 	}
-	return HistoryEvent{Node: node, Runs: historyOf(h), Trend: trend.Text(), SlowNote: trend.SlowNote(), Bars: runBarViews(vm.RunBarsOf(h.Runs())), Steps: steps}
+	return HistoryEvent{Node: node, Runs: historyOf(h), Trend: trend.Text(), SlowNote: trend.SlowNote(), Bars: runBarViews(vm.RunBarsOf(h.Runs())), Steps: steps,
+		Overview: RunOverviewView(vm.RunOverviewOf(h.Runs())), Failing: failingViewOf(h.Failing())}
 }
 
 // dataKind says which tabs the output dock offers for a step.
@@ -670,4 +765,98 @@ func stepTable(d vm.NodeDetail) *TableView {
 		return nil
 	}
 	return tableOf(d.Record)
+}
+
+func failingViewOf(f *vm.RunFailing) RunFailingView {
+	if f == nil {
+		return RunFailingView{LastPassed: -1}
+	}
+	return RunFailingView{RunID: f.RunID, Step: f.Step, Name: f.Name, At: f.At, Of: f.Of, Reason: f.Reason, Change: f.Change, Latest: f.Latest, LastPassed: f.LastPassed}
+}
+
+// historyOf is the saved runs of a flow: the open tab's, or for a flow that is not open (Home shows its runs too) a
+// list of its own, without opening it. Call it on the actor.
+func (s *FlowService) historyOf(node string) (*vm.RunHistory, error) {
+	if o, ok := s.docs[node]; ok {
+		return o.history, nil
+	}
+	n := s.app.workspace.Node(node)
+	c, ok := s.app.workspace.Collection(n.Collection)
+	if n.Kind != vm.NodeFlow || !ok {
+		return nil, fmt.Errorf("%q is not a flow of a loaded collection", node)
+	}
+	for _, f := range c.Flows {
+		if f.ID == n.Flow {
+			return vm.NewRunHistory(s.app.backend, s.app.worker, vm.NewFlowDoc(s.app.backend, s.app.worker, c, f)), nil
+		}
+	}
+	return nil, fmt.Errorf("flow of %q not found", node)
+}
+
+// RunTimelineOf reads the saved run id of the flow as the Runs tab draws it.
+func (s *FlowService) RunTimelineOf(node, id string) (SavedTimelineView, error) {
+	type result struct {
+		v   vm.RunTimelineView
+		err error
+	}
+	w := s.app.watch()
+	done := make(chan result, 1)
+	var err error
+	s.app.actor.Do(func() {
+		var h *vm.RunHistory
+		if h, err = s.historyOf(node); err == nil {
+			h.Timeline(id, func(v vm.RunTimelineView, err error) { done <- result{v, err} })
+		}
+	})
+	if err != nil {
+		return SavedTimelineView{}, err
+	}
+	r, werr := await(w, done)
+	if werr != nil {
+		return SavedTimelineView{}, werr
+	}
+	if r.err != nil {
+		return SavedTimelineView{}, r.err
+	}
+	out := SavedTimelineView{Steps: []TimelineStepView{}, Short: []TimelineStepView{}}
+	for _, st := range r.v.Steps {
+		out.Steps = append(out.Steps, timelineStepViewOf(0, st))
+	}
+	for _, l := range r.v.Short {
+		out.Short = append(out.Short, timelineStepViewOf(l.Gap, l.Step))
+	}
+	return out, nil
+}
+
+func timelineStepViewOf(gap int, s vm.TimelineStep) TimelineStepView {
+	return TimelineStepView{Gap: gap, Name: s.Name, Status: s.Status, Took: s.Took, Left: s.Left, Width: s.Width, Failed: s.Failed, NotRun: s.NotRun}
+}
+
+func headViewOf(h vm.Headline) HeadView {
+	out := HeadView{Code: h.Code, Text: h.Text, Bad: h.Bad, Reason: h.Reason, Phases: []StepPhaseView{}}
+	for _, p := range h.Phases {
+		out.Phases = append(out.Phases, StepPhaseView{Name: p.Name, Ms: p.Took.Milliseconds()})
+	}
+	return out
+}
+
+// stepValuesOf are the values step took from other steps and passed on, with what the last run made them.
+func stepValuesOf(o *openFlow, step string) (takes, gives []ValueView) {
+	reads, readBy := usesOf(o.doc, o.run, step)
+	value := func(use Use, other string) ValueView {
+		v := ValueView{Name: use.Name, Step: other}
+		if d, ran := o.run.Detail(use.From); ran {
+			_, path, _ := strings.Cut(use.Name, ".")
+			v.Value, v.Known = vm.OutputValue(d, path)
+		}
+		return v
+	}
+	takes, gives = []ValueView{}, []ValueView{}
+	for _, u := range reads {
+		takes = append(takes, value(u, u.From))
+	}
+	for _, u := range readBy {
+		gives = append(gives, value(u, u.To))
+	}
+	return takes, gives
 }

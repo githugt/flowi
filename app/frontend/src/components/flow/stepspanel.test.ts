@@ -11,7 +11,8 @@ describe('the steps panel', () => {
     expect(editor).toContain('{#if !embedded && panels.steps === LIVE}<StepsPanel {view} onselect={showStep} />{/if}')
     expect(editor).toContain("label: 'Steps of the last run'")
     expect(editor).not.toContain('>Steps</Button>')
-    expect(runs).toContain("toggleRunPanel(view.node, 'steps', r.id)")
+    // The step table is in a run's right-click menu: the open run lists its steps already, so it has no button of its own.
+    expect(runs).toContain("toggleRunPanel(view.node, 'steps', id)")
     expect(panel).toContain('{#each rows as r (r.id)}')
     expect(panel).toContain('onclick={() => onselect(r.id)}')
     expect(panel).not.toContain('<button')

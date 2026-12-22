@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 describe('the Runs tab baseline', () => {
-  it('should compare a failed latest run with the last passed one, once for each latest run', async () => {
-    // Before: "what changed since it last worked" meant picking two runs by hand.
+  it('should offer to compare a failed latest run with the last passed one, which Go picks', async () => {
+    // Before: the comparison opened by itself under the list, and what it was about had to be read from a table.
     const src = (await import('./RunsTab.svelte?raw')).default as string
 
-    expect(src).toContain('lastGreenIndex(runs)')
-    expect(src).toContain('autoFor !== latest')
-    expect(src).toContain('void compare(green, 0)')
-    expect(src).toContain('Compare with it')
+    expect(src).toContain('{#if failing.lastPassed >= 0}')
+    expect(src).toContain('compare(runs[failing.lastPassed].id, failing.runId)')
+    expect(src).toContain('What changed')
   })
 })

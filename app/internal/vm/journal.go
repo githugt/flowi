@@ -52,6 +52,11 @@ type JournalEntry struct {
 	Reason string // why it went wrong, one line; "" when it did not
 	Node   string // the tree row of the request or flow
 	Run    string // the run to open, for a flow run
+	// Address is what a send asked for, "GET https://…", with anything that looks like a credential cut out; "" for a flow.
+	Address string
+	Took    time.Duration // how long the send or the run took, 0 when not known
+	// Steps is how each step of a flow run went, in order: "ok", "bad", or "no" for one that did not run.
+	Steps []string
 }
 
 // Journal lists what was sent and run. sent is this session's responses (a copy taken on the UI goroutine), which
@@ -124,7 +129,7 @@ func journalRuns(b JournalBackend, cols []model.Collection, drafts map[model.ID]
 				where += " · " + plural(n, "step")
 			}
 			e := JournalEntry{ID: "run:" + string(f.ID) + ":" + r.ID, Kind: JournalFlow, At: r.Started, Verb: "FLOW", Title: f.Path, Where: where,
-				Node: "f:" + string(f.CollectionID) + ":" + string(f.ID), Run: r.ID}
+				Node: "f:" + string(f.CollectionID) + ":" + string(f.ID), Run: r.ID, Took: r.Duration, Steps: stepMarks(r.Nodes)}
 			e.Status = settledStatus(r.Status, r.Started, now)
 			switch {
 			case LastRun{Status: e.Status}.Bad():
@@ -141,6 +146,21 @@ func journalRuns(b JournalBackend, cols []model.Collection, drafts map[model.ID]
 		}
 	}
 	return out, ids
+}
+
+func stepMarks(nodes []flowi.RunNodeSummary) []string {
+	out := make([]string, len(nodes))
+	for i, n := range nodes {
+		switch n.Status {
+		case "passed":
+			out[i] = "ok"
+		case "failed", "error":
+			out[i] = "bad"
+		default:
+			out[i] = "no"
+		}
+	}
+	return out
 }
 
 // runReason names the first step of a run that failed, and what it answered.
@@ -191,9 +211,13 @@ func requestEntry(c model.Collection, r model.Request, draft bool, s journalSend
 			e.Verb = rec.Request.Method
 		}
 		// A try-out request has no name of its own: the address sent names it.
-		if draft && strings.HasPrefix(path.Base(r.Path), "untitled") && rec.Request.URL != "" {
+		if draft && unnamed(r) && rec.Request.URL != "" {
 			e.Title = addressName(rec.Request.URL)
 		}
+		if rec.Request.URL != "" {
+			e.Address = singleLine(e.Verb + " " + maskAddress(rec.Request.URL))
+		}
+		e.Took = rec.Timings.Total
 		e.Status, bad = responseStatus(*rec)
 		if e.Status == "no status" {
 			e.Status = "no answer"

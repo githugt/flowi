@@ -162,7 +162,7 @@
       {#if s.name === 'Security'}
         <ul class="posture" aria-label="Security posture">
           {#each posture(all) as p (p.name)}
-            <li class:weak={!p.ok}><span aria-hidden="true"><Mark g={p.ok ? '✓' : '!'} /></span> {p.text}{#if !p.ok} <Button small onclick={() => SettingsService.Set(p.name, p.safe)}>Fix</Button>{/if}</li>
+            <li class:weak={!p.ok}><span aria-hidden="true"><Mark g={p.ok ? '✓' : '!'} /></span> {p.text}{#if !p.ok}{' '}<Button small onclick={() => SettingsService.Set(p.name, p.safe)}>Fix</Button>{/if}</li>
           {/each}
         </ul>
         {#if weakLines(posture(all)).length > 1}

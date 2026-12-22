@@ -372,7 +372,7 @@
                   {#if r}<Status tone={tryTone(r.status)}>{tryStatusText(r)}</Status>{/if}
                 </header>
                 {#if r?.sent}<p class="sent">{r.sent}</p>{/if}
-                {#if r?.problem}<p class="why" role="note">{r.problem}{#if r.code} <code>{r.code}</code>{/if}</p>{/if}
+                {#if r?.problem}<p class="why" role="note">{r.problem}{#if r.code}{' '}<code>{r.code}</code>{/if}</p>{/if}
                 {#if !s.listen}
                   {#each s.inputs as i (i.name)}
                     {@const chip = inputChip(i)}

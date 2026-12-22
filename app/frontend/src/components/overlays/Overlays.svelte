@@ -13,7 +13,7 @@
     for (const i of ui.menu?.items ?? []) {
       if (i.separator) rule = true
       else {
-        out.push({ label: i.label, onselect: i.run, disabled: i.disabled, checked: i.checked, danger: isDangerLabel(i.label), separated: rule && out.length > 0 })
+        out.push({ label: i.label, onselect: i.run, disabled: i.disabled, checked: i.checked, danger: isDangerLabel(i.label), separated: rule && out.length > 0, tiles: i.tiles })
         rule = false
       }
     }

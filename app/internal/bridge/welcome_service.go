@@ -27,6 +27,7 @@ type WelcomeView struct {
 	Version       string             `json:"version"`
 	WhatsNew      string             `json:"whatsNew"` // Markdown: the newest release of the changelog
 	Upgraded      string             `json:"upgraded"` // Markdown: releases since the last one seen, "" when none
+	Notes         []ReleaseNoteView  `json:"notes"`    // the same releases entry by entry
 	Announcements []AnnouncementView `json:"announcements"`
 }
 
@@ -75,6 +76,14 @@ func (s *WelcomeService) State() WelcomeView {
 // Dismiss remembers that an announcement was seen; it is not shown again.
 func (s *WelcomeService) Dismiss(id string) { s.app.actor.Do(func() { s.news.Dismiss(id) }) }
 
+// ReleaseNoteView is one thing an upgrade brought: new, improved or fixed.
+type ReleaseNoteView struct {
+	Version string `json:"version"`
+	Kind    string `json:"kind"`
+	Scope   string `json:"scope"`
+	Text    string `json:"text"`
+}
+
 // DismissUpgrade remembers that the release notes of this build were read; the Home strip goes away.
 func (s *WelcomeService) DismissUpgrade() {
 	s.app.actor.Do(func() {
@@ -88,25 +97,30 @@ func (s *WelcomeService) DismissUpgrade() {
 
 // upgraded is the notes for an upgrade: the releases since the last version that showed its notes. The first
 // launch has none (the welcome page has its own), and records the version so the next upgrade has a starting point.
-func (s *WelcomeService) upgraded() string {
+func (s *WelcomeService) upgraded() (string, []ReleaseNoteView) {
 	current := buildinfo.Version()
 	last, err := s.seen.SeenVersion()
 	if err != nil {
-		return "" // a damaged marker is not evidence of an upgrade
+		return "", []ReleaseNoteView{} // a damaged marker is not evidence of an upgrade
 	}
 	if last == "" {
 		_ = s.seen.MarkVersionSeen(current) // best effort: without it there is just no note next time either
-		return ""
+		return "", []ReleaseNoteView{}
 	}
 	if last == current {
-		return ""
+		return "", []ReleaseNoteView{}
 	}
 	var b strings.Builder
-	for _, r := range changelog.Upgrade(changelog.Parse(s.app.changelog), last) {
+	releases := changelog.Upgrade(changelog.Parse(s.app.changelog), last)
+	for _, r := range releases {
 		b.WriteString(r.Markdown())
 		b.WriteString("\n")
 	}
-	return b.String()
+	notes := []ReleaseNoteView{}
+	for _, n := range vm.NotesOf(releases) {
+		notes = append(notes, ReleaseNoteView{Version: n.Version, Kind: n.Kind, Scope: n.Scope, Text: n.Text})
+	}
+	return b.String(), notes
 }
 
 // TurnOffAnnouncements switches announcements off.
@@ -131,7 +145,7 @@ func (s *WelcomeService) view() WelcomeView {
 	if latest := changelog.Latest(changelog.Parse(s.app.changelog), 1); len(latest) > 0 {
 		v.WhatsNew = latest[0].Markdown()
 	}
-	v.Upgraded = s.upgraded()
+	v.Upgraded, v.Notes = s.upgraded()
 	for _, it := range s.news.Items() {
 		v.Announcements = append(v.Announcements, AnnouncementView{ID: it.ID, Title: it.Title, Body: it.Body, URL: it.URL, Level: it.Level})
 	}

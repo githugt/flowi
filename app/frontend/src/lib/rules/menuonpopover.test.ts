@@ -5,7 +5,7 @@ const callers = import.meta.glob(['../../components/env/EnvEditor.svelte', '../.
 
 describe('Menu on a layer, like Popover', () => {
   it('closes on a press outside, on Escape (handing the focus back) and on Tab, and passes a right-click on', () => {
-    expect(menu).toContain('onpointerdown={onclose}')
+    expect(menu).toContain('class="layer" role="presentation" onclick=')
     expect(menu).toContain("e.key === 'Escape'")
     expect(menu).toContain("e.key === 'Tab'")
     expect(menu).toContain('opener.focus')

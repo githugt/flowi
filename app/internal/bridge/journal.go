@@ -27,6 +27,11 @@ type JournalEntryView struct {
 	Reason string `json:"reason"` // why it went wrong; "" when it did not
 	Node   string `json:"node"`   // the tree row of the request or flow
 	Run    string `json:"run"`    // the run to open in the run inspector, "" for a send
+	// Address is what a send asked for ("" for a flow); Took is how long it went for.
+	Address string `json:"address"`
+	Took    string `json:"took"`
+	// Steps is how each step of a flow run went: "ok", "bad" or "no". Empty (not absent) for a send.
+	Steps []string `json:"steps"`
 }
 
 // JournalView is what was sent and run, newest first. Entries is empty (not absent) when nothing has been.
@@ -52,7 +57,8 @@ func (s *WelcomeService) Journal() JournalView {
 	v := JournalView{Entries: []JournalEntryView{}}
 	for _, e := range vm.Journal(b, cols, drafts, sent, now) {
 		v.Entries = append(v.Entries, JournalEntryView{ID: e.ID, Kind: e.Kind, Day: vm.JournalDay(e.At, now), Time: e.At.Local().Format("15:04"),
-			Verb: e.Verb, Title: e.Title, Where: e.Where, Status: e.Status, Level: e.Level, Reason: e.Reason, Node: e.Node, Run: e.Run})
+			Verb: e.Verb, Title: e.Title, Where: e.Where, Status: e.Status, Level: e.Level, Reason: e.Reason, Node: e.Node, Run: e.Run,
+			Address: e.Address, Took: vm.RunTookText(e.Took), Steps: append([]string{}, e.Steps...)})
 	}
 	return v
 }

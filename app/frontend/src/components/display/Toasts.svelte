@@ -24,7 +24,7 @@
     {@const parts = splitCodes(t.text)}
     <!-- It rises in (CSS, below) and leaves to the right while the others close the gap; a toast that goes because the stack is full leaves the same way. -->
     <div class="toast {t.level}" out:row={{ gap: 8, slide: 16 }} role={t.level === 'error' ? 'alert' : undefined} onpointerenter={() => ui.pause(t.id)} onpointerleave={() => release(t.id)} onfocusin={() => ui.pause(t.id)} onfocusout={() => release(t.id)}>
-      <span class="glyph" aria-hidden="true"><Mark g={glyph(t.level)} size="sm" /></span><span class="text">{parts.body}{#if (t.count ?? 1) > 1} <span class="count" title="The same message came {t.count} times">×{t.count}</span>{/if}{#if parts.codes.length}<small class="code" title="Quote this when you report a problem">{parts.codes.join(', ')}</small>{/if}</span>
+      <span class="glyph" aria-hidden="true"><Mark g={glyph(t.level)} size="sm" /></span><span class="text">{parts.body}{#if (t.count ?? 1) > 1}{' '}<span class="count" title="The same message came {t.count} times">×{t.count}</span>{/if}{#if parts.codes.length}<small class="code" title="Quote this when you report a problem">{parts.codes.join(', ')}</small>{/if}</span>
       {#if t.action}<Button small onclick={() => (ui.dismissToast(t.id), t.action?.run())}>{t.action.label}</Button>{/if}
       <IconButton icon="close" size="xs" label="Dismiss" onclick={() => ui.dismissToast(t.id)} />
       {#key `${t.count ?? 1}:${letgo[t.id] ?? 0}`}<i class="drain" aria-hidden="true" style:--life="{left(t.id, t.life)}ms"></i>{/key}

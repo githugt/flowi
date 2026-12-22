@@ -157,7 +157,7 @@ describe('send', () => {
   it('crossfades Send into Cancel in place: one button, the red a layer that fades in', () => {
     // Before: Cancel was a new element that appeared at once, because a gradient and a new element cannot transition.
     expect(editor).not.toContain('sendswap')
-    expect(editor.match(/<button class="act main"/g)).toHaveLength(1)
+    expect(editor.match(/<button class="act main[ "]/g)).toHaveLength(1)
     expect(style(editor)).toContain('transition: opacity var(--t-fast) var(--ease-out)')
     expect(style(editor)).toContain('.send.cancel .main::before { opacity: 1; }')
   })
@@ -219,7 +219,7 @@ describe('a status that changes', () => {
 
 describe('rows coming and going', () => {
   it('ease a saved run in and out, not the list read when the tab opens', () => {
-    expect(runsTab).toContain('{#each runs as r, i (r.id)}')
+    expect(runsTab).toContain('{#each shownRuns as r, i (r.id)}')
     expect(runsTab).toContain('in:row={{ quiet: seen !== view.node }} out:row')
     expect(runsTab).toContain("import { arrived, row } from '$lib/ui/motion'")
     // Before: a new run opened its place and nothing else; the mockup also washes it in the accent for a moment.

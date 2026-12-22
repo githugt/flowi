@@ -6,6 +6,8 @@
   import Segmented from '../ui/Segmented.svelte'
   import MessageDetail from './MessageDetail.svelte'
   import Icon from '../display/Icon.svelte'
+  import { arrived, dwell, litrail } from '$lib/ui/motion'
+  import { untrack } from 'svelte'
   import SearchField from '../ui/SearchField.svelte'
   import { positionChip, typeChip } from '$lib/response/messagetype'
   import { atEnd, droppedRows, isNewRun, messageMatches, toNdjson } from '$lib/response/feed'
@@ -35,7 +37,35 @@
   let cleared = $state(0)
 
   const list = $derived(cleared > 0 && cleared <= messages.length ? messages.slice(cleared) : messages)
-  const visible = $derived(frozen === null ? list : list.slice(0, frozen))
+  // Opening a message in a live feed holds it too: the rows stay where they are while it is read, and the newer ones wait.
+  let heldAt = $state<number | null>(null)
+  // The message under a resting pointer shows too, while none is kept open.
+  let over = $state<number | null>(null)
+  const showing = $derived(open ?? over)
+  const held = $derived(live && showing !== null ? heldAt : null)
+  const visible = $derived(list.slice(0, frozen ?? held ?? list.length))
+  // What had arrived when the feed was drawn does not count as new.
+  const atStart = untrack(() => messages.length)
+  function toggle(i: number) {
+    const was = open
+    open = open === i ? null : i
+    if (was !== null && open === null) over = null
+    heldAt = open === null && over === null ? null : (heldAt ?? list.length)
+  }
+  function catchUp() {
+    frozen = null
+    heldAt = null
+    open = over = null
+  }
+  function rest(i: number) {
+    if (open !== null) return
+    heldAt ??= list.length
+    over = i
+  }
+  function leave() {
+    over = null
+    if (open === null) heldAt = null
+  }
   const waiting = $derived(list.length - visible.length)
   const shown = $derived(
     visible
@@ -49,7 +79,8 @@
   $effect(() => {
     const n = messages.length
     if (isNewRun(seen, n)) {
-      open = null
+      open = over = null
+      heldAt = null
       frozen = null
       cleared = 0
     }
@@ -79,7 +110,8 @@
   }
   function clear() {
     cleared += list.length
-    open = null
+    open = over = null
+    heldAt = null
     if (frozen !== null) frozen = 0
   }
   function preview(body: string): string {
@@ -102,11 +134,11 @@
     {#if !live}<span class="grow"></span>{/if}
     <Button small disabled={!shown.length} title="Copy the messages shown, one JSON object per line" onclick={copyAll}>Copy all</Button>
   </div>
-  {#if waiting > 0}<button class="newpill" onclick={() => (frozen = null)}>{waiting} new</button>{/if}
-  <div class="rows" bind:this={rows} onscroll={scrolled}>
+  {#if waiting > 0}<button class="newpill key key-accent" onclick={catchUp}>{waiting} new</button>{/if}
+  <div class="rows litlist" role="group" aria-label="Messages" bind:this={rows} onscroll={scrolled} use:litrail onpointerleave={leave}>
     {#if dropped}<p class="muted none">The oldest {dropped} {dropped === 1 ? 'message is' : 'messages are'} not shown. Copy all still has them.</p>{/if}
     {#each drawn as { m, i } (i)}
-      <button class="r" class:open={open === i} onclick={() => (open = open === i ? null : i)} aria-expanded={open === i}>
+      <button class="r" class:open={showing === i} data-row data-open={showing === i ? '' : undefined} use:dwell={() => rest(i)} use:arrived={{ quiet: !live || i + cleared < atStart }} onclick={() => toggle(i)} aria-expanded={showing === i}>
         <span class="d {m.direction}" title={m.direction === 'sent' ? 'Sent' : 'Received'}><Icon name={m.direction === 'sent' ? 'up' : 'down'} size="sm" /></span>
         <span class="t">{m.at}</span>
         {#if m.kind}<span class="kind {m.kind}" title="What the body is">{m.kind}</span>{/if}
@@ -116,7 +148,7 @@
         <span class="p">{preview(m.body)}</span>
         <span class="z num">{size(m)}</span>
       </button>
-      {#if open === i}
+      {#if showing === i}
         <MessageDetail message={m} />
       {/if}
     {:else}
@@ -132,9 +164,8 @@
   .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px var(--ok-t); }
   .find { width: 260px; max-width: 100%; }
   .grow { flex: 1; }
-  .newpill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 0; border-radius: var(--r-pill); height: 26px; padding: 0 var(--sp-3); background: var(--accent); color: var(--on-accent); font-weight: var(--fw-strong); font-size: var(--fs-sm); cursor: pointer; box-shadow: var(--shadow-lift); }
+  .newpill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 0; border-radius: var(--r-pill); height: 26px; padding: 0 var(--sp-3); background: var(--primary-fill); color: var(--on-primary); font-weight: var(--fw-strong); font-size: var(--fs-sm); cursor: pointer; box-shadow: var(--shadow-lift); }
   .rows { overflow: auto; min-height: 0; }
-  .r { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: var(--row-h-lg); padding: 0 var(--sp-2-5); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: pointer; }
   .rows > :nth-child(odd) { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
   .r:hover, .r.open { background: var(--tint-hover); }
   .r:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

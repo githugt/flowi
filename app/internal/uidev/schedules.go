@@ -76,7 +76,17 @@ func soakRuns(now time.Time) []flowi.RunSummary {
 // newest run has no ending in its report (the app was closed while it ran), which Home says honestly as "did not finish".
 func checkoutRuns(now time.Time) []flowi.RunSummary {
 	run := func(id, status string, ago time.Duration) flowi.RunSummary {
-		return flowi.RunSummary{ID: id, Status: status, Trigger: "schedule:" + ScheduleCheckout, Env: "local", Started: now.Add(-ago), Duration: 4 * time.Second}
+		s := flowi.RunSummary{ID: id, Status: status, Trigger: "schedule:" + ScheduleCheckout, Env: "local", Started: now.Add(-ago), Duration: 4 * time.Second}
+		for _, step := range []string{"login", "create", "wait", FailingStep, "done"} {
+			ended := "passed"
+			if status == "failed" && step == FailingStep {
+				ended = "failed"
+			} else if status == "failed" && step == "done" {
+				ended = "skipped"
+			}
+			s.Nodes = append(s.Nodes, flowi.RunNodeSummary{ID: step, Status: ended})
+		}
+		return s
 	}
 	return []flowi.RunSummary{run("CK4", "", 11*time.Hour), run("CK3", "passed", 35*time.Hour), run("CK2", "passed", 59*time.Hour), run("CK1", "failed", 83*time.Hour)}
 }

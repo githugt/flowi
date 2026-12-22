@@ -37,7 +37,8 @@ const BASELINE: Record<string, [number, number, number]> = {
   'JsonNode.svelte': [2, 0, 0],
   'KVRows.svelte': [2, 0, 0],
   'MainMenuButton.svelte': [1, 0, 0],
-  'Menu.svelte': [1, 0, 0],
+  // A line of the menu, the tile row's switch and a tile.
+  'Menu.svelte': [3, 0, 0],
   'MessageFeed.svelte': [2, 0, 1],
   'MethodPicker.svelte': [3, 0, 1],
   'Modal.svelte': [0, 1, 0],
@@ -49,8 +50,10 @@ const BASELINE: Record<string, [number, number, number]> = {
   'Rail.svelte': [4, 0, 0],
   'RequestEditor.svelte': [7, 0, 0],
   'RequestExtras.svelte': [1, 0, 0],
-  'ResponsePane.svelte': [2, 0, 1],
+  // One more than before: a hook step's line is the button that opens it, inside the timeline's own layout.
+  'ResponsePane.svelte': [3, 0, 1],
   'RowEditor.svelte': [1, 0, 0],
+  'RunBars.svelte': [1, 0, 0], // the clickable bars of the Runs tab: a bar is a shape, not a button's look
   'RunMenu.svelte': [3, 0, 0],
   'RunsTab.svelte': [1, 0, 0],
   'Segmented.svelte': [1, 0, 0],
@@ -65,6 +68,8 @@ const BASELINE: Record<string, [number, number, number]> = {
   'TemplateField.svelte': [1, 0, 2],
   'Toggle.svelte': [1, 0, 0],
   'TrafficLog.svelte': [1, 0, 0],
+  // The shared row of a PeekList is itself the control: the whole line is its button, over its dot on the rail.
+  'Peek.svelte': [1, 0, 1],
   'TreeItem.svelte': [1, 0, 0],
   'VarsBar.svelte': [1, 0, 0],
   'VersionPicker.svelte': [1, 0, 0],
@@ -92,7 +97,7 @@ const LOCAL_BUTTON_RULES: Record<string, number> = {
   'Inspector.svelte': 1,
   'JsonNode.svelte': 1,
   'KVRows.svelte': 3,
-  'Menu.svelte': 4,
+  'Menu.svelte': 11,
   'MethodPicker.svelte': 1,
   'MoveDialog.svelte': 2,
   'OutcomesEditor.svelte': 2,

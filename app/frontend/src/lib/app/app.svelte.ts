@@ -24,7 +24,7 @@ import { needsNote, type NeedsYouItem } from '$lib/home/home'
 import { readDismissedNeeds } from '$lib/home/needsdismissed'
 import type { PastedKind } from '$lib/request/paste'
 import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
-import type { LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
+import type { LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, RunOverview, RunFailing, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from '$lib/settings/theme'
 import { rememberAnimations, rememberTheme } from './themecache'
 import { rememberClosed, takeReopen, type ClosedTab } from './closedtabs'
@@ -76,7 +76,7 @@ class AppState {
   flows = $state<Record<string, FlowView>>({})
   history = $state<Record<string, HistoryRow[]>>({})
   /** The latest runs of each flow as a line, and the slow-step note: from the same event as history. */
-  trends = $state<Record<string, { trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]> }>>({})
+  trends = $state<Record<string, { trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]>; overview?: RunOverview; failing?: RunFailing }>>({})
   requests = $state<Record<string, RequestView>>({})
   /** The connection each message request keeps open, by tree node (the "live" event). */
   lives = $state<Record<string, LiveView>>({})
@@ -311,10 +311,10 @@ class AppState {
       if (this.#closed.accepts(node) && this.flows[node]) this.flows[node].run = run
     })
     onEvent('flowhistory', (data) => {
-      const { node, runs, trend, slowNote, bars, steps } = data as { node: string; runs: HistoryRow[]; trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]> }
+      const { node, runs, trend, slowNote, bars, steps, overview, failing } = data as { node: string; runs: HistoryRow[]; trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]>; overview?: RunOverview; failing?: RunFailing }
       if (this.#closed.accepts(node)) {
         if (!sameData(this.history[node], runs)) this.history[node] = runs
-        const next = { trend, slowNote, bars, steps }
+        const next = { trend, slowNote, bars, steps, overview, failing }
         if (!sameData(this.trends[node], next)) this.trends[node] = next
       }
     })

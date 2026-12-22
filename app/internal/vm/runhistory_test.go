@@ -254,3 +254,20 @@ func TestRunHistory_Given_a_saved_run_When_its_steps_are_read_Then_they_come_bac
 		t.Fatalf("got %+v err %v miss %v", got, gotErr, missErr)
 	}
 }
+
+// Before: a failed run in the list did not say why, so it had to be opened to find out.
+func TestRunHistory_Given_a_failed_run_When_loaded_Then_its_row_says_the_code_and_the_first_problem(t *testing.T) {
+	b, f := flowFixture()
+	b.Cols[0].Flows = []model.Flow{f}
+	b.RunList = []flowi.RunSummary{{ID: "new", Status: "failed", Nodes: []flowi.RunNodeSummary{node("a", "failed", 0)}}}
+	b.RunStepList = map[string]flowi.RunSteps{"new": {Steps: []flowi.RunStep{{ID: "a", Code: 402}}}}
+	b.RunDetails = map[string]flowi.RunDetail{"new": {Steps: map[string]flowi.RunStepDetail{"a": {Problems: []string{"FLW-RUN-001: assertion failed: status is 201"}}}}}
+	w := vmtest.SyncWorker()
+	h := vm.NewRunHistory(b, w, vm.NewFlowDoc(b, w, b.Cols[0], f))
+
+	h.Load()
+
+	if note := h.Row(0, time.Now()).Note; note != "a · 402 · status is 201" {
+		t.Errorf("note = %q", note)
+	}
+}

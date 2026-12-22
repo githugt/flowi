@@ -186,7 +186,7 @@
           {/each}
           {#each groups as g (g.kind)}
             <div class="files" aria-label={g.title}>
-              {#each g.entries as e (e.path)}<div>{#if e.verb}<Verb verb={e.verb} /> {/if}<strong>{e.name}</strong> <span class="muted">{e.path}</span> <span class="note {e.tone}">{e.note}</span></div>{/each}
+              {#each g.entries as e (e.path)}<div>{#if e.verb}<Verb verb={e.verb} />{' '}{/if}<strong>{e.name}</strong> <span class="muted">{e.path}</span> <span class="note {e.tone}">{e.note}</span></div>{/each}
             </div>
           {/each}
           {#if preview.existing}

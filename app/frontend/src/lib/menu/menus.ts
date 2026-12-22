@@ -13,6 +13,7 @@ import { collectionRoot } from '$lib/tree/treewalk'
 import { copy } from '$lib/ui/clip'
 import { changesNode } from '$lib/collection/changes'
 import { runnableRow } from '$lib/run/runner'
+import { tile, type Kind, type Tile } from '$lib/menu/tiles'
 
 const needsTabsClosed = ['rename', 'delete', 'discardDraft']
 
@@ -22,7 +23,7 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
   const ids = app.marked.includes(id) ? [...app.marked] : [as]
   if (!app.marked.includes(id)) app.marked = []
   const entries = (await WorkspaceService.Menu(ids))
-  const items: MenuItem[] = entries.map((e) => ({ label: e.label, run: () => run(e, ids) }))
+  let items: MenuItem[] = entries.map((e) => ({ label: e.label, run: () => run(e, ids) }))
   // A collection's row also opens its page: what it is about, how it stands, what it uses and how it is set up.
   const collection = ids.length === 1 ? collectionOfRow(app.find(id)) : ''
   if (collection) {
@@ -33,12 +34,6 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
       { label: 'Review changes…', run: () => app.openScreen(changesNode(collection), `Changes · ${name}`) },
       { label: 'Build a flow that reaches a request…', run: () => (ui.chain = { collection, request: '', label: '' }) },
     )
-  }
-  // Wherever a flow can be made, it can also be made from a blueprint, there.
-  const at = items.findIndex((_, i) => entries[i].action === 'newFlow')
-  if (at >= 0 && ids.length === 1) {
-    const where = (await BlueprintsService.Where(ids[0]))
-    items.splice(at + 1, 0, { label: 'New flow from blueprint…', run: () => (ui.blueprint = where) })
   }
   // A request can go into an open flow of its collection as a step.
   const req = ids.length === 1 ? requestOfRow(ids[0]) : null
@@ -52,8 +47,32 @@ export async function rowMenu(id: string, as = id): Promise<MenuItem[]> {
   items.push(...extraItems(ids))
   // A collection, a folder of requests, a request or a flow can be run: from its row, with the way to run it chosen first.
   const row = ids.length === 1 ? app.find(ids[0]) : undefined
-  if (runnableRow(row)) items.unshift(...runItems(ids[0]))
-  return items
+  const running = runnableRow(row) ? runItems(ids[0]) : []
+  return ids.length === 1 ? creatingFirst(ids[0], row?.label ?? '', entries, items, running) : [...running, ...items]
+}
+
+const TILE_ACTIONS: Record<string, Kind> = { newRequest: 'request', newAsync: 'async', newGraphQL: 'graphql', newGRPC: 'grpc', newDataset: 'database', newDataFile: 'datafile', newFlow: 'flow' }
+
+// What can be made here leads the menu: two kinds or more as a row of tiles, then the new folder, and the blueprint,
+// since wherever a flow can be made it can also be made from one. Running and the rest follow.
+// `items` starts with what was put ahead of Go's entries, so an entry is found by the function that runs it, not by place.
+async function creatingFirst(id: string, name: string, entries: MenuEntry[], items: MenuItem[], running: MenuItem[]): Promise<MenuItem[]> {
+  const ahead = items.findIndex((i) => i.label === entries[0]?.label)
+  const own = items.slice(ahead, ahead + entries.length)
+  const made = entries.flatMap((e, i) => (TILE_ACTIONS[e.action] ? [{ kind: TILE_ACTIONS[e.action], item: own[i] }] : []))
+  const makes = entries.some((e) => e.action === 'newFlow')
+  if (!made.length && !makes) return [...running, ...items]
+  const tiled = made.length > 1
+  const top: MenuItem[] = tiled ? [{ label: name ? `New in ${name}` : 'New', run: () => {}, tiles: [{ name, tiles: made.map((m) => tile(m.kind, m.item.run)) }] }] : made.map((m) => m.item)
+  top.push(...own.filter((_, i) => entries[i].action === 'newFolder'))
+  if (makes) {
+    const where = await BlueprintsService.Where(id)
+    top.push({ label: 'New flow from blueprint…', run: () => (ui.blueprint = where) })
+  }
+  const taken = new Set([...own.filter((_, i) => TILE_ACTIONS[entries[i].action] || entries[i].action === 'newFolder')])
+  const rest = items.filter((i) => !taken.has(i))
+  const rule: MenuItem = { separator: true, label: '', run: () => {} }
+  return [top, running, rest].filter((part) => part.length).flatMap((part, i) => (i ? [rule, ...part] : part))
 }
 
 /** Run… opens the Run window; Run as… picks where it goes first (here, on a schedule, on a command line). */
@@ -186,20 +205,12 @@ export async function tabsAffected(ids: string[]): Promise<string[]> {
   return [...out]
 }
 
-// The "New" menu: quick starts and creation in a chosen collection or folder.
-// Before: one flat list of 17 items, six of them the same six kinds again "in a collection…". Now the first list
-// has the quick starts and one "New in a collection…" that opens the second, so the menu is eleven items and two rules.
-export function newMenu(at?: { x: number; y: number }): MenuItem[] {
+// The "New" menu: a row of kinds, made at once in Scratch or in a collection or folder you choose, then the rest.
+// Before: one flat list of 17 items, then eleven with the kinds in a collection behind a second menu.
+export function newMenu(): MenuItem[] {
   return [
-    { label: 'New request', run: () => WorkspaceService.NewScratchRequest() },
-    { label: 'New flow', run: () => WorkspaceService.NewScratchFlow() },
-    { label: 'New message request', run: newScratchMessage },
-    { label: 'New GraphQL request', run: () => newScratchNamed('graphql', 'New GraphQL request') },
-    { label: 'New gRPC request', run: () => newScratchNamed('grpc', 'New gRPC request') },
-    { label: 'New database query', run: newScratchDataset },
-    { label: 'New data file query', run: newScratchFileQuery },
+    { label: 'New', run: () => {}, tiles: [{ name: 'Scratch', tiles: scratchTiles() }, { name: 'In a collection…', tiles: placedTiles() }] },
     { separator: true, label: '', run: () => {} },
-    { label: 'New in a collection…', run: () => ui.openMenu(at?.x ?? 80, at?.y ?? 80, newInCollectionMenu()) },
     { label: 'New flow from blueprint…', run: () => (ui.blueprint = { collection: '', folder: '' }) },
     { separator: true, label: '', run: () => {} },
     { label: 'New environment…', run: promptNewEnvironment },
@@ -207,28 +218,40 @@ export function newMenu(at?: { x: number; y: number }): MenuItem[] {
   ]
 }
 
-/** The second list: the same kinds made in a collection or folder you choose. */
-export function newInCollectionMenu(): MenuItem[] {
-  const ask = (kind: string, title: string, tree: 'requests' | 'flows', label: string, withProtocol = false, choices = protocols, choiceLabel?: string) => () => {
+function scratchTiles(): Tile[] {
+  return [
+    tile('request', () => void WorkspaceService.NewScratchRequest()),
+    tile('async', newScratchMessage),
+    tile('graphql', () => newScratchNamed('graphql', 'New GraphQL request')),
+    tile('grpc', () => newScratchNamed('grpc', 'New gRPC request')),
+    tile('database', newScratchDataset),
+    tile('datafile', newScratchFileQuery),
+    tile('flow', () => void WorkspaceService.NewScratchFlow()),
+  ]
+}
+
+// The same kinds made in a collection or folder you choose.
+function placedTiles(): Tile[] {
+  const ask = (kind: string, title: string, place: 'requests' | 'flows', label: string, choices?: typeof protocols, choiceLabel?: string) => () => {
     ui.place = {
       title,
       action: 'Create',
-      tree,
+      tree: place,
       name: { label, initial: '' },
-      protocols: withProtocol ? choices : undefined,
+      protocols: choices,
       protocolsLabel: choiceLabel,
       note: 'Leave the name empty for the next "untitled".',
       done: (row, name, protocol) => WorkspaceService.NewAt(kind, row, name, protocol),
     }
   }
   return [
-    { label: 'Request…', run: ask('request', 'New request', 'requests', 'Name or path (for example users/create)') },
-    { label: 'Message request…', run: ask('async', 'New message request', 'requests', 'Name or path (for example orders/placed)', true) },
-    { label: 'GraphQL request…', run: ask('graphql', 'New GraphQL request', 'requests', 'Name or path (for example users/get-user)') },
-    { label: 'gRPC request…', run: ask('grpc', 'New gRPC request', 'requests', 'Name or path (for example shop/get-order)') },
-    { label: 'Database query…', run: ask('dataset', 'New database query', 'requests', 'Name or path (for example customers/by-id)', true, databases, 'Database') },
-    { label: 'Data file query…', run: ask('dataset', 'New data file query', 'requests', 'Name or path (for example reports/sales)', true, dataFiles, 'File type') },
-    { label: 'Flow…', run: ask('flow', 'New flow', 'flows', 'Name or path (for example journeys/signup)') },
+    tile('request', ask('request', 'New request', 'requests', 'Name or path (for example users/create)')),
+    tile('async', ask('async', 'New message request', 'requests', 'Name or path (for example orders/placed)', protocols)),
+    tile('graphql', ask('graphql', 'New GraphQL request', 'requests', 'Name or path (for example users/get-user)')),
+    tile('grpc', ask('grpc', 'New gRPC request', 'requests', 'Name or path (for example shop/get-order)')),
+    tile('database', ask('dataset', 'New database query', 'requests', 'Name or path (for example customers/by-id)', databases, 'Database')),
+    tile('datafile', ask('dataset', 'New data file query', 'requests', 'Name or path (for example reports/sales)', dataFiles, 'File type')),
+    tile('flow', ask('flow', 'New flow', 'flows', 'Name or path (for example journeys/signup)')),
   ]
 }
 
