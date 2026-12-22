@@ -580,4 +580,5 @@
     .firstlines { max-width: none; }
   }
   @media (prefers-reduced-motion: reduce) { .callout, .split, .note { animation: none; } }
+  :global([data-animations='off']) .callout, :global([data-animations='off']) .split, :global([data-animations='off']) .note { animation: none; }
 </style>

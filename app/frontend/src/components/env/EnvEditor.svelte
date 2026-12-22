@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leaveThen, slideRows } from '$lib/ui/motion'
   import Icon from '../display/Icon.svelte'
   import Checkbox from '../ui/Checkbox.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
@@ -105,6 +106,7 @@
     const els = [...body.querySelectorAll<HTMLElement>('.row')]
     const over = els.findIndex((r) => e.clientY >= r.getBoundingClientRect().top && e.clientY <= r.getBoundingClientRect().bottom)
     if (over < 0 || over === dragging) return
+    slideRows(els, dragging, over, tick())
     rows = moved(rows, dragging, over)
     dragging = over
   }
@@ -212,7 +214,7 @@
           <option value="json">object</option>
         </Select>
         <span class="secret"><Checkbox bind:checked={r.secret} onchange={push} label="Secret: {r.name || 'variable'}" title={r.override ? 'Overridden by an environment variable' : ''}>{r.override ? 'override' : 'secret'}</Checkbox></span>
-        <IconButton icon="close" size="xs" danger label="Remove variable" onclick={() => { rows.splice(i, 1); push() }} />
+        <IconButton icon="close" size="xs" danger label="Remove variable" onclick={(e: MouseEvent) => leaveThen((e.currentTarget as Element).closest('.row') as HTMLElement | null, () => { rows.splice(i, 1); push() })} />
       </div>
       {#if r.secret}
         <EnvSecretSource bind:provider={r.provider} bind:ref={r.ref} providers={view.providers ?? []} note={view.providersNote ?? ''} name={r.name} onchange={push} />

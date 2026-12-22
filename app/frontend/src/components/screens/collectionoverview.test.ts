@@ -39,7 +39,7 @@ describe('the overview of a collection', () => {
 
   it('should fold a long list of documents behind a summary of what is in it, and show a short one open', () => {
     expect(source).toContain('page.about.documents.length > FOLD_DOCUMENTS')
-    expect(source).toMatch(/<details class="rules">\s*<summary>\{kindSummary\(page\.about\.documents\)\}<\/summary>/)
+    expect(source).toMatch(/<details use:folding class="rules">\s*<summary>\{kindSummary\(page\.about\.documents\)\}<\/summary>/)
   })
 
   // Before: the kept documents and the generated ones were two lists with different words and different buttons.

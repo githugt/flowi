@@ -30,7 +30,7 @@
   import { emit, on } from '$lib/app/bus'
   import { onEvent } from '$lib/app/events'
   import { keyRows } from '$lib/ui/footerkeys'
-  import { dock } from '$lib/ui/motion'
+  import { dock, folding } from '$lib/ui/motion'
   import { TAB_LABEL, TAB_TIP, footerTabTone, EVERYWHERE, editorKind, inspectorMark, switchKind, tabsFor, visibleTab, type EditorKind, type FooterTab } from '$lib/footer/footertabs'
   import { closeFooterPanel, footerDock, openFooterTab } from '$lib/footer/footerdock.svelte'
   import { LIVE, runPanelsOf } from '$lib/run/runpanels.svelte'
@@ -319,7 +319,7 @@
       {:else if open === 'log'}
         {#if !app.panels.log.length}<p class="muted">Sent requests and runs are logged here.</p>{/if}
         {#each keyRows(app.panels.log, (sec) => sec.title) as { row: sec, key } (key)}
-          <details open>
+          <details use:folding open>
             <summary>{sec.title || 'Earlier'}</summary>
             {#each keyRows(sec.lines, (l) => `${l.at}|${l.level}|${l.step}|${l.message}`) as { row: l, key } (key)}
               <div class="line {l.tone}"><span class="t">{l.at}</span><span class="lvl {l.level}">{l.level}</span>{#if l.flow && l.stepId}<span class="st"><Button variant="link" small title={`Show the step ${l.step} in its flow`} onclick={() => showStep(l.flow!, l.stepId!)}>{l.step}</Button></span>{:else}<span class="st" title={l.step}>{l.step}</span>{/if}<span>{l.message}</span></div>
@@ -403,6 +403,7 @@
   .svc.busy :global(.dot) { background: var(--warn); animation: svcblink 1s ease-in-out infinite; }
   @keyframes svcblink { 50% { opacity: 0.3; } }
   @media (prefers-reduced-motion: reduce) { .svc.busy :global(.dot), .dotmark.run, .ldot { animation: none; } }
+  :global([data-animations='off']) .svc.busy :global(.dot), :global([data-animations='off']) .dotmark.run, :global([data-animations='off']) .ldot { animation: none; }
   .ver-tab { margin-left: auto; color: var(--text); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-3) var(--sp-0-5) var(--sp-2-5); margin-right: var(--sp-0-5); border-right: 1px solid var(--line); white-space: nowrap; }
   .ver-tab + .where-tab { margin-left: var(--sp-2); }
   .where-tab { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-1) var(--sp-0-5) 0; white-space: nowrap; cursor: default; }

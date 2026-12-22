@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import Mark from '../display/Mark.svelte'
   import Button from '../ui/Button.svelte'
   // The first launch's screen: what to do next, worked out from the workspace, with the
@@ -138,7 +139,7 @@
   <div class="home"><Button variant="primary" onclick={() => app.openScreen('screen:home', 'Home')}>Go to Home</Button></div>
 
   {#if view?.whatsNew}
-    <details class="news">
+    <details use:folding class="news">
       <summary>What's new in this version</summary>
       <Markdown text={view.whatsNew} />
     </details>

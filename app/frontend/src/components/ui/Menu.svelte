@@ -35,6 +35,7 @@
 </script>
 
 <script lang="ts">
+  import { veil } from '$lib/ui/motion'
   import { onMount } from 'svelte'
   import Icon from '../display/Icon.svelte'
   import Mark from '../display/Mark.svelte'
@@ -100,8 +101,8 @@
 
 <svelte:window bind:innerWidth bind:innerHeight />
 
-<div class="layer" role="presentation" onpointerdown={onclose} oncontextmenu={again}></div>
-<div bind:this={el} bind:clientWidth={w} bind:clientHeight={h} class="menu pop-in" style:left="{place.left}px" style:top="{place.top}px" style:min-width="{minWidth}px" style:visibility={w ? 'visible' : 'hidden'}
+<div class="layer" role="presentation" onpointerdown={onclose} oncontextmenu={again} out:veil|global></div>
+<div bind:this={el} bind:clientWidth={w} bind:clientHeight={h} class="menu pop-in" out:veil|global style:left="{place.left}px" style:top="{place.top}px" style:min-width="{minWidth}px" style:visibility={w ? 'visible' : 'hidden'}
   role="menu" aria-label={label || undefined} tabindex="-1" onkeydown={keys}>
   {#each items as item}
     {#if item.separated}<hr />{/if}

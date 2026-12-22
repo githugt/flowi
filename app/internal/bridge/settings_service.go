@@ -69,6 +69,8 @@ type Appearance struct {
 	View string `json:"view"`
 	// ViewSwitch shows the Simple | Advanced switch in the tab bar (appearance.view_switch).
 	ViewSwitch bool `json:"viewSwitch"`
+	// Animations lets the window move: transitions, pulses and smooth scrolling (appearance.animations).
+	Animations bool `json:"animations"`
 	// Density is how much room rows and controls take: comfortable or compact.
 	Density string `json:"density"`
 	Font    string `json:"font"`
@@ -137,7 +139,8 @@ func (s *SettingsService) Reset(key string) { s.app.actor.Do(func() { s.vm.Reset
 func (s *SettingsService) ResetGroup(group string) { s.app.actor.Do(func() { s.vm.ResetGroup(group) }) }
 
 func (s *SettingsService) view() SettingsView {
-	v := SettingsView{Groups: []SettingGroup{}}
+	// Animations start on, so a lib that does not have the setting yet leaves the window as it was.
+	v := SettingsView{Groups: []SettingGroup{}, Appearance: Appearance{Animations: true}}
 	for _, g := range s.vm.Groups() {
 		group := SettingGroup{Name: g, Fields: []SettingView{}}
 		for _, f := range s.vm.Fields(g) {
@@ -187,6 +190,8 @@ func (s *SettingsService) fillAppearance(a *Appearance, f vm.SettingField) {
 		a.View = f.Value
 	case "appearance.view_switch":
 		a.ViewSwitch = f.Value != "false"
+	case "appearance.animations":
+		a.Animations = f.Value != "false"
 	case "appearance.density":
 		a.Density = f.Value
 	case "appearance.font":

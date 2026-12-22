@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import Mark from '../display/Mark.svelte'
   import ScreenPage from '../display/ScreenPage.svelte'
   import TextInput from '../ui/TextInput.svelte'
@@ -161,7 +162,7 @@
         </div>
       {/each}
       {#if !c.missing}
-        <details class="vars">
+        <details use:folding class="vars">
           <summary>Variables {#if (variables[c.id] ?? []).length}<span class="muted">({variables[c.id].length})</span>{/if}</summary>
           <p class="muted">Values every request and flow of this collection can read as <code>{'{{collection_var.name}}'}</code>. An environment variable of the same name overrides one.</p>
           <KVRows rows={variables[c.id] ?? []} keyLabel="name" onchange={(rows) => saveLater(c.id, rows)}

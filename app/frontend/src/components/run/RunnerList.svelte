@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reorders } from '$lib/ui/motion'
   import Mark from '../display/Mark.svelte'
   import { tick } from 'svelte'
   import Button from '../ui/Button.svelte'
@@ -91,7 +92,7 @@
     {:else if shown.length === 0}
       <p class="muted pad">{query ? 'No step has that name.' : 'No step is ticked.'}</p>
     {/if}
-    <ul class="lst">
+    <ul class="lst" use:reorders>
       {#each shown as g (g.first)}
         {#if g.name && named}
           <li class="grp" class:res={!setup} role="presentation">

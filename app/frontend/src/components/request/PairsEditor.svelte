@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leaveThen } from '$lib/ui/motion'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import HiddenChars from '../ui/HiddenChars.svelte'
@@ -34,7 +35,7 @@
     <div class="row">
       <input class="k" placeholder={keyLabel} bind:value={row.key} oninput={commit} spellcheck="false" />
       <span class="cell"><input class="v" placeholder={valueLabel} bind:value={row.value} oninput={commit} spellcheck="false" /><HiddenChars value={row.value} onclean={(t) => { row.value = t; commit() }} /></span>
-      <IconButton icon="close" size="xs" danger label="Remove row" onclick={() => { local.splice(i, 1); commit() }} />
+      <IconButton icon="close" size="xs" danger label="Remove row" onclick={(e: MouseEvent) => leaveThen((e.currentTarget as Element).closest('.row') as HTMLElement | null, () => { local.splice(i, 1); commit() })} />
     </div>
   {/each}
   <Button variant="link" onclick={() => local.push({ key: '', value: '' })}>+ Add</Button>

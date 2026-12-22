@@ -49,4 +49,5 @@
   .error .glyph { color: var(--fail-text); }
   .warn .glyph { color: var(--warn); }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+  :global([data-animations='off']) .toast { animation: none; }
 </style>

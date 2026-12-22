@@ -287,6 +287,14 @@ export class Appearance {
              */
             this["viewSwitch"] = false;
         }
+        if (!("animations" in $$source)) {
+            /**
+             * Animations lets the window move: transitions, pulses and smooth scrolling (appearance.animations).
+             * @member
+             * @type {boolean}
+             */
+            this["animations"] = false;
+        }
         if (!("density" in $$source)) {
             /**
              * Density is how much room rows and controls take: comfortable or compact.
@@ -351,10 +359,10 @@ export class Appearance {
      * @returns {Appearance}
      */
     static createFrom($$source = {}) {
-        const $$createField11_0 = $$createType5;
+        const $$createField12_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("custom" in $$parsedSource) {
-            $$parsedSource["custom"] = $$createField11_0($$parsedSource["custom"]);
+            $$parsedSource["custom"] = $$createField12_0($$parsedSource["custom"]);
         }
         return new Appearance(/** @type {Partial<Appearance>} */($$parsedSource));
     }

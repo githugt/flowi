@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rememberTheme, themeEntry, THEME_KEY } from './themecache'
+import { ANIMATIONS_KEY, rememberAnimations, rememberTheme, themeEntry, THEME_KEY } from './themecache'
 
 const fake = () => {
   const m = new Map<string, string>()
@@ -34,5 +34,17 @@ describe('themecache', () => {
     // Before: the script was inline; the Content-Security-Policy allows no inline script, so it is a file.
     expect(html.indexOf('src="/theme-boot.js"')).toBeGreaterThan(-1)
     expect(html.indexOf('src="/theme-boot.js"')).toBeLessThan(html.indexOf('/src/main.ts'))
+  })
+})
+
+describe('animations turned off', () => {
+  it('are remembered for the first paint, and forgotten when turned on again', () => {
+    const kept = new Map<string, string>()
+    const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }
+
+    rememberAnimations(store, false)
+    expect(kept.get(ANIMATIONS_KEY)).toBe('off')
+    rememberAnimations(store, true)
+    expect(kept.has(ANIMATIONS_KEY)).toBe(false)
   })
 })

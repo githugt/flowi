@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RunBars from './RunBars.svelte'
   import EmptyState from '../display/EmptyState.svelte'
   import Button from '../ui/Button.svelte'
   import Select from '../ui/Select.svelte'
@@ -128,8 +129,9 @@
   {#if view.run.summary || view.run.error}
     <p class:err={!!view.run.error} class="last">{view.run.error || view.run.summary}</p>
   {/if}
-  {#if app.trends[view.node]?.trend}
-    <p class="trend" title="How the latest runs ended, oldest first, and how long they usually take">{app.trends[view.node].trend}</p>
+  {#if app.trends[view.node]?.bars?.length}
+    <RunBars bars={app.trends[view.node].bars} />
+    <p class="trend" title="How long the latest runs usually take">{app.trends[view.node].trend}</p>
     {#if app.trends[view.node].slowNote}<p class="muted">{app.trends[view.node].slowNote}</p>{/if}
   {/if}
   {#if green > 0}

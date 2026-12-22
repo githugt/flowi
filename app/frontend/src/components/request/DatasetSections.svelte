@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import Icon from '../display/Icon.svelte'
   import Mark from '../display/Mark.svelte'
   import Checkbox from '../ui/Checkbox.svelte'
@@ -88,7 +89,7 @@
     {#if !isFile}For the strongest guarantee, connect as a database user that can only read.{/if}
   </p>
   {#if isFile}
-    <details class="muted note filenote">
+    <details use:folding class="muted note filenote">
       <summary>What writing to files can and cannot do</summary>
       <ul>
         <li>Only changes to the rows and cells of the tables in the files are written back. Creating or dropping a table is not.</li>
@@ -121,7 +122,7 @@
       empty={{ tone: sectionTone('Connection'), icon: 'binding', title: 'No connection options', hint: known.length ? `Settings of the connection itself, such as ${known.map((o) => o.name).slice(0, 3).join(', ')}.` : 'This database takes no options in its address.', add: 'Add option', starters: known.map((o) => o.name) }} />
     {#if refused.length}<p class="writes" role="alert">{block.Driver === 'mariadb' ? 'MariaDB' : 'MySQL'} takes only tls here: {refused.join(', ')} {refused.length > 1 ? 'are' : 'is'} refused when you send.</p>{/if}
     {#if known.length}
-      <details class="muted note filenote">
+      <details use:folding class="muted note filenote">
         <summary>What these options do</summary>
         <ul>{#each known as o (o.name)}<li><code>{o.name}</code>: {o.hint}</li>{/each}</ul>
       </details>

@@ -186,6 +186,14 @@ type FlowRunEvent struct {
 	Run  RunView `json:"run"`
 }
 
+// RunBarView is one saved run, of the flow or of a step, as a bar.
+type RunBarView struct {
+	Status string `json:"status"`
+	Failed bool   `json:"failed"` // vm.IsFailedStatus(Status)
+	Ms     int64  `json:"ms"`
+	Took   string `json:"took"`
+}
+
 // HistoryEvent is published as the "flowhistory" event when the saved runs load.
 type HistoryEvent struct {
 	Node string       `json:"node"`
@@ -194,6 +202,9 @@ type HistoryEvent struct {
 	// longer than usual in the latest run; both are "" when there is nothing to say.
 	Trend    string `json:"trend"`
 	SlowNote string `json:"slowNote"`
+	// Bars are the latest runs of the flow and Steps those of each step by its id, both oldest first.
+	Bars  []RunBarView            `json:"bars"`
+	Steps map[string][]RunBarView `json:"steps"`
 }
 
 // Run runs the saved flow in the selected environment. inputs override the
@@ -602,6 +613,24 @@ func historyOf(h *vm.RunHistory) []HistoryRow {
 		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), ID: r.ID, Counted: r.Counted()})
 	}
 	return out
+}
+
+func runBarViews(bars []vm.RunBar) []RunBarView {
+	out := []RunBarView{}
+	for _, b := range bars {
+		out = append(out, RunBarView{Status: b.Status, Failed: vm.IsFailedStatus(b.Status), Ms: b.Took.Milliseconds(), Took: vm.TookText(b.Took)})
+	}
+	return out
+}
+
+// historyEvent is what the saved runs of a flow say, as the window shows it.
+func historyEvent(node string, h *vm.RunHistory) HistoryEvent {
+	trend := vm.RunTrendOf(h.Runs())
+	steps := map[string][]RunBarView{}
+	for id, bars := range vm.StepBarsOf(h.Runs()) {
+		steps[id] = runBarViews(bars)
+	}
+	return HistoryEvent{Node: node, Runs: historyOf(h), Trend: trend.Text(), SlowNote: trend.SlowNote(), Bars: runBarViews(vm.RunBarsOf(h.Runs())), Steps: steps}
 }
 
 // dataKind says which tabs the output dock offers for a step.

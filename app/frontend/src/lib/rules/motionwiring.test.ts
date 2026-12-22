@@ -57,6 +57,11 @@ describe('the motion system', () => {
     expect(reduced).toMatch(/\*, \*::before, \*::after \{ animation-duration: 0\.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; \}/)
   })
 
+  it('does the same when animations are turned off in Settings', () => {
+    expect(sheet).toContain(":root[data-animations='off'] { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; --t-wash: 0ms; --t-ping: 0ms; --t-shimmer: 0ms; --t-stagger: 0ms; }")
+    expect(sheet).toMatch(/\[data-animations='off'\] \*::after \{\s*animation-duration: 0\.01ms !important; animation-iteration-count: 1 !important;/)
+  })
+
   it('has no millisecond or second literal in the new motion except the looping pulse of the live dot', () => {
     // the tree's kidsopen, the copy swap and the Send fade; the tab's own transition is the background
     const lines = [
@@ -80,9 +85,12 @@ describe('tabs', () => {
 })
 
 describe('the sidebar', () => {
-  it('slides in from the left edge when it is unfolded, and folds away at once', () => {
-    expect(app).toContain('<div class="side" in:drawer>')
-    expect(app).not.toContain('out:drawer')
+  it('slides in from the left edge when it is unfolded, and back off it when it is folded', () => {
+    // Before: folding was at once, and the sidebar seemed to vanish when opening a flow folded it.
+    expect(app).toContain('<div class="side" in:drawer out:tuck>')
+    // Folding, it moves over the work, which is not laid out again on every frame.
+    expect(fnBody('tuck')).toContain('position: absolute')
+    expect(fnBody('tuck')).toContain("tokenMs('--t-slow')")
     expect(fnBody('drawer')).toContain("tokenMs('--t-slow')")
     // Its margin moves, not its width: the contents are not laid out again on the way.
     expect(fnBody('drawer')).toContain('margin-left: ${-width * u}px')

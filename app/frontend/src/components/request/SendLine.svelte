@@ -109,4 +109,5 @@
   .line.gone { clip-path: inset(0 calc(100% - var(--fill)) 0 0 round var(--r-pill)); opacity: 0; transition: opacity var(--t-base) var(--ease-out); }
   /* No movement: a steady, dimmer line for as long as the send runs (as the busy bar does); the spectrum stays. */
   @media (prefers-reduced-motion: reduce) { .line.run { clip-path: inset(0 0 0 0 round var(--r-pill)); opacity: 0.6; } }
+  :global([data-animations='off']) .line.run { clip-path: inset(0 0 0 0 round var(--r-pill)); opacity: 0.6; }
 </style>

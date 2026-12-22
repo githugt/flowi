@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import ScreenPage from '../display/ScreenPage.svelte'
   import Field from '../ui/Field.svelte'
   import Select from '../ui/Select.svelte'
@@ -186,7 +187,7 @@
           {/each}
         {/if}
       {/if}
-      <details class="all">
+      <details use:folding class="all">
         <summary>All {view.files.length} files{supporting.length ? `, including ${supporting.length} that support the import` : ''}</summary>
         <div class="files"><FileTree nodes={fileTree} /></div>
       </details>

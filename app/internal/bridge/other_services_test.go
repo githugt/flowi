@@ -164,6 +164,19 @@ func TestSettingsService_State_Given_no_choice_When_read_Then_the_view_switch_is
 	}
 }
 
+func TestSettingsService_State_Given_no_choice_When_read_Then_animations_are_on_and_can_be_turned_off(t *testing.T) {
+	app, _ := fixture(t)
+	svc := app.Settings()
+
+	before := svc.State().Appearance.Animations
+	svc.Set("appearance.animations", "false")
+	after := svc.State().Appearance.Animations
+
+	if !before || after {
+		t.Fatalf("animations before %v, after %v; want on then off", before, after)
+	}
+}
+
 func TestSecretsService_State_should_list_secrets_without_values(t *testing.T) {
 	c := vmtest.SampleCollection()
 	b := &vmtest.Backend{Cols: []model.Collection{c}, SecretList: []flowi.SecretInfo{{Environment: "staging", Name: "password"}}}

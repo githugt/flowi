@@ -3,6 +3,7 @@
 // cards: the component says which unit was pressed, and the Go side hears of a drop once, on release.
 import type { Attachment } from 'svelte/attachments'
 import { debounced } from '$lib/app/debounce'
+import { tokenEase, tokenMs, tween } from '$lib/ui/motion'
 import { wheelReader } from './wheel'
 import { wasClick } from './stepbox'
 import { blockedUnits, type WireKind } from './wiretargets'
@@ -33,6 +34,8 @@ export class Viewport {
   // WebView2) and zooms; two-finger scroll is a plain wheel event and pans. See lib/canvas/wheel.ts.
   readonly #readWheel = wheelReader()
   #gestureStart = 1
+  #goal: CanvasView | null = null
+  #stopGlide = () => {}
 
   constructor(svg: () => SVGSVGElement, initial: CanvasView | null, changed: () => ((v: CanvasView) => void) | undefined) {
     this.#svg = svg
@@ -44,7 +47,40 @@ export class Viewport {
     return this.#view
   }
 
+  /** Where the view is heading: the end of a glide in progress, else where it is. */
+  get goal(): CanvasView {
+    return this.#goal ?? this.#view
+  }
+
+  /** Stops a glide where it has got to (a press on the canvas, or any move by hand). */
+  stop() {
+    this.#stopGlide()
+    this.#goal = null
+  }
+
+  /**
+   * Takes the view to `to` over the slow duration, so the eye can follow a jump (Fit, a step found, a group zoomed to).
+   * Moves made by hand use set(), which is instant and ends any glide.
+   */
+  glide(to: CanvasView) {
+    this.stop()
+    const from = this.#view
+    const ms = typeof document === 'undefined' ? 0 : tokenMs('--t-slow')
+    if (!ms) return this.#apply(to)
+    this.#goal = to
+    const mix = (a: number, b: number, e: number) => a + (b - a) * e
+    this.#stopGlide = tween(ms, tokenEase('--ease-inout'), (e) => {
+      if (e >= 1) this.#goal = null
+      this.#apply(e >= 1 ? to : { x: mix(from.x, to.x, e), y: mix(from.y, to.y, e), k: mix(from.k, to.k, e) })
+    })
+  }
+
   set(v: CanvasView) {
+    this.stop()
+    this.#apply(v)
+  }
+
+  #apply(v: CanvasView) {
     this.#view = v
     this.moving = true
     this.#still()
@@ -190,6 +226,11 @@ export class Gestures {
     return this.#pendingBase === this.#d.diagram() ? this.#pending[id] : undefined
   }
 
+  /** Where a unit was last dropped, whether or not the layout has answered: what the cards glide from. */
+  heldAt(id: string): { x: number; y: number } | undefined {
+    return this.#pending[id]
+  }
+
   /** A drag, a lifted card or a link is in progress (Esc lets go of it). */
   get active(): boolean {
     return !!(this.#link || this.ghost || this.moving || this.#press?.dragging)
@@ -225,6 +266,7 @@ export class Gestures {
   // drag is known on release. A drag moves the view and leaves the open box and the selection alone.
   onbackground = (e: PointerEvent) => {
     if (e.button === 2) return // a right click is for a menu, not a pan
+    this.#d.vp.stop() // a pan starts from what is on screen, part of the way through a glide or not
     const v = this.#d.vp.view
     this.#press = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y, dragging: true, background: true }
     this.#d.svg().setPointerCapture(e.pointerId)

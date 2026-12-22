@@ -16,7 +16,7 @@
   import Skeleton from '../display/Skeleton.svelte'
   import RunStrip from '../run/RunStrip.svelte'
   import Verb from '../display/Verb.svelte'
-  import { arrived as washed, row } from '$lib/ui/motion'
+  import { arrived as washed, row, folding } from '$lib/ui/motion'
   import { copy } from '$lib/ui/clip'
   import { plural } from '$lib/format/plural'
   import { triggerCurl } from '$lib/run/triggercurl'
@@ -241,7 +241,7 @@
     </form>
   {/if}
 
-  <details class="cli">
+  <details use:folding class="cli">
     <summary>Run them without the window</summary>
     <p class="muted">Closing this window stops the schedules above. To keep them running (on a server, or at login), start the same thing from a terminal:</p>
     <pre>flowi serve --no-replay</pre>

@@ -27,6 +27,7 @@
   import { newMenu, promptNewEnvironment, rowDeleter } from '$lib/menu/menus'
   import EnvOffers from './components/env/EnvOffers.svelte'
   import { drawer, room } from '$lib/ui/motion'
+  import { reorders, tuck } from '$lib/ui/motion'
   import { tabLive, tabLiveWords } from '$lib/app/tablive'
   import TabGroupChip from './components/shell/TabGroupChip.svelte'
   import { barOf, dropIndex } from '$lib/app/tabgroups'
@@ -400,7 +401,7 @@
   {#if collapsed}
     <Rail width={sidebarWidth} onexpand={() => (collapsed = false)} onpin={pinOpen} />
   {:else}
-    <div class="side" in:drawer>
+    <div class="side" in:drawer out:tuck>
       <Sidebar width={sidebarWidth} onfold={fold} />
       <Splitter name="sidebar" side="left" min={200} max={520} bind:width={sidebarWidth} oncollapse={fold} />
     </div>
@@ -413,7 +414,7 @@
       {#if !collapsed}
         <button class="home" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onpointerdown={(e) => e.stopPropagation()} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
       {/if}
-      <div class="strip" role="tablist" tabindex="-1" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} onscroll={measureOverflow} onwheel={stripWheel} onkeydown={stripKeys} onfocusin={(e) => (focusedTab = tabOf(e.target))} onfocusout={stripFocusOut}>
+      <div class="strip" role="tablist" tabindex="-1" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} use:reorders onscroll={measureOverflow} onwheel={stripWheel} onkeydown={stripKeys} onfocusin={(e) => (focusedTab = tabOf(e.target))} onfocusout={stripFocusOut}>
         {#each bar as item (item.kind === 'chip' ? `chip:${item.group.id}` : item.tab.node)}
           {#if item.kind === 'chip'}
             <TabGroupChip group={item.group} count={item.count} target={tabDrag?.active && (tabDrag.into === item.group.id || tabDrag.join === item.group.id)} ontoggle={() => { if (!dragged) app.setGroup(item.group.id, { collapsed: !item.group.collapsed }) }} oncontextmenu={(e) => chipMenu(e, item.group.id)} onpointerdown={(e) => tabDown(e, '', item.group.id)} />
@@ -583,7 +584,7 @@
   .crashed p { margin: 0 0 var(--sp-2); }
   .crashed .row { display: flex; gap: var(--sp-2); }
   /* The sidebar and the work side by side, and the footer across both. */
-  .mid { flex: 1; min-height: 0; display: flex; }
+  .mid { position: relative; flex: 1; min-height: 0; display: flex; }
   .side { flex: none; display: flex; min-height: 0; }
   section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* The window's buttons sit over the top-left corner, which the rail is too narrow to clear. */

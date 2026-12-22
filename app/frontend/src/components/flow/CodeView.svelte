@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import { errorText } from '$lib/app/errors'
   import { glossary } from '$lib/home/glossary'
   import Button from '../ui/Button.svelte'
@@ -173,7 +174,7 @@
       {:else if standalone}
         {#if standalone.unsaved}<p class="warnline">This is the saved flow: your unsaved edits are not in it.</p>{/if}
         {#if standalone.notes.length}
-          <details class="notes-line"><summary>{standalone.notes.length} without an Arazzo equivalent</summary>
+          <details use:folding class="notes-line"><summary>{standalone.notes.length} without an Arazzo equivalent</summary>
             <ul>{#each standalone.notes as n}<li>{n}</li>{/each}</ul>
           </details>
         {/if}

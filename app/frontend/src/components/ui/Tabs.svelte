@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { underline } from '$lib/ui/motion'
   // One tab bar for the window: tablist roles, one tab stop with the arrow keys, Home and End moving inside it, and a
   // count badge. The tab in front has the accent line under it.
   // Before: seven hand-made bars with their own padding and badges, most without arrow keys, some without a tab role.
@@ -75,7 +76,7 @@
   }
 </script>
 
-<div class="tabs {size}" class:fill class:wrap class:bare class:wide={!!children} class:vertical role="tablist" tabindex="-1" aria-label={label} aria-orientation={vertical ? 'vertical' : undefined} bind:this={list} onkeydown={keys}>
+<div class="tabs {size}" class:fill class:wrap class:bare class:wide={!!children} class:vertical role="tablist" tabindex="-1" aria-label={label} aria-orientation={vertical ? 'vertical' : undefined} bind:this={list} onkeydown={keys} use:underline={active}>
   {#each items as t (t.id)}
     <button
       type="button"
@@ -97,7 +98,7 @@
 </div>
 
 <style>
-  .tabs { display: flex; align-items: center; gap: var(--sp-0-5); border-bottom: 1px solid var(--line); flex: none; }
+  .tabs { position: relative; display: flex; align-items: center; gap: var(--sp-0-5); border-bottom: 1px solid var(--line); flex: none; }
   .tabs.wrap { flex-wrap: wrap; }
   .tabs.bare { flex: 0 1 auto; min-width: 0; align-self: stretch; border-bottom: 0; overflow-x: auto; scrollbar-width: none; gap: 0; }
   .tabs.bare.wide { flex: 1; }

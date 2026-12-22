@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   // A response body that is not text to read: a picture drawn as an image, or a card that says what it is and offers to
   // save it, with the first bytes as a hex dump. A page has its own sandboxed preview.
   import Button from '../ui/Button.svelte'
@@ -16,7 +17,7 @@
     <span class="save"><Button small onclick={onsave}>Save body…</Button></span>
   </div>
   {#if r.bodyHex}
-    <details open>
+    <details use:folding open>
       <summary>First bytes</summary>
       <pre class="hex" aria-label="Hex dump of the first bytes of the body">{r.bodyHex}</pre>
     </details>

@@ -210,6 +210,14 @@ svg.view-moving * { filter: none !important; transition: none !important; }
      for ever, whatever the setting said. A running step still shows by its accent colour. */
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; }
 }
+/* appearance.animations off: what reduced motion does above, chosen in Settings. The literal durations some components
+   keep are zeroed too. Keep the two rules in step. */
+:root[data-animations='off'] { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; --t-wash: 0ms; --t-ping: 0ms; --t-shimmer: 0ms; --t-stagger: 0ms; }
+:where([data-animations='off'] button:not(:disabled):active) { transform: none; }
+[data-animations='off'], [data-animations='off'] *, [data-animations='off'] *::before, [data-animations='off'] *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
 
 /* Text utilities shared by many screens. A screen that needs something different declares its own rule, which wins. */
 .muted { color: var(--muted); }

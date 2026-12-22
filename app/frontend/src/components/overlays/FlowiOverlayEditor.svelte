@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import Modal from '../ui/Modal.svelte'
   import Button from '../ui/Button.svelte'
   // The scenarios of this request's collection: list them, open one to read or edit its file, add
@@ -125,7 +126,7 @@
             <p class="muted"><code>overlays/{loaded}.flowi-overlay.yaml</code></p>
           {/if}
           <textarea spellcheck="false" bind:value={text} aria-label="Scenario file"></textarea>
-          <details class="help">
+          <details use:folding class="help">
             <summary>What can a scenario change?</summary>
             <p>Each item is <code>set</code>, <code>remove</code>, <code>add</code> or <code>merge</code> with a path: <code>url</code>, <code>method</code>, <code>name</code>, <code>docs</code>, <code>headers.X-Tier</code>, <code>query.page</code>, <code>variables.who</code>, <code>settings.timeouts.total</code>, <code>body.json</code> (<code>merge</code> patches a JSON object; <code>null</code> removes a key), <code>body.text</code>, <code>assert</code> (<code>add</code> or <code>remove</code> a check), <code>extract.name</code> and <code>hooks.pre</code>, <code>hooks.post</code> or <code>hooks.message</code> (<code>add</code> or <code>remove</code> a reusable flow, named by its id). Scenarios stack: <code>--flowi-overlay vip+slow</code>, or “+ stack” beside the picker, applies them in order and a later one wins. <code>shared</code> applies to every request that uses the scenario; <code>requests.&lt;id&gt;.ops</code> to one request. <code>was</code> records what the saved variant held, to report drift.</p>
           </details>
@@ -147,7 +148,7 @@
                 <textarea readonly spellcheck="false" aria-label={`OpenAPI Overlay for ${d.spec}`}>{d.yaml}</textarea>
               {/each}
               {#if exported.notCarried.length}
-                <details><summary>{exported.notCarried.length} not carried: the spec has no place for it</summary>
+                <details use:folding><summary>{exported.notCarried.length} not carried: the spec has no place for it</summary>
                   <ul>{#each exported.notCarried as n}<li>{n}</li>{/each}</ul>
                 </details>
               {/if}

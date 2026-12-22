@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import Mark from '../display/Mark.svelte'
   import EmptyState from '../display/EmptyState.svelte'
   import { radiogroup } from '$lib/ui/radiogroup'
@@ -170,7 +171,7 @@
       {/if}
       {#each s.fields as f (f.name)}{#if !isTrash(f)}{@render field(f)}{:else if f.name === trashHome?.name}<TrashSettings />{/if}{/each}
       {#if s.name === 'Appearance' && urlColours.length}
-        <details class="sub">
+        <details use:folding class="sub">
           <summary>URL colours <Button variant="link" onclick={() => SettingsService.ResetGroup('appearance.url')}>Reset all</Button></summary>
           {#each urlColours as f (f.name)}{@render field(f)}{/each}
         </details>

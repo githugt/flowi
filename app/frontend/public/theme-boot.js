@@ -8,3 +8,7 @@ try {
     document.documentElement.dataset.mode = t.mode
   }
 } catch (e) {}
+// Animations turned off (appearance.animations) stay off from the first paint.
+try {
+  if (localStorage.getItem('flowi.animations') === 'off') document.documentElement.dataset.animations = 'off'
+} catch (e) {}

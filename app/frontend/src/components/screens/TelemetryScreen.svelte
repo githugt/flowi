@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import ScreenPage from '../display/ScreenPage.svelte'
   import { onMount } from 'svelte'
   import { WelcomeService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -31,7 +32,7 @@
             <strong>{c.label}</strong>
             <span class="sum">{c.summary}</span>
           </button>
-          <details>
+          <details use:folding>
             <summary>Show exactly what is sent</summary>
             {#if view.previews[c.id]}<pre>{view.previews[c.id]}</pre>{:else}<p class="none">Nothing.</p>{/if}
           </details>

@@ -58,6 +58,13 @@
 
   let { view, embedded = false }: { view: FlowView; embedded?: boolean } = $props()
   let canvas = $state<Canvas>()
+  // The cards show how each step did in the saved runs, so they are read when the flow opens and after each run, not only
+  // with the Runs tab. A derived, since Go sends a whole new view on every event.
+  const runGoing = $derived(view.run.running)
+  $effect(() => {
+    void runGoing
+    void FlowService.LoadHistory(node)
+  })
   let code = $state<CodeView>()
   let mode = $state<'canvas' | 'code'>('canvas')
   let slot = $state<Slot | null>(null)
@@ -640,6 +647,7 @@
     <div class="center">
     <div class="canvas">
       <Canvas
+        runs={app.trends[node]?.steps}
         bind:this={canvas}
         diagram={view.diagram}
         cards={dense(view.cards)}

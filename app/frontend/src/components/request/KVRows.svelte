@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leaveThen } from '$lib/ui/motion'
   import Checkbox from '../ui/Checkbox.svelte'
   import Tip from '../display/Tip.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -179,7 +180,7 @@
         <input class="d" placeholder="description" bind:value={row.Description} oninput={commit} />
       {/if}
       {#if marks[row.Key]}<Tip text={marks[row.Key]}><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="mark" tabindex="0">overlay</span></Tip>{/if}
-      <IconButton icon="close" size="xs" danger label="Remove row" onclick={() => { local.splice(i, 1); commit() }} />
+      <IconButton icon="close" size="xs" danger label="Remove row" onclick={(e: MouseEvent) => leaveThen((e.currentTarget as Element).closest('.row') as HTMLElement | null, () => { local.splice(i, 1); commit() })} />
     </div>
   {/each}
   {#if suggestKeys.length}<datalist id={`${uid}-k`}>{#each suggestKeys as n}<option value={n}></option>{/each}</datalist>{/if}

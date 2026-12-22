@@ -3,6 +3,8 @@
   // that says what it does, at most four summary rows (an icon and a short phrase, opened in place), and
   // control ports on its right edge. It draws what internal/card decided; it never reads a step's fields.
   import Icon from '../display/Icon.svelte'
+  import { barHeights, barsLabel, resultParts, type RunBar } from '$lib/run/runbars'
+  import { untrack } from 'svelte'
   import type { Face, Unit } from '$lib/app/types'
   import { verbKey } from '$lib/ui/verbs'
   import { SKIP_TITLE } from '$lib/flow/skipwords'
@@ -24,6 +26,7 @@
     result = '',
     colour,
     skipped = false,
+    runs = [],
     breakpoint = false,
     paused = false,
     note = '',
@@ -52,6 +55,7 @@
     selected?: boolean
     status?: string
     result?: string
+    runs?: RunBar[] // how the step did in the latest saved runs, oldest first
     colour?: string // a colour the person gave the step
     skipped?: boolean // this run leaves the step out: the header is hatched
     paused?: boolean // a debug session waits before this step: it is outlined and says so
@@ -76,6 +80,20 @@
     portR?: number // the radius of a port, larger when zoomed out so it can still be hit
   } = $props()
   const tiled = $derived(detail === 'tile')
+  const heights = $derived(barHeights(runs))
+  // Set for a moment when the step finishes while it is on screen: its tick draws itself, or the card shakes. A card
+  // that is merely redrawn, or opens already finished, stays still.
+  let landed = $state(false)
+  let was = untrack(() => status)
+  $effect(() => {
+    const now = status
+    if (now === was) return
+    was = now
+    landed = stepMark(now) === 'tick' || stepMark(now) === 'cross'
+    if (!landed) return
+    const t = setTimeout(() => (landed = false), 600)
+    return () => clearTimeout(t)
+  })
 
   const w = $derived(u.headW || u.w)
   const mark = $derived(stepMark(status))
@@ -136,7 +154,7 @@
   }
 </script>
 
-<g class="stepcard {status}" class:selected class:skipped class:paused role="group" aria-label={`${title}, ${type}`}>
+<g class="stepcard {status}" class:landed class:selected class:skipped class:paused role="group" aria-label={`${title}, ${type}`}>
   <!-- A ring outside the card marks the selected one, so a card that failed keeps its red edge and still reads as chosen. -->
   {#if selected}<rect class="selring" x="-4" y="-4" width={w + 8} height={h + 8} rx="18" />{/if}
   <rect class="body" width={w} height={h} rx="14" />
@@ -174,9 +192,9 @@
   {#if mark !== 'none'}
     <g class="state {status}" transform={`translate(${w - 28} 12)`} aria-hidden="true">
       {#if mark === 'tick'}
-        <circle cx="10" cy="10" r="9" /><path d="M5.8,10.4 L8.8,13.2 L14.4,7.2" />
+        <circle cx="10" cy="10" r="9" /><path pathLength="1" d="M5.8,10.4 L8.8,13.2 L14.4,7.2" />
       {:else if mark === 'cross'}
-        <circle cx="10" cy="10" r="9" /><path d="M6.8,6.8 L13.2,13.2 M13.2,6.8 L6.8,13.2" />
+        <circle cx="10" cy="10" r="9" /><path pathLength="1" d="M6.8,6.8 L13.2,13.2 M13.2,6.8 L6.8,13.2" />
       {:else if mark === 'dash'}
         <circle cx="10" cy="10" r="9" /><path d="M6,10 L14,10" />
       {:else}
@@ -297,7 +315,15 @@
   {#if paused}<text class="skiptag pausedtag" x={w - 36} y="28" text-anchor="end">Paused here</text>
   {:else if skipped}<text class="skiptag" x={w - 36} y="28" text-anchor="end">Skipped</text>{/if}
 
-  {#if result}<text class="result {status}" x={w - 12} y={h - 9} text-anchor="end">{result}</text>{/if}
+  <!-- The foot of the card: how the step did in the latest runs on the left, what it did in this one on the right. -->
+  {#if runs.length && !tiled}
+    <g class="runbars" transform={`translate(14 ${h - 3})`} role="img" aria-label={barsLabel(runs)}>
+      {#each runs as b, i (i)}
+        <rect class:failed={b.failed} class:passed={b.status === 'passed'} x={i * 6} y={-9 * heights[i]} width="4" height={9 * heights[i]} rx="1"><title>{b.status} · {b.took}</title></rect>
+      {/each}
+    </g>
+  {/if}
+  {#if result}<text class="result {status}" x={w - 12} y={h - 5} text-anchor="end">{#each resultParts(result) as part, i (i)}{#if i}<tspan class="muted">{' · '}</tspan>{/if}<tspan class={part.tone}>{part.text}</tspan>{/each}</text>{/if}
 </g>
 
 <style>
@@ -394,4 +420,16 @@
   .portlabel.edit:hover { text-decoration: underline; }
   .result { fill: var(--muted); font-size: var(--cv-sm); pointer-events: none; }
   .result.failed, .result.error { fill: var(--fail); }
+  .result .ok { fill: var(--ok); font-weight: var(--fw-bold); }
+  .result .bad { fill: var(--fail); font-weight: var(--fw-bold); }
+  .result .muted { fill: var(--muted); font-weight: var(--fw-normal); }
+  .runbars rect { fill: var(--muted); stroke: none; }
+  .runbars rect.passed { fill: var(--ok); opacity: 0.75; }
+  .runbars rect.failed { fill: var(--fail); opacity: 1; }
+  .landed .state { animation: land var(--t-base) var(--ease-out); transform-box: view-box; }
+  .landed .state path { stroke-dasharray: 1; animation: draw var(--t-slow) var(--ease-out); }
+  .landed.failed, .landed.error { animation: shake var(--t-slow) var(--ease-inout); }
+  @keyframes land { from { opacity: 0; } }
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 </style>

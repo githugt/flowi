@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leaveThen, slideRows } from '$lib/ui/motion'
   import { outcomeNameProblem } from '$lib/checks/outcomename'
   import Checkbox from '../ui/Checkbox.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -89,6 +90,7 @@
   let opened = $state<number | null>(null)
   function reorder(from: number, to: number) {
     if (to < 0 || to >= local.length || from === to) return
+    slideRows([...(box?.querySelectorAll<HTMLElement>('.card') ?? [])], from, to, tick())
     const [row] = local.splice(from, 1)
     local.splice(to, 0, row)
     if (opened === from) opened = to
@@ -189,7 +191,7 @@
         {/if}
         <span class="grow"></span>
         {#if chipOf(i, r.Name)}{@const chip = chipOf(i, r.Name)!}<span class="live {chip.text === 'matches' ? 'yes' : chip.text === 'rule error' ? 'bad' : ''}" role="status" title={chip.title}><span aria-hidden="true">{chip.mark}</span> {chip.text}</span>{/if}
-        <IconButton icon="close" size="xs" danger label={`Remove ${r.Name || 'outcome'}`} hint={local.length === 1 ? 'A request has at least one outcome' : 'Remove'} disabled={local.length === 1} onclick={() => remove(i)} />
+        <IconButton icon="close" size="xs" danger label={`Remove ${r.Name || 'outcome'}`} hint={local.length === 1 ? 'A request has at least one outcome' : 'Remove'} disabled={local.length === 1} onclick={(e: MouseEvent) => leaveThen((e.currentTarget as Element).closest('.card') as HTMLElement | null, () => remove(i))} />
       </div>
       {#if builtin}
         <p class="said">{said[r.Name]}</p>

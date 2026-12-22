@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import RadioGroup from '../ui/RadioGroup.svelte'
   import Select from '../ui/Select.svelte'
   import Status from '../display/Status.svelte'
@@ -131,7 +132,7 @@
           </fieldset>
         {:else}
           <div class="grid">
-            <details class="wide where" class:off={!form.forward} open>
+            <details use:folding class="wide where" class:off={!form.forward} open>
               <summary>Limit or redirect where calls go (optional){#if !form.forward} — pass through to use these{/if}</summary>
               <fieldset class="inner" disabled={running || !form.forward}>
                 <div class="grid">

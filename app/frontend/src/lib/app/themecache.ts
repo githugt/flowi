@@ -5,6 +5,8 @@ import { themeMode } from '$lib/settings/theme'
 
 export const THEME_KEY = 'flowi.theme'
 
+export const ANIMATIONS_KEY = 'flowi.animations'
+
 interface Store {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
@@ -24,5 +26,15 @@ export function rememberTheme(store: Store | undefined, theme: string): void {
     else store?.removeItem(THEME_KEY)
   } catch {
     // Storage can be blocked or full; the theme still applies once the settings arrive.
+  }
+}
+
+/** Remembers that animations are off, so nothing moves before the settings arrive; on is the default and keeps nothing. */
+export function rememberAnimations(store: Store | undefined, on: boolean): void {
+  try {
+    if (on) store?.removeItem(ANIMATIONS_KEY)
+    else store?.setItem(ANIMATIONS_KEY, 'off')
+  } catch {
+    // Storage can be blocked or full; the choice still applies once the settings arrive.
   }
 }

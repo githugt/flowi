@@ -5,6 +5,7 @@ package vm
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -125,22 +126,20 @@ func slowestStep(runs []flowi.RunSummary) (string, float64) {
 	return name, factor
 }
 
-// Text is the trend as one line for the Runs tab: "✓✓✗✓✓ · flaky · median 1.2 s · slower than usual".
+// Text is what the trend says beside its bars in the Runs tab: "flaky · median 1.2 s · slower than usual".
+// Before: it also spelled the runs out as "✓✓✗✓", which the bars now show with how long each took.
 func (t RunTrend) Text() string {
-	if t.Strip == "" {
-		return ""
-	}
-	s := t.Strip
+	var parts []string
 	if t.Flaky {
-		s += " · flaky"
+		parts = append(parts, "flaky")
 	}
 	if t.Median > 0 {
-		s += " · median " + TookText(t.Median)
+		parts = append(parts, "median "+TookText(t.Median))
 	}
 	if t.Slow {
-		s += " · slower than usual"
+		parts = append(parts, "slower than usual")
 	}
-	return s
+	return strings.Join(parts, " · ")
 }
 
 // SlowNote names the step that is furthest over its median, or "" when none stands out (under 1.5 times).
@@ -149,4 +148,65 @@ func (t RunTrend) SlowNote() string {
 		return ""
 	}
 	return fmt.Sprintf("%s took %.1f times its usual time in the latest run.", t.SlowStep, t.SlowFactor)
+}
+
+// StepBarRuns is how many of the latest runs a step's card shows.
+const StepBarRuns = 8
+
+// RunBar is one run, of a flow or of one of its steps, as a bar: how it ended and how long it took.
+type RunBar struct {
+	Status string
+	Took   time.Duration
+}
+
+// countedRuns are the latest limit runs of the flow itself, oldest first.
+func countedRuns(runs []flowi.RunSummary, limit int) []flowi.RunSummary {
+	out := slices.DeleteFunc(slices.Clone(runs), func(s flowi.RunSummary) bool { return !s.Counted() })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// RunBarsOf are the latest TrendRuns runs of the flow, oldest first, from runs listed newest first.
+func RunBarsOf(runs []flowi.RunSummary) []RunBar {
+	out := []RunBar{}
+	for _, r := range countedRuns(runs, TrendRuns) {
+		out = append(out, RunBar{Status: r.Status, Took: r.Duration})
+	}
+	return out
+}
+
+// StepBarsOf are what each step did in the latest StepBarRuns runs of the flow, oldest first, by step id. A run that
+// skipped a step adds nothing for it.
+func StepBarsOf(runs []flowi.RunSummary) map[string][]RunBar {
+	out := map[string][]RunBar{}
+	for _, r := range countedRuns(runs, StepBarRuns) {
+		for _, n := range r.Nodes {
+			if n.Status != "skipped" {
+				out[n.ID] = append(out[n.ID], RunBar{Status: n.Status, Took: n.Duration})
+			}
+		}
+	}
+	return out
+}
+
+// BackToGreen says that the newest run of the flow passed after one or more failed ones, or "" when it did not.
+func BackToGreen(runs []flowi.RunSummary) string {
+	latest := countedRuns(runs, len(runs))
+	if len(latest) < 2 || latest[len(latest)-1].Status != "passed" {
+		return ""
+	}
+	failed := 0
+	for i := len(latest) - 2; i >= 0 && IsFailedStatus(latest[i].Status); i-- {
+		failed++
+	}
+	switch failed {
+	case 0:
+		return ""
+	case 1:
+		return "Back to green: the flow passes again after a failed run."
+	}
+	return fmt.Sprintf("Back to green: the flow passes again after %d failed runs.", failed)
 }

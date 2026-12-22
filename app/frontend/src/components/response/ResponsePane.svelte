@@ -1,5 +1,6 @@
 <script lang="ts">
   import Status from '../display/Status.svelte'
+  import CountUp from '../display/CountUp.svelte'
   import Mark from '../display/Mark.svelte'
   import Code from '../code/Code.svelte'
   import { checksFigure, headlineOf, extractedFigure } from '$lib/response/headline'
@@ -62,7 +63,7 @@
   import { baselineChoices, baselineName, isAnswered, isBaselineCode, pickBaseline } from '$lib/response/baseline'
   import { isPhase, phaseWords } from '$lib/request/sendline'
   import { buildMarks, changedPaths, changeSummary, moreNote, isSame, shortSummary } from '$lib/response/diffmarks'
-  import { tokenMs } from '$lib/ui/motion'
+  import { folding, row as slideRow, tokenMs } from '$lib/ui/motion'
   import { readsBelow as readsInside, readsByPath } from '$lib/response/readmarks'
   import { resultTry } from '$lib/response/resulttry.svelte'
   import { resultsChip } from '$lib/response/resultlane'
@@ -689,7 +690,7 @@
           </button>
         {/if}
         {#if !folded}
-          <ol class="timeline">
+          <ol class="timeline" in:slideRow out:slideRow>
             {#each g.steps as row}
               <li class="tl {row.state}" class:api={row.kind === 'api'} class:builtin={row.kind === 'builtin'}>
                 <span class="tick" aria-label={row.state}>{#if row.state === 'passed'}<Icon name="tick" size="sm" stroke={2.4} />{:else if row.state === 'failed'}<Icon name="cross" size="sm" stroke={2.4} />{:else if row.state === 'running'}…{:else if row.state === 'not-run'}<Icon name="pause" size="xs" />{:else if row.state === 'saved'}<Icon name="clock" size="xs" />{:else}<i class="idle" aria-hidden="true"></i>{/if}</span>
@@ -819,8 +820,8 @@
         <div class="line">
           <!-- Each figure that has more behind it opens it: the time, where it went; the protocol, how the request travelled; the size, how the response came. -->
           {#if r.took && app.advanced && timing.length}
-            <Button small variant="ghost" aria-haspopup="dialog" aria-expanded={!!timingAt} aria-label="Where the time went: {r.took}" title="Where the time went: the bar under the address, with its figures" onclick={(e) => (timingAt = timingAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}><span class="fig num {tookTone(r.took)}">{r.took}</span> <Icon name="chevd" size="xs" /></Button>
-          {:else if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took">{r.took}</span>{/if}
+            <Button small variant="ghost" aria-haspopup="dialog" aria-expanded={!!timingAt} aria-label="Where the time went: {r.took}" title="Where the time went: the bar under the address, with its figures" onclick={(e) => (timingAt = timingAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}><span class="fig num {tookTone(r.took)}"><CountUp text={r.took} on={settling} /></span> <Icon name="chevd" size="xs" /></Button>
+          {:else if r.took}<span class="fig num {tookTone(r.took)}" title="Time the send took"><CountUp text={r.took} on={settling} /></span>{/if}
           {#if app.advanced && r.detail.proto && netSections.length}
             <Button small variant="ghost" aria-haspopup="dialog" aria-expanded={!!netAt} aria-label="How the request travelled: {r.detail.proto}" title="How the request travelled: route, protocol, security and certificate" onclick={(e) => (netAt = netAt ? null : anchorAt((e.currentTarget as HTMLElement).getBoundingClientRect()))}><span class="fig">{r.detail.proto}</span> <Icon name="chevd" size="xs" /></Button>
           {:else if app.advanced && r.detail.proto}<span class="fig" title="The version of HTTP the server answered with">{r.detail.proto}</span>{/if}
@@ -865,7 +866,7 @@
     <div class="chrome">
     {#if !noReply}<ConformanceNotes findings={r.conformance} />{/if}
     {#if r.diags.length && !noReply}
-      <details class="note" open={r.diags.length < 4}>
+      <details use:folding class="note" open={r.diags.length < 4}>
         <summary>{r.diags.length} {r.diags.length === 1 ? 'note' : 'notes'} on this response</summary>
         {#each r.diags as d}<p class="diag"><Problem text={d} /></p>{/each}
       </details>
@@ -1000,9 +1001,9 @@
       <div class="body"><BodyMedia {r} onsave={saveBody} /></div>
     {:else if tab === 'received' && (tree || prettyShown)}
       {#if prettyShown}
-        <div class="body well pretty"><Code text={prettyText ?? ''} lang="json" {found} at={hitAt} /></div>
+        <div class="body well pretty" class:arrive={settling}><Code text={prettyText ?? ''} lang="json" {found} at={hitAt} /></div>
       {:else}
-      <div class="body well mono" role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
+      <div class="body well mono" class:arrive={settling} role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
         {#key fold.epoch}
           <JsonNode value={r.bodyJson} name="$" path="$" selected={picked} query={appliedQuery} visible={treeVisible} onpick={(p) => (picked = p)} all={fold.all} deep={smallBody} {folds} {onfold} marks={treeMarks} only={onlyShown} fresh={settling} onignore={diffOn ? ignoreNow : undefined} reads={readMap} readsBelow={readCounts} actions={pickActions} />
         {/key}
@@ -1054,6 +1055,9 @@
 <style>
   /* The status pops once when a send arrives (the reduced-motion rule in app.css makes it instant). */
   .popwrap { display: inline-flex; }
+  /* The body of a send that has just answered is uncovered from the top, so it reads as arriving. */
+  .body.arrive > :global(*) { animation: unroll var(--t-slow) var(--ease-out); }
+  @keyframes unroll { from { clip-path: inset(0 0 100% 0); transform: translateY(-4px); } to { clip-path: inset(0 0 0 0); } }
   .popwrap.pop { animation: statuspop var(--t-slow) var(--ease-out); }
   /* The strip: the status (code and words, with its Status mark) first, the time and the size beside it, and the buttons that open the checks and the values at the right. */
   .strip { container-type: inline-size; flex: none; padding: var(--sp-1) var(--sp-1) 0 var(--sp-2); border-bottom: 1px solid var(--line); -webkit-user-select: text; user-select: text; }

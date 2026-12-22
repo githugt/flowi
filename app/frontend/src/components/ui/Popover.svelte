@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { veil } from '$lib/ui/motion'
   import type { Snippet } from 'svelte'
   import { modal as trap } from '$lib/ui/modal'
   import { portal } from '$lib/ui/portal'
@@ -54,8 +55,8 @@
 <svelte:window onkeydown={escape} />
 
 <div class="portal" use:portal>
-  {#if !modeless}<div class="layer" role="presentation" onpointerdown={onclose}></div>{/if}
-  <div class="popover pop-in" class:data={tone === 'data'} class:flush bind:offsetHeight={drawn} style:left="{left}px" style:top={above ? undefined : `${top}px`} style:bottom={above ? `${bottom}px` : undefined} style:width="{width}px" style:max-height={maxHeight ? `min(${maxHeight}, ${room})` : room} use:modal role="dialog" aria-label={label} tabindex="-1"
+  {#if !modeless}<div class="layer" role="presentation" onpointerdown={onclose} out:veil|global></div>{/if}
+  <div class="popover pop-in" class:data={tone === 'data'} class:flush out:veil|global bind:offsetHeight={drawn} style:left="{left}px" style:top={above ? undefined : `${top}px`} style:bottom={above ? `${bottom}px` : undefined} style:width="{width}px" style:max-height={maxHeight ? `min(${maxHeight}, ${room})` : room} use:modal role="dialog" aria-label={label} tabindex="-1"
     onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onclose() } }}>
     {@render children()}
   </div>

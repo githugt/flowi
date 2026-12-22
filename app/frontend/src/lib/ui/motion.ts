@@ -202,3 +202,195 @@ export function changed(node: HTMLElement, status: string) {
 export function arrived(node: HTMLElement, params: { quiet?: boolean } = {}) {
   if (!params.quiet) node.classList.add('arrived')
 }
+
+/**
+ * Calls `step` with 0 to 1, eased, once per frame over `ms`: for what CSS cannot move (where the flow canvas looks, the
+ * places of its cards). With no time (animations off) or no frames to draw on, it goes straight to 1. Returns a stop.
+ */
+export function tween(ms: number, ease: (t: number) => number, step: (e: number) => void): () => void {
+  if (!ms || typeof requestAnimationFrame !== 'function') {
+    step(1)
+    return () => {}
+  }
+  let start: number | undefined
+  step(0)
+  let id = requestAnimationFrame(function frame(now) {
+    start ??= now
+    const t = Math.min(1, (now - start) / ms)
+    step(t < 1 ? ease(t) : 1)
+    if (t < 1) id = requestAnimationFrame(frame)
+  })
+  return () => cancelAnimationFrame(id)
+}
+
+/** How long a token runs for this element: 0 when motion is off, or where nothing can animate (a test's fake DOM). */
+function playable(node: Element, token: string): number {
+  return typeof node.animate === 'function' ? tokenMs(token) : 0
+}
+
+/** The sidebar folding away: it slides off the left edge over the work, which has its room at once (nothing is laid out again on the way). */
+export function tuck(node: HTMLElement): TransitionConfig {
+  const width = node.offsetWidth
+  node.inert = true
+  const duration = tokenMs('--t-slow')
+  return {
+    duration,
+    easing: tokenEase('--ease-inout'),
+    css: duration ? (_t, u) => `position: absolute; left: 0; top: 0; bottom: 0; z-index: var(--z-handle); transform: translateX(${-width * u}px);` : undefined,
+  }
+}
+
+/**
+ * A row taken out of a list by its own button: its room closes, then `done` removes it. It is for lists keyed by place,
+ * where Svelte would take the last node away and not this one. With motion off `done` runs at once.
+ */
+export function leaveThen(node: HTMLElement | null | undefined, done: () => void): void {
+  const ms = node ? playable(node, '--t-base') : 0
+  if (!node || !ms) return done()
+  // One at a time: the rows after it move up, and a second press would name the wrong one.
+  if (node.parentElement?.querySelector(':scope > [data-leaving]')) return
+  // Not inert: focus would leave the form, which then takes its rows from the saved ones again.
+  node.dataset.leaving = ''
+  node.style.pointerEvents = 'none'
+  node.style.overflow = 'hidden'
+  const gap = node.parentElement ? parseFloat(getComputedStyle(node.parentElement).rowGap) || 0 : 0
+  const gone = node.animate(
+    [
+      { height: `${node.offsetHeight}px`, opacity: 1, marginBottom: '0px' },
+      { height: '0px', opacity: 0, marginBottom: `${-gap}px`, paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' },
+    ],
+    { duration: ms, easing: 'ease-in-out', fill: 'forwards' },
+  )
+  gone.onfinish = () => {
+    done()
+    // The node may stay and show the next row: let go of it once the list has been drawn again.
+    queueMicrotask(() => {
+      gone.cancel()
+      node.style.overflow = ''
+      node.style.pointerEvents = ''
+      delete node.dataset.leaving
+    })
+  }
+}
+
+/** Slides an element to where it now is from where it was, given as offsets in its parent. */
+function slideFrom(node: HTMLElement, left: number, top: number, ms: number): void {
+  const dx = left - node.offsetLeft
+  const dy = top - node.offsetTop
+  if (dx || dy) node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: ms, easing: 'ease-in-out' })
+}
+
+/**
+ * On the parent of a keyed list: when its children change order (a tab or a step dropped elsewhere), they slide to their
+ * new places. A child that only arrives or goes does not count: its own transition makes the room.
+ */
+export function reorders(node: HTMLElement) {
+  if (typeof MutationObserver === 'undefined') return
+  const places = () => new Map([...node.children].map((c, i) => [c as HTMLElement, { i, left: (c as HTMLElement).offsetLeft, top: (c as HTMLElement).offsetTop }]))
+  let before = places()
+  const remember = () => (before = places())
+  const watch = new MutationObserver(() => {
+    const now = places()
+    const kept = [...now.keys()].filter((c) => before.has(c))
+    const moved = kept.some((c, n) => n > 0 && before.get(c)!.i < before.get(kept[n - 1])!.i)
+    const ms = moved ? playable(node, '--t-base') : 0
+    if (ms) for (const c of kept) slideFrom(c, before.get(c)!.left, before.get(c)!.top, ms)
+    before = now
+  })
+  watch.observe(node, { childList: true })
+  // The places are read again just before the person moves something: a scroll or a resize may have shifted them.
+  node.addEventListener('pointerdown', remember, true)
+  node.addEventListener('keydown', remember, true)
+  return {
+    destroy() {
+      watch.disconnect()
+      node.removeEventListener('pointerdown', remember, true)
+      node.removeEventListener('keydown', remember, true)
+    },
+  }
+}
+
+/**
+ * The same for a list keyed by place, where the nodes stay and their contents move: call it before the row at `from` is
+ * moved to `to`, and it slides each affected row in from the place its contents had.
+ */
+export function slideRows(rows: HTMLElement[], from: number, to: number, redrawn: Promise<unknown>): void {
+  const ms = rows[0] ? playable(rows[0], '--t-base') : 0
+  if (!ms || from === to) return
+  const was = rows.map((r) => ({ left: r.offsetLeft, top: r.offsetTop }))
+  const order = rows.map((_, i) => i)
+  order.splice(to, 0, ...order.splice(from, 1))
+  void redrawn.then(() => order.forEach((old, i) => slideFrom(rows[i], was[old].left, was[old].top, ms)))
+}
+
+/**
+ * On a tab list: the underline of the tab in front slides from the tab it was under. A line of its own travels and the
+ * tab's own border waits for it, so nothing about the tabs' layout changes. Tabs drawn as pills have no line to slide.
+ */
+export function underline(node: HTMLElement, active: unknown) {
+  let last = active
+  let line: HTMLElement | undefined
+  const front = () => node.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  let from = front()
+  return {
+    update(next: unknown) {
+      if (next === last) return
+      last = next
+      line?.remove()
+      const to = front()
+      const old = from
+      from = to
+      const ms = to ? playable(to, '--t-base') : 0
+      if (!ms || !to || !old?.isConnected || to === old || parseFloat(getComputedStyle(to).borderBottomWidth) === 0) return
+      const at = (t: HTMLElement) => ({ left: `${t.offsetLeft}px`, top: `${t.offsetTop + t.offsetHeight - 2}px`, width: `${t.offsetWidth}px` })
+      const drawn = document.createElement('span')
+      drawn.setAttribute('aria-hidden', 'true')
+      drawn.style.cssText = `position: absolute; height: 2px; pointer-events: none; background: ${getComputedStyle(to).borderBottomColor};`
+      node.append(drawn)
+      line = drawn
+      to.style.borderBottomColor = 'transparent'
+      const done = () => {
+        drawn.remove()
+        to.style.borderBottomColor = ''
+      }
+      const slide = drawn.animate([at(old), at(to)], { duration: ms, easing: 'ease-in-out', fill: 'forwards' })
+      slide.onfinish = done
+      slide.oncancel = done
+    },
+    destroy() {
+      line?.remove()
+    },
+  }
+}
+
+/**
+ * On a <details>: it unfolds and folds over its height. The press on its summary is taken (the keyboard's too, which
+ * arrives as a click); closing stays open until the height has gone. With motion off the browser does it as before.
+ */
+export function folding(node: HTMLDetailsElement) {
+  let running: Animation | undefined
+  let closing = false
+  const click = (e: MouseEvent) => {
+    const summary = (e.target as Element).closest('summary')
+    if (!summary || summary.parentElement !== node || e.defaultPrevented) return
+    const open = !node.open || closing
+    const ms = playable(node, open ? '--t-slow' : '--t-fast')
+    if (!ms) return
+    e.preventDefault()
+    const from = node.offsetHeight
+    running?.cancel()
+    node.open = open
+    const to = node.offsetHeight
+    node.open = true // the contents stay drawn while the height moves
+    closing = !open
+    node.style.overflow = 'hidden'
+    running = node.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: ms, easing: 'ease-in-out' })
+    running.onfinish = () => {
+      node.open = open
+      node.style.overflow = ''
+      closing = false
+    }
+  }
+  node.addEventListener('click', click)
+  return { destroy: () => node.removeEventListener('click', click) }
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   // The page of one collection: its requests (Overview), the values they read (Variables), what it plugs into (Uses),
   // what needs attention (Health) and the API documents that go with it (Documents). It gathers what the library already
   // measures; the only thing it edits is the collection's variables.
@@ -340,7 +341,7 @@
           {#each groups as g (g.key)}
             <h3 class="group">{g.key} <span class="muted">{groupCount(g.endpoints.length, groupBy)}</span></h3>
             {#each g.endpoints as e (e.node)}
-              <details class="ep">
+              <details use:folding class="ep">
                 <summary>
                   <Verb verb={e.verb || '—'} short />
                   <span class="where">{groupBy === 'path' ? e.name || e.path : e.where}</span>
@@ -503,7 +504,7 @@
           </ul>
         {/if}
         {#if page.state.notExercised.length}
-          <details class="rules">
+          <details use:folding class="rules">
             <summary>Not exercised ({page.state.notExercised.length})</summary>
             <p class="muted">These are not problems: nothing has put them to the test yet. A flow that never ran, a request no flow calls, a status a document lists that no saved run returned, a response field no flow reads.</p>
             <ul class="rows">
@@ -522,7 +523,7 @@
         {:else}
           <p class="muted">Which flows call each request, who reads its responses, and whether they moved. Check drift sends one request for real, to the selected environment, and compares the response with the stored schema; nothing is saved. A request that changes data asks more strictly.</p>
           {#if page.endpoints.length > FOLD_REQUESTS}
-            <details class="rules">
+            <details use:folding class="rules">
               <summary>Show the {page.endpoints.length} requests</summary>
               {@render requestRows(page.endpoints)}
             </details>
@@ -549,7 +550,7 @@
           </ul>
         {/if}
         {#if ignored.length}
-          <details class="rules">
+          <details use:folding class="rules">
             <summary>Ignored problems ({ignored.length})</summary>
             <p class="muted">Problems this collection is not told about. They are listed in <code>ignored-problems.yaml</code>, which can be shared through git. Right-click a problem in the Problems panel to ignore one.</p>
             {#each ignored as r (r.code + '\n' + r.file + '\n' + r.host)}
@@ -567,7 +568,7 @@
         {#if page.about.documents.length}
           <p class="muted">Every API document of this collection. Imported ones are kept so an update can be compared with them, and their wording can be edited. Generated ones are written from your requests and rewritten when a request changes, so they are always current; change their wording in each request's Docs. Save… hands a copy to someone who does not use Flowi: a generated one holds what Flowi has seen (values and credentials are never written).</p>
           {#if page.about.documents.length > FOLD_DOCUMENTS}
-            <details class="rules">
+            <details use:folding class="rules">
               <summary>{kindSummary(page.about.documents)}</summary>
               {@render documentRows(page.about.documents)}
             </details>
@@ -594,7 +595,7 @@
         {:else}
           {#if page.state.specTotal === 0}<p class="muted">No problems, only suggestions.</p>{/if}
           {#each page.state.spec as g (g.rule)}
-            <details class="ep" open={g.severity !== 'note'}>
+            <details use:folding class="ep" open={g.severity !== 'note'}>
               <summary>
                 <Status tone={findingTone(g.severity)}>{g.severity}</Status>
                 <span class="where">{g.about}</span>
@@ -603,12 +604,12 @@
               {#if g.hint}<p class="muted">{findingHint(g.hint)}</p>{/if}
               {@render findingPlaces(g, g.places.slice(0, FOLD_FINDINGS))}
               {#if g.places.length > FOLD_FINDINGS}
-                <details class="rules"><summary>{g.places.length - FOLD_FINDINGS} more</summary>{@render findingPlaces(g, g.places.slice(FOLD_FINDINGS))}</details>
+                <details use:folding class="rules"><summary>{g.places.length - FOLD_FINDINGS} more</summary>{@render findingPlaces(g, g.places.slice(FOLD_FINDINGS))}</details>
               {/if}
             </details>
           {/each}
         {/if}
-        <details class="rules">
+        <details use:folding class="rules">
           <summary>Rules ({rules.filter((r) => r.chosen).length} chosen)</summary>
           <p class="muted">How seriously each rule is taken for this collection. Warning and Error reach the Problems panel and <code>flowi validate</code>; Note is listed on this page only; Off hides it. A choice is saved in <code>descriptions/lint.yaml</code>, which can be shared through git.</p>
           {#each rules as r (r.name)}
@@ -629,7 +630,7 @@
         {#if page.schemas.shapes.length}
           <p class="muted">Objects with the same field names (at least three) in different requests, so probably the same thing.</p>
           {#each page.schemas.shapes as sh (sh.fields.join(','))}
-            <details class="ep">
+            <details use:folding class="ep">
               <summary><span class="where">{sh.name}</span><span class="muted">{shapeFields(sh.fields)}</span><span class="sum">{plural(sh.requests, 'request')}</span></summary>
               {@render whereList(sh.where)}
             </details>
@@ -639,7 +640,7 @@
         {#if page.schemas.conflicts.length}
           <p class="muted">The same field name, a different type in different places: a number in one response and text in another, say. Often a real inconsistency; sometimes two unrelated fields.</p>
           {#each page.schemas.conflicts as cf (cf.field)}
-            <details class="ep">
+            <details use:folding class="ep">
               <summary><span class="where"><code>{cf.field}</code></span><span class="sum">{variantsText(cf.variants)}</span></summary>
               {#each cf.variants as v (v.type)}
                 <p class="muted"><b>{v.type}</b></p>
@@ -652,7 +653,7 @@
         <p class="muted">{linksSummary(page.schemas.links)}</p>
         <p class="muted">An input is a value a request reads that no environment or collection variable gives: <code>{'{{orderId}}'}</code>, <code>{'{{with.page}}'}</code>. Where a flow feeds it from another step, that is a fact. Anything else is a guess, shown with its reasons, from names and shapes and from the responses Flowi stored (a value the request was sent with that came back in another request's response counts most, and the values themselves are never shown here): it feeds nothing, not a run and not an export, until you confirm it, and even then it is a note, not a flow step. The decisions are kept in <code>link-decisions.yaml</code> in the collection, so your team shares them.</p>
         {#if page.schemas.links.inputs.length > FOLD_SCHEMAS}
-          <details class="rules"><summary>Show every input</summary>{@render linkRows(page.schemas.links.inputs)}</details>
+          <details use:folding class="rules"><summary>Show every input</summary>{@render linkRows(page.schemas.links.inputs)}</details>
         {:else if page.schemas.links.inputs.length}{@render linkRows(page.schemas.links.inputs)}{/if}
         {#if page.schemas.links.stale.length}
           <p class="muted">Decisions that no longer match the collection (kept so you see them):</p>
@@ -664,11 +665,11 @@
         {/if}
         <h3>Requests{#if page.schemas.requests.length}&nbsp;<span class="muted">({page.schemas.requests.length} with schemas)</span>{/if}</h3>
         {#if page.schemas.requests.length > FOLD_SCHEMAS}
-          <details class="rules"><summary>Show every request's schemas</summary>{@render schemaRows(page.schemas.requests)}</details>
+          <details use:folding class="rules"><summary>Show every request's schemas</summary>{@render schemaRows(page.schemas.requests)}</details>
         {:else}{@render schemaRows(page.schemas.requests)}{/if}
         {#if page.schemas.without.length}
           <p class="muted">{plural(page.schemas.without.length, 'request')} {page.schemas.without.length === 1 ? 'has' : 'have'} no stored schema. Send {page.schemas.without.length === 1 ? 'it' : 'them'} once, or import a description.</p>
-          <details class="rules">
+          <details use:folding class="rules">
             <summary>{plural(page.schemas.without.length, 'request')} without a schema</summary>
             <ul class="rows">{#each page.schemas.without as w (w.node)}<li><Button variant="link" onclick={() => open(w.node)}>{w.name}</Button></li>{/each}</ul>
           </details>

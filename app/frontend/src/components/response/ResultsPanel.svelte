@@ -314,4 +314,5 @@
     .at { display: none; }
   }
   @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }
+  :global([data-animations='off']) .panel { animation: none; }
 </style>

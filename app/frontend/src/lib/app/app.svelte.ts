@@ -1,5 +1,6 @@
 // The window's state. Go owns the documents; this holds the latest view of
 // each one, pushed by events, plus what only the window knows (tabs).
+import type { RunBar } from '$lib/run/runbars'
 import { startVisitTracking, workspaceKey } from '$lib/home/lastvisit'
 import { Events } from '@wailsio/runtime'
 import { noServices, type ServiceState } from './services'
@@ -25,7 +26,7 @@ import type { PastedKind } from '$lib/request/paste'
 import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
 import type { LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from '$lib/settings/theme'
-import { rememberTheme } from './themecache'
+import { rememberAnimations, rememberTheme } from './themecache'
 import { rememberClosed, takeReopen, type ClosedTab } from './closedtabs'
 import { settle } from './settle'
 import { codeEdits } from '$lib/flow/codeedits.svelte'
@@ -75,7 +76,7 @@ class AppState {
   flows = $state<Record<string, FlowView>>({})
   history = $state<Record<string, HistoryRow[]>>({})
   /** The latest runs of each flow as a line, and the slow-step note: from the same event as history. */
-  trends = $state<Record<string, { trend: string; slowNote: string }>>({})
+  trends = $state<Record<string, { trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]> }>>({})
   requests = $state<Record<string, RequestView>>({})
   /** The connection each message request keeps open, by tree node (the "live" event). */
   lives = $state<Record<string, LiveView>>({})
@@ -310,10 +311,11 @@ class AppState {
       if (this.#closed.accepts(node) && this.flows[node]) this.flows[node].run = run
     })
     onEvent('flowhistory', (data) => {
-      const { node, runs, trend, slowNote } = data as { node: string; runs: HistoryRow[]; trend: string; slowNote: string }
+      const { node, runs, trend, slowNote, bars, steps } = data as { node: string; runs: HistoryRow[]; trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]> }
       if (this.#closed.accepts(node)) {
         if (!sameData(this.history[node], runs)) this.history[node] = runs
-        if (!sameData(this.trends[node], { trend, slowNote })) this.trends[node] = { trend, slowNote }
+        const next = { trend, slowNote, bars, steps }
+        if (!sameData(this.trends[node], next)) this.trends[node] = next
       }
     })
     live<SettingsView>('settings', () => SettingsService.State(), (v) => this.applySettings(v), (e) => ui.toast(`Could not load the settings: ${errorText(e)}`, 'error'))
@@ -546,6 +548,9 @@ class AppState {
     if (a.sendButton && a.sendButton !== 'orange') root.dataset.send = a.sendButton
     else delete root.dataset.send
     root.dataset.view = a.view === 'advanced' ? 'advanced' : 'simple'
+    if (a.animations === false) root.dataset.animations = 'off'
+    else delete root.dataset.animations
+    rememberAnimations(typeof localStorage === 'undefined' ? undefined : localStorage, a.animations !== false)
     if (a.density === 'compact') root.dataset.density = 'compact'
     else delete root.dataset.density
     const family = quoteFamily(a.font ?? '')

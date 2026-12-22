@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import ScreenPage from '../display/ScreenPage.svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../display/EmptyState.svelte'
@@ -137,7 +138,7 @@
             <Button onclick={() => (editing = null)}>Cancel</Button><Button variant="primary" onclick={save}>Save</Button>
           </div>
         {/if}
-        <details>
+        <details use:folding>
           <summary>{b.nodes} {b.nodes === 1 ? 'step' : 'steps'}</summary>
           <ol>
             {#each b.steps as step}
