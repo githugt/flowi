@@ -16,7 +16,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
 	github.com/aws/aws-sdk-go-v2/service/sns v1.47.5
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.55.1
-	github.com/brianvoe/gofakeit/v7 v7.18.11
+	github.com/brianvoe/gofakeit/v7 v7.19.2
 	github.com/bufbuild/protocompile v0.14.1
 	github.com/coder/websocket v1.8.16
 	github.com/eclipse/paho.golang v0.23.0
