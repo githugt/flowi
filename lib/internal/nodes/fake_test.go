@@ -89,6 +89,8 @@ func (f *fakeRuntime) Request(_ context.Context, c RequestCall) Outcome {
 	return f.requestOut
 }
 
+func (f *fakeRuntime) Approve(context.Context, Approval) (bool, string) { return true, "" }
+
 func (f *fakeRuntime) FuzzSubject(context.Context, RequestCall) (FuzzSubject, error) {
 	return f.fuzz, f.fuzzErr
 }

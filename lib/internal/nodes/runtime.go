@@ -119,6 +119,9 @@ type Runtime interface {
 	// CheckSchema checks what an earlier request step received against the
 	// response schema kept for its request.
 	CheckSchema(step string) SchemaCheck
+	// Approve asks a person whether the run goes on (an approve node) and waits for the answer. The reason says why not
+	// when the answer is no: declined, timed out, or nobody was there to ask.
+	Approve(ctx context.Context, a Approval) (approved bool, reason string)
 	// FuzzSubject prepares a request step for fuzzing: its body as it would be sent, and the request-body schema
 	// kept for it. An error says why the request cannot be fuzzed (it has no JSON body).
 	FuzzSubject(ctx context.Context, c RequestCall) (FuzzSubject, error)

@@ -33,6 +33,8 @@ versions:
     headers:
       authorization: "{{secret.authorization}}"
       accept: application/json
+    variables:
+      id: "42"
 --- request har/api.example.com/put-v1-users-id-avatar
 name: PUT /v1/users/{id}/avatar
 versions:
@@ -46,6 +48,8 @@ versions:
         caption: me
         file:
           file: me.png
+    variables:
+      id: "42"
 --- flow har/browser
 name: browser
 nodes:

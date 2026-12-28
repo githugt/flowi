@@ -20,6 +20,9 @@ func IsGenericField(f string) bool {
 // ScoreLink says how well a response field fits as the source of an input, with the reasons. Either the name fits or a
 // stored value was seen in both places for anything to be suggested; the resource and the verb only add to it.
 func ScoreLink(input string, target model.Request, s SourceField, source model.Request, seen bool) (int, []string) {
+	if s.Field == LocationField {
+		return scoreLocation(input, target, source)
+	}
 	n, f := NormalName(input), NormalName(s.Name)
 	resource := ResourceOf(source)
 	score := 0
@@ -33,6 +36,12 @@ func ScoreLink(input string, target model.Request, s SourceField, source model.R
 		score, reasons = 3, []string{"its resource, " + resource + ", returns " + s.Name}
 	case len(f) >= 4 && !IsGenericField(f) && strings.HasSuffix(n, f):
 		score, reasons = 2, []string{"the name ends with " + s.Name}
+	case IsGenericID(f) && parentOf(s.Field) != "" && n == NormalName(parentOf(s.Field))+f:
+		// The response nests it: {"customer": {"id": …}} is the customerId a later request asks for.
+		score, reasons = 3, []string{"it is the " + f + " of the " + parentOf(s.Field) + " object in the response"}
+	case len(n) >= 4 && !IsGenericField(n) && len(f) > len(n) && strings.HasSuffix(f, n):
+		// The other way round: an input called token reads a field called access_token.
+		score, reasons = 2, []string{"the field " + s.Name + " ends with " + input}
 	}
 	if seen {
 		score += EvidencePoints
@@ -50,6 +59,39 @@ func ScoreLink(input string, target model.Request, s SourceField, source model.R
 		}
 	}
 	return score, reasons
+}
+
+// scoreLocation says how well a created thing's Location header fits as the id a later request reads: only an id in the path
+// of a request about the same thing, from a POST. The header's last part is the id (/orders/o_17), so the flow reads that.
+// It scores a little under the same thing's own "id" field, so where the body has one the body wins and nothing is ambiguous.
+func scoreLocation(input string, target, source model.Request) (int, []string) {
+	n := NormalName(input)
+	if MethodOf(source) != "POST" || (!strings.HasSuffix(n, "id") && !strings.HasSuffix(n, "uuid")) {
+		return 0, nil
+	}
+	resource := ResourceOf(source)
+	tr, inPath := InputResource(target, input)
+	if !inPath || resource == "" || tr != resource {
+		return 0, nil
+	}
+	return 3, []string{"its Location header points at the new " + resource}
+}
+
+// IsGenericID says whether a field name is one that names a thing by itself: an id or a uuid.
+func IsGenericID(f string) bool { return f == "id" || f == "uuid" }
+
+// parentOf is the name of the object a field sits in: "customer" for $.customer.id, "item" for $.items[0].id. An array's
+// own name is singular here (items → item) so it reads as one of them. "" for a field at the top.
+func parentOf(path string) string {
+	parts := strings.Split(strings.TrimPrefix(path, "$"), ".")
+	if len(parts) < 3 { // "", "a", "b": a field with a parent has at least two names
+		return ""
+	}
+	name := parts[len(parts)-2]
+	if i := strings.IndexByte(name, '['); i >= 0 {
+		name = strings.TrimSuffix(name[:i], "s")
+	}
+	return name
 }
 
 // BandOf is the word for a score: strong, likely or weak.

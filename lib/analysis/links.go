@@ -87,6 +87,19 @@ type LinksInput struct {
 	Records    []engine.Record // the responses stored for the collection's requests, with the requests as sent
 }
 
+// DeclaredFlowPrefix is where the OpenAPI importer writes the flows it makes from the links an API description declares
+// between its operations.
+const DeclaredFlowPrefix = "suggested/"
+
+// wiredReason says why a wired source is trusted: a flow does it, and when every such flow is one the importer made from
+// the API description's own links, the description says so.
+func wiredReason(flows []string) string {
+	if len(flows) > 0 && !slices.ContainsFunc(flows, func(f string) bool { return !strings.HasPrefix(f, DeclaredFlowPrefix) }) {
+		return "the API description declares this link"
+	}
+	return "a flow feeds it from here"
+}
+
 // WiredSource is a field a flow feeds an input from.
 type WiredSource struct {
 	from, field string
@@ -113,7 +126,9 @@ func ComputeLinks(in LinksInput) Links {
 	}
 	values, recorded := StoredValuesOf(in.Records)
 	sources := WithRecordedFields(c, SourceFieldsOf(in.Schemas), recorded)
+	sources = WithRecordedFields(c, sources, HeaderSourcesOf(in.Records))
 	wired := WiredLinks(c, byPath)
+	wanted := requestLeaves(in.Schemas)
 	exists := map[[2]string]bool{} // request, input
 	index := map[[2]string]int{}   // request, input → position in out.Inputs
 	for _, r := range c.Requests {
@@ -144,7 +159,7 @@ func ComputeLinks(in LinksInput) Links {
 		for _, w := range wired[[2]string{li.Request, li.Name}] {
 			taken[[2]string{w.from, w.field}] = true
 			li.Candidates = append(li.Candidates, LinkSource{From: w.from, Node: RequestNode(c, byPath[w.from]), Field: w.field, Type: fieldType(sources, w.from, w.field),
-				Status: LinkWired, Reasons: []string{"a flow feeds it from here"}, Flows: w.flows})
+				Status: LinkWired, Reasons: []string{wiredReason(w.flows)}, Flows: w.flows})
 		}
 		for _, d := range in.Decisions {
 			if d.Request != li.Request || d.Input != li.Name {
@@ -169,6 +184,13 @@ func ComputeLinks(in LinksInput) Links {
 				continue
 			}
 			if score, reasons := ScoreLink(li.Name, target, s, byPath[s.Request], seen[[2]string{s.Request, s.Field}]); score > 0 {
+				if want, ok := wantOf(wanted[li.Request], li.Name); ok {
+					fits, bonus, why := fieldFits(s, want)
+					if !fits {
+						continue
+					}
+					score, reasons = score+bonus, append(reasons, why...)
+				}
 				guesses = append(guesses, guess{score: score, source: LinkSource{From: s.Request, Node: s.Node, Field: s.Field, Type: s.Type,
 					Status: LinkSuggested, Band: BandOf(score), Reasons: reasons, Flows: []string{}}})
 			}
@@ -210,6 +232,17 @@ func ComputeLinks(in LinksInput) Links {
 		return x.Request+"\x00"+x.Name < y.Request+"\x00"+y.Name
 	})
 	return out
+}
+
+// wantOf is the field of a request's own body schema that an input reads: the one with its name.
+func wantOf(leaves []leaf, input string) (leaf, bool) {
+	n := NormalName(input)
+	for _, l := range leaves {
+		if NormalName(l.name) == n {
+			return l, true
+		}
+	}
+	return leaf{}, false
 }
 
 // inputStateOf says what an input's candidates add up to: flows that feed it from different places are a finding of
@@ -260,30 +293,103 @@ func SourceFieldsOf(in []StoredSchema) []SourceField {
 		if s.Kind != "response" || s.Status < 200 || s.Status > 299 {
 			continue
 		}
-		walkLeaves(s.Schema, "$", func(path, name, typ string) {
-			if !slices.ContainsFunc(out, func(f SourceField) bool { return f.Request == s.Request && f.Field == path }) {
-				out = append(out, SourceField{Request: s.Request, Node: s.Node, Field: path, Name: name, Type: typ})
+		walkLeavesOf(s.Schema, "$", "", func(l leaf) {
+			if !slices.ContainsFunc(out, func(f SourceField) bool { return f.Request == s.Request && f.Field == l.path }) {
+				out = append(out, SourceField{Request: s.Request, Node: s.Node, Field: l.path, Name: l.name, Type: l.typ, Format: l.format, Enum: l.enum, Schema: l.schema})
 			}
 		})
 	}
 	return out
 }
 
-// walkLeaves visits every scalar property of s with its path ($.a.b, [] for the items of a list), its name and type.
-func walkLeaves(s map[string]any, path string, visit func(path, name, typ string)) {
+// leaf is a scalar property of a schema with what the schema says about it.
+type leaf struct {
+	path, name, typ, format, schema string
+	enum                            []string
+}
+
+// walkLeavesOf visits every scalar property of s with its path ($.a.b, [] for the items of a list), its type and the rest of
+// what the schema says about it; schema is the title of the object the walk is in, "" while it has none.
+func walkLeavesOf(s map[string]any, path, schema string, visit func(leaf)) {
+	if title, ok := s["title"].(string); ok && title != "" {
+		schema = title
+	}
 	if items, ok := s["items"].(map[string]any); ok {
-		walkLeaves(items, path+"[]", visit)
+		walkLeavesOf(items, path+"[]", schema, visit)
 	}
 	props, _ := s["properties"].(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(props)) {
 		sub, _ := props[name].(map[string]any)
 		switch t := typeKey(sub); {
 		case t == "string" || t == "number" || t == "boolean" || t == "number|string" || t == "string|number":
-			visit(path+"."+name, name, t)
+			format, _ := sub["format"].(string)
+			visit(leaf{path: path + "." + name, name: name, typ: t, format: format, enum: enumOf(sub), schema: schema})
 		case sub != nil:
-			walkLeaves(sub, path+"."+name, visit)
+			walkLeavesOf(sub, path+"."+name, schema, visit)
 		}
 	}
+}
+
+// enumOf is the allowed values of a schema as text, nil when it lists none.
+func enumOf(s map[string]any) []string {
+	list, _ := s["enum"].([]any)
+	var out []string
+	for _, v := range list {
+		out = append(out, ScalarText(v))
+	}
+	return out
+}
+
+// fieldFits says whether a response field can fill an input that the target's own schema describes, with the reasons it
+// fits better when it does. A different type, a different format (a uuid is not a date) or allowed values that share
+// nothing rule it out; the same format, the same values or the same named schema back it.
+//
+// Before: a field was suggested for an input by its name alone, so a text "status" was offered for a number and a date for an id.
+func fieldFits(src SourceField, want leaf) (ok bool, bonus int, reasons []string) {
+	if src.Type != "" && want.typ != "" && !typesOverlap(src.Type, want.typ) {
+		return false, 0, nil
+	}
+	if src.Format != "" && want.format != "" {
+		if src.Format != want.format {
+			return false, 0, nil
+		}
+		bonus++
+		reasons = append(reasons, "both are "+src.Format)
+	}
+	if len(src.Enum) > 0 && len(want.enum) > 0 {
+		if !slices.ContainsFunc(src.Enum, func(v string) bool { return slices.Contains(want.enum, v) }) {
+			return false, 0, nil
+		}
+		bonus++
+		reasons = append(reasons, "they allow the same values")
+	}
+	if src.Schema != "" && src.Schema == want.schema {
+		bonus++
+		reasons = append(reasons, "the same schema: "+src.Schema)
+	}
+	return true, bonus, reasons
+}
+
+// typesOverlap says whether two type keys ("string", "number|string") have a type in common.
+func typesOverlap(a, b string) bool {
+	for _, t := range strings.Split(a, "|") {
+		if slices.Contains(strings.Split(b, "|"), t) {
+			return true
+		}
+	}
+	return false
+}
+
+// requestLeaves are the scalar fields of each request's own body schema, by the request's path.
+func requestLeaves(schemas []StoredSchema) map[string][]leaf {
+	out := map[string][]leaf{}
+	for _, s := range schemas {
+		if s.Kind != "request" {
+			continue
+		}
+		walkLeavesOf(s.Schema, "$", "", func(l leaf) { out[s.Request] = append(out[s.Request], l) })
+	}
+	return out
 }
 
 // WiredLinks finds, for each input of a request, the response fields flows feed it from: a step that calls the request
@@ -360,13 +466,16 @@ func WiredLinks(c model.Collection, byPath map[string]model.Request) map[[2]stri
 }
 
 // producedField is the response body field a read of a step's output comes down to: body.a.b is $.a.b, and a name the
-// request extracts from its body is that extraction's path. "" for anything else (a header, the status).
+// request extracts from its body is that extraction's path; a header is "header:name". "" for anything else (the status).
 func producedField(producer model.Request, rest []string) string {
 	if len(producer.Versions) == 0 {
 		return ""
 	}
 	if rest[0] == "body" {
 		return bodyPath(rest[1:])
+	}
+	if rest[0] == "headers" && len(rest) == 2 {
+		return HeaderPrefix + strings.ToLower(rest[1])
 	}
 	v := producer.Versions[DefaultVersion(producer)]
 	for _, e := range v.Extract {

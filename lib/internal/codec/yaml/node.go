@@ -69,7 +69,7 @@ func (m *mapping) flowNode() model.Node {
 		n.Subflow = m.subflowCall()
 	case "batch", "run_till":
 		n.Body = m.nodes("body")
-	case "parallel":
+	case "parallel", "try":
 		n.Branches = m.branches()
 	case "condition":
 		n.Then, n.Else, n.Cases = m.nodes("then"), m.nodes("else"), m.cases()

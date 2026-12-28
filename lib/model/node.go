@@ -12,8 +12,8 @@ func NodeTypes() []NodeType {
 	return []NodeType{
 		"request", "fetch", "webhook", "subflow",
 		"set",
-		"assert", "fuzz", "condition",
-		"delay", "batch", "run_till", "parallel", "stop", "loop_control", "close",
+		"assert", "compare", "fuzz", "condition",
+		"delay", "batch", "run_till", "parallel", "try", "approve", "stop", "loop_control", "close",
 		"log", "note", "digest", "save",
 	}
 }

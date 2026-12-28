@@ -73,9 +73,47 @@ type response struct {
 	} `json:"content"`
 }
 
+// Options change how a HAR file becomes requests. The zero value is what Import does.
+type Options struct {
+	// Path is where a request is saved, as a request path (without an extension): the one the endpoint's calls make.
+	// Nil puts it under har/<host>/. A path taken by another endpoint gets a number.
+	Path func(method, host, template string) string
+	// Customize changes a request once it is made, before anything refers to it: its name (which is the method and
+	// the path, "GET /orders/{id}", until it is), its status, its URL.
+	Customize func(req *model.Request, method, host, template string)
+	// ExamplesPerStatus pins an example for each status an endpoint answered with a JSON body, not only the first
+	// 2xx one.
+	ExamplesPerStatus bool
+}
+
+// Endpoint is what calls to one place have in common: the method, the host and the path with ids as {{id}}.
+type Endpoint struct {
+	Method string
+	Host   string
+	Path   string // the template, as a request URL path: /orders/{{id}}
+}
+
+// Key is the endpoint as one string, the way calls are grouped.
+func (e Endpoint) Key() string { return e.Method + " " + e.Host + e.Path }
+
+// EndpointOf is the endpoint a call belongs to, or false when its URL cannot be read.
+func EndpointOf(method, rawURL string) (Endpoint, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" {
+		return Endpoint{}, false
+	}
+	tpl, _ := templatePath(u.EscapedPath())
+	return Endpoint{Method: strings.ToUpper(method), Host: u.Host, Path: tpl}, true
+}
+
 // Import reads a HAR file. A file that is not JSON is FLW-IMPORT-004 at
 // the error; JSON without log.entries is FLW-IMPORT-002.
 func Import(src []byte, file string) (importers.Result, diag.List) {
+	return ImportWith(src, file, Options{})
+}
+
+// ImportWith is Import with options.
+func ImportWith(src []byte, file string, opts Options) (importers.Result, diag.List) {
 	offsets, err := jsonpos.Scan(src, func(p []string) bool { return len(p) == 3 && p[0] == "log" && p[1] == "entries" })
 	if err != nil {
 		return importers.Result{}, diag.List{syntaxError(src, file, err)}
@@ -85,7 +123,7 @@ func Import(src []byte, file string) (importers.Result, diag.List) {
 		return importers.Result{}, diag.List{diag.New(diag.CodeImportInvalid, diag.Location{File: file},
 			map[string]string{"detail": "a HAR file has log.entries"})}
 	}
-	im := &importer{src: src, file: file, groups: map[string]*group{}}
+	im := &importer{src: src, file: file, groups: map[string]*group{}, opts: opts}
 	lines := diag.NewLineIndex(src)
 	for i, e := range a.Log.Entries {
 		im.entry(e, lines.Position(offsets["log/entries/"+strconv.Itoa(i)]))
@@ -103,9 +141,10 @@ func syntaxError(src []byte, file string, err error) diag.Diagnostic {
 
 // group is one endpoint: the calls with the same method and path shape.
 type group struct {
-	item    *importers.Item
-	req     model.Request
-	example *importers.Example
+	item     *importers.Item
+	req      model.Request
+	examples []*importers.Example
+	seen     map[int]bool // statuses an example was tried for
 }
 
 type importer struct {
@@ -119,6 +158,7 @@ type importer struct {
 	taken   importers.Names
 	nodeIDs importers.Names
 	left    map[string]int // left-out reason → count
+	opts    Options
 }
 
 // staticTypes are browser resource types that are not API calls.
@@ -155,13 +195,11 @@ func (im *importer) entry(e entry, pos diag.Position) {
 	key := e.Request.Method + " " + u.Scheme + "://" + u.Host + tpl
 	g, seen := im.groups[key]
 	if !seen {
-		g = im.newGroup(e, u, tpl, loc)
+		g = im.newGroup(e, u, tpl, ids, loc)
 		im.groups[key] = g
 		im.order = append(im.order, g)
 	}
-	if g.example == nil {
-		g.example = im.example(e, g)
-	}
+	im.keepExample(g, e)
 	im.addNode(e.Request.Method, g.req.Path, tpl, ids)
 	im.remember(g, e, ids)
 }
@@ -216,12 +254,21 @@ func idName(n int) string {
 	return fmt.Sprintf("id_%d", n)
 }
 
-func (im *importer) newGroup(e entry, u *url.URL, tpl string, loc diag.Location) *group {
+func (im *importer) newGroup(e entry, u *url.URL, tpl string, ids []string, loc diag.Location) *group {
 	method := strings.ToUpper(e.Request.Method)
 	readable := strings.NewReplacer("{{", "", "}}", "").Replace(tpl)
-	reqPath := im.taken.Unique("har/" + importers.FileName(u.Host) + "/" + importers.FileName(strings.ToLower(method)+"-"+slug(readable)))
+	reqPath := "har/" + importers.FileName(u.Host) + "/" + importers.FileName(strings.ToLower(method)+"-"+slug(readable))
+	if im.opts.Path != nil {
+		reqPath = im.opts.Path(method, u.Host, tpl)
+	}
+	reqPath = im.taken.Unique(reqPath)
 	g := &group{item: &importers.Item{Name: reqPath, Source: loc}}
 	v := model.RequestVersion{Label: "1", Method: method, URL: u.Scheme + "://" + u.Host + tpl}
+	// The path's ids are variables of the request, with the values of the first call that made it: without them a
+	// request that reads {{id}} has nothing to send. A flow's step still passes its own.
+	for i, id := range ids {
+		v.Variables = append(v.Variables, model.KeyValue{Key: idName(i + 1), Value: importers.Literal(id)})
+	}
 	for _, q := range e.Request.QueryString {
 		value := importers.Literal(q.Value)
 		if importers.SensitiveHeader(q.Name) && q.Value != "" {
@@ -236,6 +283,9 @@ func (im *importer) newGroup(e entry, u *url.URL, tpl string, loc diag.Location)
 	v.Body = im.body(g.item, e.Request.PostData)
 	shown := strings.NewReplacer("{{", "{", "}}", "}").Replace(tpl)
 	g.req = model.Request{Meta: model.Meta{Name: method + " " + shown}, Path: reqPath, Versions: []model.RequestVersion{v}}
+	if im.opts.Customize != nil {
+		im.opts.Customize(&g.req, method, u.Host, tpl)
+	}
 	return g
 }
 
@@ -313,10 +363,32 @@ func redactedJSONText(it *importers.Item, text, where string) string {
 	return string(data)
 }
 
-// example keeps a 2xx JSON response as the request's pinned example.
+// keepExample pins the call's answer when it is one the endpoint has no example for yet: the first 2xx JSON answer, or,
+// with Options.ExamplesPerStatus, the first JSON answer of each status.
+func (im *importer) keepExample(g *group, e entry) {
+	if e.Response == nil {
+		return
+	}
+	status := e.Response.Status
+	if !im.opts.ExamplesPerStatus && len(g.examples) > 0 || g.seen[status] {
+		return
+	}
+	if g.seen == nil {
+		g.seen = map[int]bool{}
+	}
+	if ex := im.example(e, g); ex != nil {
+		g.examples = append(g.examples, ex)
+		g.seen[status] = true
+	}
+}
+
+// example keeps a JSON response as the request's pinned example: a 2xx one, or any status with ExamplesPerStatus.
 func (im *importer) example(e entry, g *group) *importers.Example {
 	r := e.Response
-	if r == nil || r.Status < 200 || r.Status > 299 || !strings.Contains(strings.ToLower(r.Content.MimeType), "json") {
+	if r == nil || !strings.Contains(strings.ToLower(r.Content.MimeType), "json") || r.Status < 100 {
+		return nil
+	}
+	if !im.opts.ExamplesPerStatus && (r.Status < 200 || r.Status > 299) {
 		return nil
 	}
 	text := r.Content.Text
@@ -372,8 +444,8 @@ func (im *importer) result() importers.Result {
 	var r importers.Result
 	for _, g := range im.order {
 		r.Requests = append(r.Requests, g.req)
-		if g.example != nil {
-			r.Examples = append(r.Examples, *g.example)
+		for _, ex := range g.examples {
+			r.Examples = append(r.Examples, *ex)
 		}
 		r.Items = append(r.Items, *g.item)
 	}

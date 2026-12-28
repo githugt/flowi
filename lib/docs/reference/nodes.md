@@ -71,15 +71,28 @@ Check a condition, or that an earlier request's response matches its kept schema
 | `on_fail` | one of `error`, `warn` |  |  |
 | `message` | template |  |  |
 
+### `compare`
+
+Compare two values (two responses, or a response and a saved good one) and list what differs; ignore the fields that always change.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `a` | expression | yes | The value to check, written without braces, e.g. nodes.create.body. |
+| `b` | expression | yes | What it is compared with, e.g. nodes.expected.body. |
+| `ignore` | any |  | Paths left out of the comparison, e.g. [$.id, $.items[*].createdAt]. [*] stands for any position of a list. |
+| `on_fail` | one of `error`, `warn` |  |  |
+
 ### `fuzz`
 
-Send a request with bad bodies made from its good one, and fail when the server breaks.
+Send a request with bad bodies made from its good one, and fail when the server breaks. Say where bad values go and, if you like, what they are.
 
 Fields: `request`, `version`, `overlay`, `hooks`, `with`, `headers`.
 
 | Parameter | Kind | Required | Notes |
 |---|---|---|---|
-| `count` | integer 1–200 |  | How many bad bodies to send (default 20). They are spread over the fields, in a fixed order. |
+| `count` | integer 1–200 |  | The most bad bodies to send in all (default 20), not for each field. Each has one thing wrong, in one place. They are taken one place at a time, round after round, in a fixed order, so a small count still touches many fields once before it touches any twice. |
+| `places` | any |  | Where bad values go, as a list of `{path, values, only, skip}`. `path` is owner.email, tags[0] or body (the whole body). `skip: true` leaves the place and what is under it out. `values` are your own bad values for it, added to the built-in ones or, with `only: true`, instead of them. A value that is valid JSON is that value (`null`, `12`, `true`, `[]`; `"12"` is the text 12); anything else is text. In text, `${long:5000}`, `${repeat:ab:300}`, `${nul}`, `${crlf}`, `${rtl}` and `${emoji}` stand for what they say. A path the body does not have is added to its parent. Without `places`, every field gets the built-in values. |
+| `plan` | boolean |  | Send nothing: list what would be sent (the fields and each bad body's place and value) in the step's outputs. |
 | `expect` | one of `no_server_error`, `rejected` |  | What passes: no_server_error (default) fails on a 5xx or no answer; rejected also fails when the server accepts a bad body (a 2xx or 3xx). |
 
 ### `condition`
@@ -140,6 +153,21 @@ Fields: `branches`.
 |---|---|---|---|
 | `wait` | one of `all`, `any`, `first-success` |  | Default all. |
 | `concurrency` | integer ≥ 1 |  | Branches in flight (default: all); capped by the run-wide limit. |
+
+### `try`
+
+Run the steps of try; if one fails run catch, then finally whatever happened.
+
+Fields: `branches`.
+
+### `approve`
+
+Hold the run until a person says go. Use it before a step that changes data on a server that matters.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `message` | template |  | What the person is asked: what will happen next, and where. May be a template. |
+| `timeout` | duration |  | How long to wait for an answer (2m, 1h); with none, as long as the run lasts. No answer in time is a no. |
 
 ### `stop`
 

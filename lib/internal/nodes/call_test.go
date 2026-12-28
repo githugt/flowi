@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -245,5 +246,93 @@ func TestFuzz_Given_a_call_that_got_no_answer_Then_it_is_a_failure(t *testing.T)
 	// Assert
 	if out.Status != StatusFailed {
 		t.Fatalf("outcome %+v", out)
+	}
+}
+
+func TestFuzz_Given_places_Then_only_those_places_are_tried_with_the_values_given(t *testing.T) {
+	// Before: a fuzz step could only be told how many bad bodies to send; it chose the places and the values itself.
+	s, _, rt := flowState()
+	rt.fuzz = FuzzSubject{Body: goodBody()}
+	rt.requestOut = Outcome{Outputs: map[string]any{"status": 400}, Status: StatusPassed}
+	places := []any{
+		map[string]any{"path": "email", "skip": true},
+		map[string]any{"path": "password", "skip": true},
+		map[string]any{"path": "age", "only": true, "values": []any{int64(-1), "abc", nil, "${long:5}"}},
+		map[string]any{"path": "role", "values": []any{"admin"}},
+	}
+
+	out := runOutcome(t, fuzzNode(model.Field{Key: "count", Value: int64(50)}, model.Field{Key: "places", Value: places}), s)
+
+	if out.Status == StatusFailed || len(out.Diags) != 0 {
+		t.Fatalf("outcome %+v", out)
+	}
+	var sent []string
+	for _, c := range rt.requests {
+		body := (*c.Body).(map[string]any)
+		sent = append(sent, fmt.Sprint(body["age"], "|", body["role"], "|", body["email"]))
+	}
+	for _, want := range []string{"-1|<nil>|a@x.test", "abc|<nil>|a@x.test", "<nil>|<nil>|a@x.test", "aaaaa|<nil>|a@x.test", "3|admin|a@x.test"} {
+		if !slices.Contains(sent, want) {
+			t.Errorf("no body %q in %q", want, sent)
+		}
+	}
+	for _, c := range rt.requests {
+		if body := (*c.Body).(map[string]any); body["email"] != "a@x.test" || body["password"] != "pw" {
+			t.Errorf("a skipped place changed: %v", body)
+		}
+	}
+	if out.Outputs["cases"] != 6 || out.Outputs["planned"] != 6 { // the five above and the unknown field every object gets
+		t.Errorf("outputs %v", out.Outputs)
+	}
+}
+
+func TestFuzz_Given_a_count_below_the_plan_Then_it_is_the_total_not_a_number_for_each_field(t *testing.T) {
+	s, _, rt := flowState()
+	rt.fuzz = FuzzSubject{Body: goodBody()}
+	rt.requestOut = Outcome{Outputs: map[string]any{"status": 400}, Status: StatusPassed}
+
+	out := runOutcome(t, fuzzNode(model.Field{Key: "count", Value: int64(7)}), s)
+
+	if len(rt.requests) != 7 || out.Outputs["cases"] != 7 {
+		t.Fatalf("%d requests, outputs %v", len(rt.requests), out.Outputs)
+	}
+	if planned, _ := out.Outputs["planned"].(int); planned <= 7 {
+		t.Errorf("planned %v: the plan is bigger than the count here", out.Outputs["planned"])
+	}
+}
+
+func TestFuzz_Given_plan_Then_nothing_is_sent_and_the_outputs_list_the_fields_and_the_bodies(t *testing.T) {
+	s, _, rt := flowState()
+	rt.fuzz = FuzzSubject{Body: goodBody()}
+
+	out := runOutcome(t, fuzzNode(model.Field{Key: "plan", Value: true}, model.Field{Key: "places", Value: []any{map[string]any{"path": "age", "values": []any{"-1"}}}}), s)
+
+	if out.Status == StatusFailed || len(rt.requests) != 0 {
+		t.Fatalf("outcome %+v, %d sent", out, len(rt.requests))
+	}
+	fields, _ := out.Outputs["fields"].([]any)
+	plan, _ := out.Outputs["plan"].([]any)
+	if len(fields) < 4 || len(plan) == 0 || out.Outputs["planned"] != len(plan) {
+		t.Fatalf("fields %d plan %d outputs %v", len(fields), len(plan), out.Outputs["planned"])
+	}
+	var mine map[string]any
+	for _, c := range plan {
+		if m := c.(map[string]any); m["mine"] == true {
+			mine = m
+		}
+	}
+	if mine == nil || mine["shown"] != "-1" || mine["path"] != "age" {
+		t.Errorf("the person's own value is in the plan: %v", plan)
+	}
+}
+
+func TestFuzz_Given_a_place_that_cannot_be_used_Then_nothing_is_sent_and_the_reason_is_said(t *testing.T) {
+	s, _, rt := flowState()
+	rt.fuzz = FuzzSubject{Body: goodBody()}
+
+	out := runOutcome(t, fuzzNode(model.Field{Key: "places", Value: []any{map[string]any{"path": "a..b", "values": []any{"1"}}}}), s)
+
+	if out.Status != StatusError || len(rt.requests) != 0 || len(out.Diags) != 1 || !strings.Contains(fmt.Sprint(out.Diags[0].Args), "not a place") {
+		t.Fatalf("outcome %+v, %d sent", out, len(rt.requests))
 	}
 }

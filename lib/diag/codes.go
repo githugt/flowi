@@ -262,6 +262,8 @@ const (
 	CodeRunGraphQLError   Code = "FLW-RUN-030"
 	CodeRunGraphQLWarning Code = "FLW-RUN-031"
 	CodeRunExpectFailed   Code = "FLW-RUN-032"
+	CodeRunCompareFailed  Code = "FLW-RUN-033"
+	CodeRunNotApproved    Code = "FLW-RUN-034"
 	CodeExpectInvalid     Code = "FLW-EXPECT-001"
 
 	// Trace assertions (the trace: block of a request) and Kafka Schema Registry messages.
@@ -532,6 +534,8 @@ func codeTable() map[Code]codeInfo {
 		CodeRunHandled:        {w, `node "{node}" failed; continuing (on_error: {on_error})`},
 		CodeRunBackground:     {w, `background webhook "{node}" failed: {detail}`},
 		CodeRunFileName:       {e, `node "{node}" cannot write "{name}": not a plain file name`},
+		CodeRunCompareFailed:  {e, `"{node}" found {count} difference(s): {first}` + hintMarker + "the step's outputs hold every difference with its path; add a path to ignore: for a field that changes on every run"},
+		CodeRunNotApproved:    {e, `"{node}" was not approved: {reason}` + hintMarker + "run it from the app and press Continue, or on the command line pass --approve to continue past an approval step"},
 		CodeRunSaveStatus:     {e, `save "{node}" uses latest-by-status but its value has no status`},
 		CodeRunNoBranchOK:     {e, `no branch of parallel "{node}" succeeded`},
 		CodeRunWriteFailed:    {e, `node "{node}" could not write "{name}": {detail}`},

@@ -67,7 +67,9 @@ type ImportPlan struct {
 	// Into is the folder the requests and flows were put in, as cleaned (see ImportSource.Into).
 	Into  string
 	Files []PlannedFile
-	Diags diag.List
+	// Duplicates are the requests among Files that the collection already has, for choosing what to do with each.
+	Duplicates []Duplicate
+	Diags      diag.List
 	// Items is the per-item report of importers other than OpenAPI and
 	// Arazzo; skipped items contribute no files.
 	Items []importers.Item
@@ -124,6 +126,11 @@ const (
 type ApplyOptions struct {
 	Overwrite    bool // replace them (requests and flows keep their ids)
 	SkipExisting bool // leave them and write only the new files
+	// Actions say what to do with a request of ImportPlan.Duplicates, by its planned file (Rel): one of the actions of
+	// serve/recording ("leave", "separate", "version", "scenario", "overwrite"). A request without one is written as it
+	// was planned, and one at the file that exists follows Overwrite and SkipExisting. "overwrite" replaces what the
+	// request the collection has sends and keeps what you wrote (MergeIncoming); Overwrite replaces the whole file.
+	Actions map[string]string
 }
 
 // PastedSourceName is the name of a document whose text was pasted, not read from a file.

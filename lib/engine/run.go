@@ -52,6 +52,9 @@ type RunInput struct {
 	// Purpose says the run was made for something other than to run the flow (one of the Purpose constants), so its
 	// report is kept apart from the flow's own runs in counts, trends and "last passed". "" is a run of the flow.
 	Purpose string
+	// NoReport keeps the run from saving its report (and from pruning the ones saved): for runs made in great numbers,
+	// such as the turns of a load test, whose reports would bury the flow's own history.
+	NoReport bool
 	// PriorVars are the flow's variables as an earlier run ended (masked),
 	// for the chosen nodes' templates to read as vars.<name>: a node left out
 	// of a partial run may have set them.
@@ -132,6 +135,7 @@ const (
 	PurposeAccess = "access" // one attempt of an access check
 	PurposeDrift  = "drift"  // the run a drift check made
 	PurposeAuth   = "auth"   // the run of a flow authentication: a sign-in made for a request
+	PurposeLoad   = "load"   // one turn of a virtual user in a load test
 )
 
 // Counted says whether a report is a run of the flow itself, the kind that counts for its trend, its "last passed" and its
@@ -163,7 +167,9 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	res.Report = r.builder.snapshot()
 	res.Report.Vars = r.finalVars()
 	res.Report.Outputs = r.finalOutputs()
-	res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
+	if !in.NoReport {
+		res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
+	}
 	if res.ReportFile != "" {
 		// Reports beyond run.keep go; a report that stays is harmless and the next run tries again, so this is logged, not
 		// returned.

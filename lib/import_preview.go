@@ -83,6 +83,7 @@ func (w *Workspace) previewIn(c model.Collection, src ImportSource) (ImportPlan,
 	}
 	plan.Into = into
 	w.annotate(&plan)
+	w.markDuplicates(&plan, c)
 	return plan, nil
 }
 

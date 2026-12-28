@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +42,9 @@ type runFlags struct {
 	jobs int
 	// validate overrides validate_responses for the run: off, warn or error; "" leaves it to the setting.
 	validate string
+	// approve goes on at every approve step without asking: someone has said so for this run. Without it an approve step
+	// fails the run, since a run from the command line has nobody to ask.
+	approve bool
 	// buffered says the flows of this run write to buffers that are shown in order afterwards, so the live view,
 	// which owns the terminal, is not used.
 	buffered bool
@@ -82,6 +86,7 @@ func newRunCommand(i do.Injector) *cobra.Command {
 	fl.StringArrayVar(&f.tags, "tag", nil, "run every flow that carries this tag instead of naming one (repeatable: a flow with any of them runs)")
 	fl.StringArrayVar(&f.skipTags, "skip-tag", nil, "leave out the flows that carry this tag (repeatable; alone it means every other flow)")
 	fl.IntVar(&f.jobs, "jobs", 1, "run this many flows at once when several are selected; each flow's output is shown whole, in the order of the flows")
+	fl.BoolVar(&f.approve, "approve", false, "go on at the approve steps of the flow (without it each one fails the run: nobody is there to ask)")
 	fl.StringVar(&f.validate, "validate-responses", "", "check responses against the OpenAPI description of their request: off, warn or error (default: the validate_responses setting)")
 	fl.StringVar(&f.prefer, "prefer-version", "", "run this version of each request that has it")
 	fl.StringArrayVar(&f.inputs, "input", nil, "value for a flow input, as name=value (a template; repeatable)")
@@ -327,7 +332,11 @@ func (f runFlags) options() (flowi.RunOptions, []reportSpec, error) {
 	if !slices.Contains([]string{"", engine.ConformOff, engine.ConformWarn, engine.ConformError}, f.validate) {
 		return flowi.RunOptions{}, nil, &UsageError{Err: fmt.Errorf("--validate-responses wants off, warn or error, got %q", f.validate)}
 	}
-	return flowi.RunOptions{Env: f.env, PreferVersion: f.prefer, Inputs: inputs, Seed: f.seed, Grace: f.grace, Overlay: f.overlay, Skip: f.skipSteps, Trigger: "cli", ValidateResponses: f.validate}, reports, nil
+	o := flowi.RunOptions{Env: f.env, PreferVersion: f.prefer, Inputs: inputs, Seed: f.seed, Grace: f.grace, Overlay: f.overlay, Skip: f.skipSteps, Trigger: "cli", ValidateResponses: f.validate}
+	if f.approve {
+		o.Approve = func(context.Context, engine.Approval) (bool, string) { return true, "" }
+	}
+	return o, reports, nil
 }
 
 func parsePairs(flag string, pairs []string) (map[string]string, error) {

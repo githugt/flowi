@@ -122,6 +122,9 @@ type Deps struct {
 	// Nodes returns a node type's runner (nil → nodes.Lookup); tests add
 	// recording or blocking node types.
 	Nodes func(model.NodeType) (nodes.Runner, bool)
+	// Approve answers an approve step: whether the run goes on. It blocks until a person has answered, the step's
+	// timeout has passed or ctx is done. nil: nobody is there to ask, so every approve step is declined and says so.
+	Approve func(ctx context.Context, a Approval) (approved bool, reason string)
 	// Observe, when set, receives every event of every run as it is
 	// emitted, in order, on the emitting goroutine under the run's emit
 	// lock. It must return quickly and must not call back into the run.

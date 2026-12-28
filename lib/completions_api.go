@@ -181,6 +181,9 @@ func nodeOutputs() map[model.NodeType][]string {
 		"fetch":    {"status", "headers", "body", "time"},
 		"batch":    {"results", "passed", "failed", "left"},
 		"run_till": {"met", "iterations", "left"},
+		"try":      {"caught", "error", "branch"},
+		"compare":  {"equal", "count", "differences"},
+		"approve":  {"approved", "message"},
 	}
 }
 
