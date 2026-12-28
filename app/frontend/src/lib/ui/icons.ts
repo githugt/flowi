@@ -5,6 +5,8 @@ export const ICONS: Record<string, string> = {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   key: 'M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7z M16 9h.01',
   clock: 'M12 7v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  // A filled dot inside a ring: the mark of a recording.
+  record: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   replay: 'M5 12a7 7 0 0 1 12-5l3 3 M20 4v6h-6 M19 12a7 7 0 0 1-12 5l-3-3 M4 20v-6h6',
   blueprint: 'M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z',
   settings:
@@ -31,6 +33,14 @@ export const ICONS: Record<string, string> = {
   proto: 'M7 3h7l4 4v14H7z M14 3v4h4 M11 12l-2 2 2 2 M14 12l2 2-2 2',
   binding: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   code: 'M8 7l-5 5 5 5 M16 7l5 5-5 5',
+  // A page with its corner turned and angle brackets on it: the snippet of a request, as code to run elsewhere.
+  codefile: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M10 12l-2 2 2 2 M14 12l2 2-2 2',
+  // A heartbeat line: is it alive. The check of a connection.
+  pulse: 'M3 12h4l3 7 4-14 3 7h4',
+  // A light bulb: a suggestion, such as the chain Flowi works out for a request.
+  bulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.9.7 1.5 1.6 1.5 2.6V17h4v-.5c0-1 .6-1.9 1.5-2.6A6 6 0 0 0 12 3z',
+  // The top and foot of a globe with "www" between: an HTTP request (the globe on its own is the connections).
+  www: 'M19.5 7a9 9 0 0 0-15 0 M4.5 17a9 9 0 0 0 15 0 M2 10l1 4 1.5-4 1.5 4 1-4 M9.5 10l1 4 1.5-4 1.5 4 1-4 M17 10l1 4 1.5-4 1.5 4 1-4',
   cookie: 'M20 12a8 8 0 1 1-8-8 3 3 0 0 0 4 4 3 3 0 0 0 4 4z M9 10h.01 M13 14h.01 M9 15h.01',
   usedby: 'M4 12h6 M14 6h6 M14 18h6 M10 12l4-6 M10 12l4 6',
   list: 'M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01',

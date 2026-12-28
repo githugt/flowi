@@ -22,6 +22,7 @@
     spans,
     marks,
     markFocus,
+    onfixmark,
     cardNode = '',
   }: {
     value: string
@@ -42,6 +43,7 @@
     /** Lines the server rejected, drawn on them (see CodeEditor), and the one to light up. */
     marks?: ComponentProps<typeof CodeEditor>['marks']
     markFocus?: number
+    onfixmark?: (index: number) => void
     /** The request being edited. With it, Ctrl- or Cmd-clicking a {{variable}}, or Alt+Enter with the caret in one, opens its card (VariableCard), which can offer the requests that return a missing value. */
     cardNode?: string
   } = $props()
@@ -61,7 +63,7 @@
     onfocusout={() => (focused = false)}
     role="presentation"
   >
-    <CodeEditor bind:this={editor} label={label || name} {value} {lang} {keep} {wrap} {suggest} {completer} {spans} {marks} {markFocus} onvariable={cardNode ? (expr, at) => (card = { expr, at }) : undefined} holdWhileFocused onchange={oninput} />
+    <CodeEditor bind:this={editor} label={label || name} {value} {lang} {keep} {wrap} {suggest} {completer} {spans} {marks} {markFocus} {onfixmark} onvariable={cardNode ? (expr, at) => (card = { expr, at }) : undefined} holdWhileFocused onchange={oninput} />
     {#if empty && !value && !focused}
       <button class="inside" type="button" tabindex="-1" aria-label={empty.title} onclick={() => editor?.focus()}>
         <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} tone={empty.tone} compact />

@@ -54,6 +54,10 @@ type RunRow struct {
 	At, Of     int
 	// Note is the line beside the time: the failed step and why, else how the run ended.
 	Note string
+	// Short is the time to the minute, with the day when it is not today: "15:30", "Yesterday 15:30".
+	Short string
+	// Title says the run in a line: "15:30: passed in 1.9 s, started by you".
+	Title string
 }
 
 // RunRowOf describes the run s; reason is what it recorded at its failed step, and now decides "Today".
@@ -66,7 +70,40 @@ func RunRowOf(s flowi.RunSummary, reason RunReason, now time.Time) RunRow {
 		r.FailedStep, r.At = runStepTitle(s.Nodes[i]), i+1
 	}
 	r.Note = runNote(s, r.FailedStep, reason)
+	r.Short = shortTime(r)
+	r.Title = runTitle(r, s.Status)
 	return r
+}
+
+// shortTime is a run's start to the minute, with the day when it is not today.
+func shortTime(r RunRow) string {
+	clock := r.Clock
+	if len(clock) >= 5 {
+		clock = clock[:5]
+	}
+	if clock == "" || r.Day == "" || r.Day == "Today" {
+		return clock
+	}
+	return r.Day + " " + clock
+}
+
+// runTitle is "15:30: passed in 1.9 s, started by you": the run as a bar of the strip names itself.
+func runTitle(r RunRow, status string) string {
+	how := status
+	if how == "" {
+		how = "did not finish"
+	}
+	text := how
+	if r.Took != "" {
+		text += " in " + r.Took
+	}
+	if r.Who != "" {
+		text += ", started by " + r.Who
+	}
+	if r.Short == "" {
+		return text
+	}
+	return r.Short + ": " + text
 }
 
 func runNote(s flowi.RunSummary, failed string, reason RunReason) string {

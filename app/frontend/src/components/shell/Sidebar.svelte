@@ -43,7 +43,7 @@
 
   // peek: shown floating from the rail, with a Pin open button; otherwise it has the fold button.
   // group: when shown from a rail icon, the part of the tree that icon stands for.
-  let { width, peek = false, group = '', onpin, onfold }: { width: number; peek?: boolean; group?: RailGroup | ''; onpin?: () => void; onfold?: () => void } = $props()
+  let { width, peek = false, group = '', onpin, onfold, note = '', onkeepopen, onhidenote }: { width: number; peek?: boolean; group?: RailGroup | ''; onpin?: () => void; onfold?: () => void; /** A quiet line at the foot: what the sidebar did by itself, with a way to stop it. */ note?: string; onkeepopen?: () => void; onhidenote?: () => void } = $props()
 
   // "Jump to…" narrows the tree to the rows that match, with the groups leading to them.
   let query = $state('')
@@ -356,6 +356,10 @@
     {#if noMatches}<div class="scroll"><EmptyState kind="filtered" compact query={filterQuery.trim()} onclear={() => (query = '')} /></div>{/if}
   </div>
   <HoverCard />
+  {#if note && !peek}
+    <!-- Before: the sidebar folded for a flow and stayed folded, and nothing said why. -->
+    <p class="backnote" role="status">{note} <Button variant="link" small onclick={onkeepopen}>Always keep it open</Button> <IconButton icon="close" size="xs" label="Dismiss this note" onclick={onhidenote} /></p>
+  {/if}
   {#if app.marked.length > 1}
     <div class="selbar" role="toolbar" aria-label="Marked rows">
       <span>{app.marked.length} selected</span>
@@ -382,6 +386,7 @@
   }
   /* Floating from the rail it is a card over the work, level with the work card, and the card casts the shadow. */
   aside.peeking { margin-left: var(--sp-1); }
+  .backnote { flex: none; margin: 0; padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
   aside.peeking .sidecard { box-shadow: var(--shadow); background: var(--panel); }
   .sidecard {
     flex: 1;

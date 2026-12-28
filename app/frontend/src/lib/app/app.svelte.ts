@@ -3,7 +3,7 @@
 import type { RunBar } from '$lib/run/runbars'
 import { startVisitTracking, workspaceKey } from '$lib/home/lastvisit'
 import { Events } from '@wailsio/runtime'
-import { noServices, type ServiceState } from './services'
+import { noRecorderCounts, noServices, type ServiceState } from './services'
 import { onEvent } from './events'
 import { forgetNodeUi } from './nodeui'
 import { forgetKeptEditors } from '$lib/request/keptEditors'
@@ -23,8 +23,8 @@ import { changesNode } from '$lib/collection/changes'
 import { needsNote, type NeedsYouItem } from '$lib/home/home'
 import { readDismissedNeeds } from '$lib/home/needsdismissed'
 import type { PastedKind } from '$lib/request/paste'
-import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
-import type { LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, RunOverview, RunFailing, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
+import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RecorderService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import type { ApprovalView, LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, RunOverview, RunFailing, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from '$lib/settings/theme'
 import { rememberAnimations, rememberTheme } from './themecache'
 import { rememberClosed, takeReopen, type ClosedTab } from './closedtabs'
@@ -67,6 +67,8 @@ class AppState {
   tree = $state.raw<Tree | null>(null)
   /** What the sidebar remembers for this person: the starred collections and the recently opened requests and flows. */
   sidebar = $state.raw<SidebarMemory>({ favourites: [], recent: [] })
+  /** The questions approve steps of running flows are waiting on, oldest first (the window answers them). */
+  approvals = $state.raw<ApprovalView[]>([])
   /** The open request uses {{env.…}} values and no environment is selected: set by MissingBar, which the chip reads to turn amber. */
   envWanted = $state(false)
   tabs = $state<Tab[]>([])
@@ -224,6 +226,7 @@ class AppState {
     })
     // The vault is read to see which secrets hold a value, so the answer comes after the event, not with it.
     onEvent('secrets', () => void this.refreshEnvIssues())
+    onEvent('approvals', (data) => (this.approvals = data as ApprovalView[]))
     onEvent('sidebar', (data) => {
       if (!sameRaw(this.sidebar, data)) this.sidebar = data as SidebarMemory
     })
@@ -283,6 +286,10 @@ class AppState {
     onEvent('replayer', (data) => {
       const v = data as { state?: string; addr?: string }
       this.services.replayer = { state: v.state ?? 'stopped', addr: v.addr ?? '' }
+    })
+    onEvent('recorder', (data) => {
+      const v = data as { state?: string; addr?: string; form?: { upstream?: string }; paused?: boolean; counts?: ServiceState['recorder']['counts'] }
+      this.services.recorder = { state: v.state ?? 'idle', addr: v.addr ?? '', upstream: v.form?.upstream ?? '', paused: !!v.paused, counts: v.counts ?? noRecorderCounts }
     })
     onEvent('schedules', (data) => {
       const r = (data as { runner?: { state?: string; triggerAddr?: string; upcoming?: unknown[] } }).runner
@@ -832,6 +839,16 @@ class AppState {
   /** Closes a tab, asking first when its document has unsaved edits. */
   async requestClose(node: string) {
     if (node === runnerScreen.id && runner.running) return ui.confirm('Stop the run?', 'Closing this tab cancels the run that is going.', () => void this.close(node), 'Stop and close')
+    if (node === 'screen:record' && this.services.recorder.state === 'review') {
+      // A recording waiting to be reviewed lives in Go, so closing its tab must say what becomes of it. Before: the tab
+      // closed and the recording stayed, so the Record tab opened again on the same review, and an empty one could not be left.
+      const discard = () => {
+        void RecorderService.Discard()
+        void this.close(node)
+      }
+      if (this.services.recorder.counts.requests === 0) return discard()
+      return ui.confirm('Discard this recording?', 'Closing this tab throws away what was recorded. Nothing has been kept in a collection yet.', discard, 'Discard and close', true)
+    }
     if (!this.isDirty(node)) return this.close(node)
     const label = this.tabs.find((t) => t.node === node)?.label ?? 'this tab'
     ui.unsaved(

@@ -4,7 +4,7 @@
   // side hears of a drop once, on release, and answers every pointer move of a drag with the slot to mark. The arrows'
   // geometry is lib/canvas/canvasgeom; the parent is told what happened through one `actions` object (lib/canvas/canvasactions).
   import type { RunBar } from '$lib/run/runbars'
-  import { fitView, FIT_MIN_K } from '$lib/canvas/canvasfit'
+  import { fitView, FIT_MIN_K, openView } from '$lib/canvas/canvasfit'
   import { between, freshUnits, glides } from '$lib/canvas/layoutglide'
   import { tokenEase, tokenMs, tween } from '$lib/ui/motion'
   import { footerShows } from '$lib/footer/footerdock.svelte'
@@ -38,6 +38,7 @@
     statuses,
     results,
     through = [],
+    differs = [],
     runs = {},
     slot,
     editable = true,
@@ -55,6 +56,7 @@
     statuses: Record<string, string>
     results: Record<string, string>
     runs?: Record<string, RunBar[]> // how each step did in the latest saved runs
+    differs?: string[] // steps that passed but read or sent something different from the last passing run: drawn amber
     through?: string[] // steps the run skipped on purpose: it went on past them, so their arrows count as taken
     slot: Slot | null
     editable?: boolean // structure changes (move, lift, connect) need Edit; pan and select do not
@@ -75,8 +77,6 @@
     oncolour, onarrows, oncase, onnote, ongroup, ondata, onedgerow, onmoveinput, onaddinput, onaddoutput,
   } = $derived(actions)
 
-  // A flow opens no further out than this, so its step names stay readable (Fit goes out to FIT_MIN_K).
-  const READABLE_K = 0.8
   const ADD_GAP = 34 // from a card's right edge to the + after it, clear of its port
   const HOOK_X = 36 // where a card's hook dots start, after their "hooks" label
   // Text that fits a cell this wide (about 6.5 units a character).
@@ -415,19 +415,24 @@
     return innermost(units, x, y)
   }
 
-  /** Shows the whole flow when that stays readable; otherwise minK (FIT_MIN_K) from the flow's left end. See lib/canvas/canvasfit.ts. */
-  export function fit(minK = FIT_MIN_K, glide = true) {
+  /** The flow's bounds in canvas units: every card, the start and end cards, and the + on each side. */
+  function flowExtent() {
     const units = laid.units
     const edge = edgeCards(units, start?.rows.length ?? 0, end?.rows.length ?? 0, editable && !!onaddinput)
-    if (!units.length) return
-    const r = svg.getBoundingClientRect()
     // The + on each side of the flow is part of the picture: room for them on the left and right.
     const pad = onadd ? ADD_GAP + 14 : 0
     const minX = Math.min(...units.map((u) => u.x), start ? edge.start.x : Infinity) - pad
     const minY = Math.min(...units.map((u) => u.y))
     const maxX = Math.max(...units.map((u) => u.x + u.w), edge.end ? edge.end.x + edge.end.w : -Infinity) + pad
     const maxY = Math.max(...units.map((u) => u.y + u.h))
-    const to = fitView({ x: minX, y: minY, w: maxX - minX, h: maxY - minY }, r.width, r.height, minK)
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  }
+
+  /** Shows the whole flow when that stays readable; otherwise minK (FIT_MIN_K) from the flow's left end. See lib/canvas/canvasfit.ts. */
+  export function fit(minK = FIT_MIN_K, glide = true) {
+    if (!laid.units.length) return
+    const r = svg.getBoundingClientRect()
+    const to = fitView(flowExtent(), r.width, r.height, minK)
     if (glide) vp.glide(to)
     else vp.set(to)
   }
@@ -460,13 +465,15 @@
     pulseTimer = setTimeout(() => (pulse = ''), 2400)
   }
 
-  // A flow opens fitted to the canvas (at a readable zoom); after that the view is the user's,
-  // and it is kept when the tab is shown again.
+  // A flow opens with the whole flow in view when it can be read at that size (lib/canvas/canvasfit.ts openView), else at
+  // a readable zoom from its first step; after that the view is the user's, and it is kept when the tab is shown again.
   let fitted = untrack(() => initialView) !== null
   $effect(() => {
     if (!fitted && units.length && svg.clientWidth > 0) {
       fitted = true
-      fit(READABLE_K, false) // a flow that opens is simply there
+      const r = svg.getBoundingClientRect()
+      const { whole: _whole, ...to } = openView(flowExtent(), r.width, r.height)
+      vp.set(to) // a flow that opens is simply there
     }
   })
 
@@ -742,7 +749,7 @@
       <g class="unit {u.kind} {status}" class:selected={selectedUnits.has(u.id)} class:pulse={pulse === u.id} class:fresh={fresh.has(u.id)} class:dragging={moving?.id === u.id} class:blocked={!!link && blocked[u.id] !== undefined}
         transform={`translate(${p.x} ${p.y})`} onpointerdown={(e) => onunit(e, u)} oncontextmenu={(e) => { const c = toCanvas(e.clientX, e.clientY); if (!oncontext || !c) return; e.preventDefault(); oncontext(stepAt(u, c.x, c.y), e) }} ondblclick={() => openUnitNow(u)} onkeydown={(e) => onunitkey(e, u)} data-unit={u.id} role="button" tabindex={u.id === rovingId ? 0 : -1} aria-label={unitLabel(u, card?.title)}>
         {#if u.card && card?.face}
-          <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} skipped={card.skipped} runs={u.nodes.length === 1 || isBlock(u) ? runs[u.nodes[u.core ?? 0]] : undefined} breakpoint={card.break} paused={card.paused} note={card.skipNote} colour={card.color || undefined}
+          <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} differs={(u.nodes.length === 1 || isBlock(u)) && differs.includes(u.nodes[u.core ?? 0])} skipped={card.skipped} runs={u.nodes.length === 1 || isBlock(u) ? runs[u.nodes[u.core ?? 0]] : undefined} breakpoint={card.break} paused={card.paused} note={card.skipNote} colour={card.color || undefined}
             toolbar={!!ontoolbar && editable && selection.length === 1 && selectedUnits.has(u.id) && !moving && !link}
             ontool={(tool, e) => ontoolbar?.(tool, u.nodes[u.core ?? 0], e)} oncolour={(c) => oncolour?.(u.nodes[u.core ?? 0], c)} userNote={card.note ?? ''} onnote={(t) => onnote?.(u.nodes[u.core ?? 0], t)} arrowStyle={card.arrowStyle} onarrows={(style) => onarrows?.(u.nodes[u.core ?? 0], style)}
             onopen={onopen && (u.types[0] === 'request' || u.types[0] === 'subflow') ? () => onopen(u.nodes[u.core ?? 0]) : undefined} openLabel={u.types[0] === 'subflow' ? 'Open flow' : 'Open request'}

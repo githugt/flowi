@@ -11,7 +11,8 @@ import (
 )
 
 // Card sizes in canvas units. A card is a header, a sub-line, one 34-unit row
-// for each summary row, and some padding; rows are 34 so they read at 13px or
+// for each summary row, and a foot for the run history (it was 12 units of padding, which the bars and the result line
+// shared with the card's border); rows are 34 so they read at 13px or
 // more without a border between them.
 const (
 	cardW        = 280
@@ -19,7 +20,7 @@ const (
 	cardHeaderH  = 46
 	cardSublineH = 28
 	cardRowH     = 34
-	cardPad      = 12
+	cardPad      = 30                // the foot: a band under the rows for how the step did in the latest runs (StepCard.svelte)
 	cardPortGap  = 24                // between the control ports on a card's right edge
 	cardInPort   = cardHeaderH / 2   // the in port and the first out port sit on the header's middle line
 	KindCard     = "card"            // one step drawn as a card (see WithCards)

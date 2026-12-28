@@ -192,7 +192,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 @keyframes grow-x { from { transform: scaleX(0); } }
 /* A field the server rejected, drawn on its line of the body (CodeEditor): the bar of a picked line grows down from the top, the message tag lands with a small overshoot. */
 @keyframes fielderr-bar { from { transform: scaleY(0); transform-origin: top; } }
-@keyframes fielderr-tag { from { opacity: 0; transform: scale(.7); } }
+@keyframes fielderr-note { from { opacity: 0; transform: translateY(-4px); } }
 /* A dot that breathes while something is running (the chain builder's step in flight). The reduced-motion rule below runs it once. */
 @keyframes blink { 50% { opacity: .35; } }
 .blink { animation: blink 1.2s ease-in-out infinite; }
@@ -266,6 +266,8 @@ svg.view-moving * { filter: none !important; transition: none !important; }
    picked colour, and the outline's blue ink. */
 :root, [data-send] {
   --send-a: #c94a16; --send-b: #c0365a; --on-send: #fff;
+  /* Stop is a plain red, kept apart from the orange-to-pink of Send; white on it reads at 5.6:1. */
+  --stop-fill: #c8232c; --on-stop: #fff;
   --send-fill: linear-gradient(135deg, var(--send-a), var(--send-b));
   --send-glow: color-mix(in srgb, var(--send-b) 30%, transparent);
   --send-edge: inset 0 1px 0 rgb(255 255 255 / 0.25);

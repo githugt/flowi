@@ -98,7 +98,7 @@
       <span class="spacer"></span>
       <Button onclick={() => ReplayerService.Clear()}>Clear</Button>
       {#if running}
-        <Button variant="danger" disabled={view.state === 'stopping'} onclick={() => ReplayerService.Stop()}>{view.state === 'stopping' ? 'Stopping…' : 'Stop'}</Button>
+        <Button variant="stop" disabled={view.state === 'stopping'} onclick={() => ReplayerService.Stop()}>{view.state === 'stopping' ? 'Stopping…' : 'Stop'}</Button>
       {:else}
         <Button variant="go" disabled={view.state === 'starting'} onclick={() => ReplayerService.Start(form)}>{view.state === 'starting' ? 'Starting…' : 'Start'}</Button>
       {/if}

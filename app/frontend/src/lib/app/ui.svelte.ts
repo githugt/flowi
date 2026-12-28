@@ -2,6 +2,7 @@
 // dialog and the toasts.
 import type { MenuEntry } from './types'
 import type { TileSet } from '$lib/menu/tiles'
+import type { SaveDup } from '$lib/request/saveduplicate'
 import type { PersonaAsk } from '$lib/workspaces/avatar.svelte'
 import { toastLife } from '$lib/ui/toastlife'
 import { errorText, isCancelled, reportUnhandled } from './errors'
@@ -112,6 +113,9 @@ class UIState {
   workspaces = $state(false)
   /** The character picker: the workspace it is choosing for. */
   persona = $state<PersonaAsk | null>(null)
+  /** The Save dialog's second question: the request being saved (its tab, the place chosen and the name typed) and the one
+   *  the collection already has that does the same. */
+  saveDuplicate = $state<{ node: string; row: string; name: string; dup: SaveDup } | null>(null)
   /** The Move dialog: the request rows to move. */
   moving = $state<string[] | null>(null)
   /** The Tags and status dialog: the tree row of the request, flow or folder. */

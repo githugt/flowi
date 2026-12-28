@@ -2,7 +2,7 @@
 // Before: each menu listed them as seven lines that all began "New", which pushed everything else down.
 
 export const KINDS = {
-  request: { short: 'HTTP', label: 'New request', icon: 'globe', tone: 'var(--v-PUT)' },
+  request: { short: 'HTTP', label: 'New request', icon: 'www', tone: 'var(--v-PUT)' },
   async: { short: 'Message', label: 'New message request', icon: 'message', tone: 'var(--v-MQTT)' },
   graphql: { short: 'GraphQL', label: 'New GraphQL request', icon: 'graphql', tone: 'var(--v-GQL)' },
   grpc: { short: 'gRPC', label: 'New gRPC request', icon: 'grpc', tone: 'var(--v-GRPC)' },

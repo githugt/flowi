@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { credentialVariable, fieldFixedBody, fieldMarks, headerRowsWith, msUntil, pinLines, secondsLeft, settingRowsWith, whereWords } from './whyfailed'
+import { credentialVariable, fieldFixedBody, fieldMarks, headerRowsWith, markedWords, msUntil, pinLines, secondsLeft, settingRowsWith, whereWords } from './whyfailed'
 import type { Diagnosis, DiagnosisField, DiagnosisFix, KV } from '$lib/app/types'
 
 const body = '{\n  "customer_id": "cus_9999",\n  "items": [\n    { "sku": "MUG-01", "qty": 0 }\n  ]\n}'
@@ -38,6 +38,35 @@ describe('fieldMarks', () => {
 
   it('marks nothing when the body is not JSON the editor can follow', () => {
     expect(fieldMarks(diagnosis([field({ path: ['customer_id'] })]), 'customer_id=1')).toEqual([])
+  })
+})
+
+describe('fieldMarks and the fix', () => {
+  const fix = { kind: 'set-value' as const, label: 'Set to 1 and send', value: '1' } as DiagnosisFix
+
+  it('carries the fix label on the mark of a field the editor can fix', () => {
+    // Before: the mark was a pill with the message, and the fix was only in the card beside the editor.
+    const marks = fieldMarks(diagnosis([field({ path: ['items', '0', 'qty'], message: 'must be at least 1', fix })]), body)
+
+    expect(marks).toEqual([{ line: 4, text: 'must be at least 1', index: 0, fix: 'Set to 1 and send' }])
+  })
+
+  it('carries no fix when the number is a {{template}} the editor cannot set', () => {
+    const marks = fieldMarks(diagnosis([field({ path: ['items', '0', 'qty'], fix })]), body.replace('"qty": 0', '"qty": {{n}}'))
+
+    expect(marks.every((m) => m.fix === undefined)).toBe(true)
+  })
+})
+
+describe('markedWords', () => {
+  // Before: the card said the server rejected a field and left the person to find it in the body.
+  it('says where one mark is', () => {
+    expect(markedWords([4, null])).toBe('It is marked on line 4 of your body.')
+  })
+  it('lists several, and says nothing when none is in the body', () => {
+    expect(markedWords([2, 7])).toBe('They are marked on lines 2 and 7 of your body.')
+    expect(markedWords([2, 5, 9])).toBe('They are marked on lines 2, 5 and 9 of your body.')
+    expect(markedWords([null])).toBe('')
   })
 })
 

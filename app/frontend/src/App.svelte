@@ -20,7 +20,7 @@
   import Splitter from './components/ui/Splitter.svelte'
   import Rail from './components/shell/Rail.svelte'
   import EnvPicker from './components/env/EnvPicker.svelte'
-  import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from '$lib/tree/sidebar'
+  import { BACK_NOTE, FOLD_NOTE, foldOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from '$lib/tree/sidebar'
   import Verb from './components/display/Verb.svelte'
   import Icon from './components/display/Icon.svelte'
   import { ui } from '$lib/app/ui.svelte'
@@ -39,7 +39,7 @@
   const activity = $derived([...activityItems(app.tabs, app.lives, app.flows, app.requests, (t) => app.find(t.node)?.label ?? t.label, (t) => app.find(t.node)?.method), ...serviceItems(app.services)])
   const hub = createActivityHub(() => activity)
 
-  // The sidebar folds to a rail when a flow opens (the graph wants the room) unless pinned open; a request leaves it
+  // The sidebar folds to a rail when a flow or Settings opens (the graph, the form, want the room) unless pinned open; a request leaves it
   // as it was. The pin is kept for each kind of tab.
   const store = (() => {
     try {
@@ -50,8 +50,13 @@
   })()
   let pins = $state(loadPins(store))
   let collapsed = $state(false)
+  // The window folded it for a flow (not the person): the one fold a request gives back. `told` is the quiet note in the
+  // sidebar's foot after it came back, until the person goes on or dismisses it.
+  let autoFolded = $state(false)
+  let told = $state(false)
   const kindOf = (node: string): TabKind => {
     const k = app.tabs.find((t) => t.node === node)?.kind
+    if (node === 'screen:settings') return 'settings'
     return k === 'flow' || k === 'request' ? k : 'other'
   }
   let lastActive = ''
@@ -60,23 +65,29 @@
     if (active === lastActive) return
     lastActive = active
     const was = collapsed
-    collapsed = collapsedOnOpen(kindOf(active), collapsed, pins, app.sidebarMode)
+    const next = foldOnOpen(kindOf(active), { collapsed, auto: autoFolded }, pins, app.sidebarMode)
+    collapsed = next.collapsed
+    autoFolded = next.auto
+    told = next.returned
     if (!was && collapsed && app.restored && app.sidebarMode === 'auto' && shouldExplainFold(store)) ui.toast(FOLD_NOTE)
   })
-  // Ctrl+B and the palette fold or unfold it.
-  onMount(() => on('toggle-sidebar', () => (collapsed = !collapsed)))
+  // Ctrl+B and the palette fold or unfold it: by hand, so a request does not undo it.
+  onMount(() => on('toggle-sidebar', () => ((collapsed = !collapsed), (autoFolded = false), (told = false))))
   // Pinning is for the kind of tab in front (a screen counts as a request tab).
   function pinOpen() {
     const kind = kindOf(app.active) === 'flow' ? 'flow' : 'request'
     pins[kind] = true
     savePins(store, pins)
     collapsed = false
+    autoFolded = false
   }
   function fold() {
     const kind = kindOf(app.active) === 'flow' ? 'flow' : 'request'
     pins[kind] = false
     savePins(store, pins)
     collapsed = true
+    autoFolded = false
+    told = false
   }
   import Overlays from './components/overlays/Overlays.svelte'
   import PasteOffer from './components/request/PasteOffer.svelte'
@@ -88,8 +99,8 @@
   import { crashDetails } from '$lib/app/crashtext'
   import { copy } from '$lib/ui/clip'
   import Footer from './components/shell/Footer.svelte'
+  import RecordBar from './components/record/RecordBar.svelte'
   import { runner } from '$lib/run/runnerstate.svelte'
-  import CollectionScreen from './components/screens/CollectionScreen.svelte'
   import { changesCollection } from '$lib/collection/changes'
   import IconButton from './components/ui/IconButton.svelte'
   import { bandColour, envSwatch } from '$lib/env/envcolours'
@@ -399,10 +410,10 @@
 <div class="shell">
 <div class="mid">
   {#if collapsed}
-    <Rail width={sidebarWidth} onexpand={() => (collapsed = false)} onpin={pinOpen} />
+    <Rail width={sidebarWidth} onexpand={() => ((collapsed = false), (autoFolded = false))} onpin={pinOpen} />
   {:else}
     <div class="side" in:drawer out:tuck>
-      <Sidebar width={sidebarWidth} onfold={fold} />
+      <Sidebar width={sidebarWidth} onfold={fold} note={told ? BACK_NOTE : ''} onkeepopen={() => ((told = false), app.setSidebarMode('open'))} onhidenote={() => (told = false)} />
       <Splitter name="sidebar" side="left" min={200} max={520} bind:width={sidebarWidth} oncollapse={fold} />
     </div>
   {/if}
@@ -475,6 +486,7 @@
     {#if band}<div class="envband" style:--env={band} role="presentation" title="The environment in use is tinted"></div>{/if}
     <!-- Below the tab strip, not above it: the window's top 40 points are its (invisible) title bar. -->
     <EnvOffers />
+    <RecordBar />
     <main class="body" id="doc-body">
       {#key tab?.node}
       <svelte:boundary onerror={(e) => console.error('a tab failed to display', e)}>
@@ -526,11 +538,13 @@
       {:else if tab && changesCollection(tab.node)}
         {#key tab.node}{#await import('./components/screens/ChangesScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && pageCollection(tab.node)}
-        {#key tab.node}<CollectionScreen node={tab.node} />{/key}
+        {#key tab.node}{#await import('./components/screens/CollectionScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && tab.node === runnerScreen.id}
         {#await import('./components/screens/RunnerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:replayer'}
         {#await import('./components/screens/ReplayerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:record'}
+        {#await import('./components/screens/RecordScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:schedules'}
         {#await import('./components/screens/SchedulesScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:import'}

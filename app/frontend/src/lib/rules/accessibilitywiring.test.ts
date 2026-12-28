@@ -159,7 +159,7 @@ describe('making a collection from the sidebar', () => {
 describe('the code button beside Send', () => {
   it('should only open the Code panel, and the palette can open it too', async () => {
     const editor = (await import('../../components/request/RequestEditor.svelte?raw')).default as string
-    const button = editor.slice(editor.indexOf('<IconButton icon="code"'), editor.indexOf('<IconButton icon="code"') + 200)
+    const button = editor.slice(editor.indexOf('<IconButton icon="codefile"'), editor.indexOf('<IconButton icon="codefile"') + 200)
 
     expect(button).toContain("chosen = 'Code'")
     expect(button).not.toContain('copyOut')

@@ -115,3 +115,44 @@ export function matches(f: { name: string; description: string }, query: string)
   const q = query.trim()
   return !q || [f.name, labelOf(f.name), f.description, ALSO[f.name] ?? ''].some((t) => contains(t, q))
 }
+
+/** The parts Appearance is read in, in order: the look, what the text and rows are like, and how the window behaves. */
+export const APPEARANCE_GROUPS = ['Look', 'Layout and text', 'Behaviour'] as const
+export type AppearanceGroup = (typeof APPEARANCE_GROUPS)[number]
+
+const LOOK = ['appearance.theme', 'appearance.palette_file', 'appearance.accent', 'appearance.send_button', 'language']
+const LAYOUT = ['appearance.request_layout', 'appearance.view', 'appearance.view_switch', 'appearance.density', 'appearance.font', 'appearance.mono_font', 'appearance.font_size']
+
+/** Which part of Appearance a setting is in. Before: thirty rows ran on under one heading. */
+export function appearanceGroup(name: string): AppearanceGroup {
+  if (LOOK.includes(name)) return 'Look'
+  if (LAYOUT.includes(name)) return 'Layout and text'
+  return 'Behaviour'
+}
+
+/**
+ * A description cut to its first sentence when what follows is long: the page reads as one line a setting, and "More" opens
+ * the rest. Before: a theme's line named all eleven themes, and every row was a paragraph.
+ */
+export function shortDescription(text: string, limit = 120): { head: string; rest: string } {
+  if (text.length <= limit) return { head: text, rest: '' }
+  const end = text.search(/[.!?](\s|$)/)
+  if (end < 0 || end + 1 >= text.length || end + 1 > limit * 1.6) return { head: text, rest: '' }
+  return { head: text.slice(0, end + 1), rest: text.slice(end + 1).trim() }
+}
+
+/**
+ * How many settings of a section the person has changed, for the number beside the section in the list. A URL colour counts in
+ * Appearance, where it is shown.
+ * Before: the list showed a count only while searching, so a changed setting in another section was out of sight.
+ */
+export function modifiedIn<T extends { name: string; userSet: boolean }>(fields: T[], section: Section): number {
+  return fields.filter((f) => f.userSet && sectionOf(f.name) === section).length
+}
+
+/** Where a setting's value comes from: the built-in default, or the person's own choice (settings.yaml). */
+export function layerOf(f: { userSet: boolean }): { id: 'you' | 'default'; label: string; title: string } {
+  return f.userSet
+    ? { id: 'you', label: 'You', title: 'You changed this one. Reset puts the built-in value back.' }
+    : { id: 'default', label: 'Default', title: 'The built-in value. Collections, folders and requests can override some settings for themselves.' }
+}

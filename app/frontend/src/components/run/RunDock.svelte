@@ -18,8 +18,7 @@
   // Before: it was a drawer that slid up over the foot of the canvas, as tall as 60% of it, with the sent and received lines in tabs.
   import { FlowService, RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from '$lib/app/app.svelte'
-  import { bugReportNote } from '$lib/app/bugreportcopy'
-  import { copy } from '$lib/ui/clip'
+  import { copyRunReport } from '$lib/run/runreport'
   import { errorText } from '$lib/app/errors'
   import { baselineIndex, previousIndex } from '$lib/run/lastgreen'
   import { LIVE, dockPrefsOf, setDockPrefs } from '$lib/run/runpanels.svelte'
@@ -174,14 +173,7 @@
 
   // Copy for a bug report, and the bundle: both are written in Go from the saved run, masked as a request's report is.
   const baseLabel = $derived(baseline ? `${baseWord} (${baseline.label})` : '')
-  async function copyReport() {
-    try {
-      const report = (await FlowService.RunBugReport(node, runId, baselineId, baseLabel))
-      await copy(report.text, 'for a bug report', bugReportNote(report.masked))
-    } catch (e) {
-      ui.toast(errorText(e), 'error')
-    }
-  }
+  const copyReport = () => copyRunReport(node, runId, baselineId, baseLabel)
   async function saveBundle() {
     try {
       const file = await FlowService.SaveRunBundle(node, runId, baselineId, baseLabel)

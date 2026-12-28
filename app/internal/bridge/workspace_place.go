@@ -19,18 +19,22 @@ import (
 // PlaceTargets lists where something of tree ("requests" or "flows") can go: every collection
 // and the folders of that tree below it, in tree order.
 func (s *WorkspaceService) PlaceTargets(tree string) []MoveTargetView {
+	var out []MoveTargetView
+	s.app.actor.Do(func() { out = placeTargets(s.app.workspace, tree) })
+	return out
+}
+
+// placeTargets is PlaceTargets on the actor.
+func placeTargets(ws *vm.Workspace, tree string) []MoveTargetView {
 	out := []MoveTargetView{}
-	s.app.actor.Do(func() {
-		ws := s.app.workspace
-		for _, id := range ws.Children("") {
-			n := ws.Node(id)
-			if n.Kind != vm.NodeCollection {
-				continue
-			}
-			out = append(out, MoveTargetView{Row: id, Label: ws.Display(id), Draft: n.Draft})
-			out = append(out, treeFolders(ws, id, ws.Display(id), 1, tree)...)
+	for _, id := range ws.Children("") {
+		n := ws.Node(id)
+		if n.Kind != vm.NodeCollection {
+			continue
 		}
-	})
+		out = append(out, MoveTargetView{Row: id, Label: ws.Display(id), Draft: n.Draft})
+		out = append(out, treeFolders(ws, id, ws.Display(id), 1, tree)...)
+	}
 	return out
 }
 

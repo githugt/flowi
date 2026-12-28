@@ -21,6 +21,7 @@ interface Words {
 const WORDS: Record<string, Words> = {
   'screen:home': { detail: 'What needs you, and what ran since you were last here', also: 'start page overview dashboard report needs you since last visit', featured: true },
   'screen:schedules': { detail: 'Flows that run on a timer, and how their last runs went', also: 'cron timer recurring jobs runner', featured: true },
+  'screen:record': { detail: 'Records the calls your app makes to an API as requests', also: 'record capture proxy middleman har traffic intercept save calls' },
   'screen:replayer': { detail: 'Answers calls with saved responses, and the traffic log', also: 'traffic log mock server proxy replay recorded calls', featured: true },
   'screen:trash': { detail: 'Deleted requests, flows and drafts, to bring back', also: 'deleted removed bin restore recover undelete', featured: true },
   'screen:envmanage': { detail: 'Add, rename, colour and delete environments', also: 'environments variables staging production', featured: true },

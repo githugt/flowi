@@ -268,7 +268,7 @@ func boundFix(f rawField, sent *engine.Body) *Fix {
 
 func numberFix(to float64) *Fix {
 	text := strconv.FormatFloat(to, 'f', -1, 64)
-	return &Fix{Kind: FixSetValue, Value: text, Label: "Set to " + text, Note: "the bound the server states"}
+	return &Fix{Kind: FixSetValue, Value: text, Label: "Set to " + text + " and send", Note: "the bound the server states"}
 }
 
 func boundOf(f rawField, key string, re *regexp.Regexp) (float64, bool) {

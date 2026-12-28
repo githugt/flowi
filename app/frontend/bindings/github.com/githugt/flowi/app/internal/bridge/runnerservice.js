@@ -49,6 +49,22 @@ export function Cancel() {
 }
 
 /**
+ * CancelFuzzRun stops the fuzz that is going: the request in flight is dropped and no other is sent.
+ * @returns {$CancellablePromise<void>}
+ */
+export function CancelFuzzRun() {
+    return $Call.ByID(968577763);
+}
+
+/**
+ * CancelLoad stops the test that is going: the turns in flight are dropped and the answer says it was cancelled.
+ * @returns {$CancellablePromise<void>}
+ */
+export function CancelLoad() {
+    return $Call.ByID(1843161251);
+}
+
+/**
  * Close closes the window; a run that is going is cancelled first, because with the window gone nobody could stop it.
  * @returns {$CancellablePromise<void>}
  */
@@ -64,6 +80,46 @@ export function Close() {
 export function Fix(step) {
     return $Call.ByID(681015856, step).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
+    }));
+}
+
+/**
+ * ForgetFuzzRun clears a finished fuzz from the window.
+ * @returns {$CancellablePromise<$models.FuzzRunView>}
+ */
+export function ForgetFuzzRun() {
+    return $Call.ByID(3234375222).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
+ * ForgetLoad clears the finished test from the window, keeping it as the baseline of the next.
+ * @returns {$CancellablePromise<$models.LoadView>}
+ */
+export function ForgetLoad() {
+    return $Call.ByID(3495856264).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType3($result);
+    }));
+}
+
+/**
+ * FuzzRunState is the fuzz as it stands: a window opened late has it.
+ * @returns {$CancellablePromise<$models.FuzzRunView>}
+ */
+export function FuzzRunState() {
+    return $Call.ByID(327519806).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
+ * LoadState is the test as it stands: a window opened late has it.
+ * @returns {$CancellablePromise<$models.LoadView>}
+ */
+export function LoadState() {
+    return $Call.ByID(3397508098).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType3($result);
     }));
 }
 
@@ -161,7 +217,7 @@ export function ScheduleIt() {
  */
 export function Sequence($from) {
     return $Call.ByID(768738176, $from).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType4($result);
     }));
 }
 
@@ -319,6 +375,33 @@ export function StartAgainstSaved(hosts, confirmed) {
 }
 
 /**
+ * StartFuzzRun sends bad bodies to each ticked request of the list, one request after another, built-in values in every field
+ * (for particular places and values, use the request's own Fuzz tab). It answers at once with the view; the run goes on and
+ * is sent as the "fuzzrun" event as each request finishes. A protected environment is fuzzed only with its name typed.
+ * @param {$models.FuzzRunRequest} req
+ * @returns {$CancellablePromise<$models.FuzzRunView>}
+ */
+export function StartFuzzRun(req) {
+    return $Call.ByID(714388911, req).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
+ * StartLoad runs the list under load with the virtual users, ramp, hold and think time asked, and answers at once with
+ * the view; the test goes on and is sent as the "load" event every second until it ends. It runs the list as it is in the
+ * window, kept as a flow or not: nothing needs saving first, and an unsaved list leaves nothing behind. A protected
+ * environment is loaded only with its name typed.
+ * @param {$models.LoadRequest} req
+ * @returns {$CancellablePromise<$models.LoadView>}
+ */
+export function StartLoad(req) {
+    return $Call.ByID(3273784527, req).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType3($result);
+    }));
+}
+
+/**
  * Suggest is the Suggestions panel for goal, the request to reach ("" is the one the window would start from): what the
  * chain builder says it needs, in the order they run, and the flows of the collection that already send it.
  * @param {string} goal
@@ -326,7 +409,7 @@ export function StartAgainstSaved(hosts, confirmed) {
  */
 export function Suggest(goal) {
     return $Call.ByID(4266017149, goal).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType5($result);
     }));
 }
 
@@ -390,13 +473,15 @@ export function View() {
  */
 export function Writes() {
     return $Call.ByID(1312857045).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.RunWindow.createFrom;
 const $$createType1 = $models.RunnerCallView.createFrom;
-const $$createType2 = $models.RunnerSequence.createFrom;
-const $$createType3 = $models.RunnerSuggestions.createFrom;
-const $$createType4 = $Create.Array($Create.Any);
+const $$createType2 = $models.FuzzRunView.createFrom;
+const $$createType3 = $models.LoadView.createFrom;
+const $$createType4 = $models.RunnerSequence.createFrom;
+const $$createType5 = $models.RunnerSuggestions.createFrom;
+const $$createType6 = $Create.Array($Create.Any);

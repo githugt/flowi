@@ -22,9 +22,11 @@ type StepEntry struct {
 	Mode        string
 }
 
-// StepCatalog lists the thirteen things a person can add, in five groups. The
-// file format still has more node types (fetch, webhook, run_till, save and
-// digest); the popup offers them as modes of these.
+// StepCatalog lists the fifteen things a person can add, in five groups. The
+// file format still has more node types (fetch, save, digest and fuzz); the popup
+// offers some of them as modes of these. Webhook and Wait until are entries of their
+// own: each did a job people looked for by name, and found only as a mode of Request
+// and of Loop.
 //
 // Before: a note step could be written in the file but not added from the popup, so a flow could not be annotated
 // where it was drawn.
@@ -32,12 +34,19 @@ func StepCatalog() []StepEntry {
 	return []StepEntry{
 		{Group: "Call", Name: "Request", Description: "Send a saved request, or call a URL", Type: "request"},
 		{Group: "Call", Name: "Flow", Description: "Run another flow with its inputs", Type: "subflow"},
+		{Group: "Call", Name: "Send to a webhook", Description: "Post a message to Slack, Teams or any URL", Type: "webhook"},
 		{Group: "Data", Name: "Set value", Description: "Keep a value for later steps: typed, read from a response, or generated", Type: "set"},
+		{Group: "Data", Name: "Transform", Description: "Reshape a response with an expression: pick ids, build a body from two steps", Type: "set", Mode: "transform"},
+		{Group: "Data", Name: "Generate data", Description: "Names, emails, ids and dates that differ every run; give a seed to replay them", Type: "set", Mode: "generate"},
+		{Group: "Data", Name: "Compare", Description: "Diff a response against another step, ignoring the fields that always change", Type: "compare"},
 		{Group: "Data", Name: "Check", Description: "Fail the run unless every expression is true", Type: "assert"},
 		{Group: "Branch", Name: "Route", Description: "Take a different path by status or by value", Type: "condition"},
 		{Group: "Branch", Name: "Loop", Description: "Repeat steps over a list, a number of times, or until something holds", Type: "batch"},
+		{Group: "Branch", Name: "Try / catch", Description: "Steps to try, what to do if one fails, and what always runs", Type: "try"},
+		{Group: "Branch", Name: "Wait until", Description: "Check again and again until a value is true, with a time limit", Type: "run_till"},
 		{Group: "Branch", Name: "Loop control", Description: "Inside a loop: go on with the next item, or leave the loop", Type: "loop_control"},
 		{Group: "Order", Name: "Group", Description: "Run steps together and wait for all of them", Type: "parallel"},
+		{Group: "Order", Name: "Pause for approval", Description: "Hold the run until a person says go", Type: "approve"},
 		{Group: "Order", Name: "Wait", Description: "Pause for a fixed or random time", Type: "delay"},
 		{Group: "Finish", Name: "Output", Description: "Write a value to the run log, a file or a webhook", Type: "log"},
 		{Group: "Finish", Name: "Close connections", Description: "Close connections kept open between steps now, instead of when the run ends", Type: "close"},
@@ -67,6 +76,19 @@ func allIn(words []string, text string) bool {
 		}
 	}
 	return true
+}
+
+// PresetValues is what a Set step made from the Transform or Generate data entry starts with, so the step opens with
+// the thing it is for instead of an empty row. Both are a set step in the file: the format has one node for writing
+// variables (ADR: generate, transform and calc were folded into set), and the entries are two ways in. nil for any other mode.
+func PresetValues(mode string) []model.SetValue {
+	switch mode {
+	case "transform":
+		return []model.SetValue{{Name: "result", From: "expr", Value: "{{ }}"}}
+	case "generate":
+		return []model.SetValue{{Name: "email", From: "generate", Value: "{{$email}}"}, {Name: "name", From: "generate", Value: "{{$full-name}}"}}
+	}
+	return nil
 }
 
 // StepType is the node type an entry makes once its mode is applied.

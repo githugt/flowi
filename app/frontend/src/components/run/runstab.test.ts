@@ -15,7 +15,7 @@ vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async 
 
 const NODE = 'flow:runs'
 const view = { node: NODE, run: { running: false, error: '' } } as unknown as FlowView
-const run = (patch: Partial<HistoryRow>): HistoryRow => ({ id: 'r', label: '', status: 'passed', failed: false, counted: true, day: 'Today', clock: '', took: '1 s', ms: 1000, env: '', source: 'you', who: 'you', note: 'passed', failedStep: '', at: 0, of: 0, ...patch })
+const run = (patch: Partial<HistoryRow>): HistoryRow => ({ id: 'r', label: '', status: 'passed', failed: false, counted: true, day: 'Today', clock: '', took: '1 s', ms: 1000, env: '', source: 'you', who: 'you', note: 'passed', short: '', title: '', failedStep: '', at: 0, of: 0, ...patch })
 
 beforeEach(() => {
   fake.reset()

@@ -3,7 +3,7 @@
   // that says what it does, at most four summary rows (an icon and a short phrase, opened in place), and
   // control ports on its right edge. It draws what internal/card decided; it never reads a step's fields.
   import Icon from '../display/Icon.svelte'
-  import { barHeights, barsLabel, resultParts, type RunBar } from '$lib/run/runbars'
+  import { barHeights, FOOT_BARS, footLabel, footState, resultParts, type RunBar } from '$lib/run/runbars'
   import { untrack } from 'svelte'
   import type { Face, Unit } from '$lib/app/types'
   import { verbKey } from '$lib/ui/verbs'
@@ -24,6 +24,7 @@
     selected = false,
     status = '',
     result = '',
+    differs = false,
     colour,
     skipped = false,
     runs = [],
@@ -55,6 +56,7 @@
     selected?: boolean
     status?: string
     result?: string
+    differs?: boolean // it passed, but differs from the last passing run: an amber edge and the word in its result line
     runs?: RunBar[] // how the step did in the latest saved runs, oldest first
     colour?: string // a colour the person gave the step
     skipped?: boolean // this run leaves the step out: the header is hatched
@@ -80,7 +82,10 @@
     portR?: number // the radius of a port, larger when zoomed out so it can still be hit
   } = $props()
   const tiled = $derived(detail === 'tile')
-  const heights = $derived(barHeights(runs))
+  // The foot shows the latest runs that fit, and how the last stands against the others (a dot, and a word when it was slow).
+  const footRuns = $derived(runs.slice(-FOOT_BARS))
+  const heights = $derived(barHeights(footRuns))
+  const foot = $derived(footState(runs))
   // Set for a moment when the step finishes while it is on screen: its tick draws itself, or the card shakes. A card
   // that is merely redrawn, or opens already finished, stays still.
   let landed = $state(false)
@@ -154,7 +159,7 @@
   }
 </script>
 
-<g class="stepcard {status}" class:landed class:selected class:skipped class:paused role="group" aria-label={`${title}, ${type}`}>
+<g class="stepcard {status}" class:differs class:landed class:selected class:skipped class:paused role="group" aria-label={`${title}, ${type}`}>
   <!-- A ring outside the card marks the selected one, so a card that failed keeps its red edge and still reads as chosen. -->
   {#if selected}<rect class="selring" x="-4" y="-4" width={w + 8} height={h + 8} rx="18" />{/if}
   <rect class="body" width={w} height={h} rx="14" />
@@ -316,14 +321,24 @@
   {:else if skipped}<text class="skiptag" x={w - 36} y="28" text-anchor="end">Skipped</text>{/if}
 
   <!-- The foot of the card: how the step did in the latest runs on the left, what it did in this one on the right. -->
+  <!-- Before: the bars were 9 units high on the card's bottom border, with no number. They have a foot of their own now, and a dot
+       for how the last run stands; zoomed far out (tile) the dot moves to the card's corner. -->
   {#if runs.length && !tiled}
-    <g class="runbars" transform={`translate(14 ${h - 3})`} role="img" aria-label={barsLabel(runs)}>
-      {#each runs as b, i (i)}
-        <rect class:failed={b.failed} class:passed={b.status === 'passed'} x={i * 6} y={-9 * heights[i]} width="4" height={9 * heights[i]} rx="1"><title>{b.status} · {b.took}</title></rect>
-      {/each}
+    <line class="footline" x1="1" x2={w - 1} y1={h - 26} y2={h - 26} />
+    <g class="runbars" role="img" aria-label={footLabel(runs)}>
+      <title>{footLabel(runs)}</title>
+      <circle class="footdot {foot}" cx="16" cy={h - 13} r="4" />
+      <g transform={`translate(28 ${h - 7})`}>
+        {#each footRuns as b, i (i)}
+          <rect class:failed={b.failed} class:passed={b.status === 'passed'} x={i * 7} y={-14 * heights[i]} width="5" height={14 * heights[i]} rx="1"><title>{b.status} · {b.took}</title></rect>
+        {/each}
+      </g>
+      {#if foot === 'slow'}<text class="slowtag" x={28 + footRuns.length * 7 + 6} y={h - 9}>Slower</text>{/if}
     </g>
+  {:else if runs.length}
+    <circle class="cornerdot {foot}" cx={w - 4} cy="4" r="9"><title>{footLabel(runs)}</title></circle>
   {/if}
-  {#if result}<text class="result {status}" x={w - 12} y={h - 5} text-anchor="end">{#each resultParts(result) as part, i (i)}{#if i}<tspan class="muted">{' · '}</tspan>{/if}<tspan class={part.tone}>{part.text}</tspan>{/each}</text>{/if}
+  {#if result}<text class="result {status}" x={w - 12} y={h - 9} text-anchor="end">{#each resultParts(differs ? `${result} · differs` : result) as part, i (i)}{#if i}<tspan class="muted">{' · '}</tspan>{/if}<tspan class={part.tone}>{part.text}</tspan>{/each}</text>{/if}
 </g>
 
 <style>
@@ -340,6 +355,9 @@
   .passed .body { stroke: color-mix(in srgb, var(--ok) 55%, var(--line-strong)); }
   .failed .body, .error .body, .aborted .body { stroke: var(--fail); stroke-width: 1.6; }
   .running .body { stroke: var(--accent); }
+  /* Passed, but not as the last passing run did it: amber, and the card says so in words too. */
+  .differs.passed .body { stroke: var(--warn); stroke-width: 1.6; }
+  .differs.passed .band { fill: color-mix(in srgb, var(--warn) 12%, var(--raised)); }
   .selected.passed .body { stroke: var(--accent); }
   .state circle { fill: var(--ok); stroke: none; }
   .state path { fill: none; stroke: var(--on-tile); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -423,6 +441,12 @@
   .result .ok { fill: var(--ok); font-weight: var(--fw-bold); }
   .result .bad { fill: var(--fail); font-weight: var(--fw-bold); }
   .result .muted { fill: var(--muted); font-weight: var(--fw-normal); }
+  .footline { stroke: var(--line); stroke-width: 1; pointer-events: none; }
+  .footdot { fill: var(--ok); }
+  .footdot.failed, .cornerdot.failed { fill: var(--fail); }
+  .footdot.slow, .cornerdot.slow { fill: var(--warn); }
+  .cornerdot { fill: var(--ok); stroke: var(--bg); stroke-width: 3; pointer-events: none; }
+  .slowtag { fill: var(--warn); font-size: var(--cv-sm); font-weight: var(--fw-bold); pointer-events: none; }
   .runbars rect { fill: var(--muted); stroke: none; }
   .runbars rect.passed { fill: var(--ok); opacity: 0.75; }
   .runbars rect.failed { fill: var(--fail); opacity: 1; }

@@ -116,8 +116,8 @@ describe('commandList', () => {
 
   // Before: the code panel could only be reached from the tabs, and not from the keyboard.
   it('offers the code of the request only when a request is open', () => {
-    expect(titles(ctx())).toContain('Show the code of the request')
-    expect(titles(ctx({ canSend: false }))).not.toContain('Show the code of the request')
+    expect(titles(ctx())).toContain('Show the snippet of the request')
+    expect(titles(ctx({ canSend: false }))).not.toContain('Show the snippet of the request')
   })
 
   it('runs the chosen environment, theme and send', () => {

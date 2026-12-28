@@ -5,15 +5,18 @@ package vm
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/serve/recording"
 )
 
 // ExistingFiles is what an import does with files that already exist.
@@ -115,6 +118,12 @@ type ImportWizard struct {
 	busy        bool
 	pending     int // previews being made; a stale one still counts until it comes back
 	previews    int // successful previews so far
+	// actions are the choices for the requests of the preview that duplicate one the collection has, by planned file; the
+	// proposal stands until one is chosen. applied is what the last import changed in requests the collection had, for Undo.
+	actions     map[string]string
+	applied     flowi.AppliedChanges
+	appliedColl model.ID
+	notice      string
 	onChange    []func()
 	sched       Scheduler // times the automatic preview; nil previews only when asked
 	cancelAuto  func()    // stops the automatic preview that is waiting, if one is
@@ -333,6 +342,7 @@ func (iw *ImportWizard) StartOver() {
 	iw.kind = flowi.ImportOpenAPI
 	iw.file, iw.paste, iw.overlay, iw.detected = "", "", "", ""
 	iw.plan, iw.err, iw.done, iw.outcome = nil, "", "", ImportOutcome{}
+	iw.actions, iw.applied, iw.notice = nil, flowi.AppliedChanges{}, ""
 	iw.changed()
 }
 
@@ -368,11 +378,12 @@ func (iw *ImportWizard) Preview() {
 			iw.changed()
 			return // a choice changed meanwhile: this preview is stale
 		}
-		iw.plan, iw.err, iw.done = nil, "", ""
+		iw.plan, iw.err, iw.done, iw.actions = nil, "", "", nil
 		if r.err != nil {
 			iw.err = ErrorText(r.err)
 		} else {
 			iw.plan = &r.plan
+			iw.actions = proposedActions(r.plan)
 			iw.previews++
 		}
 		iw.changed()
@@ -487,6 +498,116 @@ func (iw *ImportWizard) Rows() []ImportRow {
 	return rows
 }
 
+// ImportDup is a request of the preview that duplicates one the collection has, and what is to be done with it.
+type ImportDup struct {
+	Rel      string
+	Name     string // the title of the request the import brings
+	BaseName string // the title of the request the collection has
+	SamePath bool   // the collection's request is the file the import writes
+	// Action is what is chosen: leave, separate, version, scenario or overwrite; "" for a request at the same path that
+	// follows the choice made for files that exist.
+	Action   string
+	Proposed string
+	Why      string
+}
+
+// proposedActions are the actions the preview proposes for its duplicates: a request that only duplicates is left out
+// or made a scenario or a version (never a replacement); one at the same path follows the choice for files that exist.
+func proposedActions(p flowi.ImportPlan) map[string]string {
+	out := map[string]string{}
+	for _, d := range p.Duplicates {
+		if d.Proposed != "" {
+			out[d.Rel] = d.Proposed
+		}
+	}
+	return out
+}
+
+// Duplicates are the previewed requests that the collection already has, each with the action chosen for it.
+func (iw *ImportWizard) Duplicates() []ImportDup {
+	if iw.plan == nil {
+		return nil
+	}
+	var out []ImportDup
+	for _, d := range iw.plan.Duplicates {
+		name := d.Rel
+		for _, f := range iw.plan.Files {
+			if f.Rel == d.Rel {
+				name = f.Name
+			}
+		}
+		out = append(out, ImportDup{Rel: d.Rel, Name: name, BaseName: d.BaseName, SamePath: d.SamePath, Action: iw.actions[d.Rel], Proposed: d.Proposed, Why: d.Why})
+	}
+	return out
+}
+
+// SetAction chooses what is done with a duplicate; "" is for a request at the same path to follow the choice for files
+// that exist. An action the request cannot have (keeping a second copy of the file it would write over) is not taken.
+func (iw *ImportWizard) SetAction(rel, action string) {
+	if iw.plan == nil || !iw.setAction(rel, action) {
+		return
+	}
+	iw.changed()
+}
+
+// SetActionAll chooses the same action for every duplicate; one it does not fit keeps what it had.
+func (iw *ImportWizard) SetActionAll(action string) {
+	if iw.plan == nil {
+		return
+	}
+	for _, d := range iw.plan.Duplicates {
+		iw.setAction(d.Rel, action)
+	}
+	iw.changed()
+}
+
+func (iw *ImportWizard) setAction(rel, action string) bool {
+	i := slices.IndexFunc(iw.plan.Duplicates, func(d flowi.Duplicate) bool { return d.Rel == rel })
+	if i < 0 || !recording.ValidAction(action) || action == recording.ActionExample || (action == recording.ActionSeparate && iw.plan.Duplicates[i].SamePath) {
+		return false
+	}
+	if iw.actions == nil {
+		iw.actions = map[string]string{}
+	}
+	if action == "" {
+		delete(iw.actions, rel)
+	} else {
+		iw.actions[rel] = action
+	}
+	return true
+}
+
+// PlanActions are the plan and the actions chosen for its duplicates, for saying what they would change.
+func (iw *ImportWizard) PlanActions() (flowi.ImportPlan, map[string]string) {
+	if iw.plan == nil {
+		return flowi.ImportPlan{}, nil
+	}
+	return *iw.plan, maps.Clone(iw.actions)
+}
+
+// Undoable says whether the last import changed requests the collection had, which Undo can put back.
+func (iw *ImportWizard) Undoable() bool { return iw.applied.Undoable() }
+
+// Notice is what Undo said, "" before.
+func (iw *ImportWizard) Notice() string { return iw.notice }
+
+// Undo puts back the requests the last import replaced, and takes away the versions it added.
+func (iw *ImportWizard) Undo() {
+	if !iw.Undoable() {
+		return
+	}
+	applied, coll := iw.applied, iw.appliedColl
+	Run(iw.w, func() error { return iw.b.UndoImportActions(coll, applied) }, func(err error) {
+		if err != nil {
+			iw.err = ErrorText(err)
+		} else {
+			iw.applied.Overwritten, iw.applied.AddedVersions = nil, nil
+			iw.notice = "Put back what the import replaced."
+		}
+		iw.changed()
+	})
+}
+
 // Existing counts previewed files that already exist.
 func (iw *ImportWizard) Existing() int {
 	n := 0
@@ -593,7 +714,7 @@ func (iw *ImportWizard) Import(existing ExistingFiles, partial bool) {
 	}
 	iw.busy = true
 	plan := *iw.plan
-	o := flowi.ApplyOptions{Overwrite: existing == ImportOverwrite, SkipExisting: existing == ImportSkipExisting}
+	o := flowi.ApplyOptions{Overwrite: existing == ImportOverwrite, SkipExisting: existing == ImportSkipExisting, Actions: maps.Clone(iw.actions)}
 	type applied struct {
 		report flowi.ImportReport
 		err    error
@@ -609,6 +730,7 @@ func (iw *ImportWizard) Import(existing ExistingFiles, partial bool) {
 			return
 		}
 		iw.outcome = describeReport(a.report, iw.targetName(plan.Collection, plan.Into))
+		iw.applied, iw.appliedColl, iw.notice = a.report.Applied, plan.Collection, ""
 		iw.done = iw.outcome.Headline
 		iw.plan = nil // what was previewed has been dealt with: the screen shows what happened, not the plan again
 		iw.changed()
@@ -651,7 +773,8 @@ type ImportOutcome struct {
 // looked like it had made two, or none.
 func describeReport(r flowi.ImportReport, target string) ImportOutcome {
 	written, replaced := contentCounts(r.Written), contentCounts(r.Replaced)
-	out := ImportOutcome{Wrote: written.total + replaced.total}
+	changed := changedWords(r.Applied)
+	out := ImportOutcome{Wrote: written.total + replaced.total + len(r.Applied.Overwritten) + len(r.Applied.AddedVersions) + len(r.Applied.Scenarios)}
 	switch {
 	case written.total > 0 && replaced.total > 0:
 		out.Headline = fmt.Sprintf("Imported %s into %s, and replaced %s", written.words(), target, replaced.words())
@@ -659,9 +782,18 @@ func describeReport(r flowi.ImportReport, target string) ImportOutcome {
 		out.Headline = fmt.Sprintf("Imported %s into %s", written.words(), target)
 	case replaced.total > 0:
 		out.Headline = fmt.Sprintf("Replaced %s in %s", replaced.words(), target)
+	case changed != "":
+		out.Headline = fmt.Sprintf("Changed requests in %s: %s", target, changed)
 	default:
 		out.Headline = "Nothing was imported into " + target
 	}
+	if changed != "" && (written.total > 0 || replaced.total > 0) {
+		out.Notes = append(out.Notes, "Changed requests you had: "+changed+".")
+	}
+	for _, f := range r.Left {
+		out.Notes = append(out.Notes, fmt.Sprintf("Left out %s: it does what a request you have does.", quoted(f)))
+	}
+	out.Notes = append(out.Notes, r.Applied.Notes...)
 	for _, f := range r.Kept {
 		switch {
 		case isContent(f.Kind) && f.Same:
@@ -685,6 +817,21 @@ func describeReport(r flowi.ImportReport, target string) ImportOutcome {
 		out.Notes = append([]string{"Everything it would write was already there, so nothing changed. Choose \"Overwrite them\" to replace yours, or import into another folder."}, out.Notes...)
 	}
 	return out
+}
+
+// changedWords says what an import did to the requests the collection had: "1 replaced, 1 version added".
+func changedWords(a flowi.AppliedChanges) string {
+	var parts []string
+	if n := len(a.Overwritten); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d replaced", n))
+	}
+	if n := len(a.AddedVersions); n > 0 {
+		parts = append(parts, plural(n, "version")+" added")
+	}
+	if n := len(a.Scenarios); n > 0 {
+		parts = append(parts, fmt.Sprintf("%s (%s)", plural(n, "scenario"), strings.Join(a.Scenarios, ", ")))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func isContent(kind flowi.PlannedKind) bool {

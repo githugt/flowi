@@ -6,7 +6,9 @@ import (
 	"context"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/serve/recording"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -62,4 +64,42 @@ func (b *Workspace) Serve(ctx context.Context, o flowi.ServeOptions) (vm.Serving
 		return nil, err
 	}
 	return s, nil
+}
+
+var _ vm.RecordingBackend = (*Workspace)(nil)
+
+// KeepRecording writes what a recording kept into a collection.
+func (b *Workspace) KeepRecording(collection model.ID, res importers.Result, changes ...importers.Change) (flowi.KeptRecording, error) {
+	b.guard.Check("KeepRecording")
+	return b.w().KeepRecording(collection, res, changes...)
+}
+
+// KnownEndpoints says whether a collection has a request for an endpoint.
+func (b *Workspace) KnownEndpoints(collection model.ID) func(method, host, template string) bool {
+	b.guard.Check("KnownEndpoints")
+	return b.w().KnownEndpoints(collection)
+}
+
+// SavedEndpoints finds the request a collection has for an endpoint.
+func (b *Workspace) SavedEndpoints(collection model.ID) func(method, host, template string) (recording.SavedRef, bool) {
+	b.guard.Check("SavedEndpoints")
+	return b.w().SavedEndpoints(collection)
+}
+
+// RequestPaths lists the paths the collection's requests have.
+func (b *Workspace) RequestPaths(collection model.ID) []string {
+	b.guard.Check("RequestPaths")
+	return b.w().RequestPaths(collection)
+}
+
+// PreviewChanges says what changes to saved requests would do.
+func (b *Workspace) PreviewChanges(collection model.ID, changes []importers.Change) []flowi.ChangePreview {
+	b.guard.Check("PreviewChanges")
+	return b.w().PreviewChanges(collection, changes)
+}
+
+// UndoChanges puts back what a keep replaced.
+func (b *Workspace) UndoChanges(collection model.ID, kept flowi.AppliedChanges) error {
+	b.guard.Check("UndoChanges")
+	return b.w().UndoChanges(collection, kept)
 }

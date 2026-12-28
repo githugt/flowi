@@ -482,7 +482,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	v.Exchanges = exchangesOf(s.app.history.Items(), t, o.shown)
 	hasPost := slices.ContainsFunc(v.Pipeline, func(p PipelineRowView) bool { return p.Kind == "section" && strings.EqualFold(p.Title, postHooksTitle) })
 	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(r.Settings(), r.Current()), last, hasPost)...)
-	s.decide(&v)
+	s.decide(&v, r.Settings())
 	switch ex, ok := s.app.send.LastFor(t); {
 	case o.shown != nil:
 		v.Response = s.responseFor(o, *o.shown, true, false)

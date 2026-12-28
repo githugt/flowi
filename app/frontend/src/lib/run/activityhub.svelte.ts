@@ -3,7 +3,7 @@
 // ticks the seconds while either of them is showing. Made once, in the footer, which hands it to both.
 // Before: the list's state lived in the chip, so the list could be shown only in the popover.
 import { untrack } from 'svelte'
-import { FlowService, ReplayerService, RequestService, SchedulesService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import { FlowService, RecorderService, ReplayerService, RequestService, SchedulesService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
 import { app } from '$lib/app/app.svelte'
 import { ui } from '$lib/app/ui.svelte'
 import { activityChip, finishedSince, keepFinished, stampSince, type ActivityItem, type ActivityStop, type FinishedItem } from './activity'
@@ -14,10 +14,11 @@ const CALLS: Record<ActivityStop, (node: string) => Promise<unknown>> = {
   'cancel-flow': (node) => FlowService.Cancel(node),
   'cancel-send': (node) => RequestService.Cancel(node),
   'stop-replayer': () => ReplayerService.Stop(),
+  'stop-recorder': () => RecorderService.Stop(),
   'stop-schedules': () => SchedulesService.StopRunner(),
 }
 
-export const STOP_WORDS: Record<ActivityStop, string> = { disconnect: 'Disconnect', 'cancel-flow': 'Cancel', 'cancel-send': 'Cancel', 'stop-replayer': 'Stop', 'stop-schedules': 'Stop' }
+export const STOP_WORDS: Record<ActivityStop, string> = { disconnect: 'Disconnect', 'cancel-flow': 'Cancel', 'cancel-send': 'Cancel', 'stop-replayer': 'Stop', 'stop-recorder': 'Stop', 'stop-schedules': 'Stop' }
 
 const KIND_WORD: Record<string, string> = { flow: 'Flow', send: 'Request', connection: 'Connection', stream: 'Stream', service: 'Service' }
 

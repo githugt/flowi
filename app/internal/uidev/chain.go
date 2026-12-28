@@ -20,7 +20,7 @@ import (
 
 // The response shapes the made-up shop's requests were seen to return, so the Schemas tab has links to show and the
 // chain builder has requests that supply the values others need: login makes a token, create makes an order with an id,
-// and the list holds orders (with ids). They match the canned responses in responseOf.
+// and the list holds orders (with ids) and comes in pages (a next cursor). They match the canned responses in responseOf.
 func madeUpShapes() map[model.ID]schemainfer.Schema {
 	obj := func(props map[string]any) schemainfer.Schema {
 		return schemainfer.Schema{"type": "object", "properties": props}
@@ -29,7 +29,7 @@ func madeUpShapes() map[model.ID]schemainfer.Schema {
 	return map[model.ID]schemainfer.Schema{
 		"R-login":  obj(map[string]any{"token": typed("string"), "expires_in": typed("number")}),
 		"R-create": obj(map[string]any{"id": typed("string"), "total": typed("number")}),
-		"R-orders": obj(map[string]any{"items": map[string]any{"type": "array", "items": obj(map[string]any{"id": typed("string"), "total": typed("number")})}}),
+		"R-orders": obj(map[string]any{"items": map[string]any{"type": "array", "items": obj(map[string]any{"id": typed("string"), "total": typed("number")})}, "next": typed("string")}),
 	}
 }
 
@@ -51,6 +51,9 @@ func (b *Backend) SchemaFor(t flowi.RequestTarget, _ string, part flowi.SchemaPa
 // pay request is declined), the draft's declared outputs are worked out against those bodies, and the steps go at the
 // pace of a run so the dialog can be seen running and cancelled. Nothing is sent or kept.
 func (b *Backend) TryFlow(ctx context.Context, _ model.ID, draft model.Flow, o flowi.RunOptions) (vm.Running, error) {
+	if len(draft.Nodes) > 0 && slices.IndexFunc(draft.Nodes, func(n model.Node) bool { return n.Type != "fuzz" }) < 0 {
+		return b.fuzzTry(ctx, draft, o), nil
+	}
 	played := draft
 	if o.Only != nil { // a run of some steps only: the chain's cleanup after a try that stopped before it
 		played.Nodes = nil

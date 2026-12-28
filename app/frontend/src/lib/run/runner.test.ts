@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { callText, openCall, canReorder, commandFor, dropTarget, firstToShow, filterGroups, footerLine, groupState, headline, resultText, runnableRow, wholeNumber, type RunnerGroup, type RunnerRow, type RunWindow } from './runner'
 
-const row = (id: string, name: string, on = true): RunnerRow => ({ id, name, verb: 'GET', on, pos: 0, warn: '', write: false, result: null })
+const row = (id: string, name: string, on = true): RunnerRow => ({ id, node: id, name, verb: 'GET', on, pos: 0, warn: '', write: false, result: null })
 const group = (name: string, steps: RunnerRow[]): RunnerGroup => ({ name, first: steps[0].id, ticked: steps.filter((s) => s.on).length, steps })
 
 const window = (over: Partial<RunWindow> = {}): RunWindow =>

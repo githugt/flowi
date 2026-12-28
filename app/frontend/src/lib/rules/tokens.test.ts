@@ -208,7 +208,7 @@ describe('visual tokens', async () => {
     expect(raw['../../components/flow/FlowTools.svelte']).toContain('<Status tone={d.fails ? \'bad\' : \'warn\'} plain>')
     expect(raw['../../components/screens/EnvCompareScreen.svelte']).toContain('<Status tone="warn" plain>missing</Status>')
     expect(raw['../../components/flow/FlowEditor.svelte']).toContain('<Status tone={failedSteps.length ? \'bad\' : \'ok\'} plain>')
-    expect(raw['../../components/flow/FlowEditor.svelte']).toContain('<Icon name="close" size="xs" /> Failed:')
+    expect(raw['../../components/flow/FlowEditor.svelte']).toContain('<Icon name="close" size="xs" /> Failed at')
     expect(raw['../../components/flow/StepCard.svelte']).toContain("{#if p.tone === 'fail'}<path class=\"portmark\"")
   })
 

@@ -49,6 +49,12 @@ type App struct {
 	opened       <-chan struct{} // closed when the workspace is open; nil when it was open from the start (WithOpening)
 	// matrices are the matrix runs in progress, which a Cancel reaches by node.
 	matrices matrixRuns
+	// approvals are the questions of approve steps that are waiting for an answer (approvals.go).
+	approvals *approvals
+	// loadRun is the load test of the Run window (runner_load.go).
+	loadRun *loadRun
+	// fuzzRun is the fuzz of the Run window (runner_fuzz.go).
+	fuzzRun *fuzzRun
 
 	tree          *WorkspaceService
 	flows         *FlowService
@@ -62,6 +68,7 @@ type App struct {
 	importer      *ImportService
 	schedules     *SchedulesService
 	replayer      *ReplayerService
+	recorder      *RecorderService
 	examples      *ExamplesService
 	blueprints    *BlueprintsService
 	auths         *AuthsService
@@ -143,6 +150,14 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	log, history := vm.NewRunLog(), vm.NewHistory()
 	a := &App{actor: actor, backend: b, worker: w, workspace: ws, emit: emit, log: log, history: history,
 		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, workspaces: o.workspaces, specs: o.specs, variables: o.variables, connections: o.connections}
+	a.approvals = &approvals{}
+	a.loadRun = &loadRun{}
+	a.fuzzRun = &fuzzRun{}
+	if s, ok := b.(interface {
+		SetApprover(func(context.Context, engine.Approval) (bool, string))
+	}); ok {
+		s.SetApprover(a.ask) // every flow the window runs asks here at an approve step
+	}
 	a.send.OnResult(a.problems.SetRun)
 	a.send.OnPrompt(a.promptPerson)
 	a.scheduler = vm.NewTimerScheduler(actor.Post)
@@ -181,6 +196,7 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.importer = newImportService(a)
 	a.schedules = newSchedulesService(a)
 	a.replayer = newReplayerService(a)
+	a.recorder = newRecorderService(a)
 	a.examples = newExamplesService(a)
 	a.blueprints = newBlueprintsService(a)
 	a.auths = newAuthsService(a)
@@ -286,6 +302,9 @@ func (a *App) Schedules() *SchedulesService { return a.schedules }
 // Replayer is the service for the replayer screen.
 func (a *App) Replayer() *ReplayerService { return a.replayer }
 
+// Recorder is the service for the Record tool.
+func (a *App) Recorder() *RecorderService { return a.recorder }
+
 // Examples is the service for the Examples tab of a request and the replayer feed.
 func (a *App) Examples() *ExamplesService { return a.examples }
 
@@ -365,6 +384,7 @@ func (a *App) Shutdown() {
 	a.flows.cancelRuns()
 	a.passphrase.Close()
 	a.replayer.Close()
+	a.recorder.Close()
 	a.schedules.Close()
 	a.session.writer.Wait()
 	if w := a.tree.memory.writer; w != nil {

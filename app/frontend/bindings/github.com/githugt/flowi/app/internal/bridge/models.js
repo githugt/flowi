@@ -17,6 +17,9 @@ import * as card$0 from "../card/models.js";
 import * as vm$0 from "../vm/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as flowi$0 from "../../../lib/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as model$0 from "../../../lib/model/models.js";
 
 /**
@@ -365,6 +368,80 @@ export class Appearance {
             $$parsedSource["custom"] = $$createField12_0($$parsedSource["custom"]);
         }
         return new Appearance(/** @type {Partial<Appearance>} */($$parsedSource));
+    }
+}
+
+/**
+ * ApprovalView is a question a running flow is waiting on: an approve step, asking whether the run goes on.
+ */
+export class ApprovalView {
+    /**
+     * Creates a new ApprovalView instance.
+     * @param {Partial<ApprovalView>} [$$source = {}] - The source object to create the ApprovalView.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("run" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["run"] = "";
+        }
+        if (!("step" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["step"] = "";
+        }
+        if (!("stepName" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["stepName"] = "";
+        }
+        if (!("message" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["message"] = "";
+        }
+        if (!("env" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["env"] = "";
+        }
+        if (!("timeoutSeconds" in $$source)) {
+            /**
+             * 0: waits as long as the run lasts
+             * @member
+             * @type {number}
+             */
+            this["timeoutSeconds"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ApprovalView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ApprovalView}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ApprovalView(/** @type {Partial<ApprovalView>} */($$parsedSource));
     }
 }
 
@@ -2148,6 +2225,30 @@ export class Chain {
              */
             this["each"] = "";
         }
+        if (!("shapes" in $$source)) {
+            /**
+             * the ways to lay the flow out that this request suggests, best first (collection_chain_shapes.go)
+             * @member
+             * @type {ChainShape[]}
+             */
+            this["shapes"] = [];
+        }
+        if (!("pages" in $$source)) {
+            /**
+             * for the walk through pages: what it asks and when it stops
+             * @member
+             * @type {ChainPages | null}
+             */
+            this["pages"] = null;
+        }
+        if (!("poll" in $$source)) {
+            /**
+             * for the wait until ready: what it looks at and what it waits for
+             * @member
+             * @type {ChainPoll | null}
+             */
+            this["poll"] = null;
+        }
 
         Object.assign(this, $$source);
     }
@@ -2167,6 +2268,9 @@ export class Chain {
         const $$createField10_0 = $$createType51;
         const $$createField11_0 = $$createType51;
         const $$createField12_0 = $$createType51;
+        const $$createField14_0 = $$createType53;
+        const $$createField15_0 = $$createType55;
+        const $$createField16_0 = $$createType57;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField1_0($$parsedSource["steps"]);
@@ -2194,6 +2298,15 @@ export class Chain {
         }
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField12_0($$parsedSource["rows"]);
+        }
+        if ("shapes" in $$parsedSource) {
+            $$parsedSource["shapes"] = $$createField14_0($$parsedSource["shapes"]);
+        }
+        if ("pages" in $$parsedSource) {
+            $$parsedSource["pages"] = $$createField15_0($$parsedSource["pages"]);
+        }
+        if ("poll" in $$parsedSource) {
+            $$parsedSource["poll"] = $$createField16_0($$parsedSource["poll"]);
         }
         return new Chain(/** @type {Partial<Chain>} */($$parsedSource));
     }
@@ -2272,6 +2385,54 @@ export class ChainChoices {
              */
             this["trigger"] = "";
         }
+        if (!("shape" in $$source)) {
+            /**
+             * how it runs: "" once, "pages" or "poll" (each is Each); see collection_chain_shapes.go
+             * @member
+             * @type {string}
+             */
+            this["shape"] = "";
+        }
+        if (!("cover" in $$source)) {
+            /**
+             * what surrounds it: "", "child" (its parent first) or "lifecycle" (create, read, update, delete)
+             * @member
+             * @type {string}
+             */
+            this["cover"] = "";
+        }
+        if (!("pageIn" in $$source)) {
+            /**
+             * for pages: the input that says which page; "" for the builder's pick
+             * @member
+             * @type {string}
+             */
+            this["pageIn"] = "";
+        }
+        if (!("pageStop" in $$source)) {
+            /**
+             * for pages: the field of the answer that says it was the last; "none" to stop on an empty page, "" for the builder's pick
+             * @member
+             * @type {string}
+             */
+            this["pageStop"] = "";
+        }
+        if (!("pollOn" in $$source)) {
+            /**
+             * for poll: the field of the answer to look at; "" for the builder's pick
+             * @member
+             * @type {string}
+             */
+            this["pollOn"] = "";
+        }
+        if (!("pollIs" in $$source)) {
+            /**
+             * for poll: the value that means ready; "" for the builder's pick
+             * @member
+             * @type {string}
+             */
+            this["pollIs"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -2282,10 +2443,10 @@ export class ChainChoices {
      * @returns {ChainChoices}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType53;
+        const $$createField0_0 = $$createType59;
         const $$createField1_0 = $$createType8;
         const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType54;
+        const $$createField3_0 = $$createType60;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("picks" in $$parsedSource) {
             $$parsedSource["picks"] = $$createField0_0($$parsedSource["picks"]);
@@ -2421,7 +2582,7 @@ export class ChainEdit {
      * @returns {ChainEdit}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType56;
+        const $$createField2_0 = $$createType62;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField2_0($$parsedSource["lines"]);
@@ -2709,8 +2870,8 @@ export class ChainInput {
      */
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType8;
-        const $$createField3_0 = $$createType58;
-        const $$createField4_0 = $$createType57;
+        const $$createField3_0 = $$createType64;
+        const $$createField4_0 = $$createType63;
         const $$createField11_0 = $$createType51;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("where" in $$parsedSource) {
@@ -2838,6 +2999,86 @@ export class ChainOption {
             $$parsedSource["columns"] = $$createField5_0($$parsedSource["columns"]);
         }
         return new ChainOption(/** @type {Partial<ChainOption>} */($$parsedSource));
+    }
+}
+
+/**
+ * ChainPages is what the walk through the pages asks and when it stops.
+ */
+export class ChainPages {
+    /**
+     * Creates a new ChainPages instance.
+     * @param {Partial<ChainPages>} [$$source = {}] - The source object to create the ChainPages.
+     */
+    constructor($$source = {}) {
+        if (!("inputs" in $$source)) {
+            /**
+             * the inputs that could say which page
+             * @member
+             * @type {string[]}
+             */
+            this["inputs"] = [];
+        }
+        if (!("input" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["input"] = "";
+        }
+        if (!("style" in $$source)) {
+            /**
+             * number, offset or cursor
+             * @member
+             * @type {string}
+             */
+            this["style"] = "";
+        }
+        if (!("stops" in $$source)) {
+            /**
+             * @member
+             * @type {ChainStop[]}
+             */
+            this["stops"] = [];
+        }
+        if (!("stop" in $$source)) {
+            /**
+             * @member
+             * @type {ChainStop}
+             */
+            this["stop"] = (new ChainStop());
+        }
+        if (!("max" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["max"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChainPages instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ChainPages}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType8;
+        const $$createField3_0 = $$createType66;
+        const $$createField4_0 = $$createType65;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("inputs" in $$parsedSource) {
+            $$parsedSource["inputs"] = $$createField0_0($$parsedSource["inputs"]);
+        }
+        if ("stops" in $$parsedSource) {
+            $$parsedSource["stops"] = $$createField3_0($$parsedSource["stops"]);
+        }
+        if ("stop" in $$parsedSource) {
+            $$parsedSource["stop"] = $$createField4_0($$parsedSource["stop"]);
+        }
+        return new ChainPages(/** @type {Partial<ChainPages>} */($$parsedSource));
     }
 }
 
@@ -3009,9 +3250,9 @@ export class ChainPlan {
      * @returns {ChainPlan}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType59;
+        const $$createField0_0 = $$createType67;
         const $$createField7_0 = $$createType8;
-        const $$createField9_0 = $$createType61;
+        const $$createField9_0 = $$createType69;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("chain" in $$parsedSource) {
             $$parsedSource["chain"] = $$createField0_0($$parsedSource["chain"]);
@@ -3023,6 +3264,84 @@ export class ChainPlan {
             $$parsedSource["edits"] = $$createField9_0($$parsedSource["edits"]);
         }
         return new ChainPlan(/** @type {Partial<ChainPlan>} */($$parsedSource));
+    }
+}
+
+/**
+ * ChainPoll is what the wait until ready looks at and what it waits for.
+ */
+export class ChainPoll {
+    /**
+     * Creates a new ChainPoll instance.
+     * @param {Partial<ChainPoll>} [$$source = {}] - The source object to create the ChainPoll.
+     */
+    constructor($$source = {}) {
+        if (!("request" in $$source)) {
+            /**
+             * the read that is asked again
+             * @member
+             * @type {string}
+             */
+            this["request"] = "";
+        }
+        if (!("fields" in $$source)) {
+            /**
+             * the fields of its answer that look like a state
+             * @member
+             * @type {string[]}
+             */
+            this["fields"] = [];
+        }
+        if (!("field" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["field"] = "";
+        }
+        if (!("values" in $$source)) {
+            /**
+             * what that field has been seen to be
+             * @member
+             * @type {string[]}
+             */
+            this["values"] = [];
+        }
+        if (!("value" in $$source)) {
+            /**
+             * what means ready; "" while it is not known
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+        if (!("max" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["max"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChainPoll instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ChainPoll}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType8;
+        const $$createField3_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("fields" in $$parsedSource) {
+            $$parsedSource["fields"] = $$createField1_0($$parsedSource["fields"]);
+        }
+        if ("values" in $$parsedSource) {
+            $$parsedSource["values"] = $$createField3_0($$parsedSource["values"]);
+        }
+        return new ChainPoll(/** @type {Partial<ChainPoll>} */($$parsedSource));
     }
 }
 
@@ -3116,6 +3435,78 @@ export class ChainRelated {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ChainRelated(/** @type {Partial<ChainRelated>} */($$parsedSource));
+    }
+}
+
+/**
+ * ChainShape is one way to lay the flow out, offered because the collection suggests it.
+ */
+export class ChainShape {
+    /**
+     * Creates a new ChainShape instance.
+     * @param {Partial<ChainShape>} [$$source = {}] - The source object to create the ChainShape.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * each, pages, poll, child or lifecycle
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("group" in $$source)) {
+            /**
+             * run or cover
+             * @member
+             * @type {string}
+             */
+            this["group"] = "";
+        }
+        if (!("title" in $$source)) {
+            /**
+             * "Walk through every page"
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (!("about" in $$source)) {
+            /**
+             * what it does to the flow, in a sentence made of what the collection shows
+             * @member
+             * @type {string}
+             */
+            this["about"] = "";
+        }
+        if (!("fit" in $$source)) {
+            /**
+             * best, likely or possible
+             * @member
+             * @type {string}
+             */
+            this["fit"] = "";
+        }
+        if (!("chosen" in $$source)) {
+            /**
+             * the flow has this shape now
+             * @member
+             * @type {boolean}
+             */
+            this["chosen"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChainShape instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ChainShape}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChainShape(/** @type {Partial<ChainShape>} */($$parsedSource));
     }
 }
 
@@ -3331,6 +3722,30 @@ export class ChainStep {
              */
             this["loop"] = false;
         }
+        if (!("poll" in $$source)) {
+            /**
+             * it is asked again until what it returns says ready (see Chain.Poll)
+             * @member
+             * @type {boolean}
+             */
+            this["poll"] = false;
+        }
+        if (!("page" in $$source)) {
+            /**
+             * it is asked for page after page (see Chain.Pages)
+             * @member
+             * @type {boolean}
+             */
+            this["page"] = false;
+        }
+        if (!("after" in $$source)) {
+            /**
+             * a step after the goal that the person's choice of cover added (see ChainChoices.Cover)
+             * @member
+             * @type {boolean}
+             */
+            this["after"] = false;
+        }
         if (!("listen" in $$source)) {
             /**
              * it only starts listening; a later step waits on the same connection
@@ -3357,12 +3772,60 @@ export class ChainStep {
      * @returns {ChainStep}
      */
     static createFrom($$source = {}) {
-        const $$createField10_0 = $$createType63;
+        const $$createField10_0 = $$createType71;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("inputs" in $$parsedSource) {
             $$parsedSource["inputs"] = $$createField10_0($$parsedSource["inputs"]);
         }
         return new ChainStep(/** @type {Partial<ChainStep>} */($$parsedSource));
+    }
+}
+
+/**
+ * ChainStop is how an answer says it was the last page.
+ */
+export class ChainStop {
+    /**
+     * Creates a new ChainStop instance.
+     * @param {Partial<ChainStop>} [$$source = {}] - The source object to create the ChainStop.
+     */
+    constructor($$source = {}) {
+        if (!("field" in $$source)) {
+            /**
+             * $.next; "" for a page that comes back empty
+             * @member
+             * @type {string}
+             */
+            this["field"] = "";
+        }
+        if (!("kind" in $$source)) {
+            /**
+             * flag, next or empty
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("text" in $$source)) {
+            /**
+             * "next is empty"
+             * @member
+             * @type {string}
+             */
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChainStop instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ChainStop}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChainStop(/** @type {Partial<ChainStop>} */($$parsedSource));
     }
 }
 
@@ -3440,7 +3903,7 @@ export class ChainTry {
      * @returns {ChainTry}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType65;
+        const $$createField4_0 = $$createType73;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -3561,7 +4024,7 @@ export class ChainTryStep {
      * @returns {ChainTryStep}
      */
     static createFrom($$source = {}) {
-        const $$createField9_0 = $$createType67;
+        const $$createField9_0 = $$createType75;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("values" in $$parsedSource) {
             $$parsedSource["values"] = $$createField9_0($$parsedSource["values"]);
@@ -3767,7 +4230,7 @@ export class CheckEvalsView {
      * @returns {CheckEvalsView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType69;
+        const $$createField1_0 = $$createType77;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("checks" in $$parsedSource) {
             $$parsedSource["checks"] = $$createField1_0($$parsedSource["checks"]);
@@ -4021,12 +4484,12 @@ export class CollectionPage {
      * @returns {CollectionPage}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType70;
-        const $$createField2_0 = $$createType72;
-        const $$createField3_0 = $$createType73;
-        const $$createField4_0 = $$createType74;
-        const $$createField5_0 = $$createType75;
-        const $$createField6_0 = $$createType76;
+        const $$createField1_0 = $$createType78;
+        const $$createField2_0 = $$createType80;
+        const $$createField3_0 = $$createType81;
+        const $$createField4_0 = $$createType82;
+        const $$createField5_0 = $$createType83;
+        const $$createField6_0 = $$createType84;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("about" in $$parsedSource) {
             $$parsedSource["about"] = $$createField1_0($$parsedSource["about"]);
@@ -4113,7 +4576,7 @@ export class CollectionView {
      * @returns {CollectionView}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType78;
+        const $$createField5_0 = $$createType86;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("deps" in $$parsedSource) {
             $$parsedSource["deps"] = $$createField5_0($$parsedSource["deps"]);
@@ -4202,7 +4665,7 @@ export class ConflictView {
      * @returns {ConflictView}
      */
     static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType79;
+        const $$createField7_0 = $$createType87;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("driver" in $$parsedSource) {
             $$parsedSource["driver"] = $$createField7_0($$parsedSource["driver"]);
@@ -4315,7 +4778,7 @@ export class ConnectionScopeView {
      * @returns {ConnectionScopeView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType81;
+        const $$createField2_0 = $$createType89;
         const $$createField3_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("connections" in $$parsedSource) {
@@ -4422,7 +4885,7 @@ export class ConnectionsView {
      * @returns {ConnectionsView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType83;
+        const $$createField0_0 = $$createType91;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scopes" in $$parsedSource) {
             $$parsedSource["scopes"] = $$createField0_0($$parsedSource["scopes"]);
@@ -4544,7 +5007,7 @@ export class CookiesView {
      * @returns {CookiesView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType85;
+        const $$createField0_0 = $$createType93;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("cookies" in $$parsedSource) {
             $$parsedSource["cookies"] = $$createField0_0($$parsedSource["cookies"]);
@@ -4629,7 +5092,7 @@ export class CoverageView {
      * @returns {CoverageView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType87;
+        const $$createField0_0 = $$createType95;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("operations" in $$parsedSource) {
             $$parsedSource["operations"] = $$createField0_0($$parsedSource["operations"]);
@@ -4732,7 +5195,7 @@ export class CustomPalette {
      * @returns {CustomPalette}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType54;
+        const $$createField1_0 = $$createType60;
         const $$createField2_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("vars" in $$parsedSource) {
@@ -4892,7 +5355,7 @@ export class DataTableView {
      * @returns {DataTableView}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType89;
+        const $$createField4_0 = $$createType97;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("columns" in $$parsedSource) {
             $$parsedSource["columns"] = $$createField4_0($$parsedSource["columns"]);
@@ -4934,7 +5397,7 @@ export class DataTablesView {
      * @returns {DataTablesView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType91;
+        const $$createField0_0 = $$createType99;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tables" in $$parsedSource) {
             $$parsedSource["tables"] = $$createField0_0($$parsedSource["tables"]);
@@ -4984,8 +5447,8 @@ export class DatasetInfo {
      * @returns {DatasetInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType92;
-        const $$createField1_0 = $$createType94;
+        const $$createField0_0 = $$createType100;
+        const $$createField1_0 = $$createType102;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("block" in $$parsedSource) {
             $$parsedSource["block"] = $$createField0_0($$parsedSource["block"]);
@@ -5051,8 +5514,8 @@ export class DebugView {
      */
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType8;
-        const $$createField2_0 = $$createType96;
-        const $$createField3_0 = $$createType98;
+        const $$createField2_0 = $$createType104;
+        const $$createField3_0 = $$createType106;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("breaks" in $$parsedSource) {
             $$parsedSource["breaks"] = $$createField0_0($$parsedSource["breaks"]);
@@ -5282,7 +5745,7 @@ export class DetailsView {
      * @returns {DetailsView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType100;
+        const $$createField2_0 = $$createType108;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField2_0($$parsedSource["rows"]);
@@ -5506,7 +5969,7 @@ export class DiskDiffView {
      * @returns {DiskDiffView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType102;
+        const $$createField0_0 = $$createType110;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("changes" in $$parsedSource) {
             $$parsedSource["changes"] = $$createField0_0($$parsedSource["changes"]);
@@ -5708,7 +6171,7 @@ export class DriftView {
      * @returns {DriftView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType104;
+        const $$createField1_0 = $$createType112;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("requests" in $$parsedSource) {
             $$parsedSource["requests"] = $$createField1_0($$parsedSource["requests"]);
@@ -5923,7 +6386,7 @@ export class EnvCompareRowView {
      * @returns {EnvCompareRowView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType106;
+        const $$createField1_0 = $$createType114;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("cells" in $$parsedSource) {
             $$parsedSource["cells"] = $$createField1_0($$parsedSource["cells"]);
@@ -5996,9 +6459,9 @@ export class EnvCompareView {
      * @returns {EnvCompareView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType108;
+        const $$createField1_0 = $$createType116;
         const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType110;
+        const $$createField3_0 = $$createType118;
         const $$createField4_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
@@ -6144,8 +6607,8 @@ export class EnvManageView {
      * @returns {EnvManageView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType112;
-        const $$createField1_0 = $$createType108;
+        const $$createField0_0 = $$createType120;
+        const $$createField1_0 = $$createType116;
         const $$createField2_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("envs" in $$parsedSource) {
@@ -6429,7 +6892,7 @@ export class EnvStateView {
      * @returns {EnvStateView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType114;
+        const $$createField3_0 = $$createType122;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("issues" in $$parsedSource) {
             $$parsedSource["issues"] = $$createField3_0($$parsedSource["issues"]);
@@ -6562,7 +7025,7 @@ export class EnvView {
      * @returns {EnvView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType116;
+        const $$createField2_0 = $$createType124;
         const $$createField5_0 = $$createType8;
         const $$createField7_0 = $$createType8;
         const $$createField12_0 = $$createType8;
@@ -6699,9 +7162,9 @@ export class ExprHelpView {
      * @returns {ExprHelpView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType118;
-        const $$createField3_0 = $$createType118;
-        const $$createField4_0 = $$createType118;
+        const $$createField2_0 = $$createType126;
+        const $$createField3_0 = $$createType126;
+        const $$createField4_0 = $$createType126;
         const $$createField5_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("names" in $$parsedSource) {
@@ -6915,7 +7378,7 @@ export class FirstDifferenceView {
      * @returns {FirstDifferenceView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType120;
+        const $$createField3_0 = $$createType128;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField3_0($$parsedSource["lines"]);
@@ -6961,8 +7424,8 @@ export class FlowCatalogs {
      * @returns {FlowCatalogs}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType122;
-        const $$createField1_0 = $$createType124;
+        const $$createField0_0 = $$createType130;
+        const $$createField1_0 = $$createType132;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("palette" in $$parsedSource) {
             $$parsedSource["palette"] = $$createField0_0($$parsedSource["palette"]);
@@ -7205,7 +7668,7 @@ export class FlowSourceView {
      * @returns {FlowSourceView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType54;
+        const $$createField2_0 = $$createType60;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("comments" in $$parsedSource) {
             $$parsedSource["comments"] = $$createField2_0($$parsedSource["comments"]);
@@ -7317,7 +7780,7 @@ export class FlowTrialView {
      * @returns {FlowTrialView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType126;
+        const $$createField1_0 = $$createType134;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField1_0($$parsedSource["items"]);
@@ -7381,6 +7844,14 @@ export class FlowView {
              * @type {ChipView[]}
              */
             this["chips"] = [];
+        }
+        if (!("facts" in $$source)) {
+            /**
+             * Facts is the line under the name: "Five steps, usually 1.9 s" (the time is from the past runs, left out with none).
+             * @member
+             * @type {string}
+             */
+            this["facts"] = "";
         }
         if (!("form" in $$source)) {
             /**
@@ -7555,19 +8026,19 @@ export class FlowView {
      */
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType8;
-        const $$createField5_0 = $$createType128;
-        const $$createField6_0 = $$createType129;
-        const $$createField7_0 = $$createType41;
-        const $$createField8_0 = $$createType131;
-        const $$createField9_0 = $$createType131;
-        const $$createField10_0 = $$createType132;
-        const $$createField11_0 = $$createType133;
-        const $$createField12_0 = $$createType134;
-        const $$createField13_0 = $$createType135;
-        const $$createField14_0 = $$createType136;
-        const $$createField25_0 = $$createType137;
-        const $$createField26_0 = $$createType139;
-        const $$createField27_0 = $$createType141;
+        const $$createField5_0 = $$createType136;
+        const $$createField7_0 = $$createType137;
+        const $$createField8_0 = $$createType41;
+        const $$createField9_0 = $$createType139;
+        const $$createField10_0 = $$createType139;
+        const $$createField11_0 = $$createType140;
+        const $$createField12_0 = $$createType141;
+        const $$createField13_0 = $$createType142;
+        const $$createField14_0 = $$createType143;
+        const $$createField15_0 = $$createType144;
+        const $$createField26_0 = $$createType145;
+        const $$createField27_0 = $$createType147;
+        const $$createField28_0 = $$createType149;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("selection" in $$parsedSource) {
             $$parsedSource["selection"] = $$createField4_0($$parsedSource["selection"]);
@@ -7576,40 +8047,40 @@ export class FlowView {
             $$parsedSource["chips"] = $$createField5_0($$parsedSource["chips"]);
         }
         if ("form" in $$parsedSource) {
-            $$parsedSource["form"] = $$createField6_0($$parsedSource["form"]);
+            $$parsedSource["form"] = $$createField7_0($$parsedSource["form"]);
         }
         if ("start" in $$parsedSource) {
-            $$parsedSource["start"] = $$createField7_0($$parsedSource["start"]);
+            $$parsedSource["start"] = $$createField8_0($$parsedSource["start"]);
         }
         if ("inputs" in $$parsedSource) {
-            $$parsedSource["inputs"] = $$createField8_0($$parsedSource["inputs"]);
+            $$parsedSource["inputs"] = $$createField9_0($$parsedSource["inputs"]);
         }
         if ("outputs" in $$parsedSource) {
-            $$parsedSource["outputs"] = $$createField9_0($$parsedSource["outputs"]);
+            $$parsedSource["outputs"] = $$createField10_0($$parsedSource["outputs"]);
         }
         if ("end" in $$parsedSource) {
-            $$parsedSource["end"] = $$createField10_0($$parsedSource["end"]);
+            $$parsedSource["end"] = $$createField11_0($$parsedSource["end"]);
         }
         if ("run" in $$parsedSource) {
-            $$parsedSource["run"] = $$createField11_0($$parsedSource["run"]);
+            $$parsedSource["run"] = $$createField12_0($$parsedSource["run"]);
         }
         if ("skips" in $$parsedSource) {
-            $$parsedSource["skips"] = $$createField12_0($$parsedSource["skips"]);
+            $$parsedSource["skips"] = $$createField13_0($$parsedSource["skips"]);
         }
         if ("debug" in $$parsedSource) {
-            $$parsedSource["debug"] = $$createField13_0($$parsedSource["debug"]);
+            $$parsedSource["debug"] = $$createField14_0($$parsedSource["debug"]);
         }
         if ("vars" in $$parsedSource) {
-            $$parsedSource["vars"] = $$createField14_0($$parsedSource["vars"]);
+            $$parsedSource["vars"] = $$createField15_0($$parsedSource["vars"]);
         }
         if ("diagram" in $$parsedSource) {
-            $$parsedSource["diagram"] = $$createField25_0($$parsedSource["diagram"]);
+            $$parsedSource["diagram"] = $$createField26_0($$parsedSource["diagram"]);
         }
         if ("cards" in $$parsedSource) {
-            $$parsedSource["cards"] = $$createField26_0($$parsedSource["cards"]);
+            $$parsedSource["cards"] = $$createField27_0($$parsedSource["cards"]);
         }
         if ("data" in $$parsedSource) {
-            $$parsedSource["data"] = $$createField27_0($$parsedSource["data"]);
+            $$parsedSource["data"] = $$createField28_0($$parsedSource["data"]);
         }
         return new FlowView(/** @type {Partial<FlowView>} */($$parsedSource));
     }
@@ -7665,7 +8136,7 @@ export class FlowiOverlayDiffView {
      * @returns {FlowiOverlayDiffView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType143;
+        const $$createField0_0 = $$createType151;
         const $$createField1_0 = $$createType8;
         const $$createField2_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -7860,8 +8331,8 @@ export class Form {
      * @returns {Form}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType145;
-        const $$createField1_0 = $$createType146;
+        const $$createField0_0 = $$createType153;
+        const $$createField1_0 = $$createType154;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("step" in $$parsedSource) {
             $$parsedSource["step"] = $$createField0_0($$parsedSource["step"]);
@@ -7907,7 +8378,7 @@ export class ForwardPreview {
      * @returns {ForwardPreview}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType148;
+        const $$createField1_0 = $$createType156;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("targets" in $$parsedSource) {
             $$parsedSource["targets"] = $$createField1_0($$parsedSource["targets"]);
@@ -7958,6 +8429,188 @@ export class ForwardTargetView {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ForwardTargetView(/** @type {Partial<ForwardTargetView>} */($$parsedSource));
+    }
+}
+
+/**
+ * FuzzRunRequest is what the window asks a fuzz of the list to do.
+ */
+export class FuzzRunRequest {
+    /**
+     * Creates a new FuzzRunRequest instance.
+     * @param {Partial<FuzzRunRequest>} [$$source = {}] - The source object to create the FuzzRunRequest.
+     */
+    constructor($$source = {}) {
+        if (!("count" in $$source)) {
+            /**
+             * the most bad bodies for each request (0: 20)
+             * @member
+             * @type {number}
+             */
+            this["count"] = 0;
+        }
+        if (!("expect" in $$source)) {
+            /**
+             * what a pass means (vm.FuzzNoServerError or vm.FuzzRejected)
+             * @member
+             * @type {string}
+             */
+            this["expect"] = "";
+        }
+        if (!("confirmEnv" in $$source)) {
+            /**
+             * ConfirmEnv is the environment's name typed by the person; a protected environment is not fuzzed without it.
+             * @member
+             * @type {string}
+             */
+            this["confirmEnv"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FuzzRunRequest instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FuzzRunRequest}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FuzzRunRequest(/** @type {Partial<FuzzRunRequest>} */($$parsedSource));
+    }
+}
+
+/**
+ * FuzzRunRow is one request of the list and how its fuzz went.
+ */
+export class FuzzRunRow {
+    /**
+     * Creates a new FuzzRunRow instance.
+     * @param {Partial<FuzzRunRow>} [$$source = {}] - The source object to create the FuzzRunRow.
+     */
+    constructor($$source = {}) {
+        if (!("node" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["node"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("state" in $$source)) {
+            /**
+             * waiting, running or done
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+        if (!("result" in $$source)) {
+            /**
+             * @member
+             * @type {vm$0.FuzzResult | null}
+             */
+            this["result"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FuzzRunRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FuzzRunRow}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType158;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("result" in $$parsedSource) {
+            $$parsedSource["result"] = $$createField3_0($$parsedSource["result"]);
+        }
+        return new FuzzRunRow(/** @type {Partial<FuzzRunRow>} */($$parsedSource));
+    }
+}
+
+/**
+ * FuzzRunView is the fuzz of the list as the window draws it.
+ */
+export class FuzzRunView {
+    /**
+     * Creates a new FuzzRunView instance.
+     * @param {Partial<FuzzRunView>} [$$source = {}] - The source object to create the FuzzRunView.
+     */
+    constructor($$source = {}) {
+        if (!("phase" in $$source)) {
+            /**
+             * idle, running or finished
+             * @member
+             * @type {string}
+             */
+            this["phase"] = "";
+        }
+        if (!("env" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["env"] = "";
+        }
+        if (!("count" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["count"] = 0;
+        }
+        if (!("rows" in $$source)) {
+            /**
+             * @member
+             * @type {FuzzRunRow[]}
+             */
+            this["rows"] = [];
+        }
+        if (!("left" in $$source)) {
+            /**
+             * steps that are not requests, so there is nothing to fuzz in them
+             * @member
+             * @type {string[]}
+             */
+            this["left"] = [];
+        }
+        if (!("problem" in $$source)) {
+            /**
+             * why the run did not go
+             * @member
+             * @type {string}
+             */
+            this["problem"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FuzzRunView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FuzzRunView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType160;
+        const $$createField4_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField3_0($$parsedSource["rows"]);
+        }
+        if ("left" in $$parsedSource) {
+            $$parsedSource["left"] = $$createField4_0($$parsedSource["left"]);
+        }
+        return new FuzzRunView(/** @type {Partial<FuzzRunView>} */($$parsedSource));
     }
 }
 
@@ -8046,7 +8699,7 @@ export class GQLDirective {
      * @returns {GQLDirective}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType150;
+        const $$createField2_0 = $$createType162;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("args" in $$parsedSource) {
             $$parsedSource["args"] = $$createField2_0($$parsedSource["args"]);
@@ -8149,7 +8802,7 @@ export class GQLField {
      * @returns {GQLField}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType150;
+        const $$createField4_0 = $$createType162;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("args" in $$parsedSource) {
             $$parsedSource["args"] = $$createField4_0($$parsedSource["args"]);
@@ -8205,8 +8858,8 @@ export class GQLTypeView {
      * @returns {GQLTypeView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType152;
-        const $$createField3_0 = $$createType154;
+        const $$createField2_0 = $$createType164;
+        const $$createField3_0 = $$createType166;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField2_0($$parsedSource["fields"]);
@@ -8281,8 +8934,8 @@ export class GRPCInfo {
      * @returns {GRPCInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType155;
-        const $$createField1_0 = $$createType157;
+        const $$createField0_0 = $$createType167;
+        const $$createField1_0 = $$createType169;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("block" in $$parsedSource) {
             $$parsedSource["block"] = $$createField0_0($$parsedSource["block"]);
@@ -8467,8 +9120,8 @@ export class GraphQLSchemaView {
      * @returns {GraphQLSchemaView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType159;
-        const $$createField4_0 = $$createType161;
+        const $$createField3_0 = $$createType171;
+        const $$createField4_0 = $$createType173;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("types" in $$parsedSource) {
             $$parsedSource["types"] = $$createField3_0($$parsedSource["types"]);
@@ -8542,7 +9195,7 @@ export class HeadView {
      * @returns {HeadView}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType163;
+        const $$createField4_0 = $$createType175;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("phases" in $$parsedSource) {
             $$parsedSource["phases"] = $$createField4_0($$parsedSource["phases"]);
@@ -8953,8 +9606,8 @@ export class HomeView {
      * @returns {HomeView}
      */
     static createFrom($$source = {}) {
-        const $$createField14_0 = $$createType165;
-        const $$createField15_0 = $$createType167;
+        const $$createField14_0 = $$createType177;
+        const $$createField15_0 = $$createType179;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ideas" in $$parsedSource) {
             $$parsedSource["ideas"] = $$createField14_0($$parsedSource["ideas"]);
@@ -9307,8 +9960,8 @@ export class HoverView {
      * @returns {HoverView}
      */
     static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType169;
-        const $$createField8_0 = $$createType171;
+        const $$createField7_0 = $$createType181;
+        const $$createField8_0 = $$createType183;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("facts" in $$parsedSource) {
             $$parsedSource["facts"] = $$createField7_0($$parsedSource["facts"]);
@@ -9472,6 +10125,132 @@ export class IgnoredProblemView {
 }
 
 /**
+ * ImportChange says what an action chosen for a duplicate would do to a request the collection has.
+ */
+export class ImportChange {
+    /**
+     * Creates a new ImportChange instance.
+     * @param {Partial<ImportChange>} [$$source = {}] - The source object to create the ImportChange.
+     */
+    constructor($$source = {}) {
+        if (!("request" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["request"] = "";
+        }
+        if (!("action" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["action"] = "";
+        }
+        if (!("lines" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["lines"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportChange instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ImportChange}
+     */
+    static createFrom($$source = {}) {
+        const $$createField2_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("lines" in $$parsedSource) {
+            $$parsedSource["lines"] = $$createField2_0($$parsedSource["lines"]);
+        }
+        return new ImportChange(/** @type {Partial<ImportChange>} */($$parsedSource));
+    }
+}
+
+/**
+ * ImportDupView is a request of the preview that the collection already has, and what is chosen for it.
+ */
+export class ImportDupView {
+    /**
+     * Creates a new ImportDupView instance.
+     * @param {Partial<ImportDupView>} [$$source = {}] - The source object to create the ImportDupView.
+     */
+    constructor($$source = {}) {
+        if (!("rel" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["rel"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("baseName" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["baseName"] = "";
+        }
+        if (!("samePath" in $$source)) {
+            /**
+             * SamePath says the collection's request is the file the import writes: a re-import. Then Action "" follows the
+             * choice for files that exist.
+             * @member
+             * @type {boolean}
+             */
+            this["samePath"] = false;
+        }
+        if (!("action" in $$source)) {
+            /**
+             * Action is leave, separate, version, scenario or overwrite; Proposed is what the comparison suggested and Why what
+             * differs, in words.
+             * @member
+             * @type {string}
+             */
+            this["action"] = "";
+        }
+        if (!("proposed" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["proposed"] = "";
+        }
+        if (!("why" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["why"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportDupView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ImportDupView}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ImportDupView(/** @type {Partial<ImportDupView>} */($$parsedSource));
+    }
+}
+
+/**
  * ImportFileView is a file the import writes.
  */
 export class ImportFileView {
@@ -9596,7 +10375,7 @@ export class ImportItemView {
      * @returns {ImportItemView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType173;
+        const $$createField2_0 = $$createType185;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("problems" in $$parsedSource) {
             $$parsedSource["problems"] = $$createField2_0($$parsedSource["problems"]);
@@ -9937,6 +10716,29 @@ export class ImportView {
              */
             this["detected"] = undefined;
         }
+        if (!("duplicates" in $$source)) {
+            /**
+             * Duplicates are the requests of the preview that the collection already has. Undoable says the last import
+             * changed requests it had and they can be put back; Notice says what Undo did.
+             * @member
+             * @type {ImportDupView[]}
+             */
+            this["duplicates"] = [];
+        }
+        if (!("undoable" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["undoable"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["notice"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -9947,13 +10749,14 @@ export class ImportView {
      * @returns {ImportView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType175;
+        const $$createField0_0 = $$createType187;
         const $$createField5_0 = $$createType7;
-        const $$createField15_0 = $$createType177;
-        const $$createField16_0 = $$createType179;
+        const $$createField15_0 = $$createType189;
+        const $$createField16_0 = $$createType191;
         const $$createField17_0 = $$createType8;
         const $$createField23_0 = $$createType8;
         const $$createField24_0 = $$createType8;
+        const $$createField27_0 = $$createType193;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kinds" in $$parsedSource) {
             $$parsedSource["kinds"] = $$createField0_0($$parsedSource["kinds"]);
@@ -9975,6 +10778,9 @@ export class ImportView {
         }
         if ("details" in $$parsedSource) {
             $$parsedSource["details"] = $$createField24_0($$parsedSource["details"]);
+        }
+        if ("duplicates" in $$parsedSource) {
+            $$parsedSource["duplicates"] = $$createField27_0($$parsedSource["duplicates"]);
         }
         return new ImportView(/** @type {Partial<ImportView>} */($$parsedSource));
     }
@@ -10277,7 +11083,7 @@ export class JournalView {
      * @returns {JournalView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType181;
+        const $$createField0_0 = $$createType195;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("entries" in $$parsedSource) {
             $$parsedSource["entries"] = $$createField0_0($$parsedSource["entries"]);
@@ -10435,10 +11241,10 @@ export class LabelsView {
      */
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType8;
-        const $$createField4_0 = $$createType183;
+        const $$createField4_0 = $$createType197;
         const $$createField5_0 = $$createType8;
-        const $$createField6_0 = $$createType184;
-        const $$createField7_0 = $$createType186;
+        const $$createField6_0 = $$createType198;
+        const $$createField7_0 = $$createType200;
         const $$createField8_0 = $$createType8;
         const $$createField9_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -10775,12 +11581,236 @@ export class LiveView {
      * @returns {LiveView}
      */
     static createFrom($$source = {}) {
-        const $$createField10_0 = $$createType188;
+        const $$createField10_0 = $$createType202;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("messages" in $$parsedSource) {
             $$parsedSource["messages"] = $$createField10_0($$parsedSource["messages"]);
         }
         return new LiveView(/** @type {Partial<LiveView>} */($$parsedSource));
+    }
+}
+
+/**
+ * LoadRequest is what the window asks a load test to do. Times are whole seconds (think time, milliseconds).
+ */
+export class LoadRequest {
+    /**
+     * Creates a new LoadRequest instance.
+     * @param {Partial<LoadRequest>} [$$source = {}] - The source object to create the LoadRequest.
+     */
+    constructor($$source = {}) {
+        if (!("vus" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["vus"] = 0;
+        }
+        if (!("rampSeconds" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["rampSeconds"] = 0;
+        }
+        if (!("holdSeconds" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["holdSeconds"] = 0;
+        }
+        if (!("thinkMillis" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["thinkMillis"] = 0;
+        }
+        if (!("thresholds" in $$source)) {
+            /**
+             * "p95<500ms", "errors<1%", "create:p99<2s"
+             * @member
+             * @type {string[]}
+             */
+            this["thresholds"] = [];
+        }
+        if (!("dataCsv" in $$source)) {
+            /**
+             * a first line naming inputs, then a row for each turn
+             * @member
+             * @type {string}
+             */
+            this["dataCsv"] = "";
+        }
+        if (!("confirmEnv" in $$source)) {
+            /**
+             * ConfirmEnv is the environment's name typed by the person; a protected environment is not loaded without it.
+             * @member
+             * @type {string}
+             */
+            this["confirmEnv"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LoadRequest instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {LoadRequest}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("thresholds" in $$parsedSource) {
+            $$parsedSource["thresholds"] = $$createField4_0($$parsedSource["thresholds"]);
+        }
+        return new LoadRequest(/** @type {Partial<LoadRequest>} */($$parsedSource));
+    }
+}
+
+/**
+ * LoadView is the load test as the window draws it.
+ */
+export class LoadView {
+    /**
+     * Creates a new LoadView instance.
+     * @param {Partial<LoadView>} [$$source = {}] - The source object to create the LoadView.
+     */
+    constructor($$source = {}) {
+        if (!("phase" in $$source)) {
+            /**
+             * idle, running or finished
+             * @member
+             * @type {string}
+             */
+            this["phase"] = "";
+        }
+        if (!("env" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["env"] = "";
+        }
+        if (!("flow" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["flow"] = "";
+        }
+        if (!("vus" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["vus"] = 0;
+        }
+        if (!("elapsed" in $$source)) {
+            /**
+             * seconds so far
+             * @member
+             * @type {number}
+             */
+            this["elapsed"] = 0;
+        }
+        if (!("total" in $$source)) {
+            /**
+             * seconds the test is meant to take (ramp and hold)
+             * @member
+             * @type {number}
+             */
+            this["total"] = 0;
+        }
+        if (!("series" in $$source)) {
+            /**
+             * Series is the chart: users, turns per second, p95 and error share each second.
+             * @member
+             * @type {flowi$0.LoadPoint[]}
+             */
+            this["series"] = [];
+        }
+        if (!("turns" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["turns"] = 0;
+        }
+        if (!("errors" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["errors"] = 0;
+        }
+        if (!("result" in $$source)) {
+            /**
+             * @member
+             * @type {flowi$0.LoadResult | null}
+             */
+            this["result"] = null;
+        }
+        if (!("steps" in $$source)) {
+            /**
+             * @member
+             * @type {vm$0.LoadStepView[]}
+             */
+            this["steps"] = [];
+        }
+        if (!("hasBaseline" in $$source)) {
+            /**
+             * an earlier test of this flow in this window is what the steps are set beside
+             * @member
+             * @type {boolean}
+             */
+            this["hasBaseline"] = false;
+        }
+        if (!("problem" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["problem"] = "";
+        }
+        if (!("thresholds" in $$source)) {
+            /**
+             * as asked, so the window can show them again
+             * @member
+             * @type {string[]}
+             */
+            this["thresholds"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LoadView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {LoadView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField6_0 = $$createType204;
+        const $$createField9_0 = $$createType206;
+        const $$createField10_0 = $$createType208;
+        const $$createField13_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("series" in $$parsedSource) {
+            $$parsedSource["series"] = $$createField6_0($$parsedSource["series"]);
+        }
+        if ("result" in $$parsedSource) {
+            $$parsedSource["result"] = $$createField9_0($$parsedSource["result"]);
+        }
+        if ("steps" in $$parsedSource) {
+            $$parsedSource["steps"] = $$createField10_0($$parsedSource["steps"]);
+        }
+        if ("thresholds" in $$parsedSource) {
+            $$parsedSource["thresholds"] = $$createField13_0($$parsedSource["thresholds"]);
+        }
+        return new LoadView(/** @type {Partial<LoadView>} */($$parsedSource));
     }
 }
 
@@ -10957,7 +11987,7 @@ export class LogSection {
      * @returns {LogSection}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType190;
+        const $$createField1_0 = $$createType210;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField1_0($$parsedSource["lines"]);
@@ -11087,7 +12117,7 @@ export class ManagerView {
      * @returns {ManagerView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType192;
+        const $$createField0_0 = $$createType212;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("collections" in $$parsedSource) {
             $$parsedSource["collections"] = $$createField0_0($$parsedSource["collections"]);
@@ -11252,8 +12282,8 @@ export class MatrixView {
      * @returns {MatrixView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType194;
-        const $$createField1_0 = $$createType196;
+        const $$createField0_0 = $$createType214;
+        const $$createField1_0 = $$createType216;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("dims" in $$parsedSource) {
             $$parsedSource["dims"] = $$createField0_0($$parsedSource["dims"]);
@@ -11346,7 +12376,7 @@ export class MenuEntry {
      * @returns {MenuEntry}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType198;
+        const $$createField2_0 = $$createType218;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("prompt" in $$parsedSource) {
             $$parsedSource["prompt"] = $$createField2_0($$parsedSource["prompt"]);
@@ -11605,7 +12635,7 @@ export class MissingView {
      * @returns {MissingView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType200;
+        const $$createField1_0 = $$createType220;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("vars" in $$parsedSource) {
             $$parsedSource["vars"] = $$createField1_0($$parsedSource["vars"]);
@@ -11991,7 +13021,7 @@ export class NeedsYouItemView {
      * @returns {NeedsYouItemView}
      */
     static createFrom($$source = {}) {
-        const $$createField10_0 = $$createType202;
+        const $$createField10_0 = $$createType222;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("missing" in $$parsedSource) {
             $$parsedSource["missing"] = $$createField10_0($$parsedSource["missing"]);
@@ -12026,7 +13056,7 @@ export class NeedsYouView {
      * @returns {NeedsYouView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType204;
+        const $$createField0_0 = $$createType224;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField0_0($$parsedSource["items"]);
@@ -12180,16 +13210,16 @@ export class NodeData {
      * @returns {NodeData}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType206;
-        const $$createField6_0 = $$createType206;
-        const $$createField7_0 = $$createType208;
+        const $$createField5_0 = $$createType226;
+        const $$createField6_0 = $$createType226;
+        const $$createField7_0 = $$createType228;
         const $$createField8_0 = $$createType8;
-        const $$createField9_0 = $$createType210;
-        const $$createField12_0 = $$createType212;
-        const $$createField13_0 = $$createType214;
-        const $$createField14_0 = $$createType215;
-        const $$createField15_0 = $$createType217;
-        const $$createField16_0 = $$createType217;
+        const $$createField9_0 = $$createType230;
+        const $$createField12_0 = $$createType232;
+        const $$createField13_0 = $$createType234;
+        const $$createField14_0 = $$createType235;
+        const $$createField15_0 = $$createType237;
+        const $$createField16_0 = $$createType237;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("input" in $$parsedSource) {
             $$parsedSource["input"] = $$createField5_0($$parsedSource["input"]);
@@ -12305,10 +13335,10 @@ export class OperationView {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType8;
-        const $$createField4_0 = $$createType219;
+        const $$createField4_0 = $$createType239;
         const $$createField5_0 = $$createType8;
         const $$createField6_0 = $$createType8;
-        const $$createField7_0 = $$createType220;
+        const $$createField7_0 = $$createType240;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("used" in $$parsedSource) {
             $$parsedSource["used"] = $$createField3_0($$parsedSource["used"]);
@@ -12435,7 +13465,7 @@ export class OutcomeTryView {
      * @returns {OutcomeTryView}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType222;
+        const $$createField4_0 = $$createType242;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("routes" in $$parsedSource) {
             $$parsedSource["routes"] = $$createField4_0($$parsedSource["routes"]);
@@ -12624,8 +13654,8 @@ export class OverlayPreviewView {
      * @returns {OverlayPreviewView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType224;
-        const $$createField3_0 = $$createType226;
+        const $$createField2_0 = $$createType244;
+        const $$createField3_0 = $$createType246;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("changes" in $$parsedSource) {
             $$parsedSource["changes"] = $$createField2_0($$parsedSource["changes"]);
@@ -12694,9 +13724,9 @@ export class PageAbout {
      * @returns {PageAbout}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType228;
-        const $$createField3_0 = $$createType230;
-        const $$createField4_0 = $$createType232;
+        const $$createField2_0 = $$createType248;
+        const $$createField3_0 = $$createType250;
+        const $$createField4_0 = $$createType252;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("documents" in $$parsedSource) {
             $$parsedSource["documents"] = $$createField2_0($$parsedSource["documents"]);
@@ -12854,7 +13884,7 @@ export class PageConflict {
      * @returns {PageConflict}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType234;
+        const $$createField1_0 = $$createType254;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("variants" in $$parsedSource) {
             $$parsedSource["variants"] = $$createField1_0($$parsedSource["variants"]);
@@ -13313,12 +14343,12 @@ export class PageEndpoint {
      */
     static createFrom($$source = {}) {
         const $$createField7_0 = $$createType8;
-        const $$createField8_0 = $$createType183;
+        const $$createField8_0 = $$createType197;
         const $$createField10_0 = $$createType8;
         const $$createField11_0 = $$createType8;
-        const $$createField12_0 = $$createType219;
-        const $$createField14_0 = $$createType235;
-        const $$createField15_0 = $$createType236;
+        const $$createField12_0 = $$createType239;
+        const $$createField14_0 = $$createType255;
+        const $$createField15_0 = $$createType256;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
             $$parsedSource["tags"] = $$createField7_0($$parsedSource["tags"]);
@@ -13521,7 +14551,7 @@ export class PageFiles {
      * @returns {PageFiles}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType238;
+        const $$createField0_0 = $$createType258;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
@@ -13595,7 +14625,7 @@ export class PageFindingGroup {
      * @returns {PageFindingGroup}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType240;
+        const $$createField5_0 = $$createType260;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("places" in $$parsedSource) {
             $$parsedSource["places"] = $$createField5_0($$parsedSource["places"]);
@@ -13937,8 +14967,8 @@ export class PageLinkInput {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType8;
-        const $$createField5_0 = $$createType242;
-        const $$createField6_0 = $$createType242;
+        const $$createField5_0 = $$createType262;
+        const $$createField6_0 = $$createType262;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("where" in $$parsedSource) {
             $$parsedSource["where"] = $$createField3_0($$parsedSource["where"]);
@@ -14148,8 +15178,8 @@ export class PageLinks {
      * @returns {PageLinks}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType244;
-        const $$createField1_0 = $$createType246;
+        const $$createField0_0 = $$createType264;
+        const $$createField1_0 = $$createType266;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("inputs" in $$parsedSource) {
             $$parsedSource["inputs"] = $$createField0_0($$parsedSource["inputs"]);
@@ -14264,8 +15294,8 @@ export class PageName {
      * @returns {PageName}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType248;
-        const $$createField7_0 = $$createType250;
+        const $$createField6_0 = $$createType268;
+        const $$createField7_0 = $$createType270;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("overrides" in $$parsedSource) {
             $$parsedSource["overrides"] = $$createField6_0($$parsedSource["overrides"]);
@@ -14609,7 +15639,7 @@ export class PageSchemaRequest {
      * @returns {PageSchemaRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType252;
+        const $$createField2_0 = $$createType272;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("parts" in $$parsedSource) {
             $$parsedSource["parts"] = $$createField2_0($$parsedSource["parts"]);
@@ -14709,11 +15739,11 @@ export class PageSchemas {
      * @returns {PageSchemas}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType254;
-        const $$createField5_0 = $$createType256;
-        const $$createField6_0 = $$createType258;
-        const $$createField7_0 = $$createType260;
-        const $$createField8_0 = $$createType261;
+        const $$createField4_0 = $$createType274;
+        const $$createField5_0 = $$createType276;
+        const $$createField6_0 = $$createType278;
+        const $$createField7_0 = $$createType280;
+        const $$createField8_0 = $$createType281;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("requests" in $$parsedSource) {
             $$parsedSource["requests"] = $$createField4_0($$parsedSource["requests"]);
@@ -14774,9 +15804,9 @@ export class PageSetup {
      * @returns {PageSetup}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType263;
-        const $$createField1_0 = $$createType265;
-        const $$createField2_0 = $$createType267;
+        const $$createField0_0 = $$createType283;
+        const $$createField1_0 = $$createType285;
+        const $$createField2_0 = $$createType287;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("variables" in $$parsedSource) {
             $$parsedSource["variables"] = $$createField0_0($$parsedSource["variables"]);
@@ -14841,7 +15871,7 @@ export class PageShape {
      */
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType8;
-        const $$createField3_0 = $$createType269;
+        const $$createField3_0 = $$createType289;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField1_0($$parsedSource["fields"]);
@@ -14995,11 +16025,11 @@ export class PageState {
      * @returns {PageState}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType271;
-        const $$createField5_0 = $$createType271;
-        const $$createField6_0 = $$createType273;
+        const $$createField4_0 = $$createType291;
+        const $$createField5_0 = $$createType291;
+        const $$createField6_0 = $$createType293;
         const $$createField9_0 = $$createType8;
-        const $$createField10_0 = $$createType275;
+        const $$createField10_0 = $$createType295;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("problems" in $$parsedSource) {
             $$parsedSource["problems"] = $$createField4_0($$parsedSource["problems"]);
@@ -15114,11 +16144,11 @@ export class PageUses {
      * @returns {PageUses}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType277;
-        const $$createField1_0 = $$createType279;
-        const $$createField2_0 = $$createType281;
-        const $$createField3_0 = $$createType283;
-        const $$createField4_0 = $$createType284;
+        const $$createField0_0 = $$createType297;
+        const $$createField1_0 = $$createType299;
+        const $$createField2_0 = $$createType301;
+        const $$createField3_0 = $$createType303;
+        const $$createField4_0 = $$createType304;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("auths" in $$parsedSource) {
             $$parsedSource["auths"] = $$createField0_0($$parsedSource["auths"]);
@@ -15187,7 +16217,7 @@ export class PageVariable {
      * @returns {PageVariable}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType248;
+        const $$createField3_0 = $$createType268;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("perEnv" in $$parsedSource) {
             $$parsedSource["perEnv"] = $$createField3_0($$parsedSource["perEnv"]);
@@ -15230,7 +16260,7 @@ export class PageVariables {
      * @returns {PageVariables}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType286;
+        const $$createField1_0 = $$createType306;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("names" in $$parsedSource) {
             $$parsedSource["names"] = $$createField1_0($$parsedSource["names"]);
@@ -15272,7 +16302,7 @@ export class PageVariant {
      * @returns {PageVariant}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType269;
+        const $$createField1_0 = $$createType289;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("where" in $$parsedSource) {
             $$parsedSource["where"] = $$createField1_0($$parsedSource["where"]);
@@ -15483,9 +16513,9 @@ export class Panels {
      * @returns {Panels}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType288;
-        const $$createField1_0 = $$createType290;
-        const $$createField3_0 = $$createType292;
+        const $$createField0_0 = $$createType308;
+        const $$createField1_0 = $$createType310;
+        const $$createField3_0 = $$createType312;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("log" in $$parsedSource) {
             $$parsedSource["log"] = $$createField0_0($$parsedSource["log"]);
@@ -16066,7 +17096,7 @@ export class ProblemRow {
      * @returns {ProblemRow}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType294;
+        const $$createField5_0 = $$createType314;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ignore" in $$parsedSource) {
             $$parsedSource["ignore"] = $$createField5_0($$parsedSource["ignore"]);
@@ -16167,6 +17197,1098 @@ export class ReadView {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ReadView(/** @type {Partial<ReadView>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecCall is a held call as the list shows it.
+ */
+export class RecCall {
+    /**
+     * Creates a new RecCall instance.
+     * @param {Partial<RecCall>} [$$source = {}] - The source object to create the RecCall.
+     */
+    constructor($$source = {}) {
+        if (!("seq" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["seq"] = 0;
+        }
+        if (!("at" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["at"] = "";
+        }
+        if (!("took" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["took"] = "";
+        }
+        if (!("method" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["method"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["status"] = 0;
+        }
+        if (!("state" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+        if (!("reason" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["reason"] = "";
+        }
+        if (!("request" in $$source)) {
+            /**
+             * the key of the request it makes
+             * @member
+             * @type {string}
+             */
+            this["request"] = "";
+        }
+        if (!("secrets" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["secrets"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecCall instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecCall}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecCall(/** @type {Partial<RecCall>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecChange says what keeping would do to a request that exists: one line for each thing that differs.
+ */
+export class RecChange {
+    /**
+     * Creates a new RecChange instance.
+     * @param {Partial<RecChange>} [$$source = {}] - The source object to create the RecChange.
+     */
+    constructor($$source = {}) {
+        if (!("request" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["request"] = "";
+        }
+        if (!("action" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["action"] = "";
+        }
+        if (!("lines" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["lines"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecChange instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecChange}
+     */
+    static createFrom($$source = {}) {
+        const $$createField2_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("lines" in $$parsedSource) {
+            $$parsedSource["lines"] = $$createField2_0($$parsedSource["lines"]);
+        }
+        return new RecChange(/** @type {Partial<RecChange>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecCounts is what the headings and the bar say.
+ */
+export class RecCounts {
+    /**
+     * Creates a new RecCounts instance.
+     * @param {Partial<RecCounts>} [$$source = {}] - The source object to create the RecCounts.
+     */
+    constructor($$source = {}) {
+        if (!("calls" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["calls"] = 0;
+        }
+        if (!("requests" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["requests"] = 0;
+        }
+        if (!("known" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["known"] = 0;
+        }
+        if (!("ignored" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["ignored"] = 0;
+        }
+        if (!("unsupported" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["unsupported"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["failed"] = 0;
+        }
+        if (!("secrets" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["secrets"] = 0;
+        }
+        if (!("dropped" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["dropped"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecCounts instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecCounts}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecCounts(/** @type {Partial<RecCounts>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecDetail is a held call in full.
+ */
+export class RecDetail {
+    /**
+     * Creates a new RecDetail instance.
+     * @param {Partial<RecDetail>} [$$source = {}] - The source object to create the RecDetail.
+     */
+    constructor($$source = {}) {
+        if (!("seq" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["seq"] = 0;
+        }
+        if (!("at" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["at"] = "";
+        }
+        if (!("took" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["took"] = "";
+        }
+        if (!("method" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["method"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["status"] = 0;
+        }
+        if (!("state" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+        if (!("reason" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["reason"] = "";
+        }
+        if (!("request" in $$source)) {
+            /**
+             * the key of the request it makes
+             * @member
+             * @type {string}
+             */
+            this["request"] = "";
+        }
+        if (!("secrets" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["secrets"] = 0;
+        }
+        if (!("url" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["url"] = "";
+        }
+        if (!("reqHeaders" in $$source)) {
+            /**
+             * @member
+             * @type {RecHeader[]}
+             */
+            this["reqHeaders"] = [];
+        }
+        if (!("reqBody" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["reqBody"] = "";
+        }
+        if (!("resHeaders" in $$source)) {
+            /**
+             * @member
+             * @type {RecHeader[]}
+             */
+            this["resHeaders"] = [];
+        }
+        if (!("resBody" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["resBody"] = "";
+        }
+        if (!("truncated" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["truncated"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecDetail instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecDetail}
+     */
+    static createFrom($$source = {}) {
+        const $$createField11_0 = $$createType316;
+        const $$createField13_0 = $$createType316;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("reqHeaders" in $$parsedSource) {
+            $$parsedSource["reqHeaders"] = $$createField11_0($$parsedSource["reqHeaders"]);
+        }
+        if ("resHeaders" in $$parsedSource) {
+            $$parsedSource["resHeaders"] = $$createField13_0($$parsedSource["resHeaders"]);
+        }
+        return new RecDetail(/** @type {Partial<RecDetail>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecEdit is what to change about requests; a field that is not set is left as it is, an empty one clears it.
+ */
+export class RecEdit {
+    /**
+     * Creates a new RecEdit instance.
+     * @param {Partial<RecEdit>} [$$source = {}] - The source object to create the RecEdit.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string | null}
+             */
+            this["name"] = null;
+        }
+        if (!("prefix" in $$source)) {
+            /**
+             * @member
+             * @type {string | null}
+             */
+            this["prefix"] = null;
+        }
+        if (!("folder" in $$source)) {
+            /**
+             * @member
+             * @type {string | null}
+             */
+            this["folder"] = null;
+        }
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {string | null}
+             */
+            this["status"] = null;
+        }
+        if (!("action" in $$source)) {
+            /**
+             * @member
+             * @type {string | null}
+             */
+            this["action"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecEdit instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecEdit}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecEdit(/** @type {Partial<RecEdit>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecHeader is one header of a held call.
+ */
+export class RecHeader {
+    /**
+     * Creates a new RecHeader instance.
+     * @param {Partial<RecHeader>} [$$source = {}] - The source object to create the RecHeader.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecHeader instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecHeader}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecHeader(/** @type {Partial<RecHeader>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecIgnored is a group of ignored calls with one reason.
+ */
+export class RecIgnored {
+    /**
+     * Creates a new RecIgnored instance.
+     * @param {Partial<RecIgnored>} [$$source = {}] - The source object to create the RecIgnored.
+     */
+    constructor($$source = {}) {
+        if (!("reason" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["reason"] = "";
+        }
+        if (!("rule" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["rule"] = "";
+        }
+        if (!("method" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["method"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("key" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["key"] = "";
+        }
+        if (!("calls" in $$source)) {
+            /**
+             * @member
+             * @type {number[]}
+             */
+            this["calls"] = [];
+        }
+        if (!("statuses" in $$source)) {
+            /**
+             * @member
+             * @type {number[]}
+             */
+            this["statuses"] = [];
+        }
+        if (!("canAdd" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["canAdd"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecIgnored instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecIgnored}
+     */
+    static createFrom($$source = {}) {
+        const $$createField5_0 = $$createType240;
+        const $$createField6_0 = $$createType240;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("calls" in $$parsedSource) {
+            $$parsedSource["calls"] = $$createField5_0($$parsedSource["calls"]);
+        }
+        if ("statuses" in $$parsedSource) {
+            $$parsedSource["statuses"] = $$createField6_0($$parsedSource["statuses"]);
+        }
+        return new RecIgnored(/** @type {Partial<RecIgnored>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecKept is what the last keep wrote.
+ */
+export class RecKept {
+    /**
+     * Creates a new RecKept instance.
+     * @param {Partial<RecKept>} [$$source = {}] - The source object to create the RecKept.
+     */
+    constructor($$source = {}) {
+        if (!("requests" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["requests"] = 0;
+        }
+        if (!("examples" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["examples"] = 0;
+        }
+        if (!("flows" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["flows"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Environment is where the credentials were stored, and Secrets which; SecretsError says why others were not.
+             * @member
+             * @type {string | undefined}
+             */
+            this["environment"] = undefined;
+        }
+        if (!("secrets" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["secrets"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["secretsError"] = undefined;
+        }
+        if (!("replaced" in $$source)) {
+            /**
+             * Replaced counts the requests an overwrite changed, Versions the versions it added and Scenarios the scenarios;
+             * Notes say what could not be done as chosen. Undoable says there is something Undo puts back.
+             * @member
+             * @type {number}
+             */
+            this["replaced"] = 0;
+        }
+        if (!("versions" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["versions"] = 0;
+        }
+        if (!("scenarios" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["scenarios"] = [];
+        }
+        if (!("notes" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["notes"] = [];
+        }
+        if (!("undoable" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["undoable"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["notice"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecKept instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecKept}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType8;
+        const $$createField8_0 = $$createType8;
+        const $$createField9_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("secrets" in $$parsedSource) {
+            $$parsedSource["secrets"] = $$createField4_0($$parsedSource["secrets"]);
+        }
+        if ("scenarios" in $$parsedSource) {
+            $$parsedSource["scenarios"] = $$createField8_0($$parsedSource["scenarios"]);
+        }
+        if ("notes" in $$parsedSource) {
+            $$parsedSource["notes"] = $$createField9_0($$parsedSource["notes"]);
+        }
+        return new RecKept(/** @type {Partial<RecKept>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecPreview is what a rule would ignore among the calls held, or what is wrong with it.
+ */
+export class RecPreview {
+    /**
+     * Creates a new RecPreview instance.
+     * @param {Partial<RecPreview>} [$$source = {}] - The source object to create the RecPreview.
+     */
+    constructor($$source = {}) {
+        if (!("matching" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["matching"] = 0;
+        }
+        if (!("total" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["total"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["error"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecPreview instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecPreview}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecPreview(/** @type {Partial<RecPreview>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecRequest is a request the kept calls make.
+ */
+export class RecRequest {
+    /**
+     * Creates a new RecRequest instance.
+     * @param {Partial<RecRequest>} [$$source = {}] - The source object to create the RecRequest.
+     */
+    constructor($$source = {}) {
+        if (!("key" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["key"] = "";
+        }
+        if (!("method" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["method"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("nameFrom" in $$source)) {
+            /**
+             * you, description, rule or path
+             * @member
+             * @type {string}
+             */
+            this["nameFrom"] = "";
+        }
+        if (!("folder" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["folder"] = "";
+        }
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["status"] = "";
+        }
+        if (!("calls" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["calls"] = 0;
+        }
+        if (!("statuses" in $$source)) {
+            /**
+             * @member
+             * @type {number[]}
+             */
+            this["statuses"] = [];
+        }
+        if (!("examples" in $$source)) {
+            /**
+             * @member
+             * @type {number[]}
+             */
+            this["examples"] = [];
+        }
+        if (!("secrets" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["secrets"] = 0;
+        }
+        if (!("known" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["known"] = false;
+        }
+        if (!("set" in $$source)) {
+            /**
+             * Set is blank for a request that is alone; else the requests of one endpoint share it. Variation is 0 for the
+             * endpoint's own request and 1, 2… for another look at it; Of is the key of the request it is another look at.
+             * @member
+             * @type {string}
+             */
+            this["set"] = "";
+        }
+        if (!("variation" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["variation"] = 0;
+        }
+        if (!("of" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["of"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * the request the collection has for it
+             * @member
+             * @type {RecSaved2 | null | undefined}
+             */
+            this["saved"] = undefined;
+        }
+        if (!("base" in $$source)) {
+            /**
+             * the one the others in its set are measured against
+             * @member
+             * @type {boolean}
+             */
+            this["base"] = false;
+        }
+        if (!("action" in $$source)) {
+            /**
+             * what happens to it when it is not the base
+             * @member
+             * @type {string}
+             */
+            this["action"] = "";
+        }
+        if (!("proposed" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["proposed"] = "";
+        }
+        if (!("why" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["why"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecRequest instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecRequest}
+     */
+    static createFrom($$source = {}) {
+        const $$createField8_0 = $$createType240;
+        const $$createField9_0 = $$createType240;
+        const $$createField15_0 = $$createType318;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("statuses" in $$parsedSource) {
+            $$parsedSource["statuses"] = $$createField8_0($$parsedSource["statuses"]);
+        }
+        if ("examples" in $$parsedSource) {
+            $$parsedSource["examples"] = $$createField9_0($$parsedSource["examples"]);
+        }
+        if ("saved" in $$parsedSource) {
+            $$parsedSource["saved"] = $$createField15_0($$parsedSource["saved"]);
+        }
+        return new RecRequest(/** @type {Partial<RecRequest>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecRule is an ignore rule.
+ */
+export class RecRule {
+    /**
+     * Creates a new RecRule instance.
+     * @param {Partial<RecRule>} [$$source = {}] - The source object to create the RecRule.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("builtin" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["builtin"] = "";
+        }
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("op" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["op"] = "";
+        }
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+        if (!("off" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["off"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecRule instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecRule}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecRule(/** @type {Partial<RecRule>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecSaved is the answer of SaveHAR: where the file went ("" when the person cancelled), or what went wrong.
+ */
+export class RecSaved {
+    /**
+     * Creates a new RecSaved instance.
+     * @param {Partial<RecSaved>} [$$source = {}] - The source object to create the RecSaved.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["error"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecSaved instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecSaved}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecSaved(/** @type {Partial<RecSaved>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecSaved2 is a request the collection already has.
+ */
+export class RecSaved2 {
+    /**
+     * Creates a new RecSaved2 instance.
+     * @param {Partial<RecSaved2>} [$$source = {}] - The source object to create the RecSaved2.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecSaved2 instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecSaved2}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecSaved2(/** @type {Partial<RecSaved2>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecUpstream is an API the saved requests call, as the recorder offers it to pass calls on to.
+ */
+export class RecUpstream {
+    /**
+     * Creates a new RecUpstream instance.
+     * @param {Partial<RecUpstream>} [$$source = {}] - The source object to create the RecUpstream.
+     */
+    constructor($$source = {}) {
+        if (!("url" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["url"] = "";
+        }
+        if (!("requests" in $$source)) {
+            /**
+             * how many saved requests call it
+             * @member
+             * @type {number}
+             */
+            this["requests"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecUpstream instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecUpstream}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecUpstream(/** @type {Partial<RecUpstream>} */($$parsedSource));
     }
 }
 
@@ -16363,6 +18485,269 @@ export class RecordedView {
             $$parsedSource["requests"] = $$createField1_0($$parsedSource["requests"]);
         }
         return new RecordedView(/** @type {Partial<RecordedView>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecorderForm is what the person chooses before a recording starts.
+ */
+export class RecorderForm {
+    /**
+     * Creates a new RecorderForm instance.
+     * @param {Partial<RecorderForm>} [$$source = {}] - The source object to create the RecorderForm.
+     */
+    constructor($$source = {}) {
+        if (!("addr" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["addr"] = "";
+        }
+        if (!("upstream" in $$source)) {
+            /**
+             * the real API's base URL
+             * @member
+             * @type {string}
+             */
+            this["upstream"] = "";
+        }
+        if (!("place" in $$source)) {
+            /**
+             * where the requests are kept: a row of Places, a collection or a folder in one
+             * @member
+             * @type {string}
+             */
+            this["place"] = "";
+        }
+        if (!("examples" in $$source)) {
+            /**
+             * pin the answers as examples
+             * @member
+             * @type {boolean}
+             */
+            this["examples"] = false;
+        }
+        if (!("baseUrl" in $$source)) {
+            /**
+             * BaseURL is "{{env.base_url}}" when the requests should take the API's address from the environment; the app fills
+             * it in when the real API is one the saved requests already call.
+             * @member
+             * @type {string}
+             */
+            this["baseUrl"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecorderForm instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecorderForm}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RecorderForm(/** @type {Partial<RecorderForm>} */($$parsedSource));
+    }
+}
+
+/**
+ * RecorderView is the recorder.
+ */
+export class RecorderView {
+    /**
+     * Creates a new RecorderView instance.
+     * @param {Partial<RecorderView>} [$$source = {}] - The source object to create the RecorderView.
+     */
+    constructor($$source = {}) {
+        if (!("state" in $$source)) {
+            /**
+             * idle, starting, recording, stopping or review
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+        if (!("addr" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["addr"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["error"] = undefined;
+        }
+        if (!("form" in $$source)) {
+            /**
+             * @member
+             * @type {RecorderForm}
+             */
+            this["form"] = (new RecorderForm());
+        }
+        if (!("upstreams" in $$source)) {
+            /**
+             * the APIs the saved requests call, the most used first
+             * @member
+             * @type {RecUpstream[]}
+             */
+            this["upstreams"] = [];
+        }
+        if (!("places" in $$source)) {
+            /**
+             * where the requests can be kept: every collection and its request folders
+             * @member
+             * @type {MoveTargetView[]}
+             */
+            this["places"] = [];
+        }
+        if (!("statuses" in $$source)) {
+            /**
+             * what "Set status" offers
+             * @member
+             * @type {string[]}
+             */
+            this["statuses"] = [];
+        }
+        if (!("rules" in $$source)) {
+            /**
+             * @member
+             * @type {RecRule[]}
+             */
+            this["rules"] = [];
+        }
+        if (!("paused" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["paused"] = false;
+        }
+        if (!("counts" in $$source)) {
+            /**
+             * @member
+             * @type {RecCounts}
+             */
+            this["counts"] = (new RecCounts());
+        }
+        if (!("calls" in $$source)) {
+            /**
+             * newest first, the last maxRecCalls
+             * @member
+             * @type {RecCall[]}
+             */
+            this["calls"] = [];
+        }
+        if (!("requests" in $$source)) {
+            /**
+             * @member
+             * @type {RecRequest[]}
+             */
+            this["requests"] = [];
+        }
+        if (!("ignored" in $$source)) {
+            /**
+             * @member
+             * @type {RecIgnored[]}
+             */
+            this["ignored"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {RecKept | null | undefined}
+             */
+            this["kept"] = undefined;
+        }
+        if (!("credentials" in $$source)) {
+            /**
+             * Credentials are the secrets the held calls carried, and Environments the places to store them: the environments
+             * of the workspace, the selected one first offered. Keep stores them in the one that is chosen.
+             * @member
+             * @type {string[]}
+             */
+            this["credentials"] = [];
+        }
+        if (!("environments" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["environments"] = [];
+        }
+        if (!("selected" in $$source)) {
+            /**
+             * the environment sends use now, or blank
+             * @member
+             * @type {string}
+             */
+            this["selected"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RecorderView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RecorderView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType319;
+        const $$createField4_0 = $$createType321;
+        const $$createField5_0 = $$createType323;
+        const $$createField6_0 = $$createType8;
+        const $$createField7_0 = $$createType325;
+        const $$createField9_0 = $$createType326;
+        const $$createField10_0 = $$createType328;
+        const $$createField11_0 = $$createType330;
+        const $$createField12_0 = $$createType332;
+        const $$createField13_0 = $$createType334;
+        const $$createField14_0 = $$createType8;
+        const $$createField15_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("form" in $$parsedSource) {
+            $$parsedSource["form"] = $$createField3_0($$parsedSource["form"]);
+        }
+        if ("upstreams" in $$parsedSource) {
+            $$parsedSource["upstreams"] = $$createField4_0($$parsedSource["upstreams"]);
+        }
+        if ("places" in $$parsedSource) {
+            $$parsedSource["places"] = $$createField5_0($$parsedSource["places"]);
+        }
+        if ("statuses" in $$parsedSource) {
+            $$parsedSource["statuses"] = $$createField6_0($$parsedSource["statuses"]);
+        }
+        if ("rules" in $$parsedSource) {
+            $$parsedSource["rules"] = $$createField7_0($$parsedSource["rules"]);
+        }
+        if ("counts" in $$parsedSource) {
+            $$parsedSource["counts"] = $$createField9_0($$parsedSource["counts"]);
+        }
+        if ("calls" in $$parsedSource) {
+            $$parsedSource["calls"] = $$createField10_0($$parsedSource["calls"]);
+        }
+        if ("requests" in $$parsedSource) {
+            $$parsedSource["requests"] = $$createField11_0($$parsedSource["requests"]);
+        }
+        if ("ignored" in $$parsedSource) {
+            $$parsedSource["ignored"] = $$createField12_0($$parsedSource["ignored"]);
+        }
+        if ("kept" in $$parsedSource) {
+            $$parsedSource["kept"] = $$createField13_0($$parsedSource["kept"]);
+        }
+        if ("credentials" in $$parsedSource) {
+            $$parsedSource["credentials"] = $$createField14_0($$parsedSource["credentials"]);
+        }
+        if ("environments" in $$parsedSource) {
+            $$parsedSource["environments"] = $$createField15_0($$parsedSource["environments"]);
+        }
+        return new RecorderView(/** @type {Partial<RecorderView>} */($$parsedSource));
     }
 }
 
@@ -16644,10 +19029,10 @@ export class ReplayerView {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType8;
-        const $$createField4_0 = $$createType295;
+        const $$createField4_0 = $$createType335;
         const $$createField5_0 = $$createType7;
-        const $$createField6_0 = $$createType297;
-        const $$createField7_0 = $$createType298;
+        const $$createField6_0 = $$createType337;
+        const $$createField7_0 = $$createType338;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("notes" in $$parsedSource) {
             $$parsedSource["notes"] = $$createField3_0($$parsedSource["notes"]);
@@ -16730,7 +19115,7 @@ export class RequestDriftView {
      * @returns {RequestDriftView}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType300;
+        const $$createField4_0 = $$createType340;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("differences" in $$parsedSource) {
             $$parsedSource["differences"] = $$createField4_0($$parsedSource["differences"]);
@@ -16839,8 +19224,8 @@ export class RequestSettingsView {
      * @returns {RequestSettingsView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType302;
-        const $$createField1_0 = $$createType304;
+        const $$createField0_0 = $$createType342;
+        const $$createField1_0 = $$createType344;
         const $$createField2_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
@@ -17280,29 +19665,29 @@ export class RequestView {
      * @returns {RequestView}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType306;
+        const $$createField5_0 = $$createType346;
         const $$createField7_0 = $$createType8;
         const $$createField8_0 = $$createType8;
-        const $$createField15_0 = $$createType307;
+        const $$createField15_0 = $$createType347;
         const $$createField19_0 = $$createType8;
-        const $$createField23_0 = $$createType308;
-        const $$createField27_0 = $$createType310;
-        const $$createField30_0 = $$createType311;
-        const $$createField31_0 = $$createType313;
-        const $$createField32_0 = $$createType315;
-        const $$createField34_0 = $$createType317;
-        const $$createField36_0 = $$createType319;
-        const $$createField37_0 = $$createType321;
-        const $$createField38_0 = $$createType323;
-        const $$createField39_0 = $$createType325;
-        const $$createField40_0 = $$createType327;
-        const $$createField41_0 = $$createType329;
-        const $$createField42_0 = $$createType331;
-        const $$createField44_0 = $$createType333;
+        const $$createField23_0 = $$createType348;
+        const $$createField27_0 = $$createType350;
+        const $$createField30_0 = $$createType351;
+        const $$createField31_0 = $$createType353;
+        const $$createField32_0 = $$createType355;
+        const $$createField34_0 = $$createType357;
+        const $$createField36_0 = $$createType359;
+        const $$createField37_0 = $$createType361;
+        const $$createField38_0 = $$createType363;
+        const $$createField39_0 = $$createType365;
+        const $$createField40_0 = $$createType367;
+        const $$createField41_0 = $$createType369;
+        const $$createField42_0 = $$createType371;
+        const $$createField44_0 = $$createType373;
         const $$createField45_0 = $$createType8;
-        const $$createField46_0 = $$createType335;
-        const $$createField47_0 = $$createType336;
-        const $$createField51_0 = $$createType337;
+        const $$createField46_0 = $$createType375;
+        const $$createField47_0 = $$createType376;
+        const $$createField51_0 = $$createType377;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("types" in $$parsedSource) {
             $$parsedSource["types"] = $$createField5_0($$parsedSource["types"]);
@@ -17501,8 +19886,8 @@ export class ResponseDiffView {
      * @returns {ResponseDiffView}
      */
     static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType339;
-        const $$createField8_0 = $$createType339;
+        const $$createField7_0 = $$createType379;
+        const $$createField8_0 = $$createType379;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("headers" in $$parsedSource) {
             $$parsedSource["headers"] = $$createField7_0($$parsedSource["headers"]);
@@ -17817,20 +20202,20 @@ export class ResponseView {
      * @returns {ResponseView}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType340;
+        const $$createField5_0 = $$createType380;
         const $$createField6_0 = $$createType8;
-        const $$createField12_0 = $$createType206;
-        const $$createField13_0 = $$createType206;
+        const $$createField12_0 = $$createType226;
+        const $$createField13_0 = $$createType226;
         const $$createField14_0 = $$createType8;
-        const $$createField15_0 = $$createType210;
-        const $$createField16_0 = $$createType69;
+        const $$createField15_0 = $$createType230;
+        const $$createField16_0 = $$createType77;
         const $$createField17_0 = $$createType8;
-        const $$createField18_0 = $$createType342;
-        const $$createField21_0 = $$createType344;
-        const $$createField22_0 = $$createType345;
-        const $$createField23_0 = $$createType315;
-        const $$createField24_0 = $$createType214;
-        const $$createField31_0 = $$createType347;
+        const $$createField18_0 = $$createType382;
+        const $$createField21_0 = $$createType384;
+        const $$createField22_0 = $$createType385;
+        const $$createField23_0 = $$createType355;
+        const $$createField24_0 = $$createType234;
+        const $$createField31_0 = $$createType387;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("detail" in $$parsedSource) {
             $$parsedSource["detail"] = $$createField5_0($$parsedSource["detail"]);
@@ -17950,11 +20335,11 @@ export class ResultTryView {
      * @returns {ResultTryView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType69;
-        const $$createField3_0 = $$createType349;
-        const $$createField4_0 = $$createType351;
+        const $$createField2_0 = $$createType77;
+        const $$createField3_0 = $$createType389;
+        const $$createField4_0 = $$createType391;
         const $$createField5_0 = $$createType8;
-        const $$createField6_0 = $$createType353;
+        const $$createField6_0 = $$createType393;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("checks" in $$parsedSource) {
             $$parsedSource["checks"] = $$createField2_0($$parsedSource["checks"]);
@@ -18268,7 +20653,7 @@ export class ReviewImpactView {
      * @returns {ReviewImpactView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType355;
+        const $$createField2_0 = $$createType395;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("users" in $$parsedSource) {
             $$parsedSource["users"] = $$createField2_0($$parsedSource["users"]);
@@ -18404,9 +20789,9 @@ export class ReviewItemView {
      * @returns {ReviewItemView}
      */
     static createFrom($$source = {}) {
-        const $$createField12_0 = $$createType357;
-        const $$createField13_0 = $$createType359;
-        const $$createField14_0 = $$createType361;
+        const $$createField12_0 = $$createType397;
+        const $$createField13_0 = $$createType399;
+        const $$createField14_0 = $$createType401;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("changes" in $$parsedSource) {
             $$parsedSource["changes"] = $$createField12_0($$parsedSource["changes"]);
@@ -18542,8 +20927,8 @@ export class ReviewView {
      * @returns {ReviewView}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType363;
-        const $$createField6_0 = $$createType365;
+        const $$createField5_0 = $$createType403;
+        const $$createField6_0 = $$createType405;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("gates" in $$parsedSource) {
             $$parsedSource["gates"] = $$createField5_0($$parsedSource["gates"]);
@@ -18709,8 +21094,8 @@ export class RunComparisonView {
      * @returns {RunComparisonView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType366;
-        const $$createField1_0 = $$createType368;
+        const $$createField0_0 = $$createType406;
+        const $$createField1_0 = $$createType408;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -18782,6 +21167,14 @@ export class RunInspectionView {
              */
             this["produced"] = [];
         }
+        if (!("verdict" in $$source)) {
+            /**
+             * Verdict is how the run ended in the header's words: "Failed at pay", "3 passed, 1 failed, 1 not run".
+             * @member
+             * @type {RunVerdictView}
+             */
+            this["verdict"] = (new RunVerdictView());
+        }
 
         Object.assign(this, $$source);
     }
@@ -18792,11 +21185,12 @@ export class RunInspectionView {
      * @returns {RunInspectionView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType370;
-        const $$createField3_0 = $$createType372;
-        const $$createField4_0 = $$createType374;
-        const $$createField5_0 = $$createType368;
-        const $$createField6_0 = $$createType376;
+        const $$createField2_0 = $$createType410;
+        const $$createField3_0 = $$createType412;
+        const $$createField4_0 = $$createType414;
+        const $$createField5_0 = $$createType408;
+        const $$createField6_0 = $$createType416;
+        const $$createField7_0 = $$createType417;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField2_0($$parsedSource["steps"]);
@@ -18812,6 +21206,9 @@ export class RunInspectionView {
         }
         if ("produced" in $$parsedSource) {
             $$parsedSource["produced"] = $$createField6_0($$parsedSource["produced"]);
+        }
+        if ("verdict" in $$parsedSource) {
+            $$parsedSource["verdict"] = $$createField7_0($$parsedSource["verdict"]);
         }
         return new RunInspectionView(/** @type {Partial<RunInspectionView>} */($$parsedSource));
     }
@@ -18903,6 +21300,76 @@ export class RunReportView {
             $$parsedSource["masked"] = $$createField1_0($$parsedSource["masked"]);
         }
         return new RunReportView(/** @type {Partial<RunReportView>} */($$parsedSource));
+    }
+}
+
+/**
+ * RunVerdictView is vm.RunVerdict for the window.
+ */
+export class RunVerdictView {
+    /**
+     * Creates a new RunVerdictView instance.
+     * @param {Partial<RunVerdictView>} [$$source = {}] - The source object to create the RunVerdictView.
+     */
+    constructor($$source = {}) {
+        if (!("headline" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["headline"] = "";
+        }
+        if (!("tally" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tally"] = "";
+        }
+        if (!("passed" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["passed"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["failed"] = 0;
+        }
+        if (!("notRun" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["notRun"] = 0;
+        }
+        if (!("failedSteps" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["failedSteps"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RunVerdictView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RunVerdictView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField5_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("failedSteps" in $$parsedSource) {
+            $$parsedSource["failedSteps"] = $$createField5_0($$parsedSource["failedSteps"]);
+        }
+        return new RunVerdictView(/** @type {Partial<RunVerdictView>} */($$parsedSource));
     }
 }
 
@@ -19011,10 +21478,10 @@ export class RunView {
      * @returns {RunView}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType54;
+        const $$createField5_0 = $$createType60;
         const $$createField7_0 = $$createType8;
-        const $$createField8_0 = $$createType54;
-        const $$createField9_0 = $$createType378;
+        const $$createField8_0 = $$createType60;
+        const $$createField9_0 = $$createType419;
         const $$createField10_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("statuses" in $$parsedSource) {
@@ -19295,15 +21762,15 @@ export class RunWindow {
      * @returns {RunWindow}
      */
     static createFrom($$source = {}) {
-        const $$createField8_0 = $$createType380;
-        const $$createField12_0 = $$createType382;
-        const $$createField13_0 = $$createType384;
+        const $$createField8_0 = $$createType421;
+        const $$createField12_0 = $$createType423;
+        const $$createField13_0 = $$createType425;
         const $$createField15_0 = $$createType8;
-        const $$createField24_0 = $$createType385;
-        const $$createField25_0 = $$createType386;
-        const $$createField26_0 = $$createType388;
-        const $$createField27_0 = $$createType390;
-        const $$createField32_0 = $$createType391;
+        const $$createField24_0 = $$createType426;
+        const $$createField25_0 = $$createType427;
+        const $$createField26_0 = $$createType429;
+        const $$createField27_0 = $$createType431;
+        const $$createField32_0 = $$createType432;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField8_0($$parsedSource["groups"]);
@@ -19526,8 +21993,8 @@ export class RunnerCallView {
      * @returns {RunnerCallView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType392;
-        const $$createField1_0 = $$createType310;
+        const $$createField0_0 = $$createType433;
+        const $$createField1_0 = $$createType350;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("row" in $$parsedSource) {
             $$parsedSource["row"] = $$createField0_0($$parsedSource["row"]);
@@ -19678,7 +22145,7 @@ export class RunnerGroup {
      * @returns {RunnerGroup}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType394;
+        const $$createField3_0 = $$createType435;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField3_0($$parsedSource["steps"]);
@@ -20038,6 +22505,14 @@ export class RunnerRow {
              */
             this["id"] = "";
         }
+        if (!("node" in $$source)) {
+            /**
+             * its id in the flow that runs: what a load test limit names ("create:p95<300ms")
+             * @member
+             * @type {string}
+             */
+            this["node"] = "";
+        }
         if (!("name" in $$source)) {
             /**
              * @member
@@ -20100,10 +22575,10 @@ export class RunnerRow {
      * @returns {RunnerRow}
      */
     static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType396;
+        const $$createField8_0 = $$createType437;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("result" in $$parsedSource) {
-            $$parsedSource["result"] = $$createField7_0($$parsedSource["result"]);
+            $$parsedSource["result"] = $$createField8_0($$parsedSource["result"]);
         }
         return new RunnerRow(/** @type {Partial<RunnerRow>} */($$parsedSource));
     }
@@ -20275,7 +22750,7 @@ export class RunnerSchedule {
      * @returns {RunnerSchedule}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType220;
+        const $$createField3_0 = $$createType240;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("days" in $$parsedSource) {
             $$parsedSource["days"] = $$createField3_0($$parsedSource["days"]);
@@ -20448,7 +22923,7 @@ export class RunnerSequence {
      * @returns {RunnerSequence}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType398;
+        const $$createField2_0 = $$createType439;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField2_0($$parsedSource["rows"]);
@@ -20520,9 +22995,9 @@ export class RunnerSuggestions {
      * @returns {RunnerSuggestions}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType400;
-        const $$createField2_0 = $$createType402;
-        const $$createField4_0 = $$createType404;
+        const $$createField1_0 = $$createType441;
+        const $$createField2_0 = $$createType443;
+        const $$createField4_0 = $$createType445;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("goals" in $$parsedSource) {
             $$parsedSource["goals"] = $$createField1_0($$parsedSource["goals"]);
@@ -20594,7 +23069,7 @@ export class RunnerView {
      */
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType406;
+        const $$createField3_0 = $$createType447;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("notes" in $$parsedSource) {
             $$parsedSource["notes"] = $$createField2_0($$parsedSource["notes"]);
@@ -20660,6 +23135,74 @@ export class RunnerWarningView {
 }
 
 /**
+ * SaveDupView says whether the collection already has a request that does what the open request does, for the Save
+ * dialog to ask what to do before a second one is made.
+ */
+export class SaveDupView {
+    /**
+     * Creates a new SaveDupView instance.
+     * @param {Partial<SaveDupView>} [$$source = {}] - The source object to create the SaveDupView.
+     */
+    constructor($$source = {}) {
+        if (!("found" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["found"] = false;
+        }
+        if (!("request" in $$source)) {
+            /**
+             * Request is the title of the request the collection has.
+             * @member
+             * @type {string}
+             */
+            this["request"] = "";
+        }
+        if (!("proposed" in $$source)) {
+            /**
+             * Proposed is what fits best (version or scenario, from what differs), "" when it sends the same and a copy of its own
+             * is the only sensible thing; Why says what differs in words.
+             * @member
+             * @type {string}
+             */
+            this["proposed"] = "";
+        }
+        if (!("why" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["why"] = "";
+        }
+        if (!("lines" in $$source)) {
+            /**
+             * Lines say what replacing what that request sends would change.
+             * @member
+             * @type {string[]}
+             */
+            this["lines"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SaveDupView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SaveDupView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("lines" in $$parsedSource) {
+            $$parsedSource["lines"] = $$createField4_0($$parsedSource["lines"]);
+        }
+        return new SaveDupView(/** @type {Partial<SaveDupView>} */($$parsedSource));
+    }
+}
+
+/**
  * SavedRunView is a saved run laid out the way the live run is, so the Steps list and the Timeline show either one:
  * each step's status and result line, and the bars on the run's clock.
  */
@@ -20715,10 +23258,10 @@ export class SavedRunView {
      * @returns {SavedRunView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType54;
+        const $$createField0_0 = $$createType60;
         const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType54;
-        const $$createField4_0 = $$createType378;
+        const $$createField3_0 = $$createType60;
+        const $$createField4_0 = $$createType419;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("statuses" in $$parsedSource) {
             $$parsedSource["statuses"] = $$createField0_0($$parsedSource["statuses"]);
@@ -20769,8 +23312,8 @@ export class SavedTimelineView {
      * @returns {SavedTimelineView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType408;
-        const $$createField1_0 = $$createType408;
+        const $$createField0_0 = $$createType449;
+        const $$createField1_0 = $$createType449;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -21016,10 +23559,10 @@ export class ScheduleView {
      * @returns {ScheduleView}
      */
     static createFrom($$source = {}) {
-        const $$createField14_0 = $$createType220;
-        const $$createField16_0 = $$createType410;
+        const $$createField14_0 = $$createType240;
+        const $$createField16_0 = $$createType451;
         const $$createField17_0 = $$createType8;
-        const $$createField20_0 = $$createType412;
+        const $$createField20_0 = $$createType453;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fires" in $$parsedSource) {
             $$parsedSource["fires"] = $$createField14_0($$parsedSource["fires"]);
@@ -21112,10 +23655,10 @@ export class SchedulesView {
      * @returns {SchedulesView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType413;
-        const $$createField1_0 = $$createType415;
-        const $$createField2_0 = $$createType417;
-        const $$createField3_0 = $$createType419;
+        const $$createField0_0 = $$createType454;
+        const $$createField1_0 = $$createType456;
+        const $$createField2_0 = $$createType458;
+        const $$createField3_0 = $$createType460;
         const $$createField4_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("runner" in $$parsedSource) {
@@ -21329,7 +23872,7 @@ export class SearchEntryView {
      */
     static createFrom($$source = {}) {
         const $$createField6_0 = $$createType8;
-        const $$createField9_0 = $$createType421;
+        const $$createField9_0 = $$createType462;
         const $$createField11_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
@@ -21527,7 +24070,7 @@ export class SecretView {
      * @returns {SecretView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType423;
+        const $$createField3_0 = $$createType464;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("usedBy" in $$parsedSource) {
             $$parsedSource["usedBy"] = $$createField3_0($$parsedSource["usedBy"]);
@@ -21584,8 +24127,8 @@ export class SecretsView {
      * @returns {SecretsView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType424;
-        const $$createField1_0 = $$createType426;
+        const $$createField0_0 = $$createType465;
+        const $$createField1_0 = $$createType467;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("vault" in $$parsedSource) {
             $$parsedSource["vault"] = $$createField0_0($$parsedSource["vault"]);
@@ -21696,7 +24239,7 @@ export class SendsToView {
      * @returns {SendsToView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType428;
+        const $$createField1_0 = $$createType469;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pieces" in $$parsedSource) {
             $$parsedSource["pieces"] = $$createField1_0($$parsedSource["pieces"]);
@@ -21807,7 +24350,7 @@ export class SequenceView {
      */
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType8;
-        const $$createField2_0 = $$createType430;
+        const $$createField2_0 = $$createType471;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hosts" in $$parsedSource) {
             $$parsedSource["hosts"] = $$createField1_0($$parsedSource["hosts"]);
@@ -21852,7 +24395,7 @@ export class SettingGroup {
      * @returns {SettingGroup}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType432;
+        const $$createField1_0 = $$createType473;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField1_0($$parsedSource["fields"]);
@@ -22042,8 +24585,8 @@ export class SettingsView {
      * @returns {SettingsView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType434;
-        const $$createField1_0 = $$createType435;
+        const $$createField0_0 = $$createType475;
+        const $$createField1_0 = $$createType476;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField0_0($$parsedSource["groups"]);
@@ -22090,7 +24633,7 @@ export class SidebarView {
      */
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType8;
-        const $$createField1_0 = $$createType437;
+        const $$createField1_0 = $$createType478;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("favourites" in $$parsedSource) {
             $$parsedSource["favourites"] = $$createField0_0($$parsedSource["favourites"]);
@@ -22183,7 +24726,7 @@ export class SinceView {
      * @returns {SinceView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType439;
+        const $$createField2_0 = $$createType480;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("chips" in $$parsedSource) {
             $$parsedSource["chips"] = $$createField2_0($$parsedSource["chips"]);
@@ -22287,7 +24830,7 @@ export class SkipView {
      */
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType8;
-        const $$createField2_0 = $$createType441;
+        const $$createField2_0 = $$createType482;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -22523,7 +25066,7 @@ export class SpecChangeView {
      * @returns {SpecChangeView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType443;
+        const $$createField2_0 = $$createType484;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("breakages" in $$parsedSource) {
             $$parsedSource["breakages"] = $$createField2_0($$parsedSource["breakages"]);
@@ -22566,7 +25109,7 @@ export class SpecExportView {
      * @returns {SpecExportView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType445;
+        const $$createField0_0 = $$createType486;
         const $$createField1_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("documents" in $$parsedSource) {
@@ -22627,7 +25170,7 @@ export class SpecOriginView {
      * @returns {SpecOriginView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType447;
+        const $$createField3_0 = $$createType488;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField3_0($$parsedSource["fields"]);
@@ -22797,7 +25340,7 @@ export class SpecTextView {
      * @returns {SpecTextView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType449;
+        const $$createField3_0 = $$createType490;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField3_0($$parsedSource["fields"]);
@@ -22894,7 +25437,7 @@ export class SpecUpdateView {
         const $$createField2_0 = $$createType8;
         const $$createField3_0 = $$createType8;
         const $$createField4_0 = $$createType8;
-        const $$createField7_0 = $$createType443;
+        const $$createField7_0 = $$createType484;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("added" in $$parsedSource) {
             $$parsedSource["added"] = $$createField1_0($$parsedSource["added"]);
@@ -23397,17 +25940,17 @@ export class StepForm {
     static createFrom($$source = {}) {
         const $$createField6_0 = $$createType8;
         const $$createField8_0 = $$createType8;
-        const $$createField9_0 = $$createType451;
-        const $$createField10_0 = $$createType451;
+        const $$createField9_0 = $$createType492;
+        const $$createField10_0 = $$createType492;
         const $$createField19_0 = $$createType8;
         const $$createField22_0 = $$createType8;
         const $$createField23_0 = $$createType8;
-        const $$createField24_0 = $$createType453;
-        const $$createField25_0 = $$createType455;
-        const $$createField26_0 = $$createType456;
-        const $$createField27_0 = $$createType458;
-        const $$createField30_0 = $$createType460;
-        const $$createField31_0 = $$createType460;
+        const $$createField24_0 = $$createType494;
+        const $$createField25_0 = $$createType496;
+        const $$createField26_0 = $$createType497;
+        const $$createField27_0 = $$createType499;
+        const $$createField30_0 = $$createType501;
+        const $$createField31_0 = $$createType501;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("needs" in $$parsedSource) {
             $$parsedSource["needs"] = $$createField6_0($$parsedSource["needs"]);
@@ -23545,13 +26088,13 @@ export class StepInspectionView {
      * @returns {StepInspectionView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType120;
-        const $$createField1_0 = $$createType120;
-        const $$createField2_0 = $$createType208;
+        const $$createField0_0 = $$createType128;
+        const $$createField1_0 = $$createType128;
+        const $$createField2_0 = $$createType228;
         const $$createField3_0 = $$createType8;
-        const $$createField4_0 = $$createType376;
-        const $$createField8_0 = $$createType462;
-        const $$createField9_0 = $$createType376;
+        const $$createField4_0 = $$createType416;
+        const $$createField8_0 = $$createType503;
+        const $$createField9_0 = $$createType416;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sent" in $$parsedSource) {
             $$parsedSource["sent"] = $$createField0_0($$parsedSource["sent"]);
@@ -23693,7 +26236,7 @@ export class StepOutputs {
      * @returns {StepOutputs}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType96;
+        const $$createField1_0 = $$createType104;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("values" in $$parsedSource) {
             $$parsedSource["values"] = $$createField1_0($$parsedSource["values"]);
@@ -23849,7 +26392,7 @@ export class SuggestView {
      * @returns {SuggestView}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType464;
+        const $$createField2_0 = $$createType505;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField2_0($$parsedSource["items"]);
@@ -23954,7 +26497,7 @@ export class TableView {
      */
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType8;
-        const $$createField1_0 = $$createType466;
+        const $$createField1_0 = $$createType507;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("columns" in $$parsedSource) {
             $$parsedSource["columns"] = $$createField0_0($$parsedSource["columns"]);
@@ -24053,7 +26596,7 @@ export class TelemetryView {
      * @returns {TelemetryView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType54;
+        const $$createField3_0 = $$createType60;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("previews" in $$parsedSource) {
             $$parsedSource["previews"] = $$createField3_0($$parsedSource["previews"]);
@@ -24346,7 +26889,7 @@ export class TraceChecksView {
      * @returns {TraceChecksView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType468;
+        const $$createField0_0 = $$createType509;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField0_0($$parsedSource["rows"]);
@@ -24492,7 +27035,7 @@ export class TracingView {
      */
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType8;
-        const $$createField10_0 = $$createType469;
+        const $$createField10_0 = $$createType510;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("headerNames" in $$parsedSource) {
             $$parsedSource["headerNames"] = $$createField1_0($$parsedSource["headerNames"]);
@@ -24771,7 +27314,7 @@ export class TrashView {
      * @returns {TrashView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType471;
+        const $$createField0_0 = $$createType512;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField0_0($$parsedSource["items"]);
@@ -24851,9 +27394,9 @@ export class Tree {
      * @returns {Tree}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType473;
+        const $$createField2_0 = $$createType514;
         const $$createField3_0 = $$createType8;
-        const $$createField4_0 = $$createType54;
+        const $$createField4_0 = $$createType60;
         const $$createField5_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("roots" in $$parsedSource) {
@@ -25006,9 +27549,9 @@ export class TreeNode {
      * @returns {TreeNode}
      */
     static createFrom($$source = {}) {
-        const $$createField12_0 = $$createType183;
+        const $$createField12_0 = $$createType197;
         const $$createField13_0 = $$createType8;
-        const $$createField14_0 = $$createType473;
+        const $$createField14_0 = $$createType514;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("status" in $$parsedSource) {
             $$parsedSource["status"] = $$createField12_0($$parsedSource["status"]);
@@ -25271,7 +27814,7 @@ export class UsedByView {
      * @returns {UsedByView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType475;
+        const $$createField0_0 = $$createType516;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField0_0($$parsedSource["rows"]);
@@ -25597,7 +28140,7 @@ export class VarCardView {
      * @returns {VarCardView}
      */
     static createFrom($$source = {}) {
-        const $$createField8_0 = $$createType477;
+        const $$createField8_0 = $$createType518;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField8_0($$parsedSource["rows"]);
@@ -26002,8 +28545,8 @@ export class VarsView {
         const $$createField0_0 = $$createType8;
         const $$createField1_0 = $$createType8;
         const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType96;
-        const $$createField4_0 = $$createType479;
+        const $$createField3_0 = $$createType104;
+        const $$createField4_0 = $$createType520;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("set" in $$parsedSource) {
             $$parsedSource["set"] = $$createField0_0($$parsedSource["set"]);
@@ -26144,8 +28687,8 @@ export class WelcomeView {
      * @returns {WelcomeView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType481;
-        const $$createField4_0 = $$createType483;
+        const $$createField3_0 = $$createType522;
+        const $$createField4_0 = $$createType524;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("notes" in $$parsedSource) {
             $$parsedSource["notes"] = $$createField3_0($$parsedSource["notes"]);
@@ -26294,7 +28837,7 @@ export class WireChoices {
      */
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType8;
-        const $$createField2_0 = $$createType485;
+        const $$createField2_0 = $$createType526;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("outputs" in $$parsedSource) {
             $$parsedSource["outputs"] = $$createField1_0($$parsedSource["outputs"]);
@@ -26401,7 +28944,7 @@ export class WirePreviewView {
      * @returns {WirePreviewView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType487;
+        const $$createField3_0 = $$createType528;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("children" in $$parsedSource) {
             $$parsedSource["children"] = $$createField3_0($$parsedSource["children"]);
@@ -26648,439 +29191,480 @@ const $$createType48 = ChainRelated.createFrom;
 const $$createType49 = $Create.Array($$createType48);
 const $$createType50 = ChainOption.createFrom;
 const $$createType51 = $Create.Array($$createType50);
-const $$createType52 = ChainPick.createFrom;
+const $$createType52 = ChainShape.createFrom;
 const $$createType53 = $Create.Array($$createType52);
-const $$createType54 = $Create.Map($Create.Any, $Create.Any);
-const $$createType55 = ChainEditLine.createFrom;
-const $$createType56 = $Create.Array($$createType55);
-const $$createType57 = ChainSource.createFrom;
-const $$createType58 = $Create.Array($$createType57);
-const $$createType59 = Chain.createFrom;
-const $$createType60 = ChainEdit.createFrom;
-const $$createType61 = $Create.Array($$createType60);
-const $$createType62 = ChainInput.createFrom;
-const $$createType63 = $Create.Array($$createType62);
-const $$createType64 = ChainTryStep.createFrom;
-const $$createType65 = $Create.Array($$createType64);
-const $$createType66 = ChainTryValue.createFrom;
-const $$createType67 = $Create.Array($$createType66);
-const $$createType68 = CheckEvalView.createFrom;
+const $$createType54 = ChainPages.createFrom;
+const $$createType55 = $Create.Nullable($$createType54);
+const $$createType56 = ChainPoll.createFrom;
+const $$createType57 = $Create.Nullable($$createType56);
+const $$createType58 = ChainPick.createFrom;
+const $$createType59 = $Create.Array($$createType58);
+const $$createType60 = $Create.Map($Create.Any, $Create.Any);
+const $$createType61 = ChainEditLine.createFrom;
+const $$createType62 = $Create.Array($$createType61);
+const $$createType63 = ChainSource.createFrom;
+const $$createType64 = $Create.Array($$createType63);
+const $$createType65 = ChainStop.createFrom;
+const $$createType66 = $Create.Array($$createType65);
+const $$createType67 = Chain.createFrom;
+const $$createType68 = ChainEdit.createFrom;
 const $$createType69 = $Create.Array($$createType68);
-const $$createType70 = PageAbout.createFrom;
-const $$createType71 = PageEndpoint.createFrom;
-const $$createType72 = $Create.Array($$createType71);
-const $$createType73 = PageState.createFrom;
-const $$createType74 = PageUses.createFrom;
-const $$createType75 = PageSetup.createFrom;
-const $$createType76 = PageSchemas.createFrom;
-const $$createType77 = DepView.createFrom;
-const $$createType78 = $Create.Array($$createType77);
-const $$createType79 = DriverView.createFrom;
-const $$createType80 = NamedConnectionView.createFrom;
-const $$createType81 = $Create.Array($$createType80);
-const $$createType82 = ConnectionScopeView.createFrom;
-const $$createType83 = $Create.Array($$createType82);
-const $$createType84 = CookieView.createFrom;
-const $$createType85 = $Create.Array($$createType84);
-const $$createType86 = OperationView.createFrom;
-const $$createType87 = $Create.Array($$createType86);
-const $$createType88 = DataColumnView.createFrom;
+const $$createType70 = ChainInput.createFrom;
+const $$createType71 = $Create.Array($$createType70);
+const $$createType72 = ChainTryStep.createFrom;
+const $$createType73 = $Create.Array($$createType72);
+const $$createType74 = ChainTryValue.createFrom;
+const $$createType75 = $Create.Array($$createType74);
+const $$createType76 = CheckEvalView.createFrom;
+const $$createType77 = $Create.Array($$createType76);
+const $$createType78 = PageAbout.createFrom;
+const $$createType79 = PageEndpoint.createFrom;
+const $$createType80 = $Create.Array($$createType79);
+const $$createType81 = PageState.createFrom;
+const $$createType82 = PageUses.createFrom;
+const $$createType83 = PageSetup.createFrom;
+const $$createType84 = PageSchemas.createFrom;
+const $$createType85 = DepView.createFrom;
+const $$createType86 = $Create.Array($$createType85);
+const $$createType87 = DriverView.createFrom;
+const $$createType88 = NamedConnectionView.createFrom;
 const $$createType89 = $Create.Array($$createType88);
-const $$createType90 = DataTableView.createFrom;
+const $$createType90 = ConnectionScopeView.createFrom;
 const $$createType91 = $Create.Array($$createType90);
-const $$createType92 = model$0.Dataset.createFrom;
-const $$createType93 = DriverChoice.createFrom;
-const $$createType94 = $Create.Array($$createType93);
-const $$createType95 = VarValue.createFrom;
-const $$createType96 = $Create.Array($$createType95);
-const $$createType97 = StepOutputs.createFrom;
-const $$createType98 = $Create.Array($$createType97);
-const $$createType99 = DetailRow.createFrom;
-const $$createType100 = $Create.Array($$createType99);
-const $$createType101 = DiskChangeView.createFrom;
+const $$createType92 = CookieView.createFrom;
+const $$createType93 = $Create.Array($$createType92);
+const $$createType94 = OperationView.createFrom;
+const $$createType95 = $Create.Array($$createType94);
+const $$createType96 = DataColumnView.createFrom;
+const $$createType97 = $Create.Array($$createType96);
+const $$createType98 = DataTableView.createFrom;
+const $$createType99 = $Create.Array($$createType98);
+const $$createType100 = model$0.Dataset.createFrom;
+const $$createType101 = DriverChoice.createFrom;
 const $$createType102 = $Create.Array($$createType101);
-const $$createType103 = RequestDriftView.createFrom;
+const $$createType103 = VarValue.createFrom;
 const $$createType104 = $Create.Array($$createType103);
-const $$createType105 = EnvCellView.createFrom;
+const $$createType105 = StepOutputs.createFrom;
 const $$createType106 = $Create.Array($$createType105);
-const $$createType107 = EnvGroupView.createFrom;
+const $$createType107 = DetailRow.createFrom;
 const $$createType108 = $Create.Array($$createType107);
-const $$createType109 = EnvCompareRowView.createFrom;
+const $$createType109 = DiskChangeView.createFrom;
 const $$createType110 = $Create.Array($$createType109);
-const $$createType111 = ManagedEnvView.createFrom;
+const $$createType111 = RequestDriftView.createFrom;
 const $$createType112 = $Create.Array($$createType111);
-const $$createType113 = EnvIssueView.createFrom;
+const $$createType113 = EnvCellView.createFrom;
 const $$createType114 = $Create.Array($$createType113);
-const $$createType115 = EnvRow.createFrom;
+const $$createType115 = EnvGroupView.createFrom;
 const $$createType116 = $Create.Array($$createType115);
-const $$createType117 = HelpItemView.createFrom;
+const $$createType117 = EnvCompareRowView.createFrom;
 const $$createType118 = $Create.Array($$createType117);
-const $$createType119 = BodyLineView.createFrom;
+const $$createType119 = ManagedEnvView.createFrom;
 const $$createType120 = $Create.Array($$createType119);
-const $$createType121 = PaletteEntry.createFrom;
+const $$createType121 = EnvIssueView.createFrom;
 const $$createType122 = $Create.Array($$createType121);
-const $$createType123 = StepChoice.createFrom;
+const $$createType123 = EnvRow.createFrom;
 const $$createType124 = $Create.Array($$createType123);
-const $$createType125 = FlowTrialItemView.createFrom;
+const $$createType125 = HelpItemView.createFrom;
 const $$createType126 = $Create.Array($$createType125);
-const $$createType127 = ChipView.createFrom;
+const $$createType127 = BodyLineView.createFrom;
 const $$createType128 = $Create.Array($$createType127);
-const $$createType129 = Form.createFrom;
-const $$createType130 = IOView.createFrom;
-const $$createType131 = $Create.Array($$createType130);
-const $$createType132 = $Create.Nullable($$createType41);
-const $$createType133 = RunView.createFrom;
-const $$createType134 = SkipView.createFrom;
-const $$createType135 = DebugView.createFrom;
-const $$createType136 = VarsView.createFrom;
-const $$createType137 = canvas$0.Diagram.createFrom;
-const $$createType138 = Card.createFrom;
-const $$createType139 = $Create.Map($Create.Any, $$createType138);
-const $$createType140 = DataEdge.createFrom;
-const $$createType141 = $Create.Array($$createType140);
-const $$createType142 = FlowiOverlayOpView.createFrom;
-const $$createType143 = $Create.Array($$createType142);
-const $$createType144 = StepForm.createFrom;
-const $$createType145 = $Create.Nullable($$createType144);
-const $$createType146 = FlowForm.createFrom;
-const $$createType147 = ForwardTargetView.createFrom;
-const $$createType148 = $Create.Array($$createType147);
-const $$createType149 = GQLArg.createFrom;
-const $$createType150 = $Create.Array($$createType149);
-const $$createType151 = GQLField.createFrom;
-const $$createType152 = $Create.Array($$createType151);
-const $$createType153 = GQLEnumItem.createFrom;
-const $$createType154 = $Create.Array($$createType153);
-const $$createType155 = model$0.GRPC.createFrom;
-const $$createType156 = GRPCMethodView.createFrom;
-const $$createType157 = $Create.Array($$createType156);
-const $$createType158 = GQLTypeView.createFrom;
-const $$createType159 = $Create.Map($Create.Any, $$createType158);
-const $$createType160 = GQLDirective.createFrom;
-const $$createType161 = $Create.Array($$createType160);
-const $$createType162 = StepPhaseView.createFrom;
-const $$createType163 = $Create.Array($$createType162);
-const $$createType164 = IdeaView.createFrom;
-const $$createType165 = $Create.Array($$createType164);
-const $$createType166 = DraftView.createFrom;
-const $$createType167 = $Create.Array($$createType166);
-const $$createType168 = HoverFact.createFrom;
+const $$createType129 = PaletteEntry.createFrom;
+const $$createType130 = $Create.Array($$createType129);
+const $$createType131 = StepChoice.createFrom;
+const $$createType132 = $Create.Array($$createType131);
+const $$createType133 = FlowTrialItemView.createFrom;
+const $$createType134 = $Create.Array($$createType133);
+const $$createType135 = ChipView.createFrom;
+const $$createType136 = $Create.Array($$createType135);
+const $$createType137 = Form.createFrom;
+const $$createType138 = IOView.createFrom;
+const $$createType139 = $Create.Array($$createType138);
+const $$createType140 = $Create.Nullable($$createType41);
+const $$createType141 = RunView.createFrom;
+const $$createType142 = SkipView.createFrom;
+const $$createType143 = DebugView.createFrom;
+const $$createType144 = VarsView.createFrom;
+const $$createType145 = canvas$0.Diagram.createFrom;
+const $$createType146 = Card.createFrom;
+const $$createType147 = $Create.Map($Create.Any, $$createType146);
+const $$createType148 = DataEdge.createFrom;
+const $$createType149 = $Create.Array($$createType148);
+const $$createType150 = FlowiOverlayOpView.createFrom;
+const $$createType151 = $Create.Array($$createType150);
+const $$createType152 = StepForm.createFrom;
+const $$createType153 = $Create.Nullable($$createType152);
+const $$createType154 = FlowForm.createFrom;
+const $$createType155 = ForwardTargetView.createFrom;
+const $$createType156 = $Create.Array($$createType155);
+const $$createType157 = vm$0.FuzzResult.createFrom;
+const $$createType158 = $Create.Nullable($$createType157);
+const $$createType159 = FuzzRunRow.createFrom;
+const $$createType160 = $Create.Array($$createType159);
+const $$createType161 = GQLArg.createFrom;
+const $$createType162 = $Create.Array($$createType161);
+const $$createType163 = GQLField.createFrom;
+const $$createType164 = $Create.Array($$createType163);
+const $$createType165 = GQLEnumItem.createFrom;
+const $$createType166 = $Create.Array($$createType165);
+const $$createType167 = model$0.GRPC.createFrom;
+const $$createType168 = GRPCMethodView.createFrom;
 const $$createType169 = $Create.Array($$createType168);
-const $$createType170 = HoverProblem.createFrom;
-const $$createType171 = $Create.Array($$createType170);
-const $$createType172 = ImportProblemView.createFrom;
+const $$createType170 = GQLTypeView.createFrom;
+const $$createType171 = $Create.Map($Create.Any, $$createType170);
+const $$createType172 = GQLDirective.createFrom;
 const $$createType173 = $Create.Array($$createType172);
-const $$createType174 = ImportKindView.createFrom;
+const $$createType174 = StepPhaseView.createFrom;
 const $$createType175 = $Create.Array($$createType174);
-const $$createType176 = ImportFileView.createFrom;
+const $$createType176 = IdeaView.createFrom;
 const $$createType177 = $Create.Array($$createType176);
-const $$createType178 = ImportItemView.createFrom;
+const $$createType178 = DraftView.createFrom;
 const $$createType179 = $Create.Array($$createType178);
-const $$createType180 = JournalEntryView.createFrom;
+const $$createType180 = HoverFact.createFrom;
 const $$createType181 = $Create.Array($$createType180);
-const $$createType182 = StatusMark.createFrom;
-const $$createType183 = $Create.Nullable($$createType182);
-const $$createType184 = $Create.Array($$createType182);
-const $$createType185 = TagChoice.createFrom;
-const $$createType186 = $Create.Array($$createType185);
-const $$createType187 = LiveMessageView.createFrom;
-const $$createType188 = $Create.Array($$createType187);
-const $$createType189 = LogLine.createFrom;
-const $$createType190 = $Create.Array($$createType189);
-const $$createType191 = CollectionView.createFrom;
-const $$createType192 = $Create.Array($$createType191);
-const $$createType193 = MatrixDimView.createFrom;
-const $$createType194 = $Create.Array($$createType193);
-const $$createType195 = MatrixCellView.createFrom;
-const $$createType196 = $Create.Array($$createType195);
-const $$createType197 = Prompt.createFrom;
-const $$createType198 = $Create.Nullable($$createType197);
-const $$createType199 = MissingVar.createFrom;
+const $$createType182 = HoverProblem.createFrom;
+const $$createType183 = $Create.Array($$createType182);
+const $$createType184 = ImportProblemView.createFrom;
+const $$createType185 = $Create.Array($$createType184);
+const $$createType186 = ImportKindView.createFrom;
+const $$createType187 = $Create.Array($$createType186);
+const $$createType188 = ImportFileView.createFrom;
+const $$createType189 = $Create.Array($$createType188);
+const $$createType190 = ImportItemView.createFrom;
+const $$createType191 = $Create.Array($$createType190);
+const $$createType192 = ImportDupView.createFrom;
+const $$createType193 = $Create.Array($$createType192);
+const $$createType194 = JournalEntryView.createFrom;
+const $$createType195 = $Create.Array($$createType194);
+const $$createType196 = StatusMark.createFrom;
+const $$createType197 = $Create.Nullable($$createType196);
+const $$createType198 = $Create.Array($$createType196);
+const $$createType199 = TagChoice.createFrom;
 const $$createType200 = $Create.Array($$createType199);
-const $$createType201 = MissingValueView.createFrom;
+const $$createType201 = LiveMessageView.createFrom;
 const $$createType202 = $Create.Array($$createType201);
-const $$createType203 = NeedsYouItemView.createFrom;
+const $$createType203 = flowi$0.LoadPoint.createFrom;
 const $$createType204 = $Create.Array($$createType203);
-const $$createType205 = PartView.createFrom;
-const $$createType206 = $Create.Array($$createType205);
-const $$createType207 = TestView.createFrom;
+const $$createType205 = flowi$0.LoadResult.createFrom;
+const $$createType206 = $Create.Nullable($$createType205);
+const $$createType207 = vm$0.LoadStepView.createFrom;
 const $$createType208 = $Create.Array($$createType207);
-const $$createType209 = vm$0.ConformanceFinding.createFrom;
+const $$createType209 = LogLine.createFrom;
 const $$createType210 = $Create.Array($$createType209);
-const $$createType211 = StepMessage.createFrom;
+const $$createType211 = CollectionView.createFrom;
 const $$createType212 = $Create.Array($$createType211);
-const $$createType213 = TableView.createFrom;
-const $$createType214 = $Create.Nullable($$createType213);
-const $$createType215 = HeadView.createFrom;
-const $$createType216 = ValueView.createFrom;
-const $$createType217 = $Create.Array($$createType216);
-const $$createType218 = StatusView.createFrom;
-const $$createType219 = $Create.Array($$createType218);
-const $$createType220 = $Create.Array($Create.Any);
-const $$createType221 = RouteView.createFrom;
+const $$createType213 = MatrixDimView.createFrom;
+const $$createType214 = $Create.Array($$createType213);
+const $$createType215 = MatrixCellView.createFrom;
+const $$createType216 = $Create.Array($$createType215);
+const $$createType217 = Prompt.createFrom;
+const $$createType218 = $Create.Nullable($$createType217);
+const $$createType219 = MissingVar.createFrom;
+const $$createType220 = $Create.Array($$createType219);
+const $$createType221 = MissingValueView.createFrom;
 const $$createType222 = $Create.Array($$createType221);
-const $$createType223 = OverlayChangeView.createFrom;
+const $$createType223 = NeedsYouItemView.createFrom;
 const $$createType224 = $Create.Array($$createType223);
-const $$createType225 = OverlayNoteView.createFrom;
+const $$createType225 = PartView.createFrom;
 const $$createType226 = $Create.Array($$createType225);
-const $$createType227 = PageDocument.createFrom;
+const $$createType227 = TestView.createFrom;
 const $$createType228 = $Create.Array($$createType227);
-const $$createType229 = PageCount.createFrom;
+const $$createType229 = vm$0.ConformanceFinding.createFrom;
 const $$createType230 = $Create.Array($$createType229);
-const $$createType231 = PageNotIncluded.createFrom;
+const $$createType231 = StepMessage.createFrom;
 const $$createType232 = $Create.Array($$createType231);
-const $$createType233 = PageVariant.createFrom;
-const $$createType234 = $Create.Array($$createType233);
-const $$createType235 = PageImpact.createFrom;
-const $$createType236 = PageDrift.createFrom;
-const $$createType237 = PageFile.createFrom;
-const $$createType238 = $Create.Array($$createType237);
-const $$createType239 = PageFindingPlace.createFrom;
-const $$createType240 = $Create.Array($$createType239);
-const $$createType241 = PageLinkSource.createFrom;
+const $$createType233 = TableView.createFrom;
+const $$createType234 = $Create.Nullable($$createType233);
+const $$createType235 = HeadView.createFrom;
+const $$createType236 = ValueView.createFrom;
+const $$createType237 = $Create.Array($$createType236);
+const $$createType238 = StatusView.createFrom;
+const $$createType239 = $Create.Array($$createType238);
+const $$createType240 = $Create.Array($Create.Any);
+const $$createType241 = RouteView.createFrom;
 const $$createType242 = $Create.Array($$createType241);
-const $$createType243 = PageLinkInput.createFrom;
+const $$createType243 = OverlayChangeView.createFrom;
 const $$createType244 = $Create.Array($$createType243);
-const $$createType245 = PageLinkStale.createFrom;
+const $$createType245 = OverlayNoteView.createFrom;
 const $$createType246 = $Create.Array($$createType245);
-const $$createType247 = PageEnvValue.createFrom;
+const $$createType247 = PageDocument.createFrom;
 const $$createType248 = $Create.Array($$createType247);
-const $$createType249 = PageUse.createFrom;
+const $$createType249 = PageCount.createFrom;
 const $$createType250 = $Create.Array($$createType249);
-const $$createType251 = PageSchemaPart.createFrom;
+const $$createType251 = PageNotIncluded.createFrom;
 const $$createType252 = $Create.Array($$createType251);
-const $$createType253 = PageSchemaRequest.createFrom;
+const $$createType253 = PageVariant.createFrom;
 const $$createType254 = $Create.Array($$createType253);
-const $$createType255 = PageRef.createFrom;
-const $$createType256 = $Create.Array($$createType255);
-const $$createType257 = PageShape.createFrom;
+const $$createType255 = PageImpact.createFrom;
+const $$createType256 = PageDrift.createFrom;
+const $$createType257 = PageFile.createFrom;
 const $$createType258 = $Create.Array($$createType257);
-const $$createType259 = PageConflict.createFrom;
+const $$createType259 = PageFindingPlace.createFrom;
 const $$createType260 = $Create.Array($$createType259);
-const $$createType261 = PageLinks.createFrom;
-const $$createType262 = PageVariable.createFrom;
-const $$createType263 = $Create.Array($$createType262);
-const $$createType264 = PageEnvironment.createFrom;
-const $$createType265 = $Create.Array($$createType264);
-const $$createType266 = PageOwnEnvironment.createFrom;
-const $$createType267 = $Create.Array($$createType266);
-const $$createType268 = PageWhere.createFrom;
-const $$createType269 = $Create.Array($$createType268);
-const $$createType270 = PageItem.createFrom;
-const $$createType271 = $Create.Array($$createType270);
-const $$createType272 = PageFlow.createFrom;
-const $$createType273 = $Create.Array($$createType272);
-const $$createType274 = PageFindingGroup.createFrom;
-const $$createType275 = $Create.Array($$createType274);
-const $$createType276 = PageAuth.createFrom;
-const $$createType277 = $Create.Array($$createType276);
-const $$createType278 = PageBlueprint.createFrom;
-const $$createType279 = $Create.Array($$createType278);
-const $$createType280 = PageOverlay.createFrom;
-const $$createType281 = $Create.Array($$createType280);
-const $$createType282 = PageDependency.createFrom;
+const $$createType261 = PageLinkSource.createFrom;
+const $$createType262 = $Create.Array($$createType261);
+const $$createType263 = PageLinkInput.createFrom;
+const $$createType264 = $Create.Array($$createType263);
+const $$createType265 = PageLinkStale.createFrom;
+const $$createType266 = $Create.Array($$createType265);
+const $$createType267 = PageEnvValue.createFrom;
+const $$createType268 = $Create.Array($$createType267);
+const $$createType269 = PageUse.createFrom;
+const $$createType270 = $Create.Array($$createType269);
+const $$createType271 = PageSchemaPart.createFrom;
+const $$createType272 = $Create.Array($$createType271);
+const $$createType273 = PageSchemaRequest.createFrom;
+const $$createType274 = $Create.Array($$createType273);
+const $$createType275 = PageRef.createFrom;
+const $$createType276 = $Create.Array($$createType275);
+const $$createType277 = PageShape.createFrom;
+const $$createType278 = $Create.Array($$createType277);
+const $$createType279 = PageConflict.createFrom;
+const $$createType280 = $Create.Array($$createType279);
+const $$createType281 = PageLinks.createFrom;
+const $$createType282 = PageVariable.createFrom;
 const $$createType283 = $Create.Array($$createType282);
-const $$createType284 = PageFiles.createFrom;
-const $$createType285 = PageName.createFrom;
-const $$createType286 = $Create.Array($$createType285);
-const $$createType287 = LogSection.createFrom;
-const $$createType288 = $Create.Array($$createType287);
-const $$createType289 = ProblemRow.createFrom;
-const $$createType290 = $Create.Array($$createType289);
-const $$createType291 = HistoryItem.createFrom;
-const $$createType292 = $Create.Array($$createType291);
-const $$createType293 = ProblemIgnore.createFrom;
-const $$createType294 = $Create.Nullable($$createType293);
-const $$createType295 = ReplayerForm.createFrom;
-const $$createType296 = TrafficRow.createFrom;
+const $$createType284 = PageEnvironment.createFrom;
+const $$createType285 = $Create.Array($$createType284);
+const $$createType286 = PageOwnEnvironment.createFrom;
+const $$createType287 = $Create.Array($$createType286);
+const $$createType288 = PageWhere.createFrom;
+const $$createType289 = $Create.Array($$createType288);
+const $$createType290 = PageItem.createFrom;
+const $$createType291 = $Create.Array($$createType290);
+const $$createType292 = PageFlow.createFrom;
+const $$createType293 = $Create.Array($$createType292);
+const $$createType294 = PageFindingGroup.createFrom;
+const $$createType295 = $Create.Array($$createType294);
+const $$createType296 = PageAuth.createFrom;
 const $$createType297 = $Create.Array($$createType296);
-const $$createType298 = RecordedView.createFrom;
-const $$createType299 = DifferenceView.createFrom;
-const $$createType300 = $Create.Array($$createType299);
-const $$createType301 = SettingRowView.createFrom;
-const $$createType302 = $Create.Array($$createType301);
-const $$createType303 = AvailableSettingView.createFrom;
-const $$createType304 = $Create.Array($$createType303);
-const $$createType305 = TypeChoice.createFrom;
+const $$createType298 = PageBlueprint.createFrom;
+const $$createType299 = $Create.Array($$createType298);
+const $$createType300 = PageOverlay.createFrom;
+const $$createType301 = $Create.Array($$createType300);
+const $$createType302 = PageDependency.createFrom;
+const $$createType303 = $Create.Array($$createType302);
+const $$createType304 = PageFiles.createFrom;
+const $$createType305 = PageName.createFrom;
 const $$createType306 = $Create.Array($$createType305);
-const $$createType307 = model$0.RequestVersion.createFrom;
-const $$createType308 = AuthView.createFrom;
-const $$createType309 = ResponseView.createFrom;
-const $$createType310 = $Create.Nullable($$createType309);
-const $$createType311 = SnippetView.createFrom;
-const $$createType312 = PipelineRowView.createFrom;
-const $$createType313 = $Create.Array($$createType312);
-const $$createType314 = MessageView.createFrom;
-const $$createType315 = $Create.Array($$createType314);
-const $$createType316 = ExchangeChoice.createFrom;
-const $$createType317 = $Create.Array($$createType316);
-const $$createType318 = AsyncInfo.createFrom;
-const $$createType319 = $Create.Nullable($$createType318);
-const $$createType320 = GRPCInfo.createFrom;
-const $$createType321 = $Create.Nullable($$createType320);
-const $$createType322 = DatasetInfo.createFrom;
-const $$createType323 = $Create.Nullable($$createType322);
-const $$createType324 = vm$0.GraphQLInfo.createFrom;
-const $$createType325 = $Create.Nullable($$createType324);
-const $$createType326 = ConnectionView.createFrom;
-const $$createType327 = $Create.Nullable($$createType326);
-const $$createType328 = MultipartPartView.createFrom;
-const $$createType329 = $Create.Array($$createType328);
-const $$createType330 = JSONRPCView.createFrom;
-const $$createType331 = $Create.Nullable($$createType330);
-const $$createType332 = FlowiOverlayView.createFrom;
-const $$createType333 = $Create.Array($$createType332);
-const $$createType334 = FlowiOverlayMark.createFrom;
-const $$createType335 = $Create.Array($$createType334);
-const $$createType336 = vm$0.EditorSections.createFrom;
-const $$createType337 = vm$0.HookSummary.createFrom;
-const $$createType338 = ChangeView.createFrom;
-const $$createType339 = $Create.Array($$createType338);
-const $$createType340 = vm$0.ResponseDetail.createFrom;
-const $$createType341 = ExtractedView.createFrom;
+const $$createType307 = LogSection.createFrom;
+const $$createType308 = $Create.Array($$createType307);
+const $$createType309 = ProblemRow.createFrom;
+const $$createType310 = $Create.Array($$createType309);
+const $$createType311 = HistoryItem.createFrom;
+const $$createType312 = $Create.Array($$createType311);
+const $$createType313 = ProblemIgnore.createFrom;
+const $$createType314 = $Create.Nullable($$createType313);
+const $$createType315 = RecHeader.createFrom;
+const $$createType316 = $Create.Array($$createType315);
+const $$createType317 = RecSaved2.createFrom;
+const $$createType318 = $Create.Nullable($$createType317);
+const $$createType319 = RecorderForm.createFrom;
+const $$createType320 = RecUpstream.createFrom;
+const $$createType321 = $Create.Array($$createType320);
+const $$createType322 = MoveTargetView.createFrom;
+const $$createType323 = $Create.Array($$createType322);
+const $$createType324 = RecRule.createFrom;
+const $$createType325 = $Create.Array($$createType324);
+const $$createType326 = RecCounts.createFrom;
+const $$createType327 = RecCall.createFrom;
+const $$createType328 = $Create.Array($$createType327);
+const $$createType329 = RecRequest.createFrom;
+const $$createType330 = $Create.Array($$createType329);
+const $$createType331 = RecIgnored.createFrom;
+const $$createType332 = $Create.Array($$createType331);
+const $$createType333 = RecKept.createFrom;
+const $$createType334 = $Create.Nullable($$createType333);
+const $$createType335 = ReplayerForm.createFrom;
+const $$createType336 = TrafficRow.createFrom;
+const $$createType337 = $Create.Array($$createType336);
+const $$createType338 = RecordedView.createFrom;
+const $$createType339 = DifferenceView.createFrom;
+const $$createType340 = $Create.Array($$createType339);
+const $$createType341 = SettingRowView.createFrom;
 const $$createType342 = $Create.Array($$createType341);
-const $$createType343 = PhaseView.createFrom;
+const $$createType343 = AvailableSettingView.createFrom;
 const $$createType344 = $Create.Array($$createType343);
-const $$createType345 = vm$0.NetworkView.createFrom;
-const $$createType346 = vm$0.Diagnosis.createFrom;
-const $$createType347 = $Create.Nullable($$createType346);
-const $$createType348 = ExtractTryView.createFrom;
-const $$createType349 = $Create.Array($$createType348);
-const $$createType350 = OutcomeTryView.createFrom;
-const $$createType351 = $Create.Array($$createType350);
-const $$createType352 = BodyReadView.createFrom;
+const $$createType345 = TypeChoice.createFrom;
+const $$createType346 = $Create.Array($$createType345);
+const $$createType347 = model$0.RequestVersion.createFrom;
+const $$createType348 = AuthView.createFrom;
+const $$createType349 = ResponseView.createFrom;
+const $$createType350 = $Create.Nullable($$createType349);
+const $$createType351 = SnippetView.createFrom;
+const $$createType352 = PipelineRowView.createFrom;
 const $$createType353 = $Create.Array($$createType352);
-const $$createType354 = ReviewUserView.createFrom;
+const $$createType354 = MessageView.createFrom;
 const $$createType355 = $Create.Array($$createType354);
-const $$createType356 = ReviewChangeView.createFrom;
+const $$createType356 = ExchangeChoice.createFrom;
 const $$createType357 = $Create.Array($$createType356);
-const $$createType358 = ReviewImpactView.createFrom;
-const $$createType359 = $Create.Array($$createType358);
-const $$createType360 = ReviewFindingView.createFrom;
-const $$createType361 = $Create.Array($$createType360);
-const $$createType362 = ReviewGateView.createFrom;
-const $$createType363 = $Create.Array($$createType362);
-const $$createType364 = ReviewItemView.createFrom;
-const $$createType365 = $Create.Array($$createType364);
-const $$createType366 = $Create.Map($Create.Any, $$createType120);
-const $$createType367 = VarChangeView.createFrom;
-const $$createType368 = $Create.Array($$createType367);
-const $$createType369 = InspectedStepView.createFrom;
-const $$createType370 = $Create.Array($$createType369);
-const $$createType371 = FirstDifferenceView.createFrom;
-const $$createType372 = $Create.Nullable($$createType371);
-const $$createType373 = FailedStepView.createFrom;
-const $$createType374 = $Create.Nullable($$createType373);
-const $$createType375 = ValueRowView.createFrom;
-const $$createType376 = $Create.Array($$createType375);
-const $$createType377 = TimelineBar.createFrom;
-const $$createType378 = $Create.Array($$createType377);
-const $$createType379 = RunnerGroup.createFrom;
-const $$createType380 = $Create.Array($$createType379);
-const $$createType381 = RunnerWarningView.createFrom;
+const $$createType358 = AsyncInfo.createFrom;
+const $$createType359 = $Create.Nullable($$createType358);
+const $$createType360 = GRPCInfo.createFrom;
+const $$createType361 = $Create.Nullable($$createType360);
+const $$createType362 = DatasetInfo.createFrom;
+const $$createType363 = $Create.Nullable($$createType362);
+const $$createType364 = vm$0.GraphQLInfo.createFrom;
+const $$createType365 = $Create.Nullable($$createType364);
+const $$createType366 = ConnectionView.createFrom;
+const $$createType367 = $Create.Nullable($$createType366);
+const $$createType368 = MultipartPartView.createFrom;
+const $$createType369 = $Create.Array($$createType368);
+const $$createType370 = JSONRPCView.createFrom;
+const $$createType371 = $Create.Nullable($$createType370);
+const $$createType372 = FlowiOverlayView.createFrom;
+const $$createType373 = $Create.Array($$createType372);
+const $$createType374 = FlowiOverlayMark.createFrom;
+const $$createType375 = $Create.Array($$createType374);
+const $$createType376 = vm$0.EditorSections.createFrom;
+const $$createType377 = vm$0.HookSummary.createFrom;
+const $$createType378 = ChangeView.createFrom;
+const $$createType379 = $Create.Array($$createType378);
+const $$createType380 = vm$0.ResponseDetail.createFrom;
+const $$createType381 = ExtractedView.createFrom;
 const $$createType382 = $Create.Array($$createType381);
-const $$createType383 = RunnerInput.createFrom;
+const $$createType383 = PhaseView.createFrom;
 const $$createType384 = $Create.Array($$createType383);
-const $$createType385 = RunnerKept.createFrom;
-const $$createType386 = RunnerSchedule.createFrom;
-const $$createType387 = RunnerResultView.createFrom;
-const $$createType388 = $Create.Nullable($$createType387);
-const $$createType389 = RunnerOffer.createFrom;
-const $$createType390 = $Create.Nullable($$createType389);
-const $$createType391 = RunnerAction.createFrom;
-const $$createType392 = RunnerCallRow.createFrom;
-const $$createType393 = RunnerRow.createFrom;
-const $$createType394 = $Create.Array($$createType393);
-const $$createType395 = RunnerRowResult.createFrom;
-const $$createType396 = $Create.Nullable($$createType395);
-const $$createType397 = RunnerSeqRow.createFrom;
-const $$createType398 = $Create.Array($$createType397);
-const $$createType399 = RunnerGoal.createFrom;
-const $$createType400 = $Create.Array($$createType399);
-const $$createType401 = RunnerNeed.createFrom;
-const $$createType402 = $Create.Array($$createType401);
-const $$createType403 = RunnerFlowOffer.createFrom;
-const $$createType404 = $Create.Array($$createType403);
-const $$createType405 = UpcomingView.createFrom;
-const $$createType406 = $Create.Array($$createType405);
-const $$createType407 = TimelineStepView.createFrom;
+const $$createType385 = vm$0.NetworkView.createFrom;
+const $$createType386 = vm$0.Diagnosis.createFrom;
+const $$createType387 = $Create.Nullable($$createType386);
+const $$createType388 = ExtractTryView.createFrom;
+const $$createType389 = $Create.Array($$createType388);
+const $$createType390 = OutcomeTryView.createFrom;
+const $$createType391 = $Create.Array($$createType390);
+const $$createType392 = BodyReadView.createFrom;
+const $$createType393 = $Create.Array($$createType392);
+const $$createType394 = ReviewUserView.createFrom;
+const $$createType395 = $Create.Array($$createType394);
+const $$createType396 = ReviewChangeView.createFrom;
+const $$createType397 = $Create.Array($$createType396);
+const $$createType398 = ReviewImpactView.createFrom;
+const $$createType399 = $Create.Array($$createType398);
+const $$createType400 = ReviewFindingView.createFrom;
+const $$createType401 = $Create.Array($$createType400);
+const $$createType402 = ReviewGateView.createFrom;
+const $$createType403 = $Create.Array($$createType402);
+const $$createType404 = ReviewItemView.createFrom;
+const $$createType405 = $Create.Array($$createType404);
+const $$createType406 = $Create.Map($Create.Any, $$createType128);
+const $$createType407 = VarChangeView.createFrom;
 const $$createType408 = $Create.Array($$createType407);
-const $$createType409 = LastRunView.createFrom;
-const $$createType410 = $Create.Nullable($$createType409);
-const $$createType411 = RunMarkView.createFrom;
-const $$createType412 = $Create.Array($$createType411);
-const $$createType413 = RunnerView.createFrom;
-const $$createType414 = ScheduleView.createFrom;
-const $$createType415 = $Create.Array($$createType414);
-const $$createType416 = RecentRunView.createFrom;
-const $$createType417 = $Create.Array($$createType416);
-const $$createType418 = FlowChoice.createFrom;
+const $$createType409 = InspectedStepView.createFrom;
+const $$createType410 = $Create.Array($$createType409);
+const $$createType411 = FirstDifferenceView.createFrom;
+const $$createType412 = $Create.Nullable($$createType411);
+const $$createType413 = FailedStepView.createFrom;
+const $$createType414 = $Create.Nullable($$createType413);
+const $$createType415 = ValueRowView.createFrom;
+const $$createType416 = $Create.Array($$createType415);
+const $$createType417 = RunVerdictView.createFrom;
+const $$createType418 = TimelineBar.createFrom;
 const $$createType419 = $Create.Array($$createType418);
-const $$createType420 = SearchFieldView.createFrom;
+const $$createType420 = RunnerGroup.createFrom;
 const $$createType421 = $Create.Array($$createType420);
-const $$createType422 = SecretUseView.createFrom;
+const $$createType422 = RunnerWarningView.createFrom;
 const $$createType423 = $Create.Array($$createType422);
-const $$createType424 = VaultView.createFrom;
-const $$createType425 = SecretView.createFrom;
-const $$createType426 = $Create.Array($$createType425);
-const $$createType427 = SendPieceView.createFrom;
-const $$createType428 = $Create.Array($$createType427);
-const $$createType429 = SequenceStepView.createFrom;
-const $$createType430 = $Create.Array($$createType429);
-const $$createType431 = SettingView.createFrom;
-const $$createType432 = $Create.Array($$createType431);
-const $$createType433 = SettingGroup.createFrom;
-const $$createType434 = $Create.Array($$createType433);
-const $$createType435 = Appearance.createFrom;
-const $$createType436 = RecentRow.createFrom;
-const $$createType437 = $Create.Array($$createType436);
-const $$createType438 = SinceChipView.createFrom;
+const $$createType424 = RunnerInput.createFrom;
+const $$createType425 = $Create.Array($$createType424);
+const $$createType426 = RunnerKept.createFrom;
+const $$createType427 = RunnerSchedule.createFrom;
+const $$createType428 = RunnerResultView.createFrom;
+const $$createType429 = $Create.Nullable($$createType428);
+const $$createType430 = RunnerOffer.createFrom;
+const $$createType431 = $Create.Nullable($$createType430);
+const $$createType432 = RunnerAction.createFrom;
+const $$createType433 = RunnerCallRow.createFrom;
+const $$createType434 = RunnerRow.createFrom;
+const $$createType435 = $Create.Array($$createType434);
+const $$createType436 = RunnerRowResult.createFrom;
+const $$createType437 = $Create.Nullable($$createType436);
+const $$createType438 = RunnerSeqRow.createFrom;
 const $$createType439 = $Create.Array($$createType438);
-const $$createType440 = SkipProblem.createFrom;
+const $$createType440 = RunnerGoal.createFrom;
 const $$createType441 = $Create.Array($$createType440);
-const $$createType442 = BreakageView.createFrom;
+const $$createType442 = RunnerNeed.createFrom;
 const $$createType443 = $Create.Array($$createType442);
-const $$createType444 = SpecOverlayDocumentView.createFrom;
+const $$createType444 = RunnerFlowOffer.createFrom;
 const $$createType445 = $Create.Array($$createType444);
-const $$createType446 = OverlayFieldView.createFrom;
+const $$createType446 = UpcomingView.createFrom;
 const $$createType447 = $Create.Array($$createType446);
-const $$createType448 = SpecTextFieldView.createFrom;
+const $$createType448 = TimelineStepView.createFrom;
 const $$createType449 = $Create.Array($$createType448);
-const $$createType450 = Use.createFrom;
-const $$createType451 = $Create.Array($$createType450);
-const $$createType452 = Call.createFrom;
-const $$createType453 = $Create.Nullable($$createType452);
-const $$createType454 = Param.createFrom;
-const $$createType455 = $Create.Array($$createType454);
-const $$createType456 = $Create.Nullable($$createType31);
-const $$createType457 = ValueRow.createFrom;
+const $$createType450 = LastRunView.createFrom;
+const $$createType451 = $Create.Nullable($$createType450);
+const $$createType452 = RunMarkView.createFrom;
+const $$createType453 = $Create.Array($$createType452);
+const $$createType454 = RunnerView.createFrom;
+const $$createType455 = ScheduleView.createFrom;
+const $$createType456 = $Create.Array($$createType455);
+const $$createType457 = RecentRunView.createFrom;
 const $$createType458 = $Create.Array($$createType457);
-const $$createType459 = Lane.createFrom;
+const $$createType459 = FlowChoice.createFrom;
 const $$createType460 = $Create.Array($$createType459);
-const $$createType461 = OutcomeRowView.createFrom;
+const $$createType461 = SearchFieldView.createFrom;
 const $$createType462 = $Create.Array($$createType461);
-const $$createType463 = SuggestionView.createFrom;
+const $$createType463 = SecretUseView.createFrom;
 const $$createType464 = $Create.Array($$createType463);
-const $$createType465 = $Create.Array($Create.Any);
-const $$createType466 = $Create.Array($$createType465);
-const $$createType467 = vm$0.TraceRow.createFrom;
-const $$createType468 = $Create.Array($$createType467);
-const $$createType469 = TraceTestView.createFrom;
-const $$createType470 = TrashItemView.createFrom;
+const $$createType465 = VaultView.createFrom;
+const $$createType466 = SecretView.createFrom;
+const $$createType467 = $Create.Array($$createType466);
+const $$createType468 = SendPieceView.createFrom;
+const $$createType469 = $Create.Array($$createType468);
+const $$createType470 = SequenceStepView.createFrom;
 const $$createType471 = $Create.Array($$createType470);
-const $$createType472 = TreeNode.createFrom;
+const $$createType472 = SettingView.createFrom;
 const $$createType473 = $Create.Array($$createType472);
-const $$createType474 = UsedByRow.createFrom;
+const $$createType474 = SettingGroup.createFrom;
 const $$createType475 = $Create.Array($$createType474);
-const $$createType476 = VarRowView.createFrom;
-const $$createType477 = $Create.Array($$createType476);
-const $$createType478 = VarUse.createFrom;
-const $$createType479 = $Create.Array($$createType478);
-const $$createType480 = ReleaseNoteView.createFrom;
-const $$createType481 = $Create.Array($$createType480);
-const $$createType482 = AnnouncementView.createFrom;
-const $$createType483 = $Create.Array($$createType482);
-const $$createType484 = WireField.createFrom;
-const $$createType485 = $Create.Array($$createType484);
-const $$createType486 = WireChildView.createFrom;
-const $$createType487 = $Create.Array($$createType486);
+const $$createType476 = Appearance.createFrom;
+const $$createType477 = RecentRow.createFrom;
+const $$createType478 = $Create.Array($$createType477);
+const $$createType479 = SinceChipView.createFrom;
+const $$createType480 = $Create.Array($$createType479);
+const $$createType481 = SkipProblem.createFrom;
+const $$createType482 = $Create.Array($$createType481);
+const $$createType483 = BreakageView.createFrom;
+const $$createType484 = $Create.Array($$createType483);
+const $$createType485 = SpecOverlayDocumentView.createFrom;
+const $$createType486 = $Create.Array($$createType485);
+const $$createType487 = OverlayFieldView.createFrom;
+const $$createType488 = $Create.Array($$createType487);
+const $$createType489 = SpecTextFieldView.createFrom;
+const $$createType490 = $Create.Array($$createType489);
+const $$createType491 = Use.createFrom;
+const $$createType492 = $Create.Array($$createType491);
+const $$createType493 = Call.createFrom;
+const $$createType494 = $Create.Nullable($$createType493);
+const $$createType495 = Param.createFrom;
+const $$createType496 = $Create.Array($$createType495);
+const $$createType497 = $Create.Nullable($$createType31);
+const $$createType498 = ValueRow.createFrom;
+const $$createType499 = $Create.Array($$createType498);
+const $$createType500 = Lane.createFrom;
+const $$createType501 = $Create.Array($$createType500);
+const $$createType502 = OutcomeRowView.createFrom;
+const $$createType503 = $Create.Array($$createType502);
+const $$createType504 = SuggestionView.createFrom;
+const $$createType505 = $Create.Array($$createType504);
+const $$createType506 = $Create.Array($Create.Any);
+const $$createType507 = $Create.Array($$createType506);
+const $$createType508 = vm$0.TraceRow.createFrom;
+const $$createType509 = $Create.Array($$createType508);
+const $$createType510 = TraceTestView.createFrom;
+const $$createType511 = TrashItemView.createFrom;
+const $$createType512 = $Create.Array($$createType511);
+const $$createType513 = TreeNode.createFrom;
+const $$createType514 = $Create.Array($$createType513);
+const $$createType515 = UsedByRow.createFrom;
+const $$createType516 = $Create.Array($$createType515);
+const $$createType517 = VarRowView.createFrom;
+const $$createType518 = $Create.Array($$createType517);
+const $$createType519 = VarUse.createFrom;
+const $$createType520 = $Create.Array($$createType519);
+const $$createType521 = ReleaseNoteView.createFrom;
+const $$createType522 = $Create.Array($$createType521);
+const $$createType523 = AnnouncementView.createFrom;
+const $$createType524 = $Create.Array($$createType523);
+const $$createType525 = WireField.createFrom;
+const $$createType526 = $Create.Array($$createType525);
+const $$createType527 = WireChildView.createFrom;
+const $$createType528 = $Create.Array($$createType527);

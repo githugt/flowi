@@ -38,7 +38,7 @@ const inspection = (baselineId: string) => ({
 const view = (patch: Partial<FlowView['run']> = {}, selected = '') => ({ node: NODE, selected, run: { running: false, runId: 'r2', statuses: {}, results: {}, timeline: [], ...patch } }) as unknown as FlowView
 
 // A saved run as Go lists it; the dock reads only what each test gives.
-const saved = (r: { id: string; status: string; failed: boolean; label: string; counted: boolean }) => ({ day: '', clock: '', took: '', ms: 0, env: '', source: 'you', who: 'you', note: '', failedStep: '', at: 0, of: 0, ...r })
+const saved = (r: { id: string; status: string; failed: boolean; label: string; counted: boolean }) => ({ day: '', clock: '', took: '', ms: 0, env: '', source: 'you', who: 'you', note: '', short: '', title: '', failedStep: '', at: 0, of: 0, ...r })
 
 beforeEach(() => {
   fake.reset()

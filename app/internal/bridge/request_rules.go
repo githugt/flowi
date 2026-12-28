@@ -2,12 +2,15 @@
 
 package bridge
 
-import "github.com/githugt/flowi/app/internal/vm"
+import (
+	"github.com/githugt/flowi/app/internal/vm"
+	"github.com/githugt/flowi/lib/settings"
+)
 
 // decide fills in what the editor and the response pane decide from the request (see vm.Sections): they read these
 // fields and work nothing out themselves. Call it once the view's pipeline and response are set.
-func (s *RequestService) decide(v *RequestView) {
-	shape := vm.EditorShape{Kind: v.Kind}
+func (s *RequestService) decide(v *RequestView, st settings.Resolved) {
+	shape := vm.EditorShape{Kind: v.Kind, Method: v.Current.Method, Preferred: defaultSection(st)}
 	if v.Dataset != nil {
 		shape.Driver = v.Dataset.Block.Driver
 	}
@@ -42,4 +45,15 @@ func headerCountOf(parts []PartView) int {
 		rows[i] = vm.TablePart{Kind: p.Kind, Heading: p.Heading, Rows: len(p.Rows)}
 	}
 	return vm.HeaderCount(rows)
+}
+
+// defaultSection is ui.default_section: the section a request opens on, or "auto" to let the request decide. It is read
+// from the settings the view already holds: a library call here would run on the UI goroutine.
+func defaultSection(st settings.Resolved) string {
+	if v, ok := st.Get("ui.default_section"); ok {
+		if name, isString := v.Value.(string); isString {
+			return name
+		}
+	}
+	return "auto"
 }

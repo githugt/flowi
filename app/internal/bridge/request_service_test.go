@@ -901,3 +901,39 @@ func TestRequestService_SetBodyText_Given_a_typed_body_When_the_edit_is_discarde
 		t.Fatalf("keeps %q, body %q (saved %q), dirty %v", got.BodyKept, got.Current.Body.JSON, saved, got.Dirty)
 	}
 }
+
+// Before: saving a request that did what one of the collection's does made a second request, and nothing asked.
+func TestRequestService_SaveDuplicate_Given_a_request_the_collection_has_Then_the_dialog_is_told_and_SaveMerged_adds_it_and_opens_that_one(t *testing.T) {
+	other := model.Collection{Root: "/d", Manifest: model.Manifest{Meta: model.Meta{ID: "C2", Name: "Other"}, File: "/d/flowi.yaml"}}
+	pub := &published{}
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection(), other}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), pub.emit)
+	app.Start(t.Context())
+	reqs := app.Requests()
+	if _, err := reqs.Open("r:C1:R1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := reqs.SaveDuplicate("r:C1:R1", "c:C2", "kept/login"); got.Found {
+		t.Fatalf("nothing is there yet: %+v", got)
+	}
+	b.DuplicateFound = flowi.Duplicate{Base: "auth/login", BaseName: "Login", Proposed: "scenario", Why: "user: ann → bob"}
+	b.DuplicateID = "R9"
+	b.ChangeLines = []string{"body is replaced"}
+	got := reqs.SaveDuplicate("r:C1:R1", "c:C2", "kept/login")
+
+	if !got.Found || got.Request != "Login" || got.Proposed != "scenario" || got.Why != "user: ann → bob" || len(got.Lines) != 1 {
+		t.Fatalf("dialog = %+v", got)
+	}
+	reqs.SaveMerged("r:C1:R1", "c:C2", "kept/login", "version")
+	if len(b.AppliedSaves) != 1 || b.AppliedSaves[0].Action != "version" || b.AppliedSaves[0].Base != "auth/login" {
+		t.Fatalf("applied %+v", b.AppliedSaves)
+	}
+	if pub.last["open"] != "r:C2:R9" || pub.last["close"] != "r:C1:R1" {
+		t.Errorf("open %v, close %v: the request it went into opens in place of this tab", pub.last["open"], pub.last["close"])
+	}
+	reqs.SaveMerged("r:C1:R1", "c:C2", "kept/login", "nonsense")
+	if len(b.AppliedSaves) != 1 {
+		t.Error("an action that is not one does nothing")
+	}
+}

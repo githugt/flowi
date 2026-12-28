@@ -80,7 +80,7 @@
   }
   // Each heading has its own icon and colour, so a group is found at a glance.
   const headings: Record<string, { icon: string; tone: string }> = {
-    HTTP: { icon: 'globe', tone: '--v-GET' },
+    HTTP: { icon: 'www', tone: '--v-GET' },
     GraphQL: { icon: 'graphql', tone: '--v-GQL' },
     gRPC: { icon: 'grpc', tone: '--v-GRPC' },
     Message: { icon: 'message', tone: '--v-MQTT' },
@@ -139,7 +139,7 @@
   // A step type's pill colour: what calls out is the accent, what checks is green, what branches is amber.
   const stepTone = (type: string) =>
     ({ request: '--accent', subflow: '--accent', fetch: '--accent', webhook: '--accent', assert: '--ok', log: '--info', set: '--data', save: '--data', digest: '--data',
-      condition: '--warn', batch: '--warn', run_till: '--warn', parallel: '--warn', delay: '--pending', stop: '--fail', loop_control: '--warn' })[type] ?? '--muted'
+      condition: '--warn', batch: '--warn', run_till: '--warn', parallel: '--warn', try: '--warn', compare: '--ok', approve: '--pending', delay: '--pending', stop: '--fail', loop_control: '--warn' })[type] ?? '--muted'
 </script>
 
 {#snippet steps(b: Blueprint)}

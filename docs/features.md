@@ -69,6 +69,26 @@ drop the connection or add a delay. A single call can ask for it with a header, 
 
 <picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples, a share of them with an injected fault" src="../app/docs/images/replayer.png"></picture>
 
+## Record
+
+Record turns the calls your app makes into requests. Flowi listens on a local address, such as `http://localhost:8787`,
+and proxies to the real API: point your app, a browser or `curl` at it, and each call is passed on and answered
+unchanged while Flowi keeps a copy. It runs beside the replayer, on a port of its own.
+
+While it records, one tab lists the calls and another lists the requests they make, one for each endpoint, with ids in
+the path written as `{{id}}`. Rename them, add a prefix, move them to a folder or remove some before anything is saved;
+a removed request goes to *Ignored* and can be added back. Calls to leave out (CORS preflights, images and scripts, or a
+rule of your own: a method, a path, a status or the kind of answer) are listed there too, with the reason. After Stop,
+the review keeps the ones you tick, optionally with an example for each status an endpoint answered with, and can
+also write a flow in the order the calls happened or save the whole session as a HAR file. When the collection already has a request for
+an endpoint, or two requests (or two different bodies to one endpoint) are the same endpoint, the review shows them as a
+base with the others under it and a warning beside each. Choose what happens to each: leave it out, keep it as a request
+of its own, keep its answers as examples of the base, add it as a version, add it as a scenario, or replace what the base
+sends (what you wrote stays). Replacing, adding a version and adding a scenario can be undone right after. Credentials in the calls
+are written as secrets in the requests, never as values. If you choose an environment in the review, the values the calls
+carried are stored there as secrets, so the requests send as they did; each id in a path becomes a variable of the request
+with the value it had when recorded. Only HTTP and HTTPS (REST, GraphQL) are recorded.
+
 ## Scheduler
 
 Run flows on a cron schedule, each with its own time zone, from the app or without a window with `flowi serve`. The same
@@ -79,9 +99,18 @@ timeline.
 
 ## Blueprints
 
-Blueprints are templates. Flow blueprints give you a whole flow to copy and adapt. Hook blueprints give you the steps
-you add to many requests, such as signing in first or cleaning up after. Start from one, or save what you built as a
-blueprint.
+Blueprints are templates, and Flowi ships some of its own. The page has three tabs:
+
+- **New requests:** the hooks a new request starts with, by type (HTTP read and write, GraphQL query, mutation and
+  subscription, gRPC, messages, databases and data files). They follow the request when its type changes, until you
+  edit them, and a collection can keep its own copy.
+- **Add-ons:** checks and negative tests to add to a request, such as "Fast enough", "Created", "Not found" and "Bad
+  credentials". A negative test takes the success checks away, so it does not contradict them.
+- **Flows:** whole flows to copy and adapt, such as sign in and call, token refresh, create, read and delete, poll until
+  ready, and publish and await.
+
+You can also save your own hooks or flows as blueprints. In the CLI, `flowi blueprint ls --built-in` lists the shipped
+ones; give a path such as `built-in/templates/sign-in-then-call` to `blueprint show` or `new flow --from`.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/blueprints.png"><img alt="The blueprints screen" src="../app/docs/images/blueprints.png"></picture>
 
@@ -127,7 +156,11 @@ Keep a growing collection in order, and catch mistakes while you work.
 - **Encrypted vault.** Secrets are stored encrypted, with the key in the operating system's keychain, and masked
   wherever they could show.
 - **Safe imports.** An import shows a preview of every file and writes nothing until you confirm. Credentials become
-  secrets, never text in a file.
+  secrets, never text in a file. A request the collection already has (the same file, or another file that makes the
+  same call) is marked in the preview, with what differs. Choose per request, or for all of them: leave it out, keep it
+  as a request of its own, add it as a version, add it as a scenario, or replace what the request you have sends (your
+  notes and variables stay). Before anything is changed you are told what; replaced requests and added versions can be
+  undone right after. Saving a try-out request into a collection that has the same call asks the same.
 - **Runner.** Choose Run… on a collection, a folder, a request, a flow or a group of tabs, tick and order the steps, and
   run them. The result lists every iteration and each call in the order it happened; click a call to read what was
   sent and what came back.

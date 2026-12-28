@@ -2,11 +2,11 @@
 // name and draw them from this list.
 
 /**
- * The four areas the tools are grouped into, in the order every list shows them: the rail, the window menu, the native menu
+ * The five areas the tools are grouped into, in the order every list shows them: the rail, the window menu, the native menu
  * and the command palette use these names and no others.
  * Before: about twenty destinations stood in one flat list, in an order of their own in each place.
  */
-export const AREAS = ['Runner', 'Build', 'Environments', 'Quality'] as const
+export const AREAS = ['Traffic', 'Automation', 'Library', 'Environments', 'Quality'] as const
 export type Area = (typeof AREAS)[number]
 
 export interface Screen {
@@ -24,14 +24,15 @@ export interface Screen {
 }
 
 export const screens: Screen[] = [
-  // Runner first, in the order the tools matter: what was sent, what runs by itself, where the time went.
-  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Runner' },
-  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Runner' },
-  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Runner' },
-  { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true, area: 'Build' },
-  { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true, area: 'Build' },
-  { id: 'screen:blueprints', title: 'Blueprints', icon: 'blueprint', menu: 'blueprints', rail: true, area: 'Build' },
-  { id: 'screen:trash', title: 'Trash', icon: 'trash', menu: 'trash', rail: true, area: 'Build' },
+  // Traffic first (the calls going through: served from examples, or recorded from the real API), then what runs by itself and where the time went.
+  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Traffic' },
+  { id: 'screen:record', title: 'Record', icon: 'record', menu: 'record', rail: true, area: 'Traffic' },
+  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Automation' },
+  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Automation' },
+  { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true, area: 'Library' },
+  { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true, area: 'Library' },
+  { id: 'screen:blueprints', title: 'Blueprints', icon: 'blueprint', menu: 'blueprints', rail: true, area: 'Library' },
+  { id: 'screen:trash', title: 'Trash', icon: 'trash', menu: 'trash', rail: true, area: 'Library' },
   // What a request signs in with and talks to sits with the secrets and the environments they come from.
   { id: 'screen:secrets', title: 'Secrets', icon: 'key', menu: 'secrets', rail: true, area: 'Environments' },
   { id: 'screen:auths', title: 'Authentications', icon: 'auth', menu: 'auths', rail: true, area: 'Environments' },

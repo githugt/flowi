@@ -278,6 +278,10 @@ func TestDiagnose_Given_a_number_outside_the_bound_the_server_states_When_valida
 			if fix == nil || fix.Kind != FixSetValue || fix.Value != tc.wantFix {
 				t.Errorf("fix = %+v, want set-value %s", fix, tc.wantFix)
 			}
+			// Before: the button said "Set to 1" and did not say it sends the request again.
+			if want := "Set to " + tc.wantFix + " and send"; fix.Label != want {
+				t.Errorf("label = %q, want %q", fix.Label, want)
+			}
 		})
 	}
 }

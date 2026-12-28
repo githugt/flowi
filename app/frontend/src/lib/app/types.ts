@@ -14,6 +14,8 @@ export type TreeNode = Omit<Opt<bridge.TreeNode, 'method' | 'type' | 'typeName' 
 
 export type StatusMark = Opt<bridge.StatusMark, 'from' | 'inherited' | 'unknown'>
 
+export type ApprovalView = bridge.ApprovalView
+export type LoadView = bridge.LoadView
 export type TagChoice = bridge.TagChoice
 
 export type LabelsView = Opt<bridge.LabelsView, 'inherited'>
@@ -140,6 +142,9 @@ export interface HistoryRow {
   source: string
   who: string
   note: string
+  /** The start to the minute ("15:30"), and the run in a line ("15:30: passed in 1.90 s, started by you"): Go words both. */
+  short: string
+  title: string
   failedStep: string
   at: number
   of: number
@@ -219,7 +224,7 @@ export type SecretsView = Opt<bridge.SecretsView, 'error'>
 
 export type ManagerView = Opt<bridge.ManagerView, 'error'>
 
-export type ImportView = Opt<bridge.ImportView, 'detected' | 'error' | 'done'>
+export type ImportView = Opt<bridge.ImportView, 'detected' | 'error' | 'done' | 'notice'>
 
 export type ScheduleView = bridge.ScheduleView
 
@@ -393,6 +398,11 @@ export type ExampleTest = 'missing' | 'present' | 'equals' | 'contains' | 'regex
 export type ExampleWhen = examplefile.When
 
 export type ExampleDoc = vm.ExampleDoc
+export type FuzzResult = vm.FuzzResult
+export type FuzzPlan = vm.FuzzPlan
+export type FuzzPlace = vm.FuzzPlace
+export type FuzzCase = vm.FuzzCase
+export type FuzzRunView = bridge.FuzzRunView
 
 export type ExampleEdit = vm.ExampleEdit
 
@@ -417,3 +427,10 @@ export type ConnectionScope = bridge.ConnectionScopeView
 export type ConnectionsView = bridge.ConnectionsView
 
 export type ConnectionChoice = bridge.ConnectionChoice
+
+export type RecorderView = Opt<bridge.RecorderView, 'error' | 'kept'>
+export type RecorderForm = bridge.RecorderForm
+export type RecRule = bridge.RecRule
+export type RecRequest = bridge.RecRequest
+export type RecCall = bridge.RecCall
+export type RecIgnored = bridge.RecIgnored

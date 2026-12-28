@@ -20,7 +20,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
-  import { showCodeLabel } from '$lib/request/snippetnote'
+  import { showSnippetLabel } from '$lib/request/snippetnote'
   import { COMMON_HEADERS, STARTER_HEADERS, headerValues, implicitHeaders } from '$lib/request/headernames'
   import { sectionTone } from '$lib/request/sectiontones'
   import HookPlan from './HookPlan.svelte'
@@ -47,6 +47,7 @@
   import TemplateField from '../ui/TemplateField.svelte'
   import KVRows from './KVRows.svelte'
   import ConnectionTest from './ConnectionTest.svelte'
+  import type { ConnectionKind } from '$lib/request/connectionverdict'
   import ConnectionPicker from './ConnectionPicker.svelte'
   import ResponsePane from '../response/ResponsePane.svelte'
   import SendLine from './SendLine.svelte'
@@ -70,11 +71,13 @@
   import ExprHelp from '../display/ExprHelp.svelte'
   import RequestMatrix from './RequestMatrix.svelte'
   import ReplayBar from '../examples/ReplayBar.svelte'
+  import RecordBar from '../record/RecordBar.svelte'
   import MissingBar from '../env/MissingBar.svelte'
   import { fieldMarks } from '$lib/response/whyfailed'
   import Problem from '../display/Problem.svelte'
   import VersionDetails from '../overlays/VersionDetails.svelte'
   import ExamplesTab from '../examples/ExamplesTab.svelte'
+  import FuzzTab from './FuzzTab.svelte'
   import Verb from '../display/Verb.svelte'
   import { isMac } from '$lib/menu/commands'
   import { hookBadge } from '$lib/request/hookmode'
@@ -124,6 +127,7 @@
   const checkExample = $derived(view.checkExample)
   const allSections = $derived(view.sections.all)
   const kept = untrack(() => nodeUi(view.node))
+  let pane = $state<ResponsePane>()
   let chosen = $state<Section>(kept.section)
   // Outcomes is a flow concept: it shows when a flow calls this request or the request has outcomes already.
   let usedInFlow = $state(false)
@@ -197,7 +201,7 @@
   const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
   const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
   const iconOf = (s: string) =>
-    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Connection: 'binding', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
+    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Connection: 'binding', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Fuzz: 'bug', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'codefile', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
   const configured = (s: string) => sectionConfigured(view, s)
   // The count badge: how many rows the section holds. Sections that are not lists keep the dot.
@@ -210,7 +214,8 @@
   })
   // The section, the hook mode and the replay bar are kept per node, so a tab switch (which remounts this) leaves them.
   let expectProblem = $state('') // what is wrong with the text typed in Expected status; '' when nothing is
-  const section = $derived(sections.includes(chosen) ? chosen : sections[0])
+  // A request nobody has chosen a section for opens on the one it is about (Go: vm.FirstSection), not on the first tab.
+  const section = $derived(sections.includes(chosen) ? chosen : sections.includes(view.sections.first) ? view.sections.first : sections[0])
   // The open menu: the Send button's (how to send) or the Save button's (versions).
   let menu = $state<'send' | 'save' | null>(null)
   // What is in the address box decides what the bar offers: named connections while it is empty, and, once there is an address,
@@ -606,7 +611,12 @@
       action: 'Save',
       tree: 'requests',
       name: { label: 'Name', initial: await RequestService.SuggestSavePath(node), required: true },
-      done: (row, name) => RequestService.SaveTo(node, row, name),
+      // Another request of the collection that does the same is asked about first: fold this one into it, or keep both.
+      done: async (row, name) => {
+        const dup = await RequestService.SaveDuplicate(node, row, name)
+        if (dup.found) ui.saveDuplicate = { node, row, name, dup }
+        else RequestService.SaveTo(node, row, name)
+      },
     }
   }
 
@@ -744,6 +754,23 @@
 
 <svelte:window {onkeydown} />
 
+{#snippet tools(kind: ConnectionKind)}
+  <!-- The controls that act on the address sit inside the field, at its right edge: the resolved address (on demand: only when
+       the URL has a {{variable}} or cannot be worked out), the connection check, the snippet and the chain builder. They are
+       Advanced only, except the check of a message, a database or a gRPC address. -->
+  <span class="tools">
+    {#if kind === 'http' && app.advanced}<span class="tool t-info"><ResolvedAddress {view} /></span>{/if}
+    {#if hasAddress && view.connection && (kind !== 'http' || app.advanced)}<span class="tool t-ok"><ConnectionTest {node} info={view.connection} {kind} /></span>{/if}
+    {#if app.advanced && hasAddress && view.snippet.text}
+      <span class="tool t-data"><IconButton icon="codefile" label={showSnippetLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} /></span>
+    {/if}
+    <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
+    {#if app.advanced && hasAddress && buildTarget}
+      <span class="tool t-warn"><IconButton icon="bulb" size="md" label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} /></span>
+    {/if}
+  </span>
+{/snippet}
+
 <div class="req" bind:clientWidth={reqWidth}>
   <header {onpaste} bind:this={headerEl}>
     <!-- The method and the address are one field: one outline and one focus ring around both. -->
@@ -751,6 +778,7 @@
     {#if view.kind === 'http'}
       <Dropdown title="Method" options={methodOptions} value={v.Method} onpick={pickMethod} />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url">
         <TemplateField
           value={view.fullUrl}
@@ -762,11 +790,8 @@
           suggest={(t, c) => RequestService.Suggest(node, t, c)}
         />
       </div>
-      <!-- On demand, not a row: shown only when the URL has a {{variable}} or cannot be worked out. -->
-      {#if app.advanced}
-        <ResolvedAddress {view} />
-        {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
-      {/if}
+      {@render tools('http')}
+      </div>
       {#if serverHasPassword(view.fullUrl)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}><Icon name="alert" size="xs" /> Password in the URL</span>
       {/if}
@@ -774,11 +799,13 @@
       {@const ab = view.async.block}
       <Dropdown title="Protocol" options={protocolOptions} value={ab.Protocol} onpick={(p) => RequestService.SetProtocol(node, p)} />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
         <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t })} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
       </div>
-      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} />{/if}
+      {@render tools('connect')}
+      </div>
     {:else if view.dataset}
       {@const db = view.dataset.block}
       {@const fileSource = isFileDriver(db.Driver)}
@@ -786,6 +813,7 @@
       <Dropdown title={fileSource ? 'File type' : 'Database'} options={view.dataset.drivers.filter((x) => isFileDriver(x.id) === fileSource).map((x) => ({ value: x.id, label: x.label, tone: protocolVerb(x.id) }))} value={db.Driver}
         onpick={(id) => RequestService.SetDataset(node, { ...db, Driver: id })} />
       {#if !hasAddress && offersConnections}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url">
         <TemplateField aria="Server" value={db.Server} placeholder={fileSource ? 'data/sales.csv (a file or a folder in the collection)' : db.Driver === 'sqlite' ? 'shop.db (a file in the collection)' : view.dataset.serverExample}
           oninput={(t) => RequestService.SetDataset(node, { ...db, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
@@ -796,7 +824,8 @@
           {#if fileSource}<Button type="button" title="Choose a folder of data files" onclick={() => pickDataPath(true)}>Folder…</Button>{/if}
         </span>
       {/if}
-      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind={fileSource ? 'file' : 'connect'} />{/if}
+      {@render tools(fileSource ? 'file' : 'connect')}
+      </div>
       {#if !fileSource && serverHasPassword(db.Server)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}><Icon name="alert" size="xs" /> Password in the file</span>
       {/if}
@@ -804,11 +833,13 @@
       {@const gb = view.grpc.block}
       <Verb verb="GRPC" />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={gb.Server} placeholder={'grpc://{{env.host}}:50051'} oninput={(t) => RequestService.SetGRPC(node, { ...gb, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
         <MethodPicker {node} info={view.grpc} />
       </div>
-      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="grpc" />{/if}
+      {@render tools('grpc')}
+      </div>
     {/if}
     {#if view.linkedWith}
       <!-- The address starts with this connection: changing the connection changes it here. -->
@@ -817,13 +848,6 @@
     {#if hookBadge(hooks)}
       {@const badge = hookBadge(hooks)!}
       <span class="hookbadge"><Button small title={badge.title} onclick={() => (hooks = 'all')}><Icon name="hooks" size="xs" /> {badge.text}</Button></span>
-    {/if}
-    {#if app.advanced && hasAddress && view.snippet.text}
-      <IconButton icon="code" label={showCodeLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} />
-    {/if}
-    <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
-    {#if app.advanced && hasAddress && buildTarget}
-      <IconButton icon="flow" size="md" label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} />
     {/if}
     <div class="send" class:cancel={view.sending} data-tone={view.sending ? 'send' : action.tone} style:--act={`var(--act-${action.tone})`}>
       <!-- One button for both, so its colour can change in place (a new element would have to appear at once). It keeps the
@@ -894,6 +918,7 @@
     </p>
   {/if}
   {#if matrixOpen}<RequestMatrix {node} onclose={() => (matrixOpen = false)} />{/if}
+  <RecordBar inline />
   {#if view.kind === 'http'}<ReplayBar path={view.replayPath} method={v.Method || 'GET'} open={replayOpen} onclose={() => (replayOpen = false)} />{/if}
 
   <div class="panels" class:stacked>
@@ -970,7 +995,7 @@
             {@const bodyFrom = origin?.fields.find((f) => f.section === 'body')}
             {#if bodyFrom}<p class="muted-note overlaynote">The example comes from the OpenAPI Overlay <code>{bodyFrom.file}</code>.</p>{/if}
             {#if view.bodyKind === 'text'}
-              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => setBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
+              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => setBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} onfixmark={(i) => void pane?.fixField(i)} cardNode={node}
                 suggest={(t, c) => RequestService.Suggest(node, t, c)} spans={(t) => RequestService.TemplateSpans(node, t)}
                 empty={{ tone: sectionTone('Body'), icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
               <!-- Always in the page, so a change in the text is announced (a region that appears with its text is not). -->
@@ -1102,6 +1127,8 @@
             <RequestExtras {view} which="snippet" />
           {:else if section === 'Examples'}
             <ExamplesTab {view} />
+          {:else if section === 'Fuzz'}
+            <FuzzTab {view} />
           {:else if section === 'Used by'}
             <RequestExtras {view} which="usedby" />
           {:else if section === 'Cookies'}
@@ -1128,7 +1155,7 @@
       {#if liveShown}
         <LivePanel live={live ?? { node, state: 'idle', error: '', target: '', canSend: false, prefill: '', dropped: 0, messages: [] }} {node} onback={() => (RequestService.LiveClear(node), (liveOn = false))} />
       {:else}
-        <ResponsePane {view} onchecks={() => (chosen = 'Assert')} onresend={() => void send()} onfield={(i) => (pinFocus = i)} onshowfield={(i) => ((chosen = 'Body'), (pinFocus = i))} />
+        <ResponsePane bind:this={pane} {view} onchecks={() => (chosen = 'Assert')} onresend={() => void send()} onfield={(i) => (pinFocus = i)} onshowfield={(i) => ((chosen = 'Body'), (pinFocus = i))} />
       {/if}
     </div>
   </div>
@@ -1148,16 +1175,34 @@
   /* The verb is as wide as its word (GET, DELETE, WEBSOCKET) with a little room: a fixed width left a gap after GET and not enough after DELETE. */
   .addr :global(.dd) { flex: none; }
   .addr :global(.dd .btn) { min-width: 64px; gap: var(--sp-2); background: none; border: 0; border-right: 1px solid var(--line); border-radius: var(--r-lg) 0 0 var(--r-lg); min-height: 36px; }
-  .addr > .url2 { padding-right: var(--sp-1-5); }
+  .addrfield > .url2 { padding-right: var(--sp-1-5); }
   /* Everything after the address (the resolved-address eye, the connection check, the code and chain controls, Send) is one step
      apart from its neighbour. Each used to bring its own space, and the eye, the chain control and Send had none on the side
      that touches the next. The SendLine bars are not part of it. */
-  .addr > .url ~ :global(:not(.track, .result)), .addr > .url2 ~ :global(:not(.track, .result)) { margin-left: var(--sp-1); }
+  .addr > .addrfield ~ :global(:not(.track, .result)) { margin-left: var(--sp-1); }
   /* A 24 px icon control has 4 px of room round its 16 px glyph, so 4 px between two of them is 12 px between their glyphs; Send is a
      solid shape with none, and 4 px made it 8 and look closer than the rest. Eight makes it 12 as well. */
-  .addr > .url ~ .send, .addr > .url2 ~ .send { margin-left: var(--sp-2); }
+  .addr > .addrfield ~ .send { margin-left: var(--sp-2); }
   /* Simple has none of those icon controls before Send: the address is what is next to it, and 4 px is as much as is round it on the other side. */
-  :global(:root[data-view='simple']) .addr > .url ~ .send, :global(:root[data-view='simple']) .addr > .url2 ~ .send { margin-left: var(--sp-1); }
+  :global(:root[data-view='simple']) .addr > .addrfield ~ .send { margin-left: var(--sp-1); }
+  /* The address and the controls that act on it (resolved address, connection check, snippet, chain builder) are one field: the
+     darker shade the address is typed on runs under the controls too, so they sit inside it at its right edge, and a hover
+     tints one in the accent colour. The address's own shade (TemplateField's) is turned off here: this one is the same colour.
+     Before: the shade was the address's alone, and the controls sat outside it on the bar. */
+  /* Not .field: the rule above clears every .field inside the bar, and this one is meant to keep its shade. */
+  .addrfield { flex: 1; min-width: 0; display: flex; align-items: center; background: var(--bg); border-radius: var(--r-md); }
+  .addrfield :global(.wrap:has(.hide)::before) { background: none; }
+  .tools { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); padding-right: var(--sp-1); }
+  /* Simple view has none of them: no empty strip at the end of the field. */
+  .tools:not(:has(button)) { display: none; }
+  /* Each control tints in a colour of its own on hover, in the theme's own colour (4.5:1 or better on the field in every theme): the eye is info (blue), the
+     connection check ok (green), the snippet data (purple) and the chain builder warn (amber). */
+  .tool { display: inline-flex; align-items: center; }
+  .t-info { --tone: var(--info); --tone-t: var(--info-t); }
+  .t-ok { --tone: var(--ok); --tone-t: var(--ok-t); }
+  .t-data { --tone: var(--data); --tone-t: var(--data-t); }
+  .t-warn { --tone: var(--warn); --tone-t: var(--warn-t); }
+  .tool :global(.iconbtn:hover:not(:disabled)) { color: var(--tone); background: var(--tone-t); }
   .url { flex: 1; min-width: 0; }
   .pick { display: flex; gap: var(--sp-1); padding-right: var(--sp-1-5); }
   .url2 { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1-5); }

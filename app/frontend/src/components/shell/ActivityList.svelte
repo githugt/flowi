@@ -7,7 +7,6 @@
   import { onMount } from 'svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import Icon from '../display/Icon.svelte'
   import Verb from '../display/Verb.svelte'
   import LiveMark from '../display/LiveMark.svelte'
   import { app } from '$lib/app/app.svelte'
@@ -40,7 +39,7 @@
 </script>
 
 {#snippet stopButton(item: ActivityItem)}
-  <Button small variant="danger" disabled={hub.stopping.includes(item.id)} aria-label="{STOP_WORDS[item.stop]} {item.name}" onclick={() => hub.stop(item)}>{#if item.stop !== 'disconnect' && !hub.stopping.includes(item.id)}<Icon name="stop" size="xs" />{/if}{hub.stopping.includes(item.id) ? 'Stopping…' : STOP_WORDS[item.stop]}</Button>
+  <IconButton stop icon="stop" size="xs" disabled={hub.stopping.includes(item.id)} label="{STOP_WORDS[item.stop]} {item.name}" hint={hub.stopping.includes(item.id) ? 'Stopping…' : `${STOP_WORDS[item.stop]} ${item.name}`} onclick={() => hub.stop(item)} />
 {/snippet}
 
 <div class="act" class:compact>
@@ -49,11 +48,10 @@
     <div class="arow" role="presentation" in:row={{ quiet: !life.open }} out:row use:arrived={{ quiet: !life.open }} onclick={(e) => rowClick(e, item.node, item.name)}>
       <span class="ind"><LiveMark kind="spin" /></span>
       <span class="vb">{#if item.verb}<Verb verb={item.verb} compact short />{/if}</span>
-      <span class="name">{item.name}</span>
+      <span class="nm"><span class="name">{item.name}</span>{@render stopButton(item)}</span>
       <span class="sub">{#each rowNote(item, hub.elapsed(item.since)) as p}{#if p.b}<b>{p.t}</b>{:else}{p.t}{/if}{/each}</span>
       <span class="acts">
         <Button small aria-label="{item.kind === 'send' ? 'Open' : 'Show'} {item.name}" onclick={() => go(item.node, item.name)}>{item.kind === 'send' ? 'Open' : 'Show'}</Button>
-        {@render stopButton(item)}
       </span>
     </div>
   {:else}
@@ -73,12 +71,11 @@
       <div class="arow" class:unread={!!item.unread && !item.paused} role="presentation" in:row={{ quiet: !life.open }} out:row use:arrived={{ quiet: !life.open }} onclick={(e) => rowClick(e, item.node, item.name)}>
         <span class="ind"><LiveMark kind={item.kind === 'stream' ? 'info' : 'ok'} /></span>
         <span class="vb">{#if item.verb}<Verb verb={item.verb} compact short />{/if}</span>
-        <span class="name">{item.name}</span>
+        <span class="nm"><span class="name">{item.name}</span>{@render stopButton(item)}</span>
         <span class="sub">{#each rowNote(item, hub.elapsed(item.since)) as p}{#if p.b}<b>{p.t}</b>{:else}{p.t}{/if}{/each}</span>
         <span class="acts">
           {#if item.unread && !item.paused}<span class="new" title="Messages not seen yet">{item.unread} new</span>{/if}
           {#if item.pausable}<IconButton icon={item.paused ? 'play' : 'pause'} size="xs" label="{item.paused ? 'Resume the list of' : 'Pause the list of'} {item.name}" hint={item.paused ? 'Let the list move again, with the messages that came meanwhile' : 'Pause the list (the connection stays, messages wait)'} onclick={() => hub.togglePause(item)} />{/if}
-          {@render stopButton(item)}
         </span>
       </div>
     {/each}
@@ -107,8 +104,8 @@
   h4 .count { margin-left: 0; }
   h4 .flex { flex: 1; }
   h4 :global(button) { letter-spacing: 0; text-transform: none; font-weight: var(--fw-strong); }
-  .arow { display: grid; grid-template-columns: 22px 78px minmax(110px, 190px) 1fr auto; align-items: center; gap: var(--sp-2-5); padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid transparent; }
-  .compact .arow { grid-template-columns: 22px 70px minmax(100px, 150px) 1fr auto; }
+  .arow { display: grid; grid-template-columns: 22px 78px minmax(130px, 220px) 1fr auto; align-items: center; gap: var(--sp-2-5); padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid transparent; }
+  .compact .arow { grid-template-columns: 22px 70px minmax(120px, 180px) 1fr auto; }
   .arow:not(.empty) { cursor: pointer; }
   .arow:hover { background: var(--tint-hover); }
   .arow.empty:hover { background: none; }
@@ -116,7 +113,9 @@
   /* The verb fills its column, as the mockup's pill does. */
   .vb { display: flex; }
   .vb :global(.verb) { flex: 1; }
-  .name { font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The stop sits next to the name it stops, not at the far end of the row. */
+  .nm { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+  .name { min-width: 0; font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .arow.unread .name::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: var(--sp-1-5); border-radius: 50%; background: var(--info); vertical-align: middle; }
   .sub { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub b { color: var(--text); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }

@@ -26,6 +26,9 @@ func stepBuilders() map[model.NodeType]stepBuilder {
 		"batch":        loopCard,
 		"run_till":     loopCard,
 		"parallel":     groupCard,
+		"try":          tryCard,
+		"compare":      compareCard,
+		"approve":      approveCard,
 		"delay":        waitCard,
 		"log":          outputCard,
 		"save":         outputCard,
@@ -260,6 +263,47 @@ func groupCard(n model.Node, _ Facts) Card {
 	}
 	c := Card{Subline: subline, Ports: donePorts()}
 	c.Rows = []Row{row("steps", "lane", count(len(n.Branches), "branch", "branches"))}
+	return c
+}
+
+// tryCard says what the step does about a failure: the three lanes are drawn on the canvas, so the card only names
+// what each is for.
+func tryCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: "if a step fails, catch it", Ports: donePorts()}
+	has := func(id string) bool {
+		for _, b := range n.Branches {
+			if b.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("catch") && has("finally"):
+		c.Subline = "catch a failure, then always finish"
+	case has("catch"):
+		c.Subline = "catch a failure"
+	case has("finally"):
+		c.Subline = "always finish"
+	}
+	return c
+}
+
+// compareCard shows what is compared with what.
+func compareCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: "two values", Ports: donePorts()}
+	if a, b := param(n, "a"), param(n, "b"); a != "" || b != "" {
+		c.Rows = append(c.Rows, row("checks", "checks", a+" ↔ "+b))
+	}
+	return c
+}
+
+// approveCard shows the question the person will be asked.
+func approveCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: "waits for a person", Ports: donePorts()}
+	if m := param(n, "message"); m != "" {
+		c.Rows = append(c.Rows, row("values", "values", m))
+	}
 	return c
 }
 

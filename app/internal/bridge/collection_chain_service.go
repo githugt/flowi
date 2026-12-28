@@ -26,6 +26,12 @@ type ChainChoices struct {
 	Each     string            `json:"each"`     // run once for each row of this request, by path; "" for a single run
 	Check    string            `json:"check"`    // what checks a change: a request by path, "none", or "" for the builder's pick
 	Trigger  string            `json:"trigger"`  // what causes what is waited for: a request by path, "none", or ""
+	Shape    string            `json:"shape"`    // how it runs: "" once, "pages" or "poll" (each is Each); see collection_chain_shapes.go
+	Cover    string            `json:"cover"`    // what surrounds it: "", "child" (its parent first) or "lifecycle" (create, read, update, delete)
+	PageIn   string            `json:"pageIn"`   // for pages: the input that says which page; "" for the builder's pick
+	PageStop string            `json:"pageStop"` // for pages: the field of the answer that says it was the last; "none" to stop on an empty page, "" for the builder's pick
+	PollOn   string            `json:"pollOn"`   // for poll: the field of the answer to look at; "" for the builder's pick
+	PollIs   string            `json:"pollIs"`   // for poll: the value that means ready; "" for the builder's pick
 }
 
 // ChainPlan is the dialog's whole picture: the chain, the flow it would write and what stands in the way.
@@ -175,11 +181,16 @@ func chainFlow(c model.Collection, chain Chain, name string) model.Flow {
 			eachID = step.ID
 		}
 		node := chainNode(byPath[step.Request], step)
-		if step.Loop {
+		switch {
+		case step.Loop:
 			loop = append(loop, node)
-			continue
+		case step.Page && chain.Pages != nil:
+			f.Nodes = append(f.Nodes, pagesNodes(pagesSpecOf(chain), node, ids)...)
+		case step.Poll && chain.Poll != nil:
+			f.Nodes = append(f.Nodes, pollNode(pollSpec{Request: chain.Poll.Request, Field: chain.Poll.Field, Value: chain.Poll.Value}, node, ids))
+		default:
+			f.Nodes = append(f.Nodes, node)
 		}
-		f.Nodes = append(f.Nodes, node)
 	}
 	if len(loop) > 0 {
 		over := "{{nodes." + eachID + "." + bodyExpr(chain.eachList) + "}}"

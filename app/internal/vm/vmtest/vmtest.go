@@ -21,8 +21,10 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/grpcx"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
+	"github.com/githugt/flowi/lib/serve/recording"
 	"github.com/githugt/flowi/lib/serve/replay"
 	"github.com/githugt/flowi/lib/serve/scheduler"
 
@@ -65,12 +67,30 @@ type Backend struct {
 	SaveErr           error
 	SaveFlowErr       error // fails SaveFlow alone, so the requests saved before it are saved
 	ForwardTargetList []flowi.ForwardTarget
-	ActivityResult    flowi.Activity // what RequestActivity and FlowActivity return
-	NextSend          *Sending
-	TakenExamples     map[string]bool   // example names ExampleTaken says are taken
-	SharedEnvs        map[model.ID]bool // collections whose environments folder already holds the shared environment
-	ShareNotes        []string          // what ShareEnvironment says to tell the person
-	EnvGroups         []string          // the groups made on their own, as workspace.yaml lists them; the environments' own come on top
+	// Recording: what KeepRecording was given (KeptRecordings), the error it returns, and the endpoints KnownEndpoints knows ("GET /orders").
+	KeptRecordings    []importers.Result
+	KeepErr           error
+	KnownEndpointList []string
+	// SavedEndpointList is the requests SavedEndpoints finds, by "GET /orders"; PathList the paths RequestPaths lists; KeptChanges
+	// the changes each KeepRecording was given; ChangeLines what PreviewChanges says; UndoneRecordings what
+	// UndoChanges was given, and UndoErr what it returns.
+	SavedEndpointList map[string]recording.SavedRef
+	PathList          []string
+	KeptChanges       [][]importers.Change
+	ChangeLines       []string
+	// DuplicateFound is what DuplicateOf says the collection has (no Base: nothing), DuplicateID the request ApplyChange
+	// reports changing, and AppliedSaves the changes it was given.
+	DuplicateFound   flowi.Duplicate
+	DuplicateID      model.ID
+	AppliedSaves     []importers.Change
+	UndoneRecordings []flowi.AppliedChanges
+	UndoErr          error
+	ActivityResult   flowi.Activity // what RequestActivity and FlowActivity return
+	NextSend         *Sending
+	TakenExamples    map[string]bool   // example names ExampleTaken says are taken
+	SharedEnvs       map[model.ID]bool // collections whose environments folder already holds the shared environment
+	ShareNotes       []string          // what ShareEnvironment says to tell the person
+	EnvGroups        []string          // the groups made on their own, as workspace.yaml lists them; the environments' own come on top
 	// SendFor, when set, answers each Send from its options (a request matrix needs a different outcome per cell).
 	SendFor      func(flowi.SendOptions) (*Sending, error)
 	SendErr      error
@@ -110,11 +130,13 @@ type Backend struct {
 	NextRun        *Running
 	Check          Checks // canned answers for coverage, spec impact, access and drift
 	// RunFor, when set, answers each RunFlow from its options (a matrix needs a different outcome per cell).
-	RunFor         func(flowi.RunOptions) (*Running, error)
-	LastRunOptions flowi.RunOptions   // the options of the latest RunFlow
-	LastRunContext context.Context    // the context of the latest RunFlow: a test can see whether the run was cancelled
-	RunOptionsLog  []flowi.RunOptions // the options of every RunFlow, in order
-	ImpactReport   analysis.Report
+	RunFor          func(flowi.RunOptions) (*Running, error)
+	LoadFor         func(flowi.LoadOptions) (flowi.LoadResult, error)
+	LastLoadOptions flowi.LoadOptions
+	LastRunOptions  flowi.RunOptions   // the options of the latest RunFlow
+	LastRunContext  context.Context    // the context of the latest RunFlow: a test can see whether the run was cancelled
+	RunOptionsLog   []flowi.RunOptions // the options of every RunFlow, in order
+	ImpactReport    analysis.Report
 	// SaveGate, when set, makes SaveFlow wait for it to close.
 	SaveGate chan struct{}
 	// DiskSum is what FlowSum reports; SaveFlow refuses a save whose expected sum differs from it (when both are set).

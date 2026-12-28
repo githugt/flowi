@@ -15,7 +15,7 @@ export type ActivityKind = 'connection' | 'stream' | 'flow' | 'send' | 'service'
  * How a row is stopped: the same calls as the buttons in its own tab (Disconnect, the flow's Cancel, the send's Cancel),
  * and the Stop of the replayer's and the schedules' own screens.
  */
-export type ActivityStop = 'disconnect' | 'cancel-flow' | 'cancel-send' | 'stop-replayer' | 'stop-schedules'
+export type ActivityStop = 'disconnect' | 'cancel-flow' | 'cancel-send' | 'stop-replayer' | 'stop-recorder' | 'stop-schedules'
 
 export interface ActivityItem {
   /** Unique across kinds: one row per tab. */
@@ -137,6 +137,10 @@ export function serviceItems(s: ServiceState): ActivityItem[] {
   const out: ActivityItem[] = []
   if (s.replayer.state === 'running') {
     out.push({ id: 'service:replayer', kind: 'service', node: 'screen:replayer', name: 'Replayer', state: 'Running', detail: s.replayer.addr ? `Answering calls on ${s.replayer.addr}` : 'Answering calls', stop: 'stop-replayer' })
+  }
+  if (s.recorder.state === 'recording') {
+    const n = s.recorder.counts.calls
+    out.push({ id: 'service:recorder', kind: 'service', node: 'screen:record', name: 'Recorder', state: s.recorder.paused ? 'Paused' : 'Recording', detail: `${n} call${n === 1 ? '' : 's'} caught${s.recorder.addr ? ` on ${s.recorder.addr}` : ''}`, stop: 'stop-recorder' })
   }
   if (s.schedules.state === 'running') {
     const due = s.schedules.upcoming

@@ -8,6 +8,7 @@ package bridge
 // RunnerRow is one step of the list.
 type RunnerRow struct {
 	ID    string `json:"id"`
+	Node  string `json:"node"` // its id in the flow that runs: what a load test limit names ("create:p95<300ms")
 	Name  string `json:"name"`
 	Verb  string `json:"verb"`
 	On    bool   `json:"on"`

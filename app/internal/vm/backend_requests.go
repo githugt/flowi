@@ -8,6 +8,7 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/dataset"
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -36,6 +37,10 @@ type RequestsBackend interface {
 	// DuplicateRequestTo copies a request to path in another (or the same) collection.
 	DuplicateRequestTo(t flowi.RequestTarget, to model.ID, path string) (flowi.RequestTarget, error)
 	DeleteRequest(t flowi.RequestTarget) error
+	// DuplicateOf says whether the collection has a request that does what req does, for one about to be saved at path.
+	DuplicateOf(collection model.ID, req model.Request, path string) (flowi.Duplicate, bool)
+	// ApplyChange does one change to a request the collection has, and says what it did and the id of that request.
+	ApplyChange(collection model.ID, ch importers.Change) (flowi.AppliedChanges, model.ID)
 	// DeleteRequestToTrash and DeleteFlowToTrash remove an item the way the tree does: into the trash, from where
 	// RestoreFromTrash puts it back where it was.
 	DeleteRequestToTrash(t flowi.RequestTarget) (flowi.TrashedItem, error)

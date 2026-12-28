@@ -71,11 +71,13 @@ func TypeIDs() []string {
 	return []string{TypeHTTP, TypeGraphQL, TypeGRPC, TypeMessage, TypeDB, TypeFile}
 }
 
-// TypeIcon is the icon a type is drawn with.
+// TypeIcon is the icon a type is drawn with. HTTP is the "www" mark; the globe is the Connections picker and screen,
+// which an HTTP request has next to its address.
+// Before: HTTP was the globe, the same mark as the connections beside its address.
 func TypeIcon(id string) string {
 	switch id {
 	case TypeHTTP:
-		return "globe"
+		return "www"
 	case TypeGraphQL:
 		return "graphql"
 	case TypeGRPC:

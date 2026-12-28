@@ -57,6 +57,28 @@ type ImportFileView struct {
 	Verb string `json:"verb"`
 }
 
+// ImportDupView is a request of the preview that the collection already has, and what is chosen for it.
+type ImportDupView struct {
+	Rel      string `json:"rel"`
+	Name     string `json:"name"`
+	BaseName string `json:"baseName"`
+	// SamePath says the collection's request is the file the import writes: a re-import. Then Action "" follows the
+	// choice for files that exist.
+	SamePath bool `json:"samePath"`
+	// Action is leave, separate, version, scenario or overwrite; Proposed is what the comparison suggested and Why what
+	// differs, in words.
+	Action   string `json:"action"`
+	Proposed string `json:"proposed"`
+	Why      string `json:"why"`
+}
+
+// ImportChange says what an action chosen for a duplicate would do to a request the collection has.
+type ImportChange struct {
+	Request string   `json:"request"`
+	Action  string   `json:"action"`
+	Lines   []string `json:"lines"`
+}
+
 // ImportView is the import wizard.
 type ImportView struct {
 	Kinds []ImportKindView `json:"kinds"`
@@ -96,6 +118,11 @@ type ImportView struct {
 	Wrote   int      `json:"wrote"`
 	// Detected says what the source was recognised as ("OpenAPI 3.1.0"), when it was and the kind was set from it.
 	Detected string `json:"detected,omitempty"`
+	// Duplicates are the requests of the preview that the collection already has. Undoable says the last import
+	// changed requests it had and they can be put back; Notice says what Undo did.
+	Duplicates []ImportDupView `json:"duplicates"`
+	Undoable   bool            `json:"undoable"`
+	Notice     string          `json:"notice,omitempty"`
 }
 
 // ImportService is the import wizard.
@@ -222,6 +249,32 @@ func (s *ImportService) Import(existing string, partial bool) {
 	s.app.actor.Do(func() { s.vm.Import(mode, partial) })
 }
 
+// SetAction chooses what is done with a duplicate request of the preview: leave, separate, version, scenario or
+// overwrite; "" for one at the same path follows the choice for files that exist.
+func (s *ImportService) SetAction(rel, action string) {
+	s.app.actor.Do(func() { s.vm.SetAction(rel, action) })
+}
+
+// SetActionAll chooses the same action for every duplicate; one it does not fit keeps what it had.
+func (s *ImportService) SetActionAll(action string) {
+	s.app.actor.Do(func() { s.vm.SetActionAll(action) })
+}
+
+// Changes says what the actions chosen would change in the requests the collection has. Nothing is written.
+func (s *ImportService) Changes() []ImportChange {
+	var plan flowi.ImportPlan
+	var actions map[string]string
+	s.app.actor.Do(func() { plan, actions = s.vm.PlanActions() })
+	out := []ImportChange{}
+	for _, l := range s.app.backend.PreviewImportActions(plan, actions) {
+		out = append(out, ImportChange{Request: l.Request, Action: l.Action, Lines: append([]string{}, l.Lines...)})
+	}
+	return out
+}
+
+// Undo puts back the requests the last import replaced, and takes away the versions it added.
+func (s *ImportService) Undo() { s.app.actor.Do(s.vm.Undo) }
+
 func (s *ImportService) view() ImportView {
 	w := s.vm
 	v := ImportView{
@@ -234,6 +287,11 @@ func (s *ImportService) view() ImportView {
 	v.Target = s.vm.TargetName()
 	v.TargetRow = targetRow(s.app.workspace, w.Collection(), w.Folder())
 	v.Previewed = w.Summary() != "" // the summary exists once a preview is shown
+	v.Duplicates = []ImportDupView{}
+	for _, d := range w.Duplicates() {
+		v.Duplicates = append(v.Duplicates, ImportDupView{Rel: d.Rel, Name: d.Name, BaseName: d.BaseName, SamePath: d.SamePath, Action: d.Action, Proposed: d.Proposed, Why: d.Why})
+	}
+	v.Undoable, v.Notice = w.Undoable(), w.Notice()
 	for _, k := range flowi.ImportKinds() {
 		v.Kinds = append(v.Kinds, ImportKindView{ID: string(k.Kind), Label: k.Label, Group: k.Group, Source: string(k.Source), Overlay: vm.SupportsOverlay(k.Kind)})
 	}

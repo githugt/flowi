@@ -22,11 +22,9 @@
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { isDangerLabel } from '$lib/menu/menudanger'
   import Toasts from '../display/Toasts.svelte'
+  import ApprovalDialog from '../run/ApprovalDialog.svelte'
   import CommandPalette from '../shell/CommandPalette.svelte'
   import BlueprintDialog from '../dialogs/BlueprintDialog.svelte'
-  import ChainDialog from '../flow/ChainDialog.svelte'
-  import RunInCiDialog from '../run/RunInCiDialog.svelte'
-  import ConflictDialog from '../dialogs/ConflictDialog.svelte'
   import ShortcutsDialog from '../shell/ShortcutsDialog.svelte'
   import MoveDialog from '../dialogs/MoveDialog.svelte'
   import NewCollectionDialog from '../dialogs/NewCollectionDialog.svelte'
@@ -35,6 +33,7 @@
   import LabelsDialog from '../dialogs/LabelsDialog.svelte'
   import LabelsManyDialog from '../dialogs/LabelsManyDialog.svelte'
   import PlaceDialog from '../dialogs/PlaceDialog.svelte'
+  import SaveDuplicateDialog from '../dialogs/SaveDuplicateDialog.svelte'
   import SignInDialog from '../dialogs/SignInDialog.svelte'
   import Dropdown from '../ui/Dropdown.svelte'
   import { protocolVerb } from '$lib/ui/verbs'
@@ -126,10 +125,11 @@
 {/if}
 
 <BlueprintDialog />
-{#if ui.chain}<ChainDialog ask={ui.chain} />{/if}
+<!-- The three below open on a click and are large: each is a chunk of its own, fetched when it first opens. -->
+{#if ui.chain}{#await import('../flow/ChainDialog.svelte') then m}<m.default ask={ui.chain} />{/await}{/if}
 {#if ui.shortcuts}<ShortcutsDialog onclose={() => (ui.shortcuts = false)} />{/if}
-{#if ui.conflict}<ConflictDialog node={ui.conflict} onclose={() => (ui.conflict = null)} />{/if}
-{#if ui.runInCi}<RunInCiDialog nodes={ui.runInCi.nodes} env={ui.runInCi.env} onclose={() => (ui.runInCi = null)} />{/if}
+{#if ui.conflict}{#await import('../dialogs/ConflictDialog.svelte') then m}<m.default node={ui.conflict} onclose={() => (ui.conflict = null)} />{/await}{/if}
+{#if ui.runInCi}{#await import('../run/RunInCiDialog.svelte') then m}<m.default nodes={ui.runInCi.nodes} env={ui.runInCi.env} onclose={() => (ui.runInCi = null)} />{/await}{/if}
 <MoveDialog />
 <NewCollectionDialog />
 <WorkspacesDialog />
@@ -137,8 +137,10 @@
 <LabelsDialog />
 <LabelsManyDialog />
 <PlaceDialog />
+<SaveDuplicateDialog />
 <SignInDialog />
 
+<ApprovalDialog />
 <CommandPalette />
 <Toasts />
 

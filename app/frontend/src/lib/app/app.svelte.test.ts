@@ -644,3 +644,52 @@ describe('the trash rules', () => {
     expect(src).toContain('this.noteTrashRules(v)') // applySettings, the one place every settings view goes through
   })
 })
+
+// Before: closing the Record tab while a recording waited for review left the recording in Go, so the tab opened again on
+// the same review, and an empty one could only be left by restarting Flowi.
+describe('closing the Record tab', () => {
+  async function openReview(requests: number) {
+    const w = await freshWindow()
+    quietStart()
+    await w.app.init()
+    w.app.tabs = []
+    w.app.openScreen('screen:record', 'Record')
+    fake.emit('recorder', { state: 'review', addr: '', paused: false, counts: { calls: requests, requests, known: 0, ignored: 0, unsupported: 0, failed: 0, secrets: 0, dropped: 0 } })
+    return w
+  }
+
+  it('should throw away a recording with nothing in it and close at once', async () => {
+    const { app, ui } = await openReview(0)
+
+    await app.requestClose('screen:record')
+
+    expect(fake.called('RecorderService.Discard')).toBe(true)
+    expect(ui.dialog).toBeNull()
+    expect(app.tabs).toEqual([])
+  })
+
+  it('should ask before throwing away requests that were not kept, and keep the tab until the answer', async () => {
+    const { app, ui } = await openReview(3)
+
+    await app.requestClose('screen:record')
+    const asked = ui.dialog
+    const stillOpen = app.tabs.map((t) => t.node)
+    if (asked?.kind !== 'confirm') throw new Error('no confirm dialog')
+    await asked.done()
+
+    expect(asked.title).toBe('Discard this recording?')
+    expect(stillOpen).toEqual(['screen:record'])
+    expect(fake.called('RecorderService.Discard')).toBe(true)
+    expect(app.tabs).toEqual([])
+  })
+
+  it('should close without discarding while a recording runs, which goes on under the bar', async () => {
+    const { app } = await openReview(0)
+    fake.emit('recorder', { state: 'recording', addr: '127.0.0.1:8787', paused: false, counts: { calls: 2, requests: 1, known: 0, ignored: 0, unsupported: 0, failed: 0, secrets: 0, dropped: 0 } })
+
+    await app.requestClose('screen:record')
+
+    expect(fake.called('RecorderService.Discard')).toBe(false)
+    expect(app.tabs).toEqual([])
+  })
+})

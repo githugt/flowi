@@ -34,7 +34,7 @@ export function colourToken(type: string, colour?: string): string {
 /** A step type's category colour token. */
 export function categoryToken(type: string): string {
   if (['request', 'subflow', 'fetch', 'webhook'].includes(type)) return '--request'
-  if (['condition', 'batch', 'run_till', 'parallel'].includes(type)) return '--container'
+  if (['condition', 'batch', 'run_till', 'parallel', 'try'].includes(type)) return '--container'
   if (['stop'].includes(type)) return '--fail'
   if (type === 'loop_control') return '--container'
   return '--action'
@@ -47,7 +47,7 @@ export function categoryToken(type: string): string {
 export function typeLabel(type: string): string {
   const labels: Record<string, string> = {
     request: 'Request', fetch: 'Request', webhook: 'Request', subflow: 'Flow', set: 'Set value', assert: 'Check',
-    condition: 'Route', batch: 'Loop', run_till: 'Loop', parallel: 'Group', delay: 'Wait',
+    condition: 'Route', batch: 'Loop', run_till: 'Loop', parallel: 'Group', try: 'Try / catch', compare: 'Compare', approve: 'Pause for approval', delay: 'Wait',
     log: 'Output', save: 'Output', digest: 'Output', stop: 'Stop', loop_control: 'Loop control', close: 'Close connections', note: 'Note',
   }
   return labels[type] ?? type
@@ -57,7 +57,7 @@ export function typeLabel(type: string): string {
 export function typeIcon(type: string): string {
   const icons: Record<string, string> = {
     request: 'send', subflow: 'flow', fetch: 'globe', webhook: 'hook', set: 'variables', assert: 'assert',
-    condition: 'usedby', batch: 'repeat', run_till: 'loop', parallel: 'list', delay: 'clock',
+    condition: 'usedby', batch: 'repeat', run_till: 'loop', parallel: 'list', try: 'usedby', compare: 'assert', approve: 'clock', delay: 'clock',
     log: 'log', save: 'save', digest: 'chart', stop: 'stop', loop_control: 'skip-next', close: 'close', note: 'note',
   }
   return icons[type] ?? 'list'

@@ -17,7 +17,7 @@
   import { ui } from '$lib/app/ui.svelte'
   import { app } from '$lib/app/app.svelte'
   import { DEFAULT_EXISTING, EXISTING_CHOICES, groupKinds } from '$lib/collection/importkinds'
-  import { groupFiles, importLabel, previewState, supportingFiles, type ExistingMode } from '$lib/collection/importpreview'
+  import { allDuplicateOptions, changesExisting, duplicateNote, duplicateOptions, duplicatesByRel, groupFiles, importLabel, previewState, supportingFiles, type ExistingMode } from '$lib/collection/importpreview'
   import { nodeById, collectionRoot, firstOfKind } from '$lib/tree/treewalk'
 
   // The preview is of the source chosen or pasted: it appears by itself a moment after the source, the kind, the
@@ -33,6 +33,20 @@
   const shown = $derived(view ? previewState(view) : 'waiting')
   const groups = $derived(groupFiles(view?.files ?? [], existing as ExistingMode))
   const supporting = $derived(supportingFiles(view?.files ?? []))
+  const duplicates = $derived(view?.duplicates ?? [])
+  const dupByRel = $derived(duplicatesByRel(duplicates))
+
+  // Importing that changes a request the collection has says first what it would change; the import can be undone after.
+  async function doImport() {
+    if (!view) return
+    const partial = view.skipped > 0
+    if (!changesExisting(duplicates)) return void ImportService.Import(existing, partial)
+    const changes = await ImportService.Changes().catch(() => [])
+    if (!changes.length) return void ImportService.Import(existing, partial)
+    const verb = (a: string) => (a === 'overwrite' ? 'Replace' : a === 'version' ? 'Add a version to' : 'Add a scenario to')
+    const text = changes.map((c) => `${verb(c.action)} ${c.request}${c.lines.map((l) => `\n   · ${l}`).join('')}`).join('\n')
+    ui.confirm('Change requests you have?', `${text}\n\nYou can undo this right after.`, () => void ImportService.Import(existing, partial), 'Import', false)
+  }
   // Where to go next once an import is done: the first request of the place it went into.
   const firstRequest = $derived.by(() => {
     if (!view?.done || !view.wrote) return undefined
@@ -164,11 +178,29 @@
         <h4>What does not carry over</h4>
         <ul>{#each view.lossy as l}<li>{l}</li>{/each}</ul>
       {/if}
+      {#if duplicates.length > 1}
+        <Field label={`${duplicates.length} requests do what ones you have do`}>
+          <Select size="sm" label="What to do with all of them" value="" onchange={(ev) => { ImportService.SetActionAll(ev.currentTarget.value); ev.currentTarget.value = '' }}>
+            <option value="">Choose for all…</option>
+            {#each allDuplicateOptions as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+          </Select>
+        </Field>
+      {/if}
       {#each groups as g (g.kind)}
         <h4>{g.title} ({g.entries.length})</h4>
         <ul class="entries" aria-label={g.title}>
           {#each g.entries as e (e.path)}
-            <li>{#if e.verb}<Verb verb={e.verb} />{/if}<span class="ename">{e.name}</span><span class="epath">{e.path}</span><span class="enote {e.tone}">{e.note}</span></li>
+            {@const dup = dupByRel.get(e.rel)}
+            <li>{#if e.verb}<Verb verb={e.verb} />{/if}<span class="ename">{e.name}</span><span class="epath">{e.path}</span><span class="enote {e.tone}">{e.note}</span>
+              {#if dup}
+                <div class="dup">
+                  <span class="dupnote"><Icon name="alert" size="xs" /> {duplicateNote(dup)}</span>
+                  <Select size="sm" label="What to do with {e.name}" value={dup.action} onchange={(ev) => ImportService.SetAction(dup.rel, ev.currentTarget.value)}>
+                    {#each duplicateOptions(dup) as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+                  </Select>
+                </div>
+              {/if}
+            </li>
           {/each}
         </ul>
       {/each}
@@ -199,8 +231,8 @@
         </Field>
       {/if}
       <div class="actions">
-        <Button variant="primary" disabled={!view.canImport} onclick={() => ImportService.Import(existing, view!.skipped > 0)}>
-          {importLabel(view.files, existing as ExistingMode, view.skipped)}
+        <Button variant="primary" disabled={!view.canImport} onclick={doImport}>
+          {importLabel(view.files, existing as ExistingMode, view.skipped, duplicates)}
         </Button>
       </div>
     {:else}
@@ -209,7 +241,9 @@
           <strong>{view.done}</strong>
           {#if view.notes.length}<ul class="notes">{#each view.notes as n}<li>{n}</li>{/each}</ul>{/if}
           {#if view.details.length}<ul class="details">{#each view.details as d}<li>{d}</li>{/each}</ul>{/if}
+          {#if view.notice}<div class="muted">{view.notice}</div>{/if}
         </div>
+        {#if view.undoable}<Button small onclick={() => ImportService.Undo()} title="Put back what was replaced and take away the versions that were added">Undo</Button>{/if}
       </div>
       <div class="actions">
         {#if firstRequest}<Button variant="primary" onclick={() => app.open(firstRequest!)}>Open {firstRequest.label}</Button>{/if}
@@ -251,6 +285,9 @@
   .ename { grid-column: 2; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
   .epath { font: var(--fs-sm) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
   .enote { font-size: var(--fs-sm); white-space: nowrap; }
+  /* A request the collection has: what it duplicates, and the choice, under the request's own columns. */
+  .dup { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+  .dupnote { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--warn); font-size: var(--fs-sm); }
   .enote.ok { color: var(--ok); }
   .enote.warn { color: var(--warn); }
   .enote.muted { color: var(--muted); }

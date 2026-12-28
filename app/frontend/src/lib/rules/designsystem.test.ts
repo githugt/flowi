@@ -44,6 +44,7 @@ const BASELINE: Record<string, [number, number, number]> = {
   'Modal.svelte': [0, 1, 0],
   'MoveDialog.svelte': [1, 0, 0],
   'OutcomesEditor.svelte': [5, 0, 0],
+  'PastRuns.svelte': [1, 0, 0], // a bar of the strip: the bar is the button, a shape and a time, not a labelled control
   'OutputDock.svelte': [2, 0, 0],
   'PasteOffer.svelte': [1, 0, 0],
   'PlaceDialog.svelte': [1, 0, 0],

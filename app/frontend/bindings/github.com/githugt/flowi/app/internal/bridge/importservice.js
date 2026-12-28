@@ -16,6 +16,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
+ * Changes says what the actions chosen would change in the requests the collection has. Nothing is written.
+ * @returns {$CancellablePromise<$models.ImportChange[]>}
+ */
+export function Changes() {
+    return $Call.ByID(2056343347).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * Import writes the previewed files. existing is refuse, overwrite or skip;
  * partial imports the rest when some items cannot be imported.
  * @param {string} existing
@@ -62,6 +72,26 @@ export function Preview() {
  */
 export function PreviewPasted(kind, text, node) {
     return $Call.ByID(3552282619, kind, text, node);
+}
+
+/**
+ * SetAction chooses what is done with a duplicate request of the preview: leave, separate, version, scenario or
+ * overwrite; "" for one at the same path follows the choice for files that exist.
+ * @param {string} rel
+ * @param {string} action
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetAction(rel, action) {
+    return $Call.ByID(713200852, rel, action);
+}
+
+/**
+ * SetActionAll chooses the same action for every duplicate; one it does not fit keeps what it had.
+ * @param {string} action
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetActionAll(action) {
+    return $Call.ByID(2865997935, action);
 }
 
 /**
@@ -134,9 +164,19 @@ export function StartOver() {
  */
 export function State() {
     return $Call.ByID(2555709435).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
 }
 
+/**
+ * Undo puts back the requests the last import replaced, and takes away the versions it added.
+ * @returns {$CancellablePromise<void>}
+ */
+export function Undo() {
+    return $Call.ByID(2447045268);
+}
+
 // Private type creation functions
-const $$createType0 = $models.ImportView.createFrom;
+const $$createType0 = $models.ImportChange.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.ImportView.createFrom;

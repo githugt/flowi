@@ -143,6 +143,11 @@
   // across and down than the lists do, so they keep a height of their own and open taller.
   // The run inspector has the most: it opens at about half the window, and the other panels stay as they were.
   // Before: at 320 it showed two and a half steps of a run.
+  // The footer's height, for what floats above it (the toasts): the panel opens and shuts, and the row is not always as tall.
+  let footerH = $state(0)
+  $effect(() => {
+    document.documentElement.style.setProperty('--footer-h', `${footerH}px`)
+  })
   let height = $state(220)
   let tallHeight = $state(320)
   let inspectorHeight = $state(typeof window === 'undefined' ? 320 : Math.min(480, Math.max(320, Math.round(window.innerHeight * 0.52))))
@@ -247,7 +252,7 @@
   }
 </script>
 
-<footer style:--env={band}>
+<footer style:--env={band} bind:clientHeight={footerH}>
   <div class="row" bind:clientWidth={rowW}>
     {#if app.advanced}
       <span class="launch" class:open={!!open}>
@@ -273,7 +278,7 @@
     <span class="svcs">
       {#if running && !activity.length}<span class="svc busy" title={running.title}><span class="runtext"><span class="dot" aria-hidden="true"></span>{running.text}</span></span>{/if}
       {#each services as s (s.id)}
-        <span class="svc" class:busy={s.busy}><Button variant="ghost" small title={s.title} onclick={() => app.openScreen(s.screen, s.id === 'replayer' ? 'Replayer' : 'Schedules')}><span class="dot" aria-hidden="true"></span>{s.text}</Button></span>
+        <span class="svc" class:busy={s.busy}><Button variant="ghost" small title={s.title} onclick={() => app.openScreen(s.screen, s.id === 'replayer' ? 'Replayer' : s.id === 'recorder' ? 'Record' : 'Schedules')}><span class="dot" aria-hidden="true"></span>{s.text}</Button></span>
       {/each}
     </span>
     {#if app.settings?.appearance.hideSensitive}<Button variant="ghost" small title="Secrets are blurred on screen. Click to show them again." onclick={() => SettingsService.Set('ui.hide_sensitive', 'false')}>Secrets hidden</Button>{/if}

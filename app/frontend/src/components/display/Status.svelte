@@ -13,6 +13,7 @@
     plain = false,
     block = false,
     large = false,
+    mark = true,
     children,
   }: {
     tone?: string
@@ -21,11 +22,13 @@
     block?: boolean
     /** The size of a headline (a response's code): the words at --fs-lg, the mark one step up. */
     large?: boolean
+    /** The tick, triangle or cross before the words. Off where the words are a code that already says it (200, 404). */
+    mark?: boolean
     children: Snippet
   } = $props()
 </script>
 
-<span class="status {tone}" class:plain class:block class:large>{#if tone === 'ok'}<Icon name="check" size={large ? 'sm' : 'xs'} />{:else if tone === 'warn'}<Icon name="alert" size={large ? 'sm' : 'xs'} />{:else if tone === 'bad'}<Icon name="close" size={large ? 'sm' : 'xs'} />{/if}{@render children()}</span>
+<span class="status {tone}" class:plain class:block class:large>{#if !mark}{:else if tone === 'ok'}<Icon name="check" size={large ? 'sm' : 'xs'} />{:else if tone === 'warn'}<Icon name="alert" size={large ? 'sm' : 'xs'} />{:else if tone === 'bad'}<Icon name="close" size={large ? 'sm' : 'xs'} />{/if}{@render children()}</span>
 
 <style>
   .status { display: inline-flex; align-items: center; gap: var(--sp-1-5); padding: 0 var(--sp-2) 0 var(--sp-2); border-radius: var(--r-pill); font: var(--fw-strong) var(--fs-xs)/20px var(--font, system-ui); background: color-mix(in srgb, var(--muted) 20%, transparent); color: var(--text); transition: background-color var(--t-base) var(--ease-out), color var(--t-base) var(--ease-out); }

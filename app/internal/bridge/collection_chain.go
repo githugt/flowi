@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ const (
 	chainFromFlow    = "flow"    // a value the flow asks for, with a default
 	chainFromLiteral = "literal" // a value typed in
 	chainFromRow     = "row"     // a column of the row the run is on (see Chain.Each)
+	chainFromPage    = "page"    // the page the walk through the pages is on (see Chain.Pages)
 )
 
 // maxChainSteps bounds the walk. A collection whose links lead through more requests than this is not a chain a person
@@ -92,6 +94,9 @@ type ChainStep struct {
 	Inputs  []ChainInput `json:"inputs"`
 	Role    string       `json:"role"`   // what the step is for, in words: "Sign in", "Find an order", "Check it"
 	Loop    bool         `json:"loop"`   // it runs once for each row
+	Poll    bool         `json:"poll"`   // it is asked again until what it returns says ready (see Chain.Poll)
+	Page    bool         `json:"page"`   // it is asked for page after page (see Chain.Pages)
+	After   bool         `json:"after"`  // a step after the goal that the person's choice of cover added (see ChainChoices.Cover)
 	Listen  bool         `json:"listen"` // it only starts listening; a later step waits on the same connection
 	Over    string       `json:"over"`   // the connection a listening step opens and its waiting step reads
 }
@@ -130,7 +135,11 @@ type Chain struct {
 	Triggers   []ChainOption    `json:"triggers"` // for a wait: requests that could cause what is waited for
 	Rows       []ChainOption    `json:"rows"`     // requests whose rows the chain could run once for
 	Each       string           `json:"each"`     // the request whose rows it runs once for, "" for a single run
+	Shapes     []ChainShape     `json:"shapes"`   // the ways to lay the flow out that this request suggests, best first (collection_chain_shapes.go)
+	Pages      *ChainPages      `json:"pages"`    // for the walk through pages: what it asks and when it stops
+	Poll       *ChainPoll       `json:"poll"`     // for the wait until ready: what it looks at and what it waits for
 	eachList   string           // the field of its response that holds the rows: $.rows
+	pagesList  string           // for the walk through pages: the field of the answer that holds the rows
 }
 
 // chainInput is what the walk works from.
@@ -147,6 +156,11 @@ type chainInput struct {
 	Columns    []string          // what each row has
 	Trigger    string            // for a goal that waits: the request that causes what it waits for
 	Check      string            // the request that checks the goal, sent after it
+	Before     []string          // requests a surrounding shape sends before the goal: its parent, or the create of a whole life
+	After      []string          // requests sent after the check, in this order (the update of a whole life)
+	CleanAll   bool              // every cleanup the chain offers is added
+	Poll       *pollSpec         // the check is asked until it says ready
+	Pages      *pagesSpec        // the goal is asked for page after page
 }
 
 // chainWalk is the state of one walk.
@@ -196,6 +210,9 @@ func walkChain(in chainInput) Chain {
 			st.Extra = true
 		}
 	}
+	for _, path := range in.Before {
+		w.visit(path)
+	}
 	if in.Each != "" {
 		w.visit(in.Each)
 	}
@@ -210,8 +227,23 @@ func walkChain(in chainInput) Chain {
 	}
 	if in.Check != "" {
 		w.placeFollowing(in.Check, in.Goal)
+		if st, ok := w.steps[in.Check]; ok && in.Poll != nil {
+			st.Poll = true
+		}
+	}
+	prev := in.Goal
+	if in.Check != "" {
+		prev = in.Check
+	}
+	for _, path := range in.After {
+		w.placeFollowing(path, prev)
+		if st, ok := w.steps[path]; ok {
+			st.After = true
+		}
+		prev = path
 	}
 	ids := w.assignIDs()
+	w.pageInputStep()
 	w.addCleanups(&out, ids)
 	for _, path := range w.order {
 		out.Steps = append(out.Steps, *w.steps[path])
@@ -378,7 +410,7 @@ func (w *chainWalk) addCleanups(out *Chain, ids map[string]string) {
 			continue
 		}
 		for _, c := range w.cleanupsFor(path) {
-			c.Chosen = slices.Contains(w.in.Cleanups, c.Request)
+			c.Chosen = w.in.CleanAll || slices.Contains(w.in.Cleanups, c.Request)
 			if _, inChain := w.steps[c.Request]; inChain && !c.Chosen {
 				continue // already a step of the chain (the goal itself, say): nothing to offer
 			}
@@ -416,7 +448,7 @@ func (w *chainWalk) cleanupsFor(writer string) []ChainCleanup {
 			}
 			c := li.Candidates[i]
 			out = append(out, ChainCleanup{Request: r.Path, Node: analysis.RequestNode(w.in.Collection, r), Method: analysis.MethodOf(r), Undoes: writer,
-				Reasons: "it reads " + li.Name + ", which " + writer + " returns as " + c.Field})
+				Reasons: "it reads " + li.Name + ", which " + writer + " returns as " + fieldWords(c.Field)})
 			break
 		}
 	}
@@ -466,7 +498,7 @@ func (w *chainWalk) finish(out *Chain, ids map[string]string) {
 			in := &step.Inputs[ii]
 			switch in.Chosen.Kind {
 			case chainFromStep:
-				in.Expr = "{{nodes." + ids[in.Chosen.From] + "." + bodyExpr(in.Chosen.Field) + "}}"
+				in.Expr = "{{" + fieldExpr(ids[in.Chosen.From], in.Chosen.Field) + "}}"
 			case chainFromFlow:
 				in.Expr = "{{inputs." + in.Name + "}}"
 				fallback := ""
@@ -478,6 +510,8 @@ func (w *chainWalk) finish(out *Chain, ids map[string]string) {
 				in.Expr = in.Value
 			case chainFromRow:
 				in.Expr = "{{" + rowExpr("item", in.Chosen.Field) + "}}"
+			case chainFromPage:
+				in.Expr = "{{vars." + w.in.Pages.Var + "}}"
 			}
 			if in.Chosen.Kind == chainFromStep && in.Chosen.Field == "" {
 				in.Expr = "" // which field holds it is not known until that request has been sent
@@ -519,6 +553,38 @@ func (w *chainWalk) askFlow(name, request, fallback string) {
 // step's output: body.a.b, body.items[0].id. A list is read at its first item.
 func bodyExpr(field string) string {
 	return "body" + strings.ReplaceAll(strings.TrimPrefix(field, "$"), "[]", "[0]")
+}
+
+// fieldExpr is how a template reads a source field of a step's output. A body field is body.a.b; a header is
+// headers.Name (a step's headers are keyed as the server sent them), and the Location header is cut to its last part,
+// which is the id of what was made: /orders/o_17 gives o_17.
+func fieldExpr(node, field string) string {
+	name, isHeader := strings.CutPrefix(field, analysis.HeaderPrefix)
+	if !isHeader {
+		return "nodes." + node + "." + bodyExpr(field)
+	}
+	name = textproto.CanonicalMIMEHeaderKey(name)
+	ref := "nodes." + node + ".headers"
+	if strings.ContainsFunc(name, func(r rune) bool { return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		ref += `["` + name + `"]`
+	} else {
+		ref += "." + name
+	}
+	if field == analysis.LocationField {
+		return `last(split(` + ref + `, "/"))`
+	}
+	return ref
+}
+
+// fieldWords names a source field for a sentence: $.id as is, a header as "the Location header".
+func fieldWords(field string) string {
+	if field == analysis.LocationField {
+		return "its Location header"
+	}
+	if name, ok := strings.CutPrefix(field, analysis.HeaderPrefix); ok {
+		return "the " + name + " header"
+	}
+	return field
 }
 
 func stepKey(from, field string) string { return chainFromStep + "|" + from + "|" + field }

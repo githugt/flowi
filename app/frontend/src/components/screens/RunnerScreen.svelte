@@ -14,6 +14,8 @@
   import { app } from '$lib/app/app.svelte'
   import { commandFor, footerLine } from '$lib/run/runner'
   import { runner } from '$lib/run/runnerstate.svelte'
+  import { fuzzRun } from '$lib/run/fuzzrunstate.svelte'
+  import { load } from '$lib/run/loadstate.svelte'
   import { runnerScreen } from '$lib/app/screens'
   import { copy } from '$lib/ui/clip'
   import { writesQuestion, writesUnknownQuestion } from '$lib/request/protect'
@@ -24,6 +26,12 @@
   const finished = $derived(view?.phase === 'finished')
   const main = $derived(view?.action)
   const act = runner.call
+  // A load test is not a run of the window: its button turns into Stop while it goes and into New test when it ends.
+  const loadRunning = $derived(main?.kind === 'load' && load.running)
+  const loadLabel = $derived(main?.kind !== 'load' ? null : load.running ? 'Stop load test' : load.view?.phase === 'finished' ? 'New load test' : null)
+  // The same for the fuzz of the list.
+  const fuzzRunning = $derived(main?.kind === 'fuzz' && fuzzRun.running)
+  const fuzzLabel = $derived(main?.kind !== 'fuzz' ? null : fuzzRun.running ? 'Stop sending' : fuzzRun.view?.phase === 'finished' ? 'New fuzz' : null)
 
   // One clock for the times that count up, ticking only while a run goes and this tab is shown.
   let now = $state(Date.now())
@@ -91,6 +99,16 @@
       case 'copy':
         if (view) copy(commandFor(view), 'the command')
         break
+      case 'fuzz':
+        if (fuzzRun.running) fuzzRun.cancel()
+        else if (fuzzRun.view?.phase === 'finished') void fuzzRun.clear()
+        else void fuzzRun.start()
+        break
+      case 'load':
+        if (load.running) load.cancel()
+        else if (load.view?.phase === 'finished') void load.clear()
+        else void load.start()
+        break
     }
   }
 
@@ -120,7 +138,7 @@
     {#if !running}<Button type="button" onclick={close}>Close</Button>{/if}
     {#if finished}<Button type="button" onclick={() => act(RunnerService.Back())} title="Back to the list and its settings, to change them before running">New run</Button>{/if}
     {#if main}
-      <Button variant={main.kind === 'stop' ? 'danger' : 'primary'} type="button" onclick={press} loading={runner.starting && main.kind !== 'stop'} disabled={!main.enabled} title={main.reason}>{main.label}</Button>
+      <Button variant={main.kind === 'stop' || loadRunning || fuzzRunning ? 'danger' : 'primary'} type="button" onclick={press} loading={runner.starting && main.kind !== 'stop'} disabled={!main.enabled && !loadRunning && !fuzzRunning} title={main.reason}>{loadLabel ?? fuzzLabel ?? main.label}</Button>
     {/if}
   </footer>
 </div>

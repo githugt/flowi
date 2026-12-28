@@ -174,7 +174,7 @@ func Collection() model.Collection {
 	login := get("R-login", "auth/login", "Login", "POST", "{{env.base_url}}/login", &model.Body{JSON: `{"email": "ada@example.com", "password": "{{env.password}}"}`})
 	login.Versions[0].Extract = []model.Extraction{{Name: "token", From: "body", Path: "$.token"}}
 	login.Versions[0].Assert = []string{"status == 200"}
-	orders := get("R-orders", "orders/list", "List orders", "GET", "{{env.base_url}}/orders", nil)
+	orders := get("R-orders", "orders/list", "List orders", "GET", "{{env.base_url}}/orders?page={{page}}", nil)
 	create := get("R-create", "orders/create", "Create an order", "POST", "{{env.base_url}}/orders", &model.Body{JSON: `{"sku": "A-100", "quantity": 2}`})
 	// Hooks to look at: one from the folder (every order request runs it first) and one of its own, after the response.
 	create.Hooks = model.Hooks{Post: []model.HookStep{{Inline: []model.Node{{ID: "note", Name: "Note the order id", Type: "log", Params: []model.Field{{Key: "value", Value: "{{order_id}}"}}}}}}}
@@ -363,7 +363,7 @@ func responseOf(id model.ID) (engine.Record, engine.Status) {
 		rec.Outputs = map[string]any{"token": "demo-token"} // what its extraction takes
 	case "R-orders":
 		rec.Request.URL = "https://staging.shop.example/orders"
-		rec.Body = engine.Body{JSON: map[string]any{"items": []any{map[string]any{"id": "o-1", "total": 19.9}, map[string]any{"id": "o-2", "total": 4.5}}}, ContentType: "application/json", Size: 80}
+		rec.Body = engine.Body{JSON: map[string]any{"items": []any{map[string]any{"id": "o-1", "total": 19.9}, map[string]any{"id": "o-2", "total": 4.5}}, "next": nil}, ContentType: "application/json", Size: 96}
 	case "M-grpc": // a call over TLS that the server answers with a status
 		rec.Status, rec.Kind, rec.Proto, rec.Outcome = 0, engine.KindGRPC, "grpc", engine.OutcomeOK
 		rec.Request = engine.SentRequest{Method: model.ProtocolVerbGRPC, URL: "grpcs://orders.shop.example:443/example.ExampleService/GetExample"}

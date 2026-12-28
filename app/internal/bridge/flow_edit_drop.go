@@ -61,7 +61,7 @@ func firstNodeOf(g canvas.Diagram, unit, step string) string {
 // attachable says whether a step of this type can be drawn with a request.
 func attachable(t model.NodeType) bool {
 	switch t {
-	case "request", "subflow", "parallel", "condition", "batch", "run_till":
+	case "request", "subflow", "parallel", "try", "condition", "batch", "run_till":
 		return false
 	}
 	return true

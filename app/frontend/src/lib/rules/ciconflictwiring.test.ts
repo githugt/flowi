@@ -21,7 +21,7 @@ describe('Run in CI…', () => {
     expect(runMenu).toContain("label: 'Run in CI…'")
     expect(commands).toContain("act('run-in-ci'")
     expect(app).toContain("action === 'run-in-ci'")
-    expect(overlays).toContain('<RunInCiDialog')
+    expect(overlays).toContain("import('../run/RunInCiDialog.svelte')")
   })
 })
 
@@ -30,7 +30,7 @@ describe('the unreadable file dialog', () => {
   it('Given a broken row Then a click opens the dialog, not a toast', () => {
     expect(tree).toContain('ui.conflict = node.id')
     expect(tree).not.toContain('Fix the file in a text editor')
-    expect(overlays).toContain('<ConflictDialog')
+    expect(overlays).toContain("import('../dialogs/ConflictDialog.svelte')")
   })
   it('Given the dialog Then it offers the editor, mine, theirs and the merge driver', () => {
     for (const label of ['Open in editor', 'Keep mine', 'Keep theirs', 'Install merge driver']) expect(conflict).toContain(label)

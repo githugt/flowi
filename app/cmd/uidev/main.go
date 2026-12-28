@@ -85,6 +85,7 @@ func services(app *bridge.App) []application.Service {
 		application.NewService(app.Import()),
 		application.NewService(app.Schedules()),
 		application.NewService(app.Replayer()),
+		application.NewService(app.Recorder()),
 		application.NewService(app.Examples()),
 		application.NewService(app.Blueprints()),
 		application.NewService(app.Auths()),

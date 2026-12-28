@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupFiles, importLabel, previewState, shownPath, statusNote, supportingFiles, writtenCount, type PreviewFile } from './importpreview'
+import { changesExisting, duplicateNote, duplicateOptions, duplicatesByRel, groupFiles, importLabel, previewState, shownPath, statusNote, supportingFiles, writtenCount, type PreviewDuplicate, type PreviewFile } from './importpreview'
 
 const file = (over: Partial<PreviewFile>): PreviewFile => ({ rel: '', exists: false, remove: false, kind: 'other', name: '', status: 'new', ...over })
 
@@ -72,5 +72,31 @@ describe('the import preview', () => {
     expect(previewState({ ...base, previewed: true })).toBe('ready')
     expect(previewState({ ...base, previewing: true })).toBe('reading')
     expect(previewState({ ...base, waiting: 'Choose a file or paste the text to see what would be imported.' })).toBe('waiting')
+  })
+})
+
+describe('duplicates in the import preview', () => {
+  const dup = (over: Partial<PreviewDuplicate> = {}): PreviewDuplicate => ({ rel: 'requests/a.req.yaml', name: 'A', baseName: 'Get a pet', samePath: false, action: '', proposed: '', why: '', ...over })
+
+  // Before: the preview listed a request the collection had like any other, and one choice covered every file that existed.
+  it('should offer a re-import to follow the choice below, and another file to be kept beside the one you have', () => {
+    expect(duplicateOptions({ samePath: true }).map((o) => o.value)).toEqual(['', 'leave', 'version', 'scenario', 'overwrite'])
+    expect(duplicateOptions({ samePath: false }).map((o) => o.value)).toEqual(['leave', 'separate', 'version', 'scenario', 'overwrite'])
+  })
+
+  it('should say what a duplicate duplicates and what differs', () => {
+    expect(duplicateNote(dup({ why: 'priority: normal → vip' }))).toBe('Does what “Get a pet” does. Priority: normal → vip.')
+    expect(duplicateNote(dup({ samePath: true }))).toBe('Already in the collection as “Get a pet”.')
+  })
+
+  it('should not count a request that is left out or changes one you have as written, and know when keeping changes one you have', () => {
+    const files = [file({ rel: 'requests/a.req.yaml', kind: 'request' }), file({ rel: 'requests/b.req.yaml', kind: 'request' })]
+    expect(writtenCount(files, 'skip', [])).toBe(2)
+    expect(writtenCount(files, 'skip', [dup({ action: 'leave' })])).toBe(1)
+    expect(writtenCount(files, 'skip', [dup({ action: 'separate' })])).toBe(2)
+    expect(importLabel(files, 'skip', 0, [dup({ action: 'scenario' })])).toBe('Import 1 item')
+    expect(changesExisting([dup({ action: 'leave' })])).toBe(false)
+    expect(changesExisting([dup({ action: 'leave' }), dup({ rel: 'x', action: 'overwrite' })])).toBe(true)
+    expect(duplicatesByRel([dup()]).get('requests/a.req.yaml')?.baseName).toBe('Get a pet')
   })
 })

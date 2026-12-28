@@ -374,3 +374,39 @@ func TestImportService_SetKind_Given_a_detected_source_Then_a_choice_by_hand_cle
 		t.Fatalf("kind %q detected %q", got.Kind, got.Detected)
 	}
 }
+
+// Before: the import view had one choice for every file that existed, and nothing about a request that duplicated one the
+// collection has.
+func TestImportService_Given_a_duplicate_request_Then_the_view_lists_it_with_its_action_and_choices_are_previewed_applied_and_undone(t *testing.T) {
+	_, v, pub, app, b := openLoginWith(t)
+	b.Plan = flowi.ImportPlan{Collection: "C1",
+		Files:      []flowi.PlannedFile{{Rel: "requests/auth/login2.req.yaml", Kind: flowi.PlannedRequest, Name: "Login again"}},
+		Duplicates: []flowi.Duplicate{{Rel: "requests/auth/login2.req.yaml", Base: "auth/login", BaseName: "Login", Proposed: "scenario", Why: "user: ann → bob"}},
+	}
+	importer := app.Import()
+	if err := importer.PreviewPasted(string(flowi.ImportCurl), "curl https://example.com", v.Node); err != nil {
+		t.Fatal(err)
+	}
+
+	got := importer.State().Duplicates
+	if len(got) != 1 || got[0].Action != "scenario" || got[0].BaseName != "Login" || got[0].Why != "user: ann → bob" {
+		t.Fatalf("duplicates = %+v", got)
+	}
+	importer.SetAction("requests/auth/login2.req.yaml", "overwrite")
+	b.ChangeLines = []string{"body is replaced"}
+	if ch := importer.Changes(); len(ch) != 1 || ch[0].Request != "Login" || ch[0].Lines[0] != "body is replaced" {
+		t.Errorf("changes = %+v", ch)
+	}
+	importer.Import("skip", false)
+	if len(b.ApplyOpts) != 1 || b.ApplyOpts[0].Actions["requests/auth/login2.req.yaml"] != "overwrite" {
+		t.Fatalf("apply options = %+v", b.ApplyOpts)
+	}
+	// The screen takes the result from the event: asking for the state again starts a new import.
+	if done, ok := pub.last["import"].(bridge.ImportView); !ok || !done.Undoable || done.Done == "" {
+		t.Fatalf("the event after the import = %+v, want it undoable", pub.last["import"])
+	}
+	importer.Undo()
+	if len(b.UndoneRecordings) != 1 {
+		t.Errorf("undone %d", len(b.UndoneRecordings))
+	}
+}

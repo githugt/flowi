@@ -137,3 +137,21 @@ func TestStoppedBy_Given_a_failure_before_a_step_When_asked_Then_it_names_the_fa
 		t.Errorf("done stopped by %q, pay by %q", got, first)
 	}
 }
+
+func TestRunRowOf_Given_a_run_Then_it_names_itself_in_a_line(t *testing.T) {
+	// Before: a run had a label and a note, but nothing said "15:30: passed in 1.90 s, started by you".
+	started := time.Date(2026, 12, 27, 15, 30, 12, 0, time.Local)
+	run := flowi.RunSummary{ID: "r1", Status: "passed", Started: started, Duration: 1900 * time.Millisecond}
+
+	row := RunRowOf(run, RunReason{}, started.Add(time.Hour))
+
+	if row.Short != "15:30" {
+		t.Errorf("short = %q", row.Short)
+	}
+	if want := "15:30: passed in 1.90 s, started by you"; row.Title != want {
+		t.Errorf("title = %q, want %q", row.Title, want)
+	}
+	if got := RunRowOf(run, RunReason{}, started.AddDate(0, 0, 1)).Short; got != "Yesterday 15:30" {
+		t.Errorf("yesterday's run = %q", got)
+	}
+}

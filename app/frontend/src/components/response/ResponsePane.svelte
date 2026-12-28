@@ -494,6 +494,11 @@
   // What the "Why it failed" card did to the request before sending it again, for the line that follows a success. It
   // shows only while the latest send is the one right after the send that was fixed: the next send after that clears it.
   let applied = $state<{ label: string; fromId: number } | null>(null)
+  let card = $state<DiagnosisCard>()
+  /** The one-click fix of a rejected field, from the mark on its line of the body. */
+  export function fixField(index: number) {
+    return card?.fixField(index)
+  }
   const afterFix = $derived(applied && r?.passed && !view.showingHistory && exchanges[1]?.id === applied.fromId ? applied.label : '')
   const exchangeOptions = $derived(exchanges.map((e) => ({ value: String(e.id), label: e.label })))
   function showExchange(i: number) {
@@ -801,7 +806,7 @@
          refused and the response is an older one), and outside the dimmed wrapper, which is for that older response. -->
     {#if tab === 'received' && r.diagnosis && !readonly}
       {#key r.at}
-        <DiagnosisCard {view} diagnosis={r.diagnosis} {onresend} {onfield} {onshowfield} onticket={view.showingHistory ? undefined : copyReport} onapplied={(label) => (applied = { label, fromId: exchanges[Math.max(exchangeAt, 0)]?.id ?? -1 })} />
+        <DiagnosisCard bind:this={card} {view} diagnosis={r.diagnosis} {onresend} {onfield} {onshowfield} onticket={view.showingHistory ? undefined : copyReport} onapplied={(label) => (applied = { label, fromId: exchanges[Math.max(exchangeAt, 0)]?.id ?? -1 })} />
       {/key}
     {:else if afterFix && tab === 'received'}
       <p class="went" role="status"><Mark g="✓ It went through after: {afterFix}." /></p>

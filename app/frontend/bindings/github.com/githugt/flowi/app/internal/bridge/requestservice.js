@@ -85,6 +85,15 @@ export function Cancel(node) {
 }
 
 /**
+ * CancelFuzz stops the fuzz of the request, if one is running. The case in flight is aborted and no other is sent.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function CancelFuzz(node) {
+    return $Call.ByID(2260095789, node);
+}
+
+/**
  * CancelMatrix stops the matrix running for the node, if any; the grid so far comes back from RunMatrix.
  * @param {string} node
  * @returns {$CancellablePromise<void>}
@@ -413,6 +422,39 @@ export function ForgetSaved(node, scope, name) {
 }
 
 /**
+ * Fuzz sends the open request, as it is now, with at most count bad bodies in all (0: the step's own default; not a
+ * number for each field), made from its good one and steered by places (none: every field gets the built-in values), and says which of them broke what expect asks for (see vm.FuzzNoServerError and vm.FuzzRejected). It sends
+ * to the environment selected in the window. In a protected environment it asks first: without confirmed it sends nothing
+ * and answers with the question (Ask), since a bad body can change data on a server that matters.
+ * One fuzz runs per request at a time; CancelFuzz stops it.
+ * @param {string} node
+ * @param {number} count
+ * @param {string} expect
+ * @param {vm$0.FuzzPlace[]} places
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<vm$0.FuzzResult>}
+ */
+export function Fuzz(node, count, expect, places, confirmed) {
+    return $Call.ByID(463717491, node, count, expect, places, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType11($result);
+    }));
+}
+
+/**
+ * FuzzPlan says what Fuzz would send for the open request and these places, without sending anything: the places of the
+ * body that can be tried, and each bad body in the order it would be sent. A request with no JSON body, or a place that
+ * cannot be used, comes back with the reason in Problem.
+ * @param {string} node
+ * @param {vm$0.FuzzPlace[]} places
+ * @returns {$CancellablePromise<vm$0.FuzzPlan>}
+ */
+export function FuzzPlan(node, places) {
+    return $Call.ByID(3630016812, node, places).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType12($result);
+    }));
+}
+
+/**
  * GenerateRequests makes a gRPC request for each loaded method, in the
  * request's collection under grpc/, with its server and schema files.
  * @param {string} node
@@ -420,7 +462,7 @@ export function ForgetSaved(node, scope, name) {
  */
 export function GenerateRequests(node) {
     return $Call.ByID(3536890955, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType11($result);
+        return $$createType13($result);
     }));
 }
 
@@ -433,7 +475,7 @@ export function GenerateRequests(node) {
  */
 export function IntrospectGraphQL(node) {
     return $Call.ByID(3280713318, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType12($result);
+        return $$createType14($result);
     }));
 }
 
@@ -445,7 +487,7 @@ export function IntrospectGraphQL(node) {
  */
 export function KafkaSchemaForm(format) {
     return $Call.ByID(1306642057, format).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType15($result);
     }));
 }
 
@@ -535,7 +577,7 @@ export function LiveSend(node, text) {
  */
 export function LiveState(node) {
     return $Call.ByID(3948806757, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
+        return $$createType16($result);
     }));
 }
 
@@ -566,7 +608,7 @@ export function MakeJSONRPC(node) {
  */
 export function MatrixChoices(node) {
     return $Call.ByID(1769827061, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType17($result);
     }));
 }
 
@@ -580,7 +622,7 @@ export function MatrixChoices(node) {
  */
 export function Missing(node) {
     return $Call.ByID(3886754734, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType16($result);
+        return $$createType18($result);
     }));
 }
 
@@ -602,7 +644,7 @@ export function NewVersion(node, label) {
  */
 export function Open(node) {
     return $Call.ByID(4108184050, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType17($result);
+        return $$createType19($result);
     }));
 }
 
@@ -729,7 +771,7 @@ export function PrettyJSON(text) {
  */
 export function PreviewOverlay(node) {
     return $Call.ByID(538770798, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType20($result);
     }));
 }
 
@@ -741,7 +783,7 @@ export function PreviewOverlay(node) {
  */
 export function Response(node) {
     return $Call.ByID(359812349, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType20($result);
+        return $$createType22($result);
     }));
 }
 
@@ -763,7 +805,7 @@ export function Revert(node) {
  */
 export function RouteChoices(node, outcome) {
     return $Call.ByID(827475457, node, outcome).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType24($result);
     }));
 }
 
@@ -795,7 +837,7 @@ export function RouteOutcome(node, outcome, flowNode, $from, to) {
  */
 export function RunMatrix(node, dims) {
     return $Call.ByID(4177743998, node, dims).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType23($result);
+        return $$createType25($result);
     }));
 }
 
@@ -858,6 +900,20 @@ export function SaveDroppingComments(node) {
 }
 
 /**
+ * SaveDuplicate says whether saving the open request at the place a tree row stands for, under the name text, would
+ * make a second request for something the collection already has: the same method and a path that reads the same.
+ * @param {string} node
+ * @param {string} placeRow
+ * @param {string} text
+ * @returns {$CancellablePromise<$models.SaveDupView>}
+ */
+export function SaveDuplicate(node, placeRow, text) {
+    return $Call.ByID(1419861192, node, placeRow, text).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType26($result);
+    }));
+}
+
+/**
  * SaveFlowiOverlayText saves text as the flowi overlay name. It returns the
  * problem to show (the file's own diagnostics), "" when saved.
  * @param {string} node
@@ -867,6 +923,20 @@ export function SaveDroppingComments(node) {
  */
 export function SaveFlowiOverlayText(node, name, text) {
     return $Call.ByID(880803333, node, name, text);
+}
+
+/**
+ * SaveMerged saves the open request (its pending edits too) into a request the collection already has, in place of
+ * making one of its own: as another version of it, as a scenario, or replacing what it sends, by action. The try-out
+ * request goes to the trash, and the request it went into opens in place of this tab.
+ * @param {string} node
+ * @param {string} placeRow
+ * @param {string} text
+ * @param {string} action
+ * @returns {$CancellablePromise<void>}
+ */
+export function SaveMerged(node, placeRow, text, action) {
+    return $Call.ByID(247796459, node, placeRow, text, action);
 }
 
 /**
@@ -914,7 +984,7 @@ export function SaveToOverlay(node, chosen) {
  */
 export function SavedValues(node) {
     return $Call.ByID(2794581183, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType28($result);
     }));
 }
 
@@ -925,7 +995,7 @@ export function SavedValues(node) {
  */
 export function Schemas(node) {
     return $Call.ByID(208416882, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType30($result);
     }));
 }
 
@@ -971,7 +1041,7 @@ export function Send(node, hooks) {
  */
 export function SendsTo(node) {
     return $Call.ByID(3570470080, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType28($result);
+        return $$createType31($result);
     }));
 }
 
@@ -1382,7 +1452,7 @@ export function SetVersionDetails(node, name, docs) {
  */
 export function Settings(node) {
     return $Call.ByID(2559697551, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1426,7 +1496,7 @@ export function ShowStored(node, version, name) {
  */
 export function SpecOrigin(node) {
     return $Call.ByID(255391863, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType30($result);
+        return $$createType33($result);
     }));
 }
 
@@ -1438,7 +1508,7 @@ export function SpecOrigin(node) {
  */
 export function StoredResponses(node) {
     return $Call.ByID(137001887, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType32($result);
+        return $$createType35($result);
     }));
 }
 
@@ -1453,7 +1523,7 @@ export function StoredResponses(node) {
  */
 export function Suggest(node, text, caret) {
     return $Call.ByID(3675986336, node, text, caret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType33($result);
+        return $$createType36($result);
     }));
 }
 
@@ -1496,7 +1566,7 @@ export function SwitchType(node, id) {
  */
 export function TemplateSpans(node, text) {
     return $Call.ByID(5657029, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType35($result);
+        return $$createType38($result);
     }));
 }
 
@@ -1517,7 +1587,7 @@ export function TestConnection(node) {
  */
 export function TraceChecks(node) {
     return $Call.ByID(152494814, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType36($result);
+        return $$createType39($result);
     }));
 }
 
@@ -1530,7 +1600,7 @@ export function TraceChecks(node) {
  */
 export function TryResult(node) {
     return $Call.ByID(219392538, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType37($result);
+        return $$createType40($result);
     }));
 }
 
@@ -1543,7 +1613,7 @@ export function TryResult(node) {
  */
 export function URLSpans(node, text) {
     return $Call.ByID(4003298604, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType35($result);
+        return $$createType38($result);
     }));
 }
 
@@ -1566,7 +1636,7 @@ export function UseConnection(node, name) {
  */
 export function UsedBy(node) {
     return $Call.ByID(3438422550, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType38($result);
+        return $$createType41($result);
     }));
 }
 
@@ -1579,7 +1649,7 @@ export function UsedBy(node) {
  */
 export function VariableCard(expr) {
     return $Call.ByID(947929308, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType39($result);
+        return $$createType42($result);
     }));
 }
 
@@ -1592,7 +1662,7 @@ export function VariableCard(expr) {
  */
 export function VariableHint(expr) {
     return $Call.ByID(1651662155, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType40($result);
+        return $$createType43($result);
     }));
 }
 
@@ -1608,33 +1678,36 @@ const $$createType7 = $models.SpecExportView.createFrom;
 const $$createType8 = $models.SuggestionView.createFrom;
 const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = $models.FlowiOverlayDiffView.createFrom;
-const $$createType11 = $models.GeneratedView.createFrom;
-const $$createType12 = $models.GraphQLSchemaView.createFrom;
-const $$createType13 = vm$0.KafkaSchemaForm.createFrom;
-const $$createType14 = $models.LiveView.createFrom;
-const $$createType15 = $models.RequestMatrixChoices.createFrom;
-const $$createType16 = $models.MissingView.createFrom;
-const $$createType17 = $models.RequestView.createFrom;
-const $$createType18 = $models.OverlayPreviewView.createFrom;
-const $$createType19 = $models.ResponseView.createFrom;
-const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = $models.RouteChoiceView.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = $models.MatrixView.createFrom;
-const $$createType24 = $models.SavedValueView.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = $models.SchemaView.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = $models.SendsToView.createFrom;
-const $$createType29 = $models.RequestSettingsView.createFrom;
-const $$createType30 = $models.SpecOriginView.createFrom;
-const $$createType31 = $models.StoredView.createFrom;
-const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = $models.SuggestView.createFrom;
-const $$createType34 = $models.SpanView.createFrom;
+const $$createType11 = vm$0.FuzzResult.createFrom;
+const $$createType12 = vm$0.FuzzPlan.createFrom;
+const $$createType13 = $models.GeneratedView.createFrom;
+const $$createType14 = $models.GraphQLSchemaView.createFrom;
+const $$createType15 = vm$0.KafkaSchemaForm.createFrom;
+const $$createType16 = $models.LiveView.createFrom;
+const $$createType17 = $models.RequestMatrixChoices.createFrom;
+const $$createType18 = $models.MissingView.createFrom;
+const $$createType19 = $models.RequestView.createFrom;
+const $$createType20 = $models.OverlayPreviewView.createFrom;
+const $$createType21 = $models.ResponseView.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = $models.RouteChoiceView.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = $models.MatrixView.createFrom;
+const $$createType26 = $models.SaveDupView.createFrom;
+const $$createType27 = $models.SavedValueView.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = $models.SchemaView.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = $models.SendsToView.createFrom;
+const $$createType32 = $models.RequestSettingsView.createFrom;
+const $$createType33 = $models.SpecOriginView.createFrom;
+const $$createType34 = $models.StoredView.createFrom;
 const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = $models.TraceChecksView.createFrom;
-const $$createType37 = $models.ResultTryView.createFrom;
-const $$createType38 = $models.UsedByView.createFrom;
-const $$createType39 = $models.VarCardView.createFrom;
-const $$createType40 = $models.VariableHintView.createFrom;
+const $$createType36 = $models.SuggestView.createFrom;
+const $$createType37 = $models.SpanView.createFrom;
+const $$createType38 = $Create.Array($$createType37);
+const $$createType39 = $models.TraceChecksView.createFrom;
+const $$createType40 = $models.ResultTryView.createFrom;
+const $$createType41 = $models.UsedByView.createFrom;
+const $$createType42 = $models.VarCardView.createFrom;
+const $$createType43 = $models.VariableHintView.createFrom;

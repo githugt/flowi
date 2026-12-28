@@ -66,7 +66,7 @@
   function leave(e: PointerEvent) {
     clearTimeout(opening)
     // A held button means a drag from the tree is under way: the tree stays until it is dropped.
-    if (e.buttons || typing()) return
+    if (e.buttons || typing() || ui.menu) return
     clearTimeout(closing)
     closing = setTimeout(() => (peek = false), 250)
   }
@@ -84,8 +84,21 @@
     peek = false
   }
   function pressedOutside(e: PointerEvent) {
-    if (peek && !wrap?.contains(e.target as Node)) peek = false
+    // A row's context menu is drawn by the window, outside this panel: pressing in it is not pressing outside.
+    if (peek && !ui.menu && !wrap?.contains(e.target as Node)) peek = false
   }
+  // The panel stays under a context menu opened from one of its rows (the pointer is over the menu, not the panel, so
+  // it would have closed). When the menu is gone the panel goes too, unless the pointer is back over it.
+  // Before: right-clicking a row of the floating panel opened the menu and closed the panel under it.
+  let menuWas = false
+  $effect(() => {
+    const open = !!ui.menu
+    if (menuWas && !open && peek && !wrap?.matches(':hover')) {
+      clearTimeout(closing)
+      closing = setTimeout(() => (peek = false), 600)
+    }
+    menuWas = open
+  })
   function escaped(e: KeyboardEvent) {
     // The Jump to field takes the first Escape to clear itself (and says so by cancelling the event).
     if (peek && e.key === 'Escape' && !e.defaultPrevented) {
@@ -164,7 +177,8 @@
 
 <style>
   .wrap { position: relative; flex: none; display: flex; flex-direction: column; }
-  .rail { width: 40px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-0-5); padding: var(--sp-1-5) var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--panel) 80%, var(--chrome)); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--card-shadow); margin: 0 0 var(--sp-2) var(--sp-2); flex: 1; min-height: 0; }
+  .rail { width: 40px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-0-5); padding: var(--sp-1-5) var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--panel) 80%, var(--chrome)); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--card-shadow); margin: 0 0 var(--sp-2) var(--sp-2); flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  /* Before: with the bottom panel open in a 900 px window the rail was taller than its room and Settings ran over the panel's tabs; now it scrolls. */
   .spacer { height: 44px; flex: none; --wails-draggable: drag; width: calc(40px + var(--sp-2)); padding-left: var(--sp-2); box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
   .grow { flex: 1; }
   .areasep { width: 16px; height: 1px; background: var(--line); margin: var(--sp-1) 0; flex: none; }

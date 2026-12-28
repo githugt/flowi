@@ -284,6 +284,12 @@ func newNode(typ model.NodeType, taken map[string]bool) model.Node {
 			n.Branches = append(n.Branches, b)
 		}
 	}
+	if typ == "try" {
+		// The lanes of a try step are fixed: their ids are what the engine runs them by (try, catch, finally).
+		for _, id := range []string{"try", "catch", "finally"} {
+			n.Branches = append(n.Branches, model.Branch{ID: id})
+		}
+	}
 	return n
 }
 
@@ -773,7 +779,7 @@ func (d *FlowDoc) LanePath(id string, lane int) (string, bool) {
 	switch {
 	case n.Type == "batch" && lane == 0:
 		return base + ".body", true
-	case n.Type == "parallel" && lane < len(n.Branches):
+	case (n.Type == "parallel" || n.Type == "try") && lane < len(n.Branches):
 		return base + ".branches[" + strconv.Itoa(lane) + "].nodes", true
 	case n.Type == "condition" && len(n.Cases) > 0 && lane < len(n.Cases):
 		return base + ".cases[" + strconv.Itoa(lane) + "].nodes", true

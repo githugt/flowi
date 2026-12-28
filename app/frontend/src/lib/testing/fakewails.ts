@@ -20,7 +20,7 @@
 export const SERVICE_NAMES = [
   'AuthsService', 'BlueprintsService', 'ChecksService', 'CIService', 'CollectionService', 'ConnectionsService', 'EnvironmentService',
   'ExamplesService', 'FlowService', 'GitService', 'HooksService', 'ImportService', 'ManagerService', 'PanelsService', 'PassphraseService',
-  'ReplayerService', 'RequestService', 'RunnerService', 'SchedulesService', 'SecretsService', 'SessionService', 'SettingsService',
+  'RecorderService', 'ReplayerService', 'RequestService', 'RunnerService', 'SchedulesService', 'SecretsService', 'SessionService', 'SettingsService',
   'SystemService', 'TracingService', 'TrashService', 'WelcomeService', 'WorkspaceListService', 'WorkspaceService',
 ] as const
 

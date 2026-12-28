@@ -205,6 +205,8 @@ type HistoryRow struct {
 	Source     string `json:"source"` // you, schedule or other
 	Who        string `json:"who"`
 	Note       string `json:"note"`
+	Short      string `json:"short"` // the time to the minute: "15:30"
+	Title      string `json:"title"` // "15:30: passed in 1.9 s, started by you"
 	FailedStep string `json:"failedStep"`
 	At         int    `json:"at"`
 	Of         int    `json:"of"`
@@ -704,7 +706,7 @@ func historyOf(h *vm.RunHistory) []HistoryRow {
 	for i, r := range h.Runs() {
 		row := h.Row(i, now)
 		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), ID: r.ID, Counted: r.Counted(),
-			Day: row.Day, Clock: row.Clock, Took: row.Took, Ms: row.Ms, Env: r.Env, Source: row.Source, Who: row.Who, Note: row.Note, FailedStep: row.FailedStep, At: row.At, Of: row.Of})
+			Day: row.Day, Clock: row.Clock, Took: row.Took, Ms: row.Ms, Env: r.Env, Source: row.Source, Who: row.Who, Note: row.Note, Short: row.Short, Title: row.Title, FailedStep: row.FailedStep, At: row.At, Of: row.Of})
 	}
 	return out
 }

@@ -5,6 +5,9 @@
 export function sectionTitle(kind: string, section: string): string {
   // Assertions is what the Assert section is called for people: "Check" has other meanings (Analyze, API coverage & contract).
   if (section === 'Assert') return 'Assertions'
+  // The section is still called Code inside; people see it as the snippet: the request as curl, fetch or Python to run elsewhere.
+  // Before: the tab was called Code, which says little about what it is for.
+  if (section === 'Code') return 'Snippet'
   if (kind !== 'grpc') return section
   return ({ Message: 'Body', Receive: 'Stream', Headers: 'Metadata' } as Record<string, string>)[section] ?? section
 }

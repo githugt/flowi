@@ -397,7 +397,7 @@ func durationText(d time.Duration) string {
 // the one others are drawn with, and a container is drawn as branches, so those have none.
 func attachChoices(d *vm.FlowDoc, n model.Node) []string {
 	switch n.Type {
-	case "request", "subflow", "parallel", "condition", "batch", "run_till":
+	case "request", "subflow", "parallel", "try", "condition", "batch", "run_till":
 		return []string{} // these are what others are drawn with, or boxes of their own
 	}
 	choices := d.AttachChoices(n.ID)

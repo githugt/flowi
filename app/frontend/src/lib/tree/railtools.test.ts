@@ -22,13 +22,14 @@ describe('railTools', () => {
 })
 
 describe('toolGroups', () => {
-  it('should list Runner first as Replayer, Schedules, Tracing and every tool once, with no Settings among them', () => {
+  it('should list Traffic first as Replayer and Record, then Automation as Schedules and Tracing, and every tool once, with no Settings among them', () => {
     // Before: the sidebar had a row of five icons and a ⋯ menu, and the areas were named only in that menu.
     const groups = toolGroups(true)
 
-    expect(groups[0].area).toBe('Runner')
-    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Schedules', 'Tracing'])
-    expect(groups.map((g) => g.area)).toEqual(['Runner', 'Build', 'Environments', 'Quality'])
+    expect(groups[0].area).toBe('Traffic')
+    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Record'])
+    expect(groups[1].tools.map((s) => s.title)).toEqual(['Schedules', 'Tracing'])
+    expect(groups.map((g) => g.area)).toEqual(['Traffic', 'Automation', 'Library', 'Environments', 'Quality'])
     const ids = groups.flatMap((g) => g.tools.map((s) => s.id))
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids).not.toContain('screen:settings')
@@ -40,7 +41,7 @@ describe('toolGroups', () => {
     expect(area('screen:auths')).toBe('Environments')
     expect(area('screen:connections')).toBe('Environments')
     expect(area('screen:secrets')).toBe('Environments')
-    expect(area('screen:trash')).toBe('Build')
+    expect(area('screen:trash')).toBe('Library')
   })
 
   it('should keep only Secrets in Simple', () => {

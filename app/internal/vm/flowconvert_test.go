@@ -10,7 +10,7 @@ import (
 	"github.com/githugt/flowi/lib/model"
 )
 
-func TestStepCatalog_Then_it_lists_thirteen_entries_in_five_groups(t *testing.T) {
+func TestStepCatalog_Then_it_lists_twenty_entries_in_five_groups(t *testing.T) {
 	// Act
 	entries := StepCatalog()
 
@@ -22,7 +22,7 @@ func TestStepCatalog_Then_it_lists_thirteen_entries_in_five_groups(t *testing.T)
 			t.Errorf("entry %+v is missing its name, description or type", e)
 		}
 	}
-	if len(entries) != 13 || len(groups) != 5 {
+	if len(entries) != 20 || len(groups) != 5 {
 		t.Fatalf("%d entries in %d groups: %+v", len(entries), len(groups), entries)
 	}
 }
@@ -62,7 +62,7 @@ func TestSearchSteps_Given_a_word_from_a_description_Then_the_entry_is_found(t *
 	if len(none) != 0 {
 		t.Errorf("no match should find nothing: %+v", none)
 	}
-	if len(SearchSteps("  ")) != 13 {
+	if len(SearchSteps("  ")) != 20 {
 		t.Errorf("a blank search should list every entry")
 	}
 }
@@ -154,5 +154,22 @@ func TestConvertStep_Given_a_step_with_nested_steps_to_a_kind_without_them_Then_
 	// Assert
 	if got.Type != "delay" || len(got.Body) != 0 || !slices.Contains(lost, "steps inside") {
 		t.Fatalf("got %+v lost %v", got, lost)
+	}
+}
+
+func TestPresetValues_Given_the_transform_and_generate_entries_Then_the_set_step_starts_with_what_it_is_for(t *testing.T) {
+	// Before: both were only reachable by adding a Set step and working out the row by hand.
+	if v := PresetValues("transform"); len(v) != 1 || v[0].From != "expr" {
+		t.Fatalf("transform: %+v", v)
+	}
+	g := PresetValues("generate")
+	if len(g) != 2 || g[0].From != "generate" || g[0].Value != "{{$email}}" || g[1].Value != "{{$full-name}}" {
+		t.Fatalf("generate: %+v", g)
+	}
+	if PresetValues("") != nil {
+		t.Fatal("a plain set step starts empty")
+	}
+	if StepType(StepEntry{Type: "set", Mode: "generate"}) != "set" {
+		t.Fatal("both entries are a set step in the file")
 	}
 }

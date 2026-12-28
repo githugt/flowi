@@ -52,12 +52,12 @@ func TestFlowService_ConvertStep_Given_an_unknown_step_Then_it_is_refused(t *tes
 	}
 }
 
-func TestFlowService_Catalogs_Then_the_popup_gets_the_thirteen_entries_and_the_palette_every_type(t *testing.T) {
+func TestFlowService_Catalogs_Then_the_popup_gets_the_twenty_entries_and_the_palette_every_type(t *testing.T) {
 	flows, _, _ := openSignup(t)
 
 	c := flows.Catalogs()
 
-	if len(c.Steps) != 13 || c.Steps[0].Name != "Request" || c.Steps[0].Description == "" || len(c.Palette) == 0 {
+	if len(c.Steps) != 20 || c.Steps[0].Name != "Request" || c.Steps[0].Description == "" || len(c.Palette) == 0 {
 		t.Fatalf("catalogs %+v", c)
 	}
 }

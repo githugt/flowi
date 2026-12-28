@@ -22,6 +22,14 @@ describe('sectionTitle for the Assert section', () => {
   })
 })
 
+describe('sectionTitle for the Code section', () => {
+  it('is Snippet for every kind', () => {
+    // Before: the tab said Code, which says little about what it is for.
+    expect(sectionTitle('http', 'Code')).toBe('Snippet')
+    expect(sectionTitle('grpc', 'Code')).toBe('Snippet')
+  })
+})
+
 describe('headerWord', () => {
   it('is metadata for gRPC and header otherwise', () => {
     expect(headerWord('grpc')).toBe('metadata')

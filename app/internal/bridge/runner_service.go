@@ -46,6 +46,8 @@ const (
 	runHere     = "here"
 	runSchedule = "schedule"
 	runCLI      = "cli"
+	runLoad     = "load"
+	runFuzzBody = "fuzz" // a fuzz of the ticked requests
 
 	runnerKey = "runner"
 	// runnerEmitEvery is the shortest time between two views sent while a run goes: a long run makes many events.
@@ -237,6 +239,7 @@ func (x *runnerSession) signature() string {
 func (s *RunnerService) stop() {
 	if s.sess != nil {
 		s.app.matrices.cancel(runnerKey)
+		s.app.matrices.cancel(loadKey)
 		s.sess = nil
 	}
 }
@@ -348,8 +351,8 @@ func (s *RunnerService) SetWait(ms int) (RunWindow, error) {
 // SetMethod chooses where the run goes: "here", "schedule" or "cli".
 func (s *RunnerService) SetMethod(method string) (RunWindow, error) {
 	return s.act(func(x *runnerSession) error {
-		if !slices.Contains([]string{runHere, runSchedule, runCLI}, method) {
-			return fmt.Errorf("a run goes here, on a schedule or to a command line, not %q", method)
+		if !slices.Contains([]string{runHere, runSchedule, runCLI, runLoad, runFuzzBody}, method) {
+			return fmt.Errorf("a run goes here, on a schedule, to a command line, as a load test or as a fuzz, not %q", method)
 		}
 		x.method = method
 		return nil
@@ -546,7 +549,7 @@ func (s *RunnerService) build() RunWindow {
 		if st.On {
 			pos++
 		}
-		row := RunnerRow{ID: st.ID, Name: st.Name, Verb: st.Verb, On: st.On, Warn: warnOf[st.ID].Text}
+		row := RunnerRow{ID: st.ID, Node: st.Node, Name: st.Name, Verb: st.Verb, On: st.On, Warn: warnOf[st.ID].Text}
 		if st.On {
 			row.Pos = pos
 			_, row.Write = x.writes[st.Node]
@@ -868,6 +871,12 @@ func (x *runnerSession) action(v RunWindow) RunnerAction {
 		a.Kind, a.Label = "schedule", "Schedule run"
 	case runCLI:
 		a.Kind, a.Label = "copy", "Copy command"
+	case runLoad:
+		a.Kind, a.Label = "load", "Start load test"
+		return a // it runs the list as it is, kept as a flow or not
+	case runFuzzBody:
+		a.Kind, a.Label = "fuzz", "Send bad bodies"
+		return a // the same: the ticked requests, as they are in the window
 	default:
 		a.Kind, a.Label = "start", "Start run"
 		return a
@@ -1020,7 +1029,9 @@ type runPlan struct {
 	prot   bool
 }
 
-func (s *RunnerService) planRun() (runPlan, error) {
+// planRun is what a start runs. once leaves out the repeat of the list (its "times" setting): a load test repeats the
+// list itself, as many times as its users get through.
+func (s *RunnerService) planRun(once bool) (runPlan, error) {
 	var (
 		p   runPlan
 		err error
@@ -1035,7 +1046,7 @@ func (s *RunnerService) planRun() (runPlan, error) {
 		default:
 			p.coll, p.flow, p.env, p.inputs = x.run.Collection(), x.run.FlowID(), x.env, givenInputs(x.inputs)
 			p.prot = slices.Contains(s.app.workspace.ProtectedEnvs(), x.env)
-			p.draft, err = x.run.Draft(x.nameOrDefault(), false)
+			p.draft, err = x.run.Draft(x.nameOrDefault(), once)
 			p.reach, p.parts = x.run.Reach(), x.run.WriteDrafts()
 			for _, st := range x.run.Steps() {
 				if st.On {
@@ -1060,7 +1071,7 @@ func givenInputs(in map[string]string) map[string]string {
 func (x *runnerSession) nameOrDefault() string { return cmp.Or(strings.TrimSpace(x.name), "run") }
 
 func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, error) {
-	p, err := s.planRun()
+	p, err := s.planRun(false)
 	if errors.Is(err, vm.ErrNothingToRun) {
 		return s.refused(err)
 	}

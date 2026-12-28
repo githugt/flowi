@@ -69,3 +69,40 @@ func TestRequestService_integration_Given_a_strict_UI_guard_When_a_request_is_op
 		t.Fatal(fmt.Sprint("open ", openErr, " url ", url, " template ", tmpl))
 	}
 }
+
+// Before: the recorder's view asked the library for the APIs the saved requests call and for the serve defaults while it
+// was built on the UI goroutine; the app logged "library call ServeDefaults on the UI goroutine" at every recorder update.
+func TestRecorderService_integration_Given_a_strict_UI_guard_When_the_recorder_is_read_Then_no_library_call_runs_on_the_UI_goroutine(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	environ := []string{"FLOWI_CONFIG_DIR=" + filepath.Join(dir, "config"), "FLOWI_VAULT_KEY=test-only"}
+	paths, err := settings.DiscoverPaths(environ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, _, err := flowi.OpenWorkspace(context.Background(), flowi.WorkspaceOptions{Paths: paths, Environ: environ})
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := uithread.NewGuard(true)
+	actor := bridge.NewActor(t.Context())
+	actor.MarkGuard(guard)
+	panics := make(chan any, 8)
+	actor.OnPanic = func(r any) { panics <- r }
+	app := bridge.NewApp(backend.New(ws, guard), actor, (&published{}).emit)
+	app.Start(t.Context())
+
+	// Act
+	v := app.Recorder().State()
+	app.Recorder().SetForm(v.Form) // an update after which the view is built again from what was read
+
+	// Assert
+	select {
+	case r := <-panics:
+		t.Fatalf("a call on the UI goroutine: %v", r)
+	default:
+	}
+	if v.State != "idle" || v.Upstreams == nil {
+		t.Errorf("view = %+v", v)
+	}
+}
