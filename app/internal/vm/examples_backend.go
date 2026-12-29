@@ -5,6 +5,7 @@ package vm
 import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/examplefile"
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
 	"github.com/githugt/flowi/lib/serve/replay"
 )
@@ -29,6 +30,10 @@ type ExamplesBackend interface {
 	ExamplesOverview() []flowi.RequestExamples
 	// GenerateExample makes an example for a request from its stored schema; "" when it has none.
 	GenerateExample(t flowi.RequestTarget) (string, error)
+	// PlanMockExamples plans an example for each response the kept description called name documents, without writing
+	// anything; an example the request already has for a response is listed as kept. ApplyMockExamples writes a plan.
+	PlanMockExamples(collection model.ID, name string) (flowi.SpecMock, error)
+	ApplyMockExamples(plan flowi.SpecMock) error
 	// ReplaceSchema stores a schema written by hand, which later sends leave alone.
 	ReplaceSchema(t flowi.RequestTarget, version string, part flowi.SchemaPart, s schemainfer.Schema) error
 }

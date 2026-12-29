@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -98,6 +99,45 @@ func TestSpecsApplyMock_Given_an_example_somebody_wrote_Then_it_is_kept_as_it_is
 	}
 	if !slices.ContainsFunc(again.Kept, func(e MockExample) bool { return e.File == plan.Examples[0].File }) {
 		t.Errorf("a new plan does not say it keeps it: %+v", again.Kept)
+	}
+}
+
+func TestSpecsMock_Given_an_example_under_another_name_for_a_documented_response_Then_that_response_is_kept_not_pinned_again(t *testing.T) {
+	// Before: only a file with the status's own name counted as there already, so a hand-written "created.json" for a 201
+	// got a second 201.json beside it and the replayer had two answers for one response.
+	w, c := syncedCollection(t)
+	plan, err := w.Specs().Mock(c, keptName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := plan.Examples[0]
+	root := rootOf(t, w, c)
+	mine := filepath.Join(root, "requests", filepath.FromSlash(first.Request)+".examples", "mine.json")
+	if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mine, []byte(`{"status":`+strconv.Itoa(first.Status)+`,"body":{"mine":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := w.Specs().Mock(c, keptName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Specs().ApplyMock(again); err != nil {
+		t.Fatal(err)
+	}
+
+	if slices.ContainsFunc(again.Examples, func(e MockExample) bool { return e.Request == first.Request && e.Status == first.Status }) {
+		t.Errorf("the response is pinned again: %+v", again.Examples)
+	}
+	if !slices.ContainsFunc(again.Kept, func(e MockExample) bool {
+		return e.Request == first.Request && e.Status == first.Status && e.Name == "mine"
+	}) {
+		t.Errorf("the plan does not say it keeps the example: %+v", again.Kept)
+	}
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(first.File))); err == nil {
+		t.Errorf("%s was written beside the example that was there", first.File)
 	}
 }
 

@@ -77,6 +77,17 @@ export function Feed() {
 }
 
 /**
+ * GenerateDocumented makes an example for each response the kept API descriptions document that has none yet, and says
+ * what it made.
+ * @returns {$CancellablePromise<vm$0.DocumentedPlan>}
+ */
+export function GenerateDocumented() {
+    return $Call.ByID(277764319).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * GenerateMissing makes an example from its schema for each HTTP request that has none, and says how many.
  * @returns {$CancellablePromise<number>}
  */
@@ -93,7 +104,7 @@ export function GenerateMissing() {
  */
 export function List(node, advanced) {
     return $Call.ByID(3448023476, node, advanced).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType2($result);
     }));
 }
 
@@ -118,7 +129,18 @@ export function New(node, how, version, saved) {
  */
 export function Open(node, name) {
     return $Call.ByID(4023362380, node, name).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
+    }));
+}
+
+/**
+ * PlanDocumented says what one example per documented response would make: how many, for which responses. Nothing is
+ * written.
+ * @returns {$CancellablePromise<vm$0.DocumentedPlan>}
+ */
+export function PlanDocumented() {
+    return $Call.ByID(3474734587).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
     }));
 }
 
@@ -142,7 +164,7 @@ export function Save(node, doc) {
  */
 export function Schema(node, doc, draft) {
     return $Call.ByID(1505566471, node, doc, draft).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -193,13 +215,14 @@ export function Specify(node, doc) {
  */
 export function Try(node, body, query, example, status, sequence) {
     return $Call.ByID(2466962037, node, body, query, example, status, sequence).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType5($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = vm$0.FeedView.createFrom;
-const $$createType1 = vm$0.ExamplesList.createFrom;
-const $$createType2 = vm$0.ExampleEdit.createFrom;
-const $$createType3 = vm$0.SchemaView.createFrom;
-const $$createType4 = vm$0.ExampleTryView.createFrom;
+const $$createType1 = vm$0.DocumentedPlan.createFrom;
+const $$createType2 = vm$0.ExamplesList.createFrom;
+const $$createType3 = vm$0.ExampleEdit.createFrom;
+const $$createType4 = vm$0.SchemaView.createFrom;
+const $$createType5 = vm$0.ExampleTryView.createFrom;

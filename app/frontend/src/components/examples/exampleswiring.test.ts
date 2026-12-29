@@ -59,6 +59,8 @@ describe('examples wiring', () => {
     expect(example).toContain('ExamplesService.Schema(')
     expect(feed).toContain('ExamplesService.Feed()')
     expect(feed).toContain('ExamplesService.GenerateMissing()')
+    expect(feed).toContain('ExamplesService.PlanDocumented()')
+    expect(feed).toContain('ExamplesService.GenerateDocumented()')
   })
 
   it('should list what the replayer serves on its own screen', () => {

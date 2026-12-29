@@ -5,6 +5,7 @@ package bridge_test
 import (
 	"testing"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/bridge"
@@ -68,5 +69,20 @@ func TestExamplesService_Given_a_second_example_When_the_first_is_deleted_Then_o
 
 	if err != nil || len(list.Examples) != 1 || list.Examples[0].Name != second {
 		t.Fatalf("list %+v, %v, calls %v", list, err, b.Calls)
+	}
+}
+
+func TestExamplesService_Given_a_collection_with_a_description_When_the_documented_examples_are_made_Then_the_screen_is_told_how_many_for_which_responses(t *testing.T) {
+	// Before: the replayer feed could only make one example per request.
+	svc, _, b := openExamples(t)
+	b.Check.Specs = []string{"imported"}
+	b.Examples.Overview = []flowi.RequestExamples{{Target: flowi.RequestTarget{Collection: "C1", Request: "R1"}, Collection: "Pets", Path: "pets/get"}}
+	b.Examples.Plans = map[string]flowi.SpecMock{"C1/imported": {Examples: []flowi.MockExample{{Request: "pets/get", Name: "404", Status: 404, File: "requests/pets/get.examples/404.json"}}}}
+
+	planned := svc.PlanDocumented()
+	made, err := svc.GenerateDocumented()
+
+	if err != nil || planned.Examples != 1 || made.Examples != 1 || len(made.Responses) != 1 || made.Responses[0].Status != 404 {
+		t.Fatalf("planned %+v, made %+v, %v", planned, made, err)
 	}
 }

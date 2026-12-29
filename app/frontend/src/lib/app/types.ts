@@ -420,6 +420,8 @@ export type FeedRow = vm.FeedRow
 
 export type ExamplesFeed = vm.FeedView
 
+export type DocumentedPlan = vm.DocumentedPlan
+
 export type NamedConnection = bridge.NamedConnectionView
 
 export type ConnectionScope = bridge.ConnectionScopeView

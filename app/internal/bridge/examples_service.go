@@ -164,3 +164,13 @@ func (s *ExamplesService) Feed() vm.FeedView { return s.vm.Feed() }
 
 // GenerateMissing makes an example from its schema for each HTTP request that has none, and says how many.
 func (s *ExamplesService) GenerateMissing() (int, error) { return s.vm.GenerateMissing() }
+
+// PlanDocumented says what one example per documented response would make: how many, for which responses. Nothing is
+// written.
+func (s *ExamplesService) PlanDocumented() vm.DocumentedPlan { return s.vm.PlanDocumented() }
+
+// GenerateDocumented makes an example for each response the kept API descriptions document that has none yet, and says
+// what it made.
+func (s *ExamplesService) GenerateDocumented() (vm.DocumentedPlan, error) {
+	return s.vm.GenerateDocumented()
+}

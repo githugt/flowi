@@ -20,7 +20,9 @@ so each answer had to be recorded or written by hand before `flowi serve` had an
   schema's `example`, `default`, `const` or first `enum` value, and only then a value made from the type. That value is
   deterministic (the same text every time), so a mock does not change between runs and a diff of the files is meaningful.
 - **Nothing is replaced.** Files that exist stay as they are, because a pinned example is the person's decision about what
-  is served. A second plan lists them as kept.
+  is served. A second plan lists them as kept. A response that the request already has an example for, under any name
+  (a hand-written `created.json` for a 201), counts as there, so the response is not pinned twice; an example without a
+  version fits every version.
 - **It is a plan before it is a write** (`Specs.Mock`, then `Specs.ApplyMock`), like spec sync, and goes by the kept
   description with its overlays and the edits Flowi saved, so what is mocked is what the requests are made from.
 
