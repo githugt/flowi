@@ -321,6 +321,14 @@ export type SpecText = bridge.SpecTextView
 
 export type SpecUpdate = bridge.SpecUpdateView
 
+export type SpecReview = bridge.SpecReviewView
+
+export type SpecChangeItem = bridge.SpecChangeItemView
+
+export type SpecReach = bridge.SpecReachView
+
+export type SpecSummaryRow = bridge.SpecSummaryRowView
+
 export type StandaloneView = bridge.StandaloneView
 
 export type OperationView = bridge.OperationView

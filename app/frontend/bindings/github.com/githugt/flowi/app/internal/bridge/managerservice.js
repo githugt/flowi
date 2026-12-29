@@ -33,14 +33,30 @@ export function AllowSecretHost(host) {
  * ApplySpecUpdate applies the update last previewed for the spec, replacing
  * the files it rewrites (requests are merged with their edits). source is the
  * one the preview was of: an update never applies a different document than the
- * one the person looked at.
+ * one the person looked at. A newer spec with breaking changes is applied only
+ * when confirmed says the person read them.
  * @param {string} collection
  * @param {string} name
  * @param {string} source
+ * @param {boolean} confirmed
  * @returns {$CancellablePromise<void>}
  */
-export function ApplySpecUpdate(collection, name, source) {
-    return $Call.ByID(1917256466, collection, name, source);
+export function ApplySpecUpdate(collection, name, source, confirmed) {
+    return $Call.ByID(1917256466, collection, name, source, confirmed);
+}
+
+/**
+ * CheckSpecChanges is the review of a newer spec and nothing more: it prepares nothing to write, so it can be shown
+ * to anyone who may only look. Update from spec begins the same way.
+ * @param {string} collection
+ * @param {string} name
+ * @param {string} source
+ * @returns {$CancellablePromise<$models.SpecUpdateView>}
+ */
+export function CheckSpecChanges(collection, name, source) {
+    return $Call.ByID(2452771048, collection, name, source).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
 }
 
 /**
@@ -63,7 +79,7 @@ export function Discard(id) {
  */
 export function DiscardQuestion(id) {
     return $Call.ByID(2496116326, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType1($result);
     }));
 }
 
@@ -74,7 +90,7 @@ export function DiscardQuestion(id) {
  */
 export function KeptSpecs(collection) {
     return $Call.ByID(3833515372, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
@@ -130,7 +146,8 @@ export function OpenExample() {
  * PreviewSpecUpdate previews importing the kept spec name again: from the
  * kept copy when source is "", else from a newer document at source (a
  * file or an http(s) URL), which then becomes the kept copy. For a newer
- * spec the preview also says what it would break in the collection's flows.
+ * spec the preview is a review: what changes in the API, which of it breaks a
+ * caller, and what each change reaches in the collection's requests and flows.
  * @param {string} collection
  * @param {string} name
  * @param {string} source
@@ -138,7 +155,7 @@ export function OpenExample() {
  */
 export function PreviewSpecUpdate(collection, name, source) {
     return $Call.ByID(150442378, collection, name, source).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType0($result);
     }));
 }
 
@@ -242,10 +259,10 @@ export function Variables(collection) {
 }
 
 // Private type creation functions
-const $$createType0 = $models.DeleteQuestion.createFrom;
-const $$createType1 = $models.KeptSpecView.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $models.SpecUpdateView.createFrom;
+const $$createType0 = $models.SpecUpdateView.createFrom;
+const $$createType1 = $models.DeleteQuestion.createFrom;
+const $$createType2 = $models.KeptSpecView.createFrom;
+const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $Create.Array($Create.Any);
 const $$createType5 = $models.ManagerView.createFrom;
 const $$createType6 = model$0.KeyValue.createFrom;

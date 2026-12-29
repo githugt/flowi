@@ -122,6 +122,7 @@
   // The kept descriptions can be updated from here: the page lists them, so the action is beside them.
   let kept = $state<KeptSpec[]>([])
   let updating = $state<KeptSpec | null>(null)
+  let comparing = $state<KeptSpec | null>(null)
   let texting = $state<KeptSpec | null>(null)
   $effect(() => {
     if (!id) return
@@ -295,6 +296,7 @@
 </script>
 
 {#if updating}<SpecUpdateDialog collection={id} spec={updating} onclose={() => (updating = null)} />{/if}
+{#if comparing}<SpecUpdateDialog mode="check" collection={id} spec={comparing} onclose={() => (comparing = null)} />{/if}
 {#if texting}<SpecTextDialog collection={id} spec={texting} onclose={() => (texting = null)} onsaved={() => void reload()} />{/if}
 <ScreenPage width={900}>
   {#if error}
@@ -777,7 +779,7 @@
           <span class="kind" title={documentOriginHint(d.origin)}>{documentOrigin(d.origin)}</span>
           {#if d.orphan}<span class="kind orphan" title="No request of this collection has a path this document produces: they were deleted, or renamed (a renamed request is not recognised). It still serves for updating, comparing and saving. Removing it deletes none of your requests.">no request uses it</span>{:else if d.covers}<span class="muted">{d.covers}</span>{:else if d.requests > 0}<span class="muted" title="Requests of this collection whose path this document produces">{plural(d.requests, 'request')}</span>{/if}
           <span class="acts">
-            {#if k}<Button small title="Change the API's title and description and each operation's summary and description, in an OpenAPI Overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button><Button small title="Import this document again, from the kept copy or a newer version of it" onclick={() => (updating = k)}>Update…</Button>{/if}
+            {#if k}<Button small title="Change the API's title and description and each operation's summary and description, in an OpenAPI Overlay beside the document" onclick={() => (texting = k)}>Edit wording…</Button><Button small title="Compare a newer version of this document with the kept copy: what changed, what breaks and what it reaches. Nothing is written" onclick={() => (comparing = k)}>Check for changes…</Button><Button small title="Import this document again, from the kept copy or a newer version of it" onclick={() => (updating = k)}>Update from spec…</Button>{/if}
             {#if d.export}<Button small loading={exporting === d.export} disabled={!!exporting} title={d.origin === 'imported' ? "Save it as a file, with its OpenAPI Overlays and Flowi's own edits applied" : `Save ${d.file}`} onclick={() => saveExport(d.export)}>Save…</Button>{/if}
             {#if d.removable}<Button small variant="ghost" title="Delete this document and what belongs to it from the collection; the requests made from it stay" onclick={() => removeDescription(d)}>Remove…</Button>{/if}
           </span>
