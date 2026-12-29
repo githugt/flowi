@@ -261,6 +261,11 @@ func (m specMatch) otherActions(target string) []overlayAction {
 
 // overlaid is the spec with its kept overlays and then the given edits.
 func (m specMatch) overlaid(edits []overlayAction) ([]byte, error) {
+	return m.overlaidOn(m.spec, edits)
+}
+
+// overlaidOn is the same for another description: a newer version of it, which the same overlays are laid over.
+func (m specMatch) overlaidOn(spec []byte, edits []overlayAction) ([]byte, error) {
 	overlays := slices.Clone(m.overlays)
 	if len(edits) > 0 {
 		data, err := encodeOverlay(edits)
@@ -269,7 +274,7 @@ func (m specMatch) overlaid(edits []overlayAction) ([]byte, error) {
 		}
 		overlays = append(overlays, data)
 	}
-	out, diags := specoverlay.Apply(m.spec, overlays)
+	out, diags := specoverlay.Apply(spec, overlays)
 	if diags.HasErrors() {
 		return nil, diags.Err()
 	}

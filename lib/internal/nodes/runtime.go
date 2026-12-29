@@ -125,6 +125,32 @@ type Runtime interface {
 	// FuzzSubject prepares a request step for fuzzing: its body as it would be sent, and the request-body schema
 	// kept for it. An error says why the request cannot be fuzzed (it has no JSON body).
 	FuzzSubject(ctx context.Context, c RequestCall) (FuzzSubject, error)
+	// Destinations lists the places the run's collection sends reports to (a report step names one).
+	Destinations() []ResolvedDestination
+	// RegisterCleanup records a call that removes something this run created; the run makes it when it ends (see
+	// Cleanup.When). It reports false when the collection has no request with that path.
+	RegisterCleanup(c Cleanup) bool
+	// ResolveRequest finds a request of the run's collection by its path (or id), for a step that names one.
+	ResolveRequest(path string) (model.Ref, bool)
+	// ReadFile reads a file WriteFile wrote ("saved" or "digests"); nil data and no error when there is none yet.
+	ReadFile(dir, name string) ([]byte, error)
+}
+
+// Cleanup is one thing a run asked to have removed. With is rendered when the step ran, so a loop registers one for
+// each item.
+type Cleanup struct {
+	Step, Request, Label, When string
+	With                       map[string]any
+	// Secret says a value of With is a secret: it can be sent while the run goes, but not read back from a report.
+	Secret bool
+}
+
+// ResolvedDestination is a destination with what the run alone can say about it: for a request kind, the request it
+// sends, found among the collection's own. Found is false when no request has that path.
+type ResolvedDestination struct {
+	model.Destination
+	Target model.Ref
+	Found  bool
 }
 
 // FuzzSubject is a request ready to be sent with bad bodies.

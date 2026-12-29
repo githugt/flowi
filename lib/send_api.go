@@ -41,9 +41,13 @@ type SendOptions struct {
 	PreferVersion string            // use this version if the request has it
 	Save          string            // none | last | per-status; "" uses responses.save
 	With          map[string]string // values for the request's bare names ({{email}}), as templates
-	Hooks         model.HookControl
-	Seed          uint64 // 0 picks a random seed (reported in the result)
-	Overlay       string // name of a flowi overlay to lay over the version; "" sends the version as it is
+	// Expect and Assert are added to the version that is sent, for this send only: the status it is meant to answer
+	// with (a request's expect:) and more checks of the response (its assert: lines). The request is not changed.
+	Expect  string
+	Assert  []string
+	Hooks   model.HookControl
+	Seed    uint64 // 0 picks a random seed (reported in the result)
+	Overlay string // name of a flowi overlay to lay over the version; "" sends the version as it is
 	// OverlayLabel names the overlay a send already has laid on (an editor
 	// sends its working copy, which shows the overlay), so the response is
 	// kept and listed under it. Nothing is applied; Overlay wins if both are set.
@@ -188,10 +192,27 @@ func sendInput(c model.Collection, r model.Request, o SendOptions) (engine.SendI
 		}
 	}
 	r, pinned := withEditApplied(r, o)
+	r = withExtraChecks(r, o)
 	return engine.SendInput{
 		Collection: c, Request: r, Env: o.Env, PinnedVersion: pinned, PreferVersion: o.PreferVersion,
 		With: o.With, Hooks: o.Hooks, Seed: o.Seed, Save: o.Save, Overlay: overlay,
 	}, nil
+}
+
+// withExtraChecks lays o's Expect and Assert over every version of r, a copy: only one of them is sent, and which is the
+// engine's choice (pinned, preferred or default).
+func withExtraChecks(r model.Request, o SendOptions) model.Request {
+	if o.Expect == "" && len(o.Assert) == 0 {
+		return r
+	}
+	r.Versions = slices.Clone(r.Versions)
+	for i := range r.Versions {
+		if o.Expect != "" {
+			r.Versions[i].Expect = o.Expect
+		}
+		r.Versions[i].Assert = append(slices.Clone(r.Versions[i].Assert), o.Assert...)
+	}
+	return r
 }
 
 // editApplies reports whether a send takes r's dirty edit: o asks for it, the

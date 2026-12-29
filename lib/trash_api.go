@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,6 +25,8 @@ import (
 const (
 	TrashRequest = "request"
 	TrashFlow    = "flow"
+	// TrashNotebook is a notebook: its Markdown file, which Trash.Restore puts back in its folder.
+	TrashNotebook = "notebook"
 	// TrashFolder is a folder of requests or of flows with everything in it (its _folder.yaml too).
 	TrashFolder = "folder"
 	// TrashCollection is a draft collection: its directory, and the data kept for it (history, saved responses).
@@ -351,6 +354,11 @@ func trashedItemSafe(item TrashedItem) bool {
 		return names.Valid(item.DraftDir) && names.Valid(string(item.Collection)) && len(item.Files) == 0
 	}
 	tree, ok := item.tree()
+	if item.Kind == TrashNotebook {
+		// A notebook's name may hold spaces and sit in folders, so it is vetted as a notebook's name; its one file is the
+		// page itself.
+		return ok && validNotebookName(item.Path) && len(item.Files) == 1 && item.Files[0] == notebooksDir+"/"+item.Path+".md"
+	}
 	if !ok || !validRelPath(item.Path) {
 		return false
 	}
@@ -373,7 +381,7 @@ func (item TrashedItem) tree() (string, bool) {
 
 // trashTree is the collection directory a trashed kind came from.
 func trashTree(kind string) (string, bool) {
-	tree, ok := map[string]string{TrashRequest: "requests", TrashFlow: "flows"}[kind]
+	tree, ok := map[string]string{TrashRequest: "requests", TrashFlow: "flows", TrashNotebook: notebooksDir}[kind]
 	return tree, ok
 }
 
@@ -422,6 +430,34 @@ func (fa Trash) DeleteFlow(t FlowTarget) (TrashedItem, error) {
 		return TrashedItem{}, err
 	}
 	w.forgetActivity(t.Collection, activityFlow, f.ID)
+	return item, nil
+}
+
+// DeleteNotebook takes a notebook out of its collection into the trash: it can come back with Trash.Restore, to its folder
+// when that is still free. An unknown notebook is ErrNoNotebook.
+//
+// Before: a notebook could not be deleted from the app at all.
+func (fa Trash) DeleteNotebook(collection model.ID, name string) (TrashedItem, error) {
+	w := fa.w
+
+	file, err := w.notebookFile(collection, name)
+	if err != nil {
+		return TrashedItem{}, err
+	}
+	if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+		return TrashedItem{}, fmt.Errorf("%q: %w", name, ErrNoNotebook)
+	}
+	w.mu.RLock()
+	c, ok := w.collection(collection)
+	w.mu.RUnlock()
+	if !ok {
+		return TrashedItem{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
+	}
+	item, err := w.trashDeleted(c, TrashNotebook, path.Base(name), name, []string{notebooksDir + "/" + name + ".md"})
+	if err != nil {
+		return TrashedItem{}, err
+	}
+	pruneEmptyFolders(filepath.Dir(file), w, collection)
 	return item, nil
 }
 
@@ -520,7 +556,7 @@ func (w *Workspace) restoreTarget(item TrashedItem) (model.Collection, error) {
 
 // freeRestoredPath is path, or path-restored, path-restored-2 … the first not taken in tree.
 func freeRestoredPath(root, tree, path, kind string) string {
-	suffix := map[string]string{TrashRequest: ".req.yaml", TrashFlow: flowSuffix}[kind] // a folder has none
+	suffix := map[string]string{TrashRequest: ".req.yaml", TrashFlow: flowSuffix, TrashNotebook: ".md"}[kind] // a folder has none
 	taken := func(p string) bool {
 		_, err := os.Stat(filepath.Join(root, tree, filepath.FromSlash(p)+suffix))
 		return err == nil

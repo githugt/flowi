@@ -158,3 +158,24 @@ func TestOpenExample_Given_the_old_example_was_unmounted_Then_its_server_and_fol
 		t.Fatalf("same server %s", first.ServerURL)
 	}
 }
+
+func TestOpenExample_Given_the_example_is_open_Then_it_has_a_notebook_that_runs_against_the_demo_server(t *testing.T) {
+	// Before: the example had requests and flows but no notebook, so a new user had no page to see a notebook working.
+	// Its blocks are a request, one that uses what it left, a flow and a GraphQL request.
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(w.Examples().Close)
+	ex, err := w.Examples().Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := w.Notebooks().List(ex.Collection)
+	if err != nil || len(list) != 1 || list[0].Name != "first-login" || list[0].Blocks != 4 || list[0].Problems != 0 {
+		t.Fatalf("notebooks %+v, err %v", list, err)
+	}
+	run, err := w.Notebooks().Run(t.Context(), ex.Collection, "first-login", NotebookRunOptions{Env: ex.Env})
+
+	if err != nil || run.Passed != 4 || run.Failed != 0 {
+		t.Fatalf("passed %d failed %d err %v results %+v", run.Passed, run.Failed, err, run.Results)
+	}
+}

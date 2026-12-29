@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package flowi
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/importers"
+	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/store"
+	"github.com/githugt/flowi/lib/vault"
+)
+
+// Streams records the messages a message request listens for, and sends recorded ones on. The request says where to
+// listen (a topic, a queue, a socket, an event stream), with what credentials, and for which messages (its match); a
+// capture only decides how long to keep listening and where to put what arrived.
+type Streams struct{ w *Workspace }
+
+// Streams returns the Streams facade of the workspace.
+func (w *Workspace) Streams() Streams { return Streams{w} }
+
+// Errors of Streams.
+var (
+	// ErrStreamPath is a file for a capture that is not inside the collection.
+	ErrStreamPath = errors.New("a capture file must be inside the collection")
+	// ErrNoCapture is a capture file that cannot be read as one.
+	ErrNoCapture = errors.New("not a capture file")
+	// ErrStreamNotMessages is a request that does not listen for messages.
+	ErrStreamNotMessages = errors.New("the request does not receive messages")
+)
+
+// CaptureOptions say what to listen to and when to stop.
+type CaptureOptions struct {
+	Collection string // name or id, "" for the only one
+	Request    string // the message request to listen with
+	Env        string
+	// Max stops the capture after this many messages; 0 listens until the request ends or For passes.
+	Max int
+	// For stops it after this long; 0 for as long as the request listens (its own timeout).
+	For time.Duration
+	// Into is a file to write what arrived to, a CSV, relative to the collection's folder: a dataset request can read it
+	// from there. "" writes nothing. The file is in your collection, so it is as shared as the collection is.
+	Into string
+	// OnMessage, when set, is called with each message as it arrives (a live tail); it must return quickly.
+	OnMessage func(CapturedMessage)
+}
+
+// CapturedMessage is one message that arrived.
+type CapturedMessage struct {
+	Seq       int
+	At        time.Time
+	Type, Key string
+	Partition int32
+	Offset    int64
+	Headers   map[string]string
+	// Body is the message as text. A secret the run knows is masked, which is also what Forward sends.
+	Body string
+}
+
+// Capture is what a capture listened to.
+type Capture struct {
+	Request  string
+	Messages []CapturedMessage
+	// Stopped says why it ended: "max" (Max messages arrived), "time" (For passed) or "ended" (the request ended itself).
+	Stopped string
+	// File is the file written, when Into was set.
+	File string
+	// Problems are what the request said went wrong, e.g. it could not connect; the messages that had arrived are kept.
+	Problems []string
+}
+
+// Capture listens with a message request and keeps what arrives, up to Max messages or For long. The files written
+// have a credential-named header, and a JSON field named like one, left out ("(redacted)").
+func (fa Streams) Capture(ctx context.Context, o CaptureOptions) (Capture, error) {
+	w := fa.w
+	target, err := w.Requests().Find(o.Request, o.Collection)
+	if err != nil {
+		return Capture{}, err
+	}
+	listen, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if o.For > 0 {
+		var stop context.CancelFunc
+		listen, stop = context.WithTimeout(listen, o.For)
+		defer stop()
+	}
+	send, err := w.Sending().Send(listen, target, SendOptions{Env: o.Env})
+	if err != nil {
+		return Capture{}, err
+	}
+	// The events are what arrived, as they arrive: a send that is stopped keeps no record of its messages.
+	var out Capture
+	hitMax := false
+	for e := range send.Events() {
+		if m, ok := e.(engine.MessageReceived); ok && (o.Max <= 0 || len(out.Messages) < o.Max) {
+			out.Messages = append(out.Messages, capturedFrom(len(out.Messages)+1, m.Message))
+			if o.OnMessage != nil {
+				o.OnMessage(out.Messages[len(out.Messages)-1])
+			}
+			if o.Max > 0 && len(out.Messages) >= o.Max && !hitMax {
+				hitMax = true
+				cancel()
+			}
+		}
+	}
+	res := send.Wait()
+	out.Request = o.Request
+	switch {
+	case hitMax:
+		out.Stopped = "max"
+	case o.For > 0 && errors.Is(listen.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
+		out.Stopped = "time"
+	default:
+		out.Stopped = "ended"
+	}
+	if rec := res.Record; rec != nil && !rec.HasMessages() {
+		return Capture{}, fmt.Errorf("%s: %w", o.Request, ErrStreamNotMessages)
+	}
+	if res.Diags.HasErrors() {
+		out.Problems = append(out.Problems, errText(res.Diags.Err()))
+	}
+	if len(out.Messages) == 0 && len(out.Problems) > 0 && out.Stopped == "ended" {
+		return out, errors.New(out.Problems[0])
+	}
+	if o.Into != "" {
+		file, err := fa.write(target, o.Into, out.Messages)
+		if err != nil {
+			return out, err
+		}
+		out.File = file
+	}
+	return out, nil
+}
+
+func capturedFrom(seq int, m engine.RecordMessage) CapturedMessage {
+	c := CapturedMessage{Seq: seq, At: m.At, Type: m.Type, Key: m.Key, Partition: m.Partition, Offset: m.Offset, Body: m.Body.Text}
+	if len(m.Headers) > 0 {
+		c.Headers = make(map[string]string, len(m.Headers))
+		for _, h := range m.Headers {
+			c.Headers[h.Name] = h.Value
+		}
+	}
+	return c
+}
+
+// captureColumns are the columns of a capture file, which Replay reads back.
+func captureColumns() []string {
+	return []string{"seq", "at", "type", "key", "partition", "offset", "headers", "body"}
+}
+
+// write puts the messages in a CSV file inside the collection, leaving out what is named like a credential.
+func (fa Streams) write(t RequestTarget, into string, msgs []CapturedMessage) (string, error) {
+	file, err := fa.collectionFile(t.Collection, into)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	cw := csv.NewWriter(&buf)
+	_ = cw.Write(captureColumns())
+	for _, m := range msgs {
+		headers := map[string]string{}
+		for k, v := range m.Headers {
+			headers[k] = shownHeader(k, v)
+		}
+		hj, _ := json.Marshal(headers)
+		_ = cw.Write([]string{strconv.Itoa(m.Seq), m.At.UTC().Format(time.RFC3339Nano), m.Type, m.Key, strconv.Itoa(int(m.Partition)), strconv.FormatInt(m.Offset, 10), string(hj), shownBody(m.Body)})
+	}
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		return "", err
+	}
+	if err := store.Apply([]store.FileChange{{File: file, New: buf.Bytes()}}); err != nil {
+		return "", fmt.Errorf("writing the capture: %w", err)
+	}
+	return file, nil
+}
+
+// shownHeader leaves out the value of a header that is a credential.
+func shownHeader(name, value string) string {
+	if engine.LooksLikeCredential(name) && value != "" {
+		return importers.Redacted
+	}
+	return value
+}
+
+// shownBody leaves out the credential-named fields of a JSON message; other messages are as they arrived.
+func shownBody(body string) string {
+	var v any
+	if json.Unmarshal([]byte(body), &v) != nil {
+		return body
+	}
+	clean, changed := importers.RedactJSON(v)
+	if changed == 0 {
+		return body
+	}
+	data, err := json.Marshal(clean)
+	if err != nil {
+		return body
+	}
+	return string(data)
+}
+
+// collectionFile resolves a path relative to the collection's folder, refusing one that leaves it.
+func (fa Streams) collectionFile(collection model.ID, rel string) (string, error) {
+	root, err := fa.w.collectionRoot(collection)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return "", fmt.Errorf("%q: %w", rel, ErrStreamPath)
+	}
+	return filepath.Join(root, filepath.FromSlash(rel)), nil
+}
+
+// ReplayOptions say which recorded messages to send, and where.
+type ReplayOptions struct {
+	Collection string
+	// From is a capture file, relative to the collection's folder.
+	From string
+	// To is the message request that sends: it reads {{payload}}, {{key}}, {{type}} and {{seq}}.
+	To  string
+	Env string
+	// Max sends at most this many; 0 sends them all.
+	Max int
+	// Dry says what would be sent and sends nothing.
+	Dry bool
+}
+
+// Replay is what Replay and Forward did.
+type Replay struct {
+	// Sent are the messages sent (or, with Dry, that would be).
+	Sent int
+	// Failed are the messages that could not be sent, with why; the rest were still sent.
+	Failed []ReplayFailure
+	// Skipped are messages not sent because they carry a masked secret: sending them would send the mask.
+	Skipped []int
+}
+
+// ReplayFailure is a message that was not sent.
+type ReplayFailure struct {
+	Seq    int
+	Reason string
+}
+
+// Replay sends the messages of a capture file with a message request, one at a time, in order.
+func (fa Streams) Replay(ctx context.Context, o ReplayOptions) (Replay, error) {
+	target, err := fa.w.Requests().Find(o.To, o.Collection)
+	if err != nil {
+		return Replay{}, err
+	}
+	file, err := fa.collectionFile(target.Collection, o.From)
+	if err != nil {
+		return Replay{}, err
+	}
+	msgs, err := readCapture(file)
+	if err != nil {
+		return Replay{}, err
+	}
+	return fa.publish(ctx, target, msgs, o)
+}
+
+// ForwardOptions say what to listen to and where to send what arrives.
+type ForwardOptions struct {
+	Capture CaptureOptions
+	// To is the message request that sends each message, as in ReplayOptions.
+	To string
+	// Dry listens and says what would be sent, and sends nothing.
+	Dry bool
+}
+
+// Forward listens with one message request and sends each message that arrives with another, so a topic can be copied
+// to another, a queue drained into a dev one, or production traffic to a test environment. Nothing is written unless
+// Capture.Into is set.
+func (fa Streams) Forward(ctx context.Context, o ForwardOptions) (Capture, Replay, error) {
+	c, err := fa.Capture(ctx, o.Capture)
+	if err != nil {
+		return c, Replay{}, err
+	}
+	target, err := fa.w.Requests().Find(o.To, o.Capture.Collection)
+	if err != nil {
+		return c, Replay{}, err
+	}
+	r, err := fa.publish(ctx, target, c.Messages, ReplayOptions{Env: o.Capture.Env, Dry: o.Dry})
+	return c, r, err
+}
+
+func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []CapturedMessage, o ReplayOptions) (Replay, error) {
+	var out Replay
+	for _, m := range msgs {
+		if o.Max > 0 && out.Sent+len(out.Failed) >= o.Max {
+			break
+		}
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+		if strings.Contains(m.Body, vault.Mask) {
+			out.Skipped = append(out.Skipped, m.Seq)
+			continue
+		}
+		if o.Dry {
+			out.Sent++
+			continue
+		}
+		with := map[string]string{"payload": m.Body, "key": m.Key, "type": m.Type, "seq": strconv.Itoa(m.Seq)}
+		send, err := fa.w.Sending().Send(ctx, target, SendOptions{Env: o.Env, With: literals(with)})
+		if err != nil {
+			return out, err
+		}
+		for range send.Events() {
+		}
+		res := send.Wait()
+		if res.Status != engine.StatusPassed {
+			reason := string(res.Status)
+			if res.Diags.HasErrors() {
+				reason = errText(res.Diags.Err())
+			}
+			out.Failed = append(out.Failed, ReplayFailure{Seq: m.Seq, Reason: reason})
+			continue
+		}
+		out.Sent++
+	}
+	return out, nil
+}
+
+// literals makes values that are read as templates into text that is read as it is: a message may hold {{ }} (a
+// message that is itself a template), which must reach the destination untouched. Each value becomes one string
+// literal.
+func literals(values map[string]string) map[string]string {
+	out := make(map[string]string, len(values))
+	for k, v := range values {
+		quoted, _ := json.Marshal(v)
+		out[k] = "{{ " + string(quoted) + " }}"
+	}
+	return out
+}
+
+// readCapture reads a capture file back.
+func readCapture(file string) ([]CapturedMessage, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("reading the capture: %w", err)
+	}
+	cr := csv.NewReader(bytes.NewReader(data))
+	cr.FieldsPerRecord = -1
+	head, err := cr.Read()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(file), ErrNoCapture)
+	}
+	col := map[string]int{}
+	for i, h := range head {
+		col[h] = i
+	}
+	if _, ok := col["body"]; !ok {
+		return nil, fmt.Errorf("%s has no body column: %w", filepath.Base(file), ErrNoCapture)
+	}
+	get := func(rec []string, name string) string {
+		if i, ok := col[name]; ok && i < len(rec) {
+			return rec[i]
+		}
+		return ""
+	}
+	var out []CapturedMessage
+	for {
+		rec, err := cr.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(file), ErrNoCapture)
+		}
+		seq, _ := strconv.Atoi(get(rec, "seq"))
+		if seq == 0 {
+			seq = len(out) + 1
+		}
+		out = append(out, CapturedMessage{Seq: seq, Type: get(rec, "type"), Key: get(rec, "key"), Body: get(rec, "body")})
+	}
+	return out, nil
+}

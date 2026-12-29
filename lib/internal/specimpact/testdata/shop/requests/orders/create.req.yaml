@@ -1,0 +1,14 @@
+id: 01JD0000000000000000000010
+name: Create order
+operation: createOrder
+versions:
+  "1":
+    method: POST
+    url: "{{env.base}}/orders"
+    body:
+      json: |
+        { "customer": { "email": "{{email}}", "name": "Ada" }, "items": [ { "sku": "a-1", "qty": 2 } ], "priority": "rush" }
+    extract:
+      orderId:
+        from: body
+        path: $.id

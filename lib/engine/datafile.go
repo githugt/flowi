@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +22,19 @@ func dataDirs() []string { return []string{"saved", "digests"} }
 // directory: <dir>/<flow-id>/<name>. Every segment of name must be a plain
 // file name, so collection content can never write elsewhere.
 func (rt *nodeRuntime) WriteFile(dir, name string, data []byte, appendTo bool) (string, error) {
+	file, err := rt.dataFile(dir, name)
+	if err != nil {
+		return "", err
+	}
+	if err := writeData(file, data, appendTo); err != nil {
+		return "", err
+	}
+	rt.r.addSaved([]string{file}, nil)
+	return file, nil
+}
+
+// dataFile is the path of a file of the run's data directory: a checked directory, then the flow's id, then the name.
+func (rt *nodeRuntime) dataFile(dir, name string) (string, error) {
 	segments := strings.Split(name, "/")
 	for _, s := range append([]string{dir}, segments...) {
 		if !names.Valid(s) {
@@ -34,13 +49,21 @@ func (rt *nodeRuntime) WriteFile(dir, name string, data []byte, appendTo bool) (
 		flowID = string(fl.ID)
 	}
 	parts := append([]string{rt.r.deps.DataDir(rt.f.fs.collection.Manifest.ID), dir, flowID}, segments...)
-	file := filepath.Join(parts...)
-	err := writeData(file, data, appendTo)
+	return filepath.Join(parts...), nil
+}
+
+// ReadFile reads a file WriteFile wrote, under the same rules for names. A file that is not there yet is no data and no
+// error: a step that resumes from one starts from the beginning.
+func (rt *nodeRuntime) ReadFile(dir, name string) ([]byte, error) {
+	file, err := rt.dataFile(dir, name)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	rt.r.addSaved([]string{file}, nil)
-	return file, nil
+	data, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return data, err
 }
 
 func writeData(file string, data []byte, appendTo bool) error {

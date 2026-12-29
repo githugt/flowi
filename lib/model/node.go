@@ -10,11 +10,11 @@ type NodeType string
 // NodeTypes returns every node type in catalogue order.
 func NodeTypes() []NodeType {
 	return []NodeType{
-		"request", "fetch", "webhook", "subflow",
+		"request", "fetch", "webhook", "paginate", "subflow",
 		"set",
-		"assert", "compare", "fuzz", "condition",
+		"assert", "compare", "probe", "fuzz", "condition",
 		"delay", "batch", "run_till", "parallel", "try", "approve", "stop", "loop_control", "close",
-		"log", "note", "digest", "save",
+		"log", "note", "digest", "report", "cleanup", "save",
 	}
 }
 

@@ -1,0 +1,107 @@
+openapi: 3.0.3
+info: {title: Shop, version: '1'}
+components:
+  securitySchemes:
+    key: {type: apiKey, in: header, name: X-Key}
+  schemas:
+    Customer:
+      type: object
+      required: [email]
+      properties:
+        email: {type: string}
+        name: {type: string}
+    Order:
+      type: object
+      required: [id, total, status, customer]
+      properties:
+        id: {type: string}
+        total: {type: number}
+        status: {type: string, enum: [open, paid]}
+        customer: {$ref: '#/components/schemas/Customer'}
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer, items]
+              properties:
+                customer: {$ref: '#/components/schemas/Customer'}
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [sku, qty]
+                    properties:
+                      sku: {type: string}
+                      qty: {type: integer}
+                priority: {type: string, enum: [normal, rush]}
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+    get:
+      operationId: listOrders
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [open, closed]}}
+        - {name: limit, in: query, schema: {type: integer}}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, price]
+                      properties:
+                        id: {type: string}
+                        price: {type: number}
+                  next: {type: string}
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+    delete:
+      operationId: cancelOrder
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: gone}
+  /search:
+    get:
+      operationId: search
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}

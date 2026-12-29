@@ -49,6 +49,7 @@
             "set",
             "assert",
             "compare",
+            "probe",
             "fuzz",
             "condition",
             "delay",
@@ -59,7 +60,10 @@
             "approve",
             "log",
             "note",
+            "paginate",
             "digest",
+            "report",
+            "cleanup",
             "save",
             "stop",
             "loop_control",
@@ -768,6 +772,133 @@
                   "discord",
                   "teams",
                   "email"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "probe"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "kind",
+              "request"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "idempotent",
+                  "conditional",
+                  "race",
+                  "rate_limit",
+                  "pagination"
+                ]
+              },
+              "validator": {
+                "enum": [
+                  "etag",
+                  "last-modified"
+                ]
+              },
+              "style": {
+                "enum": [
+                  "cursor",
+                  "offset",
+                  "page"
+                ]
+              },
+              "on_fail": {
+                "enum": [
+                  "error",
+                  "warn"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "paginate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "request",
+              "items"
+            ],
+            "properties": {
+              "style": {
+                "enum": [
+                  "cursor",
+                  "offset",
+                  "page"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cleanup"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "request"
+            ],
+            "properties": {
+              "when": {
+                "enum": [
+                  "always",
+                  "failed",
+                  "never"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "report"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "when": {
+                "enum": [
+                  "failed",
+                  "passed",
+                  "always"
                 ]
               }
             }

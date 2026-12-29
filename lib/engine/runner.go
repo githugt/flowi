@@ -85,6 +85,11 @@ type runner struct {
 	// registries are the Schema Registry clients of the run (see kafka_schema.go).
 	registries registryCache
 
+	// cleanups are the things the run registered for removal (cleanup steps), and rootFrame the frame their requests
+	// are sent from. Both are guarded by mu.
+	cleanups  []*cleanupEntry
+	rootFrame *frame
+
 	conns connections // connections kept open between steps, closed when the run ends
 	// pool is the HTTP transports of a flow run, so its requests share connections (http.reuse_connections). Nil for
 	// a send, which has one request and starts cold.

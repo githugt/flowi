@@ -51,9 +51,12 @@ type fakeRuntime struct {
 
 	schemaOut map[string]SchemaCheck
 
-	fuzz       FuzzSubject
-	fuzzErr    error
-	requestFor func(RequestCall) Outcome // when set, answers each request
+	destinations []ResolvedDestination
+	cleanups     []Cleanup // what RegisterCleanup was given
+	noRequest    bool      // RegisterCleanup refuses: the request is not in the collection
+	fuzz         FuzzSubject
+	fuzzErr      error
+	requestFor   func(RequestCall) Outcome // when set, answers each request
 }
 
 func (f *fakeRuntime) StepLabel(id string) string { return id }
@@ -82,11 +85,32 @@ func (f *fakeRuntime) Lanes(_ context.Context, lanes []Lane, o LaneOptions) []La
 }
 
 func (f *fakeRuntime) Request(_ context.Context, c RequestCall) Outcome {
+	f.mu.Lock()
 	f.requests = append(f.requests, c)
+	f.mu.Unlock()
 	if f.requestFor != nil {
 		return f.requestFor(c)
 	}
 	return f.requestOut
+}
+
+func (f *fakeRuntime) Destinations() []ResolvedDestination { return f.destinations }
+
+func (f *fakeRuntime) ResolveRequest(path string) (model.Ref, bool) {
+	if f.noRequest {
+		return model.Ref{}, false
+	}
+	return model.Ref{ID: model.ID("id-" + path), Path: path}, true
+}
+
+func (f *fakeRuntime) ReadFile(dir, name string) ([]byte, error) { return f.written[dir+"/"+name], nil }
+
+func (f *fakeRuntime) RegisterCleanup(c Cleanup) bool {
+	if f.noRequest {
+		return false
+	}
+	f.cleanups = append(f.cleanups, c)
+	return true
 }
 
 func (f *fakeRuntime) Approve(context.Context, Approval) (bool, string) { return true, "" }

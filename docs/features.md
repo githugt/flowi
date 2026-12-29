@@ -60,6 +60,42 @@ and Mermaid.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/arazzo-code.png"><img alt="The Arazzo file view of a flow" src="../app/docs/images/arazzo-code.png"></picture>
 
+## Debugging a flow
+
+In the window, a red dot before a top-level step is a **breakpoint**: *Debug* in the Run menu runs the flow up to it and
+pauses. While paused, the variables and the outputs of the finished steps can be changed, and *Continue* runs on to the
+next breakpoint, *Step* runs one step.
+
+- **A step that fails does not end the session.** The session pauses at the failed step ("Failed at login"). Change a
+  variable or an output to fix it, then *Retry* runs that step again and goes on from there. *Stop* ends the session.
+- **A breakpoint can have a condition**, written like a step's `when` over `vars`, `nodes` and `inputs`: `vars.count > 2`
+  or `nodes.login.status == 401`. The run goes past the breakpoint when the condition is false, and *Step* ignores it.
+  A condition that reads something not set yet (or has a mistake in it) is not taken as false: the run pauses and says
+  why, so a breakpoint never silently stops firing. A condition that cannot be read is refused when it is typed.
+- A debug session starts only when at least one breakpoint is set; a flow with none runs as usual. Breakpoints belong to
+  the open flow, not to the file, and only top-level steps can have one.
+
+## Recording and forwarding messages
+
+A message request (WebSocket, event stream, MQTT, Kafka, AMQP, NATS, SQS and the others) says where to listen, with what
+credentials, and for which messages (its `match`). Three commands decide what to do with what arrives:
+
+- `flowi stream capture <request> [--max 100] [--for 30s] [--into data/orders.csv]` listens and prints each message as
+  it arrives, until the limit, the time, the end of the request or Ctrl-C. With `--into` the messages are kept in a CSV
+  (`seq, at, type, key, partition, offset, headers, body`) inside the collection, where a dataset request can query it with
+  SQL. A header or a JSON field named like a credential is written as `(redacted)`; the file is as shared as your
+  collection is, so mind what you capture.
+- `flowi stream forward <from> <to>` listens with one request and, when it has stopped, sends each message with another, in
+  order: a topic copied to another, a queue drained into a dev one, production traffic played against a test environment.
+  The second request reads `{{payload}}`, `{{key}}`, `{{type}}` and `{{seq}}`; the message reaches it as it arrived, even
+  one that holds `{{ }}`. `--dry` says what would be sent. A message that carries one of your masked secrets is not
+  sent (it would send the mask) and is listed. Exits 1 when a message could not be sent.
+- `flowi stream replay <file> <to>` sends the messages of a capture file. The file never held a credential-named field, so a
+  replayed message has `(redacted)` there; use forward when the credentials matter.
+
+Forward sends after listening, not at the same time, so what it copies is bounded by `--max` and `--for`. Nothing here
+acknowledges or removes a message from a queue beyond what the listening request itself does.
+
 ## Replayer
 
 The replayer serves your saved responses as a local API, so a front end can work before the back end exists. Point it at
@@ -88,6 +124,179 @@ sends (what you wrote stays). Replacing, adding a version and adding a scenario 
 are written as secrets in the requests, never as values. If you choose an environment in the review, the values the calls
 carried are stored there as secrets, so the requests send as they did; each id in a path becomes a variable of the request
 with the value it had when recorded. Only HTTP and HTTPS (REST, GraphQL) are recorded.
+
+## Reporting
+
+Tell somebody how a run went, from the flow itself. A **destination** is named once in the collection's `flowi.yaml`:
+Slack, Teams, Discord, PagerDuty, Opsgenie, a webhook of your own, or a saved request. An address or key reads a secret
+(`{{secret.slack_hook}}`), so the file never holds the value. A **Report** step names a destination and sends a message
+about the run so far: which steps failed and why, with the credentials masked.
+
+- **When.** `failed` (the default), `passed` or `always`. PagerDuty and Opsgenie default to `always`: a failure opens an
+  incident, and the next pass of the same flow closes it, so a flow that keeps failing is one incident.
+- **Which failures.** `only: server, timeout` reports just those kinds: `assertion`, `server` (an answer in the 500s),
+  `client` (400s), `network`, `timeout` and `other`.
+- **Anything else.** A destination of kind *request* sends a saved request with the report as its values, so a row in a
+  database, a message on SNS or SQS, or a call to a service Flowi has no kind for is an ordinary request with its own
+  authentication.
+- **Test it first.** `flowi destination test <name>` (and Test in the app) sends a sample that says a run passed, so an
+  incident service is never paged by a test.
+
+
+## Response workbench
+
+Ask a saved response a question instead of reading it. The **Workbench** screen lists the responses Flowi has kept (a
+request's last answer, one saved by status, a pinned example). Pick up to four; each becomes a table named in the box next
+to it.
+
+- **A response is a table.** The list of records in the body (a top-level list, or the field called `data`, `items`,
+  `results`..., or any other list of objects) becomes the rows, and a nested object becomes columns (`address_city`). A
+  list inside a record stays as JSON text. A body that is one record is one row.
+- **SQL** runs over those tables, so two responses can be joined and summed. **JSONPath** reads the first response and
+  shows its matches as rows.
+- **Table or chart.** The answer is a table. When it has a label column and a number column (an id is not drawn as bars), it
+  can also be shown as a bar chart.
+- **Nothing is changed.** The tables live in memory for the one question; a statement that would write is refused, and the
+  database is set to refuse it too. Only responses already on disk are read.
+
+## Resource ledger
+
+A flow that creates data in a shared system should not leave it there. A **Cleanup** step, put after the step that
+creates something, names the request that removes it and the values to send (`id: "{{nodes.create.body.id}}"`). The
+values are read when the step runs, so a loop registers one removal for each item. When the run ends, passed or failed,
+cancelled or not, Flowi sends the removals, the last made first.
+
+- **`when`.** `always` (the default), `failed` (keep the data of a run that passed, for someone to look at) or `never`
+  (only list it).
+- **The ledger** lists what saved runs made and did not remove: a removal that failed, or one kept on purpose. Remove a
+  run's leftovers later from the Ledger screen or with `flowi ledger clean <run-id>` (`--all` for every run); the
+  removal is an ordinary request, sent in the environment the run used, and the run's file is updated.
+- **Secrets.** A saved run masks secrets, so an entry whose values held one can be removed while the run goes but not
+  afterwards; the ledger says so.
+
+## Moving data between an API and a table
+
+A **Page through a list** step calls a request page after page and gathers the items of every page: `items` says where a
+page's list is (`{{page.body.data}}`), and the style says how the API pages.
+
+- **`cursor`** (the default) sends the cursor back, empty on the first page, and reads the next one from `next`
+  (`{{page.body.next}}`). No cursor, or the same one twice, ends the walk. **`offset`** and **`page`** advance by what
+  came back, or by one from 1, and a page shorter than `size` ends it.
+- **Limits are not failures.** `max_pages` (100 by default, so a walk always ends) and `max_items` stop the walk, and
+  the step says why in `stopped`: `end`, `empty-page`, `repeat`, `max_pages` or `max_items`. A page that fails fails the
+  step.
+- **`unique`** drops an item seen before (`{{item.id}}`) and counts it in `duplicates`: an API that pages by offset
+  repeats rows when rows are added during the walk. A page that holds only repeats ends the walk.
+- **`into`** also writes the items, masked, one JSON object a line, to `saved/<into>.ndjson`.
+
+The rest is steps that already exist. To copy a list into a table, loop over `{{nodes.<step>.items}}` and send a
+database request that inserts `{{item.<field>}}` for each. To send a table's rows to an API, loop over the select's
+`{{nodes.<step>.body.rows}}`, send the request for each, and put a **Clean up** step after it: the ledger then holds one
+removal for each row sent, and a run that fails halfway takes them back.
+
+## Behaviour probes
+
+Fuzzing tests what an API does with bad input. A **Probe behaviour** step tests how it behaves, and gives a verdict (`pass`,
+`fail`, or `inconclusive` when it could not tell) with a line of evidence for each thing it looked at. A `fail` fails the
+step, with the evidence in the message and in the step's outputs; `on_fail: warn` keeps the run going.
+
+- **`idempotent`** sends the request twice or more with the same values (an idempotency key in `with` is the same on every
+  call) and compares status and body; `ignore` leaves out a field that always changes.
+- **`conditional`** reads the answer's `ETag` (or `Last-Modified`), sends it back and expects a 304 with no body.
+- **`race`** releases `times` calls at the same instant and expects exactly `succeeds` of them to answer 2xx (one, by
+  default: a coupon is redeemed once). It lists how many calls got each status.
+- **`rate_limit`** calls until the API answers 429 (at most `max_calls`), reads `Retry-After`, waits that long and checks
+  the next call is let in. No 429 within the limit, or a wait longer than `max_wait`, is `inconclusive`. The calls are real:
+  point it at an environment that can take them.
+- **`pagination`** walks the list with two page sizes and compares the items by `unique`: an item that comes with one size
+  and not the other, or one repeated across pages, fails it.
+
+## Spec sync
+
+A collection imported from an OpenAPI description keeps it. When its owner publishes a newer one:
+
+```bash
+flowi sync https://example.com/openapi.yaml --collection shop
+```
+
+lists every change and says whether it is **breaking** (a caller written for the old description can stop working: a
+required parameter or field added, a field you read removed, a type narrowed, an enum value you send no longer taken,
+an operation removed or moved) or **safe**, and which requests and flows of the collection each change reaches. A
+change of what the API takes is looked for in what your requests send; a change of what it gives, in what your flows
+and requests read from the response. A value that is a `{{template}}` is marked "maybe", because it is not known until
+the request is sent.
+
+Nothing is written until you add `--apply`, which keeps the new description and brings the requests up to date,
+keeping what you edited in them. Without it the command exits 1 when a change is breaking, so a pipeline can stop on
+it. `--output json` gives the same as data. Defaults, descriptions, examples and servers are not compared, because they
+break no caller.
+
+## Designing an API from its description
+
+Write or change the OpenAPI description first, and the rest follows from it:
+
+- **Requests** come from importing it (`flowi import openapi`), and `flowi sync <spec>` brings them up to date when it
+  changes, saying what a change breaks (see Spec sync).
+- **Checks** come with the import: each documented response is kept as a contract, and a run is checked against it.
+- **A mock** comes from `flowi mock --apply`: a pinned example for each documented response of each operation, which
+  `flowi serve` answers calls with, so a front end can work before any back end exists. The example is the one the
+  description gives for the response (`example` or `examples` on the media type, or in the schema), else one made from the
+  schema: a value of the right type, format, bounds and enum, the same every time (a date-time is
+  `2024-01-01T00:00:00Z`, an integer its minimum or 1, a name `string`). Write-only fields are left out, and a schema that
+  contains itself ends after a few levels. Responses with no JSON body, such as a 204, answer with the status alone.
+- Without `--apply` it only lists what it would write. An example that is already there is never replaced, so one you
+  wrote or edited stays what is served. Run it again after a `sync` to give the new responses their examples.
+- An operation whose request is not in the collection is listed and left alone: import or sync first.
+
+The description is still edited as a file (or its wording in the app, see Spec sync): there is no visual editor for its
+structure.
+
+## Notebooks and documentation site
+
+**Notebooks** are Markdown pages in the collection's `notebooks/` folder: a runbook, an onboarding guide, a "how do I
+call this". A fenced block whose language is `flowi` runs a request or a flow:
+
+````markdown
+```flowi
+name: login
+request: auth/login
+with:
+  email: ada@example.com
+```
+````
+
+A later block can use what a named one left: `{{blocks.login.token}}`, `{{blocks.login.status}}`, or a value of its
+body (`{{blocks.login.body.items[0].id}}`). A reference to a block that has not run is an error that names it; the
+request is never sent with a hole in it. Opening a notebook runs nothing. `flowi notebook run <name>` runs the blocks
+and prints the page with each result under its block; `--write` saves the results in the file, and a second run
+replaces them. A value named like a credential (`token`, `password`, `secret`…) is never written into the page, though
+a later block still gets it. `flowi notebook export <name> -o page.html` writes one self-contained HTML page.
+
+A block can check its own answer without changing the request: `expect: 404` (a status, a range like `4xx`, or a list)
+and an `assert:` list written as a request's checks are (`status == 201`, `response.body.id != empty`). They stand for
+that block only, show with the request's own checks under it, and a block that fails one fails the run. A wrong check is
+reported when the page is read, not after the request has gone out.
+
+You do not have to write the YAML. `flowi notebook new first-login --step auth/login --step auth/verify` makes a page
+with a block for each, named after its request, and fills in what each needs: the request's own default, what an
+earlier block leaves (`{{blocks.login.token}}`), or an empty value to fill in (`--style howto` makes one request with a
+list of what it needs). In the app the block is a form, and a value can be picked from what the blocks above leave.
+Notebooks are listed in the sidebar under their collection and the folders they are kept in, as flows are, and on the
+collection page's Notebooks tab; **New notebook** asks for a title (and a folder, written `guides/name`) and the requests
+and flows to start from, in order. Right-click a notebook (or press F2, Delete or the Menu key on it) to rename or move it,
+duplicate it or delete it (it goes to the Trash and can be put back); dragging it onto a folder or a collection moves it
+there. A change on the page (a value in a block, a block added or removed, a word typed in
+Edit text) is a draft: the tab shows it is unsaved, Undo steps back, Read shows the draft as it will look, and Save writes
+the file. The Simple view shows only the form and the result; the Advanced view adds **Checks** (the status it should
+have, and your own assertions, laid over the block for this page only), which opens shut. A cog on each block holds its
+name, environment and version, and is lit when one is not the default. A run says what it checked, what the request
+extracted for the blocks below, and the response.
+
+`flowi export docs --out site/` writes the whole collection as a documentation site for people who do not have Flowi:
+an index, a page for each request (what it sends, what it checks, its pinned examples), a page for each flow and each
+notebook. The pages are plain HTML with no script and nothing to fetch. Environments' values, secrets and saved
+responses are never in them, and a header, query parameter or body field named like a credential shows `(redacted)`.
+A run's report as one HTML page to share is `flowi run <flow> --report html=report.html` (see Reporting); `mermaid=` writes its sequence diagram.
 
 ## Scheduler
 

@@ -25,6 +25,9 @@ type Manifest struct {
 	// Connections are the services the collection names once ({{conn.name}}, see Connection). The workspace's own
 	// (Workspace.Connections) are read too, after these.
 	Connections []Connection
+	// Destinations are the places a report of a run can be sent (see Destination): a Report step and a schedule name
+	// one instead of holding an address.
+	Destinations []Destination
 	// Statuses are the development statuses the collection adds to the defaults (DefaultStatuses), or whose colour and
 	// icon it changes by using a default's name. Manifest.StatusList is the whole list.
 	Statuses []Status

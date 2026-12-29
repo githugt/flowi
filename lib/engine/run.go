@@ -129,13 +129,15 @@ func newFlowRunner(d Deps, in RunInput, events chan<- Event) *runner {
 
 // What a run can be made for besides running the flow (RunInput.Purpose).
 const (
-	PurposeStep   = "step"   // a part of the flow: only this step, until it, or from it
-	PurposeDebug  = "debug"  // a segment of a debug session
-	PurposeMatrix = "matrix" // one cell of a matrix check
-	PurposeAccess = "access" // one attempt of an access check
-	PurposeDrift  = "drift"  // the run a drift check made
-	PurposeAuth   = "auth"   // the run of a flow authentication: a sign-in made for a request
-	PurposeLoad   = "load"   // one turn of a virtual user in a load test
+	PurposeStep    = "step"    // a part of the flow: only this step, until it, or from it
+	PurposeDebug   = "debug"   // a segment of a debug session
+	PurposeMatrix  = "matrix"  // one cell of a matrix check
+	PurposeAccess  = "access"  // one attempt of an access check
+	PurposeDrift   = "drift"   // the run a drift check made
+	PurposeAuth    = "auth"    // the run of a flow authentication: a sign-in made for a request
+	PurposeLoad    = "load"    // one turn of a virtual user in a load test
+	PurposeTest    = "test"    // the sample report of a destination test
+	PurposeCleanup = "cleanup" // removing what an earlier run created, from the resource ledger
 )
 
 // Counted says whether a report is a run of the flow itself, the kind that counts for its trend, its "last passed" and its
@@ -158,6 +160,8 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	go func() {
 		out := r.flowOutcome(ctx, in, cfg)
 		r.bg.Wait()
+		r.runCleanups(ctx, out.status) // after the background calls: they may still be using what is removed
+		r.warnCleanups()
 		r.conns.closeAll() // an aborted run does not wait for this goroutine; the connections must not wait for it either
 		done <- out
 	}()
@@ -167,6 +171,7 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	res.Report = r.builder.snapshot()
 	res.Report.Vars = r.finalVars()
 	res.Report.Outputs = r.finalOutputs()
+	res.Report.Resources = r.resources()
 	if !in.NoReport {
 		res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
 	}
@@ -251,6 +256,9 @@ func (r *runner) flowOutcome(ctx context.Context, in RunInput, cfg config) listO
 	fs := &flowScope{collection: in.Collection, flow: &in.Flow, env: env, prefer: in.Flow.PreferVersion,
 		onBranchError: in.Flow.Execution.OnBranchError}
 	root := newRootFrame(fs, r.jar)
+	r.mu.Lock()
+	r.rootFrame = root
+	r.mu.Unlock()
 	inputs, diags := r.flowInputs(in, root.scope(r))
 	if diags.HasErrors() {
 		return listOutcome{status: StatusFailed, diags: diags}

@@ -17,7 +17,7 @@ have a schema in [`lib/schema`](../lib/schema), which editors can use for comple
 
 ```text
 my-collection/
-├─ flowi.yaml                       the collection: id, name, description, variables, statuses, settings, hooks, dependencies
+├─ flowi.yaml                       the collection: id, name, description, variables, connections, destinations, statuses, settings, hooks, dependencies
 ├─ ignored-problems.yaml            problems this collection chose not to be told about
 ├─ requests/
 │  ├─ _folder.yaml                  a folder's settings, hooks, order, tags and status; they apply to everything below it
@@ -39,6 +39,10 @@ my-collection/
 │  └─ two-calls.blueprint.yaml      a flow or hook blueprint
 ├─ overlays/
 │  └─ vip.flowi-overlay.yaml        a scenario, laid over a request when it is sent
+├─ notebooks/
+│  ├─ first-login.md                a Markdown page with live request and flow blocks; results are written under them
+│  └─ guides/                       folders keep notebooks in order, as they do requests and flows
+│     └─ call-login.md
 ├─ descriptions/
 │  ├─ requests.openapi.yaml         written by Flowi from the requests, rewritten after every change: do not edit
 │  ├─ requests.asyncapi.yaml        the same for message requests
@@ -59,6 +63,8 @@ my-collection/
   `names.spaces` is on (it is by default).
 - **Ids.** Each request, flow, environment and collection has an id in its file. A request keeps its id when it is moved
   or renamed, and the data in the workspace follows the id, not the path.
+- **Notebooks** are named after their file, with the folders in front: `notebooks/guides/call-login.md` is the notebook
+  `guides/call-login`. The sidebar draws them under their collection in these folders, as it does flows.
 - **Folders** are real folders, and a folder is only what its name says. Two have a purpose in the code: the replayer
   puts calls it recorded in `requests/recorded/`, and a gRPC import goes under `requests/grpc/`. Any other folder,
   such as `flows/hooks/` in the example collection, is only a way to keep things in order.

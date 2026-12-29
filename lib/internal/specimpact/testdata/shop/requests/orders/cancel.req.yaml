@@ -1,0 +1,6 @@
+id: 01JD0000000000000000000013
+name: Cancel order
+versions:
+  "1":
+    method: DELETE
+    url: "{{env.base}}/orders/{{orderId}}"

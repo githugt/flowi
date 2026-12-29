@@ -5,6 +5,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -235,4 +236,21 @@ func findStep(list []model.Node, id string) (model.Node, bool) {
 		}
 	}
 	return model.Node{}, false
+}
+
+// Destinations lists the places the collection of this node sends reports to. A request kind carries the request it
+// sends, found by the path or the id the file names.
+func (rt *nodeRuntime) Destinations() []nodes.ResolvedDestination {
+	c := rt.f.fs.collection
+	out := make([]nodes.ResolvedDestination, 0, len(c.Manifest.Destinations))
+	for _, d := range c.Manifest.Destinations {
+		rd := nodes.ResolvedDestination{Destination: d}
+		if d.Kind == model.DestRequest {
+			if i := slices.IndexFunc(c.Requests, func(r model.Request) bool { return r.Path == d.Request || string(r.ID) == d.Request }); i >= 0 {
+				rd.Target, rd.Found = model.Ref{ID: c.Requests[i].ID, Path: c.Requests[i].Path}, true
+			}
+		}
+		out = append(out, rd)
+	}
+	return out
 }
