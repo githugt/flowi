@@ -14,7 +14,7 @@ const (
 	mcpDiffCells = 1_000_000
 )
 
-type diffOp struct {
+type docsDiffOp struct {
 	kind byte // ' ', '-' or '+'
 	line string
 	at   int // the line in the new text (from 1) this op sits at
@@ -23,8 +23,8 @@ type diffOp struct {
 // lineDiff is a unified diff of two texts: the changed lines with two lines of context, and a header with the line of the new
 // text that each stretch starts at. added and removed count the lines.
 func lineDiff(oldText, newText string) (diff string, added, removed int) {
-	a, b := splitLines(oldText), splitLines(newText)
-	ops := diffOps(a, b)
+	a, b := docsSplitLines(oldText), docsSplitLines(newText)
+	ops := docsDiffOps(a, b)
 	for _, o := range ops {
 		switch o.kind {
 		case '+':
@@ -58,16 +58,16 @@ func lineDiff(oldText, newText string) (diff string, added, removed int) {
 	return out.String(), added, removed
 }
 
-func splitLines(s string) []string {
+func docsSplitLines(s string) []string {
 	if s == "" {
 		return nil
 	}
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
-// diffOps is the edit script from a to b: the common start and end are matched at once, and the stretch between them by the
+// docsDiffOps is the edit script from a to b: the common start and end are matched at once, and the stretch between them by the
 // longest common subsequence.
-func diffOps(a, b []string) []diffOp {
+func docsDiffOps(a, b []string) []docsDiffOp {
 	start := 0
 	for start < len(a) && start < len(b) && a[start] == b[start] {
 		start++
@@ -77,25 +77,25 @@ func diffOps(a, b []string) []diffOp {
 		endA--
 		endB--
 	}
-	var ops []diffOp
+	var ops []docsDiffOp
 	for i := range start {
-		ops = append(ops, diffOp{' ', a[i], i + 1})
+		ops = append(ops, docsDiffOp{' ', a[i], i + 1})
 	}
-	ops = append(ops, middleOps(a[start:endA], b[start:endB], start)...)
+	ops = append(ops, docsMiddleOps(a[start:endA], b[start:endB], start)...)
 	for i := endA; i < len(a); i++ {
-		ops = append(ops, diffOp{' ', a[i], endB + (i - endA) + 1})
+		ops = append(ops, docsDiffOp{' ', a[i], endB + (i - endA) + 1})
 	}
 	return ops
 }
 
-func middleOps(a, b []string, offset int) []diffOp {
-	var ops []diffOp
+func docsMiddleOps(a, b []string, offset int) []docsDiffOp {
+	var ops []docsDiffOp
 	if len(a)*len(b) > mcpDiffCells {
 		for _, l := range a {
-			ops = append(ops, diffOp{'-', l, offset + 1})
+			ops = append(ops, docsDiffOp{'-', l, offset + 1})
 		}
 		for i, l := range b {
-			ops = append(ops, diffOp{'+', l, offset + i + 1})
+			ops = append(ops, docsDiffOp{'+', l, offset + i + 1})
 		}
 		return ops
 	}
@@ -117,14 +117,14 @@ func middleOps(a, b []string, offset int) []diffOp {
 	for i < len(a) || j < len(b) {
 		switch {
 		case i < len(a) && j < len(b) && a[i] == b[j]:
-			ops = append(ops, diffOp{' ', a[i], offset + j + 1})
+			ops = append(ops, docsDiffOp{' ', a[i], offset + j + 1})
 			i++
 			j++
 		case i < len(a) && (j == len(b) || lcs[i+1][j] >= lcs[i][j+1]): // removals before additions, as diff shows them
-			ops = append(ops, diffOp{'-', a[i], offset + j + 1})
+			ops = append(ops, docsDiffOp{'-', a[i], offset + j + 1})
 			i++
 		default:
-			ops = append(ops, diffOp{'+', b[j], offset + j + 1})
+			ops = append(ops, docsDiffOp{'+', b[j], offset + j + 1})
 			j++
 		}
 	}

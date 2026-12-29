@@ -148,7 +148,7 @@ func (m *mcpTools) specError(err error, src specSource) *mcp.Failure {
 	if errors.As(err, &f) {
 		return f
 	}
-	return mcp.Fail(mcp.CodeUpstream, "the description at %s could not be compared: %s", src.Label, clipText(firstLineOf(m.mask.String(err.Error())), specTextMax)).
+	return mcp.Fail(mcp.CodeUpstream, "the description at %s could not be compared: %s", src.Label, clipText(specsFirstLine(m.mask.String(err.Error())), specTextMax)).
 		With("how", "the person fixes the source or the kept description; try again after that")
 }
 

@@ -48,9 +48,9 @@ func mcpStrings(desc string) map[string]any {
 	return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
 }
 
-// revisionOf is the revision of a page: a short hash of its text, which a write must name to prove it read the page it
+// docsRevisionOf is the revision of a page: a short hash of its text, which a write must name to prove it read the page it
 // changes.
-func revisionOf(text string) string {
+func docsRevisionOf(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:8])
 }
@@ -111,7 +111,7 @@ func (m *mcpTools) readNotebook(c model.Collection, raw string) (notebookRef, *m
 	if err != nil {
 		return notebookRef{}, mcp.AsFailure(err)
 	}
-	return notebookRef{Name: name, Text: page.Text, Revision: revisionOf(page.Text)}, nil
+	return notebookRef{Name: name, Text: page.Text, Revision: docsRevisionOf(page.Text)}, nil
 }
 
 func (m *mcpTools) notFoundNotebook(c model.Collection, name string, names []string) *mcp.Failure {

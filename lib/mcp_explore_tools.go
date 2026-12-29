@@ -199,8 +199,8 @@ func requestEndpoint(v model.RequestVersion) (method, target string) {
 // defaultVersion is the version of r a list shows: the one it opens on.
 func exploreVersion(r model.Request) model.RequestVersion { return analysis.DefaultVersionOf(r) }
 
-// clipText cuts s to n runes, with an ellipsis, so a long URL or description does not fill a list.
-func clipText(s string, n int) string {
+// exploreClipText cuts s to n runes, with an ellipsis, so a long URL or description does not fill a list.
+func exploreClipText(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {
 		return s

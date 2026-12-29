@@ -116,7 +116,7 @@ func requestCandidates(c model.Collection) []candidate {
 			vm, _ := requestEndpoint(ver)
 			cd.methods = append(cd.methods, strings.ToUpper(vm))
 		}
-		cd.item = findItem{Kind: exploreRequest, Path: r.Path, Name: shownName(r.Name, r.Path), Method: method, URL: clipText(target, 140),
+		cd.item = findItem{Kind: exploreRequest, Path: r.Path, Name: shownName(r.Name, r.Path), Method: method, URL: exploreClipText(target, 140),
 			Tags: cd.tags, Status: cd.status}
 		if len(r.Versions) > 1 {
 			cd.item.Versions = len(r.Versions)

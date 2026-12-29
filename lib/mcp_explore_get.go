@@ -101,18 +101,18 @@ func (m *mcpTools) getRequest(c model.Collection, r model.Request, a getArgs) (m
 	if a.Detail == "full" {
 		return m.fullDefinition("request "+r.Path, kindRequestDefinition, r.Path, func() ([]byte, error) { return m.w.store.EncodeRequest(r) }, v.Label, a.Version != "")
 	}
-	out := requestOut{Kind: exploreRequest, Path: r.Path, Name: shownName(r.Name, r.Path), ID: string(r.ID), Description: clipText(r.Description, getMaxDescribe),
+	out := requestOut{Kind: exploreRequest, Path: r.Path, Name: shownName(r.Name, r.Path), ID: string(r.ID), Description: exploreClipText(r.Description, getMaxDescribe),
 		Operation: r.Operation, Version: v.Label, Tags: c.RequestTags(r), Status: c.RequestStatus(r).Name}
 	if len(r.Versions) > 1 {
 		out.Default = exploreVersion(r).Label
 		for _, ver := range r.Versions {
 			method, target := requestEndpoint(ver)
-			out.Versions = append(out.Versions, ver.Label+": "+strings.TrimSpace(method+" "+clipText(target, getMaxLine)))
+			out.Versions = append(out.Versions, ver.Label+": "+strings.TrimSpace(method+" "+exploreClipText(target, getMaxLine)))
 		}
 	}
 	m.fillProtocol(&out, v)
 	out.Hooks, out.Checks = hookAndCheckNames(r, v)
-	out.Extract = extractNames(v)
+	out.Extract = exploreExtractNames(v)
 	out.Reads, out.Writes = exploreFiles(r, v)
 	out.UsedBy = m.requestUsedBy(c, r)
 	out.Next = m.getNext(exploreRequest, r.Path)
@@ -144,7 +144,7 @@ func (m *mcpTools) fillProtocol(out *requestOut, v model.RequestVersion) {
 	case v.Async != nil:
 		out.Protocol = "async " + v.Async.Protocol
 		out.Method = v.Async.Action()
-		out.URL = clipText(redactURL(v.Async.Server)+" "+v.Async.Channel, getMaxLine)
+		out.URL = exploreClipText(redactURL(v.Async.Server)+" "+v.Async.Channel, getMaxLine)
 		out.Headers = shownHeaders(v.Headers)
 		return
 	case v.GRPC != nil:
@@ -156,12 +156,12 @@ func (m *mcpTools) fillProtocol(out *requestOut, v model.RequestVersion) {
 		return
 	case v.Dataset != nil:
 		out.Protocol = "database " + v.Dataset.Driver
-		out.Statement = clipText(redactText(v.Dataset.Query), getMaxQuery)
+		out.Statement = exploreClipText(redactText(v.Dataset.Query), getMaxQuery)
 		return
 	case v.File != nil:
 		out.Protocol = "data file " + v.File.Format
 		out.URL = v.File.Path
-		out.Statement = clipText(redactText(v.File.Query), getMaxQuery)
+		out.Statement = exploreClipText(redactText(v.File.Query), getMaxQuery)
 		return
 	}
 	out.Method, out.URL = v.Method, redactURL(v.URL)
@@ -191,7 +191,7 @@ func shownHeaders(list []model.KeyValue) map[string]string {
 			out["…"] = fmt.Sprintf("+%d more: flowi_get detail=full", len(list)-getMaxHeaders)
 			break
 		}
-		out[h.Key] = clipText(showValue(h.Key, h.Value), getMaxLine)
+		out[h.Key] = exploreClipText(showValue(h.Key, h.Value), getMaxLine)
 	}
 	if len(out) == 0 {
 		return nil
@@ -247,7 +247,7 @@ func capKeys(keys []string) []string {
 	return keys
 }
 
-func extractNames(v model.RequestVersion) []string {
+func exploreExtractNames(v model.RequestVersion) []string {
 	var out []string
 	for _, e := range v.Extract {
 		out = append(out, e.Name)
@@ -284,7 +284,7 @@ func hookAndCheckNames(r model.Request, v model.RequestVersion) (hooks map[strin
 		checks = append([]string{"expect " + v.Expect}, checks...)
 	}
 	for _, line := range v.Assert {
-		checks = append(checks, clipText(line, getMaxLine))
+		checks = append(checks, exploreClipText(line, getMaxLine))
 	}
 	return hooks, checks
 }
@@ -455,7 +455,7 @@ func (m *mcpTools) getFlow(c model.Collection, f model.Flow, a getArgs) (mcp.Res
 	if a.Detail == "full" {
 		return m.fullDefinition("flow "+f.Path, kindFlowDefinition, f.Path, func() ([]byte, error) { return m.w.store.EncodeFlowBody(f) }, "", false)
 	}
-	out := flowOut{Kind: exploreFlow, Path: f.Path, Name: shownName(f.Name, f.Path), ID: string(f.ID), Description: clipText(f.Description, getMaxDescribe),
+	out := flowOut{Kind: exploreFlow, Path: f.Path, Name: shownName(f.Name, f.Path), ID: string(f.ID), Description: exploreClipText(f.Description, getMaxDescribe),
 		Prefer: f.PreferVersion, Tags: c.FlowTags(f), Status: c.FlowStatus(f).Name, Steps: []string{}}
 	for _, in := range f.Inputs {
 		out.Inputs = append(out.Inputs, strings.TrimSuffix(in.Name+":"+in.Type, ":"))

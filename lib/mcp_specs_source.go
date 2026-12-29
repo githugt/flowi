@@ -146,7 +146,7 @@ func (m *mcpTools) sourceFailure(src specSource, err error) *mcp.Failure {
 	if errors.Is(err, context.DeadlineExceeded) {
 		text = "it did not answer in time"
 	}
-	return mcp.Fail(mcp.CodeUpstream, "the recorded source %s could not be read: %s", src.Label, clipText(firstLineOf(m.mask.String(text)), specTextMax)).
+	return mcp.Fail(mcp.CodeUpstream, "the recorded source %s could not be read: %s", src.Label, clipText(specsFirstLine(m.mask.String(text)), specTextMax)).
 		With("how", "the source is the person's to fix; try again later")
 }
 
@@ -191,7 +191,7 @@ func clipText(s string, n int) string {
 	return s
 }
 
-func firstLineOf(s string) string {
+func specsFirstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return line
 }

@@ -27,6 +27,9 @@ const (
 	codeInternal       = -32603
 )
 
+// callQueue is how many tool calls may wait for the one that is running.
+const callQueue = 256
+
 // maxLine bounds one incoming message. A longer line is refused and skipped, so a client cannot make the server
 // hold an unbounded buffer.
 const maxLine = 4 << 20
@@ -74,8 +77,7 @@ type Server struct {
 	prompts   []Prompt
 	mu        sync.Mutex // guards out: replies are written whole
 	out       io.Writer
-	calls     sync.WaitGroup
-	running   sync.Mutex // one tool call at a time
+	queue     chan func() // tool calls, in the order they came; one worker runs them one at a time
 	cancelsMu sync.Mutex
 	cancels   map[string]context.CancelFunc // by request id, for notifications/cancelled
 }
@@ -131,7 +133,18 @@ type response struct {
 // other method is answered at once. It returns nil when the input ends, after the calls that are running have answered.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	s.out = out
-	defer s.calls.Wait() // a call still running when the input ends is answered before Serve returns
+	s.queue = make(chan func(), callQueue)
+	worker := make(chan struct{})
+	go func() {
+		defer close(worker)
+		for run := range s.queue {
+			run()
+		}
+	}()
+	defer func() {
+		close(s.queue) // the calls still queued when the input ends are answered before Serve returns
+		<-worker
+	}()
 	r := bufio.NewReaderSize(in, 64<<10)
 	for ctx.Err() == nil {
 		line, tooLong, err := readLine(r)
@@ -288,13 +301,9 @@ func (s *Server) startCall(ctx context.Context, req request) {
 	s.cancelsMu.Lock()
 	s.cancels[key] = cancel
 	s.cancelsMu.Unlock()
-	s.calls.Add(1)
-	go func() {
-		defer s.calls.Done()
+	s.queue <- func() {
 		defer cancel()
-		s.running.Lock() // one tool call at a time, in the order they came
 		result, rerr := s.call(callCtx, req.Params)
-		s.running.Unlock()
 		s.cancelsMu.Lock()
 		delete(s.cancels, key)
 		s.cancelsMu.Unlock()
@@ -303,7 +312,7 @@ func (s *Server) startCall(ctx context.Context, req request) {
 			return
 		}
 		_ = s.reply(response{ID: req.ID, Result: result})
-	}()
+	}
 }
 
 // cancelCall cancels the call a notifications/cancelled names; a call that is not running is ignored, as the protocol says.

@@ -137,7 +137,7 @@ func TestNotebook_Given_a_notebook_Then_the_outline_has_cells_revision_and_the_s
 
 	cells := out["items"].([]any)
 	login := cells[1].(map[string]any)
-	if out["revision"] != revisionOf(string(saved)) || login["kind"] != "request" || login["target"] != "auth/login" || login["as"] != "login" || login["last"] != "passed" || login["text"] != nil {
+	if out["revision"] != docsRevisionOf(string(saved)) || login["kind"] != "request" || login["target"] != "auth/login" || login["as"] != "login" || login["last"] != "passed" || login["text"] != nil {
 		t.Errorf("out = %v", out)
 	}
 	if first := cells[0].(map[string]any); first["kind"] != "markdown" || first["first"] != "# Sign in" || out["untrusted"] != true {
@@ -337,7 +337,7 @@ func TestNotebookEdit_Given_no_apply_Then_the_diff_is_shown_and_nothing_is_writt
 
 	out := mustCall(t, tools, "flowi_notebook_edit", `{"notebook":"sign-in","op":"replace","cell":0,"text":"# Signing in\n\nLog in, then check the session:"}`)
 
-	if out["applied"] != false || !strings.Contains(out["diff"].(string), "-# Sign in") || !strings.Contains(out["diff"].(string), "+# Signing in") || out["revision"] != revisionOf(signInNotebook) {
+	if out["applied"] != false || !strings.Contains(out["diff"].(string), "-# Sign in") || !strings.Contains(out["diff"].(string), "+# Signing in") || out["revision"] != docsRevisionOf(signInNotebook) {
 		t.Errorf("out = %v", out)
 	}
 	if got, _ := os.ReadFile(file); string(got) != signInNotebook {
@@ -347,7 +347,7 @@ func TestNotebookEdit_Given_no_apply_Then_the_diff_is_shown_and_nothing_is_writt
 
 func TestNotebookEdit_Given_apply_with_the_revision_Then_the_markdown_changes_and_the_rest_of_the_page_does_not(t *testing.T) {
 	tools, _, _, file := docsToolsOver(t, signInNotebook, MCPOptions{AllowWrites: true})
-	rev := revisionOf(signInNotebook)
+	rev := docsRevisionOf(signInNotebook)
 
 	out := mustCall(t, tools, "flowi_notebook_edit", `{"notebook":"sign-in","op":"replace","cell":0,"text":"# Signing in\n\nLog in, then check the session:","apply":true,"base":"`+rev+`"}`)
 
@@ -355,7 +355,7 @@ func TestNotebookEdit_Given_apply_with_the_revision_Then_the_markdown_changes_an
 	if got, _ := os.ReadFile(file); string(got) != want {
 		t.Errorf("got %q want %q", got, want)
 	}
-	if out["applied"] != true || out["revision"] != revisionOf(want) {
+	if out["applied"] != true || out["revision"] != docsRevisionOf(want) {
 		t.Errorf("out = %v", out)
 	}
 }
@@ -381,7 +381,7 @@ func TestNotebookEdit_Given_the_file_changed_after_the_check_Then_the_write_is_a
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := editPlan{name: "sign-in", oldText: signInNotebook, newText: signInNotebook + "more\n"}
+	plan := docsEditPlan{name: "sign-in", oldText: signInNotebook, newText: signInNotebook + "more\n"}
 	if err := os.WriteFile(file, []byte(signInNotebook+"someone else\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +398,7 @@ func TestNotebookEdit_Given_the_file_changed_after_the_check_Then_the_write_is_a
 
 func TestNotebookEdit_Given_a_new_request_cell_Then_it_is_added_with_the_values_it_needs_and_other_cells_are_untouched(t *testing.T) {
 	tools, _, _, file := docsToolsOver(t, signInNotebook, MCPOptions{AllowWrites: true})
-	rev := revisionOf(signInNotebook)
+	rev := docsRevisionOf(signInNotebook)
 
 	out := mustCall(t, tools, "flowi_notebook_edit", `{"notebook":"sign-in","op":"add","kind":"request","target":"auth/login","as":"again","after":1,"apply":true,"base":"`+rev+`"}`)
 
@@ -482,7 +482,7 @@ func TestNotebookEdit_Given_a_move_Then_the_cell_goes_with_its_saved_result_and_
 	if len(warnings) == 0 || !strings.Contains(warnings[0].(string), "blocks.login") {
 		t.Errorf("warnings = %v", warnings)
 	}
-	applied := mustCall(t, tools, "flowi_notebook_edit", `{"notebook":"sign-in","op":"move","cell":1,"after":3,"apply":true,"base":"`+revisionOf(string(saved))+`"}`)
+	applied := mustCall(t, tools, "flowi_notebook_edit", `{"notebook":"sign-in","op":"move","cell":1,"after":3,"apply":true,"base":"`+docsRevisionOf(string(saved))+`"}`)
 	got, _ := os.ReadFile(file)
 	if applied["applied"] != true || strings.Count(string(got), "<!-- flowi:result -->") != 2 || strings.Index(string(got), "name: login") < strings.Index(string(got), "request: auth/verify") {
 		t.Errorf("page:\n%s", got)

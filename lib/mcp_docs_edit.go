@@ -57,8 +57,8 @@ type notebookEditArgs struct {
 	Apply                                         bool
 }
 
-// editPlan is a change worked out and checked, before anything is written.
-type editPlan struct {
+// docsEditPlan is a change worked out and checked, before anything is written.
+type docsEditPlan struct {
 	name, oldText, newText string
 	create                 bool
 	changed                []int    // the cells of the new page that this edit wrote
@@ -84,9 +84,9 @@ func (m *mcpTools) notebookEdit(_ context.Context, raw json.RawMessage) (mcp.Res
 		return mcp.Result{}, f
 	}
 	diff, added, removed := lineDiff(plan.oldText, plan.newText)
-	out := map[string]any{"applied": false, "notebook": plan.name, "new_revision": revisionOf(plan.newText), "added_lines": added, "removed_lines": removed}
+	out := map[string]any{"applied": false, "notebook": plan.name, "new_revision": docsRevisionOf(plan.newText), "added_lines": added, "removed_lines": removed}
 	if !plan.create {
-		out["revision"] = revisionOf(plan.oldText)
+		out["revision"] = docsRevisionOf(plan.oldText)
 	}
 	if len(plan.changed) > 0 {
 		out["changed_cells"] = plan.changed
@@ -106,18 +106,18 @@ func (m *mcpTools) notebookEdit(_ context.Context, raw json.RawMessage) (mcp.Res
 		return mcp.Result{}, f
 	}
 	out["applied"] = true
-	out["revision"] = revisionOf(plan.newText)
+	out["revision"] = docsRevisionOf(plan.newText)
 	delete(out, "new_revision")
 	delete(out, "how")
 	m.afterWrite(out, plan)
 	return m.result("edit of "+plan.name, out)
 }
 
-func baseHint(p editPlan) string {
+func baseHint(p docsEditPlan) string {
 	if p.create {
 		return ""
 	}
-	return " and base=" + revisionOf(p.oldText)
+	return " and base=" + docsRevisionOf(p.oldText)
 }
 
 // putDiff adds the diff to the result: inline when it is small, otherwise kept under a handle with its first lines.
@@ -135,7 +135,7 @@ func (m *mcpTools) putDiff(out map[string]any, name, diff string) {
 }
 
 // afterWrite adds what the person needs after a write: whether the collection still validates, and what to do next.
-func (m *mcpTools) afterWrite(out map[string]any, plan editPlan) {
+func (m *mcpTools) afterWrite(out map[string]any, plan docsEditPlan) {
 	errs := 0
 	for _, d := range m.w.Maintenance().Validate() {
 		if d.Severity.String() == "error" {
@@ -155,19 +155,19 @@ func (m *mcpTools) afterWrite(out map[string]any, plan editPlan) {
 }
 
 // planEdit works out the new text of the notebook and checks it, so that what is previewed is what would be written.
-func (m *mcpTools) planEdit(c model.Collection, a notebookEditArgs) (editPlan, *mcp.Failure) {
+func (m *mcpTools) planEdit(c model.Collection, a notebookEditArgs) (docsEditPlan, *mcp.Failure) {
 	if a.Op == "create" {
 		return m.planCreate(c, a)
 	}
 	ref, f := m.readNotebook(c, a.Notebook)
 	if f != nil {
-		return editPlan{}, f
+		return docsEditPlan{}, f
 	}
 	if f := m.checkNotebookPath(c.Manifest.ID, ref.Name); f != nil {
-		return editPlan{}, f
+		return docsEditPlan{}, f
 	}
 	if f := m.checkBase(ref, a); f != nil {
-		return editPlan{}, f
+		return docsEditPlan{}, f
 	}
 	cells := notebook.Parse(ref.Text).Cells()
 	var (
@@ -183,13 +183,13 @@ func (m *mcpTools) planEdit(c model.Collection, a notebookEditArgs) (editPlan, *
 		edit, err = moveCell(a, cells)
 	}
 	if err != nil {
-		return editPlan{}, err
+		return docsEditPlan{}, err
 	}
 	next := notebook.Join(edit.cells, tidyOf(edit.orig))
 	if f := checkEdited(ref.Text, next, edit); f != nil {
-		return editPlan{}, f
+		return docsEditPlan{}, f
 	}
-	return editPlan{name: ref.Name, oldText: ref.Text, newText: next, changed: edit.changed, filled: edit.filled}, nil
+	return docsEditPlan{name: ref.Name, oldText: ref.Text, newText: next, changed: edit.changed, filled: edit.filled}, nil
 }
 
 // checkBase refuses an edit of a page that is not the one the model read: apply names the revision it read, and a preview
@@ -206,30 +206,30 @@ func (m *mcpTools) checkBase(ref notebookRef, a notebookEditArgs) *mcp.Failure {
 	return nil
 }
 
-func (m *mcpTools) planCreate(c model.Collection, a notebookEditArgs) (editPlan, *mcp.Failure) {
+func (m *mcpTools) planCreate(c model.Collection, a notebookEditArgs) (docsEditPlan, *mcp.Failure) {
 	name, f := cleanNotebookName(a.Notebook)
 	if f != nil {
-		return editPlan{}, f
+		return docsEditPlan{}, f
 	}
 	list, err := m.notebookNames(c)
 	if err != nil {
-		return editPlan{}, mcp.AsFailure(err)
+		return docsEditPlan{}, mcp.AsFailure(err)
 	}
 	if i := slices.IndexFunc(list, func(n NotebookInfo) bool { return n.Name == name }); i >= 0 {
 		f := mcp.Fail(mcp.CodeConflict, "the notebook %q already exists", name)
-		return editPlan{}, m.next(f, "flowi_notebook", map[string]any{"notebook": name}, "read it, then add or replace cells")
+		return docsEditPlan{}, m.next(f, "flowi_notebook", map[string]any{"notebook": name}, "read it, then add or replace cells")
 	}
 	if f := m.checkNotebookPath(c.Manifest.ID, name); f != nil {
-		return editPlan{}, f
+		return docsEditPlan{}, f
 	}
 	title := strings.TrimSpace(a.Title)
 	if title == "" {
 		title = path.Base(name)
 	}
 	if f := m.refuseCredentialText("the title", title); f != nil {
-		return editPlan{}, f
+		return docsEditPlan{}, f
 	}
-	return editPlan{name: name, create: true, newText: "# " + title + "\n\n" + newIntro(NotebookBlank, nil) + "\n", changed: []int{0}}, nil
+	return docsEditPlan{name: name, create: true, newText: "# " + title + "\n\n" + newIntro(NotebookBlank, nil) + "\n", changed: []int{0}}, nil
 }
 
 // cellEdit is the cells of the page after an edit, and where each came from: orig is the index of the cell in the old page,
@@ -671,7 +671,7 @@ func (m *mcpTools) checkNotebookPath(collection model.ID, name string) *mcp.Fail
 }
 
 // writeNotebook writes the plan: a new notebook only if it is still new, an edited one only if it is still what was read.
-func (m *mcpTools) writeNotebook(c model.Collection, p editPlan) *mcp.Failure {
+func (m *mcpTools) writeNotebook(c model.Collection, p docsEditPlan) *mcp.Failure {
 	if p.create {
 		err := m.w.Notebooks().Save(c.Manifest.ID, p.name, p.newText, true)
 		if errors.Is(err, ErrNotebookExists) {

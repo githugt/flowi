@@ -25,7 +25,7 @@ func specsMCPEnv(t *testing.T) *sendEnv {
 	return e
 }
 
-func jsonOf(t *testing.T, text string) map[string]any {
+func specsJSONOf(t *testing.T, text string) map[string]any {
 	t.Helper()
 	var out map[string]any
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
@@ -55,7 +55,7 @@ func TestMCPSpecs_Given_a_read_only_server_Then_check_and_plan_work_and_the_appl
 		t.Errorf("tools: %s", names)
 	}
 	text, isErr := textOf(t, reply(replies, 3))
-	out := jsonOf(t, text)
+	out := specsJSONOf(t, text)
 	if isErr || out["summary"].(map[string]any)["breaking"] != float64(1) || !strings.Contains(text, "arazzo/fetchName") {
 		t.Errorf("check: %v %s", isErr, text)
 	}
@@ -89,7 +89,7 @@ func TestMCPSpecs_Given_allow_writes_Then_a_preview_writes_nothing_and_apply_nee
 	)
 
 	text, isErr := textOf(t, reply(replies, 2))
-	preview := jsonOf(t, text)
+	preview := specsJSONOf(t, text)
 	if isErr || preview["preview"] != true || preview["base"] == "" {
 		t.Fatalf("preview: %v %s", isErr, text)
 	}
@@ -124,7 +124,7 @@ func TestMCPSpecs_Given_allow_writes_Then_mock_apply_pins_the_examples_and_the_g
 	e := specsMCPEnv(t)
 	args := []string{"--collection", "Tools", "--toolsets", "specs", "--allow-writes"}
 	replies, _ := mcpSession(t, e, args, mcpInit, call(2, "flowi_mock_apply", `{}`))
-	preview := jsonOf(t, firstText(t, replies, 2))
+	preview := specsJSONOf(t, firstText(t, replies, 2))
 	if len(pinnedExamples(t, filepath.Join(e.dir, "tools"))) != 0 {
 		t.Fatal("a preview wrote examples")
 	}
