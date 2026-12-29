@@ -40,6 +40,14 @@ type Tool struct {
 	InputSchema map[string]any
 	// ReadOnly says the tool changes nothing on this computer or at the services it calls (MCP's readOnlyHint).
 	ReadOnly bool
+	// Destructive says a change it makes can lose what was there; Idempotent that calling it again changes nothing more;
+	// OpenWorld that it reaches services outside this computer (a send). They are MCP's hints to the client.
+	Destructive, Idempotent, OpenWorld bool
+	// Gated names arguments that are not in the schema because this server may not use them (save, apply, update): a call
+	// that gives one gets this message as a read_only failure instead of "no such argument".
+	Gated map[string]string
+	// Toolset is the group the person switched the tool on with; it is not sent to the client.
+	Toolset string
 	// Handler runs the tool. A returned error is reported to the client as a failed tool call (isError), with its
 	// message, so the model can read it and try again; it is not a protocol error.
 	Handler func(ctx context.Context, args json.RawMessage) (Result, error)
@@ -60,14 +68,31 @@ type Info struct {
 
 // Server serves tools.
 type Server struct {
-	info  Info
-	tools []Tool
-	mu    sync.Mutex // guards out: replies are written whole
-	out   io.Writer
+	info      Info
+	tools     []Tool
+	resources []Resource
+	prompts   []Prompt
+	mu        sync.Mutex // guards out: replies are written whole
+	out       io.Writer
+	calls     sync.WaitGroup
+	running   sync.Mutex // one tool call at a time
+	cancelsMu sync.Mutex
+	cancels   map[string]context.CancelFunc // by request id, for notifications/cancelled
 }
 
+// Option adds to a server.
+type Option func(*Server)
+
+// WithResources offers read-only documents (a skill) the client can list and read.
+func WithResources(r ...Resource) Option {
+	return func(s *Server) { s.resources = append(s.resources, r...) }
+}
+
+// WithPrompts offers prompts the client can list and get.
+func WithPrompts(p ...Prompt) Option { return func(s *Server) { s.prompts = append(s.prompts, p...) } }
+
 // New returns a server for the tools. Tool names must be unique.
-func New(info Info, tools []Tool) (*Server, error) {
+func New(info Info, tools []Tool, opts ...Option) (*Server, error) {
 	seen := map[string]bool{}
 	for _, t := range tools {
 		if t.Name == "" || t.Handler == nil || seen[t.Name] {
@@ -75,7 +100,11 @@ func New(info Info, tools []Tool) (*Server, error) {
 		}
 		seen[t.Name] = true
 	}
-	return &Server{info: info, tools: slices.Clone(tools)}, nil
+	s := &Server{info: info, tools: slices.Clone(tools), cancels: map[string]context.CancelFunc{}}
+	for _, o := range opts {
+		o(s)
+	}
+	return s, nil
 }
 
 type request struct {
@@ -97,10 +126,12 @@ type response struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-// Serve reads messages from in and writes replies to out until in ends or ctx is cancelled. Messages are handled one
-// at a time, in order, so a long tool call holds the next message back. It returns nil when the input ends.
+// Serve reads messages from in and writes replies to out until in ends or ctx is cancelled. A tool call runs on its own
+// goroutine, one at a time and in order, so the next messages (a ping, a cancellation) are still read while it runs; every
+// other method is answered at once. It returns nil when the input ends, after the calls that are running have answered.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	s.out = out
+	defer s.calls.Wait() // a call still running when the input ends is answered before Serve returns
 	r := bufio.NewReaderSize(in, 64<<10)
 	for ctx.Err() == nil {
 		line, tooLong, err := readLine(r)
@@ -146,9 +177,16 @@ func (s *Server) handleLine(ctx context.Context, line []byte, tooLong bool) erro
 		return s.reply(response{ID: idOrNull(req.ID), Error: &rpcError{Code: codeInvalidRequest, Message: "not a JSON-RPC 2.0 request"}})
 	}
 	if len(req.ID) == 0 { // a notification: nothing is answered, whatever it is
+		if req.Method == "notifications/cancelled" {
+			s.cancelCall(req.Params)
+		}
 		return nil
 	}
-	result, rerr := s.dispatch(ctx, req)
+	if req.Method == "tools/call" {
+		s.startCall(ctx, req)
+		return nil
+	}
+	result, rerr := s.dispatch(req)
 	if rerr != nil {
 		return s.reply(response{ID: req.ID, Error: rerr})
 	}
@@ -176,7 +214,7 @@ func (s *Server) reply(r response) error {
 	return nil
 }
 
-func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
+func (s *Server) dispatch(req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
 		return s.initialize(req.Params)
@@ -184,8 +222,16 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
 		return struct{}{}, nil
 	case "tools/list":
 		return map[string]any{"tools": s.toolList()}, nil
-	case "tools/call":
-		return s.call(ctx, req.Params)
+	case "resources/list":
+		return map[string]any{"resources": s.resourceList()}, nil
+	case "resources/templates/list":
+		return map[string]any{"resourceTemplates": []any{}}, nil
+	case "resources/read":
+		return s.readResource(req.Params)
+	case "prompts/list":
+		return map[string]any{"prompts": s.promptList()}, nil
+	case "prompts/get":
+		return s.getPrompt(req.Params)
 	}
 	return nil, &rpcError{Code: codeMethodNotFound, Message: "unknown method " + req.Method}
 }
@@ -201,9 +247,16 @@ func (s *Server) initialize(params json.RawMessage) (any, *rpcError) {
 	if slices.Contains(supportedVersions(), p.ProtocolVersion) {
 		version = p.ProtocolVersion
 	}
+	caps := map[string]any{"tools": map[string]any{"listChanged": false}}
+	if len(s.resources) > 0 {
+		caps["resources"] = map[string]any{"listChanged": false, "subscribe": false}
+	}
+	if len(s.prompts) > 0 {
+		caps["prompts"] = map[string]any{"listChanged": false}
+	}
 	res := map[string]any{
 		"protocolVersion": version,
-		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+		"capabilities":    caps,
 		"serverInfo":      map[string]any{"name": s.info.Name, "version": s.info.Version},
 	}
 	if s.info.Instructions != "" {
@@ -217,7 +270,7 @@ func (s *Server) toolList() []map[string]any {
 	for _, t := range s.tools {
 		entry := map[string]any{
 			"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema,
-			"annotations": map[string]any{"readOnlyHint": t.ReadOnly},
+			"annotations": toolHints(t),
 		}
 		if t.Title != "" {
 			entry["title"] = t.Title
@@ -225,6 +278,57 @@ func (s *Server) toolList() []map[string]any {
 		out = append(out, entry)
 	}
 	return out
+}
+
+// startCall runs a tools/call on its own goroutine, after the one before it, and answers it. The id is kept while it runs
+// so that a notifications/cancelled can cancel it.
+func (s *Server) startCall(ctx context.Context, req request) {
+	callCtx, cancel := context.WithCancel(ctx)
+	key := string(req.ID)
+	s.cancelsMu.Lock()
+	s.cancels[key] = cancel
+	s.cancelsMu.Unlock()
+	s.calls.Add(1)
+	go func() {
+		defer s.calls.Done()
+		defer cancel()
+		s.running.Lock() // one tool call at a time, in the order they came
+		result, rerr := s.call(callCtx, req.Params)
+		s.running.Unlock()
+		s.cancelsMu.Lock()
+		delete(s.cancels, key)
+		s.cancelsMu.Unlock()
+		if rerr != nil {
+			_ = s.reply(response{ID: req.ID, Error: rerr})
+			return
+		}
+		_ = s.reply(response{ID: req.ID, Result: result})
+	}()
+}
+
+// cancelCall cancels the call a notifications/cancelled names; a call that is not running is ignored, as the protocol says.
+func (s *Server) cancelCall(params json.RawMessage) {
+	var p struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	s.cancelsMu.Lock()
+	cancel := s.cancels[string(p.RequestID)]
+	s.cancelsMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func toolHints(t Tool) map[string]any {
+	h := map[string]any{"readOnlyHint": t.ReadOnly, "openWorldHint": t.OpenWorld}
+	if !t.ReadOnly {
+		h["destructiveHint"] = t.Destructive
+		h["idempotentHint"] = t.Idempotent
+	}
+	return h
 }
 
 func (s *Server) call(ctx context.Context, params json.RawMessage) (any, *rpcError) {
@@ -237,18 +341,41 @@ func (s *Server) call(ctx context.Context, params json.RawMessage) (any, *rpcErr
 	}
 	i := slices.IndexFunc(s.tools, func(t Tool) bool { return t.Name == p.Name })
 	if i < 0 {
-		return nil, &rpcError{Code: codeInvalidParams, Message: "unknown tool " + p.Name}
+		names := make([]string, 0, len(s.tools))
+		for _, t := range s.tools {
+			names = append(names, t.Name)
+		}
+		near := Closest(p.Name, names, 3)
+		if len(near) == 0 {
+			near = names
+		}
+		return failureResult(Fail(CodeNotFound, "there is no tool %q; tools/list names them", p.Name).Suggesting(near...)), nil
 	}
 	if len(p.Arguments) == 0 || string(p.Arguments) == "null" {
 		p.Arguments = json.RawMessage("{}")
 	}
+	if f := validateArguments(p.Name, s.tools[i].InputSchema, s.tools[i].Gated, p.Arguments); f != nil {
+		return failureResult(f), nil
+	}
 	res, err := s.tools[i].Handler(ctx, p.Arguments)
 	if err != nil {
-		return map[string]any{"isError": true, "content": []map[string]any{{"type": "text", "text": err.Error()}}}, nil
+		if ctx.Err() != nil {
+			return failureResult(Fail(CodeInternal, "the call was cancelled")), nil
+		}
+		return failureResult(AsFailure(err)), nil
 	}
 	out := map[string]any{"content": []map[string]any{{"type": "text", "text": res.Text}}}
 	if res.Structured != nil {
 		out["structuredContent"] = res.Structured
 	}
 	return out, nil
+}
+
+// failureResult is a failed tool call: the text for the model to read, and the same as structured data.
+func failureResult(f *Failure) map[string]any {
+	return map[string]any{
+		"isError":           true,
+		"content":           []map[string]any{{"type": "text", "text": f.Text()}},
+		"structuredContent": map[string]any{"error": f},
+	}
 }
