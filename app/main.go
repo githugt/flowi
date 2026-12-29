@@ -130,6 +130,7 @@ func run() error {
 			application.NewService(app.Ledger()),
 			application.NewService(app.Workbench()),
 			application.NewService(app.Notebooks()),
+			application.NewService(app.Docs()),
 			application.NewService(app.Trash()),
 			application.NewService(app.Checks()),
 			application.NewService(app.CI()),

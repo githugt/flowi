@@ -45,6 +45,7 @@ type App struct {
 	workbenchService    *WorkbenchService
 	notebooks           Notebooks // likewise
 	notebooksService    *NotebooksService
+	docsService         *DocsService
 	destinationsService *DestinationsService
 	quit                func()
 	treeReady           *firstLoad // the workspace tree has loaded once
@@ -217,6 +218,7 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.ledgerService = newLedgerService(a)
 	a.workbenchService = newWorkbenchService(a)
 	a.notebooksService = newNotebooksService(a)
+	a.docsService = newDocsService(a)
 	a.trash = &TrashService{app: a}
 	a.checks = &ChecksService{app: a}
 	a.ci = &CIService{app: a}
@@ -341,6 +343,9 @@ func (a *App) Ledger() *LedgerService { return a.ledgerService }
 
 // Notebooks is the service for the notebook screens and the Notebooks section of the sidebar.
 func (a *App) Notebooks() *NotebooksService { return a.notebooksService }
+
+// Docs is the service for the Publish docs dialog.
+func (a *App) Docs() *DocsService { return a.docsService }
 
 // Workbench is the service for the Workbench screen.
 func (a *App) Workbench() *WorkbenchService { return a.workbenchService }

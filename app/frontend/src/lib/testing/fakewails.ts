@@ -22,6 +22,7 @@ export const SERVICE_NAMES = [
   'ExamplesService', 'FlowService', 'GitService', 'HooksService', 'ImportService', 'LedgerService', 'ManagerService', 'NotebooksService', 'PanelsService', 'PassphraseService', 'WorkbenchService',
   'RecorderService', 'ReplayerService', 'RequestService', 'RunnerService', 'SchedulesService', 'SecretsService', 'SessionService', 'SettingsService',
   'SystemService', 'TracingService', 'TrashService', 'WelcomeService', 'WorkspaceListService', 'WorkspaceService',
+  'DocsService',
 ] as const
 
 export interface Call {

@@ -265,6 +265,7 @@
       },
     },
     { label: 'Copy the Markdown', onselect: () => void copy(drafts.text(node), 'the Markdown') },
+    { label: 'Docs site…', detail: 'Write the notebooks as pages in a folder', onselect: () => id && (ui.publishDocs = { scope: id.scope, only: 'notebooks' }) },
   ])
 </script>
 

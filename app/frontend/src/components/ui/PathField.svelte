@@ -24,7 +24,7 @@
   {#if label}<span>{label}</span>{/if}
   <div>
     <input bind:value spellcheck="false" placeholder={kind === 'folder' ? '/path/to/folder' : '/path/to/file'} />
-    <Button onclick={browse}>Browse…</Button>
+    <Button type="button" onclick={browse}>Browse…</Button>
   </div>
 </label>
 

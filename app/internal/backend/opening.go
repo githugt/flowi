@@ -436,3 +436,12 @@ func (o *Opening) NotebookTargets(collection model.ID) ([]flowi.NotebookTarget, 
 	}
 	return ws.Notebooks().Targets(collection)
 }
+
+// DocsSite is flowi.Exports.DocsOf: the collection as a documentation site, which reads the collection and writes nothing.
+func (o *Opening) DocsSite(collection model.ID, opts flowi.DocsOptions) (flowi.DocSite, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.DocSite{}, err
+	}
+	return ws.Exports().DocsOf(collection, opts)
+}

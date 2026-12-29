@@ -309,6 +309,15 @@ extracted for the blocks below, and the response.
 an index, a page for each request (what it sends, what it checks, its pinned examples), a page for each flow and each
 notebook. The pages are plain HTML with no script and nothing to fetch. Environments' values, secrets and saved
 responses are never in them, and a header, query parameter or body field named like a credential shows `(redacted)`.
+In the app, **Publish docs…** on the collection page's Documents tab (and **Export › Docs site…** on a notebook, which
+starts with only the notebooks ticked) opens one dialog: tick what goes in (requests, flows, notebooks), choose the
+folder (a path inside the collection's folder, or any folder; Browse… where the system has a folder dialog), and read
+the list of pages that would be written, grouped by folder and with the ones that replace a page already there marked.
+Nothing is written until **Publish to folder**, which says where the files went and can open the folder. The same rules
+as the command apply: a page of the same path is replaced and other files are left alone. The dialog also refuses the
+collection's own folder, a file, and a folder outside the collection that holds other files, and says why. The library
+makes the pages (`Exports().DocsOf` takes the kinds to include; a site of notebooks alone has no links to requests), so
+credential-named values stay `(redacted)` here too. It only writes files; hosting them is yours to do.
 A run's report as one HTML page to share is `flowi run <flow> --report html=report.html` (see Reporting); `mermaid=` writes its sequence diagram.
 
 ## Scheduler

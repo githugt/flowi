@@ -224,6 +224,31 @@ func TestExportsDocs_Given_the_demo_collection_Then_a_site_with_every_request_fl
 	}
 }
 
+func TestExportsDocsOf_Given_only_notebooks_Then_the_site_has_no_request_or_flow_page_and_the_index_links_none(t *testing.T) {
+	// Before: n/a. A site was always the whole collection, so a page of notebooks for a team could not leave the requests out.
+	w, c, _ := notebookWorkspace(t, signInNotebook)
+
+	site, err := w.Exports().DocsOf(c, DocsOptions{Notebooks: true})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	index := ""
+	for _, f := range site.Files {
+		paths = append(paths, f.Path)
+		if f.Path == "index.html" {
+			index = string(f.Data)
+		}
+	}
+	if !slices.Equal(paths, []string{"index.html", "notebooks/first-login.html", "notebooks/sign-in.html"}) {
+		t.Errorf("pages %v", paths)
+	}
+	if strings.Contains(index, "requests/") || strings.Contains(index, "flows/") || !strings.Contains(index, "notebooks/sign-in.html") {
+		t.Errorf("index:\n%s", index)
+	}
+}
+
 func TestDocSiteWriteTo_Given_a_page_that_leaves_the_folder_Then_nothing_is_written(t *testing.T) {
 	dir := t.TempDir()
 	site := DocSite{Files: []DocFile{{Path: "index.html", Data: []byte("ok")}, {Path: "../escape.html", Data: []byte("bad")}}}

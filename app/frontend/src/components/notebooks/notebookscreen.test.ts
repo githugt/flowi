@@ -8,6 +8,7 @@ vi.mock('@wailsio/runtime', async () => (await import('$lib/testing/fakewails'))
 vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async () => (await import('$lib/testing/fakewails')).fake.bridge())
 
 import { app } from '$lib/app/app.svelte'
+import { ui } from '$lib/app/ui.svelte'
 import { notebooks } from '$lib/notebooks/notebooks.svelte'
 import { notebookDrafts as drafts } from '$lib/notebooks/drafts.svelte'
 import { notebookNode } from '$lib/notebooks/notebooks'
@@ -348,5 +349,17 @@ describe('a notebook opened as a tab', () => {
     render(NotebookScreen, { node: notebookNode('C1', 'gone') })
 
     await waitFor(() => expect(screen.getByText('This notebook could not be opened')).toBeTruthy())
+  })
+
+  it('writes the notebooks as a docs site from the Export menu, which opens the Publish docs dialog for this collection with only notebooks', async () => {
+    // Before: the Export menu could copy one page as HTML or Markdown, and a site of the notebooks had no way in.
+    setup('simple')
+    ui.publishDocs = null
+    await opened()
+
+    await fireEvent.click(screen.getByRole('button', { name: /Export/ }))
+    await fireEvent.click(await screen.findByText('Docs site…'))
+
+    expect(ui.publishDocs).toEqual({ scope: 'C1', only: 'notebooks' })
   })
 })

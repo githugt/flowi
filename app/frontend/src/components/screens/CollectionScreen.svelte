@@ -569,7 +569,10 @@
       <CollectionNotebooks collection={id} />
     {:else if tab === 'documents'}
       <section>
-        <h3>Documents{#if page.about.documents.length}&nbsp;<span class="muted">({page.about.documents.length})</span>{/if}</h3>
+        <div class="headrow">
+          <h3>Documents{#if page.about.documents.length}&nbsp;<span class="muted">({page.about.documents.length})</span>{/if}</h3>
+          <Button small title="Write the requests, flows and notebooks as a folder of plain HTML pages, for people who do not have Flowi" onclick={() => (ui.publishDocs = { scope: id })}>Publish docs…</Button>
+        </div>
         {#if page.about.documents.length}
           <p class="muted">Every API document of this collection. Imported ones are kept so an update can be compared with them, and their wording can be edited. Generated ones are written from your requests and rewritten when a request changes, so they are always current; change their wording in each request's Docs. Save… hands a copy to someone who does not use Flowi: a generated one holds what Flowi has seen (values and credentials are never written).</p>
           {#if page.about.documents.length > FOLD_DOCUMENTS}
@@ -803,6 +806,7 @@
   .title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-1-5); }
   h2 { margin: 0; }
   h3 { margin: calc(var(--sp-5) + var(--sp-0-5)) 0 var(--sp-1); }
+  .headrow { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); }
   .headline { margin: 0 0 var(--sp-3); display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   section { margin-top: var(--sp-3); }
   .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }

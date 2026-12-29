@@ -230,3 +230,15 @@ func (b *Backend) NotebookNew(id model.ID, name, title string, style flowi.Noteb
 	}
 	return ws.Notebooks().New(coll, name, title, style, steps)
 }
+
+// DocsSite is the library's documentation site of the example collection; the made-up collections have none to publish.
+func (b *Backend) DocsSite(id model.ID, o flowi.DocsOptions) (flowi.DocSite, error) {
+	ws, coll, err := b.notebooks.realID(id)
+	if ws == nil {
+		if err == nil {
+			err = fmt.Errorf("the made-up collection %q has no pages to publish: open the example", id)
+		}
+		return flowi.DocSite{}, err
+	}
+	return ws.Exports().DocsOf(coll, o)
+}

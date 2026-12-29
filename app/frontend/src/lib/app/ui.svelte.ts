@@ -111,6 +111,8 @@ class UIState {
   newCollection = $state(false)
   /** The New notebook dialog: the collection to start in ('' for the one in front), or null when closed. */
   newNotebook = $state<{ scope: string } | null>(null)
+  /** The Publish docs dialog: the collection to publish and, from a notebook, the one kind to start with; null when closed. */
+  publishDocs = $state<{ scope: string; only?: 'notebooks' } | null>(null)
   /** The Workspaces dialog: open while true. */
   workspaces = $state(false)
   /** The character picker: the workspace it is choosing for. */

@@ -9,6 +9,7 @@ import * as ChecksService from "./checksservice.js";
 import * as CollectionService from "./collectionservice.js";
 import * as ConnectionsService from "./connectionsservice.js";
 import * as DestinationsService from "./destinationsservice.js";
+import * as DocsService from "./docsservice.js";
 import * as EnvironmentService from "./environmentservice.js";
 import * as ExamplesService from "./examplesservice.js";
 import * as FlowService from "./flowservice.js";
@@ -43,6 +44,7 @@ export {
     CollectionService,
     ConnectionsService,
     DestinationsService,
+    DocsService,
     EnvironmentService,
     ExamplesService,
     FlowService,
@@ -159,6 +161,10 @@ export {
     DifferenceView,
     DiskChangeView,
     DiskDiffView,
+    DocsAskView,
+    DocsChoiceForm,
+    DocsPreviewView,
+    DocsPublishedView,
     DraftView,
     DriftRun,
     DriftSent,
