@@ -366,7 +366,7 @@ func newExportCommand(i do.Injector) *cobra.Command {
 	}
 	arazzoCmd.Flags().StringVar(&collection, "collection", "", "collection (name or id) to look in")
 	arazzoCmd.Flags().StringVarP(&outFile, "out", "o", "", "write to this file instead of standard output")
-	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i), newExportK6Command(i),
+	cmd.AddCommand(arazzoCmd, newExportMermaidCommand(i), newExportK6Command(i), newExportDocsCommand(i),
 		newExportDescriptionCommand(i, "openapi", "OpenAPI", flowi.ExportGenerated,
 			"Write the collection's requests as an OpenAPI description, one operation per request, as Flowi\n"+
 				"keeps it in the collection (requests.openapi.yaml)"),
