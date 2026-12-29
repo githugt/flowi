@@ -195,8 +195,14 @@ func (s *TrashService) act(err error) string {
 	return ""
 }
 
-// changed shows the trash and the tree again.
+// changed shows the trash and the tree again, and the notebooks: a notebook put back (or deleted for good) changes their
+// list, which the tree does not show.
+//
+// Before: a notebook put back from the Trash stayed out of the sidebar's Notebooks section until the window was reloaded.
 func (s *TrashService) changed() {
 	s.app.actor.Do(s.app.workspace.Load)
+	if s.app.notebooks != nil {
+		s.app.Notebooks().changed()
+	}
 	s.app.emit("trash", s.view(""))
 }

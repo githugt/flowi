@@ -57,7 +57,7 @@
 
 <ScreenPage>
   <p class="note">
-    A request, a flow, a folder or a draft collection you delete is moved here, and Put back returns it to where it was. Drafts that the rules below move out of the Drafts come here too. What is here stays until you delete it or the time set below has passed.
+    A request, a flow, a notebook, a folder or a draft collection you delete is moved here, and Put back returns it to where it was. Drafts that the rules below move out of the Drafts come here too. What is here stays until you delete it or the time set below has passed.
   </p>
   <TrashSettings />
   <div class="bar"><strong>{view.items.length} {view.items.length === 1 ? 'item' : 'items'}</strong><span class="spacer"></span><Button small disabled={!view.items.length} onclick={restoreAll}>Put all back</Button> <Button small disabled={!view.items.length} onclick={empty}>Empty the trash…</Button></div>

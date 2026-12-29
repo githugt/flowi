@@ -316,3 +316,15 @@ func TestNotebooksService_Move_Duplicate_Delete_Given_a_notebook_Then_each_reach
 		t.Error("the notebooks were not announced")
 	}
 }
+
+func TestTrashService_Restore_Given_a_notebook_window_Then_the_notebooks_list_is_announced_again(t *testing.T) {
+	// Before: a notebook put back from the Trash stayed out of the sidebar's Notebooks section until the window was reloaded.
+	app, pub := notebooksFixture(t, &memoryNotebooks{})
+	pub.last = map[string]any{}
+
+	_, _ = app.Trash().Restore("trash-1")
+
+	if pub.last["notebooks"] == nil {
+		t.Error("the notebooks were not announced after a restore")
+	}
+}
