@@ -63,6 +63,7 @@ func NewRootCommand(i do.Injector) *cobra.Command {
 		newImportCommand(i),
 		newExportCommand(i),
 		newMCPCommand(i),
+		newSkillsCommand(i),
 		newSecretCommand(i),
 		newEnvCommand(i),
 		newMergeDriverCommand(i),

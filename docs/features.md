@@ -359,6 +359,38 @@ makes the pages (`Exports().DocsOf` takes the kinds to include; a site of notebo
 credential-named values stay `(redacted)` here too. It only writes files; hosting them is yours to do.
 A run's report as one HTML page to share is `flowi run <flow> --report html=report.html` (see Reporting); `mermaid=` writes its sequence diagram.
 
+## Skills for AI assistants
+
+`flowi mcp` gives an assistant tools, and a model that has only tools tends to guess their order and to repeat a failed call.
+The **skills** are short instructions, built into the binary, that fix that. There are five, one per job:
+
+- `flowi-explore`: orient with an overview, find by name, tag, method or status, read one request or flow, see its history,
+  and open a large result in parts with `flowi_read` instead of asking for all of it.
+- `flowi-run-and-debug`: validate, send a request or run a flow in an allowed environment, explain a failure before reading
+  bodies, compare with a run that worked, check impact before and after a change, and what `out_of_scope` and
+  `rate_limited` mean and do not mean.
+- `flowi-author`: create and edit with a preview first, apply with the revision that was read (a changed file is a
+  `conflict`), validate after every write, secrets only as `{{secret.name}}`, and when the server is read-only, ask the person to
+  start it with `--allow-writes`.
+- `flowi-spec-sync`: check the kept API description for breaking changes, preview and apply the update, plan and apply mock
+  examples.
+- `flowi-notebooks`: read, run and edit a notebook, and preview the documentation site.
+
+Each has the same four parts: the workflow, the exact calls with example arguments, what to do for each failure code, and
+what never to do. A test keeps them in step with the tools: a skill may name only tools that exist, and every tool is named
+by at least one skill.
+
+```bash
+flowi skills list                 # names and what each is for
+flowi skills show flowi-author    # the text
+flowi skills install              # .claude/skills/<name>/SKILL.md in this project
+flowi skills install --user       # in your home folder's .claude/skills, for every project
+```
+
+Installing writes `<folder>/<name>/SKILL.md`, says what it wrote, and changes nothing the second time. A file that differs
+is not overwritten without `--force`. The same text reaches a client that does not read skill folders over MCP, as prompts
+named after the skills and as resources `flowi://skills/<name>`.
+
 ## Scheduler
 
 Run flows on a cron schedule, each with its own time zone, from the app or without a window with `flowi serve`. The same
