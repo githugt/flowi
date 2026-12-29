@@ -74,7 +74,8 @@ type SpecSync struct {
 
 // Sync compares the kept description called name with next, a newer version of it, and says what that does to the
 // collection's requests and flows. The kept overlays and the edits Flowi saved apply to both, so only what the new
-// description itself changed is reported. An empty name is the only description the collection keeps. A Swagger 2.0 description on either side is openapi.ErrSwagger2.
+// description itself changed is reported. An empty name is the only description the collection keeps. Either side can be
+// a Swagger 2.0 description: it is converted in memory to compare, as the importer does, and nothing on disk changes.
 func (fa Specs) Sync(collection model.ID, name string, next []byte) (SpecSync, error) {
 	w := fa.w
 
@@ -109,11 +110,8 @@ func (fa Specs) Sync(collection model.ID, name string, next []byte) (SpecSync, e
 	}
 	changes := specdiff.Diff(before, after)
 
-	overlays, _, err := m.kept.readOverlays()
-	if err != nil {
-		return SpecSync{}, err
-	}
-	plan, err := fa.w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: name + ".openapi.yaml", Data: next, Overlays: overlays}, collection)
+	// The plan is the one Specs.PreviewUpdate makes, so what a sync writes is what updating the description writes.
+	plan, err := fa.PreviewUpdate(collection, name, next)
 	if err != nil {
 		return SpecSync{}, err
 	}
@@ -141,11 +139,12 @@ func (fa Specs) Sync(collection model.ID, name string, next []byte) (SpecSync, e
 }
 
 func parseSurface(data []byte, what string) (specdiff.Surface, error) {
-	s, err := specdiff.Parse(data)
+	converted, err := openapi.ToOpenAPI3(data) // a Swagger 2.0 description is compared as the OpenAPI 3 one the importer makes of it
 	if err != nil {
-		if errors.Is(err, specdiff.ErrNotOpenAPI) {
-			return specdiff.Surface{}, fmt.Errorf("%s: %w", what, openapi.ErrSwagger2)
-		}
+		return specdiff.Surface{}, fmt.Errorf("%s: %w", what, err)
+	}
+	s, err := specdiff.Parse(converted)
+	if err != nil {
 		return specdiff.Surface{}, fmt.Errorf("%s: %w", what, err)
 	}
 	return s, nil

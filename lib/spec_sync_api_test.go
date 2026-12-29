@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/openapi"
 )
 
 // syncedCollection is a collection that imported the petstore description (kept as "imported") and the workflow that
@@ -186,14 +187,111 @@ func TestApplySync_Given_a_request_was_edited_Then_the_edit_survives_the_sync(t 
 	}
 }
 
-func TestSync_Given_a_description_that_is_not_kept_or_is_swagger_2_Then_it_is_refused(t *testing.T) {
+func TestSync_Given_a_description_that_is_not_kept_or_is_not_openapi_Then_it_is_refused(t *testing.T) {
 	w, c := syncedCollection(t)
 
 	_, errUnknown := w.Specs().Sync(c, "nothing", newerPetstore(t))
-	_, errOld := w.Specs().Sync(c, keptName, []byte("swagger: '2.0'\ninfo: {title: t, version: '1'}\npaths: {}\n"))
+	_, errOther := w.Specs().Sync(c, keptName, []byte("asyncapi: 3.0.0\ninfo: {title: t, version: '1'}\n"))
 
-	if !errors.Is(errUnknown, ErrNoKeptSpec) || errOld == nil {
-		t.Errorf("unknown: %v, swagger 2: %v", errUnknown, errOld)
+	if !errors.Is(errUnknown, ErrNoKeptSpec) || errOther == nil || !strings.Contains(errOther.Error(), "the new description") {
+		t.Errorf("unknown: %v, not OpenAPI: %v", errUnknown, errOther)
+	}
+}
+
+// swaggerCollection is a collection that imported the Swagger 2.0 fixture, kept as "imported".
+func swaggerCollection(t *testing.T) (*Workspace, model.ID) {
+	t.Helper()
+	w, c := petsCollection(t)
+	plan, err := w.previewImport(ImportOpenAPI, readFixture(t, "openapi/testdata/swagger2.yaml"), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	return w, c
+}
+
+// newerSwagger is the Swagger fixture after its owner made the verbose parameter of getExample required.
+func newerSwagger(t *testing.T) []byte {
+	t.Helper()
+	text := string(readFixture(t, "openapi/testdata/swagger2.yaml"))
+	const edit = "{name: verbose, in: query, type: boolean}"
+	if strings.Count(text, edit) != 1 {
+		t.Fatalf("%q is in the fixture %d times", edit, strings.Count(text, edit))
+	}
+	return []byte(strings.Replace(text, edit, "{name: verbose, in: query, type: boolean, required: true}", 1))
+}
+
+func TestSync_Given_a_kept_swagger_2_description_and_a_newer_one_When_asked_Then_it_says_what_changed(t *testing.T) {
+	// Before: a Swagger 2.0 description on either side was refused with "convert it to OpenAPI 3 first", though the
+	// importer reads Swagger, so a collection imported from one could not be synced.
+	w, c := swaggerCollection(t)
+	before := treeOf(t, rootOf(t, w, c))
+
+	s, err := w.Specs().Sync(c, "", newerSwagger(t))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"param_now_required"}; !slices.Equal(kindsOfSync(s), want) || s.Breaking != 1 {
+		t.Errorf("changes %v, breaking %d; want %v", kindsOfSync(s), s.Breaking, want)
+	}
+	if !maps.Equal(before, treeOf(t, rootOf(t, w, c))) {
+		t.Error("Sync wrote to the collection")
+	}
+	if len(s.Plan.Files) == 0 {
+		t.Error("the sync has no plan to write")
+	}
+}
+
+func TestSync_Given_a_kept_swagger_2_description_and_the_same_one_When_asked_Then_nothing_changed(t *testing.T) {
+	w, c := swaggerCollection(t)
+
+	s, err := w.Specs().Sync(c, "", readFixture(t, "openapi/testdata/swagger2.yaml"))
+
+	if err != nil || len(s.Changes) != 0 {
+		t.Errorf("err %v, changes %v", err, kindsOfSync(s))
+	}
+}
+
+func TestSync_Given_a_kept_openapi_3_description_and_a_newer_swagger_2_one_When_asked_Then_the_same_changes_are_found(t *testing.T) {
+	// Before: the newer description was refused whenever it was Swagger, even when the kept one was OpenAPI 3.
+	w, c := petsCollection(t)
+	converted, err := openapi.ToOpenAPI3(readFixture(t, "openapi/testdata/swagger2.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := w.previewImport(ImportOpenAPI, converted, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := w.Specs().Sync(c, "", newerSwagger(t))
+
+	if want := []string{"param_now_required"}; err != nil || !slices.Equal(kindsOfSync(s), want) {
+		t.Errorf("err %v, changes %v; want %v", err, kindsOfSync(s), want)
+	}
+}
+
+func TestApplySync_Given_a_swagger_2_description_and_it_was_confirmed_Then_the_new_one_is_kept(t *testing.T) {
+	w, c := swaggerCollection(t)
+	next := newerSwagger(t)
+	s, err := w.Specs().Sync(c, "", next)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.Specs().ApplySync(s, true); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := w.Specs().Sync(c, "", next)
+	if err != nil || len(again.Changes) != 0 {
+		t.Errorf("err %v, changes left after applying: %v", err, kindsOfSync(again))
 	}
 }
 
