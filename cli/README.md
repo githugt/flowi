@@ -63,6 +63,7 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 | `import <kind> <file>` | Bring in OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch, Thunder Client, HAR, `.http` or curl (a URL works; `-` reads standard input), and Mermaid sketches |
 | `export k6 <flow>` or `export k6 --requests <folder>` | Write a flow, or a folder of requests, as a [k6](https://k6.io) script: requests, headers, bodies, variables as `-e` environment variables (secrets as `SECRET_<name>`, never written), extracted values carried between steps, status checks. What k6 cannot say simply becomes a `not exported` comment and is listed on standard error. A handoff to k6, not a load mode |
 | `mcp [--allow-writes]` | An [MCP](https://modelcontextprotocol.io) server on standard input and output with the tools `flowi_send`, `flowi_run_flow`, `flowi_validate`, `flowi_impact` and `flowi_drift` (see below) |
+| `skills list\|show NAME\|install` | The skills that teach an AI assistant the order to use `flowi mcp`'s tools in (explore, run and debug, author, spec sync, notebooks). `install` writes `<dir>/<name>/SKILL.md` (default `.claude/skills` here, `--user` for your home folder, `--dir DIR` for another); a file that differs is never overwritten without `--force` |
 | `export arazzo\|mermaid <flow>` | Write a flow as Arazzo 1.0 or as a Mermaid flowchart for docs |
 | `export openapi\|asyncapi [--collection c] [-o file]` | Write the collection's requests as an OpenAPI description, or its message requests as an AsyncAPI description |
 | `completion bash\|zsh\|fish\|powershell` | Print a shell completion script (for example `source <(flowi completion bash)`) |
@@ -103,6 +104,27 @@ file of the collection changes (a send keeps no response and learns no schema); 
 `flowi_send` and `update` to `flowi_drift`. Sending and running call the API for real, and keep their usual history in the
 workspace's data folder. Standard output carries protocol messages only, and a vault that needs a passphrase cannot ask
 for it there: set `FLOWI_VAULT_KEY` or use the keychain. Messages are handled one at a time.
+
+#### Skills for the assistant
+
+Tools say what they can do; skills say in which order to use them and what to do when one fails. Flowi ships five, one per
+job: `flowi-explore` (find your way around, read large results in parts), `flowi-run-and-debug` (send, run, explain, diff,
+validate, impact, and why a send is refused), `flowi-author` (preview, then apply with the revision you read, secrets only as
+`{{secret.name}}`), `flowi-spec-sync` (check, apply, mock) and `flowi-notebooks`. Each is a short `SKILL.md`: when to use it, the
+calls with example arguments, a recovery line for each failure code, and what never to do.
+
+```bash
+flowi skills list                        # names and what each is for
+flowi skills show flowi-explore          # print one
+flowi skills install                     # .claude/skills/<name>/SKILL.md in the current project
+flowi skills install --user              # in your home folder's .claude/skills, for every project
+flowi skills install --dir ~/skills --force flowi-author
+```
+
+Installing twice changes nothing. A file whose content differs (you edited it, or it came from an older flowi) is never
+overwritten unless you pass `--force`, and then nothing at all is written; `--output json` prints one line per file. Run it again
+after upgrading flowi to get the new text. A client that does not read skill folders still gets them: `flowi mcp` offers
+every skill as a prompt of the same name and as a resource `flowi://skills/<name>` (Markdown), and its instructions say so.
 
 ### Serve: replayer, triggers, schedules
 
