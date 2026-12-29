@@ -5,11 +5,13 @@ package vmtest
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/examplefile"
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
 	"github.com/githugt/flowi/lib/serve/replay"
 )
@@ -33,6 +35,10 @@ type ExampleFake struct {
 	Explained replay.Explanation
 	Overview  []flowi.RequestExamples
 	Generated []string // the names GenerateExample makes, one per call
+	// Plans is what PlanMockExamples returns, by "collection/description"; PlanErr and ApplyErr make the calls fail.
+	Plans    map[string]flowi.SpecMock
+	PlanErr  map[string]error
+	ApplyErr error
 }
 
 // ListExamples lists Files in the order they were made, the default first.
@@ -176,6 +182,25 @@ func (f *Backend) GenerateExample(flowi.RequestTarget) (string, error) {
 	name := f.Examples.Generated[0]
 	f.Examples.Generated = f.Examples.Generated[1:]
 	return name, nil
+}
+
+// PlanMockExamples returns the plan Examples.Plans has for the description, or its Err.
+func (f *Backend) PlanMockExamples(collection model.ID, name string) (flowi.SpecMock, error) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Calls = append(f.Calls, "PlanMockExamples "+string(collection)+" "+name)
+	if err, bad := f.Examples.PlanErr[string(collection)+"/"+name]; bad {
+		return flowi.SpecMock{}, err
+	}
+	return f.Examples.Plans[string(collection)+"/"+name], nil
+}
+
+// ApplyMockExamples notes that a plan was written.
+func (f *Backend) ApplyMockExamples(plan flowi.SpecMock) error {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.Calls = append(f.Calls, fmt.Sprintf("ApplyMockExamples %s %d", plan.Name, len(plan.Examples)))
+	return f.Examples.ApplyErr
 }
 
 // ReplaceSchema keeps the schema in SchemaStore, marked as the person's own.

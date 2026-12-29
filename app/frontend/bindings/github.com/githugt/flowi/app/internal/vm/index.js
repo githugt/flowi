@@ -11,6 +11,8 @@ export {
     ConformanceFinding,
     DestinationKind,
     Diagnosis,
+    DocumentedPlan,
+    DocumentedResponse,
     EditorSections,
     ExampleDoc,
     ExampleEdit,

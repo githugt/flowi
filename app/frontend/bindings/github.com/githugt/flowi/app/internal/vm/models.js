@@ -568,6 +568,162 @@ export class Diagnosis {
 }
 
 /**
+ * DocumentedPlan is what "one per documented response" makes, or made: an example for each response the API
+ * description documents, from the description's own example values.
+ */
+export class DocumentedPlan {
+    /**
+     * Creates a new DocumentedPlan instance.
+     * @param {Partial<DocumentedPlan>} [$$source = {}] - The source object to create the DocumentedPlan.
+     */
+    constructor($$source = {}) {
+        if (!("examples" in $$source)) {
+            /**
+             * Examples is how many files are written, for Requests requests.
+             * @member
+             * @type {number}
+             */
+            this["examples"] = 0;
+        }
+        if (!("requests" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["requests"] = 0;
+        }
+        if (!("kept" in $$source)) {
+            /**
+             * Kept counts the documented responses that already have an example, which stays as it is.
+             * @member
+             * @type {number}
+             */
+            this["kept"] = 0;
+        }
+        if (!("noRequest" in $$source)) {
+            /**
+             * NoRequest counts the operations the description has that no request stands for: nothing is made for them.
+             * @member
+             * @type {number}
+             */
+            this["noRequest"] = 0;
+        }
+        if (!("responses" in $$source)) {
+            /**
+             * Responses lists the statuses the examples are for, lowest first.
+             * @member
+             * @type {DocumentedResponse[]}
+             */
+            this["responses"] = [];
+        }
+        if (!("problems" in $$source)) {
+            /**
+             * Problems are the collections whose description could not be read, each in a sentence.
+             * @member
+             * @type {string[]}
+             */
+            this["problems"] = [];
+        }
+        if (!("summary" in $$source)) {
+            /**
+             * Summary says what the plan makes ("31 examples for 14 requests") and Which the responses ("200 x14, 404 x8"); Done
+             * is the sentence for after they were made. With nothing to make, all three say every documented response has one.
+             * @member
+             * @type {string}
+             */
+            this["summary"] = "";
+        }
+        if (!("which" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["which"] = "";
+        }
+        if (!("done" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["done"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DocumentedPlan instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DocumentedPlan}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType8;
+        const $$createField5_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("responses" in $$parsedSource) {
+            $$parsedSource["responses"] = $$createField4_0($$parsedSource["responses"]);
+        }
+        if ("problems" in $$parsedSource) {
+            $$parsedSource["problems"] = $$createField5_0($$parsedSource["problems"]);
+        }
+        return new DocumentedPlan(/** @type {Partial<DocumentedPlan>} */($$parsedSource));
+    }
+}
+
+/**
+ * DocumentedResponse is how many examples a plan makes for one documented response.
+ */
+export class DocumentedResponse {
+    /**
+     * Creates a new DocumentedResponse instance.
+     * @param {Partial<DocumentedResponse>} [$$source = {}] - The source object to create the DocumentedResponse.
+     */
+    constructor($$source = {}) {
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["status"] = 0;
+        }
+        if (!("label" in $$source)) {
+            /**
+             * as an example chip shows it
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (!("count" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["count"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DocumentedResponse instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DocumentedResponse}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DocumentedResponse(/** @type {Partial<DocumentedResponse>} */($$parsedSource));
+    }
+}
+
+/**
  * EditorSections are the sections of a request's editor: every one, the ones drawn as tabs (the rest are under "More")
  * and the ones Simple mode names in words.
  */
@@ -745,8 +901,8 @@ export class ExampleDoc {
      * @returns {ExampleDoc}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType8;
-        const $$createField8_0 = $$createType10;
+        const $$createField6_0 = $$createType10;
+        const $$createField8_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("when" in $$parsedSource) {
             $$parsedSource["when"] = $$createField6_0($$parsedSource["when"]);
@@ -799,8 +955,8 @@ export class ExampleEdit {
      * @returns {ExampleEdit}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType11;
-        const $$createField1_0 = $$createType12;
+        const $$createField0_0 = $$createType13;
+        const $$createField1_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("doc" in $$parsedSource) {
             $$parsedSource["doc"] = $$createField0_0($$parsedSource["doc"]);
@@ -1071,7 +1227,7 @@ export class ExampleKind {
      * @returns {ExampleKind}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType14;
+        const $$createField1_0 = $$createType16;
         const $$createField4_0 = $$createType0;
         const $$createField17_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -1405,7 +1561,7 @@ export class ExampleTryView {
      * @returns {ExampleTryView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType16;
+        const $$createField0_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -1472,9 +1628,9 @@ export class ExamplesList {
      * @returns {ExamplesList}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType12;
-        const $$createField1_0 = $$createType18;
-        const $$createField2_0 = $$createType20;
+        const $$createField0_0 = $$createType14;
+        const $$createField1_0 = $$createType20;
+        const $$createField2_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kind" in $$parsedSource) {
             $$parsedSource["kind"] = $$createField0_0($$parsedSource["kind"]);
@@ -1665,7 +1821,7 @@ export class FeedRow {
      * @returns {FeedRow}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType22;
+        const $$createField6_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("examples" in $$parsedSource) {
             $$parsedSource["examples"] = $$createField6_0($$parsedSource["examples"]);
@@ -1720,6 +1876,14 @@ export class FeedView {
              */
             this["generable"] = 0;
         }
+        if (!("described" in $$source)) {
+            /**
+             * Described says some collection kept an API description, so an example can be made for each response it documents.
+             * @member
+             * @type {boolean}
+             */
+            this["described"] = false;
+        }
 
         Object.assign(this, $$source);
     }
@@ -1730,7 +1894,7 @@ export class FeedView {
      * @returns {FeedView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType24;
+        const $$createField0_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField0_0($$parsedSource["rows"]);
@@ -1798,7 +1962,7 @@ export class FieldError {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType0;
-        const $$createField4_0 = $$createType25;
+        const $$createField4_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("path" in $$parsedSource) {
             $$parsedSource["path"] = $$createField3_0($$parsedSource["path"]);
@@ -2129,8 +2293,8 @@ export class FuzzPlan {
      * @returns {FuzzPlan}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType27;
-        const $$createField1_0 = $$createType29;
+        const $$createField0_0 = $$createType29;
+        const $$createField1_0 = $$createType31;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField0_0($$parsedSource["fields"]);
@@ -2215,8 +2379,8 @@ export class FuzzResult {
      * @returns {FuzzResult}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType31;
-        const $$createField4_0 = $$createType33;
+        const $$createField3_0 = $$createType33;
+        const $$createField4_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("failures" in $$parsedSource) {
             $$parsedSource["failures"] = $$createField3_0($$parsedSource["failures"]);
@@ -2326,7 +2490,7 @@ export class GraphQLInfo {
      * @returns {GraphQLInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType35;
+        const $$createField0_0 = $$createType37;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("operations" in $$parsedSource) {
             $$parsedSource["operations"] = $$createField0_0($$parsedSource["operations"]);
@@ -2586,8 +2750,8 @@ export class KafkaSchemaForm {
      * @returns {KafkaSchemaForm}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType37;
-        const $$createField1_0 = $$createType39;
+        const $$createField0_0 = $$createType39;
+        const $$createField1_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("formats" in $$parsedSource) {
             $$parsedSource["formats"] = $$createField0_0($$parsedSource["formats"]);
@@ -2909,7 +3073,7 @@ export class NetSection {
      * @returns {NetSection}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType41;
+        const $$createField3_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("facts" in $$parsedSource) {
             $$parsedSource["facts"] = $$createField3_0($$parsedSource["facts"]);
@@ -3050,9 +3214,9 @@ export class NetworkView {
      * @returns {NetworkView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType43;
-        const $$createField4_0 = $$createType45;
-        const $$createField5_0 = $$createType47;
+        const $$createField3_0 = $$createType45;
+        const $$createField4_0 = $$createType47;
+        const $$createField5_0 = $$createType49;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField3_0($$parsedSource["steps"]);
@@ -3120,7 +3284,7 @@ export class ResponseDetail {
      * @returns {ResponseDetail}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType49;
+        const $$createField3_0 = $$createType51;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField3_0($$parsedSource["rows"]);
@@ -3527,12 +3691,12 @@ export class SchemaView {
      * @returns {SchemaView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType51;
-        const $$createField4_0 = $$createType51;
-        const $$createField6_0 = $$createType53;
-        const $$createField7_0 = $$createType55;
-        const $$createField8_0 = $$createType56;
-        const $$createField13_0 = $$createType57;
+        const $$createField3_0 = $$createType53;
+        const $$createField4_0 = $$createType53;
+        const $$createField6_0 = $$createType55;
+        const $$createField7_0 = $$createType57;
+        const $$createField8_0 = $$createType58;
+        const $$createField13_0 = $$createType59;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("inferred" in $$parsedSource) {
             $$parsedSource["inferred"] = $$createField3_0($$parsedSource["inferred"]);
@@ -3727,7 +3891,7 @@ export class TraceRow {
      * @returns {TraceRow}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType59;
+        const $$createField4_0 = $$createType61;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attributes" in $$parsedSource) {
             $$parsedSource["attributes"] = $$createField4_0($$parsedSource["attributes"]);
@@ -3744,56 +3908,58 @@ const $$createType3 = FieldError.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = Fix.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = examplefile$0.When.createFrom;
+const $$createType7 = DocumentedResponse.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = ExampleHeader.createFrom;
+const $$createType9 = examplefile$0.When.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = ExampleDoc.createFrom;
-const $$createType12 = ExampleKind.createFrom;
-const $$createType13 = ExampleOutcome.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = ExampleTryStep.createFrom;
+const $$createType11 = ExampleHeader.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = ExampleDoc.createFrom;
+const $$createType14 = ExampleKind.createFrom;
+const $$createType15 = ExampleOutcome.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = ExampleRow.createFrom;
+const $$createType17 = ExampleTryStep.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = SavedRow.createFrom;
+const $$createType19 = ExampleRow.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = FeedExample.createFrom;
+const $$createType21 = SavedRow.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = FeedRow.createFrom;
+const $$createType23 = FeedExample.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = $Create.Nullable($$createType5);
-const $$createType26 = FuzzField.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = FuzzCase.createFrom;
+const $$createType25 = FeedRow.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = $Create.Nullable($$createType5);
+const $$createType28 = FuzzField.createFrom;
 const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = FuzzFailure.createFrom;
+const $$createType30 = FuzzCase.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = FuzzStatus.createFrom;
+const $$createType32 = FuzzFailure.createFrom;
 const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = GraphQLOp.createFrom;
+const $$createType34 = FuzzStatus.createFrom;
 const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = KafkaChoice.createFrom;
+const $$createType36 = GraphQLOp.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = KafkaField.createFrom;
+const $$createType38 = KafkaChoice.createFrom;
 const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = NetFact.createFrom;
+const $$createType40 = KafkaField.createFrom;
 const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = NetStep.createFrom;
+const $$createType42 = NetFact.createFrom;
 const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = NetSection.createFrom;
+const $$createType44 = NetStep.createFrom;
 const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = NetCert.createFrom;
+const $$createType46 = NetSection.createFrom;
 const $$createType47 = $Create.Array($$createType46);
-const $$createType48 = FactRow.createFrom;
+const $$createType48 = NetCert.createFrom;
 const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = SchemaRow.createFrom;
+const $$createType50 = FactRow.createFrom;
 const $$createType51 = $Create.Array($$createType50);
-const $$createType52 = SchemaChange.createFrom;
+const $$createType52 = SchemaRow.createFrom;
 const $$createType53 = $Create.Array($$createType52);
-const $$createType54 = SchemaProblem.createFrom;
+const $$createType54 = SchemaChange.createFrom;
 const $$createType55 = $Create.Array($$createType54);
-const $$createType56 = $Create.Map($Create.Any, $Create.Any);
-const $$createType57 = BodyCheck.createFrom;
-const $$createType58 = TraceAttr.createFrom;
-const $$createType59 = $Create.Array($$createType58);
+const $$createType56 = SchemaProblem.createFrom;
+const $$createType57 = $Create.Array($$createType56);
+const $$createType58 = $Create.Map($Create.Any, $Create.Any);
+const $$createType59 = BodyCheck.createFrom;
+const $$createType60 = TraceAttr.createFrom;
+const $$createType61 = $Create.Array($$createType60);

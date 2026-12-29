@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/githugt/flowi/lib/examplefile"
 	"github.com/githugt/flowi/lib/internal/names"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/openapi"
@@ -41,7 +43,8 @@ type MockExample struct {
 
 // Mock plans a pinned example for each documented response of each operation of a kept description: the example the
 // description gives for it, else one made from its schema. An empty name is the only description the collection keeps.
-// Nothing is written; ApplyMock writes the plan. An example that already exists is never replaced.
+// Nothing is written; ApplyMock writes the plan. An example that already exists is never replaced, and a response that
+// the request already has an example for, under any name, is not pinned a second time.
 func (fa Specs) Mock(collection model.ID, name string) (SpecMock, error) {
 	w := fa.w
 
@@ -78,6 +81,7 @@ func (fa Specs) Mock(collection model.ID, name string) (SpecMock, error) {
 			out.NoRequest = append(out.NoRequest, r.Path)
 		}
 	}
+	pinned := map[string][]pinnedExample{}
 	for _, ex := range res.Examples {
 		if !have[ex.RequestPath] || !names.Valid(ex.Name) {
 			continue
@@ -86,6 +90,18 @@ func (fa Specs) Mock(collection model.ID, name string) (SpecMock, error) {
 		item := MockExample{Request: ex.RequestPath, Name: ex.Name, Status: ex.Status, File: rel}
 		file := filepath.Join(root, filepath.FromSlash(rel))
 		if _, err := os.Stat(file); err == nil {
+			out.Kept = append(out.Kept, item)
+			continue
+		}
+		if _, ok := pinned[ex.RequestPath]; !ok {
+			cr, _ := collectionRequest(c, model.Request{Path: ex.RequestPath})
+			pinned[ex.RequestPath] = pinnedExamples(cr.File)
+		}
+		if i := slices.IndexFunc(pinned[ex.RequestPath], func(p pinnedExample) bool {
+			return p.status == ex.Status && (p.version == "" || p.version == ex.Version)
+		}); i >= 0 {
+			item.Name = pinned[ex.RequestPath][i].name
+			item.File = "requests/" + ex.RequestPath + ".examples/" + item.Name + ".json"
 			out.Kept = append(out.Kept, item)
 			continue
 		}
@@ -98,6 +114,37 @@ func (fa Specs) Mock(collection model.ID, name string) (SpecMock, error) {
 	}
 	slices.Sort(out.NoRequest)
 	return out, nil
+}
+
+// pinnedExample is an example a request already has: the response it answers with, and the version it is for.
+type pinnedExample struct {
+	name    string
+	status  int
+	version string
+}
+
+// pinnedExamples reads the examples that sit beside a request file; one that cannot be read pins nothing.
+func pinnedExamples(requestFile string) []pinnedExample {
+	if requestFile == "" {
+		return nil
+	}
+	dir := strings.TrimSuffix(requestFile, ".req.yaml") + ".examples"
+	entries, _ := os.ReadDir(dir) // no directory is the normal case
+	var out []pinnedExample
+	for _, e := range entries {
+		name, isJSON := strings.CutSuffix(e.Name(), ".json")
+		if e.IsDir() || !isJSON || !names.Valid(name) {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // the name was checked as a plain file name
+		if err != nil {
+			continue
+		}
+		if f, err := examplefile.Parse(data); err == nil && f.Status > 0 {
+			out = append(out, pinnedExample{name: name, status: f.Status, version: f.Version})
+		}
+	}
+	return out
 }
 
 // collectionRequest is the request of the collection that a request read from the description stands for: the one at

@@ -103,6 +103,17 @@ a real API in *record* mode and it forwards each call, saves the answer and turn
 requests. It can also misbehave on purpose, to test retries and error handling: answer a share of calls with an error,
 drop the connection or add a delay. A single call can ask for it with a header, such as `X-Flowi-Fault: error:418`.
 
+The replayer's *Examples* list shows every request with the examples it can answer with. Its **Generate** button makes
+the missing ones, and in a collection that kept an API description it is a menu with two ways:
+
+- **One per request** makes one example for each request that has none, from the schema Flowi holds for it (the lowest
+  success response).
+- **One per documented response** makes an example for each response the description documents (200, 400, 404 and so on),
+  using the description's own example values (see Designing an API from its description). The menu says first how many
+  it would make, for how many requests and for which responses, and afterwards says how many were made. A response the
+  request already has an example for, under any name, is left alone and never replaced or made twice. A collection with
+  no description keeps the plain button.
+
 <picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples, a share of them with an injected fault" src="../app/docs/images/replayer.png"></picture>
 
 ## Record
@@ -245,7 +256,9 @@ Write or change the OpenAPI description first, and the rest follows from it:
   `2024-01-01T00:00:00Z`, an integer its minimum or 1, a name `string`). Write-only fields are left out, and a schema that
   contains itself ends after a few levels. Responses with no JSON body, such as a 204, answer with the status alone.
 - Without `--apply` it only lists what it would write. An example that is already there is never replaced, so one you
-  wrote or edited stays what is served. Run it again after a `sync` to give the new responses their examples.
+  wrote or edited stays what is served, and a response that already has an example under another name is not given a
+  second one. Run it again after a `sync` to give the new responses their examples. In the app the same thing is the
+  replayer's **Generate** menu, *One per documented response*.
 - An operation whose request is not in the collection is listed and left alone: import or sync first.
 
 The description is still edited as a file (or its wording in the app, see Spec sync): there is no visual editor for its
