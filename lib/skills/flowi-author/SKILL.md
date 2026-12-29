@@ -22,7 +22,7 @@ Nothing is ever deleted through these tools, and no tool takes a file path: thin
 
 ```text
 flowi_find {"kind":"request","text":"invoice"}
-flowi_get {"request":"billing/create-invoice"}
+flowi_get {"ref":"billing/create-invoice"}
 flowi_impact {"request":"billing/create-invoice"}
 flowi_validate {}
 ```

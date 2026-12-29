@@ -35,10 +35,10 @@ call with `cursor` set to it. Stop when the answer is already in the page.
 Read one thing, then its history (`flowi_get` also takes `version` for an older version of a request):
 
 ```text
-flowi_get {"request":"auth/login"}
-flowi_get {"flow":"user-creation","detail":"full"}
-flowi_history {"request":"auth/login","limit":5}
-flowi_history {"flow":"user-creation"}
+flowi_get {"ref":"auth/login"}
+flowi_get {"ref":"user-creation","detail":"full"}
+flowi_history {"ref":"auth/login","limit":5}
+flowi_history {"ref":"user-creation"}
 ```
 
 Read part of a large result (a response body, a run report, a long document):

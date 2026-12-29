@@ -32,7 +32,7 @@ flowi_run_flow {"flow":"user-creation","env":"local","detail":"full"}
 flowi_drift {"flow":"user-creation","env":"local"}
 flowi_explain {"flow":"user-creation","env":"local"}
 flowi_explain {"request":"auth/login"}
-flowi_history {"flow":"user-creation","limit":5}
+flowi_history {"ref":"user-creation","limit":5}
 flowi_read {"handle":"b_3f2a","grep":"error","context":2}
 ```
 

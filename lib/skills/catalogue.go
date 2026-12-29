@@ -26,8 +26,8 @@ func ToolArguments() map[string][]string {
 		"flowi_read":          {"handle", "path", "offset", "limit", "grep", "context"},
 		"flowi_overview":      {},
 		"flowi_find":          {"kind", "text", "tag", "status", "method", "limit", "cursor"},
-		"flowi_get":           {"request", "flow", "version", "detail"},
-		"flowi_history":       {"request", "flow", "limit", "cursor"},
+		"flowi_get":           {"ref", "kind", "version", "detail"},
+		"flowi_history":       {"ref", "kind", "run", "limit", "cursor"},
 		"flowi_send":          {"request", "version", "env", "with", "seed", "detail", "save"},
 		"flowi_run_flow":      {"flow", "env", "inputs", "seed", "detail"},
 		"flowi_explain":       {"request", "flow", "env", "run"},
@@ -41,9 +41,9 @@ func ToolArguments() map[string][]string {
 		"flowi_mock_apply":    {"apply", "base"},
 		"flowi_create":        {"kind", "apply"},
 		"flowi_edit":          {"request", "flow", "ops", "base", "apply"},
-		"flowi_notebook":      {"name", "detail", "limit", "cursor"},
-		"flowi_notebook_run":  {"name", "cell", "env", "detail"},
-		"flowi_notebook_edit": {"name", "ops", "base", "apply"},
+		"flowi_notebook":      {"notebook", "cell", "detail", "limit", "cursor"},
+		"flowi_notebook_run":  {"notebook", "cell", "env", "detail"},
+		"flowi_notebook_edit": {"notebook", "op", "base", "apply"},
 		"flowi_docs_preview":  {"limit", "cursor"},
 	}
 }

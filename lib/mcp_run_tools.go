@@ -33,6 +33,11 @@ func mcpDetail() map[string]any {
 	return map[string]any{"type": "string", "enum": []string{"summary", "full"}, "description": "summary (default) shows what failed; full shows everything"}
 }
 
+// mcpNamedPairs is an object of string values with its own description.
+func mcpNamedPairs(desc string) map[string]any {
+	return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": desc}
+}
+
 func mcpPairs() map[string]any {
 	return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "values for {{with.*}} or the flow's inputs"}
 }

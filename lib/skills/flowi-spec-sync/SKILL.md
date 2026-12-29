@@ -39,11 +39,14 @@ flowi_mock_apply {"apply":true,"base":"<base from the plan>"}
 - Nothing is replaced by a mock: an example that exists stays as it is. A second plan lists those as kept. Each pinned
   body is made from the description's own example, then from the schema, so a field described as a string says `string`.
   Tell the person that a realistic body is theirs to edit.
-- The two apply tools only exist on a server started with `--allow-writes`. The checks and plans do not need it.
+- The two apply tools are listed only on a server started with `--allow-writes`. If `flowi_spec_apply` is not in `tools/list`,
+  the server is read-only: say so and show the person the check. The checks and plans do not need writes.
+- The newer description comes from `descriptions/<name>.source`, a file the person writes (an https address or a path in the
+  collection). You cannot name a source yourself.
 
 ## Recovery
 
-- `read_only`: the apply tools write files and this server may not. Do not retry. Show the person the preview and ask
+- `read_only` or `not_found` for an apply tool: the apply tools write files and this server may not. Do not retry. Show the person the preview and ask
   them to start the server with `--allow-writes` and the `specs` toolset.
 - `toolset_off`: the tools are not switched on. Ask the person for `--toolsets` with `specs` in it.
 - `conflict`: the collection changed since your check or preview. Run the check again, take the new `base`, preview again.

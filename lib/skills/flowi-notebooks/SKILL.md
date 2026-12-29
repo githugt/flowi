@@ -26,18 +26,19 @@ flow, and the values to send. A later block can use what an earlier named block 
 
 ```text
 flowi_notebook {}
-flowi_notebook {"name":"first-login"}
-flowi_notebook {"name":"first-login","detail":"full","limit":20}
-flowi_notebook_run {"name":"first-login","env":"local"}
-flowi_notebook_run {"name":"first-login","cell":"verify","env":"local"}
-flowi_notebook_run {"name":"first-login","env":"local","detail":"full"}
+flowi_notebook {"notebook":"first-login"}
+flowi_notebook {"notebook":"first-login","detail":"full","limit":20}
+flowi_notebook_run {"notebook":"first-login","env":"local"}
+flowi_notebook_run {"notebook":"first-login","cell":3,"env":"local"}
+flowi_notebook_run {"notebook":"first-login","env":"local","detail":"full"}
 flowi_docs_preview {}
 flowi_docs_preview {"limit":20,"cursor":"c_9"}
 flowi_read {"handle":"b_3f2a","grep":"error","context":2}
 ```
 
-- For `flowi_notebook_edit` pass `name`, `ops` (the small changes), `base` (the revision from `flowi_notebook`), and `apply` true on
-  the second call. The shape of `ops` is in the tool's schema in `tools/list`: read it once, do not guess field names.
+- `flowi_notebook_edit` makes one change per call: `notebook`, `op` (create, add, replace or move) and the fields of that op (`kind`,
+  `text`, `target`, `cell`, `after`). Call it once to see the diff, then again with `apply` true and `base` (the revision from
+  `flowi_notebook`). A `cell` is a number, as `flowi_notebook` lists them.
 - A block's own checks are `expect` (a status, a range like `4xx`, or a list) and `assert` (`status == 201`). They count for that
   block only. A block that fails one fails the run.
 - Values named like credentials (`token`, `password`, `secret`) are never written into a page. A block value that needs one
