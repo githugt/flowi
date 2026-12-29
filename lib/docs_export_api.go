@@ -32,10 +32,25 @@ type DocFile struct {
 	Data []byte
 }
 
+// DocsOptions says what a documentation site holds. A site with a kind left out has no page for it and no link to it
+// on the index.
+type DocsOptions struct {
+	Requests, Flows, Notebooks bool
+}
+
+// AllDocs is the options of a site that holds everything a collection has: what Docs makes.
+func AllDocs() DocsOptions { return DocsOptions{Requests: true, Flows: true, Notebooks: true} }
+
 // Docs makes the documentation site of a collection: an index, a page for each request and flow, and one for each
 // notebook (as it is saved, with the results it has). It reads the collection and writes nothing; WriteTo puts it in a
 // folder.
 func (fa Exports) Docs(collection model.ID) (DocSite, error) {
+	return fa.DocsOf(collection, AllDocs())
+}
+
+// DocsOf is Docs for the kinds of page o names: a site of the notebooks only, say, has no request pages and an index
+// that lists no requests. Nothing a page says is let through that Docs would not: the redaction is the same.
+func (fa Exports) DocsOf(collection model.ID, o DocsOptions) (DocSite, error) {
 	w := fa.w
 
 	w.mu.RLock()
@@ -44,15 +59,24 @@ func (fa Exports) Docs(collection model.ID) (DocSite, error) {
 	if !ok {
 		return DocSite{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
 	}
+	if !o.Requests {
+		c.Requests = nil
+	}
+	if !o.Flows {
+		c.Flows = nil
+	}
 	in := docsite.Input{Collection: c, Examples: map[string]map[string]any{}, Notebooks: map[string]string{}, Style: docStyle}
 	for _, r := range c.Requests {
 		if ex := readPinnedExamples(r.File); len(ex) > 0 {
 			in.Examples[r.Path] = ex
 		}
 	}
-	list, err := w.Notebooks().List(collection)
-	if err != nil {
-		return DocSite{}, err
+	var list []NotebookInfo
+	if o.Notebooks {
+		var err error
+		if list, err = w.Notebooks().List(collection); err != nil {
+			return DocSite{}, err
+		}
 	}
 	for _, n := range list {
 		page, err := w.Notebooks().Read(collection, n.Name)
