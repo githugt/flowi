@@ -55,6 +55,7 @@ func (c *Capture) edited() {
 	c.rev++
 	c.report = nil
 	c.problem = ""
+	c.useData = false
 	c.changed()
 }
 
@@ -149,6 +150,6 @@ func (c *Capture) Discard() {
 	c.live.KeepFull(false)
 	c.gen++
 	c.phase, c.rows, c.limits, c.stopped, c.binary = CaptureIdle, nil, CaptureLimits{}, "", 0
-	c.file, c.problem, c.busy, c.report, c.rev, c.savedRev = "", "", "", nil, 0, 0
+	c.file, c.problem, c.busy, c.report, c.rev, c.savedRev, c.useData = "", "", "", nil, 0, 0, false
 	c.changed()
 }

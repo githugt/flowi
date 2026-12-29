@@ -89,7 +89,8 @@ credentials, and for which messages (its `match`). Three commands decide what to
   order: a topic copied to another, a queue drained into a dev one, production traffic played against a test environment.
   The second request reads `{{payload}}`, `{{key}}`, `{{type}}` and `{{seq}}`; the message reaches it as it arrived, even
   one that holds `{{ }}`. `--dry` says what would be sent. A message that carries one of your masked secrets is not
-  sent (it would send the mask) and is listed. Exits 1 when a message could not be sent.
+  sent (it would send the mask) and is listed. So is a message that is not valid for the destination: a request whose
+  message is a JSON body takes only JSON. Exits 1 when a message could not be sent, or was not valid for the destination.
 - `flowi stream replay <file> <to>` sends the messages of a capture file. The file never held a credential-named field, so a
   replayed message has `(redacted)` there; use forward when the credentials matter.
 
@@ -114,10 +115,24 @@ shows what arrives. **Record…** in the feed's header keeps a set of those mess
 - **Send to…** sends the ticked messages, in order and one at a time, with another message request of the collection (one
   that has a message to send; it reads `{{payload}}`, `{{key}}`, `{{type}}` and `{{seq}}`, and a request that ignores
   `{{payload}}` is flagged). **Dry run** is on until you turn it off: it lists each message and what would happen to it,
-  and sends nothing. A message that holds a masked secret is skipped and listed. After a real send the dialog says how many
-  were sent, skipped and failed, and why.
+  and sends nothing. A message that holds a masked secret is skipped and listed. A message must also be valid for the
+  destination's type: a request whose message is a JSON body takes only messages that are JSON, so the dry run (and a real
+  send) skips the others and says why next to each (*skipped: not valid JSON, which this destination sends*); a request
+  whose message is text takes anything. While a send runs the dialog shows how many messages have been dealt with
+  (*Sent 12 of 100*, *Checked 12 of 100* for a dry run) next to **Stop**. After a real send it says how many were sent,
+  skipped and failed, and why.
+- **Use as data** saves the ticked messages as a file (to the file already chosen, or to `captures/<request>.csv`, again if
+  the list changed since) and asks which data file request reads it: one of the collection's CSV data file requests, which
+  opens with its file set to the recording (a change to save with the others), or a new data file query, whose query looks
+  at the first table of the file. A recording is a CSV like any other, so the rest is the data file feature as it is.
 - **Discard** throws the recording away; a file it was saved to stays where it is. Text such as `{{vars.x}}` in a message is
   sent as typed, not replaced.
+
+**Replay from a file.** On a collection's page, the *Uses* tab lists the files its requests read, and also the capture
+files in its `captures/` folder that no request reads yet. A capture file (a CSV with the columns above) has **Send to…** on
+its row: the same dialog as for a recording, on the file's messages as they are, with dry run, the JSON check and progress,
+so yesterday's recording can be played again without recording again. Any message request of the collection that sends a
+message can be the destination.
 
 ## Replayer
 

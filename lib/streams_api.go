@@ -12,10 +12,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
@@ -239,6 +241,9 @@ type ReplayOptions struct {
 	Max int
 	// Dry says what would be sent and sends nothing.
 	Dry bool
+	// OnProgress, when set, is called after each message has been dealt with (sent, failed or skipped), with how many
+	// have been and how many there are in all. It runs on the goroutine that sends and must return quickly.
+	OnProgress func(done, total int)
 }
 
 // Replay is what Replay and Forward did.
@@ -249,6 +254,9 @@ type Replay struct {
 	Failed []ReplayFailure
 	// Skipped are messages not sent because they carry a masked secret: sending them would send the mask.
 	Skipped []int
+	// Invalid are messages not sent because they are not valid for what the destination sends (a message that is not
+	// JSON, for a destination whose body is JSON), with why; the rest were still sent.
+	Invalid []ReplayFailure
 }
 
 // ReplayFailure is a message that was not sent.
@@ -310,6 +318,8 @@ type PublishOptions struct {
 	Messages []CapturedMessage
 	// Dry says what would be sent and sends nothing.
 	Dry bool
+	// OnProgress is called as in ReplayOptions.
+	OnProgress func(done, total int)
 }
 
 // Publish sends messages the caller holds (for instance ones it let the person edit) with a message request, one at a
@@ -319,11 +329,84 @@ func (fa Streams) Publish(ctx context.Context, o PublishOptions) (Replay, error)
 	if err != nil {
 		return Replay{}, err
 	}
-	return fa.publish(ctx, target, o.Messages, ReplayOptions{Env: o.Env, Dry: o.Dry})
+	return fa.publish(ctx, target, o.Messages, ReplayOptions{Env: o.Env, Dry: o.Dry, OnProgress: o.OnProgress})
+}
+
+// Messages reads the messages of a capture file of the collection, as Replay would send them. from is relative to the
+// collection's folder and is refused when it leaves it.
+func (fa Streams) Messages(collection model.ID, from string) ([]CapturedMessage, error) {
+	file, err := fa.collectionFile(collection, from)
+	if err != nil {
+		return nil, err
+	}
+	return readCapture(file)
+}
+
+// IsCaptureFile says whether the file at path is a capture file: a CSV whose first line holds the columns of one (what
+// Capture and Save write). It reads that line only, and says false for a file that is missing or cannot be read.
+func IsCaptureFile(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	cr := csv.NewReader(io.LimitReader(f, captureHeaderRead))
+	cr.FieldsPerRecord = -1
+	head, err := cr.Read()
+	if err != nil {
+		return false
+	}
+	for _, want := range captureColumns() {
+		if !slices.Contains(head, want) {
+			return false
+		}
+	}
+	return true
+}
+
+// captureHeaderRead is how much of a file is read to see its columns.
+const captureHeaderRead = 4096
+
+// destination is what a message request sends, as far as a message has to suit it.
+type destination struct {
+	// json says the request's message is a JSON body, so a message sent with it must be valid JSON.
+	json bool
+}
+
+// destinationOf says what the message request sends. A request that cannot be found takes anything: the send reports it.
+func (fa Streams) destinationOf(target RequestTarget) destination {
+	_, r, err := fa.w.requestFor(target)
+	if err != nil {
+		return destination{}
+	}
+	v := analysis.DefaultVersionOf(r)
+	return destination{json: v.Async != nil && v.Async.Send != nil && v.Async.Send.Body.JSON != ""}
+}
+
+// problemWith says why the message cannot be sent to the destination, "" when it can: a destination whose body is
+// JSON takes only messages that are JSON.
+func (d destination) problemWith(body string) string {
+	if !d.json {
+		return ""
+	}
+	var v any
+	err := json.Unmarshal([]byte(body), &v)
+	if err == nil {
+		return ""
+	}
+	return "not valid JSON, which this destination sends (" + err.Error() + ")"
 }
 
 func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []CapturedMessage, o ReplayOptions) (Replay, error) {
 	var out Replay
+	to := fa.destinationOf(target)
+	done := 0
+	progress := func() {
+		done++
+		if o.OnProgress != nil {
+			o.OnProgress(done, len(msgs))
+		}
+	}
 	for _, m := range msgs {
 		if o.Max > 0 && out.Sent+len(out.Failed) >= o.Max {
 			break
@@ -333,10 +416,17 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 		}
 		if strings.Contains(m.Body, vault.Mask) {
 			out.Skipped = append(out.Skipped, m.Seq)
+			progress()
+			continue
+		}
+		if why := to.problemWith(m.Body); why != "" {
+			out.Invalid = append(out.Invalid, ReplayFailure{Seq: m.Seq, Reason: why})
+			progress()
 			continue
 		}
 		if o.Dry {
 			out.Sent++
+			progress()
 			continue
 		}
 		with := map[string]string{"payload": m.Body, "key": m.Key, "type": m.Type, "seq": strconv.Itoa(m.Seq)}
@@ -353,9 +443,11 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 				reason = errText(res.Diags.Err())
 			}
 			out.Failed = append(out.Failed, ReplayFailure{Seq: m.Seq, Reason: reason})
+			progress()
 			continue
 		}
 		out.Sent++
+		progress()
 	}
 	return out, nil
 }

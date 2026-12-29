@@ -253,12 +253,13 @@ describe('what the shared parts say about their use', () => {
 })
 
 describe('the files a collection reads', () => {
-  const file = (state: PageFile['state']): PageFile => ({ path: 'a.json', kind: 'body', state, requests: ['r'] })
+  const file = (state: PageFile['state']): PageFile => ({ path: 'a.json', kind: 'body', state, requests: ['r'], capture: false })
   it('says in plain words what each state means', () => {
     expect(fileStateText(file('found'))).toBe('there')
     expect(fileStateText(file('missing'))).toBe('not there')
     expect(fileStateText(file('outside'))).toContain('will not read it')
     expect(fileKind('proto')).toBe('.proto file')
+    expect(fileKind('capture')).toBe('recorded messages')
     expect(fileKind('other')).toBe('other')
   })
   it('sums the list up, naming what is not there, what is outside and what could not be checked', () => {

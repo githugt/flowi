@@ -2,9 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fake } from '$lib/testing/fakewails'
-import { captures } from '$lib/response/capture.svelte'
+import { captures, fileSender, recordingSender } from '$lib/response/capture.svelte'
 import type { CaptureMessage, CaptureView, LiveView } from '$lib/app/types'
 import LivePanel from './LivePanel.svelte'
+import CaptureSendDialog from './CaptureSendDialog.svelte'
 
 vi.mock('@wailsio/runtime', async () => (await import('$lib/testing/fakewails')).fake.runtime())
 vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async () => (await import('$lib/testing/fakewails')).fake.bridge())
@@ -15,11 +16,11 @@ const live: LiveView = { node, state: 'open', error: '', target: 'wss://h/live',
 const message = (id: number, body: string, extra: Partial<CaptureMessage> = {}): CaptureMessage => ({ id, number: id, at: '12:04:18', type: 'text', body, include: true, origin: 'recorded', masked: false, ...extra })
 const view = (extra: Partial<CaptureView> = {}): CaptureView => ({
   node, phase: 'idle', canRecord: true, max: 0, forSeconds: 0, suggestedFile: 'captures/orders-stream.csv', count: 0, elapsed: 0, percent: 0, stopped: '', stoppedText: '', notText: 0,
-  file: '', unsaved: false, problem: '', busy: '', ticked: 0, edited: 0, added: 0, masked: 0, hold: 1000, messages: [], targets: [], report: null, ...extra,
+  file: '', unsaved: false, problem: '', busy: '', ticked: 0, edited: 0, added: 0, masked: 0, hold: 1000, sentDone: 0, sentOf: 0, messages: [], targets: [], report: null, data: null, ...extra,
 })
 const recorded = (extra: Partial<CaptureView> = {}): CaptureView =>
   view({ phase: 'recorded', canRecord: false, max: 100, count: 2, stopped: 'count', stoppedText: 'stopped at the count', ticked: 2, percent: 100, messages: [message(1, '{"id":1}'), message(2, '{"id":2}')],
-    targets: [{ path: 'orders/sink', name: 'Orders sink', protocol: 'ws', note: '' }, { path: 'orders/fixed', name: 'Fixed sink', protocol: 'ws', note: 'Its message does not read {{payload}}, so each message would send the same text.' }], ...extra })
+    targets: [{ path: 'orders/sink', name: 'Orders sink', protocol: 'ws', note: '', needs: '' }, { path: 'orders/fixed', name: 'Fixed sink', protocol: 'ws', note: 'Its message does not read {{payload}}, so each message would send the same text.', needs: '' }], ...extra })
 
 function open(v: CaptureView = view()) {
   fake.answer('RequestService.CaptureState', () => v)
@@ -83,7 +84,7 @@ describe('recording a live message feed', () => {
 
     expect(await screen.findByText('Recorded 2 messages (stopped at the count)')).toBeTruthy()
     expect(screen.getByText('captures/orders.csv')).toBeTruthy()
-    for (const name of ['Edit…', 'Send to…', 'Discard']) expect(screen.getByRole('button', { name })).toBeTruthy()
+    for (const name of ['Edit…', 'Send to…', 'Use as data', 'Discard']) expect(screen.getByRole('button', { name })).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
 
     expect(asked('CaptureDiscard')).toEqual([[node]])
@@ -181,7 +182,7 @@ describe('sending the recorded messages on', () => {
     const dialog = await sender(
       recorded({
         report: {
-          to: 'Orders sink', dry: true, more: 0, sent: 1, skipped: 1, failed: 0, left: 0, problem: '',
+          to: 'Orders sink', dry: true, more: 0, sent: 1, skipped: 1, invalid: 0, failed: 0, left: 0, problem: '',
           lines: [{ number: 1, body: '{"id":1}', result: 'would', why: '' }, { number: 2, body: 'token ••••••', result: 'skipped', why: 'holds a masked secret' }],
         },
       }),
@@ -194,7 +195,7 @@ describe('sending the recorded messages on', () => {
 
   it('says how a real send went and closes with Done, which also clears the report', async () => {
     const dialog = await sender(
-      recorded({ report: { to: 'Orders sink', dry: false, more: 0, sent: 1, skipped: 0, failed: 1, left: 0, problem: '', lines: [{ number: 1, body: 'a', result: 'sent', why: '' }, { number: 2, body: 'b', result: 'failed', why: 'the sink said no' }] } }),
+      recorded({ report: { to: 'Orders sink', dry: false, more: 0, sent: 1, skipped: 0, invalid: 0, failed: 1, left: 0, problem: '', lines: [{ number: 1, body: 'a', result: 'sent', why: '' }, { number: 2, body: 'b', result: 'failed', why: 'the sink said no' }] } }),
     )
 
     expect(within(dialog).getByText('Sent 1 of 2 to Orders sink. 1 failed.')).toBeTruthy()
@@ -208,5 +209,110 @@ describe('sending the recorded messages on', () => {
 
     expect(within(dialog).getByText(/no other message request that sends a message/)).toBeTruthy()
     expect((within(dialog).getByRole('button', { name: 'List what would be sent' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+// Before: n/a. A recording could be saved and sent on, but not offered as the data of a request.
+describe('using a recording as data', () => {
+  it('asks Go to save the recording and open the choice of the request', async () => {
+    open(recorded())
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use as data' }))
+
+    expect(asked('CaptureUseAsData')).toEqual([[node]])
+  })
+
+  it('makes a new data file query named after the file unless an existing request is chosen', async () => {
+    open(recorded({ file: 'captures/orders.csv', data: { file: 'captures/orders.csv', name: 'orders', requests: [{ path: 'reports/sales', name: 'Sales', protocol: 'csv', note: '', needs: '' }] } }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Use as data' })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Use as data' }))
+    await fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'reports/sales' } })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Use as data' }))
+
+    await waitFor(() => expect(asked('CaptureUseData')).toHaveLength(2))
+    expect(asked('CaptureUseData')).toEqual([[node, '', 'orders'], [node, 'reports/sales', '']])
+  })
+
+  it('closes the choice in Go and leaves the file when it is cancelled', async () => {
+    open(recorded({ data: { file: 'captures/orders.csv', name: 'orders', requests: [] } }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Use as data' })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    expect(asked('CaptureCloseData')).toEqual([[node]])
+  })
+})
+
+// Before: a dry run counted every message as one that would be sent, so a text line for a JSON destination went unnoticed.
+describe('a message that is not valid for the destination', () => {
+  it('is listed as skipped with why, counted apart in the sentence, and the destination says what it needs', async () => {
+    const needs = 'This request sends JSON, so a message must be valid JSON; the dry run says which are not.'
+    open(
+      recorded({
+        targets: [{ path: 'orders/json', name: 'JSON sink', protocol: 'ws', note: '', needs }],
+        report: {
+          to: 'JSON sink', dry: true, more: 0, sent: 1, skipped: 0, invalid: 1, failed: 0, left: 0, problem: '',
+          lines: [{ number: 1, body: '{"id":1}', result: 'would', why: '' }, { number: 2, body: 'just text', result: 'invalid', why: 'not valid JSON, which this destination sends (invalid character)' }],
+        },
+      }),
+    )
+    await fireEvent.click(await screen.findByRole('button', { name: 'Send to…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send recorded messages' })
+
+    expect(within(dialog).getByText(needs)).toBeTruthy()
+    expect(within(dialog).getByText('skipped: not valid JSON, which this destination sends (invalid character)')).toBeTruthy()
+    expect(within(dialog).getByText('1 of 2 messages would be sent to JSON sink. 1 skipped (not valid for the destination), 0 failed.')).toBeTruthy()
+  })
+})
+
+// Before: yesterday's recording could only be sent again from the command line.
+describe('sending a capture file of the collection', () => {
+  it('opens the same dialog on the file, sends through the collection and offers no editing of the messages', async () => {
+    const token = 'replay:C1:captures/day.csv'
+    render(CaptureSendDialog, { capture: recorded({ node: token, file: 'captures/day.csv', messages: [] }), sender: fileSender(token), onclose: () => {} })
+
+    const dialog = await screen.findByRole('dialog', { name: 'Send recorded messages' })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'List what would be sent' }))
+
+    expect(within(dialog).getByText('captures/day.csv · 2 messages')).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Edit messages…' })).toBeNull()
+    expect(within(dialog).getByRole('radio', { name: 'All 2' })).toBeTruthy()
+    expect(fake.callsTo('CollectionService.ReplaySend')).toEqual([[token, 'orders/sink', 0, true]])
+    expect(asked('CaptureSend')).toEqual([])
+  })
+
+  it('says it is reading the file, and why a file could not be read', async () => {
+    render(CaptureSendDialog, { capture: recorded({ node: 'replay:C1:a.csv', file: 'a.csv', count: 0, ticked: 0, busy: 'reading' }), sender: fileSender('replay:C1:a.csv'), onclose: () => {} })
+    expect(await screen.findByText('Reading the file…')).toBeTruthy()
+    cleanup()
+
+    render(CaptureSendDialog, { capture: recorded({ node: 'replay:C1:a.csv', file: 'a.csv', count: 0, ticked: 0, problem: 'The file could not be read: not a capture file' }), sender: fileSender('replay:C1:a.csv'), onclose: () => {} })
+
+    expect((await screen.findByRole('alert')).textContent).toContain('not a capture file')
+  })
+})
+
+// Before: a real send had no progress, only Stop.
+describe('a send under way', () => {
+  it('says how many of how many have been sent, and stops after the message it is on', async () => {
+    render(CaptureSendDialog, { capture: recorded({ busy: 'sending', sentDone: 12, sentOf: 40 }), sender: recordingSender(node), onclose: () => {} })
+
+    const dialog = await screen.findByRole('dialog', { name: 'Send recorded messages' })
+    const bar = within(dialog).getByRole('progressbar', { name: 'How far the send has come' })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }))
+
+    expect(within(dialog).getByText('Sent 12 of 40')).toBeTruthy()
+    expect(bar.getAttribute('aria-valuenow')).toBe('30')
+    expect(bar.getAttribute('aria-valuetext')).toBe('Sent 12 of 40')
+    expect(asked('CaptureCancelSend')).toEqual([[node]])
+  })
+
+  it('says checked for a dry run', async () => {
+    render(CaptureSendDialog, { capture: recorded({ busy: 'checking', sentDone: 3, sentOf: 4 }), sender: recordingSender(node), onclose: () => {} })
+
+    const dialog = await screen.findByRole('dialog', { name: 'Send recorded messages' })
+
+    expect(within(dialog).getByText('Checked 3 of 4')).toBeTruthy()
   })
 })

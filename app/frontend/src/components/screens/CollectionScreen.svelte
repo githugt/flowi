@@ -9,6 +9,8 @@
   import Modal from '../ui/Modal.svelte'
   import SpecUpdateDialog from '../dialogs/SpecUpdateDialog.svelte'
   import SpecTextDialog from '../dialogs/SpecTextDialog.svelte'
+  import CaptureSendDialog from '../response/CaptureSendDialog.svelte'
+  import { captures, fileSender } from '$lib/response/capture.svelte'
   import Field from '../ui/Field.svelte'
   import TextInput from '../ui/TextInput.svelte'
   import AreaField from '../ui/AreaField.svelte'
@@ -122,6 +124,25 @@
   // The kept descriptions can be updated from here: the page lists them, so the action is beside them.
   let kept = $state<KeptSpec[]>([])
   let updating = $state<KeptSpec | null>(null)
+  // The capture file open for sending (its token), and what Go says about it.
+  let replaying = $state('')
+  const replay = $derived(replaying ? captures.byNode[replaying] : undefined)
+  async function sendFrom(file: string) {
+    // Follow Go before asking: the file is read at once, and an event sent before the answer arrives would be missed.
+    captures.start()
+    try {
+      const v = await CollectionService.ReplayOpen(id, file)
+      captures.open(v)
+      replaying = v.node
+    } catch (e) {
+      ui.fail(e)
+    }
+  }
+  function closeReplay() {
+    void CollectionService.ReplayClose(replaying).catch(ui.fail)
+    captures.drop(replaying)
+    replaying = ''
+  }
   let comparing = $state<KeptSpec | null>(null)
   let texting = $state<KeptSpec | null>(null)
   $effect(() => {
@@ -295,6 +316,7 @@
   }
 </script>
 
+{#if replay}<CaptureSendDialog capture={replay} sender={fileSender(replaying)} onclose={closeReplay} />{/if}
 {#if updating}<SpecUpdateDialog collection={id} spec={updating} onclose={() => (updating = null)} />{/if}
 {#if comparing}<SpecUpdateDialog mode="check" collection={id} spec={comparing} onclose={() => (comparing = null)} />{/if}
 {#if texting}<SpecTextDialog collection={id} spec={texting} onclose={() => (texting = null)} onsaved={() => void reload()} />{/if}
@@ -471,7 +493,8 @@
                 <code title={f.requests.join('\n')}>{f.path}</code>
                 <span class="kind">{fileKind(f.kind)}</span>
                 <Status tone={f.state === 'missing' ? 'bad' : f.state === 'outside' ? 'warn' : 'ok'} plain>{fileStateText(f)}</Status>
-                <span class="muted">{plural(f.requests.length, 'request')}</span>
+                <span class="muted">{f.requests.length ? plural(f.requests.length, 'request') : 'no request reads it'}</span>
+                {#if f.capture && f.state === 'found'}<Button small title="Send the messages of this recording with a message request, to replay it without recording again" onclick={() => void sendFrom(f.path)}>Send to…</Button>{/if}
               </li>
             {/each}
           </ul>
