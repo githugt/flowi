@@ -97,7 +97,7 @@ func (m *mcpTools) notebookRun(ctx context.Context, raw json.RawMessage) (mcp.Re
 	if err != nil {
 		return mcp.Result{}, err
 	}
-	return m.runResult(ref, env, cells, cellOf, run, a)
+	return m.notebookRunResult(ref, env, cells, cellOf, run, a)
 }
 
 // runCount is how many blocks a call runs.
@@ -150,7 +150,7 @@ func (m *mcpTools) checkBlockEnvs(c model.Collection, cells []notebook.Cell, onl
 	return nil
 }
 
-func (m *mcpTools) runResult(ref notebookRef, env string, cells []notebook.Cell, cellOf map[int]int, run NotebookRun, a notebookRunArgs) (mcp.Result, error) {
+func (m *mcpTools) notebookRunResult(ref notebookRef, env string, cells []notebook.Cell, cellOf map[int]int, run NotebookRun, a notebookRunArgs) (mcp.Result, error) {
 	full := a.Detail == "full"
 	shown := []runCell{}
 	for _, r := range run.Results {
@@ -185,14 +185,14 @@ func (m *mcpTools) runResult(ref notebookRef, env string, cells []notebook.Cell,
 			return mcp.Result{}, fmt.Errorf("encoding the run: %w", err)
 		}
 		if handle, ok := m.blobs.Put("run of notebook "+ref.Name, "application/json", []byte(m.mask.String(string(data)))); ok {
-			return m.runPage(out, handle, 0, limit)
+			return m.notebookRunPage(out, handle, 0, limit)
 		}
 	}
 	return m.result("run of notebook "+ref.Name, out)
 }
 
-// runPage is the page of a run's cells that starts at from; out holds all of the cells in items.
-func (m *mcpTools) runPage(out map[string]any, handle string, from, limit int) (mcp.Result, error) {
+// notebookRunPage is the page of a run's cells that starts at from; out holds all of the cells in items.
+func (m *mcpTools) notebookRunPage(out map[string]any, handle string, from, limit int) (mcp.Result, error) {
 	all, err := json.Marshal(out["items"])
 	if err != nil {
 		return mcp.Result{}, fmt.Errorf("encoding the run: %w", err)
@@ -229,7 +229,7 @@ func (m *mcpTools) runCursor(a notebookRunArgs) (mcp.Result, error) {
 	if items, _ := out["items"].([]any); from > len(items) {
 		return mcp.Result{}, mcp.Fail(mcp.CodeInvalidArguments, "the cursor %q is past the last cell of the run", a.Cursor)
 	}
-	return m.runPage(out, handle, from, cmp.Or(a.Limit, mcpDefaultLimit))
+	return m.notebookRunPage(out, handle, from, cmp.Or(a.Limit, mcpDefaultLimit))
 }
 
 func statusRank(s string) int {
