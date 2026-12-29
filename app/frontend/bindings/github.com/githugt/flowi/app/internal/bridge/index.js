@@ -8,13 +8,16 @@ import * as CIService from "./ciservice.js";
 import * as ChecksService from "./checksservice.js";
 import * as CollectionService from "./collectionservice.js";
 import * as ConnectionsService from "./connectionsservice.js";
+import * as DestinationsService from "./destinationsservice.js";
 import * as EnvironmentService from "./environmentservice.js";
 import * as ExamplesService from "./examplesservice.js";
 import * as FlowService from "./flowservice.js";
 import * as GitService from "./gitservice.js";
 import * as HooksService from "./hooksservice.js";
 import * as ImportService from "./importservice.js";
+import * as LedgerService from "./ledgerservice.js";
 import * as ManagerService from "./managerservice.js";
+import * as NotebooksService from "./notebooksservice.js";
 import * as PanelsService from "./panelsservice.js";
 import * as PassphraseService from "./passphraseservice.js";
 import * as RecorderService from "./recorderservice.js";
@@ -29,6 +32,7 @@ import * as SystemService from "./systemservice.js";
 import * as TracingService from "./tracingservice.js";
 import * as TrashService from "./trashservice.js";
 import * as WelcomeService from "./welcomeservice.js";
+import * as WorkbenchService from "./workbenchservice.js";
 import * as WorkspaceListService from "./workspacelistservice.js";
 import * as WorkspaceService from "./workspaceservice.js";
 export {
@@ -38,13 +42,16 @@ export {
     ChecksService,
     CollectionService,
     ConnectionsService,
+    DestinationsService,
     EnvironmentService,
     ExamplesService,
     FlowService,
     GitService,
     HooksService,
     ImportService,
+    LedgerService,
     ManagerService,
+    NotebooksService,
     PanelsService,
     PassphraseService,
     RecorderService,
@@ -59,6 +66,7 @@ export {
     TracingService,
     TrashService,
     WelcomeService,
+    WorkbenchService,
     WorkspaceListService,
     WorkspaceService
 };
@@ -141,6 +149,10 @@ export {
     DeleteImpactView,
     DeleteQuestion,
     DepView,
+    DestinationScopeView,
+    DestinationTestView,
+    DestinationView,
+    DestinationsView,
     DetailRow,
     DetailsView,
     DiffView,
@@ -227,6 +239,11 @@ export {
     LabelsView,
     Lane,
     LastRunView,
+    LedgerCleanView,
+    LedgerEntryView,
+    LedgerRunView,
+    LedgerScopeView,
+    LedgerView,
     LiveMessageView,
     LiveView,
     LoadRequest,
@@ -251,6 +268,22 @@ export {
     NeedsYouItemView,
     NeedsYouView,
     NodeData,
+    NotebookBlockForm,
+    NotebookBlockView,
+    NotebookCheckView,
+    NotebookEditView,
+    NotebookInfoView,
+    NotebookNeedView,
+    NotebookPageView,
+    NotebookPartView,
+    NotebookResultView,
+    NotebookRunView,
+    NotebookScopeView,
+    NotebookStepForm,
+    NotebookStyleView,
+    NotebookTargetView,
+    NotebookValueView,
+    NotebooksView,
     OperationView,
     OutcomeRowView,
     OutcomeTryView,
@@ -463,6 +496,13 @@ export {
     WireField,
     WirePreviewView,
     WireTargetView,
+    WorkbenchAnswer,
+    WorkbenchAsk,
+    WorkbenchChartView,
+    WorkbenchChoiceView,
+    WorkbenchSourceInput,
+    WorkbenchTableView,
+    WorkbenchView,
     WorkspaceItem,
     WorkspaceRemoved
 } from "./models.js";

@@ -22,6 +22,8 @@
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import Icon from '../display/Icon.svelte'
   import ToolsList from './ToolsList.svelte'
+  import NotebooksList from '../notebooks/NotebooksList.svelte'
+  import { notebooks } from '$lib/notebooks/notebooks.svelte'
   import MainMenuButton from './MainMenuButton.svelte'
   import { screens } from '$lib/app/screens'
   import type { TreeNode } from '$lib/app/types'
@@ -63,6 +65,7 @@
   }
   // Cmd/Ctrl+K focuses the field of the sidebar that is open. The peeking one (floating from the rail) is focused
   // by Rail, which opens it first; only a request made since this sidebar appeared counts.
+  onMount(() => notebooks.start())
   onMount(() =>
     on('jump', () => {
       if (peek) return
@@ -102,12 +105,14 @@
   const filtered = $derived(filterTree(app.tree?.roots ?? [], filterQuery, { problems: problemRows }))
   const searching = $derived(!!filterQuery.trim())
   const { settings } = railTools()
+  // The notebooks are listed by their own service, not the tree; a search narrows them by name.
+  const notebookCount = $derived(notebooks.view.scopes.reduce((n, c) => n + c.notebooks.filter((x) => !filterQuery.trim() || x.name.toLowerCase().includes(filterQuery.trim().toLowerCase())).length, 0))
   const toolCount = $derived(toolGroups(app.advanced).reduce((n, g) => n + g.tools.length, 0))
   const sections = $derived(
     sectionsFor(group).map((id) => {
       const meta = SECTIONS.find((s) => s.id === id)!
       const roots = sectionRoots(filtered, id, app.sidebar.favourites, !searching)
-      return { ...meta, roots, count: id === 'tools' ? (searching ? 0 : toolCount) : countLeaves(roots) }
+      return { ...meta, roots, count: id === 'tools' ? (searching ? 0 : toolCount) : id === 'notebooks' ? notebookCount : countLeaves(roots) }
     }),
   )
   // The sections on show: while searching, one with nothing to show is left out.
@@ -344,12 +349,13 @@
         </div>
       {/if}
       {#each shown as s, at (s.id)}
-        <SidebarSection name={s.id} title={s.title} count={s.count} open={s.open} index={at} total={shown.length} action={s.id === 'requests' ? { label: 'New collection', run: () => (ui.newCollection = true) } : undefined}>
+        <SidebarSection name={s.id} title={s.title} count={s.count} open={s.open} index={at} total={shown.length} action={s.id === 'requests' ? { label: 'New collection', run: () => (ui.newCollection = true) } : s.id === 'notebooks' ? { label: 'New notebook', run: () => (ui.newNotebook = { scope: app.activeCollection || '' }) } : undefined}>
           {#if s.id === 'tools'}<ToolsList />{/if}
+          {#if s.id === 'notebooks'}<NotebooksList query={filterQuery} />{/if}
           {#each rowsOf(s) as node, i (node.id)}
             <TreeItem {node} depth={0} section={s.id} flat={listed} pos={i + 1} size={rowsOf(s).length} tint={!listed && app.rainbow.length ? app.rainbow[i % app.rainbow.length] : ''} query={filterQuery} />
           {/each}
-          {#if s.id !== 'tools' && !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'}{' '}<Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
+          {#if s.id !== 'tools' && s.id !== 'notebooks' && !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'}{' '}<Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
         </SidebarSection>
       {/each}
     {/if}

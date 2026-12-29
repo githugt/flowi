@@ -22,13 +22,13 @@ describe('railTools', () => {
 })
 
 describe('toolGroups', () => {
-  it('should list Traffic first as Replayer and Record, then Automation as Schedules and Tracing, and every tool once, with no Settings among them', () => {
+  it('should list Traffic first as Replayer, Record and Workbench, then Automation as Schedules, Destinations, Ledger and Tracing, and every tool once, with no Settings among them', () => {
     // Before: the sidebar had a row of five icons and a ⋯ menu, and the areas were named only in that menu.
     const groups = toolGroups(true)
 
     expect(groups[0].area).toBe('Traffic')
-    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Record'])
-    expect(groups[1].tools.map((s) => s.title)).toEqual(['Schedules', 'Tracing'])
+    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Record', 'Workbench'])
+    expect(groups[1].tools.map((s) => s.title)).toEqual(['Schedules', 'Destinations', 'Ledger', 'Tracing'])
     expect(groups.map((g) => g.area)).toEqual(['Traffic', 'Automation', 'Library', 'Environments', 'Quality'])
     const ids = groups.flatMap((g) => g.tools.map((s) => s.id))
     expect(new Set(ids).size).toBe(ids.length)

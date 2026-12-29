@@ -393,6 +393,72 @@ export class ConformanceFinding {
 }
 
 /**
+ * DestinationKind describes what a kind of destination needs, so the screen asks for exactly that and nothing else.
+ */
+export class DestinationKind {
+    /**
+     * Creates a new DestinationKind instance.
+     * @param {Partial<DestinationKind>} [$$source = {}] - The source object to create the DestinationKind.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["label"] = "";
+        }
+        if (!("hint" in $$source)) {
+            /**
+             * Hint says in one line where the value comes from.
+             * @member
+             * @type {string}
+             */
+            this["hint"] = "";
+        }
+        if (!("fields" in $$source)) {
+            /**
+             * Fields are the fields the kind uses, of url, key, request and severity.
+             * @member
+             * @type {string[]}
+             */
+            this["fields"] = [];
+        }
+        if (!("opens" in $$source)) {
+            /**
+             * Opens says the kind opens an incident or an alert on a failure, which the next pass of the flow closes.
+             * @member
+             * @type {boolean}
+             */
+            this["opens"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DestinationKind instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DestinationKind}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("fields" in $$parsedSource) {
+            $$parsedSource["fields"] = $$createField3_0($$parsedSource["fields"]);
+        }
+        return new DestinationKind(/** @type {Partial<DestinationKind>} */($$parsedSource));
+    }
+}
+
+/**
  * Diagnosis is what a failed response means, the evidence for it and what could be done.
  */
 export class Diagnosis {

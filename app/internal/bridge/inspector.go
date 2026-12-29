@@ -240,7 +240,7 @@ func (s *FlowService) stepFormOf(d *vm.FlowDoc, run *vm.FlowRun, n model.Node) S
 		Timeout: durationText(n.Timeout), Concurrent: n.Concurrent,
 		CanRetry: n.Type.CanRetry(), Retries: countText(n.Retries), RetryWait: durationText(n.RetryWait),
 		FailMode: string(mode), FailTarget: target, Steps: others, Attach: n.Attach, AttachAt: n.AttachAt, AttachTo: attachChoices(d, n), Attached: attachedTo(d, n),
-		Call: s.callOf(d, n), Params: paramsOf(n, spec),
+		Call: s.callOf(d, n), Params: paramsOf(n, spec, d.Collection()),
 	}
 	st.Uses, st.UsedBy = usesOf(d, run, n.ID)
 	if n.Type == "set" {
@@ -260,7 +260,7 @@ func (s *FlowService) stepFormOf(d *vm.FlowDoc, run *vm.FlowRun, n model.Node) S
 	return st
 }
 
-func paramsOf(n model.Node, spec flowi.NodeSpec) []Param {
+func paramsOf(n model.Node, spec flowi.NodeSpec, c model.Collection) []Param {
 	out := []Param{}
 	for _, p := range spec.Params {
 		if !vm.ParamShown(n, p.Name) || (n.Type == "set" && len(n.Values) > 0 && (p.Name == "target" || p.Name == "value")) {
@@ -269,6 +269,9 @@ func paramsOf(n model.Node, spec flowi.NodeSpec) []Param {
 		v := vm.ParamValue(n, p.Name)
 		_, text := v.(string)
 		param := Param{Name: p.Name, Kind: p.Kind, Doc: p.Doc, Required: p.Required, Enum: p.Enum, Default: p.Default, Value: vm.ParamText(n, p.Name)}
+		if names := destinationChoices(n, p.Name, c); names != nil {
+			param.Kind, param.Enum = "enum", names // a Report step picks from the collection's destinations
+		}
 		switch v.(type) {
 		case nil, bool, int, int64, float64, string:
 		default:
@@ -490,4 +493,21 @@ func valueType(v any) string {
 		return "object"
 	}
 	return ""
+}
+
+// destinationChoices are the destinations a Report step's destination can be: the collection's, and the one the step
+// names now when the collection no longer has it, so the field shows it instead of looking empty. nil for any other
+// parameter, and when the collection has none (the field stays text, and the validator says what is missing).
+func destinationChoices(n model.Node, param string, c model.Collection) []string {
+	if n.Type != "report" || param != "destination" || len(c.Manifest.Destinations) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(c.Manifest.Destinations)+1)
+	for _, d := range c.Manifest.Destinations {
+		out = append(out, d.Name)
+	}
+	if cur := vm.ParamText(n, param); cur != "" && !slices.Contains(out, cur) {
+		out = append(out, cur)
+	}
+	return out
 }

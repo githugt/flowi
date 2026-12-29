@@ -1260,6 +1260,18 @@ export function SetBranchPolicy(node, policy) {
 }
 
 /**
+ * SetBreakCondition makes the breakpoint before a step pause only when expr is true when the run gets there ("" for
+ * every time). A step with no breakpoint gets one. An expression that cannot be read is refused with the reason.
+ * @param {string} node
+ * @param {string} step
+ * @param {string} expr
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetBreakCondition(node, step, expr) {
+    return $Call.ByID(2786771485, node, step, expr);
+}
+
+/**
  * SetCall chooses the request or flow the selected step calls.
  * @param {string} node
  * @param {string} ref

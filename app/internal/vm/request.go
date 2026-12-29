@@ -451,6 +451,28 @@ func (r *Request) SetName(name string) {
 	}
 }
 
+// SetDescription gives the request a line about what it is for, "" for none. Like the name it is the request's, not a
+// version's, and saving keeps it.
+//
+// Before: a request's description could be read from its file and shown in notebooks and docs, but the screen had nowhere
+// to write one.
+func (r *Request) SetDescription(text string) {
+	if len(r.draft.Versions) == 0 || r.deleting || r.draft.Description == text {
+		return
+	}
+	r.draft.Description = text
+	r.rev++
+	if sameSaved(r.draft, r.disk) && r.orphan == "" {
+		r.becameClean()
+	} else {
+		r.dirty = true
+	}
+	r.changed()
+	for _, f := range r.onEdit {
+		f()
+	}
+}
+
 // NewVersionFromCurrent copies the selected version as label and selects
 // it. The label must be a valid, unused version label.
 func (r *Request) NewVersionFromCurrent(label string) error {

@@ -75,3 +75,36 @@ func TestDebug_Given_a_pause_Then_the_paused_card_and_the_outputs_of_finished_st
 		t.Errorf("after the session: %+v", got.Debug)
 	}
 }
+
+func TestSetBreakCondition_Given_a_condition_Then_the_view_lists_it_and_a_bad_one_is_refused_with_the_reason(t *testing.T) {
+	// Before: a breakpoint paused every time, and there was nowhere to say "only when".
+	flows, v, pub := openTwoUnits(t)
+
+	okErr := flows.SetBreakCondition(v.Node, "verify", `vars.n > 2`)
+	got := lastView(pub)
+	badErr := flows.SetBreakCondition(v.Node, "login", `vars.n >`)
+	ghostErr := flows.SetBreakCondition(v.Node, "ghost", `1 == 1`)
+
+	if okErr != nil || got.Debug.Conditions["verify"] != `vars.n > 2` || !slices.Equal(got.Debug.Breaks, []string{"verify"}) || !got.Cards["verify"].Break {
+		t.Fatalf("ok %v debug %+v", okErr, got.Debug)
+	}
+	if badErr == nil || !strings.Contains(badErr.Error(), "cannot be read") || ghostErr == nil {
+		t.Errorf("bad %v ghost %v", badErr, ghostErr)
+	}
+	if after := lastView(pub); slices.Contains(after.Debug.Breaks, "login") {
+		t.Errorf("a refused condition left a breakpoint: %v", after.Debug.Breaks)
+	}
+}
+
+func TestDebug_Given_a_step_that_failed_Then_the_view_says_the_pause_is_on_a_failure(t *testing.T) {
+	// Before: a failed part ended the session, so there was nothing to fix and retry.
+	flows, v, pub := openRunnableEnding(t, []engine.Event{engine.NodeFinished{Path: "a", Node: "a", Status: engine.StatusFailed}}, engine.StatusFailed)
+	_ = flows.ToggleBreak(v.Node, "b")
+
+	flows.Debug(v.Node, nil)
+	got := lastView(pub)
+
+	if got.Debug.Paused != "a" || !got.Debug.Failed || !got.Cards["a"].Paused {
+		t.Fatalf("debug %+v card a %+v", got.Debug, got.Cards["a"])
+	}
+}

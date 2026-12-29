@@ -109,6 +109,8 @@ class UIState {
   place = $state<PlaceDialog | null>(null)
   /** The New collection dialog: open while true. */
   newCollection = $state(false)
+  /** The New notebook dialog: the collection to start in ('' for the one in front), or null when closed. */
+  newNotebook = $state<{ scope: string } | null>(null)
   /** The Workspaces dialog: open while true. */
   workspaces = $state(false)
   /** The character picker: the workspace it is choosing for. */

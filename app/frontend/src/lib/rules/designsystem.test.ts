@@ -62,6 +62,9 @@ const BASELINE: Record<string, [number, number, number]> = {
   'SettingsScreen.svelte': [2, 0, 0],
   'Sidebar.svelte': [8, 0, 0],
   'SkipChip.svelte': [1, 0, 0],
+  'NotebookBlock.svelte': [1, 0, 0], // the block's title, which opens the request: an icon, a name and a path in one target
+  'NotebooksList.svelte': [3, 0, 0], // the collection, folder and notebook rows: an icon and a name, as the tree's rows are
+  'TargetPicker.svelte': [1, 0, 0], // a row of a pick list: the whole line is the button, with its order badge
   'ToolsList.svelte': [1, 0, 0], // a row that is an icon and a name, as the tree's rows are
   'StepPopup.svelte': [1, 0, 0],
   'Tabs.svelte': [1, 0, 0],
@@ -85,6 +88,7 @@ const localButtonRules = (text: string): number => {
 }
 
 const LOCAL_BUTTON_RULES: Record<string, number> = {
+  'TargetPicker.svelte': 3, // the row's own look: plain, hover, focus ring
   'App.svelte': 1,
   'Button.svelte': 3,
   'Canvas.svelte': 3,

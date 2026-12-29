@@ -63,6 +63,23 @@ func TestRequestService_SetName_Then_the_view_carries_it_unsaved_and_the_types_a
 	}
 }
 
+func TestRequestService_SetDescription_Then_the_view_carries_it_unsaved_and_clearing_it_makes_the_request_clean_again(t *testing.T) {
+	// Before: the request's description had no field on the screen, so it could only be written in the file.
+	reqs, v, pub, _, _ := openLoginOptions(t)
+
+	reqs.SetDescription(v.Node, "Exchange a login for a token.")
+	set := pub.last["request"].(bridge.RequestView)
+	reqs.SetDescription(v.Node, v.Description)
+	cleared := pub.last["request"].(bridge.RequestView)
+
+	if set.Description != "Exchange a login for a token." || !set.Dirty {
+		t.Errorf("description %q dirty %v", set.Description, set.Dirty)
+	}
+	if cleared.Dirty {
+		t.Error("going back to what the file says should leave it clean")
+	}
+}
+
 func TestRequestService_SetName_Then_the_tree_shows_the_typed_name_and_clearing_it_shows_the_file_name_again(t *testing.T) {
 	reqs, v, _, app, _ := openLoginOptions(t)
 	label := func() string {

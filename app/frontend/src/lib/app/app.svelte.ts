@@ -1,5 +1,6 @@
 // The window's state. Go owns the documents; this holds the latest view of
 // each one, pushed by events, plus what only the window knows (tabs).
+import { notebookDrafts } from '$lib/notebooks/drafts.svelte'
 import type { RunBar } from '$lib/run/runbars'
 import { startVisitTracking, workspaceKey } from '$lib/home/lastvisit'
 import { Events } from '@wailsio/runtime'
@@ -690,7 +691,7 @@ class AppState {
   }
 
   isDirty(id: string): boolean {
-    return !!(this.flows[id]?.dirty || codeEdits.has(id) || this.requests[id]?.dirty || this.envs[id]?.dirty || (id.startsWith('hooks:') && this.hooks[id.slice(6)]?.dirty))
+    return !!(notebookDrafts.isDirty(id) || this.flows[id]?.dirty || codeEdits.has(id) || this.requests[id]?.dirty || this.envs[id]?.dirty || (id.startsWith('hooks:') && this.hooks[id.slice(6)]?.dirty))
   }
 
   /** Closes the tabs of these rows, for an action that moves or deletes their files. */
@@ -887,6 +888,13 @@ class AppState {
     } else if (this.requests[node]) await RequestService.Save(node)
     else if (this.envs[node]) await EnvironmentService.Save(node)
     else if (node.startsWith('hooks:')) await HooksService.Save(node.slice(6))
+    else if (notebookDrafts.has(node)) {
+      try {
+        await notebookDrafts.save(node)
+      } catch (e) {
+        ui.toast(`Not saved: ${errorText(e)}`, 'error')
+      }
+    }
   }
 
   /** The documents whose tab was closed, newest first (Ctrl+Shift+T). */
@@ -910,6 +918,7 @@ class AppState {
     if (node === runnerScreen.id) runner.forget()
     this.#closed.close(node)
     forgetNodeUi(node)
+    notebookDrafts.forget(node)
     forgetKeptEditors(node + ':')
     if (node.startsWith('hooks:')) {
       const request = node.slice('hooks:'.length)

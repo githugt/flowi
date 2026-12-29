@@ -1172,6 +1172,16 @@ export function SetDefault(node) {
 }
 
 /**
+ * SetDescription gives the request a line about what it is for, "" for none; saving keeps it.
+ * @param {string} node
+ * @param {string} text
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetDescription(node, text) {
+    return $Call.ByID(1335820780, node, text);
+}
+
+/**
  * SetDocs sets the notes of the selected version.
  * @param {string} node
  * @param {string} docs

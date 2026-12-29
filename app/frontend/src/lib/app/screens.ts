@@ -27,7 +27,10 @@ export const screens: Screen[] = [
   // Traffic first (the calls going through: served from examples, or recorded from the real API), then what runs by itself and where the time went.
   { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Traffic' },
   { id: 'screen:record', title: 'Record', icon: 'record', menu: 'record', rail: true, area: 'Traffic' },
+  { id: 'screen:workbench', title: 'Workbench', icon: 'table', menu: 'workbench', rail: true, area: 'Traffic' },
   { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Automation' },
+  { id: 'screen:destinations', title: 'Destinations', icon: 'bell', menu: 'destinations', rail: true, area: 'Automation' },
+  { id: 'screen:ledger', title: 'Ledger', icon: 'ledger', menu: 'ledger', rail: true, area: 'Automation' },
   { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Automation' },
   { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true, area: 'Library' },
   { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true, area: 'Library' },
@@ -58,3 +61,6 @@ export const screensOf = (area: Area, all: Screen[] = screens): Screen[] => all.
 
 /** What a tool says on hover: its area, then its name, as the menus and the palette name it. */
 export const areaTitle = (s: Screen): string => (s.area ? `${s.area}: ${s.title}` : s.title)
+
+/** The icon in front of a tab's name when it is not a request or flow: a screen's own, or a notebook's page. */
+export const tabIconOf = (node: string): string | undefined => screenOf(node)?.icon ?? (node.startsWith('notebook:') ? 'docs' : undefined)

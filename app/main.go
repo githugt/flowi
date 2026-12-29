@@ -89,7 +89,7 @@ func run() error {
 	actor := bridge.NewActor(ctx)
 	actor.MarkGuard(guard)
 	app = bridge.NewApp(backend.NewOver(opening, guard), actor, emit,
-		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpening(opening.Done()), bridge.WithWorkspaceFile(opening), bridge.WithSpecOverlays(opening), bridge.WithCollectionVariables(opening), bridge.WithConnections(opening), bridge.WithWorkspaces(bridge.WorkspaceList{Catalog: catalog, Environ: os.Environ()}))
+		bridge.WithLogger(slog.Default()), bridge.WithTracer(tracer), bridge.WithChangelog(changelog), bridge.WithOpening(opening.Done()), bridge.WithWorkspaceFile(opening), bridge.WithSpecOverlays(opening), bridge.WithCollectionVariables(opening), bridge.WithConnections(opening), bridge.WithDestinations(opening), bridge.WithLedger(opening), bridge.WithWorkbench(opening), bridge.WithNotebooks(opening), bridge.WithWorkspaces(bridge.WorkspaceList{Catalog: catalog, Environ: os.Environ()}))
 
 	wails = application.New(application.Options{
 		Name:        "Flowi",
@@ -126,6 +126,10 @@ func run() error {
 			application.NewService(app.Blueprints()),
 			application.NewService(app.Auths()),
 			application.NewService(app.Connections()),
+			application.NewService(app.Destinations()),
+			application.NewService(app.Ledger()),
+			application.NewService(app.Workbench()),
+			application.NewService(app.Notebooks()),
 			application.NewService(app.Trash()),
 			application.NewService(app.Checks()),
 			application.NewService(app.CI()),

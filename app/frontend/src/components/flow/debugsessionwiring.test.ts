@@ -27,4 +27,13 @@ describe('a debug session in the window', () => {
     const before = menu.slice(0, menu.indexOf('if (editing) {'))
     expect(before).toContain("label: 'Pause before this step'")
   })
+
+  it('should offer retry for a step that failed, and a condition for each breakpoint', () => {
+    // Before: a failed step ended the session, and a breakpoint paused every time.
+    expect(bar).toContain('debug.failed')
+    expect(bar).toContain("'Retry'")
+    expect(bar).toContain('FlowService.SetBreakCondition(node, step, expr)')
+    expect(bar).toContain('debug.conditions')
+    expect(bar).toContain('debug.note')
+  })
 })

@@ -9,6 +9,7 @@ export {
     CITestOptions,
     CITestPlan,
     ConformanceFinding,
+    DestinationKind,
     Diagnosis,
     EditorSections,
     ExampleDoc,

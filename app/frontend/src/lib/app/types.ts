@@ -428,9 +428,65 @@ export type ConnectionsView = bridge.ConnectionsView
 
 export type ConnectionChoice = bridge.ConnectionChoice
 
+export type Destination = bridge.DestinationView
+
+export type DestinationScope = bridge.DestinationScopeView
+
+export type DestinationsView = bridge.DestinationsView
+
+export type DestinationKind = vm.DestinationKind
+
+export type DestinationTest = bridge.DestinationTestView
+
+export type LedgerView = bridge.LedgerView
+
+export type LedgerScope = bridge.LedgerScopeView
+
+export type LedgerRun = bridge.LedgerRunView
+
+export type LedgerEntry = bridge.LedgerEntryView
+
+export type LedgerClean = bridge.LedgerCleanView
+
+export type WorkbenchView = bridge.WorkbenchView
+
+export type WorkbenchChoice = bridge.WorkbenchChoiceView
+
+export type WorkbenchSourceInput = bridge.WorkbenchSourceInput
+
+export type WorkbenchAsk = bridge.WorkbenchAsk
+
+export type WorkbenchAnswer = bridge.WorkbenchAnswer
+
+export type WorkbenchTable = bridge.WorkbenchTableView
+
+export type WorkbenchChart = bridge.WorkbenchChartView
+
 export type RecorderView = Opt<bridge.RecorderView, 'error' | 'kept'>
 export type RecorderForm = bridge.RecorderForm
 export type RecRule = bridge.RecRule
 export type RecRequest = bridge.RecRequest
 export type RecCall = bridge.RecCall
 export type RecIgnored = bridge.RecIgnored
+
+export type NotebooksView = bridge.NotebooksView
+
+export type NotebookScope = bridge.NotebookScopeView
+
+export type NotebookInfo = bridge.NotebookInfoView
+
+export type NotebookTarget = bridge.NotebookTargetView
+
+export type NotebookStyle = bridge.NotebookStyleView
+
+export type NotebookPage = bridge.NotebookPageView
+
+export type NotebookBlock = bridge.NotebookBlockView
+
+export type NotebookNeed = bridge.NotebookNeedView
+
+export type NotebookBlockForm = bridge.NotebookBlockForm
+
+export type NotebookResult = bridge.NotebookResultView
+
+export type NotebookRun = bridge.NotebookRunView

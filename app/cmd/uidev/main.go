@@ -54,7 +54,7 @@ func run(dist string, port int) error {
 		return err
 	}
 	defer func() { _ = workspaces.Close() }()
-	app := bridge.NewApp(backend, bridge.NewActor(ctx), emit, bridge.WithCollectionVariables(backend), bridge.WithConnections(backend), bridge.WithSpecOverlays(uidev.NewSpecs()), bridge.WithWorkspaceFile(workspaces.File), bridge.WithWorkspaces(workspaces.List))
+	app := bridge.NewApp(backend, bridge.NewActor(ctx), emit, bridge.WithCollectionVariables(backend), bridge.WithConnections(backend), bridge.WithDestinations(backend), bridge.WithLedger(backend), bridge.WithWorkbench(backend), bridge.WithNotebooks(backend), bridge.WithSpecOverlays(uidev.NewSpecs()), bridge.WithWorkspaceFile(workspaces.File), bridge.WithWorkspaces(workspaces.List))
 	wails = application.New(application.Options{
 		Name:        "Flowi UI development",
 		Description: "Flowi front end over a made-up workspace",
@@ -90,6 +90,10 @@ func services(app *bridge.App) []application.Service {
 		application.NewService(app.Blueprints()),
 		application.NewService(app.Auths()),
 		application.NewService(app.Connections()),
+		application.NewService(app.Destinations()),
+		application.NewService(app.Ledger()),
+		application.NewService(app.Workbench()),
+		application.NewService(app.Notebooks()),
 		application.NewService(app.Trash()),
 		application.NewService(app.Checks()),
 		application.NewService(app.CI()),

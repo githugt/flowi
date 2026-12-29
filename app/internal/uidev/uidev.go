@@ -45,7 +45,9 @@ type Backend struct {
 	// long one. Tests set it to a nanosecond.
 	Pace time.Duration
 
-	sandbox importSandbox // the real importers' collection, see import.go
+	ledger    []flowi.LedgerEntry // what the made-up runs left behind; CleanUp empties it as the library would
+	sandbox   importSandbox       // the real importers' collection, see import.go
+	notebooks notebookBox         // the real library's notebooks over the example collection, see notebooks.go
 
 	varsMu sync.Mutex
 	vars   []model.KeyValue // the collection variables the page edits; nothing is saved to disk
@@ -158,7 +160,7 @@ func New() *Backend {
 	}
 	madeUpExamples(b)
 	madeUpSchedules(b) // four schedules in four states, for Home's "Needs you" and the Schedules rows
-	return &Backend{Backend: b, vars: madeUpVariables()}
+	return &Backend{Backend: b, vars: madeUpVariables(), ledger: madeUpLedger()}
 }
 
 // Collection is the fixture: a shop with a login, an order and a health request, two environments, a checkout flow
@@ -200,6 +202,7 @@ func Collection() model.Collection {
 		{ID: "wait", Type: "delay", Params: []model.Field{{Key: "duration", Value: "1s"}}},
 		{ID: FailingStep, Type: "request", Request: call("R-pay", "orders/pay")},
 		{ID: "done", Type: "log", Params: []model.Field{{Key: "value", Value: "order paid"}}},
+		{ID: "tell", Name: "Page on-call", Type: "report", Params: []model.Field{{Key: "destination", Value: "on-call"}, {Key: "when", Value: "failed"}}},
 	}}
 	checkout.Status, checkout.Tags = "testing", []string{"smoke", "payments"}
 	soak := model.Flow{Meta: model.Meta{ID: FlowSoak, Name: "Soak: 300 steps"}, Path: "soak", File: "/demo/flows/soak.arazzo.yaml"}
@@ -219,7 +222,7 @@ func Collection() model.Collection {
 			{Meta: model.Meta{ID: "B-log", Name: "Log the response"}, Path: "hooks/log-response", Phase: "post", Body: model.Flow{Nodes: []model.Node{{ID: "log", Name: "Log the response", Type: "log", Params: []model.Field{{Key: "value", Value: "{{response.status}}"}}}}}},
 			{Meta: model.Meta{ID: "B-wait", Name: "Pause before sending"}, Path: "hooks/pause", Phase: "pre", Body: model.Flow{Nodes: []model.Node{{ID: "pause", Name: "Pause", Type: "delay", Params: []model.Field{{Key: "duration", Value: "300ms"}}}}}},
 		},
-		Manifest: model.Manifest{Meta: model.Meta{ID: "C-demo", Name: "Demo shop", Description: "The shop API: log in, order, pay."}, Variables: madeUpVariables(), File: "/demo/flowi.yaml", Statuses: []model.Status{{Name: "needs-design", Color: "purple", Icon: "bookmark"}}},
+		Manifest: model.Manifest{Meta: model.Meta{ID: "C-demo", Name: "Demo shop", Description: "The shop API: log in, order, pay."}, Variables: madeUpVariables(), Destinations: madeUpDestinations(), File: "/demo/flowi.yaml", Statuses: []model.Status{{Name: "needs-design", Color: "purple", Icon: "bookmark"}}},
 		Folders:  []model.Folder{{Dir: "requests/orders", Status: "in-development", Tags: []string{"orders"}, File: "/demo/requests/orders/_folder.yaml", Hooks: model.Hooks{Pre: []model.HookStep{{Inline: []model.Node{{ID: "desk", Name: "Wait for the order desk", Type: "delay", Params: []model.Field{{Key: "duration", Value: "200ms"}}}}}}}}},
 		Environments: []model.Environment{
 			{Meta: model.Meta{Name: "staging"}, File: "/demo/environments/staging.yaml", Vars: []model.EnvVar{{Name: "base_url", Value: "https://staging.shop.example"}, {Name: "password", Secret: true}, {Name: "retries", Value: "3"}, {Name: "region", Value: "eu"}}},

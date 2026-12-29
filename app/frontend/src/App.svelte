@@ -6,7 +6,7 @@
   import { createTabSaver } from '$lib/app/tabsave'
   import Button from './components/ui/Button.svelte'
   import { markerAt, slotAmong } from '$lib/ui/reorder'
-  import { runnerScreen, screenOf } from '$lib/app/screens'
+  import { runnerScreen, tabIconOf } from '$lib/app/screens'
   import { pageCollection } from '$lib/collection/collectionpage'
   import { onMount, tick } from 'svelte'
   import { on } from '$lib/app/bus'
@@ -102,6 +102,7 @@
   import RecordBar from './components/record/RecordBar.svelte'
   import { runner } from '$lib/run/runnerstate.svelte'
   import { changesCollection } from '$lib/collection/changes'
+  import { notebookOf } from '$lib/notebooks/notebooks'
   import IconButton from './components/ui/IconButton.svelte'
   import { bandColour, envSwatch } from '$lib/env/envcolours'
   import { createAltTap, isWindows } from '$lib/menu/altmenu'
@@ -449,7 +450,7 @@
             <button class="name" role="tab" aria-selected={t.node === app.active} aria-controls={t.node === app.active ? 'doc-body' : undefined} tabindex={t.node === stop ? 0 : -1} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
               <span class="dirty" class:on={app.isDirty(t.node)}>●</span>
               <span class="lead">
-                {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size="sm" />{/if}
+                {#if verb}<Verb {verb} pill={false} short />{:else if tabIconOf(t.node)}<Icon name={tabIconOf(t.node)!} size="sm" />{/if}
                 <!-- A badge on the verb, so a connection opening moves nothing. Only while it is live does it pulse. -->
                 {#if live}<span class="livedot" aria-hidden="true"></span>{/if}
               </span>
@@ -465,7 +466,7 @@
         {@const strip0 = strip?.getBoundingClientRect()}
         <div class="dropmark" class:hidden={!!tabDrag.into} style:left={`${tabDrag.markX}px`} style:top={`${strip0?.top ?? 0}px`} style:height={`${strip0?.height ?? 0}px`} aria-hidden="true"><span>Drop here</span></div>
         <div class="ghost" style:left={`${tabDrag.x + 12}px`} style:top={`${tabDrag.y + 10}px`} aria-hidden="true">
-          {#if screenOf(tabDrag.node)}<Icon name={screenOf(tabDrag.node)!.icon} size="sm" />{/if}
+          {#if tabIconOf(tabDrag.node)}<Icon name={tabIconOf(tabDrag.node)!} size="sm" />{/if}
           {tabDrag.group ? (app.groups.find((g) => g.id === tabDrag!.group)?.name || 'Group') : (app.find(tabDrag.node)?.label ?? t?.label)}
         </div>
       {/if}
@@ -523,6 +524,12 @@
         {#await import('./components/screens/SecretsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:auths'}
         {#await import('./components/screens/AuthsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:workbench'}
+        {#await import('./components/screens/WorkbenchScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:ledger'}
+        {#await import('./components/screens/LedgerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:destinations'}
+        {#await import('./components/screens/DestinationsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:connections'}
         {#await import('./components/screens/ConnectionsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:blueprints'}
@@ -535,6 +542,8 @@
         {#await import('./components/screens/EnvCompareScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:checks'}
         {#await import('./components/screens/ChecksScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && notebookOf(tab.node)}
+        {#key tab.node}{#await import('./components/notebooks/NotebookScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && changesCollection(tab.node)}
         {#key tab.node}{#await import('./components/screens/ChangesScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && pageCollection(tab.node)}

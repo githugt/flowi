@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -13,6 +14,7 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/report"
 	"github.com/githugt/flowi/lib/schemainfer"
 )
 
@@ -273,6 +275,54 @@ func (b *Backend) SetCollectionConnections(id model.ID, conns []model.Connection
 	return nil
 }
 
+// madeUpDestinations are the places a report is sent to that the Destinations screen starts with. The values read
+// secrets, as a real collection's do, and nothing here can reach a real service.
+func madeUpDestinations() []model.Destination {
+	return []model.Destination{
+		{Name: "team-chat", Description: "The #shop-alerts channel", Kind: model.DestSlack, URL: "{{secret.slack_hook}}"},
+		{Name: "on-call", Description: "Pages whoever is on call", Kind: model.DestPagerDuty, Key: "{{secret.pagerduty_key}}", Severity: model.SeverityCritical},
+		{Name: "run-log", Description: "One row per run, in the reporting database", Kind: model.DestRequest, Request: "orders/create"},
+	}
+}
+
+// SetDestinations replaces a collection's, in its manifest, so the screen reads what was typed.
+func (b *Backend) SetDestinations(id model.ID, dests []model.Destination, _ flowi.SaveOptions) error {
+	seen := map[string]bool{}
+	for _, d := range dests {
+		if p := d.Problem(); p != "" {
+			return errors.New(d.Name + ": " + p)
+		}
+		if seen[d.Name] {
+			return errors.New(d.Name + ": there is already a destination with this name")
+		}
+		seen[d.Name] = true
+	}
+	b.Mu.Lock()
+	defer b.Mu.Unlock()
+	for i := range b.Cols {
+		if b.Cols[i].Manifest.ID == id {
+			b.Cols[i].Manifest.Destinations = slices.Clone(dests)
+		}
+	}
+	return nil
+}
+
+// TestDestination says a test message was accepted, or why not: a destination that is not in the collection is the one
+// problem a made-up send can have. Nothing leaves the process.
+func (b *Backend) TestDestination(_ context.Context, id model.ID, name, _ string) (flowi.DestinationTest, error) {
+	b.Mu.Lock()
+	defer b.Mu.Unlock()
+	for _, c := range b.Cols {
+		if c.Manifest.ID != id {
+			continue
+		}
+		if _, ok := c.Manifest.Destination(name); ok {
+			return flowi.DestinationTest{Sent: true}, nil
+		}
+	}
+	return flowi.DestinationTest{Problem: "there is no destination called " + name}, nil
+}
+
 func checkMadeUpConnections(conns []model.Connection) error {
 	seen := map[string]bool{}
 	for _, c := range conns {
@@ -285,4 +335,82 @@ func checkMadeUpConnections(conns []model.Connection) error {
 		seen[c.Name] = true
 	}
 	return nil
+}
+
+// madeUpLedger is what two runs of Checkout left behind: kept on purpose, a removal the server refused, and one whose
+// values held a secret. None of it is real.
+func madeUpLedger() []flowi.LedgerEntry {
+	at := time.Now().Add(-3 * time.Hour)
+	mk := func(run, label, state, detail string, secret bool, started time.Time) flowi.LedgerEntry {
+		return flowi.LedgerEntry{Flow: FlowCheckout, FlowPath: "checkout", FlowName: "Checkout", Run: run, Env: "staging", Started: started, Resource: report.Resource{
+			Step: "undo", Label: label, Request: "orders/cancel", With: map[string]string{"id": label}, When: "always", State: state, Detail: detail, Secret: secret}}
+	}
+	return []flowi.LedgerEntry{
+		mk("20261228b", "order o-1042", report.ResourceFailed, "the server answered 500 to DELETE /orders/o-1042", false, at),
+		mk("20261228b", "order o-1041", report.ResourcePending, "", false, at),
+		mk("20261227a", "order o-0977", report.ResourcePending, "", true, at.Add(-24*time.Hour)),
+	}
+}
+
+// Ledger lists what the made-up runs left.
+func (b *Backend) Ledger(id model.ID) ([]flowi.LedgerEntry, error) {
+	b.Mu.Lock()
+	defer b.Mu.Unlock()
+	if id != "C-demo" {
+		return nil, nil
+	}
+	return slices.Clone(b.ledger), nil
+}
+
+// CleanUp removes the made-up leftovers of a run, except one whose values held a secret.
+func (b *Backend) CleanUp(_ context.Context, _ flowi.FlowTarget, run string) (flowi.CleanupResult, error) {
+	b.Mu.Lock()
+	defer b.Mu.Unlock()
+	var res flowi.CleanupResult
+	kept := b.ledger[:0:0]
+	for _, e := range b.ledger {
+		switch {
+		case e.Run != run:
+			kept = append(kept, e)
+		case e.Secret:
+			res.Skipped++
+			res.Problems = append(res.Problems, e.Label+": its values held a secret, which a saved run does not keep")
+			kept = append(kept, e)
+		default:
+			res.Removed++
+		}
+	}
+	b.ledger = kept
+	return res, nil
+}
+
+// madeUpResponses are the stored responses the Workbench offers, with the bodies they answer with. None of it is real.
+func madeUpResponses() map[string]string {
+	return map[string]string{
+		"orders": `{"data":[{"id":"o-1","user_id":"u-1","total":42.5,"status":"paid","items":[{"sku":"a"}]},{"id":"o-2","user_id":"u-2","total":18,"status":"paid","items":[]},{"id":"o-3","user_id":"u-1","total":7.25,"status":"refunded","items":[{"sku":"b"}]},{"id":"o-4","user_id":"u-3","total":120,"status":"paid","items":[]}],"next":null}`,
+		"users":  `[{"id":"u-1","name":"Ada","address":{"city":"Oslo"}},{"id":"u-2","name":"Grace","address":{"city":"Rome"}},{"id":"u-3","name":"Edsger","address":{"city":"Lyon"}}]`,
+	}
+}
+
+// WorkbenchChoices offers the made-up responses: two lists, one for each of two requests of the shop.
+func (b *Backend) WorkbenchChoices() []flowi.WorkbenchChoice {
+	at := time.Now().Add(-2 * time.Hour)
+	mk := func(name, path, label string) flowi.WorkbenchChoice {
+		return flowi.WorkbenchChoice{CollectionName: "Demo shop", RequestPath: path, RequestName: label, Status: 200, At: at,
+			Ref: flowi.WorkbenchRef{Target: flowi.RequestTarget{Collection: "C-demo", Request: model.ID("R-" + name)}, Kind: flowi.StoredSaved, Version: "1", Name: "last"}}
+	}
+	return []flowi.WorkbenchChoice{mk("orders", "orders/list", "List orders"), mk("users", "users/list", "List users")}
+}
+
+// Ask answers with the real engine over the made-up bodies.
+func (b *Backend) Ask(ctx context.Context, sources []flowi.WorkbenchSource, mode, statement string, limit int) (flowi.WorkbenchResult, error) {
+	bodies := make([]flowi.WorkbenchBody, len(sources))
+	for i, s := range sources {
+		body, ok := madeUpResponses()[strings.TrimPrefix(string(s.Ref.Target.Request), "R-")]
+		if !ok {
+			return flowi.WorkbenchResult{}, errors.New("that response is not kept here")
+		}
+		bodies[i] = flowi.WorkbenchBody{Name: s.Name, Body: body}
+	}
+	return flowi.AskBodies(ctx, bodies, mode, statement, limit)
 }

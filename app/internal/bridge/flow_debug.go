@@ -17,6 +17,12 @@ type DebugView struct {
 	// Outputs are the values the finished steps left, which the steps after the pause read; each can be changed. Empty
 	// unless paused. Before: SetDebugOutput worked but nothing in the window offered it.
 	Outputs []StepOutputs `json:"outputs"`
+	// Conditions are the breakpoints that pause only when an expression is true, by step.
+	Conditions map[string]string `json:"conditions"`
+	// Failed says the pause is at a step that failed: Continue and Step run it again, after a correction.
+	Failed bool `json:"failed"`
+	// Note says something about the pause, such as a condition that could not be evaluated; "" for nothing.
+	Note string `json:"note"`
 }
 
 // StepOutputs are the outputs of one finished step.
@@ -27,7 +33,13 @@ type StepOutputs struct {
 
 // debugOf is the open flow's debug state.
 func debugOf(o *openFlow) DebugView {
-	v := DebugView{Breaks: o.run.Breaks(), Paused: o.run.Paused(), Vars: []VarValue{}, Outputs: []StepOutputs{}}
+	v := DebugView{Breaks: o.run.Breaks(), Paused: o.run.Paused(), Vars: []VarValue{}, Outputs: []StepOutputs{}, Conditions: map[string]string{},
+		Failed: o.run.PausedOnFailure(), Note: o.run.PauseNote()}
+	for _, id := range v.Breaks {
+		if c := o.run.BreakCondition(id); c != "" {
+			v.Conditions[id] = c
+		}
+	}
 	if v.Paused != "" {
 		for _, n := range o.doc.Draft().Nodes {
 			d, ok := o.run.Detail(n.ID)
@@ -57,6 +69,21 @@ func (s *FlowService) ToggleBreak(node, step string) error {
 			return fmt.Errorf("no step %s", step)
 		}
 		if err := o.run.ToggleBreak(step); err != nil {
+			return err
+		}
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
+}
+
+// SetBreakCondition makes the breakpoint before a step pause only when expr is true when the run gets there ("" for
+// every time). A step with no breakpoint gets one. An expression that cannot be read is refused with the reason.
+func (s *FlowService) SetBreakCondition(node, step, expr string) error {
+	return s.edit(node, func(o *openFlow) error {
+		if _, ok := o.doc.Node(step); !ok {
+			return fmt.Errorf("no step %s", step)
+		}
+		if err := o.run.SetBreakCondition(step, expr); err != nil {
 			return err
 		}
 		s.app.emit("flow", s.view(node, o))

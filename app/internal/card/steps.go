@@ -33,6 +33,10 @@ func stepBuilders() map[model.NodeType]stepBuilder {
 		"log":          outputCard,
 		"save":         outputCard,
 		"digest":       outputCard,
+		"report":       reportCard,
+		"cleanup":      cleanupCard,
+		"paginate":     paginateCard,
+		"probe":        probeCard,
 		"stop":         stopCard,
 		"loop_control": loopControlCard,
 		"close":        closeCard,
@@ -327,6 +331,72 @@ func outputCard(n model.Node, _ Facts) Card {
 		c.Rows = []Row{row("values", "values", value)}
 	}
 	return c
+}
+
+// reportCard shows who the report goes to, and when it is sent.
+func reportCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "destination"), "no destination yet"), Ports: donePorts()}
+	when := cmp.Or(param(n, "when"), "failed")
+	if only := param(n, "only"); only != "" {
+		when += ", only " + only
+	}
+	c.Rows = []Row{row("message", "message", "when "+when)}
+	return c
+}
+
+// paginateCard shows the request that is paged and how: its subline is the request, its row the style and any limit.
+func paginateCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "request"), "no request yet"), Ports: donePorts()}
+	how := cmp.Or(param(n, "style"), "cursor")
+	if size := param(n, "size"); size != "" {
+		how += ", " + size + " a page"
+	}
+	if most := param(n, "max_items"); most != "" {
+		how += ", max " + most
+	}
+	c.Rows = []Row{row("list", "list", how)}
+	return c
+}
+
+// probeCard shows what is probed and which behaviour is looked at.
+func probeCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "request"), "no request yet"), Ports: donePorts()}
+	c.Rows = []Row{row("assert", "assert", probeWhat(param(n, "kind")))}
+	return c
+}
+
+func probeWhat(kind string) string {
+	switch kind {
+	case "idempotent":
+		return "same call twice"
+	case "conditional":
+		return "ETag gets a 304"
+	case "race":
+		return "calls at once"
+	case "rate_limit":
+		return "rate limit"
+	case "pagination":
+		return "page sizes agree"
+	}
+	return "no kind yet"
+}
+
+// cleanupCard shows which request removes what, and when the run sends it.
+func cleanupCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "request"), "no request yet"), Ports: donePorts()}
+	when := cmp.Or(param(n, "when"), "always")
+	c.Rows = []Row{row("message", "message", cleanupWhen(when))}
+	return c
+}
+
+func cleanupWhen(when string) string {
+	switch when {
+	case "failed":
+		return "removed when the run fails"
+	case "never":
+		return "kept in the ledger"
+	}
+	return "removed when the run ends"
 }
 
 func digestWhere(sink string) string {

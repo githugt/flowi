@@ -56,9 +56,12 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 	add(workspace.AddSubmenu("Traffic"),
 		menuAction{"Replayer…", "", "replayer"},
 		menuAction{"Record…", "", "record"},
+		menuAction{"Workbench…", "", "workbench"},
 	)
 	add(workspace.AddSubmenu("Automation"),
 		menuAction{"Schedules…", "", "schedules"},
+		menuAction{"Destinations…", "", "destinations"},
+		menuAction{"Ledger…", "", "ledger"},
 		menuAction{"Tracing…", "", "tracing"},
 		menuAction{"", "", ""},
 		menuAction{"Run in CI…", "", "run-in-ci"},

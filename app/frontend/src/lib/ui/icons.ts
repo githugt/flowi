@@ -37,6 +37,8 @@ export const ICONS: Record<string, string> = {
   codefile: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M10 12l-2 2 2 2 M14 12l2 2-2 2',
   // A heartbeat line: is it alive. The check of a connection.
   pulse: 'M3 12h4l3 7 4-14 3 7h4',
+  ledger: 'M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z M5 16h14 M9 8h6',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0',
   // A light bulb: a suggestion, such as the chain Flowi works out for a request.
   bulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.9.7 1.5 1.6 1.5 2.6V17h4v-.5c0-1 .6-1.9 1.5-2.6A6 6 0 0 0 12 3z',
   // The top and foot of a globe with "www" between: an HTTP request (the globe on its own is the connections).

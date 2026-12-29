@@ -22,6 +22,8 @@
   import Status from '../display/Status.svelte'
   import VariableLink from '../env/VariableLink.svelte'
   import Tabs, { type TabItem } from '../ui/Tabs.svelte'
+  import CollectionNotebooks from '../notebooks/CollectionNotebooks.svelte'
+  import { notebooks } from '$lib/notebooks/notebooks.svelte'
   import { app } from '$lib/app/app.svelte'
   import { changesNode } from '$lib/collection/changes'
   import { agoText } from '$lib/format/ago'
@@ -139,6 +141,7 @@
     { id: 'overview', label: 'Overview' },
     { id: 'variables', label: 'Variables', count: names?.names.length || undefined },
     { id: 'uses', label: 'Uses' },
+    { id: 'notebooks', label: 'Notebooks', count: notebooks.view.scopes.find((s) => s.scope === id)?.notebooks.length || undefined },
     { id: 'health', label: 'Health', count: page?.state.problems.length || undefined, tone: page?.state.problems.some((p) => p.kind !== 'drift') ? 'fail' : undefined, title: head?.text },
     { id: 'documents', label: 'Documents', count: page ? page.state.specTotal || undefined : undefined },
     { id: 'schemas', label: 'Schemas', count: page?.schemas.total || undefined },
@@ -562,6 +565,8 @@
           </details>
         {/if}
       </section>
+    {:else if tab === 'notebooks'}
+      <CollectionNotebooks collection={id} />
     {:else if tab === 'documents'}
       <section>
         <h3>Documents{#if page.about.documents.length}&nbsp;<span class="muted">({page.about.documents.length})</span>{/if}</h3>

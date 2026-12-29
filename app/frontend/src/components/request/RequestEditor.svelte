@@ -1134,6 +1134,8 @@
           {:else if section === 'Cookies'}
             <RequestExtras {view} which="cookies" />
           {:else}
+            <!-- The request's own description: one line, kept in the request file, shown under its block in a notebook and in docs. -->
+            <div class="descbox"><TextInput label="Description of the request" placeholder="What this request is for, in a line" value={view.description} ontext={(t) => RequestService.SetDescription(node, t)} title="A line about this request. It is kept in the request file when you save, and shown in notebooks and the documentation site." /></div>
             <div class="labelsbox"><LabelsForm {node} /></div>
             <div class="docsbar"><Segmented size="xs" label="Notes view" items={[{ id: 'write', label: 'Write' }, { id: 'preview', label: 'Preview', disabled: !v.Docs }]} value={docsPreview ? 'preview' : 'write'} onpick={(id) => (docsPreview = id === 'preview')} /></div>
             {#if docsPreview && v.Docs}
@@ -1273,6 +1275,7 @@
   .more-secs { flex: none; margin: 0 0 var(--sp-1) auto; padding-left: var(--sp-1-5); }
   :global(:root[data-view='simple']) .more-secs { margin: 0 0 0 auto; }
   .more-secs.on :global(.btn) { border-color: var(--accent); }
+  .descbox { flex: none; padding: var(--sp-0-5) var(--sp-0-5) var(--sp-2); }
   .labelsbox { flex: none; padding: var(--sp-0-5) var(--sp-0-5) var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
   .docsbar { flex: none; display: flex; gap: var(--sp-0-5); padding: 0 0 var(--sp-1-5); }
   .docsview { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-0-5); }

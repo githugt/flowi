@@ -33,12 +33,14 @@ type StepEntry struct {
 func StepCatalog() []StepEntry {
 	return []StepEntry{
 		{Group: "Call", Name: "Request", Description: "Send a saved request, or call a URL", Type: "request"},
+		{Group: "Call", Name: "Page through a list", Description: "Call a request page after page and collect every item", Type: "paginate"},
 		{Group: "Call", Name: "Flow", Description: "Run another flow with its inputs", Type: "subflow"},
 		{Group: "Call", Name: "Send to a webhook", Description: "Post a message to Slack, Teams or any URL", Type: "webhook"},
 		{Group: "Data", Name: "Set value", Description: "Keep a value for later steps: typed, read from a response, or generated", Type: "set"},
 		{Group: "Data", Name: "Transform", Description: "Reshape a response with an expression: pick ids, build a body from two steps", Type: "set", Mode: "transform"},
 		{Group: "Data", Name: "Generate data", Description: "Names, emails, ids and dates that differ every run; give a seed to replay them", Type: "set", Mode: "generate"},
 		{Group: "Data", Name: "Compare", Description: "Diff a response against another step, ignoring the fields that always change", Type: "compare"},
+		{Group: "Data", Name: "Probe behaviour", Description: "Check how an API behaves: the same call twice, ETag, a race, a rate limit, paging", Type: "probe"},
 		{Group: "Data", Name: "Check", Description: "Fail the run unless every expression is true", Type: "assert"},
 		{Group: "Branch", Name: "Route", Description: "Take a different path by status or by value", Type: "condition"},
 		{Group: "Branch", Name: "Loop", Description: "Repeat steps over a list, a number of times, or until something holds", Type: "batch"},
@@ -49,6 +51,8 @@ func StepCatalog() []StepEntry {
 		{Group: "Order", Name: "Pause for approval", Description: "Hold the run until a person says go", Type: "approve"},
 		{Group: "Order", Name: "Wait", Description: "Pause for a fixed or random time", Type: "delay"},
 		{Group: "Finish", Name: "Output", Description: "Write a value to the run log, a file or a webhook", Type: "log"},
+		{Group: "Finish", Name: "Report", Description: "Tell Slack, PagerDuty or a webhook how the run went", Type: "report"},
+		{Group: "Finish", Name: "Clean up", Description: "Remove what an earlier step created when the run ends", Type: "cleanup"},
 		{Group: "Finish", Name: "Close connections", Description: "Close connections kept open between steps now, instead of when the run ends", Type: "close"},
 		{Group: "Finish", Name: "Stop", Description: "End the run here, as passed or as failed", Type: "stop"},
 		{Group: "Finish", Name: "Note", Description: "Leave a comment for whoever reads the flow; it runs nothing", Type: "note"},

@@ -28,6 +28,7 @@
   import ShortcutsDialog from '../shell/ShortcutsDialog.svelte'
   import MoveDialog from '../dialogs/MoveDialog.svelte'
   import NewCollectionDialog from '../dialogs/NewCollectionDialog.svelte'
+  import NewNotebookDialog from '../notebooks/NewNotebookDialog.svelte'
   import WorkspacesDialog from '../dialogs/WorkspacesDialog.svelte'
   import PersonaPicker from '../dialogs/PersonaPicker.svelte'
   import LabelsDialog from '../dialogs/LabelsDialog.svelte'
@@ -132,6 +133,7 @@
 {#if ui.runInCi}{#await import('../run/RunInCiDialog.svelte') then m}<m.default nodes={ui.runInCi.nodes} env={ui.runInCi.env} onclose={() => (ui.runInCi = null)} />{/await}{/if}
 <MoveDialog />
 <NewCollectionDialog />
+<NewNotebookDialog />
 <WorkspacesDialog />
 <PersonaPicker />
 <LabelsDialog />

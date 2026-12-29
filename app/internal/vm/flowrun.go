@@ -61,8 +61,9 @@ type FlowRun struct {
 	// seed is a saved run a part run reads in place of this window's results, while RunPartEditedFrom starts one.
 	seed        *flowi.RunDetail
 	err         string
-	hold        bool     // skipped steps keep what the last run gave them
-	breaks      []string // steps to pause before when debugging; not saved in the file
+	hold        bool              // skipped steps keep what the last run gave them
+	breaks      []string          // steps to pause before when debugging; not saved in the file
+	conds       map[string]string // a breakpoint's condition by step: it pauses only when that is true
 	dbg         *debugSession
 	paused      string // the step a debug session waits before
 	onStatus    []func(node, status string)
