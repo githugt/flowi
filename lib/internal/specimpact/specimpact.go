@@ -118,6 +118,12 @@ func distinct(hits []Hit, key func(Hit) string) []string {
 	return out
 }
 
+// Calls says a request has a version that calls the operation a change is about (for a move, where it was). A caller
+// that plans what an update writes uses it to find the requests of one operation.
+func Calls(r model.Request, c specdiff.Change) bool {
+	return slices.ContainsFunc(r.Versions, func(v model.RequestVersion) bool { return callsOperation(r, v, c) })
+}
+
 // callsOperation says the request version is a call of the operation the change is about (for a move, of where it was).
 func callsOperation(r model.Request, v model.RequestVersion, c specdiff.Change) bool {
 	key := c.Operation
