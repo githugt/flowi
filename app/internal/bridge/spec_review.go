@@ -46,7 +46,10 @@ type SpecSummaryRowView struct {
 // SpecReviewView is the review of a newer description. Compared is false for the kept copy: there is nothing to compare
 // it with, and the list of changes is empty.
 type SpecReviewView struct {
-	Compared bool                 `json:"compared"`
+	Compared bool `json:"compared"`
+	// Heading is what the review is of: the description's name with its versions, "petstore 1.0 → 1.1", or the name
+	// alone when either version is unknown.
+	Heading  string               `json:"heading"`
 	Breaking int                  `json:"breaking"`
 	Safe     int                  `json:"safe"`
 	Info     int                  `json:"info"`
@@ -69,7 +72,7 @@ func severityRank(severity string) int {
 
 // reviewOf is the review of a sync: the plan's files say what updating writes.
 func reviewOf(name, source string, s flowi.SpecSync) SpecReviewView {
-	v := SpecReviewView{Compared: true, Breaking: s.Breaking, Safe: s.Safe, Info: s.Info, Changes: []SpecChangeItemView{}}
+	v := SpecReviewView{Compared: true, Heading: s.Title(), Breaking: s.Breaking, Safe: s.Safe, Info: s.Info, Changes: []SpecChangeItemView{}}
 	reach := reachOf(s)
 	for _, i := range changeOrder(s.Changes) {
 		c := s.Changes[i]
@@ -86,14 +89,18 @@ func reviewOf(name, source string, s flowi.SpecSync) SpecReviewView {
 		{Label: "Files", Text: filesText(s.Plan)},
 		{Label: "Reaches", Text: reachText(s)},
 	}
-	v.Action, v.Done = changes.action(), "Updated from "+sourceName(source)+". "+changes.done()
+	updated := "Updated"
+	if s.Title() != s.Name {
+		updated += " " + s.Title() // "Updated petstore 1.0 → 1.1 from petstore-1.1.yaml."
+	}
+	v.Action, v.Done = changes.action(), updated+" from "+sourceName(source)+". "+changes.done()
 	return v
 }
 
 // keptCopyReview is the review of importing the kept copy again: nothing to compare, only what the files do.
 func keptCopyReview(name string, plan flowi.ImportPlan) SpecReviewView {
 	changes := requestChangesOf(plan)
-	return SpecReviewView{Changes: []SpecChangeItemView{}, Summary: []SpecSummaryRowView{
+	return SpecReviewView{Heading: name, Changes: []SpecChangeItemView{}, Summary: []SpecSummaryRowView{
 		{Label: "Description", Text: name + " is imported again from the copy Flowi keeps"},
 		{Label: "Requests", Text: changes.text()},
 		{Label: "Files", Text: filesText(plan)},

@@ -27733,6 +27733,15 @@ export class SpecReviewView {
              */
             this["compared"] = false;
         }
+        if (!("heading" in $$source)) {
+            /**
+             * Heading is what the review is of: the description's name with its versions, "petstore 1.0 → 1.1", or the name
+             * alone when either version is unknown.
+             * @member
+             * @type {string}
+             */
+            this["heading"] = "";
+        }
         if (!("breaking" in $$source)) {
             /**
              * @member
@@ -27796,14 +27805,14 @@ export class SpecReviewView {
      * @returns {SpecReviewView}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType531;
-        const $$createField5_0 = $$createType533;
+        const $$createField5_0 = $$createType531;
+        const $$createField6_0 = $$createType533;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("changes" in $$parsedSource) {
-            $$parsedSource["changes"] = $$createField4_0($$parsedSource["changes"]);
+            $$parsedSource["changes"] = $$createField5_0($$parsedSource["changes"]);
         }
         if ("summary" in $$parsedSource) {
-            $$parsedSource["summary"] = $$createField5_0($$parsedSource["summary"]);
+            $$parsedSource["summary"] = $$createField6_0($$parsedSource["summary"]);
         }
         return new SpecReviewView(/** @type {Partial<SpecReviewView>} */($$parsedSource));
     }

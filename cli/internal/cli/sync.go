@@ -74,17 +74,20 @@ func runSync(cmd *cobra.Command, i do.Injector, arg string, f syncFlags) error {
 }
 
 // syncJSON is the machine-readable form of a sync: the changes and what they reach, and the files an apply writes.
+// from_version and to_version are the info.version of the kept description and of the new one, "" when it gives none.
 type syncJSON struct {
-	Name     string             `json:"name"`
-	Breaking int                `json:"breaking"`
-	Safe     int                `json:"safe"`
-	Info     int                `json:"info"`
-	Changes  []flowi.SpecChange `json:"changes"`
-	Hits     []flowi.SpecHit    `json:"hits"`
-	Requests []string           `json:"requests"`
-	Flows    []string           `json:"flows"`
-	Files    []string           `json:"files"`
-	Applied  bool               `json:"applied"`
+	Name        string             `json:"name"`
+	FromVersion string             `json:"from_version"`
+	ToVersion   string             `json:"to_version"`
+	Breaking    int                `json:"breaking"`
+	Safe        int                `json:"safe"`
+	Info        int                `json:"info"`
+	Changes     []flowi.SpecChange `json:"changes"`
+	Hits        []flowi.SpecHit    `json:"hits"`
+	Requests    []string           `json:"requests"`
+	Flows       []string           `json:"flows"`
+	Files       []string           `json:"files"`
+	Applied     bool               `json:"applied"`
 }
 
 func syncFiles(s flowi.SpecSync) []string {
@@ -99,7 +102,7 @@ func syncFiles(s flowi.SpecSync) []string {
 
 func writeSync(w io.Writer, output string, s flowi.SpecSync, applied bool) error {
 	if output == OutputJSON {
-		data, err := json.MarshalIndent(syncJSON{Name: s.Name, Breaking: s.Breaking, Safe: s.Safe, Info: s.Info, Changes: nonNil(s.Changes),
+		data, err := json.MarshalIndent(syncJSON{Name: s.Name, FromVersion: s.FromVersion, ToVersion: s.ToVersion, Breaking: s.Breaking, Safe: s.Safe, Info: s.Info, Changes: nonNil(s.Changes),
 			Hits: nonNil(s.Hits), Requests: nonNil(s.Requests), Flows: nonNil(s.Flows), Files: nonNil(syncFiles(s)), Applied: applied}, "", "  ")
 		if err != nil {
 			return fmt.Errorf("encoding the sync: %w", err)
@@ -130,9 +133,9 @@ func syncMark(severity string) string {
 
 func writeSyncText(w io.Writer, s flowi.SpecSync, applied bool) {
 	if len(s.Changes) == 0 {
-		fmt.Fprintf(w, "%s: the new description changes nothing a caller sees.\n", s.Name)
+		fmt.Fprintf(w, "%s: the new description changes nothing a caller sees.\n", s.Title())
 	} else {
-		fmt.Fprintf(w, "%s: %d breaking, %d safe, %d info\n\n", s.Name, s.Breaking, s.Safe, s.Info)
+		fmt.Fprintf(w, "%s: %d breaking, %d safe, %d info\n\n", s.Title(), s.Breaking, s.Safe, s.Info)
 	}
 	for i, c := range s.Changes {
 		fmt.Fprintf(w, "%s  %s  %s\n", syncMark(c.Severity), c.Operation, c.Text)

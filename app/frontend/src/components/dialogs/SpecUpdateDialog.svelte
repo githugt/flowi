@@ -164,7 +164,7 @@
       {#if review.changes.length}
         <div class="left">
           <div class="top">
-            <b>{name}</b>
+            <b>{review.heading || name}</b>
             {#if review.breaking}<Status tone="bad">{review.breaking} breaking</Status>{:else}<Status tone="ok">0 breaking</Status>{/if}
             <Status tone="ok">{review.safe} safe</Status>
             <Status tone="info">{review.info} info</Status>
@@ -205,6 +205,7 @@
             </ul>
           {/if}
         {:else if review.compared}
+          <p class="what">{review.heading || name}</p>
           <p class="note ok"><Icon name="check" size="sm" /><span><b>The new description changes nothing a caller sees.</b> The files below are still imported again.</span></p>
         {:else}
           <p class="muted">The kept copy is imported again. Nothing in the description changed, so nothing can break.</p>
