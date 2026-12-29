@@ -28,14 +28,14 @@ func allMCPTools(t *testing.T) map[string]map[string]any {
 func TestSkills_Given_the_real_tool_registry_Then_the_skills_name_exactly_its_tools(t *testing.T) {
 	// Before: the skills were written against a planned catalogue, so a renamed or missing tool would have been
 	// taught to the model and failed only when it tried it.
-	real := allMCPTools(t)
+	offered := allMCPTools(t)
 
 	for _, name := range skills.ToolCatalogue() {
-		if _, ok := real[name]; !ok {
+		if _, ok := offered[name]; !ok {
 			t.Errorf("the skills name %s, which no toolset offers", name)
 		}
 	}
-	for name := range real {
+	for name := range offered {
 		if !slices.Contains(skills.ToolCatalogue(), name) {
 			t.Errorf("%s is offered but no skill names it", name)
 		}
@@ -43,10 +43,10 @@ func TestSkills_Given_the_real_tool_registry_Then_the_skills_name_exactly_its_to
 }
 
 func TestSkills_Given_the_real_tool_schemas_Then_every_argument_a_skill_uses_exists(t *testing.T) {
-	real := allMCPTools(t)
+	offered := allMCPTools(t)
 
 	for tool, args := range skills.ToolArguments() {
-		props, ok := real[tool]
+		props, ok := offered[tool]
 		if !ok {
 			continue // the test above reports a missing tool
 		}
