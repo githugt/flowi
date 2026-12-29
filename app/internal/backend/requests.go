@@ -91,6 +91,12 @@ func (b *Workspace) NewFileRequest(collection model.ID, path, format string) (fl
 	return b.w().Requests().NewFile(collection, path, format)
 }
 
+// NewFileRequestOver creates a data file request of the given format that reads file.
+func (b *Workspace) NewFileRequestOver(ctx context.Context, collection model.ID, path, format, file string) (flowi.RequestTarget, error) {
+	b.guard.Check("NewFileRequestOver")
+	return b.w().Requests().NewFileOver(ctx, collection, path, format, file)
+}
+
 // NewDatasetRequest creates a dataset request of the given driver.
 func (b *Workspace) NewDatasetRequest(collection model.ID, path, driver string) (flowi.RequestTarget, error) {
 	b.guard.Check("NewDatasetRequest")

@@ -45,7 +45,13 @@ func captureCollection() model.Collection {
 
 func newCaptureFixture(t *testing.T) *captureFixture {
 	t.Helper()
-	b := &vmtest.Backend{Cols: []model.Collection{captureCollection()}}
+	return newCaptureFixtureOf(t, captureCollection())
+}
+
+// newCaptureFixtureOf is newCaptureFixture over the collection col, whose first request is the one recorded.
+func newCaptureFixtureOf(t *testing.T, col model.Collection) *captureFixture {
+	t.Helper()
+	b := &vmtest.Backend{Cols: []model.Collection{col}}
 	c0 := b.Cols[0]
 	req := vm.NewRequest(b, vmtest.SyncWorker(), c0, c0.Requests[0])
 	sess := vmtest.NewSession()

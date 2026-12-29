@@ -34,6 +34,8 @@ type CaptureTargetView struct {
 	Name     string `json:"name"`
 	Protocol string `json:"protocol"`
 	Note     string `json:"note"`
+	// Needs says what a message must be to be sent with it ("" for anything): JSON, for a request that sends JSON.
+	Needs string `json:"needs"`
 }
 
 // CaptureLineView is one message of a send and what happened to it.
@@ -52,9 +54,18 @@ type CaptureReportView struct {
 	More    int               `json:"more"` // lines that were left out of Lines
 	Sent    int               `json:"sent"`
 	Skipped int               `json:"skipped"`
+	Invalid int               `json:"invalid"` // not sent: not valid for what the destination sends
 	Failed  int               `json:"failed"`
 	Left    int               `json:"left"`
 	Problem string            `json:"problem"`
+}
+
+// CaptureDataView is the choice of the data file request that reads a saved recording: it is open while the view has one.
+type CaptureDataView struct {
+	File string `json:"file"` // the saved file, relative to the collection
+	// Name is what a new request is called unless another name is typed.
+	Name     string              `json:"name"`
+	Requests []CaptureTargetView `json:"requests"` // the data file requests that read a CSV and could read it
 }
 
 // CaptureView is the recording of a request's connection: published as the "capture" event on every change, and
@@ -83,10 +94,14 @@ type CaptureView struct {
 	Added         int    `json:"added"`
 	Masked        int    `json:"masked"`
 	Hold          int    `json:"hold"` // the most messages a recording keeps
+	// SentDone and SentOf are how many messages of the send under way have been dealt with, and how many there are.
+	SentDone int `json:"sentDone"`
+	SentOf   int `json:"sentOf"`
 
 	Messages []CaptureMessageView `json:"messages"`
 	Targets  []CaptureTargetView  `json:"targets"`
 	Report   *CaptureReportView   `json:"report"`
+	Data     *CaptureDataView     `json:"data"`
 }
 
 func captureViewOf(node, name string, c *vm.Capture) CaptureView {
@@ -100,23 +115,33 @@ func captureViewOf(node, name string, c *vm.Capture) CaptureView {
 		Ticked: ticked, Edited: edited, Added: added, Masked: masked,
 		Messages: []CaptureMessageView{}, Targets: []CaptureTargetView{},
 	}
+	v.SentDone, v.SentOf = c.Progress()
 	if c.Phase() != vm.CaptureRecorded {
 		return v
 	}
 	for i, r := range c.Rows() {
 		v.Messages = append(v.Messages, CaptureMessageView{ID: r.ID, Number: i + 1, At: r.At.Format(time.TimeOnly), Type: r.Type, Body: r.Body, Include: r.Include, Origin: r.Origin, Masked: r.HoldsMask()})
 	}
-	for _, t := range c.Targets() {
-		v.Targets = append(v.Targets, CaptureTargetView{Path: t.Path, Name: t.Name, Protocol: t.Protocol, Note: t.Note})
-	}
+	v.Targets = captureTargetViews(c.Targets())
 	if rep := c.Report(); rep != nil {
 		v.Report = captureReportView(rep)
+	}
+	if c.UseData() {
+		v.Data = &CaptureDataView{File: c.File(), Name: vm.DataRequestFor(c.File()), Requests: captureTargetViews(c.DataTargets())}
 	}
 	return v
 }
 
+func captureTargetViews(targets []vm.CaptureTarget) []CaptureTargetView {
+	out := []CaptureTargetView{}
+	for _, t := range targets {
+		out = append(out, CaptureTargetView{Path: t.Path, Name: t.Name, Protocol: t.Protocol, Note: t.Note, Needs: t.Needs})
+	}
+	return out
+}
+
 func captureReportView(rep *vm.SendReport) *CaptureReportView {
-	v := &CaptureReportView{To: rep.To, Dry: rep.Dry, Lines: []CaptureLineView{}, Sent: rep.Sent, Skipped: rep.Skipped, Failed: rep.Failed, Left: rep.Left, Problem: rep.Problem}
+	v := &CaptureReportView{To: rep.To, Dry: rep.Dry, Lines: []CaptureLineView{}, Sent: rep.Sent, Skipped: rep.Skipped, Invalid: rep.Invalid, Failed: rep.Failed, Left: rep.Left, Problem: rep.Problem}
 	for i, l := range rep.Lines {
 		if i == sendLinesShown {
 			v.More = len(rep.Lines) - sendLinesShown
@@ -225,4 +250,31 @@ func (s *RequestService) CaptureCancelSend(node string) {
 // CaptureDismiss closes the report of a send.
 func (s *RequestService) CaptureDismiss(node string) {
 	_ = s.withCapture(node, func(c *vm.Capture) error { c.DismissReport(); return nil })
+}
+
+// CaptureUseAsData saves the recording as a file of the collection when it is not saved (or changed since), then opens
+// the choice of the data file request that reads it: the "capture" event says when, with the view's data. It says why
+// it cannot start.
+func (s *RequestService) CaptureUseAsData(node string) error {
+	return s.withCapture(node, func(c *vm.Capture) error { return c.UseAsData() })
+}
+
+// CaptureUseData points a data file request at the saved recording and opens it. request is the path of one the
+// collection has, or "" to make a new one called name (blank: named after the file). It says why it cannot.
+func (s *RequestService) CaptureUseData(node, request, name string) error {
+	return s.withCapture(node, func(c *vm.Capture) error {
+		if !c.UseData() {
+			return errors.New("there is no saved recording to use as data")
+		}
+		s.app.workspace.UseFileAsData(c.Collection(), c.File(), request, name, func(opened string) {
+			c.CloseData()
+			s.app.emit("open", opened)
+		}, func(err error) { s.app.emit("notice", Notice{Level: "error", Text: vm.ErrorText(err)}) })
+		return nil
+	})
+}
+
+// CaptureCloseData closes the choice of the data file request, leaving the saved file as it is.
+func (s *RequestService) CaptureCloseData(node string) {
+	_ = s.withCapture(node, func(c *vm.Capture) error { c.CloseData(); return nil })
 }

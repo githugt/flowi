@@ -2,7 +2,7 @@
 // this one copy. A node's state is read once, when its panel first asks, and the "capture" event follows it after that.
 import { onEvent } from '$lib/app/events'
 import type { CaptureView } from '$lib/app/types'
-import { RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import { CollectionService, RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
 
 class Captures {
   byNode = $state<Record<string, CaptureView>>({})
@@ -30,6 +30,38 @@ class Captures {
     const v = (await RequestService.CaptureState(node)) as CaptureView | undefined
     if (v && !this.byNode[node]) this.byNode[node] = v
   }
+
+  /** Follows a capture file opened for sending (ReplayOpen): its first view, which later events replace. */
+  open(v: CaptureView) {
+    this.start()
+    if (!this.byNode[v.node]) this.byNode[v.node] = v
+  }
+
+  /** Forgets what was kept for a node, once its dialog is closed. */
+  drop(node: string) {
+    delete this.byNode[node]
+  }
 }
 
 export const captures = new Captures()
+
+/** What the send dialog asks of whatever it sends the messages of: a recording of a feed, or a capture file of the collection. */
+export interface Sender {
+  send(to: string, first: number, dry: boolean): Promise<void>
+  cancel(): Promise<void>
+  dismiss(): Promise<void>
+}
+
+/** The send of a recording kept for the request of `node`. */
+export const recordingSender = (node: string): Sender => ({
+  send: (to, first, dry) => RequestService.CaptureSend(node, to, first, dry),
+  cancel: () => RequestService.CaptureCancelSend(node),
+  dismiss: () => RequestService.CaptureDismiss(node),
+})
+
+/** The send of a capture file opened with ReplayOpen, named by its token. */
+export const fileSender = (token: string): Sender => ({
+  send: (to, first, dry) => CollectionService.ReplaySend(token, to, first, dry),
+  cancel: () => CollectionService.ReplayCancel(token),
+  dismiss: () => CollectionService.ReplayDismiss(token),
+})

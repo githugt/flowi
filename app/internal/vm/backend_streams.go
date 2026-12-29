@@ -14,6 +14,8 @@ import (
 type StreamsBackend interface {
 	// SaveMessages writes messages as a capture file (a CSV) inside the collection and returns its path.
 	SaveMessages(collection model.ID, into string, msgs []flowi.CapturedMessage) (string, error)
+	// ReadMessages reads the messages of a capture file of the collection (relative to its folder).
+	ReadMessages(collection model.ID, from string) ([]flowi.CapturedMessage, error)
 	// PublishMessages sends messages with a message request of the collection, one at a time, in order.
 	PublishMessages(ctx context.Context, o flowi.PublishOptions) (flowi.Replay, error)
 }

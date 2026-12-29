@@ -31,6 +31,8 @@ type RequestsBackend interface {
 	NewDatasetRequest(collection model.ID, path, driver string) (flowi.RequestTarget, error)
 	// NewFileRequest is NewRequest for a data file request of the given format.
 	NewFileRequest(collection model.ID, path, format string) (flowi.RequestTarget, error)
+	// NewFileRequestOver is NewFileRequest for a request that reads file (relative to the collection) of the format.
+	NewFileRequestOver(ctx context.Context, collection model.ID, path, format, file string) (flowi.RequestTarget, error)
 	SeedRequestHooks(t flowi.RequestTarget) error
 	MoveRequest(t flowi.RequestTarget, to model.ID, path string) (flowi.RequestTarget, error)
 	DuplicateRequest(t flowi.RequestTarget, path string) (flowi.RequestTarget, error)

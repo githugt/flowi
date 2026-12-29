@@ -123,6 +123,15 @@ export function CaptureCancelSend(node) {
 }
 
 /**
+ * CaptureCloseData closes the choice of the data file request, leaving the saved file as it is.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function CaptureCloseData(node) {
+    return $Call.ByID(1898623204, node);
+}
+
+/**
  * CaptureDiscard throws the recording away. A file it was saved to stays.
  * @param {string} node
  * @returns {$CancellablePromise<void>}
@@ -239,6 +248,29 @@ export function CaptureStop(node) {
  */
 export function CaptureUndo(node, id) {
     return $Call.ByID(4218064566, node, id);
+}
+
+/**
+ * CaptureUseAsData saves the recording as a file of the collection when it is not saved (or changed since), then opens
+ * the choice of the data file request that reads it: the "capture" event says when, with the view's data. It says why
+ * it cannot start.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function CaptureUseAsData(node) {
+    return $Call.ByID(2490732655, node);
+}
+
+/**
+ * CaptureUseData points a data file request at the saved recording and opens it. request is the path of one the
+ * collection has, or "" to make a new one called name (blank: named after the file). It says why it cannot.
+ * @param {string} node
+ * @param {string} request
+ * @param {string} name
+ * @returns {$CancellablePromise<void>}
+ */
+export function CaptureUseData(node, request, name) {
+    return $Call.ByID(86088931, node, request, name);
 }
 
 /**

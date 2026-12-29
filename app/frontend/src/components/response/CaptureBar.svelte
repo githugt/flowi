@@ -34,6 +34,14 @@
       busy = false
     }
   }
+  // Go saves the recording when it is not saved, then opens the choice of the request: the "capture" event says when.
+  async function useAsData() {
+    try {
+      await RequestService.CaptureUseAsData(node)
+    } catch (e) {
+      ui.fail(e)
+    }
+  }
   async function discard() {
     try {
       await RequestService.CaptureDiscard(node)
@@ -61,6 +69,7 @@
     <span class="grow"></span>
     <Button small disabled={!capture.messages.length} onclick={onedit}>Edit…</Button>
     <Button small disabled={!capture.ticked || !!capture.busy} onclick={onsend}>Send to…</Button>
+    <Button small disabled={!capture.ticked || !!capture.busy} title="Save the messages as a file and choose the data file request that reads it" onclick={useAsData}>Use as data</Button>
     <Button small variant="ghost" onclick={discard}>Discard</Button>
   </div>
   {#if capture.problem}<p class="problem" role="alert">{capture.problem}</p>{/if}

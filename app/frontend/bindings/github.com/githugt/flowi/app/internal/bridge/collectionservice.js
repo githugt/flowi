@@ -257,6 +257,61 @@ export function RemoveDescription(collection, file) {
 }
 
 /**
+ * ReplayCancel stops a send that is under way after the message it is on.
+ * @param {string} token
+ * @returns {$CancellablePromise<void>}
+ */
+export function ReplayCancel(token) {
+    return $Call.ByID(3117675294, token);
+}
+
+/**
+ * ReplayClose closes the file for sending, stopping a send that is under way.
+ * @param {string} token
+ * @returns {$CancellablePromise<void>}
+ */
+export function ReplayClose(token) {
+    return $Call.ByID(892457344, token);
+}
+
+/**
+ * ReplayDismiss closes the report of a send.
+ * @param {string} token
+ * @returns {$CancellablePromise<void>}
+ */
+export function ReplayDismiss(token) {
+    return $Call.ByID(1880206248, token);
+}
+
+/**
+ * ReplayOpen opens the capture file of the collection (relative to its folder) for sending: it reads the messages and
+ * returns the dialog's view, which the "capture" event keeps up to date under its Node. It says why the file cannot be
+ * opened.
+ * @param {string} collection
+ * @param {string} file
+ * @returns {$CancellablePromise<$models.CaptureView>}
+ */
+export function ReplayOpen(collection, file) {
+    return $Call.ByID(2749068380, collection, file).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType13($result);
+    }));
+}
+
+/**
+ * ReplaySend sends the messages of the open file, in order and one at a time, each with the message request to (its path
+ * in the collection), which reads {{payload}}, {{key}}, {{type}} and {{seq}}. first sends only the first this many
+ * (0: all). With dry it lists what would be sent and sends nothing. How it went arrives with the "capture" event.
+ * @param {string} token
+ * @param {string} to
+ * @param {number} first
+ * @param {boolean} dry
+ * @returns {$CancellablePromise<void>}
+ */
+export function ReplaySend(token, to, first, dry) {
+    return $Call.ByID(2347132514, token, to, first, dry);
+}
+
+/**
  * RunChainCleanup runs the cleanup steps of a chain whose try stopped before them, with what the steps that went
  * through produced (the id a create gave, say), so data the try wrote is not left on the server. It runs only the cleanup
  * steps: nothing else is sent again. It answers as TryChain does, the first try's steps with the cleanup's result in place
@@ -277,7 +332,7 @@ export function RemoveDescription(collection, file) {
  */
 export function RunChainCleanup(collection, request, choices, env, confirmed) {
     return $Call.ByID(2348782475, collection, request, choices, env, confirmed).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType14($result);
     }));
 }
 
@@ -327,7 +382,7 @@ export function SetSpecText(collection, name, item, field, value) {
  */
 export function SpecRules(collection) {
     return $Call.ByID(3796917371, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType16($result);
     }));
 }
 
@@ -339,7 +394,7 @@ export function SpecRules(collection) {
  */
 export function SpecTexts(collection, name) {
     return $Call.ByID(1608355920, collection, name).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType17($result);
+        return $$createType18($result);
     }));
 }
 
@@ -373,7 +428,7 @@ export function StopIgnoring(collection, code, file, host) {
  */
 export function TryChain(collection, request, choices, env, confirmed) {
     return $Call.ByID(318620477, collection, request, choices, env, confirmed).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType14($result);
     }));
 }
 
@@ -414,7 +469,7 @@ export function TryChainWrites(collection, request, choices) {
  */
 export function VariableTable(collection, env) {
     return $Call.ByID(1384919361, collection, env).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType19($result);
     }));
 }
 
@@ -432,9 +487,10 @@ const $$createType9 = $models.ChainLook.createFrom;
 const $$createType10 = $models.SecretMovedView.createFrom;
 const $$createType11 = $models.CollectionPage.createFrom;
 const $$createType12 = $models.ChainPlan.createFrom;
-const $$createType13 = $models.ChainTry.createFrom;
-const $$createType14 = $models.PageRule.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = $models.SpecTextView.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = $models.PageVariables.createFrom;
+const $$createType13 = $models.CaptureView.createFrom;
+const $$createType14 = $models.ChainTry.createFrom;
+const $$createType15 = $models.PageRule.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = $models.SpecTextView.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = $models.PageVariables.createFrom;

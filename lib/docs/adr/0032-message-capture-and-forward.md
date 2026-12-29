@@ -30,6 +30,18 @@ and there was no way to send it on, so copying a topic or capturing a queue's tr
   messages of a connection it keeps open itself and lets the person edit them first. They share the file format, the
   credential redaction, the masked-secret skip and the `{{payload}}` literals with capture, forward and replay.
 
+- **A message must suit the destination's type, and Go decides.** A destination whose message is a JSON body takes only
+  messages that are valid JSON; a text one takes anything. The check is made once for each message, before it is sent or
+  counted in a dry run, and the result (`Replay.Invalid`, with the reason) is told apart from a masked secret and from a
+  failed send, so a dry run shows what a real send would skip. The rule is the body kind and no more: a template that
+  wraps `{{payload}}` in a string of a JSON body gets text refused too.
+- **Progress comes from the send**, as the count does for a recording: `OnProgress(done, total)` is called after each
+  message is dealt with, and the app tells the window now and then (not for every message), always at the end.
+- **A saved capture is data like any other CSV.** "Use as data" saves the file when needed and then points a data file
+  request at it (an existing request as an unsaved change, or a new one over the file); nothing new reads captures.
+  Replaying a file from the collection page reads it with `Streams.Messages` and sends it as a recording is sent; a file
+  is a capture when its header holds the capture columns (`IsCaptureFile`).
+
 ## Consequences
 
 - Forwarding to a destination that acknowledges nothing cannot be undone. `--dry` shows the plan first.

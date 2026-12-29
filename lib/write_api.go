@@ -3,6 +3,7 @@
 package flowi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -215,6 +216,20 @@ func (fa Requests) NewFile(collection model.ID, path, format string) (RequestTar
 		return RequestTarget{}, err
 	}
 	return w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", File: &f})
+}
+
+// NewFileOver is NewFile for a request that reads the file given (relative to the collection's folder) instead of the
+// starter's: its query looks at the first table the file has, when the file can be read, so the request runs as it is.
+func (fa Requests) NewFileOver(ctx context.Context, collection model.ID, path, format, file string) (RequestTarget, error) {
+	f, err := StarterFile(format)
+	if err != nil {
+		return RequestTarget{}, err
+	}
+	f.Path = file
+	if tables, err := fa.w.Sending().DataFileTables(ctx, collection, format, file); err == nil && len(tables) > 0 {
+		f.Query = fmt.Sprintf("SELECT * FROM %s LIMIT 10", tables[0].Name)
+	}
+	return fa.w.newBlankRequest(collection, path, model.RequestVersion{Label: "1", File: &f})
 }
 
 // StarterFile is the data file block a new request of format starts with. An unknown format is FLW-DATA-001.

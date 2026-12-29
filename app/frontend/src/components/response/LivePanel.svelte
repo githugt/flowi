@@ -11,9 +11,10 @@
   import CaptureBar from './CaptureBar.svelte'
   import CaptureEditDialog from './CaptureEditDialog.svelte'
   import CaptureSendDialog from './CaptureSendDialog.svelte'
+  import CaptureUseDialog from './CaptureUseDialog.svelte'
   import Icon from '../display/Icon.svelte'
   import { onMount } from 'svelte'
-  import { captures } from '$lib/response/capture.svelte'
+  import { captures, recordingSender } from '$lib/response/capture.svelte'
   import { liveStatus } from '$lib/request/keptopen'
   import { ui } from '$lib/app/ui.svelte'
   import { plural } from '$lib/format/plural'
@@ -24,6 +25,7 @@
   // The recording of this connection (Go keeps it): the bar over the feed, and the two dialogs that work on what it kept.
   onMount(() => void captures.load(node).catch(ui.fail))
   const capture = $derived(captures.byNode[node])
+  const sender = $derived(recordingSender(node))
   let setup = $state(false)
   let dialog = $state<'edit' | 'send' | null>(null)
   const recordTitle = $derived(!capture ? '' : capture.canRecord ? 'Keep the messages that arrive, to edit and send on' : capture.phase === 'idle' ? 'Connect to record what arrives' : 'Discard the recording you have first')
@@ -74,7 +76,8 @@
   {#if capture}
     <CaptureBar {node} {capture} bind:setup onedit={() => (dialog = 'edit')} onsend={() => (dialog = 'send')} />
     {#if capture.phase === 'recorded' && dialog === 'edit'}<CaptureEditDialog {node} {capture} onclose={() => (dialog = null)} onsend={() => (dialog = 'send')} />{/if}
-    {#if capture.phase === 'recorded' && dialog === 'send'}<CaptureSendDialog {node} {capture} onclose={() => (dialog = null)} onedit={() => (dialog = 'edit')} />{/if}
+    {#if capture.phase === 'recorded' && dialog === 'send'}<CaptureSendDialog {capture} {sender} onclose={() => (dialog = null)} onedit={() => (dialog = 'edit')} />{/if}
+    {#if capture.phase === 'recorded' && capture.data}<CaptureUseDialog {node} data={capture.data} />{/if}
   {/if}
   <div class="feed">
     {#if live.dropped}<p class="muted">{plural(live.dropped, 'older message')} no longer held.</p>{/if}

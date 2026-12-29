@@ -318,7 +318,7 @@ export function dependencyText(d: PageDependency): string {
 
 export type PageFile = bridge.PageFile
 export type PageFiles = bridge.PageFiles
-const FILE_KINDS: Record<string, string> = { body: 'request body', upload: 'upload', proto: '.proto file', import: '.proto import folder', data: 'data file' }
+const FILE_KINDS: Record<string, string> = { body: 'request body', upload: 'upload', proto: '.proto file', import: '.proto import folder', data: 'data file', capture: 'recorded messages' }
 export const fileKind = (kind: string): string => FILE_KINDS[kind] ?? kind
 
 /** What a file's state means for the requests that read it. */

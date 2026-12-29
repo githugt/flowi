@@ -21,8 +21,8 @@ export function recordedText(v: Pick<CaptureView, 'count' | 'stoppedText'>): str
 }
 
 /** The line under the title of the edit and send dialogs: "captures/orders.csv · 101 messages · 1 edited · 1 added". */
-export function recordingSummary(v: Pick<CaptureView, 'file' | 'messages' | 'edited' | 'added'>): string {
-  const parts = [plural(v.messages.length, 'message')]
+export function recordingSummary(v: Pick<CaptureView, 'file' | 'count' | 'edited' | 'added'>): string {
+  const parts = [plural(v.count, 'message')]
   if (v.edited) parts.push(`${v.edited} edited`)
   if (v.added) parts.push(`${v.added} added`)
   return [v.file, ...parts].filter(Boolean).join(' · ')
@@ -42,6 +42,7 @@ export function resultText(line: Pick<CaptureLine, 'result' | 'why'>): string {
     case 'sent':
       return 'sent'
     case 'skipped':
+    case 'invalid':
       return `skipped: ${line.why}`
     case 'failed':
       return `failed: ${line.why}`
@@ -53,19 +54,31 @@ export function resultText(line: Pick<CaptureLine, 'result' | 'why'>): string {
 /** The tone of a line: a failure is red, a skipped message a warning, the rest plain. */
 export function resultTone(line: Pick<CaptureLine, 'result'>): 'fail' | 'warn' | 'plain' {
   if (line.result === 'failed') return 'fail'
-  if (line.result === 'skipped' || line.result === 'not') return 'warn'
+  if (line.result === 'skipped' || line.result === 'invalid' || line.result === 'not') return 'warn'
   return 'plain'
 }
 
-/** The one sentence after a send or a dry run: how many went, were skipped and failed. */
-export function reportText(r: Pick<CaptureReport, 'dry' | 'to' | 'sent' | 'skipped' | 'failed' | 'left'>): string {
-  const total = r.sent + r.skipped + r.failed + r.left
+/** The one sentence after a send or a dry run: how many went, were skipped, were not valid for the destination and failed. */
+export function reportText(r: Pick<CaptureReport, 'dry' | 'to' | 'sent' | 'skipped' | 'invalid' | 'failed' | 'left'>): string {
+  const total = r.sent + r.skipped + r.invalid + r.failed + r.left
   const tail: string[] = []
   if (r.skipped) tail.push(`${r.skipped} skipped (holds a masked secret)`)
+  if (r.invalid) tail.push(`${r.invalid} skipped (not valid for the destination)`)
   tail.push(`${r.failed} failed`)
   if (r.left) tail.push(`${r.left} not reached`)
   if (r.dry) return `${r.sent} of ${plural(total, 'message')} would be sent to ${r.to}. ${tail.join(', ')}.`
   return `Sent ${r.sent} of ${total} to ${r.to}. ${tail.join(', ')}.`
+}
+
+/** How far a send has come: "Sent 12 of 100", or "Checked 12 of 100" for a dry run, "" before its size is known. */
+export function progressText(v: Pick<CaptureView, 'busy' | 'sentDone' | 'sentOf'>): string {
+  if (!v.sentOf) return ''
+  return `${v.busy === 'checking' ? 'Checked' : 'Sent'} ${v.sentDone} of ${v.sentOf}`
+}
+
+/** The share of a send that is done, 0 to 100. */
+export function progressPercent(v: Pick<CaptureView, 'sentDone' | 'sentOf'>): number {
+  return v.sentOf ? Math.min(100, Math.round((v.sentDone * 100) / v.sentOf)) : 0
 }
 
 /** One line of a message for a list: the whole text on one line. */

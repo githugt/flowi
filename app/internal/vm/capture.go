@@ -41,6 +41,7 @@ const (
 	SendWould   = "would"   // a dry run: it would be sent
 	SendSent    = "sent"    // it was sent
 	SendSkipped = "skipped" // it holds a masked secret, so it was not sent
+	SendInvalid = "invalid" // it is not valid for what the destination sends (not JSON, for a JSON destination), so it was not sent
 	SendFailed  = "failed"  // the destination did not take it
 	SendNot     = "not"     // the send was stopped before it came to it
 )
@@ -94,15 +95,17 @@ type SendLine struct {
 	Number int
 	Body   string
 	Result string // one of the Send* results
-	Why    string // for a skipped or failed message
+	Why    string // for a skipped, invalid or failed message
 }
 
 // SendReport is how a send, or a dry run, went.
 type SendReport struct {
-	To                          string
-	Dry                         bool
-	Lines                       []SendLine
-	Sent, Skipped, Failed, Left int // Left are the ones not reached because the send was stopped
+	To    string
+	Dry   bool
+	Lines []SendLine
+	// Sent, Skipped (a masked secret), Invalid (not valid for the destination) and Failed count the messages by what
+	// happened to them; Left are the ones not reached because the send was stopped.
+	Sent, Skipped, Invalid, Failed, Left int
 	// Problem is why the send stopped as a whole (the destination could not be found, say); "" when it ran.
 	Problem string
 }
@@ -140,6 +143,8 @@ type Capture struct {
 	busy     string // "saving", "sending" or "checking" while the worker has the messages
 	report   *SendReport
 	cancel   context.CancelFunc
+	progress sendProgress // how far the send that is under way has come
+	useData  bool         // the person asked to use the saved file as data: the choice of the request is open
 
 	onChange []func()
 }
@@ -282,7 +287,7 @@ func (c *Capture) Start(l CaptureLimits) error {
 	}
 	c.limits, c.phase, c.started = l, CaptureRecording, c.now()
 	c.rows, c.nextID, c.stopped, c.binary, c.problem, c.report = nil, 0, "", 0, "", nil
-	c.file, c.rev, c.savedRev, c.busy = "", 0, 0, ""
+	c.file, c.rev, c.savedRev, c.busy, c.useData = "", 0, 0, "", false
 	c.gen++
 	c.live.KeepFull(true)
 	c.scheduleTick()

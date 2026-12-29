@@ -101,6 +101,7 @@ export {
     CallHeader,
     CallPart,
     CallView,
+    CaptureDataView,
     CaptureLineView,
     CaptureMessageView,
     CaptureReportView,

@@ -510,3 +510,5 @@ export type CaptureTarget = bridge.CaptureTargetView
 export type CaptureLine = bridge.CaptureLineView
 
 export type CaptureReport = bridge.CaptureReportView
+
+export type CaptureData = bridge.CaptureDataView

@@ -84,7 +84,7 @@
       {#if after}<Button disabled={!draft.trim()} onclick={() => add(after.id)}>Add after #{after.number}</Button>{/if}
     </div>
   </div>
-  <p class="muted note">Unticked messages are not sent or saved. Text such as <code>{'{{vars.x}}'}</code> is sent as typed, not replaced. The destination has to accept what you write; a dry run lists what would go.</p>
+  <p class="muted note">Unticked messages are not sent or saved. Text such as <code>{'{{vars.x}}'}</code> is sent as typed, not replaced. A message must be valid for the destination's type (JSON for a request that sends JSON); the dry run says if one is not.</p>
   {#if problem || capture.problem}<p class="bad" role="alert">{problem || capture.problem}</p>{/if}
   <div class="foot">
     <span class="save">

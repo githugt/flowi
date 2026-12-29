@@ -164,10 +164,13 @@ func reportReplay(w io.Writer, r flowi.Replay, dry bool) error {
 	if len(r.Skipped) > 0 {
 		fmt.Fprintf(w, "Not sent, they carry a masked secret: %v\n", r.Skipped)
 	}
+	for _, f := range r.Invalid {
+		fmt.Fprintf(w, "Message %d not sent, not valid for the destination: %s\n", f.Seq, f.Reason)
+	}
 	for _, f := range r.Failed {
 		fmt.Fprintf(w, "Message %d failed: %s\n", f.Seq, f.Reason)
 	}
-	if len(r.Failed) > 0 {
+	if len(r.Failed) > 0 || len(r.Invalid) > 0 {
 		return Exit(ExitFailed)
 	}
 	return nil
