@@ -111,5 +111,13 @@ func (s *Specs) PreviewSpecUpdate(model.ID, string, []byte) (flowi.ImportPlan, e
 	return flowi.ImportPlan{}, errMadeUp
 }
 
+// SyncSpec is not available here.
+func (s *Specs) SyncSpec(model.ID, string, []byte) (flowi.SpecSync, error) {
+	return flowi.SpecSync{}, errMadeUp
+}
+
+// ApplySpecSync is not available here.
+func (s *Specs) ApplySpecSync(flowi.SpecSync, bool) error { return errMadeUp }
+
 // ApplyImport is not available here.
 func (s *Specs) ApplyImport(flowi.ImportPlan, flowi.ApplyOptions) error { return errMadeUp }

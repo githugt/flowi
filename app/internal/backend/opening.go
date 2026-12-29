@@ -175,6 +175,24 @@ func (o *Opening) PreviewSpecUpdate(collection model.ID, name string, data []byt
 	return ws.Specs().PreviewUpdate(collection, name, data)
 }
 
+// SyncSpec is flowi.Specs.Sync.
+func (o *Opening) SyncSpec(collection model.ID, name string, next []byte) (flowi.SpecSync, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.SpecSync{}, err
+	}
+	return ws.Specs().Sync(collection, name, next)
+}
+
+// ApplySpecSync is flowi.Specs.ApplySync.
+func (o *Opening) ApplySpecSync(s flowi.SpecSync, confirmed bool) error {
+	ws, err := o.ready()
+	if err != nil {
+		return err
+	}
+	return ws.Specs().ApplySync(s, confirmed)
+}
+
 // ApplyImport is flowi.Imports.Apply.
 func (o *Opening) ApplyImport(p flowi.ImportPlan, opts flowi.ApplyOptions) error {
 	ws, err := o.ready()

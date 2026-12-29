@@ -265,6 +265,22 @@ keeping what you edited in them. Without it the command exits 1 when a change is
 it. `--output json` gives the same as data. Defaults, descriptions, examples and servers are not compared, because they
 break no caller.
 
+Either description can be Swagger 2.0: it is converted to OpenAPI 3 in memory, as the importer does, to compare, and no
+file of yours is changed. Vendor extensions and OAuth flows are not compared.
+
+In the app, a kept description on the collection page (Documents) has two actions:
+
+- **Check for changes…** only reads. It compares a newer file or address with the kept copy and shows the review; nothing
+  is prepared to write.
+- **Update from spec…** shows the same review, then writes it.
+
+The review lists every change sorted breaking, then safe, then info (grouped by operation), with chips to show one kind.
+Choosing a change shows what it reaches: requests, flow steps and hooks, each marked "sure", or "might" when the value is
+a `{{template}}`. "If you update" says which description is replaced, how many requests are refreshed, added and removed,
+how many files are written, and how many requests and flows the breaking changes reach. An update with a breaking change
+needs the box "I have read the N breaking changes" ticked first (the button is red until then); with nothing breaking it
+is the usual button. The arrow keys move through the changes and Space ticks the box.
+
 ## Designing an API from its description
 
 Write or change the OpenAPI description first, and the rest follows from it:

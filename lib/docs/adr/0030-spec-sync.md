@@ -37,6 +37,15 @@ not say, for a person deciding whether to update, *what kind* of change each one
   3-way merge, so edits are kept) and writes nothing. `Specs.ApplySync` refuses unless it is told, with `confirmed`, that
   the changes were looked at; the CLI's `--apply` is that. The overlays and the edits Flowi saved are laid over both
   descriptions, so only what the owner changed is reported.
+- **Swagger 2.0 is converted in memory on both sides.** `openapi.ToOpenAPI3` is what the importer already did before it
+  read a Swagger document; `Sync` runs both descriptions through it before the diff, and overlays are applied to the
+  description as written (before the conversion), so a collection imported from Swagger can be synced. Nothing on disk is
+  converted. The plan of a sync is the one `Specs.PreviewUpdate` makes (it also reads the files kept beside the
+  description), so what a sync writes is what Update from spec writes.
+- **The app shows the same thing as a review.** Collection page, Documents: "Check for changes…" (read only) and "Update
+  from spec…" open one dialog: the changes sorted breaking, safe, info, what each reaches, and an "If you update" summary.
+  The app's `ApplySpecUpdate` refuses a newer description with breaking changes unless it is told they were read
+  (the tick), then writes through `ApplySync`.
 
 ## Consequences
 

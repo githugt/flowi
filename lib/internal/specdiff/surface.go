@@ -79,7 +79,8 @@ func httpMethods() []string {
 // maxDepth bounds how deep a schema is followed, so a recursive one ends.
 const maxDepth = 8
 
-// Parse reduces a description (YAML or JSON) to its surface. A Swagger 2.0 document is ErrNotOpenAPI: convert it first.
+// Parse reduces an OpenAPI 3 description (YAML or JSON) to its surface. Any other document, a Swagger 2.0 one included, is
+// ErrNotOpenAPI: openapi.ToOpenAPI3 converts a Swagger one first.
 func Parse(data []byte) (Surface, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal(data, &doc); err != nil {
