@@ -60,16 +60,33 @@ type SpecHit struct {
 type SpecSync struct {
 	Name       string
 	Collection model.ID
-	Changes    []SpecChange
-	Breaking   int
-	Safe       int
-	Info       int
-	Hits       []SpecHit
+	// FromVersion and ToVersion are the info.version of the kept description and of the new one, as each writes it. Either
+	// is "" when that description gives none, so a caller that shows "1.0 → 1.1" shows it only when both are known.
+	FromVersion string
+	ToVersion   string
+	Changes     []SpecChange
+	Breaking    int
+	Safe        int
+	Info        int
+	Hits        []SpecHit
 	// Requests and Flows are the paths of those a breaking change reaches, sorted.
 	Requests []string
 	Flows    []string
 	// Plan is what ApplySync writes: the new description, and the requests updated from it with what was edited kept.
 	Plan ImportPlan
+}
+
+// Title is the name of the description with its version, for a heading: "petstore 1.0 → 1.1" when the version changed,
+// "petstore 1.0" when it did not, and only "petstore" when either description gives none, as an arrow from or to nothing
+// says nothing.
+func (s SpecSync) Title() string {
+	switch {
+	case s.FromVersion == "" || s.ToVersion == "":
+		return s.Name
+	case s.FromVersion == s.ToVersion:
+		return s.Name + " " + s.FromVersion
+	}
+	return s.Name + " " + s.FromVersion + " → " + s.ToVersion
 }
 
 // Sync compares the kept description called name with next, a newer version of it, and says what that does to the
@@ -120,7 +137,7 @@ func (fa Specs) Sync(collection model.ID, name string, next []byte) (SpecSync, e
 	hits := specimpact.Find(w.collections, collection, changes)
 	w.mu.RUnlock()
 
-	out := SpecSync{Name: name, Collection: collection, Plan: plan}
+	out := SpecSync{Name: name, Collection: collection, Plan: plan, FromVersion: specdiff.Version(oldData), ToVersion: specdiff.Version(newData)}
 	out.Breaking, out.Safe, out.Info = specdiff.Counts(changes)
 	for _, c := range changes {
 		out.Changes = append(out.Changes, SpecChange{Kind: c.Kind, Severity: c.Severity, Operation: c.Operation, ID: c.ID, Part: c.Part,

@@ -304,3 +304,54 @@ func TestSync_Given_no_name_and_one_kept_description_Then_it_is_the_one_compared
 		t.Errorf("err %v name %q changes %d", err, s.Name, len(s.Changes))
 	}
 }
+
+func TestSync_Given_a_newer_description_with_another_version_When_asked_Then_both_versions_are_reported(t *testing.T) {
+	// Before: the result named the description only, so a review could not say which version it moved to.
+	w, c := syncedCollection(t)
+	next := strings.Replace(string(newerPetstore(t)), "  version: 1.4.0\n", "  version: 1.5.0\n", 1)
+
+	s, err := w.Specs().Sync(c, keptName, []byte(next))
+
+	if err != nil || s.FromVersion != "1.4.0" || s.ToVersion != "1.5.0" {
+		t.Errorf("err %v, versions %q to %q; want 1.4.0 to 1.5.0", err, s.FromVersion, s.ToVersion)
+	}
+}
+
+func TestSync_Given_a_swagger_2_description_When_asked_Then_its_version_is_read_too(t *testing.T) {
+	// Before: n/a. A Swagger description is converted to compare, and the version must survive the reading.
+	w, c := swaggerCollection(t)
+
+	s, err := w.Specs().Sync(c, "", newerSwagger(t))
+
+	if err != nil || s.FromVersion != "1.0" || s.ToVersion != "1.0" {
+		t.Errorf("err %v, versions %q to %q; want 1.0 to 1.0", err, s.FromVersion, s.ToVersion)
+	}
+}
+
+func TestSync_Given_a_newer_description_without_a_version_When_asked_Then_its_version_is_empty(t *testing.T) {
+	// Before: n/a. A description may give no version, and a caller must be able to tell.
+	w, c := syncedCollection(t)
+	next := strings.Replace(string(newerPetstore(t)), "  version: 1.4.0\n", "", 1)
+
+	s, err := w.Specs().Sync(c, keptName, []byte(next))
+
+	if err != nil || s.FromVersion != "1.4.0" || s.ToVersion != "" {
+		t.Errorf("err %v, versions %q to %q; want 1.4.0 to empty", err, s.FromVersion, s.ToVersion)
+	}
+}
+
+func TestSpecSyncTitle_Given_versions_Then_the_arrow_is_shown_only_when_both_are_known_and_differ(t *testing.T) {
+	// Before: n/a. A heading showed the name only.
+	for _, tc := range []struct{ from, to, want string }{
+		{"1.0", "1.1", "petstore 1.0 → 1.1"},
+		{"1.0", "1.0", "petstore 1.0"},
+		{"1.0", "", "petstore"},
+		{"", "1.1", "petstore"},
+		{"", "", "petstore"},
+	} {
+		got := SpecSync{Name: "petstore", FromVersion: tc.from, ToVersion: tc.to}.Title()
+		if got != tc.want {
+			t.Errorf("from %q to %q: Title = %q, want %q", tc.from, tc.to, got, tc.want)
+		}
+	}
+}

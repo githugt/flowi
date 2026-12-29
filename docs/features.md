@@ -262,17 +262,24 @@ the request is sent.
 
 Nothing is written until you add `--apply`, which keeps the new description and brings the requests up to date,
 keeping what you edited in them. Without it the command exits 1 when a change is breaking, so a pipeline can stop on
-it. `--output json` gives the same as data. Defaults, descriptions, examples and servers are not compared, because they
+it. `--output json` gives the same as data. The summary line names the versions the descriptions give themselves
+(`info.version`), `pets 1.0 → 1.1: 1 breaking, 0 safe, 0 info`, and the JSON has them as `from_version` and
+`to_version`; both are empty, and the line has no arrow, when a description gives none. Defaults, descriptions, examples and servers are not compared, because they
 break no caller.
 
 Either description can be Swagger 2.0: it is converted to OpenAPI 3 in memory, as the importer does, to compare, and no
 file of yours is changed. Vendor extensions and OAuth flows are not compared.
 
-In the app, a kept description on the collection page (Documents) has two actions:
+In the app, a kept description has two actions on the collection page (Documents) and in the Manager's list of a
+collection's specs:
 
 - **Check for changes…** only reads. It compares a newer file or address with the kept copy and shows the review; nothing
   is prepared to write.
 - **Update from spec…** shows the same review, then writes it.
+
+The review is headed with the versions, "petstore 1.0 → 1.1" (the kept copy's `info.version`, then the newer one's), and
+the last step says them again: "Updated petstore 1.0 → 1.1 from petstore-1.1.yaml." With either version unknown it is the
+name alone.
 
 The review lists every change sorted breaking, then safe, then info (grouped by operation), with chips to show one kind.
 Choosing a change shows what it reaches: requests, flow steps and hooks, each marked "sure", or "might" when the value is

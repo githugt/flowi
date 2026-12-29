@@ -393,3 +393,32 @@ func TestManagerService_ApplySpecUpdate_Given_a_source_other_than_the_previewed_
 		t.Fatalf("the previewed source should still apply: err %v wrote %v", err, specs.syncWrote)
 	}
 }
+
+func TestManagerService_PreviewSpecUpdate_Given_both_versions_Then_the_heading_and_the_done_sentence_name_them(t *testing.T) {
+	// Before: the heading was the description's name alone, and the sentence after an update did not say which version it
+	// moved to.
+	sync := breakingSync()
+	sync.FromVersion, sync.ToVersion = "1.0", "1.1"
+	specs := &fakeSpecs{sync: sync}
+	_, _, _, app, _ := openLoginOptions(t, bridge.WithSpecOverlays(specs))
+
+	got, err := app.Manager().PreviewSpecUpdate("C1", "pets", newerSpec(t))
+
+	if err != nil || got.Review.Heading != "pets 1.0 → 1.1" || !strings.HasPrefix(got.Review.Done, "Updated pets 1.0 → 1.1 from pets-v2.yaml. ") {
+		t.Errorf("err %v heading %q done %q", err, got.Review.Heading, got.Review.Done)
+	}
+}
+
+func TestManagerService_CheckSpecChanges_Given_a_version_that_is_unknown_Then_the_heading_is_the_name_without_an_arrow(t *testing.T) {
+	// Before: n/a. A description may give no version, and "pets 1.0 → " would be a heading with nothing after the arrow.
+	sync := breakingSync()
+	sync.FromVersion = "1.0"
+	specs := &fakeSpecs{sync: sync}
+	_, _, _, app, _ := openLoginOptions(t, bridge.WithSpecOverlays(specs))
+
+	got, err := app.Manager().CheckSpecChanges("C1", "pets", newerSpec(t))
+
+	if err != nil || got.Review.Heading != "pets" || !strings.HasPrefix(got.Review.Done, "Updated from pets-v2.yaml. ") {
+		t.Errorf("err %v heading %q done %q", err, got.Review.Heading, got.Review.Done)
+	}
+}

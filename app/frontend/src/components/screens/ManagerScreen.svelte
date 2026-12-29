@@ -119,6 +119,7 @@
   // The specs each collection keeps (imported OpenAPI documents), for Update from spec.
   let specs = $state<Record<string, KeptSpec[]>>({})
   let updating = $state<{ collection: string; spec: KeptSpec } | null>(null)
+  let comparing = $state<{ collection: string; spec: KeptSpec } | null>(null)
   $effect(() => {
     for (const c of view.collections) {
       if (c.missing) continue
@@ -130,6 +131,7 @@
 </script>
 
 {#if updating}<SpecUpdateDialog collection={updating.collection} spec={updating.spec} onclose={() => (updating = null)} />{/if}
+{#if comparing}<SpecUpdateDialog mode="check" collection={comparing.collection} spec={comparing.spec} onclose={() => (comparing = null)} />{/if}
 <ScreenPage>
   {#if view.error}<p class="err">{view.error}</p>{/if}
   <h3>Collections <Button small onclick={() => (ui.newCollection = true)}>New collection…</Button></h3>
@@ -158,6 +160,7 @@
         <div class="line spec">
           <span>Spec <code>{k.spec}</code>{#if k.overlays.length}<span class="muted">{` · OpenAPI Overlays: ${k.overlays.join(', ')}`}</span>{/if}</span>
           <span class="spacer"></span>
+          <Button title="Compare a newer version of this document with the kept copy: what changed, what breaks and what it reaches. Nothing is written" onclick={() => (comparing = { collection: c.id, spec: k })}>Check for changes…</Button>
           <Button onclick={() => (updating = { collection: c.id, spec: k })}>Update from spec…</Button>
         </div>
       {/each}

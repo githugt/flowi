@@ -42,8 +42,15 @@ not say, for a person deciding whether to update, *what kind* of change each one
   description as written (before the conversion), so a collection imported from Swagger can be synced. Nothing on disk is
   converted. The plan of a sync is the one `Specs.PreviewUpdate` makes (it also reads the files kept beside the
   description), so what a sync writes is what Update from spec writes.
-- **The app shows the same thing as a review.** Collection page, Documents: "Check for changes…" (read only) and "Update
-  from spec…" open one dialog: the changes sorted breaking, safe, info, what each reaches, and an "If you update" summary.
+- **A sync says which versions it compares.** `SpecSync.FromVersion` and `ToVersion` are the `info.version` of the kept
+  description and of the new one (after the overlays, before the conversion: Swagger 2.0 keeps it in the same place),
+  read from the document's syntax tree so that `version: 1.0` written without quotes stays "1.0" and not the number 1.
+  Either is empty when the description gives none or gives something that is not a plain value. `SpecSync.Title()` makes
+  the heading, "petstore 1.0 → 1.1", with no arrow when either is unknown and no arrow when they are the same; the
+  CLI summary, the JSON (`from_version`, `to_version`) and the app's review (`SpecReviewView.Heading`, built in Go; the
+  screen only shows it) all use it. This is additive: nothing that read a `SpecSync` changes.
+- **The app shows the same thing as a review.** Collection page, Documents, and the Manager's list of a collection's
+  specs: "Check for changes…" (read only) and "Update from spec…" open one dialog: the changes sorted breaking, safe, info, what each reaches, and an "If you update" summary.
   The app's `ApplySpecUpdate` refuses a newer description with breaking changes unless it is told they were read
   (the tick), then writes through `ApplySync`.
 

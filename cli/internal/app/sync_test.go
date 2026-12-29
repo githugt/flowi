@@ -102,3 +102,19 @@ func TestSync_Given_json_output_Then_it_has_the_changes_and_the_flows_reached(t 
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 }
+
+func TestSync_Given_a_newer_description_with_a_new_version_Then_the_summary_line_and_the_json_say_both(t *testing.T) {
+	// Before: the summary said only the name of the description, so a pipeline log did not say which version it saw.
+	e, newer := syncEnv(t)
+	writeFile(t, newer, strings.Replace(strings.Replace(petsSpec, "FIELD", "label", 1), "version: 1.0.0", "version: 1.1.0", 1))
+
+	_, out, errOut := e.run(context.Background(), "sync", newer, "--collection", "Tools")
+	_, js, _ := e.run(context.Background(), "sync", newer, "--collection", "Tools", "--output", "json")
+
+	if !strings.Contains(out, "pets 1.0.0 → 1.1.0: 1 breaking") {
+		t.Errorf("summary line has no versions\nstdout: %s\nstderr: %s", out, errOut)
+	}
+	if !strings.Contains(js, `"from_version": "1.0.0"`) || !strings.Contains(js, `"to_version": "1.1.0"`) {
+		t.Errorf("json has no versions: %s", js)
+	}
+}

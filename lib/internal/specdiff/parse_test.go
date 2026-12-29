@@ -187,3 +187,22 @@ components:
 		t.Errorf("changes = %v, want one removal of name", texts(got))
 	}
 }
+
+func TestVersion_Given_descriptions_Then_it_is_info_version_as_written_or_empty_when_there_is_none(t *testing.T) {
+	// Before: nothing read the version a description gives itself, so a review could not say "1.0 → 1.1".
+	for name, tc := range map[string]struct{ doc, want string }{
+		"openapi 3, quoted":      {"openapi: 3.0.3\ninfo: {title: t, version: '1.0'}\n", "1.0"},
+		"swagger 2":              {"swagger: '2.0'\ninfo: {title: t, version: 2.1.0}\n", "2.1.0"},
+		"a number without quote": {"openapi: 3.0.3\ninfo:\n  title: t\n  version: 1.0\n", "1.0"},
+		"an integer":             {"openapi: 3.0.3\ninfo:\n  title: t\n  version: 2\n", "2"},
+		"json":                   {`{"openapi":"3.1.0","info":{"title":"t","version":"2024-05-01"}}`, "2024-05-01"},
+		"no version":             {"openapi: 3.0.3\ninfo: {title: t}\n", ""},
+		"no info":                {"openapi: 3.0.3\npaths: {}\n", ""},
+		"a list":                 {"openapi: 3.0.3\ninfo: {title: t, version: [1]}\n", ""},
+		"not a document":         {"{: [", ""},
+	} {
+		if got := Version([]byte(tc.doc)); got != tc.want {
+			t.Errorf("%s: Version = %q, want %q", name, got, tc.want)
+		}
+	}
+}

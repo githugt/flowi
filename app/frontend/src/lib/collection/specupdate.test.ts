@@ -8,6 +8,7 @@ const change = (severity: string, operation: string, reach: SpecReach[] = []): S
 }
 const review = (changes: SpecChangeItem[], p: Partial<SpecReview> = {}): SpecReview => ({
   compared: true,
+  heading: 'pets',
   breaking: changes.filter((c) => c.severity === 'breaking').length,
   safe: changes.filter((c) => c.severity === 'safe').length,
   info: changes.filter((c) => c.severity === 'info').length,
