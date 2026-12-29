@@ -82,8 +82,8 @@ func TestMCP_Given_scripted_stdin_Then_the_tools_work_and_no_secret_is_in_the_ou
 	if strings.Contains(raw, demoPassword) {
 		t.Fatalf("the password is in the output:\n%s", raw)
 	}
-	if n := len(reply(replies, 2)["result"].(map[string]any)["tools"].([]any)); n != 6 {
-		t.Errorf("%d tools: flowi_read and the run and quality tools were expected", n)
+	if n := len(reply(replies, 2)["result"].(map[string]any)["tools"].([]any)); n != 8 {
+		t.Errorf("%d tools: flowi_read, the run tools (send, run_flow, explain, diff) and the quality tools were expected", n)
 	}
 	if text, isErr := textOf(t, reply(replies, 4)); isErr || !strings.Contains(text, `"http_status":200`) || !strings.Contains(text, "token") {
 		t.Errorf("send: %v %s", isErr, text)
