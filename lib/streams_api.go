@@ -135,7 +135,7 @@ func (fa Streams) Capture(ctx context.Context, o CaptureOptions) (Capture, error
 		return out, errors.New(out.Problems[0])
 	}
 	if o.Into != "" {
-		file, err := fa.write(target, o.Into, out.Messages)
+		file, err := fa.Save(target.Collection, o.Into, out.Messages)
 		if err != nil {
 			return out, err
 		}
@@ -160,9 +160,12 @@ func captureColumns() []string {
 	return []string{"seq", "at", "type", "key", "partition", "offset", "headers", "body"}
 }
 
-// write puts the messages in a CSV file inside the collection, leaving out what is named like a credential.
-func (fa Streams) write(t RequestTarget, into string, msgs []CapturedMessage) (string, error) {
-	file, err := fa.collectionFile(t.Collection, into)
+// Save writes messages as a capture file inside the collection (a CSV, as Capture writes with Into): for messages that
+// were kept some other way, or changed after they were captured. into is relative to the collection's folder and is
+// refused when it leaves it. A header or a JSON field named like a credential is written as "(redacted)". It returns
+// the path of the file.
+func (fa Streams) Save(collection model.ID, into string, msgs []CapturedMessage) (string, error) {
+	file, err := fa.collectionFile(collection, into)
 	if err != nil {
 		return "", err
 	}
@@ -294,6 +297,29 @@ func (fa Streams) Forward(ctx context.Context, o ForwardOptions) (Capture, Repla
 	}
 	r, err := fa.publish(ctx, target, c.Messages, ReplayOptions{Env: o.Capture.Env, Dry: o.Dry})
 	return c, r, err
+}
+
+// PublishOptions say which messages to send, and where.
+type PublishOptions struct {
+	// Collection is the id of the collection that holds the request To.
+	Collection model.ID
+	// To is the message request that sends each message, as in ReplayOptions.
+	To  string
+	Env string
+	// Messages are sent in the order given; one that carries a masked secret is skipped, as Forward does.
+	Messages []CapturedMessage
+	// Dry says what would be sent and sends nothing.
+	Dry bool
+}
+
+// Publish sends messages the caller holds (for instance ones it let the person edit) with a message request, one at a
+// time, in order. It is Replay without the file.
+func (fa Streams) Publish(ctx context.Context, o PublishOptions) (Replay, error) {
+	target, err := fa.w.Requests().Find(o.To, string(o.Collection))
+	if err != nil {
+		return Replay{}, err
+	}
+	return fa.publish(ctx, target, o.Messages, ReplayOptions{Env: o.Env, Dry: o.Dry})
 }
 
 func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []CapturedMessage, o ReplayOptions) (Replay, error) {

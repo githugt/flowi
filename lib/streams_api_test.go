@@ -325,3 +325,62 @@ func TestStreamsCapture_Given_on_message_Then_each_message_is_handed_over_as_it_
 		t.Fatalf("err %v live %v", err, live)
 	}
 }
+
+func TestStreamsPublish_Given_messages_the_caller_holds_When_one_carries_a_mask_Then_the_rest_arrive_in_order_and_it_is_skipped(t *testing.T) {
+	// Before: only messages just listened to, or in a file, could be sent; ones changed after capture could not.
+	to := newSink(t)
+	w := streamWorkspace(t, map[string]string{"publish": publishRequest(to.URL)})
+	id := w.Collections().List()[0].Manifest.ID
+	msgs := []CapturedMessage{{Seq: 1, Body: "first"}, {Seq: 2, Body: "has •••••• in it"}, {Seq: 3, Body: "third"}}
+
+	r, err := w.Streams().Publish(context.Background(), PublishOptions{Collection: id, To: "publish", Messages: msgs})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	to.waitFor(t, 2)
+	if r.Sent != 2 || !slices.Equal(r.Skipped, []int{2}) || !slices.Equal(to.texts(), []string{"first", "third"}) {
+		t.Fatalf("sent %d skipped %v got %q", r.Sent, r.Skipped, to.texts())
+	}
+}
+
+func TestStreamsPublish_Given_dry_When_publishing_Then_it_counts_what_would_go_and_sends_nothing(t *testing.T) {
+	to := newSink(t)
+	w := streamWorkspace(t, map[string]string{"publish": publishRequest(to.URL)})
+	id := w.Collections().List()[0].Manifest.ID
+
+	r, err := w.Streams().Publish(context.Background(), PublishOptions{Collection: id, To: "publish", Dry: true, Messages: []CapturedMessage{{Seq: 1, Body: "a"}}})
+
+	if err != nil || r.Sent != 1 || len(to.texts()) != 0 {
+		t.Fatalf("err %v sent %d, the destination got %q", err, r.Sent, to.texts())
+	}
+}
+
+func TestStreamsSave_Given_edited_messages_When_saved_Then_replay_reads_the_file_back_and_no_credential_is_in_it(t *testing.T) {
+	// Before: a capture file could only be written by a capture, so an edited set could not be kept.
+	to := newSink(t)
+	w := streamWorkspace(t, map[string]string{"publish": publishRequest(to.URL)})
+	id := w.Collections().List()[0].Manifest.ID
+
+	file, err := w.Streams().Save(id, "captures/edited.csv", []CapturedMessage{{Seq: 1, Body: `{"id":1}`}, {Seq: 2, Body: `{"id":2,"token":"typed-tok"}`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, replayErr := w.Streams().Replay(context.Background(), ReplayOptions{From: "captures/edited.csv", To: "publish"})
+
+	data, _ := os.ReadFile(file)
+	if replayErr != nil || r.Sent != 2 || strings.Contains(string(data), "typed-tok") {
+		t.Fatalf("replay %v sent %d, file:\n%s", replayErr, r.Sent, data)
+	}
+}
+
+func TestStreamsSave_Given_a_file_outside_the_collection_When_saved_Then_it_is_refused(t *testing.T) {
+	w := streamWorkspace(t, map[string]string{})
+	id := w.Collections().List()[0].Manifest.ID
+
+	_, err := w.Streams().Save(id, "../escape.csv", []CapturedMessage{{Seq: 1, Body: "a"}})
+
+	if !errors.Is(err, ErrStreamPath) {
+		t.Fatalf("err %v", err)
+	}
+}

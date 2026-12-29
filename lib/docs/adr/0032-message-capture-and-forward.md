@@ -26,6 +26,10 @@ and there was no way to send it on, so copying a topic or capturing a queue's tr
 - **Forward listens, then sends**, rather than streaming through. That bounds it, keeps the order, makes `--dry` possible and
   keeps the two requests' failures apart; a continuous relay is a different tool.
 
+- **Messages a caller holds can be saved and sent** (`Streams.Save`, `Streams.Publish`), for the app, which records the
+  messages of a connection it keeps open itself and lets the person edit them first. They share the file format, the
+  credential redaction, the masked-secret skip and the `{{payload}}` literals with capture, forward and replay.
+
 ## Consequences
 
 - Forwarding to a destination that acknowledges nothing cannot be undone. `--dry` shows the plan first.

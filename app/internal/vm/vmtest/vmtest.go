@@ -43,6 +43,8 @@ type StoredEdit struct {
 // recorded in Calls. mu guards every field: the worker Calls it from other
 // goroutines.
 type Backend struct {
+	Streams // saving and sending recorded messages (streams.go)
+
 	Mu                sync.Mutex         // guards every field; tests lock it to change state mid-test
 	FieldList         []flowi.Completion // what ResponseFields returns
 	KeptList          []flowi.KeptName   // what KeptNames returns

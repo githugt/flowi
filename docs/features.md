@@ -96,6 +96,29 @@ credentials, and for which messages (its `match`). Three commands decide what to
 Forward sends after listening, not at the same time, so what it copies is bounded by `--max` and `--for`. Nothing here
 acknowledges or removes a message from a queue beyond what the listening request itself does.
 
+### In the app
+
+A message request that can be kept open (WebSocket, event stream, MQTT, NATS) has a live feed: *Connect and keep open*
+shows what arrives. **Record…** in the feed's header keeps a set of those messages:
+
+- **Record…** opens a bar over the feed (the messages keep arriving while you set it up): stop after a number of messages,
+  after a number of seconds, or when the connection ends, and optionally save the messages as a CSV in the collection
+  (`captures/<request>.csv` is suggested). While it records, the bar shows the count and the time against their limits, with
+  **Stop**. It records what the connection you already have open receives from then on, so it opens nothing new and the
+  request's own receive count does not end it. Only text is kept: a message that is not text is counted and left out.
+- **Edit…** lists what was recorded. Untick a message to leave it out of what is sent and saved, delete it, change its text
+  in place (an edited message is marked, with *Undo*) or add messages of your own, at the end or after a message. The
+  list belongs to the recording, so closing the window loses nothing; **Save** writes the ticked messages to a file in the
+  collection (a credential-named field is written as `(redacted)`, as with the command line) and says when the list has
+  changed since.
+- **Send to…** sends the ticked messages, in order and one at a time, with another message request of the collection (one
+  that has a message to send; it reads `{{payload}}`, `{{key}}`, `{{type}}` and `{{seq}}`, and a request that ignores
+  `{{payload}}` is flagged). **Dry run** is on until you turn it off: it lists each message and what would happen to it,
+  and sends nothing. A message that holds a masked secret is skipped and listed. After a real send the dialog says how many
+  were sent, skipped and failed, and why.
+- **Discard** throws the recording away; a file it was saved to stays where it is. Text such as `{{vars.x}}` in a message is
+  sent as typed, not replaced.
+
 ## Replayer
 
 The replayer serves your saved responses as a local API, so a front end can work before the back end exists. Point it at

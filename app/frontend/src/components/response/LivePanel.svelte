@@ -8,12 +8,25 @@
   import AreaField from '../ui/AreaField.svelte'
   import Button from '../ui/Button.svelte'
   import MessageFeed from './MessageFeed.svelte'
+  import CaptureBar from './CaptureBar.svelte'
+  import CaptureEditDialog from './CaptureEditDialog.svelte'
+  import CaptureSendDialog from './CaptureSendDialog.svelte'
+  import Icon from '../display/Icon.svelte'
+  import { onMount } from 'svelte'
+  import { captures } from '$lib/response/capture.svelte'
   import { liveStatus } from '$lib/request/keptopen'
   import { ui } from '$lib/app/ui.svelte'
   import { plural } from '$lib/format/plural'
   import type { LiveView } from '$lib/app/types'
 
   let { live, node, onback }: { live: LiveView; node: string; onback: () => void } = $props()
+
+  // The recording of this connection (Go keeps it): the bar over the feed, and the two dialogs that work on what it kept.
+  onMount(() => void captures.load(node).catch(ui.fail))
+  const capture = $derived(captures.byNode[node])
+  let setup = $state(false)
+  let dialog = $state<'edit' | 'send' | null>(null)
+  const recordTitle = $derived(!capture ? '' : capture.canRecord ? 'Keep the messages that arrive, to edit and send on' : capture.phase === 'idle' ? 'Connect to record what arrives' : 'Discard the recording you have first')
 
   let draft = $state('')
   // The request's own message starts the box, once for each connection, when the box is still empty.
@@ -50,6 +63,7 @@
     <span class="status" role="status">{liveStatus(live)}</span>
     <span class="spacer"></span>
     {#if live.messages.length}<Button small variant="ghost" title="Empty the list; the connection stays" onclick={() => RequestService.LiveClear(node)}>Clear</Button>{/if}
+    {#if capture}<Button small disabled={!capture.canRecord || setup} title={recordTitle} onclick={() => (setup = true)}><span class="rec"><Icon name="record" size="sm" /></span> Record…</Button>{/if}
     {#if open || live.state === 'connecting'}
       <Button small onclick={() => RequestService.LiveDisconnect(node)}>Disconnect</Button>
     {:else}
@@ -57,6 +71,11 @@
       <Button small variant="ghost" onclick={onback}>Back to the response</Button>
     {/if}
   </header>
+  {#if capture}
+    <CaptureBar {node} {capture} bind:setup onedit={() => (dialog = 'edit')} onsend={() => (dialog = 'send')} />
+    {#if capture.phase === 'recorded' && dialog === 'edit'}<CaptureEditDialog {node} {capture} onclose={() => (dialog = null)} onsend={() => (dialog = 'send')} />{/if}
+    {#if capture.phase === 'recorded' && dialog === 'send'}<CaptureSendDialog {node} {capture} onclose={() => (dialog = null)} onedit={() => (dialog = 'edit')} />{/if}
+  {/if}
   <div class="feed">
     {#if live.dropped}<p class="muted">{plural(live.dropped, 'older message')} no longer held.</p>{/if}
     {#if messages.length}
@@ -87,6 +106,7 @@
   .dot.open { background: var(--ok); }
   .dot.connecting { background: var(--warn); }
   .dot.ended { background: var(--fail); }
+  .rec { color: var(--fail); }
   .feed { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
   .pad { padding: var(--sp-2-5); margin: 0; }
   .composer { border-top: 1px solid var(--line); padding: var(--sp-2) var(--sp-2-5); display: flex; flex-direction: column; gap: var(--sp-1-5); }
