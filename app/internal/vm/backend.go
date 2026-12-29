@@ -38,6 +38,7 @@ type Backend interface {
 	ImportBackend
 	ServingBackend
 	RecordingBackend
+	StreamsBackend
 	NewsBackend
 }
 

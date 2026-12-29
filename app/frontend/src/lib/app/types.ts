@@ -492,3 +492,13 @@ export type NotebookBlockForm = bridge.NotebookBlockForm
 export type NotebookResult = bridge.NotebookResultView
 
 export type NotebookRun = bridge.NotebookRunView
+
+export type CaptureView = bridge.CaptureView
+
+export type CaptureMessage = bridge.CaptureMessageView
+
+export type CaptureTarget = bridge.CaptureTargetView
+
+export type CaptureLine = bridge.CaptureLineView
+
+export type CaptureReport = bridge.CaptureReportView

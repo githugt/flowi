@@ -186,6 +186,8 @@ type openRequest struct {
 	format vm.ViewFormat
 	shown  *vm.Exchange // an exchange of the history the user opened, instead of the latest send
 	live   *vm.Live     // the connection kept open from the screen of a message request
+	// capture is the recording of that connection; made when the first call asks for it (request_capture.go).
+	capture *vm.Capture
 
 	echoBody  string           // "json" or "text" while the body text just typed is applied: its echo leaves the text out
 	rendered  renderedResponse // the response last rendered
