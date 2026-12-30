@@ -115,15 +115,17 @@ func newMergeDriverInstall(i do.Injector) *cobra.Command {
 			if root == "" {
 				return &UsageError{Err: errors.New("collection not found")}
 			}
-			added, err := ensureAttributes(root)
-			if err != nil {
-				return err
-			}
+			// Before: .gitattributes was written first, so a folder that is not a repository got the file and the
+			// error, and the next install in a repository said the line was already there instead of "commit it".
 			if out, err := exec.CommandContext(cmd.Context(), "git", "-C", root, "config", "--local", "merge.flowi.name", "Flowi flow files").CombinedOutput(); err != nil { //nolint:gosec // fixed arguments; root is the collection folder the user named
 				return fmt.Errorf("git config: %w: %s (is %s in a git repository?)", err, bytes.TrimSpace(out), root)
 			}
 			if out, err := exec.CommandContext(cmd.Context(), "git", "-C", root, "config", "--local", "merge.flowi.driver", "flowi merge-driver run %O %A %B %P").CombinedOutput(); err != nil { //nolint:gosec // as above
 				return fmt.Errorf("git config: %w: %s", err, bytes.TrimSpace(out))
+			}
+			added, err := ensureAttributes(root)
+			if err != nil {
+				return err
 			}
 			if added {
 				cmd.Printf("Added %q to %s: commit it.\n", attributesLine, filepath.Join(root, ".gitattributes"))

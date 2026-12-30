@@ -110,3 +110,39 @@ func TestTrashService_Sweep_Given_the_defaults_Then_the_purge_age_is_30_days(t *
 		t.Fatalf("trash %+v", got)
 	}
 }
+
+func TestTrashService_Restore_Delete_and_Empty_Given_items_in_the_trash_Then_each_acts_on_its_own_item_and_the_screen_updates(t *testing.T) {
+	now := time.Now()
+	coll := vmtest.SampleCollection()
+	b := &vmtest.Backend{Cols: []model.Collection{coll}, Trash: []flowi.TrashedItem{
+		{ID: "A", Kind: flowi.TrashRequest, Name: "Login", Path: "auth/login", Collection: coll.Manifest.ID, CollectionName: coll.Manifest.Name, TrashedAt: now},
+		{ID: "B", Kind: flowi.TrashRequest, Name: "Verify", Path: "auth/verify", Collection: "01JA0000000000000000000099", CollectionName: "Gone shop", TrashedAt: now},
+		{ID: "C", Kind: flowi.TrashFlow, Name: "Pair", Path: "pair", Collection: coll.Manifest.ID, TrashedAt: now},
+	}}
+	svc := trashApp(t, b)
+
+	before := svc.State()
+	path, errRestore := svc.Restore("A")
+	problemDelete := svc.Delete("B")
+	_, errMissing := svc.Restore("nope")
+	problemEmpty := svc.Empty()
+
+	if len(before.Items) != 3 || before.Items[0].From != coll.Manifest.Name || before.Items[1].From != "Gone shop" {
+		t.Fatalf("rows %+v", before.Items)
+	}
+	if before.Items[1].LandsNote == "" {
+		t.Errorf("an item whose collection is not open must say where it will land: %+v", before.Items[1])
+	}
+	if errRestore != nil || path != "auth/login" {
+		t.Errorf("restore %q, %v", path, errRestore)
+	}
+	if problemDelete != "" || problemEmpty != "" {
+		t.Errorf("delete %q, empty %q", problemDelete, problemEmpty)
+	}
+	if errMissing == nil {
+		t.Error("restoring what is not in the trash must be an error the window can show")
+	}
+	if got := svc.State().Items; len(got) != 0 {
+		t.Errorf("the trash still holds %+v", got)
+	}
+}
