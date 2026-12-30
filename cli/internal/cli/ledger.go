@@ -103,7 +103,7 @@ func newLedgerCleanCommand(i do.Injector) *cobra.Command {
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if all == (len(args) == 1) {
-				return errors.New("give a run id, or --all")
+				return &UsageError{Err: errors.New("give a run id, or --all")}
 			}
 			s, err := session(cmd, i)
 			if err != nil {

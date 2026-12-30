@@ -1,0 +1,66 @@
+# merge-driver install switches git's merge driver on for a collection's repository; run is what git calls.
+[!exec:git] skip 'git is not installed'
+env GIT_CONFIG_GLOBAL=$devnull GIT_CONFIG_SYSTEM=$devnull
+exec flowi workspace mount ./example
+
+# Outside a git repository the attributes are written but git cannot take the driver: the error says so.
+! exec flowi merge-driver install --collection 'User creation'
+stderr 'git config'
+stderr 'is .*example in a git repository\?'
+exists example/.gitattributes
+grep '^\*\.arazzo\.yaml merge=flowi$' example/.gitattributes
+
+# In a repository, install writes the driver into the repository's own config, and a second install changes nothing.
+cd example
+exec git init -q
+cd ..
+exec flowi merge-driver install --collection 'User creation'
+exec git -C example config --local merge.flowi.driver
+stdout '^flowi merge-driver run %O %A %B %P$'
+exec git -C example config --local merge.flowi.name
+stdout '^Flowi flow files$'
+exec flowi merge-driver install --collection 'User creation'
+! stdout 'Added'
+grep -count=1 'merge=flowi' example/.gitattributes
+! exec flowi merge-driver install --collection Nowhere
+stderr 'no mounted collection "Nowhere"'
+
+# run merges three versions into the "ours" file: a clean merge exits 0 ...
+exec flowi merge-driver run base.txt ours-clean.txt theirs-clean.txt notes.txt
+cmp ours-clean.txt merged-clean.txt
+
+# ... and where both changed the same line it leaves git's markers, exits 1 and says what to do.
+! exec flowi merge-driver run base.txt ours-conflict.txt theirs-conflict.txt notes.txt
+stderr 'notes.txt: both branches changed the same lines of the flow: resolve the markers, then run `flowi validate`'
+grep '^<<<<<<<' ours-conflict.txt
+grep '^>>>>>>>' ours-conflict.txt
+
+# A file that is not there, or too few arguments, is an error and nothing is written.
+! exec flowi merge-driver run base.txt missing.txt theirs-clean.txt notes.txt
+! exec flowi merge-driver run base.txt
+stderr 'accepts 4 arg'
+
+-- base.txt --
+one
+two
+three
+-- ours-clean.txt --
+ONE
+two
+three
+-- theirs-clean.txt --
+one
+two
+THREE
+-- merged-clean.txt --
+ONE
+two
+THREE
+-- ours-conflict.txt --
+one
+TWO ours
+three
+-- theirs-conflict.txt --
+one
+TWO theirs
+three

@@ -1,0 +1,60 @@
+# destination ls / test: the places a run's report goes. A listing holds no address and no key.
+server-url app/flowi.yaml
+env FLOWI_SECRET_LOCAL_PASSWORD=$PASSWORD
+
+exec flowi destination ls
+stdout '^App: team  \(slack\)$'
+stdout '^    The team channel$'
+stdout '^App: refuses  \(webhook\)$'
+! stdout $PASSWORD
+! stdout '/echo'
+exec flowi destination ls --output json
+stdout '"collection": "App"'
+stdout '"name": "team"'
+stdout '"kind": "slack"'
+! stdout $PASSWORD
+! stdout '/echo'
+! stdout '"url"'
+exec flowi destination ls --collection App
+stdout 'team'
+# Before: a collection name that matched nothing was listed as "No destinations".
+! exec flowi destination ls --collection Nowhere
+stderr 'no mounted collection "Nowhere"'
+
+# test sends one sample message, reading the address as a run would; the secret in the address is not echoed.
+exec flowi destination test team --env local
+stdout '^Sent a test message to team\.$'
+! stdout $PASSWORD
+! stderr $PASSWORD
+
+# A receiver that refuses says so; the address (a credential) is not in the message.
+! exec flowi destination test refuses --env local
+stderr 'the destination did not accept the message'
+! stderr $PASSWORD
+
+# An unknown destination is a usage error and the hint lists the ones there are.
+! exec flowi destination test nope --env local
+stderr 'FLW-DEST-002'
+stderr 'no destination called "nope"'
+stderr 'pick one of: team, refuses'
+! exec flowi destination test
+stderr 'accepts 1 arg'
+
+-- config/workspaces/default-workspace/workspace.yaml --
+id: 01JA00000000000000000000W1
+name: Default
+collections:
+  - id: 01JA00000000000000000000A1
+    path: app
+-- app/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000A1
+name: App
+destinations:
+  - name: team
+    description: The team channel
+    kind: slack
+    url: SERVER_URL/echo?token={{secret.password}}
+  - name: refuses
+    kind: webhook
+    url: SERVER_URL/status/500?token={{secret.password}}

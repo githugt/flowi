@@ -1,0 +1,53 @@
+# workspaces new / ls / rename / use / rm / restore: a workspace keeps its own settings, vault and collections.
+exec flowi workspace mount ./example
+exec flowi workspaces new Client --use
+stdout 'Created Client \(folder client\)'
+stdout 'Client opens at the next start'
+exec flowi workspaces ls
+stdout '^client +Client +0 +in use$'
+stdout '^default-workspace +default-workspace +1 *$'
+
+# The chosen workspace is the one commands open; --workspace picks another for one run, by folder or by name.
+exec flowi workspace mount ./example
+exec flowi workspaces ls --output json
+stdout '"name":"client","display":"Client".*"collections":1,"active":true'
+exec flowi --workspace default-workspace ls
+stdout 'User creation'
+exec flowi --workspace Client ls
+stdout 'User creation'
+
+# rename changes the name and keeps the folder; a name that is taken, or none, is a usage error.
+exec flowi workspaces rename client 'Acme client'
+stdout 'Renamed to Acme client \(folder client\)'
+! exec flowi workspaces rename client default-workspace
+stderr 'default-workspace'
+! exec flowi workspaces rename nowhere x
+stderr 'no such workspace: "nowhere"'
+! exec flowi workspaces rename client
+stderr 'accepts 2 arg'
+
+# The workspace in use cannot be removed; another one can, and it is only put away.
+! exec flowi workspaces rm client
+stderr 'in use'
+exec flowi workspaces use default-workspace
+stdout 'default-workspace opens at the next start'
+exec flowi workspaces rm client
+stdout 'Removed Acme client from the list; its files are still in .*client'
+exec flowi workspaces ls
+! stdout 'client'
+exec flowi workspaces ls --all
+stdout '^client +Acme client +1 +put away$'
+
+# restore lists it again with its collections; a workspace that is not put away, or that does not exist, is refused.
+exec flowi workspaces restore client
+stdout 'Acme client is listed again'
+exec flowi workspaces ls
+stdout '^client +Acme client +1 '
+! exec flowi workspaces restore nowhere
+stderr 'no such workspace'
+! exec flowi workspaces use nowhere
+stderr 'no such workspace: "nowhere"'
+! exec flowi workspaces rm nowhere
+stderr 'no such workspace'
+! exec flowi workspaces new
+stderr 'accepts 1 arg'
