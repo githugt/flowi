@@ -191,6 +191,9 @@ func (m *mcpTools) guard(t mcp.Tool) mcp.Tool {
 		ctx, cancel := context.WithTimeout(ctx, m.timeout)
 		defer cancel()
 		res, err := inner(ctx, raw)
+		if err == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = ctx.Err() // Before: a send cut short by the time limit came back as a bare "cancelled" result
+		}
 		if err != nil {
 			return finish(mcp.Result{}, m.failure(ctx, name, err))
 		}

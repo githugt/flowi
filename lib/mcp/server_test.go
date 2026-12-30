@@ -269,3 +269,239 @@ func TestServe_Given_a_gated_argument_Then_the_failure_says_the_server_is_read_o
 		t.Errorf("text %q", text)
 	}
 }
+
+func TestServe_Given_ping_and_the_id_types_JSON_allows_Then_each_reply_carries_the_id_it_came_with(t *testing.T) {
+	in := `{"jsonrpc":"2.0","id":"abc","method":"ping"}
+{"jsonrpc":"2.0","id":42,"method":"ping"}
+{"jsonrpc":"2.0","id":9007199254740993,"method":"ping"}
+{"jsonrpc":"2.0","id":1.5,"method":"ping"}
+{"jsonrpc":"2.0","id":0,"method":"ping"}
+`
+
+	r := serve(t, in)
+
+	if len(r) != 5 {
+		t.Fatalf("%d replies for 5 pings: %v", len(r), r)
+	}
+	for _, id := range []any{"abc", float64(42), float64(9007199254740993), 1.5, float64(0)} {
+		if res, ok := byID(t, r, id)["result"].(map[string]any); !ok || len(res) != 0 {
+			t.Errorf("ping %v: result %v, want {}", id, byID(t, r, id))
+		}
+	}
+}
+
+func TestServe_Given_a_ping_with_a_big_integer_id_Then_the_reply_echoes_the_digits_as_they_came(t *testing.T) {
+	var out bytes.Buffer
+	srv, _ := New(Info{Name: "t"}, nil)
+
+	err := srv.Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":9007199254740993,"method":"ping"}`+"\n"), &out)
+
+	if err != nil || !strings.Contains(out.String(), `"id":9007199254740993`) {
+		t.Fatalf("err %v, the id was changed on the way back: %s", err, out.String())
+	}
+}
+
+func TestServe_Given_a_line_over_the_limit_Then_it_is_refused_and_skipped_and_the_next_message_is_answered(t *testing.T) {
+	huge := `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"pad":"` + strings.Repeat("x", maxLine) + `"}}`
+	in := huge + "\n" + `{"jsonrpc":"2.0","id":2,"method":"ping"}` + "\n"
+
+	r := serve(t, in)
+
+	if len(r) != 2 {
+		t.Fatalf("%d replies: a too long line is one error, the next ping one answer", len(r))
+	}
+	if code := r[0]["error"].(map[string]any)["code"]; code != float64(-32600) || r[0]["id"] != nil {
+		t.Errorf("the long line: %v", r[0])
+	}
+	if _, ok := byID(t, r, float64(2))["result"]; !ok {
+		t.Errorf("the ping after it: %v", r[1])
+	}
+}
+
+func TestServe_Given_a_line_just_under_the_limit_Then_it_is_served(t *testing.T) {
+	big := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"text":"` + strings.Repeat("y", maxLine-200) + `"}}}`
+
+	r := serve(t, big+"\n", echoTool())
+
+	text, bad, _ := callText(t, r, float64(1))
+	if bad || len(text) != maxLine-200 {
+		t.Errorf("a message of %d bytes must go through: isError %v, text %d bytes", len(big), bad, len(text))
+	}
+}
+
+func TestServe_Given_malformed_tool_calls_Then_each_is_an_error_that_says_what_the_call_wants(t *testing.T) {
+	tests := []struct {
+		name, line, want string
+		rpcError         bool
+	}{
+		{"no params", `{"jsonrpc":"2.0","id":1,"method":"tools/call"}`, "tools/call wants a tool name", true},
+		{"no name", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"arguments":{}}}`, "tools/call wants a tool name", true},
+		{"params that are an array", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":[1]}`, "tools/call wants a tool name", true},
+		{"arguments that are an array", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":[1]}}`, "must be a JSON object", false},
+		{"arguments that are a string", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":"text=hi"}}`, "must be a JSON object", false},
+		{"initialize without params", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, "protocolVersion", true},
+		{"a request that is a list", `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, "not valid JSON", true},
+		{"a result sent as a request", `{"jsonrpc":"2.0","id":1,"result":{}}`, "not a JSON-RPC 2.0 request", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := serve(t, tc.line+"\n"+`{"jsonrpc":"2.0","id":2,"method":"ping"}`+"\n", echoTool())
+
+			if len(r) != 2 {
+				t.Fatalf("%d replies", len(r))
+			}
+			var got string
+			if tc.rpcError {
+				for _, reply := range r {
+					if e, ok := reply["error"].(map[string]any); ok {
+						got, _ = e["message"].(string)
+					}
+				}
+			} else {
+				got, _, _ = callText(t, r, float64(1))
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("%q does not say %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestServe_Given_a_required_argument_that_is_missing_or_null_Then_the_failure_names_it_and_what_it_takes(t *testing.T) {
+	tool := echoTool()
+	tool.InputSchema = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"text"},
+		"properties": map[string]any{"text": map[string]any{"type": "string", "description": "what to say"}}}
+	in := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"text":null}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo"}}
+`
+
+	r := serve(t, in, tool)
+
+	for _, id := range []float64{1, 2, 3} {
+		text, bad, st := callText(t, r, id)
+		if !bad || !strings.Contains(text, `needs the argument "text"`) || !strings.Contains(mustJSON(st), "what to say") {
+			t.Errorf("call %v: %q %v", id, text, st)
+		}
+	}
+}
+
+func TestServe_Given_a_cancellation_of_a_call_that_is_not_running_Then_it_is_ignored_and_a_string_id_matches(t *testing.T) {
+	started := make(chan struct{})
+	tool := echoTool()
+	tool.Handler = func(ctx context.Context, _ json.RawMessage) (Result, error) {
+		close(started)
+		<-ctx.Done()
+		return Result{}, ctx.Err()
+	}
+	srv, _ := New(Info{Name: "t"}, []Tool{tool})
+	pr, pw := io.Pipe()
+	var out bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(context.Background(), pr, &syncWriter{w: &out}) }()
+
+	_, _ = io.WriteString(pw, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"nobody"}}`+"\n")
+	_, _ = io.WriteString(pw, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":"not an object"}`+"\n")
+	_, _ = io.WriteString(pw, `{"jsonrpc":"2.0","id":"call-1","method":"tools/call","params":{"name":"echo","arguments":{}}}`+"\n")
+	<-started
+	_, _ = io.WriteString(pw, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"call-1"}}`+"\n")
+	_ = pw.Close()
+
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"id":"call-1"`) || !strings.Contains(out.String(), "cancelled") {
+		t.Errorf("the call with a string id was not cancelled: %s", out.String())
+	}
+}
+
+func TestServe_Given_the_context_is_cancelled_Then_Serve_returns_its_error(t *testing.T) {
+	srv, _ := New(Info{Name: "t"}, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := srv.Serve(ctx, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n"), io.Discard)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("the pipe is closed") }
+
+func TestServe_Given_the_reply_cannot_be_written_Then_Serve_returns_the_error_instead_of_looping(t *testing.T) {
+	srv, _ := New(Info{Name: "t"}, nil)
+
+	err := srv.Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n"), failingWriter{})
+
+	if err == nil || !strings.Contains(err.Error(), "writing a reply") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestServe_Given_calls_queued_behind_each_other_Then_they_run_one_at_a_time_in_order_and_all_are_answered_at_the_end_of_input(t *testing.T) {
+	var mu sync.Mutex
+	var order []string
+	running := 0
+	overlapped := false
+	tool := echoTool()
+	tool.Handler = func(_ context.Context, args json.RawMessage) (Result, error) {
+		var a struct{ Text string }
+		_ = json.Unmarshal(args, &a)
+		mu.Lock()
+		running++
+		overlapped = overlapped || running > 1
+		order = append(order, a.Text)
+		mu.Unlock()
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return Result{Text: a.Text}, nil
+	}
+	in := ""
+	for _, n := range []string{"a", "b", "c", "d"} {
+		in += `{"jsonrpc":"2.0","id":"` + n + `","method":"tools/call","params":{"name":"echo","arguments":{"text":"` + n + `"}}}` + "\n"
+	}
+
+	r := serve(t, in, tool)
+
+	if len(r) != 4 || overlapped || strings.Join(order, "") != "abcd" {
+		t.Fatalf("replies %d, overlapped %v, order %v", len(r), overlapped, order)
+	}
+}
+
+func TestServe_Given_resources_and_prompts_that_do_not_exist_Then_the_error_names_how_to_list_them(t *testing.T) {
+	srv, _ := New(Info{Name: "t"}, []Tool{echoTool()},
+		WithResources(Resource{URI: "flowi://skills/a", Name: "a", MIMEType: "text/markdown", Text: "# A"}),
+		WithPrompts(Prompt{Name: "flowi-a", Description: "d", Text: "do A"}))
+	in := `{"jsonrpc":"2.0","id":1,"method":"resources/list"}
+{"jsonrpc":"2.0","id":2,"method":"prompts/list"}
+{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"flowi-b"}}
+{"jsonrpc":"2.0","id":4,"method":"resources/read"}
+{"jsonrpc":"2.0","id":5,"method":"prompts/get"}
+{"jsonrpc":"2.0","id":6,"method":"resources/templates/list"}
+`
+	var out bytes.Buffer
+
+	err := srv.Serve(context.Background(), strings.NewReader(in), &out)
+
+	got := out.String()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"uri":"flowi://skills/a"`, `"name":"flowi-a"`, "prompts/list names them", `"resourceTemplates":[]`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	if n := strings.Count(got, `"error"`); n != 3 {
+		t.Errorf("%d errors, want 3 (an unknown prompt, a read with no uri, a get with no name): %s", n, got)
+	}
+}
+
+func mustJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

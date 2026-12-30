@@ -584,3 +584,73 @@ func TestUnifiedDiff_Given_changes_far_apart_Then_two_hunks_with_three_lines_of_
 		t.Error("a new file")
 	}
 }
+
+func TestAuthorEdit_Given_flow_ops_for_with_when_inputs_outputs_and_rename_Then_the_flow_file_holds_each_change(t *testing.T) {
+	h := newAuthorHarness(t, MCPOptions{AllowWrites: true})
+	h.mustCall("flowi_create", map[string]any{"kind": "flow", "path": "smoke/ops", "apply": true, "nodes": []map[string]any{
+		{"id": "login", "request": "auth/login"}, {"id": "verify", "request": "auth/verify", "needs": []string{"login"}}}})
+	ops := []map[string]any{
+		{"op": "set_with", "key": "login", "with": map[string]any{"email": "{{inputs.email}}"}},
+		{"op": "set_when", "key": "verify", "value": "login.response.status == 200"},
+		{"op": "set_input", "input": map[string]any{"name": "email", "default": "ada@example.com"}},
+		{"op": "set_output", "output": map[string]any{"name": "token", "value": "{{login.response.token}}"}},
+		{"op": "set_tags", "values": []string{"smoke"}},
+		{"op": "rename", "value": "smoke/renamed"},
+	}
+
+	preview := h.mustCall("flowi_edit", map[string]any{"flow": "smoke/ops", "ops": ops})
+	h.mustCall("flowi_edit", map[string]any{"flow": "smoke/ops", "ops": ops, "base": preview["base"], "apply": true})
+
+	file := h.file("flows/smoke/renamed.arazzo.yaml")
+	for _, want := range []string{"{{inputs.email}}", "login.response.status == 200", "ada@example.com", "token", "smoke"} {
+		if !strings.Contains(file, want) {
+			t.Errorf("%q is not in the flow after the edit:\n%s", want, file)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "flows", "smoke", "ops.arazzo.yaml")); err == nil {
+		t.Error("the flow was renamed but the old file is still there")
+	}
+
+	removal := []map[string]any{{"op": "set_with", "key": "login", "with": map[string]any{}}, {"op": "remove_input", "key": "email"}, {"op": "remove_output", "key": "token"}}
+	again := h.mustCall("flowi_edit", map[string]any{"flow": "smoke/renamed", "ops": removal})
+	h.mustCall("flowi_edit", map[string]any{"flow": "smoke/renamed", "ops": removal, "base": again["base"], "apply": true})
+	if after := h.file("flows/smoke/renamed.arazzo.yaml"); strings.Contains(after, "ada@example.com") {
+		t.Errorf("the input is still there after remove_input:\n%s", after)
+	}
+}
+
+func TestAuthorEdit_Given_a_flow_op_with_a_wrong_target_or_a_credential_Then_it_fails_with_the_nearest_and_writes_nothing(t *testing.T) {
+	h := newAuthorHarness(t, MCPOptions{AllowWrites: true})
+	h.mustCall("flowi_create", map[string]any{"kind": "flow", "path": "smoke/ops", "apply": true, "nodes": []map[string]any{{"id": "login", "request": "auth/login"}}})
+	before := h.file("flows/smoke/ops.arazzo.yaml")
+	edit := func(op map[string]any) *mcp.Failure {
+		_, f := h.call("flowi_edit", map[string]any{"flow": "smoke/ops", "ops": []map[string]any{op}})
+		return f
+	}
+
+	step := edit(map[string]any{"op": "set_with", "key": "logn", "with": map[string]any{"a": "b"}})
+	secret := edit(map[string]any{"op": "set_with", "key": "login", "with": map[string]any{"password": "hunter2hunter2"}})
+	noKey := edit(map[string]any{"op": "set_when", "value": "x"})
+	input := edit(map[string]any{"op": "remove_input", "key": "nope"})
+	output := edit(map[string]any{"op": "remove_output", "key": "nope"})
+	escape := edit(map[string]any{"op": "rename", "value": "../../escape"})
+
+	if step == nil || step.Code != mcp.CodeNotFound || len(step.Suggest) == 0 || step.Suggest[0] != "login" {
+		t.Errorf("a misspelled step: %+v", step)
+	}
+	if secret == nil || !strings.Contains(secret.Text(), "{{secret.") || strings.Contains(secret.Text(), "hunter2hunter2") {
+		t.Errorf("a literal credential: %+v", secret)
+	}
+	if noKey == nil || noKey.Code != mcp.CodeInvalidArguments {
+		t.Errorf("a step op with no key: %+v", noKey)
+	}
+	if input == nil || input.Code != mcp.CodeNotFound || output == nil || output.Code != mcp.CodeNotFound {
+		t.Errorf("an input or output that is not there: %+v %+v", input, output)
+	}
+	if escape == nil {
+		t.Error("a rename that leaves the collection was accepted")
+	}
+	if h.file("flows/smoke/ops.arazzo.yaml") != before {
+		t.Error("a refused edit changed the flow")
+	}
+}
