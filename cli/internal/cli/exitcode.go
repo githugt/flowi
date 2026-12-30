@@ -58,6 +58,8 @@ func userErrors() []error {
 		workspace.ErrAlreadyMounted, workspace.ErrNotMounted,
 		store.ErrAlreadyCollection, store.ErrNotCollection,
 		flowi.ErrNotIgnorable,
+		flowi.ErrNotebookName, flowi.ErrNoNotebook, flowi.ErrNotebookExists, flowi.ErrNotebookBlock,
+		flowi.ErrStreamPath, flowi.ErrNoCapture, flowi.ErrStreamNotMessages, flowi.ErrDocsPath,
 	}
 }
 

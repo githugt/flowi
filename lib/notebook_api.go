@@ -17,10 +17,12 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/importers"
+	"github.com/githugt/flowi/lib/internal/credname"
 	"github.com/githugt/flowi/lib/internal/mdhtml"
 	"github.com/githugt/flowi/lib/internal/notebook"
 	"github.com/githugt/flowi/lib/model"
@@ -569,7 +571,7 @@ func redactFormText(text, contentType string) string {
 		if err != nil {
 			decoded = name
 		}
-		if has && value != "" && engine.LooksLikeCredential(decoded) {
+		if has && value != "" && credname.Sensitive(decoded) {
 			parts[i] = name + "=" + importers.Redacted
 		}
 	}
@@ -583,13 +585,17 @@ func valueStrings(m map[string]any) map[string]string {
 	}
 	out := make(map[string]string, len(m))
 	for k, v := range m {
-		if engine.LooksLikeCredential(k) {
+		if credname.Sensitive(k) {
 			out[k] = importers.Redacted
 			continue
 		}
 		s := fmt.Sprint(v)
 		if len(s) > 200 {
-			s = s[:200] + "…"
+			cut := 200
+			for cut > 0 && !utf8.RuneStart(s[cut]) { // not in the middle of a character
+				cut--
+			}
+			s = s[:cut] + "…"
 		}
 		out[k] = s
 	}

@@ -86,3 +86,32 @@ func TestValidKey_should_keep_statuses_ranges_and_default_only(t *testing.T) {
 		}
 	}
 }
+
+func TestDocs_Statuses_should_list_exact_statuses_and_ranges_in_order_and_default_last(t *testing.T) {
+	d := Docs{"default": {}, "404": {}, "200": {"application/json"}, "4XX": {}, "201": {}}
+
+	got := d.Statuses()
+
+	if want := []string{"200", "201", "404", "4XX", "default"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if len(Docs(nil).Statuses()) != 0 {
+		t.Error("no documentation should list nothing")
+	}
+}
+
+func TestRead_should_say_nothing_is_kept_for_a_file_holding_null(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "pets.req.yaml")
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(file), "pets.schemas"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(file, "1"), []byte("null"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, ok := Read(file, "1")
+
+	if ok || got != nil {
+		t.Errorf("got %v %v", got, ok)
+	}
+}

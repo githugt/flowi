@@ -36,6 +36,9 @@ type Streams struct {
 	StreamInvalid map[string]string
 	// StreamFiles maps a capture file (relative to the collection) to the messages ReadMessages gives.
 	StreamFiles map[string][]flowi.CapturedMessage
+	// StreamBefore, when set, runs before each message of a send is dealt with, with its place (from 0): a test stops
+	// the send from it, as a person would with Stop. A send that has been stopped ends there, as the library's does.
+	StreamBefore func(index int)
 }
 
 // SaveMessages keeps the call, or returns StreamSaveErr.
@@ -60,7 +63,7 @@ func (s *Streams) ReadMessages(_ model.ID, from string) ([]flowi.CapturedMessage
 }
 
 // PublishMessages keeps the call and answers as the library would, or returns StreamPublishErr.
-func (s *Streams) PublishMessages(_ context.Context, o flowi.PublishOptions) (flowi.Replay, error) {
+func (s *Streams) PublishMessages(ctx context.Context, o flowi.PublishOptions) (flowi.Replay, error) {
 	s.mu.Lock()
 	if s.StreamPublishErr != nil {
 		defer s.mu.Unlock()
@@ -70,6 +73,12 @@ func (s *Streams) PublishMessages(_ context.Context, o flowi.PublishOptions) (fl
 	s.mu.Unlock()
 	var out flowi.Replay
 	for i, m := range o.Messages {
+		if s.StreamBefore != nil {
+			s.StreamBefore(i)
+		}
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
 		s.dealWith(&out, m)
 		if o.OnProgress != nil {
 			o.OnProgress(i+1, len(o.Messages))

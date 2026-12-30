@@ -14,12 +14,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"net/url"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 
-	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/importers"
+	"github.com/githugt/flowi/lib/internal/credname"
 	"github.com/githugt/flowi/lib/internal/mdhtml"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -125,7 +127,7 @@ func (b *builder) index(reqs []model.Request, flows []model.Flow) string {
 		for _, r := range reqs {
 			v := b.shown(r)
 			s.WriteString(`<tr><td><a href="` + esc(requestPage(r.Path)) + `">` + esc(label(r.Name, r.Path)) + "</a></td><td><code>" +
-				esc(v.Method) + "</code></td><td><code>" + esc(v.URL) + "</code></td></tr>\n")
+				esc(v.Method) + "</code></td><td><code>" + esc(shownURL(v.URL)) + "</code></td></tr>\n")
 		}
 		s.WriteString("</tbody>\n</table>\n")
 	}
@@ -208,7 +210,7 @@ func (b *builder) version(r model.Request, v model.RequestVersion) string {
 	if v.Label == r.Default && len(r.Versions) > 1 {
 		title += " (default)"
 	}
-	s.WriteString("<h2>" + esc(title) + "</h2>\n<p><code>" + esc(v.Method+" "+v.URL) + "</code></p>\n")
+	s.WriteString("<h2>" + esc(title) + "</h2>\n<p><code>" + esc(v.Method+" "+shownURL(v.URL)) + "</code></p>\n")
 	if v.Docs != "" {
 		s.WriteString(mdhtml.Render(v.Docs))
 	}
@@ -278,10 +280,94 @@ func rows(title string, kv []model.KeyValue) string {
 
 // shownValue is a value as a page shows it: as written, but a typed value of a credential-named field is left out.
 func shownValue(name, value string) string {
-	if value != "" && engine.LooksLikeCredential(name) && !strings.Contains(value, "{{") {
+	if value != "" && credname.Sensitive(name) && !strings.Contains(value, "{{") {
 		return importers.Redacted
 	}
 	return value
+}
+
+// shownURL is an address as a page shows it: as written, but a typed value of a credential-named query parameter, or a
+// typed password in front of the host, is left out. A value that is a {{template}} names where it comes from and stays.
+func shownURL(address string) string {
+	if scheme, rest, ok := strings.Cut(address, "://"); ok {
+		if authority, tail, _ := strings.Cut(rest, "/"); strings.Contains(authority, "@") && !strings.Contains(authority, "{{") {
+			user, host, _ := strings.Cut(authority, "@")
+			if name, _, hasPassword := strings.Cut(user, ":"); hasPassword {
+				user = name + ":" + importers.Redacted
+			}
+			address = scheme + "://" + user + "@" + host
+			if strings.Contains(rest, "/") {
+				address += "/" + tail
+			}
+		}
+	}
+	base, query, ok := strings.Cut(address, "?")
+	if !ok {
+		return address
+	}
+	query, fragment, hasFragment := strings.Cut(query, "#")
+	pairs := strings.Split(query, "&")
+	for i, pair := range pairs {
+		if name, value, has := strings.Cut(pair, "="); has {
+			decoded, err := url.QueryUnescape(name)
+			if err != nil {
+				decoded = name
+			}
+			pairs[i] = name + "=" + shownValue(decoded, value)
+		}
+	}
+	out := base + "?" + strings.Join(pairs, "&")
+	if hasFragment {
+		out += "#" + fragment
+	}
+	return out
+}
+
+// quotedField finds a JSON member "name": "value" in text that is not plain JSON (it has a {{template}} outside a
+// string), so a typed value of a credential-named member can still be left out.
+var quotedField = regexp.MustCompile(`("(?:[^"\\]|\\.)*")(\s*:\s*)("(?:[^"\\]|\\.)*")`)
+
+// shownLooseJSON is text that looks like JSON but does not parse, with the typed value of each credential-named
+// member left out.
+func shownLooseJSON(text string) string {
+	return quotedField.ReplaceAllStringFunc(text, func(m string) string {
+		parts := quotedField.FindStringSubmatch(m)
+		var name, value string
+		if json.Unmarshal([]byte(parts[1]), &name) != nil || json.Unmarshal([]byte(parts[3]), &value) != nil {
+			return m
+		}
+		if shownValue(name, value) == value {
+			return m
+		}
+		return parts[1] + parts[2] + `"` + importers.Redacted + `"`
+	})
+}
+
+// yamlValue is an indented `name: value` line of a block.
+var yamlValue = regexp.MustCompile(`^(\s+)([A-Za-z0-9_.-]+):\s+(\S.*?)\s*$`)
+
+// shownNotebook is a notebook page as the site shows it: as written, but in a flowi block the typed value of a
+// credential-named entry (under with: or inputs:) is left out.
+func shownNotebook(text string) string {
+	lines := strings.Split(text, "\n")
+	inBlock := false
+	for i, l := range lines {
+		trimmed := strings.TrimSpace(l)
+		switch {
+		case !inBlock && strings.HasPrefix(trimmed, "```flowi"):
+			inBlock = true
+		case inBlock && strings.HasPrefix(trimmed, "```"):
+			inBlock = false
+		case inBlock:
+			if m := yamlValue.FindStringSubmatch(l); m != nil {
+				value := strings.Trim(m[3], `"'`)
+				if shown := shownValue(m[2], value); shown != value {
+					lines[i] = m[1] + m[2] + ": " + shown
+				}
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func bodyText(b model.Body) string {
@@ -291,7 +377,7 @@ func bodyText(b model.Body) string {
 		if err := json.Unmarshal([]byte(b.JSON), &v); err == nil {
 			return redactedJSON(v)
 		}
-		return b.JSON // not plain JSON (it has {{templates}} in it): as written
+		return shownLooseJSON(b.JSON) // not plain JSON (it has {{templates}} in it): as written, bar credential-named members
 	case len(b.Form) > 0:
 		var parts []string
 		for _, kv := range b.Form {
@@ -385,7 +471,7 @@ func stepName(n model.Node) string {
 }
 
 func (b *builder) notebook(name, text string) string {
-	return b.page(notebookPage(name), name, mdhtml.Render(text))
+	return b.page(notebookPage(name), name, mdhtml.Render(shownNotebook(text)))
 }
 
 // Dir is the folder of a page, for a caller that makes the folders.
