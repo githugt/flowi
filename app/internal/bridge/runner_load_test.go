@@ -118,3 +118,86 @@ func TestRunner_StartLoad_Given_bad_limits_or_data_Then_nothing_runs(t *testing.
 		t.Error("nothing was run")
 	}
 }
+
+func TestRunner_CancelLoad_Given_a_test_is_going_Then_it_is_stopped_answers_cancelled_and_is_not_kept_as_the_baseline(t *testing.T) {
+	// Arrange
+	app, b, _ := runShop(t)
+	b.LoadFor = func(o flowi.LoadOptions) (flowi.LoadResult, error) {
+		<-b.LastLoadContext.Done() // a test that runs until the person stops it
+		res, _ := cannedLoad(o)
+		res.Cancelled, res.Passed = true, false
+		return res, nil
+	}
+	_, _ = app.Run().Open("f:C1:F1", "load")
+	_, _ = app.Run().SetEnv("staging")
+	if _, err := app.Run().StartLoad(bridge.LoadRequest{VUs: 2, HoldSeconds: 60}); err != nil {
+		t.Fatal(err)
+	}
+	_, againErr := app.Run().StartLoad(bridge.LoadRequest{VUs: 2, HoldSeconds: 60})
+
+	// Act
+	app.Run().CancelLoad()
+	app.Run().WaitRun()
+	stopped := app.Run().LoadState()
+	b.LoadFor = cannedLoad
+	_, _ = app.Run().StartLoad(bridge.LoadRequest{VUs: 2, HoldSeconds: 5})
+	app.Run().WaitRun()
+	next := app.Run().LoadState()
+
+	// Assert
+	if againErr == nil || !strings.Contains(againErr.Error(), "already going") {
+		t.Errorf("a second test while one is going: %v", againErr)
+	}
+	if stopped.Phase != "finished" || stopped.Result == nil || !stopped.Result.Cancelled {
+		t.Fatalf("stopped %+v", stopped)
+	}
+	if next.HasBase {
+		t.Errorf("a cancelled test became the baseline of the next: %+v", next)
+	}
+}
+
+func TestRunner_ForgetLoad_Given_a_finished_test_Then_the_window_is_cleared_but_the_baseline_stays_for_the_next(t *testing.T) {
+	// Arrange
+	app, b, _ := runShop(t)
+	b.LoadFor = cannedLoad
+	_, _ = app.Run().Open("f:C1:F1", "load")
+	_, _ = app.Run().SetEnv("staging")
+	_, _ = app.Run().StartLoad(bridge.LoadRequest{VUs: 2, HoldSeconds: 5})
+	app.Run().WaitRun()
+
+	// Act
+	cleared := app.Run().ForgetLoad()
+	_, _ = app.Run().StartLoad(bridge.LoadRequest{VUs: 2, HoldSeconds: 5})
+	app.Run().WaitRun()
+	next := app.Run().LoadState()
+
+	// Assert
+	if cleared.Phase != "idle" || cleared.Result != nil {
+		t.Errorf("cleared %+v", cleared)
+	}
+	if !next.HasBase {
+		t.Errorf("the next test has no baseline: %+v", next)
+	}
+}
+
+func TestRunner_ForgetLoad_Given_a_test_is_still_going_Then_it_is_left_running(t *testing.T) {
+	// Arrange
+	app, b, _ := runShop(t)
+	b.LoadFor = func(o flowi.LoadOptions) (flowi.LoadResult, error) {
+		<-b.LastLoadContext.Done()
+		return cannedLoad(o)
+	}
+	_, _ = app.Run().Open("f:C1:F1", "load")
+	_, _ = app.Run().SetEnv("staging")
+	_, _ = app.Run().StartLoad(bridge.LoadRequest{VUs: 2, HoldSeconds: 60})
+
+	// Act
+	got := app.Run().ForgetLoad()
+	app.Run().CancelLoad()
+	app.Run().WaitRun()
+
+	// Assert
+	if got.Phase != "running" {
+		t.Fatalf("a running test was cleared: %+v", got)
+	}
+}

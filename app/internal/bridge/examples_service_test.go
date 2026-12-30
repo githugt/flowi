@@ -86,3 +86,61 @@ func TestExamplesService_Given_a_collection_with_a_description_When_the_document
 		t.Fatalf("planned %+v, made %+v, %v", planned, made, err)
 	}
 }
+
+func TestExamplesService_Given_a_request_that_is_not_open_When_any_edit_is_asked_Then_each_says_so_and_changes_nothing(t *testing.T) {
+	svc, _, b := openExamples(t)
+	const gone = "r:C1:nothing"
+	doc := vm.ExampleDoc{Name: "x", Outcome: "200"}
+	calls := map[string]error{}
+	_, calls["Open"] = svc.Open(gone, "x")
+	_, calls["Save"] = svc.Save(gone, doc)
+	calls["Delete"] = svc.Delete(gone, "x")
+	_, calls["Duplicate"] = svc.Duplicate(gone, "x")
+	calls["SetDefault"] = svc.SetDefault(gone, "x", true)
+	_, calls["New"] = svc.New(gone, vm.NewByHand, "", "")
+	_, calls["Schema"] = svc.Schema(gone, doc, false)
+	calls["Specify"] = svc.Specify(gone, doc)
+	calls["SetSchemaRow"] = svc.SetSchemaRow(gone, doc, "$.id", "string", true)
+	calls["AddNewFields"] = svc.AddNewFields(gone, doc)
+	calls["DropSpecified"] = svc.DropSpecified(gone, doc)
+	_, calls["Try"] = svc.Try(gone, "{}", "", "", 200, false)
+
+	for name, err := range calls {
+		if err == nil {
+			t.Errorf("%s on a request that is not open did not fail", name)
+		}
+	}
+	if len(b.Examples.Saved) != 0 {
+		t.Errorf("something was saved: %v", b.Examples.Saved)
+	}
+}
+
+func TestExamplesService_Given_an_example_When_it_is_duplicated_and_made_the_default_Then_the_copy_is_listed_and_only_one_is_the_default(t *testing.T) {
+	// Arrange
+	svc, node, _ := openExamples(t)
+	first, _ := svc.New(node, vm.NewByHand, "", "")
+	edit, _ := svc.Open(node, first)
+	edit.Doc.Title, edit.Doc.Outcome, edit.Doc.Body = "Created", "201", `{"id": 1}`
+	if _, err := svc.Save(node, edit.Doc); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	copied, dupErr := svc.Duplicate(node, first)
+	defErr := svc.SetDefault(node, copied, true)
+	list, _ := svc.List(node, true)
+
+	// Assert
+	defaults := 0
+	for _, row := range list.Examples {
+		if row.Default {
+			defaults++
+			if row.Name != copied {
+				t.Errorf("%s is the default, want the copy %s", row.Name, copied)
+			}
+		}
+	}
+	if dupErr != nil || defErr != nil || copied == "" || copied == first || len(list.Examples) != 2 || defaults != 1 {
+		t.Fatalf("copy %q (%v), default (%v), list %+v", copied, dupErr, defErr, list.Examples)
+	}
+}
