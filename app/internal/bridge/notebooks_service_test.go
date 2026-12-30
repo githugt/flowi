@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,13 +25,17 @@ type memoryNotebooks struct {
 	ranText   string // the page text the run was given
 	needsText string // the page text Needs was asked about
 	err       error
-	moved     [2]string // from and to of the last Move
+	targets   []flowi.NotebookTarget // what NotebookTargets answers when set
+	moved     [2]string              // from and to of the last Move
 	deleted   string
 	hold      bool          // Run waits for its context to end, to hold a run open
 	entered   chan struct{} // closed when a held Run has started
 }
 
 func (m *memoryNotebooks) NotebookTargets(model.ID) ([]flowi.NotebookTarget, error) {
+	if m.targets != nil {
+		return m.targets, nil
+	}
 	return []flowi.NotebookTarget{{Kind: "request", ID: "R1", Path: "auth/login", Name: "Login", Method: "POST", Gives: []string{"token"}, Description: "Exchange a login for a token."}, {Kind: "flow", ID: "F1", Path: "checkout", Name: "Checkout"}, {Kind: "request", ID: "R2", Path: "graphql/echo", Name: "GraphQL echo", Method: "POST", Version: model.RequestVersion{Method: "POST", Body: model.Body{GraphQL: &model.GraphQL{Query: "{ a }"}}}}}, nil
 }
 
@@ -125,10 +130,66 @@ func TestNotebooksService_State_Given_a_collection_Then_its_notebooks_and_what_a
 	if v.Scopes[0].Targets[0].Method != "POST" {
 		t.Errorf("targets %+v", v.Scopes[0].Targets)
 	}
-	// Before: the method of any version was passed on, so a request that is not plain HTTP showed a pill such as Query in the
-	// picker instead of REQ.
-	if got := v.Scopes[0].Targets[2].Method; got != "" {
-		t.Errorf("a GraphQL request says %q, not nothing", got)
+	// Before: the verb of a request that is not plain HTTP was left out, so a GraphQL request showed a grey REQ in the picker.
+	if got := v.Scopes[0].Targets[2].Method; got != "GQL" {
+		t.Errorf("a GraphQL request says %q, want GQL", got)
+	}
+}
+
+// notebookTargetOf is a request of the given version, as the library lists it for a block to run.
+func notebookTargetOf(path string, v model.RequestVersion) flowi.NotebookTarget {
+	return flowi.NotebookTarget{Kind: "request", ID: model.ID("R-" + path), Path: path, Name: path, Method: v.Method, Version: v}
+}
+
+func TestNotebooksService_State_Given_requests_of_every_kind_Then_each_target_says_the_verb_the_tree_lists_it_with(t *testing.T) {
+	// Before: n/a for the kinds below. Only HTTP and GraphQL were tried, and the verb of every request that is not plain HTTP
+	// was left out, so a pill read REQ for gRPC, WebSocket, MQTT and database requests as well.
+	cases := []struct {
+		name string
+		v    model.RequestVersion
+		want string
+	}{
+		{"http get", model.RequestVersion{Method: "GET"}, "GET"},
+		{"http post", model.RequestVersion{Method: "POST"}, "POST"},
+		{"graphql", model.RequestVersion{Method: "POST", Body: model.Body{GraphQL: &model.GraphQL{Query: "{ a }"}}}, "GQL"},
+		{"grpc", model.RequestVersion{GRPC: &model.GRPC{}}, "GRPC"},
+		{"websocket", model.RequestVersion{Async: &model.Async{Protocol: model.ProtocolWS}}, "WS"},
+		{"server-sent events", model.RequestVersion{Async: &model.Async{Protocol: model.ProtocolSSE}}, "SSE"},
+		{"mqtt", model.RequestVersion{Async: &model.Async{Protocol: model.ProtocolMQTT}}, "MQTT"},
+		{"kafka", model.RequestVersion{Async: &model.Async{Protocol: model.ProtocolKafka}}, "KAFKA"},
+		{"service bus", model.RequestVersion{Async: &model.Async{Protocol: model.ProtocolServiceBus}}, "BUS"},
+		{"database", model.RequestVersion{Dataset: &model.Dataset{Driver: "postgres"}}, "POSTGRES"},
+		{"a database with no driver yet", model.RequestVersion{Dataset: &model.Dataset{}}, "SQL"},
+	}
+	var targets []flowi.NotebookTarget
+	for _, c := range cases {
+		targets = append(targets, notebookTargetOf(c.name, c.v))
+	}
+	targets = append(targets, flowi.NotebookTarget{Kind: "flow", ID: "F1", Path: "checkout", Name: "Checkout"})
+	app, _ := notebooksFixture(t, &memoryNotebooks{targets: targets})
+
+	got := app.Notebooks().State().Scopes[0].Targets
+
+	for i, c := range cases {
+		if got[i].Path != c.name || got[i].Method != c.want {
+			t.Errorf("%s: pill says %q, want %q", c.name, got[i].Method, c.want)
+		}
+	}
+	if flow := got[len(cases)]; flow.Kind != "flow" || flow.Method != "" {
+		t.Errorf("a flow has no verb: %+v", flow)
+	}
+}
+
+func TestNotebooksService_Open_Given_a_block_that_runs_a_graphql_request_Then_the_block_carries_its_verb(t *testing.T) {
+	// Before: the block of a GraphQL request was given no verb and the page wrote REQ in its header.
+	mem := &memoryNotebooks{targets: []flowi.NotebookTarget{notebookTargetOf("auth/login", model.RequestVersion{Method: "POST", Body: model.Body{GraphQL: &model.GraphQL{Query: "{ a }"}}})}}
+	app, _ := notebooksFixture(t, mem)
+	scope := string(vmtest.SampleCollection().Manifest.ID)
+
+	v, err := app.Notebooks().Open(scope, "sign-in")
+
+	if err != nil || len(v.Blocks) != 1 || v.Blocks[0].Method != "GQL" {
+		t.Fatalf("blocks %+v, %v", v.Blocks, err)
 	}
 }
 
@@ -326,5 +387,24 @@ func TestTrashService_Restore_Given_a_notebook_window_Then_the_notebooks_list_is
 
 	if pub.last["notebooks"] == nil {
 		t.Error("the notebooks were not announced after a restore")
+	}
+}
+
+func TestNotebooksService_SetBlock_Given_a_number_Then_it_is_passed_on_and_one_that_is_no_number_is_refused(t *testing.T) {
+	// Before: a block had no number of its own.
+	mem := &memoryNotebooks{}
+	app, _ := notebooksFixture(t, mem)
+	form := bridge.NotebookBlockForm{Kind: "request", Target: "auth/login"}
+
+	form.Number = " 4 "
+	_, err := app.Notebooks().SetBlock("page", 0, form)
+	if err != nil || mem.edited.Number != 4 {
+		t.Fatalf("number %d, err %v", mem.edited.Number, err)
+	}
+	for _, bad := range []string{"0", "-1", "four"} {
+		form.Number = bad
+		if _, err := app.Notebooks().SetBlock("page", 0, form); err == nil || !strings.Contains(err.Error(), "whole number") {
+			t.Errorf("%q: err = %v", bad, err)
+		}
 	}
 }

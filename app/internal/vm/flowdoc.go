@@ -375,31 +375,6 @@ func (d *FlowDoc) MoveRun(id string, count int, listPath string, index int) erro
 	return d.moveRun(id, count, listPath, index, nil)
 }
 
-// MoveAttached puts node id at index of the list at listPath and draws it with
-// request (a step of that list, next to the index), beside it or, as side says,
-// "above" or "below" it.
-func (d *FlowDoc) MoveAttached(id, listPath string, index int, request, side string) error {
-	return d.moveRun(id, 1, listPath, index, func(n *model.Node) { n.Attach, n.AttachAt = request, sideOrNone(side) })
-}
-
-// sideOrNone is side when it is a place a node can be drawn around its request.
-func sideOrNone(side string) string {
-	if side == "above" || side == "below" {
-		return side
-	}
-	return ""
-}
-
-// SetAttachAt says where around its request the attached node id is drawn:
-// "above", "below" or "" for beside it.
-func (d *FlowDoc) SetAttachAt(id, side string) {
-	d.EditNode(id, func(n *model.Node) {
-		if n.Attach != "" {
-			n.AttachAt = sideOrNone(side)
-		}
-	})
-}
-
 // moveRun moves count nodes from id on; change, if given, is applied to each.
 func (d *FlowDoc) moveRun(id string, count int, listPath string, index int, change func(n *model.Node)) error {
 	return d.command(func(f *model.Flow) error {
@@ -715,42 +690,6 @@ func (d *FlowDoc) OpenConnections() []string {
 // EditFlow changes the flow's own properties.
 func (d *FlowDoc) EditFlow(change func(f *model.Flow)) {
 	_ = d.command(func(f *model.Flow) error { change(f); return nil })
-}
-
-// AttachChoices are the request or subflow steps node id can be shown with:
-// the nearest one before it and the nearest one after it in its own list.
-// Further away the canvas could not draw them as one block without moving
-// steps in between.
-func (d *FlowDoc) AttachChoices(id string) []string {
-	list, at, ok := d.Locate(id)
-	if !ok {
-		return nil
-	}
-	var before, after string
-	for _, u := range d.diagram.Units {
-		l, first, split := canvas.SplitPath(u.Path)
-		if !split || l != list {
-			continue
-		}
-		for k, node := range u.Nodes {
-			if u.Types[k] != "request" && u.Types[k] != "subflow" {
-				continue
-			}
-			switch i := first + k; {
-			case i < at:
-				before = node
-			case i > at && after == "":
-				after = node
-			}
-		}
-	}
-	var out []string
-	for _, c := range []string{before, after} {
-		if c != "" {
-			out = append(out, c)
-		}
-	}
-	return out
 }
 
 // Locate returns node id's list path and index.

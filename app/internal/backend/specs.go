@@ -105,6 +105,11 @@ func (b *Workspace) ExportItems(collection model.ID) ([]flowi.ExportItem, error)
 	return b.w().Exports().Items(collection)
 }
 
+func (b *Workspace) ExportK6(collection model.ID, draft model.Flow) (flowi.K6Export, error) {
+	b.guard.Check("ExportK6")
+	return b.w().Exports().K6Draft(collection, draft)
+}
+
 func (b *Workspace) ExportDescription(collection model.ID, id string) ([]byte, error) {
 	b.guard.Check("ExportDescription")
 	return b.w().Exports().Description(collection, id)

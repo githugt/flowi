@@ -44,6 +44,8 @@
   <div class="bar" role="region" aria-label="Debugger">
     <div class="line">
       <strong>{debug.failed ? `Failed at ${debug.paused}` : `Paused before ${debug.paused}`}</strong>
+      <!-- Inside a loop or a branch the step runs more than once, so the bar says which turn or lane this is. -->
+      {#if debug.pausedAt}<code class="at" title="Which turn or lane of the step is waiting">{debug.pausedAt}</code>{/if}
       <Button
         small
         variant="go"
@@ -129,6 +131,7 @@
   .var input { width: 150px; padding: var(--sp-0-5) var(--sp-1-5); font: var(--fs-sm) var(--mono); }
   .var.new input { width: 130px; }
   .hint { color: var(--muted); font-size: var(--fs-sm); }
+  .at { font: var(--fs-sm) var(--mono); color: var(--muted); }
   .note { margin: 0; color: var(--warn-text); font-size: var(--fs-sm); }
   .stop { display: inline-flex; align-items: center; gap: var(--sp-1); }
   .cond { width: 190px; padding: var(--sp-0-5) var(--sp-1-5); font: var(--fs-sm) var(--mono); }

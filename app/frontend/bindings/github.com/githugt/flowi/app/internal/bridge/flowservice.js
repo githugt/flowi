@@ -37,31 +37,6 @@ export function AcceptDrift(node, requests) {
 }
 
 /**
- * AddAttached adds a step of type typ right before or after the selected request
- * or subflow step and draws it with that step beside it. It returns the new
- * step's id.
- * @param {string} node
- * @param {string} typ
- * @param {boolean} after
- * @returns {$CancellablePromise<string>}
- */
-export function AddAttached(node, typ, after) {
-    return $Call.ByID(3631943074, node, typ, after);
-}
-
-/**
- * AddAttachedAt is AddAttached for a step drawn in the stack "above" the request
- * (it runs right before it) or "below" it (right after).
- * @param {string} node
- * @param {string} typ
- * @param {string} side
- * @returns {$CancellablePromise<string>}
- */
-export function AddAttachedAt(node, typ, side) {
-    return $Call.ByID(282893015, node, typ, side);
-}
-
-/**
  * AddCaseTo adds an "else if" to condition step id (the "+ else if" on the canvas).
  * @param {string} node
  * @param {string} id
@@ -701,20 +676,6 @@ export function Mermaid(node) {
 }
 
 /**
- * MoveAttachedBy swaps the action id with its neighbour in the block it is
- * drawn in: delta -1 moves it one place up (left), +1 one place down. The
- * list is the run order, so this changes when the action runs, too. At the
- * edge of the block it does nothing.
- * @param {string} node
- * @param {string} id
- * @param {number} delta
- * @returns {$CancellablePromise<void>}
- */
-export function MoveAttachedBy(node, id, delta) {
-    return $Call.ByID(3375919911, node, id, delta);
-}
-
-/**
  * MoveCase moves case i of the selected condition one place earlier (delta -1) or later (+1).
  * @param {string} node
  * @param {number} i
@@ -1228,28 +1189,6 @@ export function SetArrowStyle(node, step, style) {
 }
 
 /**
- * SetAttach draws the selected step with the request or subflow step target
- * ("" detaches it). Only the picture changes; the run order is the list order.
- * @param {string} node
- * @param {string} target
- * @returns {$CancellablePromise<void>}
- */
-export function SetAttach(node, target) {
-    return $Call.ByID(3523713860, node, target);
-}
-
-/**
- * SetAttachAt says where around its request the selected attached step is drawn:
- * "above" or "below" it in a stack, "" beside it. Only the picture changes.
- * @param {string} node
- * @param {string} side
- * @returns {$CancellablePromise<void>}
- */
-export function SetAttachAt(node, side) {
-    return $Call.ByID(2231936305, node, side);
-}
-
-/**
  * SetBranchPolicy sets the flow's on-branch-error policy.
  * @param {string} node
  * @param {string} policy
@@ -1590,8 +1529,6 @@ export function TargetOf(node, step) {
 
 /**
  * ToggleBreak sets or clears a breakpoint before a step. The list is kept with the open flow, not in the file.
- * A step that cannot have one (inside a loop, a branch or a condition) is refused with the reason, which the window
- * shows.
  * @param {string} node
  * @param {string} step
  * @returns {$CancellablePromise<void>}

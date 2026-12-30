@@ -63,14 +63,14 @@ describe('reordering', () => {
 
 describe('results', () => {
   it('words a step that ran more than once with its passes and time', () => {
-    const r = { state: 'failed', millis: 1500, passed: 2, failed: 1, problem: '', code: '', lane: '', calls: 3 } as const
+    const r = { state: 'failed', millis: 1500, passed: 2, failed: 1, problem: '', code: '', lane: '', calls: 3, was: '' } as const
 
     expect(resultText(r)).toBe('2 of 3 passed · 1.5 s')
     expect(resultText({ ...r, state: 'skipped' })).toBe('not run')
   })
 
   it('heads a result by what failed, what passed, or that it was stopped', () => {
-    const base = { status: 'passed', done: 2, total: 2, passed: 2, failed: 0, skipped: 0, millis: 0, problem: '', saved: [], rounds: 1, stopped: '' }
+    const base = { status: 'passed', done: 2, total: 2, passed: 2, failed: 0, skipped: 0, millis: 0, problem: '', saved: [], rounds: 1, stopped: '', compared: '' }
 
     expect(headline(base)).toBe('All passed')
     expect(headline({ ...base, status: 'failed', failed: 2 })).toBe('2 steps failed')

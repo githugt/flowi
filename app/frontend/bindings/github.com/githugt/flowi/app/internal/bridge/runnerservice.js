@@ -73,6 +73,17 @@ export function Close() {
 }
 
 /**
+ * DryRun renders every ticked step the way a send would and sends nothing: no hook runs, no secret is read and no value
+ * is extracted, so what a step reads from an earlier one is named rather than filled in.
+ * @returns {$CancellablePromise<$models.RunnerDryRun>}
+ */
+export function DryRun() {
+    return $Call.ByID(2519165663).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * Fix puts right the warning on step: the step that sets the value moves up to it, ticked.
  * @param {string} step
  * @returns {$CancellablePromise<$models.RunWindow>}
@@ -89,7 +100,7 @@ export function Fix(step) {
  */
 export function ForgetFuzzRun() {
     return $Call.ByID(3234375222).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
@@ -99,7 +110,7 @@ export function ForgetFuzzRun() {
  */
 export function ForgetLoad() {
     return $Call.ByID(3495856264).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -109,7 +120,17 @@ export function ForgetLoad() {
  */
 export function FuzzRunState() {
     return $Call.ByID(327519806).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
+    }));
+}
+
+/**
+ * K6 writes the ticked steps as a k6 script, once through: how often and by how many is said to k6 itself.
+ * @returns {$CancellablePromise<$models.RunnerK6>}
+ */
+export function K6() {
+    return $Call.ByID(3797839052).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType5($result);
     }));
 }
 
@@ -119,7 +140,7 @@ export function FuzzRunState() {
  */
 export function LoadState() {
     return $Call.ByID(3397508098).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -131,6 +152,16 @@ export function LoadState() {
  */
 export function Move(id, target) {
     return $Call.ByID(791280732, id, target).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
+ * Next sends the step the run is waiting before, and stops before the one after it.
+ * @returns {$CancellablePromise<$models.RunWindow>}
+ */
+export function Next() {
+    return $Call.ByID(4196855248).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
     }));
 }
@@ -176,11 +207,33 @@ export function OpenGroup(rows, title, mode) {
 }
 
 /**
+ * RerunFailed runs only the steps of the last run that did not pass (see vm.PlanRerun), and shows them among the
+ * results the others already had.
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<$models.RunWindow>}
+ */
+export function RerunFailed(confirmed) {
+    return $Call.ByID(3824776348, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
  * Reset puts the list back as it was when the window opened.
  * @returns {$CancellablePromise<$models.RunWindow>}
  */
 export function Reset() {
     return $Call.ByID(4145898168).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
+ * RunRest sends the step the run is waiting before and every one after it without stopping again.
+ * @returns {$CancellablePromise<$models.RunWindow>}
+ */
+export function RunRest() {
+    return $Call.ByID(2385432976).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
     }));
 }
@@ -196,6 +249,16 @@ export function SaveAsFlow(name) {
     return $Call.ByID(1300396504, name).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
     }));
+}
+
+/**
+ * SaveK6 asks where to save the script and writes it there. It returns the file, "" when the person cancelled.
+ * @param {string} file
+ * @param {string} script
+ * @returns {$CancellablePromise<string>}
+ */
+export function SaveK6(file, script) {
+    return $Call.ByID(267209301, file, script);
 }
 
 /**
@@ -217,7 +280,7 @@ export function ScheduleIt() {
  */
 export function Sequence($from) {
     return $Call.ByID(768738176, $from).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
@@ -383,7 +446,7 @@ export function StartAgainstSaved(hosts, confirmed) {
  */
 export function StartFuzzRun(req) {
     return $Call.ByID(714388911, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
@@ -397,7 +460,18 @@ export function StartFuzzRun(req) {
  */
 export function StartLoad(req) {
     return $Call.ByID(3273784527, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
+    }));
+}
+
+/**
+ * StartStepped is Start that stops before each step, until Next or RunRest.
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<$models.RunWindow>}
+ */
+export function StartStepped(confirmed) {
+    return $Call.ByID(3667406670, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
     }));
 }
 
@@ -409,7 +483,7 @@ export function StartLoad(req) {
  */
 export function Suggest(goal) {
     return $Call.ByID(4266017149, goal).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType7($result);
     }));
 }
 
@@ -473,15 +547,17 @@ export function View() {
  */
 export function Writes() {
     return $Call.ByID(1312857045).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType8($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.RunWindow.createFrom;
 const $$createType1 = $models.RunnerCallView.createFrom;
-const $$createType2 = $models.FuzzRunView.createFrom;
-const $$createType3 = $models.LoadView.createFrom;
-const $$createType4 = $models.RunnerSequence.createFrom;
-const $$createType5 = $models.RunnerSuggestions.createFrom;
-const $$createType6 = $Create.Array($Create.Any);
+const $$createType2 = $models.RunnerDryRun.createFrom;
+const $$createType3 = $models.FuzzRunView.createFrom;
+const $$createType4 = $models.LoadView.createFrom;
+const $$createType5 = $models.RunnerK6.createFrom;
+const $$createType6 = $models.RunnerSequence.createFrom;
+const $$createType7 = $models.RunnerSuggestions.createFrom;
+const $$createType8 = $Create.Array($Create.Any);

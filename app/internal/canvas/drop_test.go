@@ -109,31 +109,3 @@ func TestCardTarget_and_UnitTarget_Given_empty_space_Then_there_is_no_slot(t *te
 		t.Fatalf("card %+v unit %+v", card, unit)
 	}
 }
-
-func TestRequestAt_Given_a_point_over_a_request_block_Then_it_is_found_unless_it_is_the_one_excluded(t *testing.T) {
-	d, _ := stripDiagram(t)
-	var req Unit
-	for _, u := range d.Units {
-		if u.Kind == KindRequest {
-			req = u
-		}
-	}
-	inside := Point{X: req.X + req.W/2, Y: req.Y + req.H/2}
-
-	found, ok := RequestAt(d, inside, "")
-	_, excluded := RequestAt(d, inside, req.ID)
-	_, outside := RequestAt(d, Point{X: req.X - 500, Y: req.Y - 500}, "")
-
-	if !ok || found.ID != req.ID || excluded || outside {
-		t.Fatalf("found %+v %v excluded %v outside %v", found, ok, excluded, outside)
-	}
-}
-
-func TestCellsOf_Given_a_request_with_nothing_drawn_with_it_Then_it_has_the_one_default_cell(t *testing.T) {
-	cells := CellsOf(Unit{Nodes: []string{"r"}})
-	drawn := CellsOf(Unit{Nodes: []string{"r", "x"}, Cells: []Cell{{W: 10, H: 5}, {X: 10, W: 20, H: 5}}})
-
-	if len(cells) != 1 || cells[0].W != requestW || cells[0].H != requestH || len(drawn) != 2 {
-		t.Fatalf("cells %+v drawn %+v", cells, drawn)
-	}
-}

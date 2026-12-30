@@ -16,9 +16,9 @@ import (
 
 // A debug session runs a flow in parts. It stops before each step that has a breakpoint, and the person may read
 // what the earlier steps left, change a variable or a step's output, then continue (to the next breakpoint), step
-// (one step) or stop. Each part is an ordinary partial run that stands on the results of the parts before it, so
-// nothing new is needed in the engine; breakpoints belong to the open flow and are not saved in the file, like
-// skips. Only top-level steps can have one.
+// (one step) or stop. Each part is an ordinary partial run that stands on the results of the parts before it. A step
+// inside a loop or a branch is no part of its own, so the run is held there instead (flowdebughold.go). Breakpoints
+// belong to the open flow and are not saved in the file, like skips.
 
 // A step that fails does not end the session: it pauses at the failed step, so a variable or an output can be
 // corrected and the step run again (Continue or Step run it again). A breakpoint may carry a condition, and then pauses
@@ -34,16 +34,17 @@ type debugSession struct {
 	stepping bool   // the part that is running is a Step: it pauses before the next step whatever its condition says
 	failed   bool   // the pause is at a step that failed, which Continue and Step run again
 	note     string // what to tell the person about the pause, e.g. a condition that could not be read
+
+	gate  *stepGate // where the running part is to hold, inside loops and branches
+	inner *heldStep // the step the running part is held before; nil when the pause is between parts
+	// passThrough says Continue was pressed while the part ran, so it goes on past an end that is no breakpoint (a Step's).
+	passThrough bool
 }
 
-// ToggleBreak sets or clears a breakpoint before step. Only a top-level step can have one: for a step inside a loop,
-// a branch or a condition it says so, and names the step that holds it, which can have one.
-// Before: a breakpoint on such a step was dropped without a word, and the run never paused.
+// ToggleBreak sets or clears a breakpoint before step, which may be anywhere in the flow.
+// Before: a step inside a loop, a branch or a condition was refused.
 func (r *FlowRun) ToggleBreak(step string) error {
-	if !slices.Contains(r.stepIDs(), step) {
-		if holder := topLevelHolder(r.doc.Draft().Nodes, step); holder != "" {
-			return fmt.Errorf("a breakpoint pauses the flow between its own steps, and %s is inside %s: put it on %s to pause before the whole step", step, holder, holder)
-		}
+	if !slices.Contains(r.allStepIDs(), step) {
 		return fmt.Errorf("there is no step %s", step)
 	}
 	if i := slices.Index(r.breaks, step); i >= 0 {
@@ -52,24 +53,37 @@ func (r *FlowRun) ToggleBreak(step string) error {
 	} else {
 		r.breaks = append(r.breaks, step)
 	}
+	r.tellGate()
 	r.changed()
 	return nil
 }
 
-// topLevelHolder is the top-level step that has id somewhere inside it, "" when there is none.
-func topLevelHolder(nodes []model.Node, id string) string {
-	for _, n := range nodes {
-		if slices.Contains(nodeIDsWithin(nodes, n.ID), id) && n.ID != id {
-			return n.ID
-		}
+// tellGate hands the breakpoints to a session's running part.
+func (r *FlowRun) tellGate() {
+	if r.dbg != nil {
+		r.dbg.gate.setBreaks(r.breaks, r.conds)
 	}
-	return ""
+}
+
+// allStepIDs are the ids of every step of the flow, those inside others after the one that holds them.
+func (r *FlowRun) allStepIDs() []string {
+	var out []string
+	for n := range model.Walk(r.doc.Draft().Nodes) {
+		out = append(out, n.ID)
+	}
+	return out
+}
+
+// breaksInside says some breakpoint is on a step inside another.
+func (r *FlowRun) breaksInside() bool {
+	own := r.stepIDs()
+	return slices.ContainsFunc(r.Breaks(), func(id string) bool { return !slices.Contains(own, id) })
 }
 
 // Breaks lists the steps with a breakpoint, in flow order. A step deleted since is not listed.
 func (r *FlowRun) Breaks() []string {
 	out := []string{}
-	for _, id := range r.stepIDs() {
+	for _, id := range r.allStepIDs() {
 		if slices.Contains(r.breaks, id) {
 			out = append(out, id)
 		}
@@ -120,6 +134,7 @@ func (r *FlowRun) SetBreakCondition(step, expr string) error {
 		conds[step] = expr
 	}
 	r.conds = conds
+	r.tellGate()
 	r.changed()
 	return nil
 }
@@ -181,28 +196,41 @@ func (r *FlowRun) Debug(env string, inputs map[string]string) {
 		return
 	}
 	r.ClearResults()
-	r.dbg, r.paused = &debugSession{env: env, inputs: inputs}, ""
+	r.dbg, r.paused = &debugSession{env: env, inputs: inputs, gate: newStepGate()}, ""
+	r.tellGate()
 	r.runPart(0, false, true)
 }
 
 // Continue runs from the paused step to the next breakpoint, or to the end.
 func (r *FlowRun) Continue() {
+	if r.held() != nil {
+		r.release(-1)
+		return
+	}
 	if from, ok := r.pausedIndex(); ok {
 		r.paused = ""
 		r.runPart(from, false, false)
 	}
 }
 
-// Step runs the paused step alone and pauses before the one after it.
+// Step runs the paused step alone and pauses before the one after it. Inside a loop or a branch, what the step holds
+// runs with it, and the next step at its level or above is where it stops.
 func (r *FlowRun) Step() {
+	if h := r.held(); h != nil {
+		r.release(h.nest)
+		return
+	}
 	if from, ok := r.pausedIndex(); ok {
 		r.paused = ""
 		r.runPart(from, true, false)
 	}
 }
 
-// StopDebugging ends the session; what has run stays on the canvas.
+// StopDebugging ends the session; what has run stays on the canvas. A run that is held is stopped with it.
 func (r *FlowRun) StopDebugging() {
+	if r.held() != nil {
+		r.Cancel()
+	}
 	r.dbg, r.paused = nil, ""
 	r.changed()
 }
@@ -236,6 +264,8 @@ func (r *FlowRun) runPart(from int, single, withFirst bool) {
 		}
 	}
 	r.dbg.pauseAt, r.dbg.stepping, r.dbg.failed, r.dbg.note = "", single, false, ""
+	r.dbg.passThrough = false
+	r.dbg.gate.setOver(-1) // a part that is one step ends by itself
 	if end < len(ids) {
 		r.dbg.pauseAt = ids[end]
 	}
@@ -257,11 +287,16 @@ func (r *FlowRun) debugAfter(o runOutcome) {
 	if r.dbg == nil {
 		return
 	}
+	if r.dbg.inner != nil { // the run ended while it was held: it was stopped
+		r.dbg.inner, r.paused = nil, ""
+	}
 	if o.err == nil && r.dbg.seed == 0 {
 		r.dbg.seed = o.result.Seed
 	}
 	if o.err == nil && o.result.Status == engine.StatusPassed && r.dbg.pauseAt != "" {
-		if !r.reached(r.dbg.pauseAt) { // its condition is false: the run goes on to the next breakpoint
+		// Continue pressed inside a Step goes on past the step's end; else a false condition does the same.
+		onward := r.dbg.passThrough && !slices.Contains(r.breaks, r.dbg.pauseAt)
+		if onward || !r.reached(r.dbg.pauseAt) { // the run goes on to the next breakpoint
 			r.paused = r.dbg.pauseAt
 			r.Continue()
 			return
@@ -296,28 +331,29 @@ func (r *FlowRun) SetVar(name, text string) {
 	if r.paused == "" || name == "" {
 		return
 	}
-	vars := maps.Clone(r.vars)
-	if vars == nil {
-		vars = map[string]any{}
+	if h := r.held(); h != nil {
+		h.setVar(name, readValue(text))
+	} else {
+		r.vars = with(r.vars, name, readValue(text))
 	}
-	vars[name] = readValue(text)
-	r.vars = vars
 	r.changed()
 }
 
 // SetOutput changes one value of a finished step's outputs, which the steps after it will read. Like SetVar it
 // reads JSON and works only while paused.
 func (r *FlowRun) SetOutput(step, key, text string) {
-	d, ran := r.details[step]
-	if r.paused == "" || !ran || key == "" {
+	if r.paused == "" || key == "" {
 		return
 	}
-	out := maps.Clone(d.Outputs)
-	if out == nil {
-		out = map[string]any{}
+	if h := r.held(); h != nil {
+		h.setOutput(step, key, readValue(text))
 	}
-	out[key] = readValue(text)
-	d.Outputs = out
+	d, ran := r.details[step]
+	if !ran {
+		r.changed()
+		return
+	}
+	d.Outputs = with(d.Outputs, key, readValue(text))
 	r.changed()
 }
 

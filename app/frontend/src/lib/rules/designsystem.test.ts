@@ -51,6 +51,7 @@ const BASELINE: Record<string, [number, number, number]> = {
   'Rail.svelte': [4, 0, 0],
   'RequestEditor.svelte': [7, 0, 0],
   'RequestExtras.svelte': [1, 0, 0],
+  'ResponsePicker.svelte': [1, 0, 0], // a row of a pick list: the whole line is the button, with its row count under the name
   // One more than before: a hook step's line is the button that opens it, inside the timeline's own layout.
   'ResponsePane.svelte': [3, 0, 1],
   'RowEditor.svelte': [1, 0, 0],

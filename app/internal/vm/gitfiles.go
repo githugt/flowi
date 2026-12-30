@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/githugt/flowi/lib/store"
 )
 
 // The merge driver is the one `flowi merge-driver install` sets up (cli/internal/cli/mergedriver.go): the same
@@ -75,6 +77,11 @@ func GitRoot(dir string) string { return gitRoot(dir) }
 
 // ensureLine appends line to the file unless a line of it is that already; a missing file is made.
 func ensureLine(file, line string) (bool, error) {
+	// git does not follow a linked .gitattributes or .gitignore, and writing would copy what it leads to into the
+	// repository.
+	if info, err := os.Lstat(file); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return false, fmt.Errorf("%s is a link, which git does not follow: replace it with a file", filepath.Base(file))
+	}
 	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
@@ -88,5 +95,5 @@ func ensureLine(file, line string) (bool, error) {
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	return true, os.WriteFile(file, []byte(text+line+"\n"), 0o644) //nolint:gosec // a file meant to be committed
+	return true, store.Apply([]store.FileChange{{File: file, New: []byte(text + line + "\n")}})
 }

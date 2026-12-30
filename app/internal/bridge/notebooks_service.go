@@ -8,6 +8,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -91,13 +92,15 @@ type NotebooksView struct {
 
 // NotebookBlockView is one live block as a form shows it.
 type NotebookBlockView struct {
-	Index  int    `json:"index"`
-	Name   string `json:"name"`
-	Kind   string `json:"kind"`
-	Target string `json:"target"`
-	Label  string `json:"label"` // what the request or flow is called
-	Method string `json:"method"`
-	Node   string `json:"node"` // the tree row of what it runs; "" when that is gone
+	Index    int    `json:"index"`
+	Number   int    `json:"number"`   // what the block is shown with
+	StartsAt int    `json:"startsAt"` // the number the block sets; 0 when it follows the one above
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Target   string `json:"target"`
+	Label    string `json:"label"` // what the request or flow is called
+	Method   string `json:"method"`
+	Node     string `json:"node"` // the tree row of what it runs; "" when that is gone
 	// Gives are what a run will leave for the blocks below (names), known before it runs; Description is the request's own.
 	Gives       []string          `json:"gives"`
 	Description string            `json:"description"`
@@ -137,6 +140,8 @@ type NotebookNeedView struct {
 
 // NotebookBlockForm is what a block's form writes.
 type NotebookBlockForm struct {
+	// Number is the number the block is shown with, as typed; empty follows the block above.
+	Number  string            `json:"number"`
 	Name    string            `json:"name"`
 	Kind    string            `json:"kind"`
 	Target  string            `json:"target"`
@@ -253,17 +258,18 @@ func (s *NotebooksService) targets(collection model.ID) []NotebookTargetView {
 	return out
 }
 
-// methodOf is what the pill of a request says: its HTTP method. A request that is not plain HTTP (GraphQL, a database, gRPC, a
-// message protocol) and a flow have none, and the window writes REQ (or FLOW) there.
+// methodOf is what the pill of a request says: its HTTP method, or for a request that is not plain HTTP the verb the tree
+// lists it with (GQL, GRPC, MQTT, WS, POSTGRES …). A flow has none, and the window writes FLOW there.
 //
 // Before: the method of the version was passed on whatever the request was, so a database query showed a pill such as "Query"
-// in the notebook's pickers.
+// in the notebook's pickers; and then the verb was left out for every request that is not plain HTTP, so a GraphQL, gRPC or
+// message request showed a grey "REQ" in the pickers and in the notebook's blocks.
 func methodOf(t flowi.NotebookTarget) string {
 	if t.Kind == "flow" {
 		return ""
 	}
-	if vm.Verb(t.Version) != t.Version.Method { // GraphQL, SQL, gRPC and the message protocols have a verb of their own
-		return ""
+	if v := vm.Verb(t.Version); v != "" {
+		return v
 	}
 	return t.Method
 }
@@ -327,7 +333,7 @@ func (s *NotebooksService) pageView(scope, name string, page flowi.NotebookPage)
 		if values == nil {
 			values = map[string]string{}
 		}
-		v.Blocks = append(v.Blocks, NotebookBlockView{Index: b.Index, Name: b.Name, Kind: b.Kind, Target: b.Target, Label: nameOr(t.Label, b.Target), Method: t.Method, Node: t.Node, Gives: nonNil(t.Gives), Description: t.Description,
+		v.Blocks = append(v.Blocks, NotebookBlockView{Index: b.Index, Number: b.Number, StartsAt: b.StartsAt, Name: b.Name, Kind: b.Kind, Target: b.Target, Label: nameOr(t.Label, b.Target), Method: t.Method, Node: t.Node, Gives: nonNil(t.Gives), Description: t.Description,
 			Problem: b.Problem, Env: b.Env, Version: b.Version, Values: values, Expect: b.Expect, Assert: nonNil(b.Assert)})
 	}
 	return v
@@ -350,7 +356,15 @@ func (s *NotebooksService) Needs(scope, text, kind, target string, before int) (
 	return out, nil
 }
 
-func blockEdit(f NotebookBlockForm) flowi.NotebookBlockEdit {
+func blockEdit(f NotebookBlockForm) (flowi.NotebookBlockEdit, error) {
+	number := 0
+	if typed := strings.TrimSpace(f.Number); typed != "" {
+		n, err := strconv.Atoi(typed)
+		if err != nil || n < 1 {
+			return flowi.NotebookBlockEdit{}, errors.New("the number of a block is a whole number of 1 or more")
+		}
+		number = n // too large a number is refused with the block's own problem
+	}
 	values := map[string]string{}
 	for k, v := range f.Values {
 		if strings.TrimSpace(k) != "" && v != "" {
@@ -363,8 +377,8 @@ func blockEdit(f NotebookBlockForm) flowi.NotebookBlockEdit {
 			checks = append(checks, a)
 		}
 	}
-	return flowi.NotebookBlockEdit{Name: strings.TrimSpace(f.Name), Kind: f.Kind, Target: f.Target, Env: f.Env, Version: strings.TrimSpace(f.Version),
-		Values: values, Expect: strings.TrimSpace(f.Expect), Assert: checks}
+	return flowi.NotebookBlockEdit{Number: number, Name: strings.TrimSpace(f.Name), Kind: f.Kind, Target: f.Target, Env: f.Env, Version: strings.TrimSpace(f.Version),
+		Values: values, Expect: strings.TrimSpace(f.Expect), Assert: checks}, nil
 }
 
 // changed tells the screens the notebooks are not as they were.
@@ -376,7 +390,11 @@ func (s *NotebooksService) SetBlock(text string, index int, f NotebookBlockForm)
 	if s.app.notebooks == nil {
 		return "", errNoNotebooks
 	}
-	next, err := s.app.notebooks.NotebookSetBlock(text, index, blockEdit(f))
+	edit, err := blockEdit(f)
+	if err != nil {
+		return "", err
+	}
+	next, err := s.app.notebooks.NotebookSetBlock(text, index, edit)
 	if err != nil {
 		return "", errors.New(vm.ErrorText(err))
 	}

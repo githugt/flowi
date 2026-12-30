@@ -202,7 +202,7 @@ func Collection() model.Collection {
 		{ID: "wait", Type: "delay", Params: []model.Field{{Key: "duration", Value: "1s"}}},
 		{ID: FailingStep, Type: "request", Request: call("R-pay", "orders/pay")},
 		{ID: "done", Type: "log", Params: []model.Field{{Key: "value", Value: "order paid"}}},
-		{ID: "tell", Name: "Page on-call", Type: "report", Params: []model.Field{{Key: "destination", Value: "on-call"}, {Key: "when", Value: "failed"}}},
+		{ID: "tell", Name: "Page on-call", Type: "report", Params: []model.Field{{Key: "destination", Value: "on-call"}, {Key: "send_when", Value: "failed"}}},
 	}}
 	checkout.Status, checkout.Tags = "testing", []string{"smoke", "payments"}
 	soak := model.Flow{Meta: model.Meta{ID: FlowSoak, Name: "Soak: 300 steps"}, Path: "soak", File: "/demo/flows/soak.arazzo.yaml"}

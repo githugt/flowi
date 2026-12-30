@@ -104,7 +104,7 @@ func (c *Capture) messages(n int) []flowi.CapturedMessage {
 		if !r.Include || (n > 0 && len(out) >= n) {
 			continue
 		}
-		out = append(out, flowi.CapturedMessage{Seq: len(out) + 1, At: r.At, Type: r.Type, Body: r.Body})
+		out = append(out, flowi.CapturedMessage{Seq: len(out) + 1, At: r.At, Type: r.Type, Body: r.Body, Binary: r.Binary})
 	}
 	return out
 }

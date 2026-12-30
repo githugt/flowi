@@ -312,6 +312,14 @@ button.key.ring::after { content: ''; position: absolute; inset: 0; border-radiu
 
 /* Syntax colours for code (bodies, messages, schemas, snippets): lib/code/highlight.ts and the code editor mark
    text with tok-* classes. Templates use --literal, as they do in the address field. */
+/* The colours of written text (Markdown.svelte): each heading level, bold, italics, inline code and the highlight mark. Like
+   the status colours each is light-dark(light, dark), and each reads at 4.5:1 on every theme (lib/rules/markdowncolours.test.ts). */
+:root {
+  --md-h1: light-dark(#a8102f, #ff9db0); --md-h2: light-dark(#8a4200, #ffb787); --md-h3: light-dark(#24611a, #a6e3a1);
+  --md-h4: light-dark(#075e69, #86dbe4); --md-h5: light-dark(#1d4ea8, #a8c6ff); --md-h6: light-dark(#6d319c, #d6baff);
+  --md-bold: light-dark(#9d1c5c, #ffa3ce); --md-italic: light-dark(#63389a, #dcbdf7); --md-code: light-dark(#8a3512, #f6c6a0);
+  --md-mark: color-mix(in srgb, var(--warn) 28%, transparent);
+}
 :root { --syn-key: light-dark(#0b5cad, #79b8ff); --syn-string: light-dark(#2f7d32, #9ece6a); --syn-number: light-dark(#b45309, #ff9e64); --syn-atom: light-dark(#0e7490, #56b6c2); --syn-punct: var(--muted); }
 .tok-propertyName { color: var(--syn-key); }
 .tok-string { color: var(--syn-string); }
@@ -416,6 +424,8 @@ body {
 
 /* Colours of the verbs (HTTP methods and message protocols); the light set reads on a light background. */
 :root { --v-GET: light-dark(#147d57, #35c58a); --v-POST: light-dark(#8a5700, #f4b84a); --v-PUT: light-dark(#245ddb, #60a5fa); --v-PATCH: light-dark(#7042b8, #b59af7); --v-DELETE: light-dark(#c43142, #f06470); --v-QUERY: light-dark(#8e3fb8, #e0b0ff); --v-WS: light-dark(#0f766e, #2dd4bf); --v-SSE: light-dark(#0369a1, #38bdf8); --v-MQTT: light-dark(#b4441a, #ff8a5b); --v-KAFKA: light-dark(#a21caf, #e879f9); --v-AMQP: light-dark(#4d7c0f, #a3e635); --v-NATS: light-dark(#4338ca, #818cf8); --v-GRPC: light-dark(#0f766e, #5eead4); --v-GQL: light-dark(#be185d, #f472b6); --v-SQL: light-dark(#966800, #f2c14e); --v-REDIS: light-dark(#b91c1c, #ff6b6b); --v-SQS: light-dark(#b45309, #fb923c); --v-SNS: light-dark(#be123c, #fb7185); --v-BUS: light-dark(#0b5cad, #4aa8ff); --v-PUBSUB: light-dark(#0e7490, #22d3ee); --v-OTHER: light-dark(#536178, #a7b3c6); --v-POSTGRES: light-dark(#2f5fb8, #6aa3f0); --v-MYSQL: light-dark(#9a5a00, #f0a03c); --v-MARIADB: light-dark(#a8485a, #d4838f); --v-SQLITE: light-dark(#0f766e, #5fd0c5); --v-CSV: light-dark(#2f7d3c, #7bd88f); --v-XLSX: light-dark(#12784a, #3dbb7a); --v-PARQUET: light-dark(#6d3fc4, #b79cf7); }
+/* Nord's panel is lighter than the other dark ones, so three verb pills fell under 3:1 on it (2.7 to 2.9). */
+:root[data-theme='nord'] { --v-DELETE: #ff919b; --v-NATS: #a9b2fb; --v-MARIADB: #e5a3ad; }
 
 /* Development statuses (model.StatusColors): a status is drawn in one of these, never in a colour of its own, so every
    one can be held to 4.5:1 on every theme's frame, pane and panel (lib/tree/devstatus.test.ts). Each is light-dark(light, dark): one definition for the

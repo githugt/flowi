@@ -687,7 +687,9 @@
 {#snippet timeline(rows: typeof view.pipeline)}
   <div class="cards" bind:this={cardsEl} style:--flow-top={`${flow.top}px`} style:--flow-h={`${flow.height}px`} style:--flow-x={`${flow.x}px`} style:--flow-ok={`${flow.ok}px`} style:--flow-bad={`${flow.bad}px`}>
     {#if flow.height > 0}<span class="flow" aria-hidden="true"><span class="fill"></span><span class="fill bad"></span></span>{/if}
-    {#each groupPipeline(rows) as g (g.title + g.steps[0].title)}
+    <!-- By position: two hook steps may have the same name (a collection's and a request's). Before: keyed by the name,
+         the second one threw and the pane stopped drawing. -->
+    {#each groupPipeline(rows) as g, gi (gi)}
       {@const key = g.title || g.steps[0].title}
       {@const folded = g.title !== '' && foldedCards.has(key)}
       <div class="hcard {g.tone}">
@@ -701,7 +703,7 @@
         {#if !folded}
           <ol class="timeline" in:slideRow out:slideRow>
             {#each g.steps as row, i}
-              {@const id = `${key}/${i}/${row.title}`}
+              {@const id = `${gi}/${i}/${row.title}`}
               {@const about = row.kind === 'api' ? `${row.method ?? ''} ${row.tip ?? ''}`.trim() : row.detail}
               {@const pinned = openSteps[id] ?? row.state === 'failed'}
               {@const opened = pinned || overStep === id}
@@ -946,7 +948,7 @@
         {#each diffNotes(compared) as note}<p class="muted-note">{note}</p>{/each}
       </section>
     {/if}
-    {#if showHops && r.hops.length}<ol class="hops" aria-label="Redirects">{#each r.hops as h (h)}<li>{h}</li>{/each}</ol>{/if}
+    {#if showHops && r.hops.length}<ol class="hops" aria-label="Redirects">{#each r.hops as h, i (i)}<li>{h}</li>{/each}</ol>{/if}
     </div>
     <!-- One row over the response: its two parts, then what belongs to the part in front. -->
     {#if tab === 'received' && !noReply}

@@ -13,9 +13,9 @@ vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async 
 const node = 'r:C1:R1'
 const live: LiveView = { node, state: 'open', error: '', target: 'wss://h/live', canSend: true, prefill: '', dropped: 0, messages: [] }
 
-const message = (id: number, body: string, extra: Partial<CaptureMessage> = {}): CaptureMessage => ({ id, number: id, at: '12:04:18', type: 'text', body, include: true, origin: 'recorded', masked: false, ...extra })
+const message = (id: number, body: string, extra: Partial<CaptureMessage> = {}): CaptureMessage => ({ id, number: id, at: '12:04:18', type: 'text', body, binary: false, include: true, origin: 'recorded', masked: false, ...extra })
 const view = (extra: Partial<CaptureView> = {}): CaptureView => ({
-  node, phase: 'idle', canRecord: true, max: 0, forSeconds: 0, suggestedFile: 'captures/orders-stream.csv', count: 0, elapsed: 0, percent: 0, stopped: '', stoppedText: '', notText: 0,
+  node, phase: 'idle', canRecord: true, max: 0, forSeconds: 0, suggestedFile: 'captures/orders-stream.csv', count: 0, elapsed: 0, percent: 0, stopped: '', stoppedText: '', partial: 0, page: 0, pages: 1,
   file: '', unsaved: false, problem: '', busy: '', ticked: 0, edited: 0, added: 0, masked: 0, hold: 1000, sentDone: 0, sentOf: 0, messages: [], targets: [], report: null, data: null, ...extra,
 })
 const recorded = (extra: Partial<CaptureView> = {}): CaptureView =>

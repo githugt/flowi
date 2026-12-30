@@ -161,6 +161,16 @@ export function CaptureInclude(node, id, on) {
 }
 
 /**
+ * CapturePage shows another page of the recording's messages, from 0.
+ * @param {string} node
+ * @param {number} page
+ * @returns {$CancellablePromise<void>}
+ */
+export function CapturePage(node, page) {
+    return $Call.ByID(1845959539, node, page);
+}
+
+/**
  * CaptureRemove takes a message out of the recording.
  * @param {string} node
  * @param {number} id

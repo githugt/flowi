@@ -65,7 +65,7 @@
     <span class="tick"><Icon name="check" size="sm" /></span>
     <span class="what"><strong>{recordedText(capture)}</strong>{#if capture.file} <span class="muted">·</span> <code>{capture.file}</code>{/if}</span>
     {#if capture.unsaved}<span class="muted">changed since saved</span>{/if}
-    {#if capture.notText}<span class="muted" title="Only text can be recorded and sent">{capture.notText} not text, left out</span>{/if}
+    {#if capture.partial}<span class="muted" title="These arrived as the recording began and were too long to have been kept whole">{capture.partial} left out, too long</span>{/if}
     <span class="grow"></span>
     <Button small disabled={!capture.messages.length} onclick={onedit}>Edit…</Button>
     <Button small disabled={!capture.ticked || !!capture.busy} onclick={onsend}>Send to…</Button>

@@ -27,15 +27,38 @@ export function Ask($in) {
 }
 
 /**
+ * Build writes the builder's choices as SQL and runs it; the statement comes back with the rows.
+ * @param {$models.WorkbenchBuild} $in
+ * @returns {$CancellablePromise<$models.WorkbenchAnswer>}
+ */
+export function Build($in) {
+    return $Call.ByID(1595842434, $in).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
+ * Describe says what the picked responses hold, without asking anything, so the columns can be offered up front.
+ * @param {$models.WorkbenchSourceInput[]} $in
+ * @returns {$CancellablePromise<$models.WorkbenchTablesView>}
+ */
+export function Describe($in) {
+    return $Call.ByID(2774224875, $in).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * State lists the stored responses of the open collections.
  * @returns {$CancellablePromise<$models.WorkbenchView>}
  */
 export function State() {
     return $Call.ByID(2697278351).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType2($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.WorkbenchAnswer.createFrom;
-const $$createType1 = $models.WorkbenchView.createFrom;
+const $$createType1 = $models.WorkbenchTablesView.createFrom;
+const $$createType2 = $models.WorkbenchView.createFrom;

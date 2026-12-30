@@ -130,6 +130,7 @@ func (c *Capture) Add(after int, body string) error {
 		at = i + 1
 	}
 	c.rows = append(c.rows[:at:at], append([]CapturedRow{row}, c.rows[at:]...)...)
+	c.page = at / CapturePageSize // show what was just added
 	c.edited()
 	return nil
 }
@@ -149,7 +150,7 @@ func (c *Capture) Discard() {
 	}
 	c.live.KeepFull(false)
 	c.gen++
-	c.phase, c.rows, c.limits, c.stopped, c.binary = CaptureIdle, nil, CaptureLimits{}, "", 0
+	c.phase, c.rows, c.limits, c.stopped, c.partial, c.bytes, c.page = CaptureIdle, nil, CaptureLimits{}, "", 0, 0, 0
 	c.file, c.problem, c.busy, c.report, c.rev, c.savedRev, c.useData = "", "", "", nil, 0, 0, false
 	c.changed()
 }

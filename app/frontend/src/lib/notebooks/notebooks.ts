@@ -19,6 +19,8 @@ export function notebookOf(node: string): { scope: string; name: string } | null
 
 /** What the form of one block holds until Save. */
 export interface BlockDraft {
+  /** The number the block sets, as typed; empty follows the block above. */
+  number: string
   name: string
   env: string
   version: string
@@ -27,15 +29,15 @@ export interface BlockDraft {
   assert: string[]
 }
 
-export const draftOf = (b: NotebookBlock): BlockDraft => ({ name: b.name, env: b.env, version: b.version, values: Object.fromEntries(Object.entries(b.values).map(([k, v]) => [k, v ?? ''])), expect: b.expect, assert: [...b.assert] })
+export const draftOf = (b: NotebookBlock): BlockDraft => ({ number: b.startsAt ? String(b.startsAt) : '', name: b.name, env: b.env, version: b.version, values: Object.fromEntries(Object.entries(b.values).map(([k, v]) => [k, v ?? ''])), expect: b.expect, assert: [...b.assert] })
 
 /** The form Go writes the block from: the draft, with the block's own target. Empty values and blank checks are left out by Go. */
 export const formOf = (b: Pick<NotebookBlock, 'kind' | 'target'>, d: BlockDraft): NotebookBlockForm => ({
-  name: d.name, kind: b.kind, target: b.target, env: d.env, version: d.version, values: d.values, expect: d.expect, assert: d.assert,
+  number: d.number, name: d.name, kind: b.kind, target: b.target, env: d.env, version: d.version, values: d.values, expect: d.expect, assert: d.assert,
 })
 
 const clean = (d: BlockDraft) => ({
-  name: d.name.trim(), env: d.env, version: d.version.trim(), expect: d.expect.trim(),
+  number: d.number.trim(), name: d.name.trim(), env: d.env, version: d.version.trim(), expect: d.expect.trim(),
   assert: d.assert.map((a) => a.trim()).filter(Boolean),
   values: Object.entries(d.values).filter(([k, v]) => k.trim() && v !== '').sort(([a], [b]) => a.localeCompare(b)),
 })
@@ -83,8 +85,8 @@ export function checksText(d: Pick<BlockDraft, 'expect' | 'assert'>): string {
 }
 
 /** What the Options hold that is not the default, for the closed section: "named create · staging · version 2", or "defaults". */
-export function optionsText(d: Pick<BlockDraft, 'name' | 'env' | 'version'>): string {
-  const parts = [d.name.trim() ? `named ${d.name.trim()}` : '', d.env, d.version.trim() ? `version ${d.version.trim()}` : ''].filter(Boolean)
+export function optionsText(d: Pick<BlockDraft, 'number' | 'name' | 'env' | 'version'>): string {
+  const parts = [d.number.trim() ? `number ${d.number.trim()}` : '', d.name.trim() ? `named ${d.name.trim()}` : '', d.env, d.version.trim() ? `version ${d.version.trim()}` : ''].filter(Boolean)
   return parts.length ? parts.join(' · ') : 'defaults'
 }
 

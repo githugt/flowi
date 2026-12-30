@@ -16,6 +16,11 @@
 //
 // A method with no answer resolves to undefined. Nothing here sleeps: order is the test's to set.
 
+// The runtime's own model builders, which the generated models need. That file is plain functions: unlike the rest of
+// the runtime it calls nothing when it loads.
+// @ts-ignore: the runtime ships no types for this file
+import * as Create from '../../../node_modules/@wailsio/runtime/dist/create.js'
+
 /** Every service the bindings export; the mock module must name them all. */
 export const SERVICE_NAMES = [
   'AuthsService', 'BlueprintsService', 'ChecksService', 'CIService', 'CollectionService', 'ConnectionsService', 'DestinationsService', 'EnvironmentService',
@@ -109,6 +114,7 @@ class FakeWails {
   /** The stand-in for the parts of the Wails runtime the window uses. */
   runtime() {
     return {
+      Create,
       Events: this.events,
       Clipboard: { SetText: async (text: string) => void this.copied.push(text) },
       Browser: { OpenURL: async (url: string) => void this.opened.push(url) },

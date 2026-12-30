@@ -221,6 +221,7 @@
         <div class="bar"><i class="ok" style:width={pct(result.passed)}></i><i class="fail" style:width={pct(result.failed)}></i></div>
         <div class="stat"><div><small>Passed</small><b class="okc">{result.passed}</b></div><div><small>Failed</small><b>{result.failed}</b></div><div><small>Not run</small><b>{result.skipped}</b></div><div><small>Time</small><b>{millisText(result.millis)}</b></div></div>
       </div>
+      {#if result.compared}<p class="hint" role="status">{result.compared}</p>{/if}
       {#if result.problem && !result.failed}<p class="note warn" role="alert">{result.problem}</p>{/if}
       {#if result.stopped}<div class="note warn" role="note"><Icon name="alert" size="sm" /><div>{result.stopped} <Button type="button" variant="link" onclick={() => void keepGoing()}>Run again and keep going</Button> to see the rest.</div></div>{/if}
       {#if result.saved.length}<div class="note" role="note"><div>This run used saved answers for <b>{result.saved.join(', ')}</b>.</div></div>{/if}

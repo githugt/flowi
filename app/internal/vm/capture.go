@@ -3,7 +3,9 @@
 package vm
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"time"
@@ -27,6 +29,7 @@ const (
 	StoppedTime  = "time"  // as long as asked for passed
 	StoppedEnded = "ended" // the connection ended
 	StoppedByYou = "stopped"
+	StoppedFull  = "full" // as many bytes as a recording keeps arrived
 )
 
 // How a recorded message stands against what arrived.
@@ -47,8 +50,12 @@ const (
 )
 
 const (
-	// CaptureHold is the most messages one recording keeps: the list of the connection holds as many.
-	CaptureHold = liveKeep
+	// CaptureHold is the most messages one recording keeps, and captureBytes the most their bodies may come to.
+	// Before: a recording held no more than the list of the connection does, 1000.
+	CaptureHold  = 100_000
+	captureBytes = 64 << 20
+	// CapturePageSize is how many messages of a recording the window is given at a time.
+	CapturePageSize = 100
 	// captureTick is how often the time of a recording is told to the screen.
 	captureTick = time.Second
 )
@@ -68,15 +75,22 @@ type CapturedRow struct {
 	ID       int // stable while the recording lives; the number a row is shown with is its place in the list
 	At       time.Time
 	Type     string
-	Body     string
+	Body     string // the text, or the bytes of a Binary message in base64
 	Original string // what arrived, for a recorded or edited row
+	Binary   bool
 	Origin   string
 	// Include says the message is sent and saved; an unticked one stays in the list.
 	Include bool
 }
 
 // HoldsMask says the message carries the mask of a secret: sending it would send the mask in place of the secret.
-func (r CapturedRow) HoldsMask() bool { return strings.Contains(r.Body, vault.Mask) }
+func (r CapturedRow) HoldsMask() bool {
+	if r.Binary {
+		raw, err := base64.StdEncoding.DecodeString(r.Body)
+		return err == nil && bytes.Contains(raw, []byte(vault.Mask))
+	}
+	return strings.Contains(r.Body, vault.Mask)
+}
 
 // SendSpec says where the recorded messages go and how many.
 type SendSpec struct {
@@ -132,7 +146,9 @@ type Capture struct {
 	rows     []CapturedRow
 	nextID   int
 	stopped  string
-	binary   int       // received messages that were not text, which a recording cannot keep
+	partial  int       // messages too long to have been kept whole, which arrived as the recording began
+	bytes    int       // what the bodies of rows came to as they arrived
+	page     int       // the page of rows the window shows, from 0
 	seen     LiveState // the state of the connection when the screens were last told
 	gen      int       // which recording the worker's answers belong to: a discarded one is not heard
 
@@ -202,6 +218,7 @@ func (c *Capture) Percent() int {
 	if c.limits.ForSeconds > 0 {
 		pct = max(pct, c.Elapsed()*100/c.limits.ForSeconds)
 	}
+	pct = max(pct, c.bytes/(captureBytes/100))
 	return min(pct, 100)
 }
 
@@ -216,6 +233,8 @@ func (c *Capture) StoppedText() string {
 		return "the connection ended"
 	case StoppedByYou:
 		return "stopped by you"
+	case StoppedFull:
+		return "stopped when the recording was full, at 64 MiB"
 	}
 	return ""
 }
@@ -223,8 +242,30 @@ func (c *Capture) StoppedText() string {
 // Stopped says why the recording ended (one of the Stopped* values); "" while it runs or before it began.
 func (c *Capture) Stopped() string { return c.stopped }
 
-// NotText is how many messages arrived that were not text: a recording cannot keep those.
-func (c *Capture) NotText() int { return c.binary }
+// Partial is how many messages were left out because they arrived as the recording began, too long to have been
+// kept whole.
+func (c *Capture) Partial() int { return c.partial }
+
+// Pages is how many pages of CapturePageSize the messages make, at least 1.
+func (c *Capture) Pages() int { return max(1, (len(c.rows)+CapturePageSize-1)/CapturePageSize) }
+
+// Page is the page the window shows, from 0.
+func (c *Capture) Page() int { return min(c.page, c.Pages()-1) }
+
+// SetPage shows the page n, or the nearest there is.
+func (c *Capture) SetPage(n int) {
+	n = max(0, min(n, c.Pages()-1))
+	if n != c.Page() {
+		c.page = n
+		c.changed()
+	}
+}
+
+// PageRows are the messages of the page shown, and how many come before them.
+func (c *Capture) PageRows() (rows []CapturedRow, before int) {
+	before = c.Page() * CapturePageSize
+	return c.rows[before:min(before+CapturePageSize, len(c.rows))], before
+}
 
 // File is the file the messages were last saved to, "" when none was.
 func (c *Capture) File() string { return c.file }
@@ -286,7 +327,7 @@ func (c *Capture) Start(l CaptureLimits) error {
 		l.File = clean
 	}
 	c.limits, c.phase, c.started = l, CaptureRecording, c.now()
-	c.rows, c.nextID, c.stopped, c.binary, c.problem, c.report = nil, 0, "", 0, "", nil
+	c.rows, c.nextID, c.stopped, c.partial, c.bytes, c.page, c.problem, c.report = nil, 0, "", 0, 0, 0, "", nil
 	c.file, c.rev, c.savedRev, c.busy, c.useData = "", 0, 0, "", false
 	c.gen++
 	c.live.KeepFull(true)
@@ -317,16 +358,25 @@ func (c *Capture) received(m LiveMessage) {
 	if c.phase != CaptureRecording {
 		return
 	}
+	text := m.Text()
 	if m.Binary {
-		c.binary++
+		text = base64.StdEncoding.EncodeToString(m.Raw())
+	}
+	// A cut message with nothing whole behind it was listed before the recording asked for whole messages: sending the
+	// start of it would send something that never was.
+	if m.Cut && ((m.Binary && m.Raw() == nil) || (!m.Binary && len(text) <= len(m.Body))) {
+		c.partial++
 		return
 	}
 	c.nextID++
 	c.rev++
-	text := m.Text()
-	c.rows = append(c.rows, CapturedRow{ID: c.nextID, At: m.At, Type: m.Type, Body: text, Original: text, Origin: OriginRecorded, Include: true})
-	if len(c.rows) >= c.limits.Max {
+	c.bytes += len(text)
+	c.rows = append(c.rows, CapturedRow{ID: c.nextID, At: m.At, Type: m.Type, Body: text, Original: text, Binary: m.Binary, Origin: OriginRecorded, Include: true})
+	switch {
+	case len(c.rows) >= c.limits.Max:
 		c.finish(StoppedCount)
+	case c.bytes >= captureBytes:
+		c.finish(StoppedFull)
 	}
 }
 

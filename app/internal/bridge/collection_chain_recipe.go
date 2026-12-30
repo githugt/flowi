@@ -348,6 +348,13 @@ func choicesLeft(chain Chain) string {
 			}
 		}
 	}
+	for _, st := range chain.Steps {
+		for _, in := range st.Inputs {
+			if st.Cleanup && in.Chosen.Kind == chainFromStep && in.Chosen.Field == "" {
+				return "Send " + in.Chosen.Name + " once to see what it returns: what has to be removed is not known yet."
+			}
+		}
+	}
 	return "Choose where " + countWords(chain.Choices, "value comes", "values come") + " from first."
 }
 

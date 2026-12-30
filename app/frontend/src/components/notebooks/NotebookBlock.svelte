@@ -63,7 +63,7 @@
   } = $props()
 
   // The settings are lit when one is not the default (the notebook's environment, the request's default version).
-  const customised = $derived(!!draft.env || !!draft.version.trim())
+  const customised = $derived(!!draft.number.trim() || !!draft.env || !!draft.version.trim())
   let optsAt = $state<{ x: number; y: number } | null>(null)
   const form = $derived(needRows(needs, draft.values))
   const label = $derived(block.label || block.target)
@@ -131,10 +131,10 @@
   const verdictOf = (line: string) => result?.checks.find((c) => c.name === line)
 </script>
 
-<section class="block" class:problem={!!block.problem} aria-label={`Block ${block.index + 1}: ${label}`}>
+<section class="block" class:problem={!!block.problem} aria-label={`Block ${block.number}: ${label}`}>
   <div class="head">
   <header>
-    <span class="step" aria-hidden="true">{block.index + 1}</span>
+    <span class="step" aria-hidden="true">{block.number}</span>
     {#snippet what()}
       {#if block.kind === 'flow'}<span class="kind">FLOW</span>{:else if block.method}<Verb verb={block.method} compact />{:else}<span class="kind">REQ</span>{/if}
       <strong class="title">{label}</strong>
@@ -156,7 +156,7 @@
       </span>
     {/if}
     <span class="cog" class:on={customised}>
-      <IconButton icon="settings" size="sm" label={`Settings of ${label}`} hint={customised ? `Settings: ${optionsText(draft)}` : 'Settings: name, environment, version'} aria-haspopup="dialog" aria-expanded={!!optsAt} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); optsAt = { x: r.right, y: r.bottom } }} />
+      <IconButton icon="settings" size="sm" label={`Settings of ${label}`} hint={customised ? `Settings: ${optionsText(draft)}` : 'Settings: number, name, environment, version'} aria-haspopup="dialog" aria-expanded={!!optsAt} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); optsAt = { x: r.right, y: r.bottom } }} />
     </span>
     <Button small variant="go" loading={running} disabled={busy || !!block.problem} onclick={onrun} title="Run this block"><Icon name="play" size="xs" /> Run</Button>
     <IconButton icon="more" size="sm" label={`More for ${label}`} aria-haspopup="menu" onclick={(e) => (menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { gap: 2 }))} />
@@ -166,8 +166,9 @@
   <SendLine node={block.node || `notebook:${block.target}`} sending={running} newest={result} answered={!!result} showResult={false} flat />
   </div>
   {#if optsAt}
-    <Popover x={optsAt.x} y={optsAt.y} end width={320} height={260} label={`Settings of ${label}`} onclose={() => (optsAt = null)}>
+    <Popover x={optsAt.x} y={optsAt.y} end width={320} height={330} label={`Settings of ${label}`} onclose={() => (optsAt = null)}>
       <div class="opts">
+        <label class="of"><span>Number <span class="muted">(the blocks below count on from it)</span></span><TextInput mono label="Block number" placeholder={draft.number.trim() ? '' : `${block.number}, following the block above`} bind:value={draft.number} /></label>
         <label class="of"><span>Name <span class="muted">(later blocks use it as {'{{blocks.name.…}}'})</span></span><TextInput mono label="Block name" placeholder="create" bind:value={draft.name} /></label>
         <label class="of">
           <span>Environment</span>

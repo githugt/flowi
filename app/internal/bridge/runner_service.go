@@ -68,6 +68,11 @@ type runnerSession struct {
 	// saved are the servers whose answers came from saved responses in the run that ended last.
 	saved []string
 	offer *RunnerOffer
+	// stepper holds the run that is going before each step, nil for one that runs through.
+	stepper *stepper
+	// env each of result and previous ran in; previous is the run before, to compare with.
+	ranEnv, previousEnv string
+	previous            *vm.RunnerResult
 
 	kept    *keptFlow
 	keptSig string
@@ -387,6 +392,7 @@ func (s *RunnerService) Back() (RunWindow, error) {
 		case s.sess.phase == runRunning:
 			err = errors.New("a run is going: stop it first")
 		default:
+			s.sess.keepForComparison()
 			s.sess.phase, s.sess.result, s.sess.offer, s.sess.saved = runSetup, nil, nil, nil
 			s.sess.notice, s.sess.info = "", ""
 			s.sess.rev++
@@ -579,6 +585,9 @@ func (s *RunnerService) build() RunWindow {
 	view.Goal, view.Offers = x.suggestionsAt(steps, warns)
 	view.Kept = x.keptView()
 	view.Result = x.resultView(steps)
+	x.compare(&view, steps)
+	view.Stepping = x.phase == runRunning && x.stepper != nil
+	view.Held, view.HeldText = x.heldStep(steps)
 	view.Summary = x.summary(view)
 	view.Action = x.action(view)
 	return view
@@ -858,6 +867,9 @@ func (x *runnerSession) summary(v RunWindow) string {
 func (x *runnerSession) action(v RunWindow) RunnerAction {
 	switch x.phase {
 	case runRunning:
+		if x.result != nil && x.result.Held != "" {
+			return RunnerAction{Kind: "next", Label: "Send next step", Enabled: true}
+		}
 		return RunnerAction{Kind: "stop", Label: "Stop run", Enabled: true}
 	case runFinished:
 		return RunnerAction{Kind: "rerun", Label: "Run again", Enabled: v.Ticked > 0}
@@ -1005,13 +1017,20 @@ func (s *RunnerService) OpenFlow(node string) (RunWindow, error) {
 // call that waited and the window said Flowi might be stuck. In an environment that asks before steps that change data, a run that
 // changes some is refused until confirmed is true (Writes says which).
 func (s *RunnerService) Start(confirmed bool) (RunWindow, error) {
-	return s.runWith(confirmed, nil)
+	return s.runWith(confirmed, runMode{})
 }
 
 // StartAgainstSaved is Start with the servers in hosts answered from saved responses instead of called: the replayer
 // answers for them, and every other call goes where it would have.
 func (s *RunnerService) StartAgainstSaved(hosts []string, confirmed bool) (RunWindow, error) {
-	return s.runWith(confirmed, hosts)
+	return s.runWith(confirmed, runMode{hosts: hosts})
+}
+
+// runMode is how a run of the window is asked for, beyond the list and its settings.
+type runMode struct {
+	hosts   []string // answered from saved responses
+	stepped bool     // held before each step
+	failed  bool     // only the steps of the last run that did not pass
 }
 
 // runPlan is everything a run needs, read once on the actor.
@@ -1070,8 +1089,10 @@ func givenInputs(in map[string]string) map[string]string {
 
 func (x *runnerSession) nameOrDefault() string { return cmp.Or(strings.TrimSpace(x.name), "run") }
 
-func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, error) {
-	p, err := s.planRun(false)
+func (s *RunnerService) runWith(confirmed bool, mode runMode) (RunWindow, error) {
+	hosts := mode.hosts
+	// A rerun sends each of its steps once, however many times the list was asked to run.
+	p, err := s.planRun(mode.failed)
 	if errors.Is(err, vm.ErrNothingToRun) {
 		return s.refused(err)
 	}
@@ -1086,6 +1107,16 @@ func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, erro
 		return RunWindow{}, errors.New("a run is already going")
 	}
 	opts := flowi.RunOptions{Env: p.env, Trigger: "app", Inputs: p.inputs}
+	var base *vm.RunnerResult // what a rerun of some steps stands on
+	if mode.failed {
+		plan, last, saved, err := s.planRerun()
+		if err != nil {
+			finish()
+			return s.refused(err)
+		}
+		opts.Only, opts.Prior, opts.PriorVars, opts.Kept, opts.Purpose = plan.Only, plan.Prior, plan.Vars, plan.Kept, engine.PurposeStep
+		p.nodes, base, hosts = plan.Only, &last, saved
+	}
 	stopServing := func() {}
 	if len(hosts) > 0 {
 		var transport http.RoundTripper
@@ -1094,6 +1125,11 @@ func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, erro
 			return s.refused(err)
 		}
 		opts.Transport = transport
+	}
+	var hold *stepper
+	if mode.stepped {
+		hold = newStepper(p.nodes)
+		opts.Before = hold.before
 	}
 	running, err := s.begin(ctx, p, opts)
 	if err != nil {
@@ -1107,7 +1143,17 @@ func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, erro
 	s.app.actor.Do(func() {
 		if x := s.sess; x != nil {
 			own = x
-			x.phase, x.result, x.offer, x.saved, x.notice, x.info = runRunning, &vm.RunnerResult{Steps: map[string]*vm.RunnerStepResult{}}, nil, hosts, "", ""
+			x.keepForComparison()
+			began := vm.RunnerResult{Steps: map[string]*vm.RunnerStepResult{}}
+			if base != nil {
+				for _, n := range p.nodes {
+					began.Steps[n] = &vm.RunnerStepResult{}
+				}
+				began = vm.MergeRerun(*base, began, p.nodes)
+			}
+			x.phase, x.result, x.offer, x.saved, x.notice, x.info = runRunning, &began, nil, hosts, "", ""
+			x.ranEnv = p.env
+			x.stepper = hold
 			x.started = time.Now()
 			x.runNo++
 			x.rev++
@@ -1116,7 +1162,7 @@ func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, erro
 	})
 	view, err := s.render()
 	s.going.Go(func() {
-		s.follow(own, running, p.nodes, hosts, func() {
+		s.follow(own, running, p.nodes, hosts, base, func() {
 			stopServing()
 			finish()
 		})
@@ -1126,9 +1172,16 @@ func (s *RunnerService) runWith(confirmed bool, hosts []string) (RunWindow, erro
 
 // follow reads the run to its end and keeps the window that started it up to date. done releases what the run held; it
 // is called before the window hears of the end, so "Run again" pressed at once is not refused.
-func (s *RunnerService) follow(own *runnerSession, running vm.Running, nodes, hosts []string, done func()) {
+func (s *RunnerService) follow(own *runnerSession, running vm.Running, nodes, hosts []string, base *vm.RunnerResult, done func()) {
+	whole := func(r vm.RunnerResult) vm.RunnerResult {
+		if base == nil {
+			return r
+		}
+		return vm.MergeRerun(*base, r, nodes)
+	}
 	res := vm.FoldRun(running, nodes, func(r *vm.RunnerResult) {
-		snap := copyResult(r)
+		merged := whole(*r)
+		snap := copyResult(&merged)
 		s.app.actor.Do(func() {
 			if x := s.sess; x != nil && x == own && x.phase == runRunning {
 				x.result = snap
@@ -1138,9 +1191,10 @@ func (s *RunnerService) follow(own *runnerSession, running vm.Running, nodes, ho
 		})
 	})
 	done()
+	res = whole(res)
 	s.app.actor.Do(func() {
 		if x := s.sess; x != nil && x == own {
-			x.phase, x.result = runFinished, &res
+			x.phase, x.result, x.stepper = runFinished, &res, nil
 			x.offer = x.offerFor(res, hosts)
 			x.rev++
 			s.publish(true)
@@ -1247,4 +1301,21 @@ func (x *runnerSession) offerFor(res vm.RunnerResult, against []string) *RunnerO
 		return &RunnerOffer{Host: host, Reason: host + " did not answer."}
 	}
 	return nil
+}
+
+// heldStep is the step a stepped run is waiting before, and the words for it.
+func (x *runnerSession) heldStep(steps []vm.RunnerStep) (string, string) {
+	r := x.result
+	if x.phase != runRunning || r == nil || r.Held == "" {
+		return "", ""
+	}
+	i := slices.IndexFunc(steps, func(st vm.RunnerStep) bool { return st.Node == r.Held })
+	if i < 0 {
+		return "", ""
+	}
+	text := "Waiting before “" + steps[i].Name + "”"
+	if n, err := strconv.Atoi(strings.Trim(r.HeldLane, "[]")); err == nil && x.run.Iterations > 1 {
+		text += fmt.Sprintf(", time %d of %d", n+1, x.run.Iterations)
+	}
+	return steps[i].ID, text
 }

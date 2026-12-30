@@ -21,7 +21,8 @@ type CaptureMessageView struct {
 	Number  int    `json:"number"` // its place in the list, from 1
 	At      string `json:"at"`
 	Type    string `json:"type"`
-	Body    string `json:"body"`
+	Body    string `json:"body"` // the text, or base64 when Binary
+	Binary  bool   `json:"binary"`
 	Include bool   `json:"include"`
 	Origin  string `json:"origin"` // recorded, edited or added
 	// Masked says the message carries the mask of a secret, so it is not sent unless it is changed.
@@ -84,7 +85,7 @@ type CaptureView struct {
 	Percent       int    `json:"percent"`
 	Stopped       string `json:"stopped"` // count, time, ended or stopped
 	StoppedText   string `json:"stoppedText"`
-	NotText       int    `json:"notText"` // messages that were not text and so were not kept
+	Partial       int    `json:"partial"` // messages too long to keep whole, which arrived as the recording began
 	File          string `json:"file"`    // the file it was saved to
 	Unsaved       bool   `json:"unsaved"` // changed since it was saved to File
 	Problem       string `json:"problem"`
@@ -97,6 +98,9 @@ type CaptureView struct {
 	// SentDone and SentOf are how many messages of the send under way have been dealt with, and how many there are.
 	SentDone int `json:"sentDone"`
 	SentOf   int `json:"sentOf"`
+	// Page is the page of the messages that Messages holds, from 0, and Pages how many there are.
+	Page  int `json:"page"`
+	Pages int `json:"pages"`
 
 	Messages []CaptureMessageView `json:"messages"`
 	Targets  []CaptureTargetView  `json:"targets"`
@@ -110,7 +114,7 @@ func captureViewOf(node, name string, c *vm.Capture) CaptureView {
 	v := CaptureView{
 		Node: node, Phase: string(c.Phase()), CanRecord: c.Phase() == vm.CaptureIdle && c.Live().State() == vm.LiveOpen,
 		Max: lim.Max, ForSeconds: lim.ForSeconds, SuggestedFile: vm.CaptureFileFor(name),
-		Count: c.Count(), Elapsed: c.Elapsed(), Percent: c.Percent(), Stopped: c.Stopped(), StoppedText: c.StoppedText(), NotText: c.NotText(),
+		Count: c.Count(), Elapsed: c.Elapsed(), Percent: c.Percent(), Stopped: c.Stopped(), StoppedText: c.StoppedText(), Partial: c.Partial(),
 		File: c.File(), Unsaved: c.Unsaved(), Problem: c.Problem(), Busy: c.Busy(), Hold: vm.CaptureHold,
 		Ticked: ticked, Edited: edited, Added: added, Masked: masked,
 		Messages: []CaptureMessageView{}, Targets: []CaptureTargetView{},
@@ -119,8 +123,10 @@ func captureViewOf(node, name string, c *vm.Capture) CaptureView {
 	if c.Phase() != vm.CaptureRecorded {
 		return v
 	}
-	for i, r := range c.Rows() {
-		v.Messages = append(v.Messages, CaptureMessageView{ID: r.ID, Number: i + 1, At: r.At.Format(time.TimeOnly), Type: r.Type, Body: r.Body, Include: r.Include, Origin: r.Origin, Masked: r.HoldsMask()})
+	rows, before := c.PageRows()
+	v.Page, v.Pages = c.Page(), c.Pages()
+	for i, r := range rows {
+		v.Messages = append(v.Messages, CaptureMessageView{ID: r.ID, Number: before + i + 1, At: r.At.Format(time.TimeOnly), Type: r.Type, Body: r.Body, Binary: r.Binary, Include: r.Include, Origin: r.Origin, Masked: r.HoldsMask()})
 	}
 	v.Targets = captureTargetViews(c.Targets())
 	if rep := c.Report(); rep != nil {
@@ -199,6 +205,11 @@ func (s *RequestService) CaptureDiscard(node string) {
 // CaptureSetBody changes a message of the recording.
 func (s *RequestService) CaptureSetBody(node string, id int, body string) {
 	_ = s.withCapture(node, func(c *vm.Capture) error { c.SetBody(id, body); return nil })
+}
+
+// CapturePage shows another page of the recording's messages, from 0.
+func (s *RequestService) CapturePage(node string, page int) {
+	_ = s.withCapture(node, func(c *vm.Capture) error { c.SetPage(page); return nil })
 }
 
 // CaptureUndo puts a changed message back as it arrived.

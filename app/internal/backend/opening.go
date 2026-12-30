@@ -319,6 +319,24 @@ func (o *Opening) Ask(ctx context.Context, sources []flowi.WorkbenchSource, mode
 	return ws.Responses().Ask(ctx, sources, mode, statement, limit)
 }
 
+// Describe is flowi.Responses.Describe.
+func (o *Opening) Describe(sources []flowi.WorkbenchSource) ([]flowi.WorkbenchTable, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return nil, err
+	}
+	return ws.Responses().Describe(sources)
+}
+
+// Build is flowi.Responses.Build.
+func (o *Opening) Build(ctx context.Context, sources []flowi.WorkbenchSource, q flowi.WorkbenchQuestion, limit int) (string, flowi.WorkbenchResult, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return "", flowi.WorkbenchResult{}, err
+	}
+	return ws.Responses().Build(ctx, sources, q, limit)
+}
+
 // NotebookList is flowi.Notebooks.List.
 func (o *Opening) NotebookList(collection model.ID) ([]flowi.NotebookInfo, error) {
 	ws, err := o.ready()

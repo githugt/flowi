@@ -291,7 +291,7 @@ func (w *chainWalk) visit(path string) {
 }
 
 // resolve says where one input of one step comes from. inChainOnly limits the sources to requests already in the
-// chain, for a cleanup step that must not pull new requests in.
+// chain, for a cleanup step that must not pull new requests in, and that makes nothing another one could read.
 func (w *chainWalk) resolve(request string, li analysis.LinkInput, inChainOnly bool) ChainInput {
 	ci := ChainInput{Name: li.Name, Where: li.Where, State: li.State, Options: []ChainSource{}, Unseen: []ChainOption{}, typed: li.Typed}
 	if li.Typed != nil {
@@ -341,8 +341,8 @@ func (w *chainWalk) offers(request string, c analysis.LinkSource, inChainOnly bo
 		return false
 	}
 	if inChainOnly {
-		_, in := w.steps[c.From]
-		return in
+		step, in := w.steps[c.From]
+		return in && !step.Cleanup
 	}
 	return true
 }
@@ -469,17 +469,34 @@ func (w *chainWalk) placeCleanup(c ChainCleanup, ids map[string]string) {
 	w.steps[c.Request] = step
 	for _, li := range sortedInputs(w.inputs[c.Request]) {
 		ci := w.resolve(c.Request, li, true)
-		// The cleanup was offered because it reads this input from the step it undoes: with no choice made, that is
-		// the source, not a question (the person can still pick another).
-		if _, picked := w.pickFor(c.Request, li.Name); ci.Choose && !picked {
-			if i := slices.IndexFunc(ci.Options, func(o ChainSource) bool { return o.Kind == chainFromStep && o.From == c.Undoes }); i >= 0 {
-				ci.Chosen, ci.Choose = ci.Options[i], false
-				ci.Guess = ci.Chosen.Status == analysis.LinkSuggested
-			}
+		if _, picked := w.pickFor(c.Request, li.Name); !picked {
+			undoneFirst(&ci, li, c.Undoes)
 		}
 		step.Inputs = append(step.Inputs, ci)
 	}
 	w.order = append(w.order, c.Request)
+}
+
+// undoneFirst makes the step a cleanup undoes the source of what it removes, when the person has not picked one: the
+// cleanup was offered because it reads that from there, so it is not a question. For an input in the URL, which names
+// the thing removed, this beats the flow's own input or a typed value; when another step is a known source and the
+// link to the undone step is only a weak guess, the person is asked.
+//
+// Before: with a weak link the removal took the flow's input, whose default is the sample id typed in the request, and
+// removed that record instead of the one the run had made.
+func undoneFirst(ci *ChainInput, li analysis.LinkInput, writer string) {
+	i := slices.IndexFunc(ci.Options, func(o ChainSource) bool { return o.Kind == chainFromStep && o.From == writer })
+	names := slices.Contains(li.Where, "url") && !ci.Token
+	if i < 0 || !ci.Choose && (!names || ci.Chosen.From == writer) {
+		return
+	}
+	known := ci.Chosen.Kind == chainFromStep && (ci.Chosen.Status == analysis.LinkWired || ci.Chosen.Status == analysis.LinkConfirmed)
+	if !ci.Choose && known && ci.Options[i].Band == "weak" {
+		ci.Chosen, ci.Choose, ci.Guess = ChainSource{}, true, false
+		return
+	}
+	ci.Chosen, ci.Choose = ci.Options[i], false
+	ci.Guess = ci.Chosen.Status == analysis.LinkSuggested
 }
 
 func takenIDs(ids map[string]string) map[string]bool {
@@ -516,7 +533,9 @@ func (w *chainWalk) finish(out *Chain, ids map[string]string) {
 			if in.Chosen.Kind == chainFromStep && in.Chosen.Field == "" {
 				in.Expr = "" // which field holds it is not known until that request has been sent
 			}
-			if in.Choose && !in.follows {
+			// A cleanup sent without what it removes would remove whatever the request has typed in it.
+			unknown := step.Cleanup && in.Chosen.Kind == chainFromStep && in.Chosen.Field == ""
+			if (in.Choose || unknown) && !in.follows {
 				out.Choices++
 			}
 			if in.Guess {

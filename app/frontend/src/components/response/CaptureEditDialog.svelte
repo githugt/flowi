@@ -64,6 +64,7 @@
             {/if}
           </td>
           <td class="acts">
+            {#if m.binary}<span class="chip" title="The bytes are shown in base64, and sent as bytes">binary</span>{/if}
             {#if m.origin === 'edited'}<span class="chip warn">edited</span>{/if}
             {#if m.origin === 'added'}<span class="chip ok">added by you</span>{/if}
             {#if m.masked}<span class="chip warn" title="The real value was never kept, so this message is not sent until the text is changed">holds a masked secret</span>{/if}
@@ -77,6 +78,13 @@
       {/each}
     </tbody>
   </table>
+  {#if capture.pages > 1}
+    <nav class="pages" aria-label="Pages of messages">
+      <Button small variant="ghost" disabled={capture.page === 0} onclick={() => RequestService.CapturePage(node, capture.page - 1).catch(ui.fail)}>Previous</Button>
+      <span class="muted">Page {capture.page + 1} of {capture.pages}</span>
+      <Button small variant="ghost" disabled={capture.page + 1 >= capture.pages} onclick={() => RequestService.CapturePage(node, capture.page + 1).catch(ui.fail)}>Next</Button>
+    </nav>
+  {/if}
   <div class="add">
     <AreaField mono rows={2} label="Add your own message" value={draft} oninput={(t) => (draft = t)} placeholder={'{"id": "…"}'} />
     <div class="adds">
@@ -109,6 +117,7 @@
   .msg { width: 100%; }
   .body { display: block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-sm) var(--mono); }
   .acts { white-space: nowrap; }
+  .pages { display: flex; align-items: center; justify-content: center; gap: var(--sp-3); font-size: var(--fs-sm); }
   tr.edited { background: var(--warn-t); }
   tr.added { background: var(--ok-t); }
   .chip { display: inline-block; padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-sm); }

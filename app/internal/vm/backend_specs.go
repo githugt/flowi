@@ -31,6 +31,8 @@ type SpecsBackend interface {
 	// ExportItems lists the API descriptions a collection can hand to others; ExportDescription returns the text of one.
 	ExportItems(collection model.ID) ([]flowi.ExportItem, error)
 	ExportDescription(collection model.ID, id string) ([]byte, error)
+	// ExportK6 writes a flow of the collection, saved or not, as a k6 load-test script.
+	ExportK6(collection model.ID, draft model.Flow) (flowi.K6Export, error)
 	// SpecLintRules lists the spec linter's rules with the level the collection set; SetSpecLintRule changes one ("" for the default).
 	SpecLintRules(collection model.ID) ([]flowi.SpecRule, error)
 	SetSpecLintRule(collection model.ID, rule, level string) error

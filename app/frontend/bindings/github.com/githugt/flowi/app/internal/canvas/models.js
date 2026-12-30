@@ -523,25 +523,8 @@ export class Slot {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Attach is, for a slot inside a request block, the request the dropped
-             * step is drawn with from then on; "" for a plain place in a list.
-             * @member
-             * @type {string | undefined}
-             */
-            this["attach"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Side is where around that request it is drawn: "above", "below" or "" beside it.
-             * @member
-             * @type {string | undefined}
-             */
-            this["side"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Horizontal marks a slot in a stack above or below a request: its marker is
-             * a line W wide at (X, Y), not a bar H high.
+             * Horizontal marks a slot in a lane that runs downwards: its marker is a line
+             * W wide at (X, Y), not a bar H high.
              * @member
              * @type {boolean | undefined}
              */

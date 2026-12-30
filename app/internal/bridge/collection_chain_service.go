@@ -166,19 +166,39 @@ func (s *CollectionService) CreateChain(collection, request string, choices Chai
 // chainFlow is the flow the chain stands for: a request step per request, in order, each with the values it takes from
 // earlier steps (and from the flow's own inputs) as `with` entries. A token typed into a header is replaced by the
 // step's own header. The steps that run for each row go into a batch over the rows.
+//
+// A cleanup is a Clean up step right after what it reads, so the run removes what was made when it ends, passed or
+// not, and the resource ledger lists what it could not remove.
+//
+// Before: a cleanup was one more request step at the end. A step that failed on the way skipped it, and the ledger
+// never heard of what was left behind.
 func chainFlow(c model.Collection, chain Chain, name string) model.Flow {
+	return buildChain(c, chain, name, true)
+}
+
+// buildChain is chainFlow; with cleanupSteps false a cleanup stays a request step where the chain has it, which a try
+// needs: it shows each one's result and can send them alone after a failure.
+func buildChain(c model.Collection, chain Chain, name string, cleanupSteps bool) model.Flow {
 	byPath := requestsByPath(c)
 	f := model.Flow{Meta: model.Meta{Name: name, Description: chainDescription(chain)}}
 	for _, fi := range chain.FlowInputs {
 		f.Inputs = append(f.Inputs, model.Input{Name: fi.Name, Default: fi.Default})
 	}
+	var after map[string][]model.Node
 	var loop []model.Node
+	if cleanupSteps {
+		after = cleanupsAfter(byPath, chain)
+		loop = after[loopStart]
+	}
 	ids := map[string]bool{}
 	eachID := ""
 	for _, step := range chain.Steps {
 		ids[step.ID] = true
 		if step.Request == chain.Each && !step.Listen {
 			eachID = step.ID
+		}
+		if cleanupSteps && step.Cleanup {
+			continue // placed after the step it reads
 		}
 		node := chainNode(byPath[step.Request], step)
 		switch {
@@ -190,6 +210,11 @@ func chainFlow(c model.Collection, chain Chain, name string) model.Flow {
 			f.Nodes = append(f.Nodes, pollNode(pollSpec{Request: chain.Poll.Request, Field: chain.Poll.Field, Value: chain.Poll.Value}, node, ids))
 		default:
 			f.Nodes = append(f.Nodes, node)
+		}
+		if step.Loop {
+			loop = append(loop, after[step.ID]...)
+		} else {
+			f.Nodes = append(f.Nodes, after[step.ID]...)
 		}
 	}
 	if len(loop) > 0 {
@@ -218,6 +243,62 @@ func chainNode(r model.Request, step ChainStep) model.Node {
 		call.With = append(call.With, model.KeyValue{Key: in.Name, Value: in.Expr})
 	}
 	return model.Node{ID: step.ID, Type: "request", Request: call}
+}
+
+// loopStart is where cleanupsAfter puts a removal that runs for each row and reads nothing a step in the loop made.
+const loopStart = ""
+
+// cleanupsAfter is the chain's cleanups as Clean up steps, by the id of the step each one follows: the latest of the
+// step whose write it undoes and the steps it reads. A step registers its removal as soon as it can, so a later
+// failure does not lose it. Those after one step are in reverse chain order, as a run removes the last registered first.
+func cleanupsAfter(byPath map[string]model.Request, chain Chain) map[string][]model.Node {
+	out := map[string][]model.Node{}
+	for _, step := range chain.Steps {
+		if !step.Cleanup {
+			continue
+		}
+		reads := map[string]bool{}
+		perRow := false
+		for _, in := range step.Inputs {
+			switch in.Chosen.Kind {
+			case chainFromStep:
+				reads[in.Chosen.From] = true
+			case chainFromRow:
+				perRow = true
+			}
+		}
+		anchor, inLoop := loopStart, false
+		for _, s := range chain.Steps {
+			if !s.Cleanup && (s.ID == step.Undoes || reads[s.Request]) {
+				anchor, inLoop = s.ID, s.Loop
+			}
+		}
+		if perRow && !inLoop {
+			anchor = loopStart
+		}
+		out[anchor] = append([]model.Node{cleanupNode(byPath[step.Request], step)}, out[anchor]...)
+	}
+	return out
+}
+
+// cleanupNode is the Clean up step for a cleanup of the chain: the same values and headers a request step would send.
+func cleanupNode(r model.Request, step ChainStep) model.Node {
+	call := chainNode(r, step).Request
+	n := model.Node{ID: step.ID, Type: "cleanup", Params: []model.Field{{Key: "request", Value: r.Path}}}
+	for _, p := range []struct {
+		key  string
+		rows []model.KeyValue
+	}{{"with", call.With}, {"headers", call.Headers}} {
+		if len(p.rows) == 0 {
+			continue
+		}
+		fields := make([]model.Field, len(p.rows))
+		for i, kv := range p.rows {
+			fields[i] = model.Field{Key: kv.Key, Value: kv.Value}
+		}
+		n.Params = append(n.Params, model.Field{Key: p.key, Value: fields})
+	}
+	return n
 }
 
 // keepsTyped says an input stays as the request has it written, so the flow says nothing about it.

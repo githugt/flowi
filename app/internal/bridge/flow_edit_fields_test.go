@@ -119,3 +119,45 @@ func TestSetText_should_set_retries_and_their_wait_on_a_request_step_and_refuse_
 		t.Errorf("cleared %q, a delay step can retry: %v", cleared.Retries, delay.CanRetry)
 	}
 }
+
+func TestSetPairs_Given_a_clean_up_step_Then_its_rows_are_saved_as_names_and_values(t *testing.T) {
+	// Before: with was one text box; what was typed there was saved as text and the removal was sent without it.
+	flows, v, pub := openTwoUnits(t)
+	id := flows.AddStepNear(v.Node, "cleanup", "login", false)
+
+	err := flows.SetPairs(v.Node, "with", []bridge.Pair{{Key: "id", Value: "{{nodes.login.body.id}}"}})
+	err2 := flows.SetPairs(v.Node, "headers", []bridge.Pair{{Key: "X-Trace", Value: "1"}})
+	err3 := flows.ConnectData(v.Node, "login", "body.name", id, "with.name")
+	step := lastView(pub).Form.Step
+
+	if err != nil || err2 != nil || err3 != nil {
+		t.Fatalf("errors: %v, %v, %v", err, err2, err3)
+	}
+	want := []bridge.Pair{{Key: "id", Value: "{{nodes.login.body.id}}"}, {Key: "name", Value: "{{nodes.login.body.name}}"}}
+	if step.Cleanup == nil || !slices.Equal(step.Cleanup.With, want) || !slices.Equal(step.Cleanup.Headers, []bridge.Pair{{Key: "X-Trace", Value: "1"}}) {
+		t.Fatalf("cleanup rows %+v", step.Cleanup)
+	}
+	if slices.ContainsFunc(step.Params, func(p bridge.Param) bool { return p.Name == "with" || p.Name == "headers" }) {
+		t.Errorf("the rows are also offered as text fields: %+v", step.Params)
+	}
+	if err := flows.ConnectData(v.Node, "login", "body.id", id, "param.with"); err == nil {
+		t.Error("a whole-text value was put over the rows")
+	}
+	_ = flows.SetPairs(v.Node, "headers", nil)
+	if rows := lastView(pub).Form.Step.Cleanup; len(rows.Headers) != 0 || len(rows.With) != 2 {
+		t.Errorf("after clearing headers %+v", rows)
+	}
+}
+
+func TestSetPairs_Given_two_rows_of_one_name_Then_the_step_holds_one(t *testing.T) {
+	// Before: both were written into the file, which could then not be read.
+	flows, v, pub := openTwoUnits(t)
+	flows.Select(v.Node, "login")
+
+	err := flows.SetPairs(v.Node, "with", []bridge.Pair{{Key: "user", Value: "ann"}, {Key: "id", Value: "7"}, {Key: "user", Value: "bo"}})
+
+	want := []bridge.Pair{{Key: "user", Value: "bo"}, {Key: "id", Value: "7"}}
+	if got := lastView(pub).Form.Step.Call.With; err != nil || !slices.Equal(got, want) {
+		t.Errorf("with %+v %v", got, err)
+	}
+}

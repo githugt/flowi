@@ -336,7 +336,7 @@ func outputCard(n model.Node, _ Facts) Card {
 // reportCard shows who the report goes to, and when it is sent.
 func reportCard(n model.Node, _ Facts) Card {
 	c := Card{Subline: cmp.Or(param(n, "destination"), "no destination yet"), Ports: donePorts()}
-	when := cmp.Or(param(n, "when"), "failed")
+	when := cmp.Or(param(n, "send_when"), "failed")
 	if only := param(n, "only"); only != "" {
 		when += ", only " + only
 	}
@@ -384,7 +384,7 @@ func probeWhat(kind string) string {
 // cleanupCard shows which request removes what, and when the run sends it.
 func cleanupCard(n model.Node, _ Facts) Card {
 	c := Card{Subline: cmp.Or(param(n, "request"), "no request yet"), Ports: donePorts()}
-	when := cmp.Or(param(n, "when"), "always")
+	when := cmp.Or(param(n, "remove_when"), "always")
 	c.Rows = []Row{row("message", "message", cleanupWhen(when))}
 	return c
 }

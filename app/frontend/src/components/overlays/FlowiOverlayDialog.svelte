@@ -72,7 +72,9 @@
         <ul class="changes">
           {#each diff.ops as op}
             <li>
-              <Checkbox bind:checked={shared[op.index]}>
+              <!-- Not bind:checked: nothing is ticked at first, and binding a value that is not there throws in Svelte.
+                   Before: a request with any change stayed on "Comparing with the saved variant…" for good. -->
+              <Checkbox checked={!!shared[op.index]} onchange={(on) => (shared[op.index] = on)}>
                 {op.summary}
                 <span class="tag">{shared[op.index] ? 'shared' : 'this request'}</span>
               </Checkbox>

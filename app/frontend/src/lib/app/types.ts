@@ -83,7 +83,7 @@ export type DebugView = bridge.DebugView
 
 export type PaletteEntry = bridge.PaletteEntry
 
-export type Slot = Opt<canvas.Slot, 'attach' | 'side' | 'horizontal' | 'w'>
+export type Slot = Opt<canvas.Slot, 'horizontal' | 'w'>
 
 export type RunView = bridge.RunView
 
@@ -148,6 +148,8 @@ export interface HistoryRow {
   failedStep: string
   at: number
   of: number
+  /** How many things the run made and did not remove. */
+  owed?: number
 }
 
 export type RunComparison = bridge.RunComparisonView
@@ -471,6 +473,18 @@ export type WorkbenchAnswer = bridge.WorkbenchAnswer
 export type WorkbenchTable = bridge.WorkbenchTableView
 
 export type WorkbenchChart = bridge.WorkbenchChartView
+
+export type WorkbenchJoin = bridge.WorkbenchJoinView
+
+export type WorkbenchCondition = bridge.WorkbenchConditionView
+
+export type WorkbenchShow = bridge.WorkbenchShowView
+
+export type WorkbenchQuestion = bridge.WorkbenchQuestionView
+
+export type WorkbenchBuild = bridge.WorkbenchBuild
+
+export type WorkbenchTables = bridge.WorkbenchTablesView
 
 export type RecorderView = Opt<bridge.RecorderView, 'error' | 'kept'>
 export type RecorderForm = bridge.RecorderForm

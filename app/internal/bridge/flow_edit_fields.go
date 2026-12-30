@@ -139,7 +139,7 @@ func (s *FlowService) SetParam(node, name, value string) {
 func (s *FlowService) SetPairs(node, field string, rows []Pair) error {
 	return s.edit(node, func(o *openFlow) error {
 		d, id := o.doc, o.selected
-		kv := keyValuesOf(rows)
+		kv := oneOfEach(keyValuesOf(rows))
 		switch field {
 		case "with", "headers":
 			d.EditNodeMerged(id+"/"+field, id, func(n *model.Node) { setCallPairs(n, field, kv) })
@@ -155,6 +155,22 @@ func (s *FlowService) SetPairs(node, field string, rows []Pair) error {
 		}
 		return nil
 	})
+}
+
+// oneOfEach keeps one row for each name: where the first was, with the value of the last. The rows are written as a
+// mapping, and Before: two rows of one name saved a file that could not be read again.
+func oneOfEach(rows []model.KeyValue) []model.KeyValue {
+	at := map[string]int{}
+	out := make([]model.KeyValue, 0, len(rows))
+	for _, r := range rows {
+		if i, ok := at[r.Key]; ok {
+			out[i].Value = r.Value
+			continue
+		}
+		at[r.Key] = len(out)
+		out = append(out, r)
+	}
+	return out
 }
 
 // inputsKeepingTypes is the inputs a key/value editor wrote, each with the
@@ -192,6 +208,22 @@ func nodeType(d *vm.FlowDoc, id string) string {
 
 func setCallPairs(n *model.Node, field string, kv []model.KeyValue) {
 	switch {
+	case n.Type == "cleanup":
+		if len(kv) == 0 {
+			n.Params = vm.DropParam(n.Params, field)
+			return
+		}
+		old, _ := vm.ParamValue(*n, field).([]model.Field)
+		fields := make([]model.Field, 0, len(kv))
+		for _, x := range kv {
+			var value any = x.Value
+			// A row shows a number, a list or a mapping as text: one left as it was keeps what the file holds.
+			if i := slices.IndexFunc(old, func(f model.Field) bool { return f.Key == x.Key }); i >= 0 && fmt.Sprint(old[i].Value) == x.Value {
+				value = old[i].Value
+			}
+			fields = append(fields, model.Field{Key: x.Key, Value: value})
+		}
+		n.Params = vm.SetParam(n.Params, field, fields)
 	case n.Request != nil && field == "with":
 		n.Request.With = kv
 	case n.Request != nil && field == "headers":

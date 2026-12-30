@@ -465,21 +465,6 @@ func cloneOf(f model.Flow) model.Flow {
 	return f
 }
 
-func TestFlowDoc_AttachChoices_should_offer_the_nearest_request_before_and_after(t *testing.T) {
-	b, f := flowFixture()
-	f.Nodes = []model.Node{{ID: "r1", Type: "request"}, {ID: "a", Type: "log"}, {ID: "b", Type: "log"}, {ID: "r2", Type: "request"}, {ID: "r3", Type: "request"}}
-	w := vmtest.SyncWorker()
-	d := vm.NewFlowDoc(b, w, b.Cols[0], f)
-	w.Wait()
-
-	got := d.AttachChoices("a")
-	none := d.AttachChoices("nope")
-
-	if len(got) != 2 || got[0] != "r1" || got[1] != "r2" || none != nil {
-		t.Fatalf("choices %v, for an unknown node %v", got, none)
-	}
-}
-
 func nodeIDs(d *vm.FlowDoc) []string {
 	var ids []string
 	for _, n := range d.Draft().Nodes {
@@ -505,7 +490,7 @@ func TestFlowDoc_MoveRun_should_move_a_run_of_nodes_together_in_either_direction
 	}
 }
 
-func TestFlowDoc_Move_should_clear_attach_and_MoveAttached_should_set_it(t *testing.T) {
+func TestFlowDoc_Move_should_clear_attach(t *testing.T) {
 	b, f := flowFixture()
 	f.Nodes = []model.Node{{ID: "a", Type: "log", Attach: "r"}, {ID: "r", Type: "request"}, {ID: "z", Type: "log"}}
 	w := vmtest.SyncWorker()
@@ -514,11 +499,9 @@ func TestFlowDoc_Move_should_clear_attach_and_MoveAttached_should_set_it(t *test
 
 	_ = d.Move("a", "$.nodes", 3)
 	moved, _ := d.Node("a")
-	_ = d.MoveAttached("a", "$.nodes", 1, "r", "")
-	attached, _ := d.Node("a")
 
-	if moved.Attach != "" || attached.Attach != "r" || !slices.Equal(nodeIDs(d), []string{"r", "a", "z"}) {
-		t.Fatalf("after a plain move %q, after MoveAttached %q, order %v", moved.Attach, attached.Attach, nodeIDs(d))
+	if moved.Attach != "" || !slices.Equal(nodeIDs(d), []string{"r", "z", "a"}) {
+		t.Fatalf("after a move: attach %q, order %v", moved.Attach, nodeIDs(d))
 	}
 }
 

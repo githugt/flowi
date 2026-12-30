@@ -36,7 +36,7 @@
   const named = $derived(shown.some((g) => g.name))
 
   // The step that is running is kept in sight, so a long list shows where the run has got to without scrolling by hand.
-  const current = $derived(view.groups.flatMap((g) => g.steps).find((s) => s.result?.state === 'running')?.id ?? '')
+  const current = $derived(view.held || (view.groups.flatMap((g) => g.steps).find((s) => s.result?.state === 'running')?.id ?? ''))
   $effect(() => {
     if (!current) return
     void tick().then(() => list?.querySelector(`[data-step="${CSS.escape(current)}"]`)?.scrollIntoView({ block: 'nearest' }))
@@ -106,7 +106,7 @@
         {/if}
         {#each g.steps as r (r.id)}
           {@const res = r.result}
-          <li class="rw" data-step={r.id} class:now={res?.state === 'running'} class:picked={!setup && runner.picked === r.id} class:off={setup && !r.on} class:ind={g.name && named} class:above={over === r.id && dragging !== r.id} class:dragged={dragging === r.id}
+          <li class="rw" data-step={r.id} class:now={res?.state === 'running' || view.held === r.id} class:picked={!setup && runner.picked === r.id} class:off={setup && !r.on} class:ind={g.name && named} class:above={over === r.id && dragging !== r.id} class:dragged={dragging === r.id}
               draggable={reorder && r.on ? 'true' : undefined} ondragstart={(e) => { dragging = r.id; e.dataTransfer?.setData('text/plain', r.id) }} ondragend={() => (dragging = over = '')}
               ondragover={(e) => { if (dragging) { e.preventDefault(); over = r.id } }} ondrop={(e) => { e.preventDefault(); drop(r.id) }}>
             {#if setup}
@@ -127,12 +127,15 @@
               <span class="nm" title={r.name}>{r.name}</span>
             {/if}
             <span class="bd">
-              {#if setup}
+              {#if view.held === r.id}
+                <span class="pill">next</span>
+              {:else if setup}
                 {#if r.warn}<span class="wi" role="img" aria-label={r.warn} title={r.warn}><Icon name="alert" size="sm" /></span>{/if}
                 {#if r.write && app.advanced}<span class="pill" title="This step changes data">changes data</span>{/if}
               {:else if res}
                 {#if res.lane}<span class="lane">{res.lane}</span>{/if}
                 {res.state === 'running' ? ['running', elapsedText(res.since, now)].filter(Boolean).join(' · ') : resultText(res)}
+                {#if res.was}<span class="was">{res.was}</span>{/if}
               {/if}
             </span>
             {#if !setup && res?.problem}<p class="why" role="note">{res.problem}{#if res.code}{' '}<code>{res.code}</code>{/if}</p>{/if}
@@ -188,6 +191,7 @@
   .wi { color: var(--warn); display: inline-flex; }
   .pill { padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--warn-t); color: var(--text); font-size: var(--fs-sm); }
   .lane { color: var(--muted); }
+  .was { padding: 0 var(--sp-1-5); border: 1px solid var(--line); border-radius: var(--r-pill); }
   .st { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--muted); }
   .st.ok { color: var(--ok); }
   .st.bad { color: var(--fail-text); }

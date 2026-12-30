@@ -36,4 +36,9 @@ describe('a debug session in the window', () => {
     expect(bar).toContain('debug.conditions')
     expect(bar).toContain('debug.note')
   })
+
+  it('should say which turn of a loop is waiting when the pause is inside one', () => {
+    // Before: a breakpoint inside a loop or a branch was refused.
+    expect(bar).toContain('{#if debug.pausedAt}')
+  })
 })

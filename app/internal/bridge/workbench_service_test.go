@@ -17,19 +17,30 @@ import (
 )
 
 type memoryWorkbench struct {
-	choices []flowi.WorkbenchChoice
-	asked   []flowi.WorkbenchSource
-	mode    string
-	stmt    string
-	limit   int
-	result  flowi.WorkbenchResult
-	err     error
+	choices  []flowi.WorkbenchChoice
+	asked    []flowi.WorkbenchSource
+	mode     string
+	stmt     string
+	limit    int
+	result   flowi.WorkbenchResult
+	err      error
+	question flowi.WorkbenchQuestion
 }
 
 func (m *memoryWorkbench) WorkbenchChoices() []flowi.WorkbenchChoice { return m.choices }
 func (m *memoryWorkbench) Ask(_ context.Context, s []flowi.WorkbenchSource, mode, stmt string, limit int) (flowi.WorkbenchResult, error) {
 	m.asked, m.mode, m.stmt, m.limit = s, mode, stmt, limit
 	return m.result, m.err
+}
+
+func (m *memoryWorkbench) Describe(s []flowi.WorkbenchSource) ([]flowi.WorkbenchTable, error) {
+	m.asked = s
+	return m.result.Tables, m.err
+}
+
+func (m *memoryWorkbench) Build(_ context.Context, s []flowi.WorkbenchSource, q flowi.WorkbenchQuestion, limit int) (string, flowi.WorkbenchResult, error) {
+	m.asked, m.question, m.limit = s, q, limit
+	return "SELECT *\nFROM orders", m.result, m.err
 }
 
 func workbenchApp(t *testing.T, m *memoryWorkbench) *bridge.App {
@@ -92,5 +103,39 @@ func TestWorkbenchService_Ask_Given_a_failure_a_bad_choice_or_no_workbench_Then_
 
 	if !strings.Contains(bad.Error, "not a response to ask about") || failed.Error != "no such column: nme" || failed.Rows == nil || none.Error == "" {
 		t.Errorf("bad %+v, failed %+v, none %+v", bad, failed, none)
+	}
+}
+
+func TestWorkbenchService_Build_Given_choices_Then_the_library_builds_from_the_first_pick_and_the_statement_comes_back(t *testing.T) {
+	// Before: a question had to be written as SQL or a JSONPath.
+	m := &memoryWorkbench{result: flowi.WorkbenchResult{Columns: []string{"id"}, Rows: [][]any{{"o1"}}}}
+
+	ans := workbenchApp(t, m).Workbench().Build(bridge.WorkbenchBuild{
+		Sources: []bridge.WorkbenchSourceInput{{Choice: "C1|R1|saved|1|last", Name: "orders"}},
+		Question: bridge.WorkbenchQuestionView{Where: []bridge.WorkbenchConditionView{{Column: "orders.total", Op: "gt", Value: "10"}},
+			GroupBy: []string{"orders.id"}, Show: []bridge.WorkbenchShowView{{Func: "count"}}, SortBy: "count", Descending: true},
+	})
+
+	q := m.question
+	if ans.Error != "" || ans.Statement != "SELECT *\nFROM orders" || ans.Rows[0][0] != "o1" || q.From != "orders" || q.Where[0].Op != "gt" || q.Show[0].Func != "count" || !q.Descending {
+		t.Errorf("answer %+v question %+v", ans, q)
+	}
+	if none := workbenchApp(t, m).Workbench().Build(bridge.WorkbenchBuild{}); none.Error == "" {
+		t.Error("nothing picked was built from")
+	}
+}
+
+func TestWorkbenchService_Describe_Given_two_responses_Then_their_columns_and_a_likely_join_come_back(t *testing.T) {
+	// Before: column names showed only after a statement had run.
+	m := &memoryWorkbench{result: flowi.WorkbenchResult{Tables: []flowi.WorkbenchTable{
+		{Name: "orders", Columns: []string{"id", "user_id"}, Kinds: []string{"text", "number"}, Rows: 3},
+		{Name: "users", Columns: []string{"id", "name"}, Kinds: []string{"number", "text"}, Rows: 2},
+	}}}
+	sources := []bridge.WorkbenchSourceInput{{Choice: "C1|R1|saved|1|last", Name: "orders"}, {Choice: "C1|R2|saved|1|last", Name: "users"}}
+
+	v := workbenchApp(t, m).Workbench().Describe(sources)
+
+	if v.Error != "" || len(v.Tables) != 2 || v.Tables[0].Kinds[1] != "number" || len(v.Joins) != 1 || v.Joins[0] != (bridge.WorkbenchJoinView{Table: "users", Left: "orders.user_id", Right: "id"}) {
+		t.Errorf("view %+v", v)
 	}
 }

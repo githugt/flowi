@@ -204,3 +204,24 @@ func TestGitService_InstallMergeDriver_Given_a_repository_and_the_cli_Then_it_is
 		t.Fatalf("the second install %q duplicated the attributes line:\n%s", again, attrs)
 	}
 }
+
+// Before: the new text went through a file with a fixed name, so a cloned collection that held a link of that name had
+// the text written wherever the link led.
+func TestGitService_Keep_Given_a_link_where_the_temporary_file_was_When_kept_Then_nothing_is_written_through_it(t *testing.T) {
+	app, node, file, _ := brokenFixture(t)
+	mine := filepath.Join(t.TempDir(), "mine.txt")
+	if err := os.WriteFile(mine, []byte("untouched"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mine, file+".flowi-tmp"); err != nil {
+		t.Skip("symlinks are not available here:", err)
+	}
+
+	err := app.Git().Keep(node, "mine")
+
+	got, _ := os.ReadFile(mine)
+	kept, _ := os.ReadFile(file)
+	if err != nil || string(got) != "untouched" || string(kept) != "name: signup\nurl: mine\n" {
+		t.Fatalf("err %v, outside %q, file %q", err, got, kept)
+	}
+}

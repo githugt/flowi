@@ -13,6 +13,7 @@ import (
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
 
@@ -136,6 +137,9 @@ func (s *CollectionService) CheckDrift(collection, flow string) (DriftRun, error
 		}
 		s.drift.put(collection, flowDrift{at: time.Now(), flow: f.ID, label: pageFlowLabel(f), env: env, status: string(rep.RunStatus), seen: rep.Requests})
 		run.Checked++
+		if rep.RunStatus != engine.StatusPassed {
+			run.Problems = append(run.Problems, pageFlowLabel(f)+": the run did not pass ("+string(rep.RunStatus)+"), so not every response was compared")
+		}
 	}
 	return run, nil
 }

@@ -120,13 +120,19 @@
     open = null
     problem = ''
   }
-  // Runs are a record the engine wrote, not something the person made, so one goes at once; all of them ask first.
+  // Runs are a record the engine wrote, not something the person made, so one goes at once; all of them ask first, as
+  // does one that is the only record of something left behind.
   function clearOne(id: string) {
-    forgetPicks()
-    FlowService.DeleteRun(view.node, id).catch(ui.fail)
+    const go = () => {
+      forgetPicks()
+      FlowService.DeleteRun(view.node, id).catch(ui.fail)
+    }
+    const owed = runs.find((r) => r.id === id)?.owed ?? 0
+    if (!owed) return go()
+    ui.confirm('Clear this run?', `The Ledger forgets the ${plural(owed, 'thing')} it made and did not remove. This cannot be undone.`, go, 'Clear run')
   }
   function clearAll() {
-    ui.confirm('Clear all runs?', `The ${plural(runs.length, 'saved run')} of this flow will be deleted. This cannot be undone.`, () => {
+    ui.confirm('Clear all runs?', `The ${plural(runs.length, 'saved run')} of this flow will be deleted, and the Ledger forgets anything they made and did not remove. This cannot be undone.`, () => {
       forgetPicks()
       return FlowService.ClearRuns(view.node).then(() => undefined)
     }, 'Clear all')

@@ -49,8 +49,8 @@
 
 <div class="page shell-page">
   <p class="note">
-    A <strong>Clean up</strong> step in a flow names the request that removes what an earlier step created, and the run sends it when it ends. What is listed here was kept on purpose (<code>when: never</code>), or its removal failed.
-    Remove sends each removal again in the environment the run used. A value that held a secret was masked when the run was saved, so it cannot be sent now.
+    A <strong>Clean up</strong> step in a flow names the request that removes what an earlier step created, and the run sends it when it ends. What is listed here was kept on purpose (<code>remove_when: never</code>), or its removal failed.
+    Remove sends each removal again in the environment the run used. A saved run keeps no secrets and no headers, so an entry that had either cannot be sent now.
   </p>
   <div class="bar"><Button onclick={() => void load()} disabled={!!busy}>Refresh</Button></div>
 

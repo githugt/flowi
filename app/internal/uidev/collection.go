@@ -396,7 +396,7 @@ func madeUpResponses() map[string]string {
 func (b *Backend) WorkbenchChoices() []flowi.WorkbenchChoice {
 	at := time.Now().Add(-2 * time.Hour)
 	mk := func(name, path, label string) flowi.WorkbenchChoice {
-		return flowi.WorkbenchChoice{CollectionName: "Demo shop", RequestPath: path, RequestName: label, Status: 200, At: at,
+		return flowi.WorkbenchChoice{CollectionName: "Demo shop", RequestPath: path, RequestName: label, Status: 200, At: at, Rows: map[string]int{"orders": 4, "users": 3}[name],
 			Ref: flowi.WorkbenchRef{Target: flowi.RequestTarget{Collection: "C-demo", Request: model.ID("R-" + name)}, Kind: flowi.StoredSaved, Version: "1", Name: "last"}}
 	}
 	return []flowi.WorkbenchChoice{mk("orders", "orders/list", "List orders"), mk("users", "users/list", "List users")}
@@ -404,13 +404,39 @@ func (b *Backend) WorkbenchChoices() []flowi.WorkbenchChoice {
 
 // Ask answers with the real engine over the made-up bodies.
 func (b *Backend) Ask(ctx context.Context, sources []flowi.WorkbenchSource, mode, statement string, limit int) (flowi.WorkbenchResult, error) {
+	bodies, err := madeUpBodies(sources)
+	if err != nil {
+		return flowi.WorkbenchResult{}, err
+	}
+	return flowi.AskBodies(ctx, bodies, mode, statement, limit)
+}
+
+// Describe says what is in the made-up tables.
+func (b *Backend) Describe(sources []flowi.WorkbenchSource) ([]flowi.WorkbenchTable, error) {
+	bodies, err := madeUpBodies(sources)
+	if err != nil {
+		return nil, err
+	}
+	return flowi.DescribeBodies(bodies)
+}
+
+// Build writes and runs a question over the made-up bodies.
+func (b *Backend) Build(ctx context.Context, sources []flowi.WorkbenchSource, q flowi.WorkbenchQuestion, limit int) (string, flowi.WorkbenchResult, error) {
+	bodies, err := madeUpBodies(sources)
+	if err != nil {
+		return "", flowi.WorkbenchResult{}, err
+	}
+	return flowi.BuildBodies(ctx, bodies, q, limit)
+}
+
+func madeUpBodies(sources []flowi.WorkbenchSource) ([]flowi.WorkbenchBody, error) {
 	bodies := make([]flowi.WorkbenchBody, len(sources))
 	for i, s := range sources {
 		body, ok := madeUpResponses()[strings.TrimPrefix(string(s.Ref.Target.Request), "R-")]
 		if !ok {
-			return flowi.WorkbenchResult{}, errors.New("that response is not kept here")
+			return nil, errors.New("that response is not kept here")
 		}
 		bodies[i] = flowi.WorkbenchBody{Name: s.Name, Body: body}
 	}
-	return flowi.AskBodies(ctx, bodies, mode, statement, limit)
+	return bodies, nil
 }

@@ -206,16 +206,14 @@ func TestToggleBreak_Given_steps_Then_they_are_listed_in_flow_order_and_a_second
 
 var _ = report.Run{}
 
-func TestToggleBreak_Given_a_step_inside_another_Then_it_is_refused_naming_the_step_that_holds_it(t *testing.T) {
-	// Before: a breakpoint on a step inside a loop or a branch was dropped without a word, and the run never paused.
+// Before: a breakpoint on a step inside a loop or a branch was refused.
+func TestToggleBreak_Given_a_step_inside_another_Then_it_is_listed_after_the_step_that_holds_it(t *testing.T) {
 	r, _, _ := debugFixture(t)
 
-	err := r.ToggleBreak("x")
+	_ = r.ToggleBreak("x")
+	_ = r.ToggleBreak("p")
 
-	if err == nil || !strings.Contains(err.Error(), "x is inside p") || !strings.Contains(err.Error(), "put it on p") {
-		t.Fatalf("err %v", err)
-	}
-	if len(r.Breaks()) != 0 {
+	if !slices.Equal(r.Breaks(), []string{"p", "x"}) {
 		t.Fatalf("breaks %v", r.Breaks())
 	}
 	if err := r.ToggleBreak("ghost"); err == nil || !strings.Contains(err.Error(), "no step ghost") {

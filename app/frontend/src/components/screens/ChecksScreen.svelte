@@ -147,7 +147,7 @@
   <h3>Spec change: what would a new description break?<Hint>Choose the changed OpenAPI description (a file or an address). It is compared with the one this collection kept when you imported it, in memory: nothing is written. Each flow, hook and check that uses a request is judged by the response schemas the new description gives, and everything that uses a request the new description dropped is broken. Only what the change breaks is listed.</Hint></h3>
   <p class="note">Compare a changed description with the one this collection kept.</p>
   <div class="grid">
-    <label class="f wide"><span>New description</span><PathField bind:value={newSpec} label="" kind="file" /></label>
+    <div class="wide"><PathField bind:value={newSpec} label="New description" kind="file" /></div>
     {#if specs.length > 1}
       <label class="f"><span>Compare with the kept description</span>
         <Select bind:value={spec}><option value="">choose…</option>{#each specs as s}<option value={s}>{s}</option>{/each}</Select>
@@ -182,6 +182,7 @@
   .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1-5); }
   .f { display: flex; flex-direction: column; gap: var(--sp-0-5); font-size: var(--fs-sm); max-width: 520px; }
   .f span { color: var(--muted); }
+  .wide { max-width: 520px; }
   .grid { display: flex; flex-direction: column; gap: var(--sp-2); }
   .line { display: flex; align-items: center; gap: calc(var(--sp-3) + var(--sp-0-5)); margin: var(--sp-2) 0; }
   .inline { font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: var(--sp-1-5); }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/store"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -153,10 +154,6 @@ func (s *GitService) Keep(node, side string) error {
 	if err != nil {
 		return err
 	}
-	info, err := os.Stat(b.file)
-	if err != nil {
-		return fmt.Errorf("reading the file: %w", err)
-	}
 	data, err := os.ReadFile(b.file)
 	if err != nil {
 		return fmt.Errorf("reading the file: %w", err)
@@ -165,12 +162,8 @@ func (s *GitService) Keep(node, side string) error {
 	if err != nil {
 		return fmt.Errorf("keeping %s: %w", side, err)
 	}
-	tmp := b.file + ".flowi-tmp"
-	if err := os.WriteFile(tmp, []byte(text), info.Mode().Perm()); err != nil { //nolint:gosec // the file of a row in the tree the person opened
-		return fmt.Errorf("writing the file: %w", err)
-	}
-	if err := os.Rename(tmp, b.file); err != nil {
-		_ = os.Remove(tmp)
+	// Before: it went through a file with a fixed name, so a link of that name had the text written where it led.
+	if err := store.Apply([]store.FileChange{{File: b.file, New: []byte(text)}}); err != nil {
 		return fmt.Errorf("writing the file: %w", err)
 	}
 	return nil

@@ -3,6 +3,7 @@
 package bridge_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,8 +34,10 @@ func TestExamplesService_Given_a_request_that_is_not_open_Then_every_action_says
 			t.Errorf("%s on a request that is not open: %v", name, err)
 		}
 	}
-	if len(b.CallLog()) != calls {
-		t.Errorf("the backend was called for a request that is not open: %v", b.CallLog()[calls:])
+	// Before: the watch of the collection's files starts in the background, so it sometimes landed in this count.
+	made := slices.DeleteFunc(slices.Clone(b.CallLog()[calls:]), func(c string) bool { return c == "Watch" })
+	if len(made) != 0 {
+		t.Errorf("the backend was called for a request that is not open: %v", made)
 	}
 }
 

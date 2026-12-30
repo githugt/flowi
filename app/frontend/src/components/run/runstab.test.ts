@@ -86,4 +86,17 @@ describe('the Runs tab', () => {
     await waitFor(() => expect(screen.queryByText('02:00')).toBeNull())
     expect(screen.getByText('01:00')).toBeTruthy()
   })
+
+  // Before: the run went at once, and the Ledger forgot what it had made and not removed without a word.
+  it('Given a run that left things behind When it is cleared Then it asks first', async () => {
+    app.history[NODE] = [run({ id: 'r1', clock: '01:00', owed: 2 })]
+    fake.answer('FlowService.DeleteRun', () => undefined)
+    render(RunsTab, { view })
+
+    await fireEvent.contextMenu(screen.getByText('01:00'))
+    ui.menu!.items.find((i) => i.label === 'Clear this run')!.run()
+
+    expect((ui.dialog as { text?: string } | null)?.text).toContain('2 things it made and did not remove')
+    expect(fake.called('FlowService.DeleteRun', NODE, 'r1')).toBe(false)
+  })
 })

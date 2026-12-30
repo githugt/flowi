@@ -23,11 +23,11 @@ const state = (): NotebooksView => ({
   scopes: [{ scope: 'C1', label: 'Demo shop', notebooks: [{ name: 'sign-in', blocks: 2, problems: 0 }], targets }],
   styles: [],
 })
-const block = (over: object) => ({ index: 0, name: '', kind: 'request', target: 'auth/login', label: 'Login', method: 'POST', node: 'r:C1:R1', gives: [], description: '', problem: '', env: '', version: '', values: {}, expect: '', assert: [], ...over })
+const block = (over: object) => ({ index: 0, number: 1, startsAt: 0, name: '', kind: 'request', target: 'auth/login', label: 'Login', method: 'POST', node: 'r:C1:R1', gives: [], description: '', problem: '', env: '', version: '', values: {}, expect: '', assert: [], ...over })
 const page = (text = 'T0', over: Partial<NotebookPage> = {}): NotebookPage => ({
   scope: 'C1', name: 'sign-in', title: 'Sign in', text,
   parts: [{ text: '# Sign in\n\nStart here.\n', block: -1, saved: '' }, { text: '', block: 0, saved: '' }, { text: '\nThen verify.\n', block: -1, saved: '' }, { text: '', block: 1, saved: '' }],
-  blocks: [block({ index: 0, name: 'login', values: { email: 'ada@example.com' } }), block({ index: 1, name: 'verify', target: 'auth/verify', label: 'Verify', values: { token: '{{blocks.login.token}}' } })],
+  blocks: [block({ index: 0, name: 'login', values: { email: 'ada@example.com' } }), block({ index: 1, number: 2, name: 'verify', target: 'auth/verify', label: 'Verify', values: { token: '{{blocks.login.token}}' } })],
   ...over,
 }) as NotebookPage
 const needs: Record<string, NotebookNeed[]> = {
@@ -107,7 +107,7 @@ describe('a notebook opened as a tab', () => {
   })
 
   it('picks what an earlier block left from the Pick menu', async () => {
-    setup('simple', page('T0', { blocks: [page().blocks[0], block({ index: 1, name: 'verify', target: 'auth/verify', label: 'Verify', values: {} })] }))
+    setup('simple', page('T0', { blocks: [page().blocks[0], block({ index: 1, number: 2, name: 'verify', target: 'auth/verify', label: 'Verify', values: {} })] }))
     await opened()
     await waitFor(() => expect(screen.getByRole('button', { name: /Pick/ })).toBeTruthy())
 
@@ -222,7 +222,7 @@ describe('a notebook opened as a tab', () => {
 
   it('shows the block name beside the title only when it says something the title does not', async () => {
     // Before: every named block wore a "named login" chip, which repeated the title of a request called Login.
-    setup('simple', page('T0', { blocks: [block({ index: 0, name: 'login', values: { email: 'a' } }), block({ index: 1, name: 'session', target: 'auth/verify', label: 'Verify', values: {} })] }))
+    setup('simple', page('T0', { blocks: [block({ index: 0, name: 'login', values: { email: 'a' } }), block({ index: 1, number: 2, name: 'session', target: 'auth/verify', label: 'Verify', values: {} })] }))
 
     await opened()
 
@@ -241,14 +241,27 @@ describe('a notebook opened as a tab', () => {
     expect(document.querySelector('.head .track .line.run')).toBeTruthy()
   })
 
-  it('writes REQ for a block whose request is not plain HTTP, and the method for one that is', async () => {
-    // Before: a database or message request showed a pill such as Query in the notebook, where only an HTTP method is one.
-    setup('simple', page('T0', { blocks: [block({ index: 0, name: 'login', method: 'POST' }), block({ index: 1, name: 'verify', target: 'auth/verify', label: 'Verify', method: '' })] }))
+  it('writes the verb of every kind of request in the block header, and REQ only when there is none', async () => {
+    // Before: a GraphQL, gRPC, message or database request showed a grey REQ, because only an HTTP method was written there.
+    setup(
+      'simple',
+      page('T0', {
+        parts: [{ text: '# Sign in\n\nStart here.\n', block: -1, saved: '' }, ...[0, 1, 2, 3, 4, 5].map((b) => ({ text: '', block: b, saved: '' }))],
+        blocks: [
+          block({ index: 0, name: 'login', method: 'POST' }),
+          block({ index: 1, number: 2, name: 'query', target: 'graphql/echo', label: 'GraphQL echo', method: 'GQL' }),
+          block({ index: 2, name: 'call', target: 'users/get', label: 'Get user', method: 'GRPC' }),
+          block({ index: 3, name: 'socket', target: 'live/echo', label: 'Echo socket', method: 'WS' }),
+          block({ index: 4, name: 'rows', target: 'db/users', label: 'Users', method: 'POSTGRES' }),
+          block({ index: 5, name: 'bare', target: 'auth/verify', label: 'Verify', method: '' }),
+        ],
+      }),
+    )
 
     await opened()
 
-    expect(screen.getByText('POST')).toBeTruthy()
-    expect(screen.getByText('REQ')).toBeTruthy()
+    for (const verb of ['POST', 'GQL', 'GRPC', 'WS', 'POSTGRES']) expect(screen.getByText(verb)).toBeTruthy()
+    expect(screen.getAllByText('REQ')).toHaveLength(1)
   })
 
   it('opens the request when the title of its block is clicked', async () => {

@@ -904,10 +904,10 @@
     {#if slot?.ok}
       {#if slot.horizontal}
         <rect class="slot" x={slot.x} y={slot.y - 2} width={slot.w ?? 0} height="4" rx="2" />
-        <text class="slotlabel" x={slot.x + (slot.w ?? 0) / 2} y={slot.y - 6} text-anchor="middle">{slot.attach ? `Attach ${slot.side} ${slot.attach}` : 'Drop here'}</text>
+        <text class="slotlabel" x={slot.x + (slot.w ?? 0) / 2} y={slot.y - 6} text-anchor="middle">Drop here</text>
       {:else}
         <rect class="slot" x={slot.x - 2} y={slot.y} width="4" height={slot.h} rx="2" />
-        <text class="slotlabel" x={slot.x} y={slot.y - 6} text-anchor="middle">{slot.attach ? `Attach to ${slot.attach}` : 'Drop here'}</text>
+        <text class="slotlabel" x={slot.x} y={slot.y - 6} text-anchor="middle">Drop here</text>
       {/if}
     {/if}
     {#if ghost}

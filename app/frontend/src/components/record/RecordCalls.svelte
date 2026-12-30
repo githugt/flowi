@@ -30,7 +30,12 @@
     { id: 'other', label: 'Left out' },
   ])
 
-  const toggle = (seq: number) => (open = open === seq ? null : seq)
+  // A click, a tap or Enter opens a row the mouse never rested on, so its detail is asked for here too.
+  // Before: it said "Loading…" for good (loading was on the mouse resting only, which an open row also switches off).
+  function toggle(seq: number) {
+    open = open === seq ? null : seq
+    if (open !== null) void fetchCall(seq)
+  }
   // Read when the row is about to show: the call's headers and bodies are not part of the list.
   async function fetchCall(seq: number) {
     if (details[seq]) return

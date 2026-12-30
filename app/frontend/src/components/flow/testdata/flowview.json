@@ -1,0 +1,1157 @@
+{
+ "path": "checkout",
+ "collection": "Shop",
+ "rev": 0,
+ "selected": "login",
+ "selection": [
+  "login"
+ ],
+ "chips": [],
+ "facts": "13 steps",
+ "form": {
+  "step": {
+   "id": "login",
+   "type": "request",
+   "group": "Call",
+   "summary": "Run a saved request, with its version resolution and API hooks.",
+   "name": "",
+   "description": "",
+   "needs": [],
+   "previous": "prepare",
+   "needChoices": [
+    "prepare"
+   ],
+   "uses": [],
+   "usedBy": [],
+   "when": "",
+   "timeout": "",
+   "canRetry": true,
+   "retries": "2",
+   "retryWait": "1s",
+   "concurrent": false,
+   "failMode": "fail",
+   "failTarget": "",
+   "steps": [
+    "both",
+    "check",
+    "each",
+    "item",
+    "l",
+    "left",
+    "no",
+    "paid",
+    "pause",
+    "prepare",
+    "r",
+    "right",
+    "say",
+    "yes"
+   ],
+   "call": {
+    "kind": "request",
+    "ref": "R1",
+    "choices": [
+     {
+      "id": "R1",
+      "path": "auth/login",
+      "label": "auth/login"
+     },
+     {
+      "id": "R2",
+      "path": "auth/verify",
+      "label": "auth/verify"
+     },
+     {
+      "id": "R3",
+      "path": "health",
+      "label": "health"
+     }
+    ],
+    "with": [],
+    "hooks": "all",
+    "outcomes": [
+     {
+      "Name": "success",
+      "When": "",
+      "Disabled": false,
+      "Color": "",
+      "Description": ""
+     },
+     {
+      "Name": "failure",
+      "When": "",
+      "Disabled": false,
+      "Color": "",
+      "Description": ""
+     }
+    ],
+    "outcomesOwn": false,
+    "ruleKind": "http"
+   },
+   "params": []
+  },
+  "flow": {
+   "name": "Checkout",
+   "description": "",
+   "preferVersion": "",
+   "inputs": [
+    {
+     "key": "user",
+     "value": "ann"
+    }
+   ],
+   "outputs": [
+    {
+     "key": "order",
+     "value": "{{vars.prepare}}"
+    }
+   ],
+   "maxConcurrency": "",
+   "rateLimit": "",
+   "onBranchError": ""
+  }
+ },
+ "start": {
+  "badge": "MANUAL",
+  "subline": "1 input",
+  "rows": [
+   {
+    "key": "input:user",
+    "icon": "variables",
+    "summary": "user · string",
+    "editor": "input"
+   }
+  ],
+  "more": [],
+  "ports": [],
+  "guards": []
+ },
+ "inputs": [
+  {
+   "name": "user",
+   "type": "string",
+   "value": "ann"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "order",
+   "type": "",
+   "value": "{{vars.prepare}}"
+  }
+ ],
+ "end": {
+  "badge": "RETURNS",
+  "subline": " · 0 of 0 steps · 0s",
+  "rows": [
+   {
+    "key": "output:order",
+    "icon": "extract",
+    "summary": "order = no value",
+    "editor": "output"
+   }
+  ],
+  "more": [],
+  "ports": [],
+  "guards": []
+ },
+ "run": {
+  "running": false,
+  "summary": "failed · 1 passed, 1 failed · seed 7",
+  "runId": "r1",
+  "seed": "7",
+  "statuses": {
+   "login": "failed",
+   "prepare": "passed"
+  },
+  "failed": true,
+  "failedSteps": [
+   "login"
+  ],
+  "results": {
+   "login": "failed · 30ms",
+   "prepare": "passed · 4ms"
+  },
+  "timeline": [],
+  "through": []
+ },
+ "skips": {
+  "steps": [
+   "pause"
+  ],
+  "hold": false,
+  "problems": []
+ },
+ "debug": {
+  "breaks": [],
+  "paused": "",
+  "pausedAt": "",
+  "vars": [],
+  "outputs": [],
+  "conditions": {},
+  "failed": false,
+  "note": ""
+ },
+ "vars": {
+  "set": [
+   "item",
+   "l",
+   "no",
+   "prepare",
+   "r",
+   "yes"
+  ],
+  "secrets": [],
+  "unset": [],
+  "values": [],
+  "uses": [
+   {
+    "name": "item",
+    "writers": [
+     "item"
+    ],
+    "readers": []
+   },
+   {
+    "name": "l",
+    "writers": [
+     "l"
+    ],
+    "readers": []
+   },
+   {
+    "name": "no",
+    "writers": [
+     "no"
+    ],
+    "readers": []
+   },
+   {
+    "name": "prepare",
+    "writers": [
+     "prepare"
+    ],
+    "readers": [
+     "paid",
+     "check"
+    ]
+   },
+   {
+    "name": "r",
+    "writers": [
+     "r"
+    ],
+    "readers": []
+   },
+   {
+    "name": "yes",
+    "writers": [
+     "yes"
+    ],
+    "readers": []
+   }
+  ]
+ },
+ "node": "f:C1:F1",
+ "name": "Checkout",
+ "dirty": false,
+ "onDisk": false,
+ "needsDrop": false,
+ "canUndo": false,
+ "undoLabel": "Undo",
+ "redoLabel": "Redo",
+ "canRedo": false,
+ "diagram": {
+  "units": [
+   {
+    "id": "prepare",
+    "kind": "card",
+    "nodes": [
+     "prepare"
+    ],
+    "types": [
+     "set"
+    ],
+    "path": "$.nodes[0]",
+    "x": 0,
+    "y": 9,
+    "w": 280,
+    "h": 138,
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "login",
+    "kind": "card",
+    "nodes": [
+     "login"
+    ],
+    "types": [
+     "request"
+    ],
+    "path": "$.nodes[1]",
+    "x": 340,
+    "y": 9,
+    "w": 280,
+    "h": 138,
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "paid",
+    "kind": "container",
+    "nodes": [
+     "paid"
+    ],
+    "types": [
+     "condition"
+    ],
+    "path": "$.nodes[2]",
+    "x": 680,
+    "y": 9,
+    "w": 646,
+    "h": 331,
+    "headW": 280,
+    "card": true,
+    "headH": 104,
+    "ports": [
+     "case-0",
+     "else"
+    ]
+   },
+   {
+    "id": "yes",
+    "kind": "card",
+    "nodes": [
+     "yes"
+    ],
+    "types": [
+     "set"
+    ],
+    "path": "$.nodes[2].then[0]",
+    "x": 1038,
+    "y": 9,
+    "w": 280,
+    "h": 138,
+    "parent": "paid",
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "no",
+    "kind": "card",
+    "nodes": [
+     "no"
+    ],
+    "types": [
+     "set"
+    ],
+    "path": "$.nodes[2].else[0]",
+    "x": 1038,
+    "y": 194,
+    "w": 280,
+    "h": 138,
+    "parent": "paid",
+    "lane": 1,
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "both",
+    "kind": "container",
+    "nodes": [
+     "both"
+    ],
+    "types": [
+     "parallel"
+    ],
+    "path": "$.nodes[3]",
+    "x": 1386,
+    "y": 9,
+    "w": 646,
+    "h": 331,
+    "headW": 280,
+    "card": true,
+    "headH": 138,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "l",
+    "kind": "card",
+    "nodes": [
+     "l"
+    ],
+    "types": [
+     "set"
+    ],
+    "path": "$.nodes[3].branches[0].nodes[0]",
+    "x": 1744,
+    "y": 9,
+    "w": 280,
+    "h": 138,
+    "parent": "both",
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "r",
+    "kind": "card",
+    "nodes": [
+     "r"
+    ],
+    "types": [
+     "set"
+    ],
+    "path": "$.nodes[3].branches[1].nodes[0]",
+    "x": 1744,
+    "y": 194,
+    "w": 280,
+    "h": 138,
+    "parent": "both",
+    "lane": 1,
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "each",
+    "kind": "container",
+    "nodes": [
+     "each"
+    ],
+    "types": [
+     "batch"
+    ],
+    "path": "$.nodes[4]",
+    "x": 2092,
+    "y": 9,
+    "w": 384,
+    "h": 360,
+    "headW": 280,
+    "card": true,
+    "headH": 138,
+    "ports": [
+     "done",
+     "fail"
+    ],
+    "boxed": true,
+    "down": true
+   },
+   {
+    "id": "item",
+    "kind": "card",
+    "nodes": [
+     "item"
+    ],
+    "types": [
+     "set"
+    ],
+    "path": "$.nodes[4].body[0]",
+    "x": 2116,
+    "y": 187,
+    "w": 280,
+    "h": 138,
+    "parent": "each",
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "check",
+    "kind": "card",
+    "nodes": [
+     "check"
+    ],
+    "types": [
+     "assert"
+    ],
+    "path": "$.nodes[5]",
+    "x": 2536,
+    "y": 9,
+    "w": 280,
+    "h": 104,
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "pause",
+    "kind": "card",
+    "nodes": [
+     "pause"
+    ],
+    "types": [
+     "delay"
+    ],
+    "path": "$.nodes[6]",
+    "x": 2876,
+    "y": 9,
+    "w": 280,
+    "h": 104,
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   },
+   {
+    "id": "say",
+    "kind": "card",
+    "nodes": [
+     "say"
+    ],
+    "types": [
+     "log"
+    ],
+    "path": "$.nodes[7]",
+    "x": 3216,
+    "y": 9,
+    "w": 280,
+    "h": 138,
+    "card": true,
+    "ports": [
+     "done",
+     "fail"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "from": "prepare",
+    "to": "login",
+    "fromPort": "done"
+   },
+   {
+    "from": "paid",
+    "to": "yes",
+    "into": true
+   },
+   {
+    "from": "paid",
+    "to": "no",
+    "curve": true,
+    "into": true
+   },
+   {
+    "from": "login",
+    "to": "paid",
+    "fromPort": "done"
+   },
+   {
+    "from": "both",
+    "to": "l",
+    "into": true
+   },
+   {
+    "from": "both",
+    "to": "r",
+    "curve": true,
+    "into": true
+   },
+   {
+    "from": "yes",
+    "to": "both",
+    "fromPort": "done"
+   },
+   {
+    "from": "no",
+    "to": "both",
+    "curve": true,
+    "fromPort": "done"
+   },
+   {
+    "from": "each",
+    "to": "item",
+    "curve": true,
+    "into": true
+   },
+   {
+    "from": "l",
+    "to": "each",
+    "fromPort": "done"
+   },
+   {
+    "from": "r",
+    "to": "each",
+    "curve": true,
+    "fromPort": "done"
+   },
+   {
+    "from": "each",
+    "to": "check",
+    "fromPort": "done"
+   },
+   {
+    "from": "check",
+    "to": "pause",
+    "fromPort": "done"
+   },
+   {
+    "from": "pause",
+    "to": "say",
+    "fromPort": "done"
+   }
+  ],
+  "lanes": [
+   {
+    "container": "paid",
+    "index": 0,
+    "path": "$.nodes[2].then",
+    "x": 1030,
+    "y": 0,
+    "w": 296,
+    "h": 155,
+    "portY": 32,
+    "label": "if …",
+    "port": "case-0"
+   },
+   {
+    "container": "paid",
+    "index": 1,
+    "path": "$.nodes[2].else",
+    "x": 1030,
+    "y": 185,
+    "w": 296,
+    "h": 155,
+    "portY": 217,
+    "label": "else",
+    "port": "else"
+   },
+   {
+    "container": "both",
+    "index": 0,
+    "path": "$.nodes[3].branches[0].nodes",
+    "x": 1736,
+    "y": 0,
+    "w": 296,
+    "h": 155,
+    "portY": 32,
+    "label": "left"
+   },
+   {
+    "container": "both",
+    "index": 1,
+    "path": "$.nodes[3].branches[1].nodes",
+    "x": 1736,
+    "y": 185,
+    "w": 296,
+    "h": 155,
+    "portY": 217,
+    "label": "right"
+   },
+   {
+    "container": "each",
+    "index": 0,
+    "path": "$.nodes[4].body",
+    "x": 2092,
+    "y": 163,
+    "w": 384,
+    "h": 206,
+    "portY": 195,
+    "label": "body"
+   }
+  ],
+  "groups": [
+   {
+    "id": "prepare",
+    "name": "Setup",
+    "steps": [
+     "prepare",
+     "login"
+    ],
+    "units": [
+     "prepare",
+     "login"
+    ],
+    "foldable": true,
+    "x": -16,
+    "y": -25,
+    "w": 652,
+    "h": 188
+   }
+  ]
+ },
+ "cards": {
+  "both": {
+   "title": "both",
+   "tip": "both",
+   "subtitle": "parallel",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "together, wait for all",
+    "rows": [
+     {
+      "key": "steps",
+      "icon": "steps",
+      "summary": "2 branches",
+      "editor": "lane"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "check": {
+   "title": "check",
+   "tip": "check",
+   "subtitle": "that: vars.prepare == 1",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1 check",
+    "rows": [],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "each": {
+   "title": "each",
+   "tip": "each",
+   "subtitle": "items: [1,2]",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "over ",
+    "rows": [
+     {
+      "key": "steps",
+      "icon": "steps",
+      "summary": "1 step",
+      "editor": "lane"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "item": {
+   "title": "item",
+   "tip": "item",
+   "subtitle": "target: vars.item",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1 value",
+    "rows": [
+     {
+      "key": "values",
+      "icon": "values",
+      "summary": "item",
+      "editor": "values"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "l": {
+   "title": "l",
+   "tip": "l",
+   "subtitle": "target: vars.l",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1 value",
+    "rows": [
+     {
+      "key": "values",
+      "icon": "values",
+      "summary": "l",
+      "editor": "values"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "login": {
+   "title": "login",
+   "tip": "login",
+   "subtitle": "auth/login",
+   "hooks": [],
+   "face": {
+    "badge": "POST",
+    "verb": "POST",
+    "subline": "/login",
+    "rows": [
+     {
+      "key": "outcomes",
+      "icon": "outcomes",
+      "summary": "success · failure",
+      "editor": "outcomes"
+     }
+    ],
+    "more": [
+     {
+      "key": "inputs",
+      "icon": "inputs",
+      "summary": "",
+      "editor": "inputs"
+     },
+     {
+      "key": "hooks",
+      "icon": "hooks",
+      "summary": "",
+      "editor": "hooks"
+     },
+     {
+      "key": "settings",
+      "icon": "settings",
+      "summary": "",
+      "editor": "settings"
+     }
+    ],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "no": {
+   "title": "no",
+   "tip": "no",
+   "subtitle": "target: vars.no",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1 value",
+    "rows": [
+     {
+      "key": "values",
+      "icon": "values",
+      "summary": "no",
+      "editor": "values"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "paid": {
+   "title": "paid",
+   "tip": "paid",
+   "subtitle": "if: vars.prepare == 1",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "by value",
+    "rows": [],
+    "more": [],
+    "ports": [
+     {
+      "id": "case-0",
+      "label": "",
+      "tone": "case"
+     },
+     {
+      "id": "else",
+      "label": "else",
+      "tone": "else"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "pause": {
+   "title": "pause",
+   "tip": "pause",
+   "subtitle": "duration: 1s",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1s",
+    "rows": [],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": true,
+   "break": false,
+   "paused": false
+  },
+  "prepare": {
+   "title": "prepare",
+   "tip": "prepare",
+   "subtitle": "target: vars.prepare",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1 value",
+    "rows": [
+     {
+      "key": "values",
+      "icon": "values",
+      "summary": "prepare",
+      "editor": "values"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "color": "teal",
+   "skipped": false,
+   "break": false,
+   "paused": false,
+   "note": "Starts the basket"
+  },
+  "r": {
+   "title": "r",
+   "tip": "r",
+   "subtitle": "target: vars.r",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1 value",
+    "rows": [
+     {
+      "key": "values",
+      "icon": "values",
+      "summary": "r",
+      "editor": "values"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "say": {
+   "title": "say",
+   "tip": "say",
+   "subtitle": "value: done",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "Run log",
+    "rows": [
+     {
+      "key": "values",
+      "icon": "values",
+      "summary": "done",
+      "editor": "values"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  },
+  "yes": {
+   "title": "yes",
+   "tip": "yes",
+   "subtitle": "target: vars.yes",
+   "hooks": [],
+   "face": {
+    "badge": "",
+    "subline": "1 value",
+    "rows": [
+     {
+      "key": "values",
+      "icon": "values",
+      "summary": "yes",
+      "editor": "values"
+     }
+    ],
+    "more": [],
+    "ports": [
+     {
+      "id": "done",
+      "label": "Done",
+      "tone": "done"
+     },
+     {
+      "id": "fail",
+      "label": "Fail",
+      "tone": "fail"
+     }
+    ],
+    "guards": []
+   },
+   "skipped": false,
+   "break": false,
+   "paused": false
+  }
+ },
+ "data": []
+}

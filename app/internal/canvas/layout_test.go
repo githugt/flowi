@@ -444,37 +444,6 @@ func TestLayout_should_stack_actions_that_say_above_or_below_over_and_under_thei
 	}
 }
 
-func TestCellAt_should_find_the_cell_under_a_point_and_the_nearest_in_a_gap(t *testing.T) {
-	f := model.Flow{Nodes: []model.Node{attachedNode("up", "r", "above"), requestNode("r"), attachedNode("side", "r", "")}}
-	block, _ := Layout(f, nil, nil, WithBranches(), WithAttached()).Unit("up")
-	idx := map[string]int{}
-	for i, id := range block.Nodes {
-		idx[id] = i
-	}
-	core := block.Cells[idx["r"]]
-
-	cases := []struct {
-		name string
-		p    Point
-		want string
-	}{
-		{"in the stack", Point{X: core.X + 5, Y: 5}, "up"},
-		{"in the request", Point{X: core.X + 5, Y: core.Y + 5}, "r"},
-		{"in the cell beside it", Point{X: core.X + core.W + 5, Y: core.Y + 5}, "side"},
-		{"in the gap between the stack and the request", Point{X: core.X + 5, Y: core.Y - 1}, "r"},
-		{"far below", Point{X: core.X, Y: 900}, "r"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := block.Nodes[CellAt(block, c.p)]; got != c.want {
-				t.Fatalf("got %s, want %s", got, c.want)
-			}
-		})
-	}
-}
-
-// A flow without steps gave the window `"edges": null` and `"lanes": null`, and the canvas, which calls
-// .filter and .find on them, threw: a new flow could not get its first step.
 func TestLayout_Given_a_flow_without_steps_Then_the_diagram_lists_are_empty_not_null(t *testing.T) {
 	d := Layout(model.Flow{}, nil, nil)
 

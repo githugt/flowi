@@ -54,7 +54,12 @@ type LiveMessage struct {
 	// full is the whole text of a message that was cut, kept only while KeepFull is on: a recording needs the message
 	// as it was, not as the list shows it.
 	full string
+	// raw is a binary message's bytes, secrets masked: of a short message always, of a long one only while KeepFull is on.
+	raw []byte
 }
+
+// Raw is a binary message's bytes as far as they were kept, nil for a text message or a long one that was not.
+func (m LiveMessage) Raw() []byte { return m.raw }
 
 // Live is a connection the person keeps open from a message request's screen: they send over it and read what comes
 // as long as they like, then disconnect. It is the opposite of a send, which sends once and waits for a count.
@@ -424,20 +429,24 @@ func (l *Live) Clear() {
 
 // liveMessageOf lists a message: text as it is, binary as a note of its size, long ones cut.
 func liveMessageOf(m transport.Message, kept *engine.Kept, keepFull bool) LiveMessage {
-	lm := LiveMessage{Direction: m.Direction, At: m.At, Type: m.Type, Size: len(m.Body)}
+	lm := LiveMessage{Direction: m.Direction, At: m.At, Type: m.Type, Size: len(m.Body), Cut: len(m.Body) > liveBodyMax}
+	// Before: a long binary message was trimmed until what was left read as text, and was listed as that text.
+	if !utf8.Valid(m.Body) {
+		lm.Binary, lm.Body = true, fmt.Sprintf("%d bytes of binary data", len(m.Body))
+		if keepFull || !lm.Cut {
+			lm.raw = []byte(kept.Mask(string(m.Body)))
+		}
+		return lm
+	}
 	body := m.Body
-	if len(body) > liveBodyMax {
-		body, lm.Cut = body[:liveBodyMax], true
-		if keepFull && utf8.Valid(m.Body) {
+	if lm.Cut {
+		body = body[:liveBodyMax]
+		if keepFull {
 			lm.full = kept.Mask(string(m.Body))
 		}
 		for len(body) > 0 && !utf8.Valid(body) { // do not cut a character in two
 			body = body[:len(body)-1]
 		}
-	}
-	if !utf8.Valid(body) {
-		lm.Binary, lm.Body = true, fmt.Sprintf("%d bytes of binary data", len(m.Body))
-		return lm
 	}
 	lm.Body = kept.Mask(strings.ToValidUTF8(string(body), ""))
 	return lm

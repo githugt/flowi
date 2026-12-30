@@ -210,6 +210,8 @@ type HistoryRow struct {
 	FailedStep string `json:"failedStep"`
 	At         int    `json:"at"`
 	Of         int    `json:"of"`
+	// Owed counts what the run made and did not remove, which clearing it would make the Ledger forget.
+	Owed int `json:"owed,omitempty"`
 }
 
 // RunOverviewView is what the latest runs of the flow add up to.
@@ -706,7 +708,7 @@ func historyOf(h *vm.RunHistory) []HistoryRow {
 	for i, r := range h.Runs() {
 		row := h.Row(i, now)
 		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), ID: r.ID, Counted: r.Counted(),
-			Day: row.Day, Clock: row.Clock, Took: row.Took, Ms: row.Ms, Env: r.Env, Source: row.Source, Who: row.Who, Note: row.Note, Short: row.Short, Title: row.Title, FailedStep: row.FailedStep, At: row.At, Of: row.Of})
+			Day: row.Day, Clock: row.Clock, Took: row.Took, Ms: row.Ms, Env: r.Env, Source: row.Source, Who: row.Who, Note: row.Note, Short: row.Short, Title: row.Title, FailedStep: row.FailedStep, At: row.At, Of: row.Of, Owed: r.Owed})
 	}
 	return out
 }

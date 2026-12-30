@@ -104,8 +104,15 @@ func ciRun(env string, all bool, junitFile, flow, collection string) string {
 	return strings.Join(words, " ")
 }
 
+// ciSafe keeps a name from changing the job file it is written into: a line break would end the command's line, and the
+// CI services fill in ${{ … }} even inside quotes.
+func ciSafe(s string) string {
+	return strings.NewReplacer("\r", " ", "\n", " ", "\u0085", " ", "\u2028", " ", "\u2029", " ", "${{", "$ {{").Replace(s)
+}
+
 // ciWord quotes a word for a POSIX shell when it needs it.
 func ciWord(w string) string {
+	w = ciSafe(w)
 	if w != "" && strings.Trim(w, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-=:,@%+") == "" {
 		return w
 	}

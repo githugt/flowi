@@ -77,7 +77,7 @@
     if (!step) return []
     const call = step.call
     const set = (n: number) => (n > 0 ? n : undefined)
-    const list: TabItem[] = [{ id: 'main', label: typeLabel(step.type), count: call ? set(call.with.length + (call.headers?.length ?? 0)) : step.values ? set(step.values.length) : undefined }]
+    const list: TabItem[] = [{ id: 'main', label: typeLabel(step.type), count: call ? set(call.with.length + (call.headers?.length ?? 0)) : step.cleanup ? set((step.cleanup.with?.length ?? 0) + (step.cleanup.headers?.length ?? 0)) : step.values ? set(step.values.length) : undefined }]
     if (call?.kind === 'request') {
       const sent = [call.version, call.overlay, call.open, call.over].filter(Boolean).length + (call.hooks && call.hooks !== 'all' ? 1 : 0)
       list.push({ id: 'send', label: 'Send', count: set(sent) })
@@ -160,6 +160,15 @@
         <ValuesEditor rows={step.values ?? []} onchange={(rows: ValueRow[]) => FlowService.SetValues(node, rows)} />
       {/if}
       <ParamFields {view} />
+
+      {#if step.cleanup?.with}
+        <h4>Sent with<Hint>Each row sets a variable of that request, for example id = {'{{nodes.create.body.id}}'} for a URL ending in {'{{id}}'}. It is read when this step runs.</Hint></h4>
+        <PairsEditor rows={step.cleanup.with} onchange={pairs('with')} keyLabel="variable" valueLabel="value (template)" />
+      {/if}
+      {#if step.cleanup?.headers}
+        <span class="label">Extra headers</span>
+        <PairsEditor rows={step.cleanup.headers} onchange={pairs('headers')} keyLabel="header" valueLabel="value (template)" />
+      {/if}
 
       {#if step.variables}
         <h4>Variables<ExprHelp context="flow.template" /><Hint>Each row sets a variable to a template, for example token = {'{{nodes.login.body.token}}'}. Later steps read it as {'{{vars.token}}'}.</Hint></h4>

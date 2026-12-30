@@ -160,6 +160,27 @@ describe('a request update that leaves out the response', () => {
   })
 })
 
+describe('closing the Workbench tab', () => {
+  it('should forget what was chosen there, and keep it while the tab is only left', async () => {
+    // Arrange
+    const { app } = await freshWindow()
+    quietStart()
+    await app.init()
+    const { workbenchDraft } = await import('$lib/collection/workbenchdraft.svelte')
+    app.openScreen('screen:workbench', 'Workbench')
+    workbenchDraft.statement = 'SELECT 1'
+
+    // Act
+    app.openScreen('screen:home', 'Home')
+    const left = workbenchDraft.statement
+    await app.close('screen:workbench')
+
+    // Assert
+    expect(left).toBe('SELECT 1')
+    expect(workbenchDraft.statement).toBe('')
+  })
+})
+
 describe('late events for a closed tab', () => {
   it('should drop a request event that arrives after its tab closed, and take events again once it is reopened', async () => {
     // Arrange

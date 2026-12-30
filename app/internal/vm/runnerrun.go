@@ -3,7 +3,9 @@
 package vm
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -36,6 +38,9 @@ type RunnerStepResult struct {
 	// loop inside it). Append-only, and its elements are never changed once added, so a copy of the slice header is a
 	// snapshot.
 	Calls []*RunnerCall
+	// Outputs are what the step left the last time it passed, and Extracted the values it read from its responses: what
+	// a run of only some steps stands on. Masked, as the run reports them.
+	Outputs, Extracted map[string]any
 }
 
 // RunnerCall is one time the step ran: what it sent and what came back, for the window to drill into.
@@ -73,6 +78,10 @@ type RunnerResult struct {
 	Order []CallAt
 	// Problem is what stopped the run when no step is to blame (the flow did not validate, an output could not be worked out).
 	Problem string
+	// Held is the step a stepped run is waiting before, and HeldLane which time round that is; "" when it is not waiting.
+	Held, HeldLane string
+	// Vars are the flow's variables as the run ended, masked.
+	Vars map[string]any
 }
 
 // FoldRun reads the events of a run until it ends and says how each of the steps (by id in the flow) got on. progress is
@@ -91,7 +100,15 @@ func FoldRun(running Running, nodes []string, progress func(*RunnerResult)) Runn
 	}
 	for e := range running.Events() {
 		switch ev := e.(type) {
+		case engine.StepHeld:
+			if _, ok := res.Steps[ev.Node]; ok {
+				res.Held, res.HeldLane = ev.Node, roundOf(ev.Path)
+				notify()
+			}
 		case engine.NodeStarted:
+			if res.Held == ev.Node {
+				res.Held, res.HeldLane = "", ""
+			}
 			if st, ok := res.Steps[ev.Node]; ok {
 				st.State, st.Since = ResultRunning, time.Now()
 				notify()
@@ -101,6 +118,9 @@ func FoldRun(running Running, nodes []string, progress func(*RunnerResult)) Runn
 				st.Method, st.URL, st.HTTP = ev.Record.Request.Method, withoutQuery(ev.Record.Request.URL), ev.Record.Status
 				rec := ev.Record
 				records[ev.Path] = &rec // a retry's record replaces the one before it
+				if len(rec.Outputs) > 0 {
+					st.Extracted = maps.Clone(rec.Outputs)
+				}
 			}
 		case engine.NodeFinished:
 			if st, ok := res.Steps[ev.Node]; ok {
@@ -119,7 +139,8 @@ func FoldRun(running Running, nodes []string, progress func(*RunnerResult)) Runn
 		}
 	}
 	out := running.Wait()
-	res.Status = string(out.Status)
+	res.Vars = out.Report.Vars
+	res.Status, res.Held, res.HeldLane = string(out.Status), "", ""
 	if !slices.ContainsFunc(nodes, func(n string) bool { return res.Steps[n].Failed > 0 }) && out.Status != engine.StatusPassed && out.Status != engine.StatusCancelled && out.Status != engine.StatusAborted {
 		res.Problem = problemOf(out.Status, out.Diags)
 	}
@@ -142,6 +163,7 @@ func (st *RunnerStepResult) finish(ev engine.NodeFinished) {
 	switch ev.Status {
 	case engine.StatusPassed:
 		st.Passed++
+		st.Outputs = ev.Outputs
 		// One failed time round is enough to call the step failed. Before: it stayed "running" when a later round passed.
 		st.State = ResultPassed
 		if st.Failed > 0 {
@@ -164,4 +186,14 @@ func (st *RunnerStepResult) finish(ev engine.NodeFinished) {
 			st.State = ResultSkipped
 		}
 	}
+}
+
+// roundOf is the time round an instance path says it is in ("[2]" for each_run[2]/call), "" for none.
+func roundOf(path string) string {
+	if i := strings.IndexByte(path, '['); i >= 0 {
+		if j := strings.IndexByte(path[i:], ']'); j >= 0 {
+			return path[i : i+j+1]
+		}
+	}
+	return ""
 }

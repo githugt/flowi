@@ -7,7 +7,7 @@ import {
 } from './notebooks'
 
 const block = (over: Partial<NotebookBlock> = {}): NotebookBlock => ({
-  index: 0, name: 'login', kind: 'request', target: 'auth/login', label: 'Login', method: 'POST', node: 'r:C1:R1', gives: [], description: '', problem: '', env: '', version: '', values: { email: 'a@example.com' }, expect: '', assert: [], ...over,
+  index: 0, number: 1, startsAt: 0, name: 'login', kind: 'request', target: 'auth/login', label: 'Login', method: 'POST', node: 'r:C1:R1', gives: [], description: '', problem: '', env: '', version: '', values: { email: 'a@example.com' }, expect: '', assert: [], ...over,
 })
 const need = (over: Partial<NotebookNeed>): NotebookNeed => ({ name: 'x', where: '', default: '', fromEnv: false, suggest: [], ...over })
 
@@ -82,8 +82,18 @@ describe('the words of the closed sections', () => {
   })
 
   it('says what the options set, or that they are the defaults', () => {
-    expect(optionsText({ name: '', env: '', version: '' })).toBe('defaults')
-    expect(optionsText({ name: 'create', env: 'staging', version: '2' })).toBe('named create · staging · version 2')
+    expect(optionsText({ number: '', name: '', env: '', version: '' })).toBe('defaults')
+    expect(optionsText({ number: '', name: 'create', env: 'staging', version: '2' })).toBe('named create · staging · version 2')
+    expect(optionsText({ number: '1', name: '', env: '', version: '' })).toBe('number 1')
+  })
+  it('carries a number the block sets through the draft and the form', () => {
+    // Before: blocks were numbered by their place only.
+    const b = block({ number: 1, startsAt: 1 })
+
+    expect(draftOf(b).number).toBe('1')
+    expect(formOf(b, draftOf(b)).number).toBe('1')
+    expect(draftOf(block()).number).toBe('')
+    expect(draftChanged(b, { ...draftOf(b), number: '4' })).toBe(true)
   })
 })
 

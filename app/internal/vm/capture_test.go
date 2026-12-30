@@ -3,7 +3,9 @@
 package vm_test
 
 import (
+	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -215,16 +217,56 @@ func TestCapture_Given_a_recording_When_stopped_by_the_person_Then_the_messages_
 	}
 }
 
-// Before: n/a. A recording of the live feed, and what to do with it, did not exist.
-func TestCapture_Given_a_message_that_is_not_text_When_recording_Then_it_is_counted_and_not_kept(t *testing.T) {
-	// Before: n/a. The list shows a binary message as a note of its size; sending that note would corrupt the stream.
+// Before: a binary message was counted and left out, so a binary stream could not be recorded or sent on.
+func TestCapture_Given_binary_messages_When_recording_Then_their_bytes_are_kept_in_base64_and_sent_as_bytes(t *testing.T) {
 	f := newCaptureFixture(t)
 	_ = f.c.Start(vm.CaptureLimits{})
+	short := string([]byte{0xff, 0xfe, 0x00})
+	long := strings.Repeat("a", 20<<10) + string([]byte{0xff}) // the start of it reads as text
 
-	f.push(t, "ok", string([]byte{0xff, 0xfe, 0x00}))
+	f.push(t, "ok", short, long)
+	f.c.Stop()
 
-	if !equalStrings(rowBodies(f.c), []string{"ok"}) || f.c.NotText() != 1 {
-		t.Errorf("rows %v not text %d", rowBodies(f.c), f.c.NotText())
+	rows := f.c.Rows()
+	if len(rows) != 3 || rows[0].Binary || !rows[1].Binary || !rows[2].Binary || f.c.Partial() != 0 {
+		t.Fatalf("rows %d partial %d", len(rows), f.c.Partial())
+	}
+	for i, want := range []string{short, long} {
+		if got, err := base64.StdEncoding.DecodeString(rows[i+1].Body); err != nil || string(got) != want {
+			t.Errorf("row %d holds %d bytes, want %d (%v)", i+1, len(got), len(want), err)
+		}
+	}
+}
+
+// Before: a recording held no more than 1000 messages, and the window was given all of them on every change.
+func TestCapture_Given_more_than_a_thousand_messages_Then_all_are_kept_and_shown_a_page_at_a_time(t *testing.T) {
+	f := newCaptureFixture(t)
+	_ = f.c.Start(vm.CaptureLimits{})
+	bodies := make([]string, 1205)
+	for i := range bodies {
+		bodies[i] = strconv.Itoa(i + 1)
+	}
+
+	f.push(t, bodies...)
+	f.c.Stop()
+
+	if f.c.Count() != 1205 || f.c.Pages() != 13 {
+		t.Fatalf("count %d pages %d", f.c.Count(), f.c.Pages())
+	}
+	f.c.SetPage(99)
+	rows, before := f.c.PageRows()
+	if f.c.Page() != 12 || before != 1200 || len(rows) != 5 || rows[0].Body != "1201" {
+		t.Errorf("page %d before %d rows %d", f.c.Page(), before, len(rows))
+	}
+	for _, r := range rows {
+		f.c.Remove(r.ID)
+	}
+	if rows, _ := f.c.PageRows(); f.c.Page() != 11 || len(rows) != 100 {
+		t.Errorf("after deleting the last page: page %d rows %d", f.c.Page(), len(rows))
+	}
+	f.c.SetPage(0)
+	if err := f.c.Add(0, "mine"); err != nil || f.c.Page() != 12 {
+		t.Errorf("an added message is shown: page %d %v", f.c.Page(), err)
 	}
 }
 

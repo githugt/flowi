@@ -24,13 +24,8 @@ type Slot struct {
 	Y     int64  `json:"y"`
 	H     int64  `json:"h"`
 	OK    bool   `json:"ok"`
-	// Attach is, for a slot inside a request block, the request the dropped
-	// step is drawn with from then on; "" for a plain place in a list.
-	Attach string `json:"attach,omitempty"`
-	// Side is where around that request it is drawn: "above", "below" or "" beside it.
-	Side string `json:"side,omitempty"`
-	// Horizontal marks a slot in a stack above or below a request: its marker is
-	// a line W wide at (X, Y), not a bar H high.
+	// Horizontal marks a slot in a lane that runs downwards: its marker is a line
+	// W wide at (X, Y), not a bar H high.
 	Horizontal bool  `json:"horizontal,omitempty"`
 	W          int64 `json:"w,omitempty"`
 }
@@ -202,40 +197,4 @@ func ReorderTarget(d Diagram, p Point, unit, node string, snap float64, at Locat
 		return "", 0, false // already there
 	}
 	return list, index, true
-}
-
-// RequestAt is the request block (a request or subflow unit, with or without
-// attached actions) containing p, other than exclude.
-func RequestAt(d Diagram, p Point, exclude string) (Unit, bool) {
-	for _, u := range d.Units {
-		if u.Kind != KindRequest || u.ID == exclude || p.X < u.X || p.X > u.X+u.W || p.Y < u.Y || p.Y > u.Y+u.H {
-			continue
-		}
-		return u, true
-	}
-	return Unit{}, false
-}
-
-// CellsOf are where the nodes of a request block are drawn, relative to its
-// top-left corner: the unit's own cells, or the one cell of a request with
-// nothing drawn with it.
-func CellsOf(u Unit) []Cell {
-	if len(u.Cells) == len(u.Nodes) && len(u.Cells) > 0 {
-		return u.Cells
-	}
-	return []Cell{{W: requestW, H: requestH}}
-}
-
-// CellAt is the index in u.Nodes of the cell of a request block that p (relative
-// to the block's top-left corner) is in, or the nearest one when p is in a gap.
-func CellAt(u Unit, p Point) int {
-	best, bestDist := 0, int64(-1)
-	for i, c := range CellsOf(u) {
-		dx := max(c.X-p.X, 0, p.X-(c.X+c.W))
-		dy := max(c.Y-p.Y, 0, p.Y-(c.Y+c.H))
-		if d := dx*dx + dy*dy; bestDist < 0 || d < bestDist {
-			best, bestDist = i, d
-		}
-	}
-	return best
 }

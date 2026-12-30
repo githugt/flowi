@@ -23,7 +23,9 @@
 <label class="f">
   {#if label}<span>{label}</span>{/if}
   <div>
-    <input bind:value spellcheck="false" placeholder={kind === 'folder' ? '/path/to/folder' : '/path/to/file'} />
+    <!-- Named by the heading alone. Before: the name took in the button beside it, and a box with no heading of its own was
+         read as "Browse…". -->
+    <input bind:value aria-label={label || title} spellcheck="false" placeholder={kind === 'folder' ? '/path/to/folder' : '/path/to/file'} />
     <Button type="button" onclick={browse}>Browse…</Button>
   </div>
 </label>

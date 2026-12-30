@@ -1,6 +1,7 @@
 // The window's state. Go owns the documents; this holds the latest view of
 // each one, pushed by events, plus what only the window knows (tabs).
 import { notebookDrafts } from '$lib/notebooks/drafts.svelte'
+import { WORKBENCH_NODE, forgetWorkbench } from '$lib/collection/workbenchdraft.svelte'
 import type { RunBar } from '$lib/run/runbars'
 import { startVisitTracking, workspaceKey } from '$lib/home/lastvisit'
 import { Events } from '@wailsio/runtime'
@@ -916,6 +917,7 @@ class AppState {
     this.tabs.splice(i, 1)
     this.#prune()
     if (node === runnerScreen.id) runner.forget()
+    if (node === WORKBENCH_NODE) forgetWorkbench()
     this.#closed.close(node)
     forgetNodeUi(node)
     notebookDrafts.forget(node)
