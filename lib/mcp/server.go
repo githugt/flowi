@@ -366,7 +366,10 @@ func (s *Server) call(ctx context.Context, params json.RawMessage) (any, *rpcErr
 	if f := validateArguments(p.Name, s.tools[i].InputSchema, s.tools[i].Gated, p.Arguments); f != nil {
 		return failureResult(f), nil
 	}
-	res, err := s.tools[i].Handler(ctx, p.Arguments)
+	if ctx.Err() != nil { // cancelled while it waited its turn: it must not run, least of all write
+		return failureResult(Fail(CodeInternal, "the call was cancelled before it started")), nil
+	}
+	res, err := s.safeHandle(ctx, s.tools[i], p.Arguments)
 	if err != nil {
 		if ctx.Err() != nil {
 			return failureResult(Fail(CodeInternal, "the call was cancelled")), nil
@@ -387,4 +390,15 @@ func failureResult(f *Failure) map[string]any {
 		"content":           []map[string]any{{"type": "text", "text": f.Text()}},
 		"structuredContent": map[string]any{"error": f},
 	}
+}
+
+// safeHandle runs a handler and turns a panic into an internal failure: one tool's bug must not end the session, which
+// holds every handle the model is still reading.
+func (s *Server) safeHandle(ctx context.Context, t Tool, args json.RawMessage) (res Result, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			res, err = Result{}, Fail(CodeInternal, "the tool %s failed in a way it did not expect; nothing more was done by this call", t.Name)
+		}
+	}()
+	return t.Handler(ctx, args)
 }

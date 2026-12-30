@@ -11,7 +11,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/githugt/flowi/lib/mcp"
 )
@@ -92,6 +94,20 @@ func parseSpecSource(line, where string) (specSource, *mcp.Failure) {
 	return specSource{Rel: rel, Label: rel}, nil
 }
 
+// resolvesPrivate says whether a host name points at a private, link-local or unspecified address. A name that does not
+// resolve is not private: the fetch will fail on its own.
+func resolvesPrivate(host string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(addrs, func(a net.IPAddr) bool {
+		return a.IP.IsPrivate() || a.IP.IsLinkLocalUnicast() || a.IP.IsUnspecified() || a.IP.IsMulticast() || a.IP.IsLoopback()
+	})
+}
+
 // parseSourceURL accepts https, and http only for this computer; credentials in the address and addresses of a private
 // network are refused. A name that resolves to a private address cannot be told here: the fetch sends no credentials and
 // its answer is only compared, never shown.
@@ -110,6 +126,9 @@ func parseSourceURL(line, where string) (specSource, *mcp.Failure) {
 		return specSource{}, mcp.Fail(mcp.CodeOutOfScope, "the source in %s is not encrypted (http); only https, or http on this computer, is read", where)
 	case ip != nil && !loopback && (ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast()):
 		return specSource{}, mcp.Fail(mcp.CodeOutOfScope, "the source in %s is an address of a private network, so it is not read", where)
+	}
+	if ip == nil && !loopback && resolvesPrivate(host) {
+		return specSource{}, mcp.Fail(mcp.CodeOutOfScope, "the source in %s is a name that points into a private network, so it is not read", where)
 	}
 	label := u.Scheme + "://" + u.Host + u.EscapedPath()
 	if u.RawQuery != "" {

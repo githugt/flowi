@@ -48,8 +48,10 @@ type Failure struct {
 
 // maxSuggest and maxNext keep a failure short: more is noise.
 const (
-	maxSuggest = 5
-	maxNext    = 3
+	// maxCloseWord is how much of a word Closest compares.
+	maxCloseWord = 64
+	maxSuggest   = 5
+	maxNext      = 3
 )
 
 // Fail starts a Failure with a code and a message.
@@ -119,6 +121,9 @@ func AsFailure(err error) *Failure {
 // distance of it. It is what "did you mean" uses.
 func Closest(word string, names []string, n int) []string {
 	word = strings.ToLower(word)
+	if r := []rune(word); len(r) > maxCloseWord { // text from a model is not a name: compare its start only
+		word = string(r[:maxCloseWord])
+	}
 	type scored struct {
 		name  string
 		score int
@@ -126,8 +131,11 @@ func Closest(word string, names []string, n int) []string {
 	var out []scored
 	for _, name := range names {
 		low := strings.ToLower(name)
-		d := editDistance(word, low)
 		limit := max(2, len(word)/3)
+		d := limit + 1
+		if len(low) <= len(word)+limit && len(word) <= len(low)+limit && len(low) <= 4*maxCloseWord { // a length gap beyond the limit is never close
+			d = editDistance(word, low)
+		}
 		switch {
 		case d <= limit:
 			out = append(out, scored{name, d})

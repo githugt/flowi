@@ -161,3 +161,26 @@ is not needed at this size.
   listed in `Tool.Gated`: using one is a `read_only` failure, not "no such argument".
 - The environment argument lists the allowed environments in its description. A misspelled or disallowed one is `out_of_scope`.
 - Toolsets live one per file (`lib/mcp_<toolset>_tools.go`) and are registered by one line in `mcpTools.toolsets`.
+
+## Security review (2026-12-30)
+
+A read-only review of the merged toolkit found the following. Fixed:
+
+- `with` could override an environment variable of the same name, so a request whose URL is `{{base_url}}` could be sent to
+  any address and the allowed environments meant nothing. `with` keys must now be read by the request, and may not replace a
+  variable of the selected environment (`checkWith`; also applied to notebook blocks and `flowi_explain run=true`).
+- `flowi_notebook_run` learned schemas and kept responses without `--allow-writes`. It now runs read-only (`NotebookRunOptions.ReadOnly`).
+- A negative `limit` crashed the process, and a panic in any tool ended the session. Limits are clamped and a handler panic is an `internal` failure.
+- `Closest` ran on unbounded model text; it now compares at most 64 runes.
+- A call cancelled before it started still ran; it no longer does.
+- `flowi_history` listed and opened saved runs of environments that were not allowed; they are now filtered like sends.
+- `flowi_spec_check` and `flowi_spec_apply` fetch a recorded address and now count against the rate limit; a source name that
+  resolves to a private address is refused.
+
+Known and left for a decision:
+
+- A redirect from an allowed spec source may lead to another host (the fetch follows up to 10 redirects, https to http blocked).
+- Calls refused by argument validation (including `read_only` for a gated argument) happen before the guard and are not in the audit log; the audit file has no size cap.
+- Session send history (`flowi_explain`, `flowi_diff`) is bounded by count, not by bytes.
+- `flowi_create` and `flowi_edit` with `apply` do not compare against the preview the person saw, only against the base revision; with writes on, a model can write a request to any URL and send it (secrets stay held back by the engine's host check).
+- Response bodies are returned as received: redaction by field name applies to definitions and notebooks, not to what an API sends back.

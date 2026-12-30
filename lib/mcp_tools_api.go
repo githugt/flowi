@@ -161,7 +161,7 @@ func (m *mcpTools) next(f *mcp.Failure, tool string, args map[string]any, why st
 
 // callsAPI lists the tools whose call goes to the network: they are rate limited.
 func callsAPI() []string {
-	return []string{"flowi_send", "flowi_run_flow", "flowi_drift", "flowi_notebook_run"}
+	return []string{"flowi_send", "flowi_run_flow", "flowi_drift", "flowi_notebook_run", "flowi_spec_check", "flowi_spec_apply"}
 }
 
 // guard wraps a handler with what every call gets: a time limit, the rate limit for calls that reach the API, the same
@@ -371,4 +371,12 @@ func page(n, limit int, cursor string) (from, to int, next string, f *mcp.Failur
 		next = strconv.Itoa(to)
 	}
 	return from, to, next, nil
+}
+
+// mcpLimit is the page size a call asks for: a missing, zero or negative limit is the default.
+func mcpLimit(n int) int {
+	if n <= 0 {
+		return mcpDefaultLimit
+	}
+	return n
 }

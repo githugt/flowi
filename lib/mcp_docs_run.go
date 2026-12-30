@@ -3,7 +3,6 @@
 package flowi
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -87,13 +86,16 @@ func (m *mcpTools) notebookRun(ctx context.Context, raw json.RawMessage) (mcp.Re
 	if f := m.checkBlockEnvs(c, cells, only, cellOf); f != nil {
 		return mcp.Result{}, f
 	}
+	if f := m.checkBlockWith(c, cells, only, env, cellOf); f != nil {
+		return mcp.Result{}, f
+	}
 	// The call that got here was counted by the guard; each further block is a send of its own.
 	for range max(0, runCount(cells, only)-1) {
 		if f := m.scope.allowCall(); f != nil {
 			return mcp.Result{}, f.With("how", "run fewer cells at a time with the cell argument")
 		}
 	}
-	run, err := m.w.Notebooks().RunIn(ctx, c.Manifest.ID, ref.Name, ref.Text, NotebookRunOptions{Env: env, Only: only})
+	run, err := m.w.Notebooks().RunIn(ctx, c.Manifest.ID, ref.Name, ref.Text, NotebookRunOptions{Env: env, Only: only, ReadOnly: !m.o.AllowWrites})
 	if err != nil {
 		return mcp.Result{}, err
 	}
@@ -179,7 +181,7 @@ func (m *mcpTools) notebookRunResult(ref notebookRef, env string, cells []notebo
 	}
 	out["items"], out["total"] = shown, len(shown)
 	// A run is not repeated to read its next page: the whole outcome is kept and the cursor names it.
-	if limit := cmp.Or(a.Limit, mcpDefaultLimit); len(shown) > limit {
+	if limit := mcpLimit(a.Limit); len(shown) > limit {
 		data, err := json.Marshal(out)
 		if err != nil {
 			return mcp.Result{}, fmt.Errorf("encoding the run: %w", err)
@@ -229,7 +231,7 @@ func (m *mcpTools) runCursor(a notebookRunArgs) (mcp.Result, error) {
 	if items, _ := out["items"].([]any); from > len(items) {
 		return mcp.Result{}, mcp.Fail(mcp.CodeInvalidArguments, "the cursor %q is past the last cell of the run", a.Cursor)
 	}
-	return m.notebookRunPage(out, handle, from, cmp.Or(a.Limit, mcpDefaultLimit))
+	return m.notebookRunPage(out, handle, from, mcpLimit(a.Limit))
 }
 
 func statusRank(s string) int {

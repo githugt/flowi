@@ -167,6 +167,9 @@ func (d *dbgKit) explainRequest(ctx context.Context, c model.Collection, a dbgEx
 		if f := m.scope.allowCall(); f != nil {
 			return mcp.Result{}, f
 		}
+		if f := m.checkWith(c, r, "", env, a.With); f != nil {
+			return mcp.Result{}, f
+		}
 		_, e, err := d.sendNow(ctx, target, r.Path, SendOptions{Env: env, With: a.With, Save: "none"})
 		var le *diag.ListError
 		if errors.As(err, &le) {

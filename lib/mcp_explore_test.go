@@ -431,7 +431,7 @@ func exploreArgsFor(tool string) string {
 }
 
 func TestHistory_Given_saved_runs_Then_failing_ones_come_first_with_the_failed_step_names(t *testing.T) {
-	x := newExploreFixture(t, MCPOptions{}, nil)
+	x := newExploreFixture(t, MCPOptions{AllowEnvs: []string{"local"}}, nil)
 	flow := x.c.Flows[0]
 	for _, f := range x.c.Flows {
 		if f.Path == "user-creation" {
@@ -458,7 +458,7 @@ func TestHistory_Given_saved_runs_Then_failing_ones_come_first_with_the_failed_s
 }
 
 func TestHistory_Given_a_run_id_Then_the_failed_steps_come_with_checks_and_a_handle_for_the_rest(t *testing.T) {
-	x := newExploreFixture(t, MCPOptions{}, nil)
+	x := newExploreFixture(t, MCPOptions{AllowEnvs: []string{"local"}}, nil)
 	flow := exploreFlowNamed(x, "user-creation")
 	writeRun(t, x, flow, "01JB00000000000000000000A2", "failed", "2026-12-01T09:00:00Z", "verify", "failed")
 
@@ -475,7 +475,7 @@ func TestHistory_Given_a_run_id_Then_the_failed_steps_come_with_checks_and_a_han
 }
 
 func TestHistory_Given_a_run_id_that_does_not_exist_Then_not_found_lists_the_ids_there_are(t *testing.T) {
-	x := newExploreFixture(t, MCPOptions{}, nil)
+	x := newExploreFixture(t, MCPOptions{AllowEnvs: []string{"local"}}, nil)
 	writeRun(t, x, exploreFlowNamed(x, "user-creation"), "01JB00000000000000000000A2", "failed", "2026-12-01T09:00:00Z", "verify", "failed")
 
 	_, f := x.call("flowi_history", `{"ref":"user-creation","run":"../../etc"}`)
@@ -524,7 +524,7 @@ func TestHistory_Given_a_request_that_saved_nothing_Then_it_says_only_the_counts
 }
 
 func TestHistory_Given_no_ref_Then_what_ran_lately_comes_failing_first(t *testing.T) {
-	x := newExploreFixture(t, MCPOptions{}, nil)
+	x := newExploreFixture(t, MCPOptions{AllowEnvs: []string{"local"}}, nil)
 	writeActivity(t, x, "requests", "auth/login", 4, "passed", "2026-12-01T10:00:00Z")
 	writeActivity(t, x, "flows", "user-creation", 2, "failed", "2026-12-01T08:00:00Z")
 

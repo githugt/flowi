@@ -224,7 +224,8 @@ type historyRun struct {
 
 func (m *mcpTools) flowHistory(c model.Collection, f model.Flow, a historyArgs) (mcp.Result, error) {
 	t := FlowTarget{Collection: c.Manifest.ID, Flow: f.ID}
-	runs := m.w.Runs().List(t, historyRuns)
+	// Before: runs of environments the person did not allow were listed and opened, with the data they carried.
+	runs := slices.DeleteFunc(m.w.Runs().List(t, historyRuns), func(r RunSummary) bool { return !m.scope.envVisible(c, r.Env) })
 	if a.Run != "" {
 		return m.runDetail(f, t, runs, a)
 	}

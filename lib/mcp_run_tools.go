@@ -142,6 +142,9 @@ func (d *dbgKit) send(ctx context.Context, raw json.RawMessage) (mcp.Result, err
 	if err != nil {
 		return mcp.Result{}, err
 	}
+	if f := m.checkWith(c, r, a.Version, env, a.With); f != nil {
+		return mcp.Result{}, f
+	}
 	save := a.Save
 	if save == "" {
 		save = "none"

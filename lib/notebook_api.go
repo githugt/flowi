@@ -100,6 +100,9 @@ type NotebookRunOptions struct {
 	Write bool
 	// Stop ends the run at the first block that did not pass.
 	Stop bool
+	// ReadOnly makes the run leave no trace in the collection: sends keep no response and learn no schema, and flows
+	// learn none either. The tool server sets it when it may not write.
+	ReadOnly bool
 }
 
 // NotebookBlockResult is what one block said.
@@ -440,17 +443,21 @@ func (w *Workspace) runNotebookBlock(ctx context.Context, collection model.ID, b
 		resolved[k] = r
 	}
 	if b.Flow != "" {
-		return w.runNotebookFlow(ctx, collection, b, env, resolved)
+		return w.runNotebookFlow(ctx, collection, b, env, resolved, o.ReadOnly)
 	}
-	return w.runNotebookRequest(ctx, collection, b, env, resolved)
+	return w.runNotebookRequest(ctx, collection, b, env, resolved, o.ReadOnly)
 }
 
-func (w *Workspace) runNotebookRequest(ctx context.Context, collection model.ID, b notebook.Block, env string, with map[string]string) (notebook.Result, NotebookBlockResult, notebook.Lookup) {
+func (w *Workspace) runNotebookRequest(ctx context.Context, collection model.ID, b notebook.Block, env string, with map[string]string, readOnly bool) (notebook.Result, NotebookBlockResult, notebook.Lookup) {
 	target, err := w.Requests().Find(b.Request, string(collection))
 	if err != nil {
 		return failedBlock(b, errText(err))
 	}
-	send, err := w.Sending().Send(ctx, target, SendOptions{Env: env, Version: b.Version, With: with, Expect: b.Expect, Assert: b.Assert})
+	opts := SendOptions{Env: env, Version: b.Version, With: with, Expect: b.Expect, Assert: b.Assert}
+	if readOnly {
+		opts.Save = "none" // Before: a read-only tool server still learned schemas and kept responses through a notebook
+	}
+	send, err := w.startSend(ctx, target, opts, !readOnly)
 	if err != nil {
 		return failedBlock(b, errText(err))
 	}
@@ -479,12 +486,12 @@ func (w *Workspace) runNotebookRequest(ctx context.Context, collection model.ID,
 	return out, br, lookup
 }
 
-func (w *Workspace) runNotebookFlow(ctx context.Context, collection model.ID, b notebook.Block, env string, inputs map[string]string) (notebook.Result, NotebookBlockResult, notebook.Lookup) {
+func (w *Workspace) runNotebookFlow(ctx context.Context, collection model.ID, b notebook.Block, env string, inputs map[string]string, readOnly bool) (notebook.Result, NotebookBlockResult, notebook.Lookup) {
 	target, err := w.Flows().Find(b.Flow, string(collection))
 	if err != nil {
 		return failedBlock(b, errText(err))
 	}
-	run, err := w.Flows().Run(ctx, target, RunOptions{Env: env, Inputs: inputs, Trigger: "notebook", PreferVersion: b.Version})
+	run, err := w.Flows().Run(ctx, target, RunOptions{Env: env, Inputs: inputs, Trigger: "notebook", PreferVersion: b.Version, SkipSchemas: readOnly})
 	if err != nil {
 		return failedBlock(b, errText(err))
 	}

@@ -185,3 +185,13 @@ func targetOf(raw json.RawMessage) (target, env string) {
 	_ = json.Unmarshal(raw, &a) // a call that does not parse was refused before it got here
 	return strings.TrimSpace(a.Request + a.Flow + a.Notebook), a.Env
 }
+
+// envVisible says whether what a stored run or response of environment env holds may be shown: the same allowlist as a send,
+// and a record with no environment is shown.
+func (s *mcpScope) envVisible(c model.Collection, env string) bool {
+	if env == "" {
+		return true
+	}
+	_, f := s.env(c, env)
+	return f == nil
+}
