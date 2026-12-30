@@ -3,6 +3,7 @@
 package bridge_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -49,6 +50,49 @@ func TestTracingService_should_follow_a_change_made_on_the_settings_page(t *test
 
 	if !tracer.on || tracer.cfg.Endpoint != "http://collector:4318" {
 		t.Fatalf("tracer %+v on %v", tracer.cfg, tracer.on)
+	}
+}
+
+// Before: a run had no link to its trace in the person's tracing tool.
+func TestTracingService_TraceURL_Given_a_template_Then_the_run_gets_a_link_and_without_one_none(t *testing.T) {
+	app := bridge.NewApp(&vmtest.Backend{Values: map[string]any{"otel.trace_url": "http://localhost:16686/trace/{trace_id}"}}, bridge.NewInlineActor(), (&published{}).emit)
+	none := bridge.NewApp(&vmtest.Backend{}, bridge.NewInlineActor(), (&published{}).emit)
+	app.Tracing().State()
+	none.Tracing().State()
+
+	got := app.Tracing().TraceURL("run-7")
+
+	if want := "http://localhost:16686/trace/" + otel.TraceID("run-7"); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if link := none.Tracing().TraceURL("run-7"); link != "" {
+		t.Fatalf("no template, but a link %q", link)
+	}
+}
+
+func TestTracingService_ClearHeaders_Then_the_stored_headers_are_gone_from_the_page(t *testing.T) {
+	tracer := &recordingTracer{}
+	app := bridge.NewApp(&vmtest.Backend{}, bridge.NewInlineActor(), (&published{}).emit, bridge.WithTracer(tracer))
+	app.Tracing().Save("http://localhost:4318", []string{"Authorization=Bearer s3cret"}, false)
+
+	app.Tracing().ClearHeaders()
+	v := app.Tracing().State()
+
+	if len(v.HeaderNames) != 0 || !v.Running || len(tracer.cfg.Headers) != 0 {
+		t.Fatalf("view %+v, exporter headers %v", v, tracer.cfg.Headers)
+	}
+}
+
+func TestTracingService_Test_Given_no_collector_address_Then_the_page_says_to_enter_one(t *testing.T) {
+	pub := &published{}
+	app := bridge.NewApp(&vmtest.Backend{}, bridge.NewInlineActor(), pub.emit, bridge.WithTracer(&recordingTracer{}))
+	app.Tracing().State()
+
+	app.Tracing().Test()
+
+	got := pub.last["tracing"].(bridge.TracingView)
+	if got.Test.State != "failed" || !strings.Contains(got.Test.Message, "address") {
+		t.Fatalf("test result %+v", got.Test)
 	}
 }
 

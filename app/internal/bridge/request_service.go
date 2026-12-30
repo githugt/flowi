@@ -397,7 +397,14 @@ func (s *RequestService) NewVersion(node, label string) error {
 func (s *RequestService) DeleteVersion(node string, dropComments bool) (needsConfirm bool, err error) {
 	w := s.app.watch()
 	done := make(chan error, 1)
-	s.with(node, func(o *openRequest) { o.req.DeleteVersion(dropComments, func(err error) { done <- err }) })
+	found := false
+	s.with(node, func(o *openRequest) {
+		found = true
+		o.req.DeleteVersion(dropComments, func(err error) { done <- err })
+	})
+	if !found {
+		return false, fmt.Errorf("%q is not open", node) // nothing will answer on done
+	}
 	err, werr := await(w, done) // the vm answers on the actor, after the save worker is done; this call is not on the actor
 	if werr != nil {
 		return false, werr

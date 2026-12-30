@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -126,5 +127,80 @@ func TestGitService_Conflict_Given_a_row_that_is_not_broken_When_asked_Then_it_i
 
 	if _, err := app.Git().Conflict(flow.ID); err == nil {
 		t.Fatal("a flow row is not an unreadable file")
+	}
+}
+
+// The driver is the flowi tool: without it on the path git would fail every merge of a flow, so nothing is installed.
+func TestGitService_InstallMergeDriver_Given_the_cli_is_not_on_the_path_Then_it_says_how_to_get_it_and_changes_nothing(t *testing.T) {
+	app, node, _, root := brokenFixture(t)
+	t.Setenv("PATH", t.TempDir())
+
+	msg, err := app.Git().InstallMergeDriver(node)
+
+	if err == nil || !strings.Contains(err.Error(), "not on this machine's path") || !strings.Contains(err.Error(), "go install") {
+		t.Fatalf("msg %q err %v", msg, err)
+	}
+	if _, statErr := os.Stat(filepath.Join(root, ".gitattributes")); statErr == nil {
+		t.Fatal(".gitattributes was written although the driver cannot run")
+	}
+}
+
+func TestGitService_InstallMergeDriver_Given_a_collection_outside_any_repository_Then_it_is_refused(t *testing.T) {
+	app, node, _, root := brokenFixture(t)
+	if err := os.Remove(filepath.Join(root, ".git")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := app.Git().InstallMergeDriver(node)
+
+	if err == nil || !strings.Contains(err.Error(), "not in a git repository") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestGitService_InstallMergeDriver_Given_a_row_that_is_not_broken_Then_it_is_refused(t *testing.T) {
+	app, _ := fixture(t)
+	app.Start(t.Context())
+	flow, _ := findNode(app.Workspace().Tree().Roots, "flow")
+
+	if _, err := app.Git().InstallMergeDriver(flow.ID); err == nil {
+		t.Fatal("a flow row has no repository to install a driver in")
+	}
+}
+
+func TestGitService_InstallMergeDriver_Given_a_repository_and_the_cli_Then_it_is_configured_and_the_attributes_line_added_once(t *testing.T) {
+	// Arrange
+	tool, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("the git program is not installed")
+	}
+	app, node, _, root := brokenFixture(t)
+	if err := os.Remove(filepath.Join(root, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.CommandContext(t.Context(), tool, "init", "-q", root).CombinedOutput(); err != nil { //nolint:gosec // a throw-away repository in the test's folder
+		t.Fatalf("init: %v: %s", err, out)
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "flowi"), []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // a stand-in for the tool on the path
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+filepath.Dir(tool))
+
+	// Act
+	msg, err := app.Git().InstallMergeDriver(node)
+	again, err2 := app.Git().InstallMergeDriver(node)
+
+	// Assert
+	attrs, _ := os.ReadFile(filepath.Join(root, ".gitattributes"))
+	driver, _ := exec.CommandContext(t.Context(), tool, "-C", root, "config", "--local", "merge.flowi.driver").Output() //nolint:gosec // reads the throw-away repository
+	if err != nil || err2 != nil {
+		t.Fatalf("err %v / %v", err, err2)
+	}
+	if !strings.Contains(msg, "Commit") || !strings.Contains(string(attrs), "merge=flowi") || len(driver) == 0 {
+		t.Fatalf("msg %q attrs %q driver %q", msg, attrs, driver)
+	}
+	if strings.Contains(again, "Commit") || strings.Count(string(attrs), "merge=flowi") != 1 {
+		t.Fatalf("the second install %q duplicated the attributes line:\n%s", again, attrs)
 	}
 }

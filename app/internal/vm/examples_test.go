@@ -5,6 +5,7 @@ package vm_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -452,6 +453,75 @@ func TestExamples_Save_Given_a_bad_regex_or_jsonpath_When_saved_Then_it_is_refus
 
 		if !errors.Is(err, vm.ErrExampleWhen) {
 			t.Fatalf("%s: err = %v", w.Test, err)
+		}
+	}
+}
+
+func TestExampleKindOf_Given_every_shape_Then_it_has_the_outcomes_the_screen_needs_and_never_a_blank_to_render(t *testing.T) {
+	shapes := []string{vm.ShapeHTTP, vm.ShapeGraphQL, vm.ShapeGRPC, vm.ShapePublish, vm.ShapeSubscribe, vm.ShapeReply, vm.ShapeDataset}
+	for _, shape := range shapes {
+		t.Run(shape, func(t *testing.T) {
+			k := vm.ExampleKindOf(shape)
+
+			if k.Shape != shape || len(k.Outcomes) == 0 || len(k.Scenarios) < 3 || len(k.SavedNouns) != 2 {
+				t.Fatalf("kind %+v", k)
+			}
+			if got := k.OutcomeOf(k.OK).Key; got != k.OK || !slices.ContainsFunc(k.Outcomes, func(o vm.ExampleOutcome) bool { return o.Key == k.OK }) {
+				t.Fatalf("the outcome of a new example %q is not one of the picker's", k.OK)
+			}
+			for _, o := range k.Outcomes {
+				if o.Label == "" || (o.Tone != "ok" && o.Tone != "warn" && o.Tone != "bad") || (o.NoBody && o.Note == "") {
+					t.Errorf("outcome %+v", o)
+				}
+				if sc := k.ScenarioFor(o.Key); !slices.Contains(k.Scenarios, sc) {
+					t.Errorf("scenario %q for %q is not one of %v", sc, o.Key, k.Scenarios)
+				}
+			}
+		})
+	}
+}
+
+func TestExampleKind_OutcomeOf_Given_a_key_the_picker_does_not_list_Then_it_is_shown_as_it_is_with_the_tone_its_status_says(t *testing.T) {
+	http := vm.ExampleKindOf(vm.ShapeHTTP)
+	grpc := vm.ExampleKindOf(vm.ShapeGRPC)
+
+	teapot, redirect, gateway := http.OutcomeOf("418"), http.OutcomeOf("302"), http.OutcomeOf("502")
+	odd := grpc.OutcomeOf("DATA_LOSS")
+
+	if teapot.Tone != "warn" || teapot.Status != 418 || teapot.Label != "418" {
+		t.Errorf("418: %+v", teapot)
+	}
+	if redirect.Tone != "ok" || gateway.Tone != "bad" {
+		t.Errorf("302 %+v, 502 %+v", redirect, gateway)
+	}
+	if odd.Key != "DATA_LOSS" || odd.Label != "DATA_LOSS" || odd.Status != 0 {
+		t.Errorf("a gRPC code the picker lacks: %+v", odd)
+	}
+}
+
+func TestExampleKind_KeyOf_Given_a_file_Then_an_HTTP_one_is_keyed_by_status_and_the_others_by_outcome_with_a_default(t *testing.T) {
+	http := vm.ExampleKindOf(vm.ShapeHTTP)
+	publish := vm.ExampleKindOf(vm.ShapePublish)
+
+	if got := http.KeyOf(404, "ignored"); got != "404" {
+		t.Errorf("http 404: %q", got)
+	}
+	if got := http.KeyOf(0, ""); got != "201" {
+		t.Errorf("http without a status: %q, want the new example's outcome", got)
+	}
+	if got := publish.KeyOf(0, "rejected"); got != "rejected" {
+		t.Errorf("publish rejected: %q", got)
+	}
+	if got := publish.KeyOf(200, ""); got != "ack" {
+		t.Errorf("publish without an outcome: %q", got)
+	}
+}
+
+func TestHTTPTone_Given_statuses_Then_the_class_decides_the_tone_at_each_boundary(t *testing.T) {
+	cases := map[int]string{100: "ok", 200: "ok", 399: "ok", 400: "warn", 499: "warn", 500: "bad", 599: "bad"}
+	for status, want := range cases {
+		if got := vm.HTTPTone(status); got != want {
+			t.Errorf("%d: got %q, want %q", status, got, want)
 		}
 	}
 }
