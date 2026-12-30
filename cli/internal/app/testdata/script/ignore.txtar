@@ -1,0 +1,89 @@
+# A warning a collection chooses not to hear about is ignored, shown by ls, and heard again after rm.
+exec flowi validate
+stdout 'warning FLW-REF-005'
+exec flowi ignore ls
+stdout '^No problem is ignored'
+
+exec flowi ignore add flw-ref-005 --collection app
+stdout '^Ignoring FLW-REF-005 everywhere in the collection \(app\)\.$'
+exists app/ignored-problems.yaml
+exec flowi validate
+! stdout 'FLW-REF-005'
+stderr '^0 errors, 0 warnings$'
+exec flowi ignore ls
+stdout '^app: FLW-REF-005 everywhere in the collection$'
+exec flowi ignore ls --output json
+stdout '"code": "FLW-REF-005"'
+exec flowi ignore ls --collection identity
+! stdout FLW-REF-005
+
+# The same rule twice is kept once.
+exec flowi ignore add FLW-REF-005 --collection app
+exec flowi ignore ls --output json
+stdout -count=1 'FLW-REF-005'
+
+# A rule narrowed to a file or a host is a rule of its own: rm needs the same narrowing.
+exec flowi ignore add FLW-LINT-005 --host staging.example.com --collection app
+exec flowi ignore add FLW-REF-005 --file flows/journey.arazzo.yaml --collection app
+exec flowi ignore ls
+stdout '^app: FLW-LINT-005 for staging.example.com$'
+stdout '^app: FLW-REF-005 in flows/journey.arazzo.yaml$'
+! exec flowi ignore rm FLW-LINT-005 --collection app
+stderr 'FLW-LINT-005 everywhere in the collection is not ignored'
+exec flowi ignore rm FLW-LINT-005 --host staging.example.com --collection app
+stdout '^No longer ignoring FLW-LINT-005 for staging.example.com \(app\)\.$'
+
+# rm brings the warning back.
+exec flowi ignore rm FLW-REF-005 --file flows/journey.arazzo.yaml --collection app
+exec flowi ignore rm FLW-REF-005 --collection app
+exec flowi validate
+stdout 'warning FLW-REF-005'
+! exec flowi ignore rm FLW-REF-005 --collection app
+stderr 'is not ignored'
+
+# An error cannot be ignored; a collection that is not mounted is a mistake of the caller.
+! exec flowi ignore add FLW-REF-004 --collection app
+stderr 'an error cannot be ignored'
+! exec flowi ignore add FLW-REF-005 --collection nowhere
+stderr 'FLW-WS-005'
+
+-- config/workspaces/default-workspace/workspace.yaml --
+id: 01JA00000000000000000000W1
+name: Default
+collections:
+  - id: 01JA00000000000000000000A1
+    path: app
+  - id: 01JA00000000000000000000B1
+    path: identity
+-- identity/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000B1
+name: identity
+-- identity/requests/verify.req.yaml --
+id: 01JA00000000000000000000B2
+name: Verify
+versions:
+  "1":
+    url: /verify
+-- app/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000A1
+name: app
+depends_on:
+  - id: 01JA00000000000000000000B1
+    name: identity
+    repo: https://example.com/identity
+-- app/flows/journey.arazzo.yaml --
+arazzo: 1.1.0
+workflows:
+  - workflowId: w
+    x-flowi-flow:
+      id: 01JA00000000000000000000A2
+      name: Journey
+      nodes:
+        - id: verify
+          type: request
+          request:
+            collection: identity
+            id: 01JA00000000000000000000B2
+            path: old/verify

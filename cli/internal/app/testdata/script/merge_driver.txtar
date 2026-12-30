@@ -1,0 +1,73 @@
+# install switches the merge driver on for a collection's repository: a line in .gitattributes, a driver in git config.
+[!exec:git] skip 'git is not installed'
+env GIT_CONFIG_GLOBAL=$devnull
+env GIT_CONFIG_NOSYSTEM=1
+
+# A collection that is not in a git repository says so and writes nothing. Before: .gitattributes was written first, so the next install said the line was already there.
+exec flowi workspace mount ./tools
+! exec flowi merge-driver install
+stderr 'is .* in a git repository'
+! exists tools/.gitattributes
+
+exec git init -q tools
+cp png-attributes.txt tools/.gitattributes
+exec flowi merge-driver install
+stdout 'Added "\*.arazzo.yaml merge=flowi" to .*\.gitattributes: commit it\.'
+stdout 'Registered the driver'
+grep '^\*\.arazzo\.yaml merge=flowi$' tools/.gitattributes
+exec git -C tools config --local merge.flowi.driver
+stdout '^flowi merge-driver run %O %A %B %P$'
+
+# Running it again changes nothing and says so; a line already in .gitattributes is kept once and the rest stays.
+exec flowi merge-driver install
+stdout 'already sends flow files to the driver'
+grep -count=1 'merge=flowi' tools/.gitattributes
+grep '^\*\.png binary$' tools/.gitattributes
+
+# A collection that is not mounted is a mistake of the caller.
+! exec flowi merge-driver install --collection nowhere
+stderr 'FLW-WS-005'
+
+# What git calls: a file that is not a flow is merged as plain text into <ours>, so the driver never does worse than git.
+exec flowi merge-driver run base.txt ours.txt theirs.txt notes.txt
+cmp ours.txt merged.txt
+
+# Both sides changed the same line: the markers stay and the exit code is 1.
+! exec flowi merge-driver run base.txt ours-clash.txt theirs-clash.txt notes.txt
+stderr 'both branches changed the same lines of the flow'
+grep '^<<<<<<<' ours-clash.txt
+
+# A file that is not there is an error, not an empty merge.
+! exec flowi merge-driver run base.txt ours.txt nowhere.txt notes.txt
+stderr .
+
+-- tools/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000T1
+name: Tools
+-- png-attributes.txt --
+*.png binary
+-- base.txt --
+one
+two
+three
+-- ours.txt --
+ONE
+two
+three
+-- theirs.txt --
+one
+two
+THREE
+-- merged.txt --
+ONE
+two
+THREE
+-- ours-clash.txt --
+one
+ours
+three
+-- theirs-clash.txt --
+one
+theirs
+three

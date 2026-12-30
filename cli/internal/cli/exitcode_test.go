@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/githugt/flowi/cli/internal/cli"
+	flowi "github.com/githugt/flowi/lib"
 )
 
 func TestExitCodeFor_should_map_results_to_exit_codes(t *testing.T) {
@@ -29,6 +30,8 @@ func TestExitCodeFor_should_map_results_to_exit_codes(t *testing.T) {
 		{"wrapped stop", cancelled, fmt.Errorf("serve: %w", &cli.StoppedError{}), cli.ExitOK},
 		{"explicit exit code", context.Background(), cli.Exit(cli.ExitFailed), cli.ExitFailed},
 		{"usage", context.Background(), &cli.UsageError{Err: errors.New("bad flag")}, cli.ExitUsage},
+		// Before: `flowi ignore add` of an error code exited 4 (a system failure) for what is a mistake of the caller.
+		{"a problem that cannot be ignored is a usage error", context.Background(), fmt.Errorf("ignoring: %w", flowi.ErrNotIgnorable), cli.ExitUsage},
 		{"anything else is a system failure", context.Background(), errors.New("disk on fire"), cli.ExitSystem},
 	}
 	for _, c := range cases {
