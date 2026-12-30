@@ -57,10 +57,10 @@ func (f *Backend) RunFlow(ctx context.Context, _ flowi.FlowTarget, o flowi.RunOp
 }
 
 // LoadFlow answers with what LoadFor makes of the options; without it a load test is an error.
-func (f *Backend) LoadFlow(_ context.Context, _ flowi.FlowTarget, o flowi.LoadOptions) (flowi.LoadResult, error) {
+func (f *Backend) LoadFlow(ctx context.Context, _ flowi.FlowTarget, o flowi.LoadOptions) (flowi.LoadResult, error) {
 	f.record("LoadFlow")
 	f.Mu.Lock()
-	f.LastLoadOptions = o
+	f.LastLoadOptions, f.LastLoadContext = o, ctx
 	load := f.LoadFor
 	f.Mu.Unlock()
 	if load == nil {

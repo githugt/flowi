@@ -3,8 +3,11 @@
 package flowi
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/examplefile"
 )
 
@@ -61,6 +64,108 @@ func TestSetDefaultExample_Given_an_empty_name_When_called_Then_no_example_is_th
 
 	if err != nil || list[0].Default {
 		t.Fatalf("list %+v, %v", list, err)
+	}
+}
+
+func TestSetDefaultExample_Given_a_name_When_called_Then_that_example_is_the_only_default(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, _ := w.Requests().Find("auth/login", "")
+	a := newExample("Created", 201, `{"id": 1}`)
+	a.Default = true
+	_, _ = w.Examples().Save(target, "created", a)
+	_, _ = w.Examples().Save(target, "conflict", newExample("Conflict", 409, `{"code": 409}`))
+
+	// Act
+	err := w.Examples().SetDefault(target, "conflict")
+	list, _ := w.Examples().List(target)
+
+	// Assert
+	defaults := map[string]bool{}
+	for _, e := range list {
+		defaults[e.Name] = e.Default
+	}
+	if err != nil || !defaults["conflict"] || defaults["created"] || defaults["200"] || defaults["v2-200"] {
+		t.Fatalf("defaults %v, %v", defaults, err)
+	}
+}
+
+func TestSetDefaultExample_Given_a_name_that_is_not_there_or_reaches_outside_Then_it_is_refused_and_the_default_stays(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, _ := w.Requests().Find("auth/login", "")
+	a := newExample("Created", 201, `{"id": 1}`)
+	a.Default = true
+	_, _ = w.Examples().Save(target, "created", a)
+
+	// Act
+	errGone := w.Examples().SetDefault(target, "nothing-here")
+	errOut := w.Examples().SetDefault(target, "../../flowi")
+	list, _ := w.Examples().List(target)
+
+	// Assert
+	if errGone == nil || errOut == nil || len(list) == 0 || list[0].Name != "created" || !list[0].Default {
+		t.Fatalf("errors %v %v, list %+v", errGone, errOut, list)
+	}
+}
+
+func listOf(t *testing.T, w *Workspace, target RequestTarget) []ExampleInfo {
+	t.Helper()
+	list, err := w.Examples().List(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+func TestListExamples_Given_a_file_that_is_not_an_example_Then_it_is_listed_with_a_problem_and_the_others_still_are(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, _ := w.Requests().Find("auth/login", "")
+	_, _ = w.Examples().Save(target, "ok", newExample("Fine", 200, `{"id": 1}`))
+	_, r, _ := w.requestFor(target)
+	if err := os.WriteFile(engine.ExampleFile(r.File, "broken"), []byte("{ not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(engine.ExampleFile(r.File, "notes")+".txt", []byte("not an example file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := len(listOf(t, w, target))
+
+	// Act
+	list, err := w.Examples().List(target)
+
+	// Assert
+	if len(list) != before {
+		t.Errorf("listed %d, want %d: a .txt file is not an example", len(list), before)
+	}
+	byName := map[string]ExampleInfo{}
+	for _, e := range list {
+		byName[e.Name] = e
+	}
+	if err != nil || byName["ok"].Status != 200 || byName["ok"].Problem != "" || byName["broken"].Problem == "" || byName["200"].Problem != "" {
+		t.Fatalf("list %+v, %v", list, err)
+	}
+}
+
+func TestSaveExample_Given_a_name_that_reaches_outside_or_a_request_that_is_gone_Then_it_is_refused_and_nothing_is_written(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target, _ := w.Requests().Find("auth/login", "")
+	_, r, _ := w.requestFor(target)
+	outside := filepath.Join(filepath.Dir(r.File), "escaped.json")
+
+	// Act
+	_, errTraversal := w.Examples().Save(target, "../escaped", newExample("x", 200, `{}`))
+	_, errSlash := w.Examples().Save(target, "a/b", newExample("x", 200, `{}`))
+	_, errGone := w.Examples().Save(RequestTarget{Collection: target.Collection, Request: "01JZ00000000000000000GONE0"}, "x", newExample("x", 200, `{}`))
+
+	// Assert
+	if errTraversal == nil || errSlash == nil || errGone == nil {
+		t.Fatalf("errors %v / %v / %v", errTraversal, errSlash, errGone)
+	}
+	if _, err := os.Stat(outside); err == nil {
+		t.Errorf("%s was written", outside)
 	}
 }
 

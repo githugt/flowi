@@ -135,6 +135,7 @@ type Backend struct {
 	RunFor          func(flowi.RunOptions) (*Running, error)
 	LoadFor         func(flowi.LoadOptions) (flowi.LoadResult, error)
 	LastLoadOptions flowi.LoadOptions
+	LastLoadContext context.Context    // the context of the latest LoadFlow: a test can see whether the load test was cancelled
 	LastRunOptions  flowi.RunOptions   // the options of the latest RunFlow
 	LastRunContext  context.Context    // the context of the latest RunFlow: a test can see whether the run was cancelled
 	RunOptionsLog   []flowi.RunOptions // the options of every RunFlow, in order

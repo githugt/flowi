@@ -85,6 +85,62 @@ func TestGenerator_int_Given_bad_args_Then_error_names_signature(t *testing.T) {
 	}
 }
 
+func TestGenerator_float_should_stay_within_its_bounds_and_default_to_0_to_100(t *testing.T) {
+	// Arrange
+	gen := NewGeneration(7, clock).Func()
+	tests := []struct {
+		name   string
+		args   []any
+		lo, hi float64
+	}{
+		{name: "whole-number bounds", args: []any{1, 2}, lo: 1, hi: 2},
+		{name: "decimal bounds", args: []any{0.25, 0.5}, lo: 0.25, hi: 0.5},
+		{name: "no arguments", args: nil, lo: 0, hi: 100},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for range 200 {
+				// Act
+				v, err := gen("float", tt.args)
+
+				// Assert
+				n, ok := v.(float64)
+				if err != nil || !ok || n < tt.lo || n > tt.hi {
+					t.Fatalf("float%v = %v (%T), %v: want a number in [%v, %v]", tt.args, v, v, err, tt.lo, tt.hi)
+				}
+			}
+		})
+	}
+}
+
+func TestGenerator_float_and_int_Given_bad_arguments_Then_they_are_refused_with_the_signature(t *testing.T) {
+	gen := NewGeneration(1, clock).Func()
+	tests := []struct {
+		name string
+		call string
+		args []any
+		want string
+	}{
+		{name: "float with one argument", call: "float", args: []any{1}, want: "$float(min, max)"},
+		{name: "float with min above max", call: "float", args: []any{5, 1}, want: "$float(min, max)"},
+		{name: "float with text", call: "float", args: []any{"a", "b"}, want: "$float(min, max)"},
+		{name: "int with three arguments", call: "int", args: []any{1, 2, 3}, want: "$int(min, max)"},
+		{name: "int with min above max", call: "int", args: []any{9, 1}, want: "$int(min, max)"},
+		{name: "int with a decimal", call: "int", args: []any{1.5, 3}, want: "$int(min, max)"},
+		{name: "now with two layouts", call: "now", args: []any{"date", "time"}, want: "$now(layout)"},
+		{name: "now with a number", call: "now", args: []any{3}, want: "$now(layout)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := gen(tt.call, tt.args)
+
+			if err == nil || !containsAll(err.Error(), tt.want) {
+				t.Fatalf("got %v, want an error naming %s", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestGenerator_now_should_use_injected_clock_and_named_layouts(t *testing.T) {
 	gen := NewGeneration(1, clock).Func()
 	tests := []struct {

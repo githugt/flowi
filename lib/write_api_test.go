@@ -389,6 +389,60 @@ func TestNewFolder_Given_a_name_with_spaces_Then_the_folder_takes_the_file_safe_
 	}
 }
 
+func TestSaveRequest_Given_the_file_changed_on_disk_since_it_was_opened_Then_FLW_WRITE_005_and_the_change_is_kept(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target := loginTarget(t, w)
+	r := requestOf(t, w, target)
+	opened, _ := os.ReadFile(r.File)
+	outside := string(opened) + "\n"
+	if err := os.WriteFile(r.File, []byte(outside), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.Description = "Mine."
+
+	// Act
+	stale := w.Requests().Save(target, r, SaveOptions{Expect: FileSum(opened)})
+	afterRefusal, _ := os.ReadFile(r.File)
+	overwrite := w.Requests().Save(target, r, SaveOptions{})
+	afterOverwrite, _ := os.ReadFile(r.File)
+
+	// Assert
+	if codes := codesOfErr(stale); !slices.Equal(codes, []diag.Code{diag.CodeWriteChangedOnDisk}) || string(afterRefusal) != outside {
+		t.Fatalf("stale save: %v, file kept %v", stale, string(afterRefusal) == outside)
+	}
+	if overwrite != nil || !strings.Contains(string(afterOverwrite), "Mine.") {
+		t.Fatalf("a save without Expect is an overwrite on purpose: %v\n%s", overwrite, afterOverwrite)
+	}
+}
+
+func TestMoveRequest_and_DeleteRequest_Given_a_flow_uses_it_Then_the_flow_is_left_alone_and_validation_names_the_gap(t *testing.T) {
+	// Arrange
+	w := demoWorkspace(t)
+	target := loginTarget(t, w)
+	if diags := w.Maintenance().Validate(); diags.HasErrors() {
+		t.Fatalf("the example starts invalid: %v", codesOf(diags))
+	}
+
+	// Act
+	moved, moveErr := w.Requests().Move(target, target.Collection, "auth/sign-in")
+	afterMove := w.Maintenance().Validate()
+	deleteErr := w.Requests().Delete(moved)
+	afterDelete := w.Maintenance().Validate()
+
+	// Assert
+	if moveErr != nil || deleteErr != nil {
+		t.Fatalf("move %v, delete %v", moveErr, deleteErr)
+	}
+	for name, diags := range map[string]diag.List{"move": afterMove, "delete": afterDelete} {
+		if !slices.ContainsFunc(diags, func(d diag.Diagnostic) bool {
+			return d.Code == diag.CodeRefStalePath || d.Code == diag.CodeRefUnknownRequest
+		}) {
+			t.Errorf("after the %s no reference to the request is reported: %v", name, codesOf(diags))
+		}
+	}
+}
+
 func TestNewFileRequest_Given_a_format_Then_the_request_is_a_file_query_and_a_database_is_refused(t *testing.T) {
 	w := demoWorkspace(t)
 	c := w.Collections().List()[0]
