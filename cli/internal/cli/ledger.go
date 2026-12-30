@@ -19,7 +19,7 @@ func newLedgerCommand(i do.Injector) *cobra.Command {
 		Use:   "ledger",
 		Short: "List and remove what flows created and did not remove (the resource ledger)",
 		Long: "A flow registers how to remove what it creates with a cleanup step, and removes it when the run ends. What a run\n" +
-			"could not remove, or was told to keep (when: never), stays in the ledger until it is removed here or in the app.",
+			"could not remove, or was told to keep (remove_when: never), stays in the ledger until it is removed here or in the app.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -99,7 +99,7 @@ func newLedgerCleanCommand(i do.Injector) *cobra.Command {
 		Use:   "clean [run-id]",
 		Short: "Remove what a run created, or everything in the ledger (--all)",
 		Long: "Sends each removal again, the last made first, in the environment the run used. A thing whose values held a\n" +
-			"secret cannot be removed afterwards: a saved run does not keep secrets.",
+			"secret, or that had headers, cannot be removed afterwards: a saved run keeps neither.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if all == (len(args) == 1) {

@@ -82,7 +82,7 @@ func TestNotebook_Given_stop_When_the_first_block_fails_Then_the_rest_are_not_ru
 func TestNotebook_Given_json_output_When_listed_Then_the_notebooks_are_an_array_and_an_empty_collection_is_an_empty_array(t *testing.T) {
 	withOne, _ := notebookEnv(t, cliNotebook)
 	none := newSendEnv(t)
-	if err := os.Remove(filepath.Join(none.dir, "example", "notebooks", "first-login.md")); err != nil {
+	if err := os.RemoveAll(filepath.Join(none.dir, "example", "notebooks")); err != nil { // the ones the example ships with
 		t.Fatal(err)
 	}
 

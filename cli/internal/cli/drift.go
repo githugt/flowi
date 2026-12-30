@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/schemainfer"
 )
 
@@ -37,9 +38,11 @@ func newDriftCommand(i do.Injector) *cobra.Command {
 			"widens them as the API changes, which is how a baseline is lost.\n\n" +
 			"--update accepts what the check saw as the new baseline: new fields are added to the stored schemas, a\n" +
 			"required field that is gone becomes optional, a field of another type takes both. Commit the changed\n" +
-			"*.schemas files. The check then exits 0, since the drift was accepted; --request limits it to some requests.\n\n" +
+			"*.schemas files. Accepted drift does not fail the check; --request limits it to some requests.\n\n" +
 			"--fail-on says which kinds fail the check (default missing,changed: a new field rarely breaks a client; use\n" +
 			"--fail-on new,missing,changed for a strict contract). Exits 1 when a failing kind is found, 2 for bad usage.\n" +
+			"A run that does not pass has not been checked in full, so it fails too, whatever was compared: 1 for a failed\n" +
+			"assertion, 3 when interrupted, 4 when the API could not be reached or a step errored.\n" +
 			"Run it from cron or CI to watch an API.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return runDrift(cmd, i, args[0], f) },
@@ -102,10 +105,14 @@ func runDrift(cmd *cobra.Command, i do.Injector, ref string, f driftFlags) error
 		writeDrift(cmd.OutOrStdout(), rep, kinds)
 	}
 	if f.update {
-		return updateDrift(cmd, s.Workspace, rep, f.requests)
-	}
-	if rep.Has(kinds...) {
+		if err := updateDrift(cmd, s.Workspace, rep, f.requests); err != nil {
+			return err
+		}
+	} else if rep.Has(kinds...) {
 		return Exit(ExitFailed)
+	}
+	if code := statusExitCode(rep.RunStatus); code != ExitOK {
+		return Exit(code)
 	}
 	return nil
 }
@@ -171,4 +178,7 @@ func writeDrift(w io.Writer, rep flowi.DriftReport, failing []schemainfer.DriftK
 		}
 	}
 	fmt.Fprintln(w, "\n"+strconv.Itoa(drifted)+" difference(s) from the stored schemas")
+	if rep.RunStatus != engine.StatusPassed {
+		fmt.Fprintln(w, "the run did not pass, so this check is incomplete: what it did not reach was not compared")
+	}
 }

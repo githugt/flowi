@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/store"
 )
 
 // attributesLine sends flow files to the merge driver named flowi.
@@ -144,6 +145,10 @@ func newMergeDriverInstall(i do.Injector) *cobra.Command {
 // It reports whether it wrote anything.
 func ensureAttributes(root string) (bool, error) {
 	file := filepath.Join(root, ".gitattributes")
+	// git does not follow a linked .gitattributes, and writing would copy what it leads to into the repository.
+	if info, err := os.Lstat(file); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return false, fmt.Errorf("%s is a link, which git does not follow: replace it with a file", filepath.Base(file))
+	}
 	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
@@ -157,5 +162,5 @@ func ensureAttributes(root string) (bool, error) {
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	return true, os.WriteFile(file, []byte(text+attributesLine+"\n"), 0o644) //nolint:gosec // a file meant to be committed
+	return true, store.Apply([]store.FileChange{{File: file, New: []byte(text + attributesLine + "\n")}})
 }

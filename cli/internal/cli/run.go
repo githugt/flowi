@@ -464,12 +464,15 @@ func finishRun(cmd *cobra.Command, i do.Injector, res engine.RunResult, reportEr
 
 // runExitCode follows design §12: a failed node is 1, cancelled or aborted
 // 3, a transport or system failure 4.
-func runExitCode(res engine.RunResult) int {
+func runExitCode(res engine.RunResult) int { return statusExitCode(res.Status) }
+
+// statusExitCode is runExitCode for a run known only by how it ended.
+func statusExitCode(status engine.Status) int {
 	codes := map[engine.Status]int{
 		engine.StatusPassed: ExitOK, engine.StatusFailed: ExitFailed, engine.StatusError: ExitSystem,
 		engine.StatusCancelled: ExitCancelled, engine.StatusAborted: ExitCancelled,
 	}
-	if code, ok := codes[res.Status]; ok {
+	if code, ok := codes[status]; ok {
 		return code
 	}
 	return ExitFailed

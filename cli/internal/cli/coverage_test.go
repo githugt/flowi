@@ -76,3 +76,28 @@ func TestSchemasToCreate_should_count_only_the_responses_without_a_schema_among_
 		t.Fatalf("all %d, one %d", all, one)
 	}
 }
+
+// Before: a flow whose drift run failed was counted as not drifted, so the stage passed.
+func TestDriftOutcome_Given_which_flows_drifted_or_could_not_run_Then_only_a_full_clean_check_passes(t *testing.T) {
+	tests := []struct {
+		name               string
+		drifted, unchecked []string
+		codes              []int
+		result             string
+		code               int
+	}{
+		{name: "all clean", result: stagePassed, code: ExitOK},
+		{name: "drifted", drifted: []string{"a"}, result: stageFailed, code: ExitDrift},
+		{name: "not checked", unchecked: []string{"a"}, codes: []int{ExitSystem}, result: stageFailed, code: ExitSystem},
+		{name: "both", drifted: []string{"a"}, unchecked: []string{"b"}, codes: []int{ExitSystem}, result: stageFailed, code: ExitDrift},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st, code := driftOutcome(tt.drifted, tt.unchecked, tt.codes)
+
+			if st.Result != tt.result || code != tt.code {
+				t.Fatalf("stage %+v, exit %d; want %s and %d", st, code, tt.result, tt.code)
+			}
+		})
+	}
+}

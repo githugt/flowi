@@ -145,3 +145,19 @@ func TestDrift_Given_an_unknown_flow_Then_it_is_refused(t *testing.T) {
 		t.Fatalf("exit %d\nstderr: %s", code, errOut)
 	}
 }
+
+// Before: a check whose run failed printed "0 difference(s)" and exited 0, so a cron watcher did not see an outage.
+func TestDrift_Given_the_server_cannot_be_reached_Then_the_check_fails_and_says_it_is_incomplete(t *testing.T) {
+	e := newSendEnv(t)
+	learnedSchemas(t, e)
+
+	code, out, errOut := e.run(context.Background(), "drift", "user-creation", "--env", "staging")
+	updating, _, _ := e.run(context.Background(), "drift", "user-creation", "--env", "staging", "--update")
+
+	if code == 0 || updating == 0 {
+		t.Fatalf("an outage must not pass: exit %d, with --update %d\nstdout: %s\nstderr: %s", code, updating, out, errOut)
+	}
+	if !strings.Contains(out, "this check is incomplete") {
+		t.Errorf("the output does not say the check is incomplete:\n%s\n%s", out, errOut)
+	}
+}

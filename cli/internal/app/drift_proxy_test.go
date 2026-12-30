@@ -133,18 +133,19 @@ func TestDrift_Given_json_output_Then_standard_output_is_one_document_with_the_d
 	}
 }
 
-func TestDrift_Given_update_Then_the_drift_is_the_new_baseline_and_the_next_check_is_clean(t *testing.T) {
+func TestDrift_Given_update_Then_the_drift_is_the_new_baseline_and_a_run_that_still_fails_still_fails_the_check(t *testing.T) {
 	e, api := learned(t)
 	api.mode.Store("missing")
 
 	code, _, errOut := e.run(t.Context(), "drift", "user-creation", "--env", "local", "--update")
 	again, out, _ := e.run(t.Context(), "drift", "user-creation", "--env", "local")
 
-	if code != 0 || !strings.Contains(errOut, "review and commit the *.schemas files") {
-		t.Errorf("--update exits 0 since the drift was accepted, and says what to commit: exit %d\n%s", code, errOut)
+	// Before: both exited 0, although the flow fails without the field and its later steps were never compared.
+	if code != 1 || !strings.Contains(errOut, "review and commit the *.schemas files") {
+		t.Errorf("--update accepts and says what to commit, and the failed run still fails: exit %d\n%s", code, errOut)
 	}
-	if again != 0 {
-		t.Errorf("after accepting, the same API has no drift: exit %d\n%s", again, out)
+	if again != 1 || !strings.Contains(out, "0 difference(s)") || !strings.Contains(out, "incomplete") {
+		t.Errorf("after accepting, the same API has no drift but the run still fails: exit %d\n%s", again, out)
 	}
 }
 

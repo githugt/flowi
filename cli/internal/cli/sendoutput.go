@@ -188,13 +188,14 @@ func humanSize(n int64) string {
 	if n < unit {
 		return fmt.Sprintf("%d B", n)
 	}
-	value, suffix := float64(n), []string{"kB", "MB", "GB", "TB"}
-	i := -1
-	for value >= unit && i < len(suffix)-1 {
+	value := float64(n) / unit
+	for _, suffix := range []string{"kB", "MB", "GB"} {
+		if value < unit {
+			return fmt.Sprintf("%.1f %s", value, suffix)
+		}
 		value /= unit
-		i++
 	}
-	return fmt.Sprintf("%.1f %s", value, suffix[i])
+	return fmt.Sprintf("%.1f TB", value)
 }
 
 // body writes the response body to stdout: JSON indented, text as is.

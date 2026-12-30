@@ -280,7 +280,8 @@ func (t *testRun) driftStage(fr flowsRun, targets []flowi.FlowTarget, opts flowi
 	if !t.f.drift {
 		return ExitOK
 	}
-	var drifted []string
+	var drifted, unchecked []string
+	var codes []int
 	for idx, r := range fr.results {
 		if !r.ran || r.err != nil || t.cmd.Context().Err() != nil {
 			continue
@@ -288,21 +289,47 @@ func (t *testRun) driftStage(fr flowsRun, targets []flowi.FlowTarget, opts flowi
 		rep, err := t.s.Workspace.Sending().CheckDrift(t.cmd.Context(), targets[idx], flowi.DriftOptions{Env: opts.Env, Inputs: opts.Inputs, Seed: opts.Seed})
 		if err != nil {
 			t.cmd.PrintErrf("warning: drift check of %s: %s\n", r.path, errorLine(err))
+			unchecked, codes = append(unchecked, r.path), append(codes, ExitSystem)
 			continue
+		}
+		code := statusExitCode(rep.RunStatus)
+		if code != ExitOK {
+			unchecked, codes = append(unchecked, r.path), append(codes, code)
 		}
 		if rep.Has(kinds...) {
 			drifted = append(drifted, r.path)
+		}
+		if code != ExitOK || rep.Has(kinds...) {
 			writeDrift(t.cmd.ErrOrStderr(), rep, kinds)
 		}
 	}
-	if len(drifted) == 0 {
-		t.record(testStage{Name: "drift", Result: stagePassed, Detail: "no response drifted from its learned schema"}, nil)
-		return ExitOK
+	st, code := driftOutcome(drifted, unchecked, codes)
+	var diags []report.Diagnostic
+	if code != ExitOK {
+		diags = []report.Diagnostic{{Code: "FLW-CI-DRIFT", Severity: "error", Message: st.Detail}}
 	}
-	detail := fmt.Sprintf("%d flow(s) drifted: %s", len(drifted), strings.Join(drifted, ", "))
-	t.record(testStage{Name: "drift", Result: stageFailed, Detail: detail, Code: ExitDrift},
-		[]report.Diagnostic{{Code: "FLW-CI-DRIFT", Severity: "error", Message: detail}})
-	return ExitDrift
+	t.record(st, diags)
+	return code
+}
+
+// driftOutcome is the drift stage and its exit code: drift wins, and a flow whose check did not finish (its run did not
+// pass) fails the stage rather than count as clean.
+func driftOutcome(drifted, unchecked []string, codes []int) (testStage, int) {
+	var parts []string
+	if len(drifted) > 0 {
+		parts = append(parts, fmt.Sprintf("%d flow(s) drifted: %s", len(drifted), strings.Join(drifted, ", ")))
+	}
+	if len(unchecked) > 0 {
+		parts = append(parts, fmt.Sprintf("%d flow(s) could not be checked in full: %s", len(unchecked), strings.Join(unchecked, ", ")))
+	}
+	code := ExitDrift
+	switch {
+	case len(parts) == 0:
+		return testStage{Name: "drift", Result: stagePassed, Detail: "no response drifted from its learned schema"}, ExitOK
+	case len(drifted) == 0:
+		code = combineExits(codes)
+	}
+	return testStage{Name: "drift", Result: stageFailed, Detail: strings.Join(parts, "; "), Code: code}, code
 }
 
 func (t *testRun) skipped(name string) {

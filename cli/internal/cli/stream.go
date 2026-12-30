@@ -88,6 +88,9 @@ func messageLine(m flowi.CapturedMessage) string {
 		fmt.Fprintf(&b, " type=%s", m.Type)
 	}
 	b.WriteString(" ")
+	if m.Binary {
+		b.WriteString("binary, in base64: ")
+	}
 	b.WriteString(strings.ReplaceAll(m.Body, "\n", `\n`))
 	return b.String()
 }
