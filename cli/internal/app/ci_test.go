@@ -170,3 +170,133 @@ func TestTest_Given_a_bad_flag_Then_it_is_a_usage_error(t *testing.T) {
 		t.Errorf("exit %d\n%s", code, errOut)
 	}
 }
+
+func TestTest_Given_a_collection_that_does_not_validate_Then_exit_2_and_no_flow_runs(t *testing.T) {
+	// Arrange
+	e := newSendEnv(t)
+	ciFlows(t, e)
+	writeFile(t, filepath.Join(e.dir, "tools", "flows", "broken.arazzo.yaml"), arazzoFlow("id: 01JA00000000000000000000B1\nnodes:\n  - id: x\n    type: assert\n    check: \"1 == 1\"\n    needs: [ghost]\n"))
+	xml := filepath.Join(t.TempDir(), "test.xml")
+
+	// Act
+	code, _, errOut := e.run(context.Background(), "test", "--collection", "Tools", "--env", "local", "--report", "junit="+xml)
+
+	// Assert
+	if code != 2 || !strings.Contains(errOut, "✗ validate") || !strings.Contains(errOut, "(exit 2)") || !strings.Contains(errOut, "flowi test: exit 2") {
+		t.Fatalf("exit %d\n%s", code, errOut)
+	}
+	if strings.Contains(errOut, "✓ flows") || strings.Contains(errOut, "▶ ") {
+		t.Errorf("a flow ran although the collection does not validate:\n%s", errOut)
+	}
+	if data, _ := os.ReadFile(xml); !strings.Contains(string(data), `name="flowi test: validate"`) || !strings.Contains(string(data), "<failure") {
+		t.Errorf("the failed stage is in the report:\n%s", data)
+	}
+}
+
+func TestTest_Given_output_json_Then_a_TestResult_line_lists_each_stage_and_the_exit_code(t *testing.T) {
+	// Arrange
+	e := newSendEnv(t)
+	ciFlows(t, e)
+
+	// Act
+	code, out, errOut := e.run(context.Background(), "test", "--collection", "Tools", "--tag", "slow", "--env", "local", "--output", "json")
+
+	// Assert
+	if code != 1 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	var line string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, `"event":"TestResult"`) {
+			line = l
+		}
+	}
+	for _, want := range []string{`"name":"validate"`, `"name":"flows"`, `"result":"failed"`, `"exit_code":1`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the TestResult line lacks %s:\n%s", want, out)
+		}
+	}
+}
+
+func TestTest_Given_drift_and_responses_that_still_match_Then_the_drift_stage_passes_and_exit_0(t *testing.T) {
+	// Arrange: a run learns the schemas from what the demo server sends.
+	e := newSendEnv(t)
+	if code, _, errOut := e.run(context.Background(), "run", "user-creation", "--env", "local"); code != 0 {
+		t.Fatalf("the learning run: exit %d\n%s", code, errOut)
+	}
+
+	// Act
+	code, _, errOut := e.run(context.Background(), "test", "--collection", "User creation", "--drift", "--env", "local")
+	noTag, _, noTagErr := e.run(context.Background(), "test", "--collection", "User creation", "--tag", "none-has-this", "--drift", "--env", "local")
+
+	// Assert
+	if code != 0 || !strings.Contains(errOut, "✓ drift") || !strings.Contains(errOut, "no response drifted") {
+		t.Errorf("flows that match what was learned: exit %d\n%s", code, errOut)
+	}
+	if noTag != 2 || !strings.Contains(noTagErr, "none-has-this") {
+		t.Errorf("a tag no flow carries is a usage error, not an empty pass: exit %d\n%s", noTag, noTagErr)
+	}
+}
+
+func TestTest_Given_drift_and_a_response_that_no_longer_matches_its_learned_schema_Then_exit_7_and_the_flow_is_named(t *testing.T) {
+	// Arrange
+	e := newSendEnv(t)
+	if code, _, errOut := e.run(context.Background(), "run", "user-creation", "--env", "local"); code != 0 {
+		t.Fatalf("the learning run: exit %d\n%s", code, errOut)
+	}
+	schema := filepath.Join(e.dir, "example", "requests", "auth", "login.schemas", "2-200.json")
+	data, err := os.ReadFile(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The server sends a string token; the learned schema now says a number.
+	changed := strings.Replace(string(data), `"token": {
+      "type": "string"`, `"token": {
+      "type": "number"`, 1)
+	if changed == string(data) {
+		t.Fatalf("the learned schema is not shaped as the test expects:\n%s", data)
+	}
+	writeFile(t, schema, changed)
+
+	// Act
+	code, _, errOut := e.run(context.Background(), "test", "--collection", "User creation", "--drift", "--env", "local")
+
+	// Assert
+	// Before: the flows stage learned the changed response into the schema first, so the drift stage found nothing and
+	// the command passed.
+	if code != 7 || !strings.Contains(errOut, "✗ drift") || !strings.Contains(errOut, "user-creation") || !strings.Contains(errOut, "(exit 7)") {
+		t.Errorf("exit %d\n%s", code, errOut)
+	}
+}
+
+func TestCoverage_Given_a_report_that_cannot_be_used_or_a_bad_threshold_Then_it_is_a_usage_error_that_says_which(t *testing.T) {
+	// Arrange
+	e := newSendEnv(t)
+	dir := t.TempDir()
+	notReport := filepath.Join(dir, "not-a-report.json")
+	writeFile(t, notReport, `{"hello": "world"}`)
+	good := filepath.Join(dir, "run.json")
+	if code, _, errOut := e.run(context.Background(), "run", "user-creation", "--env", "local", "--report", "json="+good); code != 0 {
+		t.Fatalf("the run: exit %d\n%s", code, errOut)
+	}
+
+	// Act
+	missingCode, _, missingErr := e.run(context.Background(), "coverage", "--from-report", filepath.Join(dir, "gone.json"))
+	notCode, _, notErr := e.run(context.Background(), "coverage", "--from-report", notReport)
+	highCode, _, highErr := e.run(context.Background(), "coverage", "--fail-under", "101")
+	okCode, out, okErr := e.run(context.Background(), "coverage", "--collection", "User creation", "--from-report", good, "--output", "json")
+
+	// Assert
+	if missingCode != 2 || !strings.Contains(missingErr, "--from-report") {
+		t.Errorf("a report that is not there: exit %d\n%s", missingCode, missingErr)
+	}
+	if notCode != 2 || !strings.Contains(notErr, "not-a-report.json is not a run report") {
+		t.Errorf("a file that is not a run report: exit %d\n%s", notCode, notErr)
+	}
+	if highCode != 2 || !strings.Contains(highErr, "--fail-under is a percent") {
+		t.Errorf("a threshold over 100: exit %d\n%s", highCode, highErr)
+	}
+	if okCode != 0 || !strings.Contains(out, `"Operations"`) {
+		t.Errorf("a real report: exit %d\n%s\n%s", okCode, out, okErr)
+	}
+}

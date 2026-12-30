@@ -19,6 +19,9 @@ func (s *FlowService) Rename(node, to string) (string, error) {
 			return err
 		}
 		o.selected, id = to, to
+		// Before: the view went out while the old id was still the selected one, and it no longer existed, so the
+		// step was deselected and the inspector emptied the moment its id was changed.
+		s.app.emit("flow", s.view(node, o))
 		return nil
 	})
 	return id, err

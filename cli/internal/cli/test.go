@@ -110,6 +110,9 @@ func runTest(cmd *cobra.Command, i do.Injector, f testFlags) error {
 	if err != nil {
 		return err
 	}
+	// Before: the flows stage learned the schemas from the responses it got, so by the time the drift stage compared
+	// them, every change in the API had already been written into the baseline and no drift was ever found.
+	opts.SkipSchemas = opts.SkipSchemas || f.drift
 	t := &testRun{cmd: cmd, i: i, s: s, f: f}
 	perFlow, merged := splitMerged(reports)
 
