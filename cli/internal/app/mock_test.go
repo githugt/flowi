@@ -81,7 +81,7 @@ func TestMock_Given_a_collection_that_keeps_no_description_Then_it_says_so_and_e
 
 	code, _, errOut := e.run(context.Background(), "mock", "--collection", "Tools")
 
-	if code == 0 || errOut == "" {
+	if code == 0 || !strings.Contains(errOut, "keeps no spec") {
 		t.Errorf("exit %d, stderr %q", code, errOut)
 	}
 }

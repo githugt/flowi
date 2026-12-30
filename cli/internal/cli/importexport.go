@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -195,9 +196,21 @@ func importSource(cmd *cobra.Command, kind flowi.ImportKind, arg, cwd string) (f
 		src.RefDir = filepath.Dir(path) // a local file may refer to files beside it
 	}
 	if err != nil {
-		return src, fmt.Errorf("reading %s: %w", arg, err)
+		return src, fmt.Errorf("reading %s: %w", shownRef(arg), err)
 	}
 	return src, nil
+}
+
+// shownRef is a file or an address as an error can name it: a password in an address is hidden.
+func shownRef(ref string) string {
+	if !flowi.IsImportURL(ref) {
+		return ref
+	}
+	u, err := url.Parse(ref)
+	if err != nil {
+		return "the address"
+	}
+	return u.Redacted()
 }
 
 // readOverlays reads the --overlay files (or URLs).
@@ -212,7 +225,7 @@ func readOverlays(cmd *cobra.Command, refs []string, cwd string) ([][]byte, erro
 			data, err = os.ReadFile(absPath(cwd, ref))
 		}
 		if err != nil {
-			return nil, fmt.Errorf("reading the overlay %s: %w", ref, err)
+			return nil, fmt.Errorf("reading the overlay %s: %w", shownRef(ref), err)
 		}
 		out = append(out, data)
 	}

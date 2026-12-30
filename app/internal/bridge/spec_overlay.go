@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -341,7 +342,7 @@ func readSource(source string) ([]byte, error) {
 		defer cancel()
 		data, _, err := flowi.FetchImportSource(ctx, source)
 		if err != nil {
-			return nil, fmt.Errorf("downloading %s: %w", source, err)
+			return nil, fmt.Errorf("downloading %s: %w", redactedAddress(source), err)
 		}
 		return data, nil
 	}
@@ -350,6 +351,15 @@ func readSource(source string) ([]byte, error) {
 		return nil, fmt.Errorf("reading %s: %w", source, err)
 	}
 	return data, nil
+}
+
+// redactedAddress is an address as it can be shown: a password in it is hidden.
+func redactedAddress(source string) string {
+	u, err := url.Parse(source)
+	if err != nil {
+		return "the address"
+	}
+	return u.Redacted()
 }
 
 func specUpdateView(name string, plan flowi.ImportPlan) SpecUpdateView {

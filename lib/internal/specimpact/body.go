@@ -37,7 +37,7 @@ func bodyFields(text string) (fields map[string]value, ok bool) {
 }
 
 // templateMark replaces a template that stands where a JSON value stands, so the text can be read as JSON.
-const templateMark = "\x00{{}}"
+const templateMark = "{{}}" // printable: a control character is not allowed in a JSON string
 
 // maskTemplates turns each {{…}} outside a string into a string value; inside a string it stays as it is.
 func maskTemplates(s string) string {
@@ -94,7 +94,7 @@ func walk(v any, path string, out map[string]value) {
 			walk(e, path+"[]", out)
 		}
 	case string:
-		if strings.Contains(t, "{{") || strings.Contains(t, templateMark) {
+		if strings.Contains(t, "{{") {
 			out[path] = value{Type: valTemplate}
 			return
 		}

@@ -441,7 +441,7 @@ func TestAccess_Given_a_missing_owner_or_identity_Then_it_is_a_usage_error(t *te
 	}
 }
 
-func TestDrift_Given_a_flow_whose_response_changed_since_learning_Then_it_lists_the_drift_and_fails_on_missing_and_changed(t *testing.T) {
+func TestDrift_Given_a_server_that_still_answers_as_it_did_when_learned_Then_there_is_no_drift_and_the_exit_is_0(t *testing.T) {
 	// Arrange: learn the schema from the demo server's answers, then ask what differs: nothing, so it is clean.
 	e := newSendEnv(t)
 	if code, _, errOut := e.run(context.Background(), "run", "user-creation", "--env", "local"); code != 0 {
@@ -455,7 +455,7 @@ func TestDrift_Given_a_flow_whose_response_changed_since_learning_Then_it_lists_
 	if code != 0 {
 		t.Fatalf("a run against the server it was learned from has no drift: exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	if !strings.Contains(out, "No drift") && !strings.Contains(out, "login") {
+	if !strings.Contains(out, "0 difference(s) from the stored schemas") || !strings.Contains(out, "auth/login") {
 		t.Errorf("the output should say what it compared:\n%s", out)
 	}
 }
