@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/githugt/flowi/lib/engine"
 )
 
 func TestAskBodies_Given_more_rows_than_the_limit_Then_it_says_it_cut_them(t *testing.T) {
@@ -63,5 +65,23 @@ func TestAskBodies_Given_the_caller_has_stopped_Then_it_does_not_answer(t *testi
 
 	if err == nil && len(got.Rows) != 0 {
 		t.Errorf("a stopped question was answered: %+v", got)
+	}
+}
+
+func TestMessagesOf_Given_a_record_of_several_received_messages_Then_each_is_a_row(t *testing.T) {
+	// Before: only the first message of a receive could be asked about.
+	msg := func(direction, text string) engine.RecordMessage {
+		return engine.RecordMessage{Direction: direction, Body: engine.Body{Text: text}}
+	}
+	rec := engine.Record{Kind: engine.KindAsync, Messages: []engine.RecordMessage{msg("sent", `{"n":0}`), msg("received", `{"n":1}`), msg("received", `{"n":2}`), msg("received", "plain")}}
+
+	list, ok := messagesOf(rec)
+	tables, err := DescribeBodies([]WorkbenchBody{{Name: "queue", Body: list}})
+
+	if !ok || err != nil || tables[0].Rows != 3 {
+		t.Fatalf("list %q ok %v tables %+v err %v", list, ok, tables, err)
+	}
+	if _, ok := messagesOf(engine.Record{Messages: rec.Messages[:2]}); ok {
+		t.Error("one received message is read as it is, for the list it may hold")
 	}
 }

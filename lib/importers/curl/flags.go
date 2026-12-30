@@ -32,6 +32,7 @@ func flags() map[string]flagSpec {
 		b.req.dataForm = append(b.req.dataForm, model.KeyValue{Key: k, Value: val})
 	}}
 	form := flagSpec{arg: true, set: (*builder).addForm}
+	formString := flagSpec{arg: true, set: (*builder).addFormString}
 	user := flagSpec{arg: true, set: func(b *builder, _ token) {
 		b.req.headers = append(b.req.headers, header{name: "Authorization", value: ""})
 	}}
@@ -64,7 +65,7 @@ func flags() map[string]flagSpec {
 		"--data-binary": data("--data-binary"), "--data-raw": data("--data-raw"),
 		"--data-urlencode": urlencode,
 		"--json":           {arg: true, set: func(b *builder, v token) { b.req.json = v.text }},
-		"-F":               form, "--form": form, "--form-string": form,
+		"-F":               form, "--form": form, "--form-string": formString,
 		"-u": user, "--user": user,
 		"-b": cookie, "--cookie": cookie,
 		"-A": named("User-Agent"), "--user-agent": named("User-Agent"),
@@ -113,14 +114,19 @@ func (b *builder) addHeader(v token) {
 }
 
 // addForm reads -F name=value or name=@file[;type=…].
-func (b *builder) addForm(v token) {
+func (b *builder) addForm(v token) { b.addPart(v, true) }
+
+// addFormString reads --form-string name=value, where a value starting with @ is only text.
+func (b *builder) addFormString(v token) { b.addPart(v, false) }
+
+func (b *builder) addPart(v token, files bool) {
 	name, value, ok := strings.Cut(v.text, "=")
 	if !ok {
 		b.it.Unmapped("form part "+v.text, "ignored", "a form part needs name=value")
 		return
 	}
-	if file, isFile := strings.CutPrefix(value, "@"); isFile {
-		path, _, _ := strings.Cut(file, ";")
+	if file, isFile := strings.CutPrefix(value, "@"); isFile && files {
+		path := formFile(file)
 		b.req.form = append(b.req.form, model.Field{Key: name, Value: []model.Field{{Key: "file", Value: importers.Literal(path)}}})
 		b.it.Unmapped("file part "+name, "kept with its path", "the path is relative to where curl ran")
 		return
@@ -131,4 +137,27 @@ func (b *builder) addForm(v token) {
 		value = importers.Literal(value)
 	}
 	b.req.form = append(b.req.form, model.Field{Key: name, Value: value})
+}
+
+// formFile is the file name of name=@file[;type=…]. curl reads a quoted name as a whole, with \ before a quote or a
+// backslash.
+func formFile(spec string) string {
+	quoted, ok := strings.CutPrefix(spec, `"`)
+	if !ok {
+		path, _, _ := strings.Cut(spec, ";")
+		return path
+	}
+	var name strings.Builder
+	for i := 0; i < len(quoted); i++ {
+		switch c := quoted[i]; {
+		case c == '"':
+			return name.String()
+		case c == '\\' && i+1 < len(quoted) && (quoted[i+1] == '"' || quoted[i+1] == '\\'):
+			i++
+			name.WriteByte(quoted[i])
+		default:
+			name.WriteByte(c)
+		}
+	}
+	return name.String()
 }

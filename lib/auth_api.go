@@ -13,6 +13,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/names"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 )
@@ -184,6 +185,9 @@ func (fa Auth) RenameNamed(t AuthTarget, name string, o SaveOptions) error {
 		}
 	}
 	if err := store.Apply(changes); err != nil {
+		return err
+	}
+	if err := rootpath.Removable(a.File); err != nil {
 		return err
 	}
 	if err := os.Remove(a.File); err != nil && !os.IsNotExist(err) {

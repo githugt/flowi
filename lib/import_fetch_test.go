@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -62,14 +63,37 @@ func TestFetchImportSource_should_not_follow_a_redirect_from_https_to_http(t *te
 	plain, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://a.example/spec", http.NoBody)
 	upgrade, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://b.example/spec", http.NoBody)
 
-	down := newFetchClient().CheckRedirect(plain, []*http.Request{secure})
-	up := newFetchClient().CheckRedirect(upgrade, []*http.Request{plain})
-	same := newFetchClient().CheckRedirect(upgrade, []*http.Request{secure})
+	down := newFetchClient(false).CheckRedirect(plain, []*http.Request{secure})
+	up := newFetchClient(false).CheckRedirect(upgrade, []*http.Request{plain})
+	same := newFetchClient(false).CheckRedirect(upgrade, []*http.Request{secure})
 
 	if down == nil || !strings.Contains(down.Error(), "not encrypted") {
 		t.Fatalf("https to http: %v", down)
 	}
 	if up != nil || same != nil {
 		t.Fatalf("http to https: %v, https to https: %v", up, same)
+	}
+}
+
+// Before: n/a, the rule that keeps a recorded address on its host.
+func TestSameService_Given_a_redirect_target_Then_only_the_same_host_and_port_or_its_https_twin_count(t *testing.T) {
+	tests := []struct {
+		from, to string
+		want     bool
+	}{
+		{"https://a.example/x", "https://a.example/y", true},
+		{"https://a.example/x", "https://A.example:443/y", true},
+		{"http://a.example/x", "https://a.example/x", true},
+		{"https://a.example/x", "https://b.example/x", false},
+		{"https://a.example/x", "https://api.a.example/x", false},
+		{"http://127.0.0.1:3000/x", "http://127.0.0.1:6379/x", false},
+		{"http://a.example:8080/x", "https://a.example/x", false},
+	}
+	for _, tt := range tests {
+		from, err1 := url.Parse(tt.from)
+		to, err2 := url.Parse(tt.to)
+		if err1 != nil || err2 != nil || sameService(from, to) != tt.want {
+			t.Errorf("%s to %s: want %v", tt.from, tt.to, tt.want)
+		}
 	}
 }

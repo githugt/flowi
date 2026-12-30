@@ -182,7 +182,7 @@ func (d *dbgKit) explainRequest(ctx context.Context, c model.Collection, a dbgEx
 	} else {
 		hist := d.sendHistory(target, r.Path)
 		for i := range hist {
-			if env == "" || hist[i].Env == env || hist[i].Saved {
+			if env == "" || hist[i].Env == env || hist[i].Saved && hist[i].Env == "" {
 				entry = &hist[i]
 				break
 			}

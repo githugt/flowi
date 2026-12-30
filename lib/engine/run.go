@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -172,13 +171,20 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	res.Report.Vars = r.finalVars()
 	res.Report.Outputs = r.finalOutputs()
 	res.Report.Resources = r.resources()
+	// A run that named no environment used the default: the saved run says which, as what is read back and removed
+	// later depends on it, and the default may be another by then.
+	r.mu.Lock()
+	if res.Report.Env == "" && r.rootFrame != nil {
+		res.Report.Env = r.rootFrame.fs.env.name
+	}
+	r.mu.Unlock()
 	if !in.NoReport {
 		res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
 	}
 	if res.ReportFile != "" {
 		// Reports beyond run.keep go; a report that stays is harmless and the next run tries again, so this is logged, not
 		// returned.
-		if _, err := pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, os.Remove); err != nil {
+		if _, err := pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, removeUnlessOwed); err != nil {
 			slog.Warn("old run reports could not be pruned", "Event", "RunPruneFailed", "Error", err)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,8 +30,9 @@ import (
 )
 
 const (
-	maxBatch     = 10 // SQS returns at most 10 messages per call
-	maxWait      = 20 // longest long-poll SQS allows, in seconds
+	maxBatch     = 10              // SQS returns at most 10 messages per call
+	maxWait      = 20              // longest long-poll SQS allows, in seconds
+	lateAnswer   = 2 * time.Second // how long past its wait a poll may still take to answer
 	attrAll      = "All"
 	typeString   = "String"
 	receiveCount = "ApproximateReceiveCount"
@@ -51,8 +53,12 @@ func New() Transport { return Transport{} }
 // visibility_timeout (seconds), wait (long-poll seconds, 1 to 20, default
 // 20) and delete (true by default).
 //
-// Goroutine ownership: a receive starts one polling goroutine; Run stops it
-// and waits for it before it returns.
+// A receive asks SQS only while it wants a message, and asks for no longer a
+// poll than it has time left, so that none is left behind to take a later
+// message; one that times out normally ends up to a second after its timeout,
+// and a few seconds after it when SQS does not answer at all. A
+// receive that is stopped abandons its poll at once, and that one can still be
+// given the next message until its wait runs out.
 func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Result, error) {
 	started := op.Now()
 	settings, err := settingsOf(op.Binding)
@@ -184,15 +190,16 @@ func sentMessage(op transport.Operation, id string) *transport.Message {
 	return &m
 }
 
-// receive long-polls until the receive is satisfied, then settles.
+// receive long-polls, a batch at a time, until the receive is satisfied, then settles.
 func receive(ctx context.Context, client *awssqs.Client, queueURL string, op transport.Operation, s settings, ownID string) ([]transport.Message, error) {
-	pump := func(ctx context.Context, book *shared.Book[string], in chan<- transport.Message) error {
-		return poll(ctx, client, queueURL, pollPlan{settings: s, ownID: ownID, now: op.Now}, book, in)
+	plan := pollPlan{settings: s, ownID: ownID, now: op.Now}
+	fetch := func(ctx context.Context, book *shared.Book[string]) ([]transport.Message, error) {
+		return poll(ctx, client, queueURL, plan, book)
 	}
 	settle := func(ctx context.Context, kept, others []string) error {
 		return settleHandles(ctx, client, queueURL, s.deleteKept, kept, others)
 	}
-	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, pump, settle)
+	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, fetch, settle)
 }
 
 type pollPlan struct {
@@ -201,37 +208,52 @@ type pollPlan struct {
 	now   func() time.Time
 }
 
-// poll receives batches until ctx ends, holding each receipt handle; the
-// error is a failed call, never the end of the run.
-func poll(ctx context.Context, client *awssqs.Client, queueURL string, p pollPlan, book *shared.Book[string], in chan<- transport.Message) error {
-	for ctx.Err() == nil {
-		input := &awssqs.ReceiveMessageInput{
-			QueueUrl: aws.String(queueURL), MaxNumberOfMessages: maxBatch, WaitTimeSeconds: p.wait,
-			MessageAttributeNames: []string{attrAll}, MessageSystemAttributeNames: []types.MessageSystemAttributeName{attrAll},
-		}
-		if p.hasVisibility {
-			input.VisibilityTimeout = p.visibility
-		}
-		out, err := client.ReceiveMessage(ctx, input)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return fmt.Errorf("receiving from %s: %w", queueURL, err)
-		}
-		for _, m := range out.Messages {
-			book.Hold(aws.ToString(m.MessageId), aws.ToString(m.ReceiptHandle))
-			if aws.ToString(m.MessageId) == p.ownID {
-				continue
-			}
-			select {
-			case in <- received(m, p.now()):
-			case <-ctx.Done():
-				return nil
-			}
+// poll is one long poll: it holds the receipt handle of each message and returns those that are not the run's own.
+func poll(ctx context.Context, client *awssqs.Client, queueURL string, p pollPlan, book *shared.Book[string]) ([]transport.Message, error) {
+	input := &awssqs.ReceiveMessageInput{
+		QueueUrl: aws.String(queueURL), MaxNumberOfMessages: maxBatch, WaitTimeSeconds: waitWithin(ctx, p.wait),
+		MessageAttributeNames: []string{attrAll}, MessageSystemAttributeNames: []types.MessageSystemAttributeName{attrAll},
+	}
+	if p.hasVisibility {
+		input.VisibilityTimeout = p.visibility
+	}
+	call, done := outlasting(ctx, time.Duration(input.WaitTimeSeconds)*time.Second+lateAnswer)
+	defer done()
+	out, err := client.ReceiveMessage(call, input)
+	if err != nil {
+		return nil, fmt.Errorf("receiving from %s: %w", queueURL, err)
+	}
+	var messages []transport.Message
+	for _, m := range out.Messages {
+		book.Hold(aws.ToString(m.MessageId), aws.ToString(m.ReceiptHandle))
+		if aws.ToString(m.MessageId) != p.ownID {
+			messages = append(messages, received(m, p.now()))
 		}
 	}
-	return nil
+	return messages, nil
+}
+
+// waitWithin is the long poll to ask for: wait, but no longer than the receive has left, in whole seconds rounded up.
+func waitWithin(ctx context.Context, wait int32) int32 {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return wait
+	}
+	left := math.Ceil(time.Until(deadline).Seconds())
+	return int32(max(1, min(float64(wait), left))) //nolint:gosec // at most wait, which is at most maxWait
+}
+
+// outlasting is the context of one ReceiveMessage. Stopping the receive ends it at once; the receive's timeout does
+// not, since SQS can still give a request its caller abandoned the next message. It is left to end by itself, which
+// waitWithin makes it do within a second of the timeout; limit bounds it if no answer comes.
+func outlasting(ctx context.Context, limit time.Duration) (context.Context, func()) {
+	call, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			cancel()
+		}
+	})
+	return call, func() { stop(); cancel() }
 }
 
 // settleHandles deletes the kept messages (or returns them when delete is

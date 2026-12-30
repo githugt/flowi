@@ -1,0 +1,18 @@
+id: 01JA000000000000000000001E
+name: Publish to an SNS topic
+description: Publishes an order to the topic flowi-demo, on LocalStack. The keys are LocalStack's throwaway ones.
+versions:
+  "1":
+    async:
+      protocol: sns
+      server: "{{env.localstack_url}}"
+      channel: flowi-demo
+      send:
+        body:
+          json: |
+            {"order": 1, "customer": "{{name}}"}
+      binding:
+        region: us-east-1
+        auth: explicit
+        access_key_id: test
+        secret_access_key: test

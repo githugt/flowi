@@ -261,3 +261,87 @@ func TestRun_should_not_put_the_secret_key_in_an_error(t *testing.T) {
 		t.Fatalf("err %v, want a failure that does not contain the secret key", err)
 	}
 }
+
+// receives is how often the fake was asked for messages.
+func receives(f *fakeSQS) int {
+	n := 0
+	for _, call := range f.callList() {
+		if call == "ReceiveMessage" {
+			n++
+		}
+	}
+	return n
+}
+
+// Before: with the last message handed over, the transport asked SQS for more before it knew the receive was done. The
+// request it then abandoned could be given the next message, which stayed hidden until the visibility timeout.
+func TestRun_Given_a_receive_When_it_has_what_it_asked_for_Then_SQS_is_not_asked_for_more(t *testing.T) {
+	f := startFakeSQS(t, "orders")
+	f.put("orders", "one")
+	op := operation(f, "orders", nil)
+	op.Receive = recv(1, 10*time.Second)
+	// A message hook runs before the receive ends, which is long enough for a request made too early to arrive.
+	op.Receive.OnMessage = func(transport.Message) { <-time.After(200 * time.Millisecond) }
+
+	res, err := sqs.New().Run(t.Context(), op)
+
+	if err != nil || len(res.Received) != 1 {
+		t.Fatalf("err %v, received %d", err, len(res.Received))
+	}
+	if n := receives(f); n != 1 {
+		t.Fatalf("SQS was asked for messages %d times, want once", n)
+	}
+}
+
+// Before: a receive that timed out abandoned a long poll of up to 20 s, which could still be given the next message.
+func TestRun_Given_a_timeout_shorter_than_the_long_poll_Then_no_request_outlasts_the_receive(t *testing.T) {
+	f := startFakeSQS(t, "orders")
+	f.longPolls = true
+	f.put("orders", "one")
+	op := operation(f, "orders", map[string]string{"wait": "20"})
+	op.Receive = recv(2, time.Second)
+
+	res, err := sqs.New().Run(t.Context(), op)
+
+	if !errors.Is(err, transport.ErrTimeout) || len(res.Received) != 1 {
+		t.Fatalf("err %v, received %d", err, len(res.Received))
+	}
+	for _, wait := range f.waitList() {
+		if wait > 1 {
+			t.Errorf("a request asked SQS to wait %v s, past the end of a 1 s receive (all: %v)", wait, f.waitList())
+		}
+	}
+}
+
+// Before: n/a. Bounding the long poll must not make stopping a receive wait for the poll to end.
+func TestRun_Given_a_long_poll_When_the_receive_is_stopped_Then_it_returns_at_once(t *testing.T) {
+	f := startFakeSQS(t, "orders")
+	f.longPolls = true
+	op := operation(f, "orders", map[string]string{"wait": "20"})
+	op.Receive = recv(1, 30*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	time.AfterFunc(200*time.Millisecond, cancel)
+	start := time.Now()
+
+	_, err := sqs.New().Run(ctx, op)
+
+	if !errors.Is(err, context.Canceled) || time.Since(start) > 5*time.Second {
+		t.Fatalf("err %v after %s", err, time.Since(start))
+	}
+}
+
+// Before: n/a. A poll now outlives the receive's timeout, so one that is never answered must still be given up.
+func TestRun_Given_SQS_does_not_answer_a_poll_When_the_receive_times_out_Then_it_still_ends(t *testing.T) {
+	f := startFakeSQS(t, "orders")
+	f.silent = true
+	op := operation(f, "orders", nil)
+	op.Receive = recv(1, time.Second)
+	start := time.Now()
+
+	_, err := sqs.New().Run(t.Context(), op)
+
+	if !errors.Is(err, transport.ErrTimeout) || time.Since(start) > 10*time.Second {
+		t.Fatalf("err %v after %s", err, time.Since(start))
+	}
+}

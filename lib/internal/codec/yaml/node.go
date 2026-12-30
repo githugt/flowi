@@ -3,6 +3,8 @@
 package yamlcodec
 
 import (
+	"slices"
+
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
 
@@ -77,7 +79,28 @@ func (m *mapping) flowNode() model.Node {
 		n.Values = m.setValues()
 	}
 	n.Params = m.d.rawFields(&mapping{d: m.d, entries: m.rest()})
+	moveOwnWhen(&n)
 	return n
+}
+
+// moveOwnWhen reads the `when` of a file written before Clean up and Report had their own names for it. The bare words
+// they took are not conditions (the run failed with "undefined `never`"), so they can only have meant the step's choice.
+func moveOwnWhen(n *model.Node) {
+	var key string
+	var words []string
+	switch n.Type {
+	case "cleanup":
+		key, words = "remove_when", []string{"always", "failed", "never"}
+	case "report":
+		key, words = "send_when", []string{"always", "failed", "passed"}
+	default:
+		return
+	}
+	if !slices.Contains(words, n.When) || slices.ContainsFunc(n.Params, func(f model.Field) bool { return f.Key == key }) {
+		return
+	}
+	n.Params = append(n.Params, model.Field{Key: key, Value: n.When})
+	n.When = ""
 }
 
 // setValues reads a set node's list of values. A value without a source is

@@ -222,6 +222,8 @@ func addHelpers(mux *http.ServeMux) {
 		_ = zw.Close()
 	})
 	mux.HandleFunc("/echo", echo)
+	mux.HandleFunc("GET /events", events)
+	mux.HandleFunc("GET /ws", socket)
 	mux.HandleFunc("POST /graphql", graphQL)
 	mux.HandleFunc("GET /graphql", graphQL)
 	mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
@@ -359,6 +361,31 @@ func graphQLSubscription(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	write(map[string]any{"id": f.ID, "type": "complete"})
+}
+
+// events sends three events named tick as Server-Sent Events, then ends the stream.
+func events(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	for i := 1; i <= 3; i++ {
+		n := strconv.Itoa(i)
+		_, _ = io.WriteString(w, "id: "+n+"\nevent: tick\ndata: {\"tick\":"+n+"}\n\n") // the client went away
+	}
+}
+
+// socket is a WebSocket that sends every message straight back, until the client closes.
+func socket(w http.ResponseWriter, r *http.Request) {
+	c, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return // Accept has already answered
+	}
+	defer func() { _ = c.CloseNow() }()
+	for {
+		kind, data, err := c.Read(r.Context())
+		if err != nil || c.Write(r.Context(), kind, data) != nil {
+			return
+		}
+	}
 }
 
 // demoSchema is what the /graphql endpoint answers to an introspection query: a root with the echo it answers every

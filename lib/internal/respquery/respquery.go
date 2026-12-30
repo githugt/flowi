@@ -206,9 +206,50 @@ type Result struct {
 // TableInfo describes a table the sources made.
 type TableInfo struct {
 	Name    string
-	Columns []string
+	Columns []string // as SQL knows them
+	Kinds   []string // KindNumber, KindBool or KindText, one for each column
 	Rows    int
 	Note    string // where the rows were found
+}
+
+// Tables makes the table of each source and says what is in them.
+func Tables(sources []Source) ([]dataset.Table, []TableInfo, error) {
+	var tables []dataset.Table
+	var infos []TableInfo
+	for _, s := range sources {
+		t, note, err := Table(s.Name, s.Body)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", s.Name, err)
+		}
+		tables = append(tables, t)
+		name, cols, types := dataset.LoadedColumns(t)
+		info := TableInfo{Name: name, Columns: cols, Kinds: make([]string, len(cols)), Rows: len(t.Rows), Note: note}
+		for c := range cols {
+			info.Kinds[c] = kindOf(t.Rows, c, types[c])
+		}
+		infos = append(infos, info)
+	}
+	return tables, infos, nil
+}
+
+func kindOf(rows [][]any, c int, sqlType string) string {
+	bools := 0
+	for _, row := range rows {
+		switch row[c].(type) {
+		case nil:
+		case bool:
+			bools++
+		default:
+			bools = -len(rows) - 1
+		}
+	}
+	switch {
+	case bools > 0:
+		return KindBool
+	case sqlType == "INTEGER" || sqlType == "REAL":
+		return KindNumber
+	}
+	return KindText
 }
 
 // Run asks the question. In SQL mode every source is a table named by its Name; in path mode the statement is a JSONPath
@@ -217,18 +258,11 @@ func Run(ctx context.Context, mode string, sources []Source, statement string, l
 	if len(sources) == 0 {
 		return Result{}, errors.New("choose a response to ask about")
 	}
-	var tables []dataset.Table
-	var infos []TableInfo
-	for _, s := range sources {
-		t, note, err := Table(s.Name, s.Body)
-		if err != nil {
-			return Result{}, fmt.Errorf("%s: %w", s.Name, err)
-		}
-		tables = append(tables, t)
-		infos = append(infos, TableInfo{Name: s.Name, Columns: t.Columns, Rows: len(t.Rows), Note: note})
+	tables, infos, err := Tables(sources)
+	if err != nil {
+		return Result{}, err
 	}
 	var res dataset.Result
-	var err error
 	switch mode {
 	case ModePath:
 		res, err = runPath(sources[0].Body, statement, limit)

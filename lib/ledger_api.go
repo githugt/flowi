@@ -3,6 +3,7 @@
 package flowi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,9 +34,6 @@ type LedgerEntry struct {
 // Removable says the entry can be removed now: its values are in the saved run. One that held a secret was masked when
 // the run was saved, so it could only be removed while the run was going.
 func (e LedgerEntry) Removable() bool { return !e.Secret }
-
-// ledgerRunsPerFlow is how many saved runs of each flow the ledger reads. The engine keeps 50 by default.
-const ledgerRunsPerFlow = 50
 
 // Ledger lists what the saved runs of a collection created and did not remove, newest run first and in the order each
 // run made them. A thing that was removed is not listed: it is in the run's own report.
@@ -72,12 +70,14 @@ func ledgerOfFlow(dir string, flow model.ID) []LedgerEntry {
 	}
 	slices.Sort(files)
 	slices.Reverse(files)
-	if len(files) > ledgerRunsPerFlow {
-		files = files[:ledgerRunsPerFlow]
-	}
 	var out []LedgerEntry
 	for _, name := range files {
-		run, ok := readRunResources(filepath.Join(dir, name))
+		// Every saved run is looked at, as a leftover can be old; only one that lists something is decoded.
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || !bytes.Contains(data, []byte(`"resources"`)) {
+			continue
+		}
+		run, ok := decodeRunResources(data)
 		if !ok {
 			continue
 		}
@@ -97,6 +97,7 @@ type savedResources struct {
 	FlowPath  string            `json:"flow_path"`
 	FlowName  string            `json:"flow_name"`
 	Env       string            `json:"env"`
+	Overlay   string            `json:"overlay"`
 	Started   time.Time         `json:"started"`
 	Resources []report.Resource `json:"resources"`
 }
@@ -106,6 +107,10 @@ func readRunResources(file string) (savedResources, bool) {
 	if err != nil {
 		return savedResources{}, false
 	}
+	return decodeRunResources(data)
+}
+
+func decodeRunResources(data []byte) (savedResources, bool) {
 	var run savedResources
 	if json.Unmarshal(data, &run) != nil || run.ID == "" {
 		return savedResources{}, false
@@ -124,12 +129,15 @@ type CleanupResult struct {
 }
 
 // CleanUp removes what the saved run created and has not removed: the pending and failed entries, the last made
-// first, with the values the run saved, in the environment it ran in. Each entry's state in the saved run is updated,
+// first, with the values the run saved, in the environment and with the overlay it ran with. Each entry's state in the saved run is updated,
 // so the ledger shows what is left. An entry that held a secret is skipped and says so.
 func (fa Runs) CleanUp(ctx context.Context, t FlowTarget, run string) (CleanupResult, error) {
 	w := fa.w
 	if run == "" || strings.IndexFunc(run, func(r rune) bool { return !isIDRune(r) }) >= 0 {
 		return CleanupResult{}, fmt.Errorf("%q is not a run id", run)
+	}
+	if t.Flow == "" || strings.IndexFunc(string(t.Flow), func(r rune) bool { return !isIDRune(r) }) >= 0 {
+		return CleanupResult{}, fmt.Errorf("%q is not a flow id", t.Flow)
 	}
 	file := filepath.Join(w.Collections().DataDir(t.Collection), "runs", string(t.Flow), run+".json")
 	saved, ok := readRunResources(file)
@@ -145,7 +153,7 @@ func (fa Runs) CleanUp(ctx context.Context, t FlowTarget, run string) (CleanupRe
 		res.Problems = append(res.Problems, saved.Resources[i].Label+": "+saved.Resources[i].Detail)
 	}
 	for _, i := range todo.skip {
-		saved.Resources[i].Detail = "its values held a secret, which a saved run does not keep"
+		saved.Resources[i].Detail = "its values held a secret, or it had headers, and a saved run keeps neither"
 		res.Skipped++
 		res.Problems = append(res.Problems, saved.Resources[i].Label+": "+saved.Resources[i].Detail)
 	}
@@ -210,14 +218,14 @@ func (fa Runs) runCleanups(ctx context.Context, collection model.ID, saved saved
 	draft := model.Flow{Meta: model.Meta{Name: "Remove what " + saved.FlowName + " created"}}
 	for k, i := range idx {
 		r := saved.Resources[i]
-		n := model.Node{ID: fmt.Sprintf("c%d", k), Type: "request", Name: r.Label, Request: &model.RequestCall{Request: model.Ref{ID: requests[r.Request], Path: r.Request}, With: keyValues(r.With)},
+		n := model.Node{ID: fmt.Sprintf("c%d", k), Type: "request", Name: r.Label, Request: &model.RequestCall{Request: model.Ref{ID: requests[r.Request], Path: r.Request}, With: keyValues(r.With), Removal: true},
 			OnError: "continue"}
 		if k > 0 {
 			n.Needs = []string{fmt.Sprintf("c%d", k-1)}
 		}
 		draft.Nodes = append(draft.Nodes, n)
 	}
-	run, err := fa.w.Flows().Try(ctx, collection, draft, RunOptions{Env: saved.Env, Trigger: "cleanup", Purpose: engine.PurposeCleanup})
+	run, err := fa.w.Flows().Try(ctx, collection, draft, RunOptions{Env: saved.Env, Overlay: saved.Overlay, Trigger: "cleanup", Purpose: engine.PurposeCleanup})
 	if err != nil {
 		return nil, err
 	}

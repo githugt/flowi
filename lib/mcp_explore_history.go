@@ -142,7 +142,14 @@ func (m *mcpTools) requestHistory(c model.Collection, r model.Request, a history
 	if err != nil {
 		return mcp.Result{}, err
 	}
-	saved := slices.DeleteFunc(stored, func(s StoredResponse) bool { return s.Kind != StoredSaved })
+	saved := slices.DeleteFunc(stored, func(s StoredResponse) bool {
+		if s.Kind != StoredSaved {
+			return true
+		}
+		// What was sent to an environment the server may not use is not read out either.
+		rec, err := m.w.Responses().Record(t, s.Version, s.Name)
+		return err == nil && !m.scope.envVisible(c, rec.Env)
+	})
 	slices.SortStableFunc(saved, func(x, y StoredResponse) int {
 		if fx, fy := badStatus(x.Status), badStatus(y.Status); fx != fy {
 			if fx {

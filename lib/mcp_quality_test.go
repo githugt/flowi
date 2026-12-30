@@ -294,3 +294,19 @@ func mustJSON(v any) string {
 	}
 	return string(b)
 }
+
+// Before: the run could not reach the API and the answer listed no difference, which read as no drift.
+func TestMCPDrift_Given_the_api_cannot_be_reached_Then_the_answer_says_the_check_is_incomplete(t *testing.T) {
+	fx := dbgFixture(t, MCPOptions{AllowWrites: true})
+	th := newThing(t)
+	fx.addThingRequest("quality/thing", th.srv.URL+"/thing")
+	fx.addFlow("quality/watch", []model.Node{fx.requestNode("t", "quality/thing")})
+	fx.ok("flowi_run_flow", `{"flow":"quality/watch"}`)
+	th.srv.Close()
+
+	got := fx.ok("flowi_drift", `{"flow":"quality/watch"}`)
+
+	if got["incomplete"] == nil {
+		t.Fatalf("an outage is not said: %v", got)
+	}
+}

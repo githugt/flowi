@@ -58,8 +58,8 @@ var errPreviewLocked = errors.New("previews do not unlock the vault")
 // that cannot be resolved (an unknown variable, an unknown generator, a
 // secret while the vault is locked) stay as written rather than failing.
 // Diags are problems that make the request unsendable, such as a body file
-// outside the collection. includeSecrets reads the vault (which may
-// prompt) and returns the real values in Real.
+// outside the collection. includeSecrets reads the vault and the secret
+// providers (either may prompt) and returns the real values in Real.
 func PreviewSend(d Deps, in SendInput, includeSecrets bool) Preview {
 	r := newRunState(d, in.Seed, nil)
 	r.in, r.kind, r.env, r.prefer = in, "send", in.Env, in.PreferVersion

@@ -4,3 +4,6 @@ vars:
   password:
     secret: true
   verify_wait: 2s
+  postgres_url: postgres://flowi:flowi@postgres.staging.example.com:5432/flowi
+  nats_url: nats://nats.staging.example.com:4222
+  localstack_url: https://aws.staging.example.com

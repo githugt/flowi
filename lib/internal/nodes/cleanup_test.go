@@ -64,3 +64,46 @@ func TestCleanupWith_Given_values_Then_text_masked_in_a_stable_shape(t *testing.
 		t.Errorf("nothing registered should stay nil")
 	}
 }
+
+func TestCleanup_Given_a_with_that_is_only_text_Then_the_step_fails_and_nothing_is_registered(t *testing.T) {
+	// Before: it was dropped without a word, and the removal was sent without its id.
+	for _, typed := range []string{"id: {{vars.made}}", "o-7"} {
+		s, _, rt := flowState()
+		s.Vars.Set("made", "o-7")
+
+		out := runOutcome(t, cleanupNode("request", "orders/delete", "with", typed), s)
+
+		if len(out.Diags) != 1 || out.Diags[0].Code != diag.CodeNodeParam || len(rt.cleanups) != 0 {
+			t.Errorf("%q: diags %+v registered %+v", typed, out.Diags, rt.cleanups)
+		}
+	}
+}
+
+func TestCleanup_Given_an_id_that_comes_out_empty_Then_the_step_fails_and_nothing_is_registered(t *testing.T) {
+	// Before: the removal was sent without it, to the address of the whole list.
+	for _, with := range []any{
+		[]model.Field{{Key: "id", Value: "{{vars.made}}"}},
+		"{{vars.both}}",
+	} {
+		s, _, rt := flowState()
+		s.Vars.Set("made", nil)
+		s.Vars.Set("both", map[string]any{"id": ""})
+
+		out := runOutcome(t, cleanupNode("request", "orders/delete", "with", with), s)
+
+		if len(out.Diags) != 1 || out.Diags[0].Code != diag.CodeNodeParam || len(rt.cleanups) != 0 {
+			t.Errorf("%v: diags %+v registered %+v", with, out.Diags, rt.cleanups)
+		}
+	}
+}
+
+func TestCleanup_Given_a_value_written_as_empty_Then_it_is_sent_empty(t *testing.T) {
+	// Before: n/a. An empty value in the file is what the person means.
+	s, _, rt := flowState()
+
+	out := runOutcome(t, cleanupNode("request", "orders/delete", "with", []model.Field{{Key: "reason", Value: ""}}), s)
+
+	if len(out.Diags) != 0 || len(rt.cleanups) != 1 {
+		t.Errorf("diags %+v registered %+v", out.Diags, rt.cleanups)
+	}
+}

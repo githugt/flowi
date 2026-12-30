@@ -141,7 +141,9 @@ type Runtime interface {
 type Cleanup struct {
 	Step, Request, Label, When string
 	With                       map[string]any
-	// Secret says a value of With is a secret: it can be sent while the run goes, but not read back from a report.
+	Headers                    map[string]string
+	// Secret says a value of With is a secret, or there are Headers: it can be sent while the run goes, but not read
+	// back from a report.
 	Secret bool
 }
 
@@ -219,9 +221,12 @@ type RequestCall struct {
 	// Open, Over and Close are the node's connection use (see model.RequestCall).
 	Open, Over string
 	// Listen: the opening step subscribes and returns without collecting (see model.RequestCall).
-	Listen  bool
-	Close   bool
-	Hooks   model.HookControl
+	Listen bool
+	Close  bool
+	Hooks  model.HookControl
+	// Removal says the request removes something the run created: an error status fails it unless the request says
+	// what it expects.
+	Removal bool
 	With    map[string]any
 	Headers map[string]string
 	// Outcomes are the step's own outcomes, in place of the version's (see model.RequestCall).

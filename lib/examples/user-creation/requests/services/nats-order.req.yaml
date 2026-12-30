@@ -1,0 +1,15 @@
+id: 01JA000000000000000000001D
+name: Publish to a NATS stream
+description: Publishes an order to the JetStream stream FLOWI, which keeps it.
+versions:
+  "1":
+    async:
+      protocol: nats
+      server: "{{env.nats_url}}"
+      channel: flowi.orders
+      send:
+        body:
+          json: |
+            {"order": 1, "customer": "{{name}}"}
+      binding:
+        stream: FLOWI

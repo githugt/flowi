@@ -1,0 +1,13 @@
+id: 01JA000000000000000000001A
+name: Order totals
+description: A query over the SQLite database data/shop.sqlite, which data/shop.sql builds.
+versions:
+  "1":
+    dataset:
+      driver: sqlite
+      server: data/shop.sqlite
+      query: |
+        SELECT customer, COUNT(*) AS orders, SUM(total_cents) AS total_cents
+        FROM orders
+        GROUP BY customer
+        ORDER BY total_cents DESC

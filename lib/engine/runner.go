@@ -343,12 +343,14 @@ type call struct {
 	pinned     string
 	flowPrefer string            // prefer_version of the hook flow calling it
 	with       map[string]string // templates
+	literal    map[string]string // values used as they are; one wins over with
 	withValues map[string]any    // already rendered (request nodes in hook flows)
 	hooks      model.HookControl
 	save       string
 	depth      int
 	path       string            // the request node's path; "" for a standalone send
 	headers    map[string]string // a request node's headers
+	removal    bool              // it removes something a run created (see model.RequestCall.Removal)
 	jar        *httpx.Jar        // the node's frame jar; nil → the run's
 	noJar      bool              // the node's lane has cookies off
 	overlay    *Overlay          // a standalone send's flowi overlay

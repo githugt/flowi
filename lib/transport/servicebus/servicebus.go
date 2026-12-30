@@ -44,8 +44,7 @@ func New() Transport { return Transport{} }
 // explicit: connection_string), read (lock or peek, for a receive), and for a
 // send session_id, subject, message_id and ttl.
 //
-// Goroutine ownership: a receive starts one goroutine; Run stops it and waits
-// for it before it settles the messages and closes the client.
+// A receive asks for a batch only while it wants a message (see package pull).
 func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Result, error) {
 	started := op.Now()
 	props, err := sendPropertiesOf(op.Binding)
@@ -187,11 +186,9 @@ func receive(ctx context.Context, client *azservicebus.Client, op transport.Oper
 	}
 	defer closeWithin(ctx, receiver.Close)
 	mode, _ := readModeOf(op.Binding) // Run checked it before connecting
-	pump := func(ctx context.Context, book *shared.Book[*azservicebus.ReceivedMessage], in chan<- transport.Message) error {
-		if mode == readPeek {
-			return peekLoop(ctx, receiver, ownID, op.Now, book, in)
-		}
-		return pullLoop(ctx, receiver, ownID, op.Now, book, in)
+	fetch := lockedBatch(receiver, op.Receive.Normalized().Count, ownID, op.Now)
+	if mode == readPeek {
+		fetch = peekedBatch(receiver, ownID, op.Now)
 	}
 	settle := func(ctx context.Context, kept, others []*azservicebus.ReceivedMessage) error {
 		if mode == readPeek {
@@ -199,7 +196,7 @@ func receive(ctx context.Context, client *azservicebus.Client, op transport.Oper
 		}
 		return settleLocks(ctx, receiver, kept, others)
 	}
-	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, pump, settle)
+	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, fetch, settle)
 }
 
 func openReceiver(client *azservicebus.Client, target entity) (*azservicebus.Receiver, error) {
@@ -218,68 +215,69 @@ func openReceiver(client *azservicebus.Client, target entity) (*azservicebus.Rec
 	return r, nil
 }
 
-// pullLoop receives batches until ctx ends, holding each locked message; the
-// error is a failed receive, never the end of the run.
-func pullLoop(ctx context.Context, receiver *azservicebus.Receiver, ownID string, now func() time.Time,
-	book *shared.Book[*azservicebus.ReceivedMessage], in chan<- transport.Message) error {
-	for ctx.Err() == nil {
-		batch, err := receiver.ReceiveMessages(ctx, receiveBatch, nil)
-		if err != nil && ctx.Err() == nil {
-			return fmt.Errorf("receiving: %w", err)
+// batchSize is how many messages to ask for when count are wanted (all when negative) and kept are in hand: no more
+// than are still lacking. ReceiveMessages returns soon after the first message arrives and leaves the link open for the
+// rest of what it asked for; the service goes on delivering to it, and what arrives as the receiver closes stays locked,
+// unseen, until its lock runs out.
+func batchSize(count, kept int) int {
+	if count < 0 {
+		return receiveBatch
+	}
+	return max(1, min(receiveBatch, count-kept))
+}
+
+// lockedBatch fetches one batch of messages, locking them, and holds each.
+func lockedBatch(receiver *azservicebus.Receiver, count int, ownID string, now func() time.Time) shared.Fetch[*azservicebus.ReceivedMessage] {
+	return func(ctx context.Context, book *shared.Book[*azservicebus.ReceivedMessage]) ([]transport.Message, error) {
+		batch, err := receiver.ReceiveMessages(ctx, batchSize(count, book.Kept()), nil)
+		messages := hold(batch, ownID, now, book) // held whatever the error, so that they are given back
+		if err != nil {
+			return messages, fmt.Errorf("receiving: %w", err)
 		}
-		for _, m := range batch {
-			book.Hold(m.MessageID, m)
-			if m.MessageID == ownID {
-				continue
-			}
-			select {
-			case in <- received(m, now()):
-			case <-ctx.Done():
-				return nil
-			}
+		return messages, nil
+	}
+}
+
+// hold records each message of a batch and returns those that are not the run's own.
+func hold(batch []*azservicebus.ReceivedMessage, ownID string, now func() time.Time,
+	book *shared.Book[*azservicebus.ReceivedMessage]) []transport.Message {
+	var messages []transport.Message
+	for _, m := range batch {
+		book.Hold(m.MessageID, m)
+		if m.MessageID != ownID {
+			messages = append(messages, received(m, now()))
 		}
 	}
-	return nil
+	return messages
 }
 
 // peekPoll is how long peek waits before it looks again at an empty queue.
 const peekPoll = time.Second
 
-// peekLoop looks at the messages from the oldest on, a batch at a time, and
-// goes on after the last sequence number it saw, until ctx ends. It locks
-// nothing.
-func peekLoop(ctx context.Context, receiver *azservicebus.Receiver, ownID string, now func() time.Time,
-	book *shared.Book[*azservicebus.ReceivedMessage], in chan<- transport.Message) error {
+// peekedBatch looks at the messages from the oldest on, a batch at a time,
+// going on after the last sequence number it saw. It locks nothing.
+func peekedBatch(receiver *azservicebus.Receiver, ownID string, now func() time.Time) shared.Fetch[*azservicebus.ReceivedMessage] {
 	var next *int64
-	for ctx.Err() == nil {
+	return func(ctx context.Context, book *shared.Book[*azservicebus.ReceivedMessage]) ([]transport.Message, error) {
 		batch, err := receiver.PeekMessages(ctx, receiveBatch, &azservicebus.PeekMessagesOptions{FromSequenceNumber: next})
-		if err != nil && ctx.Err() == nil {
-			return fmt.Errorf("peeking: %w", err)
+		if err != nil {
+			return nil, fmt.Errorf("peeking: %w", err)
 		}
 		if len(batch) == 0 {
 			select {
 			case <-time.After(peekPoll):
 			case <-ctx.Done():
 			}
-			continue
+			return nil, nil
 		}
 		for _, m := range batch {
 			if m.SequenceNumber != nil {
 				after := *m.SequenceNumber + 1
 				next = &after
 			}
-			book.Hold(m.MessageID, m)
-			if m.MessageID == ownID {
-				continue
-			}
-			select {
-			case in <- received(m, now()):
-			case <-ctx.Done():
-				return nil
-			}
 		}
+		return hold(batch, ownID, now, book), nil
 	}
-	return nil
 }
 
 // settleLocks completes the kept messages and abandons all the others.

@@ -43,6 +43,17 @@ func (x *execution) checkExpect() {
 		map[string]string{"request": x.c.request.Label(), "expected": e.String(), "status": got})})
 }
 
+// checkRemoved fails a removal the server did not answer with success, when the request does not say what it expects.
+// Before: without a "fail unless 2xx" hook, a 404 or a 500 counted as removed, and the ledger forgot the thing.
+func (x *execution) checkRemoved() {
+	if !x.c.removal || x.version.Expect != "" || x.record == nil || x.record.Status < 300 {
+		return
+	}
+	got := itoa(x.record.Status)
+	x.fail(StatusFailed, diag.List{diag.New(diag.CodeRunExpectFailed, diag.Location{File: x.c.request.File},
+		map[string]string{"request": x.c.request.Label(), "expected": "2xx", "status": got})})
+}
+
 // withoutStatusHook drops the seeded "fail unless 2xx" node from the post hooks of a request that says what it
 // expects: the two would contradict each other on a 401 that was meant. The rest of the seeded hook (the log line)
 // stays. A hook step that is not exactly the seeded one is the user's own and is left alone.

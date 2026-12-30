@@ -94,3 +94,10 @@ func openTables(tables []table) (*sql.DB, error) {
 	}
 	return db, nil
 }
+
+// LoadedColumns are the column names a table has inside QueryTables (trimmed, blank ones numbered, repeats suffixed) and
+// the SQLite type each one gets, so that a statement can be written against them before it is run.
+func LoadedColumns(t Table) (name string, cols, types []string) {
+	cols, types = columnsOf(table{name: tableName(t.Name), cols: t.Columns, rows: scalars(t.Rows, len(t.Columns))})
+	return tableName(t.Name), cols, types
+}

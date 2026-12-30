@@ -39,6 +39,28 @@ paths:
       responses:
         default:
           description: Response
+  /graphql?flowi=post5:
+    post:
+      operationId: graphql_ticks
+      summary: GraphQL ticks
+      x-flowi-request: 01JA0000000000000000000016
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - query
+              properties:
+                query:
+                  type: string
+                operationName:
+                  type: string
+                variables:
+                  type: object
+      responses:
+        default:
+          description: Response
   /v1/config:
     get:
       operationId: config

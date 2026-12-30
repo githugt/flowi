@@ -6,6 +6,9 @@ sourceDescriptions:
   - name: flowi
     url: ../../descriptions/requests.openapi.yaml
     type: openapi
+  - name: flowi-async
+    url: ../../descriptions/requests.asyncapi.yaml
+    type: asyncapi
 workflows:
   - workflowId: hooks-fetch-config
     summary: Fetch config

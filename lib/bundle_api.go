@@ -13,7 +13,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/internal/authx"
 	"github.com/githugt/flowi/lib/internal/bundle"
 	"github.com/githugt/flowi/lib/internal/tapeplayer"
 	"github.com/githugt/flowi/lib/model"
@@ -176,8 +178,10 @@ type BundleManifest = bundle.Manifest
 func (b *BundleRun) Close() { b.w.dropTemporary(b.id, b.dir) }
 
 // OpenBundle reads a bundle and prepares to play its run back: the flow and requests go into a temporary
-// collection, the environment is the recorded one with every secret set to the mask, and every HTTP call is
-// answered from the recording. Running it needs no network, no vault and none of the original collection.
+// collection, the environment is the recorded one with every secret set to the mask, and every call is answered from
+// the recording: HTTP, messages, gRPC, database and data file queries alike. Running it needs no network, no vault
+// and none of the original collection. A call the recording has no answer for fails without being run (see
+// RunOptions.Offline).
 func (fa Runs) OpenBundle(data []byte) (*BundleRun, error) {
 	w := fa.w
 
@@ -204,6 +208,12 @@ func (fa Runs) OpenBundle(data []byte) (*BundleRun, error) {
 		br.Close()
 		return nil, err
 	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.replays == nil {
+		w.replays = map[model.ID]replayOf{}
+	}
+	w.replays[br.Target.Collection] = replayOf{options: br.Options, records: br.Original.Captured, stores: newReplayStores()}
 	return br, nil
 }
 
@@ -268,15 +278,10 @@ func (w *Workspace) prepareReplay(br *BundleRun, b bundle.Bundle) error {
 	if fi < 0 {
 		return fmt.Errorf("the bundle has no flow %q", b.Manifest.FlowPath)
 	}
-	// Before: a replay stubbed HTTP only, so a gRPC, message or database step in a bundle from someone else ran against
-	// the real network or a local file. A bundle with such a request is refused: it cannot be replayed offline.
-	if name := firstNonHTTPRequest(*c); name != "" {
-		return fmt.Errorf("the bundle has the request %q, which is not an HTTP request; a replay only plays back HTTP, so Flowi does not run it (it would reach the real network or a local file)", name)
-	}
 	br.Target = FlowTarget{Collection: c.Manifest.ID, Flow: c.Flows[fi].ID}
 	br.Options = RunOptions{
 		Env: b.Manifest.Env, Seed: b.Manifest.Seed, Inputs: b.Manifest.Inputs,
-		Transport: tapeplayer.New(b.Records), Secrets: maskedSecrets(b.Manifest.Secrets),
+		Transport: tapeplayer.New(b.Records), Offline: true, Secrets: maskedSecrets(b.Manifest.Secrets),
 	}
 	if b.Environment == nil {
 		return nil
@@ -290,19 +295,6 @@ func (w *Workspace) prepareReplay(br *BundleRun, b bundle.Bundle) error {
 	c.Environments = slices.DeleteFunc(c.Environments, func(e model.Environment) bool { return e.Name == env.Name })
 	c.Environments = append(c.Environments, env)
 	return nil
-}
-
-// firstNonHTTPRequest is the name of the first request of c that a recording cannot stand in for: a gRPC call, a
-// message request or a query of a database or data file. It is "" when every request is HTTP.
-func firstNonHTTPRequest(c model.Collection) string {
-	for _, r := range c.Requests {
-		for _, v := range r.Versions {
-			if v.Async != nil || v.GRPC != nil || v.Dataset != nil || v.File != nil {
-				return r.Name
-			}
-		}
-	}
-	return ""
 }
 
 func maskedSecrets(names []string) map[string]string {
@@ -333,13 +325,14 @@ func (w *Workspace) addTemporary(dir string) (model.ID, error) {
 func (w *Workspace) dropTemporary(id model.ID, dir string) {
 	w.mu.Lock()
 	w.collections = slices.DeleteFunc(w.collections, func(c model.Collection) bool { return c.Manifest.ID == id })
+	delete(w.replays, id)
 	w.mu.Unlock()
 	_ = os.RemoveAll(dir) // best effort: a temporary directory the system will clear anyway
 }
 
 // KeepBundle opens a bundle like Runs.OpenBundle and leaves it open for browsing: its collection stays in the
-// workspace until the process ends, and every run started in it, whatever environment or seed the caller
-// asks for, is a replay of the recording. That is how a window shows a teammate's run on the canvas: the
+// workspace until the process ends. As with OpenBundle, every run and send in it, whatever environment or seed the
+// caller asks for, is a replay of the recording, and what can only be done for real is refused. That is how a window shows a teammate's run on the canvas: the
 // flow opens as any other, and Run plays the recording back.
 func (fa Runs) KeepBundle(data []byte) (*BundleRun, error) {
 	w := fa.w
@@ -350,10 +343,6 @@ func (fa Runs) KeepBundle(data []byte) (*BundleRun, error) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.replays == nil {
-		w.replays = map[model.ID]replayOf{}
-	}
-	w.replays[br.Target.Collection] = replayOf{options: br.Options, records: br.Original.Captured}
 	if i := slices.IndexFunc(w.collections, func(c model.Collection) bool { return c.Manifest.ID == br.Target.Collection }); i >= 0 {
 		// A copy that carries the original's name would be mistaken for it in the tree.
 		w.collections[i].Manifest.Name = fmt.Sprintf("%s (replay of %s)", br.Manifest.Collection, br.Manifest.At.Local().Format("2006-01-02 15:04"))
@@ -366,6 +355,29 @@ func (fa Runs) KeepBundle(data []byte) (*BundleRun, error) {
 type replayOf struct {
 	options RunOptions
 	records []engine.Record
+	stores  *replayStores
+}
+
+// replayStores is what a replay remembers from one send or run to the next. It is its own: a recording answers with
+// masked tokens and another person's values, which must not take the place of real ones.
+type replayStores struct {
+	tokens   *authx.TokenCache
+	flowAuth *engine.FlowAuthCache
+	saved    *engine.Saved
+}
+
+func newReplayStores() *replayStores {
+	return &replayStores{tokens: authx.NewTokenCache(), flowAuth: engine.NewFlowAuthCache(), saved: engine.NewSaved()}
+}
+
+// savedFor is where the kept values of collection live.
+func (w *Workspace) savedFor(collection model.ID) *engine.Saved {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if base, ok := w.replays[collection]; ok {
+		return base.stores.saved
+	}
+	return w.saved
 }
 
 // isReplayCollection says whether the collection was opened from a run bundle.
@@ -374,6 +386,35 @@ func (w *Workspace) isReplayCollection(id model.ID) bool {
 	defer w.mu.RUnlock()
 	_, ok := w.replays[id]
 	return ok
+}
+
+// refuseInReplay refuses what can only be done for real (a connection test, a schema lookup, a connection kept open) in a
+// collection opened from a run bundle: the bundle is someone else's, and names whatever it likes.
+func (w *Workspace) refuseInReplay(collection model.ID) error {
+	if !w.isReplayCollection(collection) {
+		return nil
+	}
+	return diagErr(diag.CodeReplayNoLive, nil)
+}
+
+// confine gives deps what o says about the network and secrets. A replay is answered by o's transport, and reads
+// neither the user's vault nor their secret providers: a bundle's environment can name any secret.
+func (w *Workspace) confine(deps engine.Deps, o RunOptions, environ []string) engine.Deps {
+	deps.Transport, deps.Offline, deps.Environ, deps.Before = o.Transport, o.Offline, environ, o.Before
+	if o.Offline || len(o.Secrets) > 0 {
+		// A vault of its own, without a file: the secrets the options give win, and nothing else is read.
+		deps.Vault = vault.New(vault.Options{WorkspaceID: w.Model().ID, Environ: environ})
+	}
+	if o.Offline {
+		deps.SecretProviders = nil
+		deps.Playback, _ = o.Transport.(engine.Playback)
+		stores := o.replay
+		if stores == nil {
+			stores = newReplayStores()
+		}
+		deps.AuthTokens, deps.FlowAuth, deps.Saved = stores.tokens, stores.flowAuth, stores.saved
+	}
+	return deps
 }
 
 // asReplay makes the options those of a replay when the collection came from a bundle: the recorded
@@ -385,7 +426,8 @@ func (w *Workspace) asReplay(collection model.ID, o RunOptions) RunOptions {
 	if !ok {
 		return o
 	}
-	o.Env, o.Transport, o.Secrets = base.options.Env, tapeplayer.New(base.records), base.options.Secrets
+	o.Env, o.Transport, o.Offline, o.Secrets = base.options.Env, tapeplayer.New(base.records), true, base.options.Secrets
+	o.replay = base.stores
 	if o.Seed == 0 {
 		o.Seed = base.options.Seed
 	}

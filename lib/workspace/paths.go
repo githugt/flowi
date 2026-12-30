@@ -26,7 +26,7 @@ func EnvironmentsDir(p settings.Paths, name string) string {
 // DataDir holds run history, saved responses and cookies for one
 // collection in the named workspace.
 func DataDir(p settings.Paths, name string, collection model.ID) string {
-	return filepath.Join(Dir(p, name), "data", string(collection))
+	return filepath.Join(Dir(p, name), "data", model.PathSafe(string(collection)))
 }
 
 // ExpandPath replaces a leading "~" or "~/" with home. "~user" forms are

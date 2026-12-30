@@ -5,6 +5,7 @@ package pull_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -20,19 +21,21 @@ func msg(id string) transport.Message {
 
 func idOf(m transport.Message) string { return string(m.Body) }
 
-// feed hands the messages to the collector, then waits for the run to end.
-func feed(ids ...string) func(context.Context, *pull.Book[string], chan<- transport.Message) error {
-	return func(ctx context.Context, book *pull.Book[string], in chan<- transport.Message) error {
+// feed gives the messages in one round, then nothing until the run ends.
+func feed(ids ...string) pull.Fetch[string] {
+	given := false
+	return func(ctx context.Context, book *pull.Book[string]) ([]transport.Message, error) {
+		if given {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		given = true
+		var round []transport.Message
 		for _, id := range ids {
 			book.Hold(id, "h-"+id)
-			select {
-			case in <- msg(id):
-			case <-ctx.Done():
-				return nil
-			}
+			round = append(round, msg(id))
 		}
-		<-ctx.Done()
-		return nil
+		return round, nil
 	}
 }
 
@@ -71,16 +74,47 @@ func TestCollect_should_settle_what_was_kept_when_the_receive_times_out(t *testi
 	}
 }
 
-func TestCollect_should_report_a_failed_pump(t *testing.T) {
+func TestCollect_should_report_a_failed_fetch(t *testing.T) {
 	var got settled
-	pump := func(context.Context, *pull.Book[string], chan<- transport.Message) error {
-		return errors.New("pull failed")
+	fetch := func(context.Context, *pull.Book[string]) ([]transport.Message, error) {
+		return nil, errors.New("pull failed")
 	}
 
-	_, err := pull.Collect(t.Context(), transport.Receive{Timeout: 5 * time.Second}, idOf, pump, recorder(&got))
+	_, err := pull.Collect(t.Context(), transport.Receive{Timeout: 5 * time.Second}, idOf, fetch, recorder(&got))
 
 	if err == nil || !strings.Contains(err.Error(), "pull failed") {
-		t.Fatalf("err %v, want the pump's error", err)
+		t.Fatalf("err %v, want the fetch's error", err)
+	}
+}
+
+// Before: a goroutine fetched ahead, so a satisfied receive had often asked for another round and abandoned it.
+func TestCollect_Given_a_receive_When_it_has_what_it_asked_for_Then_nothing_more_is_fetched(t *testing.T) {
+	tests := []struct {
+		name string
+		rc   transport.Receive
+	}{
+		{"its count", transport.Receive{Count: 2}},
+		{"a message that fails its hook", transport.Receive{Count: 5, OnKept: func(transport.Message) error { return errors.New("no") }}},
+		{"its size limit", transport.Receive{Count: 5, MaxBytes: 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fetched := 0
+			fetch := func(_ context.Context, book *pull.Book[string]) ([]transport.Message, error) {
+				fetched++
+				book.Hold("a", "h-a")
+				book.Hold("b", "h-b")
+				return []transport.Message{msg("a"), msg("b")}, nil
+			}
+			var got settled
+			tt.rc.Timeout = 5 * time.Second
+
+			_, _ = pull.Collect(t.Context(), tt.rc, idOf, fetch, recorder(&got))
+
+			if fetched != 1 {
+				t.Fatalf("fetched %d times, want once", fetched)
+			}
+		})
 	}
 }
 
@@ -105,5 +139,23 @@ func TestCollect_should_still_settle_when_the_context_has_ended(t *testing.T) {
 
 	if live == nil || !*live {
 		t.Fatalf("settle must run with a live context of its own (ran: %v)", live != nil)
+	}
+}
+
+// Before: n/a. A fetch that asks for a number of messages needs to know how many are still lacking.
+func TestCollect_Given_messages_are_kept_When_the_next_round_is_fetched_Then_the_book_says_how_many(t *testing.T) {
+	var seen []int
+	fetch := func(_ context.Context, book *pull.Book[string]) ([]transport.Message, error) {
+		seen = append(seen, book.Kept())
+		id := fmt.Sprint(len(seen))
+		book.Hold(id, "h-"+id)
+		return []transport.Message{msg(id)}, nil
+	}
+	var got settled
+
+	_, err := pull.Collect(t.Context(), transport.Receive{Count: 3, Timeout: 5 * time.Second}, idOf, fetch, recorder(&got))
+
+	if err != nil || !slices.Equal(seen, []int{0, 1, 2}) {
+		t.Fatalf("err %v, kept at each fetch %v", err, seen)
 	}
 }

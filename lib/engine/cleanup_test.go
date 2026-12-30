@@ -3,6 +3,8 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +21,7 @@ func cleanupFlow(t *testing.T, f *fixture, when string, last model.Node) model.F
 	del := f.addRequest("things/remove", model.RequestVersion{Method: "DELETE", URL: "{{env.base_url}}/echo/gone/{{with.id}}"})
 	_ = del
 	batch := model.Node{ID: "make", Type: "batch", Params: []model.Field{{Key: "over", Value: []any{"a", "b", "c"}}}, Body: []model.Node{
-		flowNode("undo", "cleanup", "request", "things/remove", "with", []model.Field{{Key: "id", Value: "{{item}}"}}, "when", when, "label", "thing {{item}}"),
+		flowNode("undo", "cleanup", "request", "things/remove", "with", []model.Field{{Key: "id", Value: "{{item}}"}}, "remove_when", when, "label", "thing {{item}}"),
 	}}
 	return f.addFlow("make-things", batch, last)
 }
@@ -138,5 +140,92 @@ func TestCleanup_Given_a_secret_in_with_Then_it_is_sent_but_the_report_holds_it_
 	}
 	if got := removedIDs(f); len(got) != 1 || !strings.Contains(got[0], secretV) {
 		t.Fatalf("the removal was not sent with the real value: %v", got)
+	}
+}
+
+func TestCleanup_Given_headers_Then_they_go_with_the_removal_and_are_not_saved(t *testing.T) {
+	// Before: a removal could only be given variables, so one that needs the token of an earlier step could not be sent.
+	f := newFixture(t)
+	f.addRequest("things/remove", model.RequestVersion{Method: "DELETE", URL: "{{env.base_url}}/echo/gone/{{with.id}}"})
+	fl := f.addFlow("one", flowNode("undo", "cleanup", "request", "things/remove",
+		"with", []model.Field{{Key: "id", Value: "x"}}, "headers", []model.Field{{Key: "X-Token", Value: "tok-{{1 + 1}}"}}, "remove_when", "always"))
+
+	_, res := runFlow(testCtx(t), t, f.deps(), f.runInput(fl))
+
+	got := f.lastEcho()
+	sent := got["X-Token"] + got["x-token"]
+	if res.Status != StatusPassed || sent != "tok-2" {
+		t.Fatalf("status %s, the server saw %v", res.Status, got)
+	}
+	if r := res.Report.Resources[0]; r.State != report.ResourceCleaned || !r.Secret || len(r.With) != 1 {
+		t.Errorf("resource %+v", r)
+	}
+}
+
+func TestCleanup_Given_a_removal_answered_with_an_error_and_no_expected_status_Then_it_is_not_counted_as_removed(t *testing.T) {
+	// Before: a 404 was "cleaned", and the ledger forgot something that may still be there.
+	for _, expect := range []string{"", "404"} {
+		f := newFixture(t)
+		f.addRequest("things/remove", model.RequestVersion{Method: "DELETE", URL: "{{env.base_url}}/nothing-here", Expect: expect})
+		fl := f.addFlow("one", flowNode("undo", "cleanup", "request", "things/remove"))
+
+		_, res := runFlow(testCtx(t), t, f.deps(), f.runInput(fl))
+
+		want := report.ResourceFailed
+		if expect != "" {
+			want = report.ResourceCleaned // the request says a 404 is fine: it was gone already
+		}
+		if got := res.Report.Resources[0]; got.State != want || res.Status != StatusPassed {
+			t.Errorf("expect %q: %+v, run %s", expect, got, res.Status)
+		}
+	}
+}
+
+func TestCleanup_Given_a_label_that_names_a_secret_Then_the_saved_run_holds_the_mask(t *testing.T) {
+	// Before: the label was saved and listed in the ledger as it was.
+	f := newFixture(t)
+	f.addRequest("things/remove", model.RequestVersion{Method: "DELETE", URL: "{{env.base_url}}/echo/x"})
+	fl := f.addFlow("one", flowNode("undo", "cleanup", "request", "things/remove", "label", "tok {{secret.password}}"))
+
+	_, res := runFlow(testCtx(t), t, f.deps(), f.runInput(fl))
+
+	if got := res.Report.Resources[0].Label; got == "" || strings.Contains(got, secretV) {
+		t.Errorf("label %q", got)
+	}
+}
+
+func TestCleanup_Given_a_run_that_named_no_environment_Then_the_saved_run_names_the_one_it_used(t *testing.T) {
+	// Before: it was saved blank, so a later removal went to whatever the default environment was by then.
+	f := newFixture(t)
+	fl := cleanupFlow(t, f, "never", flowNode("ok", "log", "value", "done"))
+	f.lookup.user = model.Settings{"defaults.environment": "local"}
+	in := f.runInput(fl)
+	in.Env = ""
+
+	_, res := runFlow(testCtx(t), t, f.deps(), in)
+
+	if res.Report.Env != "local" || len(res.Report.Resources) != 3 {
+		t.Fatalf("env %q resources %+v", res.Report.Env, res.Report.Resources)
+	}
+}
+
+func TestPruneRuns_Given_an_old_report_that_lists_something_not_removed_Then_it_is_kept(t *testing.T) {
+	// Before: the report was pruned with the rest, and the ledger lost the only record of what was left behind.
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"1.json": `{"status":"passed","resources":[{"state":"pending"}]}`,
+		"2.json": `{"status":"passed","resources":[{"state":"cleaned"}]}`,
+		"3.json": `{"status":"passed"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err := pruneRuns(dir, 1, 0, reportStatus, removeUnlessOwed)
+
+	left, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil || len(left) != 2 || filepath.Base(left[0]) != "1.json" || filepath.Base(left[1]) != "3.json" {
+		t.Fatalf("left %v err %v", left, err)
 	}
 }

@@ -1,0 +1,16 @@
+id: 01JA000000000000000000001C
+name: Create a NATS stream
+description: Asks JetStream for the stream FLOWI over the subjects flowi.>. Asking again for the same stream succeeds.
+versions:
+  "1":
+    async:
+      protocol: nats
+      server: "{{env.nats_url}}"
+      channel: $JS.API.STREAM.CREATE.FLOWI
+      send:
+        body:
+          json: |
+            {"name": "FLOWI", "subjects": ["flowi.>"]}
+      receive:
+        count: 1
+        timeout: 5s

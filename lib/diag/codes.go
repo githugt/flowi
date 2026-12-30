@@ -99,6 +99,11 @@ const (
 	CodeGraphQLSubscription Code = "FLW-GQL-002"
 	CodeGraphQLEndedEarly   Code = "FLW-GQL-003"
 
+	// CodeReplayNotPlayed: the recording of a replay has no answer for this call, so it was not run.
+	CodeReplayNotPlayed Code = "FLW-RPL-001"
+	// CodeReplayNoLive: a collection opened from a run bundle does nothing that reaches the real network or a data file.
+	CodeReplayNoLive Code = "FLW-RPL-002"
+
 	CodeOutcome Code = "FLW-OUT-001"
 
 	CodeExportLossy Code = "FLW-EXPORT-001"
@@ -154,6 +159,7 @@ const (
 	CodeWriteMovePath      Code = "FLW-WRITE-006"
 	CodeWriteFolderPath    Code = "FLW-WRITE-007"
 	CodeWriteAuthName      Code = "FLW-WRITE-008"
+	CodeWriteLinkedOutside Code = "FLW-WRITE-009"
 
 	CodeContractBroken  Code = "FLW-CONTRACT-001"
 	CodeContractInput   Code = "FLW-CONTRACT-002"
@@ -405,6 +411,9 @@ func codeTable() map[Code]codeInfo {
 
 		CodeGraphQLEndedEarly: {w, "the server ended the subscription after {got} of {want} events" + hintMarker + "the step passed with the events it got; set the receive count to what the server sends, or check that the subscription is the one you meant"},
 
+		CodeReplayNoLive:    {e, "this collection was opened from a run bundle, so nothing in it connects to a real server or reads a data file" + hintMarker + "open the collection it came from, or copy the request into a collection of your own"},
+		CodeReplayNotPlayed: {e, "the recording has no answer for {request}, so the replay did not run it: running it would reach the real network or a data file" + hintMarker + "make a new bundle from a run that got this far, or open the collection it came from"},
+
 		CodeExportLossy:       {w, `node "{node}" ({type}) has no Arazzo equivalent and was left out`},
 		CodeServeSchedule:     {e, `schedule "{name}": {detail}`},
 		CodeServeToken:        {e, "trigger token: {detail} — hint: flowi serve tokens ls lists the tokens; flowi serve tokens new <name> makes one"},
@@ -444,6 +453,7 @@ func codeTable() map[Code]codeInfo {
 		CodeWriteMovePath:      {e, `cannot move or rename to "{path}": {detail}` + hintMarker + "choose a name that is not used yet, without .. or a leading slash"},
 		CodeWriteAuthName:      {e, `cannot name the authentication "{name}": {detail}` + hintMarker + "use letters, digits, '.', '_' or '-', for example partner-api"},
 		CodeWriteFolderPath:    {e, `cannot use the folder "{path}": {detail}` + hintMarker + "check the folder is still there, under requests or flows"},
+		CodeWriteLinkedOutside: {e, "{file} was not changed: a link takes it outside the collection" + hintMarker + "replace the link with a real folder or file in the collection"},
 		CodeWriteChangedOnDisk: {e, "{file} changed on disk since it was opened, so saving would overwrite that change" + hintMarker + "load the file again, or save with the overwrite option to keep your version"},
 
 		CodeContractBroken:  {w, "{reader} reads {read} from {request} version {version}, which {source} does not contain"},

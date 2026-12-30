@@ -167,3 +167,17 @@ func TestImport_should_keep_file_paths_literal(t *testing.T) {
 		t.Fatalf("part %v", part)
 	}
 }
+
+// Before: --form-string was read as -F, so text starting with @ became a file, and a quoted file name kept its quotes.
+func TestImport_Given_form_string_or_a_quoted_file_name_Then_each_is_read_as_curl_reads_it(t *testing.T) {
+	r, _ := Import([]byte("curl https://x/u --form-string 'a=@not-a-file' -F 'f=@\"one,two.txt\";type=text/plain'\n"), "p.txt")
+
+	parts := r.Requests[0].Versions[0].Body.Multipart
+	if len(parts) != 2 || parts[0].Value != "@not-a-file" {
+		t.Fatalf("%+v", parts)
+	}
+	file, ok := parts[1].Value.([]model.Field)
+	if !ok || file[0].Value != "one,two.txt" {
+		t.Fatalf("file %+v", parts[1].Value)
+	}
+}

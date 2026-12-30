@@ -1,13 +1,10 @@
 # Sign up and verify
 
-This page is a notebook: Markdown with blocks you can run. It walks through the first calls of the user-creation
-example, one kind of block at a time. Run a block with its **Run** button, or the whole page with **Run all**. Opening it
-sends nothing, and the demo server on your own machine answers every call.
+This page is a notebook: Markdown with blocks you can run. It walks through the first calls of the user-creation example, one kind of block at a time. Run a block with its **Run** button, or the whole page with **Run all**. Opening it sends nothing, and the demo server on your own machine answers every call.
 
 ## 1. Log in
 
-A block runs a request. Exchange an email and password for an access token. The password comes from the environment, so
-only the email is asked for. The block is named `login`, so the blocks below can use what it leaves.
+A block runs a request. Exchange an email and password for an access token. The password comes from the environment, so only the email is asked for. The block is named `login`, so the blocks below can use what it leaves.
 
 ```flowi
 name: login
@@ -21,8 +18,7 @@ assert:
 
 ## 2. Verify the account
 
-Confirm the account with the code. The token and subject come from the `login` block above; the code is any value, as
-the demo server accepts one.
+Confirm the account with the code. The token and subject come from the `login` block above; the code is any value, as the demo server accepts one.
 
 ```flowi
 name: verify
@@ -36,8 +32,7 @@ expect: 204
 
 ## 3. Run a flow
 
-A block can also run a whole flow. This one is the shared login flow the bigger flows use as a subflow, so its steps
-are listed under the result. It gives back a token and a subject, as the request does.
+A block can also run a whole flow. This one is the shared login flow the bigger flows use as a subflow, so its steps are listed under the result. It gives back a token and a subject, as the request does.
 
 ```flowi
 name: session
@@ -48,8 +43,7 @@ inputs:
 
 ## 4. Ask with GraphQL
 
-A GraphQL request is a block like any other: the form asks for the name the query is sent with, and the response shows
-what the demo server saw. The Advanced view adds the checks.
+A GraphQL request is a block like any other: the form asks for the name the query is sent with, and the response shows what the demo server saw. The Advanced view adds the checks.
 
 ```flowi
 name: hello
@@ -63,10 +57,6 @@ assert:
 
 ## Try it
 
-Change the email, or set `expect` to `401` on the first block and run it again to see a failed check. Use the cog on a
-block to run it in another environment or version. In the Advanced view each block also shows its checks. `flowi
-notebook new` makes a page like this one from the requests and flows you pick.
+Change the email, or set `expect` to `401` on the first block and run it again to see a failed check. Use the cog on a block to run it in another environment or version. In the Advanced view each block also shows its checks. `flowi notebook new` makes a page like this one from the requests and flows you pick.
 
-Messages (WebSocket, MQTT and the like), database queries and gRPC calls are blocks in the same way: add a request of
-that kind to the collection and pick it with **Add block**. The example collection has none of them because they need a
-broker, a database or a gRPC server of their own.
+Requests that are not plain HTTP are blocks in the same way: the page `other-protocols` runs a GraphQL query and a subscription. A message request (WebSocket, MQTT and the like), a database query or a gRPC call is picked with **Add block** too; the example has none of them because they need a broker, a database or a gRPC server of their own.

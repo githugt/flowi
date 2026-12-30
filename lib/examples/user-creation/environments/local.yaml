@@ -4,3 +4,6 @@ vars:
   password:
     secret: true
   verify_wait: 10ms
+  postgres_url: postgres://flowi:flowi@127.0.0.1:5433/flowi?sslmode=disable
+  nats_url: nats://127.0.0.1:4222
+  localstack_url: http://127.0.0.1:4566

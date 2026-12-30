@@ -59,9 +59,14 @@ func skipSet(ids []string) map[string]bool {
 // its outputs (written once into the frame), NodeFinished.
 func (r *runner) runNode(ctx context.Context, f *frame, n model.Node) nodeResult {
 	path := f.path(n.ID)
+	stopped := r.stopBefore(ctx, f, n, path) // before the step's time starts
 	start := r.deps.Clock()
 	r.emit(NodeStarted{RunID: r.runID, Path: path, Parent: f.parentPath, Lane: f.lane, Node: n.ID, Type: string(n.Type), Name: n.Name, Depth: f.depth, At: start})
-	res := r.execNode(ctx, f, n, path)
+	// Before: a step held when the run was stopped still ran, and one that needs no network passed.
+	res := nodeResult{status: StatusCancelled}
+	if !stopped {
+		res = r.execNode(ctx, f, n, path)
+	}
 	if res.outputs != nil {
 		f.outputs.put(n.ID, res.outputs)
 	}
@@ -132,7 +137,9 @@ func (r *runner) execNode(ctx context.Context, f *frame, n model.Node, path stri
 // attempt runs the node once, under its timeout.
 func (r *runner) attempt(ctx context.Context, f *frame, n model.Node, path string, run nodes.Runner) nodeResult {
 	nodeCtx := ctx
-	if n.Timeout > 0 {
+	// A debugger holds steps for as long as a person likes, so it does not count against the time limit of a loop or
+	// branch around them.
+	if n.Timeout > 0 && (r.deps.Before == nil || !isContainer(n.Type)) {
 		var cancel context.CancelFunc
 		nodeCtx, cancel = context.WithTimeoutCause(ctx, n.Timeout, errNodeTimeout)
 		defer cancel()

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,5 +150,24 @@ func TestJSONPath_should_follow_names_and_indexes_and_refuse_the_rest(t *testing
 		if got != want.out || ok != want.ok {
 			t.Errorf("%s: got %q %v want %q %v", in, got, ok, want.out, want.ok)
 		}
+	}
+}
+
+// Before: a flow's script read a value an earlier request had kept from the environment, so it was sent empty.
+func TestGenerate_Given_a_flow_whose_request_keeps_a_value_Then_the_next_step_reads_it_from_that_response(t *testing.T) {
+	c := model.Collection{Requests: []model.Request{
+		{Meta: model.Meta{ID: "R1"}, Path: "make", Versions: []model.RequestVersion{{Label: "1", Method: "POST", URL: "https://api.test/orders",
+			Extract: []model.Extraction{{Name: "order_id", From: "body", Path: "$.id", Keep: model.KeepCollection}, {Name: "own", From: "body", Path: "$.id", Keep: model.KeepRequest}}}}},
+		{Meta: model.Meta{ID: "R2"}, Path: "pay", Versions: []model.RequestVersion{{Label: "1", Method: "POST", URL: "https://api.test/orders/{{order_id}}/pay?x={{own}}"}}},
+	}}
+	f := model.Flow{Nodes: []model.Node{req("make", "make"), req("pay", "pay")}}
+
+	res := Generate(Source{Title: "the flow", Collection: c, Flow: &f})
+
+	if !strings.Contains(res.Script, "orders/${nodes.make.order_id}/pay") {
+		t.Errorf("the kept value is not carried:\n%s", res.Script)
+	}
+	if !slices.Equal(res.EnvVars, []string{"own"}) {
+		t.Errorf("a value kept for its own request only is not carried: env %v", res.EnvVars)
 	}
 }

@@ -94,7 +94,8 @@ Defaults are the narrowest that is useful:
   removed from every tool's schema, so it also costs no tokens. Another collection is `out_of_scope`.
 - **Environments are an allowlist** (`--allow-env staging,local`; default: the workspace's default environment only;
   `--allow-env '*'` for all). A send or run, a notebook run and a drift check with any other environment is
-  `out_of_scope` and lists the allowed ones. Environments are listed by name and variable names only, never values.
+  `out_of_scope` and lists the allowed ones. Responses and runs kept from any other environment are not read out
+  (a kept response says which it came from; one saved before it did is shown). Environments are listed by name and variable names only, never values.
 - **Read-only unless `--allow-writes`.** Without it the author tools, every `*_apply`/`*_edit` tool and `save`/`update`
   arguments are not listed. With it, writes are still two steps: a write tool has `apply` (default `false`) and answers
   with the diff it *would* make; `apply: true` writes. A write checks a `base` revision (a hash of the file) the model
@@ -177,9 +178,11 @@ A read-only review of the merged toolkit found the following. Fixed:
 - `flowi_spec_check` and `flowi_spec_apply` fetch a recorded address and now count against the rate limit; a source name that
   resolves to a private address is refused.
 
+Later: the fetch of a recorded address follows a redirect only on the same host and port (or http to https), since the
+private-network check covers the address as written. Addresses the person types (import, sync) still follow redirects.
+
 Known and left for a decision:
 
-- A redirect from an allowed spec source may lead to another host (the fetch follows up to 10 redirects, https to http blocked).
 - Calls refused by argument validation (including `read_only` for a gated argument) happen before the guard and are not in the audit log; the audit file has no size cap.
 - Session send history (`flowi_explain`, `flowi_diff`) is bounded by count, not by bytes.
 - `flowi_create` and `flowi_edit` with `apply` do not compare against the preview the person saw, only against the base revision; with writes on, a model can write a request to any URL and send it (secrets stay held back by the engine's host check).

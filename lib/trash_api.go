@@ -16,6 +16,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/names"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 	"github.com/githugt/flowi/lib/workspace"
@@ -277,6 +278,11 @@ func relativeExisting(root string, candidates ...string) []string {
 func (w *Workspace) trashFiles(c model.Collection, kind, name, path string, files []string, origin model.ID) (TrashedItem, error) {
 	item := TrashedItem{ID: string(w.newID()), Kind: kind, Name: name, Path: path, Collection: origin, TrashedAt: time.Now().UTC(), Files: files}
 	dir := filepath.Join(w.trashDir(), item.ID)
+	for _, rel := range files { // all are checked before any goes, so none is left half moved
+		if err := rootpath.Removable(filepath.Join(c.Root, filepath.FromSlash(rel))); err != nil {
+			return TrashedItem{}, err
+		}
+	}
 	for _, rel := range files {
 		to := filepath.Join(dir, "files", filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
@@ -499,10 +505,18 @@ func (fa Trash) Restore(id string) (string, error) {
 	}
 	tree, _ := item.tree() // readTrashed has vetted the kind
 	path := freeRestoredPath(c.Root, tree, item.Path, item.Kind)
+	destination := func(rel string) string {
+		return filepath.Join(c.Root, filepath.FromSlash(strings.Replace(rel, tree+"/"+item.Path, tree+"/"+path, 1)))
+	}
+	for _, rel := range item.Files { // all are checked before any goes, so none is left half restored
+		if err := rootpath.Removable(destination(rel)); err != nil {
+			return "", err
+		}
+	}
 	var restored []string
 	for _, rel := range item.Files {
 		from := filepath.Join(w.trashDir(), id, "files", filepath.FromSlash(rel))
-		to := filepath.Join(c.Root, filepath.FromSlash(strings.Replace(rel, tree+"/"+item.Path, tree+"/"+path, 1)))
+		to := destination(rel)
 		if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
 			return "", fmt.Errorf("restoring %s: %w", rel, err)
 		}
@@ -613,6 +627,9 @@ func (fa Trash) DeleteFolder(collection model.ID, tree, path string) (TrashedIte
 	item := TrashedItem{ID: string(w.newID()), Kind: TrashFolder, Name: filepath.Base(path), Path: path, Tree: tree, Collection: c.Manifest.ID,
 		CollectionName: c.Manifest.Name, TrashedAt: time.Now().UTC(), Files: files}
 	to := filepath.Join(w.trashDir(), item.ID, "files", tree, filepath.FromSlash(path))
+	if err := rootpath.Removable(dir); err != nil {
+		return TrashedItem{}, err
+	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
 		return TrashedItem{}, fmt.Errorf("making room in the trash: %w", err)
 	}

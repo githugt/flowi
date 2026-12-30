@@ -44,6 +44,9 @@ type callbackResult struct {
 // Goroutine ownership: the callback server runs in one goroutine started and
 // stopped here; it is closed before this returns.
 func (o *oauth2) authorizationCode(ctx context.Context) (token, error) {
+	if o.env.Offline {
+		return token{}, errors.New("oauth2 auth: a replay does not sign anyone in")
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:"+o.redirectPort)
 	if err != nil {
 		return token{}, fmt.Errorf("oauth2 auth: listening for the redirect: %w", err)

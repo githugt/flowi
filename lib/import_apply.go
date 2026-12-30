@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/store"
 )
 
@@ -54,6 +55,9 @@ func (fa Imports) ApplyReport(p ImportPlan, o ApplyOptions) (ImportReport, error
 		return ImportReport{}, err
 	}
 	for _, file := range removals {
+		if err := rootpath.Removable(file); err != nil {
+			return ImportReport{}, err
+		}
 		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return ImportReport{}, fmt.Errorf("removing %s: %w", file, err)
 		}

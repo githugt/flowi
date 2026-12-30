@@ -22,6 +22,9 @@ var ErrTemplatedServer = errors.New("the server is written with a template, so i
 func (fa Sending) DataFileTables(ctx context.Context, collection model.ID, driver, server string) ([]dataset.TableInfo, error) {
 	w := fa.w
 
+	if err := w.refuseInReplay(collection); err != nil {
+		return nil, err
+	}
 	if strings.Contains(server, "{{") {
 		return nil, ErrTemplatedServer
 	}

@@ -194,7 +194,7 @@ func TestReport_Given_a_request_kind_When_sent_Then_runs_the_request_with_the_re
 	rt.requestOut = Outcome{Status: StatusPassed}
 
 	// Act
-	out := runOutcome(t, reportNode("destination", "run-log", "when", "always"), s)
+	out := runOutcome(t, reportNode("destination", "run-log", "send_when", "always"), s)
 
 	// Assert
 	if len(out.Diags) != 0 || len(rt.requests) != 1 {

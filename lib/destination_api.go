@@ -93,7 +93,7 @@ func (fa Sending) TestDestination(ctx context.Context, collection model.ID, name
 	draft := model.Flow{
 		Meta: model.Meta{Name: "Destination test"},
 		Nodes: []model.Node{{ID: "tell", Type: "report", Params: []model.Field{
-			{Key: "destination", Value: name}, {Key: "when", Value: "always"},
+			{Key: "destination", Value: name}, {Key: "send_when", Value: "always"},
 		}}},
 	}
 	run, err := w.Flows().Try(ctx, collection, draft, RunOptions{Env: env, Trigger: "destination-test", Purpose: engine.PurposeTest})

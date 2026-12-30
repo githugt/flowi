@@ -10,7 +10,7 @@ import (
 func TestRender_Given_markdown_Then_the_html_for_each_block(t *testing.T) {
 	tests := []struct{ name, md, want string }{
 		{"heading", "## Orders", "<h2>Orders</h2>"},
-		{"paragraph joins lines", "one\ntwo", "<p>one\ntwo</p>"},
+		{"a line break stays one", "one\ntwo", "<p>one<br>\ntwo</p>"}, // Before: the lines ran together.
 		{"bold italic code", "**a** *b* `c<d>`", "<p><strong>a</strong> <em>b</em> <code>c&lt;d&gt;</code></p>"},
 		{"link", "[docs](https://example.com/a?b=1&c=2)", `<a href="https://example.com/a?b=1&amp;c=2" rel="noopener noreferrer">docs</a>`},
 		{"list", "- a\n- b", "<ul>\n<li>a</li>\n<li>b</li>\n</ul>"},
@@ -71,5 +71,39 @@ func TestRender_Given_more_than_nine_code_spans_in_a_paragraph_Then_each_comes_b
 		if strings.Count(got, "<code>"+w+"</code>") != 1 {
 			t.Errorf("span %s: %s", w, got)
 		}
+	}
+}
+
+func TestRender_Given_the_wider_markdown_When_rendered_Then_each_piece_is_marked_up(t *testing.T) {
+	// Before: struck out and highlighted text, callouts, nested and task lists showed as typed.
+	cases := []struct{ name, md, want string }{
+		{"struck and marked", "~~old~~ ==new==", "<del>old</del> <mark>new</mark>"},
+		{"underscores and triple", "__a__ _b_ ***c***", "<strong>a</strong> <em>b</em> <strong><em>c</em></strong>"},
+		{"comparisons and snake_case", "a==1 and b==2 user_id_field", "<p>a==1 and b==2 user_id_field</p>"},
+		{"code and escapes keep their marks", "`**x**` \\*y\\*", "<code>**x**</code> *y*"},
+		{"an address keeps its underscores", "[_go_](https://example.test/a_b_c)", `href="https://example.test/a_b_c" rel="noopener noreferrer"><em>go</em></a>`},
+		{"nested list", "- a\n  - b\n    1. c", "<li>a\n<ul>\n<li>b\n<ol>\n<li>c</li>"},
+		{"later start", "4. d", `<ol start="4">`},
+		{"tasks", "- [x] y\n- [ ] n", `<li class="task done"><input type="checkbox" disabled checked> y</li>` + "\n" + `<li class="task"><input type="checkbox" disabled> n</li>`},
+		{"callout", "> [!warning] Careful\n> Text", `<div class="callout c-warn">` + "\n" + `<p class="callout-title"><span aria-hidden="true">⚠</span> Careful</p>` + "\n<p>Text</p>"},
+		{"folding nested callout", "> [!note]\n> > [!tip]- More\n> > hidden", `<details class="callout c-tip">` + "\n" + `<summary class="callout-title">`},
+		{"aligned table", "| a | b |\n|:--|--:|\n| x \\| y | 5 |", `<td>x | y</td><td class="end">5</td>`},
+		{"marked line breaks", "one  \ntwo\\\nthree", "<p>one<br>\ntwo<br>\nthree</p>"},
+		{"item over two lines", "- a\n  more\n- b", "<li>a<br>\nmore</li>"},
+		{"quote over two lines", "> a\n> b", "<p>a<br>\nb</p>"},
+	}
+
+	for _, c := range cases {
+		if got := Render(c.md); !strings.Contains(got, c.want) {
+			t.Errorf("%s: Render(%q) = %q, want it to contain %q", c.name, c.md, got, c.want)
+		}
+	}
+}
+
+func TestRender_Given_deep_nesting_Then_it_stops(t *testing.T) {
+	got := Render(strings.Repeat(">", 40) + " deep")
+
+	if n := strings.Count(got, "<blockquote>"); n > maxDepth+1 {
+		t.Errorf("%d levels of quote", n)
 	}
 }

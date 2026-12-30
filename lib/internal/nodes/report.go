@@ -25,7 +25,7 @@ func reportSpec() Spec {
 		Type: "report", Group: "Output", Summary: "Tell a destination (chat, an incident service, a webhook, a saved request) how the run went.",
 		Params: []Param{
 			{Name: "destination", Kind: ParamString, Required: true, Doc: "The name of a destination of the collection."},
-			{Name: "when", Kind: ParamEnum, Enum: []string{whenFailed, whenPassed, whenAlways}, Doc: "Which runs are reported. Default failed; always for PagerDuty and Opsgenie, so that a pass closes the incident a failure opened."},
+			{Name: "send_when", Kind: ParamEnum, Enum: []string{whenFailed, whenPassed, whenAlways}, Doc: "Which runs are reported. Default failed; always for PagerDuty and Opsgenie, so that a pass closes the incident a failure opened."},
 			{Name: "only", Kind: ParamString, Doc: "Report only failures of these kinds, separated by commas: " + strings.Join(notify.Kinds(), ", ") + ". Default every kind."},
 			{Name: "of", Kind: ParamString, Doc: `"run" (default) or the id of an earlier node.`},
 		},
@@ -48,7 +48,7 @@ func runReport(ctx context.Context, n model.Node, s *State) Outcome {
 		return failed(n, diag.CodeRunDigestTarget, map[string]string{"node": stepName(s, n.ID), "of": stepName(s, of)})
 	}
 	msg := maskMessage(notify.FromRun(r), s.Masker)
-	if !reportWanted(stringParam(n, "when"), dest.Kind, msg, kinds) {
+	if !reportWanted(stringParam(n, "send_when"), dest.Kind, msg, kinds) {
 		return Outcome{Outputs: map[string]any{"sent": false, "destination": dest.Name}}
 	}
 	if dest.Kind == model.DestRequest {

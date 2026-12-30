@@ -23,6 +23,7 @@ import (
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/credname"
 	"github.com/githugt/flowi/lib/internal/mdhtml"
+	"github.com/githugt/flowi/lib/internal/textredact"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -387,9 +388,9 @@ func bodyText(b model.Body) string {
 		}
 		return strings.Join(parts, "&")
 	case b.Text != "":
-		return b.Text
+		return textredact.Text(b.Text, importers.Redacted)
 	case b.GraphQL != nil:
-		return b.GraphQL.Query
+		return textredact.GraphQL(b.GraphQL.Query, importers.Redacted)
 	case b.File != "":
 		return "(file " + b.File + ")"
 	case len(b.Multipart) > 0:

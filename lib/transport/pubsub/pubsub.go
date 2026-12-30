@@ -48,8 +48,7 @@ func New() Transport { return Transport{} }
 // Credentials; explicit: credentials_json, the JSON itself or a path to it),
 // endpoint (host:port of an emulator, no credentials), ordering_key.
 //
-// Goroutine ownership: a receive starts one pull goroutine; Run cancels it
-// and waits for it before it settles the messages and returns.
+// A receive pulls only while it wants a message (see package pull).
 func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Result, error) {
 	started := op.Now()
 	projectID, err := projectOf(op.Server)
@@ -134,13 +133,13 @@ func sentMessage(op transport.Operation, id string) *transport.Message {
 func pull(ctx context.Context, client *ps.Client, op transport.Operation, ownID string) ([]transport.Message, error) {
 	api := client.SubscriptionAdminClient
 	name := subscriptionName(client.Project(), op.Channel)
-	pump := func(ctx context.Context, book *shared.Book[string], in chan<- transport.Message) error {
-		return pullLoop(ctx, api, name, ownID, op.Now, book, in)
+	fetch := func(ctx context.Context, book *shared.Book[string]) ([]transport.Message, error) {
+		return pullOnce(ctx, api, name, ownID, op.Now, book)
 	}
 	settle := func(ctx context.Context, kept, others []string) error {
 		return settleAcks(ctx, api, name, kept, others)
 	}
-	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, pump, settle)
+	return shared.Collect(ctx, *op.Receive, func(m transport.Message) string { return m.HeaderValue("message_id") }, fetch, settle)
 }
 
 func subscriptionName(project, channel string) string {
@@ -150,32 +149,27 @@ func subscriptionName(project, channel string) string {
 	return "projects/" + project + "/subscriptions/" + channel
 }
 
-// pullLoop pulls until ctx ends, holding each message's ack id; the error is
-// a failed pull, never the end of the run.
-func pullLoop(ctx context.Context, api *vkit.SubscriptionAdminClient, name, ownID string, now func() time.Time,
-	book *shared.Book[string], in chan<- transport.Message) error {
-	for ctx.Err() == nil {
-		resp, err := api.Pull(ctx, &pubsubpb.PullRequest{Subscription: name, MaxMessages: pullBatch})
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return fmt.Errorf("pulling from %s: %w", name, err)
-		}
-		for _, rm := range resp.GetReceivedMessages() {
-			m := rm.GetMessage()
-			book.Hold(m.GetMessageId(), rm.GetAckId())
-			if m.GetMessageId() == ownID {
-				continue
-			}
-			select {
-			case in <- received(m, now()):
-			case <-ctx.Done():
-				return nil
-			}
+// pullOnce is one Pull call: it holds each message's ack id and returns those that are not the run's own.
+func pullOnce(ctx context.Context, api *vkit.SubscriptionAdminClient, name, ownID string, now func() time.Time,
+	book *shared.Book[string]) ([]transport.Message, error) {
+	// The request is cancelled when the receive ends but is not given its deadline: gRPC would send that to the service,
+	// whose own "deadline exceeded" can arrive just before the receive's timeout and be taken for a failed pull.
+	call, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	defer context.AfterFunc(ctx, cancel)()
+	resp, err := api.Pull(call, &pubsubpb.PullRequest{Subscription: name, MaxMessages: pullBatch})
+	if err != nil {
+		return nil, fmt.Errorf("pulling from %s: %w", name, err)
+	}
+	var messages []transport.Message
+	for _, rm := range resp.GetReceivedMessages() {
+		m := rm.GetMessage()
+		book.Hold(m.GetMessageId(), rm.GetAckId())
+		if m.GetMessageId() != ownID {
+			messages = append(messages, received(m, now()))
 		}
 	}
-	return nil
+	return messages, nil
 }
 
 // settleAcks acknowledges the ack ids kept and nacks (a zero ack deadline)

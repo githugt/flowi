@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/internal/reimport"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 
 	"github.com/goccy/go-yaml"
 
@@ -131,6 +132,9 @@ func (fa Specs) PreviewOverlay(t RequestTarget, v model.RequestVersion) (Overlay
 func (fa Specs) ApplyOverlay(p OverlayPlan, chosen []int) error {
 	doc := p.document(chosen)
 	if len(doc.Actions) == 0 {
+		if err := rootpath.Removable(p.Spec.Edits); err != nil {
+			return err
+		}
 		if err := os.Remove(p.Spec.Edits); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("removing %s: %w", p.Spec.Edits, err)
 		}

@@ -44,6 +44,7 @@ type frame struct {
 	// and lane say where the frame sits for NodeStarted events.
 	prefix, parentPath, lane string
 	depth                    int
+	nest                     int // how many loops, branches and groups of its flow the frame sits in
 	// loop is the turn of the nearest enclosing batch or run_till this frame sits in, for loop_control; nil
 	// outside a loop. Frames of conditions and parallels inside the body share it.
 	loop *loopTurn
@@ -85,6 +86,7 @@ func newRootFrame(fs *flowScope, jar *httpx.Jar) *frame {
 func (f *frame) child(l nodes.Lane, jar *httpx.Jar, containerPath string) *frame {
 	c := *f
 	c.parentPath, c.lane = containerPath, l.Label
+	c.nest++
 	if strings.HasPrefix(l.Label, "[") {
 		c.prefix = containerPath + l.Label + "/"
 	} else {
@@ -164,6 +166,21 @@ func (o *outputs) put(id string, v map[string]any) {
 		panic("engine: outputs of node " + id + " written twice")
 	}
 	o.byID[id] = v
+}
+
+// change sets values among the outputs of a finished node, wherever its layer is; a node that has none is left alone.
+func (o *outputs) change(id string, values map[string]any) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if have, ok := o.byID[id].(map[string]any); ok {
+		next := maps.Clone(have) // events and reports hold the old map
+		maps.Copy(next, values)
+		o.byID[id] = next
+		return
+	}
+	if o.parent != nil {
+		o.parent.change(id, values)
+	}
 }
 
 // snapshot merges every layer, nearer layers winning.

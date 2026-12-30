@@ -601,3 +601,25 @@ func TestMockApply_Given_examples_that_hold_a_secret_or_a_literal_credential_The
 		t.Errorf("held %s", data)
 	}
 }
+
+// Before: the recorded address was checked against private networks, and a redirect then led anywhere.
+func TestSpecCheck_Given_the_recorded_address_redirects_to_another_server_Then_it_is_not_followed(t *testing.T) {
+	reached := 0
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached++
+		_, _ = w.Write(newerPetstore(t))
+	}))
+	t.Cleanup(other.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/elsewhere?token=fake-query-token", http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	e := newSpecsEnv(t, MCPOptions{})
+	writeSpecFile(t, filepath.Join(e.root, "descriptions", keptName+specSourceSuffix), srv.URL+"/petstore.yaml\n")
+
+	_, f := e.call("flowi_spec_check", `{}`)
+
+	if f == nil || reached != 0 || !strings.Contains(f.Message, "redirect") || strings.Contains(f.Text(), "fake-query-token") {
+		t.Fatalf("the other server was reached %d time(s): %+v", reached, f)
+	}
+}

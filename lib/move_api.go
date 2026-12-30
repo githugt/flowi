@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 )
@@ -170,6 +171,11 @@ func (fa Collections) MoveFolder(collection model.ID, tree, from, to string) err
 	if err := requireFree(diag.CodeWriteMovePath, dst, to); err != nil {
 		return err
 	}
+	for _, end := range []string{src, dst} {
+		if err := rootpath.Removable(end); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { //nolint:gosec // collection directories are normally world-readable
 		return fmt.Errorf("creating %s: %w", filepath.Dir(dst), err)
 	}
@@ -185,6 +191,9 @@ func (fa Collections) MoveFolder(collection model.ID, tree, from, to string) err
 func (w *Workspace) deleteFolder(collection model.ID, tree, path string) error {
 	c, dir, err := w.folderDir(diag.CodeWriteFolderPath, collection, tree, path)
 	if err != nil {
+		return err
+	}
+	if err := rootpath.Removable(dir); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(dir); err != nil {

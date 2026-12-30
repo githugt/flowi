@@ -68,6 +68,10 @@ func (r *runner) execute(ctx context.Context, c call) outcome {
 		x.sendAndCheck(ctx, chain.Post)
 	}
 	out := x.outcome()
+	// Before: a run stopped between two pre-hooks left the request reading "passed", though nothing was sent.
+	if ctx.Err() != nil && out.record == nil && out.status != StatusFailed && out.status != StatusError {
+		out.status = StatusCancelled
+	}
 	// After outcome() has let go of the lock: the scope takes it too.
 	out.outcomes = matchOutcomes(x.outcomeList(), out.status, x.checkScope(true))
 	return out
@@ -75,6 +79,10 @@ func (r *runner) execute(ctx context.Context, c call) outcome {
 
 // sendAndCheck is everything after the pre-hooks: what the version's family does.
 func (x *execution) sendAndCheck(ctx context.Context, post []HookRef) {
+	if x.r.deps.Offline && !x.playable() {
+		x.playBack(ctx, post)
+		return
+	}
 	x.exchange().send(ctx, post)
 }
 
@@ -92,6 +100,7 @@ func (x *execution) sendHTTP(ctx context.Context, post []HookRef) {
 	x.warnIfDeprecated()
 	x.extractOutputs()
 	x.checkExpect()
+	x.checkRemoved()
 	x.checkAssertions()
 	x.checkTrace(ctx)
 	x.checkGraphQLErrors(b.bodyText)
@@ -204,6 +213,9 @@ func (x *execution) renderWith() (map[string]any, diag.List) {
 		if err != nil {
 			diags = append(diags, templateFailure("with value "+k+" of "+x.c.request.Path, err)...)
 		}
+	}
+	for k, v := range x.c.literal {
+		out[k] = v
 	}
 	return out, diags
 }
@@ -546,6 +558,9 @@ func (x *execution) save() {
 	if !names.AllValid(string(x.c.collection.Manifest.ID), string(x.c.request.ID), x.version.Label) {
 		x.r.addSaved(nil, fmt.Errorf("not saving the response of %s: its id or version label is not a plain name", x.c.request.Path))
 		return
+	}
+	if x.record != nil {
+		x.record.Env = x.env.name
 	}
 	files, err := saveRecord(x.record, x.saveDir(), x.savePolicy(), x.r.secrets.current())
 	x.r.addSaved(files, err)

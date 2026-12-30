@@ -465,6 +465,9 @@ func (m *mcpTools) buildBlock(c model.Collection, a notebookEditArgs, kind strin
 		b = *old
 	}
 	b.Index, b.Line, b.Problem = 0, 0, ""
+	if old != nil {
+		b.Number = old.Number // where the page counts from is the page's, whatever the block now runs
+	}
 	values := map[string]string(nil)
 	if same {
 		values = old.With

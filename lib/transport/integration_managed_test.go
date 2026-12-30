@@ -169,3 +169,32 @@ func TestServiceBus_against_the_emulator(t *testing.T) {
 		t.Fatalf("send %v receive %v received %v", sendErr, err, bodies(got.Received))
 	}
 }
+
+// Before: the receive asked for ten messages however many it wanted; the others arrived after it had what it asked for
+// and stayed locked until their lock ran out.
+func TestServiceBus_Given_three_messages_When_one_is_received_Then_the_other_two_can_be_received_at_once(t *testing.T) {
+	connection := address("FLOWI_TEST_SERVICEBUS", "")
+	if connection == "" {
+		t.Skip("set FLOWI_TEST_SERVICEBUS to the emulator's connection string (see the servicebus profile of the compose file)")
+	}
+	binding := map[string]string{"auth": "explicit", "connection_string": connection}
+	receive := func(count int, timeout time.Duration) ([]transport.Message, error) {
+		res, err := servicebus.New().Run(t.Context(), transport.Operation{
+			Channel: "flowi-it", Binding: binding, Receive: &transport.Receive{Count: count, Timeout: timeout}})
+		return res.Received, err
+	}
+	_, _ = receive(-1, 3*time.Second) // empty the queue of anything an earlier run left
+	for _, body := range []string{"a", "b", "c"} {
+		if _, err := servicebus.New().Run(t.Context(), transport.Operation{
+			Channel: "flowi-it", Binding: binding, Send: &transport.Message{Body: []byte(body)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first, firstErr := receive(1, 20*time.Second)
+	rest, restErr := receive(2, 10*time.Second)
+
+	if firstErr != nil || restErr != nil || len(first) != 1 || len(rest) != 2 {
+		t.Fatalf("first %v %v, rest %v %v", firstErr, bodies(first), restErr, bodies(rest))
+	}
+}

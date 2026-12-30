@@ -5,6 +5,7 @@ package flowi
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -107,6 +108,19 @@ func asyncFile(w *Workspace) string {
 	return filepath.Join(w.Collections().List()[0].Root, filepath.FromSlash(store.GeneratedAsyncDescription))
 }
 
+// dropAsyncRequests deletes every message request of the mounted collection, for a test that starts with none.
+func dropAsyncRequests(t *testing.T, w *Workspace) {
+	t.Helper()
+	c := w.Collections().List()[0]
+	for _, r := range c.Requests {
+		if slices.ContainsFunc(r.Versions, func(v model.RequestVersion) bool { return v.Async != nil }) {
+			if err := w.Requests().Delete(RequestTarget{Collection: c.Manifest.ID, Request: r.ID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func saveAsync(t *testing.T, w *Workspace, path string, a *model.Async) RequestTarget {
 	t.Helper()
 	c := w.Collections().List()[0]
@@ -124,6 +138,7 @@ func saveAsync(t *testing.T, w *Workspace, path string, a *model.Async) RequestT
 
 func TestSaveRequest_should_write_the_asyncapi_description_for_async_requests_only(t *testing.T) {
 	w := demoWorkspace(t)
+	dropAsyncRequests(t, w) // the example has its own, which would keep the description
 	if _, err := os.Stat(asyncFile(w)); !os.IsNotExist(err) {
 		t.Fatalf("no async request yet, but %v", err)
 	}
@@ -141,6 +156,7 @@ func TestSaveRequest_should_write_the_asyncapi_description_for_async_requests_on
 
 func TestSaveRequest_should_remove_the_asyncapi_description_when_no_async_request_is_left(t *testing.T) {
 	w := demoWorkspace(t)
+	dropAsyncRequests(t, w) // the example has its own, which would keep the description
 	target := saveAsync(t, w, "orders/placed", &model.Async{Protocol: "ws", Server: "ws://h", Channel: "c", Send: &model.AsyncSend{}})
 	_, r, _ := w.requestFor(target)
 	r.Versions = []model.RequestVersion{{Label: "1", Method: "GET", URL: "http://x"}}

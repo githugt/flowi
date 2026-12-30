@@ -64,3 +64,29 @@ func TestWorkbench_Given_a_statement_that_writes_Then_it_is_refused_and_no_store
 		t.Errorf("write: %v; read after: %+v %v", err, after, err2)
 	}
 }
+
+func TestWorkbench_Given_a_saved_response_When_built_from_choices_Then_it_is_described_and_answered_from_the_file(t *testing.T) {
+	// Before: the list offered responses with no rows to ask about, and columns showed only after a statement had run.
+	w := demoWorkspace(t)
+	target := sendAndPin(t, w)
+	var choice WorkbenchChoice
+	for _, c := range w.Responses().WorkbenchChoices() {
+		if c.Ref.Target == target && c.Ref.Name == "last" {
+			choice = c
+		}
+	}
+	src := []WorkbenchSource{{Ref: choice.Ref, Name: "login"}}
+
+	tables, err := w.Responses().Describe(src)
+	if err != nil || choice.Rows != 1 || len(tables) != 1 || len(tables[0].Columns) == 0 || len(tables[0].Kinds) != len(tables[0].Columns) {
+		t.Fatalf("choice rows %d, tables %+v, err %v", choice.Rows, tables, err)
+	}
+	column := tables[0].Columns[0]
+
+	statement, got, err := w.Responses().Build(t.Context(), src, WorkbenchQuestion{From: "login", Show: []WorkbenchShow{{Func: "count"}},
+		Where: []WorkbenchCondition{{Column: "login." + column, Op: "present"}}}, 0)
+
+	if err != nil || !strings.HasPrefix(statement, "SELECT COUNT(*)") || len(got.Rows) != 1 {
+		t.Errorf("statement %q, rows %v, err %v", statement, got.Rows, err)
+	}
+}

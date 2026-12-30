@@ -4,6 +4,7 @@ package flowi
 
 import (
 	"cmp"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -60,6 +61,15 @@ func (w *Workspace) writesOfFlow(c model.Collection, f model.Flow) []FlowWrite {
 				if what, ok := requestWrites(all, c, f, n.Request); ok {
 					out = append(out, FlowWrite{Step: n.ID, Request: requestLabel(all, c, n.Request.Request), What: what, Via: via})
 				}
+			case n.Type == "cleanup" || n.Type == "paginate" || n.Type == "probe":
+				// Before: what these steps send was not listed, so a protected environment did not ask about it.
+				if what, ref, ok := namedWrites(all, c, f, n); ok {
+					out = append(out, FlowWrite{Step: n.ID, Request: requestLabel(all, c, ref), What: what, Via: via})
+				}
+			case n.Type == "fetch" || n.Type == "webhook":
+				if what, url, ok := callWrites(n); ok {
+					out = append(out, FlowWrite{Step: n.ID, Request: url, What: what, Via: via})
+				}
 			case n.Subflow != nil:
 				sc, sf, ok := findFlowRef(all, c, n.Subflow.Flow)
 				if ok && !visiting[sf.File] {
@@ -76,6 +86,40 @@ func (w *Workspace) writesOfFlow(c model.Collection, f model.Flow) []FlowWrite {
 	visiting[f.File] = true
 	walk(c, f, f.Nodes, "")
 	return out
+}
+
+// namedWrites says how the request a Clean up, Page through or Probe step names writes, if it does. A Clean up step
+// that only lists what was made (never) sends nothing.
+func namedWrites(all []model.Collection, c model.Collection, f model.Flow, n model.Node) (string, model.Ref, bool) {
+	name, _ := sites.ParamValue(n, "request").(string)
+	if name == "" || n.Type == "cleanup" && sites.ParamValue(n, "remove_when") == "never" {
+		return "", model.Ref{}, false
+	}
+	for _, ref := range []model.Ref{{Path: name}, {ID: model.ID(name)}} {
+		if what, ok := requestWrites(all, c, f, &model.RequestCall{Request: ref}); ok {
+			return what, ref, true
+		}
+	}
+	return "", model.Ref{}, false
+}
+
+// callWrites says how a Fetch or Webhook step writes, by its method (GET for a Fetch and POST for a Webhook unless it
+// says), and the URL as written. A method that is only known when the run renders it is assumed to write.
+func callWrites(n model.Node) (what, url string, ok bool) {
+	method, _ := sites.ParamValue(n, "method").(string)
+	if method == "" && n.Type == "webhook" {
+		method = http.MethodPost
+	}
+	switch m := strings.ToUpper(method); m {
+	case "", http.MethodGet, http.MethodHead, http.MethodOptions:
+		return "", "", false
+	default:
+		if strings.Contains(m, "{{") {
+			m = "an HTTP call"
+		}
+		url, _ = sites.ParamValue(n, "url").(string)
+		return m, url, true
+	}
 }
 
 // requestWrites says how the request a node sends writes, if it does.

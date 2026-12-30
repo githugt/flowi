@@ -170,8 +170,8 @@ func TestNotebooks_Given_existing_and_missing_Then_save_create_and_read_say_so(t
 	if !errors.Is(errExists, ErrNotebookExists) || !errors.Is(errMissing, ErrNoNotebook) {
 		t.Errorf("exists %v missing %v", errExists, errMissing)
 	}
-	// the demo collection ships a notebook of its own (first-login); the one saved here comes after it
-	if errList != nil || len(list) != 2 || list[0].Name != "first-login" || list[1].Name != "sign-in" || list[1].Blocks != 2 || list[1].Problems != 0 || list[1].Rel != "notebooks/sign-in.md" {
+	// the demo collection ships three notebooks of its own (first-login, other-protocols, services); the one saved here comes after them
+	if errList != nil || len(list) != 4 || list[0].Name != "first-login" || list[1].Name != "other-protocols" || list[2].Name != "services" || list[3].Name != "sign-in" || list[3].Blocks != 2 || list[3].Problems != 0 || list[3].Rel != "notebooks/sign-in.md" {
 		t.Errorf("list %+v %v", list, errList)
 	}
 	if errRead != nil || len(page.Blocks) != 2 || page.Blocks[0].Target != "auth/login" || page.Blocks[0].Name != "login" || page.Blocks[1].Line != 15 {
@@ -241,7 +241,7 @@ func TestExportsDocsOf_Given_only_notebooks_Then_the_site_has_no_request_or_flow
 			index = string(f.Data)
 		}
 	}
-	if !slices.Equal(paths, []string{"index.html", "notebooks/first-login.html", "notebooks/sign-in.html"}) {
+	if !slices.Equal(paths, []string{"index.html", "notebooks/first-login.html", "notebooks/other-protocols.html", "notebooks/services.html", "notebooks/sign-in.html"}) {
 		t.Errorf("pages %v", paths)
 	}
 	if strings.Contains(index, "requests/") || strings.Contains(index, "flows/") || !strings.Contains(index, "notebooks/sign-in.html") {
@@ -298,7 +298,7 @@ func TestNotebooks_Given_a_notebook_in_a_folder_Then_it_is_listed_read_and_run_b
 	for _, n := range list {
 		names = append(names, n.Name)
 	}
-	if errList != nil || !slices.Equal(names, []string{"first-login", "guides/start/first", "sign-in"}) {
+	if errList != nil || !slices.Equal(names, []string{"first-login", "guides/start/first", "other-protocols", "services", "sign-in"}) {
 		t.Errorf("list %v %v", names, errList)
 	}
 	if errRead != nil || len(page.Blocks) != 2 || page.Name != "guides/start/first" {

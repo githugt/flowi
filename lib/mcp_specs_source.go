@@ -141,7 +141,7 @@ func parseSourceURL(line, where string) (specSource, *mcp.Failure) {
 // and time-out, or the recorded file.
 func (m *mcpTools) readSource(ctx context.Context, root string, src specSource) ([]byte, *mcp.Failure) {
 	if src.URL != "" {
-		data, _, err := FetchImportSource(ctx, src.URL)
+		data, _, err := fetchRecordedSource(ctx, src.URL)
 		if err != nil {
 			return nil, m.sourceFailure(src, err)
 		}

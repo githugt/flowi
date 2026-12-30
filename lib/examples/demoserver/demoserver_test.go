@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/examples/demoserver"
 	yamlcodec "github.com/githugt/flowi/lib/internal/codec/yaml"
@@ -336,5 +338,50 @@ func TestGraphQL_should_answer_a_subscription_over_a_websocket(t *testing.T) {
 	}
 	if len(broken.Received) != 1 || !strings.Contains(string(broken.Received[0].Body), `"errors"`) {
 		t.Errorf("broken %v", broken.Received)
+	}
+}
+
+// Before: the demo server had no event stream, so the example had no Server-Sent Events request to try.
+func TestEvents_Given_a_client_When_it_reads_the_stream_Then_it_gets_three_ticks_and_the_end(t *testing.T) {
+	srv := httptest.NewServer(demoserver.Handler(demoserver.Options{Password: "pw"}))
+	defer srv.Close()
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/events", nil)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+
+	if err != nil || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("%v %q", err, resp.Header.Get("Content-Type"))
+	}
+	if strings.Count(string(body), "event: tick\n") != 3 || !strings.Contains(string(body), `data: {"tick":3}`) {
+		t.Errorf("stream %q", body)
+	}
+}
+
+// Before: the demo server had no WebSocket but GraphQL's, so the example had no WebSocket request to try.
+func TestSocket_Given_an_open_connection_When_a_message_is_sent_Then_it_comes_back(t *testing.T) {
+	srv := httptest.NewServer(demoserver.Handler(demoserver.Options{Password: "pw"}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, srv.URL+"/ws", nil) //nolint:bodyclose // the library closes it
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.CloseNow() }()
+
+	for _, message := range []string{"one", "two"} {
+		if err := c.Write(ctx, websocket.MessageText, []byte(message)); err != nil {
+			t.Fatal(err)
+		}
+		_, got, err := c.Read(ctx)
+
+		if err != nil || string(got) != message {
+			t.Fatalf("got %q %v, want %q", got, err, message)
+		}
 	}
 }

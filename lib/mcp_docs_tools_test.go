@@ -117,7 +117,7 @@ func TestNotebook_Given_notebooks_Then_the_list_has_problems_first_and_pages(t *
 
 	items := out["items"].([]any)
 	first := items[0].(map[string]any)
-	if first["name"] != "broken" || first["problems"] != float64(1) || out["total"] != float64(3) || out["next_cursor"] == nil {
+	if first["name"] != "broken" || first["problems"] != float64(1) || out["total"] != float64(5) || out["next_cursor"] == nil {
 		t.Errorf("out = %v", out)
 	}
 	next := mustCall(t, tools, "flowi_notebook", `{"limit":1,"cursor":"`+out["next_cursor"].(string)+`"}`)
@@ -632,5 +632,17 @@ func TestDocsPreview_Given_many_problems_Then_the_result_is_paged(t *testing.T) 
 
 	if len(out["items"].([]any)) != 1 || out["next_cursor"] == nil || out["omitted"] == nil {
 		t.Errorf("out = %v", out)
+	}
+}
+
+func TestNotebookEdit_Given_a_block_that_sets_its_number_When_it_is_replaced_Then_the_number_stays(t *testing.T) {
+	// Before: n/a. A block had no number of its own to lose.
+	page := strings.Replace(signInNotebook, "name: login\n", "number: 7\nname: login\n", 1)
+	tools, _, _, file := docsToolsOver(t, page, MCPOptions{AllowWrites: true})
+
+	mustCall(t, tools, "flowi_notebook_edit", `{"notebook":"sign-in","op":"replace","cell":1,"target":"auth/login","as":"first","apply":true,"base":"`+docsRevisionOf(page)+`"}`)
+
+	if got, _ := os.ReadFile(file); !strings.Contains(string(got), "number: 7\nname: first\n") {
+		t.Errorf("got %q", got)
 	}
 }

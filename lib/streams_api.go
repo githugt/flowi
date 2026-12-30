@@ -5,6 +5,7 @@ package flowi
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/credname"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 	"github.com/githugt/flowi/lib/vault"
@@ -68,8 +70,10 @@ type CapturedMessage struct {
 	Partition int32
 	Offset    int64
 	Headers   map[string]string
-	// Body is the message as text. A secret the run knows is masked, which is also what Forward sends.
-	Body string
+	// Body is the message as text, or in base64 when Binary. A secret the run knows is masked, which is also what
+	// Forward sends.
+	Body   string
+	Binary bool
 }
 
 // Capture is what a capture listened to.
@@ -171,6 +175,9 @@ func (fa Streams) listens(target RequestTarget) bool {
 
 func capturedFrom(seq int, m engine.RecordMessage) CapturedMessage {
 	c := CapturedMessage{Seq: seq, At: m.At, Type: m.Type, Key: m.Key, Partition: m.Partition, Offset: m.Offset, Body: m.Body.Text}
+	if m.Body.Base64 != "" {
+		c.Body, c.Binary = m.Body.Base64, true
+	}
 	if len(m.Headers) > 0 {
 		c.Headers = make(map[string]string, len(m.Headers))
 		for _, h := range m.Headers {
@@ -180,10 +187,17 @@ func capturedFrom(seq int, m engine.RecordMessage) CapturedMessage {
 	return c
 }
 
-// captureColumns are the columns of a capture file, which Replay reads back.
+// captureColumns are the columns every capture file has, which Replay reads back.
 func captureColumns() []string {
 	return []string{"seq", "at", "type", "key", "partition", "offset", "headers", "body"}
 }
+
+// encodingColumn says how the body of a row is written: "base64" for a binary message, else "". Files written before
+// messages could be binary do not have it.
+const (
+	encodingColumn = "encoding"
+	encodingBase64 = "base64"
+)
 
 // Save writes messages as a capture file inside the collection (a CSV, as Capture writes with Into): for messages that
 // were kept some other way, or changed after they were captured. into is relative to the collection's folder and is
@@ -196,14 +210,18 @@ func (fa Streams) Save(collection model.ID, into string, msgs []CapturedMessage)
 	}
 	var buf bytes.Buffer
 	cw := csv.NewWriter(&buf)
-	_ = cw.Write(captureColumns())
+	_ = cw.Write(append(captureColumns(), encodingColumn))
 	for _, m := range msgs {
 		headers := map[string]string{}
 		for k, v := range m.Headers {
 			headers[k] = shownHeader(k, v)
 		}
 		hj, _ := json.Marshal(headers)
-		_ = cw.Write([]string{strconv.Itoa(m.Seq), m.At.UTC().Format(time.RFC3339Nano), m.Type, m.Key, strconv.Itoa(int(m.Partition)), strconv.FormatInt(m.Offset, 10), string(hj), shownBody(m.Body)})
+		body, encoding := shownBody(m.Body), ""
+		if m.Binary {
+			body, encoding = shownBinary(m.Body), encodingBase64
+		}
+		_ = cw.Write([]string{strconv.Itoa(m.Seq), m.At.UTC().Format(time.RFC3339Nano), m.Type, m.Key, strconv.Itoa(int(m.Partition)), strconv.FormatInt(m.Offset, 10), string(hj), body, encoding})
 	}
 	cw.Flush()
 	if err := cw.Error(); err != nil {
@@ -223,10 +241,28 @@ func shownHeader(name, value string) string {
 	return value
 }
 
+// shownBinary is shownBody for a binary message, which is kept in base64.
+func shownBinary(encoded string) string {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return encoded
+	}
+	clean := shownBody(string(raw))
+	if clean == string(raw) {
+		return encoded
+	}
+	return base64.StdEncoding.EncodeToString([]byte(clean))
+}
+
 // shownBody leaves out the credential-named fields of a JSON message; other messages are as they arrived.
 func shownBody(body string) string {
+	if !json.Valid([]byte(body)) {
+		return body
+	}
 	var v any
-	if json.Unmarshal([]byte(body), &v) != nil {
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber() // an id too large for a float64 is written as it arrived
+	if dec.Decode(&v) != nil {
 		return body
 	}
 	clean, changed := importers.RedactJSON(v)
@@ -249,7 +285,14 @@ func (fa Streams) collectionFile(collection model.ID, rel string) (string, error
 	if !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return "", fmt.Errorf("%q: %w", rel, ErrStreamPath)
 	}
-	return filepath.Join(root, filepath.FromSlash(rel)), nil
+	file := filepath.Join(root, filepath.FromSlash(rel))
+	// A link inside a cloned collection could point anywhere.
+	if _, err := rootpath.Resolve(root, filepath.FromSlash(rel)); errors.Is(err, rootpath.ErrOutside) {
+		return "", fmt.Errorf("%q: %w", rel, ErrStreamPath)
+	} else if err != nil {
+		return "", err
+	}
+	return file, nil
 }
 
 // ReplayOptions say which recorded messages to send, and where.
@@ -438,12 +481,22 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		if strings.Contains(m.Body, vault.Mask) {
+		body := m.Body
+		if m.Binary {
+			raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(m.Body))
+			if err != nil {
+				out.Invalid = append(out.Invalid, ReplayFailure{Seq: m.Seq, Reason: "a binary message is written in base64, and this is not"})
+				progress()
+				continue
+			}
+			body = string(raw)
+		}
+		if strings.Contains(body, vault.Mask) {
 			out.Skipped = append(out.Skipped, m.Seq)
 			progress()
 			continue
 		}
-		if why := to.problemWith(m.Body); why != "" {
+		if why := to.problemWith(body); why != "" {
 			out.Invalid = append(out.Invalid, ReplayFailure{Seq: m.Seq, Reason: why})
 			progress()
 			continue
@@ -453,8 +506,7 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 			progress()
 			continue
 		}
-		with := map[string]string{"payload": m.Body, "key": m.Key, "type": m.Type, "seq": strconv.Itoa(m.Seq)}
-		send, err := fa.w.Sending().Send(ctx, target, SendOptions{Env: o.Env, With: literals(with)})
+		send, err := fa.w.Sending().Send(ctx, target, SendOptions{Env: o.Env, literal: map[string]string{"payload": body, "key": m.Key, "type": m.Type, "seq": strconv.Itoa(m.Seq)}})
 		if err != nil {
 			return out, err
 		}
@@ -474,18 +526,6 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 		progress()
 	}
 	return out, nil
-}
-
-// literals makes values that are read as templates into text that is read as it is: a message may hold {{ }} (a
-// message that is itself a template), which must reach the destination untouched. Each value becomes one string
-// literal.
-func literals(values map[string]string) map[string]string {
-	out := make(map[string]string, len(values))
-	for k, v := range values {
-		quoted, _ := json.Marshal(v)
-		out[k] = "{{ " + string(quoted) + " }}"
-	}
-	return out
 }
 
 // readCapture reads a capture file back.
@@ -526,7 +566,7 @@ func readCapture(file string) ([]CapturedMessage, error) {
 		if seq == 0 {
 			seq = len(out) + 1
 		}
-		out = append(out, CapturedMessage{Seq: seq, Type: get(rec, "type"), Key: get(rec, "key"), Body: get(rec, "body")})
+		out = append(out, CapturedMessage{Seq: seq, Type: get(rec, "type"), Key: get(rec, "key"), Body: get(rec, "body"), Binary: get(rec, encodingColumn) == encodingBase64})
 	}
 	return out, nil
 }

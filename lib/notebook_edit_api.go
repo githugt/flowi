@@ -39,6 +39,8 @@ type NotebookNeed struct {
 
 // NotebookBlockEdit is the form of one block.
 type NotebookBlockEdit struct {
+	// Number is the number the block is shown with, which the blocks below count on from; 0 follows the block above.
+	Number  int
 	Name    string
 	Kind    string // request or flow
 	Target  string // the path of what it runs
@@ -51,7 +53,7 @@ type NotebookBlockEdit struct {
 }
 
 func (e NotebookBlockEdit) block() notebook.Block {
-	b := notebook.Block{Name: e.Name, Env: e.Env, Version: e.Version, Expect: e.Expect, Assert: e.Assert}
+	b := notebook.Block{Number: e.Number, Name: e.Name, Env: e.Env, Version: e.Version, Expect: e.Expect, Assert: e.Assert}
 	values := map[string]string(nil)
 	if len(e.Values) > 0 {
 		values = e.Values

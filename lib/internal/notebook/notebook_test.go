@@ -99,7 +99,7 @@ func TestParse_Given_blocks_that_cannot_run_Then_each_says_why_and_the_others_ar
 		{"names nothing", "```flowi\nwith: {a: 1}\n```", "names no request or flow"},
 		{"names both", "```flowi\nrequest: a\nflow: b\n```", "both a request and a flow"},
 		{"bad yaml", "```flowi\nrequest: [a\n```", "not valid YAML"},
-		{"unknown key", "```flowi\nrequest: a\nwhen: now\n```", "not valid YAML"},
+		{"unknown key", "```flowi\nrequest: a\nwhen: now\n```", "does not know when"},
 		{"bad name", "```flowi\nname: 1x\nrequest: a\n```", "is not a word"},
 		{"flow with with", "```flowi\nflow: f\nwith: {a: 1}\n```", "takes inputs"},
 		{"request with inputs", "```flowi\nrequest: r\ninputs: {a: 1}\n```", "takes with"},

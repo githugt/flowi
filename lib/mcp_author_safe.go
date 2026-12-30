@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/githugt/flowi/lib/internal/credname"
+	"github.com/githugt/flowi/lib/internal/textredact"
 	"github.com/githugt/flowi/lib/mcp"
 )
 
@@ -184,7 +185,8 @@ func checkCredential(where, field, value string) *mcp.Failure {
 }
 
 // checkBodyCredentials reads a body the model wrote: a JSON body is read key by key (a credential-named key with a
-// plain value is refused), a form body parameter by parameter, anything else by the patterns only.
+// plain value is refused), a form body parameter by parameter, an XML body element by element, anything else by the
+// patterns only.
 func checkBodyCredentials(where, body string) *mcp.Failure {
 	if f := checkCredential(where, "", body); f != nil {
 		return f
@@ -192,6 +194,9 @@ func checkBodyCredentials(where, body string) *mcp.Failure {
 	var v any
 	if err := json.Unmarshal([]byte(body), &v); err == nil {
 		return walkJSONCredentials(where, v)
+	}
+	if strings.HasPrefix(strings.TrimSpace(body), "<") && textredact.Text(body, mcpRedacted) != body {
+		return refuseCredential(where, "password")
 	}
 	if strings.Contains(body, "=") && !strings.ContainsAny(body, "\n{") {
 		if q, err := url.ParseQuery(body); err == nil {

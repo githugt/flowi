@@ -164,7 +164,7 @@ func TestOverview_Given_a_typical_collection_Then_it_is_under_1500_bytes_and_nam
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Collection != "User creation" || out.Counts["requests"] != 8 || out.Counts["flows"] != 4 || out.Counts["notebooks"] != 1 {
+	if out.Collection != "User creation" || out.Counts["requests"] != 19 || out.Counts["flows"] != 4 || out.Counts["notebooks"] != 3 {
 		t.Errorf("counts: %+v", out)
 	}
 	if len(out.AllowedEnvs) != 1 || out.AllowedEnvs[0] != "local" {
@@ -232,7 +232,7 @@ func TestFind_Given_more_hits_than_the_limit_Then_it_pages_with_a_cursor_and_say
 	first := x.decode("flowi_find", `{"kind":"request","limit":3}`)
 	second := x.decode("flowi_find", `{"kind":"request","limit":3,"cursor":"`+first["next_cursor"].(string)+`"}`)
 
-	if first["total"] != float64(8) || len(first["items"].([]any)) != 3 || first["omitted"].(map[string]any)["items"] != float64(5) {
+	if first["total"] != float64(19) || len(first["items"].([]any)) != 3 || first["omitted"].(map[string]any)["items"] != float64(16) {
 		t.Errorf("first page: %v", first)
 	}
 	if first["items"].([]any)[0].(map[string]any)["path"] == second["items"].([]any)[0].(map[string]any)["path"] {

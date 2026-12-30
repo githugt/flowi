@@ -94,3 +94,64 @@ func TestBuild_Given_a_notebook_block_with_a_typed_credential_Then_the_page_does
 		t.Errorf("notebook page:\n%s", page)
 	}
 }
+
+// Before: a text body and a GraphQL query were published exactly as written, password and all.
+func TestBuild_Given_a_credential_typed_in_a_text_body_or_a_query_Then_the_page_does_not_show_it(t *testing.T) {
+	text := func(s string) model.Body { return model.Body{Text: s} }
+	query := func(s string) model.Body { return model.Body{GraphQL: &model.GraphQL{Query: s}} }
+	tests := []struct {
+		name string
+		body model.Body
+		kept string // what must still be on the page
+	}{
+		{"form-like text", text("user=ada&password=typed-leak&n=1"), "user=ada"},
+		{"header lines", text("X-Trace: 1\nAuthorization: Bearer typed-leak"), "X-Trace: 1"},
+		{"yaml", text("name: ada\nclient_secret: typed-leak"), "name: ada"},
+		{"private key and session", text("private_key=typed-leak&session=typed-leak&n=2"), "n=2"},
+		{"json as text", text(`{"a": "b", "password": "typed\"-leak"}`), `&#34;a&#34;`},
+		{"xml element", text("<user>ada</user><wsse:Password Type=\"x\">typed-leak</wsse:Password>"), "ada"},
+		{"xml cdata", text("<token><![CDATA[typed-leak]]></token>"), "token"},
+		{"graphql argument", query(`mutation { login(email: "ada@example.com", password: "typed-leak") { id } }`), "ada@example.com"},
+		{"graphql block string", query(`mutation { set(apiKey: """typed-leak""") }`), "apiKey"},
+		{"graphql default", query(`mutation L($password: String = "typed-leak") { login(password: $password) { id } }`), "login(password: $password)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			page := allPages(Build(leakInput(model.RequestVersion{Method: "POST", URL: "https://x/y", Body: tt.body})))
+
+			if strings.Contains(page, "leak") || !strings.Contains(page, tt.kept) {
+				t.Errorf("want the value left out and %q kept:\n%s", tt.kept, page)
+			}
+		})
+	}
+}
+
+// Before: n/a. What names where a value comes from, and what is not a credential, stays as written.
+func TestBuild_Given_templates_types_and_ordinary_names_in_a_body_Then_they_are_shown(t *testing.T) {
+	tests := []struct {
+		name string
+		body model.Body
+		want string
+	}{
+		{"template", model.Body{Text: "password={{secret.pw}}"}, "password={{secret.pw}}"},
+		{"graphql variable types", model.Body{GraphQL: &model.GraphQL{Query: "query Q($token: String!, $password: String) { a(token: $token) }"}}, "$token: String!, $password: String"},
+		{"author", model.Body{Text: "author: ada\n<author>ada</author>"}, "author: ada"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			page := allPages(Build(leakInput(model.RequestVersion{Method: "POST", URL: "https://x/y", Body: tt.body})))
+
+			if !strings.Contains(page, tt.want) {
+				t.Errorf("%q is not shown:\n%s", tt.want, page)
+			}
+		})
+	}
+}
+
+func allPages(pages map[string]string) string {
+	var all strings.Builder
+	for _, page := range pages {
+		all.WriteString(page)
+	}
+	return all.String()
+}

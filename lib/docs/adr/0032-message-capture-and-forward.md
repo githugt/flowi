@@ -20,7 +20,11 @@ and there was no way to send it on, so copying a topic or capturing a queue's tr
   with SQL. Its path is relative to the collection and refused when it leaves it. A credential-named header or JSON field
   is `(redacted)` in it, as in every file Flowi writes into a collection.
 - **Forward sends with another message request** that reads `{{payload}}`, `{{key}}`, `{{type}}` and `{{seq}}`. The
-  values are passed as string literals, so a message holding `{{ }}` arrives as it was and is not rendered.
+  values are used as they are, so a message holding `{{ }}` arrives as it was and is not rendered.
+- **A binary message keeps its bytes.** It is held and written in base64, marked by an `encoding` column (files without
+  the column are all text), and sent as the bytes again. Values are passed to the sending request as they are
+  (`engine.SendInput.Literal`), not as templates, so nothing re-encodes them. Before, a binary message was captured
+  with an empty body.
 - **A message that carries the mask of a secret is not forwarded.** The run masks declared secrets in what it records, so
   forwarding it would send the mask in place of the secret and corrupt the message. It is listed instead.
 - **Forward listens, then sends**, rather than streaming through. That bounds it, keeps the order, makes `--dry` possible and

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/mcp"
 )
 
@@ -112,6 +113,9 @@ func (m *mcpTools) drift(ctx context.Context, raw json.RawMessage) (mcp.Result, 
 		return mcp.Result{}, err
 	}
 	view := map[string]any{"report": rep}
+	if rep.RunStatus != engine.StatusPassed {
+		view["incomplete"] = "the run did not pass (" + string(rep.RunStatus) + "), so not every response was compared: no difference listed does not mean no drift"
+	}
 	if a.Update {
 		changes, err := m.w.Sending().AcceptDrift(rep, nil)
 		if err != nil {

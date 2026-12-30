@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/githugt/flowi/lib/report"
 )
 
 // pruneRuns deletes the oldest report files in dir (one flow's runs folder) beyond keep. Of the ones beyond keep, the
@@ -83,4 +86,19 @@ func reportStatus(file string) string {
 		return ""
 	}
 	return r.Status
+}
+
+// removeUnlessOwed removes a report, unless it lists something a run made and did not remove: the resource ledger reads
+// that from the report, and it is the only record of it.
+func removeUnlessOwed(file string) error {
+	data, err := os.ReadFile(file) //nolint:gosec // file is a name listed from the runs folder, joined to it
+	if err == nil && bytes.Contains(data, []byte(`"resources"`)) {
+		var r struct {
+			Resources []report.Resource `json:"resources"`
+		}
+		if json.Unmarshal(data, &r) == nil && slices.ContainsFunc(r.Resources, func(x report.Resource) bool { return x.State != report.ResourceCleaned }) {
+			return nil
+		}
+	}
+	return os.Remove(file)
 }

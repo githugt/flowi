@@ -1,0 +1,12 @@
+id: 01JA0000000000000000000018
+name: Server-sent ticks
+description: The demo server sends three events named tick and ends the stream.
+versions:
+  "1":
+    async:
+      protocol: sse
+      server: "{{env.base_url}}/events"
+      channel: tick
+      receive:
+        count: 3
+        timeout: 5s

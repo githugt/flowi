@@ -23,14 +23,15 @@ hand from a subflow.
   kind, and what the kind needs. The kinds are `slack`, `teams`, `discord`, `pagerduty`, `opsgenie`, `webhook` and
   `request`. An address and a key are templates that read a secret (`{{secret.slack_hook}}`), so the file holds
   a reference and the value stays in the vault. A destination is validated when the collection is (`FLW-DEST-001`).
-- **A `report` step names a destination.** It is a node in the Output group (`destination`, `when`, `only`, `of`), so
+- **A `report` step names a destination.** It is a node in the Output group (`destination`, `send_when`, `only`, `of`), so
   it is wired, retried and skipped like any step, and the Analyze and CI views see it. It builds a message from the
   run's report so far (`internal/notify`), masks it, and delivers it. A destination that does not exist is
-  `FLW-DEST-002`, found by validation before a run reaches the step.
+  `FLW-DEST-002`, found by validation before a run reaches the step. (`send_when` was first called `when`, which is also every step's run condition; a
+  file with `when: failed`, `passed` or `always` on a Report step is read as `send_when`.)
 - **The status of a run still going is read from its steps.** A report taken inside the run says "running"; the message
   reads failed when a step failed and nothing went on from it, and passed otherwise.
 - **PagerDuty and Opsgenie open on a failure and close on a pass**, keyed on the collection, the flow and the
-  environment, so a repeated failure is one incident and the next pass closes it. For them `when` defaults to `always`;
+  environment, so a repeated failure is one incident and the next pass closes it. For them `send_when` defaults to `always`;
   for the others to `failed`. Closing an alert that is not open is not an error.
 - **`only` limits a report to kinds of failure** (`assertion`, `server`, `client`, `network`, `timeout`, `other`),
   judged from what a step did: an answer in the 500s is `server` even when an assert line then failed on it.

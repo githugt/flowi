@@ -868,7 +868,7 @@
               "request"
             ],
             "properties": {
-              "when": {
+              "remove_when": {
                 "enum": [
                   "always",
                   "failed",
@@ -894,7 +894,7 @@
               "destination"
             ],
             "properties": {
-              "when": {
+              "send_when": {
                 "enum": [
                   "failed",
                   "passed",

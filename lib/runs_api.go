@@ -33,6 +33,9 @@ type RunSummary struct {
 	Started  time.Time
 	Duration time.Duration
 	Nodes    []RunNodeSummary
+	// Owed counts what the run made and did not remove. The report is the only record of it: deleting the run
+	// makes the resource ledger forget it.
+	Owed int
 }
 
 // Counted says the run is a run of the flow itself: not a part of it, a debug segment, a matrix cell or an access or
@@ -114,6 +117,9 @@ func readRunSummary(file string) (RunSummary, bool) {
 			Status     string `json:"status"`
 			DurationMS int64  `json:"duration_ms"`
 		} `json:"nodes"`
+		Resources []struct {
+			State string `json:"state"`
+		} `json:"resources"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil || raw.ID == "" {
 		slog.Warn("a saved run is not a run report and is left out", "Event", "RunParseFailed", "File", file, "Error", err)
@@ -124,6 +130,11 @@ func readRunSummary(file string) (RunSummary, bool) {
 	for _, n := range raw.Nodes {
 		s.Nodes = append(s.Nodes, RunNodeSummary{ID: n.ID, Name: n.Name, Type: n.Type, Status: n.Status,
 			Duration: time.Duration(n.DurationMS) * time.Millisecond})
+	}
+	for _, r := range raw.Resources {
+		if r.State != report.ResourceCleaned {
+			s.Owed++
+		}
 	}
 	return s, true
 }

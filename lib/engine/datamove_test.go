@@ -68,7 +68,7 @@ func TestDataMove_Given_table_rows_When_each_is_posted_with_its_removal_register
 	read := requestNode("read", sel)
 	push := model.Node{ID: "push", Type: "batch", Needs: []string{"read"}, Params: []model.Field{{Key: "over", Value: "{{nodes.read.body.rows}}"}}, Body: []model.Node{
 		requestNode("send", pushReq, model.KeyValue{Key: "id", Value: "{{item.id}}"}),
-		{ID: "undo", Type: "cleanup", Needs: []string{"send"}, Params: []model.Field{{Key: "request", Value: "things/remove"}, {Key: "with", Value: []model.Field{{Key: "id", Value: "{{item.id}}"}}}, {Key: "when", Value: "failed"}}},
+		{ID: "undo", Type: "cleanup", Needs: []string{"send"}, Params: []model.Field{{Key: "request", Value: "things/remove"}, {Key: "with", Value: []model.Field{{Key: "id", Value: "{{item.id}}"}}}, {Key: "remove_when", Value: "failed"}}},
 	}}
 	boom := model.Node{ID: "boom", Type: "assert", Needs: []string{"push"}, Params: []model.Field{{Key: "check", Value: "1 == 2"}}}
 	fl := f.addFlow("push-things", read, push, boom)

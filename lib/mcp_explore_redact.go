@@ -5,11 +5,11 @@ package flowi
 import (
 	"encoding/json"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/credname"
+	"github.com/githugt/flowi/lib/internal/textredact"
 )
 
 // What the explore tools show in place of a credential a file holds in the clear. A reference such as {{secret.token}}
@@ -51,29 +51,9 @@ func redactURL(raw string) string {
 	return base + "?" + strings.Join(parts, "&")
 }
 
-// redactText hides the value of every credential-named field in free text: a form body (password=x), a JSON-looking
-// text ("token": "x") or a header block (Authorization: x). A value that is a {{reference}} stays.
-func redactText(text string) string {
-	if text == "" {
-		return text
-	}
-	re := regexp.MustCompile(`(?i)(["']?[A-Za-z0-9_.-]*(?:token|secret|passw|pwd|api[-_]?key|apikey|auth|credential|jwt|signature)[A-Za-z0-9_.-]*["']?\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|(?:\{\{[^}\n]*\}\}|[^&,;}\s"'])(?:\{\{[^}\n]*\}\}|[^&,;}\n])*)`)
-	return re.ReplaceAllStringFunc(text, func(m string) string {
-		parts := re.FindStringSubmatch(m)
-		if len(parts) != 3 || importers.HasVar(parts[2]) || strings.Trim(parts[2], `"'`) == "" {
-			return m
-		}
-		// "Authorization" and "author" share a prefix: a name the credential rule does not know is left alone.
-		name := strings.Trim(strings.TrimRight(strings.TrimSpace(parts[1]), ":= \t"), `"'`)
-		if !credname.Sensitive(name) {
-			return m
-		}
-		if strings.HasPrefix(parts[2], `"`) {
-			return parts[1] + `"` + mcpRedacted + `"`
-		}
-		return parts[1] + mcpRedacted
-	})
-}
+// redactText hides the value of every credential-named field in free text: a form body, a JSON-looking text, a header
+// block or XML. A value that is a {{reference}} stays.
+func redactText(text string) string { return textredact.Text(text, mcpRedacted) }
 
 // redactDefinition returns v, a decoded definition (what a request or flow file says), with every credential value
 // replaced by (redacted): a field named like a credential, a credential in a URL, a JSON body's credential fields and

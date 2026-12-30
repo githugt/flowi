@@ -249,7 +249,8 @@ Remember how to remove what an earlier step created; the run removes it when it 
 |---|---|---|---|
 | `request` | string | yes | The path of the request that removes it (a DELETE, a cancel). |
 | `with` | map of templates |  | The values that request is sent with, read now: {id: "{{nodes.create.body.id}}"}. Read now, so a loop registers one cleanup for each item. |
-| `when` | one of `always`, `failed`, `never` |  | When the run removes it: always (default), only when the run did not pass, or never (it is only listed in the resource ledger, to be removed later). |
+| `remove_when` | one of `always`, `failed`, `never` |  | When the run removes it: always (default), only when the run did not pass (failed), or never (it is only listed in the resource ledger, to be removed later). |
+| `headers` | map of templates |  | Headers for that request, such as a token from an earlier step, read now. They are not saved with the run, so an entry that had them can only be removed while the run goes. |
 | `label` | string |  | What it is, for the ledger. Default: the name of this step. |
 
 ## Output
@@ -292,7 +293,7 @@ Tell a destination (chat, an incident service, a webhook, a saved request) how t
 | Parameter | Kind | Required | Notes |
 |---|---|---|---|
 | `destination` | string | yes | The name of a destination of the collection. |
-| `when` | one of `failed`, `passed`, `always` |  | Which runs are reported. Default failed; always for PagerDuty and Opsgenie, so that a pass closes the incident a failure opened. |
+| `send_when` | one of `failed`, `passed`, `always` |  | Which runs are reported. Default failed; always for PagerDuty and Opsgenie, so that a pass closes the incident a failure opened. |
 | `only` | string |  | Report only failures of these kinds, separated by commas: assertion, server, client, network, timeout, other. Default every kind. |
 | `of` | string |  | "run" (default) or the id of an earlier node. |
 

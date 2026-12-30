@@ -889,3 +889,20 @@ func TestRun_should_read_collection_variables_in_a_flow(t *testing.T) {
 		t.Fatalf("run %s (%v)", res.Status, res.Diags)
 	}
 }
+
+func TestSend_Given_the_response_is_kept_Then_it_says_which_environment_it_came_from(t *testing.T) {
+	// Before: n/a. A saved response did not say, so a reader could not be held to the environments it is allowed.
+	f := newFixture(t)
+	in := f.input(f.addRequest("x", get("/status/201")))
+	in.Save = "last"
+
+	res, _ := f.send(in)
+
+	if len(res.Saved) == 0 {
+		t.Fatalf("nothing saved: %+v", res)
+	}
+	data, err := os.ReadFile(res.Saved[0])
+	if err != nil || !strings.Contains(string(data), `"env": "local"`) {
+		t.Fatalf("%v %s", err, data)
+	}
+}

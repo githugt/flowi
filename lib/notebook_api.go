@@ -25,6 +25,7 @@ import (
 	"github.com/githugt/flowi/lib/internal/credname"
 	"github.com/githugt/flowi/lib/internal/mdhtml"
 	"github.com/githugt/flowi/lib/internal/notebook"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 )
@@ -61,14 +62,17 @@ type NotebookInfo struct {
 
 // NotebookBlock is one live block of a notebook.
 type NotebookBlock struct {
-	Index   int
-	Line    int // of its opening fence, from 1
-	Name    string
-	Kind    string // request or flow
-	Target  string // the path it runs
-	Problem string // why it cannot run, "" when it can
-	Env     string
-	Version string
+	Index int
+	// Number is what the block is shown with: one more than the block above, unless it says number: (StartsAt).
+	Number   int
+	StartsAt int // what the block writes as number:, 0 for none
+	Line     int // of its opening fence, from 1
+	Name     string
+	Kind     string // request or flow
+	Target   string // the path it runs
+	Problem  string // why it cannot run, "" when it can
+	Env      string
+	Version  string
 	// Values are the request's with or the flow's inputs, as written.
 	Values map[string]string
 	Expect string
@@ -254,12 +258,17 @@ func pageOf(name, text string) NotebookPage {
 	for _, sg := range nb.Segments() {
 		page.Parts = append(page.Parts, NotebookPart{Text: sg.Text, Block: sg.Block, Saved: sg.Saved})
 	}
+	number := 0
 	for _, b := range nb.Blocks() {
 		values := b.With
 		if b.Flow != "" {
 			values = b.Inputs
 		}
-		page.Blocks = append(page.Blocks, NotebookBlock{Index: b.Index, Line: b.Line, Name: b.Name, Kind: b.Kind(), Target: b.Target(), Problem: b.Problem,
+		number++
+		if b.Number > 0 {
+			number = b.Number
+		}
+		page.Blocks = append(page.Blocks, NotebookBlock{Index: b.Index, Number: number, StartsAt: b.Number, Line: b.Line, Name: b.Name, Kind: b.Kind(), Target: b.Target(), Problem: b.Problem,
 			Env: b.Env, Version: b.Version, Values: values, Expect: b.Expect, Assert: b.Assert})
 	}
 	return page
@@ -290,6 +299,11 @@ func (fa Notebooks) Move(collection model.ID, from, to string) error {
 	if there, err := os.Stat(dst); err == nil && !os.SameFile(have, there) {
 		return fmt.Errorf("%q: %w", to, ErrNotebookExists)
 	}
+	for _, end := range []string{src, dst} {
+		if err := rootpath.Removable(end); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 		return fmt.Errorf("making the folder for %s: %w", to, err)
 	}
@@ -308,7 +322,7 @@ func pruneEmptyFolders(dir string, w *Workspace, collection model.ID) {
 	}
 	top := filepath.Join(root, notebooksDir)
 	for dir != top && strings.HasPrefix(dir, top+string(filepath.Separator)) {
-		if os.Remove(dir) != nil { // not empty (or not ours to remove): the folders above are not empty either
+		if rootpath.Removable(dir) != nil || os.Remove(dir) != nil { // not empty (or not ours to remove): the folders above are not empty either
 			return
 		}
 		dir = filepath.Dir(dir)
@@ -521,8 +535,13 @@ func (w *Workspace) runNotebookFlow(ctx context.Context, collection model.ID, b 
 	return out, br, notebook.Lookup{Outputs: outputs}
 }
 
+// requestLine says what a block's request did. A query or a message has no status code, so none is shown.
 func requestLine(rec engine.Record, d time.Duration) string {
-	return fmt.Sprintf("%d %s in %s", rec.Status, rec.Request.Method, d.Round(time.Millisecond))
+	line := fmt.Sprintf("%s in %s", rec.Request.Method, d.Round(time.Millisecond))
+	if rec.Status == 0 {
+		return line
+	}
+	return fmt.Sprintf("%d %s", rec.Status, line)
 }
 
 // maxNotebookBody bounds the body a result keeps: a runbook is not the place to keep a download.
@@ -637,6 +656,12 @@ func (fa Notebooks) HTML(name, text string) string {
 // docStyle is the look of the pages Flowi writes for people outside it: one column, plain type, light or dark by the
 // reader's setting.
 const docStyle = `:root{color-scheme:light dark}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:Canvas;color:CanvasText}` +
-	`main{max-width:60rem;margin:0 auto;padding:2rem 1.25rem}h1,h2,h3{line-height:1.25}pre{overflow:auto;padding:.75rem 1rem;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);border-radius:.4rem;background:color-mix(in srgb,CanvasText 5%,transparent)}` +
-	`code{font:.9em ui-monospace,monospace}blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:.3rem solid color-mix(in srgb,CanvasText 30%,transparent)}` +
-	`table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid color-mix(in srgb,CanvasText 25%,transparent);padding:.3rem .6rem;text-align:left}a{color:LinkText}`
+	`main{max-width:60rem;margin:0 auto;padding:2rem 1.25rem}h1,h2,h3,h4,h5,h6{line-height:1.25}pre{overflow:auto;padding:.75rem 1rem;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);border-radius:.4rem;background:color-mix(in srgb,CanvasText 5%,transparent)}` +
+	// The colours of the app's written text (app.css, --md-*): one per heading level, bold, italics and inline code.
+	`h1{color:light-dark(#a8102f,#ff9db0)}h2{color:light-dark(#8a4200,#ffb787)}h3{color:light-dark(#24611a,#a6e3a1)}h4{color:light-dark(#075e69,#86dbe4)}h5{color:light-dark(#1d4ea8,#a8c6ff)}h6{color:light-dark(#6d319c,#d6baff)}` +
+	`strong{color:light-dark(#9d1c5c,#ffa3ce)}em{color:light-dark(#63389a,#dcbdf7)}del{opacity:.65}mark{background:color-mix(in srgb,#e0a43a 35%,transparent);color:inherit}` +
+	`code{font:.9em ui-monospace,monospace;color:light-dark(#8a3512,#f6c6a0)}pre code{color:inherit}blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:.3rem solid color-mix(in srgb,CanvasText 30%,transparent)}` +
+	`.callout{--tone:light-dark(#0c6780,#5eb0ef);margin:1rem 0;padding:.4rem 1rem;border-left:.3rem solid var(--tone);border-radius:.4rem;background:color-mix(in srgb,var(--tone) 9%,transparent)}` +
+	`.c-tip,.c-example{--tone:light-dark(#6d28d9,#b299fb)}.c-ok{--tone:light-dark(#156b46,#4caf84)}.c-warn{--tone:light-dark(#895306,#e0a43a)}.c-bad{--tone:light-dark(#c62f2f,#ff7b72)}.c-quote{--tone:light-dark(#5b6472,#aab2c0)}` +
+	`.callout-title{font-weight:700;color:var(--tone);margin:.2rem 0}li.task{list-style:none}hr{border:0;border-top:1px solid color-mix(in srgb,CanvasText 25%,transparent)}.mid{text-align:center}.end{text-align:right}` +
+	`table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid color-mix(in srgb,CanvasText 25%,transparent);padding:.3rem .6rem}th:not(.mid,.end),td:not(.mid,.end){text-align:left}a{color:LinkText}`

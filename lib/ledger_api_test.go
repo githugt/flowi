@@ -5,6 +5,7 @@ package flowi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,5 +113,81 @@ func TestCleanUp_Given_an_id_that_is_not_a_run_id_Then_it_is_refused(t *testing.
 
 	if err == nil {
 		t.Fatal("a path was accepted as a run id")
+	}
+}
+
+func TestCleanUp_Given_a_saved_value_that_looks_like_a_template_Then_it_is_sent_as_text_and_never_evaluated(t *testing.T) {
+	// Before: a value a server had answered with, saved for a later removal, was run as a template when the removal was
+	// sent, so an id of {{secret.…}} would have sent that secret to the server.
+	isolateTempDir(t)
+	w := demoWorkspace(t)
+	c := w.Collections().List()[0].Manifest.ID
+	bad := res("bad", "config", report.ResourcePending)
+	bad.With = map[string]string{"id": "{{nothing.here}}", "other": "{{secret.password}}"}
+	saveRun(t, w, c, "F1", "20260101a", time.Now(), []report.Resource{bad})
+
+	got, err := w.Runs().CleanUp(context.Background(), FlowTarget{Collection: c, Flow: "F1"}, "20260101a")
+
+	if err != nil || got.Removed != 1 || got.Failed != 0 {
+		t.Fatalf("result %+v err %v", got, err)
+	}
+}
+
+func TestCleanUp_Given_a_flow_that_is_not_an_id_Then_it_is_refused(t *testing.T) {
+	// Before: only the run id was checked, so the flow could name a folder outside the saved runs.
+	w := demoWorkspace(t)
+
+	_, err := w.Runs().CleanUp(context.Background(), FlowTarget{Collection: w.Collections().List()[0].Manifest.ID, Flow: "../../x"}, "20260101a")
+
+	if err == nil || !strings.Contains(err.Error(), "not a flow id") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestCleanUp_Given_a_run_that_used_an_overlay_the_collection_no_longer_has_Then_nothing_is_sent(t *testing.T) {
+	// Before: the removal was sent without the run's overlay, so to wherever the request points without it, with an id
+	// that was made somewhere else.
+	isolateTempDir(t)
+	w := demoWorkspace(t)
+	c := w.Collections().List()[0].Manifest.ID
+	file := saveRun(t, w, c, "F1", "20260101a", time.Now(), []report.Resource{res("one", "config", report.ResourcePending)})
+	data, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, []byte(strings.Replace(string(data), `"env":"local"`, `"env":"local","overlay":"gone-overlay"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := w.Runs().CleanUp(context.Background(), FlowTarget{Collection: c, Flow: "F1"}, "20260101a")
+
+	if err == nil || !strings.Contains(err.Error(), "gone-overlay") || got.Removed != 0 {
+		t.Fatalf("result %+v err %v", got, err)
+	}
+}
+
+func TestLedger_Given_many_later_runs_Then_an_old_leftover_is_still_listed(t *testing.T) {
+	// Before: only the newest 50 runs of a flow were read, so on a flow that runs often a leftover soon vanished.
+	w := demoWorkspace(t)
+	c := w.Collections().List()[0].Manifest.ID
+	saveRun(t, w, c, "F1", "20260101a", time.Now(), []report.Resource{res("old", "config", report.ResourceFailed)})
+	for i := range 60 {
+		saveRun(t, w, c, "F1", fmt.Sprintf("20260102%03d", i), time.Now(), nil)
+	}
+
+	got, err := w.Runs().Ledger(c)
+
+	if err != nil || len(got) != 1 || got[0].Label != "old" {
+		t.Fatalf("ledger %+v err %v", got, err)
+	}
+}
+
+func TestRunsList_Given_a_run_that_left_things_behind_Then_its_summary_says_how_many(t *testing.T) {
+	// Before: the list said nothing about them, so one run was cleared without a word and the Ledger forgot them.
+	w := demoWorkspace(t)
+	c := w.Collections().List()[0].Manifest.ID
+	saveRun(t, w, c, "F1", "20260101a", time.Now(), []report.Resource{res("one", "config", report.ResourcePending), res("two", "config", report.ResourceFailed), res("done", "config", report.ResourceCleaned)})
+
+	got := w.Runs().List(FlowTarget{Collection: c, Flow: "F1"}, 0)
+
+	if len(got) != 1 || got[0].Owed != 2 {
+		t.Fatalf("runs %+v", got)
 	}
 }

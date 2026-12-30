@@ -21,9 +21,10 @@ const cleanupTimeout = 60 * time.Second
 // cleanupEntry is one thing a run registered for removal. with holds the real values: they are sent from memory,
 // and the report only ever gets the masked text.
 type cleanupEntry struct {
-	res  report.Resource
-	ref  model.Ref
-	with map[string]any
+	res     report.Resource
+	ref     model.Ref
+	with    map[string]any
+	headers map[string]string // never saved: they may be credentials
 }
 
 // ResolveRequest finds a request of this node's collection by its path or id.
@@ -43,7 +44,7 @@ func (rt *nodeRuntime) RegisterCleanup(c nodes.Cleanup) bool {
 		return false
 	}
 	e := &cleanupEntry{
-		ref: ref, with: c.With,
+		ref: ref, with: c.With, headers: c.Headers,
 		res: report.Resource{Step: c.Step, Label: c.Label, Request: ref.Path, When: c.When, State: report.ResourcePending, Secret: c.Secret},
 	}
 	rt.r.mu.Lock()
@@ -86,7 +87,7 @@ func cleanupWanted(when string, status Status) bool {
 
 func (r *runner) removeOne(ctx context.Context, root *frame, e *cleanupEntry) {
 	rt := &nodeRuntime{r: r, f: root, node: model.Node{ID: e.res.Step, Type: "cleanup"}, path: "cleanup/" + e.res.Step}
-	out := rt.Request(ctx, nodes.RequestCall{Ref: e.ref, With: e.with})
+	out := rt.Request(ctx, nodes.RequestCall{Ref: e.ref, With: e.with, Headers: e.headers, Removal: true})
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if out.Status == "" || out.Status == nodes.StatusPassed {
@@ -109,6 +110,8 @@ func (r *runner) resources() []report.Resource {
 	for _, e := range r.cleanups {
 		res := e.res
 		res.With = nodes.CleanupWith(e.with, m)
+		// Before: a label or an error that named a secret was saved, and shown, as it was.
+		res.Label, res.Detail = m.String(res.Label), m.String(res.Detail)
 		out = append(out, res)
 	}
 	return out

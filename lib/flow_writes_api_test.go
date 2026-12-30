@@ -53,6 +53,55 @@ func TestFlowWrites_should_follow_subflows_and_nested_steps(t *testing.T) {
 	}
 }
 
+func TestFlowWrites_Given_a_clean_up_step_Then_what_it_will_send_is_listed_unless_it_is_kept(t *testing.T) {
+	// Before: a protected environment did not ask about the removals a flow sends when it ends.
+	w := demoWorkspace(t)
+	target := flowTargetOf(t, w, "user-creation")
+	_, saved, _ := w.flowFor(target)
+	step := func(id, when string) model.Node {
+		return model.Node{ID: id, Type: "cleanup", Params: []model.Field{{Key: "request", Value: "auth/login"}, {Key: "remove_when", Value: when}}}
+	}
+	draft := saved
+	draft.Nodes = []model.Node{step("gone", "failed"), step("kept", "never")}
+
+	got, err := w.Flows().Writes(target, &draft)
+
+	if err != nil || len(got) != 1 || got[0].Step != "gone" || got[0].Request != "auth/login" || got[0].What != "POST" {
+		t.Errorf("writes %+v %v", got, err)
+	}
+}
+
+func TestFlowWrites_Given_steps_that_send_without_being_request_steps_Then_the_ones_that_change_data_are_listed(t *testing.T) {
+	// Before: a probe that raced a POST, a paged POST and a webhook ran in a protected environment without asking.
+	w := demoWorkspace(t)
+	target := flowTargetOf(t, w, "user-creation")
+	_, saved, _ := w.flowFor(target)
+	step := func(id string, typ model.NodeType, key, value string, more ...model.Field) model.Node {
+		return model.Node{ID: id, Type: typ, Params: append([]model.Field{{Key: key, Value: value}}, more...)}
+	}
+	draft := saved
+	draft.Nodes = []model.Node{
+		step("race", "probe", "request", "auth/login"),
+		step("pages", "paginate", "request", "auth/login"),
+		step("reads", "paginate", "request", "config"),
+		step("tell", "webhook", "url", "https://hooks.example.test/x"),
+		step("look", "fetch", "url", "https://api.example.test/x"),
+		step("drop", "fetch", "url", "https://api.example.test/x/1", model.Field{Key: "method", Value: "delete"}),
+		step("later", "fetch", "url", "https://api.example.test/x", model.Field{Key: "method", Value: "{{vars.m}}"}),
+	}
+
+	got, err := w.Flows().Writes(target, &draft)
+
+	var steps []string
+	for _, g := range got {
+		steps = append(steps, g.Step+" "+g.What)
+	}
+	want := []string{"race POST", "pages POST", "tell POST", "drop DELETE", "later an HTTP call"}
+	if err != nil || !slices.Equal(steps, want) {
+		t.Errorf("writes %q %v", steps, err)
+	}
+}
+
 func TestFlowWrites_Given_a_draft_Then_it_is_the_draft_that_is_read(t *testing.T) {
 	w := demoWorkspace(t)
 	target := flowTargetOf(t, w, "user-creation")

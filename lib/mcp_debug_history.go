@@ -106,11 +106,11 @@ func (d *dbgKit) sendHistory(t RequestTarget, path string) []dbgSend {
 			break
 		}
 		rec, err := d.m.w.Responses().Record(t, s.Version, s.Name)
-		if err != nil || have[rec.ID] {
+		if err != nil || have[rec.ID] || !d.visible(rec.Env) {
 			continue
 		}
 		have[rec.ID] = true // last.json repeats the file of the status it was kept as
-		out = append(out, dbgSend{At: s.At, Saved: true, Record: dbgTrimRecord(&rec), Request: t.Request, Path: path})
+		out = append(out, dbgSend{At: s.At, Env: rec.Env, Saved: true, Record: dbgTrimRecord(&rec), Request: t.Request, Path: path})
 	}
 	return out
 }
@@ -168,7 +168,13 @@ func dbgDocOf(r report.Run) (dbgDoc, error) {
 // runHistory lists the saved runs of flow t that are runs of the flow itself, newest first.
 func (d *dbgKit) runHistory(t FlowTarget) []RunSummary {
 	all := d.m.w.Runs().List(t, dbgRunsKept)
-	return slices.DeleteFunc(all, func(s RunSummary) bool { return !s.Counted() })
+	return slices.DeleteFunc(all, func(s RunSummary) bool { return !s.Counted() || !d.visible(s.Env) })
+}
+
+// visible says whether what was kept from environment env may be read: the server's allowlist, as for a send.
+func (d *dbgKit) visible(env string) bool {
+	c, f := d.m.scope.pinned()
+	return f == nil && d.m.scope.envVisible(c, env)
 }
 
 // loadRun reads a saved run's report.

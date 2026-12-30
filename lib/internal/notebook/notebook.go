@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,9 +41,12 @@ const (
 
 // Block is one live block.
 type Block struct {
-	Index   int    // among the blocks of the page, from 0
-	Line    int    // of its opening fence, from 1
-	Name    string // optional: what a later block calls it
+	Index int    // among the blocks of the page, from 0
+	Line  int    // of its opening fence, from 1
+	Name  string // optional: what a later block calls it
+	// Number is what the block writes as number:, the number it is shown with; the blocks below count on from it. 0 when
+	// it writes none and so follows the block above.
+	Number  int
 	Request string // a request path, or ""
 	Flow    string // a flow path, or ""
 	Env     string
@@ -231,7 +235,15 @@ func closesFence(line, fence string) bool {
 
 var namePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// blockKeys are the keys a block may have. A key outside them is named in the block's problem, so a page written by a
+// later Flowi (with a kind of block this one does not have) says what is wrong.
+var blockKeys = []string{"number", "name", "request", "flow", "env", "version", "with", "inputs", "expect", "assert"} //nolint:gochecknoglobals // a fixed list, never changed
+
+// MaxNumber is the largest number a block may be given.
+const MaxNumber = 9999
+
 type blockYAML struct {
+	Number  any            `yaml:"number"`
 	Name    string         `yaml:"name"`
 	Request string         `yaml:"request"`
 	Flow    string         `yaml:"flow"`
@@ -243,7 +255,27 @@ type blockYAML struct {
 	Assert  []string       `yaml:"assert"`
 }
 
+// unknownKeys are the keys of a block body that no block has, in order; none when the body is not a YAML mapping.
+func unknownKeys(body string) []string {
+	var keys map[string]any
+	if err := yaml.Unmarshal([]byte(body), &keys); err != nil {
+		return nil
+	}
+	var out []string
+	for k := range keys {
+		if !slices.Contains(blockKeys, k) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func readBlock(body string) Block {
+	// Before: a key this version does not have read as "the block is not valid YAML".
+	if unknown := unknownKeys(body); len(unknown) > 0 {
+		return Block{Problem: fmt.Sprintf("this version of Flowi does not know %s in a block; a block has %s", strings.Join(unknown, ", "), strings.Join(blockKeys, ", "))}
+	}
 	var y blockYAML
 	if err := yaml.UnmarshalWithOptions([]byte(body), &y, yaml.Strict()); err != nil {
 		return Block{Problem: "the block is not valid YAML: " + firstLine(err.Error())}
@@ -252,7 +284,17 @@ func readBlock(body string) Block {
 	if y.Expect != nil {
 		b.Expect = strings.TrimSpace(fmt.Sprint(y.Expect))
 	}
+	numberProblem := ""
+	if y.Number != nil {
+		if n, err := strconv.Atoi(fmt.Sprint(y.Number)); err == nil && n >= 1 && n <= MaxNumber {
+			b.Number = n
+		} else {
+			numberProblem = fmt.Sprintf("number: is a whole number from 1 to %d", MaxNumber)
+		}
+	}
 	switch {
+	case numberProblem != "":
+		b.Problem = numberProblem
 	case b.Request == "" && b.Flow == "":
 		b.Problem = "the block names no request or flow to run"
 	case b.Request != "" && b.Flow != "":

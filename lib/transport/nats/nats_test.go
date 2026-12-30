@@ -399,12 +399,43 @@ func TestRun_Given_a_named_consumer_When_the_run_ends_Then_no_message_is_left_in
 			t.Fatal(ierr)
 		}
 		if info.NumAckPending == 0 {
+			// The one message wanted was asked for, and no request is left open for another.
+			if info.NumPending != 2 || info.NumWaiting != 0 {
+				t.Fatalf("pending %d (want 2), requests still open %d (want 0)", info.NumPending, info.NumWaiting)
+			}
 			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("%d messages are still in flight after the run ended", info.NumAckPending)
 		}
 		time.Sleep(10 * time.Millisecond) // polls the in-process NATS server for its ack state; no hook
+	}
+}
+
+func TestRun_Given_a_named_consumer_When_the_receive_times_out_Then_a_later_message_is_not_lost(t *testing.T) {
+	// Before: nothing checked that a receive which ran out of time left no request open to swallow the next message.
+	url := startServer(t, nil)
+	js := makeStream(t, url, "ORDERS", "orders.>")
+	if _, err := js.Publish(t.Context(), "orders.placed", []byte("m1")); err != nil {
+		t.Fatal(err)
+	}
+	op := transport.Operation{
+		Server: url, Channel: "orders.placed", Binding: map[string]string{"stream": "ORDERS", "consumer": "c1", "deliver": "all"},
+		Receive: &transport.Receive{Count: 2, Timeout: 600 * time.Millisecond},
+	}
+
+	first, err1 := nats.New().Run(t.Context(), op)
+	if _, err := js.Publish(t.Context(), "orders.placed", []byte("m2")); err != nil {
+		t.Fatal(err)
+	}
+	op.Receive = &transport.Receive{Timeout: 5 * time.Second}
+	second, err2 := nats.New().Run(t.Context(), op)
+
+	if !errors.Is(err1, transport.ErrTimeout) || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	if a, b := bodies(first.Received), bodies(second.Received); len(a) != 1 || a[0] != "m1" || len(b) != 1 || b[0] != "m2" {
+		t.Fatalf("first %v second %v", a, b)
 	}
 }
 

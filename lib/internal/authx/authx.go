@@ -50,6 +50,8 @@ type Env struct {
 	// HTTP calls token endpoints (OAuth 2.0); nil uses a client with a
 	// timeout of its own.
 	HTTP *http.Client
+	// Offline refuses a grant that needs a person to sign in (a replay).
+	Offline bool
 	// Now is the clock for timestamps and token expiry; nil is time.Now.
 	Now func() time.Time
 	// Tokens caches OAuth 2.0 tokens between sends; nil keeps none.

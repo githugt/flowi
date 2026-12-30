@@ -178,7 +178,7 @@ func grpcurl(r engine.PreviewRequest, t target) string {
 
 func mosquitto(r engine.PreviewRequest, t target) string {
 	host, port := t.hostPort("1883")
-	args := []string{"-h " + shellQuote(host), "-p " + port, "-t " + shellQuote(t.path)}
+	args := []string{"-h " + shellQuote(host), "-p " + shellWord(port), "-t " + shellQuote(t.path)}
 	if t.scheme == "mqtts" || t.scheme == "ssl" {
 		args = append(args, "--capath /etc/ssl/certs")
 	}
@@ -274,7 +274,7 @@ func sqlCommand(f Format, r engine.PreviewRequest, t target) string {
 		return strings.Join([]string{"psql " + shellQuote(r.URL), "-c " + shellQuote(r.Body)}, shellContinuation)
 	case MySQL:
 		host, port := t.hostPort("3306")
-		args := []string{"mysql", "-h " + shellQuote(host), "-P " + port}
+		args := []string{"mysql", "-h " + shellQuote(host), "-P " + shellWord(port)}
 		if user, pass := t.userPass(); user != "" {
 			args = append(args, "-u "+shellQuote(user))
 			if pass != "" {

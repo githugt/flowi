@@ -12,6 +12,7 @@ import (
 
 	"github.com/githugt/flowi/lib/asyncapi"
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/openapi"
 	"github.com/githugt/flowi/lib/specoverlay"
@@ -150,12 +151,18 @@ func (w *Workspace) removeDescription(c model.Collection, l lintable) error {
 		if f == "" {
 			continue
 		}
+		if err := rootpath.Removable(f); err != nil {
+			return err
+		}
 		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("removing %s: %w", f, err)
 		}
 	}
 	dir := filepath.Join(filepath.Dir(l.file), l.name+".files")
 	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		if err := rootpath.Removable(dir); err != nil {
+			return err
+		}
 		if err := os.RemoveAll(dir); err != nil {
 			return fmt.Errorf("removing %s: %w", dir, err)
 		}

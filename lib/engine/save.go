@@ -15,6 +15,8 @@ import (
 
 	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/names"
+	"github.com/githugt/flowi/lib/internal/rootpath"
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/vault"
 )
 
@@ -36,6 +38,7 @@ const (
 // base one: "1" for the plain version, "1--vip" with the overlay vip. Version
 // labels are numbers, so the double hyphen cannot be part of one.
 func ResponseKey(version, overlay string) string {
+	version, overlay = model.PathSafe(version), model.PathSafe(overlay)
 	if overlay == "" {
 		return version
 	}
@@ -147,6 +150,9 @@ func PinExample(rec Record, requestFile, name string) (string, error) {
 		return "", fmt.Errorf("encoding example: %w", err)
 	}
 	file := ExampleFile(requestFile, name)
+	if err := rootpath.Writable(file); err != nil {
+		return "", err
+	}
 	if err := writeFileAtomic(file, append(data, '\n'), sharedFileMode); err != nil {
 		return "", err
 	}

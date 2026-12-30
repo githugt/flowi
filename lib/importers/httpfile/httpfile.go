@@ -23,6 +23,9 @@ var (
 	nameNote    = regexp.MustCompile(`^(?:#|//)\s*@name\s+(\S+)`)
 	headerLine  = regexp.MustCompile(`^([A-Za-z0-9!#$%&'*+.^_` + "`" + `|~-]+)\s*:\s*(.*)$`)
 	nonSlug     = regexp.MustCompile(`[^A-Za-z0-9]+`)
+	// address is what may stand on a line without a method: a URL, a path, a {{variable}} or a host.
+	address = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*://|/|\{\{[^}]+\}\}|\[[0-9A-Fa-f:.]+\]|` +
+		`(?:localhost|[\w-]+(?:\.[\w-]+)+)(?:[:/?#]|$)|[\w-]+:(?:\d+|\{\{))`)
 )
 
 // block is one request's lines and where it starts in the file.
@@ -137,8 +140,8 @@ func requestOf(b block, it *importers.Item) (model.Request, bool) {
 		}
 	}
 	m := requestLine.FindStringSubmatch(strings.TrimSpace(lines[i]))
-	if m == nil {
-		it.Skip("the first line is not a request line (METHOD URL)")
+	if m == nil || (m[1] == "" && !looksLikeAddress(m[2])) {
+		it.Skip("the first line is not a request line (METHOD URL, or an address on its own)")
 		return model.Request{}, false
 	}
 	method, target := strings.ToUpper(m[1]), m[2]
@@ -168,6 +171,14 @@ func requestOf(b block, it *importers.Item) (model.Request, bool) {
 func continuesURL(line string) bool {
 	t := strings.TrimSpace(line)
 	return strings.HasPrefix(t, "?") || strings.HasPrefix(t, "&")
+}
+
+var anyTemplate = regexp.MustCompile(`\{\{[^}]*\}\}`)
+
+// looksLikeAddress reports whether a line without a method is an address. A {{variable}} may stand for any part of a
+// host (api-{{stage}}.example.com).
+func looksLikeAddress(target string) bool {
+	return address.MatchString(target) || address.MatchString(anyTemplate.ReplaceAllString(target, "x"))
 }
 
 // templateAtStart matches a leading {{variable}}, which stands for the origin.

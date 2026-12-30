@@ -179,12 +179,28 @@ func (w *Workspace) setExampleEnvironment(url string) error {
 	if !ok {
 		return errors.New("the demo environment was not created")
 	}
-	env.Vars = []model.EnvVar{
+	env.Vars = append([]model.EnvVar{
 		{Name: "base_url", Value: url},
 		{Name: "password", Value: examplePassword},
 		{Name: "verify_wait", Value: "10ms"},
-	}
+	}, serviceAddresses(env.Vars)...)
 	return w.Environments().Save(env, SaveOptions{})
+}
+
+// serviceAddresses are where the example's `services` notebook looks for the servers it needs, the ones its page says
+// how to start. An address changed in "demo" is kept: opening the example again must not undo it.
+func serviceAddresses(current []model.EnvVar) []model.EnvVar {
+	out := []model.EnvVar{
+		{Name: "postgres_url", Value: "postgres://flowi:flowi@127.0.0.1:5433/flowi?sslmode=disable"}, //nolint:gosec // the made-up password of the throwaway container the notebook page starts
+		{Name: "nats_url", Value: "nats://127.0.0.1:4222"},
+		{Name: "localstack_url", Value: "http://127.0.0.1:4566"},
+	}
+	for i := range out {
+		if j := slices.IndexFunc(current, func(v model.EnvVar) bool { return v.Name == out[i].Name }); j >= 0 {
+			out[i] = current[j]
+		}
+	}
+	return out
 }
 
 // startDemoServer serves the demo API on a free loopback port.

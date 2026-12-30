@@ -43,7 +43,7 @@ func (rt *nodeRuntime) Request(ctx context.Context, c nodes.RequestCall) nodes.O
 	}
 	inner := rt.r.execute(ctx, call{
 		collection: coll, request: req, pinned: c.Version, flowPrefer: rt.f.fs.prefer, withValues: with, hooks: c.Hooks,
-		depth: rt.f.depth, path: rt.path, headers: c.Headers, jar: rt.f.jar, noJar: rt.f.noJar, overlay: overlay,
+		depth: rt.f.depth, path: rt.path, headers: c.Headers, removal: c.Removal, jar: rt.f.jar, noJar: rt.f.noJar, overlay: overlay,
 		conn: connUse{open: c.Open, listen: c.Listen, over: c.Over, closeAfter: c.Close, turn: rt.f.turn}, bodyOver: c.Body, outcomes: c.Outcomes,
 		activeHooks: rt.f.activeHooks,
 	})

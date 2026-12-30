@@ -17,6 +17,9 @@ import (
 func (fa Flows) TryAuth(ctx context.Context, collection model.ID, name, env string) (engine.FlowAuthTrial, error) {
 	w := fa.w
 
+	if err := w.refuseInReplay(collection); err != nil {
+		return engine.FlowAuthTrial{}, err
+	}
 	c, ok := w.loadedCollection(collection)
 	if !ok {
 		return engine.FlowAuthTrial{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})

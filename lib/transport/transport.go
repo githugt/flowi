@@ -229,7 +229,7 @@ func IsText(b []byte) bool { return utf8.Valid(b) }
 // kept; with ErrTimeout or ErrTooLarge it is the partial list. in must be
 // fed by a goroutine the caller stops after Wait returns.
 func Wait(ctx context.Context, r Receive, in <-chan Message, fail <-chan error) ([]Message, error) {
-	return collect(ctx, r, func(ctx context.Context) (Message, error) {
+	return Collect(ctx, r, func(ctx context.Context) (Message, error) {
 		select {
 		case <-ctx.Done():
 			return Message{}, context.Cause(ctx)
@@ -241,10 +241,10 @@ func Wait(ctx context.Context, r Receive, in <-chan Message, fail <-chan error) 
 	})
 }
 
-// collect keeps what next hands over until r is satisfied. next blocks for the
-// next message and returns the error that ends the receive (the context's
+// Collect keeps what next hands over until r is satisfied. next is called only while r wants another message, with a
+// context that ends at r's timeout; it blocks for the next and returns the error that ends the receive (the context's
 // cause, a lost connection).
-func collect(ctx context.Context, r Receive, next func(context.Context) (Message, error)) ([]Message, error) {
+func Collect(ctx context.Context, r Receive, next func(context.Context) (Message, error)) ([]Message, error) {
 	r = r.Normalized()
 	all := r.Count < 0
 	untimed := r.Untimed()

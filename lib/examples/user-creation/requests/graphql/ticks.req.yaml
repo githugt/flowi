@@ -1,0 +1,17 @@
+id: 01JA0000000000000000000016
+name: GraphQL ticks
+description: A GraphQL subscription; the demo server sends three ticks over a WebSocket and then completes.
+versions:
+  "1":
+    method: POST
+    url: "{{env.base_url}}/graphql"
+    body:
+      graphql:
+        query: |
+          subscription S {
+            tick
+          }
+        operation: S
+        receive:
+          count: 3
+          timeout: 5s

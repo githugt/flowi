@@ -26,6 +26,9 @@ func (b Block) YAML() string {
 			fmt.Fprintf(&out, "%s: %s\n", key, scalar(value))
 		}
 	}
+	if b.Number > 0 {
+		fmt.Fprintf(&out, "number: %d\n", b.Number)
+	}
 	line("name", b.Name)
 	line("request", b.Request)
 	line("flow", b.Flow)

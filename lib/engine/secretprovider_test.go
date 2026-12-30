@@ -140,3 +140,24 @@ func TestSelectEnvironment_Given_a_secret_with_a_provider_Then_the_source_is_kep
 		t.Errorf("base source %+v", got)
 	}
 }
+
+// Before: a preview looked a provider secret up even when it was not asked for real values, so looking at a request ran
+// the person's password manager.
+func TestPreviewSend_Given_a_secret_with_a_provider_When_real_values_are_not_asked_for_Then_no_command_runs(t *testing.T) {
+	for name, includeSecrets := range map[string]bool{"masked": false, "real": true} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			f, d := providerFixture(t, func(context.Context, []string) ([]byte, error) {
+				calls.Add(1)
+				return []byte(providerValue), nil
+			})
+			r := f.addRequest("echo", model.RequestVersion{Method: "GET", URL: "{{env.base_url}}/echo/x", Headers: []model.KeyValue{{Key: "X-Token", Value: "{{secret.token}}"}}})
+
+			p := PreviewSend(d, f.input(r), includeSecrets)
+
+			if ran := calls.Load() > 0; ran != includeSecrets || p.Diags.HasErrors() {
+				t.Fatalf("command ran %d times with includeSecrets=%v: %v", calls.Load(), includeSecrets, p.Diags)
+			}
+		})
+	}
+}

@@ -155,8 +155,10 @@ type Record struct {
 	Version       string   `json:"version"`
 	VersionSource string   `json:"version_source"` // pinned | preferred | default | highest
 	// Overlay names the flowi overlay the request was sent with, if any.
-	Overlay   string          `json:"overlay,omitempty"`
-	At        time.Time       `json:"at"`
+	Overlay string    `json:"overlay,omitempty"`
+	At      time.Time `json:"at"`
+	// Env is the environment it was sent in, kept with a saved response: what may be read back depends on it.
+	Env       string          `json:"env,omitempty"`
 	Request   SentRequest     `json:"request"`
 	Status    int             `json:"status"`
 	Proto     string          `json:"proto,omitempty"`
