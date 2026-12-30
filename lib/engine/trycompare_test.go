@@ -73,6 +73,63 @@ func TestTry_Given_a_passing_try_lane_Then_catch_does_not_run(t *testing.T) {
 	}
 }
 
+func TestTry_Given_an_empty_catch_lane_Then_the_failure_is_swallowed_and_the_flow_passes(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	fl := f.addFlow("try-swallow", tryOf("guard",
+		model.Branch{ID: "try", Nodes: []model.Node{failingCheck("boom")}},
+		model.Branch{ID: "catch"},
+	), setValues("after", model.SetValue{Name: "seen", Value: "yes"}))
+
+	// Act
+	events, res := runFlow(testCtx(t), t, f.deps(), f.runInput(fl))
+
+	// Assert
+	guard, _ := finishedNode(events, "guard")
+	_, ranAfter := finishedNode(events, "after")
+	if res.Status != StatusPassed || guard.Outputs["caught"] != true || !ranAfter {
+		t.Fatalf("flow %s, guard %v %v, the step after ran: %v", res.Status, guard.Status, guard.Outputs, ranAfter)
+	}
+}
+
+func TestTry_Given_a_catch_lane_that_fails_too_Then_the_node_and_the_flow_fail_and_finally_still_runs(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	fl := f.addFlow("try-catch-fails", tryOf("guard",
+		model.Branch{ID: "try", Nodes: []model.Node{failingCheck("boom")}},
+		model.Branch{ID: "catch", Nodes: []model.Node{failingCheck("again")}},
+		model.Branch{ID: "finally", Nodes: []model.Node{setValues("tidy", model.SetValue{Name: "done", Value: "yes"})}},
+	))
+
+	// Act
+	events, res := runFlow(testCtx(t), t, f.deps(), f.runInput(fl))
+
+	// Assert
+	guard, _ := finishedNode(events, "guard")
+	_, ranFinally := finishedNode(events, "guard/finally/tidy")
+	if res.Status == StatusPassed || guard.Status == StatusPassed || !ranFinally {
+		t.Fatalf("flow %s, guard %s, finally ran: %v", res.Status, guard.Status, ranFinally)
+	}
+}
+
+func TestTry_Given_a_finally_lane_that_fails_Then_the_node_fails_although_try_passed(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	fl := f.addFlow("try-finally-fails", tryOf("guard",
+		model.Branch{ID: "try", Nodes: []model.Node{setValues("fine", model.SetValue{Name: "a", Value: "1"})}},
+		model.Branch{ID: "finally", Nodes: []model.Node{failingCheck("cleanup-broke")}},
+	))
+
+	// Act
+	events, res := runFlow(testCtx(t), t, f.deps(), f.runInput(fl))
+
+	// Assert
+	guard, _ := finishedNode(events, "guard")
+	if res.Status == StatusPassed || guard.Status == StatusPassed || guard.Outputs["caught"] != false {
+		t.Fatalf("flow %s, guard %s %v", res.Status, guard.Status, guard.Outputs)
+	}
+}
+
 func TestCompare_Given_two_values_Then_equal_ones_pass_and_different_ones_fail_with_the_path(t *testing.T) {
 	f := newFixture(t)
 	fl := f.addFlow("compare", setValues("vals",
