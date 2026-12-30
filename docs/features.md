@@ -381,6 +381,14 @@ makes the pages (`Exports().DocsOf` takes the kinds to include; a site of notebo
 credential-named values stay `(redacted)` here too. It only writes files; hosting them is yours to do.
 A run's report as one HTML page to share is `flowi run <flow> --report html=report.html` (see Reporting); `mermaid=` writes its sequence diagram.
 
+## MCP server
+
+`flowi mcp` works in one collection with the toolsets `explore`, `run`, `quality` (on by default), `specs`, `author` and `docs`,
+and always `flowi_read` for opening large results in parts. It sends and runs only in environments you allow, changes no file
+without `--allow-writes`, limits sends to 60 a minute, keeps results small (a larger one becomes a handle plus an outline),
+returns failures with a code, the nearest names and the next calls, and writes an audit line per call. The full list of tools
+and flags is in `cli/README.md`; the design is ADR 0034.
+
 ## Skills for AI assistants
 
 `flowi mcp` gives an assistant tools, and a model that has only tools tends to guess their order and to repeat a failed call.

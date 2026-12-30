@@ -70,6 +70,9 @@ my-collection/
   such as `flows/hooks/` in the example collection, is only a way to keep things in order.
 - **Deleting or moving requests never touches `descriptions/`.** A document is the source of many requests and is what
   Update and Save work from, so it stays until you remove it from the collection page.
+- **`descriptions/<name>.source`** is optional: one line holding where a description came from, either an `https://` address or
+  a path inside the collection. The MCP tools `flowi_spec_check` and `flowi_spec_apply` read the newer description from it; an
+  address that holds credentials, uses plain http (except on this computer) or points into a private network is refused.
 
 ## The workspace (yours, not committed)
 

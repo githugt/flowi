@@ -62,7 +62,7 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 | `import grpc --reflect <addr>` | Ask a running gRPC server for its services by reflection and create one request per method (`--dry-run` lists them) |
 | `import <kind> <file>` | Bring in OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch, Thunder Client, HAR, `.http` or curl (a URL works; `-` reads standard input), and Mermaid sketches |
 | `export k6 <flow>` or `export k6 --requests <folder>` | Write a flow, or a folder of requests, as a [k6](https://k6.io) script: requests, headers, bodies, variables as `-e` environment variables (secrets as `SECRET_<name>`, never written), extracted values carried between steps, status checks. What k6 cannot say simply becomes a `not exported` comment and is listed on standard error. A handoff to k6, not a load mode |
-| `mcp [--allow-writes]` | An [MCP](https://modelcontextprotocol.io) server on standard input and output with the tools `flowi_send`, `flowi_run_flow`, `flowi_validate`, `flowi_impact` and `flowi_drift` (see below) |
+| `mcp [--collection C] [--toolsets T] [--allow-env E] [--allow-writes]` | An [MCP](https://modelcontextprotocol.io) server on standard input and output, working in one collection, with the toolsets you choose (see below) |
 | `skills list\|show NAME\|install` | The skills that teach an AI assistant the order to use `flowi mcp`'s tools in (explore, run and debug, author, spec sync, notebooks). `install` writes `<dir>/<name>/SKILL.md` (default `.claude/skills` here, `--user` for your home folder, `--dir DIR` for another); a file that differs is never overwritten without `--force` |
 | `export arazzo\|mermaid <flow>` | Write a flow as Arazzo 1.0 or as a Mermaid flowchart for docs |
 | `export openapi\|asyncapi [--collection c] [-o file]` | Write the collection's requests as an OpenAPI description, or its message requests as an AsyncAPI description |
@@ -97,13 +97,42 @@ command is `flowi mcp` (add `--config-dir …` to pick a workspace), for example
 { "mcpServers": { "flowi": { "command": "flowi", "args": ["mcp"] } } }
 ```
 
-Tools: `flowi_send` (send a request), `flowi_run_flow`, `flowi_validate`, `flowi_impact` (what uses a request and whether it
-still fits) and `flowi_drift`. They use the same library, workspace and settings as the other commands. Results are masked
-like any run, and the values of `FLOWI_SECRET_*` are scrubbed again from every result; no tool reveals a secret. By default no
-file of the collection changes (a send keeps no response and learns no schema); `--allow-writes` adds `save` to
-`flowi_send` and `update` to `flowi_drift`. Sending and running call the API for real, and keep their usual history in the
-workspace's data folder. Standard output carries protocol messages only, and a vault that needs a passphrase cannot ask
-for it there: set `FLOWI_VAULT_KEY` or use the keychain. Messages are handled one at a time.
+The server is built to keep an assistant's context small and its reach narrow.
+
+**One collection, allowed environments, read-only.** The tools work in one collection (`--collection`, needed when several
+are mounted). A send or run may use only the environments you allow with `--allow-env` (default: the collection's default
+environment; `'*'` for all); saved runs and responses of other environments are not listed either. No file of the collection
+changes unless you pass `--allow-writes`: without it a send keeps no response, a notebook run learns no schema, and the
+tools that write are unlisted or refuse with `read_only`. `with` values may only fill what a request reads: they cannot
+replace a variable of the environment. Sends and runs are limited to 60 a minute, and each call has a time limit
+(`--call-timeout`). Every call is appended to `mcp-audit.jsonl` in the workspace folder (tool, target, environment, outcome,
+time and size, never a value).
+
+**Toolsets** (`--toolsets`, default `explore,run,quality`; `flowi_read` is always on):
+
+| Toolset | Tools |
+| --- | --- |
+| `explore` | `flowi_overview` (what is here, small), `flowi_find` (by name, tag, method, status), `flowi_get` (one request or flow, summarised), `flowi_history` (saved runs and responses) |
+| `run` | `flowi_send`, `flowi_run_flow`, `flowi_explain` (why a send failed, before reading bodies), `flowi_diff` (against a run that worked, or against the schema) |
+| `quality` | `flowi_validate`, `flowi_impact` (what uses a request, whether it still fits), `flowi_drift` |
+| `specs` | `flowi_spec_check`, `flowi_spec_apply`, `flowi_mock_plan`, `flowi_mock_apply` (the API description's source is the address in `descriptions/<name>.source`) |
+| `author` | `flowi_create`, `flowi_edit` (a preview first; applying needs the revision that was read) |
+| `docs` | `flowi_notebook`, `flowi_notebook_run`, `flowi_notebook_edit` (only with `--allow-writes`), `flowi_docs_preview` |
+
+With the default toolsets the tool list is about 11 KB; all six with writes is about 22 KB.
+
+**Large results.** A result over `--max-output` (12 KB) is not sent whole: it is kept under a handle, with an outline of its
+shape, and `flowi_read` opens the part you need (a JSON Pointer or path, or `offset`/`limit`, or `grep`). Lists come in pages
+with a cursor. A handle that expired says so and how to get it again.
+
+**Errors that help.** A failure has a code (`invalid_arguments`, `not_found`, `ambiguous`, `out_of_scope`, `read_only`,
+`toolset_off`, `needs_confirmation`, `conflict`, `too_large`, `expired_handle`, `rate_limited`, `upstream`, `internal`), the
+nearest valid names, and up to three calls to make next, only of tools that are on.
+
+Results are masked like any run, and the values of `FLOWI_SECRET_*` are scrubbed again from every result; no tool reveals a
+secret. Sending and running call the API for real, and keep their usual history in the workspace's data folder. Standard
+output carries protocol messages only, and a vault that needs a passphrase cannot ask for it there: set `FLOWI_VAULT_KEY` or
+use the keychain. Calls are handled one at a time, in order; a client can cancel one that has not finished.
 
 #### Skills for the assistant
 
