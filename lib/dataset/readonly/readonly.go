@@ -62,9 +62,10 @@ func Check(statement string) error {
 	if !readingStatements()[word] {
 		return fmt.Errorf("%w: it starts with %s, and only SELECT, WITH, VALUES, TABLE, SHOW, EXPLAIN and DESCRIBE are allowed", ErrNotReadOnly, word)
 	}
-	if word == "WITH" {
+	// An EXPLAIN ANALYZE runs the statement it explains (PostgreSQL, MySQL), so it is held to the same rule as a WITH.
+	if word == "WITH" || word == "EXPLAIN" {
 		if verb := writingVerbs().FindString(code); verb != "" {
-			return fmt.Errorf("%w: the WITH contains %s", ErrNotReadOnly, strings.ToUpper(verb))
+			return fmt.Errorf("%w: the %s contains %s", ErrNotReadOnly, word, strings.ToUpper(verb))
 		}
 	}
 	if writingInto().MatchString(code) {
