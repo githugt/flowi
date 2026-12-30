@@ -58,6 +58,16 @@ func newIDP(t *testing.T) *idp {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("GET /api/cookie", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		want := p.current
+		p.mu.Unlock()
+		if c, err := r.Cookie("session"); err != nil || c.Value != want || r.Header.Get("Authorization") != "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
 	p.srv = httptest.NewServer(mux)
 	t.Cleanup(p.srv.Close)
 	return p
@@ -274,5 +284,47 @@ func TestParseFlowAuth_should_name_what_is_missing_or_wrong(t *testing.T) {
 	s, err := parseFlowAuth(model.Auth{Type: model.AuthFlow, Params: []model.KeyValue{{Key: "flow", Value: "a"}, {Key: "cookie", Value: "sid={{outputs.s}}"}, {Key: "recover_on", Value: "401, 419"}}})
 	if err != nil || s.header != "Authorization" || len(s.recoverOn) != 2 || s.recoverOn[1] != 419 {
 		t.Fatalf("spec %+v, err %v", s, err)
+	}
+}
+
+func TestFlowAuth_Given_a_cookie_parameter_Then_the_flows_result_goes_in_a_cookie_and_not_in_a_header(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	p := newIDP(t)
+	auth := f.signInFlow(p, false, "")
+	params := []model.KeyValue{{Key: "flow", Value: "auth/sign-in"}, {Key: "cookie", Value: "session={{outputs.token}}"}}
+	auth.Params = params
+	me := f.addRequest("cookie-me", model.RequestVersion{Method: "GET", URL: "{{env.idp_url}}/api/cookie", Auth: &auth})
+	d := f.deps()
+	d.FlowAuth = NewFlowAuthCache()
+
+	// Act
+	res := sendOn(t, d, f.input(me))
+
+	// Assert
+	if res.Status != StatusPassed || p.logins.Load() != 1 {
+		t.Fatalf("status %v, logins %d, diags %v", res.Status, p.logins.Load(), res.Diags)
+	}
+}
+
+func TestFlowAuth_Given_a_sign_in_flow_that_fails_Then_the_request_is_not_sent_and_the_reason_is_the_signin(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	p := newIDP(t)
+	auth := f.signInFlow(p, false, "")
+	p.srv.Close() // the identity provider is down
+	me := f.meRequest(auth, "me")
+	d := f.deps()
+	d.FlowAuth = NewFlowAuthCache()
+
+	// Act
+	res := sendOn(t, d, f.input(me))
+
+	// Assert
+	if res.Status == StatusPassed || p.calls.Load() != 0 {
+		t.Fatalf("status %v, the API was called %d times although nobody could sign in", res.Status, p.calls.Load())
+	}
+	if len(res.Diags) == 0 {
+		t.Error("a failed sign-in left no diagnostic")
 	}
 }
