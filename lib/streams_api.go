@@ -20,6 +20,7 @@ import (
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/importers"
+	"github.com/githugt/flowi/lib/internal/credname"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 	"github.com/githugt/flowi/lib/vault"
@@ -91,6 +92,17 @@ func (fa Streams) Capture(ctx context.Context, o CaptureOptions) (Capture, error
 	if err != nil {
 		return Capture{}, err
 	}
+	// A request that does not listen is refused before it is sent: sending an HTTP request or a message to find out would
+	// do what it does (log in, post) for nothing.
+	if !fa.listens(target) {
+		return Capture{}, fmt.Errorf("%s: %w", o.Request, ErrStreamNotMessages)
+	}
+	// A file that cannot be written is found before listening, not after the messages have arrived and would be lost.
+	if o.Into != "" {
+		if _, err := fa.collectionFile(target.Collection, o.Into); err != nil {
+			return Capture{}, err
+		}
+	}
 	listen, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if o.For > 0 {
@@ -146,6 +158,17 @@ func (fa Streams) Capture(ctx context.Context, o CaptureOptions) (Capture, error
 	return out, nil
 }
 
+// listens says whether the message request waits for messages. A request that cannot be found is taken for one that does:
+// the send reports it.
+func (fa Streams) listens(target RequestTarget) bool {
+	_, r, err := fa.w.requestFor(target)
+	if err != nil {
+		return true
+	}
+	v := analysis.DefaultVersionOf(r)
+	return v.GRPC != nil || (v.Async != nil && v.Async.Receive != nil)
+}
+
 func capturedFrom(seq int, m engine.RecordMessage) CapturedMessage {
 	c := CapturedMessage{Seq: seq, At: m.At, Type: m.Type, Key: m.Key, Partition: m.Partition, Offset: m.Offset, Body: m.Body.Text}
 	if len(m.Headers) > 0 {
@@ -194,7 +217,7 @@ func (fa Streams) Save(collection model.ID, into string, msgs []CapturedMessage)
 
 // shownHeader leaves out the value of a header that is a credential.
 func shownHeader(name, value string) string {
-	if engine.LooksLikeCredential(name) && value != "" {
+	if credname.Sensitive(name) && value != "" {
 		return importers.Redacted
 	}
 	return value
@@ -295,11 +318,12 @@ type ForwardOptions struct {
 // to another, a queue drained into a dev one, or production traffic to a test environment. Nothing is written unless
 // Capture.Into is set.
 func (fa Streams) Forward(ctx context.Context, o ForwardOptions) (Capture, Replay, error) {
-	c, err := fa.Capture(ctx, o.Capture)
-	if err != nil {
-		return c, Replay{}, err
-	}
+	// The destination is found before listening: a mistyped name must not cost a whole capture.
 	target, err := fa.w.Requests().Find(o.To, o.Capture.Collection)
+	if err != nil {
+		return Capture{}, Replay{}, err
+	}
+	c, err := fa.Capture(ctx, o.Capture)
 	if err != nil {
 		return c, Replay{}, err
 	}
