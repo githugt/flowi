@@ -62,7 +62,7 @@ and Mermaid.
 
 ## Debugging a flow
 
-In the window, a red dot before a top-level step is a **breakpoint**: *Debug* in the Run menu runs the flow up to it and
+In the window, a red dot before a step is a **breakpoint**: *Debug* in the Run menu runs the flow up to it and
 pauses. While paused, the variables and the outputs of the finished steps can be changed, and *Continue* runs on to the
 next breakpoint, *Step* runs one step.
 
@@ -72,8 +72,15 @@ next breakpoint, *Step* runs one step.
   or `nodes.login.status == 401`. The run goes past the breakpoint when the condition is false, and *Step* ignores it.
   A condition that reads something not set yet (or has a mistake in it) is not taken as false: the run pauses and says
   why, so a breakpoint never silently stops firing. A condition that cannot be read is refused when it is typed.
+- **Inside a loop, a branch or a group** a breakpoint pauses every time the run gets there, and the bar says which turn or
+  lane is waiting (`each[2]/call`). A condition there can also read `item` and `index`. Only one step waits at a time, and
+  no other step starts while it does (what is already under way finishes). The time limits of the loops and branches
+  around it are off while debugging. *Step* stops at the next step on the same level or above. A step that fails in
+  there pauses the session at the loop or branch that holds it, and *Retry* runs that whole step again.
+- A breakpoint does not reach into a subflow: the flow that calls it runs it whole. Debug the subflow on its own to stop
+  inside it.
 - A debug session starts only when at least one breakpoint is set; a flow with none runs as usual. Breakpoints belong to
-  the open flow, not to the file, and only top-level steps can have one.
+  the open flow, not to the file.
 
 ## Recording and forwarding messages
 
@@ -82,8 +89,8 @@ credentials, and for which messages (its `match`). Three commands decide what to
 
 - `flowi stream capture <request> [--max 100] [--for 30s] [--into data/orders.csv]` listens and prints each message as
   it arrives, until the limit, the time, the end of the request or Ctrl-C. With `--into` the messages are kept in a CSV
-  (`seq, at, type, key, partition, offset, headers, body`) inside the collection, where a dataset request can query it with
-  SQL. A header or a JSON field named like a credential is written as `(redacted)`; the file is as shared as your
+  (`seq, at, type, key, partition, offset, headers, body, encoding`) inside the collection, where a dataset request can
+  query it with SQL. A binary message is kept whole, in base64 (`encoding` says so), and sent on as its bytes. A header or a JSON field named like a credential is written as `(redacted)`; the file is as shared as your
   collection is, so mind what you capture.
 - `flowi stream forward <from> <to>` listens with one request and, when it has stopped, sends each message with another, in
   order: a topic copied to another, a queue drained into a dev one, production traffic played against a test environment.
@@ -106,8 +113,9 @@ shows what arrives. **Record…** in the feed's header keeps a set of those mess
   after a number of seconds, or when the connection ends, and optionally save the messages as a CSV in the collection
   (`captures/<request>.csv` is suggested). While it records, the bar shows the count and the time against their limits, with
   **Stop**. It records what the connection you already have open receives from then on, so it opens nothing new and the
-  request's own receive count does not end it. Only text is kept: a message that is not text is counted and left out.
-- **Edit…** lists what was recorded. Untick a message to leave it out of what is sent and saved, delete it, change its text
+  request's own receive count does not end it. A recording keeps up to 100,000 messages or 64 MiB, whichever comes first;
+  a binary message is kept in base64 and sent on as its bytes.
+- **Edit…** lists what was recorded, 100 to a page. Untick a message to leave it out of what is sent and saved, delete it, change its text
   in place (an edited message is marked, with *Undo*) or add messages of your own, at the end or after a message. The
   list belongs to the recording, so closing the window loses nothing; **Save** writes the ticked messages to a file in the
   collection (a credential-named field is written as `(redacted)`, as with the command line) and says when the list has
@@ -194,34 +202,64 @@ about the run so far: which steps failed and why, with the credentials masked.
 
 ## Response workbench
 
-Ask a saved response a question instead of reading it. The **Workbench** screen lists the responses Flowi has kept (a
-request's last answer, one saved by status, a pinned example). Pick up to four; each becomes a table named in the box next
-to it.
+Ask a saved response a question instead of reading it: which orders are over 100, what each customer spent. The
+**Workbench** screen lists the responses Flowi has kept that hold JSON (a request's last answer, one saved by status, a
+pinned example), by collection, with a search box. Nothing is sent again.
 
 - **A response is a table.** The list of records in the body (a top-level list, or the field called `data`, `items`,
   `results`..., or any other list of objects) becomes the rows, and a nested object becomes columns (`address_city`). A
-  list inside a record stays as JSON text. A body that is one record is one row.
-- **SQL** runs over those tables, so two responses can be joined and summed. **JSONPath** reads the first response and
-  shows its matches as rows.
+  list inside a record stays as JSON text. A body that is one record is one row. A response of several received messages
+  (gRPC streaming, WebSocket, SSE, a queue) is one row for each message.
+- **Builder** is the way in. Choose a response, then pick from lists: **Join** another (up to four in all; the matching
+  columns are suggested), **Where**, **Group by**, **Show** (columns, a count, a total, an average, the smallest or
+  largest) and **Sort by**. Each choice runs at once, and the SQL it amounts to is shown under it. **Edit as SQL** takes
+  that statement to the Custom view.
+- **Custom** is for writing it. The responses are on the left; each picked one is a table, with its name (which can be
+  changed) and its columns, which go into the statement when clicked. **SQL** runs over up to four tables, so responses can
+  be joined and summed; **JSONPath** reads the first response and shows its matches as rows. Ctrl+Enter runs it.
 - **Table or chart.** The answer is a table. When it has a label column and a number column (an id is not drawn as bars), it
   can also be shown as a bar chart.
+- **It stays as you left it.** Going to another tab and back keeps the picked responses, the choices, the statement and
+  the answer; the builder runs its question again. Closing the Workbench tab starts over.
 - **Nothing is changed.** The tables live in memory for the one question; a statement that would write is refused, and the
   database is set to refuse it too. Only responses already on disk are read.
 
 ## Resource ledger
 
-A flow that creates data in a shared system should not leave it there. A **Cleanup** step, put after the step that
-creates something, names the request that removes it and the values to send (`id: "{{nodes.create.body.id}}"`). The
-values are read when the step runs, so a loop registers one removal for each item. When the run ends, passed or failed,
-cancelled or not, Flowi sends the removals, the last made first.
+A flow that creates data in a shared system should not leave it there. A **Clean up** step, put after the step that
+creates something, names the request that removes it (`request`) and the values to send (`with`, such as
+`id: "{{nodes.create.body.id}}"`), with `headers` when the removal needs one of the run's tokens. The values are read
+when the step runs, so a loop registers one removal for each item. When the run ends, passed or failed, cancelled or
+not, Flowi sends the removals, the last made first.
 
-- **`when`.** `always` (the default), `failed` (keep the data of a run that passed, for someone to look at) or `never`
-  (only list it).
+```yaml
+- id: undo_create
+  type: cleanup
+  request: orders/delete
+  with:
+    id: "{{nodes.create.body.id}}"
+```
+
+The flow builder writes these steps itself when **Clean up after the run** is ticked. **Try on staging** sends each
+removal as an ordinary step instead, so its result is shown.
+
+- **`remove_when`.** `always` (the default), `failed` (keep the data of a run that passed, for someone to look at) or
+  `never` (only list it). A step's `when` is its run condition, as on every step; a file that still has `when: never`,
+  `failed` or `always` on a Clean up step is read as `remove_when`.
 - **The ledger** lists what saved runs made and did not remove: a removal that failed, or one kept on purpose. Remove a
   run's leftovers later from the Ledger screen or with `flowi ledger clean <run-id>` (`--all` for every run); the
-  removal is an ordinary request, sent in the environment the run used, and the run's file is updated.
-- **Secrets.** A saved run masks secrets, so an entry whose values held one can be removed while the run goes but not
-  afterwards; the ledger says so.
+  removal is an ordinary request, sent in the environment and with the overlay the run used, and the run's file is
+  updated. A run whose report lists a leftover is not pruned with older runs; clearing it from the Runs tab also takes
+  it off the ledger.
+- **A removal that could hit the wrong thing is not sent.** A value in `with` that comes out empty fails the step
+  (`DELETE /orders/` can mean every order), and the builder takes the id from the step it undoes or asks.
+- **Removed means removed.** A removal answered with anything but success is listed as failed, unless the request's
+  `expect` says that status is fine (`2xx, 404` for a thing that may be gone already).
+- **What is saved is sent as text.** A later removal from the ledger never reads a saved value as a template.
+- **Secrets.** A saved run masks secrets and keeps no headers of a removal, so an entry whose values held a secret,
+  or that had headers, can be removed while the run goes but not afterwards; the ledger says so.
+- **Protected environments** list a Clean up step's removal among the writes they ask about, unless it is `never`, and
+  what a paginate, probe, fetch or webhook step sends when it changes data.
 
 ## Moving data between an API and a table
 
@@ -350,6 +388,18 @@ A block can check its own answer without changing the request: `expect: 404` (a 
 and an `assert:` list written as a request's checks are (`status == 201`, `response.body.id != empty`). They stand for
 that block only, show with the request's own checks under it, and a block that fails one fails the run. A wrong check is
 reported when the page is read, not after the request has gone out.
+
+Blocks are numbered in order. `number: 1` on a block starts again from 1 (for a new part of a page), `number: 10`
+carries on from 10, and the blocks below count on from it.
+
+The key in a block says what kind it is (`request:` or `flow:` today), so a new kind of block is a new key in the same
+`flowi` fence. A block with a key that this version of Flowi does not have says so, and the rest of the page still works.
+
+**The page's text** is Markdown, and a line break in it is a line break on the page, as in Obsidian: headings (each level in its own colour), **bold**, *italics*, ~~struck out~~,
+==highlighted==, inline code, fenced code coloured for its language, links, nested lists, task lists, tables, rules,
+nested quotes, and callouts written as Obsidian and GitHub write them (`> [!note]`, `> [!warning] Title`; `-` or `+`
+after the `]` makes one fold, closed or open). The exported HTML page reads the same, apart from the colouring inside code
+blocks, which is the app's.
 
 You do not have to write the YAML. `flowi notebook new first-login --step auth/login --step auth/verify` makes a page
 with a block for each, named after its request, and fills in what each needs: the request's own default, what an
@@ -496,6 +546,15 @@ Keep a growing collection in order, and catch mistakes while you work.
 - **Runner.** Choose Run… on a collection, a folder, a request, a flow or a group of tabs, tick and order the steps, and
   run them. The result lists every iteration and each call in the order it happened; click a call to read what was
   sent and what came back.
+  - **Dry run** shows what each step would send in the chosen environment, and sends nothing. A value that an earlier
+    step sets is named, not guessed.
+  - **Step through** waits before each step. Send the next one, run the rest, or stop.
+  - **Run failed again** sends only the steps that failed or were not reached. They are given what the other steps read
+    from their responses, so an order is not made twice. A value the run kept masked (a token) cannot be handed over,
+    so the step that reads it from the server runs again too.
+  - **Comparison.** After a second run, each step says what changed: passed or failed, the HTTP status, or a large
+    difference in time. The result sums it up in one sentence.
+  - **k6 script** writes the ticked steps as a load-test script to copy or save, and lists what the script cannot say.
 - **Tab groups.** Name and colour tabs that belong together, fold them into one chip when you need the room, and run
   them from the group's menu. Folding keeps the tab you are on in view.
 - **Simple or Advanced.** One switch in the status bar: Simple shows what you need to send a request and read the

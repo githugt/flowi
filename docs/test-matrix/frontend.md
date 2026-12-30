@@ -33,7 +33,7 @@ The "front end" column is the only one that carries a judgement.
 | Sidebar search ("Jump to") | n/a | n/a | n/a | ok | `sidebardom.test.ts`: narrows rows, Enter opens first hit, Escape empties, ArrowDown into the list; query language in `lib/tree/treefilter.test.ts`, `sidefilter.test.ts` |
 | Workspace menu, switch and new workspace | n/a | n/a | n/a | ok (was missing) | `lib/workspaces/switching.test.ts`: question says Flowi restarts and what happens to unsaved work, switch by name, failure toast, taken name returns to the dialog; menu opens in `sidebardom.test.ts` |
 | Tab groups (menus, rename, colour, run in Runner) | n/a | n/a | n/a | ok (was rules only) | `lib/app/tabgroupmenu.test.ts` (new), `tabgroups.test.ts` (rules); chip wiring in `shell/tabgroups.wiring.test.ts` |
-| Busy bar / pending calls | n/a | n/a | n/a | partial: `busy.svelte.ts` (interval start and stop, untracked refresh) has no test; the pure part `busy.ts` has | |
+| Busy bar / pending calls | n/a | n/a | n/a | ok: `lib/app/smallmodules.test.ts`, `busy.ts` tests | |
 | App state class (tabs, open, close, save, events) | n/a | n/a | n/a | ok | `lib/app/app.svelte.test.ts`, `closedtabs`, `saveall`, `tabsave`, `settle*`, `events`, `live`, `latest` tests |
 | Errors, cancellations, crash text, bug-report copy | n/a | n/a | n/a | ok | `lib/app/errors.test.ts`, `reported.test.ts`, `crashtext.test.ts`, `bugreportcopy.test.ts` |
 | External links (only http and https leave the app) | n/a | n/a | n/a | ok | `lib/app/openurl.test.ts`; Announcements case added |
@@ -60,32 +60,23 @@ The "front end" column is the only one that carries a judgement.
 | About, Auths | n/a | n/a | n/a | ok | `about.test.ts`, `authsscreen.test.ts`, `authtokens.test.ts` |
 | Runner (state held outside the tab) | n/a | n/a | n/a | ok (was missing for the state) | `lib/run/runnerstate.test.ts`: stale answers and closed windows dropped, finished hook once, cancellation quiet, start flag; load test state too. Runner screen: `rules/runnertab.test.ts`, `runpanels.test.ts` (wiring) |
 | Flow canvas gestures (pan, zoom, drag, lift, link) | n/a | n/a | n/a | ok (was missing) | `lib/canvas/canvasgestures.test.ts` (31): zoom limits and anchor, click vs drag threshold, Edit off pans and says so once, drop remembered until the layout answers, link to card, to nothing, to itself, failure port, value wire, blocked targets, cancel |
-| EnvManage, EnvCompare, Schedules, Checks, Connections, Tracing, Blueprints, Record, Replayer | n/a | n/a | n/a | missing (no DOM test; Schedules has `rules/schedulesresults.test.ts`) | other domains own them; recorded here so nothing is assumed covered |
+| EnvManage, EnvCompare, Schedules, Checks, Connections, Tracing, Blueprints, Record, Replayer | n/a | n/a | n/a | ok: `screens/connectionsdom`, `record/recorddom`, `screens/librarydom`, `screens/managerdom`, `screens/collectiondom`, `screens/analysisdom`, `run/runnerdom` | render the screen and assert what is shown and called |
 | Passphrase | n/a | n/a | n/a | partial | no screen: the vault passphrase is a `ui.prompt` (secret), covered by `dialoghost.test.ts` (password field, cancel) and `lib/settings/passphrase.test.ts` |
 
-## 3. Components with no test that imports them (54 of 254 at baseline)
+## 3. Components with no test that renders them
 
-Found by a script (`import` of the `.svelte` file in any `*.test.ts`); several are exercised through a parent. Still
-without any test after this change: CliLine, DiffLines, BlueprintDialog, LabelsDialog, LabelsForm, LabelsManyDialog,
-PersonaPicker, SaveDuplicateDialog, SignInDialog, CountUp, Markdown, PeekList, StatusIcon, Verb, EnvOffers, SavedValues,
-GroupFrame, FlowiOverlayWarning, VersionDetails, RecordCalls, RecordIgnored, ConnectionPicker, FuzzPlaces, FuzzPreview,
-FuzzResultView, FuzzTab, HooksEditor, PairsEditor, CaptureBar, CaptureEditDialog, CaptureUseDialog, DiagnosisCard,
-ApprovalDialog, FuzzRunPanel, LoadPanel, RunSteps, RunStrip, RunnerSuggest, AppearancePreview, ConnectionsScreen,
-TracingScreen, WelcomeIntro, DetailsPane, SidebarFilter, CaseEditor, IOEditor, ParamFields, StepValues, AreaField,
-PathField, SearchField, ViewSwitch. Now covered through a parent: Announcements, ShortcutsDialog.
-Highest risk among them: SaveDuplicateDialog and the Labels dialogs (data the user typed), ApprovalDialog (a send that
-needs a yes), SignInDialog (OAuth sign-in prompt), CaptureEditDialog and CaptureUseDialog.
+None of the 258 components is left unrendered by the test run (150 were, before the rendering tests). They are run
+against a fake bridge (`lib/testing/fakewails.ts`) under happy-dom: `*dom.test.ts` beside each group of components,
+and `appdom.test.ts` for the main window. The flow screens use a flow, its catalogs and its step forms written by Go
+(`app/internal/bridge/flow_fixture_test.go`, `-update` to write them again), so the two sides cannot drift apart.
 
-## 4. Lib modules with no test (35 at baseline)
+happy-dom lays nothing out: a menu stays `visibility: hidden` (tests find its items by text) and an input inside a
+lone `foreignObject` gets the SVG namespace. Layout, colour and focus order are checked in a browser, not here.
 
-Covered now: `home/needsyou`, `home/needsdismissed` (through needsyou), `workspaces/switching`, `app/tabgroupmenu`,
-`notebooks/actions`, `run/runnerstate`, `run/loadstate`, `canvas/canvasgestures`.
-Still without a test: `app/busy.svelte`, `app/dense`, `app/examplechanges.svelte`, `canvas/canvasactions` (types only),
-`code/graphqllang`, `scriptlang`, `sqllang`, `xmllang` (CodeMirror languages), `env/envgroup.svelte`, `flow/flowDelete`,
-`flowfields`, `opentarget`, `skipwords`, `menu/tiles`, `request/fuzzform.svelte`, `keptEditors`, `requesttype`,
-`response/bodywrap.svelte`, `resulttry.svelte`, `run/activityhub.svelte` (used by `shell/activity.test.ts`),
-`fuzzrunstate.svelte`, `replayerdraft.svelte`, `runreport`, `tree/railgroups`, `treestate.svelte`, `ui/verbs`,
-`workspaces/avatar.svelte`.
+## 4. Lib modules no test imports
+
+`run/activityhub.svelte.ts` (run by `shell/activity.test.ts` through its component), `tree/railgroups.ts` and
+`request/requesttype.ts` (types only), `flow/skipwords.ts` (two strings).
 
 ## Added in this change
 

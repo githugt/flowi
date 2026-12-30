@@ -18,7 +18,7 @@ panic test was dropped in favour of the one in `lib/mcp_security_test.go`.
 | `test`: validate, flows, coverage gate (6), CI report | ok | ok | n/a | n/a | `ci_test.go` |
 | `test --drift` (exit 7) | ok | ok (new) | n/a | n/a | was wrong: see bug 1. `drift_test.go` |
 | `drift`: report, `--fail-on`, `--update`, JSON | ok | ok (new) | n/a | n/a | the old test only covered the clean case. `drift_test.go` |
-| `drift` when the run itself fails | partial | partial | n/a | n/a | exit 0 with "0 differences" (decision 1) |
+| `drift` when the run itself fails | ok | ok (was wrong) | ok: `checks_test.go` | ok: `flowtoolsdrift.test.ts` | A run that does not pass fails the check (exit 1, 3 or 4). `drift_test.go` |
 | `coverage`, `impact`, `diff`, `sync`, `access`, `mock` | ok | ok | n/a | n/a | `impact_test.go`, `diff_test.go`, `sync_test.go`, `mock_test.go`, `flowrun_test.go` |
 | `stream capture/forward` | ok | ok | n/a | n/a | `stream_test.go`; `stream replay` partial: only registration |
 | `serve`, tokens, `schedule` | ok | ok | n/a | n/a | `serve*.txtar`, `schedule.txtar` |
@@ -39,7 +39,7 @@ panic test was dropped in favour of the one in `lib/mcp_security_test.go`.
 | `merge-driver install/run` | ok | ok (new) | n/a | n/a | `merge_driver.txtar` with real git; only fakes before |
 | `ledger ls/clean` | ok | partial | n/a | n/a | usage error for `clean` without a run now tested; removal itself only in lib |
 | `fmt`, `init`, `new flow`, `blueprint`, `notebook`, `import`, `export`, `migrate`, `changelog`, `news`, `schema`, `auth`, `cookies`, `overlay` | ok | ok | n/a | n/a | existing scripts and in-process tests |
-| `version`, `completion` | n/a | partial | n/a | n/a | no test of `completion`; trivial |
+| `version`, `completion` | n/a | ok | n/a | n/a | `surface_more_test.go` |
 
 ## 3. CLI: contracts across commands
 
@@ -112,14 +112,12 @@ real cases are in `drift_test.go`.
 
 ## Needs a decision
 
-1. `flowi drift` when the run itself did not pass (API down, extraction failed) prints "0 difference(s)" and exits 0, so
-   a cron watcher is blind to an outage. Probably exit 1 (or 4) when nothing was compared.
-2. CLI "no request/flow matches" gives no nearest name, though the MCP tools do. A hint needs the candidate names in the
+1. CLI "no request/flow matches" gives no nearest name, though the MCP tools do. A hint needs the candidate names in the
    diagnostic.
-3. `--output json` is ignored by `ls`, `version`, `workspace ls`, `config list/get`, `telemetry events/status`, `news`
+2. `--output json` is ignored by `ls`, `version`, `workspace ls`, `config list/get`, `telemetry events/status`, `news`
    (without a feed) and `cookies clear`, against the rule in cli/AGENTS.md. Several JSON shapes use Go field names
    (`coverage`: `Operations`; `notebook ls`, `migrate`: `Name`, `Collection`) and `null` for an empty list.
-4. `destination test <unknown>` names a synthetic file (`flows/try-<id>.arazzo.yaml`) in its error.
+3. `destination test <unknown>` names a synthetic file (`flows/try-<id>.arazzo.yaml`) in its error.
 5. `merge-driver install` writes `.gitattributes` before it finds that the folder is not a git repository.
 6. `ignore add BANANA` says "an error cannot be ignored" for an unknown code (the sentinel covers both).
 7. `ledger clean <unknown run id>` says "Nothing to remove." and exits 0.

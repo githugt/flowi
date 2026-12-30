@@ -55,7 +55,7 @@ state before when it differed.
 | Serve tokens, triggers, TLS, hosts | ok | ok: `serve_tokens.txtar` | n/a | n/a | |
 | Forwarding, record on serve | ok | partial | ok | ok | |
 | Recorder: session, rules, review, keep, undo | ok: `serve/recording` | n/a | ok: `recorder_service_test.go` and `recorder_controls_test.go` (was missing: pause, remove, restore, allow, disallow, preview, discard, resume, HAR) | partial: `RecordCalls`, `RecordIgnored` have no test | HAR never carries a credential, asserted |
-| Replayer bridge: Stop, Clear, Call | ok | n/a | partial: not directly asserted | ok | |
+| Replayer bridge: Stop, Clear, Call | ok | n/a | ok: `window_flow_methods_test.go` | ok | |
 | Examples tab service | ok | n/a | ok: `examples_service_actions_test.go` (was missing: duplicate, default, beautify, not-open errors); `Try`, `Feed`, schema actions are only covered at the vm layer | ok | the shared test backend has no feed |
 | Blueprints | ok: `blueprint_api_test.go` | ok: `blueprint_test.go` | ok: `blueprints_service_test.go` (was 0% on the bridge) | ok: `blueprintpage.test.ts` | |
 | k6 export | ok: `k6gen`, `export_k6_api_test.go` | ok: `export_k6.txtar` | ok | n/a | |

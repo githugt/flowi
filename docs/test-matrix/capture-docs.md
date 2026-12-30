@@ -56,12 +56,12 @@ Base commit `f0f3dcb`. Cells: `ok`, `partial: <gap>`, `missing`, `n/a`. A cell s
 
 | Feature | lib | cli | app Go | front end | Notes |
 |---|---|---|---|---|---|
-| Workbench (SQL, JSONPath, join, chart, limit, write refused, bad body) | ok: `workbench_api_test.go`, `workbench_bodies_test.go`, `internal/respquery` | n/a | ok: `bridge/workbench_service_test.go`, `vm/workbench_test.go` | ok: `workbenchscreen.test.ts` | `vm/workbench.go` `sectionConfigured` at 53% |
+| Workbench (builder, SQL, JSONPath, join, chart, limit, write refused, bad body) | ok: `workbench_api_test.go`, `workbench_bodies_test.go`, `internal/respquery` | n/a | ok: `bridge/workbench_service_test.go`, `vm/workbench_test.go` | ok: `workbenchscreen.test.ts`, `workbench.test.ts` | `vm/workbench.go` `sectionConfigured` at 53% |
 | Resource ledger list | ok: `ledger_api_test.go`, `ledger_negative_test.go` (was partial) | ok: `destination_ledger_test.go` (was missing) | ok: `bridge/ledger_service_test.go` | ok: `ledgerscreen.test.ts` | |
 | Ledger clean (removed, refused removal, secret, unknown run, stopped) | ok (was partial) | ok (was missing: usage errors, secrets, exit codes) | ok | ok | |
 | Datatables and dataset requests (CSV, SQL) | ok: `datatables_api_test.go`, `dataset_api_test.go` | partial: `flowi data` (the run `--data` file) is in the run domain | ok: `bridge/datatables_test.go`, `dataset_test.go` | ok | not re-audited in depth |
 | Examples per documented response | ok: `internal/respdocs` (`Statuses`, `null` file added) | n/a | ok: `vm/examples_documented_test.go`, `bridge/examples_service_test.go` | ok: `exampleswiring.test.ts` | |
-| Welcome and home views | n/a | n/a | partial: `bridge/welcome_service.go` Dismiss, DismissUpgrade, TurnOffAnnouncements, ChooseTelemetry are thin pass-throughs to tested `vm` code, without a bridge test; `vm/homedrafts.go` `SaveDrafts` 0% | ok: `lib/home/*.test.ts`, `homeneeds.test.ts` | |
+| Welcome and home views | n/a | n/a | ok: `welcome_service_test.go` | ok: `lib/home/*.test.ts`, `homeneeds.test.ts` | |
 
 ## Added in this change
 
@@ -103,7 +103,5 @@ Base commit `f0f3dcb`. Cells: `ok`, `partial: <gap>`, `missing`, `n/a`. A cell s
   `mcp_docs_notebook.go`, `mcp_docs_edit.go`. Making it call `credname` would redact more in those places.
 - `flowi notebook ls --output json` prints Go field names (`Name`, `Rel`, `Blocks`, `Problems`), unlike
   `destination ls` and `ledger ls`, which have a stable lower-case shape.
-- Docs site: a text body (`Body.Text`) and a GraphQL query are shown as written; a credential typed in them is not found
-  by name. Redacting free text needs a policy.
 - `stream replay` of a file that does not exist exits 4 (an I/O error wrapped without a sentinel); arguably a usage error.
 - `lib/streams_api_test.go` `TestStreamsForward_Given_dry...` uses a real `time.Sleep(100ms)` to show nothing was sent.

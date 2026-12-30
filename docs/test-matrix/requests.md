@@ -17,7 +17,7 @@ no tests of their own except a few source-wiring ones, so "front end" cells belo
 | Authentication block / named auth | ok: `engine/auth_test`, `named_auth_test` | ok: `send` scripts | ok: `request_async_auth_test`, `request_body_test` | ok: `authchoice`, `authdraft` | |
 | Versions (new, select, default, delete, `--version`) | ok: `send_test` (four rules, unknown version) | ok: `send_test` (`--version`, `--prefer-version`, unknown refused) | partial: `DeleteVersion` and `NewVersion` tested; `SelectVersion`, `SetDefault` only through vm | n/a | Was partial at the CLI. |
 | Scenarios (flowi overlays) | ok: `overlay_api_test`, `engine/overlay_test` | ok: `overlay.txtar` | ok: `overlay` vm tests | ok: `overlays` | Owned by the overlay audit; only the send path is judged here. |
-| Save, working copy, comments, changed on disk | ok: `write_api_test` (comments, stale `Expect`), `edit_api_test` | ok: `fmt`, `fmt_safety` | partial: `vm/request_test` covers drop-comments and disk change; bridge `Save`, `Revert`, `DiscardEdit`, `DeclineDrop` have no direct test | n/a | Stale-file refusal for a request is now asserted (it was only for flows). |
+| Save, working copy, comments, changed on disk | ok: `write_api_test` (comments, stale `Expect`), `edit_api_test` | ok: `fmt`, `fmt_safety` | ok: `window_request_methods_test.go` (Save, Revert, drop-comments answers), `vm/request_test` covers drop-comments and disk change; bridge `Save`, `Revert`, `DiscardEdit`, `DeclineDrop` have no direct test | n/a | Stale-file refusal for a request is now asserted (it was only for flows). |
 | Drafts, Scratch, try-out requests | ok: `drafts_api_test` (+`SessionDir`) | n/a | ok: `drafts_integration_test`, `vm/drafts_test`, `request_try_test` | ok: `saveduplicate` | |
 
 ## Templates
@@ -27,7 +27,7 @@ no tests of their own except a few source-wiring ones, so "front end" cells belo
 | `{{env}}`, `with.*`, variables, undefined-variable errors | ok: `template/template_test`, `engine/send_test` | ok: `send_test` (FLW-TPL-001 names variable and request) | ok: `vm/requestrules_test` | ok: `variableat` | |
 | Generators (`$uuid-v4`, `$int`, `$float`, `$now`, seeded) | ok: `template/generators_test` | ok: `send.txtar` (same seed, same values) | n/a | n/a | Was partial: `$float` bounds and bad arguments of `$float`, `$int`, `$now` were untested. |
 | Secrets in templates, masking | ok: `engine/send_test`, `masking_test`, `preview_test` | ok: `send_test` (password never in stdout/stderr) | ok: `vm/send_test` | n/a | |
-| Expression built-ins in checks | partial: `template_test` covers operators, `empty`, durations; the allowed built-in function set is not pinned | n/a | n/a | n/a | Not verified further. |
+| Expression built-ins in checks | ok: `template_test`, `builtins_test.go` | n/a | n/a | n/a | Not verified further. |
 
 ## Hooks
 
@@ -37,7 +37,7 @@ no tests of their own except a few source-wiring ones, so "front end" cells belo
 | Hook failures | ok: `engine/hooks_failure_test` (unknown hook flow, failing post hook keeps the response, failing pre hook skips post) | ok: `send_test` exit codes | n/a | ok: `whyfailed` | Was partial: unknown hook flow had no send-level test. |
 | Hook flows, nesting, `hooks.max_depth` | ok: `engine/send_test`, `hooks_failure_test` (depth limit) | n/a | n/a | n/a | Was partial: the limit was only asserted as "not hit". |
 | Inline hook code | ok: `defaulthooks_test`, `send_test` | n/a | ok: `vm/hookeditor_test` | ok: `hookplan` | |
-| Seeding, rehook, blueprints | ok: `seed_api_test`, `rehook_api_test` | n/a | partial: `HooksService.AddBlueprint`, `AddBlueprintNow`, `SaveDroppingComments` have no bridge test | ok: `hookplan` | |
+| Seeding, rehook, blueprints | ok: `seed_api_test`, `rehook_api_test` | n/a | ok: `hooks_reload_test.go`, `window_other_methods_test.go` | ok: `hookplan` | |
 
 ## Checks and extraction
 
@@ -46,7 +46,7 @@ no tests of their own except a few source-wiring ones, so "front end" cells belo
 | Assertions, `expect`, contracts | ok: `evalchecks_test`, `expect_test`, `schema_assert_api_test` | ok: `send_check.txtar`, `send_test` (failed assertion exits 1) | ok: `request_addcheck_test`, `request_try_test` | ok: `checks`, `assertstarters` | |
 | Extraction, keeping values | ok: `evalresult_test`, `saved_test`, `engine/extract_failure_test` | n/a | ok: `request_try_test`, `hooks_extracted_names_test` | ok: `extractchip`, `extractname` | Was partial: a send whose extract finds nothing, and the guard that refuses to keep a secret, had no send-level test. |
 | Outcomes | ok: `outcomes_test` | n/a | ok: `route_outcome_test` | ok: `outcomename` | |
-| Trace checks | ok: `trace_check_test` | n/a | partial: `SetTraceChecks` (bridge) untested, vm tested | ok: `tracechecks` | |
+| Trace checks | ok: `trace_check_test` | n/a | ok: `window_request_methods_test.go`, vm | ok: `tracechecks` | |
 
 ## Examples, saved responses, saved values
 

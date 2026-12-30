@@ -36,11 +36,11 @@ vitest under `app/frontend/src`.
 | try an unsaved draft | ok: `flow_try_api_test.go` | n/a | ok: `flow_service_test.go` | ok: `flowtrial.test.ts` | |
 | preview / dry run | ok: `flow_preview_api_test.go`, `engine/preview_test.go` | n/a | ok: `flow_preflight_test.go` | ok: `runpreflight.test.ts` | |
 | run many flows: folder, `--tag`, `--skip-tag`, `--all`, `--jobs`, `--fail-fast` | ok: `flow_select_api_test.go` | ok: `app/ci_test.go`, `flowrun_test.go` | n/a | n/a | |
-| run an Arazzo file, run a bundle (offline replay) | ok: `arazzo_run_api_test.go` | ok: `flowrun_test.go` | ok: `flow_code` tests | ok: `codeeditswiring.test.ts` | Standalone-Arazzo save in the bridge only through its vm tests |
+| run an Arazzo file, run a bundle (offline replay of every request kind) | ok: `arazzo_run_api_test.go`, `replay_playback_test.go` | ok: `flowrun_test.go` | ok: `flow_code` tests | ok: `codeeditswiring.test.ts` | Standalone-Arazzo save in the bridge only through its vm tests |
 | `--matrix` (env, overlay, input dimensions) | ok: `import_matrix_test.go` | ok: `matrix_test.go`, `flowrun_test.go` | ok: `matrix_test.go` (vm) | ok: `matrixlimit.test.ts`, `matrixprogress.test.ts` | |
 | exit codes 0 to 7 | ok: n/a | ok: `exitcode_test.go`, `ci_test.go`, `flowrun_test.go` | n/a | ok: exits listed in the CI dialog tests | 6 and 7 through `flowi test` |
 | `flowi test`: validate, flows, coverage gate, drift | ok: `coverage_api_test.go` | ok: `ci_test.go`; validation failure, JSON result and drift added | ok: `ci_service_test.go`, `citest_test.go` | ok: `checkgate.test.ts` | Drift stage was vacuous: bug fixed |
-| `flowi coverage` | ok: `coverage_api_test.go` | partial: used/unused and fail-under (`impact_test.go`); report inputs and bad thresholds added; `--fail-undocumented` and the undocumented list have no end-to-end test | n/a | n/a | needs a server answering a status the spec lacks |
+| `flowi coverage` | ok: `coverage_api_test.go` | partial: used/unused and fail-under (`impact_test.go`); report inputs and bad thresholds added; the undocumented list is tested (`surface_more_test.go`); `--fail-undocumented` has no end-to-end test | n/a | n/a | needs a server answering a status the spec lacks |
 | drift check in a run | ok: `drift_api` via `drift_test` | ok: `TestDrift_*` | ok: `collection_drift_test.go` | ok: `driftwiring.test.ts`, `driftcheck.test.ts` | |
 
 ## Reporting and output
@@ -59,7 +59,7 @@ vitest under `app/frontend/src`.
 
 | Feature | lib | cli | app Go | front end | Notes |
 |---|---|---|---|---|---|
-| breakpoints, condition, step, continue, stop | n/a | n/a | ok: `flow_debug_test.go` (Continue, Step, SetDebugVar and SetDebugOutput added), vm `flowdebug_test.go` | ok: `debugsessionwiring.test.ts` | breakpoint inside loop or branch is a known gap, excluded |
+| breakpoints, condition, step, continue, stop | n/a | n/a | ok: `flow_debug_test.go` (Continue, Step, SetDebugVar and SetDebugOutput added), vm `flowdebug_test.go`, `flowdebughold_test.go` (inside loops, real engine); lib `breakpoint_test.go` | ok: `debugsessionwiring.test.ts` | |
 | inspect a step, timeline, why-failed | ok: `mcp_debug_*_test.go` | n/a | ok: `flow_inspect_test.go`, `flow_timeline_test.go` | ok: `runexplainer.test.ts`, `runtimeline.test.ts` | |
 | saved runs: list, open, delete, clear | ok: `runs_api_test.go` (unsafe ids refused) | n/a | ok: `flow_history_test.go` (added: delete, clear, store refusal, unknown run) | ok: `pastruns.test.ts`, `runstab.test.ts` | |
 | compare two runs | ok: `runs_api_test.go` | n/a | ok: `flow_history_test.go` (steps, in-depth, bad index, missing record) | ok: `runcompare` via `pastruns.test.ts` | |
@@ -72,13 +72,12 @@ vitest under `app/frontend/src`.
 | Feature | lib | cli | app Go | front end | Notes |
 |---|---|---|---|---|---|
 | add, insert, convert, duplicate, wrap, group | ok: `flow_api_test.go` | n/a | ok: `flow_edit_add_test.go`, `flow_steps_test.go`; `AddStepInto`, `AddPresetStep` added | ok: `addtoflow.test.ts`, `wrapwiring.test.ts` | |
-| drop, drag preview | n/a | n/a | partial: `Drop` tested; `Preview` and attach slots only via vm/canvas tests | ok: `canvasglide.svelte.test.ts` | |
+| drop, drag preview | n/a | n/a | ok: `Drop`, `Preview` (`window_flow_methods_test.go`) | ok: `canvasglide.svelte.test.ts` | |
 | wire: needs, arrows, outcomes, data wires | n/a | n/a | ok: `flow_service_test.go`, `flowwire_test.go` | ok: `wirepanelwiring.test.ts` | |
 | lanes: cases and branches, move, remove, when | n/a | n/a | ok: `flow_edit_lanes_test.go` (added) | n/a | |
 | rename a step id | n/a | n/a | ok: added; found a bug | ok: `inlinenamewiring.test.ts` | |
 | fields, options, branch policy, start/end | n/a | n/a | ok: `flow_edit_fields_test.go`, `flow_edit_options_test.go`; `SetBranchPolicy` and `SetFailRoute` added | ok: `stepnote.test.ts` | |
 | clip: copy and paste steps | ok: `flow_api_test.go` (snippets) | n/a | ok: `flow_clip_test.go` | ok: `pastenote.test.ts` | |
-| attached steps (`SetAttach`, `AddAttached`, `MoveAttachedBy`) | n/a | n/a | partial: `AddAttached` refusals and order added; `SetAttach*`, `MoveAttachedBy` untested | missing: nothing in the window calls them | dead API (see decisions) |
 | fold a group, relayout, mermaid | n/a | n/a | ok: `Collapse` on a group added | ok: `canvasscale.test.ts` | |
 
 ## Runner screen
@@ -88,9 +87,12 @@ vitest under `app/frontend/src`.
 | tick and order steps, folders, reset | n/a | n/a | ok: `runner_test.go`, `runner_settings_test.go` (added) | ok: `runner.test.ts`, `runnersequence.test.ts` | |
 | iterations, retries, timeout, wait, fail policy, inputs | n/a | n/a | ok: `runner_settings_test.go` (added) | ok: `runinputs.test.ts` | |
 | start, protected environment confirm, saved-answers offer | ok | n/a | ok: `runner_test.go` | ok: `runpanelswiring.test.ts` (added) | |
-| keep as flow, update flow, schedule it | n/a | n/a | partial: `SaveAsFlow` and `ScheduleIt` tested; `UpdateFlow` untested | n/a | |
-| fuzz and load | ok: `lib` load and fuzz tests | n/a | partial: `runner_fuzz_test.go`, `runner_load_test.go`; `CancelLoad` and `CancelFuzzRun` untested | ok: `load.test.ts`; panels wiring added | |
+| keep as flow, update flow, schedule it | n/a | n/a | ok: `window_flow_methods_test.go` added `UpdateFlow` | n/a | |
+| fuzz and load | ok: `lib` load and fuzz tests | n/a | ok: `runner_fuzz_test.go`, `runner_load_test.go`, `window_flow_methods_test.go` | ok: `load.test.ts`; panels wiring added | |
 | keep (runs from the keeper) | n/a | n/a | ok: `runner_integration_test.go` | n/a | |
+| dry run, step through | ok: `engine/breakpoint_test.go` | n/a | ok: `runner_extras_test.go` (real workspace) | wiring: `runnerextraswiring.test.ts` | |
+| run failed again, comparison with the run before | n/a | n/a | ok: `runner_extras_test.go`, vm `runnerrerun_test.go` | wiring: `runnerextraswiring.test.ts` | |
+| k6 script | ok: `internal/k6gen` (kept values carried) | ok (flow export) | ok: `runner_extras_test.go` | wiring: `runnerextraswiring.test.ts` | |
 
 ## Scheduler, CI and approvals
 
@@ -109,7 +111,7 @@ vitest under `app/frontend/src`.
 
 - **lib (10)**: `serve/scheduler/post_test.go` (5: accepting receiver, refusing receiver, redirect not followed, unreachable address with token not leaked, cancelled context and unusable address); `engine/trycompare_test.go` (3: empty catch lane, failing catch lane, failing finally lane); `engine/flowauth_test.go` (2: cookie placement, failed sign-in sends nothing).
 - **cli (6 tests, one a table of 8 cases)**: `cli/internal/app/ci_test.go` (validation failure ends `flowi test` with exit 2, JSON `TestResult`, drift passes, drift found gives exit 7, `coverage` with a bad report or threshold and a good JSON report); `cli/internal/cli/runoutput_test.go` (table of 8 event kinds: handled, error, skipped, cancelled, nested, warning, cancelled run, aborted run).
-- **app Go (36)**: `bridge/flow_edit_lanes_test.go` (5), `flow_history_test.go` (6), `flow_cancel_test.go` (3), `flow_edit_blocks_test.go` (6: lanes of a parallel, preset step, attached steps, fail route, branch policy), `flow_save_test.go` (4), `flow_debug_test.go` (2), `runner_settings_test.go` (4), `schedules_service_test.go` (4), `ci_service_test.go` (2).
+- **app Go (36)**: `bridge/flow_edit_lanes_test.go` (5), `flow_history_test.go` (6), `flow_cancel_test.go` (3), `flow_edit_blocks_test.go` (4: lanes of a parallel, preset step, fail route, branch policy), `flow_save_test.go` (4), `flow_debug_test.go` (2), `runner_settings_test.go` (4), `schedules_service_test.go` (4), `ci_service_test.go` (2).
 - **front end (3)**: `components/run/runpanelswiring.test.ts` (approval dialog, protected-environment confirm on the load and fuzz panels, run strip label).
 
 ## Bugs found and fixed
@@ -120,8 +122,7 @@ vitest under `app/frontend/src`.
 ## Needs a decision
 
 - `flowi test --drift` now leaves the stored schemas as they are (no learning) for the whole command. Teams that rely on `flowi test` also refreshing schemas in the same run must run `flowi run` once without `--drift`.
-- Dead bridge API: `FlowService.SetAttach`, `SetAttachAt`, `AddAttached`, `AddAttachedAt`, `MoveAttachedBy` are called by no front end code (the graph view has no attached blocks). Delete them with their vm counterparts, or keep and test.
 - `engine/flowauth.go putApplied` has a `query` branch that no parameter can reach (`header` and `cookie` only). Either offer a query parameter in flow auth or remove the branch.
 - `flowi coverage --fail-undocumented` and the "undocumented status" listing have no end-to-end test: they need a server that answers a status the OpenAPI description lacks.
 - `runText.live` (the Bubble Tea view, `flowi run` on a terminal) and `drainRun` are untested in-process; a terminal test harness would be needed.
-- Bridge gaps left: `UpdateFlow` (runner keep), `CancelLoad`, `CancelFuzzRun`, drag `Preview` and attach slots, `SaveStandaloneArazzo`.
+- Bridge gaps left: `UpdateFlow` (runner keep), `CancelLoad`, `CancelFuzzRun`, drag `Preview`, `SaveStandaloneArazzo`.

@@ -63,7 +63,7 @@ this change did.
 |---|---|---|---|---|---|
 | Drop targets (card over a strip, unit onto a connector, request block) | n/a | n/a | ok (was partial): `canvas/drop_test.go`, `canvas/geometry_test.go` | not audited | dropping beside itself and into empty space give no slot |
 | Wire preview ("take" path of a step's last run) | n/a | n/a | ok (was partial): `vm/flowwire_test.go`, `flow_service_test.go` | not audited | credential headers masked, bounds (30 children, 200 characters), bad paths |
-| Condition cases and parallel branches: add, remove, set test | n/a | n/a | partial (was missing at the bridge): `flow_edit_lanes_test.go`, `vm/flowdoc_test.go` | not audited | MoveCase, Collapse, SaveAsBlueprint, SetFailRoute/SetAttach*, flow_edit_drop, SavedStepData still only reached through vm tests: owned by the flows audit |
+| Condition cases and parallel branches: add, remove, set test | n/a | n/a | ok (was missing at the bridge; `window_flow_methods_test.go`): `flow_edit_lanes_test.go`, `vm/flowdoc_test.go` | not audited | MoveCase, Collapse, SaveAsBlueprint, SetFailRoute/SetAttach*, flow_edit_drop, SavedStepData still only reached through vm tests: owned by the flows audit |
 | Card layout, palette, tracing exporter | n/a | n/a | ok: `card/*_test.go`, `palette/*_test.go`, `tracing/*_test.go` | not audited | |
 
 ## Added in this change
@@ -100,3 +100,18 @@ this change did.
 - The `git` merge driver test needs the git program; it skips when it is absent (so a CI image without git silently
   loses it). Say if it should fail instead.
 - Lint of `app` needs `frontend/dist`; not built here, see the check results in the report.
+
+## Methods no test called
+
+`backend/adapter_test.go` runs the adapter between the window and the library over a real temporary workspace:
+environments and their groups, named authentications, folders and the trash, secrets, hook blueprints, mounting and
+relocating, requests of every kind, flows, settings, statuses, schedules and the trigger token. The adapter's other
+methods (notebooks, imports, spec copies, drift, overlays, streams, examples) are still only run through the fake
+backend. `bridge/window_*_methods_test.go` cover the window-facing methods that had no test.
+
+The window's ways of attaching a step to a request (`SetAttach`, `SetAttachAt`, `AddAttached`, `AddAttachedAt`,
+`MoveAttachedBy` and the drag onto a request block) were removed: the app draws every step as a card, so none of them
+could be reached. The `attach` field of a flow file is still read, checked and drawn in Mermaid exports.
+
+The layout from before the cards (`canvas.Layout` without `WithCards`: strips, request blocks and `WithAttached`, with
+the matching drawing in `Canvas.svelte`) is now run by tests only.

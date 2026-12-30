@@ -19,7 +19,7 @@ app `internal/bridge/*_test.go`, `internal/vm/*_test.go`; front end `src/**/*.te
 | OAuth 1.0a | ok: authx_test (documented signature) | n/a | n/a | n/a | engine send + masking added |
 | JWT (HS/RS/ES/EdDSA) | ok: authx_test; partial: key parse errors only via refusals_test | n/a | n/a | n/a | expiry/claims errors added |
 | Digest | ok: authx_test, engine/auth_test | n/a | n/a | n/a | second 401 not answered covered |
-| AWS SigV4 | partial: one scenario, authx_test | n/a | n/a | n/a | engine send + masking added; no body-hash or session-token case |
+| AWS SigV4 | ok: authx_test (session token, body hash) | n/a | n/a | n/a | engine send + masking added; no body-hash or session-token case |
 | Hawk | partial: documented MAC only | n/a | n/a | n/a | engine send + masking added |
 | NTLM | ok: ntlm_test, engine/auth_test | n/a | n/a | n/a | |
 | DPoP | ok: dpop_test (key types, nonce retry) | n/a | n/a | n/a | not sent end to end through the engine |
@@ -62,7 +62,7 @@ app `internal/bridge/*_test.go`, `internal/vm/*_test.go`; front end `src/**/*.te
 |---|---|---|---|---|---|
 | Layers (flags, env, file), validation | ok: settings/*_test, facade_test | ok: config.txtar | ok: vm/settings_test | ok: settings.test | |
 | config list/get/set/reset/explain/edit | ok | ok: config.txtar | n/a | n/a | |
-| Telemetry choice and previews | ok | ok: telemetry_test | partial: vm/telemetry_test; bridge ChooseTelemetry/Dismiss thin and untested | ok: telemetrycards.test | |
+| Telemetry choice and previews | ok | ok: telemetry_test | ok: vm/telemetry_test, welcome_service_test | ok: telemetrycards.test | |
 | Serve tokens | ok | ok: serve_tokens.txtar | n/a | n/a | |
 | Access checks (`flowi access`) | ok: access_api_test | partial: access_test (report writing); flowrun_test | n/a | n/a | |
 
@@ -71,7 +71,7 @@ app `internal/bridge/*_test.go`, `internal/vm/*_test.go`; front end `src/**/*.te
 | Feature | lib | cli | app Go | front end | Notes |
 |---|---|---|---|---|---|
 | Mount, unmount, locate | ok: facade_test, workspace_test | ok: workspace.txtar | ok: manager tests | ok: managerscreen.test | |
-| Relocate to a wrong folder | ok (added): facade_test | ok: workspace.txtar | partial: manager Relocate untested | n/a | other collection / not a collection / unmounted id refused, mount unchanged after reopen |
+| Relocate to a wrong folder | ok (added): facade_test | ok: workspace.txtar | ok: `backend/adapter_test.go` (moved folder) | n/a | other collection / not a collection / unmounted id refused, mount unchanged after reopen |
 | Missing mount at first load | ok: facade_test (FLW-WS-001) | ok: workspace.txtar | ok | ok | |
 | Workspaces: create, rename, use, put away, restore | ok: workspace/catalog_test | ok (added): workspaces_manage.txtar; workspaces_test | ok: workspace_list_test | ok (added): workspacesdialog.test | |
 | Workspace file layout / paths | partial: workspace/paths.go helpers 0% direct | n/a | n/a | n/a | exercised indirectly through catalog and drafts |
@@ -82,8 +82,8 @@ app `internal/bridge/*_test.go`, `internal/vm/*_test.go`; front end `src/**/*.te
 | Migrate (`--check`) | partial: Migrations 53% | ok: migrate_test | n/a | n/a | only "current" and "newer format" |
 | Ignore problems | ok: ignore_api_test | ok (added): ignore.txtar, exitcode_test | ok: collection_ignored_test | ok: problemignore.test | |
 | Scenarios (flowi overlays) | ok: overlay_api_test, flowioverlay tests | ok: overlay.txtar | ok (added): flowi_overlay_service_test | ok: overlaywording.test | bridge methods were untested |
-| Git service, merge driver | ok: mergeconflict tests | ok (added): merge_driver.txtar, mergedriver_test | partial: git_service_test; InstallMergeDriver and runGit untested | n/a | |
-| Manager: unmount, relocate, save draft, repo advice | ok | n/a | partial: vm tests cover logic, bridge wrappers untested | ok | |
+| Git service, merge driver | ok: mergeconflict tests | ok (added): merge_driver.txtar, mergedriver_test | ok: git_service_test | n/a | |
+| Manager: unmount, relocate, save draft, repo advice | ok | n/a | ok: vm, manager_settle_test, `backend/adapter_test.go` | ok | |
 
 ## Added in this change
 

@@ -44,7 +44,7 @@ hooks, secrets masked, timeout, cancel, events) and `send_test.go` (cli) run on 
 |---|---|---|---|---|---|
 | Kafka (schema registry, offsets, auth) | ok: `transport/kafka` | n/a | ok: `vm/async_test.go` | ok | |
 | MQTT 3.1.1 and 5 (qos, retain, auth, probe) | ok: `transport/mqtt` | n/a | n/a | n/a | Before: partial, `mqtts` and `ws` dialling (0%) were not tested. Added in `mqtt_secure_test.go`. |
-| NATS core and JetStream | ok: `transport/nats` | n/a | n/a | n/a | `TestRun_Given_a_named_consumer_..._no_message_is_left_in_flight` failed once under full parallel load and passed on rerun (see Needs a decision). |
+| NATS core and JetStream | ok: `transport/nats` | n/a | n/a | n/a | `..._no_message_is_left_in_flight` used to fail under parallel load: a request for the next message stayed open when the run ended. Messages are now asked for only when wanted. |
 | Redis pub/sub and streams | ok: `transport/redis` | n/a | n/a | n/a | |
 | AMQP 0-9-1 | ok: `transport/amqp/amqp_test.go` | n/a | n/a | n/a | Before: missing, only target parsing was tested (21%). Now 85%. |
 | AMQP 1.0 | ok: `transport/amqp10/run_test.go` | n/a | n/a | n/a | Before: missing (47%, `Run` untested). Now 95%. |
@@ -75,14 +75,14 @@ hooks, secrets masked, timeout, cancel, events) and `send_test.go` (cli) run on 
 | Bruno | ok: `importers/bruno` | ok | n/a | n/a | |
 | Insomnia, Thunder Client, Hoppscotch | ok: one package each | ok | n/a | n/a | |
 | HAR (flow in order, per-status examples, id wiring) | ok: `importers/har` | ok | n/a | n/a | |
-| `.http` / `.rest` | partial: any text with no method line imports as `GET <that text>`, e.g. `{` | ok: `import_http_swagger.txtar` | n/a | n/a | An empty file and a comments-only file are refused (now asserted). See Needs a decision. |
+| `.http` / `.rest` | ok (was partial): `importers/httpfile/methods_test.go` | ok: `import_http_swagger.txtar` | n/a | n/a | An empty file and a comments-only file are refused. A line without a method must be an address. |
 | curl (bash and cmd quoting, paste, `-`) | ok: `importers/curl` | ok | ok: `bridge/paste_test.go` | ok | |
 | Credentials become secrets, never written | ok: `TestImport_should_never_write_credentials` in every importer, `import_matrix_test.go` | ok: `import_tools.txtar` | n/a | n/a | |
 | Unsafe request, folder and operation names | ok: `importers/unsafe_names_test.go`, `unsafe_names_spec_test.go` | n/a | n/a | n/a | Before: partial, only 5 of 11 importers were checked; OpenAPI, AsyncAPI, `.http` and Bruno were not. |
 | Malformed input (empty, cut off, binary, wrong shape, deeply nested) | ok: `importers/malformed_test.go` plus per-importer refusal tests | ok: `import_tools.txtar` | ok: `vm/importwizard_test.go` | ok | Before: partial, only some importers were tried and none with binary or 5000-deep input. No importer panics. |
 | Per-item report (skipped, lossy, `--partial`) | ok: `import_report_test.go`, per importer | ok: `import_tools.txtar` | ok: `vm/importwizard_test.go` | ok: `importpreview.test.ts` | |
 | Duplicates and re-import (refuse, skip, overwrite, version, scenario, undo) | ok: `import_duplicates_test.go`, `import_into_test.go` | ok: `import_export.txtar` | ok: `vm/importwizard_test.go` | ok | |
-| Source handling (URL fetch, BOM, UTF-16, paste, folder, detection) | ok: `import_fetch_test.go`, `import_detect_test.go`, `import_api_test.go` | ok | ok: `bridge/paste_test.go` | ok: `importdetectwiring.test.ts` | https to http redirect is refused. |
+| Source handling (URL fetch, BOM, UTF-16, paste, folder, detection) | ok: `import_fetch_test.go`, `import_detect_test.go`, `import_api_test.go` | ok | ok: `bridge/paste_test.go` | ok: `importdetectwiring.test.ts` | https to http redirect is refused; a spec source an assistant fetches also stays on its host. |
 
 ## Import and export surfaces
 
@@ -125,14 +125,10 @@ Totals: 48 test functions (lib 43, app Go 5, cli 0 functions plus one script blo
 - **Service Bus receive, peek and settle** have no hermetic test: `azservicebus.Receiver` is a concrete type. Options: a
   small interface in `servicebus` over the receiver calls (sender, receive, peek, complete, abandon) so a fake can stand in,
   or an AMQP 1.0 fake with CBS and `$management`, which is a large harness.
-- **`.http` importer accepts any text as a request**: a file whose first line is not a request imports as `GET <text>`
-  (REST Client allows a bare URL, so the method is optional). Requiring the target to look like a URL, a path or a
-  `{{template}}` would stop `{` or `null` from becoming a request. It changes behaviour, so it is left to the owner.
 - **`arazzo.Import` panics with a nil `Options.Resolve`** on a step that names an operation. Every caller in the repo passes one;
   decide whether the library should return a diagnostic instead.
-- **Flaky under full parallel load:** `transport/nats` `..._no_message_is_left_in_flight` and `transport/sqs`
-  `..._delete_is_false` each failed once in a first full run of `./transport/...` and passed on three reruns. Both depend on
-  real time; a deterministic clock or polling would remove the flake.
+- **Seen once under parallel load:** `transport/sqs` `..._delete_is_false`. It passed 400 repeats under load with the
+  race detector, so it is not fixed, only not reproduced.
 - **Probe docs:** `transport.Probe` clears Send and Receive before calling a transport's `Probe`, but `amqp.Transport.Probe`
   and `mqtt.Transport.Probe` call `Run` directly, so calling them without the helper would publish. Not reachable today.
 - Not covered, by choice: Postgres and MySQL drivers (gated `integration` tests), real brokers (`integration_test.go`,
