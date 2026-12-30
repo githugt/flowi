@@ -88,6 +88,15 @@ exists config/workspaces/default-workspace/environments/local.yaml
 ! exec flowi import curl paste.txt --collection api --force --skip-existing
 stderr 'cannot be used together'
 
+# A document that is cut off, or of another kind, is refused and nothing is written.
+! exec flowi import postman cut.json --collection api
+stderr 'FLW-IMPORT-004'
+! exec flowi import har shop.postman_collection.json --collection api
+stderr 'FLW-IMPORT-002'
+! exec flowi import thunderclient cut.json --collection api
+stderr 'FLW-IMPORT'
+! exists api/requests/cut
+
 # export mermaid writes the flow.
 exec flowi export mermaid har/recording --collection api
 stdout '^flowchart LR$'
@@ -96,6 +105,8 @@ stdout 'req: har/api.example.com/get-v1-users-id'
 -- paste.txt --
 curl 'https://api.example.com/v1/users' -H 'authorization: Bearer hunter2' --data-raw '{"name":"Ada"}'
 curl https://api.example.com/v1/health
+-- cut.json --
+{"info":
 -- broken.txt --
 curl 'https://api.example.com/v1/a
 curl https://api.example.com/v1/b
