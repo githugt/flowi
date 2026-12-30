@@ -196,7 +196,11 @@ func importSource(cmd *cobra.Command, kind flowi.ImportKind, arg, cwd string) (f
 		src.RefDir = filepath.Dir(path) // a local file may refer to files beside it
 	}
 	if err != nil {
-		return src, fmt.Errorf("reading %s: %w", shownRef(arg), err)
+		err = fmt.Errorf("reading %s: %w", shownRef(arg), err)
+		if errors.Is(err, fs.ErrNotExist) && !flowi.IsImportURL(arg) {
+			return src, &UsageError{Err: err} // the person named a file that is not there
+		}
+		return src, err
 	}
 	return src, nil
 }
@@ -225,7 +229,11 @@ func readOverlays(cmd *cobra.Command, refs []string, cwd string) ([][]byte, erro
 			data, err = os.ReadFile(absPath(cwd, ref))
 		}
 		if err != nil {
-			return nil, fmt.Errorf("reading the overlay %s: %w", shownRef(ref), err)
+			err = fmt.Errorf("reading the overlay %s: %w", shownRef(ref), err)
+			if errors.Is(err, fs.ErrNotExist) && !flowi.IsImportURL(ref) {
+				return nil, &UsageError{Err: err}
+			}
+			return nil, err
 		}
 		out = append(out, data)
 	}

@@ -45,6 +45,11 @@ func newDestinationLsCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if collection != "" {
+				if _, err := s.Workspace.Collections().Find(collection); err != nil {
+					return err // a name that matches nothing is not "no destinations"
+				}
+			}
 			found := []jsonDestination{}
 			for _, c := range s.Workspace.Collections().List() {
 				if collection != "" && c.Manifest.Name != collection && string(c.Manifest.ID) != collection {

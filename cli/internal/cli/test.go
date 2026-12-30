@@ -39,7 +39,8 @@ func newTestCommand(i do.Injector) *cobra.Command {
 			"                  with --fail-undocumented: no run got a status the description does not document.\n" +
 			"                  The statuses come from the runs just made.\n" +
 			"  4. drift        with --drift: every flow is run once more, without learning, and its responses are\n" +
-			"                  compared with the schemas learned before (like `flowi drift`). It sends the requests twice.\n\n" +
+			"                  compared with the schemas learned before (like `flowi drift`). It sends the requests twice, and the flows of\n" +
+			"                  stage 2 do not learn schemas then, so the baseline is the one you committed.\n\n" +
 			"--jobs N runs N flows at once; --fail-fast stops starting flows after the first that does not pass and\n" +
 			"skips the stages after a failed one. --report junit=… and html=… are one file for the whole command, with\n" +
 			"a suite or a section per flow and per stage. A table at the end lists each stage.\n\n" +
@@ -123,6 +124,9 @@ func runTest(cmd *cobra.Command, i do.Injector, f testFlags) error {
 	if err != nil {
 		return err
 	}
+	// Before: the flows learned the drifted responses first, widening the schemas the drift stage then compared with,
+	// so a changed API passed. With --drift the flows leave the stored schemas as they are.
+	opts.SkipSchemas = opts.SkipSchemas || f.drift
 	fr := executeFlows(cmd, i, s, targets, opts, perFlow, f.run, true)
 	if fr.err != nil {
 		return fr.err

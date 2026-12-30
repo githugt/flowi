@@ -1,0 +1,73 @@
+# env new / set / unset / import / share: the commands that prepare an environment from a script.
+exec flowi workspace mount ./example
+
+# new creates an empty environment; a second one of the same name is refused.
+exec flowi env new qa
+stdout 'Created environment qa'
+exec flowi env ls
+stdout '^qa +0 +workspace$'
+! exec flowi env new qa
+stderr 'qa'
+! exec flowi env new
+stderr 'accepts 1 arg'
+
+# set adds a variable, then replaces it; --type decides how the value is read.
+exec flowi env set qa base_url http://qa.example
+stdout 'Added base_url in qa'
+exec flowi env set qa base_url http://qa2.example
+stdout 'Set base_url in qa'
+exec flowi env set qa retries 3 --type number
+exec flowi env set qa verbose true --type boolean
+exec flowi env set qa limits '{"max":5}' --type json
+exec flowi env ls --output json
+stdout '"name":"qa","vars":4,"source":"workspace"'
+grep 'http://qa2.example' config/workspaces/default-workspace/environments/qa.yaml
+! grep 'http://qa.example$' config/workspaces/default-workspace/environments/qa.yaml
+
+# A wrong value for the type, a wrong type and a missing environment are usage errors (exit 2) that name the problem.
+! exec flowi env set qa retries many --type number
+stderr 'retries'
+! exec flowi env set qa x 1 --type int
+stderr '--type is string, number, boolean or json, got "int"'
+! exec flowi env set nowhere x 1
+stderr 'nowhere'
+! exec flowi env set qa
+stderr 'accepts 3 arg'
+
+# unset removes a variable; a name that is not there is said, not an error.
+exec flowi env unset qa verbose
+stdout 'Removed verbose from qa'
+exec flowi env unset qa verbose
+stdout 'qa has no variable verbose'
+! exec flowi env unset nowhere verbose
+stderr 'nowhere'
+
+# share writes the environment into the collection, keeps a file already there, and --force replaces it.
+exec flowi env share qa --collection 'User creation'
+stdout 'Wrote .*environments/qa.yaml'
+exists example/environments/qa.yaml
+! exec flowi env share qa --collection 'User creation'
+stderr 'already exists: --force replaces it'
+exec flowi env set qa extra 1
+exec flowi env share qa --collection 'User creation' --force
+grep 'extra' example/environments/qa.yaml
+! exec flowi env share qa --collection 'No such collection'
+stderr 'No such collection'
+
+# import copies what the collection ships and the workspace lacks, and never touches an environment the workspace has.
+rm config/workspaces/default-workspace/environments/qa.yaml
+exec flowi env ls
+stdout '^qa +[0-9]+ +collection User creation$'
+exec flowi env import --collection 'User creation'
+stdout 'Imported qa'
+exec flowi env import --collection 'User creation'
+stdout 'Nothing to import: the workspace already has every environment the collection ships.'
+! exec flowi env import --collection 'No such collection'
+stderr 'No such collection'
+
+# A shared environment holds a secret as a declaration with no value, whatever the process environment holds.
+env FLOWI_SECRET_LOCAL_PASSWORD=$PASSWORD
+exec flowi env share local --collection 'User creation'
+! stdout $PASSWORD
+! stderr $PASSWORD
+! grep $PASSWORD example/environments/local.yaml
