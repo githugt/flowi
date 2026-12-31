@@ -1,18 +1,38 @@
 <script lang="ts">
   // What flows created and did not remove. A flow registers how to remove a thing with a Clean up step and removes it when the
-  // run ends; what a run could not remove, or was told to keep, is listed here by run, and one press sends the removals
-  // again, the last made first. Nothing here is stored apart from the runs: removing updates the run's own record.
+  // run ends; what a run could not remove, or was told to keep, is listed here, and the ticked ones are sent again, the last
+  // made first. Nothing here is stored apart from the runs: removing updates the run's own record.
   import { onMount } from 'svelte'
+  import { SvelteMap } from 'svelte/reactivity'
   import { LedgerService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from '$lib/app/ui.svelte'
-  import { cleanText, runSummary, stateWord, totalLeft } from '$lib/collection/ledger'
+  import { copy } from '$lib/ui/clip'
+  import { cleanText, cleanSum, entryKind, KINDS, CLEAN_UP_STEP, type LedgerKind } from '$lib/collection/ledger'
   import Button from '../ui/Button.svelte'
-  import EmptyState from '../display/EmptyState.svelte'
-  import type { LedgerRun, LedgerScope, LedgerView } from '$lib/app/types'
+  import Checkbox from '../ui/Checkbox.svelte'
+  import Icon from '../display/Icon.svelte'
+  import Segmented from '../ui/Segmented.svelte'
+  import Pill from '../display/Pill.svelte'
+  import Explainer from '../display/Explainer.svelte'
+  import Tile from '../display/Tile.svelte'
+  import ToolPage from '../display/ToolPage.svelte'
+  import type { LedgerEntry, LedgerRun, LedgerScope, LedgerView } from '$lib/app/types'
+
+  // How things get here, said once in four steps.
+  const STEPS = [
+    { icon: 'plus', tone: 'var(--c-green)', title: 'A flow creates', text: 'an order, a user…' },
+    { icon: 'undo', tone: 'var(--c-blue)', title: 'Clean up step', text: 'says how to remove it' },
+    { icon: 'play', tone: 'var(--c-purple)', title: 'Run ends', text: 'removals are sent' },
+    { icon: 'ledger', tone: 'var(--c-amber)', title: 'What is left', text: 'is listed here' },
+  ]
 
   let view = $state<LedgerView>({ scopes: [] })
   let loaded = $state(false)
-  let busy = $state<string | null>(null) // the run being removed
+  let busy = $state(false)
+  let filter = $state('all')
+  // What the person ticked or unticked. Until then only a removal that failed starts ticked: what a run kept on purpose
+  // is removed only when someone asks for it.
+  const choice = new SvelteMap<string, boolean>()
 
   async function load() {
     try {
@@ -25,78 +45,108 @@
   // Runs finish while the screen is open and send no event, so it reads again when it opens and after each removal.
   onMount(() => void load())
 
-  async function clean(s: LedgerScope, r: LedgerRun) {
+  type Row = { scope: LedgerScope; run: LedgerRun; entry: LedgerEntry; key: string; kind: LedgerKind }
+  const all = $derived(
+    view.scopes.flatMap((scope) => scope.runs.flatMap((run) => run.entries.map((entry): Row => ({ scope, run, entry, key: `${scope.scope}/${run.run}/${entry.index}`, kind: entryKind(entry) })))),
+  )
+  const count = (k: LedgerKind) => all.filter((r) => r.kind === k).length
+  const filters = $derived([
+    { id: 'all', label: `All ${all.length}` },
+    { id: 'failed', label: `Failed ${count('failed')}` },
+    { id: 'kept', label: `Kept ${count('kept')}` },
+  ])
+  const shown = $derived(filter === 'all' ? all : all.filter((r) => r.kind === filter))
+  const isTicked = (r: Row) => r.entry.removable && (choice.get(r.key) ?? r.kind === 'failed')
+  // Only what is on screen is removed, so a filter never hides something that is about to be sent.
+  const picked = $derived(shown.filter(isTicked))
+  const envs = (rows: Row[]) => [...new Set(rows.map((r) => r.run.env || 'the default environment'))].join(' and ')
+  const manyScopes = $derived(view.scopes.filter((s) => s.runs.length).length > 1)
+
+  async function clean(rows: Row[]) {
     if (busy) return
-    busy = r.run
+    busy = true
+    const runs = new Map<string, Row[]>()
+    for (const r of rows) runs.set(`${r.scope.scope}/${r.run.run}`, [...(runs.get(`${r.scope.scope}/${r.run.run}`) ?? []), r])
     try {
-      const got = cleanText(await LedgerService.Clean(s.scope, r.flow, r.run))
+      const results = []
+      for (const group of runs.values()) {
+        const { scope, run } = group[0]
+        results.push(await LedgerService.Clean(scope.scope, run.flow, run.run, group.map((r) => r.entry.index)))
+      }
+      const got = cleanText(cleanSum(results))
       ui.toast(got.text, got.ok ? 'info' : 'error')
     } catch (e) {
       ui.toast(String((e as Error)?.message ?? e).replace(/^Error: /, ''), 'error')
     } finally {
-      busy = null
+      busy = false
       await load()
     }
   }
 
-  function confirmClean(s: LedgerScope, r: LedgerRun) {
-    const names = r.entries.filter((e) => e.removable).map((e) => e.label).join(', ')
-    ui.confirm('Remove what this run created', `Send the removals for ${names} in ${r.env || 'the default environment'}, the last made first? This changes data on the server.`, () => void clean(s, r), 'Remove')
+  function confirmClean() {
+    const rows = picked
+    const names = rows.map((r) => r.entry.label).join(', ')
+    const kept = rows.filter((r) => r.kind === 'kept').length
+    const warn = kept ? ` ${kept} of them ${kept === 1 ? 'was' : 'were'} kept on purpose.` : ''
+    ui.confirm('Remove test data', `Send the removals for ${names} in ${envs(rows)}, the last made first?${warn} This changes data on the server.`, () => void clean(rows), 'Remove')
   }
 
-  const total = $derived(totalLeft(view.scopes))
+  const rowIcon = { failed: 'alert', kept: 'ledger', stuck: 'key' } as const
+  const what = (e: LedgerEntry) => `${e.request}${e.with ? ` (${e.with})` : ''}`
+  const line = (r: Row) => (r.kind === 'stuck' ? 'its removal needs a secret or a header, which a saved run does not keep' : r.entry.detail || what(r.entry))
 </script>
 
-<div class="page shell-page">
-  <p class="note">
-    A <strong>Clean up</strong> step in a flow names the request that removes what an earlier step created, and the run sends it when it ends. What is listed here was kept on purpose (<code>remove_when: never</code>), or its removal failed.
-    Remove sends each removal again in the environment the run used. A saved run keeps no secrets and no headers, so an entry that had either cannot be sent now.
-  </p>
-  <div class="bar"><Button onclick={() => void load()} disabled={!!busy}>Refresh</Button></div>
+<ToolPage title="Ledger" sub="Test data still left behind" tone="var(--c-blue)">
+  {#snippet actions()}
+    {#if all.length}<Segmented label="Show" items={filters} value={filter} onpick={(v) => (filter = v)} />{/if}
+    <Button variant="ghost" onclick={() => void load()} disabled={busy}><Icon name="undo" size="sm" />Refresh</Button>
+  {/snippet}
 
-  {#if loaded && !total && !view.scopes.some((s) => s.error)}
-    <EmptyState icon="ledger" title="Nothing left behind" hint="Every run removed what it created, or none has a Clean up step yet." compact />
+  {#if loaded}
+    <Explainer name="ledger-how" title="How the ledger works" empty={!all.length}>
+      <div class="steps">
+        {#each STEPS as s (s.title)}
+          <div><Tile icon={s.icon} tone={s.tone} size={32} /><b>{s.title}</b><small>{s.text}</small></div>
+        {/each}
+      </div>
+    </Explainer>
   {/if}
-  {#each view.scopes as s (s.scope)}
-    {#if s.runs.length || s.error}
-      <h3 class="scope">{s.label}</h3>
-      {#if s.error}<p class="warn" role="alert">{s.error}</p>{/if}
-      {#each s.runs as r (r.run)}
-        <div class="shell-card">
-          <div class="shell-top">
-            <strong>{r.flowName}</strong>
-            <span class="muted">{r.at}{r.env ? ` in ${r.env}` : ''}</span>
-            <span class="muted">{runSummary(r)}</span>
-            <span class="shell-spacer"></span>
-            <Button variant="danger" disabled={!r.removable || !!busy} aria-busy={busy === r.run} onclick={() => confirmClean(s, r)}>{busy === r.run ? 'Removing…' : 'Remove…'}</Button>
-          </div>
-          <ul class="entries">
-            {#each r.entries as e, i (i)}
-              <li>
-                <span class="label">{e.label}</span>
-                <span class="state" class:bad={e.state === 'failed'}>{stateWord(e.state)}</span>
-                <code class="what">{e.request}{e.with ? ` (${e.with})` : ''}</code>
-                {#if !e.removable}<span class="muted">holds a secret</span>{/if}
-                {#if e.detail}<span class="detail">{e.detail}</span>{/if}
-              </li>
-            {/each}
-          </ul>
+
+  {#each view.scopes.filter((s) => s.error) as s (s.scope)}
+    <p class="banner bad" role="alert">{s.label}: {s.error}</p>
+  {/each}
+
+  {#if shown.length}
+    <div class="card flush">
+      {#each shown as r (r.key)}
+        <div class="line" class:hot={r.kind === 'failed'}>
+          <Checkbox label={`Remove ${r.entry.label}`} disabled={!r.entry.removable} checked={isTicked(r)} onchange={(on) => choice.set(r.key, on)} />
+          <Tile icon={rowIcon[r.kind]} tone={KINDS[r.kind].tone} size={32} />
+          <span class="grow">
+            <b>{r.entry.label}</b>
+            <small class="mono" title={what(r.entry)}>{line(r)}</small>
+          </span>
+          <span class="muted" title={r.run.at}>{manyScopes ? `${r.scope.label} · ` : ''}{r.run.flowName} · {r.run.ago}</span>
+          <Pill tone={KINDS[r.kind].tone}>{KINDS[r.kind].word}</Pill>
         </div>
       {/each}
-    {/if}
-  {/each}
-</div>
+    </div>
+    <div class="floatbar">
+      <span><b>{picked.length}</b> selected{#if picked.length}{' '}· sent to <b>{envs(picked)}</b>{/if}</span>
+      <Button variant="stop" disabled={!picked.length || busy} aria-busy={busy} onclick={confirmClean}><Icon name="trash" size="sm" />{busy ? 'Removing…' : `Remove ${picked.length}`}</Button>
+    </div>
+  {:else if loaded && !view.scopes.some((s) => s.error)}
+    <div class="card none">
+      <Tile icon="check" tone="var(--c-green)" size={40} />
+      <h3>{all.length ? 'Nothing under this filter' : 'Nothing left behind'}</h3>
+      {#if !all.length}
+        <p class="muted">Every run removed what it created, or no flow has a Clean up step yet.</p>
+        <Button variant="ghost" onclick={() => void copy(CLEAN_UP_STEP, 'a Clean up step')}>Copy a Clean up step</Button>
+      {/if}
+    </div>
+  {/if}
+</ToolPage>
 
 <style>
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1); }
-  .bar { margin: var(--sp-2) 0; }
-  .scope { margin: calc(var(--sp-4) + var(--sp-0-5)) 0 var(--sp-1); font-size: var(--fs-md); }
-  .entries { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
-  .entries li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-sm); }
-  .label { font-weight: var(--fw-strong); }
-  .state { color: var(--muted); }
-  .state.bad, .detail { color: var(--fail-text); }
-  .what { font: var(--fs-sm) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-  .warn { color: var(--warn-text); font-size: var(--fs-sm); margin: var(--sp-1) 0 0; }
-  code { font: var(--fs-sm) var(--mono); }
+  .none { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; }
 </style>

@@ -49,16 +49,28 @@ export function Describe($in) {
 }
 
 /**
- * State lists the stored responses of the open collections.
+ * Read turns a typed statement back into the builder's choices, so that an edit shows there too.
+ * @param {$models.WorkbenchAsk} $in
+ * @returns {$CancellablePromise<$models.WorkbenchReadView>}
+ */
+export function Read($in) {
+    return $Call.ByID(4026153890, $in).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
+ * State lists the stored responses of the open collections, the newest first.
  * @returns {$CancellablePromise<$models.WorkbenchView>}
  */
 export function State() {
     return $Call.ByID(2697278351).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType3($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.WorkbenchAnswer.createFrom;
 const $$createType1 = $models.WorkbenchTablesView.createFrom;
-const $$createType2 = $models.WorkbenchView.createFrom;
+const $$createType2 = $models.WorkbenchReadView.createFrom;
+const $$createType3 = $models.WorkbenchView.createFrom;

@@ -95,12 +95,12 @@ func TestSchedulesService_NewToken_Given_no_token_Then_one_is_made_and_shown_onc
 	before := app.Schedules().State().HasToken
 
 	// Act
-	token, err := app.Schedules().NewToken()
+	token, err := app.Schedules().NewToken("ci")
 	after := app.Schedules().State().HasToken
 	b.Mu.Lock()
 	b.TokenErr = errors.New("the vault is locked")
 	b.Mu.Unlock()
-	failed, failErr := app.Schedules().NewToken()
+	failed, failErr := app.Schedules().NewToken("deploy")
 
 	// Assert
 	if before || err != nil || token == "" || !after {

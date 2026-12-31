@@ -5,6 +5,7 @@ package bridge_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -146,5 +147,42 @@ func TestImportService_SetCollection_Given_another_collection_When_chosen_Then_t
 	got := pub.last["import"].(bridge.ImportView)
 	if !previewed || got.Collection != string(second.Manifest.ID) || got.CanImport {
 		t.Fatalf("previewed %v, then collection %q can import %v: a changed target needs a new preview", previewed, got.Collection, got.CanImport)
+	}
+}
+
+func TestImportService_SetLeftOut_Given_a_request_of_the_preview_When_left_out_Then_the_import_leaves_it(t *testing.T) {
+	// Before: every request of the preview was imported.
+	svc, b, pub := importFixture(t, flowi.ImportPlan{Files: []flowi.PlannedFile{
+		{Rel: "requests/a.req.yaml", Kind: flowi.PlannedRequest, Name: "a"}, {Rel: "requests/b.req.yaml", Kind: flowi.PlannedRequest, Name: "b"}}})
+	svc.State()
+	svc.SetKind("curl")
+	svc.SetPaste("curl https://example.test/a")
+	svc.Preview()
+
+	svc.SetLeftOut("requests/b.req.yaml", true)
+
+	got := pub.last["import"].(bridge.ImportView)
+	if got.Files[0].Left || !got.Files[1].Left {
+		t.Fatalf("files %+v", got.Files)
+	}
+	svc.Import("skip", false)
+	if len(b.ApplyOpts) != 1 || b.ApplyOpts[0].Actions["requests/b.req.yaml"] != "leave" {
+		t.Fatalf("options %+v", b.ApplyOpts)
+	}
+}
+
+func TestImportService_Drop_Given_the_text_of_a_dropped_file_Then_it_is_recognised_and_used_as_pasted_text(t *testing.T) {
+	// Before: n/a. A file could only be chosen by its path, or its text pasted.
+	svc, _, pub := importFixture(t, flowi.ImportPlan{})
+	svc.State()
+
+	err := svc.Drop("calls.sh", "curl -X POST https://example.test/orders -d '{}'\n")
+
+	got := pub.last["import"].(bridge.ImportView)
+	if err != nil || got.Kind != "curl" || !got.Pasted {
+		t.Fatalf("kind %q pasted %v err %v", got.Kind, got.Pasted, err)
+	}
+	if err := svc.Drop("big.json", strings.Repeat("x", 17<<20)); err == nil {
+		t.Fatal("a file over the limit was taken")
 	}
 }

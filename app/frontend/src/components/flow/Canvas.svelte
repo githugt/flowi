@@ -920,7 +920,7 @@
 </svg>
 
 {#if panel && open && panelBox}
-  <div class="rowpanel" style:left={`${panelBox.left}px`} style:top={`${panelBox.top}px`} style:width={`${panelBox.width}px`}
+  <div class="rowpanel" style:left={`${panelBox.left}px`} style:top={`${panelBox.top}px`} style:width={`${panelBox.width}px`} style:max-height={`${Math.max(140, vp.size.h - panelBox.top - 8)}px`}
     onpointerdown={(e) => e.stopPropagation()} onwheel={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && !e.defaultPrevented && (open = null)} role="presentation">
     {@render panel(open.key, () => (open = null))}
   </div>
@@ -929,13 +929,21 @@
 {#if dock}
   {#each docked as u (u.id)}
     {@const b = boxUnder(u)}
-    <div class="dockbox" style:left={`${b.left}px`} style:top={`${b.top}px`} style:width={`${b.width}px`} onpointerdown={(e) => e.stopPropagation()} onwheel={(e) => e.stopPropagation()} role="presentation">
+    <!-- No taller than the canvas below its card, and Escape with the focus inside closes it, a pinned one too. -->
+    <div class="dockbox" style:left={`${b.left}px`} style:top={`${b.top}px`} style:width={`${b.width}px`} style:--dock-room={`${Math.max(140, vp.size.h - b.top - 8)}px`} onpointerdown={(e) => e.stopPropagation()} onwheel={(e) => e.stopPropagation()}
+      onkeydown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return
+        e.preventDefault()
+        pins = pins.filter((s) => s !== u.nodes[0])
+        dismissedSel = dismissedFor(selection)
+      }} role="presentation">
       {@render dock(u.nodes[0], pins.includes(u.nodes[0]), () => togglePin(u.nodes[0]))}
     </div>
   {/each}
 {/if}
 
-<CanvasMinimap {units} {vp} {inspecting} />
+<!-- In a short canvas the map would cover the steps it is a map of. -->
+{#if vp.size.h >= 340}<CanvasMinimap {units} {vp} {inspecting} />{/if}
 
 <div class="bar">
   <button onclick={() => vp.zoomCentre(1 / 1.25)}>−</button>

@@ -170,16 +170,16 @@
   <span class="type" style:--tone={`var(${stepTone(type)})`}><Icon name={typeIcon(type)} size="xs" />{typeLabel(type)}</span>
 {/snippet}
 
-<ScreenPage>
-  <div class="head">
-    <p class="note">Blueprints are flow templates and reusable hooks.</p>
-    {#if view.collections.length > 1}
-      <Select label="Collection that new and edited blueprints go to" value={collection} onchange={(e) => (target = e.currentTarget.value)}>
-        {#each view.collections as c}<option value={c.id}>{c.label}</option>{/each}
-      </Select>
-    {/if}
-    <Button variant="primary" disabled={!view.collections.length} title={view.collections.length ? undefined : 'Open a collection first'} onclick={create}>New blueprint…</Button>
-  </div>
+{#snippet headActions()}
+  {#if view.collections.length > 1}
+    <Select label="Collection that new and edited blueprints go to" value={collection} onchange={(e) => (target = e.currentTarget.value)}>
+      {#each view.collections as c}<option value={c.id}>{c.label}</option>{/each}
+    </Select>
+  {/if}
+  <Button variant="primary" disabled={!view.collections.length} title={view.collections.length ? undefined : 'Open a collection first'} onclick={create}>New blueprint…</Button>
+{/snippet}
+
+<ScreenPage title="Blueprints" sub="Flow templates and reusable hooks." actions={headActions}>
   <Tabs label="Blueprints" items={tabs} active={tab} onpick={(id) => (tab = id as PageTab)} />
   <p class="note intro">{notes[tab]}</p>
 
@@ -287,8 +287,6 @@
   .detail { border-top: 1px solid var(--line); padding-top: var(--sp-1); }
   .top { display: flex; align-items: center; gap: var(--sp-2-5); min-height: var(--ctl-h); }
   .top .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .head { display: flex; align-items: flex-start; gap: var(--sp-3); }
-  .head .note { flex: 1; }
   label { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
   .editor { height: 320px; margin: var(--sp-2) 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--sunk); -webkit-user-select: text; user-select: text; }
   .editor :global(.cm-editor) { height: 100%; }

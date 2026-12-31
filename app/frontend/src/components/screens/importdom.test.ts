@@ -12,14 +12,14 @@ vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async 
 // The import screen over a fake Go: what the preview says before anything is written, what it says when the source
 // cannot be read, and the question that comes before an import that changes a request the collection has.
 
-// The Import button ("Import", "Import 2 items", "Import 2 items (the rest)"), and not the "Import into" chooser.
-const IMPORT = /^Import( \d+ items?)?( \(the rest\))?$/
+// The Import button ("Import", "Import 2 requests", "Import 2 items (the rest)"), and not the "Import into" chooser.
+const IMPORT = /^Import( \d+ (item|request|flow)s?)?( \(the rest\))?$/
 
 const kinds = [
   { id: 'openapi', label: 'OpenAPI', group: 'Descriptions', source: 'file', overlay: true },
   { id: 'postman', label: 'Postman', group: 'Tools', source: 'file', overlay: false },
 ]
-const file = (rel: string, name: string, status = 'new', patch: Record<string, unknown> = {}) => ({ rel, exists: status !== 'new', remove: false, kind: 'request', name, status, existingName: '', verb: 'GET', ...patch })
+const file = (rel: string, name: string, status = 'new', patch: Record<string, unknown> = {}) => ({ rel, exists: status !== 'new', remove: false, kind: 'request', name, status, existingName: '', verb: 'GET', left: false, ...patch })
 
 const base = (patch: Partial<ImportView> = {}): ImportView => ({
   kinds, kind: 'openapi', file: '', paste: '', pasted: false, collections: [], collection: 'C1', folder: '', target: 'Shop', targetRow: 'c:C1',
@@ -45,7 +45,7 @@ describe('the import screen: before a preview', () => {
   it('Given no source When it opens Then it says nothing is written until Import and what it waits for', async () => {
     show(base({ canPreview: false, waiting: 'Choose a file or paste the text.' }))
 
-    await screen.findByText(/nothing is written until you press Import/)
+    await screen.findByText(/nothing is written until you press Import/i)
     expect(screen.getByTestId('preview-waiting').textContent).toBe('Choose a file or paste the text.')
     expect(screen.queryByRole('button', { name: IMPORT })).toBeNull()
   })
@@ -56,13 +56,27 @@ describe('the import screen: before a preview', () => {
     await screen.findByTestId('preview-reading')
   })
 
-  it('Given a pasted text When the box is typed in Then Go gets the text', async () => {
+  it('Given text on the clipboard When it is pasted anywhere on the screen Then Go gets it', async () => {
+    // Before: the text had to go into a box.
     show(base())
-    const box = (await screen.findByLabelText('Pasted text to import')) as HTMLTextAreaElement
+    await screen.findByText('Drop a file here')
 
-    await fireEvent.input(box, { target: { value: 'curl https://api.example.test/orders' } })
+    // false: the event was taken, so the window's own paste offer does not open as well
+    const passedOn = await fireEvent.paste(document.body, { clipboardData: { getData: () => 'curl https://api.example.test/orders' } })
 
+    expect(passedOn).toBe(false)
     expect(fake.callsTo('ImportService.SetPaste')).toEqual([['curl https://api.example.test/orders']])
+  })
+
+  it('Given a file When it is dropped on the box Then Go gets its name and text', async () => {
+    // Before: n/a. A file could only be chosen by its path.
+    fake.answer('ImportService.Drop', () => undefined)
+    show(base())
+    const zone = await screen.findByRole('group', { name: 'What to import' })
+
+    await fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [{ name: 'shop.yaml', text: async () => 'openapi: 3.1.0' }] } })
+
+    await waitFor(() => expect(fake.callsTo('ImportService.Drop')).toEqual([['shop.yaml', 'openapi: 3.1.0']]))
   })
 
   it('Given a pasted source When it shows Then no file box is offered and Choose a file instead lets go of the text', async () => {
@@ -76,10 +90,8 @@ describe('the import screen: before a preview', () => {
 
   it('Given the kind When another is picked Then Go is told', async () => {
     show(base())
-    const kind = (await screen.findByLabelText('Kind')) as HTMLSelectElement
 
-    kind.value = 'postman'
-    await fireEvent.change(kind)
+    await fireEvent.click(await screen.findByRole('button', { name: 'Postman' }))
 
     expect(fake.callsTo('ImportService.SetKind')).toEqual([['postman']])
   })
@@ -90,14 +102,14 @@ describe('the import screen: before a preview', () => {
     await screen.findByLabelText('Overlay')
     cleanup()
     show(base({ kind: 'postman' }))
-    await screen.findByLabelText('Kind')
+    await screen.findByRole('button', { name: 'Postman' })
     expect(screen.queryByLabelText('Overlay')).toBeNull()
   })
 
   it('Given Into When it is pressed Then the place chooser opens on the row now chosen and passes the choice to Go', async () => {
     show(base())
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Import into: Shop' }))
+    await fireEvent.click(await screen.findByRole('radio', { name: 'Into Shop' }))
 
     expect(ui.place?.title).toBe('Import into')
     expect(ui.place?.row).toBe('c:C1')
@@ -108,19 +120,31 @@ describe('the import screen: before a preview', () => {
   it('Given a type recognised When it shows Then it says what it recognised and that the kind was set', async () => {
     show(base({ detected: 'OpenAPI 3.1.0' }))
 
-    await screen.findByText(/Recognised OpenAPI 3.1.0: the kind is set to match/)
+    expect(screen.queryByTitle(/Recognised/)).toBeNull() // only over a preview
+    cleanup()
+    show(ready({ detected: 'OpenAPI 3.1.0' }))
+    expect((await screen.findByTitle('Recognised OpenAPI 3.1.0: the kind is set to match')).textContent).toContain('OpenAPI 3.1.0')
   })
 })
 
 describe('the import screen: the preview', () => {
-  it('Given a ready preview When it shows Then it lists what would be imported, where, and says nothing is written yet', async () => {
+  it('Given a ready preview When it shows Then it lists what would be imported and counts what is new, changed and the same', async () => {
     show(ready())
 
-    await screen.findByText('List orders')
-    expect(screen.getByTestId('preview-into').textContent).toContain('OpenAPI will be imported into Shop. Nothing has been written yet.')
-    expect(screen.getByRole('heading', { name: 'Requests (2)' })).toBeTruthy()
-    expect(screen.getAllByText('new')).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Import 2 items' })).toBeTruthy()
+    await screen.findByText('orders/list')
+    expect(screen.getByRole('radio', { name: 'Into Shop' })).toBeTruthy()
+    expect(screen.getAllByTitle('new')).toHaveLength(2)
+    expect(screen.getByText('new').previousElementSibling?.textContent).toBe('2')
+    expect(screen.getByRole('button', { name: 'Import 2 requests' })).toBeTruthy()
+  })
+
+  it('Given a request of the preview When it is unticked Then Go leaves it out', async () => {
+    // Before: every request was imported.
+    show(ready())
+
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Import List orders' }))
+
+    expect(fake.callsTo('ImportService.SetLeftOut')).toEqual([['requests/orders/list.req.yaml', true]])
   })
 
   it('Given the source cannot be read When the preview fails Then the reason is an alert, there is no Import, and Refresh asks again', async () => {
@@ -137,7 +161,7 @@ describe('the import screen: the preview', () => {
   it('Given Import is pressed When nothing existing changes Then Go imports at once with the way to treat existing files', async () => {
     show(ready())
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Import 2 items' }))
+    await fireEvent.click(await screen.findByRole('button', { name: 'Import 2 requests' }))
 
     await waitFor(() => expect(fake.callsTo('ImportService.Import')).toEqual([['skip', false]]))
     expect(ui.dialog).toBeNull()
@@ -146,7 +170,7 @@ describe('the import screen: the preview', () => {
   it('Given requests skipped as unreadable When Import is pressed Then it is a partial import and the button says the rest', async () => {
     show(ready({ skipped: 1, items: [{ name: 'Broken', skipped: true, problems: [{ severity: 'error', text: 'no path' }] }] } as unknown as Partial<ImportView>))
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Import 2 items (the rest)' }))
+    await fireEvent.click(await screen.findByRole('button', { name: 'Import 2 requests (the rest)' }))
 
     await waitFor(() => expect(fake.callsTo('ImportService.Import')).toEqual([['skip', true]]))
     expect(screen.getByText('cannot be imported')).toBeTruthy()
@@ -156,7 +180,7 @@ describe('the import screen: the preview', () => {
   it('Given Import is disabled by Go When the preview is ready Then the button is off', async () => {
     show(ready({ canImport: false }))
 
-    const button = (await screen.findByRole('button', { name: 'Import 2 items' })) as HTMLButtonElement
+    const button = (await screen.findByRole('button', { name: 'Import 2 requests' })) as HTMLButtonElement
 
     expect(button.disabled).toBe(true)
   })

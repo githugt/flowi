@@ -63,7 +63,7 @@ const TINT: Record<SendSource, { color: string; background: string } | null> = {
   value: { color: 'var(--info)', background: 'var(--info-t)' },
   secret: { color: 'var(--data)', background: 'var(--data-t)' },
   generator: { color: 'var(--literal)', background: 'color-mix(in srgb, var(--literal) 16%, transparent)' },
-  missing: { color: 'var(--fail)', background: 'var(--fail-t)' },
+  missing: { color: 'var(--fail-text)', background: 'var(--fail-t)' },
 }
 
 /**

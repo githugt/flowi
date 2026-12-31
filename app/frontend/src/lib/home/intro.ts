@@ -1,8 +1,8 @@
 // The film the Welcome screen opens with (components/screens/welcome-intro.svg): when it plays, how long it runs,
 // and where its icon stands at the end, so the screen's own logo can take over from that spot.
 
-/** How long the film runs, the same as the durations inside the drawing. */
-export const INTRO_MS = 11200
+/** How long the film runs: the moment the drawing's icon comes to rest. */
+export const INTRO_MS = 6000
 
 /** How long the logo takes to move from the middle to its place at the top. */
 export const FLIGHT_MS = 700

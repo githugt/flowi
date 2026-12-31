@@ -134,3 +134,15 @@ func TestDestinationsService_Given_an_app_built_without_destinations_Then_saving
 		t.Fatalf("err %v test %+v", err, got)
 	}
 }
+
+// Before: a test's answer was shown once and forgotten when the screen was closed.
+func TestDestinationsService_Test_Given_a_test_was_sent_When_the_screen_is_read_again_Then_it_says_how_it_went(t *testing.T) {
+	app := destinationsFixture(t, &memoryDestinations{tested: flowi.DestinationTest{Sent: true}})
+
+	app.Destinations().Test("C1", "on-call")
+	rows := app.Destinations().State().Scopes[0].Destinations
+
+	if rows[0].LastTest == nil || !rows[0].LastTest.Sent || rows[1].LastTest != nil || rows[0].Flows != 1 {
+		t.Errorf("rows %+v", rows)
+	}
+}

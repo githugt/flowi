@@ -56,3 +56,19 @@ func TestAuthsService_Try_Given_a_flow_authentication_When_tried_Then_the_backen
 		t.Fatal("an unknown authentication was tried")
 	}
 }
+
+func TestAuthsService_Status_Given_a_tested_authentication_Then_its_status_says_how_long_the_sign_in_lasts(t *testing.T) {
+	// Before: n/a. The list said nothing about whether a sign-in worked.
+	app, _ := flowAuthFixture(t, engine.FlowAuthTrial{OK: true, Expires: time.Now().Add(42*time.Minute + 20*time.Second)})
+	key := app.Auths().State().Auths[0].Key
+	before := app.Auths().Status()
+
+	if _, err := app.Auths().Try(key, ""); err != nil {
+		t.Fatal(err)
+	}
+	after := app.Auths().Status()
+
+	if len(before) != 1 || before[0].Text != "not tested" || len(after) != 1 || after[0].State != "ok" || after[0].Text != "token good for 42 min" {
+		t.Fatalf("status before %+v after %+v", before, after)
+	}
+}

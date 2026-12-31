@@ -1,16 +1,36 @@
 // What the Ledger screen says about what flows left behind, and how a removal went. The counts and reasons come from
 // Go; this only words them.
-import type { LedgerClean, LedgerRun } from '$lib/app/types'
+import type { LedgerClean } from '$lib/app/types'
 
 const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`
 
-/** The line under a run: how many things are left, and how many of them are removable. */
-export function runSummary(run: LedgerRun): string {
-  const left = run.entries.length
-  const stuck = run.entries.filter((e) => !e.removable).length
-  const base = `${things(left)} left`
-  return stuck ? `${base}, ${stuck} ${stuck === 1 ? 'holds' : 'hold'} a secret and cannot be removed now` : base
+/** Why an entry is still here: its removal failed, it was kept on purpose, or it cannot be sent again. */
+export type LedgerKind = 'failed' | 'kept' | 'stuck'
+
+export const KINDS: Record<LedgerKind, { word: string; tone: string }> = {
+  failed: { word: 'Removal failed', tone: 'var(--fail)' },
+  kept: { word: 'Kept on purpose', tone: 'var(--c-amber)' },
+  stuck: { word: 'Cannot remove', tone: 'var(--muted)' },
 }
+
+export const entryKind = (e: { state: string; removable: boolean }): LedgerKind => (!e.removable ? 'stuck' : e.state === 'failed' ? 'failed' : 'kept')
+
+/** What an empty ledger offers to copy, to be pasted into a flow's steps. */
+export const CLEAN_UP_STEP = `- id: undo_create
+  type: cleanup
+  request: orders/delete
+  with:
+    id: "{{nodes.create.body.id}}"
+`
+
+/** The removals of several runs as one result. */
+export const cleanSum = (all: LedgerClean[]): LedgerClean => ({
+  removed: all.reduce((n, r) => n + r.removed, 0),
+  failed: all.reduce((n, r) => n + r.failed, 0),
+  skipped: all.reduce((n, r) => n + r.skipped, 0),
+  problems: all.flatMap((r) => r.problems ?? []),
+  error: all.find((r) => r.error)?.error ?? '',
+})
 
 /** What the toast says after Remove: what went, what did not, and the first reason. */
 export function cleanText(r: LedgerClean): { text: string; ok: boolean } {
@@ -22,8 +42,3 @@ export function cleanText(r: LedgerClean): { text: string; ok: boolean } {
   return { text, ok: !r.failed && !r.skipped }
 }
 
-/** The runs of every collection that have something left, newest first as Go sent them. */
-export const totalLeft = (scopes: { runs: LedgerRun[] }[]): number => scopes.reduce((n, s) => n + s.runs.reduce((m, r) => m + r.entries.length, 0), 0)
-
-/** Why an entry is in the ledger, in a word for the chip. */
-export const stateWord = (state: string): string => (state === 'failed' ? 'removal failed' : 'kept')

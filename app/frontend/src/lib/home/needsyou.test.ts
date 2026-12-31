@@ -51,6 +51,16 @@ describe('openRunInInspector', () => {
 })
 
 describe('runScheduleNow', () => {
+  it('Given a notebook in a protected environment When it runs now Then it asks first and runs only on yes', async () => {
+    app.tree = tree(['production'])
+    fake.answer('SchedulesService.RunNow', () => '')
+
+    await runScheduleNow({ name: 'morning', env: 'production', node: 'notebook:C1/guides/morning', notebook: 'guides/morning' })
+
+    expect(ui.dialog).not.toBeNull()
+    expect(fake.callsTo('SchedulesService.RunNow')).toHaveLength(0)
+  })
+
   it('Given an unprotected environment When a schedule runs now Then Go runs it at once and the flow opens', async () => {
     fake.answer('SchedulesService.RunNow', () => 'f:C1:F1')
 

@@ -11,7 +11,12 @@ const fresh = () => ({
   picked: [] as Picked[],
   question: emptyQuestion(),
   built: null as WorkbenchAnswer | null,
-  builtShown: 'table' as 'table' | 'chart',
+  /** "" until picked: the chart for an answer that sums something up, else the table. */
+  builtShown: '' as '' | 'table' | 'chart',
+  /** What the response lists are narrowed to: "recent", a collection's id, or "" for all. */
+  from: 'recent',
+  /** The typed statement says something the builder's blocks cannot, so they are not it. */
+  unread: false,
   mode: 'sql' as 'sql' | 'path',
   statement: '',
   /** The statement Custom was last given, so one nobody has edited can be replaced. */

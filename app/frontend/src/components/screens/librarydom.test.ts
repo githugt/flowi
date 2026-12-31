@@ -35,7 +35,7 @@ describe('the Authentications screen', () => {
   it('lists each with its kind, collection and use, and says when there are none', async () => {
     await shown()
     expect(await screen.findByText('partner')).toBeTruthy()
-    expect(screen.getByText('Used by 1 request')).toBeTruthy()
+    expect(screen.getByText('1 request uses it')).toBeTruthy()
     cleanup()
     fake.reset()
 
@@ -44,9 +44,11 @@ describe('the Authentications screen', () => {
     expect(await screen.findByText('No authentications yet')).toBeTruthy()
   })
 
-  it('adds one under the name typed with the scheme chosen', async () => {
+  it('adds one of the kind whose tile was picked, under the name typed', async () => {
+    // Before: the kind was chosen from a list beside the name.
     await shown(auths([]))
 
+    await fireEvent.click(await screen.findByRole('button', { name: /API key/ }))
     await fireEvent.input(screen.getByPlaceholderText('partner-api'), { target: { value: 'billing' } })
     await fireEvent.click(screen.getByRole('button', { name: 'Add authentication' }))
 
@@ -57,6 +59,7 @@ describe('the Authentications screen', () => {
     await shown()
     await screen.findByText('partner')
 
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
 
     expect(fake.called('AuthsService.Delete')).toBe(false)
@@ -76,6 +79,19 @@ describe('the Authentications screen', () => {
 
     await waitFor(() => expect(fake.callsTo('AuthsService.Save')).toEqual([['c1/partner', 'Renewed key', 'scheme:apikey', { name: 'X-Key', value: '{{secret.key}}' }]]))
     expect(screen.getByRole('group', { name: 'When sent' }).textContent).toContain('X-Key: ••••')
+  })
+
+  it('says on the card whether it would work, and what a test found', async () => {
+    // Before: n/a. Only a flow authentication could be tried, from inside its form.
+    fake.answer('AuthsService.Status', () => [{ key: 'c1/partner', state: 'bad', text: 'key is missing' }])
+    fake.answer('AuthsService.Try', () => ({ ok: false, items: [], expires: '', detail: 'the secret key has no value', tookMs: 3 }))
+    await shown()
+    expect(await screen.findByText('key is missing')).toBeTruthy()
+
+    // A key has nothing to sign in to, and its button does not say it does.
+    await fireEvent.click(screen.getByRole('button', { name: 'Show what it sends' }))
+
+    expect(await screen.findByText('It did not work')).toBeTruthy()
   })
 
   it('offers to forget a saved sign-in, asking first', async () => {

@@ -5,6 +5,7 @@ package vm_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,11 +111,11 @@ func TestTracing_Test_should_report_a_collector_that_answers_and_one_that_refuse
 	b := &vmtest.Backend{Values: map[string]any{"otel.endpoint": srv.URL}}
 	tr, _, q := newTracing(b)
 
-	tr.Test()
+	tr.Test(srv.URL, nil)
 	q.run(2) // the settings read, then the check
 	okResult := tr.View().Test
 	status = http.StatusUnauthorized
-	tr.Test()
+	tr.Test(srv.URL, nil)
 	q.run(2)
 	refused := tr.View().Test
 
@@ -126,7 +127,7 @@ func TestTracing_Test_should_report_a_collector_that_answers_and_one_that_refuse
 func TestTracing_Test_Given_no_endpoint_Then_asks_for_one(t *testing.T) {
 	tr, _, q := newTracing(&vmtest.Backend{})
 
-	tr.Test()
+	tr.Test("  ", nil)
 	q.run(1)
 
 	if v := tr.View().Test; v.State != "failed" || !strings.Contains(v.Message, "address") {
@@ -199,5 +200,39 @@ func TestTracing_TraceURL_should_fill_the_runs_trace_id_into_the_setting(t *test
 	}
 	if none, _, _ := newTracing(&vmtest.Backend{}); none.TraceURL("run-7") != "" {
 		t.Fatal("an unset template should give no link")
+	}
+}
+
+func TestTracing_Test_Given_an_address_that_is_not_saved_When_tried_Then_it_gets_the_trace_and_not_the_saved_headers(t *testing.T) {
+	// Before: only the saved address could be tried, so tracing had to be switched on to find out it did not work.
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.Header.Get("Authorization")+"|"+r.Header.Get("X-Team"))
+	}))
+	t.Cleanup(srv.Close)
+	b := &vmtest.Backend{Values: map[string]any{"otel.endpoint": "http://127.0.0.1:1", "otel.headers": []string{"Authorization=Bearer x"}}}
+	tr, _, q := newTracing(b)
+
+	tr.Test(srv.URL, nil)
+	q.run(2)
+	tr.Test(srv.URL, []string{"X-Team=a"})
+	q.run(2)
+
+	if tr.View().Test.State != "ok" || !slices.Equal(sent, []string{"|", "|a"}) || b.Called("SetUserSetting otel.endpoint="+srv.URL) {
+		t.Fatalf("test %+v, sent %q", tr.View().Test, sent)
+	}
+}
+
+func TestTracing_Test_Given_the_saved_address_When_tried_without_new_headers_Then_the_saved_ones_are_sent(t *testing.T) {
+	var sent string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { sent = r.Header.Get("Authorization") }))
+	t.Cleanup(srv.Close)
+	tr, _, q := newTracing(&vmtest.Backend{Values: map[string]any{"otel.endpoint": srv.URL, "otel.headers": []string{"Authorization=Bearer x"}}})
+
+	tr.Test(srv.URL, nil)
+	q.run(2)
+
+	if tr.View().Test.State != "ok" || sent != "Bearer x" {
+		t.Fatalf("test %+v, sent %q", tr.View().Test, sent)
 	}
 }

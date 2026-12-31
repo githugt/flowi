@@ -106,9 +106,13 @@ func (s *Specs) PreviewSpecOverlay(flowi.RequestTarget, model.RequestVersion) (f
 // ApplySpecOverlay is not available here.
 func (s *Specs) ApplySpecOverlay(flowi.OverlayPlan, []int) error { return errMadeUp }
 
-// PreviewSpecUpdate is not available here.
-func (s *Specs) PreviewSpecUpdate(model.ID, string, []byte) (flowi.ImportPlan, error) {
-	return flowi.ImportPlan{}, errMadeUp
+// PreviewSpecUpdate answers for the kept copy with a plan that changes nothing, so a card reads "spec up to date"; a
+// newer document is not something the fake can compare.
+func (s *Specs) PreviewSpecUpdate(_ model.ID, _ string, data []byte) (flowi.ImportPlan, error) {
+	if data != nil {
+		return flowi.ImportPlan{}, errMadeUp
+	}
+	return flowi.ImportPlan{}, nil
 }
 
 // SyncSpec is not available here.

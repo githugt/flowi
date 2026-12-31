@@ -81,6 +81,8 @@ export interface PlaceDialog {
   name?: { label: string; initial: string; /** An empty name is refused. */ required?: boolean }
   protocols?: { id: string; label: string }[]
   protocolsLabel?: string
+  /** Open with the box for a new collection's name already there. */
+  make?: 'collection'
   /** Only whole collections are offered (no folders, no New folder). */
   collectionsOnly?: boolean
   /** A row to start on; the selected row of the tree when absent. */

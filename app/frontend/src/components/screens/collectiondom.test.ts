@@ -158,6 +158,17 @@ describe('automatic clean-up of Scratch and the Trash', () => {
     expect(fake.called('SettingsService.Set')).toBe(false)
   })
 
+  it('turns the rules on and off from the switches of the Trash tab card', async () => {
+    // Before: the Trash tab showed the two drop-downs of Settings above what had been deleted.
+    fake.answer('SettingsService.Set', () => undefined)
+    app.settings = settings(names) as never
+    render(TrashSettings, { card: true })
+
+    await fireEvent.click(screen.getByRole('switch', { name: 'Empty the Trash automatically' }))
+
+    await waitFor(() => expect(fake.callsTo('SettingsService.Set')).toEqual([['ui.trash_purge_after', '720h']]))
+  })
+
   it('sets how long the Trash keeps an item', async () => {
     fake.answer('SettingsService.Set', () => undefined)
     app.settings = settings(names) as never

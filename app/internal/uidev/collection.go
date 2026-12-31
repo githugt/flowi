@@ -6,9 +6,9 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
+	"github.com/githugt/flowi/app/internal/vm/vmtest"
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/diag"
@@ -210,10 +210,12 @@ func (b *Backend) CheckRequestDrift(_ context.Context, t flowi.RequestTarget, _ 
 // madeUpCoverage is what the page's State tab lists: the requests that came from a description, with what runs saw.
 func madeUpCoverage() analysis.Coverage {
 	return analysis.Coverage{Operations: []analysis.OperationCoverage{
-		{Collection: "C-demo", Request: "auth/login", Version: "1", Used: []string{"checkout", "soak"}, Statuses: []analysis.StatusSeen{{Status: 200, Seen: true}, {Status: 401}}},
-		{Collection: "C-demo", Request: "orders/create", Version: "1", Used: []string{"checkout"}, Statuses: []analysis.StatusSeen{{Status: 201, Seen: true}, {Status: 422}}, Unread: []string{"$.order.total"}},
-		{Collection: "C-demo", Request: "orders/list", Version: "1", Used: []string{"soak"}, Statuses: []analysis.StatusSeen{{Status: 200}}},
-		{Collection: "C-demo", Request: "orders/pay", Version: "1", Statuses: []analysis.StatusSeen{{Status: 200}, {Status: 402}}},
+		{Collection: "Demo shop", Request: "auth/login", Version: "1", Used: []string{"checkout", "soak"}, Statuses: []analysis.StatusSeen{{Status: 200, Seen: true}, {Status: 401}}},
+		{Collection: "Demo shop", Request: "orders/create", Version: "1", Used: []string{"checkout"}, Statuses: []analysis.StatusSeen{{Status: 201, Seen: true}, {Status: 422}}, Unread: []string{"$.order.total"}},
+		{Collection: "Demo shop", Request: "orders/list", Version: "1", Used: []string{"soak"}, Statuses: []analysis.StatusSeen{{Status: 200}}},
+		{Collection: "Demo shop", Request: "orders/pay", Version: "1", Statuses: []analysis.StatusSeen{{Status: 200}, {Status: 402}}},
+		{Collection: "Demo shop", Request: "orders/cancel", Version: "1", Statuses: []analysis.StatusSeen{{Status: 204}, {Status: 409}}},
+		{Collection: "Demo shop", Request: "health", Version: "1", Statuses: []analysis.StatusSeen{{Status: 200}}},
 	}}
 }
 
@@ -243,7 +245,8 @@ func (b *Backend) WorkspaceConnections() []model.Connection {
 	b.connMu.Lock()
 	defer b.connMu.Unlock()
 	if b.conns == nil {
-		b.conns = []model.Connection{{Name: "local-db", Description: "The database on this machine", URL: "postgres://postgres@localhost:5432/postgres"}}
+		b.conns = []model.Connection{{Name: "local-db", Description: "The database on this machine", URL: "postgres://postgres@localhost:5432/shop"},
+			{Name: "shop-api", URL: "{{env.base_url}}"}, {Name: "events", URL: "nats://localhost:4222"}, {Name: "cache", URL: "redis://localhost:6379"}}
 	}
 	return slices.Clone(b.conns)
 }
@@ -345,11 +348,13 @@ func madeUpLedger() []flowi.LedgerEntry {
 		return flowi.LedgerEntry{Flow: FlowCheckout, FlowPath: "checkout", FlowName: "Checkout", Run: run, Env: "staging", Started: started, Resource: report.Resource{
 			Step: "undo", Label: label, Request: "orders/cancel", With: map[string]string{"id": label}, When: "always", State: state, Detail: detail, Secret: secret}}
 	}
-	return []flowi.LedgerEntry{
-		mk("20261228b", "order o-1042", report.ResourceFailed, "the server answered 500 to DELETE /orders/o-1042", false, at),
+	out := []flowi.LedgerEntry{
+		mk("20261228b", "order o-1042", report.ResourceFailed, "DELETE /orders/o-1042 answered 500", false, at),
 		mk("20261228b", "order o-1041", report.ResourcePending, "", false, at),
 		mk("20261227a", "order o-0977", report.ResourcePending, "", true, at.Add(-24*time.Hour)),
 	}
+	out[1].Index = 1
+	return out
 }
 
 // Ledger lists what the made-up runs left.
@@ -362,15 +367,15 @@ func (b *Backend) Ledger(id model.ID) ([]flowi.LedgerEntry, error) {
 	return slices.Clone(b.ledger), nil
 }
 
-// CleanUp removes the made-up leftovers of a run, except one whose values held a secret.
-func (b *Backend) CleanUp(_ context.Context, _ flowi.FlowTarget, run string) (flowi.CleanupResult, error) {
+// CleanUpOnly removes the chosen made-up leftovers of a run, except one whose values held a secret.
+func (b *Backend) CleanUpOnly(_ context.Context, _ flowi.FlowTarget, run string, only []int) (flowi.CleanupResult, error) {
 	b.Mu.Lock()
 	defer b.Mu.Unlock()
 	var res flowi.CleanupResult
 	kept := b.ledger[:0:0]
 	for _, e := range b.ledger {
 		switch {
-		case e.Run != run:
+		case e.Run != run || !slices.Contains(only, e.Index):
 			kept = append(kept, e)
 		case e.Secret:
 			res.Skipped++
@@ -384,22 +389,43 @@ func (b *Backend) CleanUp(_ context.Context, _ flowi.FlowTarget, run string) (fl
 	return res, nil
 }
 
-// madeUpResponses are the stored responses the Workbench offers, with the bodies they answer with. None of it is real.
-func madeUpResponses() map[string]string {
-	return map[string]string{
-		"orders": `{"data":[{"id":"o-1","user_id":"u-1","total":42.5,"status":"paid","items":[{"sku":"a"}]},{"id":"o-2","user_id":"u-2","total":18,"status":"paid","items":[]},{"id":"o-3","user_id":"u-1","total":7.25,"status":"refunded","items":[{"sku":"b"}]},{"id":"o-4","user_id":"u-3","total":120,"status":"paid","items":[]}],"next":null}`,
-		"users":  `[{"id":"u-1","name":"Ada","address":{"city":"Oslo"}},{"id":"u-2","name":"Grace","address":{"city":"Rome"}},{"id":"u-3","name":"Edsger","address":{"city":"Lyon"}}]`,
+// madeUpResponse is a stored response the Workbench offers, with the body it answered with. None of it is real.
+type madeUpResponse struct {
+	collection, name, request, path, label string
+	status, rows                           int
+	age                                    time.Duration
+	body                                   string
+}
+
+// madeUpResponses are lists and single records of several collections, so the pick list can be looked at as it is with
+// a real workspace.
+func madeUpResponses() []madeUpResponse {
+	return []madeUpResponse{
+		{"C-demo", "Demo shop", "R-orders", "orders/list", "List orders", 200, 4, 2 * time.Hour,
+			`{"data":[{"id":"o-1","user_id":"u-1","total":42.5,"status":"paid","items":[{"sku":"a"}]},{"id":"o-2","user_id":"u-2","total":18,"status":"paid","items":[]},{"id":"o-3","user_id":"u-1","total":7.25,"status":"refunded","items":[{"sku":"b"}]},{"id":"o-4","user_id":"u-3","total":120,"status":"paid","items":[]}],"next":null}`},
+		{"C-demo", "Demo shop", "R-users", "users/list", "List users", 200, 3, 3 * time.Hour,
+			`[{"id":"u-1","name":"Ada","address":{"city":"Oslo"}},{"id":"u-2","name":"Grace","address":{"city":"Rome"}},{"id":"u-3","name":"Edsger","address":{"city":"Lyon"}}]`},
+		{"C-demo", "Demo shop", "R-health", "health", "Health", 503, 1, 26 * time.Hour,
+			`{"ok":false,"version":"1.4.2","uptime_seconds":81,"checks":{"db":"down","cache":"ok"},"message":"database is not answering"}`},
+		{string(vmtest.ScratchID), "Scratch", "S-poke", "pokeapi-ditto", "pokeapi - ditto", 200, 2, 96 * time.Hour,
+			`{"abilities":[{"ability":{"name":"limber"},"is_hidden":false,"slot":1},{"ability":{"name":"imposter"},"is_hidden":true,"slot":3}],"height":3,"name":"ditto"}`},
+		{"C-msg", "Test Collection", "M-pg", "datasets/postgres-call", "postgres-call", 0, 3, 40 * 24 * time.Hour,
+			`[{"id":101,"total":240,"state":"shipped"},{"id":102,"total":130,"state":"pending"},{"id":103,"total":80,"state":"failed"}]`},
+		{"C-msg", "Test Collection", "M-nats", "messaging/rabbitmq-message", "rabbitmq-message", 0, 1, 39 * 24 * time.Hour,
+			`{"published":true,"subject":"orders.created","bytes":128}`},
+		{"C-hv", "Hyperverge", "H-token", "token", "Get a token", 200, 1, 5 * 24 * time.Hour,
+			`{"token_type":"Bearer","expires_in":3600}`},
 	}
 }
 
-// WorkbenchChoices offers the made-up responses: two lists, one for each of two requests of the shop.
+// WorkbenchChoices offers the made-up responses.
 func (b *Backend) WorkbenchChoices() []flowi.WorkbenchChoice {
-	at := time.Now().Add(-2 * time.Hour)
-	mk := func(name, path, label string) flowi.WorkbenchChoice {
-		return flowi.WorkbenchChoice{CollectionName: "Demo shop", RequestPath: path, RequestName: label, Status: 200, At: at, Rows: map[string]int{"orders": 4, "users": 3}[name],
-			Ref: flowi.WorkbenchRef{Target: flowi.RequestTarget{Collection: "C-demo", Request: model.ID("R-" + name)}, Kind: flowi.StoredSaved, Version: "1", Name: "last"}}
+	var out []flowi.WorkbenchChoice
+	for _, r := range madeUpResponses() {
+		out = append(out, flowi.WorkbenchChoice{CollectionName: r.name, RequestPath: r.path, RequestName: r.label, Status: r.status, At: time.Now().Add(-r.age), Rows: r.rows,
+			Ref: flowi.WorkbenchRef{Target: flowi.RequestTarget{Collection: model.ID(r.collection), Request: model.ID(r.request)}, Kind: flowi.StoredSaved, Version: "1", Name: "last"}})
 	}
-	return []flowi.WorkbenchChoice{mk("orders", "orders/list", "List orders"), mk("users", "users/list", "List users")}
+	return out
 }
 
 // Ask answers with the real engine over the made-up bodies.
@@ -432,11 +458,12 @@ func (b *Backend) Build(ctx context.Context, sources []flowi.WorkbenchSource, q 
 func madeUpBodies(sources []flowi.WorkbenchSource) ([]flowi.WorkbenchBody, error) {
 	bodies := make([]flowi.WorkbenchBody, len(sources))
 	for i, s := range sources {
-		body, ok := madeUpResponses()[strings.TrimPrefix(string(s.Ref.Target.Request), "R-")]
-		if !ok {
+		made := madeUpResponses()
+		j := slices.IndexFunc(made, func(r madeUpResponse) bool { return r.request == string(s.Ref.Target.Request) })
+		if j < 0 {
 			return nil, errors.New("that response is not kept here")
 		}
-		bodies[i] = flowi.WorkbenchBody{Name: s.Name, Body: body}
+		bodies[i] = flowi.WorkbenchBody{Name: s.Name, Body: made[j].body}
 	}
 	return bodies, nil
 }

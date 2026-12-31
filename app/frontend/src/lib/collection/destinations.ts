@@ -25,7 +25,7 @@ export const withKind = (draft: DestinationDraft, kind: string): DestinationDraf
 
 /** A row for a destination just named: the kind and a name, the rest to fill in. */
 export const newRow = (name: string, kind: string): Destination => ({
-  name: name.trim(), description: '', kind, url: '', key: '', request: '', severity: '', uses: [], note: '',
+  name: name.trim(), description: '', kind, url: '', key: '', request: '', severity: '', uses: [], note: '', flows: 0, lastTest: null,
 })
 
 /**
@@ -38,7 +38,7 @@ export function draftToRow(d: Destination, draft: DestinationDraft, kinds: Desti
   return {
     name: d.name, description: draft.description, kind: draft.kind,
     url: keep('url', draft.url), key: keep('key', draft.key), request: keep('request', draft.request), severity: keep('severity', draft.severity),
-    uses: d.uses, note: d.note,
+    uses: d.uses, note: d.note, flows: d.flows, lastTest: d.lastTest,
   }
 }
 

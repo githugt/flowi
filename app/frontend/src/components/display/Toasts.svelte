@@ -36,7 +36,7 @@
   @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98); } }
   /* Above the footer and between the canvas's minimap (left) and zoom controls (right): they sat at the bottom right and covered
      both. The footer publishes its height as --footer-h. Before: bottom 16px, right 16px, over the footer's tabs and the zoom bar. */
-  .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--footer-h, 0px) + 16px); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); z-index: var(--z-top); pointer-events: none; }
+  .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--footer-h, 0px) + var(--dock-h, 0px) + 16px); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); z-index: var(--z-top); pointer-events: none; }
   .toasts > :global(*) { pointer-events: auto; }
   @keyframes drain { to { transform: scaleX(0); } }
   .toast { position: relative; overflow: hidden; display: flex; align-items: baseline; gap: var(--sp-2); max-width: 380px; padding: var(--sp-2) calc(var(--sp-3) + var(--sp-0-5)) var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--accent); box-shadow: var(--shadow); animation: rise var(--t-slow) var(--ease-out); }

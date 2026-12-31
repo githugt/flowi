@@ -493,7 +493,7 @@ class AppState {
     try {
       const items = ((await WelcomeService.NeedsYou()))?.items ?? []
       const note = needsNote(items, readDismissedNeeds())
-      if (note) ui.toast(note, 'info', { action: { label: 'Open Home', run: () => this.openScreen('screen:home', 'Home') } })
+      if (note) ui.toast(note, 'warn', { action: { label: 'Open Home', run: () => this.openScreen('screen:home', 'Home') } })
     } catch {
       // a notice on the way in: nothing to tell the person when it cannot be read, Home asks again when it is opened
     }

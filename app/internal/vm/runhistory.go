@@ -302,6 +302,9 @@ func skippedNodes(nodes []flowi.RunNodeSummary) int {
 // triggerWords says who started a run in words: "schedule:nightly" is "schedule nightly" and "trigger:ci" is
 // "trigger ci".
 func triggerWords(t string) string {
+	if name, ok := strings.CutPrefix(t, "trigger:"); ok {
+		return "token " + name // "by token ci" says who called
+	}
 	return strings.Replace(t, ":", " ", 1)
 }
 

@@ -67,8 +67,8 @@
   <div class="rbody">
     {#if setup}
       <div class="sec">
-        <h4>Where it runs</h4>
-        <Segmented label="Where it runs" size="sm" items={runMethods} value={view.method} onpick={(id) => act(RunnerService.SetMethod(id))} />
+        <h4>How to run</h4>
+        <Segmented label="How to run" size="sm" items={runMethods} value={view.method} onpick={(id) => act(RunnerService.SetMethod(id))} />
       </div>
 
       <div class="grid">
@@ -138,7 +138,7 @@
 
       {#if view.method === 'fuzz'}
         <div class="sec">
-          <h4>Bad bodies</h4>
+          <h4>Fuzz the bodies</h4>
           <FuzzRunPanel {view} />
         </div>
       {/if}

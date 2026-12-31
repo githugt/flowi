@@ -5,6 +5,7 @@ package bridge
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -30,12 +31,22 @@ type TrashItemView struct {
 	From      string `json:"from"`
 	Lands     string `json:"lands"`
 	LandsNote string `json:"landsNote"`
+	// Day is the group the row is listed under: Today or Earlier. Where is the collection and folder it was in.
+	Day   string `json:"day"`
+	Where string `json:"where"`
+	// What is the kind, with how much a folder held ("folder · 4 requests").
+	What string `json:"what"`
+	// DaysLeft is how long until it is deleted for good, -1 when it stays until deleted by hand; Left is the same as
+	// a share of the whole time, 0 to 100.
+	DaysLeft int `json:"daysLeft"`
+	Left     int `json:"left"`
 }
 
 // TrashView is the trash screen.
 type TrashView struct {
 	Items []TrashItemView `json:"items"`
 	After string          `json:"after"` // how long a draft may sit unused before it is moved here, "" when never
+	Purge string          `json:"purge"` // how long an item stays before it is deleted for good, "" when never
 	Error string          `json:"error,omitempty"`
 }
 
@@ -47,7 +58,8 @@ type TrashService struct{ app *App }
 func (s *TrashService) State() TrashView { return s.view("") }
 
 func (s *TrashService) view(problem string) TrashView {
-	v := TrashView{Items: []TrashItemView{}, After: afterText(s.after()), Error: problem}
+	purge, now := s.purgeAfter(), time.Now()
+	v := TrashView{Items: []TrashItemView{}, After: afterText(s.after()), Purge: afterText(purge), Error: problem}
 	list, err := s.app.backend.ListTrash()
 	if err != nil && v.Error == "" {
 		v.Error = vm.ErrorText(err)
@@ -57,7 +69,10 @@ func (s *TrashService) view(problem string) TrashView {
 		mounted[c.Manifest.ID] = c.Manifest.Name
 	}
 	for _, it := range list {
-		v.Items = append(v.Items, trashRow(it, mounted))
+		row := trashRow(it, mounted)
+		ageRow(&row, it.TrashedAt, purge, now)
+		row.What = trashWhat(it)
+		v.Items = append(v.Items, row)
 	}
 	return v
 }
@@ -81,6 +96,53 @@ func trashRow(it flowi.TrashedItem, mounted map[model.ID]string) TrashItemView {
 		row.LandsNote = fmt.Sprintf("%s is not open any more, so Restore puts it in the Drafts.", cmp.Or(row.From, "Its collection"))
 	}
 	return row
+}
+
+// trashWhat names what an item was, and for a folder how many requests or flows went with it. A file whose name
+// starts with "_" holds the folder's own settings and is not counted.
+func trashWhat(it flowi.TrashedItem) string {
+	if it.Kind != flowi.TrashFolder {
+		return it.Kind
+	}
+	n, noun := 0, "request"
+	for _, f := range it.Files {
+		if strings.HasPrefix(path.Base(f), "_") {
+			continue
+		}
+		if strings.HasPrefix(f, "flows/") {
+			noun = "flow"
+		}
+		n++
+	}
+	switch n {
+	case 0:
+		return it.Kind
+	case 1:
+		return it.Kind + " · 1 " + noun
+	}
+	return fmt.Sprintf("%s · %d %ss", it.Kind, n, noun)
+}
+
+// ageRow says where a row's item was, which day it is listed under, and how long it has before it is deleted for good.
+func ageRow(row *TrashItemView, at time.Time, purge time.Duration, now time.Time) {
+	row.Where = cmp.Or(row.From, "Drafts")
+	if row.Kind == flowi.TrashCollection {
+		row.Where = "Collections"
+	} else if dir := path.Dir(row.Path); dir != "." && dir != "/" {
+		row.Where += " › " + dir
+	}
+	y, m, d := now.Local().Date()
+	row.Day = "Earlier"
+	if ay, am, ad := at.Local().Date(); ay == y && am == m && ad == d {
+		row.Day = "Today"
+	}
+	row.DaysLeft = -1
+	if purge <= 0 {
+		return
+	}
+	left := max(at.Add(purge).Sub(now), 0)
+	row.DaysLeft = int((left + 24*time.Hour - 1) / (24 * time.Hour))
+	row.Left = int(min(left*100/purge, 100))
 }
 
 // after is how long a draft may sit unused: ui.drafts_trash_after, 0 for never.

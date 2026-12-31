@@ -3,11 +3,15 @@
 package bridge
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
@@ -41,6 +45,10 @@ type NamedConnectionView struct {
 	URL         string   `json:"url"`
 	Auth        string   `json:"auth"`
 	Uses        []string `json:"uses"` // the requests that use it; filled in by State, ignored by Save
+	// Kind and Protocol are what the address speaks ("postgres", "PostgreSQL"), with the chosen environment's values in
+	// it; filled in by State, ignored by Save.
+	Kind     string `json:"kind"`
+	Protocol string `json:"protocol"`
 }
 
 // ConnectionScopeView is the connections of one place: the workspace, or a collection.
@@ -95,9 +103,10 @@ func (s *ConnectionsService) view() ConnectionsView {
 	cols := s.app.workspace.Collections()
 	shared := s.shared()
 	v := ConnectionsView{Scopes: []ConnectionScopeView{}}
+	env := s.envVars()
 	everywhere := ConnectionScopeView{Scope: WorkspaceScope, Label: "Every collection", Connections: []NamedConnectionView{}, Auths: []string{}}
 	for _, c := range shared {
-		everywhere.Connections = append(everywhere.Connections, namedConnectionView(c, vm.ConnectionUses(cols, "", c)))
+		everywhere.Connections = append(everywhere.Connections, namedConnectionView(c, vm.ConnectionUses(cols, "", c), env))
 	}
 	v.Scopes = append(v.Scopes, everywhere)
 	for _, c := range cols {
@@ -112,7 +121,7 @@ func (s *ConnectionsService) view() ConnectionsView {
 			}
 		}
 		for _, x := range c.Manifest.Connections {
-			scope.Connections = append(scope.Connections, namedConnectionView(x, vm.ConnectionUses(cols, c.Manifest.ID, x)))
+			scope.Connections = append(scope.Connections, namedConnectionView(x, vm.ConnectionUses(cols, c.Manifest.ID, x), env))
 		}
 		v.Scopes = append(v.Scopes, scope)
 	}
@@ -120,8 +129,100 @@ func (s *ConnectionsService) view() ConnectionsView {
 	return v
 }
 
-func namedConnectionView(c model.Connection, uses []string) NamedConnectionView {
-	return NamedConnectionView{Name: c.Name, Description: c.Description, URL: c.URL, Auth: c.Auth, Uses: nonNil(uses)}
+func namedConnectionView(c model.Connection, uses []string, env []model.EnvVar) NamedConnectionView {
+	kind := vm.KindOfAddress(vm.ExpandEnv(c.URL, env))
+	return NamedConnectionView{Name: c.Name, Description: c.Description, URL: c.URL, Auth: c.Auth, Uses: nonNil(uses), Kind: kind.ID, Protocol: kind.Label}
+}
+
+// envVars are the variables of the chosen environment, from the first collection that has one of that name.
+func (s *ConnectionsService) envVars() []model.EnvVar {
+	selected := s.app.workspace.SelectedEnv()
+	for _, c := range s.app.workspace.Collections() {
+		for _, e := range c.Environments {
+			if e.Name == selected {
+				return e.Vars
+			}
+		}
+	}
+	return nil
+}
+
+// ConnectionGuess is what an address being typed looks like.
+type ConnectionGuess struct {
+	Kind     string `json:"kind"`
+	Protocol string `json:"protocol"`
+	Name     string `json:"name"` // a name to start with, "" when the address has no host yet
+}
+
+// Guess reads the protocol of an address as it is typed, and suggests a name for it.
+func (s *ConnectionsService) Guess(url string) ConnectionGuess {
+	kind := vm.KindOfAddress(url)
+	return ConnectionGuess{Kind: kind.ID, Protocol: kind.Label, Name: vm.SuggestConnectionName(url)}
+}
+
+// Dial opens a network connection, as net.Dialer.DialContext does.
+type Dial func(ctx context.Context, network, address string) (net.Conn, error)
+
+// WithDial sets how Check tries a connection. The default is a plain TCP connection.
+func WithDial(d Dial) Option {
+	return func(o *appOptions) { o.dial = d }
+}
+
+// ConnectionReach is whether the service of one connection answered.
+type ConnectionReach struct {
+	Scope string `json:"scope"`
+	Name  string `json:"name"`
+	State string `json:"state"` // up, down or unknown
+	// Detail says what was tried, or why nothing could be.
+	Detail string `json:"detail"`
+}
+
+// reachTimeout bounds how long one service is waited for.
+const reachTimeout = 3 * time.Second
+
+// Check opens a TCP connection to the host and port of every connection, with the chosen environment's values in its
+// address, and closes it at once. Nothing is sent and nothing signs in. A proxy is not used.
+func (s *ConnectionsService) Check() []ConnectionReach {
+	targets := []ConnectionReach{}
+	var urls []string
+	var env []model.EnvVar
+	s.app.actor.Do(func() {
+		env = s.envVars()
+		for _, scope := range s.view().Scopes {
+			for _, c := range scope.Connections {
+				targets = append(targets, ConnectionReach{Scope: scope.Scope, Name: c.Name, State: "unknown"})
+				urls = append(urls, c.URL)
+			}
+		}
+	})
+	dial := s.app.dial
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	var wg sync.WaitGroup
+	for i := range targets {
+		address, err := vm.DialAddress(vm.ExpandEnv(urls[i], env))
+		if err != nil {
+			targets[i].Detail = "Not tried: " + err.Error() + "."
+			continue
+		}
+		wg.Go(func() { reach(&targets[i], dial, address) })
+	}
+	wg.Wait()
+	return targets
+}
+
+// reach opens and closes one connection and writes what happened into r.
+func reach(r *ConnectionReach, dial Dial, address string) {
+	ctx, cancel := context.WithTimeout(context.Background(), reachTimeout)
+	defer cancel()
+	conn, err := dial(ctx, "tcp", address)
+	if err != nil {
+		r.State, r.Detail = "down", "No connection to "+address+"."
+		return
+	}
+	_ = conn.Close() // only whether it opened matters
+	r.State, r.Detail = "up", address+" accepted a connection."
 }
 
 func namedConnectionOf(v NamedConnectionView) model.Connection {

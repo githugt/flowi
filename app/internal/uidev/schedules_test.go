@@ -16,7 +16,7 @@ func TestNeedsYou_Given_the_fixture_Then_Home_leads_with_the_failed_night_and_th
 
 	items := app.Welcome().NeedsYou().Items
 
-	if len(items) != 3 {
+	if len(items) != 4 {
 		t.Fatalf("items %+v", items)
 	}
 	if items[0].Title != "nightly-soak failed" || items[0].Run != "SOAK3" || items[0].Node != "f:C-demo:"+string(uidev.FlowSoak) {
@@ -26,8 +26,12 @@ func TestNeedsYou_Given_the_fixture_Then_Home_leads_with_the_failed_night_and_th
 	if items[1].Kind != "unfinished" || items[1].Title != "checkout-smoke did not finish" || items[1].Run != "CK4" {
 		t.Errorf("second %+v", items[1])
 	}
-	if items[2].Kind != "missing" || items[2].Env != "payments-staging" || len(items[2].Missing) != 1 || items[2].Missing[0].Name != "api_key" {
+	// A notebook's run is not opened in the run inspector: the item opens the notebook.
+	if items[2].Title != "sign-in-check failed" || items[2].Run != "" || items[2].Node != "notebook:C-demo/sign-in" {
 		t.Errorf("third %+v", items[2])
+	}
+	if items[3].Kind != "missing" || items[3].Env != "payments-staging" || len(items[3].Missing) != 1 || items[3].Missing[0].Name != "api_key" {
+		t.Errorf("fourth %+v", items[3])
 	}
 }
 
@@ -54,6 +58,9 @@ func TestSchedulesService_State_Given_the_fixture_Then_each_row_is_in_its_own_st
 	}
 	if n := rows[uidev.ScheduleNightlySoak].NeedsNote; n != "" {
 		t.Errorf("nightly-soak names an environment, so it is checked: %q", n)
+	}
+	if r := rows[uidev.ScheduleSignInCheck]; r.Notebook != "sign-in" || r.FlowLabel != "Demo shop › sign-in" || r.Last == nil || r.Last.Note == "" {
+		t.Errorf("sign-in-check, a notebook's schedule: %+v", r)
 	}
 	if n := rows[uidev.SchedulePayments].Needs; len(n) != 1 {
 		t.Errorf("payments-sweep needs %v", n)

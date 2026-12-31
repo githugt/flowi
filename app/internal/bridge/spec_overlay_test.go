@@ -422,3 +422,16 @@ func TestManagerService_CheckSpecChanges_Given_a_version_that_is_unknown_Then_th
 		t.Errorf("err %v heading %q done %q", err, got.Review.Heading, got.Review.Done)
 	}
 }
+
+func TestManagerService_Health_Given_a_collection_with_a_kept_spec_When_read_Then_counts_and_changes_are_said(t *testing.T) {
+	// Before: a card showed a name and a path, and the spec had to be checked by hand.
+	specs := &fakeSpecs{update: flowi.ImportPlan{Files: []flowi.PlannedFile{{Kind: flowi.PlannedRequest}, {Kind: flowi.PlannedRequest, Same: true}}}}
+	_, _, _, app, _ := openLoginOptions(t, bridge.WithSpecOverlays(specs))
+	collection := app.Manager().State().Collections[0].ID
+
+	got := app.Manager().Health(collection)
+
+	if got.State != "changes" || got.Text != "1 change in spec" || got.Requests == 0 || len(got.Runs) != 8 {
+		t.Fatalf("got %+v", got)
+	}
+}

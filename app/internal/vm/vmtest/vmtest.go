@@ -100,21 +100,27 @@ type Backend struct {
 	WatchErr     error // Watch fails with it
 	Calls        []string
 	Saved        []model.Request
-	SavedRecord  *engine.Record             // what LastResponse and StoredRecord return
-	Stored       []flowi.StoredResponse     // what StoredResponses returns
-	Trash        []flowi.TrashedItem        // what ListTrash returns
-	StaleDrafts  []flowi.TrashedItem        // what the next TrashStaleDrafts moves (an item's Name is the id open is asked about)
-	trashedReqs  map[string]model.Request   // requests deleted into Trash, by item id, for RestoreFromTrash
-	trashedFlows map[string]model.Flow      // flows deleted into Trash, by item id
-	RunList      []flowi.RunSummary         // what FlowRuns returns
-	RunDetails   map[string]flowi.RunDetail // what FlowRunDetail returns, by run id
-	RunStepList  map[string]flowi.RunSteps  // what FlowRunSteps returns, by run id
-	Compat       diag.List                  // what FlowCompatibility returns
-	SchemaStore  Schemas                    // what the schema calls work on
-	Examples     ExampleFake                // what the Examples tab's calls work on
-	SavedEnvs    []model.Environment
-	CollEnvs     map[model.ID][]model.Environment // what CollectionEnvironments returns, by collection
-	SendOpts     []flowi.SendOptions
+	SavedRecord  *engine.Record           // what LastResponse and StoredRecord return
+	Stored       []flowi.StoredResponse   // what StoredResponses returns
+	Trash        []flowi.TrashedItem      // what ListTrash returns
+	StaleDrafts  []flowi.TrashedItem      // what the next TrashStaleDrafts moves (an item's Name is the id open is asked about)
+	trashedReqs  map[string]model.Request // requests deleted into Trash, by item id, for RestoreFromTrash
+	trashedFlows map[string]model.Flow    // flows deleted into Trash, by item id
+	RunList      []flowi.RunSummary       // what FlowRuns returns
+	// NotebookNames are what NotebookList lists, by collection; NotebookRunList what NotebookRuns returns, by notebook
+	// name; RunNotebook records a run at the head of it with the status NotebookStatus ("" is passed).
+	NotebookNames   map[model.ID][]string
+	NotebookRunList map[string][]flowi.RunSummary
+	NotebookStatus  string
+	NotebookErr     error
+	RunDetails      map[string]flowi.RunDetail // what FlowRunDetail returns, by run id
+	RunStepList     map[string]flowi.RunSteps  // what FlowRunSteps returns, by run id
+	Compat          diag.List                  // what FlowCompatibility returns
+	SchemaStore     Schemas                    // what the schema calls work on
+	Examples        ExampleFake                // what the Examples tab's calls work on
+	SavedEnvs       []model.Environment
+	CollEnvs        map[model.ID][]model.Environment // what CollectionEnvironments returns, by collection
+	SendOpts        []flowi.SendOptions
 	// Flowi overlays: OverlayList is what Overlays returns, SavedOverlays what SaveAsOverlay was
 	// given, OverlayFiles the text OverlayText returns and WriteOverlayText keeps, and OverlayErr
 	// makes the writes fail.
@@ -214,14 +220,16 @@ type Backend struct {
 	ConnectionProbe engine.Probe         // what TestConnection returns
 	ConnectionErr   error                // TestConnection fails with it
 
-	ScheduleList []model.Schedule        // Schedules lists these; the schedule calls change them
-	ScheduleErr  error                   // AddSchedule, SaveSchedule and RemoveSchedule fail with it
-	TriggerSet   bool                    // a trigger token exists
-	TokenErr     error                   // NewTriggerToken fails with it
-	ArazzoNotes  diag.List               // ExportArazzo lists these as what had no Arazzo equivalent
-	ArazzoErr    error                   // ExportArazzo fails with it
-	Kept         map[model.ID]model.Flow // KeepFlowEdits stores here, by flow
-	ParsedFlow   *model.Flow             // ParseFlowSource returns this flow (else the stored flow, unchanged)
+	ScheduleList []model.Schedule // Schedules lists these; the schedule calls change them
+	ScheduleErr  error            // AddSchedule, SaveSchedule and RemoveSchedule fail with it
+	TokenErr     error            // the trigger token calls fail with it
+	// TriggerTokenList and TriggerCallList are the tokens of the HTTP trigger and the calls it answered.
+	TriggerTokenList []flowi.TriggerTokenInfo
+	TriggerCallList  []flowi.TriggerCall
+	ArazzoNotes      diag.List               // ExportArazzo lists these as what had no Arazzo equivalent
+	ArazzoErr        error                   // ExportArazzo fails with it
+	Kept             map[model.ID]model.Flow // KeepFlowEdits stores here, by flow
+	ParsedFlow       *model.Flow             // ParseFlowSource returns this flow (else the stored flow, unchanged)
 	// SourcedFlow is the flow FlowSource was last asked to write: what a copy put on the clipboard.
 	SourcedFlow   model.Flow
 	SourceDiags   diag.List                                 // ParseFlowSource reports these

@@ -11,8 +11,8 @@ export function installPress(win: Window): () => void {
 
   function down(key: HTMLButtonElement | null) {
     if (!key) return
-    key.classList.remove('ring')
-    key.classList.add('down')
+    key.classList.remove('key-ring')
+    key.classList.add('key-down')
     held = { key, at: Date.now() }
   }
 
@@ -22,8 +22,8 @@ export function installPress(win: Window): () => void {
     const { key, at } = held
     held = null
     win.setTimeout(() => {
-      key.classList.remove('down')
-      if (ring) key.classList.add('ring')
+      key.classList.remove('key-down')
+      if (ring) key.classList.add('key-ring')
     }, Math.max(0, PRESS_HOLD_MS - (Date.now() - at)))
   }
 
@@ -37,7 +37,7 @@ export function installPress(win: Window): () => void {
   const keyup = () => release(true)
   const cancel = () => release(false)
   const ended = (e: AnimationEvent) => {
-    if (e.animationName === 'keyring' && e.target instanceof Element) e.target.classList.remove('ring')
+    if (e.animationName === 'keyring' && e.target instanceof Element) e.target.classList.remove('key-ring')
   }
 
   // Captured, so a dialog that stops the event on its way up does not leave its buttons without a press.

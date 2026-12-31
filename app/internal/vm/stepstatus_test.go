@@ -24,6 +24,20 @@ func TestIsFailedStatus_Given_a_status_word_When_asked_Then_failed_error_and_abo
 	}
 }
 
+// Before: a run that never recorded an ending was drawn as a pass in the past runs strip.
+func TestIsUnsettledStatus_Given_a_run_with_no_verdict_When_asked_Then_it_is_neither_passed_nor_failed(t *testing.T) {
+	for _, s := range []string{"", "unfinished", "cancelled", "skipped", "running"} {
+		if !vm.IsUnsettledStatus(s) {
+			t.Errorf("%q should be unsettled", s)
+		}
+	}
+	for _, s := range []string{"passed", "failed", "error", "aborted"} {
+		if vm.IsUnsettledStatus(s) {
+			t.Errorf("%q has a verdict", s)
+		}
+	}
+}
+
 func TestIsRetryableStatus_Given_an_aborted_step_When_asked_Then_it_is_not_retryable(t *testing.T) {
 	if !vm.IsRetryableStatus("failed") || !vm.IsRetryableStatus("error") {
 		t.Error("failed and error steps are worth retrying")

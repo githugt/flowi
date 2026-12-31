@@ -57,8 +57,8 @@
   <Dropdown options={groupOptions} value={group} onpick={(g) => (compareChoice.group = g)} label="Group" title="The group of environments to compare" />
 {/snippet}
 
-<ScreenPage width={null}>
-  <p class="note">Every variable of the group's environments side by side. A value that is not the same everywhere is tinted, and where the environments read it as different types (text, number, true or false, JSON) each cell says which. <span class="gap">—</span> means the environment does not define it, and a secret shows only whether it has a value in the vault.</p>
+<ScreenPage width={null} title="Compare environments" sub="Every variable of the group's environments side by side.">
+  <p class="note">A value that is not the same everywhere is tinted, and where the environments read it as different types (text, number, true or false, JSON) each cell says which. <span class="gap">—</span> means the environment does not define it, and a secret shows only whether it has a value in the vault.</p>
   {#if view.error}<p class="err">{view.error}</p>{/if}
   {#each view.notes as note (note)}<p class="note">{note}</p>{/each}
   {#if load.status === 'error'}

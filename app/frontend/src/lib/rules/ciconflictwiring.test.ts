@@ -51,7 +51,8 @@ describe('polish', () => {
     const groups = shortcutGroups(false)
 
     expect(shortcutSheet(false)).toContain('Ctrl+S   Save')
-    expect(groups.map((g) => g.title)).toEqual(['In the window', 'On the flow canvas'])
+    // Before: the window's keys were one long block.
+    expect(groups.map((g) => g.title)).toEqual(['In the window', 'Requests, flows and responses', 'In the sidebar', 'On the flow canvas'])
     expect(filterShortcuts(groups, 'group').flatMap((g) => g.lines).join('\n')).toContain('Ctrl+G')
     expect(filterShortcuts(groups, 'save every').flatMap((g) => g.lines)).toHaveLength(1)
     expect(filterShortcuts(groups, 'zzzz')).toEqual([])

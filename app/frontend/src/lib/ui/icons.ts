@@ -103,6 +103,8 @@ export const ICONS: Record<string, string> = {
   flask: 'M9 3h6 M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4A1.5 1.5 0 0 0 19 19l-5-10V3 M7.5 15h9',
   // Production's icon: a shield with a tick (it was a rocket, whose outline was misread). The rocket is gone from the offered icons.
   shield: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z M9 12l2 2 4-4',
+  seal: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', // a plain shield: a kind of sign-in
+  keyround: 'M14 10a4 4 0 1 1-4-4 4 4 0 0 1 4 4M13 13l7 7m-3-3l2-2', // a key with a round bow
   flag: 'M5 21V4 M5 4h11l-2 4 2 4H5',
   // One way in, two ways out, left to right like a flow: what an outcome is (the arrows a step can leave by).
   // Before: two arrowheads on a stem, which read as a pair of horns.
@@ -134,6 +136,11 @@ export const ICONS: Record<string, string> = {
   tree: 'M4 5h5 M7 5v14 M7 12h5 M7 19h5 M15 9h5 M15 12h5 M15 19h5',
   tag: 'M3 12V4h8l10 10-8 8z M7.5 8h.01',
   filter: 'M3 5h18l-7 8v6l-4 2v-8z',
+  // Sheets on top of each other: a flow that creates things, a sign-in flow, a group.
+  layers: 'M12 3l9 5-9 5-9-5z M3 13l9 5 9-5',
+  file: 'M7 3h7l5 5v13H7z M14 3v5h5',
+  // A speech bubble: a chat service a report is sent to.
+  chat: 'M4 5h16v11H9l-5 4z',
 }
 
 /** What an unknown name draws: a dot, so a typo shows up as a dot and not as nothing. */

@@ -38,6 +38,7 @@ type App struct {
 	variables           CollectionVariables // nil when the app was built without them (tests)
 	connections         Connections         // nil when the app was built without them (tests)
 	connectionsService  *ConnectionsService
+	dial                Dial         // how a connection is tried; nil for a plain TCP connection
 	destinations        Destinations // nil when the app was built without them (tests)
 	ledger              Ledger       // likewise
 	ledgerService       *LedgerService
@@ -114,6 +115,7 @@ type appOptions struct {
 	notebooks    Notebooks
 	changelog    string
 	tracer       vm.Tracer
+	dial         Dial
 }
 
 // WithLogger sets the logger for what the app cannot report in the window
@@ -162,7 +164,7 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	ws := vm.NewWorkspace(b, w)
 	log, history := vm.NewRunLog(), vm.NewHistory()
 	a := &App{actor: actor, backend: b, worker: w, workspace: ws, emit: emit, log: log, history: history,
-		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, workspaces: o.workspaces, specs: o.specs, variables: o.variables, connections: o.connections, destinations: o.destinations, ledger: o.ledger, workbench: o.workbench, notebooks: o.notebooks}
+		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, workspaces: o.workspaces, specs: o.specs, variables: o.variables, connections: o.connections, destinations: o.destinations, ledger: o.ledger, workbench: o.workbench, dial: o.dial, notebooks: o.notebooks}
 	a.approvals = &approvals{}
 	a.loadRun = &loadRun{}
 	a.fuzzRun = &fuzzRun{}

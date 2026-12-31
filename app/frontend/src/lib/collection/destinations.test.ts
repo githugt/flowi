@@ -3,10 +3,10 @@ import { destinationDraft, draftChanged, draftToRow, fieldsOf, newRow, testText,
 import type { Destination, DestinationKind } from '$lib/app/types'
 
 const kinds: DestinationKind[] = [
-  { kind: 'slack', label: 'Slack', hint: '', fields: ['url'], opens: false },
-  { kind: 'pagerduty', label: 'PagerDuty', hint: '', fields: ['key', 'severity', 'url'], opens: true },
+  { kind: 'slack', label: 'Slack', short: '', hint: '', fields: ['url'], opens: false },
+  { kind: 'pagerduty', label: 'PagerDuty', short: '', hint: '', fields: ['key', 'severity', 'url'], opens: true },
 ]
-const team: Destination = { name: 'team', description: 'Chat', kind: 'slack', url: '{{secret.slack_hook}}', key: '', request: '', severity: '', uses: ['checkout (Tell)'], note: '' }
+const team: Destination = { name: 'team', description: 'Chat', kind: 'slack', url: '{{secret.slack_hook}}', key: '', request: '', severity: '', uses: ['checkout (Tell)'], note: '', flows: 0, lastTest: null }
 
 describe('destination form', () => {
   it('starts as the stored destination and is not changed until something is typed', () => {

@@ -46,7 +46,7 @@ describe('the request editor', () => {
   })
 
   it('Given the Simple view Then it gets as many tabs as fit, so Assertions is not run out of the row', () => {
-    expect(editor).toContain('simpleThatFit(navWidth - NAV_PAD')
-    expect(editor).toContain('const labelled = $derived(!app.advanced || navWidth')
+    expect(editor).toContain('howMany(names, room - beside)')
+    expect(editor).toContain('<span class="tname">{titleOf(sec)}</span>')
   })
 })

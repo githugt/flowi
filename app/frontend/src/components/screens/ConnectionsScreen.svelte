@@ -6,27 +6,67 @@
   // workspace's file.
   import { onMount } from 'svelte'
   import { live } from '$lib/app/live'
-  import { reported } from '$lib/app/reported'
+  import { debounced } from '$lib/app/debounce'
   import { ConnectionsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from '$lib/app/ui.svelte'
   import { connectionDraft, draftChanged, draftToRow, newRow, withRow, withoutRow, type ConnectionDraft } from '$lib/request/connections'
   import Button from '../ui/Button.svelte'
   import Dropdown from '../ui/Dropdown.svelte'
   import EmptyState from '../display/EmptyState.svelte'
-  import Field from '../ui/Field.svelte'
-  import TextInput from '../ui/TextInput.svelte'
+  import Icon from '../display/Icon.svelte'
+  import Pill from '../display/Pill.svelte'
+  import Tile from '../display/Tile.svelte'
+  import ToolPage from '../display/ToolPage.svelte'
   import type { ConnectionScope, ConnectionsView, NamedConnection } from '$lib/app/types'
 
-  let view = $state<ConnectionsView>({ scopes: [] })
-  onMount(() => live<ConnectionsView>('connections', () => ConnectionsService.State(), (v) => (view = v)))
+  // The mark and colour of each protocol, so a database is never mistaken for an API.
+  const LOOKS: Record<string, { icon: string; tone: string }> = {
+    http: { icon: 'globe', tone: 'var(--c-green)' },
+    ws: { icon: 'globe', tone: 'var(--c-sky)' },
+    grpc: { icon: 'bolt', tone: 'var(--c-purple)' },
+    postgres: { icon: 'database', tone: 'var(--c-blue)' },
+    mysql: { icon: 'database', tone: 'var(--c-amber)' },
+    mongodb: { icon: 'database', tone: 'var(--c-green)' },
+    sqlite: { icon: 'database', tone: 'var(--c-sky)' },
+    redis: { icon: 'layers', tone: 'var(--fail)' },
+    nats: { icon: 'bolt', tone: 'var(--c-teal)' },
+    mqtt: { icon: 'bolt', tone: 'var(--c-pink)' },
+    amqp: { icon: 'bolt', tone: 'var(--c-amber)' },
+    kafka: { icon: 'bolt', tone: 'var(--c-purple)' },
+  }
+  const look = (kind: string) => LOOKS[kind] ?? { icon: 'globe', tone: 'var(--muted)' }
+  const REACH: Record<string, { word: string; tone: string; icon?: string }> = {
+    up: { word: 'reachable', tone: 'var(--c-green)', icon: 'check' },
+    down: { word: 'no answer', tone: 'var(--fail)', icon: 'alert' },
+    unknown: { word: 'not tried', tone: 'var(--muted)' },
+  }
 
-  // The new one: where it goes, what requests call it, and the address it stands for.
+  let view = $state<ConnectionsView>({ scopes: [] })
+  let arrived = $state(false)
+  onMount(() => live<ConnectionsView>('connections', () => ConnectionsService.State(), (v) => ((view = v), (arrived = true))))
+
+  // The new one: the address is pasted first; its protocol is read from it and a name suggested.
   let scope = $state('')
-  let name = $state('')
   let url = $state('')
+  let typedName = $state<string | null>(null) // null until the name is typed: the suggestion stands
+  let guess = $state({ kind: '', protocol: '', name: '' })
+  const name = $derived(typedName ?? guess.name)
+  const askGuess = debounced(async (address: string) => {
+    const got = await ConnectionsService.Guess(address)
+    if (address === url) guess = got
+  }, 150)
+  function typeAddress(address: string) {
+    url = address
+    if (address.trim()) askGuess(address)
+    else guess = { kind: '', protocol: '', name: '' }
+  }
   const into = $derived(view.scopes.some((s) => s.scope === scope) ? scope : (view.scopes[0]?.scope ?? ''))
-  const scopeOptions = $derived(view.scopes.map((s) => ({ value: s.scope, label: s.scope === 'workspace' ? 'Every collection' : s.label })))
+  const scopeName = (s: ConnectionScope) => (s.scope === 'workspace' ? 'Every collection' : s.label)
+  const scopeOptions = $derived(view.scopes.map((s) => ({ value: s.scope, label: scopeName(s) })))
   const target = $derived(view.scopes.find((s) => s.scope === into))
+
+  const cards = $derived(view.scopes.flatMap((s) => s.connections.map((c) => ({ s, c }))))
+  const manyPlaces = $derived(view.scopes.filter((s) => s.connections.length).length > 1)
 
   // Writes a scope's rows. A flowi.yaml with comments asks first: writing it again drops them.
   async function write(s: ConnectionScope, rows: NamedConnection[], done?: string): Promise<boolean> {
@@ -53,11 +93,12 @@
     if (!target || !name.trim() || !url.trim()) return
     const row = newRow(name, url)
     if (target.connections.some((c) => c.name === row.name)) return void ui.toast(`There is already a connection called ${row.name} here.`, 'error')
-    if (await write(target, [...target.connections, row], `Added ${row.name}`)) {
-      name = ''
-      url = ''
-      const made = view.scopes.find((s) => s.scope === target.scope)?.connections.find((c) => c.name === row.name)
-      if (made) open(target, made)
+    const s = target
+    if (await write(s, [...s.connections, row], `Added ${row.name}`)) {
+      typeAddress('')
+      typedName = null
+      const made = view.scopes.find((x) => x.scope === s.scope)?.connections.find((c) => c.name === row.name)
+      if (made) open(s, made)
     }
   }
 
@@ -99,68 +140,90 @@
     })
   }
 
-  const total = $derived(view.scopes.reduce((n, s) => n + s.connections.length, 0))
+  // Whether each service answers, as of the last Check all. An address changed since is not marked.
+  let reached = $state<Record<string, { url: string; state: string; detail: string }>>({})
+  let checking = $state(false)
+  const reachKey = (scope: string, name: string) => `${scope}/${name}`
+  async function checkAll() {
+    checking = true
+    const urls = new Map(cards.map(({ s, c }) => [reachKey(s.scope, c.name), c.url]))
+    try {
+      const got = await ConnectionsService.Check()
+      reached = Object.fromEntries(got.map((r) => [reachKey(r.scope, r.name), { url: urls.get(reachKey(r.scope, r.name)) ?? '', state: r.state, detail: r.detail }]))
+    } catch (e) {
+      ui.toast(String((e as Error)?.message ?? e).replace(/^Error: /, ''), 'error')
+    } finally {
+      checking = false
+    }
+  }
+
+  const usesText = (c: NamedConnection) => (c.uses.length ? `${c.uses.length} ${c.uses.length === 1 ? 'request' : 'requests'}` : 'not used yet')
 </script>
 
-<div class="page shell-page">
-  <p class="note">
-    A connection gives a service a name. In a request, pick it while the address box is empty: its address is written into the request, and the request notes the name. The file keeps the address, so it works on a machine that has no such connection.
-    Change the connection here and the start of the address changes in every request that uses it (<code>{'{{env.base_url}}'}</code> and the like are kept as written); a request whose address you typed over is left alone. The address cannot hold a secret: sign in with an authentication.
-  </p>
+<ToolPage title="Connections" sub="Name a service once" tone="var(--c-purple)">
+  {#snippet actions()}
+    <Button variant="ghost" disabled={!cards.length || checking} aria-busy={checking} title="Opens a connection to each host and port and closes it. Nothing is sent; a proxy is not used." onclick={() => void checkAll()}><Icon name="undo" size="sm" />{checking ? 'Checking…' : 'Check all'}</Button>
+  {/snippet}
 
-  <div class="new">
-    <Dropdown title="Where" options={scopeOptions} value={into} onpick={(v) => (scope = v)} />
-    <div class="small"><Field label="Name"><TextInput placeholder="shop" value={name} ontext={(t) => (name = t)} onenter={add} /></Field></div>
-    <div class="grow"><Field label="Address"><TextInput mono placeholder={'https://api.example.com, {{env.base_url}} or postgres://localhost:5432/db'} value={url} ontext={(t) => (url = t)} onenter={add} /></Field></div>
-    <Button variant="primary" disabled={!name.trim() || !url.trim() || !into} onclick={add}>Add connection</Button>
-  </div>
-
-  {#if !total}
-    <EmptyState icon="globe" title="No connections yet" hint="Name the address your requests start with, above." compact />
-  {/if}
-  {#each view.scopes as s (s.scope)}
-    {#if s.connections.length}
-      <h3 class="scope">{s.scope === 'workspace' ? 'Every collection' : s.label}</h3>
-      {#each s.connections as c (c.name)}
-        {@const isOpen = opened?.scope === s.scope && opened.name === c.name}
-        <div class="shell-card">
-          <div class="shell-top">
-            <strong>{c.name}</strong>
-            {#if !isOpen}<span class="addr">{c.url}</span>{/if}
-            <span class="muted">{c.uses.length ? `Used by ${c.uses.length} ${c.uses.length === 1 ? 'request' : 'requests'}` : 'Not used yet'}</span>
-            <span class="shell-spacer"></span>
-            <Button aria-expanded={isOpen} onclick={() => edit(s, c)}>{isOpen ? 'Close' : 'Edit'}</Button>
-            <Button variant="danger" onclick={() => remove(s, c)}>Delete…</Button>
-          </div>
-          {#if c.description && !isOpen}<p class="muted">{c.description}</p>{/if}
-          {#if isOpen}
-            <div class="form">
-              <Field label="Address"><TextInput mono value={draft.url} ontext={(t) => (draft.url = t)} /></Field>
-              <Field label="Description"><TextInput value={draft.description} ontext={(t) => (draft.description = t)} /></Field>
-              <div class="typebar">
-                <span class="label">Signs in with (a request that has no authentication of its own)</span>
-                <Dropdown title="Authentication" options={[{ value: '', label: 'None' }, ...[...new Set([...s.auths, draft.auth].filter(Boolean))].map((a) => ({ value: a, label: a }))]} value={draft.auth} onpick={(v) => (draft.auth = v)} />
-              </div>
-              {#if c.uses.length}<p class="muted">Used by {c.uses.join(', ')}.</p>{/if}
-              <div class="actions"><Button variant="primary" onclick={() => saveAndClose(s, c)}>Save</Button>{#if dirty}<span class="muted" role="status">Unsaved changes</span>{/if}</div>
-            </div>
-          {/if}
-        </div>
-      {/each}
+  <form class="omni" onsubmit={(e) => { e.preventDefault(); void add() }}>
+    <Icon name="plus" size="md" />
+    <input class="address" aria-label="Address" value={url} placeholder="Paste an address: https://…  postgres://…  nats://…" oninput={(e) => typeAddress(e.currentTarget.value)} />
+    {#if url.trim()}
+      {#if guess.kind}<Pill tone={look(guess.kind).tone} icon={look(guess.kind).icon}>detects {guess.protocol}</Pill>{/if}
+      <input class="name" aria-label="Name" value={name} placeholder="name" oninput={(e) => (typedName = e.currentTarget.value)} />
+      {#if view.scopes.length > 1}<Dropdown title="Where" options={scopeOptions} value={into} onpick={(v) => (scope = v)} />{/if}
     {/if}
-  {/each}
-</div>
+    <Button type="submit" variant="primary" disabled={!name.trim() || !url.trim() || !into}>Add</Button>
+  </form>
+
+  {#if arrived && !cards.length}
+    <EmptyState icon="globe" title="No connections yet" hint="Paste the address your requests start with, above. A request then picks it while its address box is empty, and changing it here changes it in every one." compact />
+  {/if}
+  <div class="grid2">
+    {#each cards as { s, c } (reachKey(s.scope, c.name))}
+      {@const isOpen = opened?.scope === s.scope && opened.name === c.name}
+      {@const got = reached[reachKey(s.scope, c.name)]}
+      {@const reach = got && got.url === c.url ? got : undefined}
+      <article class="card lift" class:wide={isOpen} style:--edge={look(c.kind).tone}>
+        <div class="row between">
+          <div class="row">
+            <Tile icon={look(c.kind).icon} tone={look(c.kind).tone} size={40} />
+            <div title={c.description || undefined}>
+              <h3>{c.name}</h3>
+              <small>{c.protocol}{manyPlaces ? ` · ${scopeName(s)}` : ''}</small>
+            </div>
+          </div>
+          {#if reach}<Pill tone={REACH[reach.state].tone} icon={REACH[reach.state].icon} title={reach.detail}>{REACH[reach.state].word}</Pill>{/if}
+        </div>
+        {#if isOpen}
+          <div class="grid2">
+            <label>Address<input class="mono" value={draft.url} oninput={(e) => (draft.url = e.currentTarget.value)} /></label>
+            <label>Description<input value={draft.description} oninput={(e) => (draft.description = e.currentTarget.value)} /></label>
+          </div>
+          <label>Signs in with (a request that has no authentication of its own)
+            <Dropdown title="Authentication" options={[{ value: '', label: 'None' }, ...[...new Set([...s.auths, draft.auth].filter(Boolean))].map((a) => ({ value: a, label: a }))]} value={draft.auth} onpick={(v) => (draft.auth = v)} />
+          </label>
+          {#if c.uses.length}<p class="banner info">Changing the address rewrites the start of it in {c.uses.join(', ')}. An address typed over by hand is left alone.</p>{/if}
+          <div class="row">
+            <Button variant="primary" onclick={() => saveAndClose(s, c)}>Save</Button>
+            {#if dirty}<span class="muted small" role="status">Unsaved changes</span>{/if}
+            <span class="grow"></span>
+            <Button variant="danger" onclick={() => remove(s, c)}><Icon name="trash" size="sm" />Delete…</Button>
+          </div>
+        {:else}
+          <div class="addr mono" title={c.url}>{c.url}</div>
+        {/if}
+        <div class="used">
+          <span class="bar"><i style:width="{Math.min(100, c.uses.length * 8)}%" style:background={look(c.kind).tone}></i></span>
+          <span class="muted small" title={c.uses.join(', ')}>{usesText(c)}</span>
+          <Button variant="ghost" aria-expanded={isOpen} onclick={() => edit(s, c)}>{isOpen ? 'Close' : 'Edit'}</Button>
+        </div>
+      </article>
+    {/each}
+  </div>
+</ToolPage>
 
 <style>
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1); }
-  .scope { margin: calc(var(--sp-4) + var(--sp-0-5)) 0 var(--sp-1); font-size: var(--fs-md); }
-  .new { display: flex; align-items: flex-end; gap: var(--sp-2-5); margin: var(--sp-3) 0; }
-  .grow { flex: 1; min-width: 0; }
-  .small { width: 150px; flex: none; }
-  .addr { font: var(--fs-sm) var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .form { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2-5) 0 var(--sp-1); }
-  .actions { display: flex; align-items: center; gap: var(--sp-2-5); }
-  .typebar { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
-  .label { color: var(--muted); font-size: var(--fs-sm); }
-  code { font: var(--fs-sm) var(--mono); }
+  .wide { grid-column: 1 / -1; }
+  .omni .name { flex: 0 1 160px; }
 </style>

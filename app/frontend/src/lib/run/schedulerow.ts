@@ -4,6 +4,8 @@ import { untilText } from '$lib/format/until'
 export interface ScheduleRowLike {
   disabled: boolean
   flowLabel: string
+  /** Set for a schedule that runs a notebook. */
+  notebook?: string
   nextAt: string
 }
 
@@ -17,7 +19,7 @@ export interface RowStatus {
 export const SCHEDULES_OFF_ROW = 'Schedules are off'
 
 /** The line under the header while the switch is off: what is true, and what to do. */
-export const SCHEDULES_OFF_NOTICE = 'Schedules are off. Turn on the switch to run them while this window is open.'
+export const SCHEDULES_OFF_NOTICE = 'Schedules are off: nothing will run. Turned on, they run while this window is open.'
 
 /** The switch's label, which is also its accessible name: the state it is in, in the words of the screen. */
 export function runnerLabel(state: string): string {
@@ -30,7 +32,7 @@ export function runnerLabel(state: string): string {
  */
 export function scheduleStatus(s: ScheduleRowLike, runnerOn: boolean, now: number): RowStatus {
   if (s.disabled) return { text: 'Disabled', firing: false }
-  if (!s.flowLabel) return { text: 'Flow not found: it will not run', firing: false }
+  if (!s.flowLabel) return { text: `${s.notebook ? 'Notebook' : 'Flow'} not found: it will not run`, firing: false }
   if (!s.nextAt) return { text: 'Never fires', firing: false }
   if (!runnerOn) return { text: SCHEDULES_OFF_ROW, firing: false }
   const until = untilText(s.nextAt, now)

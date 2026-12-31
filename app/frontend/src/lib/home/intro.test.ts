@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { INTRO_MS, iconIn, takeIntro, transformOnto } from './intro'
 import film from '../../components/screens/welcome-intro.svg?raw'
+import readme from '../../../../docs/images/flowi-intro.svg?raw'
 
 // Before: the Welcome screen had no opening film.
 const store = () => {
@@ -25,12 +26,31 @@ describe('the welcome film', () => {
     expect([off, reduced]).toEqual([false, false])
   })
 
-  it('is as long as the screen waits for it, and runs only once', () => {
-    const lengths = [...film.matchAll(/ dur="([\d.]+)s"/g)].map((m) => Number(m[1]) * 1000)
+  // Before: the film was timed by SMIL durations that all matched; the print one rows on, so its ending is what counts.
+  it('has its icon at rest at the moment the screen takes it over', () => {
+    const [, lasts, after] = film.match(/animation:handover ([\d.]+)s \S+ ([\d.]+)s/) ?? []
+    const [, x, y, scale] = film.match(/@keyframes handover\{[^@]*100%\{transform:translate\(([\d.]+)px,([\d.]+)px\) scale\(([\d.]+)\)/) ?? []
+    const box = iconIn({ left: 0, top: 0, width: 1200, height: 500 })
 
-    expect(lengths.length).toBeGreaterThan(0)
-    expect(new Set(lengths)).toEqual(new Set([INTRO_MS]))
-    expect(film).not.toContain('repeatCount="indefinite"')
+    expect(Math.round((Number(lasts) + Number(after)) * 1000)).toBe(INTRO_MS)
+    expect([Number(x), Number(y), Number(scale) * 100]).toEqual([box.left, box.top, box.width])
+  })
+
+  // Before: the paddlers rowed for some ten seconds here, and for ever in the README.
+  it('is short, and nothing in it or in the README drawing runs for ever', () => {
+    expect(INTRO_MS).toBeLessThanOrEqual(6000)
+    for (const drawing of [film, readme]) {
+      expect(drawing).not.toContain('infinite')
+      expect(drawing).not.toContain('indefinite')
+    }
+  })
+
+  // Before: the print film began with the boat already drawn; the icon turning into it had been lost.
+  it('starts from the icon, in the same place, and draws its f out into the boat', () => {
+    for (const drawing of [film, readme]) {
+      expect(drawing).toContain('<rect x="500" y="150" width="200" height="200" rx="44.8"')
+      expect(drawing).toContain('<animate attributeName="d" begin=')
+    }
   })
 
   it('hands its icon over to the logo at the top', () => {

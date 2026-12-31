@@ -17,5 +17,5 @@
 
 <style>
   /* The pill is the bar's row less a hair at top and bottom: the row's height is the control height, and the bar does not grow for it. */
-  .view { display: inline-flex; flex: none; --pill-inset: 2px; --pill-gap: 2px; --pill-h: calc(var(--ctl-h) - 10px); --pill-px: var(--sp-2-5); font-size: var(--fs-sm); }
+  .view { display: inline-flex; flex: none; --pill-inset: 1px; --pill-gap: 2px; --pill-h: max(24px, calc(var(--ctl-h) - 8px)); --pill-px: var(--sp-2-5); font-size: var(--fs-sm); }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { app } from '$lib/app/app.svelte'
   import { folding } from '$lib/ui/motion'
   import RadioGroup from '../ui/RadioGroup.svelte'
   import Select from '../ui/Select.svelte'
@@ -75,7 +76,7 @@
   const tabs = $derived([
     { id: 'mode', label: 'Mode' },
     { id: 'faults', label: 'Faults', count: faultCount(form) || undefined },
-    { id: 'record', label: 'Record' },
+    { id: 'record', label: 'Forward and save' },
   ])
 </script>
 
@@ -93,10 +94,11 @@
   <div class="page" class:running>
     <!-- The state and the two things done to it stay in view while the form below scrolls. -->
     <header class="bar">
+      <h2>Replayer</h2>
       <span class="state" role="status"><Status plain tone={head.tone === 'ok' ? 'ok' : head.tone === 'busy' ? 'warn' : ''}>{head.text}</Status></span>
       {#if running}<Button small title="Copy the address a client calls" onclick={() => copy(serveUrl(view!.addr), 'the replayer address')}>Copy address</Button>{/if}
       <span class="spacer"></span>
-      <Button onclick={() => ReplayerService.Clear()}>Clear</Button>
+      <Button title="Empty the list of calls answered" onclick={() => ReplayerService.Clear()}>Clear calls</Button>
       {#if running}
         <Button variant="stop" disabled={view.state === 'stopping'} onclick={() => ReplayerService.Stop()}>{view.state === 'stopping' ? 'Stopping…' : 'Stop'}</Button>
       {:else}
@@ -131,6 +133,7 @@
             <p class="note wide">A request can override this for one call with the header <code>X-Flowi-Fault</code>: <code>none</code>, <code>drop</code>, <code>error</code> or <code>error:418</code>. Answers made this way show <code>fault</code> in the Matched column. Faults apply only to calls that match a saved request, and not while forwarding.</p>
           </fieldset>
         {:else}
+          <p class="note">To make requests from calls to an API, use <Button variant="link" small onclick={() => app.openScreen('screen:record', 'Record')}>the Record page</Button>.</p>
           <div class="grid">
             <details use:folding class="wide where" class:off={!form.forward} open>
               <summary>Limit or redirect where calls go (optional){#if !form.forward} — pass through to use these{/if}</summary>
@@ -175,6 +178,7 @@
 {/if}
 
 <style>
+  .bar h2 { margin: 0; }
   .page { position: absolute; inset: 0; overflow: auto; padding: 0 var(--sp-8) calc(var(--sp-8) + var(--sp-6)); display: flex; flex-direction: column; gap: var(--sp-2-5); container-type: inline-size; }
   .page:not(.running) { max-width: 980px; }
   .bar { position: sticky; top: 0; display: flex; align-items: center; gap: var(--sp-2-5); padding: calc(var(--sp-3) + var(--sp-0-5)) 0 var(--sp-2-5); background: var(--bg); border-bottom: 1px solid var(--line); }

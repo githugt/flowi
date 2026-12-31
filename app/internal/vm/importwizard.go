@@ -93,6 +93,8 @@ type ImportRow struct {
 	// ExistingName is the title of the request or flow already at this path when it is a different one, "" otherwise.
 	ExistingName string
 	Verb         string // what a request shows where an HTTP request shows its method (GET, MQTT, SQS …); "" for the rest
+	// Left says the person leaves it out of the import.
+	Left bool
 }
 
 // ImportWizard imports a document (M5 Decision 8, M6 Decision 12): pick
@@ -493,7 +495,8 @@ func (iw *ImportWizard) Rows() []ImportRow {
 	}
 	rows := make([]ImportRow, len(iw.plan.Files))
 	for i, f := range iw.plan.Files {
-		rows[i] = ImportRow{Rel: f.Rel, Exists: f.Exists, Same: f.Same, Remove: f.Remove, Kind: f.Kind, Name: f.Name, ExistingName: f.ExistingName, Verb: f.Verb}
+		rows[i] = ImportRow{Rel: f.Rel, Exists: f.Exists, Same: f.Same, Remove: f.Remove, Kind: f.Kind, Name: f.Name, ExistingName: f.ExistingName, Verb: f.Verb,
+			Left: iw.actions[f.Rel] == recording.ActionLeave}
 	}
 	return rows
 }
@@ -546,6 +549,34 @@ func (iw *ImportWizard) Duplicates() []ImportDup {
 func (iw *ImportWizard) SetAction(rel, action string) {
 	if iw.plan == nil || !iw.setAction(rel, action) {
 		return
+	}
+	iw.changed()
+}
+
+// SetLeftOut leaves a request or flow of the preview out of the import, or takes it back in. A duplicate taken back in
+// gets what the preview proposed for it, or is kept as a request of its own.
+func (iw *ImportWizard) SetLeftOut(rel string, left bool) {
+	if iw.plan == nil {
+		return
+	}
+	i := slices.IndexFunc(iw.plan.Files, func(f flowi.PlannedFile) bool { return f.Rel == rel })
+	if i < 0 || (iw.plan.Files[i].Kind != flowi.PlannedRequest && iw.plan.Files[i].Kind != flowi.PlannedFlow) {
+		return
+	}
+	if iw.actions == nil {
+		iw.actions = map[string]string{}
+	}
+	switch d := slices.IndexFunc(iw.plan.Duplicates, func(d flowi.Duplicate) bool { return d.Rel == rel }); {
+	case left:
+		iw.actions[rel] = recording.ActionLeave
+	case d < 0:
+		delete(iw.actions, rel)
+	case iw.plan.Duplicates[d].Proposed != "" && iw.plan.Duplicates[d].Proposed != recording.ActionLeave:
+		iw.actions[rel] = iw.plan.Duplicates[d].Proposed
+	case iw.plan.Duplicates[d].SamePath:
+		delete(iw.actions, rel)
+	default:
+		iw.actions[rel] = recording.ActionSeparate
 	}
 	iw.changed()
 }

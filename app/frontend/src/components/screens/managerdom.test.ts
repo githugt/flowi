@@ -19,6 +19,7 @@ beforeEach(() => {
   fake.answer('ManagerService.Variables', () => [{ Key: 'region', Value: 'eu' }])
   fake.answer('ManagerService.RepoAdvice', () => ['Add *.examples/ to .gitignore: they can hold what the API returned.'])
   fake.answer('ManagerService.KeptSpecs', () => [{ name: 'shop', spec: 'shop.yaml', overlays: [] }])
+  fake.answer('ManagerService.Health', () => ({ requests: 32, flows: 5, runs: 'nnnnnnpf', state: 'changes', text: '3 changes in spec', hint: 'Files that Update from spec would add.' }))
 })
 afterEach(cleanup)
 
@@ -40,15 +41,33 @@ describe('the Workspaces screen', () => {
     expect(ui.newCollection).toBe(true)
   })
 
-  it('shows a collection with its spec, what it depends on and the git advice, and takes the advice', async () => {
+  // Before: a card was a name, a path and the same buttons; how its runs and its spec stood was not on it.
+  it('shows on the card what a collection holds, how its runs went and how it stands with its spec', async () => {
+    await shown([collection()])
+
+    expect(await screen.findByText('3 changes in spec')).toBeTruthy()
+    expect(screen.getByText('32')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Latest runs, oldest first: passed, failed' })).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(app.tabs.at(-1)?.label).toBe('Shop')
+  })
+
+  // The rarer actions are in the card's menu; its details open under it.
+  const fromMenu = async (label: string) => {
+    await fireEvent.click(await screen.findByRole('button', { name: 'More for Shop' }))
+    ui.menu!.items.find((i) => i.label === label)!.run!()
+  }
+
+  it('shows in its details the spec, what it depends on and the git advice, and takes the advice', async () => {
     fake.answer('GitService.AddToGitignore', () => 'Added to .gitignore')
     await shown([collection()])
+
+    await fromMenu('Variables and details')
 
     expect(await screen.findByText('shop.yaml')).toBeTruthy()
     expect(screen.getByText('/work/shop')).toBeTruthy()
     expect(screen.getByText('git@host:common')).toBeTruthy()
     await fireEvent.click(await screen.findByRole('button', { name: 'Add to .gitignore' }))
-
     await waitFor(() => expect(ui.toasts.at(-1)?.text).toBe('Added to .gitignore'))
     expect(fake.callsTo('GitService.AddToGitignore')).toEqual([['c1']])
   })
@@ -56,7 +75,7 @@ describe('the Workspaces screen', () => {
   it('asks before unmounting', async () => {
     await shown([collection()])
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Unmount…' }))
+    await fromMenu('Unmount…')
 
     expect(fake.called('ManagerService.Unmount')).toBe(false)
     expect(ui.dialog).toMatchObject({ title: 'Unmount Shop?' })
@@ -72,7 +91,7 @@ describe('the Workspaces screen', () => {
     await fireEvent.click(relocate)
 
     await waitFor(() => expect(fake.callsTo('ManagerService.Relocate')).toEqual([['c1', '/work/shop2']]))
-    expect(screen.queryByText('Variables')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull()
   })
 
   it('saves a draft into a folder, and asks before deleting it', async () => {
@@ -80,9 +99,10 @@ describe('the Workspaces screen', () => {
     fake.answer('ManagerService.DiscardQuestion', () => ({ title: 'Delete draft', text: 'Its 2 requests are deleted.', action: 'Delete' }))
     await shown([collection({ draft: true, path: '' })])
 
-    await fireEvent.input(await screen.findByRole('textbox', { name: 'Move it into this empty folder' }), { target: { value: '/work/new' } })
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save to a folder…' }))
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Move it into this empty folder' }), { target: { value: '/work/new' } })
     await fireEvent.click(screen.getByRole('button', { name: 'Save here' }))
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    await fromMenu('Delete…')
 
     await waitFor(() => expect(ui.dialog).toMatchObject({ title: 'Delete draft' }))
     expect(fake.callsTo('ManagerService.SaveDraft')).toEqual([['c1', '/work/new']])
@@ -95,11 +115,15 @@ describe('the Workspaces screen', () => {
     const press = async (label: RegExp, value: string, button: string) => {
       const box = screen.getByRole('textbox', { name: label })
       await fireEvent.input(box, { target: { value } })
-      await fireEvent.click(within(box.parentElement!.parentElement!.parentElement!).getByRole('button', { name: button }))
+      await fireEvent.click(within(box.closest<HTMLElement>('.ask')!).getByRole('button', { name: button }))
     }
+    const choose = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
+    await choose(/^Open a folder/)
     await press(/Folder with a flowi\.yaml/, '/work/a', 'Mount')
+    await choose(/^Open an Arazzo file/)
     await press(/arazzo/i, '/work/b.arazzo.yaml', 'Open')
+    await choose(/run bundle/)
     await press(/flowi-run/, '/work/c.flowi-run', 'Open')
 
     expect(['Mount', 'OpenArazzo', 'OpenBundle'].map((m) => fake.callsTo(`ManagerService.${m}`)[0]?.[0])).toEqual(['/work/a', '/work/b.arazzo.yaml', '/work/c.flowi-run'])

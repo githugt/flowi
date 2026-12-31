@@ -41,6 +41,15 @@ describe('Past runs', () => {
     expect(strip).toContain('repeating-linear-gradient')
     done()
   })
+  it('Given a run that did not finish Then it has a question mark and not a tick', () => {
+    // Before: a run with no ending was not "failed", so it was drawn green with a tick.
+    const target = document.createElement('div')
+    const c = mount(PastRuns, { target, props: { runs: [row('x', { status: '', unsettled: true })], shown: null, onpick: () => {} } })
+    flushSync()
+
+    expect(target.querySelector('.run.unsettled .mark')?.textContent).toBe('?')
+    unmount(c)
+  })
   it('Given a bar is picked Then its run is the one asked for', () => {
     const picks: string[] = []
     const { target, done } = mounted(null, picks)

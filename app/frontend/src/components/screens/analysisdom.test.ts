@@ -19,6 +19,7 @@ beforeEach(() => {
   fake.reset()
   ui.dialog = null
   ui.toasts = []
+  ui.chain = null
   app.tree = null
   compareChoice.group = null
   replayerDraft.form = null
@@ -35,25 +36,40 @@ describe('the Checks screen', () => {
     await waitFor(() => expect(fake.called('ChecksService.Specs', 'c1')).toBe(true))
   }
 
-  it('measures coverage and shows what no flow uses, the statuses never seen and the threshold', async () => {
-    fake.answer('ChecksService.Coverage', () => ({ operations: [operation('orders/get', ['smoke'], { undocumented: ['500'] }), operation('orders/delete', [])], operationsUsed: 1, operationsTotal: 2, statusesSeen: 1, statusesTotal: 4, fieldsRead: 1, fieldsTotal: 4, undocumentedStatuses: 1 }))
+  const op = (request: string, used: string[], over: object = {}) => operation(request, used, { id: `id-${request}`, method: 'DELETE', path: `/${request}`, ...over })
+  const measured = () => ({
+    operations: [op('orders/get', ['smoke'], { method: 'GET', undocumented: ['500'] }), op('orders/delete', [])], tags: [{ name: 'orders', used: 1, total: 2 }],
+    operationsUsed: 1, operationsTotal: 2, statusesSeen: 1, statusesTotal: 4, fieldsRead: 1, fieldsTotal: 4, undocumentedStatuses: 1,
+  })
+
+  // Before: nothing showed until Measure was pressed, and then it was lines of text.
+  it('measures as it opens and shows the shares, the tags, what no flow calls and the threshold', async () => {
+    fake.answer('ChecksService.Coverage', measured)
     await shown()
 
-    await fireEvent.input(screen.getByRole('spinbutton'), { target: { value: '80' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Measure' }))
-
-    expect(await screen.findByText('Measured for Shop.')).toBeTruthy()
-    expect(screen.getByText('1 of 2').parentElement!.textContent).toContain('(50%)')
-    expect(screen.getByText('Below 80% of operations used.')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Not used by any flow' })).toBeTruthy()
+    expect(await screen.findByText('Shop · 2 operations')).toBeTruthy()
+    expect(screen.getByText('1 of 2').closest('.card')!.textContent).toContain('50%')
+    expect(screen.getByText('1/2').closest('.tagrow')!.textContent).toContain('orders')
+    expect(screen.getByText('/orders/delete').closest('.op')!.textContent).toContain('DEL')
     expect(screen.getByRole('note').textContent).toContain('Undocumented status seen: 500')
+    await fireEvent.input(screen.getByRole('spinbutton', { hidden: true }), { target: { value: '80' } })
+    expect(screen.getByText('Below 80% of operations used.')).toBeTruthy()
+  })
+
+  it('makes a flow to a request no flow calls, and measures again once that is done', async () => {
+    fake.answer('ChecksService.Coverage', measured)
+    await shown()
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Make a flow' }))
+    expect(ui.chain).toEqual({ collection: 'c1', request: 'id-orders/delete', label: 'orders/delete' })
+    ui.chain = null
+
+    await waitFor(() => expect(fake.callsTo('ChecksService.Coverage')).toHaveLength(2))
   })
 
   it('says why coverage could not be measured', async () => {
     fake.answer('ChecksService.Coverage', () => Promise.reject(new Error('the run history is damaged')))
     await shown()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Measure' }))
 
     expect(await screen.findByText(/the run history is damaged/)).toBeTruthy()
   })
@@ -63,12 +79,23 @@ describe('the Checks screen', () => {
     fake.answer('ChecksService.SpecChange', () => ({ spec: 'new.yaml', broken: true, breakages: [{ request: 'orders/get', version: '1', where: 'flows/smoke', reason: 'a field it reads is gone', reads: [{ expr: 'body.total', why: 'removed' }] }] }))
     await shown()
 
-    await fireEvent.input(screen.getByRole('textbox', { name: 'New description' }), { target: { value: 'new.yaml' } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Browse…' }))
+    await fireEvent.input(await screen.findByRole('textbox', { name: 'A file or an https:// address' }), { target: { value: 'new.yaml' } })
     await fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
 
     expect(await screen.findByText('1 consumer would break.')).toBeTruthy()
     expect(screen.getByText('body.total')).toBeTruthy()
     expect(fake.callsTo('ChecksService.SpecChange')).toEqual([['c1', 'api.yaml', 'new.yaml']])
+  })
+
+  it('compares a description dropped on it by its text', async () => {
+    fake.answer('ChecksService.SpecChangeDropped', () => ({ spec: 'api.yaml', broken: false, breakages: [] }))
+    await shown()
+
+    await fireEvent.drop(screen.getByRole('group', { name: 'A new description' }), { dataTransfer: { files: [{ name: 'next.yaml', text: () => Promise.resolve('openapi: 3.1.0') }], types: ['Files'] } })
+
+    expect(await screen.findByText('Nothing breaks if api.yaml changes as given.')).toBeTruthy()
+    expect(fake.callsTo('ChecksService.SpecChangeDropped')).toEqual([['c1', 'api.yaml', 'next.yaml', 'openapi: 3.1.0']])
   })
 })
 
@@ -177,15 +204,19 @@ describe('the Replayer screen', () => {
 })
 
 describe('the welcome film and the appearance preview', () => {
-  it('is skipped by its button or any key', async () => {
+  // Before: a scroll did nothing, and a skip cut straight to the screen without the icon going up.
+  it('ends early on a click, a scroll, any key or Skip, handing its icon over', async () => {
     URL.createObjectURL ??= () => 'blob:film'
-    const onskip = vi.fn()
-    render(WelcomeIntro, { onend: () => {}, onskip })
+    const onend = vi.fn()
+    render(WelcomeIntro, { onend, onfail: () => {} })
 
     await fireEvent.keyDown(window, { key: 'Escape' })
+    await fireEvent.wheel(window, { deltaY: 40 })
+    await fireEvent.click(screen.getByRole('img'))
     await fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
 
-    expect(onskip.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(onend.mock.calls.length).toBeGreaterThanOrEqual(4)
+    expect(onend.mock.calls[0][0]).toHaveProperty('width')
     expect(screen.getByRole('img').getAttribute('alt')).toContain('Go with the flow')
   })
 

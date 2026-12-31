@@ -349,9 +349,9 @@
                Before: the row was one button, whose text cannot be selected. -->
           <div class="prob" class:go={!!p.node} role="presentation" onclick={() => !window.getSelection()?.toString() && openNode(p.node)} oncontextmenu={(e) => { e.preventDefault(); problemMenu(p, e.clientX, e.clientY) }}>
             <Severity severity={p.severity} />
-            <span class="code">{p.code}</span>
             <span class="msg">{p.message}</span>
             <span class="where">{p.where}</span>
+            <span class="code">{p.code}</span>
             {#if p.node}<Button small variant="ghost" title="Open where the problem is" onclick={(e) => { e.stopPropagation(); openNode(p.node) }}>Open</Button>{/if}
             {#if p.ignore}<Button small variant="ghost" title="Stop being told about this problem: in its file, for its host, or in the whole collection (also on a right click)" onclick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); problemMenu(p, r.left, r.bottom) }}>Ignore…</Button>{/if}
           </div>
@@ -380,10 +380,10 @@
 {/snippet}
 
 <style>
-  footer { flex: none; background: var(--chrome); display: flex; flex-direction: column; border-top: 2px solid var(--env, transparent); }
+  footer { container-type: inline-size; flex: none; background: var(--chrome); display: flex; flex-direction: column; border-top: 2px solid var(--env, transparent); }
   .row { display: flex; align-items: center; gap: var(--sp-0-5); padding: 0 var(--sp-2); height: var(--ctl-h); }
   /* Everything after the tabs: the panel's own buttons, the services, the request's version and where the tab in front lives. */
-  .find { flex: none; width: 150px; margin: 0 var(--sp-1-5); display: flex; align-items: center; gap: var(--sp-2); height: calc(var(--ctl-h) - 6px); padding: 0 var(--sp-1-5) 0 var(--sp-2-5); background: var(--sunk); border: 0; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+  .find { flex: none; width: 150px; margin: 0 var(--sp-1-5); display: flex; align-items: center; gap: var(--sp-2); height: max(24px, calc(var(--ctl-h) - 6px)); padding: 0 var(--sp-1-5) 0 var(--sp-2-5); background: var(--sunk); border: 0; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
   .find:hover { box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); }
   .find .ft { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .find kbd { flex: none; font-family: var(--mono); font-size: var(--fs-sm); padding: 0 var(--sp-1-5); border-radius: var(--r-md); background: var(--tint-hover); box-shadow: inset 0 0 0 1px var(--line); }
@@ -391,9 +391,9 @@
   .panel { display: flex; flex-direction: column; }
   .win { flex: none; display: inline-flex; align-items: center; margin-left: var(--sp-2); }
   .mode { flex: none; display: inline-flex; margin-left: var(--sp-2); }
-  .launch { position: relative; flex: none; display: inline-flex; margin-right: var(--sp-1); }
+  .launch { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--sp-0-5); margin-right: var(--sp-1); }
   .launch.open :global(.iconbtn) { color: var(--accent); background: var(--tint-sel); }
-  .lbadge { position: absolute; top: -2px; right: -4px; min-width: 14px; padding: 0 var(--sp-1); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 30%, var(--chrome)); color: var(--text); font-size: var(--fs-sm); line-height: 14px; text-align: center; pointer-events: none; }
+  .lbadge { min-width: 14px; padding: 0 var(--sp-1); border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 30%, var(--chrome)); color: var(--text); font-size: var(--fs-sm); line-height: 14px; text-align: center; pointer-events: none; }
   .lbadge.fail { background: var(--fail); color: var(--on-accent); }
   .ldot { position: absolute; top: 2px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); animation: svcblink 1s ease-in-out infinite; pointer-events: none; }
   .dotmark { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -411,6 +411,11 @@
   :global([data-animations='off']) .svc.busy :global(.dot), :global([data-animations='off']) .dotmark.run, :global([data-animations='off']) .ldot { animation: none; }
   .ver-tab { margin-left: auto; color: var(--text); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-3) var(--sp-0-5) var(--sp-2-5); margin-right: var(--sp-0-5); border-right: 1px solid var(--line); white-space: nowrap; }
   .ver-tab + .where-tab { margin-left: var(--sp-2); }
+  /* Below this width the row ran out and the view switch was cut off: Search keeps its icon and the collection's name goes. */
+  @container (max-width: 960px) {
+    .find { width: auto; }
+    .find .ft, .find kbd, .where-tab { display: none; }
+  }
   .where-tab { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-1) var(--sp-0-5) 0; white-space: nowrap; cursor: default; }
   .where-link { background: none; border: 0; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
   .where-link:hover { color: var(--text); text-decoration: underline; }
@@ -446,7 +451,7 @@
   .hrow { display: flex; align-items: center; }
   /* The lists are bounded (log 5000 lines in 30 sections, history 500, keyed rows) but long: rows out of view are not laid out or painted. */
   .line, .prob, .hrow { content-visibility: auto; contain-intrinsic-size: auto 22px; }
-  .code { color: var(--muted); }
+  .code { flex: none; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
   .msg { flex: 1; }
   .where { color: var(--muted); }
 </style>

@@ -89,3 +89,44 @@ func TestTrashService_Delete_and_Empty_Given_items_Then_they_are_removed_for_goo
 		t.Fatalf("empty %q left %+v", emptied, afterAll)
 	}
 }
+
+func TestTrashService_State_Given_an_item_in_a_folder_and_a_purge_age_Then_it_says_where_it_was_and_how_long_it_has(t *testing.T) {
+	// Before: a row gave only the time it was moved, and nothing said when it would be gone.
+	svc := trashApp(t, trashWith(
+		flowi.TrashedItem{ID: "T1", Kind: flowi.TrashRequest, Name: "Refund", Path: "orders/refund", Collection: "C1", TrashedAt: time.Now()},
+		flowi.TrashedItem{ID: "T2", Kind: flowi.TrashRequest, Name: "Old", Path: "old", TrashedAt: time.Now().Add(-27 * 24 * time.Hour)},
+	))
+
+	got := svc.State()
+
+	first, second := got.Items[0], got.Items[1]
+	if got.Purge != "30 days" || first.Day != "Today" || first.DaysLeft != 30 || first.Left != 99 || !strings.HasSuffix(first.Where, " › orders") {
+		t.Errorf("first %+v, purge %q", first, got.Purge)
+	}
+	if second.Day != "Earlier" || second.DaysLeft != 3 || second.Where != "Drafts" {
+		t.Errorf("second %+v", second)
+	}
+}
+
+func TestTrashService_State_Given_nothing_is_purged_by_itself_Then_no_item_counts_down(t *testing.T) {
+	b := trashWith(flowi.TrashedItem{ID: "T1", Kind: flowi.TrashRequest, Name: "A", Path: "a", TrashedAt: time.Now()})
+	b.Values = map[string]any{"ui.trash_purge_after": time.Duration(0)}
+
+	got := trashApp(t, b).State()
+
+	if got.Purge != "" || got.Items[0].DaysLeft != -1 {
+		t.Errorf("state %+v", got)
+	}
+}
+
+func TestTrashService_State_Given_a_deleted_folder_Then_it_says_how_many_requests_went_with_it(t *testing.T) {
+	// Before: a folder of many requests looked the same as an empty one.
+	svc := trashApp(t, trashWith(flowi.TrashedItem{ID: "T1", Kind: flowi.TrashFolder, Name: "legacy", Path: "legacy", Collection: "C1",
+		Files: []string{"requests/legacy/_folder.yaml", "requests/legacy/a.yaml", "requests/legacy/b.yaml"}}))
+
+	got := svc.State().Items[0].What
+
+	if got != "folder · 2 requests" {
+		t.Errorf("what %q", got)
+	}
+}

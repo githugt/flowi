@@ -108,7 +108,8 @@ export function createActivityHub(listed: () => ActivityItem[]) {
     },
     elapsed: (since: number | undefined) => elapsedText(now - (since ?? now)),
     finishedNote(f: FinishedItem) {
-      return [`ended ${elapsedText(now - f.endedAt)} ago`, f.took >= 500 ? `went on ${elapsedText(f.took)}` : '', f.note].filter(Boolean).join(' · ')
+      const ended = now - f.endedAt < 5000 ? 'just now' : `ended ${elapsedText(now - f.endedAt)} ago`
+      return [ended, f.took >= 500 ? `took ${elapsedText(f.took)}` : '', f.note].filter(Boolean).join(' · ')
     },
     kindWord: (kind: string) => KIND_WORD[kind] ?? '',
   }

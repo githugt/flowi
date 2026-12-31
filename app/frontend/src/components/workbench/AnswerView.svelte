@@ -1,61 +1,101 @@
 <script lang="ts">
-  // The answer to a question: an error, or rows as a table, or as bars when they suit a chart.
-  import { answerLine, isNull } from '$lib/collection/workbench'
+  // The answer to a question: an error, or rows as a table, or as columns when they suit a chart.
+  import { answerLine } from '$lib/collection/workbench'
+  import Button from '../ui/Button.svelte'
   import Segmented from '../ui/Segmented.svelte'
+  import RowsTable from './RowsTable.svelte'
   import type { WorkbenchAnswer } from '$lib/app/types'
 
-  let { answer, shown = $bindable('table') }: { answer: WorkbenchAnswer; shown?: 'table' | 'chart' } = $props()
+  let {
+    answer,
+    shown = $bindable(''),
+    heading = '',
+    onfix,
+    onshow,
+  }: {
+    answer: WorkbenchAnswer
+    /** "" is the chart for an answer that sums something up, else the table. */
+    shown?: '' | 'table' | 'chart'
+    /** The name of the card the answer is in: it takes the place of the line that counts the rows. */
+    heading?: string
+    /** Put the suggested word in place of the marked part of the statement. */
+    onfix?: () => void
+    /** Select the marked part in the statement's box. */
+    onshow?: () => void
+  } = $props()
+
+  // Columns stand side by side while they fit; more of them than that lie down, one to a line.
+  const UPRIGHT = 8
+  const TONES = ['var(--accent)', 'var(--c-teal)', 'var(--c-purple)', 'var(--c-amber)', 'var(--c-pink)', 'var(--c-green)']
+  const HEIGHT = 120
+
+  const summed = $derived((answer.steps ?? []).some((s) => s.kind === 'group' || s.kind === 'show'))
+  const drawn = $derived(answer.chart && (shown || (summed ? 'chart' : 'table')) === 'chart' ? answer.chart : null)
 </script>
 
-{#if answer.error}
-  <p class="bad" role="alert">{answer.error}</p>
-{:else}
-  <div class="line">
-    <span class="muted" role="status">{answerLine(answer)}</span>
-    {#if answer.chart}
-      <Segmented label="Show as" items={[{ id: 'table', label: 'Table' }, { id: 'chart', label: 'Chart' }]} value={shown} onpick={(id) => (shown = id === 'chart' ? 'chart' : 'table')} />
+{#if answer.error && !answer.problem}
+  <p class="banner bad" role="alert">{answer.error}</p>
+{:else if answer.error}
+  {@const p = answer.problem}
+  <div class="banner bad problem" role="alert">
+    <b>{answer.error}</b>
+    {#if p?.line}
+      <div class="place">
+        <span class="at-line">Line {p.line}, column {p.column}</span>
+        <code>{p.before}<mark>{p.at || ' '}</mark>{p.after}</code>
+      </div>
+    {/if}
+    {#if p?.hint}<span>{p.hint}</span>{/if}
+    {#if p && ((p.fix && onfix) || (p.line && onshow))}
+      <div class="row">
+        {#if p.fix && onfix}<Button small variant="primary" onclick={onfix}>Use “{p.fix}”</Button>{/if}
+        {#if p.line && onshow}<Button small onclick={onshow}>Show in statement</Button>{/if}
+      </div>
     {/if}
   </div>
-  {#if shown === 'chart' && answer.chart}
-    {@const chart = answer.chart}
-    <figure class="chart">
-      <figcaption class="muted">{chart.valueColumn} by {chart.labelColumn}</figcaption>
-      {#each chart.labels as label, i (i)}
-        <div class="bar-row">
-          <span class="bar-label" title={label}>{label || '(empty)'}</span>
-          <span class="track"><span class="bar" style:width="{chart.share[i] * 100}%"></span></span>
-          <span class="bar-value">{chart.values[i]}</span>
+{:else}
+  <div class="row between head">
+    {#if heading}<h4>{heading}</h4>{/if}
+    <small role="status" class:sr-only={heading}>{answerLine(answer)}</small>
+    {#if answer.chart}
+      <Segmented label="Show as" items={[{ id: 'chart', label: 'Chart' }, { id: 'table', label: 'Table' }]} value={drawn ? 'chart' : 'table'} onpick={(id) => (shown = id === 'chart' ? 'chart' : 'table')} />
+    {/if}
+  </div>
+  {#if drawn}
+    {@const chart = drawn}
+    <figure>
+      <figcaption class:sr-only={heading}>{chart.valueColumn} by {chart.labelColumn}</figcaption>
+      {#if chart.labels.length <= UPRIGHT}
+        <div class="colchart">
+          {#each chart.labels as label, i (i)}
+            <div style:--c={TONES[i % TONES.length]}><em>{chart.values[i]}</em><i style:height="{Math.max(2, (chart.share[i] ?? 0) * HEIGHT)}px"></i><span title={label}>{label || '(empty)'}</span></div>
+          {/each}
         </div>
-      {/each}
+      {:else}
+        {#each chart.labels as label, i (i)}
+          <div class="bar-row">
+            <span class="bar-label" title={label}>{label || '(empty)'}</span>
+            <span class="bar" style:--c="var(--accent)"><i style:width="{(chart.share[i] ?? 0) * 100}%"></i></span>
+            <span class="bar-value">{chart.values[i]}</span>
+          </div>
+        {/each}
+      {/if}
     </figure>
   {:else if answer.columns.length}
-    <div class="scroll">
-      <table>
-        <!-- By position: a written join can give two columns one name. -->
-        <thead><tr>{#each answer.columns as col, c (c)}<th scope="col">{col}</th>{/each}</tr></thead>
-        <tbody>
-          {#each answer.rows as row, r (r)}
-            <tr>{#each row as cell, c (c)}<td class:null={isNull(cell)}>{isNull(cell) ? '' : cell}</td>{/each}</tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+    <RowsTable columns={answer.columns} rows={answer.rows} />
   {/if}
 {/if}
 
 <style>
-  .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
-  .line { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; }
-  .bad { color: var(--fail-text); font-size: var(--fs-sm); margin: var(--sp-2) 0; overflow-wrap: anywhere; }
-  .scroll { overflow: auto; max-height: 55vh; border: 1px solid var(--line); border-radius: var(--r-md); }
-  table { border-collapse: collapse; font-size: var(--fs-sm); width: 100%; }
-  th, td { text-align: left; padding: var(--sp-1) var(--sp-2-5); border-bottom: 1px solid var(--line); white-space: nowrap; font-family: var(--mono); max-width: 28em; overflow: hidden; text-overflow: ellipsis; }
-  th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: var(--fw-strong); }
-  td.null::after { content: 'null'; color: var(--muted); font-style: italic; }
-  .chart { margin: var(--sp-2) 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .head { min-height: var(--ctl-h); }
+  .problem { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+  .place { align-self: stretch; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .at-line { font-size: var(--fs-sm); color: var(--muted); }
+  code { display: block; background: var(--bg); border-radius: var(--r-md); padding: var(--sp-2); font: var(--fs-sm) var(--mono); white-space: pre-wrap; color: var(--text); }
+  mark { background: color-mix(in srgb, var(--fail) 35%, transparent); color: inherit; text-decoration: underline wavy var(--fail); border-radius: var(--r-sm); }
+  figure { margin: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
+  figcaption { color: var(--muted); font-size: var(--fs-sm); }
   .bar-row { display: grid; grid-template-columns: minmax(6em, 14em) 1fr minmax(4em, auto); align-items: center; gap: var(--sp-2-5); font-size: var(--fs-sm); }
   .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .track { display: block; background: var(--sunk); border-radius: var(--r-sm); height: var(--sp-3); }
-  .bar { display: block; height: 100%; background: var(--accent); border-radius: var(--r-sm); min-width: 1px; }
   .bar-value { font-family: var(--mono); text-align: right; }
 </style>

@@ -19,7 +19,7 @@ import (
 // Ledger is the library's list of what saved runs created and did not remove, and the way to remove it.
 type Ledger interface {
 	Ledger(collection model.ID) ([]flowi.LedgerEntry, error)
-	CleanUp(ctx context.Context, t flowi.FlowTarget, run string) (flowi.CleanupResult, error)
+	CleanUpOnly(ctx context.Context, t flowi.FlowTarget, run string, only []int) (flowi.CleanupResult, error)
 }
 
 // WithLedger lets the window list and remove what runs left behind.
@@ -34,6 +34,8 @@ const cleanTimeout = 2 * time.Minute
 
 // LedgerEntryView is one thing a run created and did not remove.
 type LedgerEntryView struct {
+	// Index names the entry to Clean among what its run made.
+	Index   int    `json:"index"`
 	Label   string `json:"label"`
 	Request string `json:"request"`
 	// With are the values the removal is sent with, as "id=o-7, kind=order": masked text, as the saved run holds it.
@@ -49,7 +51,8 @@ type LedgerRunView struct {
 	Flow     string            `json:"flow"` // the flow's id, to name it in Clean
 	FlowName string            `json:"flowName"`
 	Env      string            `json:"env"`
-	At       string            `json:"at"` // when the run started, in local time as "2006-01-02 15:04"
+	At       string            `json:"at"`  // when the run started, in local time as "2006-01-02 15:04"
+	Ago      string            `json:"ago"` // the same as "2 h ago"
 	Entries  []LedgerEntryView `json:"entries"`
 	// Removable says at least one entry can be sent again.
 	Removable bool `json:"removable"`
@@ -101,14 +104,14 @@ func (s *LedgerService) State() LedgerView {
 		if err != nil {
 			scope.Error = vm.ErrorText(err)
 		}
-		scope.Runs = ledgerRuns(entries)
+		scope.Runs = ledgerRuns(entries, time.Now())
 		v.Scopes = append(v.Scopes, scope)
 	}
 	return v
 }
 
 // ledgerRuns groups entries by run, keeping the order they came in (newest run first).
-func ledgerRuns(entries []flowi.LedgerEntry) []LedgerRunView {
+func ledgerRuns(entries []flowi.LedgerEntry, now time.Time) []LedgerRunView {
 	runs := []LedgerRunView{}
 	at := map[string]int{}
 	for _, e := range entries {
@@ -116,10 +119,10 @@ func ledgerRuns(entries []flowi.LedgerEntry) []LedgerRunView {
 		if !ok {
 			i = len(runs)
 			at[e.Run] = i
-			runs = append(runs, LedgerRunView{Run: e.Run, Flow: string(e.Flow), FlowName: nameOrPath(e), Env: e.Env, At: e.Started.Local().Format("2006-01-02 15:04"), Entries: []LedgerEntryView{}})
+			runs = append(runs, LedgerRunView{Run: e.Run, Flow: string(e.Flow), FlowName: nameOrPath(e), Env: e.Env, At: e.Started.Local().Format("2006-01-02 15:04"), Ago: vm.AgoWords(e.Started, now), Entries: []LedgerEntryView{}})
 		}
 		runs[i].Entries = append(runs[i].Entries, LedgerEntryView{
-			Label: e.Label, Request: e.Request, With: withText(e.With), State: e.State, Detail: e.Detail, Removable: e.Removable(),
+			Index: e.Index, Label: e.Label, Request: e.Request, With: withText(e.With), State: e.State, Detail: e.Detail, Removable: e.Removable(),
 		})
 		runs[i].Removable = runs[i].Removable || e.Removable()
 	}
@@ -147,14 +150,15 @@ func withText(m map[string]string) string {
 	return strings.Join(parts, ", ")
 }
 
-// Clean removes what one run left, the last made first. It blocks until the removals are sent or time runs out.
-func (s *LedgerService) Clean(scope, flow, run string) LedgerCleanView {
+// Clean removes the chosen entries of one run, the last made first. It blocks until the removals are sent or time runs
+// out.
+func (s *LedgerService) Clean(scope, flow, run string, only []int) LedgerCleanView {
 	if s.app.ledger == nil {
 		return LedgerCleanView{Error: errNoLedger.Error()}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), cleanTimeout)
 	defer cancel()
-	got, err := s.app.ledger.CleanUp(ctx, flowi.FlowTarget{Collection: model.ID(scope), Flow: model.ID(flow)}, run)
+	got, err := s.app.ledger.CleanUpOnly(ctx, flowi.FlowTarget{Collection: model.ID(scope), Flow: model.ID(flow)}, run, only)
 	if err != nil {
 		return LedgerCleanView{Error: vm.ErrorText(err)}
 	}

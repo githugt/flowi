@@ -16,6 +16,8 @@ export interface PreviewFile {
   existingName?: string
   /** What a request shows where an HTTP request shows its method (GET, MQTT, SQS …); absent or "" when none. */
   verb?: string
+  /** The person leaves it out of the import. */
+  left?: boolean
 }
 
 /** What to do with files that already exist: the ids of EXISTING_CHOICES. */
@@ -30,6 +32,7 @@ export interface PreviewEntry {
   /** Where it lands in the collection, without the folder of its kind and the extension: "demo/websocket/echo". */
   path: string
   status: string
+  left: boolean
   /** What the status means with the chosen way to treat existing files. */
   note: string
   /** warn when the entry exists and the way chosen would replace it or stop; ok for a new one; muted for the rest. */
@@ -84,7 +87,7 @@ export function groupFiles(files: PreviewFile[], mode: ExistingMode): PreviewGro
     title: g.title,
     entries: files
       .filter((f) => f.kind === g.kind)
-      .map((f) => ({ rel: f.rel, name: f.name || shownPath(f), verb: f.verb ?? '', path: shownPath(f), status: f.status, ...statusNote(f.status, mode, f.existingName) })),
+      .map((f) => ({ rel: f.rel, name: f.name || shownPath(f), verb: f.verb ?? '', path: shownPath(f), status: f.status, left: !!f.left, ...statusNote(f.status, mode, f.existingName) })),
   })).filter((g) => g.entries.length > 0)
 }
 
@@ -143,17 +146,29 @@ export function changesExisting(list: PreviewDuplicate[]): boolean {
   return list.some((d) => d.action === 'overwrite' || d.action === 'version' || d.action === 'scenario')
 }
 
-/** The number of requests and flows that would be written (new, or existing and replaced) with this way to treat existing ones.
+/** The requests and flows that would be written (new, or existing and replaced) with this way to treat existing ones.
  *  A duplicate with an action of its own is not written as a file: it is left out or changes a request the collection has. */
-export function writtenCount(files: PreviewFile[], mode: ExistingMode, duplicates: PreviewDuplicate[] = []): number {
+function written(files: PreviewFile[], mode: ExistingMode, duplicates: PreviewDuplicate[]): PreviewFile[] {
   const acted = new Set(duplicates.filter((d) => d.action && d.action !== 'separate').map((d) => d.rel))
-  return files.filter((f) => !acted.has(f.rel) && (f.kind === 'request' || f.kind === 'flow') && (f.status === 'new' || (f.status === 'differs' && mode === 'overwrite'))).length
+  return files.filter((f) => !f.left && !acted.has(f.rel) && (f.kind === 'request' || f.kind === 'flow') && (f.status === 'new' || (f.status === 'differs' && mode === 'overwrite')))
+}
+
+export function writtenCount(files: PreviewFile[], mode: ExistingMode, duplicates: PreviewDuplicate[] = []): number {
+  return written(files, mode, duplicates).length
+}
+
+/** How the requests and flows of a preview compare with what is there, for the three numbers over the list. */
+export function changeCounts(files: PreviewFile[]): { fresh: number; changed: number; same: number } {
+  const of = (status: string) => files.filter((f) => (f.kind === 'request' || f.kind === 'flow') && f.status === status).length
+  return { fresh: of('new'), changed: of('differs'), same: of('same') }
 }
 
 /** The text of the Import button: what it will do, in numbers. */
 export function importLabel(files: PreviewFile[], mode: ExistingMode, skipped: number, duplicates: PreviewDuplicate[] = []): string {
-  const n = writtenCount(files, mode, duplicates)
-  const what = n === 0 ? 'Import' : `Import ${n} ${n === 1 ? 'item' : 'items'}`
+  const list = written(files, mode, duplicates)
+  const n = list.length
+  const word = list.every((f) => f.kind === 'request') ? 'request' : list.every((f) => f.kind === 'flow') ? 'flow' : 'item'
+  const what = n === 0 ? 'Import' : `Import ${n} ${word}${n === 1 ? '' : 's'}`
   return skipped > 0 ? `${what} (the rest)` : what
 }
 

@@ -118,7 +118,11 @@ func New() *Backend {
 	b.Cols[0].Flows = append(b.Cols[0].Flows, model.Flow{Meta: model.Meta{ID: "01JUIDEVFLOWAUTH000000001", Name: "Sign in"}, Path: "auth/sign-in"})
 	b.Cols[0].Auths = append(b.Cols[0].Auths, model.NamedAuth{Meta: model.Meta{ID: "01JUIDEVFLOWAUTH000000002", Name: "session", Description: "Signs in by running a flow"},
 		Auth: model.Auth{Type: model.AuthFlow, Params: []model.KeyValue{{Key: "flow", Value: "auth/sign-in"}, {Key: "value", Value: "Bearer {{outputs.token}}"}, {Key: "expires", Value: "{{outputs.expires_in}}"}}}})
-	b.FlowTrial = engine.FlowAuthTrial{OK: true, Took: 420 * time.Millisecond, Expires: time.Now().Add(59 * time.Minute), Detail: "signed in",
+	// One whose secret has no value, and one that has not been tested, so each status can be looked at.
+	b.Cols[0].Auths = append(b.Cols[0].Auths,
+		model.NamedAuth{Meta: model.Meta{ID: "01JUIDEVKEYAUTH0000000003", Name: "partner-api"}, Auth: model.Auth{Type: model.AuthAPIKey, Params: []model.KeyValue{{Key: "name", Value: "X-Api-Key"}, {Key: "value", Value: "{{secret.api_key}}"}}}},
+		model.NamedAuth{Meta: model.Meta{ID: "01JUIDEVOAUTHAUTH00000004", Name: "billing"}, Auth: model.Auth{Type: model.AuthOAuth2, Params: []model.KeyValue{{Key: "grant", Value: "client_credentials"}, {Key: "token_url", Value: "https://auth.example.com/token"}, {Key: "client_id", Value: "shop"}}}})
+	b.FlowTrial = engine.FlowAuthTrial{OK: true, Proof: engine.ProofSignedIn, Took: 420 * time.Millisecond, Expires: time.Now().Add(59 * time.Minute), Detail: "signed in",
 		Items: []engine.FlowAuthItem{{Where: "header", Name: "Authorization", Value: "Bearer ••••"}}}
 	// Values that other requests keep (extract rows with a keep setting), so the address bar, the suggestions and the
 	// Variables tab's saved values can be looked at.
@@ -131,7 +135,7 @@ func New() *Backend {
 	}
 	b.Diags = sidebarProblems()
 	// staging's secret holds a value; the payments secrets do not, so the sidebar's Environments show an issue to read.
-	b.SecretList = []flowi.SecretInfo{{Environment: "staging", Name: "password", Set: true}}
+	b.SecretList, b.Uses = madeUpSecrets()
 	b.Values = map[string]any{"defaults.environment": "staging"}
 	b.Check.Coverage = madeUpCoverage()
 	b.FlowWritesOf = []flowi.FlowWrite{{Step: "create", Request: "orders/create", What: "POST"}, {Step: FailingStep, Request: "orders/pay", What: "POST"}}
@@ -160,7 +164,43 @@ func New() *Backend {
 	}
 	madeUpExamples(b)
 	madeUpSchedules(b) // four schedules in four states, for Home's "Needs you" and the Schedules rows
+	b.Trash = madeUpTrash(time.Now())
 	return &Backend{Backend: b, vars: madeUpVariables(), ledger: madeUpLedger()}
+}
+
+// madeUpSecrets is a few secrets across the environments, some with no value, and what reads them.
+func madeUpSecrets() ([]flowi.SecretInfo, map[string][]flowi.SecretUse) {
+	s := func(env, name string, set bool) flowi.SecretInfo {
+		return flowi.SecretInfo{Environment: env, Name: name, Set: set}
+	}
+	use := func(kind, name string) flowi.SecretUse {
+		return flowi.SecretUse{Kind: kind, Name: name, Collection: "C-demo"}
+	}
+	return []flowi.SecretInfo{
+		s("local", "password", true), s("local", "api_key", true), s("local", "db_password", true),
+		s("staging", "password", true), s("staging", "api_key", false), s("staging", "slack_hook", true),
+		s("payments-staging", "password", false), s("payments-staging", "slack_hook", true), s("payments-staging", "db_password", true),
+	}, map[string][]flowi.SecretUse{
+		"password":    {use(flowi.UseRequest, "auth/login"), use(flowi.UseFlow, "checkout")},
+		"api_key":     {use(flowi.UseAuth, "partner-api")},
+		"slack_hook":  {use(flowi.UseAuth, "team-chat")},
+		"db_password": {use(flowi.UseRequest, "Order totals")},
+	}
+}
+
+// madeUpTrash is four deleted things, two from today and two older, one of them about to be deleted for good.
+func madeUpTrash(now time.Time) []flowi.TrashedItem {
+	item := func(id, kind, name, path string, days int) flowi.TrashedItem {
+		return flowi.TrashedItem{ID: id, Kind: kind, Name: name, Path: path, Collection: "C-demo", CollectionName: "Demo shop", TrashedAt: now.AddDate(0, 0, -days)}
+	}
+	legacy := item("T3", flowi.TrashFolder, "legacy", "legacy", 18)
+	legacy.Files = []string{"requests/legacy/_folder.yaml", "requests/legacy/a.yaml", "requests/legacy/b.yaml", "requests/legacy/c.yaml", "requests/legacy/d.yaml"}
+	return []flowi.TrashedItem{
+		item("T1", flowi.TrashRequest, "Create a refund", "orders/create-a-refund", 0),
+		item("T2", flowi.TrashFlow, "nightly cleanup", "nightly-cleanup", 0),
+		legacy,
+		item("T4", flowi.TrashNotebook, "release notes", "release-notes", 27),
+	}
 }
 
 // Collection is the fixture: a shop with a login, an order and a health request, two environments, a checkout flow

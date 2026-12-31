@@ -34,7 +34,8 @@ type NeedsYouItemView struct {
 	Detail   string             `json:"detail"`
 	At       string             `json:"at"`       // when the run started, local time; "" for what is not a run
 	Schedule string             `json:"schedule"` // the schedule, "" for a flow nobody schedules
-	Node     string             `json:"node"`     // the flow's tree node, "" when none
+	Node     string             `json:"node"`     // the flow's tree node or the notebook's tab, "" when none
+	Notebook string             `json:"notebook"` // the notebook's name, "" for what is about a flow
 	Run      string             `json:"run"`      // the run to open in the run inspector, "" when none
 	Env      string             `json:"env"`
 	Missing  []MissingValueView `json:"missing"`
@@ -94,7 +95,7 @@ func needsYouViewOf(items []vm.AttentionItem) NeedsYouView {
 	v := NeedsYouView{Items: []NeedsYouItemView{}}
 	for _, i := range items {
 		iv := NeedsYouItemView{ID: i.ID, Kind: i.Kind, Level: i.Level, Title: i.Title, Detail: i.Detail, Schedule: i.Schedule,
-			Node: flowNodeOf(i.Flow, i.Flow.ID != ""), Run: i.Run, Env: i.Env, Missing: []MissingValueView{}}
+			Node: ranNodeOf(i.Flow, i.Notebook, i.Flow.ID != "" || i.Notebook.CollectionID != ""), Notebook: i.Notebook.Name, Run: i.Run, Env: i.Env, Missing: []MissingValueView{}}
 		if !i.At.IsZero() {
 			iv.At = i.At.Local().Format(runClock)
 		}
@@ -114,6 +115,18 @@ func flowNodeOf(f vm.FlowOption, found bool) string {
 	return "f:" + string(f.CollectionID) + ":" + string(f.ID)
 }
 
+// ranNodeOf is what a schedule runs as the window names it: a flow's tree node, or a notebook's tab; "" when it was not
+// found.
+func ranNodeOf(f vm.FlowOption, n vm.NotebookOption, found bool) string {
+	if n.Name == "" {
+		return flowNodeOf(f, found)
+	}
+	if !found {
+		return ""
+	}
+	return "notebook:" + string(n.CollectionID) + "/" + n.Name
+}
+
 func standingOf(standings []vm.ScheduleStanding, name string) (vm.ScheduleStanding, bool) {
 	for _, st := range standings {
 		if st.Name == name {
@@ -127,7 +140,7 @@ func lastRunViewOf(r *vm.LastRun) *LastRunView {
 	if r == nil {
 		return nil
 	}
-	v := &LastRunView{Status: r.Status, Bad: r.Bad(), Run: r.ID, Took: vm.RunTookText(r.Duration), Trigger: vm.TriggerWords(r.Trigger), Env: r.Env}
+	v := &LastRunView{Status: r.Status, Bad: r.Bad(), Run: r.ID, Took: vm.RunTookText(r.Duration), Trigger: vm.TriggerWords(r.Trigger), Env: r.Env, Note: r.Note}
 	if !r.At.IsZero() {
 		v.At = r.At.Local().Format(runClock)
 	}
@@ -148,8 +161,9 @@ func runMarksOf(marks []vm.RunMark) []RunMarkView {
 
 func needWordsOf(needs []flowi.Need) []string { return vm.NeedWords(needs) }
 
-// RunNow runs the schedule's flow once, now, as the Run button does and with the environment and inputs the schedule
-// names, and returns the flow's tree node for the window to open: the run shows there as it goes. It is the run the
+// RunNow runs the schedule's notebook or flow once, now. A notebook runs in the background without changing its file
+// and the row says how it went; the answer is "" since there is nothing to open. A flow runs as the Run button does and
+// with the environment and inputs the schedule names, and its tree node is returned for the window to open: the run shows there as it goes. It is the run the
 // schedule would make, started by hand; it is saved with the flow's other runs and so becomes the schedule's latest
 // result. A flow that is already running is not started again.
 func (s *SchedulesService) RunNow(name string) (string, error) {
@@ -163,6 +177,9 @@ func (s *SchedulesService) runNow(name string) (string, error) {
 	sched, ok := s.vm.Find(name)
 	if !ok {
 		return "", fmt.Errorf("there is no schedule called %q", name)
+	}
+	if sched.Notebook != "" {
+		return "", s.vm.RunNotebookNow(name)
 	}
 	i := s.vm.MatchFlow(sched)
 	if i < 0 {

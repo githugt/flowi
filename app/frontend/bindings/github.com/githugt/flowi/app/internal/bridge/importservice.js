@@ -26,6 +26,17 @@ export function Changes() {
 }
 
 /**
+ * Drop takes the text of a file dropped on the window, which has a name and no path. It is recognised by both, and used
+ * as pasted text is.
+ * @param {string} name
+ * @param {string} text
+ * @returns {$CancellablePromise<void>}
+ */
+export function Drop(name, text) {
+    return $Call.ByID(2186370651, name, text);
+}
+
+/**
  * Import writes the previewed files. existing is refuse, overwrite or skip;
  * partial imports the rest when some items cannot be imported.
  * @param {string} existing
@@ -120,6 +131,16 @@ export function SetFile(path) {
  */
 export function SetKind(kind) {
     return $Call.ByID(2129527664, kind);
+}
+
+/**
+ * SetLeftOut leaves a request or flow of the preview out of the import, or takes it back in.
+ * @param {string} rel
+ * @param {boolean} left
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetLeftOut(rel, left) {
+    return $Call.ByID(4030040701, rel, left);
 }
 
 /**

@@ -23,7 +23,8 @@
   import TextInput from '../ui/TextInput.svelte'
   import { WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
 
-  // The opening film plays over the screen; when it ends, its icon becomes the logo and moves up while the rest rises in.
+  // The opening film plays over the screen; when it ends or is skipped, its icon becomes the logo and moves up while the
+  // rest rises in.
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const seen = typeof sessionStorage === 'undefined' ? undefined : sessionStorage
   let phase = $state<'film' | 'arriving' | 'here'>(takeIntro(document.documentElement, reduced, seen) ? 'film' : 'here')
@@ -35,6 +36,8 @@
     import('./WelcomeIntro.svelte').then((m) => (Film = m.default)).catch(() => (phase = 'here'))
   })
   async function arrive(icon: Box) {
+    // The film can report again while it fades: a second turn of the wheel, or its clock running out.
+    if (phase !== 'film') return
     phase = 'arriving'
     await tick()
     if (!logo) return
@@ -167,14 +170,15 @@
 </div>
 
 {#if phase === 'film' && Film}
-  <Film onend={arrive} onskip={() => (phase = 'here')} />
+  <Film onend={arrive} onfail={() => (phase = 'here')} />
 {/if}
 
 <style>
   .page { position: absolute; inset: 0; overflow: auto; padding: calc(var(--sp-8) + var(--sp-4)) var(--sp-8) calc(var(--sp-8) + var(--sp-4)); background: radial-gradient(ellipse 700px 420px at 50% 0%, var(--tint-accent), transparent 70%); }
   .col { max-width: 660px; margin: 0 auto; }
   .hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: var(--sp-6); }
-  .logo { display: grid; filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--brand-bar-1) 30%, transparent)); }
+  /* Above the rows rising in under it: the icon comes up from the middle of the screen, over them. */
+  .logo { display: grid; position: relative; z-index: var(--z-lift); filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--brand-bar-1) 30%, transparent)); }
   h1 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-strong); letter-spacing: var(--ls-tight); }
   .muted { color: var(--muted); margin: 0; font-size: var(--fs-md); }
   h3 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-strong); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }

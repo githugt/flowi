@@ -21,6 +21,7 @@ type LastRun struct {
 	Env      string
 	At       time.Time
 	Duration time.Duration
+	Note     string // what did not pass, for a notebook's run
 }
 
 // The two statuses a run has that its report does not carry. A report is written when a run ends, so one that says
@@ -72,8 +73,8 @@ type RunMark struct {
 	At     time.Time
 }
 
-// ScheduleStanding is where one schedule stands: the flow it runs, how the newest run of that flow went, and what the
-// schedule's environment lacks for the next one.
+// ScheduleStanding is where one schedule stands: the flow or notebook it runs, how the newest run of that went, and what
+// the schedule's environment lacks for the next one.
 //
 // Before: the Schedules screen listed when a schedule fires and nothing about what happened, so the only way to learn
 // whether last night's run passed was a webhook (if one was set) or the run history of each flow.
@@ -82,12 +83,16 @@ type ScheduleStanding struct {
 	Disabled bool
 	Env      string
 	Flow     FlowOption
-	Found    bool // a flow matches the schedule; Flow is empty otherwise
+	// Notebook is set, at least its Name, for a schedule that runs a notebook; Flow is empty then.
+	Notebook NotebookOption
+	Found    bool // a flow or notebook matches the schedule
 	// Last is the newest run of the flow itself (not a part of it, not a check) in the schedule's environment, whoever
 	// started it: a run you make by hand and that passes does fix what the schedule's run broke. Nil when there is none.
 	Last *LastRun
 	// History is the newest runs of the same kind as Last, oldest first, at most 14: the strip on the row.
 	History []RunMark
+	// Runs is every run of that kind, newest first: what the lanes and the pass rate are read from.
+	Runs []RunMark
 	// CheckEnv is the environment Needs was worked out for: the schedule's own, or when it names none, the one the run would
 	// use (the defaults.environment setting). CheckNote says why nothing was checked when it is empty, and CheckEnvDefault
 	// says CheckEnv is the default and was not named by the schedule.
@@ -120,10 +125,18 @@ func ScheduleStandings(b ScheduleStandingBackend, schedules []model.Schedule, co
 func ScheduleStandingsAt(b ScheduleStandingBackend, schedules []model.Schedule, cols []model.Collection, now time.Time) []ScheduleStanding {
 	flows := FlowOptionsOf(cols)
 	runs := map[model.ID][]flowi.RunSummary{}
+	var notebooks []NotebookOption
+	if slices.ContainsFunc(schedules, func(sc model.Schedule) bool { return sc.Notebook != "" }) {
+		notebooks = NotebookOptionsOf(b, cols)
+	}
 	secretsKnown, secretsRead := false, false
 	out := make([]ScheduleStanding, 0, len(schedules))
 	for _, sc := range schedules {
 		st := ScheduleStanding{Name: sc.Name, Disabled: sc.Disabled, Env: sc.Env}
+		if sc.Notebook != "" {
+			out = append(out, notebookStanding(b, sc, notebooks, now))
+			continue
+		}
 		i := MatchFlowIn(flows, sc)
 		if i < 0 {
 			out = append(out, st)
@@ -136,6 +149,7 @@ func ScheduleStandingsAt(b ScheduleStandingBackend, schedules []model.Schedule, 
 		}
 		st.Last = newestRun(runs[st.Flow.ID], sc.Env, now)
 		st.History = runHistory(runs[st.Flow.ID], sc.Env, now)
+		st.Runs = runMarks(runs[st.Flow.ID], sc.Env, now)
 		if sc.Disabled {
 			out = append(out, st)
 			continue
@@ -180,7 +194,7 @@ func checkEnvOf(b ScheduleStandingBackend, sc model.Schedule, f FlowOption) (env
 func newestRun(runs []flowi.RunSummary, env string, now time.Time) *LastRun {
 	for _, r := range runs {
 		if r.Counted() && (env == "" || r.Env == env) {
-			return &LastRun{ID: r.ID, Status: settledStatus(r.Status, r.Started, now), Trigger: r.Trigger, Env: r.Env, At: r.Started, Duration: r.Duration}
+			return &LastRun{ID: r.ID, Status: settledStatus(r.Status, r.Started, now), Trigger: r.Trigger, Env: r.Env, At: r.Started, Duration: r.Duration, Note: r.Note}
 		}
 	}
 	return nil
@@ -189,23 +203,28 @@ func newestRun(runs []flowi.RunSummary, env string, now time.Time) *LastRun {
 // runHistory is the newest runs of the flow itself, in env when env is named, as the strip shows them: oldest first, so the
 // newest is at the right. runs are newest first.
 func runHistory(runs []flowi.RunSummary, env string, now time.Time) []RunMark {
-	var out []RunMark
-	for _, r := range runs {
-		if len(out) == historyLen {
-			break
-		}
-		if r.Counted() && (env == "" || r.Env == env) {
-			out = append(out, RunMark{ID: r.ID, Status: settledStatus(r.Status, r.Started, now), At: r.Started})
-		}
-	}
+	out := runMarks(runs, env, now)
+	out = out[:min(historyLen, len(out))]
 	slices.Reverse(out)
 	return out
 }
 
-// RecentRun is a run of a scheduled flow, under the schedule it is listed with.
+// runMarks is every run of the flow itself, in env when env is named, newest first.
+func runMarks(runs []flowi.RunSummary, env string, now time.Time) []RunMark {
+	var out []RunMark
+	for _, r := range runs {
+		if r.Counted() && (env == "" || r.Env == env) {
+			out = append(out, RunMark{ID: r.ID, Status: settledStatus(r.Status, r.Started, now), At: r.Started})
+		}
+	}
+	return out
+}
+
+// RecentRun is a run of a scheduled flow or notebook, under the schedule it is listed with.
 type RecentRun struct {
 	Schedule string
 	Flow     FlowOption
+	Notebook NotebookOption
 	Mark     RunMark
 }
 
@@ -218,10 +237,10 @@ func RecentRuns(standings []ScheduleStanding, n int) []RecentRun {
 	var out []RecentRun
 	for _, st := range named {
 		for _, m := range st.History {
-			key := string(st.Flow.ID) + "/" + m.ID
+			key := string(st.Flow.ID) + st.Notebook.Name + "/" + m.ID
 			if !seen[key] {
 				seen[key] = true
-				out = append(out, RecentRun{Schedule: st.Name, Flow: st.Flow, Mark: m})
+				out = append(out, RecentRun{Schedule: st.Name, Flow: st.Flow, Notebook: st.Notebook, Mark: m})
 			}
 		}
 	}
@@ -270,7 +289,7 @@ const (
 	AttentionFailed     = "failed"     // the newest run went wrong
 	AttentionUnfinished = "unfinished" // the newest run did not finish: it was aborted, or its report never recorded an ending
 	AttentionMissing    = "missing"    // the schedule's environment lacks values the flow reads
-	AttentionNoFlow     = "no-flow"    // the schedule names a flow that cannot be found
+	AttentionNoFlow     = "no-flow"    // the schedule names a flow or notebook that cannot be found
 )
 
 // MissingValue is a value a flow reads that its environment lacks.
@@ -295,7 +314,8 @@ type AttentionItem struct {
 	At       time.Time // when the run ended up as it did; zero for what is not a run
 	Schedule string    // the schedule, "" for a flow with none
 	Flow     FlowOption
-	Run      string // the run to open, "" when there is none
+	Notebook NotebookOption // set for a schedule of a notebook
+	Run      string         // the run to open, "" when there is none (a notebook's run is not opened)
 	Env      string
 	Missing  []MissingValue
 }
@@ -311,7 +331,8 @@ func NeedsYou(standings []ScheduleStanding, unattended []UnattendedRun) []Attent
 		out = append(out, standingItems(st)...)
 	}
 	for _, u := range unattended {
-		out = append(out, runItem(u.Flow, u.Flow.Path, "", u.Last))
+		out = append(out, runItem(u.Flow.Path, u.Flow.Path, "", u.Last))
+		out[len(out)-1].Flow = u.Flow
 	}
 	slices.SortStableFunc(out, func(a, b AttentionItem) int {
 		if a.Level != b.Level {
@@ -327,12 +348,25 @@ func NeedsYou(standings []ScheduleStanding, unattended []UnattendedRun) []Attent
 
 func standingItems(st ScheduleStanding) []AttentionItem {
 	if !st.Found {
+		what := "flow"
+		if st.Notebook.Name != "" {
+			what = "notebook"
+		}
 		return []AttentionItem{{ID: "no-flow:" + st.Name, Kind: AttentionNoFlow, Level: "warn", Subject: st.Name, Schedule: st.Name,
-			Title: st.Name + " runs a flow that cannot be found", Detail: "It does not run until it names a flow that exists."}}
+			Title: st.Name + " runs a " + what + " that cannot be found", Detail: "It does not run until it names a " + what + " that exists."}}
 	}
 	var out []AttentionItem
 	if st.Last != nil && st.Last.Bad() {
-		out = append(out, runItem(st.Flow, st.Name, st.Name, *st.Last))
+		ran := st.Flow.Path
+		if st.Notebook.Name != "" {
+			ran = "notebook " + st.Notebook.Name
+		}
+		item := runItem(ran, st.Name, st.Name, *st.Last)
+		item.Flow, item.Notebook = st.Flow, st.Notebook
+		if st.Notebook.Name != "" {
+			item.Run = ""
+		}
+		out = append(out, item)
 	}
 	if len(st.Needs) > 0 {
 		out = append(out, missingItem(st))
@@ -340,7 +374,7 @@ func standingItems(st ScheduleStanding) []AttentionItem {
 	return out
 }
 
-func runItem(f FlowOption, subject, schedule string, last LastRun) AttentionItem {
+func runItem(ran, subject, schedule string, last LastRun) AttentionItem {
 	kind, what := AttentionFailed, "failed"
 	switch last.Status {
 	case "aborted", StatusUnfinished:
@@ -348,7 +382,7 @@ func runItem(f FlowOption, subject, schedule string, last LastRun) AttentionItem
 	case "error":
 		what = "ended with an error"
 	}
-	detail := "Ran " + f.Path
+	detail := "Ran " + ran
 	if last.Env != "" {
 		detail += " in " + last.Env
 	}
@@ -359,11 +393,14 @@ func runItem(f FlowOption, subject, schedule string, last LastRun) AttentionItem
 		detail += ", " + took
 	}
 	detail += "."
+	if last.Note != "" {
+		detail += " " + last.Note
+	}
 	if last.Status == StatusUnfinished {
 		// An honest reason, not a guess at one: all that is known is that the report has no ending.
 		detail += " Its report records no ending, so the run was cut off: the app or the machine probably stopped while it ran."
 	}
-	return AttentionItem{ID: kind + ":" + last.ID, Kind: kind, Level: "fail", Subject: subject, Schedule: schedule, Flow: f, Run: last.ID, Env: last.Env, At: last.At,
+	return AttentionItem{ID: kind + ":" + last.ID, Kind: kind, Level: "fail", Subject: subject, Schedule: schedule, Run: last.ID, Env: last.Env, At: last.At,
 		Title: subject + " " + what, Detail: detail}
 }
 
@@ -423,5 +460,6 @@ type ScheduleStandingBackend interface {
 	FlowsBackend
 	PreferencesBackend
 	SavedRunsBackend
+	ScheduledNotebooksBackend
 	VaultBackend
 }

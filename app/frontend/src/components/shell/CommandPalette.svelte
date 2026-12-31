@@ -356,8 +356,8 @@
   .chip.good { background: var(--ok-t); color: var(--ok); }
   .chip.bad { background: var(--fail-t); color: var(--fail-text); }
   .chip.data { background: var(--data-t); color: var(--data); }
-  .snip { display: grid; grid-template-columns: 70px 1fr; gap: var(--sp-2); margin-top: var(--sp-0-5); font: var(--fs-sm)/1.55 var(--mono); color: var(--muted); overflow: hidden; }
-  .snip .f { text-align: right; }
+  .snip { display: flex; gap: var(--sp-1-5); margin-top: var(--sp-0-5); font-size: var(--fs-sm); line-height: 1.55; text-align: left; color: var(--muted); overflow: hidden; }
+  .snip .f:empty { display: none; }
   .snip .x { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); opacity: 0.85; }
   .empty2 { padding: calc(var(--sp-5) + var(--sp-0-5)) var(--sp-5); color: var(--muted); text-align: center; line-height: 1.7; margin: 0; }
   .preview { width: 320px; flex: none; border-left: 1px solid var(--line); overflow: auto; padding: var(--sp-3) calc(var(--sp-3) + var(--sp-0-5)); background: var(--panel); }

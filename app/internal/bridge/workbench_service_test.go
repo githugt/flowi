@@ -5,6 +5,7 @@ package bridge_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +40,10 @@ func (m *memoryWorkbench) Describe(s []flowi.WorkbenchSource) ([]flowi.Workbench
 }
 
 func (m *memoryWorkbench) Build(_ context.Context, s []flowi.WorkbenchSource, q flowi.WorkbenchQuestion, limit int) (string, flowi.WorkbenchResult, error) {
-	m.asked, m.question, m.limit = s, q, limit
+	// The question itself is the first asked; the smaller ones after it only count the pipeline's steps.
+	if m.question.From == "" {
+		m.asked, m.question, m.limit = s, q, limit
+	}
 	return "SELECT *\nFROM orders", m.result, m.err
 }
 
@@ -137,5 +141,134 @@ func TestWorkbenchService_Describe_Given_two_responses_Then_their_columns_and_a_
 
 	if v.Error != "" || len(v.Tables) != 2 || v.Tables[0].Kinds[1] != "number" || len(v.Joins) != 1 || v.Joins[0] != (bridge.WorkbenchJoinView{Table: "users", Left: "orders.user_id", Right: "id"}) {
 		t.Errorf("view %+v", v)
+	}
+}
+
+// countingWorkbench answers each question of a pipeline with a figure that says which it was.
+type countingWorkbench struct {
+	memoryWorkbench
+	seen []flowi.WorkbenchQuestion
+}
+
+func (m *countingWorkbench) Build(_ context.Context, _ []flowi.WorkbenchSource, q flowi.WorkbenchQuestion, _ int) (string, flowi.WorkbenchResult, error) {
+	m.seen = append(m.seen, q)
+	one := func(v any) flowi.WorkbenchResult {
+		return flowi.WorkbenchResult{Columns: []string{"n"}, Rows: [][]any{{v}}}
+	}
+	two := flowi.WorkbenchResult{Columns: []string{"customer", "sum_amount"}, Rows: [][]any{{"Mira", 370}, {"Jon", 80}}}
+	switch {
+	case len(q.Show) == 1 && q.Show[0].Func == "count" && len(q.Where) == 0:
+		return "", one(4), nil
+	case len(q.Show) == 1 && q.Show[0].Func == "count":
+		return "", one(3), nil
+	case len(q.Show) == 1 && len(q.GroupBy) == 0:
+		return "", one(450), nil
+	case len(q.GroupBy) == 0:
+		return "", flowi.WorkbenchResult{Columns: []string{"id"}, Rows: [][]any{{"o-1"}, {"o-2"}, {"o-3"}}}, nil
+	}
+	return "SELECT customer", two, nil
+}
+
+func TestWorkbenchService_Build_Given_a_grouped_question_Then_each_step_says_what_is_left_and_the_kept_rows_come_too(t *testing.T) {
+	// Before: only the last answer came back, so where rows went was not seen.
+	m := &countingWorkbench{memoryWorkbench: memoryWorkbench{choices: []flowi.WorkbenchChoice{choiceOf("List orders", "last")}}}
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit, bridge.WithWorkbench(m))
+	app.Start(t.Context())
+	state := app.Workbench().State()
+
+	got := app.Workbench().Build(bridge.WorkbenchBuild{
+		Sources: []bridge.WorkbenchSourceInput{{Choice: state.Choices[0].ID, Name: "orders"}},
+		Question: bridge.WorkbenchQuestionView{
+			Where:   []bridge.WorkbenchConditionView{{Column: "orders.status", Op: "is", Value: "paid"}},
+			GroupBy: []string{"orders.customer"},
+			Show:    []bridge.WorkbenchShowView{{Func: "sum", Column: "orders.amount"}},
+		},
+	})
+
+	var said []string
+	for _, s := range got.Steps {
+		said = append(said, s.Label+" "+s.Text+" / "+s.Count)
+	}
+	want := "From List orders / 4 rows|Where status = paid / 3 rows|Group by customer / 2 rows|Show total of amount / 450"
+	if strings.Join(said, "|") != want {
+		t.Fatalf("steps %q", strings.Join(said, "|"))
+	}
+	if got.Kept == nil || len(got.Kept.Rows) != 3 || got.Kept.Total != "3" || !strings.HasPrefix(state.Choices[0].Summary, "List orders · 200 · ") {
+		t.Fatalf("kept %+v, summary %q", got.Kept, state.Choices[0].Summary)
+	}
+}
+
+func TestWorkbenchService_State_Given_answers_of_different_ages_When_listed_Then_the_newest_is_first_and_each_says_where_it_is_from(t *testing.T) {
+	// Before: a choice had one line of text, so two answers could not be told apart and the newest could be last.
+	older, newer := choiceOf("List orders", "last"), choiceOf("List orders", "ok")
+	older.Ref.Target = flowi.RequestTarget{Collection: "C1", Request: "R1"}
+	older.At = time.Now().Add(-48 * time.Hour)
+	newer.Ref.Kind, newer.At = flowi.StoredExample, time.Now().Add(-5*time.Minute)
+
+	v := workbenchApp(t, &memoryWorkbench{choices: []flowi.WorkbenchChoice{older, newer}}).Workbench().State()
+
+	first, second := v.Choices[0], v.Choices[1]
+	if first.Kept != "Example ok" || first.Ago != "5 m ago" || second.Kept != "Last answer" || second.CollectionID != "C1" || second.Folder != "orders" || second.Status != 200 {
+		t.Fatalf("first %+v second %+v", first, second)
+	}
+}
+
+func TestWorkbenchService_Ask_Given_a_statement_with_a_mistake_Then_the_answer_says_the_line_and_the_fix(t *testing.T) {
+	// Before: the database driver's words were shown, with no place in the statement.
+	m := &memoryWorkbench{err: errors.New("running the query: near \"FORM\": syntax error"),
+		result: flowi.WorkbenchResult{Problem: &flowi.WorkbenchProblem{Message: `"FORM" is not a word SQL knows.`, Fix: "FROM", Start: 9, End: 13}}}
+
+	ans := workbenchApp(t, m).Workbench().Ask(bridge.WorkbenchAsk{Mode: "sql", Statement: "SELECT *\nFORM orders"})
+
+	p := ans.Problem
+	if p == nil || p.Line != 2 || p.Column != 1 || p.At != "FORM" || p.Fix != "FROM" || ans.Error != p.Message {
+		t.Fatalf("answer %+v problem %+v", ans, p)
+	}
+}
+
+func TestWorkbenchService_Read_Given_an_edited_statement_Then_the_builder_gets_its_question_or_hears_it_cannot(t *testing.T) {
+	// Before: what was changed in the statement was lost on the way back to the builder.
+	m := &memoryWorkbench{result: flowi.WorkbenchResult{Tables: []flowi.WorkbenchTable{{Name: "orders", Columns: []string{"id", "status"}, Kinds: []string{"number", "text"}}}}}
+	svc := workbenchApp(t, m).Workbench()
+	ask := func(statement string) bridge.WorkbenchReadView {
+		return svc.Read(bridge.WorkbenchAsk{Sources: []bridge.WorkbenchSourceInput{{Choice: "C1|R1|saved|1|last", Name: "orders"}}, Mode: "sql", Statement: statement})
+	}
+
+	read, refused := ask("SELECT * FROM orders WHERE status = 'refunded'"), ask("SELECT * FROM orders LIMIT 1")
+
+	if !read.Readable || read.From != "orders" || len(read.Question.Where) != 1 || read.Question.Where[0].Value != "refunded" || read.Question.Joins == nil {
+		t.Fatalf("read %+v", read)
+	}
+	if refused.Readable {
+		t.Fatalf("refused %+v", refused)
+	}
+}
+
+// Before: the picker opened on every stored response of every collection, so what was just sent was one row among all.
+func TestWorkbenchService_State_Given_many_requests_When_listed_Then_the_newest_answer_of_the_ten_latest_is_recent(t *testing.T) {
+	answered := func(request int, minutesAgo int, name string) flowi.WorkbenchChoice {
+		c := choiceOf(fmt.Sprintf("Request %d", request), name)
+		c.Ref.Target.Request = model.ID(fmt.Sprintf("R%d", request))
+		c.At = c.At.Add(-time.Duration(minutesAgo) * time.Minute)
+		return c
+	}
+	// An older answer of the first request, then twelve requests.
+	m := &memoryWorkbench{choices: []flowi.WorkbenchChoice{answered(0, 1, "older")}}
+	for i := range 12 {
+		m.choices = append(m.choices, answered(i, 0, "last"))
+		m.choices[len(m.choices)-1].At = m.choices[len(m.choices)-1].At.Add(-time.Duration(i) * time.Hour)
+	}
+
+	v := workbenchApp(t, m).Workbench().State()
+
+	var recent []string
+	for _, c := range v.Choices {
+		if c.Recent {
+			recent = append(recent, c.Request+" "+c.Kept)
+		}
+	}
+	if len(recent) != 10 || recent[0] != "Request 0 Last answer" || recent[9] != "Request 9 Last answer" {
+		t.Errorf("recent %v", recent)
 	}
 }

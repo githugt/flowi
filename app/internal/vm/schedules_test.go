@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -33,7 +34,7 @@ func newSchedules(t *testing.T, b *vmtest.Backend) (*vm.Schedules, *vm.Worker) {
 func TestSchedules_Load_should_list_the_schedules_the_trigger_address_and_whether_a_token_exists(t *testing.T) {
 	b := sampleBackend()
 	b.ScheduleList = []model.Schedule{nightlySchedule()}
-	b.TriggerSet = true
+	b.TriggerTokenList = []flowi.TriggerTokenInfo{{Name: "ci"}}
 	s, _ := newSchedules(t, b)
 
 	got := s.List()
@@ -115,7 +116,7 @@ func TestSchedules_NewToken_should_hand_the_token_over_once_and_not_keep_it(t *t
 	var token string
 	var got error
 
-	s.NewToken(func(tok string, err error) { token, got = tok, err })
+	s.NewToken("ci", func(tok string, err error) { token, got = tok, err })
 	w.Wait()
 
 	if got != nil || token != "tok-123" || !s.HasToken() {
@@ -129,7 +130,7 @@ func TestSchedules_NewToken_Given_the_vault_fails_Then_reports_it(t *testing.T) 
 	s, w := newSchedules(t, b)
 	var got error
 
-	s.NewToken(func(_ string, err error) { got = err })
+	s.NewToken("ci", func(_ string, err error) { got = err })
 	w.Wait()
 
 	if got == nil || s.HasToken() {
@@ -186,5 +187,73 @@ func TestSchedules_MatchFlow_should_find_the_flow_as_the_library_does(t *testing
 		if got := s.MatchFlow(tc.in); got != tc.want {
 			t.Errorf("%s: got %d, want %d", name, got, tc.want)
 		}
+	}
+}
+
+// Before: the schedule form could not know which destinations there were.
+func TestSchedules_Destinations_Given_a_collection_with_one_Then_it_is_offered_with_its_kind_in_words(t *testing.T) {
+	b := sampleBackend()
+	b.Cols[0].Manifest.Destinations = []model.Destination{{Name: "team-chat", Kind: model.DestSlack, URL: "{{secret.slack_hook}}"}}
+	s, _ := newSchedules(t, b)
+
+	got := s.Destinations()
+
+	if len(got) != 1 || got[0].Name != "team-chat" || got[0].Kind != "Slack" || got[0].Collection != b.Cols[0].Manifest.ID {
+		t.Fatalf("destinations %+v", got)
+	}
+}
+
+// Before: there was one token, and stopping one caller meant stopping them all.
+func TestSchedules_SetTokenDisabled_Given_two_tokens_Then_only_the_named_one_is_off(t *testing.T) {
+	b := sampleBackend()
+	b.TriggerTokenList = []flowi.TriggerTokenInfo{{Name: "ci"}, {Name: "deploy"}}
+	s, w := newSchedules(t, b)
+
+	s.SetTokenDisabled("ci", true, func(error) {})
+	w.Wait()
+
+	if got := s.Tokens(); !got[0].Disabled || got[1].Disabled || !s.HasToken() {
+		t.Fatalf("tokens %+v", got)
+	}
+}
+
+func TestSchedules_RemoveToken_Given_the_only_one_Then_triggers_have_none(t *testing.T) {
+	b := sampleBackend()
+	b.TriggerTokenList = []flowi.TriggerTokenInfo{{Name: "ci"}}
+	s, w := newSchedules(t, b)
+
+	s.RemoveToken("ci", func(error) {})
+	w.Wait()
+
+	if len(s.Tokens()) != 0 || s.HasToken() || !b.Called("RemoveTriggerToken ci") {
+		t.Fatalf("tokens %+v", s.Tokens())
+	}
+}
+
+func TestTokenNote_Given_limits_Then_they_are_said(t *testing.T) {
+	got := vm.TokenNote(flowi.TriggerTokenInfo{Flows: []string{"smoke/*"}, Envs: []string{"staging"}, Expired: true})
+
+	if got != "only smoke/* · in staging · expired" || vm.TokenNote(flowi.TriggerTokenInfo{}) != "" {
+		t.Fatalf("note %q", got)
+	}
+}
+
+// The library's own refusal ends in a hint about `flowi serve tokens`, which means nothing on the screen.
+func TestSchedules_NewToken_Given_a_name_that_cannot_be_used_Then_it_is_refused_in_the_screens_words(t *testing.T) {
+	b := sampleBackend()
+	b.TriggerTokenList = []flowi.TriggerTokenInfo{{Name: "ci"}}
+	s, w := newSchedules(t, b)
+
+	tests := map[string]string{"ci": "already a token called ci", "My CI": "lowercase letters", "default": "lowercase letters", "": "lowercase letters"}
+	for name, want := range tests {
+		var got error
+		s.NewToken(name, func(_ string, err error) { got = err })
+		w.Wait()
+		if got == nil || !strings.Contains(got.Error(), want) {
+			t.Errorf("%q: %v", name, got)
+		}
+	}
+	if len(s.Tokens()) != 1 {
+		t.Fatalf("tokens %+v", s.Tokens())
 	}
 }

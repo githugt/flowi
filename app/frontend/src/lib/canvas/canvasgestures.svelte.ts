@@ -134,6 +134,24 @@ export class Viewport {
     }
   }
 
+  // The last height the canvas had while it was shown; 0 before it was measured.
+  #tall = 0
+
+  /**
+   * The canvas is now w by h. A change of height keeps what was in the middle in the middle: the run panel under the
+   * canvas opening took the lower half away, and the steps with it. A hidden canvas (0 high) changes nothing.
+   */
+  resized(w: number, h: number) {
+    this.size = { w, h }
+    if (!h) return
+    const by = this.#tall ? (h - this.#tall) / 2 : 0
+    this.#tall = h
+    if (!by) return
+    const to = { ...this.goal, y: this.goal.y + by }
+    if (this.#goal) this.glide(to)
+    else this.set(to)
+  }
+
   /** Put on the canvas svg: WebKit (macOS WKWebView) sends gesture events for pinch, and the element's size is watched. */
   attach: Attachment<SVGSVGElement> = (node) => {
     const start = (e: Event) => {
@@ -149,7 +167,7 @@ export class Viewport {
     }
     node.addEventListener('gesturestart', start)
     node.addEventListener('gesturechange', change)
-    const ro = new ResizeObserver(() => (this.size = { w: node.clientWidth, h: node.clientHeight }))
+    const ro = new ResizeObserver(() => this.resized(node.clientWidth, node.clientHeight))
     ro.observe(node)
     return () => {
       node.removeEventListener('gesturestart', start)

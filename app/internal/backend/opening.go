@@ -292,13 +292,13 @@ func (o *Opening) Ledger(collection model.ID) ([]flowi.LedgerEntry, error) {
 	return ws.Runs().Ledger(collection)
 }
 
-// CleanUp is flowi.Runs.CleanUp.
-func (o *Opening) CleanUp(ctx context.Context, t flowi.FlowTarget, run string) (flowi.CleanupResult, error) {
+// CleanUpOnly is flowi.Runs.CleanUpOnly.
+func (o *Opening) CleanUpOnly(ctx context.Context, t flowi.FlowTarget, run string, only []int) (flowi.CleanupResult, error) {
 	ws, err := o.ready()
 	if err != nil {
 		return flowi.CleanupResult{}, err
 	}
-	return ws.Runs().CleanUp(ctx, t, run)
+	return ws.Runs().CleanUpOnly(ctx, t, run, only)
 }
 
 // WorkbenchChoices is flowi.Responses.WorkbenchChoices; nothing while the workspace is still opening.

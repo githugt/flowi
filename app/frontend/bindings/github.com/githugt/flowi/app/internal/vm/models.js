@@ -415,6 +415,14 @@ export class DestinationKind {
              */
             this["label"] = "";
         }
+        if (!("short" in $$source)) {
+            /**
+             * Short is the name on its tile.
+             * @member
+             * @type {string}
+             */
+            this["short"] = "";
+        }
         if (!("hint" in $$source)) {
             /**
              * Hint says in one line where the value comes from.
@@ -449,10 +457,10 @@ export class DestinationKind {
      * @returns {DestinationKind}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
-            $$parsedSource["fields"] = $$createField3_0($$parsedSource["fields"]);
+            $$parsedSource["fields"] = $$createField4_0($$parsedSource["fields"]);
         }
         return new DestinationKind(/** @type {Partial<DestinationKind>} */($$parsedSource));
     }

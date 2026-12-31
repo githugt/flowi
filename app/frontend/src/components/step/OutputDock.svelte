@@ -96,7 +96,7 @@
 {/if}
 
 <style>
-  .dock { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: hidden; max-height: 320px; }
+  .dock { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: hidden; max-height: min(320px, var(--dock-room, 320px)); }
   .tabbar { padding: var(--sp-1-5) var(--sp-2) 0; }
   .tabs { display: flex; align-items: center; gap: var(--sp-0-5); padding: var(--sp-1-5) var(--sp-2) 0; border-bottom: 1px solid var(--line); }
   .pin { background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); border-radius: var(--r-md); border: 1px solid var(--line); padding: 1px var(--sp-2); margin-bottom: var(--sp-1); }

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -83,4 +86,29 @@ func TestDestinationNote_Given_a_credential_written_out_Then_it_says_to_use_a_se
 			}
 		})
 	}
+}
+
+// Before: the form gave no sign whether the secret an address names exists, so a typo showed only when a report failed.
+func TestSecretRefState_Given_a_template_When_checked_Then_it_says_how_its_secrets_stand(t *testing.T) {
+	secrets := []flowi.SecretInfo{{Environment: "local", Name: "hook"}, {Environment: "staging", Name: "hook", Set: true}, {Environment: "local", Name: "empty"}}
+	for value, want := range map[string]string{
+		"{{secret.hook}}":                     vm.SecretFound,
+		"{{ secret.empty }}":                  vm.SecretNoValue,
+		"{{secret.typo}}":                     vm.SecretUnknown,
+		"{{secret.hook}}/{{secret.typo}}":     vm.SecretUnknown,
+		"{{secret.hook}}/{{secret.empty}}":    vm.SecretNoValue,
+		"https://hooks.example/written/out":   "",
+		"{{env.base_url}}/{{secret.hook}}/go": vm.SecretFound,
+	} {
+		assert.Equal(t, want, vm.SecretRefState(value, secrets), value)
+	}
+}
+
+func TestDestinationFlows_Given_two_steps_of_one_flow_When_counted_Then_the_flow_counts_once(t *testing.T) {
+	step := func(id string) model.Node {
+		return model.Node{ID: id, Type: "report", Params: []model.Field{{Key: "destination", Value: "team"}}}
+	}
+	c := model.Collection{Flows: []model.Flow{{Path: "a", Nodes: []model.Node{step("one"), step("two")}}, {Path: "b"}}}
+
+	assert.Equal(t, 1, vm.DestinationFlows(c, "team"))
 }

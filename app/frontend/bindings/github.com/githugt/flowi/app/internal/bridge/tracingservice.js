@@ -47,10 +47,12 @@ export function State() {
 
 /**
  * Test sends one small trace to the collector; the outcome arrives as the "tracing" event.
+ * @param {string} endpoint
+ * @param {string[]} headers
  * @returns {$CancellablePromise<void>}
  */
-export function Test() {
-    return $Call.ByID(2605720269);
+export function Test(endpoint, headers) {
+    return $Call.ByID(2605720269, endpoint, headers);
 }
 
 /**

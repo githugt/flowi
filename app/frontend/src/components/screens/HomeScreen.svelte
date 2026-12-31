@@ -362,6 +362,7 @@
             </div>
             <div class="acts">
               {#if n.run}<Button small variant="primary" onclick={() => void openRunInInspector(n.node, n.run)}>Open the run</Button>{/if}
+              {#if n.notebook && n.node}<Button small variant="primary" onclick={() => app.openScreen(n.node, n.notebook.split('/').pop() ?? n.notebook)}>Open the notebook</Button>{/if}
               {#if n.kind === 'missing'}<Button small variant="primary" onclick={() => void app.addEnvironmentRows(n.env, rowsToAdd(n))}>Set in {n.env}…</Button>{/if}
               {#if n.schedule}<Button small onclick={() => open('screen:schedules')}>Open schedules</Button>{/if}
               <IconButton icon="close" size="xs" label="Dismiss {n.title}" hint="Hide this until something new happens" onclick={() => dismissNeed(n.id)} />
@@ -581,7 +582,8 @@
   .times { flex: none; color: var(--muted); font-size: var(--fs-sm); }
   .status.ok { --mark: var(--ok); }
   .status.warn { --mark: var(--warn); }
-  .status.fail { --mark: var(--fail); }
+  /* The red itself is too faint as small text on its own tint. */
+  .status.fail { --mark: var(--fail); color: var(--fail-text); }
   .t { flex: none; width: 46px; color: var(--muted); font: var(--fs-sm) var(--mono); }
   .kind { flex: none; width: 66px; text-align: center; border: 1px solid var(--line); border-radius: var(--r-sm); font: var(--fs-sm) var(--mono); color: var(--muted); }
   .kind.new { color: var(--accent); }

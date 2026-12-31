@@ -11,7 +11,7 @@ export interface ConnectionDraft {
 export const connectionDraft = (c: NamedConnection): ConnectionDraft => ({ description: c.description, url: c.url, auth: c.auth })
 
 /** A row for a connection just named: the name and the address, the rest to fill in. */
-export const newRow = (name: string, url: string): NamedConnection => ({ name: name.trim(), description: '', url: url.trim(), auth: '', uses: [] })
+export const newRow = (name: string, url: string): NamedConnection => ({ name: name.trim(), description: '', url: url.trim(), auth: '', uses: [], kind: '', protocol: '' })
 
 /** The connection as the form leaves it: the name stays (requests note it by that name). */
 export const draftToRow = (c: NamedConnection, d: ConnectionDraft): NamedConnection => ({
@@ -20,6 +20,8 @@ export const draftToRow = (c: NamedConnection, d: ConnectionDraft): NamedConnect
   url: d.url.trim(),
   auth: d.auth,
   uses: c.uses,
+  kind: c.kind,
+  protocol: c.protocol,
 })
 
 /** Whether the form differs from what is stored. */

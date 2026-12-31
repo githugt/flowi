@@ -234,7 +234,7 @@
   {#each face.ports as p, i (p.id)}
     {@const py = CARD.inPort + i * CARD.portGap}
     <!-- An invisible target of 24px behind the port: the circle itself is 12px, too small to hit. -->
-    <circle class="porthit" cx={w} cy={py} r={PORT_HIT} aria-hidden="true" onpointerdown={(e) => startsLink(p.id) && onport?.(e, p.id)} />
+    <circle class="porthit" cx={w} cy={py} r={Math.max(PORT_HIT, portR * 2)} aria-hidden="true" onpointerdown={(e) => startsLink(p.id) && onport?.(e, p.id)} />
     <circle class="port {p.tone}" class:picked={pickedPorts.includes(p.id)} cx={w} cy={py} r={portR} style:stroke={`var(${portToken(p)})`}
       role="button" tabindex="-1" aria-label={p.label} onpointerdown={(e) => startsLink(p.id) && onport?.(e, p.id)}>
       <title>{(p.description ? p.description + '. ' : '') + (p.id === 'done' ? 'Drag onto another step to make it wait for this one' : p.id === 'fail' ? 'Drag onto a step to run it when this one fails' : p.id.startsWith('outcome-') ? `Drag onto a step to run it on ${p.label}` : p.label)}</title>

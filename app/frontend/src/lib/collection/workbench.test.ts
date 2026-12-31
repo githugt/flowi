@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, canAsk, columnOptions, dropTable, emptyQuestion, freeName, groupChoices, opsFor, renameTable, showColumns, starter, syncJoins, tableLine, toggle, MAX_SOURCES } from './workbench'
+import { answerLine, canAsk, columnOptions, dropTable, emptyQuestion, freeName, choiceCollections, nestedCell, pickerChoices, opsFor, renameTable, showColumns, starter, syncJoins, tableLine, toggle, MAX_SOURCES } from './workbench'
 import type { WorkbenchAnswer, WorkbenchChoice } from '$lib/app/types'
 
-const choice = (id: string, tableName: string): WorkbenchChoice => ({ id, collection: 'Shop', request: 'List', path: 'list', what: 'last · 200', tableName, rows: 2 })
+const choice = (id: string, tableName: string): WorkbenchChoice => ({ id, collection: 'Shop', collectionId: 'C1', verb: 'GET', folder: 'x', kept: 'Last answer', status: 200, ago: '2 h ago', request: 'List', path: 'list', what: 'last · 200', summary: 'List · 200', tableName, rows: 2, recent: false })
 
 describe('starter', () => {
   it('should start SQL with a select of the first table and a path with its list', () => {
@@ -45,7 +45,7 @@ describe('canAsk', () => {
 })
 
 describe('answerLine and tableLine', () => {
-  const answer = (over: Partial<WorkbenchAnswer>): WorkbenchAnswer => ({ columns: [], rows: [], truncated: false, millis: 3, tables: [], chart: null, statement: '', error: '', ...over })
+  const answer = (over: Partial<WorkbenchAnswer>): WorkbenchAnswer => ({ columns: [], rows: [], truncated: false, millis: 3, tables: [], chart: null, statement: '', error: '', steps: [], kept: null, problem: null, ...over })
   it('should say rows, whether there were more, and the time', () => {
     expect(answerLine(answer({ rows: [['a']] }))).toBe('1 row · 3 ms')
     expect(answerLine(answer({ rows: [['a'], ['b']], truncated: true }))).toBe('2 rows · more not shown · 3 ms')
@@ -94,10 +94,29 @@ describe('the builder', () => {
     expect(dropTable(question(), 'users')).toEqual({ ...emptyQuestion(), show: [{ func: 'sum', column: 'orders.total' }] })
   })
 
-  it('lists the responses that match the filter under their collection', () => {
-    const list = [{ ...choice('a', 'x'), request: 'List orders' }, { ...choice('b', 'y'), collection: 'Other', request: 'List users' }]
-    expect(groupChoices(list, '').map((g) => g.collection)).toEqual(['Shop', 'Other'])
-    expect(groupChoices(list, 'USERS other').map((g) => g.choices.map((c) => c.id))).toEqual([['b']])
-    expect(groupChoices(list, 'nothing')).toEqual([])
+  it('shows the responses of one collection or all, lists apart from single records', () => {
+    // Before: one list of everything, where a one-row answer looked as useful as a list.
+    const list = [{ ...choice('a', 'x'), request: 'List orders' }, { ...choice('b', 'y'), collection: 'Other', collectionId: 'C2', request: 'List users', rows: 1 }]
+    const ids = (got: { lists: { id: string }[]; singles: { id: string }[] }) => [got.lists.map((c) => c.id), got.singles.map((c) => c.id)]
+
+    expect(choiceCollections(list)).toEqual([{ id: 'C2', name: 'Other', count: 1 }, { id: 'C1', name: 'Shop', count: 1 }])
+    expect(ids(pickerChoices(list, '', ''))).toEqual([['a'], ['b']])
+    expect(ids(pickerChoices(list, '', 'C1'))).toEqual([['a'], []])
+    expect(ids(pickerChoices(list, 'USERS other', ''))).toEqual([[], ['b']])
+  })
+
+  it('shows the recent ones until words are typed, which look through all of them', () => {
+    // Before: the picker had no recent scope, so what was just sent sat among every stored response.
+    const list = [{ ...choice('a', 'x'), request: 'List orders', recent: true }, { ...choice('b', 'y'), request: 'List users' }]
+    const ids = (got: { lists: { id: string }[] }) => got.lists.map((c) => c.id)
+
+    expect(ids(pickerChoices(list, '', 'recent'))).toEqual(['a'])
+    expect(ids(pickerChoices(list, 'users', 'recent'))).toEqual(['b'])
+    expect(ids(pickerChoices(list.slice(1), '', 'recent'))).toEqual(['b'])
+  })
+
+  it('says what a cell holding a list or an object is, and leaves other text alone', () => {
+    // Before: the JSON was written out in the cell, pushing the other columns out of sight.
+    expect([nestedCell('[{"sku":"a"}]'), nestedCell('[]'), nestedCell('{"a":1,"b":2}'), nestedCell('[not json'), nestedCell('42')]).toEqual(['1 item', 'empty list', '2 fields', null, null])
   })
 })

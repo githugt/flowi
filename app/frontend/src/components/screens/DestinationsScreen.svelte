@@ -4,6 +4,7 @@
   // secret ({{secret.slack_hook}}), so the file the collection is shared by holds no credential.
   import { onMount } from 'svelte'
   import { live } from '$lib/app/live'
+  import { debounced } from '$lib/app/debounce'
   import { DestinationsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from '$lib/app/ui.svelte'
   import {
@@ -13,26 +14,97 @@
   import Button from '../ui/Button.svelte'
   import Dropdown from '../ui/Dropdown.svelte'
   import EmptyState from '../display/EmptyState.svelte'
-  import Field from '../ui/Field.svelte'
-  import TextInput from '../ui/TextInput.svelte'
+  import Icon from '../display/Icon.svelte'
+  import Pill from '../display/Pill.svelte'
+  import Tile from '../display/Tile.svelte'
+  import ToolPage from '../display/ToolPage.svelte'
   import type { Destination, DestinationScope, DestinationsView } from '$lib/app/types'
 
+  // The mark and colour of each kind, so Slack and PagerDuty are told apart at a glance.
+  const LOOKS: Record<string, { icon: string; tone: string }> = {
+    slack: { icon: 'chat', tone: 'var(--c-purple)' },
+    teams: { icon: 'chat', tone: 'var(--c-blue)' },
+    discord: { icon: 'chat', tone: 'var(--accent)' },
+    pagerduty: { icon: 'bolt', tone: 'var(--c-green)' },
+    opsgenie: { icon: 'bell', tone: 'var(--c-teal)' },
+    webhook: { icon: 'hooks', tone: 'var(--c-pink)' },
+    request: { icon: 'send', tone: 'var(--c-amber)' },
+  }
+  const look = (kind: string) => LOOKS[kind] ?? { icon: 'bell', tone: 'var(--muted)' }
+  const SECRETS: Record<string, { word: string; tone: string; icon: string }> = {
+    found: { word: 'secret found', tone: 'var(--c-green)', icon: 'check' },
+    unset: { word: 'secret has no value', tone: 'var(--c-amber)', icon: 'alert' },
+    unknown: { word: 'no such secret', tone: 'var(--fail)', icon: 'alert' },
+  }
+
   let view = $state<DestinationsView>({ scopes: [], kinds: [], severities: [] })
-  onMount(() => live<DestinationsView>('destinations', () => DestinationsService.State(), (v) => (view = v)))
+  let arrived = $state(false)
+  onMount(() => live<DestinationsView>('destinations', () => DestinationsService.State(), (v) => ((view = v), (arrived = true))))
 
-  const kindLabel = (kind: string) => view.kinds.find((k) => k.kind === kind)?.label ?? kind
-  const kindOptions = $derived(view.kinds.map((k) => ({ value: k.kind, label: k.label })))
+  const kindName = (kind: string) => view.kinds.find((k) => k.kind === kind)?.short ?? kind
 
-  // The new one: which collection, what kind, and what a Report step calls it.
-  let scope = $state('')
-  let kind = $state('slack')
+  // The collection being looked at: its destinations are listed, and a new one is added to it.
+  let picked = $state('')
+  const target = $derived(view.scopes.find((s) => s.scope === picked) ?? view.scopes[0])
+
+  // The form: a new destination (editing is '') or the one called editing. It is open to begin with.
+  let shown = $state(true)
+  let more = $state(false)
+  let editing = $state('')
   let name = $state('')
-  const into = $derived(view.scopes.some((s) => s.scope === scope) ? scope : (view.scopes[0]?.scope ?? ''))
-  const scopeOptions = $derived(view.scopes.map((s) => ({ value: s.scope, label: s.label })))
-  const target = $derived(view.scopes.find((s) => s.scope === into))
+  let draft = $state<DestinationDraft>(destinationDraft(newRow('', 'slack')))
+  const current = $derived(editing ? target?.destinations.find((d) => d.name === editing) : undefined)
+  const fields = $derived(fieldsOf(view.kinds, draft.kind))
+  const hint = $derived(view.kinds.find((k) => k.kind === draft.kind)?.hint ?? '')
+  const dirty = $derived(current ? draftChanged(current, draft, view.kinds) : !!(name || draft.url || draft.key || draft.request || draft.description))
+  const taken = $derived(!editing && !!target?.destinations.some((d) => d.name === name.trim()))
+  const ready = $derived(!!target && (!!current || (validName(name) && !taken)))
+
+  function blank(kind: string) {
+    editing = ''
+    name = ''
+    draft = destinationDraft(newRow('', kind))
+  }
+
+  // Leaving a form that holds edits that are not saved asks first. A new one that was only named is let go.
+  function leave(go: () => void) {
+    if (!current || !dirty) return go()
+    ui.unsaved('Unsaved changes', `${current.name} has changes that are not saved.`, async () => (await save(false)) && go(), go, { save: 'Save', discard: 'Discard' })
+  }
+
+  // A tile starts a new destination of its kind; while one is being typed it only changes its kind.
+  function pickKind(kind: string) {
+    if (shown && !editing) return void (draft = withKind(draft, kind))
+    leave(() => {
+      blank(kind)
+      shown = true
+    })
+  }
+
+  function edit(d: Destination) {
+    leave(() => {
+      editing = d.name
+      name = d.name
+      more = !!d.description
+      draft = destinationDraft(d)
+      shown = true
+    })
+  }
+
+  function pickScope(scope: string) {
+    leave(() => {
+      picked = scope
+      blank(draft.kind)
+    })
+  }
+
+  function cancel() {
+    blank(draft.kind)
+    shown = false
+  }
 
   // Writes a collection's rows. A flowi.yaml with comments asks first: writing it again drops them.
-  async function write(s: DestinationScope, rows: Destination[], done?: string): Promise<boolean> {
+  async function write(s: DestinationScope, rows: Destination[], done: string, then?: () => void): Promise<boolean> {
     const send = async (drop: boolean): Promise<boolean> => {
       try {
         const confirm = await DestinationsService.Save(s.scope, rows, drop)
@@ -40,9 +112,10 @@
           ui.confirm('Rewrite files with comments?', 'flowi.yaml has comments. Writing it drops them.', () => void send(true), 'Rewrite')
           return false
         }
-        if (done) ui.toast(done)
+        ui.toast(done)
         // The mock backend and a failed reload send no event, so the screen asks again.
         view = await DestinationsService.State()
+        then?.()
         return true
       } catch (e) {
         ui.toast(String((e as Error)?.message ?? e).replace(/^Error: /, ''), 'error')
@@ -52,168 +125,156 @@
     return send(false)
   }
 
-  async function add() {
-    if (!target || !validName(name)) return
-    const row = newRow(name, kind)
-    if (target.destinations.some((d) => d.name === row.name)) return void ui.toast(`There is already a destination called ${row.name} here.`, 'error')
-    if (await write(target, [...target.destinations, row], `Added ${row.name}`)) {
-      name = ''
-      const made = view.scopes.find((s) => s.scope === target.scope)?.destinations.find((d) => d.name === row.name)
-      if (made) open(target, made)
-    }
-  }
-
-  // The one being edited, and what the form holds until Save.
-  let opened = $state<{ scope: string; name: string } | null>(null)
-  let draft = $state<DestinationDraft>(destinationDraft({ name: '', description: '', kind: 'slack', url: '', key: '', request: '', severity: '', uses: [], note: '' }))
-  const current = $derived(opened ? view.scopes.find((s) => s.scope === opened!.scope)?.destinations.find((d) => d.name === opened!.name) : undefined)
-  const dirty = $derived(!!current && draftChanged(current, draft, view.kinds))
-  const fields = $derived(fieldsOf(view.kinds, draft.kind))
-  const kindHint = $derived(view.kinds.find((k) => k.kind === draft.kind)?.hint ?? '')
-
-  function open(s: DestinationScope, d: Destination) {
-    opened = { scope: s.scope, name: d.name }
-    draft = destinationDraft(d)
-  }
-
-  // Closing the form, or opening another destination's, asks first when the form holds edits that are not saved.
-  function edit(s: DestinationScope, d: Destination) {
-    const same = opened?.scope === s.scope && opened.name === d.name
-    const go = () => (same ? void (opened = null) : open(s, d))
-    if (!current || !dirty) return go()
-    const leaving = view.scopes.find((x) => x.scope === opened!.scope)
-    ui.unsaved('Unsaved changes', `${current.name} has changes that are not saved.`, async () => (!!leaving && (await save(leaving, current)) && go()), go, { save: 'Save', discard: 'Discard' })
-  }
-
-  async function save(s: DestinationScope, d: Destination): Promise<boolean> {
-    return write(s, withRow(s.destinations, d.name, draftToRow(d, draft, view.kinds)), `Saved ${d.name}`)
-  }
-
-  async function saveAndClose(s: DestinationScope, d: Destination) {
-    if (await save(s, d)) opened = null
-  }
-
-  function remove(s: DestinationScope, d: Destination) {
-    const used = d.uses.length
-      ? ` ${d.uses.length === 1 ? 'One flow reports' : `${d.uses.length} flows report`} to it (${d.uses.join(', ')}). Those steps fail until they name another destination.`
-      : ' No flow reports to it.'
-    ui.confirm('Delete destination', `Delete the destination ${d.name}?${used}`, () => {
-      if (opened?.scope === s.scope && opened.name === d.name) opened = null
-      void write(s, withoutRow(s.destinations, d.name), `Deleted ${d.name}`)
+  async function save(andTest: boolean): Promise<boolean> {
+    const s = target
+    if (!s || !ready) return false
+    const row = current ?? newRow(name, draft.kind)
+    const next = draftToRow(row, draft, view.kinds)
+    const rows = current ? withRow(s.destinations, row.name, next) : [...s.destinations, next]
+    return write(s, rows, `${current ? 'Saved' : 'Added'} ${row.name}`, () => {
+      cancel()
+      if (andTest) void test(s, row.name)
     })
   }
 
-  // Test sends one sample message. It tests what is saved, so a form with edits asks to be saved first.
-  let tests = $state<Record<string, { busy: boolean; sent: boolean; text: string }>>({})
-  const testKey = (s: DestinationScope, d: Destination) => `${s.scope}/${d.name}`
+  function remove() {
+    const s = target
+    const d = current
+    if (!s || !d) return
+    const used = d.uses.length
+      ? ` ${d.uses.length === 1 ? 'One step reports' : `${d.uses.length} steps report`} to it (${d.uses.join(', ')}). Those steps fail until they name another destination.`
+      : ' No flow reports to it.'
+    ui.confirm('Delete destination', `Delete the destination ${d.name}?${used}`, () => void write(s, withoutRow(s.destinations, d.name), `Deleted ${d.name}`, cancel))
+  }
 
-  async function test(s: DestinationScope, d: Destination) {
-    const key = testKey(s, d)
+  // Test sends one sample message. It tests what is saved, so it is not offered for a form with edits.
+  let tests = $state<Record<string, { busy: boolean; sent: boolean; text: string }>>({})
+  const testKey = (s: DestinationScope, n: string) => `${s.scope}/${n}`
+
+  async function test(s: DestinationScope, n: string) {
+    const key = testKey(s, n)
     if (tests[key]?.busy) return
     tests[key] = { busy: true, sent: false, text: 'Sending a test message…' }
     try {
-      const got = await DestinationsService.Test(s.scope, d.name)
-      tests[key] = { busy: false, sent: got.sent, text: testText(d.name, got) }
+      const got = await DestinationsService.Test(s.scope, n)
+      tests[key] = { busy: false, sent: got.sent, text: testText(n, got) }
     } catch (e) {
       tests[key] = { busy: false, sent: false, text: String((e as Error)?.message ?? e).replace(/^Error: /, '') }
     }
   }
 
-  const total = $derived(view.scopes.reduce((n, s) => n + s.destinations.length, 0))
-  const requestOptions = (s: DestinationScope, current: string) => [
+  // Whether the secret the address or key reads exists, asked as it is typed.
+  let secret = $state('')
+  const reads = $derived(fields.includes('key') ? draft.key : fields.includes('url') ? draft.url : '')
+  const askSecret = debounced(async (value: string) => {
+    const state = await DestinationsService.SecretState(value)
+    if (value === reads) secret = state
+  }, 200)
+  $effect(() => {
+    if (!reads) secret = ''
+    else askSecret(reads)
+  })
+
+  const flowsText = (d: Destination) => (d.flows ? `${d.flows} ${d.flows === 1 ? 'flow reports' : 'flows report'} here` : 'Not used yet')
+  const requestOptions = (s: DestinationScope, value: string) => [
     { value: '', label: 'Pick a request' },
-    ...[...new Set([...s.requests, current].filter(Boolean))].map((r) => ({ value: r, label: r })),
+    ...[...new Set([...s.requests, value].filter(Boolean))].map((r) => ({ value: r, label: r })),
   ]
 </script>
 
-<div class="page shell-page">
-  <p class="note">
-    A destination is a place the report of a run goes: Slack, Teams, Discord, PagerDuty, Opsgenie, a webhook, or a saved request (a database row, an SNS or SQS message).
-    Add a <strong>Report</strong> step to a flow and pick one. Keep the address or key in Secrets and write <code>{'{{secret.NAME}}'}</code> here, so the collection you share holds no credential.
-  </p>
+<ToolPage title="Destinations" sub="Where should a run report go?" tone="var(--c-purple)">
+  {#snippet actions()}
+    {#if view.scopes.length > 1}
+      <Dropdown title="Collection" options={view.scopes.map((s) => ({ value: s.scope, label: s.label }))} value={target?.scope ?? ''} onpick={pickScope} />
+    {/if}
+  {/snippet}
 
-  <div class="new">
-    <Dropdown title="Collection" options={scopeOptions} value={into} onpick={(v) => (scope = v)} />
-    <Dropdown title="Kind" options={kindOptions} value={kind} onpick={(v) => (kind = v)} />
-    <div class="grow"><Field label="Name"><TextInput placeholder="team-chat" value={name} ontext={(t) => (name = t)} onenter={add} /></Field></div>
-    <Button variant="primary" disabled={!validName(name) || !into} onclick={add}>Add destination</Button>
+  <div class="kinds" role="group" aria-label="Kind of destination">
+    {#each view.kinds as k (k.kind)}
+      <button type="button" class="kind" class:sel={shown && draft.kind === k.kind} style:--c={look(k.kind).tone} aria-pressed={shown && draft.kind === k.kind} title={k.hint} onclick={() => pickKind(k.kind)}>
+        <Tile icon={look(k.kind).icon} tone={look(k.kind).tone} size={40} />
+        <span>{k.short}</span>
+      </button>
+    {/each}
   </div>
 
-  {#if !total}
-    <EmptyState icon="bell" title="No destinations yet" hint="Name a place a run's report can go, above." compact />
-  {/if}
-  {#each view.scopes as s (s.scope)}
-    {#if s.destinations.length}
-      <h3 class="scope">{s.label}</h3>
-      {#each s.destinations as d (d.name)}
-        {@const isOpen = opened?.scope === s.scope && opened.name === d.name}
-        {@const result = tests[testKey(s, d)]}
-        <div class="shell-card">
-          <div class="shell-top">
-            <strong>{d.name}</strong>
-            <span class="kind">{kindLabel(d.kind)}</span>
-            <span class="muted">{d.uses.length ? `Used by ${d.uses.length} ${d.uses.length === 1 ? 'step' : 'steps'}` : 'Not used yet'}</span>
-            <span class="shell-spacer"></span>
-            <Button disabled={result?.busy} aria-busy={result?.busy} onclick={() => test(s, d)}>Test</Button>
-            <Button aria-expanded={isOpen} onclick={() => edit(s, d)}>{isOpen ? 'Close' : 'Edit'}</Button>
-            <Button variant="danger" onclick={() => remove(s, d)}>Delete…</Button>
-          </div>
-          {#if d.description && !isOpen}<p class="muted">{d.description}</p>{/if}
-          {#if d.note}<p class="warn" role="note">{d.note}</p>{/if}
-          {#if result}<p class="result" class:ok={result.sent} class:bad={!result.busy && !result.sent} role="status">{result.text}</p>{/if}
-          {#if isOpen}
-            <div class="form">
-              <div class="typebar">
-                <span class="label">Kind</span>
-                <Dropdown title="Kind" options={kindOptions} value={draft.kind} onpick={(v) => (draft = withKind(draft, v))} />
-              </div>
-              {#if kindHint}<p class="muted">{kindHint}</p>{/if}
-              {#if fields.includes('key')}
-                <Field label={draft.kind === 'pagerduty' ? 'Routing key' : 'API key'}>
-                  <TextInput mono placeholder={'{{secret.pagerduty_key}}'} value={draft.key} ontext={(t) => (draft.key = t)} />
-                </Field>
-              {/if}
-              {#if fields.includes('url')}
-                <Field label={draft.kind === 'pagerduty' || draft.kind === 'opsgenie' ? 'Endpoint (leave empty for the service’s own)' : 'Address'}>
-                  <TextInput mono placeholder={'{{secret.slack_hook}}'} value={draft.url} ontext={(t) => (draft.url = t)} />
-                </Field>
-              {/if}
-              {#if fields.includes('request')}
-                <div class="typebar">
-                  <span class="label">Request to send</span>
-                  <Dropdown title="Request" options={requestOptions(s, draft.request)} value={draft.request} onpick={(v) => (draft.request = v)} />
-                </div>
-              {/if}
-              {#if fields.includes('severity')}
-                <div class="typebar">
-                  <span class="label">Severity of a failure</span>
-                  <Dropdown title="Severity" options={[{ value: '', label: 'error (default)' }, ...view.severities.map((v) => ({ value: v, label: v }))]} value={draft.severity} onpick={(v) => (draft.severity = v)} />
-                </div>
-              {/if}
-              <Field label="Description"><TextInput value={draft.description} ontext={(t) => (draft.description = t)} /></Field>
-              {#if d.uses.length}<p class="muted">Used by {d.uses.join(', ')}.</p>{/if}
-              <div class="actions"><Button variant="primary" onclick={() => saveAndClose(s, d)}>Save</Button>{#if dirty}<span class="muted" role="status">Unsaved changes. Test sends what is saved.</span>{/if}</div>
-            </div>
+  {#if shown && target}
+    <form class="card" style:--edge={look(draft.kind).tone} onsubmit={(e) => { e.preventDefault(); void save(true) }}>
+      <div class="row between">
+        <h3>{current ? `Edit ${current.name}` : `New ${kindName(draft.kind)} destination`}</h3>
+        <Pill tone={current && !dirty ? 'var(--muted)' : 'var(--c-amber)'}>{!current ? 'not saved yet' : dirty ? 'unsaved changes' : 'saved'}</Pill>
+      </div>
+      <div class="grid2">
+        <label>Name<input value={name} placeholder="team-chat" disabled={!!current} title={current ? 'A destination keeps its name: flows call it by it' : undefined} oninput={(e) => (name = e.currentTarget.value)} /></label>
+        {#if fields.includes('request')}
+          <label>Request to send<Dropdown title="Request" options={requestOptions(target, draft.request)} value={draft.request} onpick={(v) => (draft.request = v)} /></label>
+        {:else}
+          {@const usesKey = fields.includes('key')}
+          <label>{usesKey ? (draft.kind === 'pagerduty' ? 'Routing key' : 'API key') : 'Webhook address'}
+            <span class="input">
+              <input class="bare mono" value={usesKey ? draft.key : draft.url} placeholder={usesKey ? '{{secret.pagerduty_key}}' : '{{secret.slack_hook}}'} title={hint}
+                oninput={(e) => (usesKey ? (draft.key = e.currentTarget.value) : (draft.url = e.currentTarget.value))} />
+              {#if SECRETS[secret]}<Pill tone={SECRETS[secret].tone} icon={SECRETS[secret].icon}>{SECRETS[secret].word}</Pill>{/if}
+            </span>
+          </label>
+        {/if}
+      </div>
+      {#if current?.note}<p class="banner bad" role="note">{current.note}</p>{/if}
+      {#if taken}<p class="banner bad" role="alert">There is already a destination called {name.trim()} here.</p>{/if}
+      {#if !current && name && !validName(name)}<p class="banner bad" role="alert">A name is letters, digits, - and _.</p>{/if}
+      {#if more}
+        <div class="grid2">
+          <label>Description<input value={draft.description} oninput={(e) => (draft.description = e.currentTarget.value)} /></label>
+          {#if fields.includes('severity')}
+            <label>Severity of a failure<Dropdown title="Severity" options={[{ value: '', label: 'error (default)' }, ...view.severities.map((v) => ({ value: v, label: v }))]} value={draft.severity} onpick={(v) => (draft.severity = v)} /></label>
+            <label>Endpoint (leave empty for the service’s own)<input class="mono" value={draft.url} oninput={(e) => (draft.url = e.currentTarget.value)} /></label>
           {/if}
         </div>
+      {/if}
+      {#if current?.uses.length}<p class="muted small">Used by {current.uses.join(', ')}.</p>{/if}
+      <div class="row end">
+        <span class="grow row">
+          {#if current}<Button type="button" variant="danger" onclick={remove}><Icon name="trash" size="sm" />Delete…</Button>{/if}
+          <Button type="button" variant="link" aria-expanded={more} onclick={() => (more = !more)}>{more ? 'Fewer options' : 'More options'}</Button>
+        </span>
+        <Button type="button" variant="ghost" onclick={cancel}>Cancel</Button>
+        <Button type="button" variant="ghost" disabled={!ready} title="Save without sending anything" onclick={() => void save(false)}>Save</Button>
+        <Button type="submit" variant="primary" disabled={!ready}><Icon name="send" size="sm" />Save and send a test</Button>
+      </div>
+    </form>
+  {/if}
+
+  <h4>Yours</h4>
+  {#if target?.destinations.length}
+    <div class="grid3">
+      {#each target.destinations as d (d.name)}
+        {@const now = tests[testKey(target, d.name)]}
+        <article class="card lift" style:--edge={look(d.kind).tone}>
+          <div class="row between">
+            <Tile icon={d.kind === 'request' ? 'database' : look(d.kind).icon} tone={look(d.kind).tone} size={40} />
+            {#if d.lastTest}<Pill tone={d.lastTest.sent ? 'var(--c-green)' : 'var(--fail)'} icon={d.lastTest.sent ? 'check' : 'alert'} title={d.lastTest.problem || undefined}>{d.lastTest.sent ? 'test ok' : 'test failed'}</Pill>
+            {:else}<Pill>never tested</Pill>{/if}
+          </div>
+          <h3>{d.name}</h3>
+          <small>{kindName(d.kind)}{d.description ? ` · ${d.description}` : ''}</small>
+          {#if d.note}<p class="banner bad" role="note">{d.note}</p>{/if}
+          {#if now}<p class="banner" class:ok={now.sent} class:bad={!now.busy && !now.sent} role="status">{now.text}</p>{/if}
+          <div class="row between foot">
+            <span class="muted small" title={d.uses.join(', ')}>{flowsText(d)}</span>
+            <span class="row">
+              <Button variant="ghost" disabled={now?.busy} aria-busy={now?.busy} onclick={() => test(target, d.name)}><Icon name="send" size="sm" />Test</Button>
+              <Button variant="ghost" onclick={() => edit(d)}>Edit</Button>
+            </span>
+          </div>
+        </article>
       {/each}
-    {/if}
-  {/each}
-</div>
+    </div>
+  {:else if arrived}
+    <EmptyState icon="bell" title="No destinations yet" hint="Pick a service above, name it and save. Then add a Report step to a flow and choose it." compact />
+  {/if}
+</ToolPage>
 
 <style>
-  .note, .muted { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--sp-1); }
-  .scope { margin: calc(var(--sp-4) + var(--sp-0-5)) 0 var(--sp-1); font-size: var(--fs-md); }
-  .new { display: flex; align-items: flex-end; gap: var(--sp-2-5); margin: var(--sp-3) 0; }
-  .grow { flex: 1; min-width: 0; }
-  .kind { color: var(--muted); font-size: var(--fs-sm); }
-  .form { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2-5) 0 var(--sp-1); }
-  .actions { display: flex; align-items: center; gap: var(--sp-2-5); }
-  .typebar { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
-  .label { color: var(--muted); font-size: var(--fs-sm); }
-  .warn { color: var(--warn-text); font-size: var(--fs-sm); margin: var(--sp-1) 0 0; }
-  .result { font-size: var(--fs-sm); margin: var(--sp-1) 0 0; color: var(--muted); }
-  .result.ok { color: var(--ok-text); }
-  .result.bad { color: var(--fail-text); }
-  code { font: var(--fs-sm) var(--mono); }
+  .input { display: flex; align-items: center; gap: var(--sp-2); }
+  .input .bare { flex: 1; border: 0; background: none; padding: 0; height: auto; box-shadow: none; }
 </style>

@@ -28,7 +28,7 @@ describe('the trash settings', () => {
 
   it('should be edited on the Trash tab and in Settings through the same source and the same calls', () => {
     // One source: both read app.settings (the settings view Go sends) and write with SettingsService.Set.
-    expect(trashScreen).toContain('<TrashSettings />')
+    expect(trashScreen).toContain('<TrashSettings card />')
     expect(settingsScreen).toContain('<TrashSettings />')
     expect(trashSettings).toContain('trashFields(app.settings)')
     expect(trashSettings).toContain('SettingsService.Set(name, value)')
@@ -93,6 +93,8 @@ describe('the trash settings as two choices', () => {
     expect(trashSettings).toContain('<option value="months">months</option>')
     expect(trashSettings).not.toMatch(/500ms|\b2s\b|seconds|milliseconds/)
     expect(trashSettings).not.toContain('<button')
+    // The card of the Trash tab is the same component, so a rule reads the same in both places.
+    expect(trashSettings).toContain('{#if fields.length && card}')
     expect(settingsScreen).toContain('isTrash(f)')
   })
 })

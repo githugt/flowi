@@ -378,11 +378,18 @@ func TestWorkspaceAdapter_Given_settings_statuses_and_schedules_When_set_Then_th
 		t.Errorf("left %+v", b.Schedules())
 	}
 
-	token, err := b.NewTriggerToken()
+	token, err := b.NewTriggerToken("ci")
 	must(t, err)
-	has, err := b.HasTriggerToken()
+	must(t, b.SetTriggerTokenDisabled("ci", true))
+	list, err := b.TriggerTokens()
 	must(t, err)
-	if token == "" || !has {
-		t.Errorf("token made %v, kept %v", token != "", has)
+	if token == "" || len(list) != 1 || list[0].Name != "ci" || !list[0].Disabled {
+		t.Errorf("token made %v, kept %+v", token != "", list)
+	}
+	calls, err := b.TriggerCalls()
+	must(t, err)
+	must(t, b.RemoveTriggerToken("ci"))
+	if left, err := b.TriggerTokens(); err != nil || len(left) != 0 || len(calls) != 0 {
+		t.Errorf("left %+v (%v), calls %+v", left, err, calls)
 	}
 }

@@ -88,7 +88,7 @@ func TestTracingService_Test_Given_no_collector_address_Then_the_page_says_to_en
 	app := bridge.NewApp(&vmtest.Backend{}, bridge.NewInlineActor(), pub.emit, bridge.WithTracer(&recordingTracer{}))
 	app.Tracing().State()
 
-	app.Tracing().Test()
+	app.Tracing().Test("", nil)
 
 	got := pub.last["tracing"].(bridge.TracingView)
 	if got.Test.State != "failed" || !strings.Contains(got.Test.Message, "address") {

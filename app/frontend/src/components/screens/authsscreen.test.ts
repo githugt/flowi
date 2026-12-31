@@ -35,7 +35,7 @@ describe('Auths screen wiring', () => {
     const form = screen.slice(screen.indexOf('<div class="form">'))
     expect(form.indexOf('title="Type"')).toBeLessThan(form.indexOf('label="Description"'))
     expect(form).not.toContain('label="Name"')
-    expect(screen).toContain('{#if opened !== a.key}<span class="shell-tag">')
+    expect(screen).toContain('{#if opened !== a.key}<span class="shell-kind">')
   })
 
   it('should keep a menu out of a label, so picking an option closes it', () => {

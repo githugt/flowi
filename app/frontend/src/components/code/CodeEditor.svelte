@@ -302,7 +302,9 @@
     '.tok-var-env, .tok-var-value': { backgroundColor: 'var(--tint-accent)' },
     '.tok-var-secret': { backgroundColor: 'var(--data-t)' },
     '.tok-var-generator': { backgroundColor: 'color-mix(in srgb, var(--literal) 16%, transparent)' },
-    '.tok-var-missing, .tok-var-missing *': { color: 'var(--fail)' },
+    '.tok-var-missing, .tok-var-missing *': { color: 'var(--fail-text)' },
+    // A bracket the cursor matches stands on an accent tint, too strong for the quiet punctuation colour.
+    '.cm-matchingBracket *': { color: 'var(--text)' },
     '.tok-var-missing': { backgroundColor: 'var(--fail-t)', outline: '1px dashed color-mix(in srgb, var(--fail) 70%, transparent)', outlineOffset: '-1px' },
     '.cm-stepnote': { color: 'var(--muted)', fontStyle: 'italic', padding: '1px 0', userSelect: 'none', cursor: 'default' },
     '&': { height: '100%', backgroundColor: 'var(--bg)', color: 'var(--text)' },

@@ -10,9 +10,9 @@ vi.mock('@wailsio/runtime', async () => (await import('$lib/testing/fakewails'))
 vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async () => (await import('$lib/testing/fakewails')).fake.bridge())
 
 const item = (over: Partial<TrashView['items'][number]> = {}): TrashView['items'][number] => ({
-  id: 't1', kind: 'request', name: 'Login', path: 'auth/login', at: new Date().toISOString(), deleted: true, from: 'Shop', lands: 'Shop', landsNote: '', ...over,
+  id: 't1', kind: 'request', name: 'Login', path: 'auth/login', at: new Date().toISOString(), deleted: true, from: 'Shop', lands: 'Shop', landsNote: '', day: 'Today', where: 'Shop', what: 'request', daysLeft: 29, left: 96, ...over,
 })
-const view = (items = [item()]): TrashView => ({ items, after: '' })
+const view = (items = [item()]): TrashView => ({ items, after: '', purge: '30 days' })
 const texts = () => ui.toasts.map((t) => t.text)
 
 beforeEach(() => {
@@ -27,8 +27,8 @@ describe('the Trash screen, mounted', () => {
   it('lists what was deleted with where it came from, and says when the trash is empty', async () => {
     render(TrashScreen)
     await waitFor(() => expect(screen.getByText('Login')).toBeTruthy())
-    expect(screen.getByText('from Shop')).toBeTruthy()
-    expect(screen.getByText('1 item')).toBeTruthy()
+    expect(screen.getByText('Shop · request')).toBeTruthy()
+    expect(screen.getByText('1 item · deleted for good after 30 days')).toBeTruthy()
     cleanup()
 
     fake.answer('TrashService.State', () => view([]))
@@ -36,7 +36,7 @@ describe('the Trash screen, mounted', () => {
 
     await waitFor(() => expect(screen.getByText('The trash is empty')).toBeTruthy())
     expect((screen.getByRole('button', { name: 'Put all back' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Empty the trash…' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Empty trash…' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('puts an item back and says where it went; a failure is told and nothing else happens', async () => {
@@ -62,7 +62,8 @@ describe('the Trash screen, mounted', () => {
     render(TrashScreen)
     await waitFor(() => expect(screen.getByText('Login')).toBeTruthy())
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'More for Login' }))
+    ui.menu?.items[0].run()
 
     expect(ui.dialog?.kind).toBe('confirm')
     expect(fake.callsTo('TrashService.Delete')).toHaveLength(0)
@@ -76,9 +77,9 @@ describe('the Trash screen, mounted', () => {
     fake.answer('TrashService.State', () => view([item(), item({ id: 't2', name: 'Verify', path: 'auth/verify' })]))
     fake.answer('TrashService.Empty', () => '')
     render(TrashScreen)
-    await waitFor(() => expect(screen.getByText('2 items')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/^2 items/)).toBeTruthy())
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Empty the trash…' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Empty trash…' }))
 
     expect(ui.dialog?.kind).toBe('confirm')
     expect(ui.dialog?.kind === 'confirm' && ui.dialog.text).toContain('Delete all 2 items for good')
@@ -94,7 +95,7 @@ describe('the Trash screen, mounted', () => {
       return 'auth/login'
     })
     render(TrashScreen)
-    await waitFor(() => expect(screen.getByText('2 items')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/^2 items/)).toBeTruthy())
 
     await fireEvent.click(screen.getByRole('button', { name: 'Put all back' }))
 

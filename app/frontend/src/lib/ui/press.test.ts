@@ -25,8 +25,8 @@ describe('the press of a key button', () => {
     const straightAway = key.className
     vi.advanceTimersByTime(PRESS_HOLD_MS)
 
-    expect(straightAway).toBe('key down')
-    expect(key.className).toBe('key ring')
+    expect(straightAway).toBe('key key-down')
+    expect(key.className).toBe('key key-ring')
   })
 
   it('gives no ring to a press let go somewhere else', () => {
@@ -39,12 +39,12 @@ describe('the press of a key button', () => {
 
   it('answers Enter as it answers a click', () => {
     key.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    const down = key.classList.contains('down')
+    const down = key.classList.contains('key-down')
     key.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
     vi.advanceTimersByTime(PRESS_HOLD_MS)
 
     expect(down).toBe(true)
-    expect(key.className).toBe('key ring')
+    expect(key.className).toBe('key key-ring')
   })
 
   it('leaves a disabled button alone', () => {

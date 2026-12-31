@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { connectionDraft, draftChanged, draftToRow, newRow, withRow, withoutRow } from './connections'
 import type { NamedConnection } from '$lib/app/types'
 
-const shop: NamedConnection = { name: 'shop', description: 'The shop', url: '{{env.base_url}}', auth: 'partner', uses: ['health'] }
+const shop: NamedConnection = { name: 'shop', description: 'The shop', url: '{{env.base_url}}', auth: 'partner', uses: ['health'], kind: '', protocol: '' }
 
 describe('connection form', () => {
   it('starts as the stored connection and is not changed until something is typed', () => {
@@ -25,7 +25,7 @@ describe('connection form', () => {
   it('writes back with the name kept, the address trimmed and the uses carried', () => {
     const row = draftToRow(shop, { description: 'd', url: ' u ', auth: '' })
 
-    expect(row).toEqual({ name: 'shop', description: 'd', url: 'u', auth: '', uses: ['health'] })
+    expect(row).toEqual({ name: 'shop', description: 'd', url: 'u', auth: '', uses: ['health'], kind: '', protocol: '' })
   })
 })
 

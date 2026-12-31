@@ -84,13 +84,25 @@ export function DiscardQuestion(id) {
 }
 
 /**
+ * Health counts a collection's requests and flows, draws its latest runs and says how it stands with its kept API
+ * description, without anyone pressing Check.
+ * @param {string} collection
+ * @returns {$CancellablePromise<$models.CollectionHealthView>}
+ */
+export function Health(collection) {
+    return $Call.ByID(1873858338, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * KeptSpecs lists the specs kept in a collection.
  * @param {string} collection
  * @returns {$CancellablePromise<$models.KeptSpecView[]>}
  */
 export function KeptSpecs(collection) {
     return $Call.ByID(3833515372, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -188,7 +200,7 @@ export function RenameCollection(collection, name, dropComments) {
  */
 export function RepoAdvice(id) {
     return $Call.ByID(2692214068, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType5($result);
     }));
 }
 
@@ -234,7 +246,7 @@ export function SetVariables(collection, rows, dropComments) {
  */
 export function State() {
     return $Call.ByID(3250375241).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType6($result);
     }));
 }
 
@@ -254,16 +266,17 @@ export function Unmount(id) {
  */
 export function Variables(collection) {
     return $Call.ByID(501735277, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType8($result);
     }));
 }
 
 // Private type creation functions
 const $$createType0 = $models.SpecUpdateView.createFrom;
 const $$createType1 = $models.DeleteQuestion.createFrom;
-const $$createType2 = $models.KeptSpecView.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = $models.ManagerView.createFrom;
-const $$createType6 = model$0.KeyValue.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType2 = $models.CollectionHealthView.createFrom;
+const $$createType3 = $models.KeptSpecView.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $Create.Array($Create.Any);
+const $$createType6 = $models.ManagerView.createFrom;
+const $$createType7 = model$0.KeyValue.createFrom;
+const $$createType8 = $Create.Array($$createType7);

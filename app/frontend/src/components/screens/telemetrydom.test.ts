@@ -31,7 +31,9 @@ describe('the usage reporting screen', () => {
     const radios = [...group.querySelectorAll('[role="radio"]')]
     expect(radios.map((r) => [r.textContent?.includes('Off'), r.getAttribute('aria-checked')])).toEqual([[true, 'true'], [false, 'false'], [false, 'false']])
     expect(screen.getByText('Nothing is sent. This is the default.')).toBeTruthy()
-    expect(screen.getByText('Flowi can report anonymous usage.')).toBeTruthy()
+    // Before: the page printed the command line's explanation, raw markdown and commands to type included.
+    expect(screen.getByText(/Off unless you turn it on/)).toBeTruthy()
+    expect(screen.queryByText('Flowi can report anonymous usage.')).toBeNull()
   })
 
   it('Given a level When it is pressed Then Go is told that level and no other', async () => {

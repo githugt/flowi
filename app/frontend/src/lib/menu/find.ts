@@ -98,6 +98,7 @@ const GROUPS: { kind: FindKind; title: string }[] = [
   { kind: 'goto', title: 'Go to' },
   { kind: 'request', title: 'Requests' },
   { kind: 'flow', title: 'Flows' },
+  { kind: 'notebook', title: 'Notebooks' },
   { kind: 'environment', title: 'Environments' },
   { kind: 'variable', title: 'Variables' },
   { kind: 'auth', title: 'Authentications' },
@@ -388,7 +389,7 @@ export function previewOf(hit: FindHit, now: Date = new Date()): string {
 }
 
 /** The icon of a kind (lib/ui/icons names). */
-export const FIND_ICON: Record<FindKind, string> = { goto: 'home', request: 'send', flow: 'flow', environment: 'variables', variable: 'variables', auth: 'auth', schedule: 'clock', response: 'send', run: 'flow' }
+export const FIND_ICON: Record<FindKind, string> = { goto: 'home', request: 'send', flow: 'flow', environment: 'variables', variable: 'variables', auth: 'auth', schedule: 'clock', notebook: 'docs', response: 'send', run: 'flow' }
 
 /** The tree rows of the workspace by id, for opening a hit by its node. */
 export function nodesById(roots: TreeNode[]): Map<string, TreeNode> {

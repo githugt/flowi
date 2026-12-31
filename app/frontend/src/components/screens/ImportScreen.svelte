@@ -1,23 +1,27 @@
 <script lang="ts">
   import { folding } from '$lib/ui/motion'
-  import ScreenPage from '../display/ScreenPage.svelte'
   import Field from '../ui/Field.svelte'
   import Select from '../ui/Select.svelte'
   import TextInput from '../ui/TextInput.svelte'
   import Button from '../ui/Button.svelte'
+  import Checkbox from '../ui/Checkbox.svelte'
+  import Segmented from '../ui/Segmented.svelte'
+  import Verb from '../display/Verb.svelte'
   import { onMount } from 'svelte'
   import { live } from '$lib/app/live'
-  import { ImportService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { ImportService, SystemService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { ImportView } from '$lib/app/types'
-  import PathField from '../ui/PathField.svelte'
-  import Verb from '../display/Verb.svelte'
   import FileTree from '../shell/FileTree.svelte'
   import Icon from '../display/Icon.svelte'
+  import Pill from '../display/Pill.svelte'
+  import Stat from '../display/Stat.svelte'
+  import Tile from '../display/Tile.svelte'
+  import ToolPage from '../display/ToolPage.svelte'
   import { buildFileTree } from '$lib/tree/filetree'
   import { ui } from '$lib/app/ui.svelte'
   import { app } from '$lib/app/app.svelte'
-  import { DEFAULT_EXISTING, EXISTING_CHOICES, groupKinds } from '$lib/collection/importkinds'
-  import { allDuplicateOptions, changesExisting, duplicateNote, duplicateOptions, duplicatesByRel, groupFiles, importLabel, previewState, supportingFiles, type ExistingMode } from '$lib/collection/importpreview'
+  import { DEFAULT_EXISTING, EXISTING_CHOICES, kindMarks } from '$lib/collection/importkinds'
+  import { allDuplicateOptions, changeCounts, changesExisting, duplicateNote, duplicateOptions, duplicatesByRel, groupFiles, importLabel, previewState, supportingFiles, type ExistingMode, type PreviewEntry } from '$lib/collection/importpreview'
   import { nodeById, collectionRoot, firstOfKind } from '$lib/tree/treewalk'
 
   // The preview is of the source chosen or pasted: it appears by itself a moment after the source, the kind, the
@@ -30,6 +34,7 @@
   let showItems = $state(true)
   let pasteBox = $state<HTMLTextAreaElement>()
   let pasteHint = $state('')
+  let boxWanted = $state(false) // the box to paste into, when the clipboard cannot be read
   const shown = $derived(view ? previewState(view) : 'waiting')
   const groups = $derived(groupFiles(view?.files ?? [], existing as ExistingMode))
   const supporting = $derived(supportingFiles(view?.files ?? []))
@@ -62,8 +67,9 @@
   )
 
   // The chooser the new-request and Save dialogs use: a collection, or a folder in it at any depth; it can make both.
-  function chooseTarget() {
+  function chooseTarget(make?: 'collection') {
     ui.place = {
+      make,
       title: 'Import into',
       action: 'Choose',
       tree: 'requests',
@@ -84,7 +90,41 @@
     file = ''
     overlay = ''
     pasteHint = ''
+    boxWanted = false
     ImportService.StartOver()
+  }
+
+  async function browse() {
+    const what = `Choose what to import`
+    try {
+      const picked = kind?.source === 'folder' ? await SystemService.PickFolder(what) : await SystemService.PickFile(what)
+      if (picked) file = picked
+    } catch {
+      // no dialogs in this build: the path is typed
+    }
+  }
+
+  // A file dropped here has a name and no path, so its text goes to Go, which recognises it by both.
+  let over = $state(false)
+  async function drop(e: DragEvent) {
+    e.preventDefault()
+    over = false
+    const dropped = e.dataTransfer?.files?.[0]
+    if (!dropped) return
+    try {
+      await ImportService.Drop(dropped.name, await dropped.text())
+    } catch (err) {
+      ui.toast(String((err as Error)?.message ?? err).replace(/^Error: /, ''), 'error')
+    }
+  }
+  const carriesFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files')
+  // A paste anywhere on the screen is the source, unless it goes into a box.
+  function pasteAnywhere(e: ClipboardEvent) {
+    if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable="true"]')) return
+    const text = e.clipboardData?.getData('text/plain')
+    if (!text || kind?.source === 'folder') return
+    e.preventDefault()
+    ImportService.SetPaste(text)
   }
 
   // The system clipboard, when the window may read it; otherwise the box takes a paste with the keyboard.
@@ -96,12 +136,18 @@
       pasteHint = 'The clipboard is empty.'
     } catch {
       pasteHint = 'This window may not read the clipboard: click in the box and paste with the keyboard.'
-      pasteBox?.focus()
+      boxWanted = true
+      queueMicrotask(() => pasteBox?.focus())
     }
   }
 
   const kind = $derived(view?.kinds.find((k) => k.id === view?.kind))
   const kindName = $derived(view?.detected ?? kind?.label ?? '')
+  const counts = $derived(changeCounts(view?.files ?? []))
+  const sourceName = $derived(view?.pasted ? 'Pasted text' : (view?.file.replace(/[/\\]+$/, '').split(/[/\\]/).pop() ?? ''))
+  const MARK: Record<string, { sign: string; tone: string }> = { new: { sign: '+', tone: 'var(--c-green)' }, differs: { sign: '~', tone: 'var(--c-amber)' }, same: { sign: '=', tone: 'var(--muted)' }, remove: { sign: '−', tone: 'var(--fail)' } }
+  const tickable = (kind: string) => kind === 'request' || kind === 'flow'
+  const unchanged = (e: PreviewEntry) => e.status === 'same' && !dupByRel.has(e.rel)
 
   // A path chosen in the dialog or typed goes to Go once typing pauses.
   let timer: ReturnType<typeof setTimeout>
@@ -112,191 +158,207 @@
   })
 </script>
 
+<!-- On the document, so it runs before the window's "this looks like a document" offer, which then leaves it alone. -->
+<svelte:document onpaste={pasteAnywhere} />
+<svelte:window ondragover={(e) => carriesFiles(e) && e.preventDefault()} ondrop={(e) => carriesFiles(e) && e.preventDefault()} />
+
 {#if view}
-  <ScreenPage width={860} column>
-    <p class="note">Import an API description or a collection from another tool. Choose or paste it and the preview shows what would be imported; nothing is written until you press Import.</p>
-    {#if view.pasted}
-      <div class="pasted">
-        <span>Importing the text you pasted.</span>
-        <Button variant="link" onclick={usePath}>Choose a file instead</Button>
-      </div>
-    {:else}
-      <PathField bind:value={file} kind={kind?.source === 'folder' ? 'folder' : 'file'} label={kind?.source === 'folder' ? 'Folder to import' : 'File to import, or an http(s) URL'} title="Choose what to import" />
-    {/if}
-    {#if kind?.source !== 'folder'}
-      <Field label="…or paste the text here (a document, a curl command, a .http file, a Mermaid flowchart)">
-        <textarea bind:this={pasteBox} value={view.paste} oninput={(e) => ImportService.SetPaste(e.currentTarget.value)} spellcheck="false" aria-label="Pasted text to import"></textarea>
-      </Field>
-      <div class="actions">
-        <Button small onclick={pasteFromClipboard}>Paste from clipboard</Button>
-        {#if view.paste}<Button small variant="ghost" onclick={usePath}>Clear the text</Button>{/if}
-        {#if pasteHint}<span class="muted" role="status">{pasteHint}</span>{/if}
-      </div>
-    {/if}
-    <div class="grid">
-      <Field label="Kind">
-        <Select value={view.kind} onchange={(e) => ImportService.SetKind(e.currentTarget.value)}>
-          {#each groupKinds(view.kinds) as g (g.title)}
-            <optgroup label={g.title}>{#each g.kinds as k (k.id)}<option value={k.id}>{k.label}</option>{/each}</optgroup>
-          {/each}
-        </Select>
-      </Field>
-      <div class="f"><span>Into</span>
-        <button type="button" class="choose" onclick={chooseTarget} title="Choose a collection or a folder in it, or make a new one" aria-label={`Import into: ${view.target || 'choose a place'}`}>
-          {view.target || 'Choose a collection…'}<span class="chev"><Icon name="chevd" size="xs" /></span>
-        </button>
-      </div>
-    </div>
+  <ToolPage title="Import" sub="Nothing is written until you press Import" tone="var(--c-teal)">
+    {#snippet actions()}
+      <Segmented label="Where to import" items={[{ id: 'into', label: `Into ${view!.target || '…'}`, title: 'Choose a collection or a folder in it' }, { id: 'new', label: 'New collection' }]} value="into" onpick={(v) => chooseTarget(v === 'new' ? 'collection' : undefined)} />
+    {/snippet}
 
-    {#if view.detected}<p class="note" role="status">Recognised {view.detected}: the kind is set to match. Change it above if that is wrong.</p>{/if}
-    {#if kind?.overlay}
-      <Field label="Overlay (fixes applied before the import): file(s) or URL(s), separated by ;">
-        <TextInput bind:value={overlay} label="Overlay" oninput={() => ImportService.SetOverlay(overlay)} />
-      </Field>
-    {/if}
-
-    {#if shown === 'waiting'}
-      <p class="muted" role="status" data-testid="preview-waiting">{view.waiting || 'Reading the source in a moment…'}</p>
-    {:else if shown === 'reading'}
-      <p class="muted" role="status" data-testid="preview-reading">Reading the source…</p>
-    {:else if shown === 'failed'}
-      <div class="callout fail" role="alert" data-testid="preview-failed">
-        <div>
-          <strong>No preview: this cannot be imported as {kindName || 'this kind'}.</strong>
-          <div>{view.error}</div>
-          <div class="muted">Check that the kind above matches the source, then refresh.</div>
+    <div class="split s2">
+      <div class="col">
+        <div
+          class="drop big"
+          class:over
+          role="group"
+          aria-label="What to import"
+          ondragover={(e) => { if (!carriesFiles(e)) return; e.preventDefault(); over = true }}
+          ondragleave={() => (over = false)}
+          ondrop={drop}
+        >
+          <Tile icon="import" tone="var(--c-teal)" size={56} />
+          <h3>Drop a file here</h3>
+          {#if view.pasted}
+            <small>Importing the text you pasted.</small>
+            <Button variant="link" onclick={usePath}>Choose a file instead</Button>
+          {:else}
+            <small>or paste anywhere on this screen</small>
+            <input class="mono" bind:value={file} spellcheck="false" aria-label={kind?.source === 'folder' ? 'Folder to import' : 'File to import, or an http(s) URL'} placeholder={kind?.source === 'folder' ? '/path/to/folder' : 'https://api.example.com/openapi.yaml'} />
+          {/if}
+          {#if kind?.source !== 'folder' && (view.pasted || boxWanted)}
+            <details class="pasted" open={boxWanted}>
+              <summary>See or edit the text</summary>
+              <textarea bind:this={pasteBox} class="mono" value={view.paste} oninput={(e) => ImportService.SetPaste(e.currentTarget.value)} spellcheck="false" aria-label="Pasted text to import"></textarea>
+            </details>
+          {/if}
+          <div class="row">
+            <Button variant="primary" onclick={browse}><Icon name="folder" size="sm" />Browse…</Button>
+            {#if kind?.source !== 'folder'}<Button onclick={pasteFromClipboard}><Icon name="file" size="sm" />Paste</Button>{/if}
+          </div>
+          {#if pasteHint}<small role="status">{pasteHint}</small>{/if}
         </div>
-        <Button small onclick={() => ImportService.Preview()} disabled={view.previewing || !view.canPreview}>Refresh</Button>
-      </div>
-    {:else if shown === 'ready'}
-      <div class="head">
-        <h3>Preview <span class="muted">{view.summary}</span></h3>
-        <Button small onclick={() => ImportService.Preview()} disabled={view.previewing} title="Read the source again, for a file that changed">Refresh</Button>
-      </div>
-      <p class="note" data-testid="preview-into">{kindName} will be imported into <strong>{view.target}</strong>. Nothing has been written yet.</p>
-      {#if view.lossy.length}
-        <h4>What does not carry over</h4>
-        <ul>{#each view.lossy as l}<li>{l}</li>{/each}</ul>
-      {/if}
-      {#if duplicates.length > 1}
-        <Field label={`${duplicates.length} requests do what ones you have do`}>
-          <Select size="sm" label="What to do with all of them" value="" onchange={(ev) => { ImportService.SetActionAll(ev.currentTarget.value); ev.currentTarget.value = '' }}>
-            <option value="">Choose for all…</option>
-            {#each allDuplicateOptions as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
-          </Select>
-        </Field>
-      {/if}
-      {#each groups as g (g.kind)}
-        <h4>{g.title} ({g.entries.length})</h4>
-        <ul class="entries" aria-label={g.title}>
-          {#each g.entries as e (e.path)}
-            {@const dup = dupByRel.get(e.rel)}
-            <li>{#if e.verb}<Verb verb={e.verb} />{/if}<span class="ename">{e.name}</span><span class="epath">{e.path}</span><span class="enote {e.tone}">{e.note}</span>
-              {#if dup}
-                <div class="dup">
-                  <span class="dupnote"><Icon name="alert" size="xs" /> {duplicateNote(dup)}</span>
-                  <Select size="sm" label="What to do with {e.name}" value={dup.action} onchange={(ev) => ImportService.SetAction(dup.rel, ev.currentTarget.value)}>
-                    {#each duplicateOptions(dup) as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
-                  </Select>
-                </div>
-              {/if}
-            </li>
+
+        <div class="srcs" role="group" aria-label="Kind of source">
+          {#each kindMarks(view.kinds) as k (k.id)}
+            <button type="button" style:--c={k.tone} class:sel={view.kind === k.id} aria-pressed={view.kind === k.id} title="Read the source as {k.label}" onclick={() => ImportService.SetKind(k.id)}><Icon name={k.icon} size="xs" />{k.label}</button>
           {/each}
-        </ul>
-      {/each}
-      {#if groups.length === 0}<p class="muted">The source makes no requests or flows.</p>{/if}
-      {#if view.items.length}
-        <h4><button class="link" onclick={() => (showItems = !showItems)}><Icon name={showItems ? 'chevd' : 'chevr'} size="xs" /> Report ({view.items.length})</button></h4>
-        {#if showItems}
-          {#each view.items as it}
-            <div class="item" class:skipped={it.skipped}>
-              <strong>{it.name}</strong>{#if it.skipped}<span class="tag">cannot be imported</span>{/if}
-              {#each it.problems as p}
-                <div class="prob {p.severity}">{p.text}{#if p.where}{' '}<span class="muted">({p.where})</span>{/if}{#if p.hint}<div class="muted">{p.hint}</div>{/if}
-                  {#if p.excerpt?.length}<pre>{p.excerpt.join('\n')}</pre>{/if}</div>
-              {/each}
-            </div>
-          {/each}
+        </div>
+
+        {#if kind?.overlay}
+          <details>
+            <summary>Overlay: fixes applied before the import</summary>
+            <Field label="File or URL, several separated by ;">
+              <TextInput bind:value={overlay} label="Overlay" oninput={() => ImportService.SetOverlay(overlay)} />
+            </Field>
+          </details>
         {/if}
-      {/if}
-      <details use:folding class="all">
-        <summary>All {view.files.length} files{supporting.length ? `, including ${supporting.length} that support the import` : ''}</summary>
-        <div class="files"><FileTree nodes={fileTree} /></div>
-      </details>
-      {#if view.existing}
-        <Field label={`${view.existing} file(s) already exist`}>
-          <Select bind:value={existing}>
-            {#each EXISTING_CHOICES as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
-          </Select>
-        </Field>
-      {/if}
-      <div class="actions">
-        <Button variant="primary" disabled={!view.canImport} onclick={doImport}>
-          {importLabel(view.files, existing as ExistingMode, view.skipped, duplicates)}
-        </Button>
       </div>
-    {:else}
-      <div class="callout" class:ok={view.wrote > 0} class:warn={view.wrote === 0} role="status" data-testid="import-result">
-        <div>
-          <strong>{view.done}</strong>
-          {#if view.notes.length}<ul class="notes">{#each view.notes as n}<li>{n}</li>{/each}</ul>{/if}
-          {#if view.details.length}<ul class="details">{#each view.details as d}<li>{d}</li>{/each}</ul>{/if}
-          {#if view.notice}<div class="muted">{view.notice}</div>{/if}
-        </div>
-        {#if view.undoable}<Button small onclick={() => ImportService.Undo()} title="Put back what was replaced and take away the versions that were added">Undo</Button>{/if}
-      </div>
-      <div class="actions">
-        {#if firstRequest}<Button variant="primary" onclick={() => app.open(firstRequest!)}>Open {firstRequest.label}</Button>{/if}
-        <Button onclick={() => app.openScreen('screen:manager', 'Collections')}>Collections</Button>
-        <Button onclick={startOver}>Import something else</Button>
-      </div>
-    {/if}
-  </ScreenPage>
+
+      <section class="card" aria-label="Preview">
+        {#if shown === 'waiting'}
+          <p class="muted" role="status" data-testid="preview-waiting">{view.waiting || 'Reading the source in a moment…'}</p>
+        {:else if shown === 'reading'}
+          <p class="muted" role="status" data-testid="preview-reading">Reading the source…</p>
+        {:else if shown === 'failed'}
+          <div class="banner bad" role="alert" data-testid="preview-failed">
+            <Icon name="alert" size="sm" />
+            <div>
+              <strong>No preview: this cannot be imported as {kindName || 'this kind'}.</strong>
+              <div>{view.error}</div>
+              <div class="muted small">Check that the kind picked on the left matches the source, then refresh.</div>
+            </div>
+          </div>
+          <div class="row end"><Button small onclick={() => ImportService.Preview()} disabled={view.previewing || !view.canPreview}>Refresh</Button></div>
+        {:else if shown === 'ready'}
+          <div class="row between">
+            <h3 class="source">{sourceName}</h3>
+            {#if view.detected}<Pill tone="var(--c-green)" icon="check" title={`Recognised ${view.detected}: the kind is set to match`}>{view.detected}</Pill>{:else}<Pill tone="var(--muted)">{kindName}</Pill>{/if}
+          </div>
+          <div class="stats mini">
+            <Stat value={String(counts.fresh)} label="new" tone="var(--c-green)" />
+            <Stat value={String(counts.changed)} label="changed" tone="var(--c-amber)" />
+            <Stat value={String(counts.same)} label="same" tone="var(--muted)" />
+          </div>
+          {#if view.lossy.length}
+            <div class="banner warn">
+              <div><strong>What does not carry over</strong><ul>{#each view.lossy as l}<li>{l}</li>{/each}</ul></div>
+            </div>
+          {/if}
+          {#if duplicates.length > 1}
+            <Field label={`${duplicates.length} requests do what ones you have do`}>
+              <Select size="sm" label="What to do with all of them" value="" onchange={(ev) => { ImportService.SetActionAll(ev.currentTarget.value); ev.currentTarget.value = '' }}>
+                <option value="">Choose for all…</option>
+                {#each allDuplicateOptions as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+              </Select>
+            </Field>
+          {/if}
+          <div class="list">
+            {#each groups as g (g.kind)}
+              {#if groups.length > 1}<h4>{g.title} ({g.entries.length})</h4>{/if}
+              <ul class="tree" aria-label={g.title}>
+                {#each g.entries as e (e.path)}
+                  {@const dup = dupByRel.get(e.rel)}
+                  <li>
+                    <div class="entry" title={e.name}>
+                      {#if tickable(g.kind)}
+                        <Checkbox label="Import {e.name}" checked={!e.left && !unchanged(e)} disabled={unchanged(e)} onchange={(on) => ImportService.SetLeftOut(e.rel, !on)} />
+                      {/if}
+                      <b class="sign" style:color={MARK[e.status]?.tone} title={e.note}>{MARK[e.status]?.sign}</b>
+                      {#if e.verb}<Verb verb={e.verb} short />{/if}
+                      <span class="path mono">{e.path}</span>
+                      {#if e.status !== 'new' && e.status !== 'same'}<span class="note {e.tone}">{e.note}</span>{/if}
+                    </div>
+                    {#if dup}
+                      <div class="dup">
+                        <span class="dupnote"><Icon name="alert" size="xs" /> {duplicateNote(dup)}</span>
+                        <Select size="sm" label="What to do with {e.name}" value={dup.action} onchange={(ev) => ImportService.SetAction(dup.rel, ev.currentTarget.value)}>
+                          {#each duplicateOptions(dup) as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+                        </Select>
+                      </div>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/each}
+            {#if groups.length === 0}<p class="muted">The source makes no requests or flows.</p>{/if}
+          </div>
+          {#if view.items.length}
+            <div>
+              <Button variant="link" aria-expanded={showItems} onclick={() => (showItems = !showItems)}><Icon name={showItems ? 'chevd' : 'chevr'} size="xs" /> Report ({view.items.length})</Button>
+              {#if showItems}
+                {#each view.items as it}
+                  <div class="item" class:skipped={it.skipped}>
+                    <strong>{it.name}</strong>{#if it.skipped}<span class="tag">cannot be imported</span>{/if}
+                    {#each it.problems as p}
+                      <div class="prob {p.severity}">{p.text}{#if p.where}{' '}<span class="muted">({p.where})</span>{/if}{#if p.hint}<div class="muted">{p.hint}</div>{/if}
+                        {#if p.excerpt?.length}<pre>{p.excerpt.join('\n')}</pre>{/if}</div>
+                    {/each}
+                  </div>
+                {/each}
+              {/if}
+            </div>
+          {/if}
+          <details use:folding class="all">
+            <summary>All {view.files.length} files{supporting.length ? `, including ${supporting.length} that support the import` : ''}</summary>
+            <div class="files"><FileTree nodes={fileTree} /></div>
+          </details>
+          {#if view.existing}
+            <Field label={`${view.existing} file(s) already exist`}>
+              <Select bind:value={existing}>
+                {#each EXISTING_CHOICES as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+              </Select>
+            </Field>
+          {/if}
+          <div class="row end">
+            <Button variant="ghost" onclick={() => ImportService.Preview()} disabled={view.previewing} title="Read the source again, for a file that changed">Refresh</Button>
+            <Button variant="primary" disabled={!view.canImport} onclick={doImport}><Icon name="import" size="sm" />{importLabel(view.files, existing as ExistingMode, view.skipped, duplicates)}</Button>
+          </div>
+        {:else}
+          <div class="banner {view.wrote > 0 ? 'ok' : 'warn'}" role="status" data-testid="import-result">
+            <Icon name={view.wrote > 0 ? 'check' : 'alert'} size="sm" />
+            <div>
+              <strong>{view.done}</strong>
+              {#if view.notes.length}<ul>{#each view.notes as n}<li>{n}</li>{/each}</ul>{/if}
+              {#if view.details.length}<ul class="muted">{#each view.details as d}<li>{d}</li>{/each}</ul>{/if}
+              {#if view.notice}<div class="muted">{view.notice}</div>{/if}
+            </div>
+          </div>
+          <div class="row wrap">
+            {#if view.undoable}<Button onclick={() => ImportService.Undo()} title="Put back what was replaced and take away the versions that were added">Undo</Button>{/if}
+            <span class="grow"></span>
+            <Button onclick={() => app.openScreen('screen:manager', 'Collections')}>Collections</Button>
+            <Button onclick={startOver}>Import something else</Button>
+            {#if firstRequest}<Button variant="primary" onclick={() => app.open(firstRequest!)}>Open {firstRequest.label}</Button>{/if}
+          </div>
+        {/if}
+      </section>
+    </div>
+  </ToolPage>
 {/if}
 
 <style>
-  .note { color: var(--muted); margin: 0; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
-  .f { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
-  .choose { min-height: var(--ctl-h); display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5) var(--sp-2); font: inherit; }
-  .choose:hover { border-color: var(--accent); }
-  .chev { display: inline-flex; color: var(--muted); }
-  .pasted { display: flex; align-items: center; gap: var(--sp-2); }
-  textarea { min-height: 90px; font: var(--fs-sm) var(--mono); resize: vertical; }
-  .actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-3); }
-  .link { display: inline-flex; align-items: center; gap: var(--sp-1); background: none; border: 0; color: var(--text); padding: 0; font: inherit; font-weight: var(--fw-strong); }
-  h3 { margin: 0; }
-  h4 { margin: var(--sp-2) 0 var(--sp-0-5); font-size: var(--fs-sm); }
-  .muted { color: var(--muted); font-weight: var(--fw-normal); font-size: var(--fs-sm); }
-  .callout { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
-  .callout.fail { background: var(--fail-t); border-color: var(--fail); }
-  .callout.ok { background: var(--ok-t); border-color: var(--ok); }
-  .callout.warn { background: var(--warn-t); border-color: var(--warn); }
-  .notes { margin: var(--sp-1) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); color: var(--text); }
-  .details { margin: var(--sp-1) 0 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); color: var(--muted); }
-  ul { margin: 0; padding-left: calc(var(--sp-4) + var(--sp-0-5)); color: var(--muted); font-size: var(--fs-sm); }
-  ul.entries { list-style: none; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); }
-  /* Four columns: the method (a request has one, a flow none), the name, the path and the note. The name keeps column 2
-     so a flow lines up with the requests.
-     Before: three columns for four items, so the method chip took the name's wide column and the note wrapped below. */
-  .entries li { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.4fr) auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) var(--sp-2-5); border-top: 1px solid var(--line); color: var(--text); }
-  .entries li:first-child { border-top: 0; }
-  .ename { grid-column: 2; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
-  .epath { font: var(--fs-sm) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-  .enote { font-size: var(--fs-sm); white-space: nowrap; }
-  /* A request the collection has: what it duplicates, and the choice, under the request's own columns. */
-  .dup { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+  .drop input { width: 100%; }
+  .pasted { width: 100%; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 90px; font: var(--fs-sm) var(--mono); resize: vertical; }
+  .source { overflow-wrap: anywhere; }
+  ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); }
+  ul.tree { list-style: none; margin: 0; padding: 0; }
+  .tree li { border-bottom: 1px solid var(--line); }
+  .entry { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-1); }
+  .sign { width: 1ch; flex: none; }
+  .path { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .note { font-size: var(--fs-sm); color: var(--muted); }
+  .note.warn { color: var(--warn); }
+  .dup { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding: 0 var(--sp-1) var(--sp-1-5) var(--sp-5); }
   .dupnote { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--warn); font-size: var(--fs-sm); }
-  .enote.ok { color: var(--ok); }
-  .enote.warn { color: var(--warn); }
-  .enote.muted { color: var(--muted); }
   .item { border-left: 2px solid var(--line); padding: var(--sp-0-5) var(--sp-2-5); margin: var(--sp-1) 0; font-size: var(--fs-sm); }
   .item.skipped { border-color: var(--fail); }
-  .tag { margin-left: var(--sp-2); color: var(--fail-text); font-size: var(--fs-sm); }
+  .tag { margin-left: var(--sp-2); color: var(--fail-text); }
   .prob.error { color: var(--fail-text); }
   .prob.warning { color: var(--warn); }
   pre { margin: var(--sp-0-5) 0; font: var(--fs-sm) var(--mono); white-space: pre-wrap; }
-  .all summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
   .files { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5) var(--sp-2-5); margin-top: var(--sp-1); }
 </style>

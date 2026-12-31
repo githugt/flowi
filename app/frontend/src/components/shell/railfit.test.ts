@@ -13,7 +13,8 @@ describe('the folded rail in a short window', () => {
 describe('the toasts', () => {
   it('Given a toast Then it sits above the footer, in the middle, clear of the zoom controls at the right', () => {
     // Before: bottom 16px, right 16px: over the footer's tabs and the canvas's zoom bar.
-    expect(toasts).toContain('bottom: calc(var(--footer-h, 0px) + 16px)')
+    // --dock-h is a flow's run dock: a toast covered its past runs.
+    expect(toasts).toContain('bottom: calc(var(--footer-h, 0px) + var(--dock-h, 0px) + 16px)')
     expect(toasts).toContain('left: 50%')
     expect(toasts).not.toContain('right: 16px')
     expect(footer).toContain("'--footer-h'")

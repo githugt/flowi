@@ -385,3 +385,28 @@ describe('the cards of the home page', () => {
     expect(style(home)).toContain('animation-delay: calc(var(--i, 0) * var(--t-stagger)); animation-fill-mode: backwards;')
   })
 })
+
+// Before: the press put the class "ring" on a clicked button, which the tool pages style as a donut chart (toolkit.css):
+// the button turned into the chart's grey, with its centre disc as a filled oval over the label.
+describe('the class names the press of a key puts on a button', () => {
+  const press = readFileSync(new URL('../ui/press.ts', import.meta.url), 'utf8')
+  const styles = import.meta.glob(['../../*.css', '../../**/*.svelte'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+  it('are styled by nothing but the key', () => {
+    const names = [...new Set([...press.matchAll(/classList\.add\('([^']+)'\)/g)].map((m) => m[1]))]
+    const clashes: string[] = []
+    for (const [file, text] of Object.entries(styles)) {
+      const css = file.endsWith('.css') ? readFileSync(new URL(file, import.meta.url), 'utf8') : (text.match(/<style[^>]*>[\s\S]*<\/style>/)?.[0] ?? '')
+      for (const name of names) {
+        for (const [selector] of css.matchAll(new RegExp(`[^{};]*\\.${name}(?![\\w-])[^{};]*\\{`, 'g'))) {
+          if (!selector.includes('button.key')) clashes.push(`${file}: ${selector.trim()}`)
+        }
+      }
+    }
+
+    expect(clashes).toEqual([])
+    // what was looked at: both names, and the stylesheet the clash was in
+    expect(names).toEqual(['key-down', 'key-ring'])
+    expect(Object.keys(styles).some((f) => f.endsWith('toolkit.css'))).toBe(true)
+  })
+})

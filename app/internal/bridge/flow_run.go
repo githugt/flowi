@@ -192,7 +192,9 @@ type HistoryRow struct {
 	Label  string `json:"label"`
 	Status string `json:"status"`
 	Failed bool   `json:"failed"` // vm.IsFailedStatus(Status)
-	ID     string `json:"id"`
+	// Unsettled says the run neither passed nor failed: vm.IsUnsettledStatus(Status).
+	Unsettled bool   `json:"unsettled"`
+	ID        string `json:"id"`
 	// Counted says the run is a run of the flow itself, not a part of it or a check: only those can be the last green
 	// run a failed one is compared with.
 	Counted bool `json:"counted"`
@@ -707,7 +709,7 @@ func historyOf(h *vm.RunHistory) []HistoryRow {
 	now := time.Now()
 	for i, r := range h.Runs() {
 		row := h.Row(i, now)
-		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), ID: r.ID, Counted: r.Counted(),
+		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), Unsettled: vm.IsUnsettledStatus(r.Status), ID: r.ID, Counted: r.Counted(),
 			Day: row.Day, Clock: row.Clock, Took: row.Took, Ms: row.Ms, Env: r.Env, Source: row.Source, Who: row.Who, Note: row.Note, Short: row.Short, Title: row.Title, FailedStep: row.FailedStep, At: row.At, Of: row.Of, Owed: r.Owed})
 	}
 	return out

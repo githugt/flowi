@@ -5,6 +5,7 @@ package bridge_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -20,13 +21,14 @@ type memoryLedger struct {
 	entries []flowi.LedgerEntry
 	cleaned flowi.FlowTarget
 	run     string
+	only    []int
 	result  flowi.CleanupResult
 	err     error
 }
 
 func (m *memoryLedger) Ledger(model.ID) ([]flowi.LedgerEntry, error) { return m.entries, m.err }
-func (m *memoryLedger) CleanUp(_ context.Context, t flowi.FlowTarget, run string) (flowi.CleanupResult, error) {
-	m.cleaned, m.run = t, run
+func (m *memoryLedger) CleanUpOnly(_ context.Context, t flowi.FlowTarget, run string, only []int) (flowi.CleanupResult, error) {
+	m.cleaned, m.run, m.only = t, run, only
 	return m.result, m.err
 }
 
@@ -79,9 +81,10 @@ func TestLedgerService_Clean_Given_a_run_Then_it_names_the_collection_flow_and_r
 	m := &memoryLedger{result: flowi.CleanupResult{Removed: 2, Failed: 1, Skipped: 1, Problems: []string{"o-9: the server answered 500"}}}
 	app := ledgerApp(t, m)
 
-	got := app.Ledger().Clean("C1", "F1", "r2")
+	// Before: a run's leftovers could only be removed all at once.
+	got := app.Ledger().Clean("C1", "F1", "r2", []int{1})
 
-	if m.cleaned.Collection != "C1" || m.cleaned.Flow != "F1" || m.run != "r2" {
+	if m.cleaned.Collection != "C1" || m.cleaned.Flow != "F1" || m.run != "r2" || !slices.Equal(m.only, []int{1}) {
 		t.Errorf("asked for %+v %q", m.cleaned, m.run)
 	}
 	if got.Removed != 2 || got.Failed != 1 || got.Skipped != 1 || len(got.Problems) != 1 || got.Error != "" {
@@ -94,8 +97,8 @@ func TestLedgerService_Clean_Given_an_error_Then_it_comes_back_as_text_and_given
 	app := bridge.NewApp(&vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}, bridge.NewInlineActor(), (&published{}).emit)
 	app.Start(t.Context())
 
-	failed := failing.Ledger().Clean("C1", "F1", "r2")
-	without := app.Ledger().Clean("C1", "F1", "r2")
+	failed := failing.Ledger().Clean("C1", "F1", "r2", []int{0})
+	without := app.Ledger().Clean("C1", "F1", "r2", []int{0})
 
 	if failed.Error == "" || without.Error == "" || len(app.Ledger().State().Scopes) != 0 {
 		t.Fatalf("failed %+v without %+v", failed, without)

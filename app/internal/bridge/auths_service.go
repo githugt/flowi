@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -39,10 +41,22 @@ type AuthsView struct {
 
 // AuthsService adds, edits and deletes the named authentications of the
 // mounted collections.
-type AuthsService struct{ app *App }
+type AuthsService struct {
+	app *App
+	mu  sync.Mutex
+	// tested is the last test of each authentication this session, by key, kept only while what it tested is unchanged.
+	tested map[string]testedAuth
+}
+
+type testedAuth struct {
+	of    string // the block and environment that were tested
+	trial engine.FlowAuthTrial
+}
+
+func testedOf(a model.Auth, env string) string { return fmt.Sprintf("%v in %s", a, env) }
 
 func newAuthsService(a *App) *AuthsService {
-	s := &AuthsService{app: a}
+	s := &AuthsService{app: a, tested: map[string]testedAuth{}}
 	a.workspace.OnChange(func() { a.emit("auths", s.view()) })
 	return s
 }
@@ -207,6 +221,43 @@ func (s *AuthsService) Review(key, scheme string, values map[string]string, env 
 	return out
 }
 
+// AuthStatusView is whether one authentication would work now.
+type AuthStatusView struct {
+	Key   string `json:"key"`
+	State string `json:"state"` // ok, bad, warn or idle
+	Text  string `json:"text"`
+}
+
+// Status says for each authentication whether it would work in the chosen environment, without sending anything (see
+// vm.AuthStatus). It reads the vault, so it runs off the actor and may wait for the passphrase.
+func (s *AuthsService) Status() []AuthStatusView {
+	var auths []vm.NamedAuth
+	var env string
+	s.app.actor.Do(func() { auths, env = s.app.workspace.NamedAuths(), s.app.workspace.SelectedEnv() })
+	out := []AuthStatusView{}
+	if len(auths) == 0 {
+		return out
+	}
+	infos, err := s.app.backend.Secrets()
+	known := err == nil
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range auths {
+		key, in := namedAuthKey(a), env
+		if !known {
+			in = "" // the vault could not be read: say nothing about secrets rather than that they are missing
+		}
+		var trial *engine.FlowAuthTrial
+		if t, ok := s.tested[key]; ok && t.of == testedOf(a.Auth, env) {
+			trial = &t.trial
+		}
+		state, text := vm.AuthStatus(a.Auth, in, infos, trial, now)
+		out = append(out, AuthStatusView{Key: key, State: state, Text: text})
+	}
+	return out
+}
+
 // Preview is what the authentication in the form would add to a request, as an example: the lines with the values as
 // typed (a credential typed as text is hidden), so it follows the form before Save. It changes nothing.
 func (s *AuthsService) Preview(scheme string, values map[string]string) AuthPreviewView {
@@ -331,6 +382,7 @@ type FlowTrialItemView struct {
 // FlowTrialView is what trying a flow authentication found.
 type FlowTrialView struct {
 	OK      bool                `json:"ok"`
+	Proof   string              `json:"proof"` // what an OK trial showed: engine.ProofSignedIn, ProofBuilt or ProofSendOnly
 	Items   []FlowTrialItemView `json:"items"`
 	Expires string              `json:"expires"` // RFC 3339; "" when it is used until the server refuses it
 	Detail  string              `json:"detail"`  // what happened, in a sentence
@@ -340,9 +392,9 @@ type FlowTrialView struct {
 // tryTimeout bounds a trial: a sign-in that waits longer than this is not going to finish.
 const tryTimeout = 2 * time.Minute
 
-// Try runs the flow of the saved flow authentication key in environment env ("" for the selected one) and says what it
-// would put on a request, with the values masked. Nothing is sent and nothing is kept, so the next send signs in as it
-// would have. The flow makes the calls it makes. It runs off the actor, and may wait for the vault's passphrase.
+// Try tests the saved authentication key in environment env ("" for the selected one) and says what it would put on a
+// request, with the values masked. The request is not sent; an OAuth 2.0 block asks its token endpoint and a flow block
+// runs its flow, making the calls it makes. It runs off the actor, and may wait for the vault's passphrase.
 func (s *AuthsService) Try(key, env string) (FlowTrialView, error) {
 	var a vm.NamedAuth
 	var ok bool
@@ -361,7 +413,10 @@ func (s *AuthsService) Try(key, env string) (FlowTrialView, error) {
 	if err != nil {
 		return FlowTrialView{}, errors.New(vm.ErrorText(err))
 	}
-	out := FlowTrialView{OK: t.OK, Items: []FlowTrialItemView{}, Detail: t.Detail, TookMs: t.Took.Milliseconds()}
+	s.mu.Lock()
+	s.tested[key] = testedAuth{of: testedOf(a.Auth, env), trial: t}
+	s.mu.Unlock()
+	out := FlowTrialView{OK: t.OK, Proof: t.Proof, Items: []FlowTrialItemView{}, Detail: t.Detail, TookMs: t.Took.Milliseconds()}
 	if !t.Expires.IsZero() {
 		out.Expires = t.Expires.Format(time.RFC3339)
 	}

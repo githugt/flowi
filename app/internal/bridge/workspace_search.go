@@ -5,6 +5,8 @@ package bridge
 import (
 	"time"
 
+	"github.com/githugt/flowi/lib/model"
+
 	"github.com/githugt/flowi/app/internal/vm"
 )
 
@@ -39,8 +41,19 @@ func (s *WorkspaceService) SearchIndex() []SearchEntryView {
 	s.app.treeReady.wait()
 	out := []SearchEntryView{}
 	schedules := s.app.backend.Schedules() // off the actor: the library reads the schedule files
+	var collections []model.Collection
+	s.app.actor.Do(func() { collections = s.app.workspace.Collections() })
+	var notebooks []vm.SearchEntry
+	if s.app.notebooks != nil {
+		for _, c := range collections { // off the actor: the library reads the notebook files
+			list, _ := s.app.notebooks.NotebookList(c.Manifest.ID) // a collection whose folder cannot be read has none to show
+			for _, n := range list {
+				notebooks = append(notebooks, vm.NotebookEntry(c.Manifest.ID, c.Manifest.Name, n.Name))
+			}
+		}
+	}
 	s.app.actor.Do(func() {
-		for _, e := range s.app.workspace.SearchIndex(schedules) {
+		for _, e := range append(s.app.workspace.SearchIndex(schedules), notebooks...) {
 			v := SearchEntryView{
 				ID: e.ID, Kind: e.Kind, Title: e.Title, Method: e.Method, Type: e.Type, Status: e.Status, Tags: e.Tags, Where: e.Where,
 				Detail: e.Detail, Node: e.Node, Screen: e.Screen, ScreenLabel: e.ScreenLabel, Fields: []SearchFieldView{}, Body: e.Body, Uses: nonNil(e.Uses),

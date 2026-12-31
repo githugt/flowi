@@ -28,6 +28,16 @@ export function Save(scope, rows, dropComments) {
 }
 
 /**
+ * SecretState says how the secret a typed address or key reads stands: "found", "unset", "unknown", or "" when it reads
+ * none or the secrets cannot be listed.
+ * @param {string} value
+ * @returns {$CancellablePromise<string>}
+ */
+export function SecretState(value) {
+    return $Call.ByID(2957475399, value);
+}
+
+/**
  * State is every destination; it arrives again as the "destinations" event when the workspace reloads.
  * @returns {$CancellablePromise<$models.DestinationsView>}
  */

@@ -139,19 +139,13 @@
   const sections = $derived(offeredSections(allSections, { usedInFlow, hasOutcomes: (v.Outcomes?.length ?? 0) > 0, outcomesOpen: chosen === 'Outcomes' }))
   // The sections shown as tabs: what most sends need. The rest are under "More", in their usual order.
   const mainOf = $derived(view.sections.main)
-  // Simple shows the sections the send-and-check loop uses (Assert included), as words; everything else is under More. Advanced is the icon row it always was.
+  // Simple shows the sections the send-and-check loop uses (Assert included); Advanced shows every section. A tab always says
+  // its name, with no icon, so that more of them fit; what does not fit is under More, where each has its icon.
+  // Before: Advanced drew an icon for each and a name only for the open one, so most sections had to be guessed.
   const simpleMain = $derived(view.sections.simple)
-  const ICON_TAB_W = 37 // an icon tab and the gap after it
-  const LABEL_W = 90 // room for the open tab's name
   const MORE_W = 84 // the More button before it is measured
   const NAV_PAD = 22 // the row's padding and More's margin
-  // How many of n sections get a tab in a row navWidth wide; the rest need More beside them.
-  function tabsThatFit(navWidth: number, moreW: number, n: number): number {
-    const room = navWidth - NAV_PAD - LABEL_W
-    if (room >= n * ICON_TAB_W) return n
-    return Math.max(1, Math.floor((room - moreW) / ICON_TAB_W))
-  }
-  // As many sections as fit are icon tabs: what most sends need first, then the rest in their usual
+  // As many sections as fit are tabs: what most sends need first, then the rest in their usual
   // order. The others are under More, at the end of the row. The open section always has a tab.
   const ordered = $derived.by(() => {
     const main = app.advanced ? mainOf : simpleMain
@@ -168,38 +162,38 @@
   // The height of the response under the request, when it goes there.
   let belowHeight = $state(320)
   let moreWidth = $state(0)
-  // Simple names five sections (as words: its tabs have no icons), and Advanced every one (as icons); either gets as many tabs as the row
-  // holds and the rest go under More.
-  // Before: Simple always drew its five with their words, so in a narrow pane Assertions ran out of the row and could not be reached.
   // A gRPC request's message is its Body and what it waits for is a Stream.
   const titleOf = (s: string) => sectionTitle(view.kind, s)
-  const simpleTabs = $derived(simpleMain.filter((x) => sections.includes(x)))
-  const SIMPLE_CHAR_W = 7 // a letter of a tab's word, and
-  const SIMPLE_TAB_PAD = 28 // its padding and the gap after it
-  function simpleThatFit(room: number, names: string[]): number {
+  const CHAR_W = 6.8 // a letter of a tab's name,
+  const PAD_W = 22 // its padding and the gap after it,
+  const COUNT_W = 22 // and its count
+  const widthOf = (s: string) => titleOf(s).length * CHAR_W + PAD_W + (counts[s] ? COUNT_W : 0)
+  // How many of the sections, from the first, get a tab in room px; at least one.
+  function howMany(names: string[], room: number): number {
     let used = 0
     let n = 0
     for (const name of names) {
-      used += name.length * SIMPLE_CHAR_W + SIMPLE_TAB_PAD
+      used += widthOf(name)
       if (used > room) break
       n++
     }
     return Math.max(1, n)
   }
-  const fitting = $derived(app.advanced ? tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length) : simpleThatFit(navWidth - NAV_PAD - (moreWidth || MORE_W), simpleTabs.map(titleOf)))
   // The rarely used sections (Variables, Settings, Hooks, Schema, Cookies) are under More, after the others, below a rule.
   // Before: they were behind an Advanced button of their own that opened a second row, and More was a second place to look.
   const tabbable = $derived(ordered)
   const mainSecs = $derived.by(() => {
-    const shown = tabbable.slice(0, fitting)
-    if (shown.includes(section) || !shown.length) return shown
-    if (!app.advanced) return [...shown, section]
-    return [...shown.slice(0, -1), section]
+    // Simple keeps More for everything outside its five; Advanced needs it only when a section does not fit.
+    const names = app.advanced ? tabbable : tabbable.filter((s) => simpleMain.includes(s))
+    const room = navWidth - NAV_PAD
+    const beside = moreWidth || MORE_W
+    const all = names.length === tabbable.length && howMany(names, room) === names.length && names.reduce((n, s) => n + widthOf(s), 0) <= room
+    const shown = names.slice(0, all ? names.length : howMany(names, room - beside))
+    if (shown.includes(section) || !section) return shown
+    // The open section always has a tab: it takes the room it needs from the last ones.
+    return [...names.slice(0, Math.min(shown.length, howMany(names, room - beside - widthOf(section)))), section]
   })
   const moreSecs = $derived(tabbable.filter((s) => !mainSecs.includes(s)))
-  // Advanced shows every tab's name when the row is wide enough for all of them, and only the open one's when it is not.
-  const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
-  const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
   const iconOf = (s: string) =>
     ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Connection: 'binding', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Fuzz: 'bug', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'codefile', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
@@ -802,7 +796,10 @@
       <div class="addrfield">
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
-        <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t })} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
+        <div class="channel">
+          <span aria-hidden="true">{view.async.channelLabel}</span>
+          <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t })} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
+        </div>
       </div>
       {@render tools('connect')}
       </div>
@@ -928,9 +925,8 @@
           <!-- Only the tabs scroll: a scrolling box would clip the More menu as well. -->
           <div class="sectabs" role="tablist" aria-label="Request sections" tabindex="-1" onkeydown={sectionKeys}>
           {#each mainSecs as sec}
-            <!-- Icons keep six tabs and More in a narrow pane; the open tab also shows its name, the others say it on hover. -->
             <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} style:--tone={sectionTone(sec)} onclick={() => (chosen = sec)}>
-              <Icon name={iconOf(sec)} size="md" />{#if section === sec || labelled}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
+              <span class="tname">{titleOf(sec)}</span>{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
             </button>
           {/each}
           </div>
@@ -1207,6 +1203,9 @@
   .tool :global(.iconbtn:hover:not(:disabled)) { color: var(--tone); background: var(--tone-t); }
   .url { flex: 1; min-width: 0; }
   .pick { display: flex; gap: var(--sp-1); padding-right: var(--sp-1-5); }
+  .channel { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; border-left: 1px solid var(--line); padding-left: var(--sp-2); }
+  .channel > span { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+  .channel > :global(:last-child) { flex: 1; min-width: 0; }
   .url2 { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1-5); }
   .url2 :global(input) { width: 100%; box-sizing: border-box; }
   .url :global(input) { width: 100%; box-sizing: border-box; }
@@ -1247,7 +1246,8 @@
      height of the area, instead of the request running off to the right where Send cannot be reached. */
   /* The response under the request: both stay on screen, and the request keeps some room however tall the response is set. */
   .panels.stacked { flex-direction: column; }
-  .panels.stacked > .left { width: auto !important; flex: 1 1 0; min-height: 0; border-right: 0; }
+  /* Stacked, the request keeps room for its tabs and a few lines of the body, not one or two. */
+  .panels.stacked > .left { width: auto !important; flex: 1 1 0; min-height: min(300px, 70%); border-right: 0; }
   .panels.stacked > .right { flex: none; max-height: calc(100% - 140px); }
   .left { flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   .right { flex: 1; min-height: 0; min-width: 0; }
@@ -1259,18 +1259,15 @@
   .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--sp-1-5); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: var(--sp-2) var(--sp-2-5) var(--sp-1-5); white-space: nowrap; }
   .cdot { position: absolute; top: 6px; right: 5px; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
   /* The badge sits on the icon's corner, so an icon-only tab keeps its width. */
-  .tabcount { position: absolute; top: 1px; right: -2px; min-width: 14px; margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-sm); line-height: 14px; }
-  .tab.on .tabcount { position: static; margin-left: var(--sp-0-5); }
+  .tabcount { min-width: 14px; margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-sm); line-height: 14px; }
   .tab:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--line); }
   .tab.on, .tab.on:hover:not(:disabled) { color: var(--text); border-bottom-color: var(--tone, var(--accent)); }
   /* The open section's own colour: its icon and its line. Sections without one keep the accent line and the grey icon. */
-  .tab.on :global(svg) { color: var(--tone, currentColor); }
   /* Simple: words, and the open one a filled shape rather than a thin underline. */
   /* The filled shape sits inside the bar, centred, at a fixed height. Before: the shape was the platform button's 32px minimum plus
      padding plus a 4px margin, taller than the 38px bar, so it stuck up over the row above. */
   :global(:root[data-view='simple']) .secnav, :global(:root[data-view='simple']) .sectabs { align-items: center; }
   :global(:root[data-view='simple']) .tab { height: calc(var(--tabbar-h) - 10px); min-height: 0; padding: 0 var(--sp-3); border-bottom: 0; border-radius: var(--r-sm); }
-  :global(:root[data-view='simple']) .tab :global(svg) { display: none; }
   :global(:root[data-view='simple']) .tab.on, :global(:root[data-view='simple']) .tab.on:hover:not(:disabled) { background: var(--tint-accent); font-weight: var(--fw-strong); }
   .more-secs { flex: none; margin: 0 0 var(--sp-1) auto; padding-left: var(--sp-1-5); }
   :global(:root[data-view='simple']) .more-secs { margin: 0 0 0 auto; }

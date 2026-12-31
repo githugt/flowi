@@ -16,14 +16,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
- * Clean removes what one run left, the last made first. It blocks until the removals are sent or time runs out.
+ * Clean removes the chosen entries of one run, the last made first. It blocks until the removals are sent or time runs
+ * out.
  * @param {string} scope
  * @param {string} flow
  * @param {string} run
+ * @param {number[]} only
  * @returns {$CancellablePromise<$models.LedgerCleanView>}
  */
-export function Clean(scope, flow, run) {
-    return $Call.ByID(1399999783, scope, flow, run).then(/** @type {($result: any) => any} */(($result) => {
+export function Clean(scope, flow, run, only) {
+    return $Call.ByID(1399999783, scope, flow, run, only).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType0($result);
     }));
 }

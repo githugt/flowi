@@ -111,7 +111,7 @@
   }
 </script>
 
-<ScreenPage width={980}>
+<ScreenPage width={980} title="Manage environments" sub="The targets your requests are sent to, and their groups.">
   <!-- What each does is its hover text. Before: a paragraph and three cards of explanation came before the environments. -->
   <div class="tools" role="group" aria-label="Things to do with environments">
     {#each envTools as t, i (t.id)}

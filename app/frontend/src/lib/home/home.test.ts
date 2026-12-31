@@ -11,7 +11,7 @@ describe('breakdownText', () => {
   })
 })
 
-const need = (id: string, patch: Partial<NeedsYouItem> = {}): NeedsYouItem => ({ id, kind: 'failed', level: 'fail', title: id, detail: '', at: '', schedule: '', node: '', run: '', env: '', missing: [], ...patch })
+const need = (id: string, patch: Partial<NeedsYouItem> = {}): NeedsYouItem => ({ id, kind: 'failed', level: 'fail', title: id, detail: '', at: '', schedule: '', node: '', notebook: '', run: '', env: '', missing: [], ...patch })
 
 describe('visibleNeeds and hiddenNeeds', () => {
   it('leaves out the dismissed items, keeps Go\'s order, and counts only dismissed items that are still true', () => {

@@ -113,16 +113,49 @@ export function renameTable(q: WorkbenchQuestion, from: string, to: string): Wor
   }
 }
 
-/** The responses that match what is typed, under their collection, in the order they came. */
-export function groupChoices(choices: WorkbenchChoice[], filter: string): { collection: string; choices: WorkbenchChoice[] }[] {
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
-  const groups = new Map<string, WorkbenchChoice[]>()
+/** The picker's scope that is not a collection: the requests that answered last (Go marks them), which it opens on. */
+export const RECENT = 'recent'
+
+/** The collections the choices come from, by name, each with how many it has: there may be many to look through. */
+export function choiceCollections(choices: WorkbenchChoice[]): { id: string; name: string; count: number }[] {
+  const found = new Map<string, { id: string; name: string; count: number }>()
   for (const c of choices) {
-    const text = `${c.request} ${c.path} ${c.collection} ${c.what}`.toLowerCase()
-    if (!words.every((w) => text.includes(w))) continue
-    groups.set(c.collection, [...(groups.get(c.collection) ?? []), c])
+    const at = found.get(c.collectionId)
+    if (at) at.count++
+    else found.set(c.collectionId, { id: c.collectionId, name: c.collection, count: 1 })
   }
-  return [...groups].map(([collection, list]) => ({ collection, choices: list }))
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** The choices to show: the recent ones, one collection's, or all (""), matching every word typed, the lists apart from
+ * the answers that are one row, which there is little to ask. Words typed under Recent look through everything, and so
+ * does Recent when nothing left to offer is recent. */
+export function pickerChoices(choices: WorkbenchChoice[], filter: string, scope: string): { lists: WorkbenchChoice[]; singles: WorkbenchChoice[] } {
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const recent = scope === RECENT && !words.length && choices.some((c) => c.recent)
+  const shown = choices.filter((c) => {
+    if (recent) return c.recent
+    if (scope && scope !== RECENT && c.collectionId !== scope) return false
+    const text = `${c.verb} ${c.request} ${c.path} ${c.collection} ${c.what} ${c.kept}`.toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+  return { lists: shown.filter((c) => c.rows > 1), singles: shown.filter((c) => c.rows <= 1) }
+}
+
+/** A cell that holds a list or an object, said in a few words; null for any other. */
+export function nestedCell(value: string): string | null {
+  if (!/^[[{]/.test(value)) return null
+  try {
+    const got: unknown = JSON.parse(value)
+    if (Array.isArray(got)) return got.length ? plural(got.length, 'item', 'items') : 'empty list'
+    if (got && typeof got === 'object') {
+      const n = Object.keys(got).length
+      return n ? plural(n, 'field', 'fields') : 'empty'
+    }
+  } catch {
+    // Text that only starts like JSON is shown as it is.
+  }
+  return null
 }
 
 export const rowCount = (n: number): string => plural(n, 'row', 'rows')
@@ -138,4 +171,57 @@ export function dropTable(q: WorkbenchQuestion, table: string): WorkbenchQuestio
     show: q.show.filter((s) => !gone(s.column)),
     sortBy: '',
   }
+}
+
+/** The question with one more condition, on the first column; unchanged when there is no column. */
+export function newCondition(q: WorkbenchQuestion, columns: ColumnOption[], column = columns[0]?.value): WorkbenchQuestion {
+  const on = columns.find((c) => c.value === column)
+  return on ? { ...q, where: [...q.where, { column: on.value, op: opsFor(on.kind)[0]!.id, value: '' }] } : q
+}
+
+/** The question grouped by one more column: the one named, else the first that is not a number. */
+export function newGroup(q: WorkbenchQuestion, columns: ColumnOption[], column?: string): WorkbenchQuestion {
+  const free = columns.filter((c) => !q.groupBy.includes(c.value))
+  // Rows are usually grouped by what many of them share (a status, a kind), not by the id that tells each apart.
+  const shared = () => free.find((c) => /(status|state|type|kind|category)$/i.test(c.value)) ?? free.find((c) => c.kind !== 'number' && !/(^|\.)id$/i.test(c.value)) ?? free[0]
+  const by = column ? free.find((c) => c.value === column) : shared()
+  return by ? { ...q, groupBy: [...q.groupBy, by.value] } : q
+}
+
+/** The question with one more thing shown. Beside a group a total is the likely thing; on its own, a column. */
+export function newShow(q: WorkbenchQuestion, columns: ColumnOption[]): WorkbenchQuestion {
+  const number = columns.find((c) => c.kind === 'number' && !/(^|[._])id$/i.test(c.value))
+  const next = q.groupBy.length ? (number ? { func: 'sum', column: number.value } : { func: 'count', column: '' }) : { func: '', column: columns[0]?.value ?? '' }
+  return { ...q, show: [...q.show, next] }
+}
+
+/** The column of the builder an answer's column came from: its own name, or "table_column" for a joined table's. */
+export function columnRef(name: string, from: string, columns: ColumnOption[]): ColumnOption | undefined {
+  return columns.find((c) => c.value === `${from}.${name}`) ?? columns.find((c) => c.value.replace('.', '_') === name)
+}
+
+/** A statement cut into its words of SQL (keyword) and the rest, to mark the words. Joined, it is the statement. */
+export function sqlParts(statement: string): { text: string; keyword: boolean }[] {
+  return statement
+    .split(/(\b(?:SELECT|FROM|LEFT JOIN|ON|WHERE|AND|GROUP BY|ORDER BY|AS|DESC|SUM|COUNT|AVG|MIN|MAX)\b)/g)
+    .map((text, i) => ({ text, keyword: i % 2 === 1 }))
+    .filter((p) => p.text)
+}
+
+/** For each column of some rows: the largest size of its numbers when it holds only numbers, else null. */
+export function numberColumns(rows: string[][], count: number): (number | null)[] {
+  return Array.from({ length: count }, (_, i) => {
+    const cells = rows.map((r) => r[i] ?? '').filter((c) => !isNull(c) && c !== '')
+    if (!cells.length || cells.some((c) => !Number.isFinite(Number(c)))) return null
+    return Math.max(...cells.map((c) => Math.abs(Number(c))))
+  })
+}
+
+/** The colour of a cell that says how something stands, for a column so named; '' for any other cell. */
+export function standingTone(column: string, value: string): string {
+  if (!/(^|_)(status|state)$/i.test(column) || isNull(value) || !value) return ''
+  if (/^(paid|ok|success|succeeded|active|done|completed|shipped|passed)$/i.test(value)) return 'var(--c-green)'
+  if (/^(open|pending|new|processing|waiting|draft)$/i.test(value)) return 'var(--c-amber)'
+  if (/^(failed|error|cancelled|canceled|refunded|rejected|expired)$/i.test(value)) return 'var(--c-pink)'
+  return 'var(--c-blue)'
 }

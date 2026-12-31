@@ -5,6 +5,7 @@
   import Verb from '../display/Verb.svelte'
   import Code from '../code/Code.svelte'
   import { previewInfluences } from '$lib/settings/appearancepreview'
+  import { optionLabel } from '$lib/settings/settingwords'
   import type { SettingView } from '$lib/app/types'
 
   let { all }: { all: SettingView[] } = $props()
@@ -27,7 +28,7 @@
     <p>This picture changes as you change these settings:</p>
     <ul>
       {#each influences as i (i.name)}
-        <li><span class="what">{i.label}</span> <span class="val">{i.value}</span> <span class="where">{i.where}</span></li>
+        <li><span class="what">{i.label}</span> <span class="val">{optionLabel(i.value)}</span> <span class="where">{i.where}</span></li>
       {/each}
     </ul>
     <p>Layout, Simple or Advanced, and animations change the window around it, not this picture.</p>

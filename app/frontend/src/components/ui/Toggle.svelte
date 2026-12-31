@@ -13,7 +13,7 @@
 </button>
 
 <style>
-  .toggle { display: inline-flex; align-items: center; gap: var(--sp-2); background: none; border: 0; padding: 0; font: inherit; color: var(--muted); }
+  .toggle { min-height: 24px; display: inline-flex; align-items: center; gap: var(--sp-2); background: none; border: 0; padding: 0; font: inherit; color: var(--muted); }
   .toggle.on { color: var(--text); }
   .toggle.ok.on { color: var(--ok); }
   .toggle:disabled { opacity: var(--op-disabled); }

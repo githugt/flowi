@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The choices of the guided builder, one line each: join, where, group by, show, sort. It changes a copy of the
+  // The choices of one step of the guided builder: join, where, group by, show or sort. It changes a copy of the
   // question and reports it; the screen has Go write the SQL and run it.
-  import { SHOWS, needsValue, opsFor, showColumns, type ColumnOption } from '$lib/collection/workbench'
+  import { SHOWS, needsValue, newCondition, newGroup, newShow, opsFor, showColumns, type ColumnOption } from '$lib/collection/workbench'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Select from '../ui/Select.svelte'
@@ -15,6 +15,7 @@
     sortable,
     onchange,
     onunjoin,
+    only,
   }: {
     question: WorkbenchQuestion
     tables: WorkbenchTable[]
@@ -24,6 +25,8 @@
     /** typing: a value is being typed, so the run can wait for a pause. */
     onchange: (next: WorkbenchQuestion, typing?: boolean) => void
     onunjoin: (table: string) => void
+    /** The step being changed. */
+    only: 'join' | 'where' | 'group' | 'show' | 'sort'
   } = $props()
 
   const at = <T,>(list: T[], i: number, item: T): T[] => list.map((v, k) => (k === i ? item : v))
@@ -32,24 +35,10 @@
   const earlier = (table: string) => columns.filter((c) => tables.findIndex((t) => c.value.startsWith(t.name + '.')) < tables.findIndex((t) => t.name === table))
   const own = (table: string) => tables.find((t) => t.name === table)?.columns ?? []
 
-  function addCondition() {
-    const first = columns[0]
-    if (first) onchange({ ...question, where: [...question.where, { column: first.value, op: opsFor(first.kind)[0].id, value: '' }] })
-  }
   function setColumn(i: number, column: string) {
     const c = question.where[i]
     const ops = opsFor(kindOf(column))
     onchange({ ...question, where: at(question.where, i, { column, op: ops.some((o) => o.id === c.op) ? c.op : ops[0].id, value: kindOf(column) === kindOf(c.column) ? c.value : '' }) })
-  }
-  function addGroup() {
-    const free = columns.find((c) => !question.groupBy.includes(c.value) && c.kind !== 'number') ?? columns.find((c) => !question.groupBy.includes(c.value))
-    if (free) onchange({ ...question, groupBy: [...question.groupBy, free.value] })
-  }
-  function addShow() {
-    // Beside a group a total is the likely thing; on its own, a column.
-    const number = columns.find((c) => c.kind === 'number' && !/(^|[._])id$/i.test(c.value))
-    const next = question.groupBy.length ? (number ? { func: 'sum', column: number.value } : { func: 'count', column: '' }) : { func: '', column: columns[0]?.value ?? '' }
-    onchange({ ...question, show: [...question.show, next] })
   }
   function setFunc(i: number, func: string) {
     const fit = showColumns(func, columns)
@@ -59,8 +48,9 @@
 </script>
 
 <div class="rows">
+  {#if only === 'join'}
   {#each question.joins as j, i (j.table)}
-    <div class="row" role="group" aria-label={`Join ${j.table}`}>
+    <div class="part" role="group" aria-label={`Join ${j.table}`}>
       <span class="key">Join</span>
       <div class="vals">
         <code>{j.table}</code>
@@ -79,8 +69,10 @@
     </div>
     {#if !j.left || !j.right}<p class="hint">Choose the two columns to match, or {j.table} is left out.</p>{/if}
   {/each}
+  {/if}
 
-  <div class="row" role="group" aria-label="Where">
+  {#if only === 'where'}
+  <div class="part" role="group" aria-label="Where">
     <span class="key">Where</span>
     <div class="stack">
       {#each question.where as c, i (i)}
@@ -104,11 +96,13 @@
           <IconButton icon="close" size="xs" label="Remove this condition" onclick={() => onchange({ ...question, where: without(question.where, i) })} />
         </div>
       {/each}
-      <div><Button variant="link" onclick={addCondition}>+ {question.where.length ? 'and' : 'condition'}</Button></div>
+      <div><Button variant="link" onclick={() => onchange(newCondition(question, columns))}>+ {question.where.length ? 'and' : 'condition'}</Button></div>
     </div>
   </div>
+  {/if}
 
-  <div class="row" role="group" aria-label="Group by">
+  {#if only === 'group'}
+  <div class="part" role="group" aria-label="Group by">
     <span class="key">Group by</span>
     <div class="vals">
       {#each question.groupBy as g, i (i)}
@@ -119,11 +113,13 @@
           <IconButton icon="close" size="xs" label="Stop grouping by this" onclick={() => onchange({ ...question, groupBy: without(question.groupBy, i) })} />
         </span>
       {/each}
-      <Button variant="link" onclick={addGroup}>+ group</Button>
+      <Button variant="link" onclick={() => onchange(newGroup(question, columns))}>+ group</Button>
     </div>
   </div>
+  {/if}
 
-  <div class="row" role="group" aria-label="Show">
+  {#if only === 'show'}
+  <div class="part" role="group" aria-label="Show">
     <span class="key">Show</span>
     <div class="stack">
       {#each question.show as s, i (i)}
@@ -141,12 +137,14 @@
       {/each}
       <div class="vals">
         {#if !question.show.length}<span class="muted">{question.groupBy.length ? 'the group and how many rows it has' : 'every column'}</span>{/if}
-        <Button variant="link" onclick={addShow}>+ column or total</Button>
+        <Button variant="link" onclick={() => onchange(newShow(question, columns))}>+ column or total</Button>
       </div>
     </div>
   </div>
+  {/if}
 
-  <div class="row" role="group" aria-label="Sort">
+  {#if only === 'sort'}
+  <div class="part" role="group" aria-label="Sort">
     <span class="key">Sort by</span>
     <div class="vals">
       <Select label="Column to sort by" value={question.sortBy} onchange={(e) => onchange({ ...question, sortBy: e.currentTarget.value })}>
@@ -160,11 +158,14 @@
       {/if}
     </div>
   </div>
+  {/if}
+
+
 </div>
 
 <style>
   .rows { display: flex; flex-direction: column; gap: var(--sp-2); }
-  .row { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: var(--sp-2); align-items: start; }
+  .part { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: var(--sp-2); align-items: start; }
   .key { color: var(--muted); font-size: var(--fs-sm); line-height: var(--ctl-h); }
   .stack { display: flex; flex-direction: column; gap: var(--sp-1-5); }
   .vals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-height: var(--ctl-h); }

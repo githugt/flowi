@@ -6,6 +6,9 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
@@ -36,6 +39,23 @@ type ManagerView struct {
 	Collections []CollectionView `json:"collections"`
 	Error       string           `json:"error,omitempty"`
 }
+
+// CollectionHealthView is what a collection's card shows beside its name.
+type CollectionHealthView struct {
+	Requests int `json:"requests"`
+	Flows    int `json:"flows"`
+	// Runs is the newest runs of the collection's flows, oldest first: p passed, f did not, n no run.
+	Runs  string `json:"runs"`
+	State string `json:"state"` // ok | changes | none | broken
+	Text  string `json:"text"`
+	Hint  string `json:"hint"`
+}
+
+// healthRuns is how many runs a card draws; flowRunsRead is how many of each flow's saved runs are read to find them.
+const (
+	healthRuns   = 8
+	flowRunsRead = 20
+)
 
 // ManagerService mounts, unmounts, relocates and creates collections.
 type ManagerService struct {
@@ -107,6 +127,47 @@ func (s *ManagerService) AllowSecretHost(host string) error {
 // OpenBundle opens a run bundle file as a collection whose runs play the recording back.
 func (s *ManagerService) OpenBundle(path string) error {
 	return s.settle(func(done func(error)) { s.vm.OpenBundleThen(path, done) })
+}
+
+// Health counts a collection's requests and flows, draws its latest runs and says how it stands with its kept API
+// description, without anyone pressing Check.
+func (s *ManagerService) Health(collection string) CollectionHealthView {
+	id := model.ID(collection)
+	// The library is read off the UI goroutine.
+	all := s.app.backend.Collections()
+	i := slices.IndexFunc(all, func(c model.Collection) bool { return c.Manifest.ID == id })
+	if i < 0 {
+		return CollectionHealthView{Runs: vm.RunPattern(nil, healthRuns), State: "none"}
+	}
+	c := all[i]
+	var runs []flowi.RunSummary
+	for _, f := range c.Flows {
+		runs = append(runs, s.app.backend.FlowRuns(flowi.FlowTarget{Collection: id, Flow: f.ID}, flowRunsRead)...)
+	}
+	kept, changes, unread := 0, 0, error(nil)
+	if s.app.specs != nil {
+		specs, err := s.app.specs.KeptSpecs(id)
+		kept, unread = len(specs), err
+		for _, k := range specs {
+			plan, err := s.app.specs.PreviewSpecUpdate(id, k.Name, nil) // plans only: nothing is written
+			if err != nil {
+				unread = err
+				continue
+			}
+			changes += vm.PlannedChanges(plan)
+		}
+	}
+	broken := map[string]bool{}
+	s.app.actor.Do(func() {
+		for _, p := range s.app.problems.Items() {
+			if p.Severity == "error" && strings.HasPrefix(p.File, c.Root+string(filepath.Separator)) {
+				broken[p.File] = true
+			}
+		}
+	})
+	standing := vm.StandingOf(kept, changes, len(broken), unread)
+	return CollectionHealthView{Requests: len(c.Requests), Flows: len(c.Flows), Runs: vm.RunPattern(runs, healthRuns),
+		State: standing.State, Text: standing.Text, Hint: standing.Hint}
 }
 
 // RepoAdvice says what to do about the generated files of a collection kept in a git repository (empty when

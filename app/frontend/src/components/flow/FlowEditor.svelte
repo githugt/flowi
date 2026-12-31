@@ -15,6 +15,8 @@
   import { openStepTarget } from '$lib/flow/opentarget'
   import RunExplainer from './RunExplainer.svelte'
   import PastRuns from './PastRuns.svelte'
+  import FlowDock from './FlowDock.svelte'
+  import { timelineRows } from '$lib/run/timeline'
   import TimingChart from './TimingChart.svelte'
   import { runTime } from '$lib/run/explainer'
   import { baselineIndex } from '$lib/run/lastgreen'
@@ -204,6 +206,8 @@
   const explaining = $derived(!embedded && !view.run.running && failedSteps.length > 0 && !!explainedRun && explainedAt >= 0)
   let inspection = $state<RunInspection | null>(null)
   let explainHidden = $state('')
+  const explainerShown = $derived(explaining && !!inspection && explainHidden !== explainedRun)
+  const timing = $derived(view.run.running ? [] : shown ? (shownRun?.timeline ?? []) : (view.run.timeline ?? []))
   let explainLatest = 0
   let listedFor = ''
   $effect(() => {
@@ -633,6 +637,20 @@
   <OutputDock {view} {step} {pinned} onpin={pin} saved={shown} />
 {/snippet}
 
+{#snippet why()}
+  {#if inspection}
+    <RunExplainer {node} run={shown ?? LIVE} {inspection} baselineLabel={greenRow ? runTime(greenRow) : ''} baselineId={greenRow?.id ?? ''} onshow={showStep} onrerun={rerunFromPanel} onopen={(step) => void openStepTarget(node, step)} onclose={() => (explainHidden = explainedRun)} />
+  {/if}
+{/snippet}
+
+{#snippet timingPanel()}
+  <TimingChart bars={timing} onselect={showStep} />
+{/snippet}
+
+{#snippet pastPanel()}
+  <PastRuns runs={historyRows} {shown} onpick={(id) => toggleShownRun(node, id)} />
+{/snippet}
+
 {#snippet rowPanel(row: string, close: () => void)}
   <RowEditor {view} {row} onclose={close} />
 {/snippet}
@@ -647,7 +665,7 @@
     {#if !embedded}<Chips {view} /><SkipChip {view} {editing} />{/if}
     {#if failedSteps.length && !view.run.running}
       <button class="failed" title="Show the step the run failed at" onclick={showFailure}><Icon name="close" size="xs" /> Failed at {failedSteps[0]}{failedSteps.length > 1 ? ` +${failedSteps.length - 1}` : ''}</button>
-      {#if inspection?.verdict.tally}<span class="tally">{inspection.verdict.tally}</span>{/if}
+      {#if inspection?.verdict.tally && !explainerShown}<span class="tally">{inspection.verdict.tally}</span>{/if}
       {#if !embedded && !shown}<Button small onclick={() => emit('run')}>Run again</Button>{/if}
     {/if}
     {#if !embedded}
@@ -656,7 +674,7 @@
     <span class="spacer"></span>
     {#if !embedded}
       <span class="live" role="status" aria-live="polite">{#if view.run.running}<span class="status"><Status tone="info" plain>Running…</Status></span>
-      {:else if view.run.summary && !view.run.error}<span class="status"><Status tone={failedSteps.length ? 'bad' : 'ok'} plain>{view.run.summary}</Status></span>{/if}</span>
+      {:else if view.run.summary && !view.run.error}<span class={failedSteps.length ? 'sr-only' : 'status'}><Status tone={failedSteps.length ? 'bad' : 'ok'} plain>{view.run.summary}</Status></span>{/if}</span>
       <RunMenu bind:this={runner} {view} disabled={!!shown} />
       <FlowTools {view} />
     {/if}
@@ -686,7 +704,7 @@
     </Banner>
   {/if}
   <!-- A run's error gets its own line: in the header it was cut to a few words. -->
-  {#if !embedded && !shown && view.run.error && !view.run.running && dismissedError !== view.run.error}
+  {#if !embedded && !shown && !explainerShown && view.run.error && !view.run.running && dismissedError !== view.run.error}
     <Banner tone="fail">
       <strong>Run failed.</strong> <Problem text={view.run.error ?? ""} />
       {#snippet actions()}
@@ -737,12 +755,10 @@
         </div>
       {/if}
     </div>
-    {#if !embedded && !view.run.running}<TimingChart bars={shown ? (shownRun?.timeline ?? []) : (view.run.timeline ?? [])} onselect={showStep} />{/if}
-    {#if explaining && inspection && explainHidden !== explainedRun}
-      <RunExplainer {node} run={shown ?? LIVE} {inspection} baselineLabel={greenRow ? runTime(greenRow) : ''} baselineId={greenRow?.id ?? ''} onshow={showStep} onrerun={rerunFromPanel} onopen={(step) => void openStepTarget(node, step)} onclose={() => (explainHidden = explainedRun)} />
-    {/if}
     <VarsBar vars={view.vars} onselect={showStep} />
-    {#if !embedded}<PastRuns runs={historyRows} {shown} onpick={(id) => toggleShownRun(node, id)} />{/if}
+    {#if !embedded}
+      <FlowDock why={explainerShown ? why : undefined} timing={timelineRows(timing).length > 1 ? timingPanel : undefined} runs={historyRows.some((r) => r.counted !== false) ? pastPanel : undefined} />
+    {/if}
     </div>
     <SidePanel {view} {editing} onaddinside={editing ? openPopupInto : undefined} />
   </div>
@@ -788,7 +804,8 @@
   .views { display: flex; margin-left: var(--sp-3); }
   .work[hidden] { display: none; }
   .center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
-  .canvas { flex: 1; min-height: 0; position: relative; }
+  /* The canvas keeps a height it can be read at; the run panel under it gives way first. */
+  .canvas { flex: 1 1 200px; min-height: 200px; position: relative; overflow: hidden; }
   .blank { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 420px; text-align: center; padding: var(--sp-4) var(--sp-6); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); display: flex; flex-direction: column; gap: var(--sp-2); }
   .blank p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
   .blank .row { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }

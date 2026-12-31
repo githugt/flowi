@@ -90,11 +90,11 @@
 @media (prefers-reduced-transparency: reduce) {
   .scrim { backdrop-filter: none !important; background: rgb(0 0 0 / 0.75) !important; }
 }
-/* The stacking order of what floats over the page, lowest first: a side panel peeking out and the context menu, dialogs, a dialog that opens over a dialog, then toasts and the help card, then what follows the pointer while dragging. Components name the layer; none picks a number. */
+/* The stacking order of what floats over the page, lowest first: a side panel peeking out and the context menu, dialogs, a dialog that opens over a dialog, then toasts and the help card, then what follows the pointer while dragging. Components name the layer; none picks a number. --z-lift is below them all: the Welcome screen's logo over the rows rising in under it. */
 /* While the flow canvas pans or zooms its cards lose their shadows: a filter repaints on every frame. */
 svg.view-moving * { filter: none !important; transition: none !important; }
 :root { --cv-xs: 11px; --cv-sm: 12px; --cv-md: 13px; --cv-lg: 14px; --cv-tile: 26px; } /* the canvas's type scale: card text is one of these four, and the one size of a title when zoomed out to a tile */
-:root { --z-handle: 5; --z-menu: 50; --z-modal: 60; --z-modal-above: 65; --z-top: 70; --z-popup: 72; --z-tip: 76; --z-drag-mark: 79; --z-drag: 80; --scrim: rgb(0 0 0 / 0.4); }
+:root { --z-lift: 1; --z-handle: 5; --z-menu: 50; --z-modal: 60; --z-modal-above: 65; --z-top: 70; --z-popup: 72; --z-tip: 76; --z-drag-mark: 79; --z-drag: 80; --scrim: rgb(0 0 0 / 0.4); }
 /* What a disabled control shows at: buttons, tabs and toggles one value, fields (whose value must stay readable) another; a busy one (loading) a third. */
 :root { --op-disabled: 0.4; --op-disabled-field: 0.55; --op-busy: 0.75; }
 /* Scales: every size, radius and gap in the components comes from these. Five type sizes, four radii. */
@@ -286,7 +286,8 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 :root[data-theme='high-contrast'], :root[data-theme='high-contrast'][data-send] { --on-accent: #000; --act-send: var(--accent); --act-receive: var(--accent); --act-both: var(--accent); --on-act: #000; --send-fill: var(--accent); --on-send: #000; --send-glow: transparent; --send-edge: inset 0 0 0 1px var(--text); }
 
 /* A key: a button with a raised edge that goes down when pressed, springs back and leaves a ring (lib/ui/press puts
-   .down and .ring on it, so a quick click is still seen). key-accent and key-send are the filled ones; key-lit is a
+   .key-down and .key-ring on it, so a quick click is still seen; the names are its own,
+   since another stylesheet's .ring turned a clicked button into a donut chart). key-accent and key-send are the filled ones; key-lit is a
    filled one that brings its own edge colour. It moves by `translate` and `scale`, so a component's `transform` stays.
    Before: the main buttons were flat blocks that only brightened, and a click barely showed. */
 :where(button.key) { position: relative; }
@@ -302,11 +303,11 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 :root button.key:is(.key-accent, .key-send, .key-lit):not(:disabled, .loading):hover { --key-wash: color-mix(in srgb, var(--text) 10%, transparent); --key-glow: var(--key-hover-glow); }
 :root button.key:not(:disabled):active { transform: none; }
 :root button.key.pressed:not(:disabled) { translate: 0 2px; box-shadow: inset 0 0 0 1px var(--accent); }
-:root button.key.key.down:not(:disabled) {
+:root button.key.key-down:not(:disabled) {
   translate: 0 var(--key-depth, 3px); scale: .96; transition: none;
   box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.35), inset 0 0 0 99px rgb(0 0 0 / 0.14), var(--key-edge, inset 0 0 0 1px var(--line));
 }
-button.key.ring::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 2px var(--key-ring, var(--accent)); animation: keyring var(--t-ping) var(--ease-out) forwards; }
+button.key.key-ring::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 2px var(--key-ring, var(--accent)); animation: keyring var(--t-ping) var(--ease-out) forwards; }
 :root button.key.key-send { --key-ring: var(--send-b); }
 @keyframes keyring { to { inset: -10px; opacity: 0; } }
 

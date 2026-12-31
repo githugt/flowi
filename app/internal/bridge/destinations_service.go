@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -44,6 +45,16 @@ type DestinationView struct {
 	Uses        []string `json:"uses"` // the flows with a Report step for it; filled in by State, ignored by Save
 	// Note is a warning about the row as it stands ("" for none); filled in by State, ignored by Save.
 	Note string `json:"note"`
+	// Flows counts the flows that report to it, and LastTest is how the last test sent from this window went (nil
+	// before one, or when the destination was changed since). Both are filled in by State, ignored by Save.
+	Flows    int                  `json:"flows"`
+	LastTest *DestinationLastTest `json:"lastTest"`
+}
+
+// DestinationLastTest is how the last test of a destination ended.
+type DestinationLastTest struct {
+	Sent    bool   `json:"sent"`
+	Problem string `json:"problem"`
 }
 
 // DestinationScopeView is the destinations of one collection.
@@ -70,10 +81,22 @@ type DestinationTestView struct {
 }
 
 // DestinationsService adds, edits, deletes and tests the destinations of the collections.
-type DestinationsService struct{ app *App }
+type DestinationsService struct {
+	app *App
+	// tested keeps how the last test of each destination went, for as long as the window is open. It is read while a
+	// view is built and written when a test ends, which are different goroutines.
+	mu     sync.Mutex
+	tested map[string]testedDestination
+}
+
+// testedDestination is a test's outcome with what was tested: a destination changed since has not been tested.
+type testedDestination struct {
+	of   model.Destination
+	went DestinationLastTest
+}
 
 func newDestinationsService(a *App) *DestinationsService {
-	s := &DestinationsService{app: a}
+	s := &DestinationsService{app: a, tested: map[string]testedDestination{}}
 	a.workspace.OnChange(func() { a.emit("destinations", s.view()) })
 	return s
 }
@@ -93,7 +116,9 @@ func (s *DestinationsService) view() DestinationsView {
 		}
 		scope := DestinationScopeView{Scope: string(c.Manifest.ID), Label: c.Manifest.Name, Destinations: []DestinationView{}, Requests: vm.DestinationRequests(c)}
 		for _, d := range c.Manifest.Destinations {
-			scope.Destinations = append(scope.Destinations, destinationView(d, vm.DestinationUses(c, d.Name)))
+			row := destinationView(d, vm.DestinationUses(c, d.Name))
+			row.Flows, row.LastTest = vm.DestinationFlows(c, d.Name), s.lastTest(c.Manifest.ID, d)
+			scope.Destinations = append(scope.Destinations, row)
 		}
 		v.Scopes = append(v.Scopes, scope)
 	}
@@ -143,8 +168,48 @@ func (s *DestinationsService) Test(scope, name string) DestinationTestView {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 	got, err := s.app.destinations.TestDestination(ctx, model.ID(scope), name, "")
+	out := DestinationTestView{Sent: got.Sent, Problem: got.Problem}
 	if err != nil {
-		return DestinationTestView{Problem: vm.ErrorText(err)}
+		out = DestinationTestView{Problem: vm.ErrorText(err)}
 	}
-	return DestinationTestView{Sent: got.Sent, Problem: got.Problem}
+	s.remember(model.ID(scope), name, out)
+	return out
+}
+
+// SecretState says how the secret a typed address or key reads stands: "found", "unset", "unknown", or "" when it reads
+// none or the secrets cannot be listed.
+func (s *DestinationsService) SecretState(value string) string {
+	secrets, err := s.app.backend.Secrets()
+	if err != nil {
+		return ""
+	}
+	return vm.SecretRefState(value, secrets)
+}
+
+// remember keeps how a test went against the destination as it was tested, and sends the screen the result.
+func (s *DestinationsService) remember(collection model.ID, name string, got DestinationTestView) {
+	s.app.actor.Do(func() {
+		for _, c := range s.app.workspace.Collections() {
+			if c.Manifest.ID != collection {
+				continue
+			}
+			if d, ok := c.Manifest.Destination(name); ok {
+				s.mu.Lock()
+				s.tested[string(collection)+"/"+name] = testedDestination{of: d, went: DestinationLastTest(got)}
+				s.mu.Unlock()
+				s.app.emit("destinations", s.view())
+			}
+		}
+	})
+}
+
+func (s *DestinationsService) lastTest(collection model.ID, d model.Destination) *DestinationLastTest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.tested[string(collection)+"/"+d.Name]
+	if !ok || t.of != d {
+		return nil
+	}
+	went := t.went
+	return &went
 }

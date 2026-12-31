@@ -12,8 +12,8 @@ vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async 
 // The Trash screen over a fake Go: what was deleted waits here, comes back with a word on where it lands, and goes for
 // good only after a question that says it cannot be undone.
 
-const item = (id: string, name: string, patch: Record<string, unknown> = {}) => ({ id, kind: 'request', name, path: `orders/${name}`, at: '2026-12-28 10:00', deleted: true, from: 'Shop', lands: 'Shop', landsNote: '', ...patch })
-const view = (items = [item('t1', 'Get orders')], error = ''): TrashView => ({ items, after: '', error })
+const item = (id: string, name: string, patch: Record<string, unknown> = {}) => ({ id, kind: 'request', name, path: `orders/${name}`, at: '2026-12-28 10:00', deleted: true, from: 'Shop', lands: 'Shop', landsNote: '', day: 'Today', where: 'Shop', what: String(patch.kind ?? 'request'), daysLeft: 29, left: 96, ...patch })
+const view = (items = [item('t1', 'Get orders')], error = ''): TrashView => ({ items, after: '', purge: '30 days', error })
 
 beforeEach(() => {
   fake.reset()
@@ -24,22 +24,25 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('the Trash screen: listing', () => {
-  it('Given deleted items When it opens Then each shows its kind, name, where it was and where it came from', async () => {
-    fake.answer('TrashService.State', () => view([item('t1', 'Get orders'), item('t2', 'Cart', { kind: 'flow', from: '' })]))
+  it('Given deleted items When it opens Then each shows its name, where it was, its kind and how long it has', async () => {
+    fake.answer('TrashService.State', () => view([item('t1', 'Get orders', { where: 'Shop › orders' }), item('t2', 'Cart', { kind: 'flow', from: '', where: 'Drafts', day: 'Earlier', daysLeft: 3 })]))
 
     render(TrashScreen)
 
     await screen.findByText('Get orders')
-    expect(screen.getByText('2 items')).toBeTruthy()
-    expect(screen.getByText('request')).toBeTruthy()
-    expect(screen.getByText('flow')).toBeTruthy()
-    expect(screen.getByText('from Shop')).toBeTruthy()
+    expect(screen.getByText('2 items · deleted for good after 30 days')).toBeTruthy()
+    expect(screen.getByText('Shop › orders · request')).toBeTruthy()
+    expect(screen.getByText('Drafts · flow')).toBeTruthy()
+    expect(screen.getByText('29d')).toBeTruthy()
+    expect(screen.getByText('3d')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Earlier' })).toBeTruthy()
   })
 
   it('Given one item When it opens Then the count is singular', async () => {
     render(TrashScreen)
 
-    await screen.findByText('1 item')
+    await screen.findByText(/^1 item ·/)
   })
 
   it('Given an empty trash When it opens Then it says so and the bulk buttons are off', async () => {
@@ -49,7 +52,7 @@ describe('the Trash screen: listing', () => {
 
     await screen.findByText('The trash is empty')
     expect((screen.getByRole('button', { name: 'Put all back' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Empty the trash…' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Empty trash…' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('Given the collection it came from is gone When it lists Then the row says where Put back will land', async () => {
@@ -113,7 +116,7 @@ describe('the Trash screen: putting back', () => {
     fake.answer('TrashService.State', () => view([item('t1', 'A'), item('t2', 'B')]))
     fake.answer('TrashService.Restore', (id: string) => id)
     render(TrashScreen)
-    await screen.findByText('2 items')
+    await screen.findByText(/^2 items/)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Put all back' }))
 
@@ -125,7 +128,7 @@ describe('the Trash screen: putting back', () => {
     fake.answer('TrashService.State', () => view([item('t1', 'A'), item('t2', 'B'), item('t3', 'C')]))
     fake.answer('TrashService.Restore', (id: string) => (id === 't2' ? Promise.reject(new Error('exists')) : id))
     render(TrashScreen)
-    await screen.findByText('3 items')
+    await screen.findByText(/^3 items/)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Put all back' }))
 
@@ -135,11 +138,16 @@ describe('the Trash screen: putting back', () => {
 })
 
 describe('the Trash screen: deleting for good', () => {
+  const openDelete = async () => {
+    await fireEvent.click(await screen.findByRole('button', { name: 'More for Get orders' }))
+    ui.menu?.items[0].run()
+  }
+
   it('Given Delete When it is pressed Then it asks first, naming the item and saying it cannot be undone', async () => {
     fake.answer('TrashService.Delete', () => '')
     render(TrashScreen)
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+    await openDelete()
 
     expect(fake.callsTo('TrashService.Delete')).toHaveLength(0)
     expect(ui.dialog?.kind).toBe('confirm')
@@ -152,7 +160,7 @@ describe('the Trash screen: deleting for good', () => {
   it('Given Go reports a problem deleting When the question is confirmed Then it is shown as an error', async () => {
     fake.answer('TrashService.Delete', () => 'could not delete orders/Get orders: permission denied')
     render(TrashScreen)
-    await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+    await openDelete()
 
     if (ui.dialog?.kind === 'confirm') await ui.dialog.done()
 
@@ -163,9 +171,9 @@ describe('the Trash screen: deleting for good', () => {
     fake.answer('TrashService.State', () => view([item('t1', 'A'), item('t2', 'B')]))
     fake.answer('TrashService.Empty', () => '')
     render(TrashScreen)
-    await screen.findByText('2 items')
+    await screen.findByText(/^2 items/)
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Empty the trash…' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Empty trash…' }))
 
     expect(ui.dialog?.kind).toBe('confirm')
     if (ui.dialog?.kind !== 'confirm') return
@@ -179,8 +187,8 @@ describe('the Trash screen: deleting for good', () => {
     fake.answer('TrashService.State', () => view([item('t1', 'A'), item('t2', 'B')]))
     fake.answer('TrashService.Empty', () => '')
     render(TrashScreen)
-    await screen.findByText('2 items')
-    await fireEvent.click(screen.getByRole('button', { name: 'Empty the trash…' }))
+    await screen.findByText(/^2 items/)
+    await fireEvent.click(screen.getByRole('button', { name: 'Empty trash…' }))
 
     if (ui.dialog?.kind === 'confirm') ui.dialog.done()
 

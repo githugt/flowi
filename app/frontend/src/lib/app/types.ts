@@ -131,6 +131,8 @@ export interface HistoryRow {
   status: string
   /** Go's answer: the run failed, errored or was aborted. */
   failed: boolean
+  /** Go's answer: the run neither passed nor failed (cancelled, cut off or still going). */
+  unsettled?: boolean
   id: string
   counted?: boolean
   // What the Runs tab draws of the run (bridge.HistoryRow): Go words all of it.
@@ -225,6 +227,8 @@ export type SecretUseView = bridge.SecretUseView
 export type SecretsView = Opt<bridge.SecretsView, 'error'>
 
 export type ManagerView = Opt<bridge.ManagerView, 'error'>
+export type CollectionView = bridge.CollectionView
+export type CollectionHealth = bridge.CollectionHealthView
 
 export type ImportView = Opt<bridge.ImportView, 'detected' | 'error' | 'done' | 'notice'>
 
@@ -247,6 +251,7 @@ export interface ForwardPreview { env: string; targets: ForwardTarget[] }
 export type ReplayerView = Opt<bridge.ReplayerView, 'error'>
 
 export type TrashView = Opt<bridge.TrashView, 'error'>
+export type TrashItem = bridge.TrashItemView
 
 export type AuthPreview = bridge.AuthPreviewView
 
@@ -259,6 +264,7 @@ export type FlowTrialItem = bridge.FlowTrialItemView
 export type FlowTrial = bridge.FlowTrialView
 
 export type TokenView = bridge.TokenView
+export type AuthStatus = bridge.AuthStatusView
 
 export type AuthsView = bridge.AuthsView
 

@@ -20,6 +20,6 @@ describe('port hit targets', () => {
   it('puts an invisible target behind each port and each +', () => {
     expect(card).toContain('class="porthit"')
     expect(card).toContain('class="addhit"')
-    expect(card).toContain('r={PORT_HIT}')
+    expect(card).toContain('r={Math.max(PORT_HIT, portR * 2)}') // larger still when zoomed out
   })
 })

@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -55,6 +56,8 @@ type ImportFileView struct {
 	ExistingName string `json:"existingName"`
 	// Verb is what a request shows where an HTTP request shows its method (GET, MQTT, SQS …), "" for the rest.
 	Verb string `json:"verb"`
+	// Left says it is left out of the import.
+	Left bool `json:"left"`
 }
 
 // ImportDupView is a request of the preview that the collection already has, and what is chosen for it.
@@ -186,6 +189,32 @@ func (s *ImportService) SetPaste(text string) {
 	})
 }
 
+// maxDropped is the largest file taken from a drop: the window hands its whole text over.
+const maxDropped = 16 << 20
+
+var errDroppedTooLarge = errors.New("that file is too large to drop here (over 16 MB): choose it with Browse instead")
+
+// Drop takes the text of a file dropped on the window, which has a name and no path. It is recognised by both, and used
+// as pasted text is.
+func (s *ImportService) Drop(name, text string) error {
+	if len(text) > maxDropped {
+		return errDroppedTooLarge
+	}
+	found, ok := flowi.DetectImportKind(filepath.Base(name), []byte(text[:min(len(text), flowi.DetectHeadBytes)]))
+	s.app.actor.Do(func() {
+		s.vm.SetPaste(text)
+		if ok {
+			s.vm.SetDetected(found.Kind, found.Label)
+		}
+	})
+	return nil
+}
+
+// SetLeftOut leaves a request or flow of the preview out of the import, or takes it back in.
+func (s *ImportService) SetLeftOut(rel string, left bool) {
+	s.app.actor.Do(func() { s.vm.SetLeftOut(rel, left) })
+}
+
 // detectSource recognises what the file or folder at path is. An address (http, https) is not fetched just to look.
 func detectSource(path string) (flowi.Detected, bool) {
 	path = strings.TrimSpace(path)
@@ -299,7 +328,7 @@ func (s *ImportService) view() ImportView {
 		v.Collections = append(v.Collections, Choice{ID: string(c.ID), Label: c.Name, Path: c.Name})
 	}
 	for _, r := range w.Rows() {
-		v.Files = append(v.Files, ImportFileView{Rel: r.Rel, Exists: r.Exists, Remove: r.Remove, Kind: string(r.Kind), Name: r.Name, Status: fileStatus(r), ExistingName: r.ExistingName, Verb: r.Verb})
+		v.Files = append(v.Files, ImportFileView{Rel: r.Rel, Exists: r.Exists, Remove: r.Remove, Kind: string(r.Kind), Name: r.Name, Status: fileStatus(r), ExistingName: r.ExistingName, Verb: r.Verb, Left: r.Left})
 	}
 	for _, it := range w.Items() {
 		item := ImportItemView{Name: it.Name, Skipped: it.Skipped, Problems: []ImportProblemView{}}

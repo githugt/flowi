@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { usedByText, visibleSecrets } from './secretlist'
-
-const s = (name: string, state: 'missing' | 'stored' | 'overridden') => ({ environment: 'staging', name, state, usedBy: [] })
+import { usedByText } from './secretlist'
 
 describe('the secrets list', () => {
-  it('should narrow to the secrets with no value', () => {
-    // Before: finding the secret a run would stop at meant reading every row of every environment.
-    const all = [s('a', 'stored'), s('b', 'missing'), s('c', 'overridden')]
-
-    expect(visibleSecrets(all, true).map((x) => x.name)).toEqual(['b'])
-    expect(visibleSecrets(all, false)).toHaveLength(3)
-  })
-
   it('should say what uses a secret, by kind', () => {
     const use = (kind: string) => ({ kind, label: 'x', node: '' })
 

@@ -5,6 +5,7 @@ package vmtest
 import (
 	"context"
 	"slices"
+	"strconv"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -57,21 +58,45 @@ func (f *Backend) RemoveSchedule(name string) error {
 	return nil
 }
 
-func (f *Backend) HasTriggerToken() (bool, error) {
+func (f *Backend) TriggerTokens() ([]flowi.TriggerTokenInfo, error) {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	return f.TriggerSet, nil
+	return slices.Clone(f.TriggerTokenList), nil
 }
 
-func (f *Backend) NewTriggerToken() (string, error) {
-	f.record("NewTriggerToken")
+func (f *Backend) NewTriggerToken(name string) (string, error) {
+	f.record("NewTriggerToken " + name)
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
 	if f.TokenErr != nil {
 		return "", f.TokenErr
 	}
-	f.TriggerSet = true
+	f.TriggerTokenList = append(f.TriggerTokenList, flowi.TriggerTokenInfo{Name: name})
 	return "tok-123", nil
+}
+
+func (f *Backend) SetTriggerTokenDisabled(name string, disabled bool) error {
+	f.record("SetTriggerTokenDisabled " + name + " " + strconv.FormatBool(disabled))
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if i := slices.IndexFunc(f.TriggerTokenList, func(t flowi.TriggerTokenInfo) bool { return t.Name == name }); i >= 0 {
+		f.TriggerTokenList[i].Disabled = disabled
+	}
+	return f.TokenErr
+}
+
+func (f *Backend) RemoveTriggerToken(name string) error {
+	f.record("RemoveTriggerToken " + name)
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.TriggerTokenList = slices.DeleteFunc(f.TriggerTokenList, func(t flowi.TriggerTokenInfo) bool { return t.Name == name })
+	return f.TokenErr
+}
+
+func (f *Backend) TriggerCalls() ([]flowi.TriggerCall, error) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return slices.Clone(f.TriggerCallList), nil
 }
 
 // ForwardTargets returns the targets the test set up (ForwardTargetList).

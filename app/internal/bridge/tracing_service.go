@@ -86,7 +86,9 @@ func (s *TracingService) TraceURL(runID string) string {
 func (s *TracingService) ClearHeaders() { s.app.actor.Do(s.vm.ClearHeaders) }
 
 // Test sends one small trace to the collector; the outcome arrives as the "tracing" event.
-func (s *TracingService) Test() { s.app.actor.Do(s.vm.Test) }
+func (s *TracingService) Test(endpoint string, headers []string) {
+	s.app.actor.Do(func() { s.vm.Test(endpoint, headers) })
+}
 
 func (s *TracingService) view() TracingView {
 	v := s.vm.View()

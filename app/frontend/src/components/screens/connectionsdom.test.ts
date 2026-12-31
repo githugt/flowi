@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const connection = (name: string, url: string, uses: string[] = []) => ({ name, url, auth: '', description: '', uses })
+const connection = (name: string, url: string, uses: string[] = []) => ({ name, url, auth: '', description: '', uses, kind: 'http', protocol: 'HTTP' })
 const scopes = (connections = [connection('shop', 'https://shop.test', ['orders/list'])]) => ({
   scopes: [{ scope: 'workspace', label: 'Every collection', connections, auths: ['token'] }],
 })
@@ -28,16 +28,25 @@ describe('the Connections screen', () => {
   async function shown(view = scopes()) {
     fake.answer('ConnectionsService.State', () => view)
     fake.answer('ConnectionsService.Save', () => false)
+    fake.answer('ConnectionsService.Guess', () => ({ kind: 'http', protocol: 'HTTP', name: 'billing' }))
     render(ConnectionsScreen)
-    await screen.findByRole('button', { name: 'Add connection' })
+    await screen.findByRole('button', { name: 'Add' })
+    await waitFor(() => expect(fake.called('ConnectionsService.State')).toBe(true))
+  }
+  const add = () => screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement
+  const paste = (address: string) => fireEvent.input(screen.getByLabelText('Address'), { target: { value: address } })
+  const openShop = async () => {
+    await screen.findByText('shop')
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
   }
 
-  it('lists each connection with its address and how many requests use it', async () => {
+  it('lists each connection with its protocol, its address and how many requests use it', async () => {
     await shown()
 
     await screen.findByText('shop')
+    expect(screen.getByText('HTTP')).toBeTruthy()
     expect(screen.getByText('https://shop.test')).toBeTruthy()
-    expect(screen.getByText('Used by 1 request')).toBeTruthy()
+    expect(screen.getByText('1 request')).toBeTruthy()
   })
 
   it('says there is none yet when there is none', async () => {
@@ -46,35 +55,47 @@ describe('the Connections screen', () => {
     expect(await screen.findByText('No connections yet')).toBeTruthy()
   })
 
-  it('adds a connection once both a name and an address are typed', async () => {
+  it('reads the protocol of a pasted address and suggests a name, then adds it', async () => {
+    // Before: a name, an address and a place had to be filled in before anything said what the address was.
     await shown(scopes([]))
-    const add = screen.getByRole('button', { name: 'Add connection' }) as HTMLButtonElement
-    expect(add.disabled).toBe(true)
+    expect(add().disabled).toBe(true)
 
-    await fireEvent.input(screen.getByPlaceholderText('shop'), { target: { value: 'billing' } })
-    await fireEvent.input(screen.getByPlaceholderText(/api\.example\.com/), { target: { value: 'https://billing.test' } })
-    await fireEvent.click(add)
+    await paste('https://api.billing.test')
+    await screen.findByText('detects HTTP')
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('billing')
+    await fireEvent.click(add())
 
     await waitFor(() => expect(fake.called('ConnectionsService.Save')).toBe(true))
     const [scope, rows, drop] = fake.callsTo('ConnectionsService.Save')[0] as [string, { name: string; url: string }[], boolean]
-    expect([scope, drop, rows.map((r) => `${r.name} ${r.url}`)]).toEqual(['workspace', false, ['billing https://billing.test']])
+    expect([scope, drop, rows.map((r) => `${r.name} ${r.url}`)]).toEqual(['workspace', false, ['billing https://api.billing.test']])
   })
 
   it('refuses a name already taken, and says so', async () => {
     await shown()
     await screen.findByText('shop')
 
-    await fireEvent.input(screen.getByPlaceholderText('shop'), { target: { value: 'shop' } })
-    await fireEvent.input(screen.getByPlaceholderText(/api\.example\.com/), { target: { value: 'https://other.test' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Add connection' }))
+    await paste('https://other.test')
+    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'shop' } })
+    await fireEvent.click(add())
 
     expect(fake.called('ConnectionsService.Save')).toBe(false)
     expect(ui.toasts.at(-1)?.text).toBe('There is already a connection called shop here.')
   })
 
-  it('asks before deleting one, naming the requests that use it', async () => {
+  it('says which services answered after Check all', async () => {
+    // Before: n/a. Nothing said whether a named service was there.
+    fake.answer('ConnectionsService.Check', () => [{ scope: 'workspace', name: 'shop', state: 'down', detail: 'No connection to shop.test:443.' }])
     await shown()
     await screen.findByText('shop')
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all' }))
+
+    expect((await screen.findByText('no answer')).closest('[title]')?.getAttribute('title')).toBe('No connection to shop.test:443.')
+  })
+
+  it('asks before deleting one, naming the requests that use it', async () => {
+    await shown()
+    await openShop()
 
     await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
 
@@ -85,9 +106,8 @@ describe('the Connections screen', () => {
 
   it('opens one for editing and saves what was typed', async () => {
     await shown()
-    await screen.findByText('shop')
+    await openShop()
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     await fireEvent.input(screen.getByDisplayValue('https://shop.test'), { target: { value: 'https://shop2.test' } })
     expect(screen.getByText('Unsaved changes')).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -122,7 +142,7 @@ describe('the Tracing screen', () => {
 
   it('saves only once something changed, with each header on its own line', async () => {
     await shown()
-    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    const save = screen.getByRole('button', { name: 'Save and switch on' }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
 
     await fireEvent.input(screen.getByRole('textbox', { name: 'New headers' }), { target: { value: 'x-team=a\n\n x-env=b ' } })
@@ -131,11 +151,33 @@ describe('the Tracing screen', () => {
     expect(fake.callsTo('TracingService.Save')[0]).toEqual(['http://localhost:4318', ['x-team=a', 'x-env=b'], false])
   })
 
-  it('cannot send a test trace until an address is saved, and says it is off', async () => {
+  it('fills in the address of the collector picked', async () => {
+    // Before: the address had to be known and typed.
+    await shown(tracing({ endpoint: '', running: false, headerNames: [] }))
+
+    await fireEvent.click(screen.getByRole('button', { name: /Grafana Tempo/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Save and switch on' }))
+
+    expect(fake.callsTo('TracingService.Save')[0]).toEqual(['http://tempo:4318', [], false])
+  })
+
+  it('tries the address typed before tracing is switched on', async () => {
+    // Before: the test waited for the address to be saved.
+    fake.answer('TracingService.Test', () => undefined)
+    await shown(tracing({ endpoint: '', running: false, headerNames: [] }))
+
+    await fireEvent.click(screen.getByRole('button', { name: /Grafana Tempo/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Send a test trace' }))
+
+    expect(fake.callsTo('TracingService.Test')[0]).toEqual(['http://tempo:4318', []])
+    expect(fake.callsTo('TracingService.Save')).toHaveLength(0)
+  })
+
+  it('cannot send a test trace without an address, and says it is off', async () => {
     await shown(tracing({ endpoint: '', running: false, headerNames: [] }))
 
     expect(screen.getByText('Off')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Send test trace' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Send a test trace' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
 

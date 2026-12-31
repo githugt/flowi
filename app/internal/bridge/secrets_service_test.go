@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/bridge"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
@@ -163,5 +165,23 @@ func TestSecretsService_Declare_Given_a_valid_and_an_invalid_name_When_declared_
 
 	if bad == "" || ok != "" || b.Called("DeclareSecret dev/two words") || !b.Called("DeclareSecret dev/test-api-key-09") {
 		t.Fatalf("bad %q ok %q", bad, ok)
+	}
+}
+
+func TestSecretsService_State_Given_secrets_of_two_environments_Then_the_grid_has_a_column_each_and_a_gap_where_one_is_not_declared(t *testing.T) {
+	// Before: n/a. The view was one list by environment.
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}, SecretList: []flowi.SecretInfo{
+		{Environment: "local", Name: "password", Set: true}, {Environment: "staging", Name: "password"}, {Environment: "staging", Name: "api_key", Set: true}},
+		Uses: map[string][]flowi.SecretUse{"password": {{Kind: flowi.UseAuth, Name: "session"}}}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+
+	v := app.Secrets().State()
+
+	if len(v.Environments) != 2 || v.Environments[1].Name != "staging" || v.Environments[1].Colour == "" {
+		t.Fatalf("columns %+v", v.Environments)
+	}
+	if len(v.Rows) != 2 || !slices.Equal(v.Rows[0].Cells, []string{"stored", "missing"}) || !slices.Equal(v.Rows[1].Cells, []string{"", "stored"}) || len(v.Rows[0].UsedBy) != 1 {
+		t.Errorf("rows %+v", v.Rows)
 	}
 }

@@ -136,3 +136,22 @@ describe('the Welcome screen: the first request', () => {
     expect(box.value).toBe('https://api.example.test/orders')
   })
 })
+
+describe('the Welcome screen: its opening film', () => {
+  // Before: a scroll did nothing while it played, and a click cut to the screen with no icon going up.
+  it('Given the film is playing When the wheel turns Then it goes and the icon flies to its place once', async () => {
+    sessionStorage.removeItem('flowi.intro.played')
+    URL.createObjectURL ??= () => 'blob:film'
+    const flight = vi.fn()
+    HTMLElement.prototype.animate = flight
+    const { container } = render(WelcomeScreen)
+    await screen.findByRole('button', { name: 'Skip' })
+
+    await fireEvent.wheel(window, { deltaY: 40 })
+    await fireEvent.wheel(window, { deltaY: 40 })
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull())
+    expect(flight).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.col')?.classList.contains('arriving')).toBe(true)
+  })
+})

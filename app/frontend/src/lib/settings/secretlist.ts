@@ -1,9 +1,4 @@
-import type { SecretUseView, SecretsView } from '$lib/app/types'
-
-type Secret = SecretsView['secrets'][number]
-
-/** The secrets to list: all of them, or only the ones with no value (the ones a run would stop at). */
-export const visibleSecrets = (secrets: Secret[], onlyMissing: boolean): Secret[] => (onlyMissing ? secrets.filter((s) => s.state === 'missing') : secrets)
+import type { SecretUseView } from '$lib/app/types'
 
 /** "Used by 3: 2 requests, 1 flow" for the line under a secret; "Not used by any file" when nothing writes it. */
 export function usedByText(uses: SecretUseView[] | undefined): string {
