@@ -3,7 +3,7 @@ exec flowi workspace mount ./example
 exec flowi schedule add nightly --flow user-creation --cron '0 3 * * *' --env local --input email=a@b.c --tz UTC
 stdout 'Added schedule nightly'
 exec flowi schedule ls
-stdout 'NAME +CRON +NEXT +FLOW'
+stdout 'NAME +CRON +NEXT +RUNS'
 stdout 'nightly +0 3 \* \* \* .* user-creation'
 exec flowi schedule ls --output json
 stdout '"name":"nightly"'
@@ -22,6 +22,18 @@ stderr 'already exists'
 stderr 'cron'
 ! exec flowi schedule add broken --cron '@daily'
 stderr 'flow'
+
+# A schedule runs a flow or a notebook, never both.
+exec flowi schedule add notes --notebook guides/nightly --cron '@daily'
+exec flowi schedule ls
+stdout 'notes .* notebook guides/nightly'
+exec flowi schedule ls --output json
+stdout '"notebook":"guides/nightly"'
+! exec flowi schedule add both --flow user-creation --notebook guides/nightly --cron '@daily'
+stderr 'one of the two'
+exec flowi validate
+stdout 'FLW-SERVE-002'
+exec flowi schedule rm notes
 
 exec flowi validate
 ! stdout 'FLW-SERVE'

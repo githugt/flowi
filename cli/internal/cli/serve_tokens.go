@@ -18,14 +18,16 @@ import (
 func newServeTokensCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tokens",
-		Short: "Make, list, rotate and revoke named trigger tokens",
+		Short: "Make, list, disable, rotate and revoke named trigger tokens",
 		Long: "Named trigger tokens are what callers of `flowi serve` send as `Authorization: Bearer <token>`. Each one can be\n" +
 			"limited to some flows and environments and can expire, so a CI job gets a token that starts only what it needs,\n" +
 			"and a leaked one is revoked on its own. Only a hash of the value is kept: it is printed once, when the token is\n" +
-			"made or rotated. A running `flowi serve` sees a token made, rotated or revoked at once. The single token of\n" +
+			"made or rotated. A running `flowi serve` sees a token made, disabled, rotated or revoked at once. The single token of\n" +
 			"earlier releases (`flowi serve token`) keeps working and is listed as \"default\".",
 	}
-	cmd.AddCommand(newServeTokensNewCommand(i), newServeTokensListCommand(i), newServeTokensRotateCommand(i), newServeTokensRemoveCommand(i))
+	cmd.AddCommand(newServeTokensNewCommand(i), newServeTokensListCommand(i), newServeTokensRotateCommand(i), newServeTokensRemoveCommand(i),
+		newServeTokensSwitchCommand(i, "disable", "Turn a token off until it is enabled again", true),
+		newServeTokensSwitchCommand(i, "enable", "Turn a disabled token on again", false))
 	return cmd
 }
 
@@ -86,9 +88,9 @@ func newServeTokensListCommand(i do.Injector) *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tID\tFLOWS\tENVS\tEXPIRES")
+			fmt.Fprintln(tw, "NAME\tID\tFLOWS\tENVS\tEXPIRES\tSTATE")
 			for _, t := range list {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", t.Name, dash(t.ID), anyOr(t.Flows), anyOr(t.Envs), expiryText(t))
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, dash(t.ID), anyOr(t.Flows), anyOr(t.Envs), expiryText(t), stateText(t))
 			}
 			return tw.Flush()
 		},
@@ -135,6 +137,37 @@ func newServeTokensRemoveCommand(i do.Injector) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// newServeTokensSwitchCommand is `tokens disable` and `tokens enable`.
+func newServeTokensSwitchCommand(i do.Injector, verb, short string, disabled bool) *cobra.Command {
+	return &cobra.Command{
+		Use:   verb + " <name>",
+		Short: short,
+		Long:  short + ". The token keeps its value and its limits, and a running `flowi serve` sees it at the next call.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := session(cmd, i)
+			if err != nil {
+				return err
+			}
+			if err := s.Workspace.Auth().SetTriggerTokenDisabled(args[0], disabled); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.ErrOrStderr(), "%sd %s.\n", strings.ToUpper(verb[:1])+verb[1:], args[0])
+			return nil
+		},
+	}
+}
+
+func stateText(t flowi.TriggerTokenInfo) string {
+	switch {
+	case t.Disabled:
+		return "disabled"
+	case t.Expired:
+		return "expired"
+	}
+	return "active"
 }
 
 func printNewToken(cmd *cobra.Command, secret string, info flowi.TriggerTokenInfo) {

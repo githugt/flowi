@@ -162,6 +162,7 @@ flowi serve                                   # replayer on 127.0.0.1:8525, sche
 curl -X POST localhost:8525/v1/login          # answered from auth/login's pinned example
 flowi serve --record https://api.example.com  # forward calls, save the real answers, and make requests of new calls
 flowi schedule add nightly --flow user-creation --cron '0 3 * * *' --env staging
+flowi schedule add checks --notebook guides/morning --cron '0 8 * * *'   # a notebook instead of a flow
 ```
 
 - **Replayer.** A call is matched to a request by method and path and answered from its pinned example or
@@ -169,12 +170,17 @@ flowi schedule add nightly --flow user-creation --cron '0 3 * * *' --env staging
 - **Triggers.** `POST /flows/<flow>/run` starts a flow (add `?wait=30s` to wait). Make a bearer token with
   `flowi serve tokens new <name>`, which can be limited to flows (`--flow 'smoke/*'`), environments (`--env staging`) and a
   time (`--expires 30d`); a limited token reads only the runs it started, `tokens ls` shows the limits (never the
-  values, of which only a hash is kept), `tokens rotate` and `tokens rm` act at once even in a running `flowi serve`.
-  `flowi serve token` still makes the single full-power token; without any token, triggers are off. The endpoint speaks plain HTTP unless you give
+  values, of which only a hash is kept), `tokens disable` / `enable`, `tokens rotate` and `tokens rm` act at once even in a
+  running `flowi serve`. Each call is recorded under the token's name (the run's report says `trigger:<name>`).
+  `flowi serve token` still makes the single full-power token; without any token, triggers are off.
+  `POST /notebooks/<name>/run` runs a notebook the same way (the body takes only `env`; results are read at `/runs/<id>`
+  and the notebook's file is not changed). Only a token without `--flow` or `--env` limits may start one, because a block
+  can name its own environment. The endpoint speaks plain HTTP unless you give
   `--tls-cert` and `--tls-key` (PEM files), and it refuses an address other machines can reach without TLS unless you
   pass `--insecure-listen` to say a proxy in front terminates it (the container image does); ten bad tokens from one address in a minute lock that
   address out (429) until the minute ends.
-- **Schedules** are kept in `workspace.yaml`. Everything binds to localhost by default, and Ctrl-C finishes running work first.
+- **Schedules** run a flow or a notebook and are kept in `workspace.yaml`. A scheduled notebook run changes nothing in its file; how it ended is recorded
+  with the collection's data. Everything binds to localhost by default, and Ctrl-C finishes running work first.
   `--on-failure` and `--on-success` on `flowi schedule add` name where `flowi serve` tells when a run ends: a webhook address
   that takes a Slack-compatible `{"text": …}` POST, or `env:NAME` to read the address from an environment variable (a
   webhook address is a credential; `workspace.yaml` is not committed, but prefer `env:NAME`). A delivery that fails is logged

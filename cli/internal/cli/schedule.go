@@ -28,10 +28,10 @@ func newScheduleCommand(i do.Injector) *cobra.Command {
 }
 
 type scheduleFlags struct {
-	flow, collection, cron, env, tz string
-	onFailure, onSuccess            string
-	inputs                          []string
-	disabled                        bool
+	flow, notebook, collection, cron, env, tz string
+	onFailure, onSuccess                      string
+	inputs                                    []string
+	disabled                                  bool
 }
 
 func newScheduleAddCommand(i do.Injector) *cobra.Command {
@@ -39,25 +39,27 @@ func newScheduleAddCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <name>",
 		Short: "Add a schedule",
-		Long: "Add a schedule that runs a flow. --cron takes five fields (minute hour day-of-month month day-of-week)\n" +
+		Long: "Add a schedule that runs a flow (--flow) or a notebook (--notebook). --cron takes five fields (minute hour day-of-month month day-of-week)\n" +
 			"with lists, ranges, steps and month/weekday names, or @hourly, @daily, @weekly, @monthly, @yearly.\n" +
 			"Missed runs (the machine was off or asleep) are not made up.\n\n" +
-			"--on-failure and --on-success name where to tell when a run ends: a webhook address that takes a Slack-compatible\n" +
-			"{\"text\": …} POST, or env:NAME to read the address from an environment variable when it is needed. A webhook\n" +
-			"address is a credential: prefer env:NAME, and note that workspace.yaml is not committed. `flowi serve` sends the alert\n" +
-			"(a failed delivery is logged, with the host only, and never changes the run's result).",
+			"--on-failure and --on-success name who is told when a run ends: a destination of the same collection (see\n" +
+			"`flowi destination`), so Slack, Teams, PagerDuty and the rest are set up once. A PagerDuty or Opsgenie destination\n" +
+			"named by --on-failure is also told when a later run passes, so that it closes the incident. A webhook address that\n" +
+			"takes a Slack-compatible {\"text\": …} POST, or env:NAME holding one, still works. `flowi serve` sends the alert\n" +
+			"(a failed delivery is logged, without the address, and never changes the run's result).",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return runScheduleAdd(cmd, i, args[0], f) },
 	}
 	fl := cmd.Flags()
 	fl.StringVar(&f.flow, "flow", "", "flow to run (path or id)")
+	fl.StringVar(&f.notebook, "notebook", "", "notebook to run in place of a flow (name)")
 	fl.StringVar(&f.cron, "cron", "", "when to run, as a cron expression")
-	fl.StringVar(&f.collection, "collection", "", "collection (name or id) when the flow path is ambiguous")
+	fl.StringVar(&f.collection, "collection", "", "collection (name or id) when the flow path or notebook name is ambiguous")
 	fl.StringVar(&f.env, "env", "", "environment to run in (default: the defaults.environment setting)")
 	fl.StringArrayVar(&f.inputs, "input", nil, "value for a flow input, as name=value (a template; repeatable)")
 	fl.StringVar(&f.tz, "tz", "", "time zone of the cron expression, such as Europe/Berlin (default: this machine's)")
-	fl.StringVar(&f.onFailure, "on-failure", "", "tell this address when a run fails: an http(s) webhook (Slack-compatible JSON), or env:NAME to read it from that environment variable")
-	fl.StringVar(&f.onSuccess, "on-success", "", "tell this address when a run passes (as --on-failure)")
+	fl.StringVar(&f.onFailure, "on-failure", "", "tell this destination when a run fails (or an http(s) webhook address, or env:NAME holding one)")
+	fl.StringVar(&f.onSuccess, "on-success", "", "tell this destination when a run passes (as --on-failure)")
 	fl.BoolVar(&f.disabled, "disabled", false, "save the schedule switched off")
 	return cmd
 }
@@ -71,7 +73,7 @@ func runScheduleAdd(cmd *cobra.Command, i do.Injector, name string, f scheduleFl
 	if err != nil {
 		return err
 	}
-	err = s.Workspace.Schedules().Add(model.Schedule{Name: name, Flow: f.flow, Collection: f.collection, Cron: f.cron,
+	err = s.Workspace.Schedules().Add(model.Schedule{Name: name, Flow: f.flow, Notebook: f.notebook, Collection: f.collection, Cron: f.cron,
 		Env: f.env, Inputs: inputs, TZ: f.tz, Disabled: f.disabled, OnFailure: f.onFailure, OnSuccess: f.onSuccess})
 	if err != nil {
 		return err
@@ -96,7 +98,8 @@ func orderedPairs(flag string, pairs []string) ([]model.KeyValue, error) {
 // scheduleRow is one schedule as `schedule ls` shows it.
 type scheduleRow struct {
 	Name       string            `json:"name"`
-	Flow       string            `json:"flow"`
+	Flow       string            `json:"flow,omitempty"`
+	Notebook   string            `json:"notebook,omitempty"`
 	Collection string            `json:"collection,omitempty"`
 	Cron       string            `json:"cron"`
 	Env        string            `json:"env,omitempty"`
@@ -129,7 +132,7 @@ func newScheduleLsCommand(i do.Injector) *cobra.Command {
 func scheduleRows(list []model.Schedule, now time.Time) []scheduleRow {
 	rows := make([]scheduleRow, 0, len(list))
 	for _, s := range list {
-		row := scheduleRow{Name: s.Name, Flow: s.Flow, Collection: s.Collection, Cron: s.Cron, Env: s.Env, TZ: s.TZ, Disabled: s.Disabled}
+		row := scheduleRow{Name: s.Name, Flow: s.Flow, Notebook: s.Notebook, Collection: s.Collection, Cron: s.Cron, Env: s.Env, TZ: s.TZ, Disabled: s.Disabled}
 		if s.OnFailure != "" {
 			row.AlertsOn = append(row.AlertsOn, "failure")
 		}
@@ -152,13 +155,17 @@ func scheduleRows(list []model.Schedule, now time.Time) []scheduleRow {
 
 func writeScheduleTable(w io.Writer, rows []scheduleRow) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "NAME\tCRON\tNEXT\tFLOW\tENV")
+	_, _ = fmt.Fprintln(tw, "NAME\tCRON\tNEXT\tRUNS\tENV")
 	for _, r := range rows {
 		next := r.Next
 		if r.Disabled {
 			next = "(disabled)"
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Cron, next, r.Flow, r.Env)
+		runs := r.Flow
+		if r.Notebook != "" {
+			runs = "notebook " + r.Notebook
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Cron, next, runs, r.Env)
 	}
 	return tw.Flush()
 }
