@@ -310,10 +310,40 @@ func (fa Notebooks) Move(collection model.ID, from, to string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 		return fmt.Errorf("making the folder for %s: %w", to, err)
 	}
+	if err := w.renameNotebook(collection, from, to, src, dst); err != nil {
+		return err
+	}
+	w.moveNotebookRuns(collection, from, to)
+	pruneEmptyFolders(filepath.Dir(src), w, collection)
+	return nil
+}
+
+// renameNotebook renames the file and points the schedules that run it at the new name. When they cannot be saved the
+// file goes back, so that no schedule is left naming a notebook that is not there.
+func (w *Workspace) renameNotebook(collection model.ID, from, to, src, dst string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	next := w.model
+	next.Schedules = slices.Clone(w.model.Schedules)
+	changed := false
+	for i, s := range next.Schedules {
+		if s.Notebook != from {
+			continue
+		}
+		// Asked before the rename: a schedule of another collection's notebook of this name keeps it.
+		if id, err := w.findNotebook(s.Notebook, s.Collection); err == nil && id == collection {
+			next.Schedules[i].Notebook, changed = to, true
+		}
+	}
 	if err := os.Rename(src, dst); err != nil {
 		return fmt.Errorf("moving %s to %s: %w", from, to, err)
 	}
-	pruneEmptyFolders(filepath.Dir(src), w, collection)
+	if !changed {
+		return nil
+	}
+	if err := w.saveModel(next); err != nil {
+		return errors.Join(fmt.Errorf("pointing the schedules at %s: %w", to, err), os.Rename(dst, src))
+	}
 	return nil
 }
 

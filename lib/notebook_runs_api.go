@@ -67,6 +67,29 @@ func (w *Workspace) notebookRunsDir(collection model.ID, name string) string {
 	return filepath.Join(w.Collections().DataDir(collection), "notebook-runs", url.PathEscape(name))
 }
 
+// moveNotebookRuns gives the records of a renamed notebook its new name. Records already kept under that name (of a
+// notebook that was there before) stay beside them. A record that cannot be moved is logged and never stops a rename.
+func (w *Workspace) moveNotebookRuns(collection model.ID, from, to string) {
+	src, dst := w.notebookRunsDir(collection, from), w.notebookRunsDir(collection, to)
+	entries, err := os.ReadDir(src)
+	if errors.Is(err, fs.ErrNotExist) || src == dst {
+		return
+	}
+	if err == nil {
+		err = os.MkdirAll(dst, 0o700)
+	}
+	for _, file := range newestRunFiles(entries) {
+		if err == nil {
+			err = os.Rename(filepath.Join(src, file), filepath.Join(dst, file))
+		}
+	}
+	if err != nil {
+		slog.Warn("a notebook's saved runs could not be moved", "Event", "NotebookRunsNotMoved", "Dir", src, "Error", err)
+		return
+	}
+	_ = os.Remove(src) // only an empty folder goes: on a system that ignores case it may be the new one
+}
+
 // newestRunFiles are the record files of a folder, newest first: run ids are ordered by time.
 func newestRunFiles(entries []os.DirEntry) []string {
 	var names []string

@@ -4,7 +4,9 @@ package flowi
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -28,16 +30,14 @@ func (w *Workspace) startNotebook(ctx context.Context, r runs.Request) (runs.Han
 	go func() {
 		out := runs.Outcome{Status: "error", Messages: []string{"the notebook could not be run"}}
 		defer func() {
-			_ = recover() // the run is reported as an error; one notebook does not end the server
+			// The run is reported as an error: one notebook does not end the server.
+			if p := recover(); p != nil {
+				slog.Error("running a notebook panicked", "Event", "NotebookRunPanicked", "Notebook", r.Notebook, "Panic", p)
+			}
 			done <- out
 		}()
 		run, err := w.Notebooks().Run(ctx, collection, r.Notebook, NotebookRunOptions{Env: r.Env, Trigger: trigger})
-		switch {
-		case ctx.Err() != nil:
-			out = runs.Outcome{Status: "cancelled"}
-		case err == nil:
-			out = notebookOutcome(run)
-		}
+		out = notebookResult(ctx, r.Notebook, run, err)
 	}()
 	return notebookHandle(done), nil
 }
@@ -91,5 +91,22 @@ func notebookOutcome(run NotebookRun) runs.Outcome {
 }
 
 type notebookHandle chan runs.Outcome
+
+// notebookResult is how a run of `flowi serve` ended. One that could not run says why, and the log has all of it.
+func notebookResult(ctx context.Context, name string, run NotebookRun, err error) runs.Outcome {
+	switch {
+	case ctx.Err() != nil:
+		return runs.Outcome{Status: "cancelled"}
+	case err == nil:
+		return notebookOutcome(run)
+	}
+	slog.Warn("a notebook could not be run", "Event", "NotebookRunFailed", "Notebook", name, "Error", err)
+	// The caller of a trigger reads this: any other error names files of the server.
+	why := "the notebook could not be run; the server's log says why"
+	if errors.Is(err, ErrNoNotebook) || errors.Is(err, ErrNotebookName) {
+		why = errText(err)
+	}
+	return runs.Outcome{Status: "error", Messages: []string{why}}
+}
 
 func (h notebookHandle) Wait() runs.Outcome { return <-h }
