@@ -12,6 +12,7 @@ package authx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,6 +46,9 @@ type Challenger interface {
 	Challenge(resp *httpx.Response) bool
 }
 
+// ErrNeedsPerson is what a grant that needs a person fails with under Env.NoPerson.
+var ErrNeedsPerson = errors.New("oauth2 auth: nobody has signed in yet: send a request that uses it and approve the sign-in")
+
 // Env is what the schemes need from outside.
 type Env struct {
 	// HTTP calls token endpoints (OAuth 2.0); nil uses a client with a
@@ -52,6 +56,9 @@ type Env struct {
 	HTTP *http.Client
 	// Offline refuses a grant that needs a person to sign in (a replay).
 	Offline bool
+	// NoPerson fails a grant that would ask a person to sign in with ErrNeedsPerson, where a kept token would not do
+	// (a test of an authentication, which must not open a browser).
+	NoPerson bool
 	// Now is the clock for timestamps and token expiry; nil is time.Now.
 	Now func() time.Time
 	// Tokens caches OAuth 2.0 tokens between sends; nil keeps none.

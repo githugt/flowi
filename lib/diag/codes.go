@@ -417,7 +417,7 @@ func codeTable() map[Code]codeInfo {
 		CodeExportLossy:       {w, `node "{node}" ({type}) has no Arazzo equivalent and was left out`},
 		CodeServeSchedule:     {e, `schedule "{name}": {detail}`},
 		CodeServeToken:        {e, "trigger token: {detail} — hint: flowi serve tokens ls lists the tokens; flowi serve tokens new <name> makes one"},
-		CodeServeScheduleFlow: {w, `schedule "{name}" cannot run: {detail}` + hintMarker + "it is skipped until the flow can be found"},
+		CodeServeScheduleFlow: {w, `schedule "{name}" cannot run: {detail}` + hintMarker + "it is skipped until what it runs can be found"},
 		CodeExportValue:       {w, `{what} of "{node}" is {value}, which has no Arazzo equivalent, and was left out`},
 
 		CodeAuthInvalid:       {e, "auth: {detail}"},

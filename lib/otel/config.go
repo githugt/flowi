@@ -29,6 +29,18 @@ func ConfigFrom(r settings.Resolved, version string) (cfg Config, on bool, err e
 	return Config{Endpoint: endpoint, Headers: headers, Propagate: propagate, Version: version}, true, nil
 }
 
+// ConfigFor is the config for an address and headers that are not saved yet, so they can be tried first.
+func ConfigFor(endpoint string, headers []string, version string) (Config, error) {
+	if _, err := tracesURL(endpoint); err != nil {
+		return Config{}, err
+	}
+	parsed, err := parseHeaders(headers)
+	if err != nil {
+		return Config{}, err
+	}
+	return Config{Endpoint: endpoint, Headers: parsed, Version: version}, nil
+}
+
 // parseHeaders reads "Name=value" entries; the value may itself contain "=".
 func parseHeaders(entries []string) (map[string]string, error) {
 	out := make(map[string]string, len(entries))

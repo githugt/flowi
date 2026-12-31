@@ -21,6 +21,7 @@ import (
 // Request asks for a flow run.
 type Request struct {
 	Flow          string // a flow path or id
+	Notebook      string // a notebook's name, to run in place of a flow
 	Collection    string // optional name or id
 	Env           string
 	PreferVersion string
@@ -88,6 +89,7 @@ const StatusRunning = "running"
 type Record struct {
 	ID       string // the manager's id, available at once
 	Flow     string
+	Notebook string // set, and Flow empty, for a run of a notebook
 	Source   string
 	Status   string // StatusRunning, then the outcome's status
 	Started  time.Time
@@ -229,7 +231,7 @@ func (m *Manager) startSafely(r Request) (h Handle, err error) {
 func (m *Manager) register(r Request) Record {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	rec := Record{ID: m.opts.NewID(), Flow: r.Flow, Source: r.Source, Status: StatusRunning, Started: m.opts.Now()}
+	rec := Record{ID: m.opts.NewID(), Flow: r.Flow, Notebook: r.Notebook, Source: r.Source, Status: StatusRunning, Started: m.opts.Now()}
 	m.runs[rec.ID] = &entry{rec: rec, done: make(chan struct{})}
 	if r.Key != "" {
 		m.keys[r.Key] = rec.ID

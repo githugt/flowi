@@ -89,7 +89,7 @@ func (fa Flows) Try(ctx context.Context, collection model.ID, draft model.Flow, 
 		return nil, fmt.Errorf("making a folder for the run: %w", err)
 	}
 	in := engine.RunInput{Collection: c, Flow: f, Env: o.Env, PreferVersion: o.PreferVersion, Inputs: o.Inputs, Seed: o.Seed, Grace: o.Grace, Overlay: o.Overlay, Trigger: o.Trigger, Purpose: o.Purpose,
-		Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars}
+		Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars, ReportOf: o.reportOf}
 	deps := w.confine(w.engineDeps(), o, environ) // Before: a try of a replay could still ask the person's secret providers
 	if len(o.Reach) > 0 {
 		deps.Lookup = reachLookup{Lookup: deps.Lookup, reach: o.Reach}

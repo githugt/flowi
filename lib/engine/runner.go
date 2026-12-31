@@ -76,6 +76,7 @@ type runner struct {
 
 	inflight inflight       // top-level leaf nodes running, for RunAborted
 	builder  *reportBuilder // flow runs: the report, fed by emit
+	reportOf *report.Run    // see RunInput.ReportOf
 
 	// rootVars are the flow's variables (the top-level layer), kept so the report can say what they ended as.
 	rootVars *nodes.Vars

@@ -206,6 +206,19 @@ func (w *Workspace) withActions(p ImportPlan, actions map[string]string) (Import
 			Version: req.Versions[defaultVersionIndex(req)], Source: importers.SourceImport, TakesDocs: true,
 		})
 	}
+	// Any other request or flow can be left out too, so a person imports only what they ticked.
+	for _, f := range p.Files {
+		if actions[f.Rel] != recording.ActionLeave || drop[f.File] || (f.Kind != PlannedRequest && f.Kind != PlannedFlow) {
+			continue
+		}
+		stem := strings.TrimSuffix(f.Rel, ".req.yaml") + "."
+		for _, x := range p.Files {
+			if x.Rel == f.Rel || (f.Kind == PlannedRequest && strings.HasPrefix(x.Rel, stem) && (x.Kind == PlannedExample || x.Kind == PlannedSchema)) {
+				drop[x.File] = true
+			}
+		}
+		dropped = append(dropped, f)
+	}
 	if len(drop) == 0 {
 		return p, nil, nil
 	}

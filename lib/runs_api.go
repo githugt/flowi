@@ -26,9 +26,11 @@ type RunSummary struct {
 	Trigger string // what started the run, "" for a report that does not say
 	// Partial says only some of the steps ran or some were left out for this run; Purpose says the run was made for
 	// something else (engine.Purpose*). Neither is a run of the flow itself: see Counted.
-	Partial  bool
-	Purpose  string
-	Status   string
+	Partial bool
+	Purpose string
+	Status  string
+	// Note says what did not pass, for a run of a notebook (Notebooks.Runs); "" for a flow's run.
+	Note     string
 	Seed     uint64
 	Started  time.Time
 	Duration time.Duration
@@ -107,6 +109,7 @@ func readRunSummary(file string) (RunSummary, bool) {
 		Partial    bool      `json:"partial"`
 		Purpose    string    `json:"purpose"`
 		Status     string    `json:"status"`
+		Note       string    `json:"note"`
 		Seed       uint64    `json:"seed"`
 		Started    time.Time `json:"started"`
 		DurationMS int64     `json:"duration_ms"`
@@ -125,7 +128,7 @@ func readRunSummary(file string) (RunSummary, bool) {
 		slog.Warn("a saved run is not a run report and is left out", "Event", "RunParseFailed", "File", file, "Error", err)
 		return RunSummary{}, false
 	}
-	s := RunSummary{File: file, ID: raw.ID, Env: raw.Env, Trigger: raw.Trigger, Partial: raw.Partial, Purpose: raw.Purpose, Status: raw.Status, Seed: raw.Seed, Started: raw.Started,
+	s := RunSummary{File: file, ID: raw.ID, Env: raw.Env, Trigger: raw.Trigger, Partial: raw.Partial, Purpose: raw.Purpose, Status: raw.Status, Note: raw.Note, Seed: raw.Seed, Started: raw.Started,
 		Duration: time.Duration(raw.DurationMS) * time.Millisecond}
 	for _, n := range raw.Nodes {
 		s.Nodes = append(s.Nodes, RunNodeSummary{ID: n.ID, Name: n.Name, Type: n.Type, Status: n.Status,

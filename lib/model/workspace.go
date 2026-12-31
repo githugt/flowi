@@ -8,13 +8,14 @@ type Mount struct {
 	Path string // as the user gave it; may start with "~"
 }
 
-// Schedule runs a flow on a cron schedule while `flowi serve` is running.
+// Schedule runs a flow or a notebook on a cron schedule while `flowi serve` is running.
 // Schedules are personal, so they live in workspace.yaml, not in a
 // collection.
 type Schedule struct {
 	Name       string // unique within the workspace; names the schedule in logs and commands
-	Flow       string // a flow path or id
-	Collection string // optional: a collection name or id when Flow is ambiguous
+	Flow       string // a flow path or id; "" for a schedule that runs a notebook
+	Notebook   string // a notebook's name, run in place of a flow: exactly one of the two is set
+	Collection string // optional: a collection name or id when Flow or Notebook is ambiguous
 	Cron       string // five fields, or @hourly, @daily, …
 	Env        string // environment name; "" uses defaults.environment
 	Inputs     []KeyValue

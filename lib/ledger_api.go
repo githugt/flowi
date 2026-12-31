@@ -28,6 +28,8 @@ type LedgerEntry struct {
 	Run      string
 	Env      string
 	Started  time.Time
+	// Index is the entry's place among what its run made, which names it to CleanUpOnly.
+	Index int
 	report.Resource
 }
 
@@ -81,11 +83,11 @@ func ledgerOfFlow(dir string, flow model.ID) []LedgerEntry {
 		if !ok {
 			continue
 		}
-		for _, r := range run.Resources {
+		for i, r := range run.Resources {
 			if r.State == report.ResourceCleaned {
 				continue
 			}
-			out = append(out, LedgerEntry{Flow: flow, FlowPath: run.FlowPath, FlowName: run.FlowName, Run: run.ID, Env: run.Env, Started: run.Started, Resource: r})
+			out = append(out, LedgerEntry{Flow: flow, FlowPath: run.FlowPath, FlowName: run.FlowName, Run: run.ID, Env: run.Env, Started: run.Started, Index: i, Resource: r})
 		}
 	}
 	return out
@@ -132,6 +134,20 @@ type CleanupResult struct {
 // first, with the values the run saved, in the environment and with the overlay it ran with. Each entry's state in the saved run is updated,
 // so the ledger shows what is left. An entry that held a secret is skipped and says so.
 func (fa Runs) CleanUp(ctx context.Context, t FlowTarget, run string) (CleanupResult, error) {
+	return fa.cleanUp(ctx, t, run, nil)
+}
+
+// CleanUpOnly is CleanUp for the entries whose Index is in only: the others stay in the ledger as they are. Naming
+// none removes nothing.
+func (fa Runs) CleanUpOnly(ctx context.Context, t FlowTarget, run string, only []int) (CleanupResult, error) {
+	if len(only) == 0 {
+		return CleanupResult{}, nil
+	}
+	return fa.cleanUp(ctx, t, run, only)
+}
+
+// cleanUp removes the entries in only, or every one that is left when only is nil.
+func (fa Runs) cleanUp(ctx context.Context, t FlowTarget, run string, only []int) (CleanupResult, error) {
 	w := fa.w
 	if run == "" || strings.IndexFunc(run, func(r rune) bool { return !isIDRune(r) }) >= 0 {
 		return CleanupResult{}, fmt.Errorf("%q is not a run id", run)
@@ -145,7 +161,7 @@ func (fa Runs) CleanUp(ctx context.Context, t FlowTarget, run string) (CleanupRe
 		return CleanupResult{}, fmt.Errorf("the saved run %s could not be read", run)
 	}
 	requests := ledgerRequestPaths(w.Collections().List(), t.Collection)
-	todo := cleanupTodo(saved.Resources, requests)
+	todo := cleanupTodo(saved.Resources, requests).named(only)
 	var res CleanupResult
 	for _, i := range todo.gone {
 		saved.Resources[i].State, saved.Resources[i].Detail = report.ResourceFailed, "the collection no longer has the request "+saved.Resources[i].Request
@@ -177,6 +193,15 @@ func (fa Runs) CleanUp(ctx context.Context, t FlowTarget, run string) (CleanupRe
 }
 
 type todoList struct{ run, skip, gone []int }
+
+// named keeps the entries in only; all of them when only is nil.
+func (t todoList) named(only []int) todoList {
+	if only == nil {
+		return t
+	}
+	other := func(i int) bool { return !slices.Contains(only, i) }
+	return todoList{run: slices.DeleteFunc(t.run, other), skip: slices.DeleteFunc(t.skip, other), gone: slices.DeleteFunc(t.gone, other)}
+}
 
 // ledgerRequestPaths maps the path of each request of a collection to its id.
 func ledgerRequestPaths(all []model.Collection, id model.ID) map[string]model.ID {

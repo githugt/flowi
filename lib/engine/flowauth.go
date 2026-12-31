@@ -372,9 +372,18 @@ func (r *runner) runAuthFlow(ctx context.Context, c model.Collection, fl model.F
 	return out, res
 }
 
-// FlowAuthTrial is what a flow authentication produced when it was tried (TryFlowAuth).
+// What a trial that came out OK has shown (FlowAuthTrial.Proof).
+const (
+	ProofSignedIn = "signed-in" // a server gave the credential: the flow ran, or a token endpoint issued a token
+	ProofBuilt    = "built"     // worked out here from what is saved; no server was asked
+	ProofSendOnly = "send-only" // nothing to show before a send: a certificate, or the answer to a server's challenge
+)
+
+// FlowAuthTrial is what an authentication produced when it was tried (TryAuth, TryFlowAuth).
 type FlowAuthTrial struct {
 	OK bool
+	// Proof says what an OK trial has shown (ProofSignedIn, ProofBuilt or ProofSendOnly); "" when it is not OK.
+	Proof string
 	// Items are what it would put on a request, each value masked.
 	Items []FlowAuthItem
 	// Expires is when the result would stop being used; zero when it is used until the server refuses it.
@@ -412,7 +421,7 @@ func TryFlowAuth(ctx context.Context, d Deps, c model.Collection, a model.Auth, 
 	if err != nil {
 		return FlowAuthTrial{Detail: x.r.secrets.String(err.Error()), Took: elapsed(d.Clock, start)}
 	}
-	t := FlowAuthTrial{OK: true, Expires: cred.expires, Took: elapsed(d.Clock, start)}
+	t := FlowAuthTrial{OK: true, Proof: ProofSignedIn, Expires: cred.expires, Took: elapsed(d.Clock, start)}
 	for _, it := range cred.items {
 		x.r.secrets.derived(it.Value)
 		t.Items = append(t.Items, FlowAuthItem{Where: it.Where, Name: it.Name, Value: x.r.secrets.String(it.Value)})

@@ -44,6 +44,8 @@ var ErrNoToken = errors.New("triggers need a token")
 // Authenticator looks a presented token up; *tokens.Store is one.
 type Authenticator interface {
 	Authenticate(secret string) (tokens.Token, tokens.Result)
+	// Blocked says the single token of earlier releases, by its SHA-256, was turned off or replaced.
+	Blocked(digest [sha256.Size]byte) bool
 }
 
 const (
@@ -63,8 +65,11 @@ type Options struct {
 	Tokens  Authenticator
 	Runs    *runs.Manager
 	MaxWait time.Duration // longest ?wait= honoured (default 5m)
-	Logger  *slog.Logger
-	Now     func() time.Time // for the failure window (default time.Now)
+	// Called, when set, is told of each call that asked for a run with a token this server knows: what was started,
+	// or why it was not.
+	Called func(tokens.Call)
+	Logger *slog.Logger
+	Now    func() time.Time // for the failure window (default time.Now)
 }
 
 type handler struct {
@@ -75,6 +80,8 @@ type handler struct {
 	maxWait time.Duration
 	log     *slog.Logger
 	denied  *failureLimiter
+	called  func(tokens.Call)
+	now     func() time.Time
 }
 
 // New returns the trigger handler.
@@ -91,7 +98,7 @@ func New(o Options) (http.Handler, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &handler{digest: sha256.Sum256([]byte(o.Token)), legacy: o.Token != "", tokens: o.Tokens, runs: o.Runs, maxWait: o.MaxWait, log: o.Logger, denied: newFailureLimiter(o.Now)}, nil
+	return &handler{digest: sha256.Sum256([]byte(o.Token)), legacy: o.Token != "", tokens: o.Tokens, runs: o.Runs, maxWait: o.MaxWait, log: o.Logger, denied: newFailureLimiter(o.Now), called: o.Called, now: o.Now}, nil
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -112,9 +119,18 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.denied.recordFailure(remote)
-		h.log.Warn("trigger call denied", "Event", "TriggerDenied", "Remote", r.RemoteAddr, "Method", r.Method)
+		h.log.Warn("trigger call denied", "Event", "TriggerDenied", "Remote", r.RemoteAddr, "Method", r.Method, "Token", who.name())
+		h.note(r, who, why)
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeError(w, http.StatusUnauthorized, why)
+		return
+	}
+	if name, ok := notebookRoute(r.URL.Path); ok {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, http.MethodPost)
+			return
+		}
+		h.startNotebook(w, r, name, who)
 		return
 	}
 	switch flow, ok := flowRoute(r.URL.Path); {
@@ -137,6 +153,30 @@ type caller struct {
 	scopes tokens.Scopes
 }
 
+// name is the token's name: "default" for the single token of earlier releases, "" when the caller is not known.
+func (c caller) name() string {
+	if c.source == "trigger" {
+		return "default"
+	}
+	return strings.TrimPrefix(c.source, "trigger:")
+}
+
+// note records a call for a run that was refused, when the token is one this server knows.
+func (h *handler) note(r *http.Request, who caller, why string) {
+	if h.called == nil || who.source == "" || r.Method != http.MethodPost {
+		return
+	}
+	call := tokens.Call{At: h.now(), Token: who.name(), Refused: why}
+	if flow, ok := flowRoute(r.URL.Path); ok {
+		call.Flow = flow
+	} else if name, ok := notebookRoute(r.URL.Path); ok {
+		call.Notebook = name
+	} else {
+		return
+	}
+	h.called(call)
+}
+
 // own says whether the caller may see the run with this source: a caller limited by scope sees only the runs it
 // started, one without limits sees every run.
 func (c caller) own(source string) bool { return c.scopes.Unrestricted() || source == c.source }
@@ -144,6 +184,7 @@ func (c caller) own(source string) bool { return c.scopes.Unrestricted() || sour
 const (
 	needToken    = "a bearer token is required"
 	tokenExpired = "this token has expired; ask for a new one"
+	tokenOff     = "this token is disabled"
 )
 
 // authorise tells who the bearer token is, or, when it is not accepted, what to say to the caller.
@@ -161,14 +202,52 @@ func (h *handler) authorise(r *http.Request) (caller, string) {
 		named, result = h.tokens.Authenticate(token)
 	}
 	switch {
+	case legacy && h.tokens != nil && h.tokens.Blocked(got):
+		return caller{source: "trigger"}, tokenOff
+	case result == tokens.Disabled:
+		return caller{source: "trigger:" + named.Name}, tokenOff
 	case legacy:
 		return caller{source: "trigger"}, ""
 	case result == tokens.Valid:
 		return caller{source: "trigger:" + named.Name, scopes: named.Scopes}, ""
 	case result == tokens.Expired:
-		return caller{}, tokenExpired
+		return caller{source: "trigger:" + named.Name}, tokenExpired
 	}
 	return caller{}, needToken
+}
+
+// notebookRoute extracts <name> from /notebooks/<name>/run. A notebook in a folder holds a slash.
+func notebookRoute(path string) (string, bool) {
+	rest, ok := strings.CutPrefix(path, "/notebooks/")
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(rest, "/run")
+}
+
+// startNotebook runs a notebook. Its blocks may each name an environment of their own and send any request of the
+// collection, which a token's flow and environment limits cannot be held to, so only a token without limits may.
+func (h *handler) startNotebook(w http.ResponseWriter, r *http.Request, name string, who caller) {
+	if name == "" {
+		writeError(w, http.StatusNotFound, "no notebook named in the path")
+		return
+	}
+	if !who.scopes.Unrestricted() {
+		h.log.Warn("trigger call out of scope", "Event", "TriggerOutOfScope", "Token", who.source, "Notebook", name, "Remote", r.RemoteAddr)
+		h.note(r, who, "limited tokens may not start notebooks")
+		writeError(w, http.StatusForbidden, "this token is limited to certain flows or environments, so it may not start a notebook")
+		return
+	}
+	b, err := readBody(w, r)
+	if err != nil {
+		writeBodyError(w, err)
+		return
+	}
+	if len(b.Inputs) > 0 || b.PreferVersion != "" || b.Seed != 0 {
+		writeError(w, http.StatusBadRequest, "a notebook takes only env")
+		return
+	}
+	h.launch(w, r, runs.Request{Notebook: name, Collection: r.URL.Query().Get("collection"), Env: b.Env, Source: who.source}, name, who)
 }
 
 // flowRoute extracts <flow> from /flows/<flow>/run. A flow path may hold
@@ -202,6 +281,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, flow string, who
 	}
 	if !who.scopes.AllowsFlow(flow) {
 		h.log.Warn("trigger call out of scope", "Event", "TriggerOutOfScope", "Token", who.source, "Flow", flow, "Remote", r.RemoteAddr)
+		h.note(r, who, "not a flow this token may start")
 		writeError(w, http.StatusForbidden, "this token may not start that flow")
 		return
 	}
@@ -212,23 +292,32 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, flow string, who
 	}
 	if !who.scopes.AllowsEnv(b.Env) {
 		h.log.Warn("trigger call out of scope", "Event", "TriggerOutOfScope", "Token", who.source, "Flow", flow, "Env", b.Env, "Remote", r.RemoteAddr)
+		h.note(r, who, "not an environment this token may use")
 		writeError(w, http.StatusForbidden, "this token may only use the environments: "+strings.Join(who.scopes.Envs, ", ")+"; name one in env")
 		return
 	}
+	h.launch(w, r, runs.Request{
+		Flow: flow, Collection: r.URL.Query().Get("collection"), Env: b.Env, PreferVersion: b.PreferVersion,
+		Inputs: stringInputs(b.Inputs), Seed: b.Seed, Source: who.source,
+	}, flow, who)
+}
+
+// launch starts the run a call asked for and answers it, waiting for the end when the call says to.
+func (h *handler) launch(w http.ResponseWriter, r *http.Request, req runs.Request, what string, who caller) {
 	wait, err := parseWait(r.URL.Query().Get("wait"), h.maxWait)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	rec, err := h.runs.Start(runs.Request{
-		Flow: flow, Collection: r.URL.Query().Get("collection"), Env: b.Env, PreferVersion: b.PreferVersion,
-		Inputs: stringInputs(b.Inputs), Seed: b.Seed, Source: who.source,
-	})
+	rec, err := h.runs.Start(req)
 	if err != nil {
-		h.refuse(w, flow, err)
+		h.refuse(w, what, err)
 		return
 	}
-	h.log.Info("trigger accepted", "Event", "TriggerAccepted", "RunID", rec.ID, "Flow", flow, "Token", who.source, "Remote", r.RemoteAddr)
+	if h.called != nil {
+		h.called(tokens.Call{At: h.now(), Token: who.name(), Flow: req.Flow, Notebook: req.Notebook, Env: req.Env, RunID: rec.ID})
+	}
+	h.log.Info("trigger accepted", "Event", "TriggerAccepted", "RunID", rec.ID, "Flow", req.Flow, "Notebook", req.Notebook, "Token", who.source, "Remote", r.RemoteAddr)
 	w.Header().Set("Location", "/runs/"+rec.ID)
 	if wait > 0 {
 		ctx, cancel := contextWithWait(r, wait)

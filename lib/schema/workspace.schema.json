@@ -86,7 +86,12 @@
             "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
           },
           "flow": {
-            "type": "string"
+            "type": "string",
+            "description": "The flow to run. A schedule names a flow or a notebook."
+          },
+          "notebook": {
+            "type": "string",
+            "description": "The notebook to run in place of a flow."
           },
           "collection": {
             "type": "string"

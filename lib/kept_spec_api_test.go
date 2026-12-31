@@ -115,3 +115,43 @@ func TestPreviewSpecUpdate_Given_an_unknown_name_Then_ErrNoKeptSpec(t *testing.T
 		t.Fatalf("err %v", err)
 	}
 }
+
+// pending lists the request and schema files an update from the kept copy would still write.
+func pending(t *testing.T, w *Workspace, c model.ID) []string {
+	t.Helper()
+	plan, err := w.Specs().PreviewUpdate(c, "pets", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range plan.Files {
+		if !f.Same && (f.Kind == PlannedRequest || f.Kind == PlannedSchema) {
+			out = append(out, f.Rel)
+		}
+	}
+	return out
+}
+
+func TestPreviewSpecUpdate_Given_the_kept_copy_as_imported_When_a_request_is_edited_Then_nothing_is_pending(t *testing.T) {
+	// Before: nothing said so, and a collection's card counts these files to say whether it is up to date with its spec.
+	w, c := petsCollection(t)
+	plan, err := w.Imports().Preview(ImportSource{Kind: ImportOpenAPI, Name: "pets.openapi.yaml", Data: readFixture(t, "openapi/testdata/petstore30.yaml")}, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Imports().Apply(plan, ApplyOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	asImported := pending(t, w, c)
+	edited := requestAt(t, w, c, "pets/getPet")
+	edited.Versions[0].Docs = "mine"
+	if err := w.Requests().Save(RequestTarget{Collection: c, Request: edited.ID}, edited, SaveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := pending(t, w, c)
+
+	if len(asImported) != 0 || len(got) != 0 {
+		t.Fatalf("pending as imported %v, after an edit %v", asImported, got)
+	}
+}

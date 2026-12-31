@@ -171,6 +171,9 @@ func (rt *nodeRuntime) RandomDuration(lo, hi time.Duration) time.Duration {
 // Report is the report so far ("run"), or a finished node's subtree: the
 // id is looked up in the calling node's frame, then at the top.
 func (rt *nodeRuntime) Report(of string) (report.Run, bool) {
+	if of == "run" && rt.r.reportOf != nil {
+		return *rt.r.reportOf, true
+	}
 	b := rt.r.builder
 	if b == nil {
 		return report.Run{}, false

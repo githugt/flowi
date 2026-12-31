@@ -80,6 +80,10 @@ type WorkbenchChart struct {
 	Values      []float64
 }
 
+// WorkbenchProblem is what is wrong with a statement: a message, where in it (byte offsets, -1 for the whole), and what
+// to write there instead when there is a good guess.
+type WorkbenchProblem = respquery.Problem
+
 // WorkbenchResult is the answer to a question about responses.
 type WorkbenchResult struct {
 	Columns   []string
@@ -88,6 +92,8 @@ type WorkbenchResult struct {
 	Duration  time.Duration
 	Tables    []WorkbenchTable
 	Chart     *WorkbenchChart
+	// Problem is set with the error of a statement that could not be run.
+	Problem *WorkbenchProblem
 }
 
 // WorkbenchChoices lists the stored responses of the open collections that can be asked about (those whose body is a
@@ -207,6 +213,16 @@ func BuildBodies(ctx context.Context, bodies []WorkbenchBody, q WorkbenchQuestio
 	return statement, res, err
 }
 
+// ReadWorkbenchSQL is the question a statement asks, over tables as Describe gave them: false when the statement says
+// something a question cannot, so that choices are never shown for a statement they would change.
+func ReadWorkbenchSQL(statement string, tables []WorkbenchTable) (WorkbenchQuestion, bool) {
+	infos := make([]respquery.TableInfo, len(tables))
+	for i, t := range tables {
+		infos[i] = respquery.TableInfo{Name: t.Name, Columns: t.Columns, Kinds: t.Kinds, Rows: t.Rows}
+	}
+	return respquery.Read(statement, infos)
+}
+
 // WorkbenchSuggestJoin finds the columns two tables are most likely joined on: left is "table.column" of from, right a
 // column of other.
 func WorkbenchSuggestJoin(from, other WorkbenchTable) (left, right string, ok bool) {
@@ -247,7 +263,7 @@ func AskBodies(ctx context.Context, bodies []WorkbenchBody, mode, statement stri
 		return WorkbenchResult{}, errors.New("write a SQL statement to ask with")
 	}
 	res, err := respquery.Run(ctx, mode, sourcesOf(bodies), statement, limit)
-	out := WorkbenchResult{Columns: res.Columns, Rows: res.Rows, Truncated: res.Truncated, Duration: res.Duration, Tables: tablesOf(res.Tables)}
+	out := WorkbenchResult{Columns: res.Columns, Rows: res.Rows, Truncated: res.Truncated, Duration: res.Duration, Tables: tablesOf(res.Tables), Problem: res.Problem}
 	if res.Chart != nil {
 		out.Chart = &WorkbenchChart{LabelColumn: res.Chart.LabelColumn, ValueColumn: res.Chart.ValueColumn, Labels: res.Chart.Labels, Values: res.Chart.Values}
 	}

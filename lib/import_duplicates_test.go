@@ -125,3 +125,17 @@ func TestDuplicateOf_Given_a_request_about_to_be_saved_Then_the_one_the_collecti
 		t.Fatalf("applied = %+v, id %q", applied, baseID)
 	}
 }
+
+func TestApplyReport_Given_leave_for_a_request_that_duplicates_nothing_Then_it_is_not_written_and_the_rest_is(t *testing.T) {
+	// Before: only a duplicate could be left out, so an import wrote every other request of a document.
+	w := demoWorkspace(t)
+	n := len(w.Collections().List()[0].Requests)
+	plan := importCurl(t, w, `{"item":"mug"}`)
+	i := slices.IndexFunc(plan.Files, func(f PlannedFile) bool { return f.Kind == PlannedRequest })
+
+	report, err := w.Imports().ApplyReport(plan, ApplyOptions{Actions: map[string]string{plan.Files[i].Rel: recording.ActionLeave}})
+
+	if err != nil || len(report.Left) != 1 || len(w.Collections().List()[0].Requests) != n {
+		t.Fatalf("report %+v err %v, %d requests (want %d)", report, err, len(w.Collections().List()[0].Requests), n)
+	}
+}

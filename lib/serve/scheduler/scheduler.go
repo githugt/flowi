@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/serve/runs"
 )
 
@@ -37,6 +38,9 @@ type Options struct {
 	// Await waits for a started run to end and returns its record; with it, schedules that name on_failure or
 	// on_success tell that address when the run ends. Without it they send nothing.
 	Await func(ctx context.Context, id string) (runs.Record, bool)
+	// Tell sends an alert to a destination of the flow's collection, by its name. recovery says the run passed and the
+	// destination is the one for failures: only an incident service is told then, so that it closes what a failure opened.
+	Tell func(ctx context.Context, a Alert, destination string, recovery bool) error
 	// Post sends an alert's JSON to an address (default: an HTTP POST with a ten-second limit, no redirects).
 	Post func(ctx context.Context, addr string, body []byte) error
 	// Environ is the environment env:NAME addresses are read from, as "NAME=value" entries (the caller passes
@@ -193,8 +197,8 @@ func (s *Scheduler) fire(ctx context.Context, j Job, at time.Time) {
 		inputs[kv.Key] = kv.Value
 	}
 	source := "schedule:" + j.Name
-	rec, err := s.start(runs.Request{Flow: j.Flow, Collection: j.Collection, Env: j.Env, Inputs: inputs, Source: source, Key: source})
-	log := s.opts.Logger.With("Schedule", j.Name, "Flow", j.Flow)
+	rec, err := s.start(runs.Request{Flow: j.Flow, Notebook: j.Notebook, Collection: j.Collection, Env: j.Env, Inputs: inputs, Source: source, Key: source})
+	log := s.opts.Logger.With("Schedule", j.Name, "Flow", j.Flow, "Notebook", j.Notebook)
 	switch {
 	case err == nil:
 		log.Info("scheduled run started", "Event", "ScheduleFired", "RunID", rec.ID)
@@ -210,7 +214,7 @@ func (s *Scheduler) fire(ctx context.Context, j Job, at time.Time) {
 		if errors.As(err, &se) {
 			msg = se.Message
 		}
-		a := Alert{Schedule: j.Name, Flow: j.Flow, Env: j.Env, Record: runs.Record{Status: "did not start", Outcome: runs.Outcome{Messages: []string{msg}}}}
+		a := Alert{Schedule: j.Name, Flow: j.Flow, Notebook: j.Notebook, Collection: j.Collection, Env: j.Env, Record: runs.Record{Status: "did not start", Outcome: runs.Outcome{Messages: []string{msg}}}}
 		s.background(func() { s.send(ctx, j, j.OnFailure, a) })
 	}
 }
@@ -232,9 +236,12 @@ func (s *Scheduler) alertWhenDone(ctx context.Context, j Job, id string) {
 	if !ok || rec.Status == runs.StatusRunning || rec.Status == statusCancelled {
 		return
 	}
-	a := Alert{Schedule: j.Name, Flow: j.Flow, Env: j.Env, Record: rec}
+	a := Alert{Schedule: j.Name, Flow: j.Flow, Notebook: j.Notebook, Collection: j.Collection, Env: j.Env, Record: rec}
 	if rec.Status == statusPassed {
 		s.send(ctx, j, j.OnSuccess, a)
+		if model.IsDestinationName(j.OnFailure) && j.OnFailure != j.OnSuccess {
+			s.tell(ctx, j, j.OnFailure, a, true)
+		}
 		return
 	}
 	s.send(ctx, j, j.OnFailure, a)
@@ -244,6 +251,10 @@ func (s *Scheduler) alertWhenDone(ctx context.Context, j Job, id string) {
 // never touches the run.
 func (s *Scheduler) send(ctx context.Context, j Job, hook string, a Alert) {
 	if hook == "" {
+		return
+	}
+	if model.IsDestinationName(hook) {
+		s.tell(ctx, j, hook, a, false)
 		return
 	}
 	log := s.opts.Logger.With("Schedule", j.Name)
@@ -258,6 +269,25 @@ func (s *Scheduler) send(ctx context.Context, j Job, hook string, a Alert) {
 		return
 	}
 	log.Info("an alert was sent", "Event", "ScheduleAlerted", "Host", hostOf(addr), "Status", a.Record.Status)
+}
+
+// tellTimeout bounds one delivery to a destination.
+const tellTimeout = 30 * time.Second
+
+// tell sends one alert to a destination. As with send, a failure is logged and never touches the run.
+func (s *Scheduler) tell(ctx context.Context, j Job, destination string, a Alert, recovery bool) {
+	log := s.opts.Logger.With("Schedule", j.Name, "Destination", destination)
+	if s.opts.Tell == nil {
+		log.Warn("an alert could not be sent", "Event", "ScheduleAlertFailed", "Reason", "destinations are not available here")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tellTimeout)
+	defer cancel()
+	if err := s.opts.Tell(ctx, a, destination, recovery); err != nil {
+		log.Warn("an alert could not be sent", "Event", "ScheduleAlertFailed", "Reason", err.Error())
+		return
+	}
+	log.Info("a destination was told", "Event", "ScheduleAlerted", "Status", a.Record.Status, "Recovery", recovery)
 }
 
 // background runs an alert off the loop, so a slow receiver never holds up the next job; Run waits for them on exit.

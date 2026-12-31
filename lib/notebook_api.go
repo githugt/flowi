@@ -109,6 +109,9 @@ type NotebookRunOptions struct {
 	// ReadOnly makes the run leave no trace in the collection: sends keep no response and learn no schema, and flows
 	// learn none either. The tool server sets it when it may not write.
 	ReadOnly bool
+	// Trigger, when set, names who started the run ("app", "schedule:<name>", "trigger:<token>"): Run then keeps a record
+	// of how it ended, which Runs lists. RunIn, which runs a draft, records nothing.
+	Trigger string
 }
 
 // NotebookBlockResult is what one block said.
@@ -383,9 +386,13 @@ func (fa Notebooks) Run(ctx context.Context, collection model.ID, name string, o
 	if err != nil {
 		return NotebookRun{}, fmt.Errorf("reading %s: %w", file, err)
 	}
+	started := time.Now()
 	run, err := fa.RunIn(ctx, collection, name, string(data), o)
 	if err != nil {
 		return run, err
+	}
+	if o.Trigger != "" {
+		w.recordNotebookRun(ctx, collection, run, o, started)
 	}
 	if o.Write {
 		if err := store.Apply([]store.FileChange{{File: file, New: []byte(run.Page)}}); err != nil {

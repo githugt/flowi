@@ -201,6 +201,8 @@ type Result struct {
 	dataset.Result
 	Tables []TableInfo
 	Chart  *Chart
+	// Problem is what is wrong with the statement, when it could not be run.
+	Problem *Problem
 }
 
 // TableInfo describes a table the sources made.
@@ -272,6 +274,15 @@ func Run(ctx context.Context, mode string, sources []Source, statement string, l
 	out := Result{Result: res, Tables: infos}
 	if err == nil {
 		out.Chart = SuggestChart(res)
+	} else {
+		p := explain(statement, infos, err, func(part string) error {
+			if mode == ModePath {
+				return nil
+			}
+			_, perr := dataset.QueryTables(ctx, tables, dataset.Query{Statement: part, Limit: 1})
+			return perr
+		})
+		out.Problem = &p
 	}
 	return out, err
 }

@@ -48,7 +48,10 @@ hand from a subflow.
 ## Consequences
 
 - `digest` stays as it is. A new flow should use `report`; a digest remains the way to write a summary to a file.
-- Schedules keep their one webhook for now. Naming a destination from a schedule needs the schedule's collection and
-  the run's secrets in the scheduler, which is a separate change.
+- A schedule's `on_failure` and `on_success` name a destination of its flow's collection. The scheduler hands the
+  ended run's saved report to a Report step in a flow that has no file, so the message, the secrets and the masking are
+  those of a run. A value holding `:`, `/` or `.` is read as before, as a webhook address or `env:NAME`; a destination
+  name holds none of these. An incident service named by `on_failure` is also told of a later pass, to close what it
+  opened.
 - A Report step reads the run so far, so it reports only what ran before it. Put it last, or on the failure outcome of
   the step that matters.

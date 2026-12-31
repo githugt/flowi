@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package scheduler runs flows on cron schedules. Check validates a
+// Package scheduler runs flows and notebooks on cron schedules. Check validates a
 // schedule's text; Scheduler (scheduler.go) runs the valid ones.
 package scheduler
 
@@ -19,7 +19,7 @@ func neverCheckFrom() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.
 
 // Problem is one thing wrong with a schedule.
 type Problem struct {
-	Field  string // name, flow, cron, tz or inputs
+	Field  string // name, flow, notebook, cron, tz or inputs
 	Detail string
 }
 
@@ -35,8 +35,13 @@ func Check(s model.Schedule) []Problem {
 	case !names.Valid(s.Name):
 		add("name", "may use letters, digits, '.', '_' and '-' and must not start with '.'")
 	}
-	if s.Flow == "" {
-		add("flow", "is required")
+	switch {
+	case s.Flow == "" && s.Notebook == "":
+		add("flow", "is required: name a flow or a notebook")
+	case s.Flow != "" && s.Notebook != "":
+		add("notebook", "cannot be given with a flow: a schedule runs one of the two")
+	case s.Notebook != "" && len(s.Inputs) > 0:
+		add("inputs", "are for a flow: a notebook takes none")
 	}
 	if s.Cron == "" {
 		add("cron", "is required")

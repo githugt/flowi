@@ -18,6 +18,7 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/flowioverlay"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/report"
 	"github.com/githugt/flowi/lib/vault"
 )
 
@@ -87,6 +88,8 @@ type RunOptions struct {
 	Approve func(ctx context.Context, a engine.Approval) (approved bool, reason string)
 
 	replay *replayStores // set by asReplay: what the replay remembers between sends and runs
+	// reportOf is engine.RunInput.ReportOf.
+	reportOf *report.Run
 }
 
 // Find resolves a flow reference as users type it: an id, or a path

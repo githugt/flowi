@@ -58,6 +58,9 @@ type RunInput struct {
 	// for the chosen nodes' templates to read as vars.<name>: a node left out
 	// of a partial run may have set them.
 	PriorVars map[string]any
+	// ReportOf, when set, is what a report step tells of "run" in place of this run's own report: the report of a run
+	// that already ended, which a schedule sends to a destination.
+	ReportOf *report.Run
 }
 
 // RunResult is a finished flow run. Everything in it is masked.
@@ -120,6 +123,7 @@ func newFlowRunner(d Deps, in RunInput, events chan<- Event) *runner {
 	r := newRunState(d, in.Seed, events)
 	r.kind, r.env, r.prefer, r.overlay = "flow", in.Env, in.PreferVersion, in.Overlay
 	r.builder = newReportBuilder(d.Clock, in.Flow.Name, in.Collection.Manifest.Name)
+	r.reportOf = in.ReportOf
 	r.builder.vars = r.stepVars
 	r.jar = httpx.NewJar() // one in-memory jar per run (design §6.3)
 	r.pool = &httpx.Pool{}

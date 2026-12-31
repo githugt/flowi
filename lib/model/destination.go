@@ -64,6 +64,9 @@ type Destination struct {
 
 var destinationName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
+// IsDestinationName says v can be the name of a destination. An address cannot: a name holds no ':', '/' or '.'.
+func IsDestinationName(v string) bool { return destinationName.MatchString(v) }
+
 // Destination returns the destination of the collection called name.
 func (m Manifest) Destination(name string) (Destination, bool) {
 	for _, d := range m.Destinations {

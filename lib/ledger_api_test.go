@@ -191,3 +191,33 @@ func TestRunsList_Given_a_run_that_left_things_behind_Then_its_summary_says_how_
 		t.Fatalf("runs %+v", got)
 	}
 }
+
+func TestCleanUpOnly_Given_one_entry_is_chosen_Then_only_it_is_removed_and_the_rest_stay(t *testing.T) {
+	// Before: a run's leftovers could only be removed all at once, so one that was kept on purpose went with the failed one.
+	isolateTempDir(t)
+	w := demoWorkspace(t)
+	c := w.Collections().List()[0].Manifest.ID
+	saveRun(t, w, c, "F1", "20260101a", time.Now(), []report.Resource{res("kept", "config", report.ResourcePending), res("failed", "config", report.ResourceFailed)})
+
+	got, err := w.Runs().CleanUpOnly(context.Background(), FlowTarget{Collection: c, Flow: "F1"}, "20260101a", []int{1})
+
+	if err != nil || got.Removed != 1 || got.Failed != 0 {
+		t.Fatalf("result %+v err %v", got, err)
+	}
+	if left, _ := w.Runs().Ledger(c); len(left) != 1 || left[0].Label != "kept" || left[0].Index != 0 {
+		t.Errorf("only the entry that was not chosen should be left: %+v", left)
+	}
+}
+
+func TestCleanUpOnly_Given_no_entry_is_named_Then_nothing_is_removed(t *testing.T) {
+	// Before: n/a. An empty choice must not read as "all of them".
+	w := demoWorkspace(t)
+	c := w.Collections().List()[0].Manifest.ID
+	saveRun(t, w, c, "F1", "20260101a", time.Now(), []report.Resource{res("one", "config", report.ResourcePending)})
+
+	got, err := w.Runs().CleanUpOnly(context.Background(), FlowTarget{Collection: c, Flow: "F1"}, "20260101a", nil)
+
+	if left, _ := w.Runs().Ledger(c); err != nil || got.Removed != 0 || len(left) != 1 {
+		t.Fatalf("result %+v err %v left %+v", got, err, left)
+	}
+}
