@@ -473,9 +473,11 @@ named after the skills and as resources `flowi://skills/<name>`.
 
 ## Scheduler
 
-Run flows on a cron schedule, each with its own time zone, from the app or without a window with `flowi serve`. The same
-server starts a flow when it receives an HTTP call with a trigger token. The screen draws the next runs on a 24-hour
-timeline.
+Run flows and notebooks on a cron schedule, each with its own time zone, from the app or without a window with `flowi serve`. A schedule
+tells one of the collection's destinations (Slack, Teams, PagerDuty, a webhook …) when a run fails or passes. The same
+server starts a flow or a notebook when it receives an HTTP call with a trigger token. Give each caller its own named
+token: the screen lists which token made each recent call, and one can be turned off or removed without touching the
+others. The screen draws the next runs on a 24-hour timeline.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/scheduler.png"><img alt="Schedules, the next 24 hours and the HTTP trigger" src="../app/docs/images/scheduler.png"></picture>
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/docs/images/flowi-intro.svg" width="900" alt="Go with the flow. Every protocol, backed by open standards. Flowi's icon turns into a boat that collects every kind of request: HTTP, GraphQL, gRPC, Kafka, SQL and files">
+  <img src="app/docs/images/flowi-intro.svg" width="900" alt="Go with the flow. Every protocol, backed by open standards. The f of Flowi's icon turns into a long boat of paddlers">
 </p>
 
 <h1 align="center">Flowi</h1>

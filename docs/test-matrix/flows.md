@@ -99,6 +99,7 @@ vitest under `app/frontend/src`.
 | Feature | lib | cli | app Go | front end | Notes |
 |---|---|---|---|---|---|
 | schedules: add, save, remove, validate | ok: `schedule_api_test.go` | ok: `schedule.txtar` (bad cron, missing flow, hooks, duplicates) | ok: `schedules_service_test.go` (added), `needs_you_test.go` | ok: `schedulerow.test.ts`, `cronpreview.test.ts` | |
+| schedules of a notebook: save, fire, record the run, Run now | ok: `notebook_schedule_test.go`, `serve/scheduler/notebook_test.go` | ok: `schedule.txtar` (`--notebook`) | ok: `schedulenotebook_test.go`, `needs_you_test.go` | ok: `schedulesresults.test.ts`, `needsyou.test.ts` | |
 | cron firing, time zones, catch-up | ok: `engine/schedule_test.go`, `schedule_property_test.go`, `serve/scheduler/scheduler_test.go` | n/a | ok: `schedulefires_test.go` (vm) | ok | |
 | failure and success notifications | ok: `serve/scheduler/alert_test.go`; real HTTP post added in `post_test.go` (redirect, refusal, token not leaked) | ok: hooks in `schedule.txtar` | n/a | n/a | |
 | HTTP trigger token | ok | ok: `serve_tokens_test.go` | ok: `NewToken` added | n/a | |
