@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -182,7 +183,12 @@ func TestGitService_InstallMergeDriver_Given_a_repository_and_the_cli_Then_it_is
 		t.Fatalf("init: %v: %s", err, out)
 	}
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "flowi"), []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // a stand-in for the tool on the path
+	// Before: always a shell script named "flowi", which Windows does not find: there a program is known by its ending.
+	name, body := "flowi", "#!/bin/sh\n"
+	if runtime.GOOS == "windows" {
+		name, body = "flowi.bat", "@echo off\r\n"
+	}
+	if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil { //nolint:gosec // a stand-in for the tool on the path
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+filepath.Dir(tool))

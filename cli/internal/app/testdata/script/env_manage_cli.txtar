@@ -44,7 +44,8 @@ stderr 'nowhere'
 
 # share writes the environment into the collection, keeps a file already there, and --force replaces it.
 exec flowi env share qa --collection 'User creation'
-stdout 'Wrote .*environments/qa.yaml'
+# The path is printed with the system's own separator.
+stdout 'Wrote .*environments[/\\]qa.yaml'
 exists example/environments/qa.yaml
 ! exec flowi env share qa --collection 'User creation'
 stderr 'already exists: --force replaces it'

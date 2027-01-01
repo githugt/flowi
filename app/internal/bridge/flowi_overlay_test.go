@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -254,8 +255,12 @@ func TestRequestService_SaveSpecExport_Given_a_chosen_file_Then_the_text_is_writ
 	}
 	data, readErr := os.ReadFile(target)
 	info, _ := os.Stat(target)
-	if err != nil || path != target || readErr != nil || string(data) != "overlay: 1.0.0\n" || info.Mode().Perm() != 0o600 {
+	if err != nil || path != target || readErr != nil || string(data) != "overlay: 1.0.0\n" {
 		t.Fatalf("path %q err %v data %q read %v", path, err, data, readErr)
+	}
+	// Before: the mode was also asked for on Windows, which has none and answers 0666 for every file.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", info.Mode().Perm())
 	}
 	if errWrite == nil || !strings.Contains(errWrite.Error(), "saving the OpenAPI Overlay") {
 		t.Fatalf("write error %v", errWrite)

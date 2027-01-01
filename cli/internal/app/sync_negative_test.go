@@ -27,7 +27,8 @@ func TestSync_Given_a_source_that_is_missing_or_not_a_description_Then_it_is_ref
 	notSpec := filepath.Join(t.TempDir(), "notes.yaml")
 	writeFile(t, notSpec, "just: some\nnotes: here\n")
 	cases := []struct{ name, src, want string }{
-		{"a file that is not there", filepath.Join(t.TempDir(), "gone.yaml"), "no such file"},
+		// Before: "no such file", which is how only Unix words it.
+		{"a file that is not there", filepath.Join(t.TempDir(), "gone.yaml"), "gone.yaml"},
 		{"a file that is not an OpenAPI description", notSpec, "not an OpenAPI 3 description"},
 	}
 

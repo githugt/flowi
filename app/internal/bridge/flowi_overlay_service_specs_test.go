@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -78,7 +79,8 @@ func TestRequestService_SaveSpecExport_Given_a_place_to_save_Then_the_file_is_wr
 	if err != nil || path != target || string(data) != "overlay: 1.0.0\n" || offered != "vip.pets.overlay.yaml" {
 		t.Fatalf("path %q err %v data %q offered %q", path, err, data, offered)
 	}
-	if info, _ := os.Stat(target); info == nil || info.Mode().Perm()&0o077 != 0 {
+	// Windows has no permission bits to look at: a file there is as private as the folder it is in.
+	if info, _ := os.Stat(target); info == nil || runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		t.Errorf("an exported overlay is for the person who saved it: %v", info)
 	}
 
