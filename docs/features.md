@@ -189,6 +189,17 @@ Slack, Teams, Discord, PagerDuty, Opsgenie, a webhook of your own, or a saved re
 (`{{secret.slack_hook}}`), so the file never holds the value. A **Report** step names a destination and sends a message
 about the run so far: which steps failed and why, with the credentials masked.
 
+- **A token or key.** A webhook can send headers, for a receiver that asks for one. Keep the value in a secret:
+
+  ```yaml
+  destinations:
+    - name: own
+      kind: webhook
+      url: https://hooks.example/flowi
+      headers:
+        Authorization: Bearer {{secret.hook_token}}
+  ```
+
 - **When.** `failed` (the default), `passed` or `always`. PagerDuty and Opsgenie default to `always`: a failure opens an
   incident, and the next pass of the same flow closes it, so a flow that keeps failing is one incident.
 - **Which failures.** `only: server, timeout` reports just those kinds: `assertion`, `server` (an answer in the 500s),
@@ -397,7 +408,7 @@ The key in a block says what kind it is (`request:` or `flow:` today), so a new 
 
 **The page's text** is Markdown, and a line break in it is a line break on the page, as in Obsidian: headings (each level in its own colour), **bold**, *italics*, ~~struck out~~,
 ==highlighted==, inline code, fenced code coloured for its language, links, nested lists, task lists, tables, rules,
-nested quotes, and callouts written as Obsidian and GitHub write them (`> [!note]`, `> [!warning] Title`; `-` or `+`
+nested quotes, and callouts written as Obsidian and GitHub write them (`> [!note]`, `> [!warning] Title`, `> [!formula]`, `> [!idea]`; `-` or `+`
 after the `]` makes one fold, closed or open). The exported HTML page reads the same, apart from the colouring inside code
 blocks, which is the app's.
 
@@ -539,6 +550,11 @@ Keep a growing collection in order, and catch mistakes while you work.
   includes bodies, headers or secrets.
 - **Encrypted vault.** Secrets are stored encrypted, with the key in the operating system's keychain, and masked
   wherever they could show.
+- **One question for every credential.** In the app, a token, password or key typed into a request, an authentication, a
+  destination or an environment is asked about when you save: a **secret** (the default) or **plain text**. For a secret
+  you pick which environments get a value, the same one or a different one each, and it is copied into each of them:
+  nothing reaches an environment you did not pick. A line under the field says whether it is plain text or which
+  environments hold the secret.
 - **Safe imports.** An import shows a preview of every file and writes nothing until you confirm. Credentials become
   secrets, never text in a file. A request the collection already has (the same file, or another file that makes the
   same call) is marked in the preview, with what differs. Choose per request, or for all of them: leave it out, keep it
