@@ -30,12 +30,13 @@ type Connection struct {
 	Auth string
 }
 
-// Problem says why c cannot be used, in words; "" when it can. A name is letters, digits, "-" and "_" (it is written
-// into the files of requests), an address is needed, and it may not read a secret.
+// Problem says why c cannot be used, in words; "" when it can. A name is letters, digits, spaces, ".", "-" and "_"
+// and does not start or end with a space (it is written into the files of requests), an address is needed, and it may
+// not read a secret.
 func (c Connection) Problem() string {
 	switch {
 	case !connectionName.MatchString(c.Name):
-		return "a connection's name is letters, digits, - and _"
+		return "a connection's name is letters, digits, spaces and . - _, starting with a letter or digit"
 	case strings.TrimSpace(c.URL) == "":
 		return "a connection needs an address"
 	case strings.Contains(c.URL, "{{secret.") || strings.Contains(c.URL, "{{ secret."):
@@ -44,7 +45,8 @@ func (c Connection) Problem() string {
 	return ""
 }
 
-var connectionName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+// Before: "webhook.site" and "Shop API" were refused, though nothing needs a name to be one word.
+var connectionName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9._-])?$`)
 
 // Address is where v sends to, as written: the server of a message request, of a gRPC call or of a database query, or
 // the URL of an HTTP request.

@@ -43,7 +43,7 @@ func TestSetCollectionConnections_should_refuse_what_cannot_be_used_and_save_not
 	w := demoWorkspace(t)
 	target, _ := overlayLoginTarget(t, w)
 	bad := [][]model.Connection{
-		{{Name: "with space", URL: "http://x"}},
+		{{Name: "shop/eu", URL: "http://x"}},
 		{{Name: "", URL: "http://x"}},
 		{{Name: "shop", URL: ""}},
 		{{Name: "shop", URL: "http://x/{{secret.token}}"}},
@@ -71,8 +71,8 @@ func TestSetWorkspaceConnections_should_write_them_to_workspace_yaml(t *testing.
 	if err != nil || len(got) != 1 || got[0].Name != "local-db" {
 		t.Fatalf("connections %+v, err %v", got, err)
 	}
-	if bad := w.Settings().SetWorkspaceConnections([]model.Connection{{Name: "x y", URL: "u"}}, SaveOptions{}); bad == nil {
-		t.Fatal("a name with a space was accepted")
+	if bad := w.Settings().SetWorkspaceConnections([]model.Connection{{Name: "x/y", URL: "u"}}, SaveOptions{}); bad == nil {
+		t.Fatal("a name with a slash was accepted")
 	}
 }
 

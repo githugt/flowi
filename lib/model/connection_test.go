@@ -47,7 +47,7 @@ func TestRequestVersion_Rebased_should_swap_the_start_of_a_linked_address_only(t
 }
 
 func TestConnection_Problem_should_refuse_a_secret_a_bad_name_and_no_address(t *testing.T) {
-	for _, c := range []Connection{{Name: "a b", URL: "u"}, {Name: "a"}, {Name: "a", URL: "http://x/{{secret.k}}"}} {
+	for _, c := range []Connection{{Name: "a/b", URL: "u"}, {Name: "a"}, {Name: "a", URL: "http://x/{{secret.k}}"}} {
 		if c.Problem() == "" {
 			t.Errorf("%+v was accepted", c)
 		}
