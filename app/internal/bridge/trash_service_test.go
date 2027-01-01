@@ -92,8 +92,10 @@ func TestTrashService_Delete_and_Empty_Given_items_Then_they_are_removed_for_goo
 
 func TestTrashService_State_Given_an_item_in_a_folder_and_a_purge_age_Then_it_says_where_it_was_and_how_long_it_has(t *testing.T) {
 	// Before: a row gave only the time it was moved, and nothing said when it would be gone.
+	// The first item is a second old. Before: it was made "now", and the Windows clock could give the same time again
+	// when the row was worked out, which leaves 100% and not the 99 expected here.
 	svc := trashApp(t, trashWith(
-		flowi.TrashedItem{ID: "T1", Kind: flowi.TrashRequest, Name: "Refund", Path: "orders/refund", Collection: "C1", TrashedAt: time.Now()},
+		flowi.TrashedItem{ID: "T1", Kind: flowi.TrashRequest, Name: "Refund", Path: "orders/refund", Collection: "C1", TrashedAt: time.Now().Add(-time.Second)},
 		flowi.TrashedItem{ID: "T2", Kind: flowi.TrashRequest, Name: "Old", Path: "old", TrashedAt: time.Now().Add(-27 * 24 * time.Hour)},
 	))
 
