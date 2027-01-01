@@ -187,7 +187,8 @@ type Backend struct {
 	News       announce.Result // what Announcements returns
 	NewsErr    error
 	ServedWith []flowi.ServeOptions
-	ServeWait  error // what the fake server's Wait returns after its context ends
+	ServeWait  error    // what the fake server's Wait returns after its context ends
+	ServeNotes []string // more notes of the fake server
 
 	// StoreEdit and PreviewRequest: Edits records the slot writes, EditErr
 	// fails them; PreviewResult is what previews return.
@@ -462,10 +463,11 @@ func (f *Backend) WatchCalls() int {
 
 // Serving is the fake server Backend.Serve returns.
 type Serving struct {
-	addr string
-	log  *replay.Log
-	err  error
-	done chan struct{}
+	notes []string // after "a note": Backend.ServeNotes
+	addr  string
+	log   *replay.Log
+	err   error
+	done  chan struct{}
 }
 
 func (s *Serving) ReplayAddr() string  { return s.addr }
@@ -473,7 +475,7 @@ func (s *Serving) TriggerAddr() string { return "127.0.0.1:8526" }
 func (s *Serving) Upcoming() []scheduler.Upcoming {
 	return []scheduler.Upcoming{{Name: "nightly", At: time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)}}
 }
-func (s *Serving) Notes() []string      { return []string{"a note"} }
+func (s *Serving) Notes() []string      { return append([]string{"a note"}, s.notes...) }
 func (s *Serving) Traffic() *replay.Log { return s.log }
 func (s *Serving) Wait() error          { <-s.done; return s.err }
 

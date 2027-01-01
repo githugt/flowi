@@ -5,6 +5,7 @@ package vm
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -149,7 +150,7 @@ func (r *ScheduleRunner) Start() {
 var errRunnerClosed = errors.New("the schedule runner was closed")
 
 func (r *ScheduleRunner) running(cancel context.CancelFunc, srv Serving) {
-	r.state, r.notes, r.trigger = ScheduleRunning, srv.Notes(), srv.TriggerAddr()
+	r.state, r.notes, r.trigger = ScheduleRunning, screenNotes(srv.Notes()), srv.TriggerAddr()
 	r.setCancel(cancel)
 	for _, u := range srv.Upcoming() {
 		r.upcoming = append(r.upcoming, UpcomingRun{Name: u.Name, At: u.At})
@@ -164,6 +165,12 @@ func (r *ScheduleRunner) running(cancel context.CancelFunc, srv Serving) {
 	if r.restart || r.closed.Load() {
 		r.Stop()
 	}
+}
+
+// screenNotes is the server's notes without what the screen says itself: it shows that triggers are off and makes the
+// token with a button, so the note that names a command for it is left out.
+func screenNotes(notes []string) []string {
+	return slices.DeleteFunc(slices.Clone(notes), func(n string) bool { return n == flowi.NoteNoTriggerToken })
 }
 
 func (r *ScheduleRunner) stopped(err error) {

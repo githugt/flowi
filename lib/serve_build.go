@@ -195,7 +195,7 @@ func (b *serveBuild) assembleTriggers() error {
 	if has, err := b.w.anyTriggerToken(); err != nil {
 		return fmt.Errorf("reading the trigger tokens: %w", err)
 	} else if !has {
-		b.s.notes = append(b.s.notes, "triggers are off: no trigger token is set (create one with: flowi serve tokens new <name>)")
+		b.s.notes = append(b.s.notes, NoteNoTriggerToken)
 		return nil
 	}
 	cfg, err := triggerTLS(b.o)

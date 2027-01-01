@@ -122,7 +122,7 @@ func (f *Backend) Serve(ctx context.Context, o flowi.ServeOptions) (vm.Serving, 
 	if f.ServeLog == nil {
 		f.ServeLog = replay.NewLog(100)
 	}
-	s := &Serving{addr: o.ReplayAddr, log: f.ServeLog, err: f.ServeWait, done: make(chan struct{})}
+	s := &Serving{notes: f.ServeNotes, addr: o.ReplayAddr, log: f.ServeLog, err: f.ServeWait, done: make(chan struct{})}
 	go func() { <-ctx.Done(); close(s.done) }() // the fake server stops with its context
 	return s, nil
 }
