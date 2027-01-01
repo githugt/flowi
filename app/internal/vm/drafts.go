@@ -336,7 +336,7 @@ func (ws *Workspace) create(build func() (string, error), open func(string), fai
 		if err != nil {
 			return created{err: err}
 		}
-		return created{node: node, snap: buildSnapshot(ws.b)}
+		return created{node: node, snap: ws.build(ws.buildSeq.Add(1))}
 	}, func(c created) {
 		if c.err != nil {
 			if fail != nil {
