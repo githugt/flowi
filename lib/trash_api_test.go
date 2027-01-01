@@ -579,3 +579,32 @@ func TestPurgeTrashOlderThan_Given_items_moved_before_and_after_the_cutoff_Then_
 		t.Fatalf("an age of 0 removed %d, %v", none, err)
 	}
 }
+
+func TestDeleteToTrash_Given_a_notebook_or_flow_that_is_not_there_or_a_name_that_leaves_the_folder_Then_nothing_is_trashed(t *testing.T) {
+	w := demoWorkspace(t)
+	c := w.Collections().List()[0].Manifest.ID
+	cases := []struct {
+		name string
+		do   func() error
+		want error
+	}{
+		{"unknown notebook", func() error { _, err := w.Trash().DeleteNotebook(c, "nope"); return err }, ErrNoNotebook},
+		{"a name that climbs out", func() error { _, err := w.Trash().DeleteNotebook(c, "../flowi"); return err }, ErrNotebookName},
+		{"unknown collection", func() error { _, err := w.Trash().DeleteNotebook("01JA0000000000000000000099", "sign-in"); return err }, nil},
+		{"unknown flow", func() error {
+			_, err := w.Trash().DeleteFlow(FlowTarget{Collection: c, Flow: "01JA0000000000000000000099"})
+			return err
+		}, nil},
+	}
+
+	for _, tc := range cases {
+		err := tc.do()
+
+		if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
+			t.Errorf("%s: got %v", tc.name, err)
+		}
+	}
+	if items, err := w.Trash().List(); err != nil || len(items) != 0 {
+		t.Fatalf("the trash holds %+v, %v", items, err)
+	}
+}

@@ -49,6 +49,50 @@ func TestBlueprintLs_Given_json_Then_a_list_with_params(t *testing.T) {
 	}
 }
 
+// Before: the add-ons and flow templates that come with Flowi could be used from the app only; the CLI listed none of them.
+func TestBlueprintLs_Given_built_in_Then_the_shipped_add_ons_and_templates_are_listed_by_path(t *testing.T) {
+	e := newSendEnv(t)
+
+	code, out, errOut := e.run(context.Background(), "blueprint", "ls", "--built-in", "--output", "json")
+
+	var got []struct{ Collection, Path, Name string }
+	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 {
+		t.Fatalf("exit %d err %v\n%s\n%s", code, err, out, errOut)
+	}
+	paths := map[string]string{}
+	for _, b := range got {
+		if b.Collection != "built-in" {
+			t.Errorf("%s is in %q", b.Path, b.Collection)
+		}
+		paths[b.Path] = b.Name
+	}
+	for _, want := range []string{"built-in/add-ons/not-found", "built-in/templates/sign-in-then-call"} {
+		if paths[want] == "" {
+			t.Errorf("no %s in %v", want, paths)
+		}
+	}
+}
+
+func TestBlueprintLs_Given_built_in_and_a_collection_Then_it_is_refused(t *testing.T) {
+	e := newSendEnv(t)
+
+	code, _, _ := e.run(context.Background(), "blueprint", "ls", "--built-in", "--collection", collectionArg)
+
+	if code == 0 {
+		t.Fatal("both flags were accepted")
+	}
+}
+
+func TestBlueprintShow_Given_a_built_in_path_Then_it_is_described(t *testing.T) {
+	e := newSendEnv(t)
+
+	code, out, errOut := e.run(context.Background(), "blueprint", "show", "built-in/templates/sign-in-then-call")
+
+	if code != 0 || !strings.Contains(out, "Sign in, then call") || !strings.Contains(out, "sign_in") || !strings.Contains(out, "in built-in") {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+}
+
 func TestBlueprintShow_should_describe_one_blueprint(t *testing.T) {
 	e := newSendEnv(t)
 
@@ -90,6 +134,21 @@ func TestNewFlow_from_a_blueprint_should_create_the_flow_with_the_values_given(t
 	}
 	if code, _, errOut := e.run(context.Background(), "validate"); code != 0 {
 		t.Fatalf("validate after new flow: %d\n%s", code, errOut)
+	}
+}
+
+// Before: a built-in flow template could be made into a flow from the app only.
+func TestNewFlow_Given_a_built_in_template_Then_the_flow_is_made_from_it(t *testing.T) {
+	e := newSendEnv(t)
+
+	code, _, errOut := e.run(context.Background(), "new", "flow", "team/retry", "--from", "built-in/templates/retry-with-wait", "--set", "call=auth/verify", "--collection", collectionArg)
+
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, errOut)
+	}
+	data, err := os.ReadFile(filepath.Join(e.dir, "example", "flows", "team", "retry.arazzo.yaml"))
+	if err != nil || !strings.Contains(string(data), "path: auth/verify") {
+		t.Fatalf("flow file (%v):\n%s", err, data)
 	}
 }
 

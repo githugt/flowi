@@ -26,10 +26,17 @@ func stepBuilders() map[model.NodeType]stepBuilder {
 		"batch":        loopCard,
 		"run_till":     loopCard,
 		"parallel":     groupCard,
+		"try":          tryCard,
+		"compare":      compareCard,
+		"approve":      approveCard,
 		"delay":        waitCard,
 		"log":          outputCard,
 		"save":         outputCard,
 		"digest":       outputCard,
+		"report":       reportCard,
+		"cleanup":      cleanupCard,
+		"paginate":     paginateCard,
+		"probe":        probeCard,
 		"stop":         stopCard,
 		"loop_control": loopControlCard,
 		"close":        closeCard,
@@ -263,6 +270,47 @@ func groupCard(n model.Node, _ Facts) Card {
 	return c
 }
 
+// tryCard says what the step does about a failure: the three lanes are drawn on the canvas, so the card only names
+// what each is for.
+func tryCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: "if a step fails, catch it", Ports: donePorts()}
+	has := func(id string) bool {
+		for _, b := range n.Branches {
+			if b.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("catch") && has("finally"):
+		c.Subline = "catch a failure, then always finish"
+	case has("catch"):
+		c.Subline = "catch a failure"
+	case has("finally"):
+		c.Subline = "always finish"
+	}
+	return c
+}
+
+// compareCard shows what is compared with what.
+func compareCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: "two values", Ports: donePorts()}
+	if a, b := param(n, "a"), param(n, "b"); a != "" || b != "" {
+		c.Rows = append(c.Rows, row("checks", "checks", a+" ↔ "+b))
+	}
+	return c
+}
+
+// approveCard shows the question the person will be asked.
+func approveCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: "waits for a person", Ports: donePorts()}
+	if m := param(n, "message"); m != "" {
+		c.Rows = append(c.Rows, row("values", "values", m))
+	}
+	return c
+}
+
 // waitCard shows the delay; a range "1s..3s" reads "1s to 3s".
 func waitCard(n model.Node, _ Facts) Card {
 	return Card{Subline: strings.Replace(param(n, "duration"), "..", " to ", 1), Ports: donePorts()}
@@ -283,6 +331,72 @@ func outputCard(n model.Node, _ Facts) Card {
 		c.Rows = []Row{row("values", "values", value)}
 	}
 	return c
+}
+
+// reportCard shows who the report goes to, and when it is sent.
+func reportCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "destination"), "no destination yet"), Ports: donePorts()}
+	when := cmp.Or(param(n, "send_when"), "failed")
+	if only := param(n, "only"); only != "" {
+		when += ", only " + only
+	}
+	c.Rows = []Row{row("message", "message", "when "+when)}
+	return c
+}
+
+// paginateCard shows the request that is paged and how: its subline is the request, its row the style and any limit.
+func paginateCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "request"), "no request yet"), Ports: donePorts()}
+	how := cmp.Or(param(n, "style"), "cursor")
+	if size := param(n, "size"); size != "" {
+		how += ", " + size + " a page"
+	}
+	if most := param(n, "max_items"); most != "" {
+		how += ", max " + most
+	}
+	c.Rows = []Row{row("list", "list", how)}
+	return c
+}
+
+// probeCard shows what is probed and which behaviour is looked at.
+func probeCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "request"), "no request yet"), Ports: donePorts()}
+	c.Rows = []Row{row("assert", "assert", probeWhat(param(n, "kind")))}
+	return c
+}
+
+func probeWhat(kind string) string {
+	switch kind {
+	case "idempotent":
+		return "same call twice"
+	case "conditional":
+		return "ETag gets a 304"
+	case "race":
+		return "calls at once"
+	case "rate_limit":
+		return "rate limit"
+	case "pagination":
+		return "page sizes agree"
+	}
+	return "no kind yet"
+}
+
+// cleanupCard shows which request removes what, and when the run sends it.
+func cleanupCard(n model.Node, _ Facts) Card {
+	c := Card{Subline: cmp.Or(param(n, "request"), "no request yet"), Ports: donePorts()}
+	when := cmp.Or(param(n, "remove_when"), "always")
+	c.Rows = []Row{row("message", "message", cleanupWhen(when))}
+	return c
+}
+
+func cleanupWhen(when string) string {
+	switch when {
+	case "failed":
+		return "removed when the run fails"
+	case "never":
+		return "kept in the ledger"
+	}
+	return "removed when the run ends"
 }
 
 func digestWhere(sink string) string {

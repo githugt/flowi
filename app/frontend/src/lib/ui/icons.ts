@@ -5,6 +5,8 @@ export const ICONS: Record<string, string> = {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   key: 'M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7z M16 9h.01',
   clock: 'M12 7v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  // A filled dot inside a ring: the mark of a recording.
+  record: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   replay: 'M5 12a7 7 0 0 1 12-5l3 3 M20 4v6h-6 M19 12a7 7 0 0 1-12 5l-3-3 M4 20v-6h6',
   blueprint: 'M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z',
   settings:
@@ -31,6 +33,16 @@ export const ICONS: Record<string, string> = {
   proto: 'M7 3h7l4 4v14H7z M14 3v4h4 M11 12l-2 2 2 2 M14 12l2 2-2 2',
   binding: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   code: 'M8 7l-5 5 5 5 M16 7l5 5-5 5',
+  // A page with its corner turned and angle brackets on it: the snippet of a request, as code to run elsewhere.
+  codefile: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M10 12l-2 2 2 2 M14 12l2 2-2 2',
+  // A heartbeat line: is it alive. The check of a connection.
+  pulse: 'M3 12h4l3 7 4-14 3 7h4',
+  ledger: 'M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z M5 16h14 M9 8h6',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0',
+  // A light bulb: a suggestion, such as the chain Flowi works out for a request.
+  bulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.9.7 1.5 1.6 1.5 2.6V17h4v-.5c0-1 .6-1.9 1.5-2.6A6 6 0 0 0 12 3z',
+  // The top and foot of a globe with "www" between: an HTTP request (the globe on its own is the connections).
+  www: 'M19.5 7a9 9 0 0 0-15 0 M4.5 17a9 9 0 0 0 15 0 M2 10l1 4 1.5-4 1.5 4 1-4 M9.5 10l1 4 1.5-4 1.5 4 1-4 M17 10l1 4 1.5-4 1.5 4 1-4',
   cookie: 'M20 12a8 8 0 1 1-8-8 3 3 0 0 0 4 4 3 3 0 0 0 4 4z M9 10h.01 M13 14h.01 M9 15h.01',
   usedby: 'M4 12h6 M14 6h6 M14 18h6 M10 12l4-6 M10 12l4 6',
   list: 'M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01',
@@ -91,6 +103,8 @@ export const ICONS: Record<string, string> = {
   flask: 'M9 3h6 M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4A1.5 1.5 0 0 0 19 19l-5-10V3 M7.5 15h9',
   // Production's icon: a shield with a tick (it was a rocket, whose outline was misread). The rocket is gone from the offered icons.
   shield: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z M9 12l2 2 4-4',
+  seal: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', // a plain shield: a kind of sign-in
+  keyround: 'M14 10a4 4 0 1 1-4-4 4 4 0 0 1 4 4M13 13l7 7m-3-3l2-2', // a key with a round bow
   flag: 'M5 21V4 M5 4h11l-2 4 2 4H5',
   // One way in, two ways out, left to right like a flow: what an outcome is (the arrows a step can leave by).
   // Before: two arrowheads on a stem, which read as a pair of horns.
@@ -122,6 +136,11 @@ export const ICONS: Record<string, string> = {
   tree: 'M4 5h5 M7 5v14 M7 12h5 M7 19h5 M15 9h5 M15 12h5 M15 19h5',
   tag: 'M3 12V4h8l10 10-8 8z M7.5 8h.01',
   filter: 'M3 5h18l-7 8v6l-4 2v-8z',
+  // Sheets on top of each other: a flow that creates things, a sign-in flow, a group.
+  layers: 'M12 3l9 5-9 5-9-5z M3 13l9 5 9-5',
+  file: 'M7 3h7l5 5v13H7z M14 3v5h5',
+  // A speech bubble: a chat service a report is sent to.
+  chat: 'M4 5h16v11H9l-5 4z',
 }
 
 /** What an unknown name draws: a dot, so a typo shows up as a dot and not as nothing. */

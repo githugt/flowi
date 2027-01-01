@@ -294,7 +294,7 @@ func (ws *Workspace) Delete(ids []string, removed func(nodeIDs []string), kept f
 			}
 			o.gone = append(o.gone, n.ID)
 		}
-		o.snap = buildSnapshot(ws.b)
+		o.snap = ws.build(ws.buildSeq.Add(1))
 		return o
 	}, func(o outcome) {
 		ws.apply(o.snap)

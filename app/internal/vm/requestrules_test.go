@@ -145,3 +145,49 @@ func TestSections_Given_EveryKind_When_Listed_Then_ExamplesAndHooksAreThere(t *t
 		}
 	}
 }
+
+// Before: a request opened on the first tab of its row: Params, even for a POST that is all body.
+func TestFirstSection_Given_the_kind_and_method_Then_it_opens_on_the_section_the_request_is_about(t *testing.T) {
+	cases := []struct {
+		name  string
+		shape vm.EditorShape
+		want  string
+	}{
+		{"get", vm.EditorShape{Kind: vm.KindHTTP, Method: "GET"}, "Params"},
+		{"options", vm.EditorShape{Kind: vm.KindHTTP, Method: "OPTIONS"}, "Params"},
+		{"head", vm.EditorShape{Kind: vm.KindHTTP, Method: "HEAD"}, "Params"},
+		{"delete", vm.EditorShape{Kind: vm.KindHTTP, Method: "DELETE"}, "Params"},
+		{"post", vm.EditorShape{Kind: vm.KindHTTP, Method: "POST"}, "Body"},
+		{"lower case put", vm.EditorShape{Kind: vm.KindHTTP, Method: "put"}, "Body"},
+		{"patch", vm.EditorShape{Kind: vm.KindHTTP, Method: "PATCH"}, "Body"},
+		{"no method yet", vm.EditorShape{Kind: vm.KindHTTP}, "Params"},
+		{"database", vm.EditorShape{Kind: vm.KindDataset, Driver: "postgres"}, "Query"},
+		{"dataset file", vm.EditorShape{Kind: vm.KindDataset, Driver: "sqlite"}, "Query"},
+		{"grpc", vm.EditorShape{Kind: vm.KindGRPC}, "Message"},
+		{"websocket", vm.EditorShape{Kind: vm.KindAsync, Protocol: "ws", Sends: true, SignIn: "auth"}, "Message"},
+		{"queue", vm.EditorShape{Kind: vm.KindAsync, Protocol: "mqtt", Sends: true, SignIn: "credentials"}, "Message"},
+		{"sse sends nothing", vm.EditorShape{Kind: vm.KindAsync, Protocol: "sse", SignIn: "auth"}, "Headers"},
+	}
+	for _, c := range cases {
+		if got := vm.Sections(c.shape).First; got != c.want {
+			t.Errorf("%s: opens on %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Before: the setting "Request section opened first" was offered in Settings and nothing read it.
+func TestFirstSection_Given_the_person_chose_a_section_Then_it_wins_where_the_request_has_it(t *testing.T) {
+	post := vm.EditorShape{Kind: vm.KindHTTP, Method: "POST", Preferred: "headers"}
+	if got := vm.Sections(post).First; got != "Headers" {
+		t.Errorf("a chosen section: opens on %q, want Headers", got)
+	}
+	auto := vm.EditorShape{Kind: vm.KindHTTP, Method: "POST", Preferred: "auto"}
+	if got := vm.Sections(auto).First; got != "Body" {
+		t.Errorf("auto: opens on %q, want Body", got)
+	}
+	// A section the kind of request does not have falls back to what the request is about.
+	grpc := vm.EditorShape{Kind: vm.KindGRPC, Preferred: "params"}
+	if got := vm.Sections(grpc).First; got != "Message" {
+		t.Errorf("a section this kind lacks: opens on %q, want Message", got)
+	}
+}

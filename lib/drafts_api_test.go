@@ -318,6 +318,20 @@ func TestDraftsDir_should_belong_to_the_default_user(t *testing.T) {
 	}
 }
 
+func TestSessionDir_should_name_a_session_folder_of_the_default_user_without_creating_it(t *testing.T) {
+	e := newEnv(t)
+	w := e.open(t)
+
+	dir := w.Drafts().SessionDir()
+
+	if !strings.HasSuffix(filepath.ToSlash(dir), "/users/"+workspace.DefaultUser+"/session") {
+		t.Fatalf("session dir %s", dir)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Errorf("%s exists: the library only names the place", dir)
+	}
+}
+
 // Before this change drafts lived directly under the workspace directory. They
 // stay where they are (they are mounted by path) and stay drafts.
 func TestIsDraft_Given_a_draft_from_before_users_Then_still_a_draft_and_Scratch_is_reused(t *testing.T) {

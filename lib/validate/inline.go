@@ -40,6 +40,11 @@ func buildParamRequired() map[model.NodeType][]requiredField {
 		requiredField{"value", func(n model.Node) bool { return sites.HasParam(n, "target") && !sites.HasParam(n, "value") }})
 	out["assert"] = append(out["assert"], requiredField{"check", func(n model.Node) bool { return !sites.HasParam(n, "check") && !sites.HasParam(n, "schema") }})
 	out["digest"] = append(out["digest"], missingForSink("file", "file"), missingForSink("webhook", "url"))
+	out["paginate"] = append(out["paginate"], requiredField{"next", func(n model.Node) bool {
+		style, _ := sites.ParamValue(n, "style").(string)
+		return (style == "" || style == "cursor") && !sites.HasParam(n, "next")
+	}})
+	out["probe"] = append(out["probe"], probeRequired()...)
 	out["condition"] = append(out["condition"], requiredField{"check", func(n model.Node) bool { return len(n.Cases) == 0 && !sites.HasParam(n, "check") }})
 	return out
 }
@@ -77,4 +82,18 @@ func validTarget(t string) bool {
 		}
 	}
 	return false
+}
+
+// probeRequired are the parameters a probe needs for its kind, which the spec cannot say: a paging probe needs the
+// list, an identity to compare the walks by, and (in cursor style) where the next cursor is.
+func probeRequired() []requiredField {
+	paging := func(n model.Node) bool { return sites.ParamValue(n, "kind") == "pagination" }
+	return []requiredField{
+		{"items", func(n model.Node) bool { return paging(n) && !sites.HasParam(n, "items") }},
+		{"unique", func(n model.Node) bool { return paging(n) && !sites.HasParam(n, "unique") }},
+		{"next", func(n model.Node) bool {
+			style, _ := sites.ParamValue(n, "style").(string)
+			return paging(n) && (style == "" || style == "cursor") && !sites.HasParam(n, "next")
+		}},
+	}
 }

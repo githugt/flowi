@@ -24,9 +24,14 @@ export async function openRunInInspector(node: string, run: string): Promise<boo
 /**
  * Runs a schedule's flow now, in the schedule's environment and with its inputs (Go's SchedulesService.RunNow, which is
  * the Run button's path), and opens the flow so the run shows there as it goes. A protected environment asks first, as the
- * Run button does, and lists the steps that change data.
+ * Run button does, and lists the steps that change data. A schedule's notebook runs in the background and is not
+ * opened: its row says how it went.
  */
-export async function runScheduleNow(s: { name: string; env: string; node: string }): Promise<void> {
+export async function runScheduleNow(s: { name: string; env: string; node: string; notebook?: string }): Promise<void> {
+  if (s.notebook) {
+    if (!runNeedsConfirm(s.env, app.tree?.protected ?? [])) return start(s.name)
+    return ui.confirm(`Run ${s.name} in ${s.env}?`, `${s.env} is protected. The blocks of ${s.notebook} run there and may change data.`, () => void start(s.name), 'Run now')
+  }
   const flow = s.node ? app.find(s.node) : undefined
   if (!flow) return void ui.toast(`The flow of ${s.name} is not in the workspace, so it cannot run.`)
   if (runNeedsConfirm(s.env, app.tree?.protected ?? [])) {

@@ -11,7 +11,7 @@ describe('breakdownText', () => {
   })
 })
 
-const need = (id: string, patch: Partial<NeedsYouItem> = {}): NeedsYouItem => ({ id, kind: 'failed', level: 'fail', title: id, detail: '', at: '', schedule: '', node: '', run: '', env: '', missing: [], ...patch })
+const need = (id: string, patch: Partial<NeedsYouItem> = {}): NeedsYouItem => ({ id, kind: 'failed', level: 'fail', title: id, detail: '', at: '', schedule: '', node: '', notebook: '', run: '', env: '', missing: [], ...patch })
 
 describe('visibleNeeds and hiddenNeeds', () => {
   it('leaves out the dismissed items, keeps Go\'s order, and counts only dismissed items that are still true', () => {
@@ -73,7 +73,7 @@ describe('greeting', () => {
   })
 })
 
-const entry = (patch: Partial<JournalEntry> = {}): JournalEntry => ({ id: 'send:1', kind: 'request', day: 'Today', time: '15:42', verb: 'POST', title: 'Create an order', where: 'Demo shop / orders', status: '422', level: 'fail', reason: 'sku: is out of stock', node: 'r:C1:R1', run: '', ...patch })
+const entry = (patch: Partial<JournalEntry> = {}): JournalEntry => ({ id: 'send:1', kind: 'request', day: 'Today', time: '15:42', verb: 'POST', title: 'Create an order', where: 'Demo shop / orders', status: '422', level: 'fail', reason: 'sku: is out of stock', node: 'r:C1:R1', run: '', address: '', took: '', steps: [], ...patch })
 
 describe('journalDays', () => {
   it('puts the entries under their day headings in the order given', () => {

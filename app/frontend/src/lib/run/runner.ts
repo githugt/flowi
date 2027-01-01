@@ -47,6 +47,8 @@ export const runMethods = [
   { id: 'here', label: 'Here, now' },
   { id: 'schedule', label: 'On a schedule' },
   { id: 'cli', label: 'Command line' },
+  { id: 'load', label: 'Load test' },
+  { id: 'fuzz', label: 'Fuzz the bodies' },
 ]
 
 export const failChoices = [

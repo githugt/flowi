@@ -29,6 +29,10 @@ var ErrInvalidServeOptions = errors.New("invalid serve options")
 // still going after ServeOptions.ShutdownTimeout and had to be cancelled.
 var ErrShutdownTimeout = errors.New("requests or runs were still going at the shutdown timeout and were cancelled")
 
+// NoteNoTriggerToken is the note (Server.Notes) of a server that left triggers off because there is no trigger
+// token. It names the command that makes one; a front end with its own way to make a token leaves the note out.
+const NoteNoTriggerToken = "triggers are off: no trigger token is set (create one with: flowi serve tokens new <name>)"
+
 // ServeOptions configure Serve. Start from Serving.Defaults, which fills them
 // from settings, and change what the caller was asked to.
 type ServeOptions struct {

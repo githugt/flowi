@@ -19,6 +19,9 @@ const maxOutcomeMessages = 20
 // trigger or schedule names and starts it. Problems the caller can fix
 // come back as *runs.StartError with a message written for them.
 func (w *Workspace) startRun(ctx context.Context, r runs.Request) (runs.Handle, error) {
+	if r.Notebook != "" {
+		return w.startNotebook(ctx, r)
+	}
 	target, err := w.Flows().Find(r.Flow, r.Collection)
 	if err != nil {
 		return nil, asStartError(err)

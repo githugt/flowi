@@ -12,6 +12,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/openapi"
 	"github.com/githugt/flowi/lib/store"
@@ -266,6 +267,9 @@ func withTextEdit(actions []overlayAction, target, field, value, original string
 // writeEdits saves actions as the edits overlay of kept, or removes the overlay when it no longer says anything.
 func writeEdits(kept KeptSpec, actions []overlayAction) error {
 	if len(actions) == 0 {
+		if err := rootpath.Removable(kept.Edits); err != nil {
+			return err
+		}
 		if err := os.Remove(kept.Edits); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("removing %s: %w", kept.Edits, err)
 		}

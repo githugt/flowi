@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
@@ -45,21 +46,23 @@ type FlowView struct {
 	Selected   string     `json:"selected"`  // the selected step id, "" for none
 	Selection  []string   `json:"selection"` // every selected step, the primary last
 	Chips      []ChipView `json:"chips"`
-	Form       Form       `json:"form"`
-	Start      card.Card  `json:"start"`   // the flow's inputs, drawn as the first card
-	Inputs     []IOView   `json:"inputs"`  // what the Start card's rows open
-	Outputs    []IOView   `json:"outputs"` // what the End card's rows open
-	End        *card.Card `json:"end"`     // its outputs, drawn as the last card; nil without outputs
-	Run        RunView    `json:"run"`
-	Skips      SkipView   `json:"skips"`
-	Debug      DebugView  `json:"debug"`
-	Vars       VarsView   `json:"vars"`
-	Node       string     `json:"node"` // the workspace tree node it was opened from
-	Name       string     `json:"name"`
-	Dirty      bool       `json:"dirty"`
-	OnDisk     bool       `json:"onDisk"`
-	NeedsDrop  bool       `json:"needsDrop"`
-	CanUndo    bool       `json:"canUndo"`
+	// Facts is the line under the name: "Five steps, usually 1.9 s" (the time is from the past runs, left out with none).
+	Facts     string     `json:"facts"`
+	Form      Form       `json:"form"`
+	Start     card.Card  `json:"start"`   // the flow's inputs, drawn as the first card
+	Inputs    []IOView   `json:"inputs"`  // what the Start card's rows open
+	Outputs   []IOView   `json:"outputs"` // what the End card's rows open
+	End       *card.Card `json:"end"`     // its outputs, drawn as the last card; nil without outputs
+	Run       RunView    `json:"run"`
+	Skips     SkipView   `json:"skips"`
+	Debug     DebugView  `json:"debug"`
+	Vars      VarsView   `json:"vars"`
+	Node      string     `json:"node"` // the workspace tree node it was opened from
+	Name      string     `json:"name"`
+	Dirty     bool       `json:"dirty"`
+	OnDisk    bool       `json:"onDisk"`
+	NeedsDrop bool       `json:"needsDrop"`
+	CanUndo   bool       `json:"canUndo"`
 	// UndoLabel and RedoLabel say what the buttons would do: "Undo: delete 3 steps".
 	UndoLabel string          `json:"undoLabel"`
 	RedoLabel string          `json:"redoLabel"`
@@ -173,11 +176,23 @@ func (s *FlowService) open(node string) (FlowView, error) {
 			s.app.emit("flowrun", FlowRunEvent{Node: node, Run: runViewOf(o)})
 			s.app.emit("flow", s.view(node, o))
 		})
+		// The note that a flow passes again is for a run that arrives while the flow is open, not for the list as first read.
+		read, latest := false, time.Time{}
 		o.history.OnChange(func() {
-			if open() {
-				trend := vm.RunTrendOf(o.history.Runs())
-				s.app.emit("flowhistory", HistoryEvent{Node: node, Runs: historyOf(o.history), Trend: trend.Text(), SlowNote: trend.SlowNote()})
+			if !open() {
+				return
 			}
+			s.app.emit("flowhistory", historyEvent(node, o.history))
+			s.app.emit("flow", s.view(node, o)) // its facts line reads the runs
+			// A later start than any seen: deleting the newest run brings no older one back as news.
+			newest := latest
+			if runs := o.history.Runs(); len(runs) > 0 && runs[0].Started.After(latest) {
+				newest = runs[0].Started
+			}
+			if note := vm.BackToGreen(o.history.Runs()); read && newest.After(latest) && note != "" {
+				s.app.emit("notice", Notice{Level: "info", Text: note})
+			}
+			read, latest = true, newest
 		})
 		s.docs[node] = o
 		doc.RestoreKept(func(bool) {}) // edits kept at the last quit come back as unsaved changes
@@ -275,7 +290,7 @@ func (s *FlowService) view(node string, o *openFlow) FlowView {
 		Rev:  rev,
 		Path: d.SavedPath(), Collection: d.CollectionName(),
 		Node: node, Name: d.Draft().Name, Dirty: d.Dirty(), OnDisk: d.ChangedOnDisk(), NeedsDrop: d.NeedsDropConfirm(), CanUndo: d.CanUndo(), CanRedo: d.CanRedo(), UndoLabel: d.UndoLabel(), RedoLabel: d.RedoLabel(),
-		Error: d.Err(), Diagram: diagram, Cards: s.cardsOf(o, diagram), Data: dataEdgesOf(d, diagram), Selection: o.selection(), Chips: chipsOf(d),
+		Facts: factsOf(o, diagram), Error: d.Err(), Diagram: diagram, Cards: s.cardsOf(o, diagram), Data: dataEdgesOf(d, diagram), Selection: o.selection(), Chips: chipsOf(d),
 		Selected: o.selected, Form: s.formOf(d, o.run, o.selected),
 		Run: runViewOf(o), Skips: skipsOf(o), Debug: debugOf(o), Vars: varsOf(o), Start: start, End: end, Inputs: inputViewsOf(d.Draft()), Outputs: outputViewsOf(d.Draft()),
 	}
@@ -458,4 +473,13 @@ func chipsOf(d *vm.FlowDoc) []ChipView {
 		out = append(out, ChipView{Kind: string(c.Kind), Text: c.Text, Steps: nonNil(c.Steps)})
 	}
 	return out
+}
+
+// factsOf is the line under a flow's name.
+func factsOf(o *openFlow, g canvas.Diagram) string {
+	steps := 0
+	for _, u := range g.Units {
+		steps += len(u.Nodes)
+	}
+	return vm.FlowFacts(steps, vm.RunOverviewOf(o.history.Runs()).Median)
 }

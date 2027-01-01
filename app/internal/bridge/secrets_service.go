@@ -55,11 +55,31 @@ type VaultView struct {
 	LocksInSeconds  int `json:"locksInSeconds"`
 }
 
+// SecretEnvView is a column of the grid.
+type SecretEnvView struct {
+	Name   string `json:"name"`
+	Colour string `json:"colour"` // a name of model.EnvColours
+}
+
+// SecretRowView is one secret name against the columns of the grid.
+type SecretRowView struct {
+	Name string `json:"name"`
+	// Cells are in the order of Environments: stored, missing, overridden, or "" where it is not declared.
+	Cells []string `json:"cells"`
+	// UsedBy are the files that write {{secret.name}}.
+	UsedBy []SecretUseView `json:"usedBy"`
+}
+
 // SecretsView is the secrets explorer.
 type SecretsView struct {
-	Vault   VaultView    `json:"vault"`
-	Secrets []SecretView `json:"secrets"`
-	Error   string       `json:"error,omitempty"`
+	// Environments are the columns of the grid; Rows its lines.
+	Environments []SecretEnvView `json:"environments"`
+	Rows         []SecretRowView `json:"rows"`
+	// Declarable are all the environments a new secret can be added to.
+	Declarable []string     `json:"declarable"`
+	Vault      VaultView    `json:"vault"`
+	Secrets    []SecretView `json:"secrets"`
+	Error      string       `json:"error,omitempty"`
 	// Reveals counts the values shown in this session: "Revealed 3 times".
 	Reveals int `json:"reveals"`
 }
@@ -176,14 +196,52 @@ func (s *SecretsService) view() SecretsView {
 		if r.Header != "" {
 			continue
 		}
-		state := "missing"
-		switch r.State() {
-		case vm.SecretStored:
-			state = "stored"
-		case vm.SecretOverridden:
-			state = "overridden"
-		}
-		v.Secrets = append(v.Secrets, SecretView{Environment: r.Info.Environment, Name: r.Info.Name, State: state, UsedBy: secretUseViews(s.uses[r.Info.Name])})
+		v.Secrets = append(v.Secrets, SecretView{Environment: r.Info.Environment, Name: r.Info.Name, State: secretState(r), UsedBy: secretUseViews(s.uses[r.Info.Name])})
 	}
+	s.grid(&v)
 	return v
+}
+
+func secretState(r vm.SecretRow) string {
+	switch r.State() {
+	case vm.SecretStored:
+		return "stored"
+	case vm.SecretOverridden:
+		return "overridden"
+	}
+	return "missing"
+}
+
+// grid fills the columns and lines of the grid from the rows of the list.
+func (s *SecretsService) grid(v *SecretsView) {
+	var infos []flowi.SecretInfo
+	for _, r := range s.vm.Rows() {
+		if r.Header == "" {
+			infos = append(infos, r.Info)
+		}
+	}
+	colours := map[string]string{}
+	v.Declarable = []string{}
+	for _, c := range s.app.workspace.Collections() {
+		for _, e := range c.Environments {
+			if _, seen := colours[e.Name]; !seen {
+				v.Declarable = append(v.Declarable, e.Name)
+				colours[e.Name] = e.Colour
+			}
+		}
+	}
+	envs, rows := vm.SecretGrid(infos)
+	v.Environments, v.Rows = []SecretEnvView{}, []SecretRowView{}
+	for _, e := range envs {
+		v.Environments = append(v.Environments, SecretEnvView{Name: e, Colour: vm.EnvColourName(e, colours[e])})
+	}
+	for _, row := range rows {
+		cells := make([]string, len(row.Cells))
+		for i, info := range row.Cells {
+			if info != nil {
+				cells[i] = secretState(vm.SecretRow{Info: *info})
+			}
+		}
+		v.Rows = append(v.Rows, SecretRowView{Name: row.Name, Cells: cells, UsedBy: secretUseViews(s.uses[row.Name])})
+	}
 }

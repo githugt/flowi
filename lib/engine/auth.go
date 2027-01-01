@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -46,7 +47,13 @@ func (x *execution) authenticate(ctx context.Context, b *built) (authx.Signer, b
 }
 
 func (x *execution) authEnv() authx.Env {
-	return authx.Env{Now: x.r.deps.Clock, Tokens: x.r.deps.AuthTokens, After: x.r.after, Prompt: x.promptPerson}
+	env := authx.Env{Now: x.r.deps.Clock, Tokens: x.r.deps.AuthTokens, After: x.r.after, Prompt: x.promptPerson}
+	if x.r.deps.Offline {
+		// Before: a replay fetched OAuth tokens from the real token endpoint, and an authorization code grant asked the
+		// person to sign in at the address the bundle named.
+		env.HTTP, env.Offline = &http.Client{Transport: x.r.deps.Transport}, true
+	}
+	return env
 }
 
 // promptPerson tells whoever watches the run that the request waits for them.

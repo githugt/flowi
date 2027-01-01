@@ -16,18 +16,23 @@ export interface PreviewFile {
   existingName?: string
   /** What a request shows where an HTTP request shows its method (GET, MQTT, SQS …); absent or "" when none. */
   verb?: string
+  /** The person leaves it out of the import. */
+  left?: boolean
 }
 
 /** What to do with files that already exist: the ids of EXISTING_CHOICES. */
 export type ExistingMode = 'skip' | 'overwrite' | 'refuse'
 
 export interface PreviewEntry {
+  /** The planned file, which is what a duplicate's choice is kept by. */
+  rel: string
   name: string
   /** The verb pill of a request (GET, MQTT, SQS …), "" for the rest. */
   verb: string
   /** Where it lands in the collection, without the folder of its kind and the extension: "demo/websocket/echo". */
   path: string
   status: string
+  left: boolean
   /** What the status means with the chosen way to treat existing files. */
   note: string
   /** warn when the entry exists and the way chosen would replace it or stop; ok for a new one; muted for the rest. */
@@ -82,7 +87,7 @@ export function groupFiles(files: PreviewFile[], mode: ExistingMode): PreviewGro
     title: g.title,
     entries: files
       .filter((f) => f.kind === g.kind)
-      .map((f) => ({ name: f.name || shownPath(f), verb: f.verb ?? '', path: shownPath(f), status: f.status, ...statusNote(f.status, mode, f.existingName) })),
+      .map((f) => ({ rel: f.rel, name: f.name || shownPath(f), verb: f.verb ?? '', path: shownPath(f), status: f.status, left: !!f.left, ...statusNote(f.status, mode, f.existingName) })),
   })).filter((g) => g.entries.length > 0)
 }
 
@@ -91,15 +96,79 @@ export function supportingFiles(files: PreviewFile[]): PreviewFile[] {
   return files.filter((f) => !GROUPS.some((g) => g.kind === f.kind))
 }
 
-/** The number of requests and flows that would be written (new, or existing and replaced) with this way to treat existing ones. */
-export function writtenCount(files: PreviewFile[], mode: ExistingMode): number {
-  return files.filter((f) => (f.kind === 'request' || f.kind === 'flow') && (f.status === 'new' || (f.status === 'differs' && mode === 'overwrite'))).length
+/** A request of the preview that the collection already has, and what is to be done with it. */
+export interface PreviewDuplicate {
+  rel: string
+  name: string
+  baseName: string
+  /** The collection's request is the file the import writes: a re-import. */
+  samePath: boolean
+  /** leave, separate, version, scenario or overwrite; "" for a re-import follows the choice for files that exist. */
+  action: string
+  proposed: string
+  why: string
+}
+
+/** What can be done with a duplicate, in the order the select offers them. A re-import cannot be kept beside itself;
+ *  it follows the choice for files that exist unless one is made. */
+export function duplicateOptions(d: Pick<PreviewDuplicate, 'samePath'>): { value: string; label: string }[] {
+  const rest = [
+    { value: 'version', label: 'Add as a version' },
+    { value: 'scenario', label: 'Add as a scenario' },
+    { value: 'overwrite', label: 'Replace what it sends' },
+  ]
+  return d.samePath
+    ? [{ value: '', label: 'As chosen below' }, { value: 'leave', label: 'Keep mine' }, ...rest]
+    : [{ value: 'leave', label: 'Leave out' }, { value: 'separate', label: 'Save as a request of its own' }, ...rest]
+}
+
+/** The options of the select that sets every duplicate at once: what fits all of them. */
+export const allDuplicateOptions = [
+  { value: 'leave', label: 'Leave them out' },
+  { value: 'version', label: 'Add them as versions' },
+  { value: 'scenario', label: 'Add them as scenarios' },
+  { value: 'overwrite', label: 'Replace what they send' },
+]
+
+/** What a duplicate is, in words: what it duplicates, and what differs. */
+export function duplicateNote(d: Pick<PreviewDuplicate, 'samePath' | 'baseName' | 'why'>): string {
+  const what = d.samePath ? `Already in the collection as “${d.baseName}”.` : `Does what “${d.baseName}” does.`
+  return d.why ? `${what} ${d.why[0].toUpperCase()}${d.why.slice(1)}.` : what
+}
+
+/** The duplicates by the file they are planned at. */
+export function duplicatesByRel(list: PreviewDuplicate[]): Map<string, PreviewDuplicate> {
+  return new Map(list.map((d) => [d.rel, d]))
+}
+
+/** Whether an action chosen changes a request the collection has (so the person is told what, first). */
+export function changesExisting(list: PreviewDuplicate[]): boolean {
+  return list.some((d) => d.action === 'overwrite' || d.action === 'version' || d.action === 'scenario')
+}
+
+/** The requests and flows that would be written (new, or existing and replaced) with this way to treat existing ones.
+ *  A duplicate with an action of its own is not written as a file: it is left out or changes a request the collection has. */
+function written(files: PreviewFile[], mode: ExistingMode, duplicates: PreviewDuplicate[]): PreviewFile[] {
+  const acted = new Set(duplicates.filter((d) => d.action && d.action !== 'separate').map((d) => d.rel))
+  return files.filter((f) => !f.left && !acted.has(f.rel) && (f.kind === 'request' || f.kind === 'flow') && (f.status === 'new' || (f.status === 'differs' && mode === 'overwrite')))
+}
+
+export function writtenCount(files: PreviewFile[], mode: ExistingMode, duplicates: PreviewDuplicate[] = []): number {
+  return written(files, mode, duplicates).length
+}
+
+/** How the requests and flows of a preview compare with what is there, for the three numbers over the list. */
+export function changeCounts(files: PreviewFile[]): { fresh: number; changed: number; same: number } {
+  const of = (status: string) => files.filter((f) => (f.kind === 'request' || f.kind === 'flow') && f.status === status).length
+  return { fresh: of('new'), changed: of('differs'), same: of('same') }
 }
 
 /** The text of the Import button: what it will do, in numbers. */
-export function importLabel(files: PreviewFile[], mode: ExistingMode, skipped: number): string {
-  const n = writtenCount(files, mode)
-  const what = n === 0 ? 'Import' : `Import ${n} ${n === 1 ? 'item' : 'items'}`
+export function importLabel(files: PreviewFile[], mode: ExistingMode, skipped: number, duplicates: PreviewDuplicate[] = []): string {
+  const list = written(files, mode, duplicates)
+  const n = list.length
+  const word = list.every((f) => f.kind === 'request') ? 'request' : list.every((f) => f.kind === 'flow') ? 'flow' : 'item'
+  const what = n === 0 ? 'Import' : `Import ${n} ${word}${n === 1 ? '' : 's'}`
   return skipped > 0 ? `${what} (the rest)` : what
 }
 

@@ -24,7 +24,7 @@
     {@const parts = splitCodes(t.text)}
     <!-- It rises in (CSS, below) and leaves to the right while the others close the gap; a toast that goes because the stack is full leaves the same way. -->
     <div class="toast {t.level}" out:row={{ gap: 8, slide: 16 }} role={t.level === 'error' ? 'alert' : undefined} onpointerenter={() => ui.pause(t.id)} onpointerleave={() => release(t.id)} onfocusin={() => ui.pause(t.id)} onfocusout={() => release(t.id)}>
-      <span class="glyph" aria-hidden="true"><Mark g={glyph(t.level)} size="sm" /></span><span class="text">{parts.body}{#if (t.count ?? 1) > 1} <span class="count" title="The same message came {t.count} times">×{t.count}</span>{/if}{#if parts.codes.length}<small class="code" title="Quote this when you report a problem">{parts.codes.join(', ')}</small>{/if}</span>
+      <span class="glyph" aria-hidden="true"><Mark g={glyph(t.level)} size="sm" /></span><span class="text">{parts.body}{#if (t.count ?? 1) > 1}{' '}<span class="count" title="The same message came {t.count} times">×{t.count}</span>{/if}{#if parts.codes.length}<small class="code" title="Quote this when you report a problem">{parts.codes.join(', ')}</small>{/if}</span>
       {#if t.action}<Button small onclick={() => (ui.dismissToast(t.id), t.action?.run())}>{t.action.label}</Button>{/if}
       <IconButton icon="close" size="xs" label="Dismiss" onclick={() => ui.dismissToast(t.id)} />
       {#key `${t.count ?? 1}:${letgo[t.id] ?? 0}`}<i class="drain" aria-hidden="true" style:--life="{left(t.id, t.life)}ms"></i>{/key}
@@ -34,7 +34,10 @@
 
 <style>
   @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98); } }
-  .toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: var(--sp-2); z-index: var(--z-top); }
+  /* Above the footer and between the canvas's minimap (left) and zoom controls (right): they sat at the bottom right and covered
+     both. The footer publishes its height as --footer-h. Before: bottom 16px, right 16px, over the footer's tabs and the zoom bar. */
+  .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--footer-h, 0px) + var(--dock-h, 0px) + 16px); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); z-index: var(--z-top); pointer-events: none; }
+  .toasts > :global(*) { pointer-events: auto; }
   @keyframes drain { to { transform: scaleX(0); } }
   .toast { position: relative; overflow: hidden; display: flex; align-items: baseline; gap: var(--sp-2); max-width: 380px; padding: var(--sp-2) calc(var(--sp-3) + var(--sp-0-5)) var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--accent); box-shadow: var(--shadow); animation: rise var(--t-slow) var(--ease-out); }
   .toast.error { border-left-color: var(--fail); --line-tone: var(--fail); }
@@ -49,4 +52,5 @@
   .error .glyph { color: var(--fail-text); }
   .warn .glyph { color: var(--warn); }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+  :global([data-animations='off']) .toast { animation: none; }
 </style>

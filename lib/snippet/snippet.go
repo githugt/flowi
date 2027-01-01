@@ -5,6 +5,7 @@ package snippet
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/githugt/flowi/lib/engine"
@@ -88,8 +89,22 @@ func Generate(f Format, r engine.PreviewRequest) (string, error) {
 // shellQuote single-quotes s for a POSIX shell.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// psQuote single-quotes s for PowerShell.
-func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+// psQuote single-quotes s for PowerShell, which reads the curly single quotes as quotes too.
+func psQuote(s string) string {
+	doubled := strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b")
+	return "'" + doubled.Replace(s) + "'"
+}
+
+// plainWord is what a shell reads as one word, as written. A method or a port comes from a file, and may hold anything.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// shellWord is s as it stands when the shell reads it as written, else quoted.
+func shellWord(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return shellQuote(s)
+}
 
 const (
 	shellContinuation = " \\\n  "
@@ -103,7 +118,7 @@ func curl(r engine.PreviewRequest) string {
 	case http.MethodHead:
 		args[0] = "curl -I"
 	default:
-		args[0] = "curl -X " + r.Method
+		args[0] = "curl -X " + shellWord(r.Method)
 	}
 	args[0] += " " + shellQuote(r.URL)
 	for _, h := range r.Headers {
@@ -116,7 +131,12 @@ func curl(r engine.PreviewRequest) string {
 		args = append(args, "--data-binary "+shellQuote("@"+r.File))
 	case "multipart":
 		for _, p := range r.Parts {
-			args = append(args, "-F "+shellQuote(curlPart(p)))
+			// --form-string sends the value as written; -F reads a file for a value that starts with @ or <.
+			flag := "--form-string "
+			if p.File != "" {
+				flag = "-F "
+			}
+			args = append(args, flag+shellQuote(curlPart(p)))
 		}
 	}
 	return strings.Join(args, shellContinuation)
@@ -126,12 +146,19 @@ func curlPart(p engine.PreviewPart) string {
 	if p.File == "" {
 		return p.Name + "=" + p.Value
 	}
-	out := p.Name + "=@" + p.File
-	if p.ContentType != "" {
+	file := p.File
+	if strings.ContainsAny(file, `,;"`) { // curl takes these to end the name, or to begin another
+		file = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(file) + `"`
+	}
+	out := p.Name + "=@" + file
+	if p.ContentType != "" && !curlOptions.MatchString(p.ContentType) {
 		out += ";type=" + p.ContentType
 	}
 	return out
 }
+
+// curlOptions is what -F reads after a content type as an option of its own; headers=@file reads a file.
+var curlOptions = regexp.MustCompile(`;\s*(headers|filename|encoder)\s*=`)
 
 func wget(r engine.PreviewRequest) string {
 	if r.BodyKind == "multipart" {
@@ -139,7 +166,7 @@ func wget(r engine.PreviewRequest) string {
 	}
 	args := []string{"wget -O -"}
 	if r.Method != "" && r.Method != http.MethodGet {
-		args[0] += " --method=" + r.Method
+		args[0] += " --method=" + shellWord(r.Method)
 	}
 	for _, h := range r.Headers {
 		args = append(args, "--header="+shellQuote(h.Name+": "+h.Value))
@@ -206,11 +233,11 @@ func psParts(parts []engine.PreviewPart) []string {
 func xh(r engine.PreviewRequest) string {
 	head := "xh"
 	if r.Method != "" && r.Method != http.MethodGet {
-		head += " " + r.Method
+		head += " " + shellWord(r.Method)
 	}
 	args := []string{head + " " + shellQuote(r.URL)}
 	for _, h := range r.Headers {
-		args = append(args, shellQuote(h.Name+":"+h.Value))
+		args = append(args, shellQuote(h.Name+":"+xhValue(h.Value)))
 	}
 	switch r.BodyKind {
 	case "text", "form":
@@ -228,11 +255,21 @@ func xh(r engine.PreviewRequest) string {
 
 func xhPart(p engine.PreviewPart) string {
 	if p.File == "" {
-		return p.Name + "=" + p.Value
+		return p.Name + "=" + xhValue(p.Value)
 	}
 	out := p.Name + "@" + p.File
 	if p.ContentType != "" {
 		out += ";type=" + p.ContentType
 	}
 	return out
+}
+
+// xhValue escapes a value for xh, which takes a backslash as an escape, and a leading @ or = as part of the separator:
+// name=@file sends what the file holds.
+func xhValue(v string) string {
+	v = strings.ReplaceAll(v, `\`, `\\`)
+	if strings.HasPrefix(v, "@") || strings.HasPrefix(v, "=") {
+		return `\` + v
+	}
+	return v
 }

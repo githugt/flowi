@@ -58,6 +58,9 @@ func (fa Changes) ReviewWith(ctx context.Context, collection model.ID, g changes
 func (w *Workspace) resolvedSchedules(list []model.Schedule) []changes.Schedule {
 	var out []changes.Schedule
 	for _, s := range list {
+		if s.Notebook != "" {
+			continue // the review reads flows; a notebook's schedule names none
+		}
 		t, err := w.Schedules().Resolve(s)
 		if err != nil {
 			continue // a schedule with no flow runs nothing, and validation says so

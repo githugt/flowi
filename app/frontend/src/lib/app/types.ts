@@ -14,6 +14,8 @@ export type TreeNode = Omit<Opt<bridge.TreeNode, 'method' | 'type' | 'typeName' 
 
 export type StatusMark = Opt<bridge.StatusMark, 'from' | 'inherited' | 'unknown'>
 
+export type ApprovalView = bridge.ApprovalView
+export type LoadView = bridge.LoadView
 export type TagChoice = bridge.TagChoice
 
 export type LabelsView = Opt<bridge.LabelsView, 'inherited'>
@@ -81,7 +83,7 @@ export type DebugView = bridge.DebugView
 
 export type PaletteEntry = bridge.PaletteEntry
 
-export type Slot = Opt<canvas.Slot, 'attach' | 'side' | 'horizontal' | 'w'>
+export type Slot = Opt<canvas.Slot, 'horizontal' | 'w'>
 
 export type RunView = bridge.RunView
 
@@ -100,6 +102,26 @@ export type PartView = Opt<bridge.PartView, 'lines' | 'rows' | 'code' | 'lang' |
 export type TestView = Opt<bridge.TestView, 'detail'>
 
 export type NodeData = Opt<bridge.NodeData, 'size' | 'table'>
+export interface RunOverview {
+  passed: number
+  total: number
+  median: string
+  medianMs: number
+  flaky: boolean
+}
+export interface RunFailing {
+  runId: string
+  step: string
+  name: string
+  at: number
+  of: number
+  reason: string
+  change: string
+  latest: number
+  lastPassed: number
+}
+export type SavedTimeline = bridge.SavedTimelineView
+export type ValueChip = bridge.ValueView
 
 /** One finding of the response check (validate_responses): a status, content type or body the API description does not document. */
 export type ConformanceFinding = vm.ConformanceFinding
@@ -107,11 +129,29 @@ export type ConformanceFinding = vm.ConformanceFinding
 export interface HistoryRow {
   label: string
   status: string
-  /** The run failed, errored or was aborted (Go decides). */
+  /** Go's answer: the run failed, errored or was aborted. */
   failed: boolean
+  /** Go's answer: the run neither passed nor failed (cancelled, cut off or still going). */
+  unsettled?: boolean
   id: string
-  /** A run of the flow itself, not a part of it or a check: only those can be the last green run. */
-  counted: boolean
+  counted?: boolean
+  // What the Runs tab draws of the run (bridge.HistoryRow): Go words all of it.
+  day: string
+  clock: string
+  took: string
+  ms: number
+  env: string
+  source: string
+  who: string
+  note: string
+  /** The start to the minute ("15:30"), and the run in a line ("15:30: passed in 1.90 s, started by you"): Go words both. */
+  short: string
+  title: string
+  failedStep: string
+  at: number
+  of: number
+  /** How many things the run made and did not remove. */
+  owed?: number
 }
 
 export type RunComparison = bridge.RunComparisonView
@@ -187,8 +227,10 @@ export type SecretUseView = bridge.SecretUseView
 export type SecretsView = Opt<bridge.SecretsView, 'error'>
 
 export type ManagerView = Opt<bridge.ManagerView, 'error'>
+export type CollectionView = bridge.CollectionView
+export type CollectionHealth = bridge.CollectionHealthView
 
-export type ImportView = Opt<bridge.ImportView, 'detected' | 'error' | 'done'>
+export type ImportView = Opt<bridge.ImportView, 'detected' | 'error' | 'done' | 'notice'>
 
 export type ScheduleView = bridge.ScheduleView
 
@@ -209,6 +251,7 @@ export interface ForwardPreview { env: string; targets: ForwardTarget[] }
 export type ReplayerView = Opt<bridge.ReplayerView, 'error'>
 
 export type TrashView = Opt<bridge.TrashView, 'error'>
+export type TrashItem = bridge.TrashItemView
 
 export type AuthPreview = bridge.AuthPreviewView
 
@@ -221,6 +264,7 @@ export type FlowTrialItem = bridge.FlowTrialItemView
 export type FlowTrial = bridge.FlowTrialView
 
 export type TokenView = bridge.TokenView
+export type AuthStatus = bridge.AuthStatusView
 
 export type AuthsView = bridge.AuthsView
 
@@ -284,6 +328,14 @@ export type SpecTextField = bridge.SpecTextFieldView
 export type SpecText = bridge.SpecTextView
 
 export type SpecUpdate = bridge.SpecUpdateView
+
+export type SpecReview = bridge.SpecReviewView
+
+export type SpecChangeItem = bridge.SpecChangeItemView
+
+export type SpecReach = bridge.SpecReachView
+
+export type SpecSummaryRow = bridge.SpecSummaryRowView
 
 export type StandaloneView = bridge.StandaloneView
 
@@ -362,6 +414,11 @@ export type ExampleTest = 'missing' | 'present' | 'equals' | 'contains' | 'regex
 export type ExampleWhen = examplefile.When
 
 export type ExampleDoc = vm.ExampleDoc
+export type FuzzResult = vm.FuzzResult
+export type FuzzPlan = vm.FuzzPlan
+export type FuzzPlace = vm.FuzzPlace
+export type FuzzCase = vm.FuzzCase
+export type FuzzRunView = bridge.FuzzRunView
 
 export type ExampleEdit = vm.ExampleEdit
 
@@ -379,6 +436,8 @@ export type FeedRow = vm.FeedRow
 
 export type ExamplesFeed = vm.FeedView
 
+export type DocumentedPlan = vm.DocumentedPlan
+
 export type NamedConnection = bridge.NamedConnectionView
 
 export type ConnectionScope = bridge.ConnectionScopeView
@@ -386,3 +445,90 @@ export type ConnectionScope = bridge.ConnectionScopeView
 export type ConnectionsView = bridge.ConnectionsView
 
 export type ConnectionChoice = bridge.ConnectionChoice
+
+export type Destination = bridge.DestinationView
+
+export type DestinationScope = bridge.DestinationScopeView
+
+export type DestinationsView = bridge.DestinationsView
+
+export type DestinationKind = vm.DestinationKind
+
+export type DestinationTest = bridge.DestinationTestView
+
+export type LedgerView = bridge.LedgerView
+
+export type LedgerScope = bridge.LedgerScopeView
+
+export type LedgerRun = bridge.LedgerRunView
+
+export type LedgerEntry = bridge.LedgerEntryView
+
+export type LedgerClean = bridge.LedgerCleanView
+
+export type WorkbenchView = bridge.WorkbenchView
+
+export type WorkbenchChoice = bridge.WorkbenchChoiceView
+
+export type WorkbenchSourceInput = bridge.WorkbenchSourceInput
+
+export type WorkbenchAsk = bridge.WorkbenchAsk
+
+export type WorkbenchAnswer = bridge.WorkbenchAnswer
+
+export type WorkbenchTable = bridge.WorkbenchTableView
+
+export type WorkbenchChart = bridge.WorkbenchChartView
+
+export type WorkbenchJoin = bridge.WorkbenchJoinView
+
+export type WorkbenchCondition = bridge.WorkbenchConditionView
+
+export type WorkbenchShow = bridge.WorkbenchShowView
+
+export type WorkbenchQuestion = bridge.WorkbenchQuestionView
+
+export type WorkbenchBuild = bridge.WorkbenchBuild
+
+export type WorkbenchTables = bridge.WorkbenchTablesView
+
+export type RecorderView = Opt<bridge.RecorderView, 'error' | 'kept'>
+export type RecorderForm = bridge.RecorderForm
+export type RecRule = bridge.RecRule
+export type RecRequest = bridge.RecRequest
+export type RecCall = bridge.RecCall
+export type RecIgnored = bridge.RecIgnored
+
+export type NotebooksView = bridge.NotebooksView
+
+export type NotebookScope = bridge.NotebookScopeView
+
+export type NotebookInfo = bridge.NotebookInfoView
+
+export type NotebookTarget = bridge.NotebookTargetView
+
+export type NotebookStyle = bridge.NotebookStyleView
+
+export type NotebookPage = bridge.NotebookPageView
+
+export type NotebookBlock = bridge.NotebookBlockView
+
+export type NotebookNeed = bridge.NotebookNeedView
+
+export type NotebookBlockForm = bridge.NotebookBlockForm
+
+export type NotebookResult = bridge.NotebookResultView
+
+export type NotebookRun = bridge.NotebookRunView
+
+export type CaptureView = bridge.CaptureView
+
+export type CaptureMessage = bridge.CaptureMessageView
+
+export type CaptureTarget = bridge.CaptureTargetView
+
+export type CaptureLine = bridge.CaptureLineView
+
+export type CaptureReport = bridge.CaptureReportView
+
+export type CaptureData = bridge.CaptureDataView

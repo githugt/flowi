@@ -90,11 +90,11 @@
 @media (prefers-reduced-transparency: reduce) {
   .scrim { backdrop-filter: none !important; background: rgb(0 0 0 / 0.75) !important; }
 }
-/* The stacking order of what floats over the page, lowest first: a side panel peeking out and the context menu, dialogs, a dialog that opens over a dialog, then toasts and the help card, then what follows the pointer while dragging. Components name the layer; none picks a number. */
+/* The stacking order of what floats over the page, lowest first: a side panel peeking out and the context menu, dialogs, a dialog that opens over a dialog, then toasts and the help card, then what follows the pointer while dragging. Components name the layer; none picks a number. --z-lift is below them all: the Welcome screen's logo over the rows rising in under it. */
 /* While the flow canvas pans or zooms its cards lose their shadows: a filter repaints on every frame. */
 svg.view-moving * { filter: none !important; transition: none !important; }
 :root { --cv-xs: 11px; --cv-sm: 12px; --cv-md: 13px; --cv-lg: 14px; --cv-tile: 26px; } /* the canvas's type scale: card text is one of these four, and the one size of a title when zoomed out to a tile */
-:root { --z-handle: 5; --z-menu: 50; --z-modal: 60; --z-modal-above: 65; --z-top: 70; --z-popup: 72; --z-tip: 76; --z-drag-mark: 79; --z-drag: 80; --scrim: rgb(0 0 0 / 0.4); }
+:root { --z-lift: 1; --z-handle: 5; --z-menu: 50; --z-modal: 60; --z-modal-above: 65; --z-top: 70; --z-popup: 72; --z-tip: 76; --z-drag-mark: 79; --z-drag: 80; --scrim: rgb(0 0 0 / 0.4); }
 /* What a disabled control shows at: buttons, tabs and toggles one value, fields (whose value must stay readable) another; a busy one (loading) a third. */
 :root { --op-disabled: 0.4; --op-disabled-field: 0.55; --op-busy: 0.75; }
 /* Scales: every size, radius and gap in the components comes from these. Five type sizes, four radii. */
@@ -156,7 +156,7 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
   /* Two more curves: what resizes while it stays on screen (a tab opening or closing), and a small confirmation that
-     overshoots a little (the tick of a copied value, a rejected field's tag landing on its line). Nothing else uses --ease-pop. */
+     overshoots a little (the tick of a copied value, a rejected field's tag landing on its line). Only a key springing back (below) uses it besides. */
   --ease-inout: cubic-bezier(.4, 0, .2, 1);
   --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms;
@@ -181,9 +181,18 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 [data-changed] .pingmark::after { animation: ping var(--t-ping) var(--ease-out); }
 /* A row that has just arrived: the same wash, in the accent, once. */
 .arrived { animation: wash var(--t-wash) var(--ease-out); }
+.arrived .pingmark::after { animation: ping var(--t-ping) var(--ease-out); }
+/* A list whose rows light an edge as you move along it (lib/ui/motion.ts `litrail`): the line slides from row to row. */
+.litlist { position: relative; }
+.litlist::after { content: ''; position: absolute; left: 0; top: 0; width: 2px; height: var(--lit-h, 0px); transform: translateY(var(--lit-top, 0px)); opacity: var(--lit-on, 0); background: var(--accent); pointer-events: none; transition: transform var(--t-base) var(--ease-out), height var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
+/* A bar of a timing chart draws itself from its start. */
+@keyframes grow-y {
+  from { transform: scaleY(0); }
+}
+@keyframes grow-x { from { transform: scaleX(0); } }
 /* A field the server rejected, drawn on its line of the body (CodeEditor): the bar of a picked line grows down from the top, the message tag lands with a small overshoot. */
 @keyframes fielderr-bar { from { transform: scaleY(0); transform-origin: top; } }
-@keyframes fielderr-tag { from { opacity: 0; transform: scale(.7); } }
+@keyframes fielderr-note { from { opacity: 0; transform: translateY(-4px); } }
 /* A dot that breathes while something is running (the chain builder's step in flight). The reduced-motion rule below runs it once. */
 @keyframes blink { 50% { opacity: .35; } }
 .blink { animation: blink 1.2s ease-in-out infinite; }
@@ -209,6 +218,14 @@ svg.view-moving * { filter: none !important; transition: none !important; }
   /* Every keyframe animation runs once and at once: the data arcs and the running pulses on the canvas looped
      for ever, whatever the setting said. A running step still shows by its accent colour. */
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; }
+}
+/* appearance.animations off: what reduced motion does above, chosen in Settings. The literal durations some components
+   keep are zeroed too. Keep the two rules in step. */
+:root[data-animations='off'] { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; --t-wash: 0ms; --t-ping: 0ms; --t-shimmer: 0ms; --t-stagger: 0ms; }
+:where([data-animations='off'] button:not(:disabled):active) { transform: none; }
+[data-animations='off'], [data-animations='off'] *, [data-animations='off'] *::before, [data-animations='off'] *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important;
 }
 
 /* Text utilities shared by many screens. A screen that needs something different declares its own rule, which wins. */
@@ -249,12 +266,18 @@ svg.view-moving * { filter: none !important; transition: none !important; }
    picked colour, and the outline's blue ink. */
 :root, [data-send] {
   --send-a: #c94a16; --send-b: #c0365a; --on-send: #fff;
+  /* Stop is a plain red, kept apart from the orange-to-pink of Send; white on it reads at 5.6:1. */
+  --stop-fill: #c8232c; --on-stop: #fff;
   --send-fill: linear-gradient(135deg, var(--send-a), var(--send-b));
   --send-glow: color-mix(in srgb, var(--send-b) 30%, transparent);
   --send-edge: inset 0 1px 0 rgb(255 255 255 / 0.25);
-  /* The everyday primary button: the accent running slightly toward the data colour, no glow. */
-  --primary-fill: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 72%, var(--data))); --on-primary: var(--on-accent);
+  /* The everyday primary button: the theme's accent, flat; its raised edge is the key's, below. */
+  --primary-fill: var(--accent); --on-primary: var(--on-accent);
 }
+/* Flowi's own dark and light themes fill their main buttons and switches with a rich blue, white on it; every other theme keeps its
+   accent. Links, tabs and selection stay the accent: that blue is too deep to read as words on a dark ground.
+   Before: the accent filled the button, a pale periwinkle with dark words in the dark theme. */
+:root:not([data-theme]), [data-theme='dark'], [data-theme='classic'], [data-theme='flowi-dark'], [data-theme='light'], [data-theme='flowi-light'] { --primary-fill: #446bef; --on-primary: #ffffff; }
 [data-send='violet'] { --send-a: #4c68e6; --send-b: #7a52c8; }
 [data-send='emerald'] { --send-a: #17805a; --send-b: #157a57; }
 [data-send='cyan'] { --send-a: #0b7894; --send-b: #3a62d6; }
@@ -262,8 +285,42 @@ svg.view-moving * { filter: none !important; transition: none !important; }
 [data-send='outline'] { --send-fill: var(--tint-accent); --on-send: var(--accent); --send-glow: color-mix(in srgb, var(--accent) 35%, transparent); --send-edge: inset 0 0 0 1px var(--accent); }
 :root[data-theme='high-contrast'], :root[data-theme='high-contrast'][data-send] { --on-accent: #000; --act-send: var(--accent); --act-receive: var(--accent); --act-both: var(--accent); --on-act: #000; --send-fill: var(--accent); --on-send: #000; --send-glow: transparent; --send-edge: inset 0 0 0 1px var(--text); }
 
+/* A key: a button with a raised edge that goes down when pressed, springs back and leaves a ring (lib/ui/press puts
+   .key-down and .key-ring on it, so a quick click is still seen; the names are its own,
+   since another stylesheet's .ring turned a clicked button into a donut chart). key-accent and key-send are the filled ones; key-lit is a
+   filled one that brings its own edge colour. It moves by `translate` and `scale`, so a component's `transform` stays.
+   Before: the main buttons were flat blocks that only brightened, and a click barely showed. */
+:where(button.key) { position: relative; }
+:root button.key:not(:disabled) {
+  box-shadow: inset 0 0 0 99px var(--key-wash, transparent), var(--key-edge, inset 0 0 0 1px var(--line)), 0 var(--key-depth, 3px) 0 var(--key-side, color-mix(in srgb, var(--text) 18%, var(--bg))), 0 8px 16px var(--key-glow, transparent);
+  transition: translate var(--t-slow) var(--ease-pop), scale var(--t-slow) var(--ease-pop), box-shadow var(--t-base) var(--ease-out), background-color var(--t-fast) var(--ease-out);
+}
+:root button.key.small { --key-depth: 2px; }
+:root button.key.key-accent { --key-edge: inset 0 1px 0 var(--shine); --key-side: color-mix(in srgb, var(--primary-fill) 55%, black); --key-hover-glow: color-mix(in srgb, var(--primary-fill) 55%, transparent); --key-ring: var(--primary-fill); }
+:root button.key.key-send { --key-edge: var(--send-edge); --key-side: color-mix(in srgb, var(--send-b) 55%, black); --key-hover-glow: var(--send-glow); }
+:root button.key.key-lit { --key-edge: var(--send-edge); }
+/* Hovering shades the face and lights the floor under a filled key; it stays where it is. */
+:root button.key:is(.key-accent, .key-send, .key-lit):not(:disabled, .loading):hover { --key-wash: color-mix(in srgb, var(--text) 10%, transparent); --key-glow: var(--key-hover-glow); }
+:root button.key:not(:disabled):active { transform: none; }
+:root button.key.pressed:not(:disabled) { translate: 0 2px; box-shadow: inset 0 0 0 1px var(--accent); }
+:root button.key.key-down:not(:disabled) {
+  translate: 0 var(--key-depth, 3px); scale: .96; transition: none;
+  box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.35), inset 0 0 0 99px rgb(0 0 0 / 0.14), var(--key-edge, inset 0 0 0 1px var(--line));
+}
+button.key.key-ring::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 2px var(--key-ring, var(--accent)); animation: keyring var(--t-ping) var(--ease-out) forwards; }
+:root button.key.key-send { --key-ring: var(--send-b); }
+@keyframes keyring { to { inset: -10px; opacity: 0; } }
+
 /* Syntax colours for code (bodies, messages, schemas, snippets): lib/code/highlight.ts and the code editor mark
    text with tok-* classes. Templates use --literal, as they do in the address field. */
+/* The colours of written text (Markdown.svelte): each heading level, bold, italics, inline code and the highlight mark. Like
+   the status colours each is light-dark(light, dark), and each reads at 4.5:1 on every theme (lib/rules/markdowncolours.test.ts). */
+:root {
+  --md-h1: light-dark(#a8102f, #ff9db0); --md-h2: light-dark(#8a4200, #ffb787); --md-h3: light-dark(#24611a, #a6e3a1);
+  --md-h4: light-dark(#075e69, #86dbe4); --md-h5: light-dark(#1d4ea8, #a8c6ff); --md-h6: light-dark(#6d319c, #d6baff);
+  --md-bold: light-dark(#9d1c5c, #ffa3ce); --md-italic: light-dark(#63389a, #dcbdf7); --md-code: light-dark(#8a3512, #f6c6a0);
+  --md-mark: color-mix(in srgb, var(--warn) 28%, transparent);
+}
 :root { --syn-key: light-dark(#0b5cad, #79b8ff); --syn-string: light-dark(#2f7d32, #9ece6a); --syn-number: light-dark(#b45309, #ff9e64); --syn-atom: light-dark(#0e7490, #56b6c2); --syn-punct: var(--muted); }
 .tok-propertyName { color: var(--syn-key); }
 .tok-string { color: var(--syn-string); }
@@ -368,6 +425,8 @@ body {
 
 /* Colours of the verbs (HTTP methods and message protocols); the light set reads on a light background. */
 :root { --v-GET: light-dark(#147d57, #35c58a); --v-POST: light-dark(#8a5700, #f4b84a); --v-PUT: light-dark(#245ddb, #60a5fa); --v-PATCH: light-dark(#7042b8, #b59af7); --v-DELETE: light-dark(#c43142, #f06470); --v-QUERY: light-dark(#8e3fb8, #e0b0ff); --v-WS: light-dark(#0f766e, #2dd4bf); --v-SSE: light-dark(#0369a1, #38bdf8); --v-MQTT: light-dark(#b4441a, #ff8a5b); --v-KAFKA: light-dark(#a21caf, #e879f9); --v-AMQP: light-dark(#4d7c0f, #a3e635); --v-NATS: light-dark(#4338ca, #818cf8); --v-GRPC: light-dark(#0f766e, #5eead4); --v-GQL: light-dark(#be185d, #f472b6); --v-SQL: light-dark(#966800, #f2c14e); --v-REDIS: light-dark(#b91c1c, #ff6b6b); --v-SQS: light-dark(#b45309, #fb923c); --v-SNS: light-dark(#be123c, #fb7185); --v-BUS: light-dark(#0b5cad, #4aa8ff); --v-PUBSUB: light-dark(#0e7490, #22d3ee); --v-OTHER: light-dark(#536178, #a7b3c6); --v-POSTGRES: light-dark(#2f5fb8, #6aa3f0); --v-MYSQL: light-dark(#9a5a00, #f0a03c); --v-MARIADB: light-dark(#a8485a, #d4838f); --v-SQLITE: light-dark(#0f766e, #5fd0c5); --v-CSV: light-dark(#2f7d3c, #7bd88f); --v-XLSX: light-dark(#12784a, #3dbb7a); --v-PARQUET: light-dark(#6d3fc4, #b79cf7); }
+/* Nord's panel is lighter than the other dark ones, so three verb pills fell under 3:1 on it (2.7 to 2.9). */
+:root[data-theme='nord'] { --v-DELETE: #ff919b; --v-NATS: #a9b2fb; --v-MARIADB: #e5a3ad; }
 
 /* Development statuses (model.StatusColors): a status is drawn in one of these, never in a colour of its own, so every
    one can be held to 4.5:1 on every theme's frame, pane and panel (lib/tree/devstatus.test.ts). Each is light-dark(light, dark): one definition for the

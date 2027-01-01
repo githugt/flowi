@@ -1,0 +1,2 @@
+breaking	param_now_required	GET /pet/findByStatus	query:status
+breaking	param_now_required	GET /pet/findByTags	query:tags

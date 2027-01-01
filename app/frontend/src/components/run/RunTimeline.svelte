@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '../ui/Button.svelte'
+  import { litrail } from '$lib/ui/motion'
   import { axisTicks, formatSpan, runLength, slowestStep, timelineRows } from '$lib/run/timeline'
   import type { TimelineBar } from '$lib/app/types'
 
@@ -23,9 +24,9 @@
     <div class="ticks">{#each ticks as t (t.at)}<span class="tick" style:left="{t.at}%">{t.label}</span>{/each}</div>
   </div>
   {#if rows.length === 0}<p class="muted">No step times were saved for this run.</p>{/if}
-  <ul>
+  <ul class="litlist" use:litrail>
     {#each rows as r (r.step)}
-      <li class:overlaps={r.overlaps}>
+      <li class:overlaps={r.overlaps} data-row>
         <Button variant="ghost" small title="Show {r.step} on the canvas" onclick={() => onselect(r.step)}>{r.step}</Button>
         <div class="track">
           <span class="bar {r.status}" style:left="{r.left}%" style:width="{r.width}%" title="{r.step}: {r.status}, {r.duration}"></span>
@@ -40,10 +41,12 @@
   .timeline { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); max-height: 40%; overflow: auto; flex: none; }
   .head { margin: 0 0 var(--sp-2); display: flex; gap: var(--sp-2); align-items: baseline; font-size: var(--fs-sm); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
+  li { border-radius: var(--r-sm); transition: background-color var(--t-fast) var(--ease-out); }
+  li:hover { background: var(--tint-hover); }
   li, .axis { display: grid; grid-template-columns: 140px 1fr 72px; align-items: center; gap: var(--sp-2); }
   li :global(button) { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .track { position: relative; height: 12px; background: color-mix(in srgb, var(--muted) 10%, transparent); border-radius: var(--r-sm); }
-  .bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--muted); transition: background-color var(--t-base) var(--ease-out); }
+  .bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--muted); transform-origin: left; animation: grow-x var(--t-slow) var(--ease-out); transition: background-color var(--t-base) var(--ease-out), left var(--t-base) var(--ease-out), width var(--t-base) var(--ease-out); }
   .bar.passed { background: var(--ok); }
   .bar.running { background: var(--info); }
   .bar.skipped, .bar.cancelled { background: var(--muted); opacity: 0.6; }

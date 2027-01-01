@@ -108,6 +108,10 @@ func traceAwaitDetail(err error, traceID string, window time.Duration) string {
 // traceBackend is the tracing backend the settings name, after the secrets its headers carry have been checked against
 // the host they would go to.
 func (x *execution) traceBackend() (tracequery.Backend, bool) {
+	if x.r.deps.Offline {
+		x.traceNotChecked("a replay does not ask the tracing backend")
+		return nil, false
+	}
 	cfg := x.cfg.extra
 	if strings.TrimSpace(cfg.traceURL) == "" {
 		x.traceNotChecked("trace.url is not set, so there is nowhere to read the trace from")

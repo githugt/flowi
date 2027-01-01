@@ -20,6 +20,8 @@ const BASELINE: Record<string, [number, number, number]> = {
   'CommandPalette.svelte': [1, 0, 0],
   'DebugBar.svelte': [1, 0, 0],
   'Dropdown.svelte': [1, 0, 0],
+  'AuthsScreen.svelte': [2, 0, 0], // the tile of a kind of sign-in, and More
+  'DestinationsScreen.svelte': [1, 0, 0], // the tile of a kind: a mark over its name
   'ColourPicker.svelte': [2, 0, 0], // the swatches of EnvEditor, moved here to be shared with Manage environments
   'EnvEditor.svelte': [1, 0, 0],
   'FileTree.svelte': [1, 0, 0],
@@ -32,32 +34,46 @@ const BASELINE: Record<string, [number, number, number]> = {
   'HelpButton.svelte': [1, 0, 0], // the one "?" button; Hint and ExprHelp draw it
   'HomeScreen.svelte': [1, 0, 0],
   'IconButton.svelte': [1, 0, 0],
-  'ImportScreen.svelte': [2, 0, 0],
+  'ImportScreen.svelte': [1, 0, 0], // a kind of source: a coloured chip that picks it
   'Inspector.svelte': [2, 0, 0],
   'JsonNode.svelte': [2, 0, 0],
   'KVRows.svelte': [2, 0, 0],
   'MainMenuButton.svelte': [1, 0, 0],
-  'Menu.svelte': [1, 0, 0],
+  'ManagerScreen.svelte': [2, 0, 0], // a way of adding a collection (a tile with what it does), and the menu mark on a card's coloured band
+  // A line of the menu, the tile row's switch and a tile.
+  'Menu.svelte': [3, 0, 0],
   'MessageFeed.svelte': [2, 0, 1],
   'MethodPicker.svelte': [3, 0, 1],
   'Modal.svelte': [0, 1, 0],
   'MoveDialog.svelte': [1, 0, 0],
   'OutcomesEditor.svelte': [5, 0, 0],
+  'PastRuns.svelte': [1, 0, 0], // a bar of the strip: the bar is the button, a shape and a time, not a labelled control
   'OutputDock.svelte': [2, 0, 0],
   'PasteOffer.svelte': [1, 0, 0],
   'PlaceDialog.svelte': [1, 0, 0],
   'Rail.svelte': [4, 0, 0],
   'RequestEditor.svelte': [7, 0, 0],
   'RequestExtras.svelte': [1, 0, 0],
-  'ResponsePane.svelte': [2, 0, 1],
+  'ResponsePicker.svelte': [4, 0, 0], // a row of a pick list (the whole line is the button), the collection chips and the fold
+  // One more than before: a hook step's line is the button that opens it, inside the timeline's own layout.
+  'ResponsePane.svelte': [3, 0, 1],
   'RowEditor.svelte': [1, 0, 0],
+  'RunBars.svelte': [1, 0, 0], // the clickable bars of the Runs tab: a bar is a shape, not a button's look
   'RunMenu.svelte': [3, 0, 0],
   'RunsTab.svelte': [1, 0, 0],
   'Segmented.svelte': [1, 0, 0],
   'WindowControls.svelte': [3, 0, 0], // the window's own buttons, where there is no title bar: they are not like any other button
+  'RowsTable.svelte': [1, 0, 0], // a column's heading, which offers what to do with the column
+  'WorkbenchScreen.svelte': [4, 0, 0], // a step of the question as a block, the dashed block that adds one, and the cross that takes one out
   'SettingsScreen.svelte': [2, 0, 0],
+  'SecretsScreen.svelte': [1, 0, 0], // a cell of the grid: one secret in one environment
+  'TracingScreen.svelte': [1, 0, 0], // a collector to pick: a mark beside its name and address
+  'SchedulesScreen.svelte': [1, 0, 0], // a lane's name: the tile and two lines that open the schedule
   'Sidebar.svelte': [8, 0, 0],
   'SkipChip.svelte': [1, 0, 0],
+  'NotebookBlock.svelte': [1, 0, 0], // the block's title, which opens the request: an icon, a name and a path in one target
+  'NotebooksList.svelte': [3, 0, 0], // the collection, folder and notebook rows: an icon and a name, as the tree's rows are
+  'TargetPicker.svelte': [1, 0, 0], // a row of a pick list: the whole line is the button, with its order badge
   'ToolsList.svelte': [1, 0, 0], // a row that is an icon and a name, as the tree's rows are
   'StepPopup.svelte': [1, 0, 0],
   'Tabs.svelte': [1, 0, 0],
@@ -65,6 +81,8 @@ const BASELINE: Record<string, [number, number, number]> = {
   'TemplateField.svelte': [1, 0, 2],
   'Toggle.svelte': [1, 0, 0],
   'TrafficLog.svelte': [1, 0, 0],
+  // The shared row of a PeekList is itself the control: the whole line is its button, over its dot on the rail.
+  'Peek.svelte': [1, 0, 1],
   'TreeItem.svelte': [1, 0, 0],
   'VarsBar.svelte': [1, 0, 0],
   'VersionPicker.svelte': [1, 0, 0],
@@ -79,6 +97,7 @@ const localButtonRules = (text: string): number => {
 }
 
 const LOCAL_BUTTON_RULES: Record<string, number> = {
+  'TargetPicker.svelte': 3, // the row's own look: plain, hover, focus ring
   'App.svelte': 1,
   'Button.svelte': 3,
   'Canvas.svelte': 3,
@@ -92,7 +111,7 @@ const LOCAL_BUTTON_RULES: Record<string, number> = {
   'Inspector.svelte': 1,
   'JsonNode.svelte': 1,
   'KVRows.svelte': 3,
-  'Menu.svelte': 4,
+  'Menu.svelte': 11,
   'MethodPicker.svelte': 1,
   'MoveDialog.svelte': 2,
   'OutcomesEditor.svelte': 2,

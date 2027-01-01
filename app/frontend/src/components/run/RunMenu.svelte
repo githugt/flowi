@@ -230,9 +230,9 @@
     <!-- Before: Cancel looked the same until the engine's grace period ended, so the click seemed to do nothing. -->
     <Button variant="primary" disabled={cancelling} onclick={() => { cancelling = true; FlowService.Cancel(node) }}>{cancelling ? 'Cancelling…' : 'Cancel'}</Button>
   {:else}
-    {#if failed && !disabled}<button class="retry" title={`Run again from ${failed}, the step that failed`} onclick={retry}>Retry from {failed}</button>{/if}
-    <button class="primary main" {disabled} title={disabled ? 'A saved run is shown: go back to live to run' : undefined} onclick={() => launch('all', false)}>Run</button>
-    <button class="more" {disabled} aria-label="More ways to run" aria-haspopup="menu" aria-expanded={open} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); open = !open }}><Icon name="chevd" size="sm" /></button>
+    {#if failed && !disabled}<button class="retry key" title={`Run again from ${failed}, the step that failed`} onclick={retry}>Retry from {failed}</button>{/if}
+    <button class="primary main key key-send" {disabled} title={disabled ? 'A saved run is shown: go back to live to run' : undefined} onclick={() => launch('all', false)}>Run</button>
+    <button class="more key key-send" {disabled} aria-label="More ways to run" aria-haspopup="menu" aria-expanded={open} onclick={(e) => { menuAt = anchorAt(e.currentTarget.getBoundingClientRect(), { end: true }); open = !open }}><Icon name="chevd" size="sm" /></button>
   {/if}
   {#if open}<Menu at={menuAt} minWidth={230} label="More ways to run" items={menuItems} onclose={() => (open = false)} />{/if}
 </div>
@@ -242,7 +242,7 @@
   <Modal title="Run flow" width={360} onclose={() => (asking = null)} onsubmit={() => submit()}>
       {#each inputs as i (i.key)}
         <div class="inrow">
-          <label for={`in-${i.key}`}>{i.key}{#if required.includes(i.key)} <span class="req" class:todo={missing.includes(i.key)}>required</span>{/if}</label>
+          <label for={`in-${i.key}`}>{i.key}{#if required.includes(i.key)}{' '}<span class="req" class:todo={missing.includes(i.key)}>required</span>{/if}</label>
           <input id={`in-${i.key}`} placeholder={i.value} aria-required={required.includes(i.key)} aria-invalid={missing.includes(i.key)} bind:value={values[i.key]} disabled={empty.includes(i.key)} spellcheck="false" use:focusFirst={i.key === inputs[0]?.key} />
           <div class="emptybox" title="Send this input as the empty text, not its default">
             <Checkbox checked={empty.includes(i.key)} onchange={(v) => (empty = v ? [...empty, i.key] : empty.filter((k) => k !== i.key))}>∅ send empty</Checkbox>
@@ -271,13 +271,12 @@
   button:disabled { opacity: var(--op-disabled); }
   /* the same strong blue as a request's Send, not the paler accent */
   .primary { background: var(--send-fill); color: var(--on-send); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 2px 6px var(--send-glow); }
-  .primary:hover:not(:disabled) { filter: brightness(1.1); }
   /* One joined pair, the same size and glow as a request's Send. */
   .run button { min-height: var(--ctl-h); padding: 0 var(--sp-3); border: 0; }
   .run .primary { border-radius: var(--r-md) 0 0 var(--r-md); }
   .run .primary:only-child { border-radius: var(--r-md); }
   .run .more { display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--sp-2); border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--send-fill); color: var(--on-send); box-shadow: var(--send-edge), 0 2px 6px var(--send-glow); border-left: 1px solid var(--shade); }
-  .run .more:hover:not(:disabled) { background: var(--send-fill); filter: brightness(1.1); }
+  .run .more:hover:not(:disabled) { background: var(--send-fill); }
   .err { color: var(--fail-text); font-size: var(--fs-sm); }
   .inrow { display: flex; flex-direction: column; gap: var(--sp-1); }
   .emptybox { display: flex; align-items: center; gap: var(--sp-1); }

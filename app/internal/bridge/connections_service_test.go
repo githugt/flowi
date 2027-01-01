@@ -3,8 +3,12 @@
 package bridge_test
 
 import (
+	"context"
 	"errors"
+	"net"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -116,5 +120,37 @@ func TestRequestService_UseConnection_Given_a_connection_When_used_Then_the_addr
 
 	if v.FullURL != "https://gw.test/v1" || v.Current.Connection != "gateway" || v.LinkedWith != "gateway" {
 		t.Fatalf("address %q, connection %q, linked with %q", v.FullURL, v.Current.Connection, v.LinkedWith)
+	}
+}
+
+func TestConnectionsService_Check_Given_one_service_answers_and_one_does_not_Then_each_says_so_and_nothing_else_is_dialed(t *testing.T) {
+	// Before: nothing said whether a named service was there.
+	m := &memoryConnections{shared: []model.Connection{
+		{Name: "up", URL: "postgres://db.test/shop"}, {Name: "down", URL: "nats://bus.test"}, {Name: "later", URL: "{{env.nowhere}}"}}}
+	var mu sync.Mutex
+	var dialed []string
+	dial := func(_ context.Context, _, address string) (net.Conn, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		dialed = append(dialed, address)
+		if strings.HasPrefix(address, "bus.") {
+			return nil, errors.New("refused")
+		}
+		a, b := net.Pipe()
+		_ = b.Close()
+		return a, nil
+	}
+	app := bridge.NewApp(&vmtest.Backend{}, bridge.NewInlineActor(), (&published{}).emit, bridge.WithConnections(m), bridge.WithDial(dial))
+	app.Start(t.Context())
+
+	got := app.Connections().Check()
+
+	slices.Sort(dialed)
+	if len(got) != 3 || got[0].State != "up" || got[1].State != "down" || got[2].State != "unknown" || !slices.Equal(dialed, []string{"bus.test:4222", "db.test:5432"}) {
+		t.Fatalf("reach %+v, dialed %v", got, dialed)
+	}
+	view := app.Connections().State()
+	if c := view.Scopes[0].Connections[0]; c.Kind != "postgres" || c.Protocol != "PostgreSQL" {
+		t.Errorf("connection %+v", c)
 	}
 }

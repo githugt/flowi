@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -52,10 +51,16 @@ type RunInput struct {
 	// Purpose says the run was made for something other than to run the flow (one of the Purpose constants), so its
 	// report is kept apart from the flow's own runs in counts, trends and "last passed". "" is a run of the flow.
 	Purpose string
+	// NoReport keeps the run from saving its report (and from pruning the ones saved): for runs made in great numbers,
+	// such as the turns of a load test, whose reports would bury the flow's own history.
+	NoReport bool
 	// PriorVars are the flow's variables as an earlier run ended (masked),
 	// for the chosen nodes' templates to read as vars.<name>: a node left out
 	// of a partial run may have set them.
 	PriorVars map[string]any
+	// ReportOf, when set, is what a report step tells of "run" in place of this run's own report: the report of a run
+	// that already ended, which a schedule sends to a destination.
+	ReportOf *report.Run
 }
 
 // RunResult is a finished flow run. Everything in it is masked.
@@ -118,6 +123,7 @@ func newFlowRunner(d Deps, in RunInput, events chan<- Event) *runner {
 	r := newRunState(d, in.Seed, events)
 	r.kind, r.env, r.prefer, r.overlay = "flow", in.Env, in.PreferVersion, in.Overlay
 	r.builder = newReportBuilder(d.Clock, in.Flow.Name, in.Collection.Manifest.Name)
+	r.reportOf = in.ReportOf
 	r.builder.vars = r.stepVars
 	r.jar = httpx.NewJar() // one in-memory jar per run (design §6.3)
 	r.pool = &httpx.Pool{}
@@ -126,12 +132,15 @@ func newFlowRunner(d Deps, in RunInput, events chan<- Event) *runner {
 
 // What a run can be made for besides running the flow (RunInput.Purpose).
 const (
-	PurposeStep   = "step"   // a part of the flow: only this step, until it, or from it
-	PurposeDebug  = "debug"  // a segment of a debug session
-	PurposeMatrix = "matrix" // one cell of a matrix check
-	PurposeAccess = "access" // one attempt of an access check
-	PurposeDrift  = "drift"  // the run a drift check made
-	PurposeAuth   = "auth"   // the run of a flow authentication: a sign-in made for a request
+	PurposeStep    = "step"    // a part of the flow: only this step, until it, or from it
+	PurposeDebug   = "debug"   // a segment of a debug session
+	PurposeMatrix  = "matrix"  // one cell of a matrix check
+	PurposeAccess  = "access"  // one attempt of an access check
+	PurposeDrift   = "drift"   // the run a drift check made
+	PurposeAuth    = "auth"    // the run of a flow authentication: a sign-in made for a request
+	PurposeLoad    = "load"    // one turn of a virtual user in a load test
+	PurposeTest    = "test"    // the sample report of a destination test
+	PurposeCleanup = "cleanup" // removing what an earlier run created, from the resource ledger
 )
 
 // Counted says whether a report is a run of the flow itself, the kind that counts for its trend, its "last passed" and its
@@ -154,6 +163,8 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	go func() {
 		out := r.flowOutcome(ctx, in, cfg)
 		r.bg.Wait()
+		r.runCleanups(ctx, out.status) // after the background calls: they may still be using what is removed
+		r.warnCleanups()
 		r.conns.closeAll() // an aborted run does not wait for this goroutine; the connections must not wait for it either
 		done <- out
 	}()
@@ -163,11 +174,21 @@ func (r *runner) runFlow(ctx context.Context, in RunInput) RunResult {
 	res.Report = r.builder.snapshot()
 	res.Report.Vars = r.finalVars()
 	res.Report.Outputs = r.finalOutputs()
-	res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
+	res.Report.Resources = r.resources()
+	// A run that named no environment used the default: the saved run says which, as what is read back and removed
+	// later depends on it, and the default may be another by then.
+	r.mu.Lock()
+	if res.Report.Env == "" && r.rootFrame != nil {
+		res.Report.Env = r.rootFrame.fs.env.name
+	}
+	r.mu.Unlock()
+	if !in.NoReport {
+		res.ReportFile, res.Err = r.saveReport(in, res.Report, res.Err)
+	}
 	if res.ReportFile != "" {
 		// Reports beyond run.keep go; a report that stays is harmless and the next run tries again, so this is logged, not
 		// returned.
-		if _, err := pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, os.Remove); err != nil {
+		if _, err := pruneRuns(filepath.Dir(res.ReportFile), cfg.keepRuns, cfg.keepFailed, reportStatus, removeUnlessOwed); err != nil {
 			slog.Warn("old run reports could not be pruned", "Event", "RunPruneFailed", "Error", err)
 		}
 	}
@@ -245,6 +266,9 @@ func (r *runner) flowOutcome(ctx context.Context, in RunInput, cfg config) listO
 	fs := &flowScope{collection: in.Collection, flow: &in.Flow, env: env, prefer: in.Flow.PreferVersion,
 		onBranchError: in.Flow.Execution.OnBranchError}
 	root := newRootFrame(fs, r.jar)
+	r.mu.Lock()
+	r.rootFrame = root
+	r.mu.Unlock()
 	inputs, diags := r.flowInputs(in, root.scope(r))
 	if diags.HasErrors() {
 		return listOutcome{status: StatusFailed, diags: diags}

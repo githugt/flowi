@@ -18,6 +18,7 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/flowioverlay"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/report"
 	"github.com/githugt/flowi/lib/vault"
 )
 
@@ -50,6 +51,8 @@ type RunOptions struct {
 	// Purpose says the run is made for something other than running the flow (an engine.Purpose* value): its report
 	// is saved, but it is kept out of the flow's trend, "last passed" and run count.
 	Purpose string
+	// NoReport keeps the run from saving its report: see engine.RunInput.NoReport.
+	NoReport bool
 	// SkipSchemas stops the run from checking and learning response schemas, so it leaves the stored ones exactly
 	// as they are (a drift check compares against them).
 	SkipSchemas bool
@@ -59,6 +62,14 @@ type RunOptions struct {
 	// Transport, when set, sends every HTTP call instead of the network: a run played back from a recording
 	// (see Runs.OpenBundle).
 	Transport http.RoundTripper
+	// Offline, set for a replay, connects to nothing: calls are answered from Transport, and one with no answer fails
+	// (see engine.Deps.Offline).
+	Offline bool
+	// Before holds the flow's steps for a debugger (see engine.Deps.Before).
+	Before func(ctx context.Context, at engine.StepPoint) engine.StepChange
+	// Kept are values an earlier run's requests kept, handed to a try of only some of its steps so they can still read
+	// them. Only a try takes them: it keeps nothing of its own, where a saved flow's run reads what is kept already.
+	Kept map[string]any
 	// Secrets gives values for the environment's secrets by name, in place of the vault and of
 	// FLOWI_SECRET_* variables. A replay passes the mask for each, so no vault is opened.
 	Secrets map[string]string
@@ -72,6 +83,13 @@ type RunOptions struct {
 	// DraftRequests stand in for the saved requests of the same id, in Flows.Try only: requests as the author of the
 	// draft is about to write them. Nothing of them is written.
 	DraftRequests []model.Request
+	// Approve answers an approve step: whether the run goes on. It blocks until a person has answered or ctx is done
+	// (the step's timeout ends ctx too). nil: nobody is there to ask, and every approve step fails the run.
+	Approve func(ctx context.Context, a engine.Approval) (approved bool, reason string)
+
+	replay *replayStores // set by asReplay: what the replay remembers between sends and runs
+	// reportOf is engine.RunInput.ReportOf.
+	reportOf *report.Run
 }
 
 // Find resolves a flow reference as users type it: an id, or a path
@@ -182,21 +200,19 @@ func (fa Flows) Run(ctx context.Context, t FlowTarget, o RunOptions) (*engine.Ru
 		return nil, err
 	}
 	environ := w.runEnviron(c, o)
-	if err := w.unlockWith(c, o.Env, environ); err != nil {
-		return nil, err
+	if !o.Offline { // a replay reads no vault, so it must not ask for its passphrase
+		if err := w.unlockWith(c, o.Env, environ); err != nil {
+			return nil, err
+		}
 	}
-	in := engine.RunInput{Collection: c, Flow: f, Env: o.Env, PreferVersion: o.PreferVersion, Inputs: o.Inputs, Seed: o.Seed, Grace: o.Grace, Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars, Skip: o.Skip, Overlay: o.Overlay, Trigger: o.Trigger, Purpose: o.Purpose}
-	deps := w.engineDeps()
-	deps.Transport, deps.Environ = o.Transport, environ
+	in := engine.RunInput{Collection: c, Flow: f, Env: o.Env, PreferVersion: o.PreferVersion, Inputs: o.Inputs, Seed: o.Seed, Grace: o.Grace, Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars, Skip: o.Skip, Overlay: o.Overlay, Trigger: o.Trigger, Purpose: o.Purpose, NoReport: o.NoReport}
+	deps := w.confine(w.engineDeps(), o, environ)
 	if o.SkipSchemas {
 		deps.Schemas = nil
 	}
 	deps.ValidateResponses = o.ValidateResponses
-	if len(o.Secrets) > 0 {
-		// A vault of its own, without a file: the secrets the options give win, and nothing else is read.
-		deps.Vault = vault.New(vault.Options{WorkspaceID: w.Model().ID, Environ: environ})
-	}
 	deps.OnRun = w.onRun(t, f.File)
+	deps.Approve = o.Approve
 	return engine.StartRun(ctx, deps, in), nil
 }
 

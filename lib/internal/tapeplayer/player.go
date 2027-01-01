@@ -29,7 +29,7 @@ type Player struct {
 	used    []bool
 }
 
-// New plays records back. HTTP records only: a message-based record (async, gRPC) is never matched.
+// New plays records back: HTTP records as the transport, and the others (message, gRPC, dataset) through Take.
 func New(records []engine.Record) *Player {
 	return &Player{records: records, used: make([]bool, len(records))}
 }
@@ -50,7 +50,7 @@ func (p *Player) RoundTrip(req *http.Request) (*http.Response, error) {
 func (p *Player) take(req *http.Request) int {
 	for _, exact := range []bool{true, false} {
 		for i, rec := range p.records {
-			if p.used[i] || rec.HasMessages() || rec.Request.Method != req.Method || !sameCall(rec.Request.URL, req.URL, exact) {
+			if p.used[i] || rec.Kind != "" || rec.Request.Method != req.Method || !sameCall(rec.Request.URL, req.URL, exact) {
 				continue
 			}
 			p.used[i] = true
@@ -58,6 +58,34 @@ func (p *Player) take(req *http.Request) int {
 		}
 	}
 	return -1
+}
+
+// Take gives the record of the next call of the request (see engine.Playback): the first unused one that sent the
+// same to the same place; failing that, to the same place; failing that, the first unused one of the request.
+func (p *Player) Take(kind, requestPath, version string, sent engine.SentRequest) (engine.Record, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, matches := range []func(engine.SentRequest) bool{
+		func(r engine.SentRequest) bool { return r.URL == sent.URL && sentText(r) == sentText(sent) },
+		func(r engine.SentRequest) bool { return r.URL == sent.URL },
+		func(engine.SentRequest) bool { return true },
+	} {
+		for i, rec := range p.records {
+			if p.used[i] || rec.Kind != kind || rec.RequestPath != requestPath || rec.Version != version || !matches(rec.Request) {
+				continue
+			}
+			p.used[i] = true
+			return rec, true
+		}
+	}
+	return engine.Record{}, false
+}
+
+func sentText(r engine.SentRequest) string {
+	if r.Body == nil {
+		return ""
+	}
+	return r.Body.Text
 }
 
 // sameCall compares a recorded URL with the one being called, with the query or without it.

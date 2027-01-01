@@ -11,8 +11,6 @@ import (
 	"fmt"
 	"net"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	natsgo "github.com/nats-io/nats.go"
@@ -199,49 +197,39 @@ func runJetStream(ctx context.Context, nc *natsgo.Conn, op transport.Operation, 
 	if _, err := js.Stream(ctx, name); err != nil {
 		return fmt.Errorf("stream %s: %w", name, err)
 	}
-	var in chan transport.Message
+	var cons jetstream.Consumer
 	if op.Receive != nil {
-		in = make(chan transport.Message)
-		// The consumer's handler stops handing messages over once this run
-		// is done; the one it was holding is given back to the stream. The
-		// connection is closed only after that Nak has reached the server.
-		runCtx, done := context.WithCancel(ctx)
-		stop, err := consume(runCtx, js, op, in)
-		if err != nil {
-			done()
+		// Before the publish, so a reply is not missed.
+		if cons, err = consumerFor(ctx, js, op); err != nil {
 			return err
 		}
-		defer func() {
-			done() // lets a handler that waits to hand its message over give it back
-			stop()
-			// A lost Nak leaves the message in flight until the ack wait passes, and a named
-			// consumer skips it on the next run. Best effort: the connection may be gone already.
-			_ = nc.FlushTimeout(connectTimeout)
-		}()
+		// A lost ack or Nak leaves the message in flight until the ack wait passes, and a named
+		// consumer skips it on the next run. Best effort: the connection may be gone already.
+		defer func() { _ = nc.FlushTimeout(connectTimeout) }()
 	}
-	var sentSeq atomic.Uint64
+	var sentSeq uint64
 	if op.Send != nil {
 		ack, err := js.PublishMsg(ctx, outgoing(op))
 		if err != nil {
 			return fmt.Errorf("publishing to stream %s: %w", name, err)
 		}
-		sentSeq.Store(ack.Sequence)
+		sentSeq = ack.Sequence
 		res.Sent = sentMessage(op, ack.Sequence)
 	}
-	if in == nil {
+	if cons == nil {
 		return nil
 	}
 	r := *op.Receive
-	r.Match = skipOwn(r.Match, &sentSeq)
-	res.Received, err = transport.Wait(ctx, r, in, nil)
+	r.Match = skipOwn(r.Match, sentSeq)
+	res.Received, err = transport.Collect(ctx, r, puller(cons, op))
 	return err
 }
 
 // skipOwn drops the message this run published itself (a stream replays it
-// to the run's own consumer); it runs after the publish, so the sequence is known.
-func skipOwn(next func(transport.Message) (bool, error), sent *atomic.Uint64) func(transport.Message) (bool, error) {
+// to the run's own consumer); sent is 0 when nothing was published.
+func skipOwn(next func(transport.Message) (bool, error), sent uint64) func(transport.Message) (bool, error) {
 	return func(m transport.Message) (bool, error) {
-		if seq := sent.Load(); seq != 0 && m.Sequence == seq {
+		if sent != 0 && m.Sequence == sent {
 			return false, nil
 		}
 		if next == nil {
@@ -251,78 +239,52 @@ func skipOwn(next func(transport.Message) (bool, error), sent *atomic.Uint64) fu
 	}
 }
 
-// consume starts the consumer and returns the function that stops it.
-func consume(ctx context.Context, js jetstream.JetStream, op transport.Operation, in chan<- transport.Message) (func(), error) {
-	stream := op.Binding["stream"]
-	cons, err := consumerFor(ctx, js, op)
-	if err != nil {
-		return nil, err
+// pollWait is how long one request for the next message stays open on the server, and so the longest a stopped receive
+// waits for it to be answered.
+const pollWait = 250 * time.Millisecond
+
+// puller returns the receive's next: it asks the stream for one message, only when one is wanted, and never leaves a
+// request open behind it. A message that arrives after the receive has ended is given back to the stream.
+//
+// Before: the library's Consume asked for the next message as soon as one was handled, and stopping unsubscribed while
+// that request could still be open. A message the server sent to it then was never seen: it stayed in flight until
+// the ack wait passed, and the next run of a named consumer skipped it (first [m1] second [m3]).
+func puller(cons jetstream.Consumer, op transport.Operation) func(context.Context) (transport.Message, error) {
+	stream, acking := op.Binding["stream"], op.Binding["ack"] != "none"
+	return func(ctx context.Context) (transport.Message, error) {
+		for ctx.Err() == nil {
+			wait := pollWait
+			if at, ok := ctx.Deadline(); ok {
+				wait = max(min(wait, time.Until(at)), time.Millisecond) // the request ends when the receive does
+			}
+			batch, err := cons.Fetch(1, jetstream.FetchMaxWait(wait))
+			if err == nil {
+				// The channel closes only when the server has answered the request.
+				for m := range batch.Messages() {
+					if ctx.Err() != nil {
+						_ = m.Nak() // not collected: let the stream offer it again
+						continue
+					}
+					if acking {
+						_ = m.Ack() // a lost ack only means the message is redelivered later
+					}
+					return streamMessage(m, op.Now()), nil
+				}
+				err = batch.Error()
+			}
+			if errors.Is(err, natsgo.ErrConnectionClosed) {
+				return transport.Message{}, fmt.Errorf("reading stream %s: %w", stream, err)
+			}
+			if err != nil { // the server refused or could not be asked: pause, and let the receive time out
+				select {
+				case <-ctx.Done():
+				case <-time.After(pollWait):
+				}
+			}
+		}
+		return transport.Message{}, context.Cause(ctx)
 	}
-	acking := op.Binding["ack"] != "none"
-	var running inflight
-	// One message in flight at a time: anything the client had prefetched
-	// would sit unacknowledged until the ack wait passed, and a named
-	// consumer would not see it again on the next run.
-	cc, err := cons.Consume(func(m jetstream.Msg) {
-		if !running.begin() {
-			_ = m.Nak() // the run is over: give it back at once
-			return
-		}
-		defer running.end()
-		if !deliver(ctx, in, streamMessage(m, op.Now())) {
-			_ = m.Nak() // not collected: let the stream offer it again
-			return
-		}
-		if acking {
-			_ = m.Ack() // a lost ack only means the message is redelivered later
-		}
-	}, jetstream.PullMaxMessages(1))
-	if err != nil {
-		return nil, fmt.Errorf("reading stream %s: %w", stream, err)
-	}
-	return func() {
-		// Drain, not Stop: Stop throws away what the server already sent into the client's buffer, and the
-		// stream would hold those messages as delivered until the ack wait passes. Drain hands each one to the
-		// handler, which gives it back now that the run is over.
-		running.close()
-		cc.Drain()
-		select {
-		case <-cc.Closed():
-		case <-time.After(connectTimeout):
-		}
-		running.wait()
-	}, nil
 }
-
-// inflight lets the run wait for the message handler that is still working when it stops the consumer.
-type inflight struct {
-	mu     sync.Mutex
-	wg     sync.WaitGroup
-	closed bool
-}
-
-// begin says whether a handler may start; false once close has been called.
-func (f *inflight) begin() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.closed {
-		return false
-	}
-	f.wg.Add(1)
-	return true
-}
-
-func (f *inflight) end() { f.wg.Done() }
-
-// close makes every handler that starts from now on give its message back.
-func (f *inflight) close() {
-	f.mu.Lock()
-	f.closed = true
-	f.mu.Unlock()
-}
-
-// wait returns when the handler that is running has finished.
-func (f *inflight) wait() { f.wg.Wait() }
 
 func streamMessage(m jetstream.Msg, at time.Time) transport.Message {
 	out := transport.Message{Direction: transport.DirectionReceived, At: at, Body: m.Data(), Type: m.Subject(), Headers: []transport.Header{{Name: "subject", Value: m.Subject()}}}

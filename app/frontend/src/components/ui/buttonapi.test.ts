@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import replayBar from '../examples/ReplayBar.svelte?raw'
+import replayerScreen from '../screens/ReplayerScreen.svelte?raw'
+import recordScreen from '../screens/RecordScreen.svelte?raw'
+import recordBar from '../record/RecordBar.svelte?raw'
+import recordRequests from '../record/RecordRequests.svelte?raw'
+import activityList from '../shell/ActivityList.svelte?raw'
 import button from './Button.svelte?raw'
 import iconButton from './IconButton.svelte?raw'
 import matrix from '../request/RequestMatrix.svelte?raw'
@@ -30,5 +36,14 @@ describe('button API', () => {
 
   it('is used for the matrix Run while it sends', () => {
     expect(matrix).toContain('loading={busy}')
+  })
+
+  // Before: Stop on the recorder and the replayer, and Remove in the recorder, used danger, which is only red-tinted text,
+  // and the red was the orange of the Send button.
+  it('has a solid red stop, used where something live ends, in a red that is not the orange of Send', () => {
+    expect(button).toContain('.stop:not(:disabled) { background: var(--stop-fill)')
+    expect(iconButton).toContain('.stop:not(:disabled) { background: var(--stop-fill)')
+    for (const src of [replayerScreen, recordScreen, recordRequests]) expect(src).toContain('variant="stop"')
+    for (const src of [replayBar, recordBar, activityList]) expect(src).toContain('<IconButton stop icon="stop"')
   })
 })

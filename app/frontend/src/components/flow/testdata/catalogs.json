@@ -1,0 +1,282 @@
+{
+ "palette": [
+  {
+   "type": "request",
+   "group": "Call",
+   "summary": "Run a saved request, with its version resolution and API hooks."
+  },
+  {
+   "type": "fetch",
+   "group": "Call",
+   "summary": "An ad-hoc HTTP call (no saved request, no hooks), optionally transformed."
+  },
+  {
+   "type": "webhook",
+   "group": "Call",
+   "summary": "Send a payload to a URL; wait for the answer or fire and forget."
+  },
+  {
+   "type": "paginate",
+   "group": "Call",
+   "summary": "Call a request page after page, and collect the items of every page."
+  },
+  {
+   "type": "subflow",
+   "group": "Call",
+   "summary": "Run another flow with its declared inputs; its outputs become this node's."
+  },
+  {
+   "type": "set",
+   "group": "Data",
+   "summary": "Write variables. `values` is a list run in order, each `{name, from, value}` where `from` is `expr` (the default; `value` is a template), `literal` (`value` as written), `generate` (`value` uses generators such as `{{$uuid-v4}}`; optional `seed`) or `response` (post-hooks; `in` is `body`, `header`, `cookie` or `status`, with `path`, `header`, `cookie` or `regex`). Add `keep: collection` or `keep: global` to a value to also hold it in memory for that scope, where any request reads it as a plain `{{name}}` until Flowi closes. Or `target` and `value` for one variable or, in pre-hooks, a request field."
+  },
+  {
+   "type": "assert",
+   "group": "Check",
+   "summary": "Check a condition, or that an earlier request's response matches its kept schema; on_fail: error stops, warn continues."
+  },
+  {
+   "type": "compare",
+   "group": "Check",
+   "summary": "Compare two values (two responses, or a response and a saved good one) and list what differs; ignore the fields that always change."
+  },
+  {
+   "type": "probe",
+   "group": "Check",
+   "summary": "Check how an API behaves, not what one answer holds: repeated calls, validators, races, rate limits, paging. Gives a verdict and the evidence."
+  },
+  {
+   "type": "fuzz",
+   "group": "Check",
+   "summary": "Send a request with bad bodies made from its good one, and fail when the server breaks. Say where bad values go and, if you like, what they are."
+  },
+  {
+   "type": "condition",
+   "group": "Check",
+   "summary": "Branch: check with then/else, or cases (first true when) with else as default."
+  },
+  {
+   "type": "delay",
+   "group": "Control",
+   "summary": "Wait a fixed or random time (2s, 1s..3s)."
+  },
+  {
+   "type": "batch",
+   "group": "Control",
+   "summary": "Run the body for each item of a list, or N times, with bounded concurrency."
+  },
+  {
+   "type": "run_till",
+   "group": "Control",
+   "summary": "Repeat the body until a condition holds or a limit is reached."
+  },
+  {
+   "type": "parallel",
+   "group": "Control",
+   "summary": "Run branches at once; wait for all, any, or the first success."
+  },
+  {
+   "type": "try",
+   "group": "Control",
+   "summary": "Run the steps of try; if one fails run catch, then finally whatever happened."
+  },
+  {
+   "type": "approve",
+   "group": "Control",
+   "summary": "Hold the run until a person says go. Use it before a step that changes data on a server that matters."
+  },
+  {
+   "type": "stop",
+   "group": "Control",
+   "summary": "End the run here: nothing after it starts. Useful in a branch of a condition."
+  },
+  {
+   "type": "loop_control",
+   "group": "Control",
+   "summary": "Inside a loop: end this item or round here and go on with the next, or leave the loop. Useful in a branch of a condition."
+  },
+  {
+   "type": "close",
+   "group": "Control",
+   "summary": "Close connections kept open between steps (a request with open) at this point of the flow, instead of when the run ends. Useful after a failed step, in a branch of a condition."
+  },
+  {
+   "type": "log",
+   "group": "Output",
+   "summary": "Write a message or value to the run log."
+  },
+  {
+   "type": "note",
+   "group": "Output",
+   "summary": "An annotation in the run summary; no side effect."
+  },
+  {
+   "type": "digest",
+   "group": "Output",
+   "summary": "A summary of the run so far, or of a finished node, sent to stdout, a file or a webhook."
+  },
+  {
+   "type": "report",
+   "group": "Output",
+   "summary": "Tell a destination (chat, an incident service, a webhook, a saved request) how the run went."
+  },
+  {
+   "type": "cleanup",
+   "group": "Control",
+   "summary": "Remember how to remove what an earlier step created; the run removes it when it ends."
+  },
+  {
+   "type": "save",
+   "group": "Output",
+   "summary": "Save a value (masked) under the workspace's `saved/\u003cflow-id\u003e/`: overwrite, latest by status, or append."
+  }
+ ],
+ "steps": [
+  {
+   "group": "Call",
+   "name": "Request",
+   "description": "Send a saved request, or call a URL",
+   "type": "request"
+  },
+  {
+   "group": "Call",
+   "name": "Page through a list",
+   "description": "Call a request page after page and collect every item",
+   "type": "paginate"
+  },
+  {
+   "group": "Call",
+   "name": "Flow",
+   "description": "Run another flow with its inputs",
+   "type": "subflow"
+  },
+  {
+   "group": "Call",
+   "name": "Send to a webhook",
+   "description": "Post a message to Slack, Teams or any URL",
+   "type": "webhook"
+  },
+  {
+   "group": "Data",
+   "name": "Set value",
+   "description": "Keep a value for later steps: typed, read from a response, or generated",
+   "type": "set"
+  },
+  {
+   "group": "Data",
+   "name": "Transform",
+   "description": "Reshape a response with an expression: pick ids, build a body from two steps",
+   "type": "set",
+   "mode": "transform"
+  },
+  {
+   "group": "Data",
+   "name": "Generate data",
+   "description": "Names, emails, ids and dates that differ every run; give a seed to replay them",
+   "type": "set",
+   "mode": "generate"
+  },
+  {
+   "group": "Data",
+   "name": "Compare",
+   "description": "Diff a response against another step, ignoring the fields that always change",
+   "type": "compare"
+  },
+  {
+   "group": "Data",
+   "name": "Probe behaviour",
+   "description": "Check how an API behaves: the same call twice, ETag, a race, a rate limit, paging",
+   "type": "probe"
+  },
+  {
+   "group": "Data",
+   "name": "Check",
+   "description": "Fail the run unless every expression is true",
+   "type": "assert"
+  },
+  {
+   "group": "Branch",
+   "name": "Route",
+   "description": "Take a different path by status or by value",
+   "type": "condition"
+  },
+  {
+   "group": "Branch",
+   "name": "Loop",
+   "description": "Repeat steps over a list, a number of times, or until something holds",
+   "type": "batch"
+  },
+  {
+   "group": "Branch",
+   "name": "Try / catch",
+   "description": "Steps to try, what to do if one fails, and what always runs",
+   "type": "try"
+  },
+  {
+   "group": "Branch",
+   "name": "Wait until",
+   "description": "Check again and again until a value is true, with a time limit",
+   "type": "run_till"
+  },
+  {
+   "group": "Branch",
+   "name": "Loop control",
+   "description": "Inside a loop: go on with the next item, or leave the loop",
+   "type": "loop_control"
+  },
+  {
+   "group": "Order",
+   "name": "Group",
+   "description": "Run steps together and wait for all of them",
+   "type": "parallel"
+  },
+  {
+   "group": "Order",
+   "name": "Pause for approval",
+   "description": "Hold the run until a person says go",
+   "type": "approve"
+  },
+  {
+   "group": "Order",
+   "name": "Wait",
+   "description": "Pause for a fixed or random time",
+   "type": "delay"
+  },
+  {
+   "group": "Finish",
+   "name": "Output",
+   "description": "Write a value to the run log, a file or a webhook",
+   "type": "log"
+  },
+  {
+   "group": "Finish",
+   "name": "Report",
+   "description": "Tell Slack, PagerDuty or a webhook how the run went",
+   "type": "report"
+  },
+  {
+   "group": "Finish",
+   "name": "Clean up",
+   "description": "Remove what an earlier step created when the run ends",
+   "type": "cleanup"
+  },
+  {
+   "group": "Finish",
+   "name": "Close connections",
+   "description": "Close connections kept open between steps now, instead of when the run ends",
+   "type": "close"
+  },
+  {
+   "group": "Finish",
+   "name": "Stop",
+   "description": "End the run here, as passed or as failed",
+   "type": "stop"
+  },
+  {
+   "group": "Finish",
+   "name": "Note",
+   "description": "Leave a comment for whoever reads the flow; it runs nothing",
+   "type": "note"
+  }
+ ]
+}

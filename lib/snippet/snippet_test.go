@@ -62,7 +62,7 @@ func TestGenerate_should_describe_multipart_and_file_bodies(t *testing.T) {
 	psMulti, _ := Generate(PowerShell, multi)
 	wgetMulti, _ := Generate(Wget, multi)
 
-	if !strings.Contains(curlMulti, "-F 'n=v'") || !strings.Contains(curlMulti, "-F 'f=@a.png;type=image/png'") {
+	if !strings.Contains(curlMulti, "--form-string 'n=v'") || !strings.Contains(curlMulti, "-F 'f=@a.png;type=image/png'") {
 		t.Fatalf("curl multipart:\n%s", curlMulti)
 	}
 	if !strings.Contains(curlFile, "--data-binary '@payload.bin'") {

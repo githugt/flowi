@@ -69,7 +69,8 @@ func (n secretNamespace) Lookup(name string) (any, bool) {
 	}
 	n.t.mu.Lock()
 	defer n.t.mu.Unlock()
-	if src, ok := n.env.providers[name]; ok {
+	// A preview that was not asked for real values runs no provider command: it may prompt, as a vault does.
+	if src, ok := n.env.providers[name]; ok && !errors.Is(n.t.lockErr, errPreviewLocked) {
 		return n.t.providerValueLocked(n.env.name, name, src)
 	}
 	if n.t.lockErr != nil {

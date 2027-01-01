@@ -26,6 +26,7 @@ const (
 	SearchVariable    = "variable"
 	SearchAuth        = "auth"
 	SearchSchedule    = "schedule"
+	SearchNotebook    = "notebook"
 )
 
 // Limits that keep the index small however big the workspace is.
@@ -101,6 +102,14 @@ func (ws *Workspace) SearchIndex(schedules []model.Schedule) []SearchEntry {
 	out = append(out, ws.variableEntries()...)
 	out = append(out, ws.authEntries()...)
 	return append(out, scheduleEntries(schedules)...)
+}
+
+// NotebookEntry is a saved notebook of a collection as Find anything lists it: by its name, a folder's name included.
+func NotebookEntry(collectionID model.ID, collection, name string) SearchEntry {
+	id := string(collectionID) + "/" + name
+	title := name[strings.LastIndex(name, "/")+1:]
+	return SearchEntry{ID: "n:" + id, Kind: SearchNotebook, Title: title, Where: collection, Fields: []SearchField{{Label: "Notebook", Text: name}},
+		Screen: "screen:notebook:" + id, ScreenLabel: title}
 }
 
 func (ws *Workspace) requestEntry(n TreeNode, r model.Request) SearchEntry {
@@ -275,6 +284,7 @@ func scheduleEntries(schedules []model.Schedule) []SearchEntry {
 	for _, s := range schedules {
 		e := SearchEntry{ID: "s:" + s.Name, Kind: SearchSchedule, Title: s.Name, Detail: s.Cron, Screen: "screen:schedules", ScreenLabel: "Schedules"}
 		e.Fields = appendField(e.Fields, "Flow", s.Flow)
+		e.Fields = appendField(e.Fields, "Notebook", s.Notebook)
 		e.Fields = appendField(e.Fields, "Environment", s.Env)
 		out = append(out, e)
 	}

@@ -10,6 +10,8 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
+
+	"github.com/githugt/flowi/app/internal/vm"
 )
 
 // ChecksService backs the Checks screen: how much of the API descriptions the flows use, and what a changed
@@ -24,6 +26,11 @@ type StatusView struct {
 
 // OperationView is one operation of an imported description.
 type OperationView struct {
+	// ID, Method and Path are of the request the operation was imported as, to show it as the description names it
+	// and to act on it; empty when it cannot be found.
+	ID         string       `json:"id"`
+	Method     string       `json:"method"`
+	Path       string       `json:"path"`
 	Collection string       `json:"collection"`
 	Request    string       `json:"request"`
 	Version    string       `json:"version"`
@@ -35,9 +42,17 @@ type OperationView struct {
 	Undocumented []int `json:"undocumented"`
 }
 
+// TagView is how many of a tag's operations some flow calls.
+type TagView struct {
+	Name  string `json:"name"`
+	Used  int    `json:"used"`
+	Total int    `json:"total"`
+}
+
 // CoverageView is the coverage of the flows against the descriptions, with its totals.
 type CoverageView struct {
 	Operations      []OperationView `json:"operations"`
+	Tags            []TagView       `json:"tags"` // the operations by tag, in name order
 	OperationsUsed  int             `json:"operationsUsed"`
 	OperationsTotal int             `json:"operationsTotal"`
 	StatusesSeen    int             `json:"statusesSeen"`
@@ -93,13 +108,20 @@ func (s *ChecksService) Coverage(collection string) (CoverageView, error) {
 	if err != nil {
 		return CoverageView{}, err
 	}
-	v := CoverageView{Operations: []OperationView{}}
+	v := CoverageView{Operations: []OperationView{}, Tags: []TagView{}}
+	collections := s.app.backend.Collections()
+	var tags []vm.TagCoverage
 	for _, op := range cov.Operations {
 		o := OperationView{Collection: op.Collection, Request: op.Request, Version: op.Version, Used: nonNil(op.Used), Read: nonNil(op.Read), Unread: nonNil(op.Unread), Undocumented: append([]int{}, op.Undocumented...), Statuses: []StatusView{}}
 		for _, st := range op.Statuses {
 			o.Statuses = append(o.Statuses, StatusView{Status: st.Status, Seen: st.Seen})
 		}
+		o.ID, o.Method, o.Path = operationRequest(collections, model.ID(collection), op)
+		tags = vm.CountByTag(tags, op.Request, len(op.Used) > 0)
 		v.Operations = append(v.Operations, o)
+	}
+	for _, t := range tags {
+		v.Tags = append(v.Tags, TagView{Name: t.Name, Used: t.Used, Total: t.Total})
 	}
 	t := cov.Totals()
 	v.OperationsUsed, v.OperationsTotal, v.StatusesSeen, v.StatusesTotal, v.FieldsRead, v.FieldsTotal = t.Used, t.Operations, t.SeenStatuses, t.Statuses, t.ReadFields, t.Fields
@@ -107,15 +129,50 @@ func (s *ChecksService) Coverage(collection string) (CoverageView, error) {
 	return v, nil
 }
 
+// operationRequest finds the request an operation was imported as: its id, its method and its path.
+func operationRequest(collections []model.Collection, collection model.ID, op analysis.OperationCoverage) (id, method, path string) {
+	for _, c := range collections {
+		if (collection != "" && c.Manifest.ID != collection) || c.Manifest.Name != op.Collection {
+			continue
+		}
+		for _, r := range c.Requests {
+			if r.Path != op.Request {
+				continue
+			}
+			for _, v := range r.Versions {
+				if v.Label == op.Version {
+					return string(r.ID), v.Method, vm.OperationPath(v.URL)
+				}
+			}
+		}
+	}
+	return "", "", ""
+}
+
+// maxDescription is the largest description that can be dropped on the screen, as the Import screen takes.
+const maxDescription = 16 << 20
+
+// SpecChangeDropped is SpecChange for a description dropped on the window, which has its text and no path.
+func (s *ChecksService) SpecChangeDropped(collection, name, file, text string) (SpecChangeView, error) {
+	if len(text) > maxDescription {
+		return SpecChangeView{}, fmt.Errorf("%s is larger than 16 MB: choose it with Browse instead", file)
+	}
+	return s.specChange(collection, name, []byte(text))
+}
+
 // SpecChange says what the OpenAPI description at ref (a file or an http(s) address) would break if it replaced the
 // one the collection kept as name ("" when it kept one). Nothing is written.
 func (s *ChecksService) SpecChange(collection, name, ref string) (SpecChangeView, error) {
-	if collection == "" {
-		return SpecChangeView{}, fmt.Errorf("choose the collection whose flows to check")
-	}
 	data, err := readSpec(ref)
 	if err != nil {
 		return SpecChangeView{}, err
+	}
+	return s.specChange(collection, name, data)
+}
+
+func (s *ChecksService) specChange(collection, name string, data []byte) (SpecChangeView, error) {
+	if collection == "" {
+		return SpecChangeView{}, fmt.Errorf("choose the collection whose flows to check")
 	}
 	res, err := s.app.backend.ImpactAgainst(model.ID(collection), name, data)
 	if err != nil {

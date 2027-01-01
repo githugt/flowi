@@ -21,7 +21,7 @@
 <svelte:window onkeydowncapture={(e) => { if (e.key === 'Escape' && hover.card) hover.leave() }} onblur={() => hover.leave()} />
 
 {#if card}
-  <div class="card" id={CARD_ID} use:portal role="tooltip" onpointerenter={() => hover.hold()} onpointerleave={() => hover.leave()} bind:offsetHeight={drawn} style:left="{left}px" style:top="{top}px" style:width="{WIDTH}px">
+  <div class="card pop-in" id={CARD_ID} use:portal role="tooltip" onpointerenter={() => hover.hold()} onpointerleave={() => hover.leave()} bind:offsetHeight={drawn} style:left="{left}px" style:top="{top}px" style:width="{WIDTH}px">
     <div class="head">
       {#if card.verb}<Verb verb={card.verb} short compact />{/if}
       <strong class="title">{card.title}</strong>

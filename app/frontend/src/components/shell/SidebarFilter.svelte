@@ -1,7 +1,7 @@
 <script lang="ts">
   // The sidebar's filter: pick what to narrow the rows by (the kind of request, a status, a tag, a collection, or only
   // those with problems). Each choice adds or takes away its term in the "Jump to…" field, so what is picked here can
-  // be typed there and the other way round: `type:grpc status:review in:hyperverge`.
+  // be typed there and the other way round: `type:grpc status:review in:parcel-service`.
   // Before: the filter button listed statuses and tags only, in a menu.
   import Popover from '../ui/Popover.svelte'
   import Button from '../ui/Button.svelte'

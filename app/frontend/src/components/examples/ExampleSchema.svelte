@@ -93,7 +93,7 @@
         <div class="r hd" role="row"><span>{word}</span><span>Type</span><span>{mode === 'specified' ? 'Req.' : 'Seen'}</span></div>
         {#each mode === 'specified' ? schema.specified : schema.inferred as r (r.path)}
           <div class="r" role="row" class:new={mode === 'inferred' && schema.impact.some((c) => c.kind === 'add' && c.path === r.path)}>
-            <span class="pth" title={r.path}>{r.path}{#if r.format} <small>{r.format}</small>{/if}</span>
+            <span class="pth" title={r.path}>{r.path}{#if r.format}{' '}<small>{r.format}</small>{/if}</span>
             {#if mode === 'specified'}
               <Select size="sm" label={`Type of ${r.path}`} value={r.type.split(' | ')[0]} onchange={(e) => setType(r.path, r.required, e.currentTarget.value)}>
                 {#each TYPES as t (t)}<option value={t}>{t}</option>{/each}

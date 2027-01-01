@@ -14,6 +14,7 @@ import (
 
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/internal/names"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 )
 
 // What a stored response is.
@@ -135,6 +136,9 @@ func (fa Responses) DeleteStored(t RequestTarget, kind, version, name string) er
 
 	file, err := w.storedFile(t, kind, version, name)
 	if err != nil {
+		return err
+	}
+	if err := rootpath.Removable(file); err != nil {
 		return err
 	}
 	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {

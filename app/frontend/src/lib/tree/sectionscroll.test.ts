@@ -26,6 +26,8 @@ describe('a click on a sidebar heading', () => {
 
   it('goes to unseen rows instead of folding them', () => {
     expect(section).toContain('if (shown && !seen()) return reveal()')
-    expect(section).toMatch(/await tick\(\)\s+if \(!seen\(\)\) reveal\(\)/)
+    // Before: the rows were there at once and could be measured; while they unfold they have no height, so the look waits for the end.
+    expect(section).toContain("if (tokenMs('--t-base')) wanted = true")
+    expect(section).toContain('if (wanted && !seen()) reveal()')
   })
 })

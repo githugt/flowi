@@ -99,6 +99,11 @@ const (
 	CodeGraphQLSubscription Code = "FLW-GQL-002"
 	CodeGraphQLEndedEarly   Code = "FLW-GQL-003"
 
+	// CodeReplayNotPlayed: the recording of a replay has no answer for this call, so it was not run.
+	CodeReplayNotPlayed Code = "FLW-RPL-001"
+	// CodeReplayNoLive: a collection opened from a run bundle does nothing that reaches the real network or a data file.
+	CodeReplayNoLive Code = "FLW-RPL-002"
+
 	CodeOutcome Code = "FLW-OUT-001"
 
 	CodeExportLossy Code = "FLW-EXPORT-001"
@@ -130,6 +135,16 @@ const (
 	// CodeConnInvalid: a connection cannot be used (see model.Connection.Problem).
 	CodeConnInvalid Code = "FLW-CONN-001"
 
+	// CodeDestInvalid: a destination cannot be used (see model.Destination.Problem).
+	CodeDestInvalid Code = "FLW-DEST-001"
+	// CodeDestUnknown: a Report step or a schedule names a destination the collection does not have.
+	CodeDestUnknown Code = "FLW-DEST-002"
+	// CodeDestFailed: a report could not be delivered (the receiver refused it, or could not be reached).
+	CodeDestFailed Code = "FLW-DEST-003"
+	// CodeDestLiteral is a warning: a destination's address or key is written out in flowi.yaml, where it is committed and
+	// shared, though it is a credential (a Slack hook, a routing key).
+	CodeDestLiteral Code = "FLW-DEST-004"
+
 	CodeOverlayInvalid    Code = "FLW-OVL-001"
 	CodeOverlayNotFound   Code = "FLW-OVL-002"
 	CodeOverlayNotFitting Code = "FLW-OVL-003"
@@ -144,6 +159,7 @@ const (
 	CodeWriteMovePath      Code = "FLW-WRITE-006"
 	CodeWriteFolderPath    Code = "FLW-WRITE-007"
 	CodeWriteAuthName      Code = "FLW-WRITE-008"
+	CodeWriteLinkedOutside Code = "FLW-WRITE-009"
 
 	CodeContractBroken  Code = "FLW-CONTRACT-001"
 	CodeContractInput   Code = "FLW-CONTRACT-002"
@@ -262,7 +278,16 @@ const (
 	CodeRunGraphQLError   Code = "FLW-RUN-030"
 	CodeRunGraphQLWarning Code = "FLW-RUN-031"
 	CodeRunExpectFailed   Code = "FLW-RUN-032"
-	CodeExpectInvalid     Code = "FLW-EXPECT-001"
+	CodeRunCompareFailed  Code = "FLW-RUN-033"
+	CodeRunNotApproved    Code = "FLW-RUN-034"
+	// CodeRunCleanupFailed is a warning: something a run created could not be removed when the run ended, so it is
+	// still there and the ledger lists it.
+	CodeRunCleanupFailed Code = "FLW-RUN-035"
+	// CodeRunStepRequestUnknown is an error of a cleanup, paginate or probe step: it names a request the collection does not have.
+	CodeRunStepRequestUnknown Code = "FLW-RUN-036"
+	// CodeRunProbeFailed is an error: a probe step looked at how the API behaves and it did not behave as it should.
+	CodeRunProbeFailed Code = "FLW-RUN-037"
+	CodeExpectInvalid  Code = "FLW-EXPECT-001"
 
 	// Trace assertions (the trace: block of a request) and Kafka Schema Registry messages.
 	CodeTraceInvalid  Code = "FLW-TRACE-001"
@@ -386,10 +411,13 @@ func codeTable() map[Code]codeInfo {
 
 		CodeGraphQLEndedEarly: {w, "the server ended the subscription after {got} of {want} events" + hintMarker + "the step passed with the events it got; set the receive count to what the server sends, or check that the subscription is the one you meant"},
 
+		CodeReplayNoLive:    {e, "this collection was opened from a run bundle, so nothing in it connects to a real server or reads a data file" + hintMarker + "open the collection it came from, or copy the request into a collection of your own"},
+		CodeReplayNotPlayed: {e, "the recording has no answer for {request}, so the replay did not run it: running it would reach the real network or a data file" + hintMarker + "make a new bundle from a run that got this far, or open the collection it came from"},
+
 		CodeExportLossy:       {w, `node "{node}" ({type}) has no Arazzo equivalent and was left out`},
 		CodeServeSchedule:     {e, `schedule "{name}": {detail}`},
 		CodeServeToken:        {e, "trigger token: {detail} — hint: flowi serve tokens ls lists the tokens; flowi serve tokens new <name> makes one"},
-		CodeServeScheduleFlow: {w, `schedule "{name}" cannot run: {detail}` + hintMarker + "it is skipped until the flow can be found"},
+		CodeServeScheduleFlow: {w, `schedule "{name}" cannot run: {detail}` + hintMarker + "it is skipped until what it runs can be found"},
 		CodeExportValue:       {w, `{what} of "{node}" is {value}, which has no Arazzo equivalent, and was left out`},
 
 		CodeAuthInvalid:       {e, "auth: {detail}"},
@@ -399,6 +427,10 @@ func codeTable() map[Code]codeInfo {
 		CodeAuthFlowRetried:   {w, `the server answered {status}, so the authentication {flow} ran again and the request was sent once more`},
 		CodeAuthDefaultUnused: {w, `the default authentication ({scheme}) is not used by this {what}` + hintMarker + "a {what} signs in with {allowed}: give it an authentication of its own, or choose one of those as the default"},
 		CodeConnInvalid:       {e, `connection "{name}": {detail}` + hintMarker + "open Connections and fix it"},
+		CodeDestInvalid:       {e, `destination "{name}": {detail}` + hintMarker + "open Destinations and fix it"},
+		CodeDestUnknown:       {e, `there is no destination called "{name}"` + hintMarker + "add it under Destinations, or pick one of: {known}"},
+		CodeDestLiteral:       {w, `destination "{name}": its {field} is written out in flowi.yaml, which is committed` + hintMarker + "keep it in the vault and write {{secret.NAME}} here"},
+		CodeDestFailed:        {e, `the report to "{name}" was not delivered: {detail}` + hintMarker + "check the destination's address or key, and send a test from Destinations"},
 		CodeOverlayInvalid:    {e, "flowi overlay is not valid: {detail}"},
 		CodeOverlayNotFound:   {e, `no flowi overlay named "{name}"` + hintMarker + "list them with: flowi overlay ls"},
 		CodeOverlayNotFitting: {w, `flowi overlay "{overlay}": {detail} was left out: {reason}`},
@@ -421,6 +453,7 @@ func codeTable() map[Code]codeInfo {
 		CodeWriteMovePath:      {e, `cannot move or rename to "{path}": {detail}` + hintMarker + "choose a name that is not used yet, without .. or a leading slash"},
 		CodeWriteAuthName:      {e, `cannot name the authentication "{name}": {detail}` + hintMarker + "use letters, digits, '.', '_' or '-', for example partner-api"},
 		CodeWriteFolderPath:    {e, `cannot use the folder "{path}": {detail}` + hintMarker + "check the folder is still there, under requests or flows"},
+		CodeWriteLinkedOutside: {e, "{file} was not changed: a link takes it outside the collection" + hintMarker + "replace the link with a real folder or file in the collection"},
 		CodeWriteChangedOnDisk: {e, "{file} changed on disk since it was opened, so saving would overwrite that change" + hintMarker + "load the file again, or save with the overwrite option to keep your version"},
 
 		CodeContractBroken:  {w, "{reader} reads {read} from {request} version {version}, which {source} does not contain"},
@@ -506,43 +539,48 @@ func codeTable() map[Code]codeInfo {
 		CodeRequestMethodCase:    {w, `method "{method}" is not written as {spelling}` + hintMarker + "method names are case-sensitive on the wire: a server that knows {spelling} will not know {method}"},
 		CodeRequestExampleName:   {e, `invalid example name "{name}"` + hintMarker + "use letters, digits, '.', '_' and '-', not starting with '.'"},
 
-		CodeRunAssertFailed:   {e, "assertion failed: {check}{message}"},
-		CodeRunAssertWarning:  {w, "assertion failed: {check}{message}"},
-		CodeRunNodeType:       {e, `node type "{type}" cannot run here`},
-		CodeRunSetTarget:      {e, "cannot set {target}: {detail}"},
-		CodeRunExtractEmpty:   {e, `value "{name}" found nothing in the response ({detail})`},
-		CodeRunHookDepth:      {e, "hooks nested deeper than max_depth {max}"},
-		CodeRunNodeTimeout:    {e, `node "{node}" timed out after {timeout}`},
-		CodeRunTillLimit:      {e, `node "{node}" stopped at {limit} before its until condition held`},
-		CodeRunInputMissing:   {e, `input "{name}" of flow {flow} has no value and no default` + hintMarker + "pass it with --input {name}=…"},
-		CodeRunInputUnknown:   {e, `flow {flow} has no input "{name}"`},
-		CodeRunCalcNumber:     {e, `value "{name}" of node "{node}" is not a finite number: {detail}`},
-		CodeRunBatchOver:      {e, `over of batch "{node}" is not a list: {detail}`},
-		CodeRunExtractNoResp:  {e, `set "{node}" reads a response, but none is in reach` + hintMarker + "outside post-hooks read an earlier step: from: expr with {{nodes.<id>.body.…}}"},
-		CodeRunDigestTarget:   {e, `digest "{node}" cannot summarise "{of}": it is unknown or has not finished`},
-		CodeRunFlaky:          {w, `node "{node}" passed on try {try} of {tries}` + hintMarker + "a step that needs a retry to pass is flaky: find out why, or the retries only hide it"},
-		CodeRunGraphQLError:   {e, `the GraphQL response of "{request}" carries {count}: {detail}` + hintMarker + "a GraphQL server answers 200 even when the operation failed: the errors are in the body. If you expect them, assert on response.body.errors, or set requests.graphql_errors to warn or ignore"},
-		CodeRunGraphQLWarning: {w, `the GraphQL response of "{request}" carries {count}: {detail}` + hintMarker + "a GraphQL server answers 200 even when the query failed: assert on response.body.errors, or set requests.graphql_errors to fail so the step fails, or to ignore"},
-		CodeRunExpectFailed:   {e, `"{request}" expected {expected}, got {status}` + hintMarker + "if {status} is right, change expect: in the request (a list or a range such as 4xx works); if not, the server answers differently than the test assumes"},
-		CodeExpectInvalid:     {e, "expect: {detail}" + hintMarker + "write the status the request should answer with: 401, a range 400-499, a class 4xx or a list 200, 404"},
-		CodeTraceInvalid:      {e, "trace: {detail}" + hintMarker + "a trace: entry names a span (span:) and says what to check: exists, count, max_duration, attributes, or no_errors; flowi schema request prints the keys"},
-		CodeTraceFailed:       {e, `trace check of "{request}" failed: {check}{message}` + hintMarker + "the trace the request produced is what is checked: open the trace in your tracing tool (the Open trace link) to see which spans the service made"},
-		CodeTraceBackend:      {e, `trace check of "{request}" could not run: {detail}` + hintMarker + "set trace.url (and trace.backend: tempo or jaeger) in your personal settings; a trace is read from the backend after the request, so the service must export to it, and trace.timeout says how long to wait"},
-		CodeKafkaRegistry:     {e, "Schema Registry: {detail}" + hintMarker + "set kafka.registry_url (or the registry.url binding) to the registry; value.format is avro, protobuf or json, value.subject names the subject to write with (default <topic>-value)"},
-		CodeRunHandled:        {w, `node "{node}" failed; continuing (on_error: {on_error})`},
-		CodeRunBackground:     {w, `background webhook "{node}" failed: {detail}`},
-		CodeRunFileName:       {e, `node "{node}" cannot write "{name}": not a plain file name`},
-		CodeRunSaveStatus:     {e, `save "{node}" uses latest-by-status but its value has no status`},
-		CodeRunNoBranchOK:     {e, `no branch of parallel "{node}" succeeded`},
-		CodeRunWriteFailed:    {e, `node "{node}" could not write "{name}": {detail}`},
-		CodeRunStopped:        {e, `the run was stopped by "{node}" as failed{message}`},
-		CodeRunFuzzFailed:     {e, `{failed} of {cases} bad inputs sent by "{node}" broke the check: {first}` + hintMarker + "the step's outputs hold every failure with its case name; send that body by hand to see what the server did"},
-		CodeRunNotProblem:     {e, `"{node}" expects "{step}" to have received a problem details document (RFC 9457), but {problems}` + hintMarker + "an error response should be application/problem+json with the standard members used as the RFC says"},
-		CodeRunDeprecated:     {w, `{request} is announced as going away: {notice}` + hintMarker + "the server sent a Deprecation or Sunset header; move to the successor before the sunset date"},
-		CodeRunNoResponse:     {e, `"{node}" checks "{step}", but "{step}" has no response in this run` + hintMarker + "name an earlier request step of the same flow"},
-		CodeRunAssertNoSchema: {e, `"{node}" checks the schema of "{step}", but no response schema is kept for what "{step}" received` + hintMarker + "send the request once with schemas.infer on (Settings → Requests → Learn schemas from sends), or import an OpenAPI document, so a schema is kept"},
-		CodeRunEnvMissing:     {w, `flow "{flow}" reads {what}, but environment "{env}" {problem}` + hintMarker + "add it to the environment (`flowi env`), set the secret (`flowi secret set`), or run with another environment"},
-		CodeRunSkipRead:       {e, `"{reader}" reads {reads}, which "{skipped}" would have made, and "{skipped}" is skipped` + hintMarker + "keep its last values (hold), skip \"{reader}\" too, or add a default with ??"},
+		CodeRunAssertFailed:       {e, "assertion failed: {check}{message}"},
+		CodeRunAssertWarning:      {w, "assertion failed: {check}{message}"},
+		CodeRunNodeType:           {e, `node type "{type}" cannot run here`},
+		CodeRunSetTarget:          {e, "cannot set {target}: {detail}"},
+		CodeRunExtractEmpty:       {e, `value "{name}" found nothing in the response ({detail})`},
+		CodeRunHookDepth:          {e, "hooks nested deeper than max_depth {max}"},
+		CodeRunNodeTimeout:        {e, `node "{node}" timed out after {timeout}`},
+		CodeRunTillLimit:          {e, `node "{node}" stopped at {limit} before its until condition held`},
+		CodeRunInputMissing:       {e, `input "{name}" of flow {flow} has no value and no default` + hintMarker + "pass it with --input {name}=…"},
+		CodeRunInputUnknown:       {e, `flow {flow} has no input "{name}"`},
+		CodeRunCalcNumber:         {e, `value "{name}" of node "{node}" is not a finite number: {detail}`},
+		CodeRunBatchOver:          {e, `over of batch "{node}" is not a list: {detail}`},
+		CodeRunExtractNoResp:      {e, `set "{node}" reads a response, but none is in reach` + hintMarker + "outside post-hooks read an earlier step: from: expr with {{nodes.<id>.body.…}}"},
+		CodeRunDigestTarget:       {e, `digest "{node}" cannot summarise "{of}": it is unknown or has not finished`},
+		CodeRunFlaky:              {w, `node "{node}" passed on try {try} of {tries}` + hintMarker + "a step that needs a retry to pass is flaky: find out why, or the retries only hide it"},
+		CodeRunGraphQLError:       {e, `the GraphQL response of "{request}" carries {count}: {detail}` + hintMarker + "a GraphQL server answers 200 even when the operation failed: the errors are in the body. If you expect them, assert on response.body.errors, or set requests.graphql_errors to warn or ignore"},
+		CodeRunGraphQLWarning:     {w, `the GraphQL response of "{request}" carries {count}: {detail}` + hintMarker + "a GraphQL server answers 200 even when the query failed: assert on response.body.errors, or set requests.graphql_errors to fail so the step fails, or to ignore"},
+		CodeRunExpectFailed:       {e, `"{request}" expected {expected}, got {status}` + hintMarker + "if {status} is right, change expect: in the request (a list or a range such as 4xx works); if not, the server answers differently than the test assumes"},
+		CodeExpectInvalid:         {e, "expect: {detail}" + hintMarker + "write the status the request should answer with: 401, a range 400-499, a class 4xx or a list 200, 404"},
+		CodeTraceInvalid:          {e, "trace: {detail}" + hintMarker + "a trace: entry names a span (span:) and says what to check: exists, count, max_duration, attributes, or no_errors; flowi schema request prints the keys"},
+		CodeTraceFailed:           {e, `trace check of "{request}" failed: {check}{message}` + hintMarker + "the trace the request produced is what is checked: open the trace in your tracing tool (the Open trace link) to see which spans the service made"},
+		CodeTraceBackend:          {e, `trace check of "{request}" could not run: {detail}` + hintMarker + "set trace.url (and trace.backend: tempo or jaeger) in your personal settings; a trace is read from the backend after the request, so the service must export to it, and trace.timeout says how long to wait"},
+		CodeKafkaRegistry:         {e, "Schema Registry: {detail}" + hintMarker + "set kafka.registry_url (or the registry.url binding) to the registry; value.format is avro, protobuf or json, value.subject names the subject to write with (default <topic>-value)"},
+		CodeRunHandled:            {w, `node "{node}" failed; continuing (on_error: {on_error})`},
+		CodeRunBackground:         {w, `background webhook "{node}" failed: {detail}`},
+		CodeRunFileName:           {e, `node "{node}" cannot write "{name}": not a plain file name`},
+		CodeRunCompareFailed:      {e, `"{node}" found {count} difference(s): {first}` + hintMarker + "the step's outputs hold every difference with its path; add a path to ignore: for a field that changes on every run"},
+		CodeRunCleanupFailed:      {w, `could not remove what "{step}" created ({label}): {detail}` + hintMarker + "it is still there: open the resource ledger to try again, or remove it by hand"},
+		CodeRunProbeFailed:        {e, `the {kind} probe "{node}" failed: {first}` + hintMarker + "the step's outputs hold the verdict and every line of evidence; on_fail: warn keeps the run going"},
+		CodeRunStepRequestUnknown: {e, `step "{node}" names the request "{request}", which this collection does not have` + hintMarker + "name a request of this collection by its path"},
+		CodeRunNotApproved:        {e, `"{node}" was not approved: {reason}` + hintMarker + "run it from the app and press Continue, or on the command line pass --approve to continue past an approval step"},
+		CodeRunSaveStatus:         {e, `save "{node}" uses latest-by-status but its value has no status`},
+		CodeRunNoBranchOK:         {e, `no branch of parallel "{node}" succeeded`},
+		CodeRunWriteFailed:        {e, `node "{node}" could not write "{name}": {detail}`},
+		CodeRunStopped:            {e, `the run was stopped by "{node}" as failed{message}`},
+		CodeRunFuzzFailed:         {e, `{failed} of {cases} bad inputs sent by "{node}" broke the check: {first}` + hintMarker + "the step's outputs hold every failure with its case name; send that body by hand to see what the server did"},
+		CodeRunNotProblem:         {e, `"{node}" expects "{step}" to have received a problem details document (RFC 9457), but {problems}` + hintMarker + "an error response should be application/problem+json with the standard members used as the RFC says"},
+		CodeRunDeprecated:         {w, `{request} is announced as going away: {notice}` + hintMarker + "the server sent a Deprecation or Sunset header; move to the successor before the sunset date"},
+		CodeRunNoResponse:         {e, `"{node}" checks "{step}", but "{step}" has no response in this run` + hintMarker + "name an earlier request step of the same flow"},
+		CodeRunAssertNoSchema:     {e, `"{node}" checks the schema of "{step}", but no response schema is kept for what "{step}" received` + hintMarker + "send the request once with schemas.infer on (Settings → Requests → Learn schemas from sends), or import an OpenAPI document, so a schema is kept"},
+		CodeRunEnvMissing:         {w, `flow "{flow}" reads {what}, but environment "{env}" {problem}` + hintMarker + "add it to the environment (`flowi env`), set the secret (`flowi secret set`), or run with another environment"},
+		CodeRunSkipRead:           {e, `"{reader}" reads {reads}, which "{skipped}" would have made, and "{skipped}" is skipped` + hintMarker + "keep its last values (hold), skip \"{reader}\" too, or add a default with ??"},
 
 		CodeConformStatus:      {w, `"{request}" answered {status}, which its OpenAPI description does not document (it documents {documented})` + hintMarker + "document the response in the description and import it again, or fix the server"},
 		CodeConformContentType: {w, `"{request}" answered {status} with content type {got}, but its OpenAPI description documents {documented}` + hintMarker + "document the content type in the description and import it again, or fix the Content-Type the server sends"},

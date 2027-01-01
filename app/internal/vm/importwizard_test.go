@@ -4,6 +4,7 @@ package vm_test
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -463,5 +464,110 @@ func TestImportWizard_StartOver_forgets_the_source_and_the_result_but_not_the_pl
 
 	if iw.File() != "" || iw.Done() != "" || iw.Outcome().Headline != "" || iw.HasSource() || iw.Folder() != "demo" || iw.Collection() != "C1" {
 		t.Fatalf("file %q done %q folder %q", iw.File(), iw.Done(), iw.Folder())
+	}
+}
+
+// dupWizard previews a plan with a duplicate of a request the collection has (another file, so it would be a second
+// request) and one that is a re-import of the file that exists.
+func dupWizard(t *testing.T) (*vm.ImportWizard, *vmtest.Backend, *vm.Worker) {
+	t.Helper()
+	iw, b, w, file := newImportWizard(t)
+	b.Plan.Files = []flowi.PlannedFile{
+		{Rel: "requests/orders/create.req.yaml", Kind: flowi.PlannedRequest, Name: "Create an order"},
+		{Rel: "requests/pets/getPet.req.yaml", Kind: flowi.PlannedRequest, Name: "Get a pet", Exists: true},
+	}
+	b.Plan.Duplicates = []flowi.Duplicate{
+		{Rel: "requests/orders/create.req.yaml", Base: "rec/post-orders", BaseName: "Create an order", Proposed: "scenario", Why: "priority: normal → vip"},
+		{Rel: "requests/pets/getPet.req.yaml", Base: "pets/getPet", BaseName: "Get a pet", SamePath: true},
+	}
+	iw.SetFile(file)
+	iw.Preview()
+	w.Wait()
+	return iw, b, w
+}
+
+// Before: a request the collection already had was written again and the preview said nothing; there was one choice for every
+// file that existed, and none for what an import does with a duplicate.
+func TestImportWizard_Duplicates_Given_a_preview_with_duplicates_Then_each_has_the_proposed_action_and_a_re_import_follows_the_setting_for_files_that_exist(t *testing.T) {
+	iw, _, _ := dupWizard(t)
+
+	got := iw.Duplicates()
+
+	if len(got) != 2 || got[0].Action != "scenario" || got[0].Name != "Create an order" || got[0].Why != "priority: normal → vip" {
+		t.Fatalf("duplicates = %+v", got)
+	}
+	if got[1].Action != "" || !got[1].SamePath {
+		t.Errorf("a re-import = %+v, want it to follow the setting for files that exist", got[1])
+	}
+}
+
+func TestImportWizard_SetAction_Given_choices_Then_import_passes_them_and_one_a_request_cannot_have_is_not_taken(t *testing.T) {
+	iw, b, w := dupWizard(t)
+
+	iw.SetAction("requests/pets/getPet.req.yaml", "separate") // a second copy of the file it would write over
+	iw.SetAction("requests/orders/create.req.yaml", "example")
+	iw.SetAction("requests/pets/getPet.req.yaml", "overwrite")
+	iw.SetAction("requests/missing.req.yaml", "leave")
+	iw.SetAction("requests/orders/create.req.yaml", "leave")
+
+	if got := iw.Duplicates(); got[0].Action != "leave" || got[1].Action != "overwrite" {
+		t.Fatalf("duplicates = %+v", got)
+	}
+	iw.SetActionAll("version")
+	iw.Import(vm.ImportSkipExisting, false)
+	w.Wait()
+
+	want := map[string]string{"requests/orders/create.req.yaml": "version", "requests/pets/getPet.req.yaml": "version"}
+	if len(b.ApplyOpts) != 1 || !maps.Equal(b.ApplyOpts[0].Actions, want) || !b.ApplyOpts[0].SkipExisting {
+		t.Fatalf("apply options = %+v, want actions %v", b.ApplyOpts, want)
+	}
+}
+
+func TestImportWizard_Import_Given_changed_requests_Then_the_outcome_says_so_and_undo_puts_them_back_once(t *testing.T) {
+	iw, b, w := dupWizard(t)
+	iw.SetAction("requests/orders/create.req.yaml", "overwrite")
+	iw.SetAction("requests/pets/getPet.req.yaml", "scenario")
+
+	iw.Import(vm.ImportSkipExisting, false)
+	w.Wait()
+
+	out := iw.Outcome()
+	if !strings.HasPrefix(out.Headline, "Changed requests in Shop: 1 replaced, 1 scenario") || out.Wrote != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if !iw.Undoable() {
+		t.Fatal("a replacement can be undone")
+	}
+	iw.Undo()
+	w.Wait()
+	iw.Undo()
+	w.Wait()
+	if len(b.UndoneRecordings) != 1 || iw.Undoable() || iw.Notice() == "" {
+		t.Errorf("undone %d times, undoable %v, notice %q", len(b.UndoneRecordings), iw.Undoable(), iw.Notice())
+	}
+}
+
+func TestImportWizard_Import_Given_a_duplicate_left_out_Then_the_outcome_names_it(t *testing.T) {
+	iw, _, w := dupWizard(t)
+	iw.SetAction("requests/orders/create.req.yaml", "leave")
+
+	iw.Import(vm.ImportSkipExisting, false)
+	w.Wait()
+
+	if notes := strings.Join(iw.Outcome().Notes, "\n"); !strings.Contains(notes, "Left out “Create an order”") {
+		t.Errorf("notes = %q", notes)
+	}
+}
+
+func TestImportWizard_PlanActions_Given_a_changing_action_Then_the_changes_it_would_make_are_previewed(t *testing.T) {
+	iw, b, _ := dupWizard(t)
+	b.ChangeLines = []string{"body is replaced"}
+	iw.SetAction("requests/orders/create.req.yaml", "overwrite")
+
+	plan, actions := iw.PlanActions()
+	lines := b.PreviewImportActions(plan, actions)
+
+	if len(lines) != 1 || lines[0].Request != "Create an order" || lines[0].Lines[0] != "body is replaced" {
+		t.Errorf("lines = %+v", lines)
 	}
 }

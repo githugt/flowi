@@ -37,6 +37,8 @@ type Backend interface {
 	DriftBackend
 	ImportBackend
 	ServingBackend
+	RecordingBackend
+	StreamsBackend
 	NewsBackend
 }
 

@@ -10,11 +10,11 @@ type NodeType string
 // NodeTypes returns every node type in catalogue order.
 func NodeTypes() []NodeType {
 	return []NodeType{
-		"request", "fetch", "webhook", "subflow",
+		"request", "fetch", "webhook", "paginate", "subflow",
 		"set",
-		"assert", "fuzz", "condition",
-		"delay", "batch", "run_till", "parallel", "stop", "loop_control", "close",
-		"log", "note", "digest", "save",
+		"assert", "compare", "probe", "fuzz", "condition",
+		"delay", "batch", "run_till", "parallel", "try", "approve", "stop", "loop_control", "close",
+		"log", "note", "digest", "report", "cleanup", "save",
 	}
 }
 
@@ -68,8 +68,12 @@ type RequestCall struct {
 	Over string
 	// Close ends the connection Over names once this step has run. A
 	// connection still open when the run ends is closed then.
-	Close   bool
-	Hooks   HookControl
+	Close bool
+	Hooks HookControl
+	// Removal marks the request that removes what an earlier run created: With holds saved values, sent as they are and
+	// never read as templates, and an error status fails the step unless the request says what it expects. Flowi sets
+	// it; no file can.
+	Removal bool `yaml:"-" json:"-"`
 	With    []KeyValue
 	Headers []KeyValue
 	// Outcomes, when set, are this step's outcomes in place of the request version's own: the same request

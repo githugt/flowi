@@ -6,11 +6,11 @@ toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.3.0
+	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/bufbuild/protocompile v0.14.1
-	github.com/coder/websocket v1.8.16
-	github.com/githugt/flowi/lib v0.10.0
+	github.com/coder/websocket v1.8.17
+	github.com/githugt/flowi/lib v0.10.1-0.20261231122837-f34454e27abf
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/samber/do/v2 v2.1.0
 	github.com/spf13/cobra v1.10.2

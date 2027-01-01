@@ -50,17 +50,23 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 		menuAction{"Run flow", "", "run-flow"},
 	)
 	addEditMenu(menu)
-	// The tools sit in four areas, named as the screens, the Linux menu and the command palette name them (screens.ts).
+	// The tools sit in five areas, named as the screens, the Linux menu and the command palette name them (screens.ts).
 	workspace := menu.AddSubmenu("Workspace")
 	add(workspace, menuAction{"Home", "", "home"}, menuAction{"", "", ""})
-	add(workspace.AddSubmenu("Runner"),
+	add(workspace.AddSubmenu("Traffic"),
 		menuAction{"Replayer…", "", "replayer"},
+		menuAction{"Record…", "", "record"},
+		menuAction{"Workbench…", "", "workbench"},
+	)
+	add(workspace.AddSubmenu("Automation"),
 		menuAction{"Schedules…", "", "schedules"},
+		menuAction{"Destinations…", "", "destinations"},
+		menuAction{"Ledger…", "", "ledger"},
 		menuAction{"Tracing…", "", "tracing"},
 		menuAction{"", "", ""},
 		menuAction{"Run in CI…", "", "run-in-ci"},
 	)
-	add(workspace.AddSubmenu("Build"),
+	add(workspace.AddSubmenu("Library"),
 		menuAction{"Import…", "CmdOrCtrl+I", "import"},
 		menuAction{"Collections…", "", "collections"},
 		menuAction{"Blueprints…", "", "blueprints"},

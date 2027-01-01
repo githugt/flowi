@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -50,7 +51,15 @@ type LiveMessage struct {
 	Binary    bool
 	Size      int
 	Cut       bool // the body was longer than the list holds
+	// full is the whole text of a message that was cut, kept only while KeepFull is on: a recording needs the message
+	// as it was, not as the list shows it.
+	full string
+	// raw is a binary message's bytes, secrets masked: of a short message always, of a long one only while KeepFull is on.
+	raw []byte
 }
+
+// Raw is a binary message's bytes as far as they were kept, nil for a text message or a long one that was not.
+func (m LiveMessage) Raw() []byte { return m.raw }
 
 // Live is a connection the person keeps open from a message request's screen: they send over it and read what comes
 // as long as they like, then disconnect. It is the opposite of a send, which sends once and waits for a count.
@@ -78,8 +87,11 @@ type Live struct {
 	cancel   context.CancelFunc
 	onChange []func()
 	onRecord []func(t flowi.RequestTarget, version string, rec *engine.Record, err error)
-	at       flowi.RequestTarget // the request the connection was made from, and its version's label
-	label    string
+	// onReceived are told of each received message as it is listed; keepFull makes cut messages carry their whole text.
+	onReceived []func(LiveMessage)
+	keepFull   atomic.Bool
+	at         flowi.RequestTarget // the request the connection was made from, and its version's label
+	label      string
 
 	mu         sync.Mutex // guards incoming and flushing: the reader goroutine adds, the UI goroutine takes
 	incoming   []LiveMessage
@@ -97,6 +109,22 @@ func (l *Live) OnChange(f func()) { l.onChange = append(l.onChange, f) }
 // latest saved response. err is why the record could not be saved, when it could not.
 func (l *Live) OnRecord(f func(t flowi.RequestTarget, version string, rec *engine.Record, err error)) {
 	l.onRecord = append(l.onRecord, f)
+}
+
+// OnReceived registers f to run, on the UI goroutine, with each message received once it is listed. A recording of the
+// connection is built on it.
+func (l *Live) OnReceived(f func(LiveMessage)) { l.onReceived = append(l.onReceived, f) }
+
+// KeepFull says whether a message that is cut for the list also keeps its whole text (for a recording, which must not
+// send half a message). It applies to the messages that arrive from then on.
+func (l *Live) KeepFull(on bool) { l.keepFull.Store(on) }
+
+// Text is the message as received: the whole text of a cut message when KeepFull was on as it arrived, else the body.
+func (m LiveMessage) Text() string {
+	if m.full != "" {
+		return m.full
+	}
+	return m.Body
 }
 
 func (l *Live) changed() {
@@ -253,7 +281,7 @@ func (l *Live) read(ctx context.Context, kept *engine.Kept, gen int) {
 // add queues a message from the reader goroutine and schedules the flush that tells the screen.
 func (l *Live) add(gen int, kept *engine.Kept, m transport.Message) {
 	kept.Note(m)
-	lm := liveMessageOf(m, kept)
+	lm := liveMessageOf(m, kept, l.keepFull.Load())
 	l.mu.Lock()
 	l.incoming = append(l.incoming, lm)
 	first := !l.flushing
@@ -274,9 +302,18 @@ func (l *Live) flush(gen int) {
 		return
 	}
 	for _, m := range got {
-		l.append(m)
+		l.listReceived(m)
 	}
 	l.changed()
+}
+
+// listReceived lists a received message and tells whoever follows what is received.
+func (l *Live) listReceived(m LiveMessage) {
+	l.append(m)
+	listed := l.messages[len(l.messages)-1]
+	for _, f := range l.onReceived {
+		f(listed)
+	}
 }
 
 func (l *Live) append(m LiveMessage) {
@@ -326,7 +363,7 @@ func (l *Live) Send(text string) error {
 		return errors.New(l.kept.Mask(err.Error()))
 	}
 	l.kept.Note(sent)
-	l.append(liveMessageOf(sent, l.kept))
+	l.append(liveMessageOf(sent, l.kept, false))
 	l.changed()
 	return nil
 }
@@ -375,7 +412,7 @@ func (l *Live) flushPending() {
 	l.incoming, l.flushing = nil, false
 	l.mu.Unlock()
 	for _, m := range got {
-		l.append(m)
+		l.listReceived(m)
 	}
 }
 
@@ -391,18 +428,25 @@ func (l *Live) Clear() {
 }
 
 // liveMessageOf lists a message: text as it is, binary as a note of its size, long ones cut.
-func liveMessageOf(m transport.Message, kept *engine.Kept) LiveMessage {
-	lm := LiveMessage{Direction: m.Direction, At: m.At, Type: m.Type, Size: len(m.Body)}
+func liveMessageOf(m transport.Message, kept *engine.Kept, keepFull bool) LiveMessage {
+	lm := LiveMessage{Direction: m.Direction, At: m.At, Type: m.Type, Size: len(m.Body), Cut: len(m.Body) > liveBodyMax}
+	// Before: a long binary message was trimmed until what was left read as text, and was listed as that text.
+	if !utf8.Valid(m.Body) {
+		lm.Binary, lm.Body = true, fmt.Sprintf("%d bytes of binary data", len(m.Body))
+		if keepFull || !lm.Cut {
+			lm.raw = []byte(kept.Mask(string(m.Body)))
+		}
+		return lm
+	}
 	body := m.Body
-	if len(body) > liveBodyMax {
-		body, lm.Cut = body[:liveBodyMax], true
+	if lm.Cut {
+		body = body[:liveBodyMax]
+		if keepFull {
+			lm.full = kept.Mask(string(m.Body))
+		}
 		for len(body) > 0 && !utf8.Valid(body) { // do not cut a character in two
 			body = body[:len(body)-1]
 		}
-	}
-	if !utf8.Valid(body) {
-		lm.Binary, lm.Body = true, fmt.Sprintf("%d bytes of binary data", len(m.Body))
-		return lm
 	}
 	lm.Body = kept.Mask(strings.ToValidUTF8(string(body), ""))
 	return lm

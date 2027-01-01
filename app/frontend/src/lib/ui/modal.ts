@@ -46,7 +46,8 @@ export function modal(node: HTMLElement) {
   const timer = setTimeout(() => {
     if (box.contains(document.activeElement)) return
     if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1')
-    ;(tabbables(box)[0] ?? box).focus()
+    // Without scrolling: a long dialog whose first control is Close opened at its end. Before: it did.
+    ;(tabbables(box)[0] ?? box).focus({ preventScroll: true })
   }, 0)
   const keys = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || e.defaultPrevented) return

@@ -24,6 +24,37 @@ type SourceField struct {
 	Field   string // $.a.b
 	Name    string // the last part, as written
 	Type    string
+	// Format, Enum and Schema are what the schema says about the field, when it says: "uuid", the allowed values, and the
+	// title of the object the field sits in. They are how a suggestion is ruled out (a uuid is not a date) or backed.
+	Format string
+	Enum   []string
+	Schema string
+}
+
+// HeaderPrefix starts the Field of a source that is a response header, not a body field: "header:location". Header names
+// are lower case here, whatever case a flow reads them in: a step's headers are keyed as the server sent them, so the
+// flow says {{nodes.create.headers.Location}}.
+const HeaderPrefix = "header:"
+
+// LocationField is the source field of a response's Location header: where a created thing can be found.
+const LocationField = HeaderPrefix + "location"
+
+// HeaderSourcesOf lists the Location headers the stored successful responses carry, one per request. A POST that answers
+// 201 with no body still says what it made, in its Location: /orders/o_17.
+func HeaderSourcesOf(records []engine.Record) []SourceField {
+	var out []SourceField
+	for _, rec := range records {
+		if rec.Kind != "" || rec.Status < 200 || rec.Status > 299 || rec.RequestPath == "" {
+			continue
+		}
+		has := slices.ContainsFunc(rec.Header, func(h engine.Header) bool {
+			return strings.EqualFold(h.Name, "location") && strings.TrimSpace(h.Value) != ""
+		})
+		if has && !slices.ContainsFunc(out, func(f SourceField) bool { return f.Request == rec.RequestPath }) {
+			out = append(out, SourceField{Request: rec.RequestPath, Field: LocationField, Name: "Location", Type: "string"})
+		}
+	}
+	return out
 }
 
 // RequestNode is the node id of a request in a collection ("r:<collection>:<request>").

@@ -57,6 +57,11 @@ describe('the motion system', () => {
     expect(reduced).toMatch(/\*, \*::before, \*::after \{ animation-duration: 0\.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; \}/)
   })
 
+  it('does the same when animations are turned off in Settings', () => {
+    expect(sheet).toContain(":root[data-animations='off'] { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; --t-wash: 0ms; --t-ping: 0ms; --t-shimmer: 0ms; --t-stagger: 0ms; }")
+    expect(sheet).toMatch(/\[data-animations='off'\] \*::after \{\s*animation-duration: 0\.01ms !important; animation-iteration-count: 1 !important;/)
+  })
+
   it('has no millisecond or second literal in the new motion except the looping pulse of the live dot', () => {
     // the tree's kidsopen, the copy swap and the Send fade; the tab's own transition is the background
     const lines = [
@@ -80,9 +85,12 @@ describe('tabs', () => {
 })
 
 describe('the sidebar', () => {
-  it('slides in from the left edge when it is unfolded, and folds away at once', () => {
-    expect(app).toContain('<div class="side" in:drawer>')
-    expect(app).not.toContain('out:drawer')
+  it('slides in from the left edge when it is unfolded, and back off it when it is folded', () => {
+    // Before: folding was at once, and the sidebar seemed to vanish when opening a flow folded it.
+    expect(app).toContain('<div class="side" in:drawer out:tuck>')
+    // Folding, it moves over the work, which is not laid out again on every frame.
+    expect(fnBody('tuck')).toContain('position: absolute')
+    expect(fnBody('tuck')).toContain("tokenMs('--t-slow')")
     expect(fnBody('drawer')).toContain("tokenMs('--t-slow')")
     // Its margin moves, not its width: the contents are not laid out again on the way.
     expect(fnBody('drawer')).toContain('margin-left: ${-width * u}px')
@@ -149,7 +157,7 @@ describe('send', () => {
   it('crossfades Send into Cancel in place: one button, the red a layer that fades in', () => {
     // Before: Cancel was a new element that appeared at once, because a gradient and a new element cannot transition.
     expect(editor).not.toContain('sendswap')
-    expect(editor.match(/<button class="act main"/g)).toHaveLength(1)
+    expect(editor.match(/<button class="act main[ "]/g)).toHaveLength(1)
     expect(style(editor)).toContain('transition: opacity var(--t-fast) var(--ease-out)')
     expect(style(editor)).toContain('.send.cancel .main::before { opacity: 1; }')
   })
@@ -211,7 +219,7 @@ describe('a status that changes', () => {
 
 describe('rows coming and going', () => {
   it('ease a saved run in and out, not the list read when the tab opens', () => {
-    expect(runsTab).toContain('{#each runs as r, i (r.id)}')
+    expect(runsTab).toContain('{#each shownRuns as r, i (r.id)}')
     expect(runsTab).toContain('in:row={{ quiet: seen !== view.node }} out:row')
     expect(runsTab).toContain("import { arrived, row } from '$lib/ui/motion'")
     // Before: a new run opened its place and nothing else; the mockup also washes it in the accent for a moment.
@@ -375,5 +383,30 @@ describe('the cards of the home page', () => {
   it('arrive one after another over the stagger token', () => {
     expect(home).toContain('style:--i={Math.min(i, 6)}')
     expect(style(home)).toContain('animation-delay: calc(var(--i, 0) * var(--t-stagger)); animation-fill-mode: backwards;')
+  })
+})
+
+// Before: the press put the class "ring" on a clicked button, which the tool pages style as a donut chart (toolkit.css):
+// the button turned into the chart's grey, with its centre disc as a filled oval over the label.
+describe('the class names the press of a key puts on a button', () => {
+  const press = readFileSync(new URL('../ui/press.ts', import.meta.url), 'utf8')
+  const styles = import.meta.glob(['../../*.css', '../../**/*.svelte'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+  it('are styled by nothing but the key', () => {
+    const names = [...new Set([...press.matchAll(/classList\.add\('([^']+)'\)/g)].map((m) => m[1]))]
+    const clashes: string[] = []
+    for (const [file, text] of Object.entries(styles)) {
+      const css = file.endsWith('.css') ? readFileSync(new URL(file, import.meta.url), 'utf8') : (text.match(/<style[^>]*>[\s\S]*<\/style>/)?.[0] ?? '')
+      for (const name of names) {
+        for (const [selector] of css.matchAll(new RegExp(`[^{};]*\\.${name}(?![\\w-])[^{};]*\\{`, 'g'))) {
+          if (!selector.includes('button.key')) clashes.push(`${file}: ${selector.trim()}`)
+        }
+      }
+    }
+
+    expect(clashes).toEqual([])
+    // what was looked at: both names, and the stylesheet the clash was in
+    expect(names).toEqual(['key-down', 'key-ring'])
+    expect(Object.keys(styles).some((f) => f.endsWith('toolkit.css'))).toBe(true)
   })
 })

@@ -67,6 +67,12 @@ const (
 //
 // Before: each run that imported anything left its folder in the temp directory for good.
 func (b *Backend) Close() error {
+	if b.notebooks.ws != nil {
+		b.notebooks.ws.Examples().Close()
+	}
+	if b.notebooks.dir != "" {
+		_ = os.RemoveAll(b.notebooks.dir)
+	}
 	if b.sandbox.dir == "" {
 		return nil
 	}

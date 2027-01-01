@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { credentialsBlocked, moveServerPassword, moveTemplatesToValues, onlyKnownOptions, optionsOf, placeholderCount, valuesNote, serverCredentials, serverHasPassword, serverOptions, serverTarget, withServerCredentials, withServerOptions, withServerTarget } from './dataset'
+import { credentialsBlocked, moveTemplatesToValues, onlyKnownOptions, optionsOf, placeholderCount, valuesNote, serverCredentials, serverHasPassword, serverOptions, serverTarget, withServerCredentials, withServerOptions, withServerTarget } from './dataset'
 
 describe('serverHasPassword', () => {
   it('sees a password written into the URL', () => {
@@ -12,19 +12,6 @@ describe('serverHasPassword', () => {
     expect(serverHasPassword('postgres://reader@db.example.test/app')).toBe(false)
     expect(serverHasPassword('{{env.database_url}}')).toBe(false)
     expect(serverHasPassword('shop.db')).toBe(false)
-  })
-})
-
-describe('moveServerPassword', () => {
-  it('replaces the written password with the secret and hands the password back as written', () => {
-    expect(moveServerPassword('postgres://reader:p%40ss@host:5432/db?sslmode=disable', 'db_password')).toEqual({
-      password: 'p%40ss',
-      server: 'postgres://reader:{{secret.db_password}}@host:5432/db?sslmode=disable',
-    })
-  })
-  it('leaves a URL without a written password alone', () => {
-    expect(moveServerPassword('postgres://reader:{{secret.x}}@host/db', 'y')).toBeNull()
-    expect(moveServerPassword('postgres://host/db', 'y')).toBeNull()
   })
 })
 

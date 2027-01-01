@@ -13,6 +13,14 @@
   import { relayoutLabel, relayoutNote } from '$lib/canvas/relayout'
   import { isLetter } from '$lib/keys/keymatch'
   import { openStepTarget } from '$lib/flow/opentarget'
+  import RunExplainer from './RunExplainer.svelte'
+  import PastRuns from './PastRuns.svelte'
+  import FlowDock from './FlowDock.svelte'
+  import { timelineRows } from '$lib/run/timeline'
+  import TimingChart from './TimingChart.svelte'
+  import { runTime } from '$lib/run/explainer'
+  import { baselineIndex } from '$lib/run/lastgreen'
+  import type { RunInspection } from '$lib/run/runinspect'
   import Button from '../ui/Button.svelte'
   import Toggle from '../ui/Toggle.svelte'
   import { tick, untrack } from 'svelte'
@@ -22,7 +30,7 @@
   import type { DiskDiff } from '$lib/collection/diskdiff'
   import { flowCatalogs } from '$lib/flow/flowcatalogs.svelte'
   import type { FlowView, GroupBox, SavedRunView, Slot, StepChoice, WireChoices } from '$lib/app/types'
-  import { LIVE, backToLive, closeRunPanel, inspectorOpen, openRunPanel, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel } from '$lib/run/runpanels.svelte'
+  import { LIVE, backToLive, closeRunPanel, inspectorOpen, openRunPanel, runPanelsOf, shownRunOf, toggleInspector, toggleRunPanel, toggleShownRun } from '$lib/run/runpanels.svelte'
   import { registerFlowActions } from '$lib/flow/flowactions'
   import Canvas from './Canvas.svelte'
   import type { CanvasActions, DragInfo, GroupOp } from '$lib/canvas/canvasactions'
@@ -58,6 +66,13 @@
 
   let { view, embedded = false }: { view: FlowView; embedded?: boolean } = $props()
   let canvas = $state<Canvas>()
+  // The cards show how each step did in the saved runs, so they are read when the flow opens and after each run, not only
+  // with the Runs tab. A derived, since Go sends a whole new view on every event.
+  const runGoing = $derived(view.run.running)
+  $effect(() => {
+    void runGoing
+    void FlowService.LoadHistory(node)
+  })
   let code = $state<CodeView>()
   let mode = $state<'canvas' | 'code'>('canvas')
   let slot = $state<Slot | null>(null)
@@ -175,14 +190,64 @@
   let wasRunning = false
   // A re-run from a saved run: the inspector follows the run it made, as it does for the run this window made.
   let reranFromSaved = false
+  function rerunFrom(step: string, vars: Record<string, string>, from?: string) {
+    reranFromSaved = !!from
+    void runner?.runPartEdited(step, vars, from)
+  }
+
+  // The failure panel under the canvas: the run on show (this window's last, or a saved one drawn on the canvas) read against
+  // the last passing run. Go does the reading (FlowService.InspectRun); this holds its answer for the panel and the cards.
+  // Before: the explanation was in the footer's run inspector, which opened by itself on a failure and took the canvas's room.
+  const explainedRun = $derived(shown ?? view.run.runId ?? '')
+  const historyRows = $derived(app.history[node] ?? [])
+  const explainedAt = $derived(historyRows.findIndex((r) => r.id === explainedRun))
+  const greenAt = $derived(baselineIndex(historyRows, explainedAt))
+  const greenRow = $derived(greenAt >= 0 ? historyRows[greenAt] : null)
+  const explaining = $derived(!embedded && !view.run.running && failedSteps.length > 0 && !!explainedRun && explainedAt >= 0)
+  let inspection = $state<RunInspection | null>(null)
+  let explainHidden = $state('')
+  const explainerShown = $derived(explaining && !!inspection && explainHidden !== explainedRun)
+  const timing = $derived(view.run.running ? [] : shown ? (shownRun?.timeline ?? []) : (view.run.timeline ?? []))
+  let explainLatest = 0
+  let listedFor = ''
+  $effect(() => {
+    // A run that was just made is in the list a moment later.
+    if (!embedded && explainedRun && explainedAt < 0 && !view.run.running && listedFor !== explainedRun) {
+      listedFor = explainedRun
+      void FlowService.LoadHistory(node)
+    }
+  })
+  $effect(() => {
+    if (!explaining) {
+      inspection = null
+      return
+    }
+    const id = explainedRun
+    const base = greenRow?.id ?? ''
+    const mine = ++explainLatest
+    FlowService.InspectRun(node, id, base).then(
+      (v) => {
+        if (mine === explainLatest) inspection = v
+      },
+      (e) => {
+        if (mine === explainLatest) {
+          inspection = null
+          ui.toast(`Could not read the run: ${errorText(e)}`, 'error')
+        }
+      },
+    )
+  })
+  // Steps that passed but read or sent something different from the last passing run: the canvas draws them amber.
+  const differing = $derived(greenRow && inspection ? inspection.steps.filter((s) => s.changed && !s.failed).map((s) => s.id) : [])
+  function rerunFromPanel(step: string) {
+    const isLast = !shown && explainedRun === view.run.runId
+    rerunFrom(step, {}, isLast ? undefined : explainedRun)
+  }
   // The inspector is in the footer, so its "Edit and re-run" reaches the run menu through here.
   $effect(() => {
     if (embedded) return
     return registerFlowActions(node, {
-      rerun: (step, vars, from) => {
-        reranFromSaved = !!from
-        void runner?.runPartEdited(step, vars, from)
-      },
+      rerun: rerunFrom,
     })
   })
   $effect(() => {
@@ -194,8 +259,7 @@
     if (wasRunning && !running && failedSteps.length) {
       failIndex = 0
       showFailure()
-      // A run that went wrong opens the run inspector in the footer, at the first difference from the last green run.
-      if (!embedded && view.run.runId) openRunPanel(node, 'inspector', LIVE)
+      explainHidden = ''
     }
     wasRunning = running
   })
@@ -531,6 +595,7 @@
     else if (on) FlowService.AddStepOnOutcome(node, s.type, on.step, on.outcome).catch(ui.fail)
     else if (s.mode === 'status' && after) FlowService.AddRouteByStatus(node, after).catch(ui.fail)
     else if (near) FlowService.AddStepNear(node, s.type, near.step, near.before)
+    else if (s.type === 'set' && s.mode) FlowService.AddPresetStep(node, s.mode)
     else FlowService.AddStep(node, s.type, 0, 0, 0, false)
   }
 
@@ -572,6 +637,20 @@
   <OutputDock {view} {step} {pinned} onpin={pin} saved={shown} />
 {/snippet}
 
+{#snippet why()}
+  {#if inspection}
+    <RunExplainer {node} run={shown ?? LIVE} {inspection} baselineLabel={greenRow ? runTime(greenRow) : ''} baselineId={greenRow?.id ?? ''} onshow={showStep} onrerun={rerunFromPanel} onopen={(step) => void openStepTarget(node, step)} onclose={() => (explainHidden = explainedRun)} />
+  {/if}
+{/snippet}
+
+{#snippet timingPanel()}
+  <TimingChart bars={timing} onselect={showStep} />
+{/snippet}
+
+{#snippet pastPanel()}
+  <PastRuns runs={historyRows} {shown} onpick={(id) => toggleShownRun(node, id)} />
+{/snippet}
+
 {#snippet rowPanel(row: string, close: () => void)}
   <RowEditor {view} {row} onclose={close} />
 {/snippet}
@@ -582,9 +661,12 @@
   <header>
     {#if app.find(node)?.status}<StatusIcon mark={app.find(node)!.status!} size="md" />{/if}
     <strong>{view.name}</strong>
+    {#if !embedded && view.facts}<span class="facts">{view.facts}</span>{/if}
     {#if !embedded}<Chips {view} /><SkipChip {view} {editing} />{/if}
     {#if failedSteps.length && !view.run.running}
-      <button class="failed" title="Show the step the run failed at" onclick={showFailure}><Icon name="close" size="xs" /> Failed: {failedSteps[0]}{failedSteps.length > 1 ? ` +${failedSteps.length - 1}` : ''}</button>
+      <button class="failed" title="Show the step the run failed at" onclick={showFailure}><Icon name="close" size="xs" /> Failed at {failedSteps[0]}{failedSteps.length > 1 ? ` +${failedSteps.length - 1}` : ''}</button>
+      {#if inspection?.verdict.tally && !explainerShown}<span class="tally">{inspection.verdict.tally}</span>{/if}
+      {#if !embedded && !shown}<Button small onclick={() => emit('run')}>Run again</Button>{/if}
     {/if}
     {#if !embedded}
       <span class="views"><Segmented label="View" items={[{ id: 'canvas', label: 'Canvas' }, { id: 'code', label: 'Code' }]} value={mode} onpick={(id) => show(id as 'canvas' | 'code')} /></span>
@@ -592,7 +674,7 @@
     <span class="spacer"></span>
     {#if !embedded}
       <span class="live" role="status" aria-live="polite">{#if view.run.running}<span class="status"><Status tone="info" plain>Running…</Status></span>
-      {:else if view.run.summary && !view.run.error}<span class="status"><Status tone={failedSteps.length ? 'bad' : 'ok'} plain>{view.run.summary}</Status></span>{/if}</span>
+      {:else if view.run.summary && !view.run.error}<span class={failedSteps.length ? 'sr-only' : 'status'}><Status tone={failedSteps.length ? 'bad' : 'ok'} plain>{view.run.summary}</Status></span>{/if}</span>
       <RunMenu bind:this={runner} {view} disabled={!!shown} />
       <FlowTools {view} />
     {/if}
@@ -622,7 +704,7 @@
     </Banner>
   {/if}
   <!-- A run's error gets its own line: in the header it was cut to a few words. -->
-  {#if !embedded && !shown && view.run.error && !view.run.running && dismissedError !== view.run.error}
+  {#if !embedded && !shown && !explainerShown && view.run.error && !view.run.running && dismissedError !== view.run.error}
     <Banner tone="fail">
       <strong>Run failed.</strong> <Problem text={view.run.error ?? ""} />
       {#snippet actions()}
@@ -640,6 +722,7 @@
     <div class="center">
     <div class="canvas">
       <Canvas
+        runs={app.trends[node]?.steps}
         bind:this={canvas}
         diagram={view.diagram}
         cards={dense(view.cards)}
@@ -648,6 +731,7 @@
         statuses={dense(statuses)}
         results={dense(results)}
         {through}
+        differs={differing}
         {slot}
         editable={editing}
         start={view.start}
@@ -672,6 +756,9 @@
       {/if}
     </div>
     <VarsBar vars={view.vars} onselect={showStep} />
+    {#if !embedded}
+      <FlowDock why={explainerShown ? why : undefined} timing={timelineRows(timing).length > 1 ? timingPanel : undefined} runs={historyRows.some((r) => r.counted !== false) ? pastPanel : undefined} />
+    {/if}
     </div>
     <SidePanel {view} {editing} onaddinside={editing ? openPopupInto : undefined} />
   </div>
@@ -696,6 +783,8 @@
 
 <style>
   .live { display: contents; }
+  .facts { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+  .tally { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
   .failed { display: inline-flex; align-items: center; gap: var(--sp-1); border-radius: var(--r-pill); padding: 1px var(--sp-2-5); font: inherit; font-size: var(--fs-sm); background: transparent; border: 1px solid var(--fail); color: var(--fail-text); white-space: nowrap; }
   .editor { position: absolute; inset: 0; display: flex; flex-direction: column; }
   /* The bar wraps onto a second row in a narrow window (a big text size or a high zoom), so Run and Save stay reachable. */
@@ -715,7 +804,8 @@
   .views { display: flex; margin-left: var(--sp-3); }
   .work[hidden] { display: none; }
   .center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
-  .canvas { flex: 1; min-height: 0; position: relative; }
+  /* The canvas keeps a height it can be read at; the run panel under it gives way first. */
+  .canvas { flex: 1 1 200px; min-height: 200px; position: relative; overflow: hidden; }
   .blank { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 420px; text-align: center; padding: var(--sp-4) var(--sp-6); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); display: flex; flex-direction: column; gap: var(--sp-2); }
   .blank p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
   .blank .row { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }

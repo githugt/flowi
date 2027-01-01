@@ -28,6 +28,7 @@ const TONES: Record<string, string> = {
   // what it carries, and its shape
   Receive: 'green',
   Schema: 'teal',
+  Fuzz: 'blue',
   Proto: 'teal',
   Examples: 'amber',
   // who it is and how it connects

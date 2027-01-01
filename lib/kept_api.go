@@ -35,7 +35,7 @@ const heldSource = "an earlier send"
 // files, so a request that kept a value from an unsaved edit sent fine (the engine read the store) while the editor
 // called the name not set and offered no completion for it.
 func (w *Workspace) withHeld(kept []KeptName, t RequestTarget) []KeptName {
-	for _, v := range w.saved.List(t.Collection, t.Request) {
+	for _, v := range w.savedFor(t.Collection).List(t.Collection, t.Request) {
 		if !slices.ContainsFunc(kept, func(k KeptName) bool { return k.Name == v.Name && k.Scope == v.Scope }) {
 			kept = append(kept, KeptName{Name: v.Name, Scope: v.Scope, Source: heldSource})
 		}
@@ -48,7 +48,7 @@ func (w *Workspace) withHeld(kept []KeptName, t RequestTarget) []KeptName {
 func (fa Saved) Values(t RequestTarget) []SavedValue {
 	w := fa.w
 
-	return w.saved.List(t.Collection, t.Request)
+	return w.savedFor(t.Collection).List(t.Collection, t.Request)
 }
 
 // Forget drops one kept value: scope is model.KeepRequest, KeepCollection or KeepGlobal. It reports whether
@@ -56,12 +56,12 @@ func (fa Saved) Values(t RequestTarget) []SavedValue {
 func (fa Saved) Forget(scope string, t RequestTarget, name string) bool {
 	w := fa.w
 
-	return w.saved.Forget(scope, t.Collection, t.Request, name)
+	return w.savedFor(t.Collection).Forget(scope, t.Collection, t.Request, name)
 }
 
 // Clear drops every kept value of the collection (its own and its requests'), or of every collection and the
 // global ones when collection is empty. It returns how many there were.
 func (fa Saved) Clear(collection model.ID) int {
 	w := fa.w
-	return w.saved.Clear(collection)
+	return w.savedFor(collection).Clear(collection)
 }

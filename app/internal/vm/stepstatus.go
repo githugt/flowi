@@ -11,6 +11,10 @@ func BadStatuses() []string { return []string{"failed", "error", "aborted"} }
 // that carries a step's or run's status carries this answer as `failed`; the front end does not compare the words.
 func IsFailedStatus(status string) bool { return slices.Contains(BadStatuses(), status) }
 
+// IsUnsettledStatus says a run ended with neither a pass nor a failure: it was cancelled or skipped, its report records
+// no ending ("" or "unfinished"), or it is still going. A view must not draw it as a pass.
+func IsUnsettledStatus(status string) bool { return status != "passed" && !IsFailedStatus(status) }
+
 // IsRetryableStatus says a step is worth running again from here. "aborted" is left out on purpose: a step is aborted
 // because something before it stopped the run (or the person stopped it), so the cause is the earlier failed step.
 func IsRetryableStatus(status string) bool { return status == "failed" || status == "error" }

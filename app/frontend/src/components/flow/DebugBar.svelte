@@ -15,6 +15,13 @@
   let text = $state('')
   let editing = $state<Record<string, string>>({})
   let editingOut = $state<Record<string, string>>({})
+  let conds = $state<Record<string, string>>({})
+
+  // A breakpoint pauses only when its condition is true; an empty one pauses every time. A condition that cannot be read
+  // is refused with the reason.
+  function setCondition(step: string, expr: string) {
+    FlowService.SetBreakCondition(node, step, expr).then(() => delete conds[step], ui.fail)
+  }
 
   // A finished step's output is read by the steps after the pause; a change here is what they read.
   function setOutput(step: string, key: string, value: string) {
@@ -36,12 +43,24 @@
 {#if debug.paused}
   <div class="bar" role="region" aria-label="Debugger">
     <div class="line">
-      <strong>Paused before {debug.paused}</strong>
-      <Button small variant="go" onclick={() => FlowService.Continue(node)} title="Run to the next breakpoint, or to the end">Continue</Button>
-      <Button small onclick={() => FlowService.Step(node)} title="Run this step, then pause before the next">Step</Button>
+      <strong>{debug.failed ? `Failed at ${debug.paused}` : `Paused before ${debug.paused}`}</strong>
+      <!-- Inside a loop or a branch the step runs more than once, so the bar says which turn or lane this is. -->
+      {#if debug.pausedAt}<code class="at" title="Which turn or lane of the step is waiting">{debug.pausedAt}</code>{/if}
+      <Button
+        small
+        variant="go"
+        onclick={() => FlowService.Continue(node)}
+        title={debug.failed ? 'Run this step again, then on to the next breakpoint or the end' : 'Run to the next breakpoint, or to the end'}
+      >{debug.failed ? 'Retry' : 'Continue'}</Button>
+      <Button small onclick={() => FlowService.Step(node)} title={debug.failed ? 'Run this step again, then pause before the next' : 'Run this step, then pause before the next'}>{debug.failed ? 'Retry step' : 'Step'}</Button>
       <Button small onclick={() => FlowService.StopDebugging(node)}>Stop</Button>
-      <span class="hint">Change a variable or a step's output, then continue: the next steps start with it.</span>
+      <span class="hint">
+        {debug.failed ? 'Change a variable or a step\'s output to fix it, then retry.' : 'Change a variable or a step\'s output, then continue: the next steps start with it.'}
+      </span>
     </div>
+    {#if debug.note}
+      <p class="note" role="status">{debug.note}</p>
+    {/if}
     <div class="vars">
       {#each debug.vars as v (v.name)}
         <label class="var">
@@ -86,7 +105,19 @@
   <div class="strip" role="region" aria-label="Breakpoints">
     <span>{debug.breaks.length} breakpoint{debug.breaks.length > 1 ? 's' : ''}:</span>
     {#each debug.breaks as id (id)}
-      <button class="chip" title="Remove this breakpoint" onclick={() => FlowService.ToggleBreak(node, id).catch(ui.fail)}>{id} <Icon name="close" size="xs" /></button>
+      <span class="stop">
+        <button class="chip" title="Remove this breakpoint" onclick={() => FlowService.ToggleBreak(node, id).catch(ui.fail)}>{id} <Icon name="close" size="xs" /></button>
+        <input
+          class="cond"
+          placeholder="only when… (vars.n > 2)"
+          spellcheck="false"
+          aria-label={`Pause before ${id} only when`}
+          value={conds[id] ?? debug.conditions[id] ?? ''}
+          oninput={(e) => (conds[id] = e.currentTarget.value)}
+          onkeydown={(e) => isEnter(e) && setCondition(id, conds[id] ?? debug.conditions[id] ?? '')}
+          onblur={() => conds[id] !== undefined && conds[id] !== (debug.conditions[id] ?? '') && setCondition(id, conds[id])}
+        />
+      </span>
     {/each}
     <span class="hint">Choose Debug in the Run menu to pause before each.</span>
   </div>
@@ -100,6 +131,10 @@
   .var input { width: 150px; padding: var(--sp-0-5) var(--sp-1-5); font: var(--fs-sm) var(--mono); }
   .var.new input { width: 130px; }
   .hint { color: var(--muted); font-size: var(--fs-sm); }
+  .at { font: var(--fs-sm) var(--mono); color: var(--muted); }
+  .note { margin: 0; color: var(--warn-text); font-size: var(--fs-sm); }
+  .stop { display: inline-flex; align-items: center; gap: var(--sp-1); }
+  .cond { width: 190px; padding: var(--sp-0-5) var(--sp-1-5); font: var(--fs-sm) var(--mono); }
   button { background: var(--raised); color: var(--text); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-md); padding: 0 var(--sp-3); min-height: var(--ctl-h-sm); font: inherit; font-weight: var(--fw-strong); }
   button:disabled { opacity: var(--op-disabled); }
   button:hover:not(:disabled) { background: var(--raised-3); }

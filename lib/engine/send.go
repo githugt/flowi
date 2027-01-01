@@ -42,9 +42,12 @@ type SendInput struct {
 	PinnedVersion string
 	PreferVersion string
 	With          map[string]string // templates, rendered once against env and generators
-	Hooks         model.HookControl
-	Seed          uint64 // 0 → a random seed, reported in the result
-	Save          string // "" → the responses.save setting
+	// Literal are values for bare names that are used exactly as they are, never read as templates: a message being
+	// sent on may hold {{ }}, or bytes that are not text. One wins over With.
+	Literal map[string]string
+	Hooks   model.HookControl
+	Seed    uint64 // 0 → a random seed, reported in the result
+	Save    string // "" → the responses.save setting
 
 	// Overlay, when set, is laid over the resolved version before anything is
 	// rendered or sent. What does not fit is reported as warnings.
@@ -60,7 +63,7 @@ type Overlay struct {
 
 // sendCall is the call a standalone send makes.
 func sendCall(in SendInput) call {
-	return call{collection: in.Collection, request: in.Request, pinned: in.PinnedVersion, with: in.With, hooks: in.Hooks, save: in.Save, overlay: in.Overlay}
+	return call{collection: in.Collection, request: in.Request, pinned: in.PinnedVersion, with: in.With, literal: in.Literal, hooks: in.Hooks, save: in.Save, overlay: in.Overlay}
 }
 
 // SchemaChecker validates a response against the schemas stored for its
@@ -122,6 +125,9 @@ type Deps struct {
 	// Nodes returns a node type's runner (nil → nodes.Lookup); tests add
 	// recording or blocking node types.
 	Nodes func(model.NodeType) (nodes.Runner, bool)
+	// Approve answers an approve step: whether the run goes on. It blocks until a person has answered, the step's
+	// timeout has passed or ctx is done. nil: nobody is there to ask, so every approve step is declined and says so.
+	Approve func(ctx context.Context, a Approval) (approved bool, reason string)
 	// Observe, when set, receives every event of every run as it is
 	// emitted, in order, on the emitting goroutine under the run's emit
 	// lock. It must return quickly and must not call back into the run.
@@ -151,6 +157,16 @@ type Deps struct {
 	// Transport, when set, sends every HTTP attempt instead of the network (nil: the real one). A run played
 	// back from a recording uses it.
 	Transport http.RoundTripper
+	// Offline is set for a replay: nothing is connected to. HTTP goes through Transport, a token request too; a message
+	// request, a GraphQL subscription, a gRPC call and a query of a database or data file are answered by Playback, and
+	// fail without one; nobody is asked to sign in and no tracing backend is asked.
+	Offline bool
+	// Playback answers, when Offline, the calls Transport cannot.
+	Playback Playback
+	// Before, when set, is called before each step of the flow being run that is about to start, and the step starts
+	// when it returns: a debugger holds it there. It must return when ctx ends, and may be called from several steps
+	// at once. While it is set the time limits of loops and branches are not applied.
+	Before func(ctx context.Context, at StepPoint) StepChange
 	// SendPool, when set, supplies the transports of standalone sends (a flow run has its own pool), so sends to the
 	// same host reuse a connection. The workspace owns it and resets it when settings change; the
 	// http.fresh_connections setting leaves it unused. Nil: every send starts cold.

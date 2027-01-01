@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PINNED_TOOLS, railTools, toolGroups, toolTone } from './railtools'
+import { CHANGES_TONE, PINNED_TOOLS, railTools, tabToneOf, toolGroups, toolTone } from './railtools'
+import { tabIconOf } from '$lib/app/screens'
+import { changesNode } from '$lib/collection/changes'
 
 describe('railTools', () => {
   it('should keep the pinned tools as icons, Settings last and the rest under more', () => {
@@ -22,13 +24,14 @@ describe('railTools', () => {
 })
 
 describe('toolGroups', () => {
-  it('should list Runner first as Replayer, Schedules, Tracing and every tool once, with no Settings among them', () => {
+  it('should list Traffic first as Replayer, Record and Workbench, then Automation as Schedules, Destinations, Ledger and Tracing, and every tool once, with no Settings among them', () => {
     // Before: the sidebar had a row of five icons and a ⋯ menu, and the areas were named only in that menu.
     const groups = toolGroups(true)
 
-    expect(groups[0].area).toBe('Runner')
-    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Schedules', 'Tracing'])
-    expect(groups.map((g) => g.area)).toEqual(['Runner', 'Build', 'Environments', 'Quality'])
+    expect(groups[0].area).toBe('Traffic')
+    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Record', 'Workbench'])
+    expect(groups[1].tools.map((s) => s.title)).toEqual(['Schedules', 'Destinations', 'Ledger', 'Tracing'])
+    expect(groups.map((g) => g.area)).toEqual(['Traffic', 'Automation', 'Library', 'Environments', 'Quality'])
     const ids = groups.flatMap((g) => g.tools.map((s) => s.id))
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids).not.toContain('screen:settings')
@@ -40,7 +43,7 @@ describe('toolGroups', () => {
     expect(area('screen:auths')).toBe('Environments')
     expect(area('screen:connections')).toBe('Environments')
     expect(area('screen:secrets')).toBe('Environments')
-    expect(area('screen:trash')).toBe('Build')
+    expect(area('screen:trash')).toBe('Library')
   })
 
   it('should keep only Secrets in Simple', () => {
@@ -70,5 +73,17 @@ describe('toolTone', () => {
 
     expect(secrets).toBeDefined()
     expect(toolTone('screen:secrets')).toBe(toolTone(listed.find((s) => s.id === 'screen:secrets')!.id))
+  })
+})
+
+describe('tabToneOf', () => {
+  it('Given a tool tab Then its icon has the colour of its row in the sidebar, and a tab that is not a tool has none', () => {
+    // Before: the sidebar's tools were coloured and their tabs grey.
+    expect(tabToneOf('screen:replayer')).toBe(toolTone('screen:replayer'))
+    expect(tabToneOf('screen:record')).toBeTruthy()
+    expect(tabToneOf(changesNode('c1'))).toBe(CHANGES_TONE)
+    expect(tabIconOf(changesNode('c1'))).toBe('compare')
+    expect(tabToneOf('screen:home')).toBeUndefined()
+    expect(tabToneOf('notebook:c1/first')).toBeUndefined()
   })
 })

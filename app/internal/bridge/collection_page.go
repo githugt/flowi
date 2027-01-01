@@ -28,6 +28,8 @@ type CollectionService struct {
 	tries tryMemory
 	// learned are the responses seen by sending a request from the chain builder (see LookChain).
 	learned learnedBodies
+	// replays are the capture files open for sending from the page (see ReplayOpen).
+	replays replayMemory
 }
 
 // PageCount is a number the About tab shows.

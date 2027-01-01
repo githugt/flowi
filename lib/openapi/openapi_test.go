@@ -180,6 +180,31 @@ func TestImport_Swagger_2_should_import_like_the_converted_OpenAPI_3_document(t 
 	}
 }
 
+func TestToOpenAPI3_Given_swagger_2_or_openapi_3_When_converted_Then_only_the_swagger_one_changes(t *testing.T) {
+	// Before: n/a. Spec sync refused Swagger because nothing outside the importer could convert it.
+	swagger, err := os.ReadFile("testdata/swagger2.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v3, err := os.ReadFile("testdata/petstore30.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	converted, errSwagger := ToOpenAPI3(swagger)
+	same, errV3 := ToOpenAPI3(v3)
+
+	if errSwagger != nil || errV3 != nil {
+		t.Fatalf("errors %v and %v", errSwagger, errV3)
+	}
+	if !strings.Contains(string(converted), `"openapi":"3.0.3"`) || strings.Contains(string(converted), "swagger") {
+		t.Errorf("the Swagger document was not converted: %.80s", converted)
+	}
+	if string(same) != string(v3) {
+		t.Error("an OpenAPI 3 document was changed")
+	}
+}
+
 func TestImport_should_read_the_media_type_example_and_the_description(t *testing.T) {
 	doc := `openapi: 3.0.3
 info: {title: E, version: "1.0"}

@@ -279,6 +279,15 @@ func (f *Backend) NewFileRequest(collection model.ID, path, format string) (flow
 	return flowi.RequestTarget{Collection: collection, Request: "new"}, nil
 }
 
+// NewFileRequestOver records the call and fails like NewRequest.
+func (f *Backend) NewFileRequestOver(_ context.Context, collection model.ID, path, format, file string) (flowi.RequestTarget, error) {
+	f.record("NewFileRequestOver " + path + " " + format + " " + file)
+	if f.NewErr != nil {
+		return flowi.RequestTarget{}, f.NewErr
+	}
+	return flowi.RequestTarget{Collection: collection, Request: "new"}, nil
+}
+
 // NewDatasetRequest records the call and fails like NewRequest.
 func (f *Backend) NewDatasetRequest(collection model.ID, path, driver string) (flowi.RequestTarget, error) {
 	f.record("NewDatasetRequest " + path + " " + driver)

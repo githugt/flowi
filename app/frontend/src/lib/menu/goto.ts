@@ -21,6 +21,7 @@ interface Words {
 const WORDS: Record<string, Words> = {
   'screen:home': { detail: 'What needs you, and what ran since you were last here', also: 'start page overview dashboard report needs you since last visit', featured: true },
   'screen:schedules': { detail: 'Flows that run on a timer, and how their last runs went', also: 'cron timer recurring jobs runner', featured: true },
+  'screen:record': { detail: 'Records the calls your app makes to an API as requests', also: 'record capture proxy middleman har traffic intercept save calls' },
   'screen:replayer': { detail: 'Answers calls with saved responses, and the traffic log', also: 'traffic log mock server proxy replay recorded calls', featured: true },
   'screen:trash': { detail: 'Deleted requests, flows and drafts, to bring back', also: 'deleted removed bin restore recover undelete', featured: true },
   'screen:envmanage': { detail: 'Add, rename, colour and delete environments', also: 'environments variables staging production', featured: true },
@@ -30,6 +31,9 @@ const WORDS: Record<string, Words> = {
   'screen:import': { detail: 'Bring in OpenAPI, Postman, HAR, curl and more', also: 'openapi swagger postman bruno insomnia har curl spec' },
   'screen:envcompare': { detail: 'See what differs between two environments', also: 'environments diff difference compare variables' },
   'screen:checks': { detail: 'Which API operations your flows use, and what a changed description would break', also: 'checks coverage contract spec change drift quality' },
+  'screen:destinations': { detail: 'Where the report of a run is sent: chat, PagerDuty, a webhook', also: 'destination notify notification alert report slack teams discord pagerduty opsgenie webhook incident' },
+  'screen:workbench': { detail: 'Ask a saved response with SQL or JSONPath, join two, and see it as a table or chart', also: 'workbench query sql jsonpath join response table chart explore filter group data' },
+  'screen:ledger': { detail: 'What flows created and did not remove, and removing it', also: 'ledger cleanup clean up leftovers created resources delete test data teardown' },
   'screen:tracing': { detail: 'Follow a call through your services', also: 'trace opentelemetry otel spans' },
   'screen:auths': { detail: 'Saved ways to sign in', also: 'authentication auth oauth bearer basic token login' },
   'screen:connections': { detail: 'Named services: write the address once, start requests with it', also: 'connection service base url server host database postgres endpoint' },

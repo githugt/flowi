@@ -24,8 +24,13 @@
     type EmptyMode,
   } from '$lib/settings/trashsettings'
   import Button from '../ui/Button.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import TextInput from '../ui/TextInput.svelte'
+  import Toggle from '../ui/Toggle.svelte'
+
+  // card is the side card of the Trash tab: the same rules as switches. Settings shows the drop-downs.
+  let { card = false }: { card?: boolean } = $props()
 
   const fields = $derived(trashFields(app.settings))
   const get = (name: string) => fields.find((f) => f.name === name)
@@ -72,6 +77,13 @@
     await set('ui.trash_purge_after', mode === 'never' ? '0s' : ageText(DEFAULT_EMPTY_DAYS, 'days'))
     reset()
   }
+  // The slider of the card: the days it is on while it is dragged, written when it is let go.
+  let slid = $state<number | null>(null)
+  const purgeDays = $derived(slid ?? Math.round((ageParts(purge)?.n ?? DEFAULT_EMPTY_DAYS) * (ageParts(purge)?.unit === 'months' ? 30 : 1)))
+  function commitSlid() {
+    if (slid !== null) void set('ui.trash_purge_after', ageText(slid, 'days'))
+    slid = null
+  }
   function reset() {
     typed = {}
     bad = {}
@@ -111,7 +123,83 @@
   }
 </script>
 
-{#if fields.length}
+{#snippet cleanupBox()}
+  {#if cleanup === 'count'}
+    <TextInput
+      label="Number of requests Scratch keeps"
+      inputmode="numeric"
+      style="width: 90px"
+      value={typed.count ?? count}
+      invalid={!!bad.count}
+      describedby={bad.count ? 'trash-bad-count' : undefined}
+      oninput={(e) => (typed.count = (e.currentTarget as HTMLInputElement).value)}
+      onblur={commitCount}
+      onkeydown={(e) => isEnter(e) && commitCount()}
+    />
+    <span class="unit">requests</span>
+  {:else if cleanup === 'age'}
+    <TextInput
+      label="Days a request may sit unused"
+      inputmode="numeric"
+      style="width: 90px"
+      value={typed.after ?? ageNumber(after, DEFAULT_CLEANUP_DAYS)}
+      invalid={!!bad.after}
+      describedby={bad.after ? 'trash-bad-after' : undefined}
+      oninput={(e) => (typed.after = (e.currentTarget as HTMLInputElement).value)}
+      onblur={() => commitAge('after', 'ui.drafts_trash_after', after)}
+      onkeydown={(e) => isEnter(e) && commitAge('after', 'ui.drafts_trash_after', after)}
+    />
+    <Select label="Unit of time" value={unitOf('after', after)} onchange={(e) => pickUnit('after', 'ui.drafts_trash_after', after, e.currentTarget.value as AgeUnit)}>
+      <option value="days">days</option>
+      <option value="months">months</option>
+    </Select>
+  {/if}
+{/snippet}
+
+{#snippet purgeBox()}
+  {#if emptying === 'age'}
+    <TextInput
+      label="Days an item stays in the Trash"
+      inputmode="numeric"
+      style="width: 90px"
+      value={typed.purge ?? ageNumber(purge, DEFAULT_EMPTY_DAYS)}
+      invalid={!!bad.purge}
+      describedby={bad.purge ? 'trash-bad-purge' : undefined}
+      oninput={(e) => (typed.purge = (e.currentTarget as HTMLInputElement).value)}
+      onblur={() => commitAge('purge', 'ui.trash_purge_after', purge)}
+      onkeydown={(e) => isEnter(e) && commitAge('purge', 'ui.trash_purge_after', purge)}
+    />
+    <Select label="Unit of time" value={unitOf('purge', purge)} onchange={(e) => pickUnit('purge', 'ui.trash_purge_after', purge, e.currentTarget.value as AgeUnit)}>
+      <option value="days">days</option>
+      <option value="months">months</option>
+    </Select>
+  {/if}
+{/snippet}
+
+{#if fields.length && card}
+  <section class="card" aria-label="Automatic clean-up">
+    <h4>Tidy up automatically</h4>
+    <div class="row between">
+      <span>{emptying === 'age' ? `Empty after ${purgeDays} ${purgeDays === 1 ? 'day' : 'days'}` : 'Empty by itself'}</span>
+      <Toggle checked={emptying === 'age'} tone="ok" aria-label="Empty the Trash automatically" onchange={(on) => void pickEmptying(on ? 'age' : 'never')} />
+    </div>
+    {#if emptying === 'age'}
+      <input type="range" aria-label="Days an item stays in the Trash" min="1" max={Math.max(90, purgeDays)} value={purgeDays} oninput={(e) => (slid = Number(e.currentTarget.value))} onchange={commitSlid} />
+    {/if}
+    <div class="row between">
+      <span>Move unused drafts here</span>
+      <Toggle checked={cleanup !== 'never'} tone="ok" aria-label="Clean up Scratch automatically" onchange={(on) => void pickCleanup(on ? 'age' : 'never')} />
+    </div>
+    {#if cleanup !== 'never'}
+      <Segmented label="Which drafts move" items={[{ id: 'age', label: 'Unused for' }, { id: 'count', label: 'More than' }]} value={cleanup} onpick={(v) => void pickCleanup(v as CleanupMode)} />
+      <div class="row">{@render cleanupBox()}</div>
+      {#if bad.count}<p class="problem" id="trash-bad-count" role="alert">{bad.count}</p>{/if}
+      {#if bad.after}<p class="problem" id="trash-bad-after" role="alert">{bad.after}</p>{/if}
+      {#if both}<small>A limit of {count} requests is also on, set in the settings file. Choose an option above to keep just one.</small>{/if}
+    {/if}
+    {#if anySet}<div><Button variant="link" onclick={() => fields.forEach((f) => SettingsService.Reset(f.name))}>Reset to defaults</Button></div>{/if}
+  </section>
+{:else if fields.length}
   <section class="rules" aria-label="Automatic clean-up">
     <div class="titlerow">
       <h3>Automatic clean-up</h3>
@@ -127,36 +215,7 @@
           <option value="count">Once there are more than…</option>
           <option value="age">Once unused for…</option>
         </Select>
-        {#if cleanup === 'count'}
-          <TextInput
-            label="Number of requests Scratch keeps"
-            inputmode="numeric"
-            style="width: 90px"
-            value={typed.count ?? count}
-            invalid={!!bad.count}
-            describedby={bad.count ? 'trash-bad-count' : undefined}
-            oninput={(e) => (typed.count = (e.currentTarget as HTMLInputElement).value)}
-            onblur={commitCount}
-            onkeydown={(e) => isEnter(e) && commitCount()}
-          />
-          <span class="unit">requests</span>
-        {:else if cleanup === 'age'}
-          <TextInput
-            label="Days a request may sit unused"
-            inputmode="numeric"
-            style="width: 90px"
-            value={typed.after ?? ageNumber(after, DEFAULT_CLEANUP_DAYS)}
-            invalid={!!bad.after}
-            describedby={bad.after ? 'trash-bad-after' : undefined}
-            oninput={(e) => (typed.after = (e.currentTarget as HTMLInputElement).value)}
-            onblur={() => commitAge('after', 'ui.drafts_trash_after', after)}
-            onkeydown={(e) => isEnter(e) && commitAge('after', 'ui.drafts_trash_after', after)}
-          />
-          <Select label="Unit of time" value={unitOf('after', after)} onchange={(e) => pickUnit('after', 'ui.drafts_trash_after', after, e.currentTarget.value as AgeUnit)}>
-            <option value="days">days</option>
-            <option value="months">months</option>
-          </Select>
-        {/if}
+        {@render cleanupBox()}
       </div>
       {#if bad.count}<p class="problem" id="trash-bad-count" role="alert">{bad.count}</p>{/if}
       {#if bad.after}<p class="problem" id="trash-bad-after" role="alert">{bad.after}</p>{/if}
@@ -176,23 +235,7 @@
           <option value="never">Never automatically</option>
           <option value="age">Once it has been there for…</option>
         </Select>
-        {#if emptying === 'age'}
-          <TextInput
-            label="Days an item stays in the Trash"
-            inputmode="numeric"
-            style="width: 90px"
-            value={typed.purge ?? ageNumber(purge, DEFAULT_EMPTY_DAYS)}
-            invalid={!!bad.purge}
-            describedby={bad.purge ? 'trash-bad-purge' : undefined}
-            oninput={(e) => (typed.purge = (e.currentTarget as HTMLInputElement).value)}
-            onblur={() => commitAge('purge', 'ui.trash_purge_after', purge)}
-            onkeydown={(e) => isEnter(e) && commitAge('purge', 'ui.trash_purge_after', purge)}
-          />
-          <Select label="Unit of time" value={unitOf('purge', purge)} onchange={(e) => pickUnit('purge', 'ui.trash_purge_after', purge, e.currentTarget.value as AgeUnit)}>
-            <option value="days">days</option>
-            <option value="months">months</option>
-          </Select>
-        {/if}
+        {@render purgeBox()}
       </div>
       {#if bad.purge}<p class="problem" id="trash-bad-purge" role="alert">{bad.purge}</p>{/if}
       <p class="desc">

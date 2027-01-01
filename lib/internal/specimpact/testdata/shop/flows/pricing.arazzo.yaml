@@ -1,0 +1,22 @@
+arazzo: 1.1.0
+info:
+  title: pricing
+  version: 1.0.0
+sourceDescriptions:
+  - name: flowi
+    url: ../descriptions/requests.openapi.yaml
+    type: openapi
+workflows:
+  - workflowId: pricing
+    x-flowi-flow:
+      id: 01JD0000000000000000000021
+      name: Pricing
+      nodes:
+        - id: list
+          type: request
+          request:
+            id: 01JD0000000000000000000011
+            path: orders/list
+        - id: show
+          type: log
+          value: "{{nodes.list.body.items[0].price}}"

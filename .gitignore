@@ -7,3 +7,12 @@ critiques-and-improvements.md
 test_updates.md
 updates.md
 request-governance-project.md
+
+# Impeccable (design review skill): its notes, and the files its installer adds
+.impeccable/
+.claude/skills/impeccable/
+.claude/agents/impeccable-*
+.claude/settings.local.json
+.github/skills/impeccable/
+.github/agents/impeccable-*
+.github/hooks/impeccable.json

@@ -66,6 +66,11 @@ func (s *RequestService) SwitchType(node, id string) {
 	})
 }
 
+// SetDescription gives the request a line about what it is for, "" for none; saving keeps it.
+func (s *RequestService) SetDescription(node, text string) {
+	s.with(node, func(o *openRequest) { o.req.SetDescription(text) })
+}
+
 // SetName gives the request its own name, "" for none; saving keeps it.
 func (s *RequestService) SetName(node, name string) {
 	s.with(node, func(o *openRequest) { o.req.SetName(name) })

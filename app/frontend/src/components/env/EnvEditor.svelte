@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leaveThen, slideRows } from '$lib/ui/motion'
   import Icon from '../display/Icon.svelte'
   import Checkbox from '../ui/Checkbox.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
@@ -13,6 +14,7 @@
   import Hint from '../display/Hint.svelte'
   import EnvSecretSource from './EnvSecretSource.svelte'
   import { envSwatch } from '$lib/env/envcolours'
+  import { settleEnvironmentSecrets } from '$lib/secrets/settle'
   import { secretLike } from '$lib/settings/secretname'
   import { envRowMatches, FILTER_FROM } from '$lib/env/envfilter'
   import SearchField from '../ui/SearchField.svelte'
@@ -42,6 +44,13 @@
   }
 
   const push = () => EnvironmentService.SetRows(node, $state.snapshot(rows))
+
+  // A typed secret, or a value that looks like one, is asked about before it is saved.
+  async function save() {
+    if (!(await settleEnvironmentSecrets(node))) return
+    within = false // the rows follow what was answered
+    await EnvironmentService.Save(node)
+  }
 
   // Share with a collection: the file goes into the collection's own environments folder, so it travels with it.
   let shareOpen = $state(false)
@@ -105,6 +114,7 @@
     const els = [...body.querySelectorAll<HTMLElement>('.row')]
     const over = els.findIndex((r) => e.clientY >= r.getBoundingClientRect().top && e.clientY <= r.getBoundingClientRect().bottom)
     if (over < 0 || over === dragging) return
+    slideRows(els, dragging, over, tick())
     rows = moved(rows, dragging, over)
     dragging = over
   }
@@ -126,7 +136,7 @@
   function onkeydown(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && isLetter(e, 's')) {
       e.preventDefault()
-      EnvironmentService.Save(node)
+      void save()
     }
   }
 </script>
@@ -156,7 +166,7 @@
       <Button aria-haspopup="menu" aria-expanded={shareOpen} title={view.dirty ? 'Save first: sharing writes what is saved' : "Write this environment into a collection's own environments folder, so it travels with the collection"} disabled={view.dirty || !view.onDisk} onclick={openShare}>Share with…</Button>
       {#if shareOpen}<Menu at={shareAt} label="Share with a collection" items={shareItems} onclose={() => (shareOpen = false)} />{/if}
     </span>
-    <Button variant="primary" disabled={!view.dirty} onclick={() => EnvironmentService.Save(node)}>Save</Button>
+    <Button variant="primary" disabled={!view.dirty} onclick={() => void save()}>Save</Button>
   </header>
   <FileBanner
     onDisk={view.onDisk}
@@ -212,7 +222,7 @@
           <option value="json">object</option>
         </Select>
         <span class="secret"><Checkbox bind:checked={r.secret} onchange={push} label="Secret: {r.name || 'variable'}" title={r.override ? 'Overridden by an environment variable' : ''}>{r.override ? 'override' : 'secret'}</Checkbox></span>
-        <IconButton icon="close" size="xs" danger label="Remove variable" onclick={() => { rows.splice(i, 1); push() }} />
+        <IconButton icon="close" size="xs" danger label="Remove variable" onclick={(e: MouseEvent) => leaveThen((e.currentTarget as Element).closest('.row') as HTMLElement | null, () => { rows.splice(i, 1); push() })} />
       </div>
       {#if r.secret}
         <EnvSecretSource bind:provider={r.provider} bind:ref={r.ref} providers={view.providers ?? []} note={view.providersNote ?? ''} name={r.name} onchange={push} />

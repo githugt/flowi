@@ -3,7 +3,7 @@
 // ticks the seconds while either of them is showing. Made once, in the footer, which hands it to both.
 // Before: the list's state lived in the chip, so the list could be shown only in the popover.
 import { untrack } from 'svelte'
-import { FlowService, ReplayerService, RequestService, SchedulesService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import { FlowService, RecorderService, ReplayerService, RequestService, SchedulesService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
 import { app } from '$lib/app/app.svelte'
 import { ui } from '$lib/app/ui.svelte'
 import { activityChip, finishedSince, keepFinished, stampSince, type ActivityItem, type ActivityStop, type FinishedItem } from './activity'
@@ -14,10 +14,11 @@ const CALLS: Record<ActivityStop, (node: string) => Promise<unknown>> = {
   'cancel-flow': (node) => FlowService.Cancel(node),
   'cancel-send': (node) => RequestService.Cancel(node),
   'stop-replayer': () => ReplayerService.Stop(),
+  'stop-recorder': () => RecorderService.Stop(),
   'stop-schedules': () => SchedulesService.StopRunner(),
 }
 
-export const STOP_WORDS: Record<ActivityStop, string> = { disconnect: 'Disconnect', 'cancel-flow': 'Cancel', 'cancel-send': 'Cancel', 'stop-replayer': 'Stop', 'stop-schedules': 'Stop' }
+export const STOP_WORDS: Record<ActivityStop, string> = { disconnect: 'Disconnect', 'cancel-flow': 'Cancel', 'cancel-send': 'Cancel', 'stop-replayer': 'Stop', 'stop-recorder': 'Stop', 'stop-schedules': 'Stop' }
 
 const KIND_WORD: Record<string, string> = { flow: 'Flow', send: 'Request', connection: 'Connection', stream: 'Stream', service: 'Service' }
 
@@ -107,7 +108,8 @@ export function createActivityHub(listed: () => ActivityItem[]) {
     },
     elapsed: (since: number | undefined) => elapsedText(now - (since ?? now)),
     finishedNote(f: FinishedItem) {
-      return [`ended ${elapsedText(now - f.endedAt)} ago`, f.took >= 500 ? `went on ${elapsedText(f.took)}` : '', f.note].filter(Boolean).join(' · ')
+      const ended = now - f.endedAt < 5000 ? 'just now' : `ended ${elapsedText(now - f.endedAt)} ago`
+      return [ended, f.took >= 500 ? `took ${elapsedText(f.took)}` : '', f.note].filter(Boolean).join(' · ')
     },
     kindWord: (kind: string) => KIND_WORD[kind] ?? '',
   }

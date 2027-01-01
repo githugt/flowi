@@ -11,7 +11,7 @@
   import { buildChain } from '$lib/menu/menus'
   import { ui } from '$lib/app/ui.svelte'
   import type { Diagnosis, DiagnosisField, DiagnosisFix, RequestView } from '$lib/app/types'
-  import { credentialVariable, fieldFixedBody, headerRowsWith, msUntil, pinLines, secondsLeft, settingRowsWith, whereWords } from '$lib/response/whyfailed'
+  import { credentialVariable, fieldFixedBody, headerRowsWith, markedWords, msUntil, pinLines, secondsLeft, settingRowsWith, whereWords } from '$lib/response/whyfailed'
   import { onMount } from 'svelte'
 
   let {
@@ -38,6 +38,8 @@
 
   const bodyText = $derived(view.current.Body.JSON || view.current.Body.Text)
   const pins = $derived(pinLines(diagnosis, bodyText))
+  // Before: the card said the server rejected a field and the person had to find it; the body editor marks the line, and this says so.
+  const marked = $derived(diagnosis.kind === 'validation' ? markedWords(pins) : '')
   const node = $derived(view.node)
   const reach = $derived(requestOfRow(node))
   const credential = $derived(credentialVariable(view.current.Headers, view.auth))
@@ -76,7 +78,12 @@
   async function setField(f: DiagnosisField) {
     const text = fieldFixedBody(f, bodyText)
     if (text === null || !f.fix) return
-    await edit(`${f.field}: ${f.fix.label}`, () => setBodyText(node, text))
+    await edit(`${f.field} set to ${f.fix.value}`, () => setBodyText(node, text))
+  }
+  /** The fix of the field at this place in the diagnosis, as the button beside it does it (the editor's own mark calls this). */
+  export async function fixField(index: number) {
+    const f = diagnosis.fields[index]
+    if (f && !asking && !history) await setField(f)
   }
 
   // A rate limit: the time left is counted in the card, and a press arms one send for the moment it ends.
@@ -138,6 +145,7 @@
     <div>
       <h3>{diagnosis.title}</h3>
       {#if diagnosis.sub}<p class="sub">{diagnosis.sub}</p>{/if}
+      {#if marked}<p class="sub marked">{marked}</p>{/if}
     </div>
   </div>
   {#if diagnosis.evidence.length}

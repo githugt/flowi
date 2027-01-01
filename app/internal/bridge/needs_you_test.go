@@ -186,3 +186,34 @@ func TestSchedulesService_State_Given_a_weekly_schedule_with_no_firing_today_The
 		t.Fatalf("schedule %+v", s)
 	}
 }
+
+// Before: the screen had no notebooks to offer, and a notebook's schedule would have read as a missing flow.
+func TestSchedulesService_Given_a_notebook_schedule_When_read_and_run_Then_the_row_names_it_and_says_how_it_went(t *testing.T) {
+	b := nightlyFailing()
+	coll := b.Cols[0].Manifest.ID
+	b.NotebookNames = map[model.ID][]string{coll: {"guides/morning"}}
+	b.ScheduleList = []model.Schedule{{Name: "morning", Notebook: "guides/morning", Cron: "0 8 * * *", Env: "staging"}}
+	b.NotebookStatus = "failed"
+	b.RunList = nil // the sample's flow is no longer scheduled: its old failure would be listed on its own
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+	before := app.Schedules().State()
+
+	node, err := app.Schedules().RunNow("morning")
+
+	after := app.Schedules().State()
+	want := "notebook:" + string(coll) + "/guides/morning"
+	if err != nil || node != "" {
+		t.Fatalf("node %q, err %v", node, err)
+	}
+	if len(before.Notebooks) != 1 || before.Notebooks[0].Notebook != "guides/morning" || before.Schedules[0].Node != want || before.Schedules[0].Last != nil {
+		t.Fatalf("before %+v %+v", before.Notebooks, before.Schedules)
+	}
+	row := after.Schedules[0]
+	if row.FlowLabel != "Shop › guides/morning" || row.Last == nil || !row.Last.Bad || row.Running || len(after.Recent) != 1 || !after.Recent[0].Notebook {
+		t.Fatalf("row %+v, recent %+v", row, after.Recent)
+	}
+	if items := app.Welcome().NeedsYou().Items; len(items) != 1 || items[0].Node != want || items[0].Notebook != "guides/morning" || items[0].Run != "" {
+		t.Fatalf("needs %+v", items)
+	}
+}

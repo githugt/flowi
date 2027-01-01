@@ -134,19 +134,34 @@ func (t *Tracing) afterSave(err error) {
 	t.Reload()
 }
 
-// Test sends one small trace to the collector now configured and records
-// whether it was accepted.
-func (t *Tracing) Test() {
-	Run(t.w, func() settings.Resolved { return t.b.Settings("") }, t.test)
+// Test sends one small trace to an address and records whether it was accepted. The address and headers are the ones
+// on the page, so they can be tried before tracing is switched on.
+//
+// Before: only the saved address could be tried, so tracing had to be switched on to find out it did not work.
+func (t *Tracing) Test(endpoint string, headers []string) {
+	endpoint = strings.TrimSpace(endpoint)
+	Run(t.w, func() settings.Resolved { return t.b.Settings("") }, func(r settings.Resolved) { t.test(r, endpoint, headers) })
 }
 
-func (t *Tracing) test(r settings.Resolved) {
-	cfg, on, err := otel.ConfigFrom(r, t.version)
+// testConfig is what a test sends with. The saved headers, which are usually a token, only go to the saved address.
+func testConfig(r settings.Resolved, version, endpoint string, headers []string) (otel.Config, error) {
+	if saved, _, _ := readTracingSettings(r); len(headers) == 0 && endpoint == saved {
+		cfg, _, err := otel.ConfigFrom(r, version)
+		return cfg, err
+	}
+	return otel.ConfigFor(endpoint, headers, version)
+}
+
+func (t *Tracing) test(r settings.Resolved, endpoint string, headers []string) {
+	if endpoint == "" {
+		t.view.Test = TraceTest{State: "failed", Message: "Enter the collector's address first."}
+		t.changed()
+		return
+	}
+	cfg, err := testConfig(r, t.version, endpoint, headers)
 	switch {
 	case err != nil:
 		t.view.Test = TraceTest{State: "failed", Message: ErrorText(err)}
-	case !on:
-		t.view.Test = TraceTest{State: "failed", Message: "Enter the collector's address first."}
 	default:
 		t.view.Test = TraceTest{State: "testing"}
 		t.changed()

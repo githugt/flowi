@@ -292,6 +292,7 @@ func recipeFor(w chainWorld, goal model.Request, choices ChainChoices) chainInpu
 		in.Each = each
 		in.EachList, in.Columns = rowsOf(w.Facts, each)
 	}
+	applyShapes(&in, w, goal, choices)
 	return in
 }
 
@@ -325,11 +326,16 @@ func chainOf(w chainWorld, goal model.Request, choices ChainChoices) Chain {
 	if in.Each != "" && len(in.Columns) == 0 {
 		chain.Choices++ // what a row holds is not known yet: no flow can be written to run over it
 	}
+	shapeSettings(w, goal, in, choices, &chain)
+	shapesOf(w, goal, choices, &chain, len(chain.Rows))
 	return chain
 }
 
 // choicesLeft says what still has to be settled before a flow can be written.
 func choicesLeft(chain Chain) string {
+	if chain.Poll != nil && chain.Poll.Value == "" {
+		return "Say which value of " + chain.Poll.Field + " means it is ready."
+	}
 	for _, st := range chain.Steps {
 		if st.Request == chain.Each && chain.Each != "" && chain.eachList == "" {
 			return "Send " + st.Name + " once to see what its rows hold."
@@ -339,6 +345,13 @@ func choicesLeft(chain Chain) string {
 		for _, in := range st.Inputs {
 			if in.Choose && !in.follows && in.Chosen.Status == analysis.LinkUnseen {
 				return "Send " + in.Chosen.Name + " once to see what it returns, or choose another source for " + in.Name + "."
+			}
+		}
+	}
+	for _, st := range chain.Steps {
+		for _, in := range st.Inputs {
+			if st.Cleanup && in.Chosen.Kind == chainFromStep && in.Chosen.Field == "" {
+				return "Send " + in.Chosen.Name + " once to see what it returns: what has to be removed is not known yet."
 			}
 		}
 	}
@@ -601,14 +614,23 @@ func (w *chainWalk) nameRoles(out *Chain) {
 			st.Role = "Clean up"
 		case st.Listen:
 			st.Role = "Listen first"
+		case st.Page:
+			st.Role = "Read every page"
 		case st.Request == w.in.Goal:
 			st.Role = map[string]string{goalLook: "Read it", goalChange: "Write it", goalWait: "Receive it"}[goalKind(r, w.tokenURLs)]
 		case st.Request == w.in.Each:
 			st.Role = "Read the rows"
 		case st.Request == w.in.Trigger:
 			st.Role = "Make it happen"
+		case st.Poll:
+			st.Role = "Wait until it is ready"
 		case st.Request == w.in.Check:
 			st.Role = "Check it"
+		case st.After:
+			st.Role = map[string]string{analysis.RoleUpdate: "Change it", analysis.RoleRead: "Read it back"}[analysis.RoleOf(r)]
+			if st.Role == "" {
+				st.Role = "Then send"
+			}
 		case analysis.LooksLikeSignIn(r, analysis.DefaultVersionOf(r), w.tokenURLs):
 			st.Role = "Sign in"
 		case st.Extra:
@@ -638,6 +660,7 @@ func rowExpr(row, column string) string {
 // firstRowOnly is the chain as a try sends it: the steps that run for each row run once, with the first one. Trying a
 // change for every row of a file would make the change for every row.
 func firstRowOnly(chain Chain) Chain {
+	chain = flatShapes(chain)
 	if chain.Each == "" || chain.eachList == "" {
 		return chain
 	}

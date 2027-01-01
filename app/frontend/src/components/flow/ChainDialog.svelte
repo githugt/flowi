@@ -19,7 +19,7 @@
   import { errorText } from '$lib/app/errors'
   import { onEvent } from '$lib/app/events'
   import { plural } from '$lib/format/plural'
-  import { type ChainChoices, type ChainGoal, type ChainInput, type ChainLook, type ChainPick, type ChainPlan, type ChainStep, type ChainTry, type ChainTryProgress, type ChainTryStep, type GoalKind, canCleanUp, canCreate, canTry, chainSummary, cleanupText, goalKinds, groupGoals, inputChip, millisText, optionLabel, optionValue, pickId, pickOf, progressStep, relatedLede, relatedRole, tryKey, tryStatusText, tryTone, trySignature, tryValueText, writesNote } from '$lib/flow/chain'
+  import { evidenceLine, type ChainChoices, type ChainGoal, type ChainInput, type ChainLook, type ChainPick, type ChainPlan, type ChainStep, type ChainTry, type ChainTryProgress, type ChainTryStep, type GoalKind, canCleanUp, canCreate, canTry, chainSummary, cleanupText, coverOptions, coverValue, goalKinds, groupGoals, inputChip, millisText, optionLabel, optionValue, pickId, pickOf, progressStep, relatedLede, relatedRole, runOptions, runValue, shapeLabel, sourceGroups, tryKey, tryStatusText, tryTone, trySignature, tryValueText, writesNote } from '$lib/flow/chain'
   import { app } from '$lib/app/app.svelte'
   import { runNeedsConfirm, writesQuestion, writesUnknownQuestion } from '$lib/request/protect'
   import { ui } from '$lib/app/ui.svelte'
@@ -42,12 +42,20 @@
   let each = $state('')
   let check = $state('')
   let trigger = $state('')
+  // The shape of the flow (Go: collection_chain_shapes.go): how it runs ("pages", "poll", or each, above), what goes around
+  // it ("child", "lifecycle"), and the settings of the shape chosen. "" leaves each to the builder's pick.
+  let shape = $state('')
+  let cover = $state('')
+  let pageIn = $state('')
+  let pageStop = $state('')
+  let pollOn = $state('')
+  let pollIs = $state('')
   let tab = $state('recipe')
   let failed = $state('')
   let creating = $state(false)
   let latest = 0
 
-  const choices = (): ChainChoices => ({ picks: Object.values($state.snapshot(picks)), cleanups: $state.snapshot(cleanups), extras: $state.snapshot(extras), inputs: $state.snapshot(defaults), name, each, check, trigger })
+  const choices = (): ChainChoices => ({ picks: Object.values($state.snapshot(picks)), cleanups: $state.snapshot(cleanups), extras: $state.snapshot(extras), inputs: $state.snapshot(defaults), name, each, check, trigger, shape, cover, pageIn, pageStop, pollOn, pollIs })
 
   // Asked again after every choice. An answer that arrives after a newer ask is dropped, so a slow one cannot undo a choice.
   async function refresh() {
@@ -90,6 +98,19 @@
   }
   function setTrigger(path: string) {
     trigger = path
+    void refresh()
+  }
+  // How it runs, from the one select: once, a shape (pages, poll) or the rows of a request. Each changes where every value
+  // can come from, so what was picked for the other way is dropped, and so are the settings of the shape that left.
+  function setRun(value: string) {
+    each = value.startsWith('each:') ? value.slice(5) : ''
+    shape = each ? '' : value
+    pageIn = pageStop = pollOn = pollIs = ''
+    picks = {}
+    void refresh()
+  }
+  function setCover(value: string) {
+    cover = value
     void refresh()
   }
 
@@ -145,6 +166,7 @@
     each = ''
     check = ''
     trigger = ''
+    shape = cover = pageIn = pageStop = pollOn = pollIs = ''
     lookFailed = ''
     name = ''
     plan = null
@@ -183,7 +205,7 @@
   let live = $state<Record<string, ChainTryProgress>>({})
   const key = $derived(tryKey(ask.collection, goal))
   // The signature of the choices as they stand (the flow's name is not one: it does not change what runs).
-  const sig = $derived(trySignature({ picks: Object.values($state.snapshot(picks)), cleanups: $state.snapshot(cleanups), extras: $state.snapshot(extras), inputs: $state.snapshot(defaults), name: '', each, check, trigger }))
+  const sig = $derived(trySignature({ picks: Object.values($state.snapshot(picks)), cleanups: $state.snapshot(cleanups), extras: $state.snapshot(extras), inputs: $state.snapshot(defaults), name: '', each, check, trigger, shape, cover, pageIn, pageStop, pollOn, pollIs }))
   const answer = $derived(tried && tried.sig === sig ? tried.answer : null)
   const outdated = $derived(!!tried && !answer && !trying)
 
@@ -278,6 +300,10 @@
   const goalName = $derived(steps.find((s) => s.goal)?.name ?? goalLabel)
   const stepOf = (id: string) => steps.find((s) => s.id === id)
   const eachOption = $derived(plan?.chain.rows.find((r) => r.chosen))
+  const runs = $derived(plan ? runOptions(plan.chain) : [])
+  const covers = $derived(plan ? coverOptions(plan.chain) : [])
+  const runNow = $derived(runs.find((o) => o.value === (plan ? runValue(plan.chain) : '')))
+  const coverNow = $derived(covers.find((o) => o.value === (plan ? coverValue(plan.chain) : '')))
   const firstLoop = $derived(steps.find((s) => s.loop)?.id)
   const headerSet = $derived(steps.some((s) => s.inputs.some((i) => i.token && i.chosen.kind !== 'literal')))
   const picked = (list: { request: string; chosen: boolean }[]) => list.find((o) => o.chosen)?.request ?? 'none'
@@ -321,8 +347,22 @@
           <Code text={plan.source} lang="yaml" />
           <p class="muted fine fileabout">Written to <code>{plan.file}</code> in {plan.collectionName}, a plain file you review in git like the rest. The values a step takes from an earlier one are its <code>with</code> entries.</p>
         {:else}
-          {#if plan.chain.checks.length || plan.chain.triggers.length || plan.chain.rows.length}
-            <div class="shape">
+          {#if plan.chain.checks.length || plan.chain.triggers.length || runs.length > 1 || covers.length > 1}
+            <section class="shape" aria-label="Shape of the flow">
+              {#if runs.length > 1}
+                <label><span>How it runs</span>
+                  <Select size="sm" label="How it runs" value={runValue(plan.chain)} onchange={(e) => setRun(e.currentTarget.value)}>
+                    {#each runs as o (o.value)}<option value={o.value}>{shapeLabel(o)}</option>{/each}
+                  </Select>
+                </label>
+              {/if}
+              {#if covers.length > 1}
+                <label><span>What goes around it</span>
+                  <Select size="sm" label="What goes around it" value={coverValue(plan.chain)} onchange={(e) => setCover(e.currentTarget.value)}>
+                    {#each covers as o (o.value)}<option value={o.value}>{shapeLabel(o)}</option>{/each}
+                  </Select>
+                </label>
+              {/if}
               {#if plan.chain.triggers.length}
                 <label><span>What makes it happen</span>
                   <Select size="sm" label="What makes it happen" value={picked(plan.chain.triggers)} onchange={(e) => setTrigger(e.currentTarget.value)}>
@@ -339,18 +379,50 @@
                   </Select>
                 </label>
               {/if}
-              {#if plan.chain.rows.length}
-                <label><span>Run it</span>
-                  <Select size="sm" label="Run it once or for each row" value={plan.chain.each} onchange={(e) => setEach(e.currentTarget.value)}>
-                    <option value="">once</option>
-                    {#each plan.chain.rows as o (o.request)}<option value={o.request}>once for each row of {o.name}</option>{/each}
+              {#if plan.chain.pages}
+                {@const pg = plan.chain.pages}
+                <div class="settings">
+                <label><span>The page is the input</span>
+                  <Select size="sm" label="Input that says which page" value={pg.input} onchange={(e) => { pageIn = e.currentTarget.value; void refresh() }}>
+                    {#each pg.inputs as i (i)}<option value={i}>{i}</option>{/each}
                   </Select>
                 </label>
+                <label><span>Stop when</span>
+                  <Select size="sm" label="When the last page is reached" value={pg.stop.field || 'none'} onchange={(e) => { pageStop = e.currentTarget.value; void refresh() }}>
+                    {#each pg.stops as st (st.field || 'none')}<option value={st.field || 'none'}>{st.text}</option>{/each}
+                  </Select>
+                </label>
+                <span class="muted fine">at most {pg.max} pages</span>
+                </div>
+              {/if}
+              {#if plan.chain.poll}
+                {@const pl = plan.chain.poll}
+                <div class="settings">
+                <label><span>Wait until</span>
+                  <Select size="sm" label="Field of the answer to look at" value={pl.field} onchange={(e) => { pollOn = e.currentTarget.value; pollIs = ''; void refresh() }}>
+                    {#each pl.fields as f (f)}<option value={f}>{f}</option>{/each}
+                  </Select>
+                </label>
+                <label><span>is</span>
+                  {#if pl.values.length}
+                    <Select size="sm" label="Value that means ready" value={pl.value} onchange={(e) => { pollIs = e.currentTarget.value; void refresh() }}>
+                      {#if !pl.value}<option value="">Choose…</option>{/if}
+                      {#each pl.values as v (v)}<option value={v}>{v}</option>{/each}
+                    </Select>
+                  {:else}
+                    <TextInput bind:value={pollIs} label="Value that means ready" placeholder="the value" onblur={() => void refresh()} onenter={() => void refresh()} />
+                  {/if}
+                </label>
+                <span class="muted fine">up to {pl.max} tries, 2 s apart</span>
+                </div>
               {/if}
               {#if eachOption && !eachOption.columns.length}
                 <Button type="button" small loading={looking === eachOption.request} onclick={() => void look(eachOption.request)}>Send {eachOption.name} and look</Button>
               {/if}
-            </div>
+              {#if runNow?.about || coverNow?.about}
+                <p class="muted fine shapeabout">{[runNow?.about, coverNow?.about].filter(Boolean).join(' ')}</p>
+              {/if}
+            </section>
           {/if}
           {#each plan.chain.notes as n (n)}<p class="alert info" role="note">{n}</p>{/each}
           {#if lookFailed}<p class="alert fail" role="alert">{lookFailed}</p>{/if}
@@ -372,7 +444,7 @@
                   {#if r}<Status tone={tryTone(r.status)}>{tryStatusText(r)}</Status>{/if}
                 </header>
                 {#if r?.sent}<p class="sent">{r.sent}</p>{/if}
-                {#if r?.problem}<p class="why" role="note">{r.problem}{#if r.code} <code>{r.code}</code>{/if}</p>{/if}
+                {#if r?.problem}<p class="why" role="note">{r.problem}{#if r.code}{' '}<code>{r.code}</code>{/if}</p>{/if}
                 {#if !s.listen}
                   {#each s.inputs as i (i.name)}
                     {@const chip = inputChip(i)}
@@ -388,7 +460,13 @@
                       {:else}
                         <Select fill label={`Source of ${i.name} for ${s.name}`} value={optionValue(i)} onchange={(e) => choose(s, i, e.currentTarget.value)}>
                           {#if i.choose && !i.chosen.key}<option value="">Choose a source…</option>{/if}
-                          {#each i.options as o (o.key)}<option value={o.key}>{optionLabel(o, i)}</option>{/each}
+                          {#each sourceGroups(i.options) as g (g.label)}
+                            {#if g.label}
+                              <optgroup label={g.label}>{#each g.options as o (o.key)}<option value={o.key}>{optionLabel(o, i)}</option>{/each}</optgroup>
+                            {:else}
+                              {#each g.options as o (o.key)}<option value={o.key}>{optionLabel(o, i)}</option>{/each}
+                            {/if}
+                          {/each}
                         </Select>
                       {/if}
                       {#if chip.text}<span title={chip.title}><Status tone={chip.tone}>{chip.text}</Status></span>{/if}
@@ -401,6 +479,7 @@
                       {/if}
                       {#if v}<span class="val" class:miss={!v.seen} title={`What ${i.name} was in the last try, from ${v.from}`}><span aria-hidden="true">=&nbsp;</span><code>{tryValueText(v)}</code></span>{/if}
                     </div>
+                    {#if evidenceLine(i)}<p class="evidence">{evidenceLine(i)}</p>{/if}
                   {/each}
                 {/if}
               </li>
@@ -530,6 +609,8 @@
   .fine { font-size: var(--fs-sm); margin: 0; }
   .fileabout { margin-top: var(--sp-0-5); max-width: 56ch; }
   .shape { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+  .settings { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding-left: var(--sp-3); border-left: 2px solid var(--line); }
+  .shapeabout { flex-basis: 100%; max-width: 62ch; }
   .shape label { display: flex; align-items: center; gap: var(--sp-1-5); color: var(--muted); font-size: var(--fs-sm); }
   .recipe { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
   .forEach { margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
@@ -548,6 +629,7 @@
   .lit { display: flex; gap: var(--sp-1-5); align-items: center; }
   .looks { grid-column: 3 / -1; display: flex; flex-wrap: wrap; gap: var(--sp-3); font-size: var(--fs-sm); }
   .sent { margin: 0; padding: var(--sp-1-5) var(--sp-2-5) 0; color: var(--muted); font: var(--fs-sm)/1.4 var(--mono); overflow-wrap: anywhere; }
+  .evidence { margin: 0; padding: 0 var(--sp-2-5) var(--sp-1-5); color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
   .why { margin: 0; padding: var(--sp-1-5) var(--sp-2-5) 0; color: var(--fail-text); font-size: var(--fs-sm); line-height: 1.45; }
   .val { grid-column: 3 / -1; color: var(--muted); font: var(--fs-sm)/1.4 var(--mono); overflow-wrap: anywhere; }
   .val.miss { font-style: italic; }

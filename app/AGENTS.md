@@ -54,7 +54,8 @@ Instructions for AI coding agents (and a useful checklist for people) working in
   `TestFunc_Given_<context>_When_<action>_Then_<outcome>` (Go) or in plain words (vitest). Add a test for every
   behaviour change, and a `// Before: …` comment saying what was wrong.
 - No real `time.Sleep` in tests: use the inline actor, channels or polling.
-- Releases and the changelog come from Conventional Commits (`feat:`, `fix:`, `docs:`…).
+- Releases and the changelog come from Conventional Commits (`feat:`, `fix:`, `docs:`…). To release, use
+  `just release-app <version>` from the repository root (see `../CONTRIBUTING.md`).
 
 ## Effects in Svelte
 

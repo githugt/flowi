@@ -1,12 +1,14 @@
 // The screens that open as tabs: the sidebar's tool rail, the window's menu and the tab strip all
 // name and draw them from this list.
 
+import { changesCollection } from '$lib/collection/changes'
+
 /**
- * The four areas the tools are grouped into, in the order every list shows them: the rail, the window menu, the native menu
+ * The five areas the tools are grouped into, in the order every list shows them: the rail, the window menu, the native menu
  * and the command palette use these names and no others.
  * Before: about twenty destinations stood in one flat list, in an order of their own in each place.
  */
-export const AREAS = ['Runner', 'Build', 'Environments', 'Quality'] as const
+export const AREAS = ['Traffic', 'Automation', 'Library', 'Environments', 'Quality'] as const
 export type Area = (typeof AREAS)[number]
 
 export interface Screen {
@@ -24,14 +26,18 @@ export interface Screen {
 }
 
 export const screens: Screen[] = [
-  // Runner first, in the order the tools matter: what was sent, what runs by itself, where the time went.
-  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Runner' },
-  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Runner' },
-  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Runner' },
-  { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true, area: 'Build' },
-  { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true, area: 'Build' },
-  { id: 'screen:blueprints', title: 'Blueprints', icon: 'blueprint', menu: 'blueprints', rail: true, area: 'Build' },
-  { id: 'screen:trash', title: 'Trash', icon: 'trash', menu: 'trash', rail: true, area: 'Build' },
+  // Traffic first (the calls going through: served from examples, or recorded from the real API), then what runs by itself and where the time went.
+  { id: 'screen:replayer', title: 'Replayer', icon: 'replay', menu: 'replayer', rail: true, area: 'Traffic' },
+  { id: 'screen:record', title: 'Record', icon: 'record', menu: 'record', rail: true, area: 'Traffic' },
+  { id: 'screen:workbench', title: 'Workbench', icon: 'table', menu: 'workbench', rail: true, area: 'Traffic' },
+  { id: 'screen:schedules', title: 'Schedules', icon: 'clock', menu: 'schedules', rail: true, area: 'Automation' },
+  { id: 'screen:destinations', title: 'Destinations', icon: 'bell', menu: 'destinations', rail: true, area: 'Automation' },
+  { id: 'screen:ledger', title: 'Ledger', icon: 'ledger', menu: 'ledger', rail: true, area: 'Automation' },
+  { id: 'screen:tracing', title: 'Tracing', icon: 'trace', menu: 'tracing', rail: true, area: 'Automation' },
+  { id: 'screen:import', title: 'Import', icon: 'import', menu: 'import', rail: true, area: 'Library' },
+  { id: 'screen:manager', title: 'Collections', icon: 'folder', menu: 'collections', rail: true, area: 'Library' },
+  { id: 'screen:blueprints', title: 'Blueprints', icon: 'blueprint', menu: 'blueprints', rail: true, area: 'Library' },
+  { id: 'screen:trash', title: 'Trash', icon: 'trash', menu: 'trash', rail: true, area: 'Library' },
   // What a request signs in with and talks to sits with the secrets and the environments they come from.
   { id: 'screen:secrets', title: 'Secrets', icon: 'key', menu: 'secrets', rail: true, area: 'Environments' },
   { id: 'screen:auths', title: 'Authentications', icon: 'auth', menu: 'auths', rail: true, area: 'Environments' },
@@ -39,8 +45,8 @@ export const screens: Screen[] = [
   { id: 'screen:checks', title: 'API coverage & contract', icon: 'checks', menu: 'checks', rail: true, area: 'Quality' },
   { id: 'screen:settings', title: 'Settings', icon: 'settings', menu: 'settings', rail: true },
   { id: 'screen:home', title: 'Home', icon: 'home', menu: 'home', rail: false },
-  { id: 'screen:welcome', title: 'Welcome', icon: 'home', menu: 'welcome', rail: false },
-  { id: 'screen:about', title: 'About', icon: 'home', menu: 'about', rail: false },
+  { id: 'screen:welcome', title: 'Welcome', icon: 'flag', menu: 'welcome', rail: false },
+  { id: 'screen:about', title: 'About', icon: 'info', menu: 'about', rail: false },
   { id: 'screen:envmanage', title: 'Manage environments', icon: 'key', menu: 'envmanage', rail: false, area: 'Environments' },
   { id: 'screen:envcompare', title: 'Compare environments', icon: 'key', menu: 'envcompare', rail: false, area: 'Environments' },
   { id: 'screen:telemetry', title: 'Usage reporting', icon: 'chart', menu: 'telemetry', rail: false },
@@ -57,3 +63,8 @@ export const screensOf = (area: Area, all: Screen[] = screens): Screen[] => all.
 
 /** What a tool says on hover: its area, then its name, as the menus and the palette name it. */
 export const areaTitle = (s: Screen): string => (s.area ? `${s.area}: ${s.title}` : s.title)
+
+/** The icon in front of a tab's name when it is not a request or flow: a screen's own, a notebook's page, or the
+ * comparison of a Changes tab. */
+export const tabIconOf = (node: string): string | undefined =>
+  screenOf(node)?.icon ?? (node.startsWith('notebook:') ? 'docs' : changesCollection(node) ? 'compare' : undefined)

@@ -16,6 +16,7 @@ import (
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/internal/names"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
 	"github.com/githugt/flowi/lib/store"
@@ -239,6 +240,9 @@ func (fa Schemas) Delete(t RequestTarget, version string, part SchemaPart) error
 	}
 	file, err := schemaFile(r.File, version, part)
 	if err != nil {
+		return err
+	}
+	if err := rootpath.Removable(file); err != nil {
 		return err
 	}
 	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {

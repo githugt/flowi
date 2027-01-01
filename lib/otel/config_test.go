@@ -65,3 +65,17 @@ func TestConfigFrom_should_never_repeat_a_header_entry_in_its_error(t *testing.T
 		}
 	}
 }
+
+func TestConfigFor_Given_a_typed_address_When_made_Then_it_is_checked_like_a_saved_one(t *testing.T) {
+	// Before: only saved settings could be made into a config, so an address could not be tried before saving it.
+	cfg, err := ConfigFor("http://c:4318", []string{"X-Team=a"}, "1.0")
+	_, badAddress := ConfigFor("not an address", nil, "1.0")
+	_, badHeader := ConfigFor("http://c:4318", []string{"SECRETTOKEN123"}, "1.0")
+
+	if err != nil || cfg.Endpoint != "http://c:4318" || cfg.Headers["X-Team"] != "a" || cfg.Version != "1.0" {
+		t.Fatalf("cfg %+v, error %v", cfg, err)
+	}
+	if badAddress == nil || badHeader == nil || strings.Contains(badHeader.Error(), "SECRETTOKEN123") {
+		t.Fatalf("address %v header %v", badAddress, badHeader)
+	}
+}

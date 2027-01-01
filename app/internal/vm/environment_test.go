@@ -434,3 +434,35 @@ func TestSecretProviderNames_Given_the_personal_setting_When_listed_Then_only_na
 		t.Fatalf("note %q", note)
 	}
 }
+
+// Before: a token typed into an environment row was saved as plain text, with only a line under the row to say so.
+func TestEnvironment_PendingSecrets_Given_typed_values_Then_secrets_and_new_plain_credentials_are_listed(t *testing.T) {
+	envs := []model.Environment{{Name: "dev", File: "/e/dev.yaml", Vars: []model.EnvVar{{Name: "old_token", Value: "fake-old"}, {Name: "password", Secret: true}}}}
+	e := vm.NewEnvironment(&vmtest.Backend{}, vmtest.SyncWorker(), envs, "/e/dev.yaml")
+
+	e.SetRows([]vm.EnvVarRow{
+		{Name: "old_token", Value: "fake-old"}, {Name: "password", Secret: true, Value: "fake-pw"},
+		{Name: "api_key", Value: "fake-key"}, {Name: "base_url", Value: "http://a.example"}, {Name: "x_token", Value: "{{env.y}}"},
+	})
+
+	want := []vm.PendingSecret{{Name: "password", Value: "fake-pw", Secret: true}, {Name: "api_key", Value: "fake-key", Looks: true}, {Name: "base_url", Value: "http://a.example"}}
+	if got := e.PendingSecrets(); !slices.Equal(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// Before: storing a secret in another environment reloaded the workspace, and an editor with unsaved edits said its own
+// file had changed on disk.
+func TestEnvironment_Reloaded_Given_unsaved_edits_When_another_environment_changes_Then_nothing_is_said(t *testing.T) {
+	envs := []model.Environment{{Name: "dev", File: "/e/dev.yaml"}, {Name: "prod", File: "/e/prod.yaml"}}
+	e := vm.NewEnvironment(&vmtest.Backend{}, vmtest.SyncWorker(), envs, "/e/dev.yaml")
+	e.SetRows([]vm.EnvVarRow{{Name: "a", Value: "1"}})
+
+	e.Reloaded([]model.Environment{envs[0], {Name: "prod", File: "/e/prod.yaml", Vars: []model.EnvVar{{Name: "t", Secret: true}}}})
+	other := e.ChangedOnDisk()
+	e.Reloaded([]model.Environment{{Name: "dev", File: "/e/dev.yaml", Vars: []model.EnvVar{{Name: "b"}}}, envs[1]})
+
+	if other || !e.ChangedOnDisk() {
+		t.Errorf("after the other file: %v; after its own: %v", other, e.ChangedOnDisk())
+	}
+}

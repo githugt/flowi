@@ -1,0 +1,13 @@
+id: 01JD0000000000000000000011
+name: List orders
+versions:
+  "1":
+    method: GET
+    url: "{{env.base}}/orders"
+    query:
+      status: open
+      limit: "10"
+    extract:
+      firstPrice:
+        from: body
+        path: $.items[0].price

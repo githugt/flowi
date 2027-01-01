@@ -54,6 +54,18 @@ type RunInspectionView struct {
 	Vars       []VarChangeView      `json:"vars"`
 	// Produced are the flow's declared outputs as the run ended, beside the baseline's.
 	Produced []ValueRowView `json:"produced"`
+	// Verdict is how the run ended in the header's words: "Failed at pay", "3 passed, 1 failed, 1 not run".
+	Verdict RunVerdictView `json:"verdict"`
+}
+
+// RunVerdictView is vm.RunVerdict for the window.
+type RunVerdictView struct {
+	Headline    string   `json:"headline"`
+	Tally       string   `json:"tally"`
+	Passed      int      `json:"passed"`
+	Failed      int      `json:"failed"`
+	NotRun      int      `json:"notRun"`
+	FailedSteps []string `json:"failedSteps"`
 }
 
 // ValueRowView is a named value of a step or a run beside the baseline's.
@@ -162,6 +174,8 @@ func runInspectionViewOf(in vm.RunInspection) RunInspectionView {
 		out.Vars = append(out.Vars, VarChangeView{Name: v.Name, Before: v.Before, After: v.After, HadBefore: v.HadBefore, HadAfter: v.HadAfter})
 	}
 	out.Produced = inspectedRowsOf(in.Produced)
+	v := in.Verdict
+	out.Verdict = RunVerdictView{Headline: v.Headline, Tally: v.Tally, Passed: v.Passed, Failed: v.Failed, NotRun: v.NotRun, FailedSteps: append([]string{}, v.FailedSteps...)}
 	return out
 }
 

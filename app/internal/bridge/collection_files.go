@@ -3,13 +3,23 @@
 package bridge
 
 import (
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 )
+
+// capturesFolder is where recorded messages are saved, inside the collection.
+const capturesFolder = "captures"
+
+// capturesListed is how many files of the captures folder the list reads: a folder with more is not a place for
+// recordings.
+const capturesListed = 500
 
 // The states of a file a request reads.
 const (
@@ -21,9 +31,11 @@ const (
 // PageFile is one file (or folder) that requests of the collection read, and whether it is there.
 type PageFile struct {
 	Path     string   `json:"path"`
-	Kind     string   `json:"kind"` // body, upload, proto, import or data
+	Kind     string   `json:"kind"` // body, upload, proto, import, data or capture (a recording no request reads)
 	State    string   `json:"state"`
 	Requests []string `json:"requests"`
+	// Capture says the file is a capture file (the CSV a recording is saved as), so its messages can be sent on.
+	Capture bool `json:"capture"`
 }
 
 // PageFiles is what the requests read from disk. Unchecked counts the paths that are built from a variable, which
@@ -54,7 +66,8 @@ func filesOf(c model.Collection) PageFiles {
 		if !ok {
 			i = len(out.Files)
 			at[key] = i
-			out.Files = append(out.Files, PageFile{Path: path, Kind: kind, State: fileStateOf(c.Root, path), Requests: []string{}})
+			state := fileStateOf(c.Root, path)
+			out.Files = append(out.Files, PageFile{Path: path, Kind: kind, State: state, Requests: []string{}, Capture: kind == "data" && state == fileFound && isCapture(c.Root, path)})
 		}
 		if !slices.Contains(out.Files[i].Requests, request) {
 			out.Files[i].Requests = append(out.Files[i].Requests, request)
@@ -83,6 +96,7 @@ func filesOf(c model.Collection) PageFiles {
 			}
 		}
 	}
+	addCaptures(&out, c.Root)
 	rank := map[string]int{fileMissing: 0, fileOutside: 1, fileFound: 2}
 	slices.SortStableFunc(out.Files, func(a, b PageFile) int {
 		if rank[a.State] != rank[b.State] {
@@ -115,4 +129,40 @@ func fileStateOf(root, path string) string {
 		return fileMissing
 	}
 	return fileFound
+}
+
+// isCapture says whether the file at path, relative to root, is a capture file.
+func isCapture(root, rel string) bool {
+	return root != "" && flowi.IsCaptureFile(filepath.Join(root, filepath.Clean(filepath.FromSlash(rel))))
+}
+
+// addCaptures lists the capture files of the collection's captures folder that no request reads yet, so yesterday's
+// recording can be sent again without a request having to name it.
+func addCaptures(out *PageFiles, root string) {
+	if root == "" {
+		return
+	}
+	folder := filepath.Join(root, capturesFolder)
+	known := map[string]bool{}
+	for _, f := range out.Files {
+		known[path.Clean(filepath.ToSlash(f.Path))] = true
+	}
+	listed := 0
+	_ = filepath.WalkDir(folder, func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.EqualFold(filepath.Ext(file), ".csv") {
+			return nil
+		}
+		if listed++; listed > capturesListed {
+			return fs.SkipAll
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if !known[rel] && flowi.IsCaptureFile(file) {
+			out.Files = append(out.Files, PageFile{Path: rel, Kind: "capture", State: fileFound, Requests: []string{}, Capture: true})
+		}
+		return nil
+	})
 }

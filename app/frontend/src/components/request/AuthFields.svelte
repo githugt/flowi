@@ -3,11 +3,12 @@
   import Dropdown from '../ui/Dropdown.svelte'
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
+  import SecretNote from '../ui/SecretNote.svelte'
   import { choiceOf } from '$lib/request/authchoice'
   import type { AuthField } from '$lib/app/types'
 
   // The parameters of an auth scheme: the one form behind a request's own auth block and a named authentication.
-  let { fields, onparam }: { fields: AuthField[]; onparam: (name: string, value: string) => void } = $props()
+  let { fields, context = '', plainIn, onparam }: { fields: AuthField[]; context?: string; plainIn: string; onparam: (name: string, value: string) => void } = $props()
 </script>
 
 {#each fields as f (f.name)}
@@ -24,6 +25,8 @@
     {#if !f.value && f.emptyNote}<p class="muted-note">{f.emptyNote}</p>{/if}
     {#if f.secret && !f.value && f.suggest}
       <p class="muted-note">Keep it in the vault: <Button variant="link" small onclick={() => onparam(f.name, f.suggest ?? '')}>use {f.suggest}</Button> and Save offers to store its value.</p>
+    {:else if f.secret}
+      <SecretNote value={f.value} field={f.name} {context} use={f.label || f.name} {plainIn} onchange={(v) => onparam(f.name, v)} />
     {/if}
   </div>
 {/each}

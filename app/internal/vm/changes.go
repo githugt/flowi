@@ -94,7 +94,7 @@ func changeGates(r changes.Report, c changes.Counts) []ChangeGate {
 		gates = append(gates, ChangeGate{Level: GateOK, Title: "No credentials in the changes", Detail: "Headers, parameters, bodies, authentication and variables were checked for typed-in keys and tokens."})
 	}
 	if c.Breaks > 0 {
-		gates = append(gates, ChangeGate{Level: GateFail, Title: plural(c.Breaks, "thing") + " that works today would break",
+		gates = append(gates, ChangeGate{Level: GateFail, Title: breakTitle(c.Breaks),
 			Detail: firstFew(breakPlaces(r), "Flows, schedules and requests that use what changed are listed under each item.")})
 	} else {
 		gates = append(gates, ChangeGate{Level: GateOK, Title: "Nothing that works today stops working", Detail: "Checked against every flow, schedule and request that uses a changed item."})
@@ -192,4 +192,12 @@ func StateLabel(s changes.State) string {
 		return "Moved"
 	}
 	return "Changed"
+}
+
+// breakTitle counts what stops working, the verb agreeing with the count ("2 things that work").
+func breakTitle(n int) string {
+	if n == 1 {
+		return "1 thing that works today would break"
+	}
+	return fmt.Sprintf("%d things that work today would break", n)
 }

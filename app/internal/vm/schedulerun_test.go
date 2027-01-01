@@ -4,10 +4,12 @@ package vm_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/githugt/flowi/app/internal/vm"
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
+	flowi "github.com/githugt/flowi/lib"
 )
 
 func startScheduleRunner(t *testing.T, b *vmtest.Backend) (*vm.ScheduleRunner, *uiQueue) {
@@ -45,6 +47,19 @@ func TestScheduleRunner_Start_should_serve_schedules_and_triggers_without_the_re
 	}
 	if up := r.Upcoming(); len(up) != 1 || up[0].Name != "nightly" || r.TriggerAddr() == "" {
 		t.Fatalf("upcoming %+v, triggers on %q", up, r.TriggerAddr())
+	}
+}
+
+func TestScheduleRunner_Start_Given_no_trigger_token_Then_the_note_naming_a_command_is_left_out(t *testing.T) {
+	// Before: the Schedules screen said to make a token with "flowi serve tokens new", above its own New token button.
+	b := &vmtest.Backend{ServeNotes: []string{flowi.NoteNoTriggerToken, "skipped a schedule"}}
+	r, q := startScheduleRunner(t, b)
+
+	r.Start()
+	q.run(1)
+
+	if got := r.Notes(); !slices.Equal(got, []string{"a note", "skipped a schedule"}) {
+		t.Fatalf("notes %v", got)
 	}
 }
 

@@ -3,20 +3,35 @@
   // screen as a tab; the row of the screen in front is marked like the open request in the tree.
   // Before: five of them were icons in a row at the foot of the sidebar and the rest were under ⋯.
   import { app } from '$lib/app/app.svelte'
-  import { areaTitle, toolGroups, toolTone } from '$lib/tree/railtools'
+  import { changesNode } from '$lib/collection/changes'
+  import { areaTitle, CHANGES_TONE, toolGroups, toolTone } from '$lib/tree/railtools'
   import Icon from '../display/Icon.svelte'
 
   const groups = $derived(toolGroups(app.advanced))
+  // Changes are of one collection: the one in front, else the first that is a folder. Before: the only way in was a
+  // chip in the footer that most tabs did not show.
+  const collection = $derived.by(() => {
+    const roots = app.tree?.roots ?? []
+    const found = roots.find((r) => r.id === 'c:' + app.activeCollection) ?? roots.find((r) => r.kind === 'collection' && !r.scratch)
+    return found && { node: changesNode(found.id.slice(2)), label: found.label }
+  })
 </script>
+
+{#snippet row(id: string, label: string, icon: string, tone: string | undefined, tip: string | undefined, tab = label)}
+  <button class="tool" class:on={app.active === id} title={tip} style:--tone={tone} aria-current={app.active === id ? 'page' : undefined} onclick={() => app.openScreen(id, tab)}>
+    <Icon name={icon} size="sm" /><span class="label">{label}</span>
+  </button>
+{/snippet}
 
 {#each groups as g (g.area)}
   <div class="group" role="group" aria-label={g.area}>
     {#if g.area}<div class="name">{g.area}</div>{/if}
     {#each g.tools as t (t.id)}
-      <button class="tool" class:on={app.active === t.id} title={areaTitle(t)} style:--tone={toolTone(t.id)} aria-current={app.active === t.id ? 'page' : undefined} onclick={() => app.openScreen(t.id, t.title)}>
-        <Icon name={t.icon} size="sm" /><span class="label">{t.title}</span>
-      </button>
+      {@render row(t.id, t.title, t.icon, toolTone(t.id), areaTitle(t))}
     {/each}
+    {#if g.area === 'Quality' && collection}
+      {@render row(collection.node, 'Review changes', 'compare', CHANGES_TONE, `Review changes of ${collection.label} before you commit`, `Changes · ${collection.label}`)}
+    {/if}
   </div>
 {/each}
 

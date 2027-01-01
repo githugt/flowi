@@ -1,0 +1,18 @@
+id: 01JA000000000000000000001F
+name: Receive from an SQS queue
+description: Takes one message off the queue flowi-demo, on LocalStack. The keys are LocalStack's throwaway ones.
+versions:
+  "1":
+    async:
+      protocol: sqs
+      server: "{{env.localstack_url}}"
+      channel: flowi-demo
+      receive:
+        count: 1
+        timeout: 10s
+      binding:
+        region: us-east-1
+        auth: explicit
+        access_key_id: test
+        secret_access_key: test
+        wait: "2"

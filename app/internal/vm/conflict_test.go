@@ -137,3 +137,27 @@ func TestMergeDriverInstalled_Given_the_attributes_and_the_config_Then_it_is_ins
 		t.Fatal("the config decides once the line is there")
 	}
 }
+
+// Before: the line was added to whatever .gitattributes led to, and a link there copied that file into the repository.
+func TestInstallMergeDriver_Given_gitattributes_linked_out_of_the_collection_Then_it_is_refused(t *testing.T) {
+	root := t.TempDir()
+	mine := filepath.Join(t.TempDir(), "mine.txt")
+	if err := os.WriteFile(mine, []byte("private\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "flowi.yaml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mine, filepath.Join(root, ".gitattributes")); err != nil {
+		t.Skip("symlinks are not available here:", err)
+	}
+	ran := 0
+	run := func(context.Context, string, ...string) ([]byte, error) { ran++; return nil, nil }
+
+	_, err := vm.InstallMergeDriver(context.Background(), run, root)
+
+	got, _ := os.ReadFile(mine)
+	if err == nil || string(got) != "private\n" || ran != 0 {
+		t.Fatalf("err %v, outside %q, git ran %d times", err, got, ran)
+	}
+}

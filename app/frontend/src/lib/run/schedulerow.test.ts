@@ -39,7 +39,7 @@ describe('the switch and its notice', () => {
     expect(runnerLabel('')).toBe('Schedules off')
   })
   it('tells what is true and what to do, in plain words', () => {
-    expect(SCHEDULES_OFF_NOTICE).toBe('Schedules are off. Turn on the switch to run them while this window is open.')
+    expect(SCHEDULES_OFF_NOTICE).toBe('Schedules are off: nothing will run. Turned on, they run while this window is open.')
   })
 })
 

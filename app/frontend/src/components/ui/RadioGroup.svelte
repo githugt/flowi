@@ -33,7 +33,7 @@
 <fieldset class:row class:boxed {disabled} aria-label={legend ? undefined : label}>
   {#if legend}<legend>{legend}</legend>{/if}
   {#each options as o (o.value)}
-    <label title={o.hint}>
+    <label class="radio" title={o.hint}>
       <input
         type="radio"
         name={`radio-${id}`}

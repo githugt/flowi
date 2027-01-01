@@ -26,12 +26,12 @@ export function Close() {
 }
 
 /**
- * NewToken makes a fresh trigger token and returns it: the only time its
- * value is shown.
+ * NewToken makes a trigger token called name and returns its value: the only time it is shown.
+ * @param {string} name
  * @returns {$CancellablePromise<string>}
  */
-export function NewToken() {
-    return $Call.ByID(2684647822);
+export function NewToken(name) {
+    return $Call.ByID(2684647822, name);
 }
 
 /**
@@ -56,8 +56,18 @@ export function Remove(name) {
 }
 
 /**
- * RunNow runs the schedule's flow once, now, as the Run button does and with the environment and inputs the schedule
- * names, and returns the flow's tree node for the window to open: the run shows there as it goes. It is the run the
+ * RemoveToken removes a token. It returns the problem, "" when done.
+ * @param {string} name
+ * @returns {$CancellablePromise<string>}
+ */
+export function RemoveToken(name) {
+    return $Call.ByID(1320808498, name);
+}
+
+/**
+ * RunNow runs the schedule's notebook or flow once, now. A notebook runs in the background without changing its file
+ * and the row says how it went; the answer is "" since there is nothing to open. A flow runs as the Run button does and
+ * with the environment and inputs the schedule names, and its tree node is returned for the window to open: the run shows there as it goes. It is the run the
  * schedule would make, started by hand; it is saved with the flow's other runs and so becomes the schedule's latest
  * result. A flow that is already running is not started again.
  * @param {string} name
@@ -76,6 +86,16 @@ export function RunNow(name) {
  */
 export function Save(old, sch) {
     return $Call.ByID(2649527216, old, sch);
+}
+
+/**
+ * SetTokenDisabled turns a token off, or on again. It returns the problem, "" when done.
+ * @param {string} name
+ * @param {boolean} disabled
+ * @returns {$CancellablePromise<string>}
+ */
+export function SetTokenDisabled(name, disabled) {
+    return $Call.ByID(2798591552, name, disabled);
 }
 
 /**

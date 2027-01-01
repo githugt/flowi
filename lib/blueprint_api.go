@@ -33,6 +33,9 @@ type BlueprintTarget struct {
 func (fa Blueprints) Find(ref, collection string) (BlueprintTarget, error) {
 	w := fa.w
 
+	if b, ok := blueprint.FindBuiltIn(ref); ok {
+		return BlueprintTarget{Blueprint: b.ID}, nil // shipped with Flowi: in no collection
+	}
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	candidates, err := w.collectionsNamed(collection)
@@ -55,9 +58,13 @@ func (fa Blueprints) Find(ref, collection string) (BlueprintTarget, error) {
 	return BlueprintTarget{}, diagErr(diag.CodeBlueprintAmbiguous, map[string]string{"ref": ref, "count": strconv.Itoa(len(found))})
 }
 
-// Get returns the loaded blueprint.
+// Get returns the loaded blueprint, or the built-in add-on or flow template t names.
 func (fa Blueprints) Get(t BlueprintTarget) (model.Blueprint, error) {
 	w := fa.w
+
+	if b, ok := blueprint.FindBuiltIn(string(t.Blueprint)); ok {
+		return b.Blueprint, nil
+	}
 
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -100,6 +107,9 @@ func (fa Blueprints) SaveSource(t BlueprintTarget, text string) (diag.List, erro
 	if err != nil {
 		return nil, err
 	}
+	if current.File == "" {
+		return nil, builtInReadOnly(current)
+	}
 	edited, diags := w.store.DecodeBlueprint(current.File, current.Path, []byte(text))
 	if !diags.HasErrors() {
 		diags = append(diags, blueprint.Check(edited)...)
@@ -122,6 +132,9 @@ func (fa Blueprints) Delete(t BlueprintTarget) error {
 	bp, err := w.Blueprints().Get(t)
 	if err != nil {
 		return err
+	}
+	if bp.File == "" {
+		return builtInReadOnly(bp)
 	}
 	return w.removeFile(t.Collection, bp.File)
 }
@@ -200,6 +213,10 @@ func (fa Blueprints) NewFlow(t BlueprintTarget, collection model.ID, path string
 	}
 	w.noteOrigin(collection, activityFlow, f.ID, OriginCreated, "from the blueprint "+bp.Name)
 	return FlowTarget{Collection: collection, Flow: f.ID}, nil
+}
+
+func builtInReadOnly(bp model.Blueprint) error {
+	return diagErr(diag.CodeBlueprintUse, map[string]string{"blueprint": bp.Name, "detail": "it is built in, so it has no file to change"})
 }
 
 // flowSuffix is the file suffix of a flow.

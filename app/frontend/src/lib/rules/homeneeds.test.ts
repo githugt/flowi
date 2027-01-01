@@ -15,7 +15,7 @@ vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async 
 
 const item = (patch: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
   id: 'failed:R2', kind: 'failed', level: 'fail', title: 'nightly failed', detail: 'Ran soak in staging, started by schedule nightly, 6 m 12 s.',
-  at: '2026-12-05 03:00', schedule: 'nightly', node: 'f:C1:F1', run: 'R2', env: 'staging', missing: [], ...patch,
+  at: '2026-12-05 03:00', schedule: 'nightly', node: 'f:C1:F1', notebook: '', run: 'R2', env: 'staging', missing: [], ...patch,
 })
 
 const home = () => ({ collections: 1, requests: 3, http: 3, messaging: 0, grpc: 0, datasets: 0, flows: 1, environments: 1, secretVars: 0, schedules: 1, blueprints: 0, overlays: 0, withHooks: 0, tracingOn: false })

@@ -15,4 +15,5 @@
   @keyframes markspin { to { transform: rotate(360deg); } }
   @keyframes markblink { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
+  :global([data-animations='off']) .mark { animation: none; }
 </style>

@@ -16,6 +16,27 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
+ * Changes says what the actions chosen would change in the requests the collection has. Nothing is written.
+ * @returns {$CancellablePromise<$models.ImportChange[]>}
+ */
+export function Changes() {
+    return $Call.ByID(2056343347).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
+ * Drop takes the text of a file dropped on the window, which has a name and no path. It is recognised by both, and used
+ * as pasted text is.
+ * @param {string} name
+ * @param {string} text
+ * @returns {$CancellablePromise<void>}
+ */
+export function Drop(name, text) {
+    return $Call.ByID(2186370651, name, text);
+}
+
+/**
  * Import writes the previewed files. existing is refuse, overwrite or skip;
  * partial imports the rest when some items cannot be imported.
  * @param {string} existing
@@ -65,6 +86,26 @@ export function PreviewPasted(kind, text, node) {
 }
 
 /**
+ * SetAction chooses what is done with a duplicate request of the preview: leave, separate, version, scenario or
+ * overwrite; "" for one at the same path follows the choice for files that exist.
+ * @param {string} rel
+ * @param {string} action
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetAction(rel, action) {
+    return $Call.ByID(713200852, rel, action);
+}
+
+/**
+ * SetActionAll chooses the same action for every duplicate; one it does not fit keeps what it had.
+ * @param {string} action
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetActionAll(action) {
+    return $Call.ByID(2865997935, action);
+}
+
+/**
  * SetCollection chooses the collection the import goes into, at its top.
  * @param {string} id
  * @returns {$CancellablePromise<void>}
@@ -90,6 +131,16 @@ export function SetFile(path) {
  */
 export function SetKind(kind) {
     return $Call.ByID(2129527664, kind);
+}
+
+/**
+ * SetLeftOut leaves a request or flow of the preview out of the import, or takes it back in.
+ * @param {string} rel
+ * @param {boolean} left
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetLeftOut(rel, left) {
+    return $Call.ByID(4030040701, rel, left);
 }
 
 /**
@@ -134,9 +185,19 @@ export function StartOver() {
  */
 export function State() {
     return $Call.ByID(2555709435).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
 }
 
+/**
+ * Undo puts back the requests the last import replaced, and takes away the versions it added.
+ * @returns {$CancellablePromise<void>}
+ */
+export function Undo() {
+    return $Call.ByID(2447045268);
+}
+
 // Private type creation functions
-const $$createType0 = $models.ImportView.createFrom;
+const $$createType0 = $models.ImportChange.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.ImportView.createFrom;

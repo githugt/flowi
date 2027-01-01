@@ -22,7 +22,7 @@ type Run struct {
 	// passing or failing, so it stays out of trends, "last passed" and run counts.
 	Partial bool `json:"partial,omitempty"`
 	// Purpose says why a run was made when it was not to run the flow: "step" (a part of the flow), "debug", "matrix",
-	// "access" or "drift". "" is a run of the flow itself.
+	// "access", "drift", "auth", "load", "test" or "cleanup". "" is a run of the flow itself.
 	Purpose  string        `json:"purpose,omitempty"`
 	Status   string        `json:"status"`
 	Seed     uint64        `json:"seed"`
@@ -40,6 +40,31 @@ type Run struct {
 	Notes    []Note        `json:"notes,omitempty"`
 	Versions []VersionUse  `json:"versions,omitempty"`
 	Aborted  *Abort        `json:"aborted,omitempty"`
+	// Resources are what the run created and asked to have removed (cleanup steps), in the order they were made.
+	Resources []Resource `json:"resources,omitempty"`
+}
+
+// Resource states.
+const (
+	ResourcePending = "pending" // still there: its cleanup has not run, or is kept for later
+	ResourceCleaned = "cleaned"
+	ResourceFailed  = "failed" // the cleanup ran and did not work
+)
+
+// Resource is one thing a run created in a system under test, with the call that removes it.
+type Resource struct {
+	Step  string `json:"step"`            // the cleanup step that registered it
+	Label string `json:"label,omitempty"` // what it is, for a person
+	// Request is the path of the request that removes it, and With the values it is sent with (masked: see Secret).
+	Request string            `json:"request"`
+	With    map[string]string `json:"with,omitempty"`
+	// When is when the run removes it: always, failed or never.
+	When   string `json:"when"`
+	State  string `json:"state"`
+	Detail string `json:"detail,omitempty"` // why the cleanup failed
+	// Secret says a value in With is a secret. A saved report keeps it masked, so the cleanup can only run while the
+	// run is going; a later cleanup cannot send it.
+	Secret bool `json:"secret,omitempty"`
 }
 
 // OutputValue is one declared output of a finished run.

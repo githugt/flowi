@@ -25,30 +25,30 @@ func versionRequest(coll, id, path, name string, v model.RequestVersion) model.R
 	return model.Request{Meta: model.Meta{ID: model.ID(id), Name: name}, Path: path, File: "/" + coll + "/requests/" + path + ".req.yaml", Versions: []model.RequestVersion{v}}
 }
 
-// sidebarCollections are the collections added to the fixture for the sidebar: an identity-checking API with folders,
+// sidebarCollections are the collections added to the fixture for the sidebar: a parcel-shipping API with folders,
 // a messaging and data collection with the other request types, and the Drafts space.
 func sidebarCollections() []model.Collection {
-	hv := model.Collection{
-		Root:     "/hyperverge",
-		Manifest: model.Manifest{Meta: model.Meta{ID: "C-hv", Name: "Hyperverge", Description: "Identity checks: OCR, face match and liveness."}, File: "/hyperverge/flowi.yaml"},
+	parcels := model.Collection{
+		Root:     "/parcels",
+		Manifest: model.Manifest{Meta: model.Meta{ID: "C-par", Name: "Parcel Service", Description: "Shipping labels, rates and tracking."}, File: "/parcels/flowi.yaml"},
 		Folders: []model.Folder{
-			{Dir: "requests/face-match-india", Status: "testing", Tags: []string{"face"}, File: "/hyperverge/requests/face-match-india/_folder.yaml"},
+			{Dir: "requests/international-rates", Status: "testing", Tags: []string{"customs"}, File: "/parcels/requests/international-rates/_folder.yaml"},
 		},
 		Requests: []model.Request{
-			httpRequest("hyperverge", "H-ocr-aadhaar", "ocr/aadhaar", "Read Aadhaar", "POST", "{{env.base_url}}/ocr/aadhaar"),
-			httpRequest("hyperverge", "H-ocr-pan", "ocr/pan", "Read PAN", "POST", "{{env.base_url}}/ocr/pan"),
-			httpRequest("hyperverge", "H-face-match", "face-match-india/match", "Match a face", "POST", "{{env.base_url}}/face/match"),
-			httpRequest("hyperverge", "H-face-deep", "face-match-india/selfie/compare", "Compare to a selfie", "POST", "{{env.base_url}}/face/selfie"),
-			httpRequest("hyperverge", "H-live", "liveness-check/check", "Check liveness", "POST", "{{env.base_url}}/liveness"),
-			httpRequest("hyperverge", "H-valid", "validation-api-india/pan", "Validate a PAN", "GET", "{{env.base_url}}/validate/pan"),
-			httpRequest("hyperverge", "H-token", "token", "Get a token", "POST", "{{env.base_url}}/oauth/token"),
+			httpRequest("parcels", "PS-label", "labels/domestic", "Create a label", "POST", "{{env.base_url}}/labels"),
+			httpRequest("parcels", "PS-return", "labels/return", "Create a return label", "POST", "{{env.base_url}}/labels/return"),
+			httpRequest("parcels", "PS-rate", "international-rates/quote", "Quote a rate", "POST", "{{env.base_url}}/rates/quote"),
+			httpRequest("parcels", "PS-customs", "international-rates/customs/declare", "Declare the contents", "POST", "{{env.base_url}}/customs/declarations"),
+			httpRequest("parcels", "PS-follow", "tracking-updates/follow", "Follow a parcel", "POST", "{{env.base_url}}/tracking/subscriptions"),
+			httpRequest("parcels", "PS-address", "address-check/lookup", "Check an address", "GET", "{{env.base_url}}/address"),
+			httpRequest("parcels", "PS-token", "token", "Get a token", "POST", "{{env.base_url}}/oauth/token"),
 		},
-		Flows: []model.Flow{{Meta: model.Meta{ID: "H-flow", Name: "Onboard", Description: "Reads the document, then matches the face."}, Path: "onboard", File: "/hyperverge/flows/onboard.arazzo.yaml",
-			Nodes: []model.Node{{ID: "read", Type: "request"}, {ID: "match", Type: "request"}, {ID: "done", Type: "log"}}, Tags: []string{"smoke"}}},
+		Flows: []model.Flow{{Meta: model.Meta{ID: "PS-flow", Name: "Ship", Description: "Makes the label, then follows the parcel."}, Path: "ship", File: "/parcels/flows/ship.arazzo.yaml",
+			Nodes: []model.Node{{ID: "label", Type: "request"}, {ID: "follow", Type: "request"}, {ID: "done", Type: "log"}}, Tags: []string{"smoke"}}},
 	}
-	hv.Requests[0].Tags = []string{"ocr"}
-	hv.Requests[0].Versions[0].Docs = "# Read Aadhaar\n\nExtracts the name and number from a photo of the card.\n"
-	hv.Requests[6].Status = "production"
+	parcels.Requests[0].Tags = []string{"labels"}
+	parcels.Requests[0].Versions[0].Docs = "# Create a label\n\nMakes a shipping label for one parcel.\n"
+	parcels.Requests[6].Status = "production"
 
 	msg := model.Collection{
 		Root:     "/messaging",
@@ -80,13 +80,13 @@ func sidebarCollections() []model.Collection {
 		},
 		Flows: []model.Flow{{Meta: model.Meta{ID: "S-flow", Name: "untitled"}, Path: "untitled", File: "/drafts/scratch/flows/untitled.arazzo.yaml", Nodes: []model.Node{{ID: "a", Type: "log"}, {ID: "b", Type: "log"}, {ID: "c", Type: "log"}, {ID: "d", Type: "log"}}}},
 	}
-	return []model.Collection{hv, msg, drafts}
+	return []model.Collection{parcels, msg, drafts}
 }
 
 // sidebarProblems are validation problems on a few of the files above: an unknown key and a status the collection lacks.
 func sidebarProblems() diag.List {
 	return diag.List{
-		diag.New(diag.CodeYAMLUnknownKey, diag.Location{File: "/hyperverge/requests/ocr/pan.req.yaml", Pos: diag.Position{Line: 7, Column: 3}}, map[string]string{"key": "metod"}),
+		diag.New(diag.CodeYAMLUnknownKey, diag.Location{File: "/parcels/requests/labels/return.req.yaml", Pos: diag.Position{Line: 7, Column: 3}}, map[string]string{"key": "metod"}),
 		diag.New(diag.CodeStatusUnknown, diag.Location{File: "/demo/requests/orders/list.req.yaml"}, map[string]string{"status": "blocked", "where": "List orders", "known": "planning, in-development, review, testing, production, needs-design"}),
 	}
 }

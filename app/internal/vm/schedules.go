@@ -3,11 +3,15 @@
 package vm
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/serve/tokens"
 )
 
 // FlowOption is a flow a schedule can run.
@@ -31,11 +35,15 @@ type Schedules struct {
 	ws       *Workspace
 	list     []model.Schedule
 	standing []ScheduleStanding
-	addr     string
-	hasToken bool
-	err      string
-	onChange listeners
-	queue    opQueue
+	// notebooks are those a schedule can run; running are the schedules whose notebook Run now started and has not ended.
+	notebooks []NotebookOption
+	running   map[string]bool
+	addr      string
+	tokens    []flowi.TriggerTokenInfo
+	calls     []flowi.TriggerCall
+	err       string
+	onChange  listeners
+	queue     opQueue
 }
 
 // NewSchedules returns the view-model; call Load.
@@ -57,8 +65,44 @@ func (s *Schedules) Standings() []ScheduleStanding { return s.standing }
 // TriggerAddr is where `flowi serve` listens for HTTP triggers.
 func (s *Schedules) TriggerAddr() string { return s.addr }
 
-// HasToken reports that a trigger token exists. Triggers stay off without one.
-func (s *Schedules) HasToken() bool { return s.hasToken }
+// HasToken reports that a trigger token exists and is on. Triggers are refused without one.
+func (s *Schedules) HasToken() bool {
+	return slices.ContainsFunc(s.tokens, func(t flowi.TriggerTokenInfo) bool { return !t.Disabled && !t.Expired })
+}
+
+// Tokens are the trigger tokens, by name.
+func (s *Schedules) Tokens() []flowi.TriggerTokenInfo { return s.tokens }
+
+// Calls are what the HTTP trigger answered lately, newest first.
+func (s *Schedules) Calls() []flowi.TriggerCall { return s.calls }
+
+// LastCall is when the token called name last started or asked for a run; ok is false when it never did (within what
+// is remembered).
+func (s *Schedules) LastCall(name string) (time.Time, bool) {
+	i := slices.IndexFunc(s.calls, func(c flowi.TriggerCall) bool { return c.Token == name })
+	if i < 0 {
+		return time.Time{}, false
+	}
+	return s.calls[i].At, true
+}
+
+// TokenNote says what limits a token, "" for one that may start anything and never ends.
+func TokenNote(t flowi.TriggerTokenInfo) string {
+	var parts []string
+	if len(t.Flows) > 0 {
+		parts = append(parts, "only "+strings.Join(t.Flows, ", "))
+	}
+	if len(t.Envs) > 0 {
+		parts = append(parts, "in "+strings.Join(t.Envs, ", "))
+	}
+	switch {
+	case t.Expired:
+		parts = append(parts, "expired")
+	case !t.Expires.IsZero():
+		parts = append(parts, "expires "+t.Expires.Local().Format("2 Jan 2006"))
+	}
+	return strings.Join(parts, " · ")
+}
 
 // Err is the last problem, or "".
 func (s *Schedules) Err() string { return s.err }
@@ -101,6 +145,30 @@ func MatchFlowIn(flows []FlowOption, x model.Schedule) int {
 	return at
 }
 
+// DestinationOption is a destination a schedule can tell, with the collection it belongs to: a schedule tells only
+// destinations of its flow's collection.
+type DestinationOption struct {
+	Collection model.ID
+	Name       string
+	Kind       string // as it is written to people: "Slack"
+}
+
+// Destinations are the destinations of every mounted collection.
+func (s *Schedules) Destinations() []DestinationOption {
+	var out []DestinationOption
+	kinds := DestinationKinds()
+	for _, c := range s.ws.Collections() {
+		for _, d := range c.Manifest.Destinations {
+			label := d.Kind
+			if i := slices.IndexFunc(kinds, func(k DestinationKind) bool { return k.Kind == d.Kind }); i >= 0 {
+				label = kinds[i].Short
+			}
+			out = append(out, DestinationOption{Collection: c.Manifest.ID, Name: d.Name, Kind: label})
+		}
+	}
+	return out
+}
+
 // Environments are the environment names of every mounted collection,
 // each once.
 func (s *Schedules) Environments() []string {
@@ -131,16 +199,41 @@ func (s *Schedules) Remove(name string, done func(error)) {
 	s.change(func() error { return s.b.RemoveSchedule(name) }, done)
 }
 
-// NewToken makes a fresh trigger token, replacing any earlier one, and
-// hands it to done. This is the only time the value exists outside the
-// vault: it is not kept here.
-func (s *Schedules) NewToken(done func(token string, err error)) {
+// NewToken makes a trigger token called name and hands its value to done. This is the only time the value exists
+// outside the hash that is kept: it is not held here.
+func (s *Schedules) NewToken(name string, done func(token string, err error)) {
+	name = strings.TrimSpace(name)
+	if err := s.checkTokenName(name); err != nil {
+		done("", err)
+		return
+	}
 	var token string
 	s.change(func() error {
 		var err error
-		token, err = s.b.NewTriggerToken()
+		token, err = s.b.NewTriggerToken(name)
 		return err
 	}, func(err error) { done(token, err) })
+}
+
+// checkTokenName refuses in the screen's words what the library would refuse in the command line's.
+func (s *Schedules) checkTokenName(name string) error {
+	if slices.ContainsFunc(s.tokens, func(t flowi.TriggerTokenInfo) bool { return t.Name == name }) {
+		return fmt.Errorf("there is already a token called %s; pick another name", name)
+	}
+	if name == "default" || tokens.Validate(name, tokens.Scopes{}, 0) != nil {
+		return errors.New("a token name is up to 40 lowercase letters, digits, - and _, starting with a letter or digit (not \"default\")")
+	}
+	return nil
+}
+
+// SetTokenDisabled turns a token off, or on again.
+func (s *Schedules) SetTokenDisabled(name string, disabled bool, done func(error)) {
+	s.change(func() error { return s.b.SetTriggerTokenDisabled(name, disabled) }, done)
+}
+
+// RemoveToken removes a token.
+func (s *Schedules) RemoveToken(name string, done func(error)) {
+	s.change(func() error { return s.b.RemoveTriggerToken(name) }, done)
 }
 
 // change runs act, then reads the state, both off the UI goroutine, shows
@@ -151,20 +244,25 @@ func (s *Schedules) change(act func() error, done func(error)) {
 
 func (s *Schedules) run(act func() error, done func(error), finish func()) {
 	type loaded struct {
+		books    []NotebookOption
 		list     []model.Schedule
 		standing []ScheduleStanding
 		addr     string
-		hasToken bool
+		tokens   []flowi.TriggerTokenInfo
+		calls    []flowi.TriggerCall
 		actErr   error
 		err      error
 	}
 	Run(s.w, func() loaded {
 		actErr := act()
-		has, err := s.b.HasTriggerToken()
+		tokens, err := s.b.TriggerTokens()
+		calls, _ := s.b.TriggerCalls() // a record that cannot be read leaves only the list of calls empty
 		list := s.b.Schedules()
-		return loaded{list, ScheduleStandings(s.b, list, s.b.Collections()), s.b.ServeDefaults().TriggerAddr, has, actErr, err}
+		cols := s.b.Collections()
+		return loaded{NotebookOptionsOf(s.b, cols), list, ScheduleStandings(s.b, list, cols), s.b.ServeDefaults().TriggerAddr, tokens, calls, actErr, err}
 	}, func(l loaded) {
-		s.list, s.standing, s.addr, s.hasToken, s.err = l.list, l.standing, l.addr, l.hasToken, ""
+		s.notebooks = l.books
+		s.list, s.standing, s.addr, s.tokens, s.calls, s.err = l.list, l.standing, l.addr, l.tokens, l.calls, ""
 		switch {
 		case l.actErr != nil:
 			s.err = ErrorText(l.actErr)

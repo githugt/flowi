@@ -1,0 +1,102 @@
+# Environments are made and edited from a terminal: new, set, unset.
+exec flowi workspace mount ./example
+exec flowi env new dev
+stdout '^Created environment dev '
+exec flowi env ls
+stdout '^dev +0 +workspace$'
+
+# A second environment of the same name, or a name that is not a plain name, is refused.
+! exec flowi env new dev
+stderr 'FLW-WRITE-002'
+! exec flowi env new ../escape
+stderr 'FLW-WRITE-002'
+
+# A variable is added, then replaced, and its kind is read as asked.
+exec flowi env set dev retries 3 --type number
+stdout '^Added retries in dev$'
+exec flowi env set dev retries 5 --type number
+stdout '^Set retries in dev$'
+exec flowi env ls --output json
+stdout '"name":"dev","vars":1,"source":"workspace"'
+
+# A value that does not fit its kind, an unknown kind and an unknown environment are refused.
+! exec flowi env set dev retries many --type number
+stderr 'retries'
+! exec flowi env set dev retries 1 --type int
+stderr '--type is string, number, boolean or json'
+! exec flowi env set nowhere retries 1
+stderr 'FLW-REQ-004'
+! exec flowi env set dev '' 1
+stderr 'needs a name'
+
+# A secret is never set or removed here, and the value is not echoed back.
+! exec flowi env set staging password hunter2-not-real
+stderr 'flowi secret set'
+! stderr hunter2-not-real
+! stdout hunter2-not-real
+! exec flowi env unset staging password
+stderr 'is a secret'
+
+# unset removes a variable, and says so when there is none.
+exec flowi env unset dev retries
+stdout '^Removed retries from dev$'
+exec flowi env unset dev retries
+stdout '^dev has no variable retries$'
+! exec flowi env unset nowhere retries
+stderr 'FLW-REQ-004'
+
+# A collection ships an environment: ls lists it as the collection's, and a secret of it has no value.
+exec flowi workspace mount ./tools
+exec flowi env ls
+stdout '^shipped +2 +collection Tools$'
+
+# A variable of a shipped environment is not editable until it is imported.
+! exec flowi env set shipped x 1
+stderr 'flowi env import'
+
+# import names what it copied, never overwrites, and refuses a name the collection does not ship.
+! exec flowi env import nosuch --collection Tools
+stderr 'FLW-REQ-004'
+exec flowi env import --collection Tools
+stdout '^Imported shipped$'
+exec flowi env import --collection Tools
+stdout 'Nothing to import'
+! exec flowi env import --collection Nope
+stderr 'FLW-WS-005'
+exec flowi env ls
+stdout '^shipped +2 +workspace$'
+
+# share writes the workspace environment into the collection with secrets declared and no value.
+exec flowi env set dev base_url https://dev.example.test
+exec flowi env share dev --collection Tools
+stdout '^Wrote .*environments.dev.yaml$'
+exists tools/environments/dev.yaml
+grep 'base_url: https://dev.example.test' tools/environments/dev.yaml
+stdin pw.txt
+exec flowi secret set staging password
+exec flowi env share staging --collection Tools
+grep 'secret: true' tools/environments/staging.yaml
+! grep 'pw-1234567' tools/environments/staging.yaml
+
+# a file already there is kept unless --force is given.
+! exec flowi env share dev --collection Tools
+stderr 'already exists: --force replaces it'
+exec flowi env share dev --collection Tools --force
+stdout '^Wrote '
+! exec flowi env share nowhere --collection Tools
+stderr 'FLW-REQ-004'
+! exec flowi env share dev --collection Nope
+stderr 'FLW-WS-005'
+
+-- tools/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000T1
+name: Tools
+-- tools/environments/shipped.yaml --
+id: 01JA00000000000000000000T2
+vars:
+  base_url: https://shipped.example.test
+  api_key:
+    secret: true
+-- pw.txt --
+pw-1234567

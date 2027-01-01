@@ -41,9 +41,13 @@ type SendOptions struct {
 	PreferVersion string            // use this version if the request has it
 	Save          string            // none | last | per-status; "" uses responses.save
 	With          map[string]string // values for the request's bare names ({{email}}), as templates
-	Hooks         model.HookControl
-	Seed          uint64 // 0 picks a random seed (reported in the result)
-	Overlay       string // name of a flowi overlay to lay over the version; "" sends the version as it is
+	// Expect and Assert are added to the version that is sent, for this send only: the status it is meant to answer
+	// with (a request's expect:) and more checks of the response (its assert: lines). The request is not changed.
+	Expect  string
+	Assert  []string
+	Hooks   model.HookControl
+	Seed    uint64 // 0 picks a random seed (reported in the result)
+	Overlay string // name of a flowi overlay to lay over the version; "" sends the version as it is
 	// OverlayLabel names the overlay a send already has laid on (an editor
 	// sends its working copy, which shows the overlay), so the response is
 	// kept and listed under it. Nothing is applied; Overlay wins if both are set.
@@ -54,6 +58,9 @@ type SendOptions struct {
 	// (Version, or the default) is that base. Flow runs, serve and the CLI
 	// never set it.
 	UseEdit bool
+
+	// literal are values for bare names used exactly as they are (see engine.SendInput.Literal).
+	literal map[string]string
 }
 
 // Find resolves a request reference as users type it: an id, or a
@@ -153,17 +160,22 @@ func (w *Workspace) startSend(ctx context.Context, t RequestTarget, o SendOption
 	if err != nil {
 		return nil, err
 	}
+	// In a collection opened from a run bundle a send is a replay too: the recorded environment, answered from the recording.
+	ro := w.asReplay(t.Collection, RunOptions{Env: o.Env, Seed: o.Seed})
+	o.Env, o.Seed = ro.Env, ro.Seed
 	if err := w.sendable(c, o.Env, sendscope.OfSend(w.Collections().List(), c, r)); err != nil {
 		return nil, err
 	}
-	if err := w.unlockFor(c, o.Env); err != nil {
-		return nil, err
+	if !ro.Offline {
+		if err := w.unlockFor(c, o.Env); err != nil {
+			return nil, err
+		}
 	}
 	in, err := sendInput(c, r, o)
 	if err != nil {
 		return nil, err
 	}
-	deps := w.engineDeps()
+	deps := w.confine(w.engineDeps(), ro, w.runEnviron(c, ro))
 	if !learn {
 		deps.Schemas = nil
 	}
@@ -188,10 +200,27 @@ func sendInput(c model.Collection, r model.Request, o SendOptions) (engine.SendI
 		}
 	}
 	r, pinned := withEditApplied(r, o)
+	r = withExtraChecks(r, o)
 	return engine.SendInput{
 		Collection: c, Request: r, Env: o.Env, PinnedVersion: pinned, PreferVersion: o.PreferVersion,
-		With: o.With, Hooks: o.Hooks, Seed: o.Seed, Save: o.Save, Overlay: overlay,
+		With: o.With, Literal: o.literal, Hooks: o.Hooks, Seed: o.Seed, Save: o.Save, Overlay: overlay,
 	}, nil
+}
+
+// withExtraChecks lays o's Expect and Assert over every version of r, a copy: only one of them is sent, and which is the
+// engine's choice (pinned, preferred or default).
+func withExtraChecks(r model.Request, o SendOptions) model.Request {
+	if o.Expect == "" && len(o.Assert) == 0 {
+		return r
+	}
+	r.Versions = slices.Clone(r.Versions)
+	for i := range r.Versions {
+		if o.Expect != "" {
+			r.Versions[i].Expect = o.Expect
+		}
+		r.Versions[i].Assert = append(slices.Clone(r.Versions[i].Assert), o.Assert...)
+	}
+	return r
 }
 
 // editApplies reports whether a send takes r's dirty edit: o asks for it, the
@@ -224,8 +253,8 @@ func withEditApplied(r model.Request, o SendOptions) (model.Request, string) {
 // not necessarily saved, the way a send would after its pre-hooks: nothing
 // is sent and no hook runs (see engine.PreviewSend). v replaces the saved
 // version with its label. Names that cannot be resolved stay as written.
-// The vault is read, and may prompt, only when includeSecrets asks for the
-// real values.
+// The vault and the secret providers are asked, and may prompt, only when
+// includeSecrets asks for the real values.
 func (fa Sending) Preview(t RequestTarget, v model.RequestVersion, o SendOptions, includeSecrets bool) (engine.Preview, error) {
 	w := fa.w
 
@@ -233,7 +262,10 @@ func (fa Sending) Preview(t RequestTarget, v model.RequestVersion, o SendOptions
 	if err != nil {
 		return engine.Preview{}, err
 	}
-	if includeSecrets {
+	// In a bundle's collection a preview is confined as a send is: the recording's secrets, never the person's.
+	ro := w.asReplay(t.Collection, RunOptions{Env: o.Env, Seed: o.Seed})
+	o.Env, o.Seed = ro.Env, ro.Seed
+	if includeSecrets && !ro.Offline {
 		if err := w.unlockFor(c, o.Env); err != nil {
 			return engine.Preview{}, err
 		}
@@ -249,7 +281,7 @@ func (fa Sending) Preview(t RequestTarget, v model.RequestVersion, o SendOptions
 	if err != nil {
 		return engine.Preview{}, err
 	}
-	return engine.PreviewSend(w.engineDeps(), in, includeSecrets), nil
+	return engine.PreviewSend(w.confine(w.engineDeps(), ro, w.runEnviron(c, ro)), in, includeSecrets), nil
 }
 
 // TestConnection tests the connection of version v of request t, as shown in an editor and not necessarily saved:
@@ -271,6 +303,9 @@ func (fa Sending) TestSavedConnection(ctx context.Context, t RequestTarget, o Se
 }
 
 func (w *Workspace) testConnection(ctx context.Context, t RequestTarget, v *model.RequestVersion, o SendOptions) (engine.Probe, error) {
+	if err := w.refuseInReplay(t.Collection); err != nil {
+		return engine.Probe{}, err
+	}
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return engine.Probe{}, err
@@ -302,6 +337,9 @@ func (w *Workspace) testConnection(ctx context.Context, t RequestTarget, v *mode
 func (fa Sending) GRPCMethods(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) ([]grpcx.Method, error) {
 	w := fa.w
 
+	if err := w.refuseInReplay(t.Collection); err != nil {
+		return nil, err
+	}
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err
@@ -335,6 +373,9 @@ func (fa Sending) GRPCMethods(ctx context.Context, t RequestTarget, v model.Requ
 func (fa Sending) GraphQLSchema(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (graphqlx.Schema, error) {
 	w := fa.w
 
+	if err := w.refuseInReplay(t.Collection); err != nil {
+		return graphqlx.Schema{}, err
+	}
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return graphqlx.Schema{}, err
@@ -370,6 +411,9 @@ func (fa Sending) GraphQLSchema(ctx context.Context, t RequestTarget, v model.Re
 func (fa Sending) OpenConnection(ctx context.Context, t RequestTarget, v model.RequestVersion, o SendOptions) (*engine.Kept, error) {
 	w := fa.w
 
+	if err := w.refuseInReplay(t.Collection); err != nil {
+		return nil, err
+	}
 	c, r, err := w.requestFor(t)
 	if err != nil {
 		return nil, err

@@ -10,6 +10,8 @@ export interface FieldMark {
   line: number
   text: string
   index: number
+  /** The label of the one-click fix that edits this line and sends again; absent when there is none the editor can make. */
+  fix?: string
 }
 
 /** The body line of each rejected field, in the order the diagnosis lists them; null for one that is not in the body or not found in it. */
@@ -24,9 +26,20 @@ export function fieldMarks(d: Diagnosis | null | undefined, bodyText: string): F
   const out: FieldMark[] = []
   d.fields.forEach((f, index) => {
     const line = lines[index]
-    if (line != null) out.push({ line, text: f.message, index })
+    if (line == null) return
+    const fixable = f.fix && fieldFixedBody(f, bodyText) !== null
+    out.push({ line, text: f.message, index, ...(fixable ? { fix: f.fix!.label } : {}) })
   })
   return out
+}
+
+/** Where the marks are, for the sentence under the diagnosis's title: "It is marked on line 4 of your body." Empty when nothing is marked. */
+export function markedWords(lines: (number | null)[]): string {
+  const at = lines.filter((n): n is number => n !== null)
+  if (!at.length) return ''
+  if (at.length === 1) return `It is marked on line ${at[0]} of your body.`
+  const list = at.length === 2 ? `${at[0]} and ${at[1]}` : `${at.slice(0, -1).join(', ')} and ${at[at.length - 1]}`
+  return `They are marked on lines ${list} of your body.`
 }
 
 /** Where a field is, in words, for one the body editor cannot show: "in the query", "in a header", "in the body". */

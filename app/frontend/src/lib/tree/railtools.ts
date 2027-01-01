@@ -2,6 +2,7 @@
 // are named in a menu. One list for both, so the rail is no longer a column of seventeen icons that runs off the window.
 // Before: the folded rail listed every tool as its own icon, with no overflow.
 import { AREAS, areaTitle, screens, type Screen } from '$lib/app/screens'
+import { changesCollection } from '$lib/collection/changes'
 
 export { areaTitle }
 
@@ -48,6 +49,15 @@ export function toolTone(id: string, all: Screen[] = screens): string | undefine
   const at = byArea([...pinned, ...more]).findIndex((s) => s.id === id)
   return at < 0 ? undefined : `var(--ic-${SPECTRUM[at % SPECTRUM.length]})`
 }
+
+/** The colour of "Review changes", which is a row of the Tools section without being a screen of the list. */
+export const CHANGES_TONE = 'var(--ic-green)'
+
+/**
+ * The colour of a tab's icon: the one its row has in the sidebar, so a tool is known by it in both places.
+ * Before: the sidebar's tools were coloured and their tabs grey.
+ */
+export const tabToneOf = (node: string): string | undefined => (changesCollection(node) ? CHANGES_TONE : toolTone(node))
 
 /** A run of the Tools section: an area's name and its tools. */
 export interface ToolGroup {

@@ -1,0 +1,26 @@
+arazzo: 1.1.0
+info:
+  title: housekeeping
+  version: 1.0.0
+sourceDescriptions:
+  - name: flowi
+    url: ../descriptions/requests.openapi.yaml
+    type: openapi
+workflows:
+  - workflowId: housekeeping
+    x-flowi-flow:
+      id: 01JD0000000000000000000022
+      name: Housekeeping
+      nodes:
+        - id: cancel
+          type: request
+          request:
+            id: 01JD0000000000000000000013
+            path: orders/cancel
+          with:
+            orderId: "7"
+        - id: find
+          type: request
+          request:
+            id: 01JD0000000000000000000014
+            path: search

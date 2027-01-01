@@ -602,7 +602,7 @@ func lanes(n model.Node, p string, chain bool) []laneSpec {
 		out = append(out, laneSpec{nodes: nodes, path: path, label: label, port: laneFeed(n, label, len(out))})
 	}
 	switch n.Type {
-	case "parallel":
+	case "parallel", "try":
 		for i, b := range n.Branches {
 			label := b.ID
 			if label == "" {
@@ -775,7 +775,7 @@ func unitKind(n model.Node) string {
 	switch {
 	case n.Type == "request" || n.Type == "subflow":
 		return KindRequest
-	case n.Type == "parallel" || n.Type == "condition" || n.Type == "batch" || n.Type == "run_till":
+	case n.Type == "parallel" || n.Type == "try" || n.Type == "condition" || n.Type == "batch" || n.Type == "run_till":
 		return KindContainer
 	case n.Type == "fetch" || n.Type == "webhook" || len(n.Needs) > 0 || len(n.AfterFailureOf)+len(n.AfterOutcome) > 0 || n.Unlinked || n.Concurrent:
 		return KindAction

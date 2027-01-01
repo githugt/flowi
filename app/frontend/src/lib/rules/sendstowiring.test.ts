@@ -10,8 +10,9 @@ describe('variables you can see', () => {
     expect(editor).not.toContain('SendsTo')
     expect(editor).toContain('<ResolvedAddress {view} />')
     // Inside the bar (.addr), after the address field and before the connection test: no row of its own.
-    expect(editor.indexOf('<ResolvedAddress {view} />')).toBeGreaterThan(editor.indexOf('<div class="url">'))
-    expect(editor.indexOf('<ResolvedAddress {view} />')).toBeLessThan(editor.indexOf('<ConnectionTest {node} info={view.connection} kind="http" />'))
+    // The controls on the address sit inside the field, after the address, and the eye comes first of them.
+    expect(editor.indexOf("{@render tools('http')}")).toBeGreaterThan(editor.indexOf('<div class="url">'))
+    expect(editor.indexOf('<ResolvedAddress {view} />')).toBeLessThan(editor.indexOf('<ConnectionTest {node} info={view.connection} {kind} />'))
     expect(line).toContain('RequestService.SendsTo(view.node)')
     expect(line).toContain('void app.tree')
     expect(line).toContain('if (stale) return')
@@ -61,7 +62,7 @@ describe('variables you can see', () => {
     const card = (await import('../../components/env/VariableCard.svelte?raw')).default as string
 
     expect(card).toContain('RequestService.VariableCard(expr)')
-    expect(card).toContain('SecretsService.Declare(card.environment, card.name, typed)')
+    expect(card).toContain('askSecret({ use: expr, name, fixedName: true, value, forEnv: environment, needsValue: true })')
     expect(card).toContain('RequestService.SetVariable(card.environment, card.name, typed)')
     expect(card).toContain('CollectionService.PlanChain(')
     expect(card).toContain('buildChain(reach')

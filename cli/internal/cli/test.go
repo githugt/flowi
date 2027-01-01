@@ -39,7 +39,8 @@ func newTestCommand(i do.Injector) *cobra.Command {
 			"                  with --fail-undocumented: no run got a status the description does not document.\n" +
 			"                  The statuses come from the runs just made.\n" +
 			"  4. drift        with --drift: every flow is run once more, without learning, and its responses are\n" +
-			"                  compared with the schemas learned before (like `flowi drift`). It sends the requests twice.\n\n" +
+			"                  compared with the schemas learned before (like `flowi drift`). It sends the requests twice, and the flows of\n" +
+			"                  stage 2 do not learn schemas then, so the baseline is the one you committed.\n\n" +
 			"--jobs N runs N flows at once; --fail-fast stops starting flows after the first that does not pass and\n" +
 			"skips the stages after a failed one. --report junit=… and html=… are one file for the whole command, with\n" +
 			"a suite or a section per flow and per stage. A table at the end lists each stage.\n\n" +
@@ -110,6 +111,9 @@ func runTest(cmd *cobra.Command, i do.Injector, f testFlags) error {
 	if err != nil {
 		return err
 	}
+	// Before: the flows stage learned the schemas from the responses it got, so by the time the drift stage compared
+	// them, every change in the API had already been written into the baseline and no drift was ever found.
+	opts.SkipSchemas = opts.SkipSchemas || f.drift
 	t := &testRun{cmd: cmd, i: i, s: s, f: f}
 	perFlow, merged := splitMerged(reports)
 
@@ -120,6 +124,9 @@ func runTest(cmd *cobra.Command, i do.Injector, f testFlags) error {
 	if err != nil {
 		return err
 	}
+	// Before: the flows learned the drifted responses first, widening the schemas the drift stage then compared with,
+	// so a changed API passed. With --drift the flows leave the stored schemas as they are.
+	opts.SkipSchemas = opts.SkipSchemas || f.drift
 	fr := executeFlows(cmd, i, s, targets, opts, perFlow, f.run, true)
 	if fr.err != nil {
 		return fr.err
@@ -273,7 +280,8 @@ func (t *testRun) driftStage(fr flowsRun, targets []flowi.FlowTarget, opts flowi
 	if !t.f.drift {
 		return ExitOK
 	}
-	var drifted []string
+	var drifted, unchecked []string
+	var codes []int
 	for idx, r := range fr.results {
 		if !r.ran || r.err != nil || t.cmd.Context().Err() != nil {
 			continue
@@ -281,21 +289,47 @@ func (t *testRun) driftStage(fr flowsRun, targets []flowi.FlowTarget, opts flowi
 		rep, err := t.s.Workspace.Sending().CheckDrift(t.cmd.Context(), targets[idx], flowi.DriftOptions{Env: opts.Env, Inputs: opts.Inputs, Seed: opts.Seed})
 		if err != nil {
 			t.cmd.PrintErrf("warning: drift check of %s: %s\n", r.path, errorLine(err))
+			unchecked, codes = append(unchecked, r.path), append(codes, ExitSystem)
 			continue
+		}
+		code := statusExitCode(rep.RunStatus)
+		if code != ExitOK {
+			unchecked, codes = append(unchecked, r.path), append(codes, code)
 		}
 		if rep.Has(kinds...) {
 			drifted = append(drifted, r.path)
+		}
+		if code != ExitOK || rep.Has(kinds...) {
 			writeDrift(t.cmd.ErrOrStderr(), rep, kinds)
 		}
 	}
-	if len(drifted) == 0 {
-		t.record(testStage{Name: "drift", Result: stagePassed, Detail: "no response drifted from its learned schema"}, nil)
-		return ExitOK
+	st, code := driftOutcome(drifted, unchecked, codes)
+	var diags []report.Diagnostic
+	if code != ExitOK {
+		diags = []report.Diagnostic{{Code: "FLW-CI-DRIFT", Severity: "error", Message: st.Detail}}
 	}
-	detail := fmt.Sprintf("%d flow(s) drifted: %s", len(drifted), strings.Join(drifted, ", "))
-	t.record(testStage{Name: "drift", Result: stageFailed, Detail: detail, Code: ExitDrift},
-		[]report.Diagnostic{{Code: "FLW-CI-DRIFT", Severity: "error", Message: detail}})
-	return ExitDrift
+	t.record(st, diags)
+	return code
+}
+
+// driftOutcome is the drift stage and its exit code: drift wins, and a flow whose check did not finish (its run did not
+// pass) fails the stage rather than count as clean.
+func driftOutcome(drifted, unchecked []string, codes []int) (testStage, int) {
+	var parts []string
+	if len(drifted) > 0 {
+		parts = append(parts, fmt.Sprintf("%d flow(s) drifted: %s", len(drifted), strings.Join(drifted, ", ")))
+	}
+	if len(unchecked) > 0 {
+		parts = append(parts, fmt.Sprintf("%d flow(s) could not be checked in full: %s", len(unchecked), strings.Join(unchecked, ", ")))
+	}
+	code := ExitDrift
+	switch {
+	case len(parts) == 0:
+		return testStage{Name: "drift", Result: stagePassed, Detail: "no response drifted from its learned schema"}, ExitOK
+	case len(drifted) == 0:
+		code = combineExits(codes)
+	}
+	return testStage{Name: "drift", Result: stageFailed, Detail: strings.Join(parts, "; "), Code: code}, code
 }
 
 func (t *testRun) skipped(name string) {

@@ -23,6 +23,7 @@ type Since struct {
 	Scheduled       int // of Runs, the ones a schedule started
 	ScheduledFailed int
 	FlowsFailed     int  // flows with at least one failed run
+	NotebooksFailed int  // scheduled notebooks with at least one failed run
 	Capped          bool // some flow had more new runs than were read, so the counts are a floor
 	Schedules       int  // the schedules that are on, so "none fired" can be told from "none are set up"
 }
@@ -36,9 +37,15 @@ type SinceChip struct {
 // sinceLooks is how many of a flow's newest runs are read to count what happened since: the library keeps 50 by default.
 const sinceLooks = 50
 
+// SinceBackend is what SinceSummary reads.
+type SinceBackend interface {
+	SavedRunsBackend
+	ScheduledNotebooksBackend
+}
+
 // SinceSummary counts what happened in the flows of cols after `since`. It reads run reports, so call it off the UI
 // goroutine. A report that started in the future of `now` (a clock that went back) is counted: it is still after `since`.
-func SinceSummary(b SavedRunsBackend, cols []model.Collection, schedules []model.Schedule, since, now time.Time) Since {
+func SinceSummary(b SinceBackend, cols []model.Collection, schedules []model.Schedule, since, now time.Time) Since {
 	var out Since
 	for _, sc := range schedules {
 		if !sc.Disabled {
@@ -46,40 +53,62 @@ func SinceSummary(b SavedRunsBackend, cols []model.Collection, schedules []model
 		}
 	}
 	for _, f := range FlowOptionsOf(cols) {
-		runs := b.FlowRuns(flowi.FlowTarget{Collection: f.CollectionID, Flow: f.ID}, sinceLooks)
-		failed := false
-		fresh := 0
-		for _, r := range runs {
-			if !r.Counted() || !r.Started.After(since) {
-				continue
-			}
-			fresh++
-			out.Runs++
-			scheduled := strings.HasPrefix(r.Trigger, "schedule:")
-			if scheduled {
-				out.Scheduled++
-			}
-			last := LastRun{Status: settledStatus(r.Status, r.Started, now)}
-			switch {
-			case last.Bad():
-				out.Failed++
-				failed = true
-				if scheduled {
-					out.ScheduledFailed++
-				}
-			case last.Status == "passed":
-				out.Passed++
-			}
-		}
-		if failed {
+		if out.count(b.FlowRuns(flowi.FlowTarget{Collection: f.CollectionID, Flow: f.ID}, sinceLooks), since, now) {
 			out.FlowsFailed++
 		}
-		// Reports come newest first and are not pruned by age: if every one read is newer than the moment, older ones may be too.
-		if len(runs) == sinceLooks && fresh == len(runs) {
-			out.Capped = true
+	}
+	// A notebook's runs are recorded apart from the flows'. Only the scheduled ones are read, each once.
+	var notebooks []NotebookOption
+	seen := map[NotebookOption]bool{}
+	for _, sc := range schedules {
+		if sc.Notebook == "" {
+			continue
+		}
+		if notebooks == nil {
+			notebooks = NotebookOptionsOf(b, cols)
+		}
+		i := MatchNotebookIn(notebooks, sc)
+		if i < 0 || seen[notebooks[i]] {
+			continue
+		}
+		seen[notebooks[i]] = true
+		if out.count(b.NotebookRuns(notebooks[i].CollectionID, notebooks[i].Name, sinceLooks), since, now) {
+			out.NotebooksFailed++
 		}
 	}
 	return out
+}
+
+// count adds the runs that started after since, newest first, and says whether one of them went wrong.
+func (s *Since) count(runs []flowi.RunSummary, since, now time.Time) (failed bool) {
+	fresh := 0
+	for _, r := range runs {
+		if !r.Counted() || !r.Started.After(since) {
+			continue
+		}
+		fresh++
+		s.Runs++
+		scheduled := strings.HasPrefix(r.Trigger, "schedule:")
+		if scheduled {
+			s.Scheduled++
+		}
+		last := LastRun{Status: settledStatus(r.Status, r.Started, now)}
+		switch {
+		case last.Bad():
+			s.Failed++
+			failed = true
+			if scheduled {
+				s.ScheduledFailed++
+			}
+		case last.Status == "passed":
+			s.Passed++
+		}
+	}
+	// Reports come newest first and are not pruned by age: if every one read is newer than the moment, older ones may be too.
+	if len(runs) == sinceLooks && fresh == len(runs) {
+		s.Capped = true
+	}
+	return failed
 }
 
 // Quiet says nothing ran since: there is nothing to report but that.
@@ -94,6 +123,9 @@ func (s Since) Chips() []SinceChip {
 	}
 	if s.FlowsFailed > 0 {
 		out = append(out, SinceChip{Text: more + plural(s.FlowsFailed, "flow") + " failed", Level: "fail"})
+	}
+	if s.NotebooksFailed > 0 {
+		out = append(out, SinceChip{Text: more + plural(s.NotebooksFailed, "notebook") + " failed", Level: "fail"})
 	}
 	switch {
 	case s.Scheduled > 0:

@@ -30,6 +30,31 @@ describe('verb colours', () => {
   })
 })
 
+describe('verb pills in every theme', () => {
+  // A pill is the verb's colour on a 16% tint of itself over the page or a panel (display/Verb.svelte).
+  // Before: only the stock light and dark were checked; on Nord's panel the DELETE, NATS and MARIADB pills were under 3:1.
+  const mix = (v: string, under: string) => '#' + [1, 3, 5].map((i) => Math.round(0.16 * parseInt(v.slice(i, i + 2), 16) + 0.84 * parseInt(under.slice(i, i + 2), 16)).toString(16).padStart(2, '0')).join('')
+  const light = hexes(lineWith(':root { --v-GET', lightSheet), 'v')
+  const dark = hexes(lineWith(':root { --v-GET', darkSheet), 'v')
+  const themes = [...sheet.matchAll(/^\[data-theme='([a-z-]+)'\][^{\n]*\{([^}]*--panel:[^}]*)\}/gm)].map((m) => ({ name: m[1], body: m[2] }))
+
+  it('reads the themes', () => {
+    expect(themes.map((t) => t.name)).toContain('nord')
+    expect(themes.length).toBeGreaterThan(5)
+  })
+
+  it('reach 3:1 on each theme background and panel', () => {
+    const low = themes.flatMap(({ name, body }) => {
+      const own = hexes(sheet.split('\n').find((l) => l.startsWith(`:root[data-theme='${name}'] { --v-`)) ?? '', 'v')
+      const verbs = { ...(/color-scheme:\s*light/.test(body) ? light : dark), ...own }
+      const unders = [...body.matchAll(/--(?:bg|panel):\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1])
+      return unders.flatMap((bg) => Object.entries(verbs).filter(([, c]) => contrastRatio(c, mix(c, bg)) < 3).map(([n, c]) => `${name} ${n} ${c} on ${bg}`))
+    })
+
+    expect(low).toEqual([])
+  })
+})
+
 describe('the Send button', () => {
   // The label is white (--on-send) on a gradient between two stops per colour choice. Under 4.5:1 is a known gap in
   // the stock colours (a bold 13 px label is not "large text"); the list may not grow, and nothing may fall under 3:1.

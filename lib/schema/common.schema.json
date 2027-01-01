@@ -48,15 +48,22 @@
             "subflow",
             "set",
             "assert",
+            "compare",
+            "probe",
             "fuzz",
             "condition",
             "delay",
             "batch",
             "run_till",
             "parallel",
+            "try",
+            "approve",
             "log",
             "note",
+            "paginate",
             "digest",
+            "report",
+            "cleanup",
             "save",
             "stop",
             "loop_control",
@@ -361,7 +368,25 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200,
-          "description": "fuzz: how many bad bodies to send (default 20)"
+          "description": "fuzz: the most bad bodies to send in all (default 20), not for each field"
+        },
+        "places": {
+          "type": "array",
+          "description": "fuzz: where bad values go. Each place is {path, values, only, skip}: path is owner.email, tags[0] or body; skip leaves it out; values are your own bad values for it (JSON, or text with ${long:5000}, ${repeat:ab:300}, ${nul}, ${crlf}, ${rtl}, ${emoji}), added to the built-in ones or, with only, instead of them",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string" },
+              "values": { "type": "array" },
+              "only": { "type": "boolean" },
+              "skip": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "plan": {
+          "type": "boolean",
+          "description": "fuzz: send nothing, list what would be sent in the step's outputs"
         },
         "expect": {
           "enum": [
@@ -756,6 +781,133 @@
           "if": {
             "properties": {
               "type": {
+                "const": "probe"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "kind",
+              "request"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "idempotent",
+                  "conditional",
+                  "race",
+                  "rate_limit",
+                  "pagination"
+                ]
+              },
+              "validator": {
+                "enum": [
+                  "etag",
+                  "last-modified"
+                ]
+              },
+              "style": {
+                "enum": [
+                  "cursor",
+                  "offset",
+                  "page"
+                ]
+              },
+              "on_fail": {
+                "enum": [
+                  "error",
+                  "warn"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "paginate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "request",
+              "items"
+            ],
+            "properties": {
+              "style": {
+                "enum": [
+                  "cursor",
+                  "offset",
+                  "page"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cleanup"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "request"
+            ],
+            "properties": {
+              "remove_when": {
+                "enum": [
+                  "always",
+                  "failed",
+                  "never"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "report"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "send_when": {
+                "enum": [
+                  "failed",
+                  "passed",
+                  "always"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "request"
               }
             },
@@ -809,6 +961,49 @@
                 ]
               }
             }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "compare"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "a",
+              "b"
+            ],
+            "properties": {
+              "on_fail": {
+                "enum": [
+                  "error",
+                  "warn"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "try"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "branches"
+            ]
           }
         }
       ]

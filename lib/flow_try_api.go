@@ -17,7 +17,6 @@ import (
 	"github.com/githugt/flowi/lib/flowioverlay"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/validate"
-	"github.com/githugt/flowi/lib/vault"
 )
 
 // TryRun is a run of a flow that has no file, in progress. It is what engine.Run is, with the report the engine always
@@ -64,6 +63,7 @@ func (fa Flows) Try(ctx context.Context, collection model.ID, draft model.Flow, 
 	if err != nil {
 		return nil, err
 	}
+	o = w.asReplay(collection, o) // before: a try in a bundle's collection sent for real
 	o = w.withDocumentEnv(collection, o)
 	c = withRequests(w.reaching(c, o.Reach), o.DraftRequests)
 	if _, missing := flowioverlay.Resolve(c.Overlays, o.Overlay, ""); o.Overlay != "" && missing != "" {
@@ -79,17 +79,18 @@ func (fa Flows) Try(ctx context.Context, collection model.ID, draft model.Flow, 
 		return nil, err
 	}
 	environ := w.runEnviron(c, o)
-	if err := w.unlockWith(c, o.Env, environ); err != nil {
-		return nil, err
+	if !o.Offline {
+		if err := w.unlockWith(c, o.Env, environ); err != nil {
+			return nil, err
+		}
 	}
 	dir, err := os.MkdirTemp("", "flowi-try-")
 	if err != nil {
 		return nil, fmt.Errorf("making a folder for the run: %w", err)
 	}
 	in := engine.RunInput{Collection: c, Flow: f, Env: o.Env, PreferVersion: o.PreferVersion, Inputs: o.Inputs, Seed: o.Seed, Grace: o.Grace, Overlay: o.Overlay, Trigger: o.Trigger, Purpose: o.Purpose,
-		Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars}
-	deps := w.engineDeps()
-	deps.Transport, deps.Environ = o.Transport, environ
+		Only: o.Only, Prior: o.Prior, PriorVars: o.PriorVars, ReportOf: o.reportOf}
+	deps := w.confine(w.engineDeps(), o, environ) // Before: a try of a replay could still ask the person's secret providers
 	if len(o.Reach) > 0 {
 		deps.Lookup = reachLookup{Lookup: deps.Lookup, reach: o.Reach}
 	}
@@ -100,8 +101,11 @@ func (fa Flows) Try(ctx context.Context, collection model.ID, draft model.Flow, 
 	deps.CookieStore = nil // the jar is a file in dir: the real one is neither read nor changed
 	deps.Schemas = nil     // a try must not learn or check response schemas: that would move what the links rest on
 	deps.Saved = nil       // and no value it extracts outlives it
-	if len(o.Secrets) > 0 {
-		deps.Vault = vault.New(vault.Options{WorkspaceID: w.Model().ID, Environ: environ}) // as RunFlow: only what the options give
+	if len(o.Kept) > 0 {
+		deps.Saved = engine.NewSaved() // the run's own, holding what the steps left out would have kept
+		for name, v := range o.Kept {
+			deps.Saved.Keep(model.KeepGlobal, "", "", name, v)
+		}
 	}
 	deps.OnRun = func(engine.RunResult) {
 		// The folder is ours (made above) and holds only this run's files. A failure to remove it leaves a temporary

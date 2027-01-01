@@ -22,12 +22,20 @@ export interface ShortcutGroup {
   lines: string[]
 }
 
-/** The shortcut sheet as groups: the window's keys, then the canvas gestures. */
+// Which heading a key of the window goes under; the first that matches, and the window's own for the rest.
+const HEADINGS: [string, RegExp][] = [
+  ['In the sidebar', /sidebar row|in the sidebar/],
+  ['Requests, flows and responses', /request|response|run the flow|section|variable/i],
+]
+
+/** The shortcut sheet as groups: the keys by where they work, then the canvas gestures. */
 export function shortcutGroups(mac: boolean): ShortcutGroup[] {
   const text = shortcutSheet(mac)
   const [window, , canvas] = text.split('\n\n')
+  const heading = (line: string) => HEADINGS.find(([, words]) => words.test(line))?.[0] ?? 'In the window'
+  const keys = window.split('\n')
   return [
-    { title: 'In the window', lines: window.split('\n') },
+    ...['In the window', 'Requests, flows and responses', 'In the sidebar'].map((title) => ({ title, lines: keys.filter((l) => heading(l) === title) })),
     { title: 'On the flow canvas', lines: canvas.split('\n').map((l) => l.replace(/^· /, '')) },
   ]
 }

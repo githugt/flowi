@@ -11,8 +11,8 @@ describe('matchWord', () => {
     ['Login', 'login', TIER.exact],
     ['Login user', 'login', TIER.prefix],
     ['User login', 'login', TIER.wordStart],
-    ['/v1/matchFace', 'face', TIER.wordStart],
-    ['/v1/matchFace', 'match', TIER.wordStart],
+    ['/v1/quoteRate', 'rate', TIER.wordStart],
+    ['/v1/quoteRate', 'quote', TIER.wordStart],
     ['Relogin', 'login', TIER.substring],
     ['Café menu', 'cafe', TIER.prefix],
     ['Login', 'lgn', undefined],
@@ -128,14 +128,14 @@ describe('findAnything groups', () => {
 
 describe('findAnything what is searched', () => {
   const entries: FindEntry[] = [
-    req('r1', 'Match face', { method: 'POST', where: 'Hyperverge / face', tags: ['smoke'], status: 'review', fields: [{ label: 'URL', text: 'https://api.test/v1/matchFace' }, { label: 'Headers', text: 'X-Trace, appid' }] }),
+    req('r1', 'Quote rate', { method: 'POST', where: 'Parcels / rates', tags: ['smoke'], status: 'review', fields: [{ label: 'URL', text: 'https://api.test/v1/quoteRate' }, { label: 'Headers', text: 'X-Trace, appid' }] }),
     { id: 'f1', kind: 'flow', title: 'Onboarding', fields: [{ label: 'Step', text: 'Verify identity' }, { label: 'Step', text: 'Send welcome mail' }], node: 'f1' },
-    { id: 'v1', kind: 'variable', title: 'hv_app_key', detail: 'secret', where: 'staging', node: 'e:s' },
+    { id: 'v1', kind: 'variable', title: 'ps_app_key', detail: 'secret', where: 'staging', node: 'e:s' },
   ]
   const hit = (query: string) => flatHits(findAnything(entries, query))[0]
 
   it('finds a request by the path of its URL and says where it matched', () => {
-    expect(hit('/v1/matchface')?.why).toEqual({ label: 'URL', text: 'https://api.test/v1/matchFace', ranges: [[16, 29]] })
+    expect(hit('/v1/quoterate')?.why).toEqual({ label: 'URL', text: 'https://api.test/v1/quoteRate', ranges: [[16, 29]] })
   })
 
   it('finds a request by a header name, a tag or a status', () => {
@@ -150,21 +150,21 @@ describe('findAnything what is searched', () => {
   })
 
   it('finds a variable by its name and never shows a why for what the row shows already', () => {
-    expect(hit('hv_app')?.entry.id).toBe('v1')
-    expect(hit('hv_app')?.why).toBeUndefined()
-    expect(hit('hv_app')?.title).toEqual([[0, 6]])
+    expect(hit('ps_app')?.entry.id).toBe('v1')
+    expect(hit('ps_app')?.why).toBeUndefined()
+    expect(hit('ps_app')?.title).toEqual([[0, 6]])
   })
 
   it('does not show a why for the method or the place, the row shows them', () => {
     expect(hit('post')?.why).toBeUndefined()
-    expect(hit('hyperverge')?.why).toBeUndefined()
+    expect(hit('parcels')?.why).toBeUndefined()
   })
 
   it('narrows by the sidebar terms, which only requests and flows can answer for tags', () => {
     expect(flatHits(findAnything(entries, 'tag:smoke')).map((h) => h.entry.id)).toEqual(['r1'])
     expect(flatHits(findAnything(entries, 'type:grpc'))).toEqual([])
-    expect(flatHits(findAnything(entries, 'face status:review')).map((h) => h.entry.id)).toEqual(['r1'])
-    expect(flatHits(findAnything(entries, 'in:hyperverge')).map((h) => h.entry.id)).toEqual(['r1'])
+    expect(flatHits(findAnything(entries, 'rate status:review')).map((h) => h.entry.id)).toEqual(['r1'])
+    expect(flatHits(findAnything(entries, 'in:parcels')).map((h) => h.entry.id)).toEqual(['r1'])
   })
 
   it('narrows to the rows the Problems panel lists for has:problems', () => {
@@ -175,13 +175,13 @@ describe('findAnything what is searched', () => {
 describe('previewOf', () => {
   it('says why when the match is not in the row, else what the entry is', () => {
     const entries: FindEntry[] = [
-      req('r1', 'Match face', { fields: [{ label: 'URL', text: 'https://api.test/v1' }] }),
+      req('r1', 'Quote rate', { fields: [{ label: 'URL', text: 'https://api.test/v1' }] }),
       { id: 'f1', kind: 'flow', title: 'Onboarding', node: 'f1', fields: [{ label: 'Step', text: 'a' }, { label: 'Step', text: 'b' }] },
       { id: 's1', kind: 'schedule', title: 'nightly', detail: '0 3 * * *', fields: [{ label: 'Flow', text: 'signup' }] },
       { id: 'v1', kind: 'variable', title: 'region', detail: 'collection variable', where: 'Shop' },
     ]
 
-    expect(previewOf(flatHits(findAnything(entries, 'face'))[0])).toBe('https://api.test/v1')
+    expect(previewOf(flatHits(findAnything(entries, 'rate'))[0])).toBe('https://api.test/v1')
     expect(previewOf(flatHits(findAnything(entries, 'v1'))[0])).toBe('URL: https://api.test/v1')
     expect(previewOf(flatHits(findAnything(entries, 'onboarding'))[0])).toBe('2 steps')
     expect(previewOf(flatHits(findAnything(entries, 'nightly'))[0])).toBe('0 3 * * * · signup')

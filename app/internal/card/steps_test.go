@@ -151,6 +151,16 @@ func TestSummarize_Given_each_other_step_Then_subline_rows_and_ports_follow_the_
 			ports:   []string{"done"},
 		},
 		{name: "note", node: step("n", "note", "text", "remember the cookie"), subline: "remember the cookie", ports: nil},
+		// Before: a Report step had no card of its own, so it drew as an unknown step with no hint of where it reports.
+		{name: "report", node: step("r", "report", "destination", "on-call", "send_when", "failed", "only", "server, timeout"), subline: "on-call", rows: []string{"message: when failed, only server, timeout"}, ports: []string{"done", "fail"}},
+		// Before: a Clean up step had no card of its own, so it did not say which request it sends or when.
+		{name: "probe race", node: step("p", "probe", "kind", "race", "request", "coupons/redeem"), subline: "coupons/redeem", rows: []string{"assert: calls at once"}, ports: []string{"done", "fail"}},
+		{name: "probe no kind", node: step("p", "probe", "request", "coupons/redeem"), subline: "coupons/redeem", rows: []string{"assert: no kind yet"}, ports: []string{"done", "fail"}},
+		{name: "paginate", node: step("p", "paginate", "request", "orders/list", "style", "offset", "size", int64(50), "max_items", int64(500)), subline: "orders/list", rows: []string{"list: offset, 50 a page, max 500"}, ports: []string{"done", "fail"}},
+		{name: "paginate default", node: step("p", "paginate", "request", "orders/list"), subline: "orders/list", rows: []string{"list: cursor"}, ports: []string{"done", "fail"}},
+		{name: "cleanup", node: step("u", "cleanup", "request", "orders/delete", "remove_when", "failed"), subline: "orders/delete", rows: []string{"message: removed when the run fails"}, ports: []string{"done", "fail"}},
+		{name: "cleanup kept", node: step("u", "cleanup", "request", "orders/delete", "remove_when", "never"), subline: "orders/delete", rows: []string{"message: kept in the ledger"}, ports: []string{"done", "fail"}},
+		{name: "report with no destination yet", node: step("r", "report"), subline: "no destination yet", rows: []string{"message: when failed"}, ports: []string{"done", "fail"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

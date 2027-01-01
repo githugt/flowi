@@ -487,3 +487,15 @@ func TestChecks_Coverage_Given_an_undocumented_status_When_measured_Then_the_ope
 		t.Fatalf("view %+v err %v", v, err)
 	}
 }
+
+// Before: a check whose run failed showed "This check passes."
+func TestFlowChecks_Drift_Given_a_run_that_did_not_pass_Then_the_view_says_the_check_is_incomplete(t *testing.T) {
+	flows, v, b := openChecksFlow(t)
+	b.Check.Drift = flowi.DriftReport{Flow: "pair", RunStatus: engine.StatusError}
+
+	got, err := flows.CheckDrift(v.Node, "local", []string{"missing", "changed"}, nil)
+
+	if err != nil || !got.Incomplete || got.Failing {
+		t.Fatalf("drift %+v err %v", got, err)
+	}
+}

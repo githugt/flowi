@@ -1,0 +1,226 @@
+/* The look of the tool screens (Schedules, Destinations, Ledger and the rest): coloured tiles, cards with an edge,
+   pills, stats and rings. Everything is under .tk, the page ToolPage draws, so no other part of the window is touched.
+   Colours come from app.css's tokens, so every theme follows. The class names are those of the approved mockups. */
+.tk { --raise: var(--raised); --on-fill: var(--on-tile); color: var(--text); font-size: var(--fs-md); line-height: 1.45; }
+.tk h2, .tk h3, .tk h4, .tk p { margin: 0; }
+.tk h2 { font-size: calc(var(--fs-md) + 8px); font-weight: var(--fw-bold); letter-spacing: var(--ls-tight); }
+.tk h3 { font-size: calc(var(--fs-md) + 1px); font-weight: var(--fw-bold); }
+.tk h4 { font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: var(--ls-caps); color: var(--muted); }
+.tk small { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.tk b { font-weight: var(--fw-bold); }
+.tk .mono { font-family: var(--mono); font-size: var(--fs-sm); }
+.tk .muted { color: var(--muted); }
+.tk .small { font-size: var(--fs-sm); }
+
+/* Layout */
+.tk .mhead { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.tk .mhead p { color: var(--muted); }
+.tk .row { display: flex; align-items: center; gap: var(--sp-2-5); }
+.tk .row.between { justify-content: space-between; }
+.tk .row.end { justify-content: flex-end; }
+.tk .row.wrap { flex-wrap: wrap; gap: var(--sp-2); }
+.tk .row.foot { margin-top: auto; }
+.tk .col { display: flex; flex-direction: column; gap: var(--sp-2-5); min-width: 0; }
+.tk .grow { flex: 1; min-width: 0; }
+.tk .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.tk .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.tk .split { display: grid; gap: 14px; align-items: start; }
+.tk .s13 { grid-template-columns: 250px minmax(0, 1fr); }
+.tk .s12 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+.tk .s2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tk .s21 { grid-template-columns: minmax(0, 1fr) 260px; }
+
+/* Cards: an edge of colour on the left says what kind of thing it is, or how it is doing (--edge). */
+.tk .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); padding: 14px var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2-5); box-shadow: inset 3px 0 0 var(--edge, transparent); margin: 0; }
+.tk .card.row { flex-direction: row; align-items: center; }
+.tk .card.flush { padding: 0; gap: 0; overflow: hidden; }
+.tk .card.center { align-items: center; text-align: center; }
+/* Lifted with top, not a transform: a transformed card becomes what the fixed menus inside it are placed against.
+   Before: a dropdown in a hovered card opened hundreds of pixels away from its button. */
+.tk .lift { position: relative; top: 0; transition: top var(--t-fast), box-shadow var(--t-fast), border-color var(--t-fast); }
+.tk .lift:hover { top: -2px; border-color: color-mix(in srgb, var(--edge, var(--accent)) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--edge, transparent), var(--elev-2); }
+
+/* Marks */
+.tk .tile { display: inline-grid; place-items: center; flex: none; border-radius: 11px; color: var(--on-fill); background: linear-gradient(145deg, color-mix(in srgb, var(--c) 85%, white), var(--c) 60%, color-mix(in srgb, var(--c) 75%, black)); box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 35%, transparent); }
+.tk .chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 1px 9px; border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: var(--fw-strong); white-space: nowrap; color: color-mix(in srgb, var(--c) 45%, var(--text)); background: color-mix(in srgb, var(--c) 20%, transparent); border: 0; line-height: 1.35; }
+.tk .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.tk .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+.tk .stats.mini { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tk .stat { display: flex; flex-direction: column; }
+.tk .stats .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); padding: var(--sp-2-5) var(--sp-4); }
+.tk .stat b { font-size: calc(var(--fs-md) + 9px); letter-spacing: var(--ls-tight); line-height: 1.25; color: var(--c, var(--text)); }
+.tk .stat span { color: var(--muted); font-size: var(--fs-sm); }
+.tk .stat em { font-style: normal; font-size: var(--fs-xs); color: var(--muted); }
+.tk .ring { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--line) 0); position: relative; }
+.tk .ring::before { content: ''; position: absolute; inset: 13%; border-radius: 50%; background: var(--panel); }
+.tk .ring i { position: relative; font-style: normal; font-weight: var(--fw-bold); font-size: var(--fs-sm); }
+/* .bar, .code and .block name their element: a component inside a tool screen may use the same word for its own part.
+   Before: the replayer's list of calls, whose toolbar is a `.bar`, was squeezed to a 7px line. */
+.tk span.bar { display: block; height: 7px; border-radius: 9px; background: var(--line); overflow: hidden; flex: 1; min-width: 70px; }
+.tk span.bar i { display: block; height: 100%; border-radius: 9px; background: var(--c); }
+.tk .used { display: flex; align-items: center; gap: var(--sp-2-5); }
+.tk .hist { display: inline-flex; gap: 2px; align-items: flex-end; }
+.tk .hist i { width: 5px; height: 18px; border-radius: 2px; background: var(--line); }
+.tk .hist .p { background: var(--c-green); }
+.tk .hist .f { background: var(--fail); }
+
+/* Buttons (Button.svelte): flat, 30px, the main one filled with the accent and lit from under. */
+:root .tk button.secondary, :root .tk button.primary, :root .tk button.ghost, :root .tk button.danger, :root .tk button.stop { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); min-height: 30px; height: 30px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--line); background: var(--raise); box-shadow: none; translate: none; color: var(--text); font-weight: var(--fw-strong); white-space: nowrap; }
+:root .tk button:is(.secondary, .primary, .ghost, .danger, .stop):hover:not(:disabled) { filter: brightness(1.15); }
+:root .tk button.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, white), var(--accent)); color: var(--on-accent); border-color: transparent; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent); }
+:root .tk button.go { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: 30px; min-height: 30px; padding: 0 var(--sp-4); border-radius: 9px; font-weight: var(--fw-strong); }
+:root .tk button.ghost { background: transparent; border-color: transparent; color: var(--accent); }
+:root .tk button.danger { background: color-mix(in srgb, var(--fail) 14%, transparent); border-color: color-mix(in srgb, var(--fail) 40%, transparent); color: color-mix(in srgb, var(--fail) 70%, var(--text)); }
+:root .tk button.stop { background: var(--fail); border-color: transparent; color: var(--on-accent); }
+.tk button svg.ic { position: static; top: 0; }
+.tk .link { background: none; border: 0; padding: 0; color: var(--accent); display: inline-flex; gap: var(--sp-1); align-items: center; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.tk .link.warn { color: var(--c-amber); }
+.tk .dots { background: none; border: 0; border-radius: var(--r-md); padding: 2px var(--sp-2); color: var(--muted); font: inherit; font-size: calc(var(--fs-md) + 3px); cursor: pointer; }
+
+/* Fields */
+.tk input:not([type='checkbox'], [type='radio'], [type='range'], [type='search']), .tk select, .tk .input { box-sizing: border-box; background: var(--chrome); border: 1px solid var(--line); border-radius: 9px; padding: 0 11px; height: 32px; min-width: 0; width: 100%; color: var(--text); font: inherit; }
+.tk textarea { box-sizing: border-box; background: var(--chrome); border: 1px solid var(--line); border-radius: 9px; padding: var(--sp-2) 11px; min-width: 0; width: 100%; color: var(--text); }
+.tk input[type='checkbox'] { width: 16px; height: 16px; flex: none; accent-color: var(--accent); }
+.tk .row > input { width: 220px; }
+.tk .row > input.grow { width: auto; }
+.tk label:not(.search, .check, .inline, .radio) { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+.tk label :is(input, select, .input) { color: var(--text); font-size: var(--fs-md); }
+.tk .line { display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); color: var(--text); font-size: var(--fs-md); }
+.tk .line:last-child { border-bottom: 0; }
+.tk .line.hot { background: color-mix(in srgb, var(--fail) 9%, transparent); }
+.tk details summary { cursor: pointer; color: var(--accent); font-size: var(--fs-sm); }
+.tk details input { margin-top: var(--sp-1-5); }
+
+/* Switch (Toggle.svelte) and choice (Segmented.svelte) */
+.tk .toggle .track { width: 34px; height: 20px; border-radius: var(--r-pill); background: var(--line); box-shadow: inset 0 0 0 1px var(--line); padding: 0 3px; }
+.tk .toggle .knob { width: 14px; height: 14px; background: var(--muted); }
+.tk .toggle.on .track { background: var(--c-green); }
+.tk .toggle.on .knob { background: var(--on-fill); transform: translateX(14px); }
+.tk .seg { display: inline-flex; padding: 2px; border-radius: var(--r-lg); background: var(--chrome); border: 1px solid var(--line); align-self: flex-start; overflow: visible; }
+.tk .seg button, .tk .seg button + button { border: 0; background: none; padding: 3px 11px; height: auto; border-radius: var(--r-md); color: var(--muted); font-weight: var(--fw-strong); font-size: var(--fs-sm); }
+.tk .seg button.on { background: var(--raise); color: var(--text); box-shadow: var(--elev-1); }
+
+/* Picking one of a few */
+.tk .kinds { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-2-5); }
+.tk .kinds.k8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.tk .kind { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: 14px var(--sp-1-5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); font: inherit; font-weight: var(--fw-strong); font-size: var(--fs-sm); color: var(--text); cursor: pointer; transition: transform var(--t-fast); }
+.tk .kind.row { flex-direction: row; padding: var(--sp-2-5); text-align: left; }
+.tk .kind:hover { transform: translateY(-2px); }
+.tk .kind.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--panel)); }
+.tk .banner { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); font-size: var(--fs-sm); margin: 0; border: 0; }
+.tk .banner.ok { background: color-mix(in srgb, var(--c-green) 18%, transparent); }
+.tk .banner.bad { background: color-mix(in srgb, var(--fail) 16%, transparent); }
+.tk .banner.warn { background: var(--warn-t); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.tk .banner.info { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+/* A day of schedules, one lane each */
+.tk .tl-hours, .tk .tl-row { display: grid; grid-template-columns: 240px minmax(0, 1fr) 190px; gap: 14px; align-items: center; padding: 0 var(--sp-4); }
+.tk .tl-hours { padding-top: var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
+.tk .tl-hours div { display: flex; justify-content: space-between; }
+.tk .tl-row { padding-block: 11px; border-top: 1px solid var(--line); }
+.tk .tl-end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }
+.tk .lane { position: relative; height: 30px; border-radius: var(--r-md); background: var(--chrome); display: flex; align-items: center; }
+.tk .lane i { position: absolute; top: 6px; width: 8px; height: 18px; border-radius: var(--r-sm); box-sizing: border-box; }
+.tk .lane i.past { background: var(--c); }
+.tk .lane i.next { border: 2px solid var(--c); opacity: 0.8; }
+.tk .lane .now { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: 0.6; }
+
+/* What a ledger does, as four steps; a numbered step of a setup */
+.tk .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2-5); }
+.tk .steps > div { display: grid; grid-template-columns: auto 1fr; column-gap: var(--sp-2-5); align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); padding: var(--sp-2-5) var(--sp-3); }
+.tk .steps .tile { grid-row: span 2; }
+.tk .floatbar { align-self: center; display: flex; gap: 18px; align-items: center; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r-pill); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-5); box-shadow: var(--elev-3); }
+.tk .step { position: relative; margin-left: var(--sp-4); }
+.tk .step .num { position: absolute; left: -16px; top: 14px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: var(--fw-bold); }
+.tk .step h3 { padding-left: var(--sp-3); }
+
+/* A trace as bars */
+.tk .wf { display: flex; flex-direction: column; gap: 7px; }
+.tk .wf > div { display: grid; grid-template-columns: 130px minmax(0, 1fr) 82px; gap: var(--sp-2-5); align-items: center; font-size: var(--fs-sm); }
+.tk .wf div div { position: relative; height: 12px; }
+.tk .wf i { position: absolute; top: 0; height: 12px; border-radius: var(--r-sm); background: var(--c); }
+.tk .wf em { font-style: normal; color: var(--muted); text-align: right; }
+
+/* Pipeline of blocks, a column chart and the query line */
+.tk .flowline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1-5); }
+.tk .arrow { align-self: center; flex: none; width: 34px; height: 3px; background: linear-gradient(90deg, var(--line), var(--accent)); position: relative; }
+.tk .arrow::after { content: ''; position: absolute; right: 0; top: -4px; border-left: 8px solid var(--accent); border-block: 5.5px solid transparent; }
+.tk .flowline .arrow { width: 22px; }
+.tk button.block { display: flex; gap: var(--sp-2-5); align-items: center; text-align: left; padding: var(--sp-2-5) 14px; border-radius: var(--r-xl); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 14%, var(--panel)); color: var(--text); font: inherit; cursor: pointer; }
+.tk button.block small { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+.tk button.block b { display: block; }
+.tk button.block em { font-style: normal; font-size: var(--fs-xs); background: var(--chrome); border-radius: var(--r-pill); padding: 0 var(--sp-2); }
+.tk button.block.add { border: 2px dashed var(--line); background: none; color: var(--muted); }
+.tk button.block.sel { box-shadow: 0 0 0 2px var(--c); }
+.tk .colchart { display: flex; align-items: flex-end; justify-content: center; gap: 34px; min-height: 170px; }
+.tk .colchart > div { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); min-width: 0; }
+.tk .colchart i { width: 54px; border-radius: var(--r-md) var(--r-md) 2px 2px; background: var(--c); }
+.tk .colchart em { font-style: normal; font-weight: var(--fw-bold); }
+.tk .sql { background: var(--chrome); border-radius: var(--r-lg); padding: var(--sp-2-5) 14px; }
+.tk .sql span { color: var(--accent); font-weight: var(--fw-bold); }
+.tk .num { font-variant-numeric: tabular-nums; }
+.tk .inbar { display: inline-block; height: 6px; margin-left: var(--sp-2-5); border-radius: var(--r-sm); background: var(--accent); opacity: 0.6; }
+
+/* Dropping something in, and the formats that can be read */
+.tk .drop { display: flex; gap: var(--sp-3); align-items: center; justify-content: center; padding: 18px; border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r-2xl); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.tk .drop.big { flex-direction: column; text-align: center; padding: 28px; }
+.tk .drop.big input { max-width: 340px; }
+.tk .drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.tk .srcs { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); }
+:root .tk .srcs :is(span, button) { display: inline-flex; gap: var(--sp-1-5); align-items: center; padding: var(--sp-1) var(--sp-2-5); border-radius: 9px; background: color-mix(in srgb, var(--c) 18%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
+:root .tk .srcs button { height: auto; color: var(--text); font-family: inherit; cursor: pointer; }
+:root .tk .srcs button.sel { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.tk .tree { display: flex; flex-direction: column; }
+.tk .tree label { flex-direction: row; align-items: center; gap: 9px; padding: var(--sp-1-5) var(--sp-1); border-bottom: 1px solid var(--line); color: var(--text); font-size: var(--fs-md); }
+.tk pre.code { background: var(--chrome); border-radius: var(--r-lg); padding: var(--sp-2-5) 14px; white-space: pre-wrap; margin: 0; }
+.tk pre.code span { display: block; }
+
+/* Ways to start, and a cover per collection */
+.tk .action { display: flex; gap: var(--sp-3); align-items: center; text-align: left; padding: 14px; border-radius: var(--r-xl); border: 1px dashed color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 9%, transparent); color: var(--text); font: inherit; cursor: pointer; }
+.tk .action:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
+.tk .action b { display: block; }
+.tk .cover { padding: 0 var(--sp-4) 14px; overflow: hidden; }
+.tk .band { margin: 0 calc(-1 * var(--sp-4)); height: 56px; background: linear-gradient(115deg, var(--c), color-mix(in srgb, var(--c) 45%, var(--panel))); display: flex; justify-content: space-between; align-items: center; padding: 0 var(--sp-4); color: var(--on-fill); font-weight: var(--fw-bold); font-size: calc(var(--fs-md) + 7px); }
+.tk .band .dots { color: var(--on-fill); }
+.tk .cover .stat b { font-size: calc(var(--fs-md) + 5px); color: var(--text); }
+.tk .cover .row { gap: var(--sp-4); }
+
+/* Tables */
+.tk table.matrix { width: 100%; border-collapse: collapse; }
+.tk .matrix th { text-align: left; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--muted); text-transform: uppercase; letter-spacing: var(--ls-caps); padding: var(--sp-2-5) 14px; border-bottom: 1px solid var(--line); }
+.tk .matrix td { padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.tk .matrix tbody tr:last-child td { border-bottom: 0; }
+.tk .matrix tbody tr:hover { background: var(--line); }
+.tk .matrix th .dot { width: 7px; height: 7px; }
+.tk button.cell { display: inline-flex; gap: var(--sp-1); align-items: center; justify-content: center; min-width: 86px; height: 28px; border-radius: var(--r-md); border: 1px solid transparent; background: color-mix(in srgb, var(--c-green) 18%, transparent); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+:root .tk button.cell.no { background: none; border: 1px dashed var(--fail); color: var(--fail); }
+.tk button.cell.na { background: none; color: var(--muted); font-size: var(--fs-xs); cursor: default; }
+.tk button.cell.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Secrets, connections, coverage */
+.tk .omni { display: flex; gap: var(--sp-2-5); align-items: center; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r-xl); padding: var(--sp-2) var(--sp-2-5) var(--sp-2) var(--sp-4); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+.tk .omni input:not([type='checkbox'], [type='range']) { border: 0; background: none; flex: 1; box-shadow: none; }
+.tk .addr { background: var(--chrome); border-radius: 9px; padding: 7px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk .tagrow { display: grid; grid-template-columns: 80px minmax(0, 1fr) 34px; gap: var(--sp-2-5); align-items: center; }
+.tk .tagrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk .tagrow em { font-style: normal; color: var(--muted); text-align: right; }
+.tk .op { gap: var(--sp-2-5); }
+.tk .op .chip { width: 52px; justify-content: center; }
+.tk .op .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (forced-colors: active) {
+  .tk .tile, .tk .chip, .tk .kind.sel, .tk button.cell { border: 1px solid ButtonText; }
+  .tk .lane i, .tk .hist i, .tk span.bar i, .tk .wf i, .tk .colchart i { background: CanvasText; }
+}
+@container (max-width: 900px) {
+  .tk .grid3, .tk .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tk .kinds, .tk .kinds.k8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tk .s12, .tk .s2, .tk .s21, .tk .s13 { grid-template-columns: minmax(0, 1fr); }
+  .tk .tl-hours, .tk .tl-row { grid-template-columns: 160px minmax(0, 1fr) 150px; }
+  .tk .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 620px) {
+  .tk .grid2, .tk .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .tk .tl-hours { display: none; }
+  .tk .tl-row { grid-template-columns: minmax(0, 1fr); }
+}

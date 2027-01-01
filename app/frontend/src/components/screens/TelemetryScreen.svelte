@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import ScreenPage from '../display/ScreenPage.svelte'
   import { onMount } from 'svelte'
   import { WelcomeService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
@@ -21,9 +22,7 @@
 </script>
 
 {#if view}
-  <ScreenPage width={760}>
-    <h2>Usage reporting</h2>
-    <p class="expl">{view.explanation}</p>
+  <ScreenPage width={760} title="Usage reporting" sub="Off unless you turn it on. It never includes URLs, bodies, names, ids, file paths, variable values or secrets, and nothing ties a report to you. Reports are sent only when a telemetry endpoint is set.">
     <div class="levels" role="radiogroup" aria-label="Usage reporting level" use:radiogroup>
       {#each LEVEL_CARDS as c (c.id)}
         <div class="card" class:on={view.level === c.id}>
@@ -31,7 +30,7 @@
             <strong>{c.label}</strong>
             <span class="sum">{c.summary}</span>
           </button>
-          <details>
+          <details use:folding>
             <summary>Show exactly what is sent</summary>
             {#if view.previews[c.id]}<pre>{view.previews[c.id]}</pre>{:else}<p class="none">Nothing.</p>{/if}
           </details>
@@ -43,8 +42,6 @@
 {/if}
 
 <style>
-  h2 { margin: 0 0 var(--sp-2); }
-  .expl { white-space: pre-wrap; line-height: 1.5; }
   .levels { display: flex; flex-direction: column; gap: var(--sp-2-5); margin: var(--sp-3) 0; }
   .card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-1) var(--sp-3) var(--sp-2); }
   .card.on { border-color: var(--accent); background: var(--tint-sel); }

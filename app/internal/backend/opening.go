@@ -3,6 +3,7 @@
 package backend
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"sync"
@@ -174,6 +175,24 @@ func (o *Opening) PreviewSpecUpdate(collection model.ID, name string, data []byt
 	return ws.Specs().PreviewUpdate(collection, name, data)
 }
 
+// SyncSpec is flowi.Specs.Sync.
+func (o *Opening) SyncSpec(collection model.ID, name string, next []byte) (flowi.SpecSync, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.SpecSync{}, err
+	}
+	return ws.Specs().Sync(collection, name, next)
+}
+
+// ApplySpecSync is flowi.Specs.ApplySync.
+func (o *Opening) ApplySpecSync(s flowi.SpecSync, confirmed bool) error {
+	ws, err := o.ready()
+	if err != nil {
+		return err
+	}
+	return ws.Specs().ApplySync(s, confirmed)
+}
+
 // ApplyImport is flowi.Imports.Apply.
 func (o *Opening) ApplyImport(p flowi.ImportPlan, opts flowi.ApplyOptions) error {
 	ws, err := o.ready()
@@ -244,4 +263,221 @@ func (o *Opening) SetCollectionConnections(collection model.ID, conns []model.Co
 		return err
 	}
 	return ws.Settings().SetCollectionConnections(collection, conns, opts)
+}
+
+// SetDestinations is flowi.Collections.SetDestinations.
+func (o *Opening) SetDestinations(collection model.ID, dests []model.Destination, opts flowi.SaveOptions) error {
+	ws, err := o.ready()
+	if err != nil {
+		return err
+	}
+	return ws.Collections().SetDestinations(collection, dests, opts)
+}
+
+// TestDestination is flowi.Sending.TestDestination.
+func (o *Opening) TestDestination(ctx context.Context, collection model.ID, name, env string) (flowi.DestinationTest, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.DestinationTest{}, err
+	}
+	return ws.Sending().TestDestination(ctx, collection, name, env)
+}
+
+// Ledger is flowi.Runs.Ledger.
+func (o *Opening) Ledger(collection model.ID) ([]flowi.LedgerEntry, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return nil, err
+	}
+	return ws.Runs().Ledger(collection)
+}
+
+// CleanUpOnly is flowi.Runs.CleanUpOnly.
+func (o *Opening) CleanUpOnly(ctx context.Context, t flowi.FlowTarget, run string, only []int) (flowi.CleanupResult, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.CleanupResult{}, err
+	}
+	return ws.Runs().CleanUpOnly(ctx, t, run, only)
+}
+
+// WorkbenchChoices is flowi.Responses.WorkbenchChoices; nothing while the workspace is still opening.
+func (o *Opening) WorkbenchChoices() []flowi.WorkbenchChoice {
+	ws, err := o.ready()
+	if err != nil {
+		return nil
+	}
+	return ws.Responses().WorkbenchChoices()
+}
+
+// Ask is flowi.Responses.Ask.
+func (o *Opening) Ask(ctx context.Context, sources []flowi.WorkbenchSource, mode, statement string, limit int) (flowi.WorkbenchResult, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.WorkbenchResult{}, err
+	}
+	return ws.Responses().Ask(ctx, sources, mode, statement, limit)
+}
+
+// Describe is flowi.Responses.Describe.
+func (o *Opening) Describe(sources []flowi.WorkbenchSource) ([]flowi.WorkbenchTable, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return nil, err
+	}
+	return ws.Responses().Describe(sources)
+}
+
+// Build is flowi.Responses.Build.
+func (o *Opening) Build(ctx context.Context, sources []flowi.WorkbenchSource, q flowi.WorkbenchQuestion, limit int) (string, flowi.WorkbenchResult, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return "", flowi.WorkbenchResult{}, err
+	}
+	return ws.Responses().Build(ctx, sources, q, limit)
+}
+
+// NotebookList is flowi.Notebooks.List.
+func (o *Opening) NotebookList(collection model.ID) ([]flowi.NotebookInfo, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return nil, err
+	}
+	return ws.Notebooks().List(collection)
+}
+
+// NotebookRead is flowi.Notebooks.Read.
+func (o *Opening) NotebookRead(collection model.ID, name string) (flowi.NotebookPage, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.NotebookPage{}, err
+	}
+	return ws.Notebooks().Read(collection, name)
+}
+
+// NotebookSave is flowi.Notebooks.Save.
+func (o *Opening) NotebookSave(collection model.ID, name, text string, create bool) error {
+	ws, err := o.ready()
+	if err != nil {
+		return err
+	}
+	return ws.Notebooks().Save(collection, name, text, create)
+}
+
+// NotebookMove is flowi.Notebooks.Move.
+func (o *Opening) NotebookMove(collection model.ID, from, to string) error {
+	ws, err := o.ready()
+	if err != nil {
+		return err
+	}
+	return ws.Notebooks().Move(collection, from, to)
+}
+
+// NotebookDuplicate is flowi.Notebooks.Duplicate.
+func (o *Opening) NotebookDuplicate(collection model.ID, name string) (string, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return "", err
+	}
+	return ws.Notebooks().Duplicate(collection, name)
+}
+
+// NotebookDelete is flowi.Trash.DeleteNotebook: the notebook goes to the trash, not for good.
+func (o *Opening) NotebookDelete(collection model.ID, name string) error {
+	ws, err := o.ready()
+	if err != nil {
+		return err
+	}
+	_, err = ws.Trash().DeleteNotebook(collection, name)
+	return err
+}
+
+// NotebookRun is flowi.Notebooks.RunIn: the blocks of the page text as it is given.
+func (o *Opening) NotebookRun(ctx context.Context, collection model.ID, name, text string, opts flowi.NotebookRunOptions) (flowi.NotebookRun, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.NotebookRun{}, err
+	}
+	return ws.Notebooks().RunIn(ctx, collection, name, text, opts)
+}
+
+// NotebookHTML is flowi.Notebooks.HTML; nothing while the workspace is still opening.
+func (o *Opening) NotebookHTML(name, text string) string {
+	ws, err := o.ready()
+	if err != nil {
+		return ""
+	}
+	return ws.Notebooks().HTML(name, text)
+}
+
+// NotebookPreview is flowi.Notebooks.Preview; an empty page while the workspace is still opening.
+func (o *Opening) NotebookPreview(name, text string) flowi.NotebookPage {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.NotebookPage{Name: name, Text: text}
+	}
+	return ws.Notebooks().Preview(name, text)
+}
+
+// NotebookNeeds is flowi.Notebooks.NeedsIn.
+func (o *Opening) NotebookNeeds(collection model.ID, text, kind, target string, before int) ([]flowi.NotebookNeed, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return nil, err
+	}
+	return ws.Notebooks().NeedsIn(collection, text, kind, target, before)
+}
+
+// NotebookSetBlock is flowi.Notebooks.SetBlockIn.
+func (o *Opening) NotebookSetBlock(text string, index int, e flowi.NotebookBlockEdit) (string, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return "", err
+	}
+	return ws.Notebooks().SetBlockIn(text, index, e)
+}
+
+// NotebookAddStep is flowi.Notebooks.AddStepIn.
+func (o *Opening) NotebookAddStep(collection model.ID, text string, after int, s flowi.NotebookStep) (string, int, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return "", 0, err
+	}
+	return ws.Notebooks().AddStepIn(collection, text, after, s)
+}
+
+// NotebookRemoveBlock is flowi.Notebooks.RemoveBlockIn.
+func (o *Opening) NotebookRemoveBlock(text string, index int) (string, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return "", err
+	}
+	return ws.Notebooks().RemoveBlockIn(text, index)
+}
+
+// NotebookNew is flowi.Notebooks.New.
+func (o *Opening) NotebookNew(collection model.ID, name, title string, style flowi.NotebookStyle, steps []flowi.NotebookStep) (flowi.NotebookPage, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.NotebookPage{}, err
+	}
+	return ws.Notebooks().New(collection, name, title, style, steps)
+}
+
+// NotebookTargets is flowi.Notebooks.Targets.
+func (o *Opening) NotebookTargets(collection model.ID) ([]flowi.NotebookTarget, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return nil, err
+	}
+	return ws.Notebooks().Targets(collection)
+}
+
+// DocsSite is flowi.Exports.DocsOf: the collection as a documentation site, which reads the collection and writes nothing.
+func (o *Opening) DocsSite(collection model.ID, opts flowi.DocsOptions) (flowi.DocSite, error) {
+	ws, err := o.ready()
+	if err != nil {
+		return flowi.DocSite{}, err
+	}
+	return ws.Exports().DocsOf(collection, opts)
 }

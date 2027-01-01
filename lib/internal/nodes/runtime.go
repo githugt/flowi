@@ -119,9 +119,40 @@ type Runtime interface {
 	// CheckSchema checks what an earlier request step received against the
 	// response schema kept for its request.
 	CheckSchema(step string) SchemaCheck
+	// Approve asks a person whether the run goes on (an approve node) and waits for the answer. The reason says why not
+	// when the answer is no: declined, timed out, or nobody was there to ask.
+	Approve(ctx context.Context, a Approval) (approved bool, reason string)
 	// FuzzSubject prepares a request step for fuzzing: its body as it would be sent, and the request-body schema
 	// kept for it. An error says why the request cannot be fuzzed (it has no JSON body).
 	FuzzSubject(ctx context.Context, c RequestCall) (FuzzSubject, error)
+	// Destinations lists the places the run's collection sends reports to (a report step names one).
+	Destinations() []ResolvedDestination
+	// RegisterCleanup records a call that removes something this run created; the run makes it when it ends (see
+	// Cleanup.When). It reports false when the collection has no request with that path.
+	RegisterCleanup(c Cleanup) bool
+	// ResolveRequest finds a request of the run's collection by its path (or id), for a step that names one.
+	ResolveRequest(path string) (model.Ref, bool)
+	// ReadFile reads a file WriteFile wrote ("saved" or "digests"); nil data and no error when there is none yet.
+	ReadFile(dir, name string) ([]byte, error)
+}
+
+// Cleanup is one thing a run asked to have removed. With is rendered when the step ran, so a loop registers one for
+// each item.
+type Cleanup struct {
+	Step, Request, Label, When string
+	With                       map[string]any
+	Headers                    map[string]string
+	// Secret says a value of With is a secret, or there are Headers: it can be sent while the run goes, but not read
+	// back from a report.
+	Secret bool
+}
+
+// ResolvedDestination is a destination with what the run alone can say about it: for a request kind, the request it
+// sends, found among the collection's own. Found is false when no request has that path.
+type ResolvedDestination struct {
+	model.Destination
+	Target model.Ref
+	Found  bool
 }
 
 // FuzzSubject is a request ready to be sent with bad bodies.
@@ -190,9 +221,12 @@ type RequestCall struct {
 	// Open, Over and Close are the node's connection use (see model.RequestCall).
 	Open, Over string
 	// Listen: the opening step subscribes and returns without collecting (see model.RequestCall).
-	Listen  bool
-	Close   bool
-	Hooks   model.HookControl
+	Listen bool
+	Close  bool
+	Hooks  model.HookControl
+	// Removal says the request removes something the run created: an error status fails it unless the request says
+	// what it expects.
+	Removal bool
 	With    map[string]any
 	Headers map[string]string
 	// Outcomes are the step's own outcomes, in place of the version's (see model.RequestCall).

@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -229,28 +231,102 @@ func readEntry(t *testing.T, data []byte, name string) []byte {
 	return nil
 }
 
-// Before: only HTTP was stubbed, so a gRPC, message or database request in a bundle ran against the real network or a
-// local file when the bundle was replayed.
-func TestFirstNonHTTPRequest_should_name_a_request_a_recording_cannot_replace(t *testing.T) {
-	http := model.Request{Meta: model.Meta{Name: "Login"}, Versions: []model.RequestVersion{{Label: "1", Method: "GET", URL: "https://x"}}}
-	tests := []struct {
-		name string
-		req  model.Request
-		want string
-	}{
-		{"http", http, ""},
-		{"grpc", model.Request{Meta: model.Meta{Name: "Call"}, Versions: []model.RequestVersion{{Label: "1", GRPC: &model.GRPC{}}}}, "Call"},
-		{"message", model.Request{Meta: model.Meta{Name: "Listen"}, Versions: []model.RequestVersion{{Label: "1", Async: &model.Async{}}}}, "Listen"},
-		{"database", model.Request{Meta: model.Meta{Name: "Query"}, Versions: []model.RequestVersion{{Label: "1", Dataset: &model.Dataset{}}}}, "Query"},
-		{"data file", model.Request{Meta: model.Meta{Name: "Sheet"}, Versions: []model.RequestVersion{{Label: "1", File: &model.DataFile{}}}}, "Sheet"},
+// csvBundle is a passed run of a flow with one step that queries a data file, written as a bundle.
+func csvBundle(t *testing.T) []byte {
+	t.Helper()
+	dir := copyDir(t, filepath.Join("examples", "user-creation"))
+	files := map[string]string{
+		"data/people.csv":               "name,city\nAda,London\nLuis,Lisbon\n",
+		"requests/data/people.req.yaml": "id: 01JA0000000000000000000099\nname: People\nversions:\n  \"1\":\n    file:\n      format: csv\n      path: data/people.csv\n      query: SELECT name FROM people\n",
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := firstNonHTTPRequest(model.Collection{Requests: []model.Request{http, tt.req}})
+	for name, content := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := newEnv(t).open(t)
+	mustMount(t, w, dir)
+	c := w.Collections().List()[0]
+	target, err := w.Flows().New(c.Manifest.ID, "people-flow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, f, err := w.flowFor(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Nodes = []model.Node{{ID: "read", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "01JA0000000000000000000099", Path: "data/people"}}}}
+	if err := w.Flows().Save(target, f, SaveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	opts := RunOptions{Env: "local"}
+	res := runToEnd(t, w, target, opts)
+	if res.Status != engine.StatusPassed {
+		t.Fatalf("the original run: %s %v", res.Status, res.Diags)
+	}
+	var buf bytes.Buffer
+	if err := w.Runs().WriteBundle(&buf, target, opts, res); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
 
-			if got != tt.want {
-				t.Fatalf("got %q, want %q", got, tt.want)
-			}
-		})
+// Before: a replay failed every step that was not HTTP (and before that, such a bundle was refused whole).
+func TestOpenBundle_Given_a_flow_with_a_data_query_Then_the_replay_answers_it_from_the_recording(t *testing.T) {
+	// Arrange
+	data := csvBundle(t)
+	other := newEnv(t).open(t)
+
+	// Act
+	br, err := other.Runs().OpenBundle(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer br.Close()
+	replay := runToEnd(t, other, br.Target, br.Options)
+
+	// Assert
+	if br.Original.Report.Status != string(engine.StatusPassed) {
+		t.Errorf("the recorded run is there to read: %q", br.Original.Report.Status)
+	}
+	// The bundle has no data file, so the query was not run: the rows are the recorded ones.
+	if replay.Status != engine.StatusPassed || len(replay.Captured) != 1 {
+		t.Fatalf("status %s diags %s captured %d", replay.Status, diagText(replay), len(replay.Captured))
+	}
+	if got, want := replay.Captured[0].Body.Text, br.Original.Captured[0].Body.Text; got != want || !strings.Contains(got, "Ada") {
+		t.Errorf("rows %q, recorded %q", got, want)
+	}
+}
+
+// Before: a try of a flow in a bundle's collection was not a replay, so it sent for real.
+func TestKeepBundle_Given_a_flow_is_tried_in_a_bundles_collection_Then_it_is_a_replay_too(t *testing.T) {
+	// Arrange
+	data := csvBundle(t)
+	other := newEnv(t).open(t)
+	br, err := other.Runs().KeepBundle(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, f, err := other.flowFor(br.Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	try, err := other.Flows().Try(context.Background(), br.Target.Collection, f, RunOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range try.Events() { //nolint:revive // draining the events lets the run end
+	}
+	res := try.Wait()
+
+	// Assert
+	if res.Status != engine.StatusPassed { // there is no data file here to query
+		t.Fatalf("status %s diags %s", res.Status, diagText(res))
 	}
 }

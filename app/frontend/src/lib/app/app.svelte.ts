@@ -1,8 +1,12 @@
 // The window's state. Go owns the documents; this holds the latest view of
 // each one, pushed by events, plus what only the window knows (tabs).
+import { settleEnvironmentSecrets, settleRequestSecrets } from '$lib/secrets/settle'
+import { notebookDrafts } from '$lib/notebooks/drafts.svelte'
+import { WORKBENCH_NODE, forgetWorkbench } from '$lib/collection/workbenchdraft.svelte'
+import type { RunBar } from '$lib/run/runbars'
 import { startVisitTracking, workspaceKey } from '$lib/home/lastvisit'
 import { Events } from '@wailsio/runtime'
-import { noServices, type ServiceState } from './services'
+import { noRecorderCounts, noServices, type ServiceState } from './services'
 import { onEvent } from './events'
 import { forgetNodeUi } from './nodeui'
 import { forgetKeptEditors } from '$lib/request/keptEditors'
@@ -22,10 +26,10 @@ import { changesNode } from '$lib/collection/changes'
 import { needsNote, type NeedsYouItem } from '$lib/home/home'
 import { readDismissedNeeds } from '$lib/home/needsdismissed'
 import type { PastedKind } from '$lib/request/paste'
-import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
-import type { LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
+import { EnvironmentService, FlowService, HooksService, PanelsService, PassphraseService, RecorderService, RequestService, RunnerService, SessionService, SettingsService, SystemService, TrashService, WelcomeService, WorkspaceService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+import type { ApprovalView, LogAppend, EnvState, HooksView, SettingsView, Panels, EnvView, FlowView, HistoryRow, RunOverview, RunFailing, LiveView, RequestView, RunView, SidebarMemory, Tree, TreeNode } from './types'
 import { themeMode } from '$lib/settings/theme'
-import { rememberTheme } from './themecache'
+import { rememberAnimations, rememberTheme } from './themecache'
 import { rememberClosed, takeReopen, type ClosedTab } from './closedtabs'
 import { settle } from './settle'
 import { codeEdits } from '$lib/flow/codeedits.svelte'
@@ -66,6 +70,8 @@ class AppState {
   tree = $state.raw<Tree | null>(null)
   /** What the sidebar remembers for this person: the starred collections and the recently opened requests and flows. */
   sidebar = $state.raw<SidebarMemory>({ favourites: [], recent: [] })
+  /** The questions approve steps of running flows are waiting on, oldest first (the window answers them). */
+  approvals = $state.raw<ApprovalView[]>([])
   /** The open request uses {{env.…}} values and no environment is selected: set by MissingBar, which the chip reads to turn amber. */
   envWanted = $state(false)
   tabs = $state<Tab[]>([])
@@ -75,7 +81,7 @@ class AppState {
   flows = $state<Record<string, FlowView>>({})
   history = $state<Record<string, HistoryRow[]>>({})
   /** The latest runs of each flow as a line, and the slow-step note: from the same event as history. */
-  trends = $state<Record<string, { trend: string; slowNote: string }>>({})
+  trends = $state<Record<string, { trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]>; overview?: RunOverview; failing?: RunFailing }>>({})
   requests = $state<Record<string, RequestView>>({})
   /** The connection each message request keeps open, by tree node (the "live" event). */
   lives = $state<Record<string, LiveView>>({})
@@ -223,6 +229,7 @@ class AppState {
     })
     // The vault is read to see which secrets hold a value, so the answer comes after the event, not with it.
     onEvent('secrets', () => void this.refreshEnvIssues())
+    onEvent('approvals', (data) => (this.approvals = data as ApprovalView[]))
     onEvent('sidebar', (data) => {
       if (!sameRaw(this.sidebar, data)) this.sidebar = data as SidebarMemory
     })
@@ -283,6 +290,10 @@ class AppState {
       const v = data as { state?: string; addr?: string }
       this.services.replayer = { state: v.state ?? 'stopped', addr: v.addr ?? '' }
     })
+    onEvent('recorder', (data) => {
+      const v = data as { state?: string; addr?: string; form?: { upstream?: string }; paused?: boolean; counts?: ServiceState['recorder']['counts'] }
+      this.services.recorder = { state: v.state ?? 'idle', addr: v.addr ?? '', upstream: v.form?.upstream ?? '', paused: !!v.paused, counts: v.counts ?? noRecorderCounts }
+    })
     onEvent('schedules', (data) => {
       const r = (data as { runner?: { state?: string; triggerAddr?: string; upcoming?: unknown[] } }).runner
       this.services.schedules = { state: r?.state ?? 'stopped', triggerAddr: r?.triggerAddr ?? '', upcoming: r?.upcoming?.length ?? 0 }
@@ -310,10 +321,11 @@ class AppState {
       if (this.#closed.accepts(node) && this.flows[node]) this.flows[node].run = run
     })
     onEvent('flowhistory', (data) => {
-      const { node, runs, trend, slowNote } = data as { node: string; runs: HistoryRow[]; trend: string; slowNote: string }
+      const { node, runs, trend, slowNote, bars, steps, overview, failing } = data as { node: string; runs: HistoryRow[]; trend: string; slowNote: string; bars: RunBar[]; steps: Record<string, RunBar[]>; overview?: RunOverview; failing?: RunFailing }
       if (this.#closed.accepts(node)) {
         if (!sameData(this.history[node], runs)) this.history[node] = runs
-        if (!sameData(this.trends[node], { trend, slowNote })) this.trends[node] = { trend, slowNote }
+        const next = { trend, slowNote, bars, steps, overview, failing }
+        if (!sameData(this.trends[node], next)) this.trends[node] = next
       }
     })
     live<SettingsView>('settings', () => SettingsService.State(), (v) => this.applySettings(v), (e) => ui.toast(`Could not load the settings: ${errorText(e)}`, 'error'))
@@ -482,7 +494,7 @@ class AppState {
     try {
       const items = ((await WelcomeService.NeedsYou()))?.items ?? []
       const note = needsNote(items, readDismissedNeeds())
-      if (note) ui.toast(note, 'info', { action: { label: 'Open Home', run: () => this.openScreen('screen:home', 'Home') } })
+      if (note) ui.toast(note, 'warn', { action: { label: 'Open Home', run: () => this.openScreen('screen:home', 'Home') } })
     } catch {
       // a notice on the way in: nothing to tell the person when it cannot be read, Home asks again when it is opened
     }
@@ -546,6 +558,9 @@ class AppState {
     if (a.sendButton && a.sendButton !== 'orange') root.dataset.send = a.sendButton
     else delete root.dataset.send
     root.dataset.view = a.view === 'advanced' ? 'advanced' : 'simple'
+    if (a.animations === false) root.dataset.animations = 'off'
+    else delete root.dataset.animations
+    rememberAnimations(typeof localStorage === 'undefined' ? undefined : localStorage, a.animations !== false)
     if (a.density === 'compact') root.dataset.density = 'compact'
     else delete root.dataset.density
     const family = quoteFamily(a.font ?? '')
@@ -678,7 +693,7 @@ class AppState {
   }
 
   isDirty(id: string): boolean {
-    return !!(this.flows[id]?.dirty || codeEdits.has(id) || this.requests[id]?.dirty || this.envs[id]?.dirty || (id.startsWith('hooks:') && this.hooks[id.slice(6)]?.dirty))
+    return !!(notebookDrafts.isDirty(id) || this.flows[id]?.dirty || codeEdits.has(id) || this.requests[id]?.dirty || this.envs[id]?.dirty || (id.startsWith('hooks:') && this.hooks[id.slice(6)]?.dirty))
   }
 
   /** Closes the tabs of these rows, for an action that moves or deletes their files. */
@@ -827,6 +842,16 @@ class AppState {
   /** Closes a tab, asking first when its document has unsaved edits. */
   async requestClose(node: string) {
     if (node === runnerScreen.id && runner.running) return ui.confirm('Stop the run?', 'Closing this tab cancels the run that is going.', () => void this.close(node), 'Stop and close')
+    if (node === 'screen:record' && this.services.recorder.state === 'review') {
+      // A recording waiting to be reviewed lives in Go, so closing its tab must say what becomes of it. Before: the tab
+      // closed and the recording stayed, so the Record tab opened again on the same review, and an empty one could not be left.
+      const discard = () => {
+        void RecorderService.Discard()
+        void this.close(node)
+      }
+      if (this.services.recorder.counts.requests === 0) return discard()
+      return ui.confirm('Discard this recording?', 'Closing this tab throws away what was recorded. Nothing has been kept in a collection yet.', discard, 'Discard and close', true)
+    }
     if (!this.isDirty(node)) return this.close(node)
     const label = this.tabs.find((t) => t.node === node)?.label ?? 'this tab'
     ui.unsaved(
@@ -862,9 +887,21 @@ class AppState {
     if (this.flows[node]) {
       if (!(await codeEdits.settle(node))) return // typed code with problems stays for the person to fix
       await FlowService.Save(node)
-    } else if (this.requests[node]) await RequestService.Save(node)
-    else if (this.envs[node]) await EnvironmentService.Save(node)
+    } else if (this.requests[node]) {
+      if (!this.requests[node].inScratch && !(await settleRequestSecrets(node))) return
+      await RequestService.Save(node)
+    }
+    else if (this.envs[node]) {
+      if (await settleEnvironmentSecrets(node)) await EnvironmentService.Save(node)
+    }
     else if (node.startsWith('hooks:')) await HooksService.Save(node.slice(6))
+    else if (notebookDrafts.has(node)) {
+      try {
+        await notebookDrafts.save(node)
+      } catch (e) {
+        ui.toast(`Not saved: ${errorText(e)}`, 'error')
+      }
+    }
   }
 
   /** The documents whose tab was closed, newest first (Ctrl+Shift+T). */
@@ -886,8 +923,10 @@ class AppState {
     this.tabs.splice(i, 1)
     this.#prune()
     if (node === runnerScreen.id) runner.forget()
+    if (node === WORKBENCH_NODE) forgetWorkbench()
     this.#closed.close(node)
     forgetNodeUi(node)
+    notebookDrafts.forget(node)
     forgetKeptEditors(node + ':')
     if (node.startsWith('hooks:')) {
       const request = node.slice('hooks:'.length)

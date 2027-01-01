@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,9 @@ type SpecOverlays interface {
 	ApplySpecOverlay(p flowi.OverlayPlan, chosen []int) error
 	KeptSpecs(collection model.ID) ([]flowi.KeptSpec, error)
 	PreviewSpecUpdate(collection model.ID, name string, data []byte) (flowi.ImportPlan, error)
+	// SyncSpec says what a newer version of the kept spec name changes and reaches; ApplySpecSync writes it.
+	SyncSpec(collection model.ID, name string, next []byte) (flowi.SpecSync, error)
+	ApplySpecSync(s flowi.SpecSync, confirmed bool) error
 	ApplyImport(p flowi.ImportPlan, o flowi.ApplyOptions) error
 	SpecTexts(collection model.ID, name string) ([]flowi.SpecText, error)
 	SetSpecText(collection model.ID, name, item, field, value string) error
@@ -190,7 +194,7 @@ type KeptSpecView struct {
 	Overlays []string `json:"overlays"` // relative to the collection, in the order they apply, the edits last
 }
 
-// SpecUpdateView is the preview of Update from spec.
+// SpecUpdateView is the preview of Update from spec, and what Check for changes shows.
 type SpecUpdateView struct {
 	Spec    string   `json:"spec"`
 	Added   []string `json:"added"`   // files the update adds
@@ -200,11 +204,8 @@ type SpecUpdateView struct {
 	// Source is what the preview is of: "" for the kept copy, else the file or address of the newer spec. Update
 	// passes it back, and is refused if it is not what was previewed.
 	Source string `json:"source"`
-	// Checked says Breakages were worked out: a newer spec was read and compared with what the flows read. The
-	// kept copy changes nothing, so there is nothing to check.
-	Checked bool `json:"checked"`
-	// Breakages are the flows, hooks and checks the new spec would break (a removed request still in use among them).
-	Breakages []BreakageView `json:"breakages"`
+	// Review is what the newer spec changes in the API and what each change reaches in the collection.
+	Review SpecReviewView `json:"review"`
 }
 
 // pendingSpecUpdate is the last previewed update, applied by ApplySpecUpdate.
@@ -212,6 +213,7 @@ type pendingSpecUpdate struct {
 	collection, name string
 	source           string // what was previewed, as the person gave it
 	plan             flowi.ImportPlan
+	sync             *flowi.SpecSync // the comparison with a newer spec; nil for the kept copy
 }
 
 // KeptSpecs lists the specs kept in a collection.
@@ -240,45 +242,69 @@ func (s *ManagerService) KeptSpecs(collection string) ([]KeptSpecView, error) {
 // PreviewSpecUpdate previews importing the kept spec name again: from the
 // kept copy when source is "", else from a newer document at source (a
 // file or an http(s) URL), which then becomes the kept copy. For a newer
-// spec the preview also says what it would break in the collection's flows.
+// spec the preview is a review: what changes in the API, which of it breaks a
+// caller, and what each change reaches in the collection's requests and flows.
 func (s *ManagerService) PreviewSpecUpdate(collection, name, source string) (SpecUpdateView, error) {
+	v, p, err := s.review(collection, name, source)
+	if err != nil {
+		return SpecUpdateView{}, err
+	}
+	s.app.actor.Do(func() { s.pending = p })
+	return v, nil
+}
+
+// CheckSpecChanges is the review of a newer spec and nothing more: it prepares nothing to write, so it can be shown
+// to anyone who may only look. Update from spec begins the same way.
+func (s *ManagerService) CheckSpecChanges(collection, name, source string) (SpecUpdateView, error) {
+	if strings.TrimSpace(source) == "" {
+		return SpecUpdateView{}, errors.New("choose the newer spec to compare with")
+	}
+	v, _, err := s.review(collection, name, source)
+	return v, err
+}
+
+// review reads the newer spec (or the kept copy, for ""), compares it with the kept one and plans the update.
+func (s *ManagerService) review(collection, name, source string) (SpecUpdateView, *pendingSpecUpdate, error) {
 	if s.app.specs == nil {
-		return SpecUpdateView{}, errNoSpecs
+		return SpecUpdateView{}, nil, errNoSpecs
 	}
 	source = strings.TrimSpace(source)
 	data, err := readSource(source)
 	if err != nil {
-		return SpecUpdateView{}, err
+		return SpecUpdateView{}, nil, err
 	}
-	plan, err := s.app.specs.PreviewSpecUpdate(model.ID(collection), name, data) // reads and parses the spec: off the actor
-	if err == nil {
-		s.app.actor.Do(func() { s.pending = &pendingSpecUpdate{collection: collection, name: name, source: source, plan: plan} })
-	}
-	if err != nil {
-		return SpecUpdateView{}, fmt.Errorf("previewing the update: %w", err)
-	}
-	v := specUpdateView(name, plan)
-	v.Source = source
-	if len(data) > 0 {
-		// Before: "Spec change" (what breaks) and "Update from spec" (what files change) were two previews, so an
-		// update could be applied without seeing the breakages. The same document is checked here.
-		res, err := s.app.backend.ImpactAgainst(model.ID(collection), name, data)
-		if err != nil {
-			v.Notes = append(v.Notes, "Could not check what the update would break: "+vm.ErrorText(err))
-		} else {
-			v.Checked, v.Breakages = true, breakagesOf(res)
+	p := &pendingSpecUpdate{collection: collection, name: name, source: source}
+	var v SpecUpdateView
+	if source == "" {
+		// Reads and parses the spec: off the actor. The kept copy is not compared with anything.
+		if p.plan, err = s.app.specs.PreviewSpecUpdate(model.ID(collection), name, nil); err != nil {
+			return SpecUpdateView{}, nil, fmt.Errorf("previewing the update: %w", err)
 		}
+		v = specUpdateView(name, p.plan)
+		v.Review = keptCopyReview(name, p.plan)
+	} else {
+		// Before: "Spec change" (what breaks) and "Update from spec" (what files change) were two previews, and neither
+		// said which change breaks a caller or what it reaches. One comparison gives both.
+		sync, err := s.app.specs.SyncSpec(model.ID(collection), name, data)
+		if err != nil {
+			return SpecUpdateView{}, nil, fmt.Errorf("previewing the update: %w", err)
+		}
+		p.plan, p.sync = sync.Plan, &sync
+		v = specUpdateView(name, p.plan)
+		v.Review = reviewOf(name, source, sync)
 	}
-	return v, nil
+	v.Source = source
+	return v, p, nil
 }
 
 // ApplySpecUpdate applies the update last previewed for the spec, replacing
 // the files it rewrites (requests are merged with their edits). source is the
 // one the preview was of: an update never applies a different document than the
-// one the person looked at.
-func (s *ManagerService) ApplySpecUpdate(collection, name, source string) error {
+// one the person looked at. A newer spec with breaking changes is applied only
+// when confirmed says the person read them.
+func (s *ManagerService) ApplySpecUpdate(collection, name, source string, confirmed bool) error {
 	var err error
-	var plan flowi.ImportPlan
+	var pending *pendingSpecUpdate
 	s.app.actor.Do(func() {
 		p := s.pending
 		switch {
@@ -288,12 +314,17 @@ func (s *ManagerService) ApplySpecUpdate(collection, name, source string) error 
 		case p.source != strings.TrimSpace(source):
 			err = errors.New("the source is not the one previewed: preview the update again")
 			return
+		case p.sync != nil && p.sync.Breaking > 0 && !confirmed:
+			err = errors.New("the newer spec has breaking changes: confirm that you have read them first")
+			return
 		}
 		s.pending = nil
-		plan = p.plan
+		pending = p
 	})
-	if err == nil {
-		err = s.app.specs.ApplyImport(plan, flowi.ApplyOptions{Overwrite: true}) // writes the files: off the actor
+	if err == nil && pending.sync != nil {
+		err = s.app.specs.ApplySpecSync(*pending.sync, true) // writes the files: off the actor
+	} else if err == nil {
+		err = s.app.specs.ApplyImport(pending.plan, flowi.ApplyOptions{Overwrite: true})
 	}
 	if err != nil {
 		return fmt.Errorf("updating from the spec: %w", err)
@@ -311,7 +342,7 @@ func readSource(source string) ([]byte, error) {
 		defer cancel()
 		data, _, err := flowi.FetchImportSource(ctx, source)
 		if err != nil {
-			return nil, fmt.Errorf("downloading %s: %w", source, err)
+			return nil, fmt.Errorf("downloading %s: %w", redactedAddress(source), err)
 		}
 		return data, nil
 	}
@@ -322,8 +353,17 @@ func readSource(source string) ([]byte, error) {
 	return data, nil
 }
 
+// redactedAddress is an address as it can be shown: a password in it is hidden.
+func redactedAddress(source string) string {
+	u, err := url.Parse(source)
+	if err != nil {
+		return "the address"
+	}
+	return u.Redacted()
+}
+
 func specUpdateView(name string, plan flowi.ImportPlan) SpecUpdateView {
-	v := SpecUpdateView{Spec: name, Added: []string{}, Changed: []string{}, Removed: []string{}, Notes: []string{}, Breakages: []BreakageView{}}
+	v := SpecUpdateView{Spec: name, Added: []string{}, Changed: []string{}, Removed: []string{}, Notes: []string{}, Review: SpecReviewView{Changes: []SpecChangeItemView{}, Summary: []SpecSummaryRowView{}}}
 	for _, f := range plan.Files {
 		switch {
 		case f.Same:

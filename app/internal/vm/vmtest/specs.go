@@ -47,6 +47,11 @@ func (f *Backend) ExportItems(model.ID) ([]flowi.ExportItem, error) {
 	return f.Check.Exports, f.Check.Err
 }
 
+func (f *Backend) ExportK6(model.ID, model.Flow) (flowi.K6Export, error) {
+	f.record("ExportK6")
+	return flowi.K6Export{}, nil
+}
+
 func (f *Backend) ExportDescription(collection model.ID, id string) ([]byte, error) {
 	f.record("ExportDescription " + string(collection) + " " + id)
 	text, ok := f.Check.Exported[id]

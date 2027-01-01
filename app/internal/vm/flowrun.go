@@ -61,8 +61,9 @@ type FlowRun struct {
 	// seed is a saved run a part run reads in place of this window's results, while RunPartEditedFrom starts one.
 	seed        *flowi.RunDetail
 	err         string
-	hold        bool     // skipped steps keep what the last run gave them
-	breaks      []string // steps to pause before when debugging; not saved in the file
+	hold        bool              // skipped steps keep what the last run gave them
+	breaks      []string          // steps to pause before when debugging; not saved in the file
+	conds       map[string]string // a breakpoint's condition by step: it pauses only when that is true
 	dbg         *debugSession
 	paused      string // the step a debug session waits before
 	onStatus    []func(node, status string)
@@ -181,6 +182,9 @@ func (r *FlowRun) Detail(node string) (NodeDetail, bool) {
 // A run that is not the debug session's own ends the session: Run pressed while paused used to start a whole run and
 // then pause again at the next breakpoint, with the session's parts out of step with the results.
 func (r *FlowRun) Run(env string, inputs map[string]string) {
+	if r.held() != nil {
+		return // the run is in progress, held by the debugger
+	}
 	r.dbg, r.paused = nil, ""
 	r.start(env, inputs, nil, "", nil)
 }
@@ -191,7 +195,7 @@ func (r *FlowRun) Run(env string, inputs map[string]string) {
 // not in the flow.
 func (r *FlowRun) RunPart(env string, inputs map[string]string, node string, scope RunScope) bool {
 	only, ok := PartialNodes(r.doc.Draft().Nodes, node, scope)
-	if !ok {
+	if !ok || r.held() != nil {
 		return false
 	}
 	r.dbg, r.paused = nil, "" // a part run by hand ends a debug session, as Run does
@@ -205,7 +209,7 @@ func (r *FlowRun) RunPart(env string, inputs map[string]string, node string, sco
 // an edit is never taken for a green run of the flow itself.
 func (r *FlowRun) RunPartEdited(env string, inputs map[string]string, node string, scope RunScope, edits map[string]string) bool {
 	only, ok := PartialNodes(r.doc.Draft().Nodes, node, scope)
-	if !ok {
+	if !ok || r.held() != nil {
 		return false
 	}
 	r.dbg, r.paused = nil, ""
@@ -244,6 +248,9 @@ func (r *FlowRun) begin(env string, inputs map[string]string, only []string, pur
 	}
 	if r.dbg != nil {
 		opts.Seed = r.dbg.seed
+		if r.breaksInside() {
+			opts.Before = r.dbg.gate.before
+		}
 	}
 	r.applySkips(&opts) // before the results are cleared: a hold reads the last run's
 	if only != nil {
@@ -372,7 +379,7 @@ func (r *FlowRun) execute(ctx context.Context, t flowi.FlowTarget, o flowi.RunOp
 // startsOrWaits tells the events that must reach the screen at once: the run may now stay quiet for a long time.
 func startsOrWaits(e engine.Event) bool {
 	switch e.(type) {
-	case engine.NodeStarted, engine.AuthPrompted:
+	case engine.NodeStarted, engine.AuthPrompted, engine.StepHeld:
 		return true
 	}
 	return false
@@ -451,6 +458,8 @@ func (r *FlowRun) applyOne(e engine.Event) (hooked bool) {
 		r.applyRunStarted(ev)
 	case engine.NodeStarted:
 		r.applyNodeStarted(ev)
+	case engine.StepHeld:
+		r.applyHeld(ev)
 	case engine.AuthPrompted:
 		for _, f := range r.onPrompt {
 			f(ev)
@@ -607,6 +616,8 @@ func (o ownership) concerns(e engine.Event) bool {
 		node, path, depth = ev.Node, ev.Path, ev.Depth
 	case engine.NodeFinished:
 		node, path, depth = ev.Node, ev.Path, ev.Depth
+	case engine.StepHeld:
+		return true // only the flow's own steps are held
 	case engine.RecordCaptured:
 		node, path, depth = ev.Node, ev.Path, ev.Depth
 	case engine.HookFinished:

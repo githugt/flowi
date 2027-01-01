@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/serve/runs"
 )
 
@@ -25,9 +26,10 @@ const (
 	statusCancelled = "cancelled"
 )
 
-// hookProblem says what is wrong with an on_failure / on_success value, "" when it is fine or empty.
+// hookProblem says what is wrong with an on_failure / on_success value, "" when it is fine or empty. A value is the
+// name of a destination of the flow's collection, or (from before destinations) an address or env:NAME.
 func hookProblem(v string) string {
-	if v == "" {
+	if v == "" || model.IsDestinationName(v) {
 		return ""
 	}
 	if name, ok := strings.CutPrefix(v, envPrefix); ok {
@@ -38,17 +40,27 @@ func hookProblem(v string) string {
 	}
 	u, err := url.Parse(v)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "must be an http or https address, or env:NAME to read it from an environment variable"
+		return "must be the name of a destination, an http or https address, or env:NAME to read it from an environment variable"
 	}
 	return ""
 }
 
 // Alert is what an alert tells: a schedule's run ended.
 type Alert struct {
-	Schedule string
-	Flow     string
-	Env      string
-	Record   runs.Record
+	Schedule   string
+	Flow       string
+	Notebook   string // set, and Flow empty, for a schedule that runs a notebook
+	Collection string // as the schedule names it; "" for any
+	Env        string
+	Record     runs.Record
+}
+
+// Ran names what the schedule runs, "flow <path>" or "notebook <name>".
+func (a Alert) Ran() string {
+	if a.Notebook != "" {
+		return "notebook " + a.Notebook
+	}
+	return "flow " + a.Flow
 }
 
 // alertText is the one message an alert carries: what ran, how it ended, the first reasons and the run's id.
@@ -58,7 +70,7 @@ func alertText(a Alert) string {
 	if a.Env != "" {
 		env = " in " + a.Env
 	}
-	text := fmt.Sprintf("Flowi: schedule %s (flow %s)%s %s", a.Schedule, a.Flow, env, a.Record.Status)
+	text := fmt.Sprintf("Flowi: schedule %s (%s)%s %s", a.Schedule, a.Ran(), env, a.Record.Status)
 	msgs := a.Record.Messages
 	for i, m := range msgs {
 		if i == 3 {

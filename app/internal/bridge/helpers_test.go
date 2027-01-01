@@ -82,12 +82,18 @@ func order(v bridge.FlowView) string {
 
 func openRunnable(t *testing.T, events []engine.Event) (*bridge.FlowService, bridge.FlowView, *published) {
 	t.Helper()
+	return openRunnableEnding(t, events, engine.StatusPassed)
+}
+
+// openRunnableEnding is openRunnable for a run that ends with status.
+func openRunnableEnding(t *testing.T, events []engine.Event, status engine.Status) (*bridge.FlowService, bridge.FlowView, *published) {
+	t.Helper()
 	c := vmtest.SampleCollection()
 	c.Flows = []model.Flow{{Meta: model.Meta{ID: "F1", Name: "Signup"}, Path: "signup", File: "/c/flows/signup.arazzo.yaml", Nodes: []model.Node{
 		{ID: "a", Type: "set", Params: []model.Field{{Key: "target", Value: "vars.x"}, {Key: "value", Value: "1"}}},
 		{ID: "b", Type: "log"},
 	}}}
-	b := &vmtest.Backend{Cols: []model.Collection{c}, NextRun: &vmtest.Running{EventList: events, Result: engine.RunResult{Status: engine.StatusPassed, RunID: "r1", Seed: 7}}}
+	b := &vmtest.Backend{Cols: []model.Collection{c}, NextRun: &vmtest.Running{EventList: events, Result: engine.RunResult{Status: status, RunID: "r1", Seed: 7}}}
 	pub := &published{}
 	app := bridge.NewApp(b, bridge.NewInlineActor(), pub.emit)
 	app.Start(t.Context())

@@ -4,9 +4,9 @@
 import { Events } from '@wailsio/runtime'
 
 export const eventNames = [
-  'authprompt', 'auths', 'blueprints', 'chaintry', 'clipboard', 'close', 'connections', 'deleted', 'environment', 'flow', 'flowhistory', 'flowrun', 'hooks',
-  'import', 'live', 'manager', 'matrix', 'menu', 'notice', 'open', 'panels', 'panelslog', 'passphrase', 'quit-requested', 'reorder-needs-confirm',
-  'replayer', 'request', 'runner', 'schedules', 'secrets', 'settings', 'sidebar', 'spec-origin', 'telemetry', 'tracing', 'trash', 'welcome', 'workspace',
+  'approvals', 'authprompt', 'auths', 'blueprints', 'capture', 'chaintry', 'clipboard', 'close', 'connections', 'deleted', 'destinations', 'environment', 'flow', 'flowhistory', 'flowrun', 'fuzzrun', 'hooks',
+  'import', 'live', 'load', 'manager', 'matrix', 'menu', 'notebooks', 'notice', 'open', 'panels', 'panelslog', 'passphrase', 'quit-requested', 'reorder-needs-confirm',
+  'recorder', 'replayer', 'request', 'runner', 'schedules', 'secrets', 'settings', 'sidebar', 'spec-origin', 'telemetry', 'tracing', 'trash', 'welcome', 'workspace',
 ] as const
 
 export type EventName = (typeof eventNames)[number]

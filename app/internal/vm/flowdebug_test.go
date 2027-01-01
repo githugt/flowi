@@ -206,16 +206,14 @@ func TestToggleBreak_Given_steps_Then_they_are_listed_in_flow_order_and_a_second
 
 var _ = report.Run{}
 
-func TestToggleBreak_Given_a_step_inside_another_Then_it_is_refused_naming_the_step_that_holds_it(t *testing.T) {
-	// Before: a breakpoint on a step inside a loop or a branch was dropped without a word, and the run never paused.
+// Before: a breakpoint on a step inside a loop or a branch was refused.
+func TestToggleBreak_Given_a_step_inside_another_Then_it_is_listed_after_the_step_that_holds_it(t *testing.T) {
 	r, _, _ := debugFixture(t)
 
-	err := r.ToggleBreak("x")
+	_ = r.ToggleBreak("x")
+	_ = r.ToggleBreak("p")
 
-	if err == nil || !strings.Contains(err.Error(), "x is inside p") || !strings.Contains(err.Error(), "put it on p") {
-		t.Fatalf("err %v", err)
-	}
-	if len(r.Breaks()) != 0 {
+	if !slices.Equal(r.Breaks(), []string{"p", "x"}) {
 		t.Fatalf("breaks %v", r.Breaks())
 	}
 	if err := r.ToggleBreak("ghost"); err == nil || !strings.Contains(err.Error(), "no step ghost") {
@@ -280,5 +278,186 @@ func TestDebug_Given_several_parts_Then_they_all_use_the_seed_of_the_first_so_ge
 	}
 	if b.RunOptionsLog[0].Seed != 0 || b.RunOptionsLog[1].Seed != 777 || b.RunOptionsLog[2].Seed != 777 {
 		t.Fatalf("seeds %d %d %d: the first part picks one, the rest repeat it", b.RunOptionsLog[0].Seed, b.RunOptionsLog[1].Seed, b.RunOptionsLog[2].Seed)
+	}
+}
+
+// failingFirstPart makes the first part's steps a (passed) and b (failed), as a flow that stops at b does.
+func failingFirstPart(b *vmtest.Backend) {
+	b.NextRun = &vmtest.Running{
+		EventList: []engine.Event{
+			engine.NodeFinished{Path: "a", Node: "a", Status: engine.StatusPassed, Outputs: map[string]any{"x": "1"}},
+			engine.NodeFinished{Path: "b", Node: "b", Status: engine.StatusFailed},
+		},
+		Result: engine.RunResult{Status: engine.StatusFailed, Report: report.Run{Vars: map[string]any{"x": "1"}}},
+	}
+}
+
+func TestDebug_Given_a_step_that_fails_Then_the_session_pauses_at_it_and_says_so(t *testing.T) {
+	// Before: a failed part ended the session, and the person started over from the top to try a correction.
+	r, b, w := debugFixture(t)
+	_ = r.ToggleBreak("p")
+	failingFirstPart(b)
+
+	r.Debug("staging", nil)
+	w.Wait()
+
+	if r.Paused() != "b" || !r.PausedOnFailure() || r.Running() {
+		t.Fatalf("paused %q on failure %v running %v", r.Paused(), r.PausedOnFailure(), r.Running())
+	}
+}
+
+func TestDebug_Given_a_failure_When_a_variable_is_fixed_and_continued_Then_the_failed_step_runs_again_with_it(t *testing.T) {
+	r, b, w := debugFixture(t)
+	_ = r.ToggleBreak("p")
+	failingFirstPart(b)
+	r.Debug("staging", nil)
+	w.Wait()
+	r.SetVar("x", "2")
+	b.NextRun = &vmtest.Running{Result: engine.RunResult{Status: engine.StatusPassed}}
+
+	r.Continue()
+	w.Wait()
+
+	if !slices.Equal(onlyOf(b, 1), []string{"b"}) || b.RunOptionsLog[1].PriorVars["x"] != float64(2) {
+		t.Fatalf("second part only %v vars %v", onlyOf(b, 1), b.RunOptionsLog[1].PriorVars)
+	}
+	if r.Paused() != "p" || r.PausedOnFailure() {
+		t.Errorf("the corrected step passed, so the session goes on to the next breakpoint: paused %q on failure %v", r.Paused(), r.PausedOnFailure())
+	}
+}
+
+func TestDebug_Given_a_failure_When_the_retry_fails_again_Then_it_pauses_at_the_step_again(t *testing.T) {
+	r, b, w := debugFixture(t)
+	_ = r.ToggleBreak("p")
+	failingFirstPart(b)
+	r.Debug("staging", nil)
+	w.Wait()
+	failingFirstPart(b)
+
+	r.Step()
+	w.Wait()
+
+	if r.Paused() != "b" || !r.PausedOnFailure() {
+		t.Fatalf("paused %q on failure %v", r.Paused(), r.PausedOnFailure())
+	}
+}
+
+func TestDebug_Given_a_failure_When_stopped_Then_the_session_ends(t *testing.T) {
+	r, b, w := debugFixture(t)
+	_ = r.ToggleBreak("p")
+	failingFirstPart(b)
+	r.Debug("staging", nil)
+	w.Wait()
+
+	r.StopDebugging()
+	r.Continue()
+	w.Wait()
+
+	if r.Paused() != "" || r.PausedOnFailure() || len(b.RunOptionsLog) != 1 {
+		t.Fatalf("paused %q runs %d", r.Paused(), len(b.RunOptionsLog))
+	}
+}
+
+func TestSetBreakCondition_Given_a_false_condition_Then_the_run_goes_past_the_breakpoint(t *testing.T) {
+	// Before: a breakpoint always paused, even when what the person wanted to look at was not there yet.
+	r, b, w := debugFixture(t)
+	if err := r.SetBreakCondition("b", `vars.x == "2"`); err != nil {
+		t.Fatal(err)
+	}
+
+	r.Debug("staging", nil)
+	w.Wait()
+
+	if r.Paused() != "" || len(b.RunOptionsLog) != 2 || !slices.Equal(onlyOf(b, 1), []string{"b", "p"}) {
+		t.Fatalf("paused %q runs %d second %v", r.Paused(), len(b.RunOptionsLog), onlyOf(b, 1))
+	}
+}
+
+func TestSetBreakCondition_Given_a_true_condition_Then_it_pauses(t *testing.T) {
+	r, _, w := debugFixture(t)
+	_ = r.SetBreakCondition("b", `vars.x == "1" && nodes.a.x == "1"`)
+
+	r.Debug("staging", nil)
+	w.Wait()
+
+	if r.Paused() != "b" {
+		t.Fatalf("paused %q: the condition reads both the variables and a step's output", r.Paused())
+	}
+}
+
+func TestSetBreakCondition_Given_a_condition_on_the_first_step_Then_it_is_checked_before_anything_has_run(t *testing.T) {
+	r, b, w := debugFixture(t)
+	_ = r.SetBreakCondition("a", `1 == 2`)
+
+	r.Debug("staging", nil)
+	w.Wait()
+
+	if r.Paused() != "" || len(b.RunOptionsLog) != 1 || len(onlyOf(b, 0)) != 3 {
+		t.Fatalf("paused %q runs %d: a false condition on the first step lets the whole flow run", r.Paused(), len(b.RunOptionsLog))
+	}
+}
+
+func TestSetBreakCondition_Given_a_step_Then_it_gets_a_breakpoint_and_clearing_the_condition_keeps_it(t *testing.T) {
+	r, _, _ := debugFixture(t)
+
+	if err := r.SetBreakCondition("b", `vars.x == "1"`); err != nil {
+		t.Fatal(err)
+	}
+	with := r.BreakCondition("b")
+	_ = r.SetBreakCondition("b", "")
+
+	if with != `vars.x == "1"` || r.BreakCondition("b") != "" || !slices.Equal(r.Breaks(), []string{"b"}) {
+		t.Fatalf("condition %q then %q, breaks %v", with, r.BreakCondition("b"), r.Breaks())
+	}
+}
+
+func TestSetBreakCondition_Given_an_expression_that_cannot_be_read_Then_it_is_refused_and_nothing_changes(t *testing.T) {
+	r, _, _ := debugFixture(t)
+
+	err := r.SetBreakCondition("b", `vars.x ==`)
+
+	if err == nil || len(r.Breaks()) != 0 || r.BreakCondition("b") != "" {
+		t.Fatalf("err %v breaks %v", err, r.Breaks())
+	}
+}
+
+func TestToggleBreak_Given_a_condition_When_the_breakpoint_is_removed_Then_the_condition_goes_too(t *testing.T) {
+	r, _, _ := debugFixture(t)
+	_ = r.SetBreakCondition("b", `vars.x == "1"`)
+
+	_ = r.ToggleBreak("b")
+	_ = r.ToggleBreak("b")
+
+	if r.BreakCondition("b") != "" {
+		t.Fatalf("a breakpoint put back came with the old condition %q", r.BreakCondition("b"))
+	}
+}
+
+func TestStep_Given_a_false_condition_on_the_next_step_Then_stepping_still_pauses_before_it(t *testing.T) {
+	r, _, w := debugFixture(t)
+	_ = r.ToggleBreak("a")
+	_ = r.SetBreakCondition("b", `vars.x == "nope"`)
+	r.Debug("staging", nil)
+	w.Wait()
+
+	r.Step()
+	w.Wait()
+
+	if r.Paused() != "b" {
+		t.Fatalf("paused %q: a step pauses before the next step whatever its condition says", r.Paused())
+	}
+}
+
+// A condition that reads something not set yet is not false: it is a mistake or a step that has not run, and the
+// person is told rather than left with a breakpoint that never fires.
+func TestDebug_Given_a_condition_that_cannot_be_evaluated_Then_it_pauses_and_says_why(t *testing.T) {
+	r, _, w := debugFixture(t)
+	_ = r.SetBreakCondition("b", `vars.x > nodes.ghost.value`)
+
+	r.Debug("staging", nil)
+	w.Wait()
+
+	if r.Paused() != "b" || r.PauseNote() == "" {
+		t.Fatalf("paused %q note %q", r.Paused(), r.PauseNote())
 	}
 }

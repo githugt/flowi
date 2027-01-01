@@ -34,6 +34,7 @@
     notes = [],
     marks = [],
     markFocus = -1,
+    onfixmark,
     keep = '',
     wrap = false,
     suggest,
@@ -53,9 +54,11 @@
     /** Lines of text drawn above some lines, read-only and not part of the text (the code view's comment on each step). */
     notes?: StepNote[]
     /** Lines the server's answer names as wrong (the "Why it failed" card), each with its message drawn after the line. They follow the text as it is edited. */
-    marks?: { line: number; text: string; index: number }[]
+    marks?: { line: number; text: string; index: number; fix?: string }[]
     /** The `index` of the mark to light up and scroll into view (the card's row under the pointer); -1 for none. */
     markFocus?: number
+    /** The person pressed the fix on a mark (its `index`): make the edit it names and send again. */
+    onfixmark?: (index: number) => void
     /** A key under which the undo history, caret and scroll are kept when the editor goes away and found when it comes back. */
     keep?: string
     /** Long lines wrap instead of scrolling sideways. */
@@ -220,29 +223,47 @@
     provide: (f) => EditorView.decorations.from(f),
   })
 
-  // Lines the server rejected: a tint on the line and its message after the text. Not in the document, so not saved or
-  // copied; they ride along as the text is edited, and the next send's answer replaces them.
-  class MarkTag extends WidgetType {
+  // Lines the server rejected: a tint on the line and, under it, what the server says and the fix when there is one. Not in
+  // the document, so not saved or copied; they ride along as the text is edited, and the next send's answer replaces them.
+  // Before: the message was a small pill after the text, cut off on a long line, with the fix only in the card beside the editor.
+  let fixMark: ((index: number) => void) | undefined
+  class MarkNote extends WidgetType {
     text: string
-    constructor(text: string) {
+    fix: string | undefined
+    index: number
+    constructor(text: string, fix: string | undefined, index: number) {
       super()
       this.text = text
+      this.fix = fix
+      this.index = index
     }
-    eq(other: MarkTag) {
-      return other.text === this.text
+    eq(other: MarkNote) {
+      return other.text === this.text && other.fix === this.fix && other.index === this.index
     }
     toDOM() {
-      const el = document.createElement('span')
-      el.className = 'cm-fieldtag'
-      el.textContent = this.text
-      el.setAttribute('aria-hidden', 'true') // the card beside the editor says the same in text
+      const el = document.createElement('div')
+      el.className = 'cm-fieldnote'
+      const say = document.createElement('span')
+      say.className = 'cm-fieldsays'
+      say.textContent = `Server says: ${this.text}`
+      el.append(say)
+      if (this.fix) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'cm-fieldfix'
+        b.textContent = this.fix
+        // The editor keeps its focus and caret; the press is the button's.
+        b.addEventListener('mousedown', (e) => e.preventDefault())
+        b.addEventListener('click', () => fixMark?.(this.index))
+        el.append(b)
+      }
       return el
     }
     ignoreEvent() {
       return true
     }
   }
-  const setMarks = StateEffect.define<{ list: { line: number; text: string; index: number }[]; focus: number }>()
+  const setMarks = StateEffect.define<{ list: { line: number; text: string; index: number; fix?: string }[]; focus: number }>()
   const markField = StateField.define<DecorationSet>({
     create: () => Decoration.none,
     update(deco, tr) {
@@ -255,7 +276,7 @@
           .flatMap((m) => {
             const line = doc.line(m.line)
             const cls = m.index === e.value.focus ? 'cm-fielderr cm-fielderr-focus' : 'cm-fielderr'
-            return [Decoration.line({ class: cls }).range(line.from), Decoration.widget({ widget: new MarkTag(m.text), side: 1 }).range(line.to)]
+            return [Decoration.line({ class: cls }).range(line.from), Decoration.widget({ widget: new MarkNote(m.text, m.fix, m.index), block: true, side: 1 }).range(line.to)]
           })
         deco = Decoration.set(ranges, true)
       }
@@ -269,7 +290,9 @@
     '.cm-fielderr-focus': { backgroundColor: 'color-mix(in srgb, var(--fail) 24%, transparent)' },
     // The bar at the line's edge grows from the top when the line is picked (the mockup's "Why it failed" pin).
     '.cm-fielderr-focus::before': { content: '""', position: 'absolute', left: '0', top: '0', bottom: '0', width: '3px', background: 'var(--fail)', animation: 'fielderr-bar var(--t-slow) var(--ease-out)' },
-    '.cm-fieldtag': { display: 'inline-block', marginLeft: '10px', padding: '0 7px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--fail-t)', color: 'var(--fail)', font: '600 var(--fs-xs)/1.5 var(--font, system-ui)', userSelect: 'none', cursor: 'default', animation: 'fielderr-tag var(--t-slow) var(--ease-pop)' },
+    '.cm-fieldnote': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', padding: '3px 10px 4px', backgroundColor: 'var(--fail-t)', borderLeft: '3px solid var(--fail)', color: 'var(--fail-text)', font: '500 var(--fs-sm)/1.5 var(--font, system-ui)', cursor: 'default', animation: 'fielderr-note var(--t-base) var(--ease-out)' },
+    '.cm-fieldfix': { font: 'inherit', fontWeight: '600', padding: '0 10px', border: '1px solid var(--accent)', borderRadius: 'var(--r-md)', backgroundColor: 'var(--accent)', color: 'var(--on-accent)', cursor: 'pointer' },
+    '.cm-fieldfix:hover': { filter: 'brightness(1.1)' },
     '.tok-unknown': { textDecoration: 'underline wavy var(--warn)' },
     // A {{variable}} is the mockup's chip: the text colour on a tint of what it is (an environment value, a secret, a
     // generator), a radius of 5 px, and an accent edge under the pointer; one with no value is red, dashed.
@@ -279,7 +302,9 @@
     '.tok-var-env, .tok-var-value': { backgroundColor: 'var(--tint-accent)' },
     '.tok-var-secret': { backgroundColor: 'var(--data-t)' },
     '.tok-var-generator': { backgroundColor: 'color-mix(in srgb, var(--literal) 16%, transparent)' },
-    '.tok-var-missing, .tok-var-missing *': { color: 'var(--fail)' },
+    '.tok-var-missing, .tok-var-missing *': { color: 'var(--fail-text)' },
+    // A bracket the cursor matches stands on an accent tint, too strong for the quiet punctuation colour.
+    '.cm-matchingBracket *': { color: 'var(--text)' },
     '.tok-var-missing': { backgroundColor: 'var(--fail-t)', outline: '1px dashed color-mix(in srgb, var(--fail) 70%, transparent)', outlineOffset: '-1px' },
     '.cm-stepnote': { color: 'var(--muted)', fontStyle: 'italic', padding: '1px 0', userSelect: 'none', cursor: 'default' },
     '&': { height: '100%', backgroundColor: 'var(--bg)', color: 'var(--text)' },
@@ -401,6 +426,9 @@
     queueMicrotask(() => view?.dispatch({ effects: setNotes.of(list) }))
   })
 
+  $effect(() => {
+    fixMark = onfixmark
+  })
   // The marks go on after the text, in the same tick, like the notes; the focused one is scrolled into view once.
   let focusedBefore = -1
   $effect(() => {

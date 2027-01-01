@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/internal/reimport"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 
 	"github.com/goccy/go-yaml"
 
@@ -131,6 +132,9 @@ func (fa Specs) PreviewOverlay(t RequestTarget, v model.RequestVersion) (Overlay
 func (fa Specs) ApplyOverlay(p OverlayPlan, chosen []int) error {
 	doc := p.document(chosen)
 	if len(doc.Actions) == 0 {
+		if err := rootpath.Removable(p.Spec.Edits); err != nil {
+			return err
+		}
 		if err := os.Remove(p.Spec.Edits); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("removing %s: %w", p.Spec.Edits, err)
 		}
@@ -261,6 +265,11 @@ func (m specMatch) otherActions(target string) []overlayAction {
 
 // overlaid is the spec with its kept overlays and then the given edits.
 func (m specMatch) overlaid(edits []overlayAction) ([]byte, error) {
+	return m.overlaidOn(m.spec, edits)
+}
+
+// overlaidOn is the same for another description: a newer version of it, which the same overlays are laid over.
+func (m specMatch) overlaidOn(spec []byte, edits []overlayAction) ([]byte, error) {
 	overlays := slices.Clone(m.overlays)
 	if len(edits) > 0 {
 		data, err := encodeOverlay(edits)
@@ -269,7 +278,7 @@ func (m specMatch) overlaid(edits []overlayAction) ([]byte, error) {
 		}
 		overlays = append(overlays, data)
 	}
-	out, diags := specoverlay.Apply(m.spec, overlays)
+	out, diags := specoverlay.Apply(spec, overlays)
 	if diags.HasErrors() {
 		return nil, diags.Err()
 	}

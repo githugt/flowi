@@ -96,3 +96,25 @@ func TestPlayer_Given_a_json_and_a_binary_body_Then_both_are_served_as_bytes(t *
 		t.Fatalf("json %q binary %q", j, b)
 	}
 }
+
+// Before: a message-based record was never played.
+func TestTake_Given_one_request_recorded_twice_Then_each_call_gets_the_answer_to_what_it_sent(t *testing.T) {
+	record := func(sent, answer string) engine.Record {
+		return engine.Record{Kind: engine.KindAsync, RequestPath: "live/echo", Version: "1",
+			Request: engine.SentRequest{URL: "ws://x.test/ws", Body: &engine.Body{Text: sent}}, Body: engine.Body{Text: answer}}
+	}
+	p := New([]engine.Record{record("a", "answer a"), record("b", "answer b")})
+	call := func(sent string) (string, bool) {
+		rec, ok := p.Take(engine.KindAsync, "live/echo", "1", engine.SentRequest{URL: "ws://x.test/ws", Body: &engine.Body{Text: sent}})
+		return rec.Body.Text, ok
+	}
+
+	second, okB := call("b") // out of order, as steps in parallel branches are
+	first, okA := call("a")
+	_, more := call("a")
+	_, otherKind := p.Take(engine.KindGRPC, "live/echo", "1", engine.SentRequest{})
+
+	if !okA || !okB || first != "answer a" || second != "answer b" || more || otherKind {
+		t.Fatalf("a=%q b=%q more=%v other=%v", first, second, more, otherKind)
+	}
+}

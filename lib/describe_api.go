@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/githugt/flowi/lib/arazzo"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 )
@@ -52,6 +54,12 @@ func (fa Collections) RegenerateDescription(collection model.ID) error {
 // writeDerived writes a derived file only when its bytes change, and removes
 // it when there is nothing to say (data is nil).
 func writeDerived(file string, data []byte) error {
+	// A generated file is not what the person saved: when a link takes it out of the collection it is left alone, and
+	// the save that led here stands.
+	if err := rootpath.Writable(file); err != nil {
+		slog.Warn("a generated description was not updated", "file", file, "error", err)
+		return nil
+	}
 	if data == nil {
 		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("removing %s: %w", file, err)

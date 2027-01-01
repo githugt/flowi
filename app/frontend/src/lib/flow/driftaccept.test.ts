@@ -4,7 +4,7 @@ import type { DriftView } from '$lib/app/types'
 
 const diff = { path: '$.region', kind: 'new' as const, fails: false, detail: '' }
 const row = (o: Partial<DriftView['requests'][number]>): DriftView['requests'][number] => ({ request: 'pets/get', version: '1', status: 200, noSchema: false, accepted: false, differences: [], ...o })
-const view = (requests: DriftView['requests']): DriftView => ({ runStatus: 'passed', failing: false, ci: '', requests })
+const view = (requests: DriftView['requests']): DriftView => ({ runStatus: 'passed', failing: false, incomplete: false, ci: '', requests })
 
 describe('canAccept and pending', () => {
   it('should offer what moved or has no schema, and not what is clean or already accepted', () => {

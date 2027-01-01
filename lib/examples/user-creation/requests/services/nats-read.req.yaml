@@ -1,0 +1,15 @@
+id: 01JA000000000000000000001G
+name: Read from a NATS stream
+description: Reads the last order kept in the JetStream stream FLOWI.
+versions:
+  "1":
+    async:
+      protocol: nats
+      server: "{{env.nats_url}}"
+      channel: flowi.orders
+      receive:
+        count: 1
+        timeout: 5s
+      binding:
+        stream: FLOWI
+        deliver: last

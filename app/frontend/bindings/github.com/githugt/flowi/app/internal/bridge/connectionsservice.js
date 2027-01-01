@@ -16,6 +16,17 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
+ * Check opens a TCP connection to the host and port of every connection, with the chosen environment's values in its
+ * address, and closes it at once. Nothing is sent and nothing signs in. A proxy is not used.
+ * @returns {$CancellablePromise<$models.ConnectionReach[]>}
+ */
+export function Check() {
+    return $Call.ByID(3769261002).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * ForRequest lists the connections the request (or flow) of a tab can use: its collection's, then the workspace's. They
  * are what the address box offers while it is empty.
  * @param {string} node
@@ -23,7 +34,18 @@ import * as $models from "./models.js";
  */
 export function ForRequest(node) {
     return $Call.ByID(2307017710, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType3($result);
+    }));
+}
+
+/**
+ * Guess reads the protocol of an address as it is typed, and suggests a name for it.
+ * @param {string} url
+ * @returns {$CancellablePromise<$models.ConnectionGuess>}
+ */
+export function Guess(url) {
+    return $Call.ByID(3112445191, url).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType4($result);
     }));
 }
 
@@ -46,11 +68,14 @@ export function Save(scope, rows, dropComments) {
  */
 export function State() {
     return $Call.ByID(1002601903).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType5($result);
     }));
 }
 
 // Private type creation functions
-const $$createType0 = $models.ConnectionChoice.createFrom;
+const $$createType0 = $models.ConnectionReach.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $models.ConnectionsView.createFrom;
+const $$createType2 = $models.ConnectionChoice.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $models.ConnectionGuess.createFrom;
+const $$createType5 = $models.ConnectionsView.createFrom;

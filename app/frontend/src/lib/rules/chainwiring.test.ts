@@ -12,7 +12,9 @@ describe('the chain builder is reachable where a value is missing', () => {
     expect(bar).toContain('v.name && !v.secret')
     expect(editor).toContain("label: 'Build a flow that reaches this request…'")
     expect(menus).toContain("label: 'Build a flow that reaches this request…'")
-    expect(overlays).toContain('<ChainDialog ask={ui.chain} />')
+    // Before: imported with the window's first code; it is fetched when the dialog first opens.
+    expect(overlays).toContain("import('../flow/ChainDialog.svelte')")
+    expect(overlays).toContain('<m.default ask={ui.chain} />')
   })
 
   it('should ask Go again after every choice and create through the one writer, never decide a source itself', async () => {

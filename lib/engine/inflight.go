@@ -38,5 +38,5 @@ func (in *inflight) snapshot() []string {
 
 // isContainer reports node types that run other nodes.
 func isContainer(t model.NodeType) bool {
-	return slices.Contains([]model.NodeType{"batch", "run_till", "parallel", "condition", "subflow"}, t)
+	return slices.Contains([]model.NodeType{"batch", "run_till", "parallel", "try", "condition", "subflow"}, t)
 }

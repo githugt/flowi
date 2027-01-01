@@ -1,0 +1,14 @@
+id: 01JD0000000000000000000012
+name: Get order
+operation: getOrder
+versions:
+  "1":
+    method: GET
+    url: "{{env.base}}/orders/{{orderId}}"
+    extract:
+      email:
+        from: body
+        path: $.customer.email
+      total:
+        from: body
+        path: $.total

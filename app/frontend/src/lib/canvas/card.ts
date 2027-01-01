@@ -34,7 +34,7 @@ export function colourToken(type: string, colour?: string): string {
 /** A step type's category colour token. */
 export function categoryToken(type: string): string {
   if (['request', 'subflow', 'fetch', 'webhook'].includes(type)) return '--request'
-  if (['condition', 'batch', 'run_till', 'parallel'].includes(type)) return '--container'
+  if (['condition', 'batch', 'run_till', 'parallel', 'try'].includes(type)) return '--container'
   if (['stop'].includes(type)) return '--fail'
   if (type === 'loop_control') return '--container'
   return '--action'
@@ -46,9 +46,9 @@ export function categoryToken(type: string): string {
  */
 export function typeLabel(type: string): string {
   const labels: Record<string, string> = {
-    request: 'Request', fetch: 'Request', webhook: 'Request', subflow: 'Flow', set: 'Set value', assert: 'Check',
-    condition: 'Route', batch: 'Loop', run_till: 'Loop', parallel: 'Group', delay: 'Wait',
-    log: 'Output', save: 'Output', digest: 'Output', stop: 'Stop', loop_control: 'Loop control', close: 'Close connections', note: 'Note',
+    request: 'Request', fetch: 'Request', webhook: 'Request', paginate: 'Page through a list', subflow: 'Flow', set: 'Set value', assert: 'Check',
+    condition: 'Route', batch: 'Loop', run_till: 'Loop', parallel: 'Group', try: 'Try / catch', compare: 'Compare', probe: 'Probe behaviour', approve: 'Pause for approval', delay: 'Wait',
+    log: 'Output', save: 'Output', digest: 'Output', report: 'Report', cleanup: 'Clean up', stop: 'Stop', loop_control: 'Loop control', close: 'Close connections', note: 'Note',
   }
   return labels[type] ?? type
 }
@@ -56,9 +56,9 @@ export function typeLabel(type: string): string {
 /** The icon of a step type for its header tile. */
 export function typeIcon(type: string): string {
   const icons: Record<string, string> = {
-    request: 'send', subflow: 'flow', fetch: 'globe', webhook: 'hook', set: 'variables', assert: 'assert',
-    condition: 'usedby', batch: 'repeat', run_till: 'loop', parallel: 'list', delay: 'clock',
-    log: 'log', save: 'save', digest: 'chart', stop: 'stop', loop_control: 'skip-next', close: 'close', note: 'note',
+    request: 'send', subflow: 'flow', fetch: 'globe', webhook: 'hook', paginate: 'list', set: 'variables', assert: 'assert',
+    condition: 'usedby', batch: 'repeat', run_till: 'loop', parallel: 'list', try: 'usedby', compare: 'assert', probe: 'assert', approve: 'clock', delay: 'clock',
+    log: 'log', save: 'save', digest: 'chart', report: 'bell', cleanup: 'ledger', stop: 'stop', loop_control: 'skip-next', close: 'close', note: 'note',
   }
   return icons[type] ?? 'list'
 }

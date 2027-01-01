@@ -10,7 +10,6 @@ import (
 
 	"github.com/githugt/flowi/lib/model"
 
-	"github.com/githugt/flowi/app/internal/canvas"
 	"github.com/githugt/flowi/app/internal/vm"
 )
 
@@ -149,82 +148,6 @@ func (s *FlowService) SetFailRoute(node, mode, target string) {
 			n.OnError = vm.FailRoute(vm.FailMode(mode), target)
 		})
 		return nil
-	})
-}
-
-// SetAttach draws the selected step with the request or subflow step target
-// ("" detaches it). Only the picture changes; the run order is the list order.
-func (s *FlowService) SetAttach(node, target string) {
-	_ = s.edit(node, func(o *openFlow) error {
-		o.doc.EditNodeMerged(o.selected+"/attach", o.selected, func(n *model.Node) { n.Attach = target })
-		return nil
-	})
-}
-
-// SetAttachAt says where around its request the selected attached step is drawn:
-// "above" or "below" it in a stack, "" beside it. Only the picture changes.
-func (s *FlowService) SetAttachAt(node, side string) {
-	_ = s.edit(node, func(o *openFlow) error { o.doc.SetAttachAt(o.selected, side); return nil })
-}
-
-// AddAttached adds a step of type typ right before or after the selected request
-// or subflow step and draws it with that step beside it. It returns the new
-// step's id.
-func (s *FlowService) AddAttached(node, typ string, after bool) (string, error) {
-	return s.addAttached(node, typ, after, "")
-}
-
-// AddAttachedAt is AddAttached for a step drawn in the stack "above" the request
-// (it runs right before it) or "below" it (right after).
-func (s *FlowService) AddAttachedAt(node, typ, side string) (string, error) {
-	return s.addAttached(node, typ, side == "below", side)
-}
-
-func (s *FlowService) addAttached(node, typ string, after bool, side string) (string, error) {
-	var id string
-	err := s.edit(node, func(o *openFlow) error {
-		req, ok := o.doc.Node(o.selected)
-		if !ok || (req.Type != "request" && req.Type != "subflow") {
-			return fmt.Errorf("select a request or subflow step first")
-		}
-		list, at, _ := o.doc.Locate(req.ID)
-		if after {
-			at++
-		}
-		id = o.doc.Insert(model.NodeType(typ), list, at, func(n *model.Node) {
-			n.Attach = req.ID
-			if side == "above" || side == "below" {
-				n.AttachAt = side
-			}
-		})
-		o.selected = id
-		s.app.emit("flow", s.view(node, o))
-		return nil
-	})
-	return id, err
-}
-
-// MoveAttachedBy swaps the action id with its neighbour in the block it is
-// drawn in: delta -1 moves it one place up (left), +1 one place down. The
-// list is the run order, so this changes when the action runs, too. At the
-// edge of the block it does nothing.
-func (s *FlowService) MoveAttachedBy(node, id string, delta int) {
-	_ = s.edit(node, func(o *openFlow) error {
-		block, ok := o.doc.Diagram().UnitOf(id)
-		if !ok || block.Kind != canvas.KindRequest || block.Nodes[block.Core] == id { // the request itself is not an action of its block
-			return nil
-		}
-		pos := slices.Index(block.Nodes, id)
-		next := pos + delta
-		if pos < 0 || next < 0 || next >= len(block.Nodes) {
-			return nil
-		}
-		list, at, _ := o.doc.Locate(block.Nodes[next])
-		if delta > 0 {
-			at++
-		}
-		moving, _ := o.doc.Node(id)
-		return o.doc.MoveAttached(id, list, at, block.Nodes[block.Core], moving.AttachAt)
 	})
 }
 

@@ -95,7 +95,7 @@ func chainTryKey(collection, request string) string { return "chain:" + collecti
 // run reports them as it ends, masked, whether or not it got to the end). The outputs exist only in this run: the
 // flow Create writes has none.
 func chainTryFlow(c model.Collection, chain Chain, name string) (model.Flow, []tryWire) {
-	f := chainFlow(c, chain, name)
+	f := buildChain(c, chain, name, false)
 	var wires []tryWire
 	for _, step := range chain.Steps {
 		for _, in := range step.Inputs {

@@ -17,7 +17,13 @@
   <SearchField bind:value={query} label="Search the shortcuts" placeholder="Search: save, tab, group, zoom…" />
   {#each groups as g (g.title)}
     <h4>{g.title}</h4>
-    <ul>{#each g.lines as l (l)}<li>{l}</li>{/each}</ul>
+    <ul>
+      {#each g.lines as l (l)}
+        <!-- "Ctrl+S   Save…" is the key and what it does; a canvas gesture is one sentence. -->
+        {@const [key, what] = l.split(/ {3}(.*)/)}
+        <li class:pair={!!what}>{#if what}<kbd>{key}</kbd><span>{what}</span>{:else}{l}{/if}</li>
+      {/each}
+    </ul>
   {:else}
     <p class="muted">No shortcut matches “{query}”.</p>
   {/each}
@@ -29,5 +35,6 @@
 <style>
   h4 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
-  li { white-space: pre-wrap; }
+  .pair { display: grid; grid-template-columns: 180px 1fr; gap: var(--sp-3); align-items: baseline; }
+  kbd { font: var(--fs-sm) var(--mono); color: var(--muted); }
 </style>

@@ -3,10 +3,10 @@ env FLOWI_SECRET_LOCAL_PASSWORD=$PASSWORD
 exec flowi workspace mount ./example
 
 stdin requests.jsonl
-exec flowi mcp
+exec flowi mcp --allow-env local
 stdout '"serverInfo":\{"name":"flowi"'
 stdout 'flowi_validate'
-stdout 'http_status\\": 200'
+stdout 'http_status\\":200'
 ! stdout $PASSWORD
 ! stderr $PASSWORD
 

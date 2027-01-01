@@ -1,0 +1,13 @@
+id: 01JA000000000000000000001B
+name: Order totals in PostgreSQL
+description: The query of data/orders against a PostgreSQL server that data/shop.sql was loaded into.
+versions:
+  "1":
+    dataset:
+      driver: postgres
+      server: "{{env.postgres_url}}"
+      query: |
+        SELECT customer, COUNT(*)::int AS orders, SUM(total_cents)::int AS total_cents
+        FROM orders
+        GROUP BY customer
+        ORDER BY total_cents DESC

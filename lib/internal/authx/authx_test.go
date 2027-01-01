@@ -8,11 +8,13 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -370,6 +372,33 @@ func TestSigV4_should_add_an_authorization_with_the_credential_scope(t *testing.
 	}
 	if len(applied) < 2 || secret != 1 {
 		t.Errorf("applied %+v: the Authorization is a secret, the date is not", applied)
+	}
+}
+
+// Before: one scenario, with no session token and no body, so neither was checked.
+func TestSigV4_Given_a_session_token_and_a_body_Then_the_token_is_sent_as_a_secret_and_the_body_is_part_of_the_signature(t *testing.T) {
+	sign := func(body string) (*httpx.Request, []Applied) {
+		r := request("POST", "https://example.execute-api.eu-west-1.amazonaws.com/prod/items")
+		r.Body = httpx.BytesBody([]byte(body), "application/json")
+		applied := mustApply(t, auth("aws_sigv4", "access_key_id", "AKIDEXAMPLE", "secret_access_key", "wJalrXUtnFEMI", "session_token", "made-up-session", "region", "eu-west-1", "service", "execute-api"), fixedEnv(time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)), r)
+		return r, applied
+	}
+
+	one, applied := sign(`{"n":1}`)
+	two, _ := sign(`{"n":2}`)
+
+	sum := sha256.Sum256([]byte(`{"n":1}`))
+	if got := one.Header.Get("X-Amz-Content-Sha256"); got != hex.EncodeToString(sum[:]) {
+		t.Errorf("body hash %s", got)
+	}
+	if one.Header.Get("Authorization") == two.Header.Get("Authorization") {
+		t.Error("a different body gave the same signature")
+	}
+	secret := slices.ContainsFunc(applied, func(a Applied) bool {
+		return a.Name == "X-Amz-Security-Token" && a.Value == "made-up-session" && a.Secret
+	})
+	if !secret {
+		t.Errorf("applied %+v: the session token is sent and marked secret", applied)
 	}
 }
 

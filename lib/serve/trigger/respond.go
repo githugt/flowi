@@ -16,6 +16,7 @@ type runView struct {
 	RunID    string     `json:"run_id"`
 	Status   string     `json:"status"`
 	Flow     string     `json:"flow"`
+	Notebook string     `json:"notebook,omitempty"`
 	Source   string     `json:"source"`
 	Started  time.Time  `json:"started"`
 	Finished *time.Time `json:"finished,omitempty"`
@@ -25,7 +26,7 @@ type runView struct {
 }
 
 func view(r runs.Record) runView {
-	v := runView{RunID: r.ID, Status: r.Status, Flow: r.Flow, Source: r.Source, Started: r.Started,
+	v := runView{RunID: r.ID, Status: r.Status, Flow: r.Flow, Notebook: r.Notebook, Source: r.Source, Started: r.Started,
 		ReportID: r.EngineRunID, Seed: r.Seed, Messages: r.Messages}
 	if len(v.Messages) > maxMessages {
 		v.Messages = v.Messages[:maxMessages]

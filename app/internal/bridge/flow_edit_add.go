@@ -38,6 +38,25 @@ func (s *FlowService) AddStep(node, typ string, x, y int64, snap float64, placed
 	return id
 }
 
+// AddPresetStep adds a Set step that starts with what the entry it came from is for (see vm.PresetValues): Transform
+// opens on an expression row, Generate data on an email and a name. Placed like AddStep without a position: after the
+// selected step, else at the end. It selects the new step and returns its id.
+func (s *FlowService) AddPresetStep(node, mode string) string {
+	var id string
+	_ = s.edit(node, func(o *openFlow) error {
+		d := o.doc
+		list, index := "$.nodes", len(d.Draft().Nodes)
+		if l, i, ok := d.Locate(o.selected); o.selected != "" && ok {
+			list, index = l, i+1
+		}
+		id = d.Insert("set", list, index, func(n *model.Node) { n.Values = vm.PresetValues(mode) })
+		o.selected = id
+		s.app.emit("flow", s.view(node, o))
+		return nil
+	})
+	return id
+}
+
 // AddRequestStep adds a step that sends the request with the given id (one of the flow's choices), after the
 // selected step or at the end, selects it and returns its id. Before, the only way to put a request in a flow was an
 // empty request step and a flat select.

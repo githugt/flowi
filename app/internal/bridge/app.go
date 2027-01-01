@@ -23,32 +23,48 @@ type Emit func(name string, data any)
 // window registers them from the main goroutine while the actor already
 // reaches them, so none may be created on first use.
 type App struct {
-	actor              *Actor
-	backend            vm.Backend
-	worker             *vm.Worker
-	workspace          *vm.Workspace
-	send               *vm.Send
-	log                *vm.RunLog
-	history            *vm.History
-	problems           *vm.Problems
-	scheduler          vm.Scheduler // autosave timers
-	pickers            Pickers
-	wsFile             WorkspaceFile       // nil when the app was built without one (tests)
-	specs              SpecOverlays        // nil when the app was built without them (tests)
-	variables          CollectionVariables // nil when the app was built without them (tests)
-	connections        Connections         // nil when the app was built without them (tests)
-	connectionsService *ConnectionsService
-	quit               func()
-	treeReady          *firstLoad // the workspace tree has loaded once
-	emit               Emit
-	logger             *slog.Logger // for what the app cannot report in the window
-	changelog          string       // CHANGELOG.md as it was when the app was built, for the welcome screen
+	actor               *Actor
+	backend             vm.Backend
+	worker              *vm.Worker
+	workspace           *vm.Workspace
+	send                *vm.Send
+	log                 *vm.RunLog
+	history             *vm.History
+	problems            *vm.Problems
+	scheduler           vm.Scheduler // autosave timers
+	pickers             Pickers
+	wsFile              WorkspaceFile       // nil when the app was built without one (tests)
+	specs               SpecOverlays        // nil when the app was built without them (tests)
+	variables           CollectionVariables // nil when the app was built without them (tests)
+	connections         Connections         // nil when the app was built without them (tests)
+	connectionsService  *ConnectionsService
+	dial                Dial         // how a connection is tried; nil for a plain TCP connection
+	destinations        Destinations // nil when the app was built without them (tests)
+	ledger              Ledger       // likewise
+	ledgerService       *LedgerService
+	workbench           Workbench // likewise
+	workbenchService    *WorkbenchService
+	notebooks           Notebooks // likewise
+	notebooksService    *NotebooksService
+	docsService         *DocsService
+	destinationsService *DestinationsService
+	quit                func()
+	treeReady           *firstLoad // the workspace tree has loaded once
+	emit                Emit
+	logger              *slog.Logger // for what the app cannot report in the window
+	changelog           string       // CHANGELOG.md as it was when the app was built, for the welcome screen
 	// openProblems is what opening the workspace reported, for the
 	// Problems panel's notice; set in NewApp, or by SetOpenProblems once a workspace that was opened in the background is.
 	openProblems diag.List
 	opened       <-chan struct{} // closed when the workspace is open; nil when it was open from the start (WithOpening)
 	// matrices are the matrix runs in progress, which a Cancel reaches by node.
 	matrices matrixRuns
+	// approvals are the questions of approve steps that are waiting for an answer (approvals.go).
+	approvals *approvals
+	// loadRun is the load test of the Run window (runner_load.go).
+	loadRun *loadRun
+	// fuzzRun is the fuzz of the Run window (runner_fuzz.go).
+	fuzzRun *fuzzRun
 
 	tree          *WorkspaceService
 	flows         *FlowService
@@ -62,6 +78,7 @@ type App struct {
 	importer      *ImportService
 	schedules     *SchedulesService
 	replayer      *ReplayerService
+	recorder      *RecorderService
 	examples      *ExamplesService
 	blueprints    *BlueprintsService
 	auths         *AuthsService
@@ -92,8 +109,13 @@ type appOptions struct {
 	specs        SpecOverlays
 	variables    CollectionVariables
 	connections  Connections
+	destinations Destinations
+	ledger       Ledger
+	workbench    Workbench
+	notebooks    Notebooks
 	changelog    string
 	tracer       vm.Tracer
+	dial         Dial
 }
 
 // WithLogger sets the logger for what the app cannot report in the window
@@ -142,7 +164,15 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	ws := vm.NewWorkspace(b, w)
 	log, history := vm.NewRunLog(), vm.NewHistory()
 	a := &App{actor: actor, backend: b, worker: w, workspace: ws, emit: emit, log: log, history: history,
-		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, workspaces: o.workspaces, specs: o.specs, variables: o.variables, connections: o.connections}
+		send: vm.NewSend(b, w, ws, log, history), problems: vm.NewProblems(b, w, ws), openProblems: o.openProblems, opened: o.opened, logger: o.logger, changelog: o.changelog, wsFile: o.wsFile, workspaces: o.workspaces, specs: o.specs, variables: o.variables, connections: o.connections, destinations: o.destinations, ledger: o.ledger, workbench: o.workbench, dial: o.dial, notebooks: o.notebooks}
+	a.approvals = &approvals{}
+	a.loadRun = &loadRun{}
+	a.fuzzRun = &fuzzRun{}
+	if s, ok := b.(interface {
+		SetApprover(func(context.Context, engine.Approval) (bool, string))
+	}); ok {
+		s.SetApprover(a.ask) // every flow the window runs asks here at an approve step
+	}
 	a.send.OnResult(a.problems.SetRun)
 	a.send.OnPrompt(a.promptPerson)
 	a.scheduler = vm.NewTimerScheduler(actor.Post)
@@ -181,10 +211,16 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.importer = newImportService(a)
 	a.schedules = newSchedulesService(a)
 	a.replayer = newReplayerService(a)
+	a.recorder = newRecorderService(a)
 	a.examples = newExamplesService(a)
 	a.blueprints = newBlueprintsService(a)
 	a.auths = newAuthsService(a)
 	a.connectionsService = newConnectionsService(a)
+	a.destinationsService = newDestinationsService(a)
+	a.ledgerService = newLedgerService(a)
+	a.workbenchService = newWorkbenchService(a)
+	a.notebooksService = newNotebooksService(a)
+	a.docsService = newDocsService(a)
 	a.trash = &TrashService{app: a}
 	a.checks = &ChecksService{app: a}
 	a.ci = &CIService{app: a}
@@ -286,6 +322,9 @@ func (a *App) Schedules() *SchedulesService { return a.schedules }
 // Replayer is the service for the replayer screen.
 func (a *App) Replayer() *ReplayerService { return a.replayer }
 
+// Recorder is the service for the Record tool.
+func (a *App) Recorder() *RecorderService { return a.recorder }
+
 // Examples is the service for the Examples tab of a request and the replayer feed.
 func (a *App) Examples() *ExamplesService { return a.examples }
 
@@ -297,6 +336,21 @@ func (a *App) Auths() *AuthsService { return a.auths }
 
 // Connections is the service for the Connections screen.
 func (a *App) Connections() *ConnectionsService { return a.connectionsService }
+
+// Destinations is the service for the Destinations screen.
+func (a *App) Destinations() *DestinationsService { return a.destinationsService }
+
+// Ledger is the service for the Ledger screen.
+func (a *App) Ledger() *LedgerService { return a.ledgerService }
+
+// Notebooks is the service for the notebook screens and the Notebooks section of the sidebar.
+func (a *App) Notebooks() *NotebooksService { return a.notebooksService }
+
+// Docs is the service for the Publish docs dialog.
+func (a *App) Docs() *DocsService { return a.docsService }
+
+// Workbench is the service for the Workbench screen.
+func (a *App) Workbench() *WorkbenchService { return a.workbenchService }
 
 // Trash is the service for the trash.
 func (a *App) Trash() *TrashService { return a.trash }
@@ -365,6 +419,7 @@ func (a *App) Shutdown() {
 	a.flows.cancelRuns()
 	a.passphrase.Close()
 	a.replayer.Close()
+	a.recorder.Close()
 	a.schedules.Close()
 	a.session.writer.Wait()
 	if w := a.tree.memory.writer; w != nil {

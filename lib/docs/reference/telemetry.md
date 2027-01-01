@@ -22,7 +22,7 @@ A command-line command finished.
 
 | Field | Meaning | Values |
 |---|---|---|
-| `command` | Which command, never its arguments. | `send`, `run`, `ls`, `validate`, `fmt`, `serve`, `import`, `export`, `new`, `config`, `secret`, `env`, `workspace`, `workspaces`, `init`, `schedule`, `auth`, `news`, `changelog`, `telemetry`, `version`, `impact`, `diff`, `migrate`, `cookies`, `blueprint`, `overlay`, `ignore`, `access`, `coverage`, `drift`, `schema`, `merge-driver`, `test`, `mcp`, `other` |
+| `command` | Which command, never its arguments. | `send`, `run`, `ls`, `validate`, `fmt`, `serve`, `import`, `export`, `new`, `config`, `secret`, `env`, `workspace`, `workspaces`, `init`, `schedule`, `auth`, `news`, `changelog`, `telemetry`, `version`, `impact`, `sync`, `notebook`, `stream`, `mock`, `diff`, `migrate`, `cookies`, `blueprint`, `overlay`, `destination`, `ledger`, `ignore`, `access`, `coverage`, `drift`, `schema`, `merge-driver`, `test`, `mcp`, `skills`, `other` |
 | `exit` | How it ended. | `ok`, `failed`, `usage`, `cancelled`, `error` |
 
 ### `run_finished` (full)

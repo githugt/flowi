@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -83,6 +84,22 @@ func TestCollection_PlanChain_Given_a_cleanup_chosen_Then_the_delete_runs_last_a
 	}
 	if !strings.Contains(plan.Source, "id: cancel") {
 		t.Fatalf("source %q", plan.Source)
+	}
+}
+
+func TestCollection_CreateChain_Given_a_cleanup_chosen_Then_it_is_a_clean_up_step_after_what_it_removes(t *testing.T) {
+	// Before: it was a request step at the end, skipped when a step failed on the way and unknown to the ledger.
+	app, b, _ := chainApp(t)
+
+	err := app.Collection().CreateChain("C1", "R2", bridge.ChainChoices{Cleanups: []string{"orders/cancel"}})
+
+	if err != nil || len(b.SavedFlows) == 0 {
+		t.Fatalf("err %v calls %v", err, b.CallLog())
+	}
+	nodes := b.SavedFlows[len(b.SavedFlows)-1].Nodes
+	want := []model.Field{{Key: "request", Value: "orders/cancel"}, {Key: "with", Value: []model.Field{{Key: "order_id", Value: "{{nodes.create.body.id}}"}}}}
+	if len(nodes) != 3 || nodes[1].Type != "cleanup" || nodes[1].ID != "cancel" || !reflect.DeepEqual(nodes[1].Params, want) || nodes[2].ID != "get" {
+		t.Fatalf("nodes %+v", nodes)
 	}
 }
 

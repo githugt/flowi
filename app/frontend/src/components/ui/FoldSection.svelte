@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   // A titled section of a panel that folds away, and stays as the person left it. `name` keys the choice, so the same
   // section is open or shut for every step; `open` is how it starts the first time.
   // Before: the step inspector hid its most-used fields (Run when, Timeout, On failure) in a section that opened shut.
@@ -26,7 +27,7 @@
   }
 </script>
 
-<details open={shown} ontoggle={toggled}>
+<details use:folding open={shown} ontoggle={toggled}>
   <summary>{title}</summary>
   {@render children()}
 </details>

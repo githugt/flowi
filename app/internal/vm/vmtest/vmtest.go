@@ -21,8 +21,10 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/grpcx"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
+	"github.com/githugt/flowi/lib/serve/recording"
 	"github.com/githugt/flowi/lib/serve/replay"
 	"github.com/githugt/flowi/lib/serve/scheduler"
 
@@ -37,10 +39,12 @@ type StoredEdit struct {
 	Version model.RequestVersion
 }
 
-// Backend is an in-memory vm.Backend. Tests set its fields; Calls are
-// recorded in Calls. mu guards every field: the worker Calls it from other
+// Backend is an in-memory vm.Backend. Tests set its fields; the calls made are
+// recorded and read with CallLog. mu guards every field: the worker calls it from other
 // goroutines.
 type Backend struct {
+	Streams // saving and sending recorded messages (streams.go)
+
 	Mu                sync.Mutex         // guards every field; tests lock it to change state mid-test
 	FieldList         []flowi.Completion // what ResponseFields returns
 	KeptList          []flowi.KeptName   // what KeptNames returns
@@ -65,34 +69,58 @@ type Backend struct {
 	SaveErr           error
 	SaveFlowErr       error // fails SaveFlow alone, so the requests saved before it are saved
 	ForwardTargetList []flowi.ForwardTarget
-	ActivityResult    flowi.Activity // what RequestActivity and FlowActivity return
-	NextSend          *Sending
-	TakenExamples     map[string]bool   // example names ExampleTaken says are taken
-	SharedEnvs        map[model.ID]bool // collections whose environments folder already holds the shared environment
-	ShareNotes        []string          // what ShareEnvironment says to tell the person
-	EnvGroups         []string          // the groups made on their own, as workspace.yaml lists them; the environments' own come on top
+	// Recording: what KeepRecording was given (KeptRecordings), the error it returns, and the endpoints KnownEndpoints knows ("GET /orders").
+	KeptRecordings    []importers.Result
+	KeepErr           error
+	KnownEndpointList []string
+	// SavedEndpointList is the requests SavedEndpoints finds, by "GET /orders"; PathList the paths RequestPaths lists; KeptChanges
+	// the changes each KeepRecording was given; ChangeLines what PreviewChanges says; UndoneRecordings what
+	// UndoChanges was given, and UndoErr what it returns.
+	SavedEndpointList map[string]recording.SavedRef
+	PathList          []string
+	KeptChanges       [][]importers.Change
+	ChangeLines       []string
+	// DuplicateFound is what DuplicateOf says the collection has (no Base: nothing), DuplicateID the request ApplyChange
+	// reports changing, and AppliedSaves the changes it was given.
+	DuplicateFound   flowi.Duplicate
+	DuplicateID      model.ID
+	AppliedSaves     []importers.Change
+	UndoneRecordings []flowi.AppliedChanges
+	UndoErr          error
+	ActivityResult   flowi.Activity // what RequestActivity and FlowActivity return
+	NextSend         *Sending
+	TakenExamples    map[string]bool   // example names ExampleTaken says are taken
+	SharedEnvs       map[model.ID]bool // collections whose environments folder already holds the shared environment
+	ShareNotes       []string          // what ShareEnvironment says to tell the person
+	EnvGroups        []string          // the groups made on their own, as workspace.yaml lists them; the environments' own come on top
 	// SendFor, when set, answers each Send from its options (a request matrix needs a different outcome per cell).
 	SendFor      func(flowi.SendOptions) (*Sending, error)
 	SendErr      error
 	Changes      chan flowi.Change
-	WatchErr     error // Watch fails with it
-	Calls        []string
+	WatchErr     error    // Watch fails with it
+	calls        []string // read through CallLog or Called
 	Saved        []model.Request
-	SavedRecord  *engine.Record             // what LastResponse and StoredRecord return
-	Stored       []flowi.StoredResponse     // what StoredResponses returns
-	Trash        []flowi.TrashedItem        // what ListTrash returns
-	StaleDrafts  []flowi.TrashedItem        // what the next TrashStaleDrafts moves (an item's Name is the id open is asked about)
-	trashedReqs  map[string]model.Request   // requests deleted into Trash, by item id, for RestoreFromTrash
-	trashedFlows map[string]model.Flow      // flows deleted into Trash, by item id
-	RunList      []flowi.RunSummary         // what FlowRuns returns
-	RunDetails   map[string]flowi.RunDetail // what FlowRunDetail returns, by run id
-	RunStepList  map[string]flowi.RunSteps  // what FlowRunSteps returns, by run id
-	Compat       diag.List                  // what FlowCompatibility returns
-	SchemaStore  Schemas                    // what the schema calls work on
-	Examples     ExampleFake                // what the Examples tab's calls work on
-	SavedEnvs    []model.Environment
-	CollEnvs     map[model.ID][]model.Environment // what CollectionEnvironments returns, by collection
-	SendOpts     []flowi.SendOptions
+	SavedRecord  *engine.Record           // what LastResponse and StoredRecord return
+	Stored       []flowi.StoredResponse   // what StoredResponses returns
+	Trash        []flowi.TrashedItem      // what ListTrash returns
+	StaleDrafts  []flowi.TrashedItem      // what the next TrashStaleDrafts moves (an item's Name is the id open is asked about)
+	trashedReqs  map[string]model.Request // requests deleted into Trash, by item id, for RestoreFromTrash
+	trashedFlows map[string]model.Flow    // flows deleted into Trash, by item id
+	RunList      []flowi.RunSummary       // what FlowRuns returns
+	// NotebookNames are what NotebookList lists, by collection; NotebookRunList what NotebookRuns returns, by notebook
+	// name; RunNotebook records a run at the head of it with the status NotebookStatus ("" is passed).
+	NotebookNames   map[model.ID][]string
+	NotebookRunList map[string][]flowi.RunSummary
+	NotebookStatus  string
+	NotebookErr     error
+	RunDetails      map[string]flowi.RunDetail // what FlowRunDetail returns, by run id
+	RunStepList     map[string]flowi.RunSteps  // what FlowRunSteps returns, by run id
+	Compat          diag.List                  // what FlowCompatibility returns
+	SchemaStore     Schemas                    // what the schema calls work on
+	Examples        ExampleFake                // what the Examples tab's calls work on
+	SavedEnvs       []model.Environment
+	CollEnvs        map[model.ID][]model.Environment // what CollectionEnvironments returns, by collection
+	SendOpts        []flowi.SendOptions
 	// Flowi overlays: OverlayList is what Overlays returns, SavedOverlays what SaveAsOverlay was
 	// given, OverlayFiles the text OverlayText returns and WriteOverlayText keeps, and OverlayErr
 	// makes the writes fail.
@@ -110,11 +138,14 @@ type Backend struct {
 	NextRun        *Running
 	Check          Checks // canned answers for coverage, spec impact, access and drift
 	// RunFor, when set, answers each RunFlow from its options (a matrix needs a different outcome per cell).
-	RunFor         func(flowi.RunOptions) (*Running, error)
-	LastRunOptions flowi.RunOptions   // the options of the latest RunFlow
-	LastRunContext context.Context    // the context of the latest RunFlow: a test can see whether the run was cancelled
-	RunOptionsLog  []flowi.RunOptions // the options of every RunFlow, in order
-	ImpactReport   analysis.Report
+	RunFor          func(flowi.RunOptions) (*Running, error)
+	LoadFor         func(flowi.LoadOptions) (flowi.LoadResult, error)
+	LastLoadOptions flowi.LoadOptions
+	LastLoadContext context.Context    // the context of the latest LoadFlow: a test can see whether the load test was cancelled
+	LastRunOptions  flowi.RunOptions   // the options of the latest RunFlow
+	LastRunContext  context.Context    // the context of the latest RunFlow: a test can see whether the run was cancelled
+	RunOptionsLog   []flowi.RunOptions // the options of every RunFlow, in order
+	ImpactReport    analysis.Report
 	// SaveGate, when set, makes SaveFlow wait for it to close.
 	SaveGate chan struct{}
 	// DiskSum is what FlowSum reports; SaveFlow refuses a save whose expected sum differs from it (when both are set).
@@ -156,7 +187,8 @@ type Backend struct {
 	News       announce.Result // what Announcements returns
 	NewsErr    error
 	ServedWith []flowi.ServeOptions
-	ServeWait  error // what the fake server's Wait returns after its context ends
+	ServeWait  error    // what the fake server's Wait returns after its context ends
+	ServeNotes []string // more notes of the fake server
 
 	// StoreEdit and PreviewRequest: Edits records the slot writes, EditErr
 	// fails them; PreviewResult is what previews return.
@@ -189,14 +221,16 @@ type Backend struct {
 	ConnectionProbe engine.Probe         // what TestConnection returns
 	ConnectionErr   error                // TestConnection fails with it
 
-	ScheduleList []model.Schedule        // Schedules lists these; the schedule calls change them
-	ScheduleErr  error                   // AddSchedule, SaveSchedule and RemoveSchedule fail with it
-	TriggerSet   bool                    // a trigger token exists
-	TokenErr     error                   // NewTriggerToken fails with it
-	ArazzoNotes  diag.List               // ExportArazzo lists these as what had no Arazzo equivalent
-	ArazzoErr    error                   // ExportArazzo fails with it
-	Kept         map[model.ID]model.Flow // KeepFlowEdits stores here, by flow
-	ParsedFlow   *model.Flow             // ParseFlowSource returns this flow (else the stored flow, unchanged)
+	ScheduleList []model.Schedule // Schedules lists these; the schedule calls change them
+	ScheduleErr  error            // AddSchedule, SaveSchedule and RemoveSchedule fail with it
+	TokenErr     error            // the trigger token calls fail with it
+	// TriggerTokenList and TriggerCallList are the tokens of the HTTP trigger and the calls it answered.
+	TriggerTokenList []flowi.TriggerTokenInfo
+	TriggerCallList  []flowi.TriggerCall
+	ArazzoNotes      diag.List               // ExportArazzo lists these as what had no Arazzo equivalent
+	ArazzoErr        error                   // ExportArazzo fails with it
+	Kept             map[model.ID]model.Flow // KeepFlowEdits stores here, by flow
+	ParsedFlow       *model.Flow             // ParseFlowSource returns this flow (else the stored flow, unchanged)
 	// SourcedFlow is the flow FlowSource was last asked to write: what a copy put on the clipboard.
 	SourcedFlow   model.Flow
 	SourceDiags   diag.List                                 // ParseFlowSource reports these
@@ -225,22 +259,23 @@ type Backend struct {
 func (f *Backend) record(call string) {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	f.Calls = append(f.Calls, call)
+	f.calls = append(f.calls, call)
 }
 
 // CallLog is a copy of the calls made so far. Tests read the calls through it: the workspace's watch goroutine records
-// its own call while a test reads, so reading Calls unlocked is a data race (seen on the Windows runner under -race).
+// its own call while a test reads, so reading the slice unlocked is a data race. The field is private so that no test
+// can: it was seen on the Windows runner, fixed in one test, and then seen again on the macOS one in another.
 func (f *Backend) CallLog() []string {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	return slices.Clone(f.Calls)
+	return slices.Clone(f.calls)
 }
 
 // Called reports whether call was made.
 func (f *Backend) Called(call string) bool {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	return slices.Contains(f.Calls, call)
+	return slices.Contains(f.calls, call)
 }
 
 // WithoutIgnored is l without the problems IgnoreProblem was told to leave out, as the real workspace does.
@@ -419,7 +454,7 @@ func (f *Backend) WatchCalls() int {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
 	n := 0
-	for _, c := range f.Calls {
+	for _, c := range f.calls {
 		if c == "Watch" {
 			n++
 		}
@@ -429,10 +464,11 @@ func (f *Backend) WatchCalls() int {
 
 // Serving is the fake server Backend.Serve returns.
 type Serving struct {
-	addr string
-	log  *replay.Log
-	err  error
-	done chan struct{}
+	notes []string // after "a note": Backend.ServeNotes
+	addr  string
+	log   *replay.Log
+	err   error
+	done  chan struct{}
 }
 
 func (s *Serving) ReplayAddr() string  { return s.addr }
@@ -440,7 +476,7 @@ func (s *Serving) TriggerAddr() string { return "127.0.0.1:8526" }
 func (s *Serving) Upcoming() []scheduler.Upcoming {
 	return []scheduler.Upcoming{{Name: "nightly", At: time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)}}
 }
-func (s *Serving) Notes() []string      { return []string{"a note"} }
+func (s *Serving) Notes() []string      { return append([]string{"a note"}, s.notes...) }
 func (s *Serving) Traffic() *replay.Log { return s.log }
 func (s *Serving) Wait() error          { <-s.done; return s.err }
 

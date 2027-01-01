@@ -75,7 +75,7 @@
 >
   {@render children()}
   {#if shown}
-    <span class="pop" use:portal {id} role="tooltip" style="left:{left}px;top:{top}px;width:{width}px">{#if content}{@render content()}{:else}{text}{/if}</span>
+    <span class="pop pop-in" use:portal {id} role="tooltip" style="left:{left}px;top:{top}px;width:{width}px">{#if content}{@render content()}{:else}{text}{/if}</span>
   {/if}
 </span>
 

@@ -34,6 +34,9 @@ type Options struct {
 	// are read from, rooted at the folder of the document. Nil: they are
 	// reported and left out.
 	Files fs.FS
+	// Examples asks for a pinned example of each documented response of each operation (Result.Examples). It is off by
+	// default: an import then writes requests and contracts only, and a person pins the answers they have seen.
+	Examples bool
 }
 
 // Result is what an OpenAPI document becomes.
@@ -50,6 +53,8 @@ type Result struct {
 	// (relative to the folder of the document, slash-separated) → content. They
 	// are what a later import of a kept copy needs beside it.
 	Files map[string][]byte
+	// Examples are the responses the document describes, as pinned examples: only with Options.Examples.
+	Examples []importers.Example
 }
 
 // methods in the order operations are read.
@@ -113,6 +118,9 @@ func Import(data []byte, o Options) (Result, diag.List) {
 		out.Requests = append(out.Requests, r)
 		out.Schemas[r.Path] = schemas
 		out.Responses[r.Path] = responseDocsOf(g, res)
+		if o.Examples {
+			out.Examples = append(out.Examples, responseExamples(g, res, r.Path)...)
+		}
 		for _, op := range g {
 			if id, _ := op.op["operationId"].(string); id != "" {
 				byOperation[id] = r

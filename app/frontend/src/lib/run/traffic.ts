@@ -46,3 +46,8 @@ export function filterTraffic(rows: TrafficRow[], query: string, mode: TrafficMo
     return words.every((w) => text.includes(w))
   })
 }
+
+/** The colour of a call's dot on the list's rail: green for an answer, amber for the caller's mistake, red for the server's. */
+export function dotTone(status: number): 'ok' | 'bad' | 'warn' {
+  return status >= 500 || status === 0 ? 'bad' : status >= 400 ? 'warn' : 'ok'
+}

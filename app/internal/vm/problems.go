@@ -164,6 +164,7 @@ func (p *Problems) warmIgnored() {
 
 func (p *Problems) problemOf(d diag.Diagnostic) Problem {
 	brief, hint := diag.English().Message(d)
+	hint = windowHint(hint)
 	msg := brief
 	if hint != "" {
 		msg += " (" + hint + ")"
@@ -181,6 +182,13 @@ func (p *Problems) problemOf(d diag.Diagnostic) Problem {
 	case diag.SeverityWarning:
 	}
 	return Problem{Severity: sev, Code: string(d.Code), Message: msg, Brief: brief, Hint: hint, File: d.File, Where: where, Node: p.nodeFor(d.File), Ignore: p.ignoreOf(d)}
+}
+
+// windowHint is a hint without the parts that only make sense at a command line ("flowi schema <kind> prints the
+// keys"): the window has no prompt to type them at.
+func windowHint(hint string) string {
+	parts := slices.DeleteFunc(strings.Split(hint, "; "), func(p string) bool { return strings.Contains(p, "flowi schema") })
+	return strings.Join(parts, "; ")
 }
 
 // ignoreOf says what d can be ignored by, when it can: a warning in a file of a collection. An error stops a send, so it

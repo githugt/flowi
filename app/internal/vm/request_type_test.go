@@ -183,6 +183,10 @@ func TestTypeOf_names_the_family_of_each_kind_and_every_listed_type_has_an_icon(
 			t.Errorf("%s has no icon", id)
 		}
 	}
+	// Before: HTTP was drawn with the globe, which is also the Connections picker beside its address.
+	if got := vm.TypeIcon(vm.TypeHTTP); got == "globe" {
+		t.Errorf("HTTP icon = %q: the globe is the Connections picker", got)
+	}
 	if got := vm.TypeIDs(); len(got) != 6 {
 		t.Errorf("types %v: the menu is HTTP, GraphQL, gRPC, messaging, database and data file", got)
 	}

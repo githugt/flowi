@@ -60,9 +60,7 @@ func TestWorkspaceService_NewScratchFrom_Given_text_that_is_no_curl_command_Then
 	if err == nil {
 		t.Fatal("no error")
 	}
-	b.Mu.Lock()
-	defer b.Mu.Unlock() // the first load of the tree is still reading the backend
-	for _, call := range b.Calls {
+	for _, call := range b.CallLog() {
 		if strings.HasPrefix(call, "NewScratchRequest") {
 			t.Errorf("a draft was made: %v", events)
 		}

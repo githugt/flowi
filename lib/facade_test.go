@@ -236,6 +236,34 @@ func TestUnmount_and_Relocate(t *testing.T) {
 	}
 }
 
+func TestRelocate_Given_a_folder_that_holds_another_collection_or_none_or_an_unmounted_id_Then_it_is_refused_and_the_mount_stays(t *testing.T) {
+	e := newEnv(t)
+	w := e.open(t)
+	identity := copyCollection(t, "identity")
+	mustMount(t, w, identity)
+	id := w.Collections().List()[0].Manifest.ID
+	other := copyCollection(t, "app")
+
+	wrongCollection := w.Collections().Relocate(id, other)
+	notACollection := w.Collections().Relocate(id, t.TempDir())
+	unmounted := w.Collections().Relocate("01JA0000000000000000000099", identity)
+
+	var le *diag.ListError
+	if wrongCollection == nil || !strings.Contains(wrongCollection.Error(), "holds collection") {
+		t.Errorf("another collection: %v", wrongCollection)
+	}
+	if !errors.As(notACollection, &le) || le.List[0].Code != diag.CodeWSNotCollection {
+		t.Errorf("not a collection: %v", notACollection)
+	}
+	if unmounted == nil {
+		t.Error("a collection that is not mounted was relocated")
+	}
+	again, _, err := OpenWorkspace(context.Background(), e.opts)
+	if err != nil || len(again.Collections().List()) != 1 || len(again.Collections().Missing()) != 0 {
+		t.Fatalf("the mount did not stay where it was: %d collections, %d missing, %v", len(again.Collections().List()), len(again.Collections().Missing()), err)
+	}
+}
+
 func TestSettings_should_layer_user_workspace_collection_folder_env_flag(t *testing.T) {
 	e := newEnv(t)
 	w := e.open(t)

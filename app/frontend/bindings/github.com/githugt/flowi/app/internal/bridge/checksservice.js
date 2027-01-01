@@ -42,6 +42,20 @@ export function SpecChange(collection, name, ref) {
 }
 
 /**
+ * SpecChangeDropped is SpecChange for a description dropped on the window, which has its text and no path.
+ * @param {string} collection
+ * @param {string} name
+ * @param {string} file
+ * @param {string} text
+ * @returns {$CancellablePromise<$models.SpecChangeView>}
+ */
+export function SpecChangeDropped(collection, name, file, text) {
+    return $Call.ByID(3750876373, collection, name, file, text).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * Specs are the API descriptions a collection kept at import, by name.
  * @param {string} collection
  * @returns {$CancellablePromise<string[]>}

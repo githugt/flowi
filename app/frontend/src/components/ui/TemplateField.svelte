@@ -69,6 +69,11 @@
   $effect(() => {
     if (!focused) local = value
   })
+  // Text put in from outside (a value replaced by its secret's name) starts the input at its left again, with no scroll event to say so.
+  $effect(() => {
+    void local
+    if (!focused && input) input.scrollLeft = scroll = 0
+  })
   /** Empties the field even while it has focus, for a field that adds a row and stays for the next one. */
   export function clear() {
     local = ''
@@ -232,7 +237,7 @@
   {#if label}<span class="label">{label}{#if help}<ExprHelp context={help} />{/if}</span>{/if}
   <div class="wrap" bind:this={wrap}>
     {#if inSync}
-      <div class="hl" bind:this={hl} class:mono aria-hidden="true" style:transform={`translateX(${-scroll}px)`}>{#each coloured!.spans as s}<span class="p-{s.part}{s.source ? ` v-${s.source}` : ''}" style:color={colour(s)} data-note={s.note || undefined}>{s.text}</span>{/each}</div>
+      <div class="hl" bind:this={hl} class:mono aria-hidden="true"><span class="run" style:transform={`translateX(${-scroll}px)`}>{#each coloured!.spans as s}<span class="p-{s.part}{s.source ? ` v-${s.source}` : ''}" style:color={colour(s)} data-note={s.note || undefined}>{s.text}</span>{/each}</span></div>
     {/if}
     <input
       bind:this={input}
@@ -260,7 +265,7 @@
       {onkeydown}
     />
     {#if tip}
-      <div class="tip" role="tooltip" class:unset={!tip.hint.known} style:left={`${tip.left}px`}>{tip.hint.text}{#if cardNode} <span class="more">Alt+Enter for details</span>{/if}</div>
+      <div class="tip" role="tooltip" class:unset={!tip.hint.known} style:left={`${tip.left}px`}>{tip.hint.text}{#if cardNode}{' '}<span class="more">Alt+Enter for details</span>{/if}</div>
     {/if}
     <HiddenChars value={local} onclean={(t) => { local = t; oninput?.(t) }} />
     {#if open}
@@ -315,6 +320,8 @@
     line-height: normal;
     font: inherit;
   }
+  /* The text moves with the input's scroll, inside a box that stays put and cuts it off. */
+  .run { display: inline-block; }
   .hl.mono { font-family: var(--mono); font-size: var(--fs-sm); }
   .p-scheme { color: var(--accent); }
   .p-separator, .p-query-mark, .p-equals, .p-fragment-mark { color: var(--muted); }

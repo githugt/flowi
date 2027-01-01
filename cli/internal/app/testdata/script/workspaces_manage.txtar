@@ -1,0 +1,47 @@
+# A workspace is made, renamed, chosen, put away and listed again from a terminal.
+exec flowi workspaces new 'Client work'
+stdout '^Created Client work \(folder client-work\)$'
+exec flowi workspaces ls
+stdout '^FOLDER +NAME +COLLECTIONS +STATE$'
+stdout '^client-work +Client work +0'
+
+# Two workspaces cannot share a name, and a name that is not usable is a usage error.
+! exec flowi workspaces new 'Client work'
+stderr 'already'
+! exec flowi workspaces new ''
+stderr .
+
+# rename changes the name and keeps the folder.
+exec flowi workspaces rename client-work 'Big client'
+stdout '^Renamed to Big client \(folder client-work\)$'
+exec flowi workspaces ls --output json
+stdout '"display":"Big client"'
+! exec flowi workspaces rename nowhere 'Other'
+stderr 'no such workspace'
+exec flowi workspaces new Second
+! exec flowi workspaces rename second 'Big client'
+stderr .
+
+# use chooses the one that opens next; the choice is what the next command opens.
+exec flowi workspaces use client-work
+stdout '^Big client opens at the next start$'
+exec flowi workspaces ls
+stdout 'client-work +Big client +0 +in use'
+! exec flowi workspaces use nowhere
+stderr 'no such workspace'
+
+# The one in use cannot be put away; another can, and it comes back with restore.
+! exec flowi workspaces rm client-work
+stderr 'in use'
+exec flowi workspaces rm second
+stdout 'Removed Second from the list; its files are still in'
+exec flowi workspaces ls
+! stdout 'Second'
+exec flowi workspaces ls --all
+stdout '^second +Second +0 +put away$'
+exec flowi workspaces restore second
+stdout '^Second is listed again$'
+exec flowi workspaces ls
+stdout '^second +Second'
+! exec flowi workspaces restore nowhere
+stderr 'no such workspace'

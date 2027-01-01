@@ -126,6 +126,31 @@ func (s *EnvironmentService) SetRows(node string, rows []EnvRow) {
 	})
 }
 
+// PendingSecretView is a value typed into the editor that may be asked about before saving.
+type PendingSecretView struct {
+	Environment string `json:"environment"`
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Secret      bool   `json:"secret"` // the row is marked secret already
+	Looks       bool   `json:"looks"`  // its name says it carries a credential
+}
+
+// PendingSecrets lists the typed values that are a secret's, or new plain ones.
+func (s *EnvironmentService) PendingSecrets(node string) []PendingSecretView {
+	out := []PendingSecretView{}
+	s.with(node, func(e *vm.Environment) {
+		for _, p := range e.PendingSecrets() {
+			out = append(out, PendingSecretView{Environment: e.Name(), Name: p.Name, Value: p.Value, Secret: p.Secret, Looks: p.Looks})
+		}
+	})
+	return out
+}
+
+// SetRowValue changes one row's value, and whether it is a secret, as the person answered.
+func (s *EnvironmentService) SetRowValue(node, name string, secret bool, value string) {
+	s.with(node, func(e *vm.Environment) { e.SetRowValue(name, secret, value) })
+}
+
 // Save writes the file and stores new secret values in the vault.
 func (s *EnvironmentService) Save(node string) {
 	s.with(node, func(e *vm.Environment) { e.Save(false) })

@@ -8,6 +8,7 @@ package bridge
 // RunnerRow is one step of the list.
 type RunnerRow struct {
 	ID    string `json:"id"`
+	Node  string `json:"node"` // its id in the flow that runs: what a load test limit names ("create:p95<300ms")
 	Name  string `json:"name"`
 	Verb  string `json:"verb"`
 	On    bool   `json:"on"`
@@ -29,6 +30,8 @@ type RunnerRowResult struct {
 	Lane    string `json:"lane"`  // "2 of 5" for the second time round, "" when the list ran once
 	Calls   int    `json:"calls"` // how many times it ran, each of which RunnerService.Calls lists
 	Since   int64  `json:"since"` // while it runs: when its call started, in milliseconds since 1970
+	// Was says how the step differs from the run before ("was passed", "was 200", "was 20 ms"), "" when it does not.
+	Was string `json:"was"`
 }
 
 // RunnerGroup is a run of steps from one folder, or one group of a flow.
@@ -90,6 +93,8 @@ type RunnerResultView struct {
 	Rounds  int      `json:"rounds"`  // how many times the list ran
 	// Stopped names the first failed step and says what it did to the rest: "It stopped at “Charge”, so 2 steps were not run."
 	Stopped string `json:"stopped"`
+	// Compared says in one sentence how this run differs from the one before it in this window; "" for the first.
+	Compared string `json:"compared"`
 }
 
 // RunnerOffer is a way to run again against saved answers, with the reason it is offered.
@@ -100,7 +105,7 @@ type RunnerOffer struct {
 
 // RunnerAction is the window's main button.
 type RunnerAction struct {
-	Kind    string `json:"kind"` // start, stop, rerun, schedule, copy
+	Kind    string `json:"kind"` // start, stop, next, rerun, schedule, copy
 	Label   string `json:"label"`
 	Enabled bool   `json:"enabled"`
 	Reason  string `json:"reason"` // why it cannot be pressed
@@ -136,6 +141,11 @@ type RunWindow struct {
 	Schedule       RunnerSchedule      `json:"schedule"`
 	Result         *RunnerResultView   `json:"result"`
 	Offer          *RunnerOffer        `json:"offer"`
+	// Stepping says the run that is going stops before each step; Held is the step it is waiting before ("" while one
+	// is being sent) and HeldText says so in words.
+	Stepping bool   `json:"stepping"`
+	Held     string `json:"held"`
+	HeldText string `json:"heldText"`
 	// Goal is the request Suggestions starts from, and Offers how many things it has to show: the steps a warning
 	// asks for and the flows that already reach the goal.
 	Goal   string       `json:"goal"`

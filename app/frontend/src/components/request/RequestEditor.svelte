@@ -20,7 +20,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
-  import { showCodeLabel } from '$lib/request/snippetnote'
+  import { showSnippetLabel } from '$lib/request/snippetnote'
   import { COMMON_HEADERS, STARTER_HEADERS, headerValues, implicitHeaders } from '$lib/request/headernames'
   import { sectionTone } from '$lib/request/sectiontones'
   import HookPlan from './HookPlan.svelte'
@@ -47,6 +47,7 @@
   import TemplateField from '../ui/TemplateField.svelte'
   import KVRows from './KVRows.svelte'
   import ConnectionTest from './ConnectionTest.svelte'
+  import type { ConnectionKind } from '$lib/request/connectionverdict'
   import ConnectionPicker from './ConnectionPicker.svelte'
   import ResponsePane from '../response/ResponsePane.svelte'
   import SendLine from './SendLine.svelte'
@@ -70,11 +71,13 @@
   import ExprHelp from '../display/ExprHelp.svelte'
   import RequestMatrix from './RequestMatrix.svelte'
   import ReplayBar from '../examples/ReplayBar.svelte'
+  import RecordBar from '../record/RecordBar.svelte'
   import MissingBar from '../env/MissingBar.svelte'
   import { fieldMarks } from '$lib/response/whyfailed'
   import Problem from '../display/Problem.svelte'
   import VersionDetails from '../overlays/VersionDetails.svelte'
   import ExamplesTab from '../examples/ExamplesTab.svelte'
+  import FuzzTab from './FuzzTab.svelte'
   import Verb from '../display/Verb.svelte'
   import { isMac } from '$lib/menu/commands'
   import { hookBadge } from '$lib/request/hookmode'
@@ -89,8 +92,9 @@
   import EmptyState from '../display/EmptyState.svelte'
   import { protocolVerb } from '$lib/ui/verbs'
   import { sendNeedsConfirm } from '$lib/request/protect'
-  import { isFileDriver, moveServerPassword, serverHasPassword } from '$lib/request/dataset'
-  import { AuthsService, SecretsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { isFileDriver, serverHasPassword } from '$lib/request/dataset'
+  import { settleRequestSecrets } from '$lib/secrets/settle'
+  import { AuthsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   const PASSWORD_NOTE = "The password is saved in this request's file, which is often committed. Put it in a secret and write {{secret.name}} in its place."
   import { recognise } from '$lib/request/paste'
   import { setBodyText } from '$lib/response/bodyecho'
@@ -124,6 +128,7 @@
   const checkExample = $derived(view.checkExample)
   const allSections = $derived(view.sections.all)
   const kept = untrack(() => nodeUi(view.node))
+  let pane = $state<ResponsePane>()
   let chosen = $state<Section>(kept.section)
   // Outcomes is a flow concept: it shows when a flow calls this request or the request has outcomes already.
   let usedInFlow = $state(false)
@@ -135,19 +140,13 @@
   const sections = $derived(offeredSections(allSections, { usedInFlow, hasOutcomes: (v.Outcomes?.length ?? 0) > 0, outcomesOpen: chosen === 'Outcomes' }))
   // The sections shown as tabs: what most sends need. The rest are under "More", in their usual order.
   const mainOf = $derived(view.sections.main)
-  // Simple shows the sections the send-and-check loop uses (Assert included), as words; everything else is under More. Advanced is the icon row it always was.
+  // Simple shows the sections the send-and-check loop uses (Assert included); Advanced shows every section. A tab always says
+  // its name, with no icon, so that more of them fit; what does not fit is under More, where each has its icon.
+  // Before: Advanced drew an icon for each and a name only for the open one, so most sections had to be guessed.
   const simpleMain = $derived(view.sections.simple)
-  const ICON_TAB_W = 37 // an icon tab and the gap after it
-  const LABEL_W = 90 // room for the open tab's name
   const MORE_W = 84 // the More button before it is measured
   const NAV_PAD = 22 // the row's padding and More's margin
-  // How many of n sections get a tab in a row navWidth wide; the rest need More beside them.
-  function tabsThatFit(navWidth: number, moreW: number, n: number): number {
-    const room = navWidth - NAV_PAD - LABEL_W
-    if (room >= n * ICON_TAB_W) return n
-    return Math.max(1, Math.floor((room - moreW) / ICON_TAB_W))
-  }
-  // As many sections as fit are icon tabs: what most sends need first, then the rest in their usual
+  // As many sections as fit are tabs: what most sends need first, then the rest in their usual
   // order. The others are under More, at the end of the row. The open section always has a tab.
   const ordered = $derived.by(() => {
     const main = app.advanced ? mainOf : simpleMain
@@ -164,40 +163,40 @@
   // The height of the response under the request, when it goes there.
   let belowHeight = $state(320)
   let moreWidth = $state(0)
-  // Simple names five sections (as words: its tabs have no icons), and Advanced every one (as icons); either gets as many tabs as the row
-  // holds and the rest go under More.
-  // Before: Simple always drew its five with their words, so in a narrow pane Assertions ran out of the row and could not be reached.
   // A gRPC request's message is its Body and what it waits for is a Stream.
   const titleOf = (s: string) => sectionTitle(view.kind, s)
-  const simpleTabs = $derived(simpleMain.filter((x) => sections.includes(x)))
-  const SIMPLE_CHAR_W = 7 // a letter of a tab's word, and
-  const SIMPLE_TAB_PAD = 28 // its padding and the gap after it
-  function simpleThatFit(room: number, names: string[]): number {
+  const CHAR_W = 6.8 // a letter of a tab's name,
+  const PAD_W = 22 // its padding and the gap after it,
+  const COUNT_W = 22 // and its count
+  const widthOf = (s: string) => titleOf(s).length * CHAR_W + PAD_W + (counts[s] ? COUNT_W : 0)
+  // How many of the sections, from the first, get a tab in room px; at least one.
+  function howMany(names: string[], room: number): number {
     let used = 0
     let n = 0
     for (const name of names) {
-      used += name.length * SIMPLE_CHAR_W + SIMPLE_TAB_PAD
+      used += widthOf(name)
       if (used > room) break
       n++
     }
     return Math.max(1, n)
   }
-  const fitting = $derived(app.advanced ? tabsThatFit(navWidth, moreWidth || MORE_W, ordered.length) : simpleThatFit(navWidth - NAV_PAD - (moreWidth || MORE_W), simpleTabs.map(titleOf)))
   // The rarely used sections (Variables, Settings, Hooks, Schema, Cookies) are under More, after the others, below a rule.
   // Before: they were behind an Advanced button of their own that opened a second row, and More was a second place to look.
   const tabbable = $derived(ordered)
   const mainSecs = $derived.by(() => {
-    const shown = tabbable.slice(0, fitting)
-    if (shown.includes(section) || !shown.length) return shown
-    if (!app.advanced) return [...shown, section]
-    return [...shown.slice(0, -1), section]
+    // Simple keeps More for everything outside its five; Advanced needs it only when a section does not fit.
+    const names = app.advanced ? tabbable : tabbable.filter((s) => simpleMain.includes(s))
+    const room = navWidth - NAV_PAD
+    const beside = moreWidth || MORE_W
+    const all = names.length === tabbable.length && howMany(names, room) === names.length && names.reduce((n, s) => n + widthOf(s), 0) <= room
+    const shown = names.slice(0, all ? names.length : howMany(names, room - beside))
+    if (shown.includes(section) || !section) return shown
+    // The open section always has a tab: it takes the room it needs from the last ones.
+    return [...names.slice(0, Math.min(shown.length, howMany(names, room - beside - widthOf(section)))), section]
   })
   const moreSecs = $derived(tabbable.filter((s) => !mainSecs.includes(s)))
-  // Advanced shows every tab's name when the row is wide enough for all of them, and only the open one's when it is not.
-  const TAB_LABELLED_W = 104 // a tab with its name, and the gap after it
-  const labelled = $derived(!app.advanced || navWidth - NAV_PAD - (moreSecs.length ? moreWidth || MORE_W : 0) >= mainSecs.length * TAB_LABELLED_W)
   const iconOf = (s: string) =>
-    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Connection: 'binding', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'code', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
+    ({ Params: 'params', Headers: 'headers', Body: 'body', Message: 'body', Query: 'body', Values: 'params', Auth: 'auth', Credentials: 'auth', Connection: 'binding', Extract: 'extract', Assert: 'assert', Trace: 'trace', Outcomes: 'outcome', Variables: 'variables', Hooks: 'hooks', Docs: 'docs', Schema: 'schema', Fuzz: 'bug', Receive: 'stream', Proto: 'proto', Binding: 'binding', Code: 'codefile', Cookies: 'cookie', Examples: 'bookmark', 'Used by': 'usedby', Settings: 'settings' } as Record<string, string>)[s] ?? 'list'
   // The green dot: the section has content.
   const configured = (s: string) => sectionConfigured(view, s)
   // The count badge: how many rows the section holds. Sections that are not lists keep the dot.
@@ -210,7 +209,8 @@
   })
   // The section, the hook mode and the replay bar are kept per node, so a tab switch (which remounts this) leaves them.
   let expectProblem = $state('') // what is wrong with the text typed in Expected status; '' when nothing is
-  const section = $derived(sections.includes(chosen) ? chosen : sections[0])
+  // A request nobody has chosen a section for opens on the one it is about (Go: vm.FirstSection), not on the first tab.
+  const section = $derived(sections.includes(chosen) ? chosen : sections.includes(view.sections.first) ? view.sections.first : sections[0])
   // The open menu: the Send button's (how to send) or the Save button's (versions).
   let menu = $state<'send' | 'save' | null>(null)
   // What is in the address box decides what the bar offers: named connections while it is empty, and, once there is an address,
@@ -398,9 +398,9 @@
 
   const fail = (e: unknown) => ui.toast(errorText(e), 'error')
   // Writes the working copy over the saved version. With a scenario laid over it, that includes the overlay.
-  function saveVersion() {
-    const server = view.dataset?.block.Server ?? ''
-    if (view.kind === 'dataset' && !isFileDriver(view.dataset?.block.Driver ?? '') && serverHasPassword(server)) return askPasswordMove(server)
+  // A credential typed in plain is asked about first; a try-out request is asked when its place is chosen.
+  async function saveVersion() {
+    if (!view.inScratch && !(await settleRequestSecrets(node))) return
     askBreaking()
   }
 
@@ -424,30 +424,6 @@
     else RequestService.Save(node)
   }
 
-  // A password written in a connection URL would be saved in the request's file, often committed: offer to keep it
-  // in a secret of the selected environment instead. Not forced: "Save as is" saves it as it is.
-  function askPasswordMove(server: string) {
-    const envs = app.tree?.environments ?? []
-    if (!envs.length) {
-      ui.toast('The password is saved in the request file. To keep it in a secret, create an environment first (Environments in the sidebar), then save again.', 'error')
-      return askBreaking()
-    }
-    const selected = envs.includes(app.tree?.selected ?? '') ? (app.tree?.selected ?? '') : envs[0]
-    ui.unsaved(
-      'Password in the connection string',
-      `The password is saved in this request's file, which is often committed. Move it into a secret and write {{secret.name}} in its place?`,
-      () =>
-        ui.prompt({
-          title: 'Keep the password in a secret',
-          label: 'Name of the secret (its value is stored in the vault, never in a file)',
-          initial: 'db_password',
-          select: { label: 'For the environment', options: [selected, ...envs.filter((e) => e !== selected)].map((e) => ({ id: e, label: e })) },
-          done: (name, _protocol, env) => void moveToSecret(env || selected, name.trim(), server),
-        }),
-      askBreaking,
-      { save: 'Move to a secret…', discard: 'Save as is' },
-    )
-  }
   // The system's dialog picks the file or folder; the request keeps it relative to its collection when it lies inside.
   async function pickDataPath(folder: boolean) {
     try {
@@ -459,17 +435,6 @@
     }
   }
 
-  async function moveToSecret(env: string, name: string, server: string) {
-    const moved = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? moveServerPassword(server, name) : null
-    if (!moved) return ui.toast('A secret name is letters, digits and _, and starts with a letter or _.', 'error')
-    const problem = await SecretsService.Declare(env, name, moved.password)
-    if (problem) return ui.toast(problem, 'error')
-    const block = structuredClone($state.snapshot(view.dataset!.block))
-    block.Server = moved.server
-    await RequestService.SetDataset(node, block)
-    ui.toast(`The password is now the secret "${name}" of "${env}".`)
-    askBreaking()
-  }
   // Save (the button, ⌘S): with a scenario open, the edit belongs to the overlay.
   async function save() {
     await settleEdits() // Ctrl+S in a field that writes when it is left saves what is typed in it
@@ -600,13 +565,19 @@
 
   // A try-out request is kept by choosing where; its name starts from its name or its URL.
   async function saveTo(omit?: string) {
+    if (!(await settleRequestSecrets(node))) return
     ui.place = {
       omit,
       title: 'Save request',
       action: 'Save',
       tree: 'requests',
       name: { label: 'Name', initial: await RequestService.SuggestSavePath(node), required: true },
-      done: (row, name) => RequestService.SaveTo(node, row, name),
+      // Another request of the collection that does the same is asked about first: fold this one into it, or keep both.
+      done: async (row, name) => {
+        const dup = await RequestService.SaveDuplicate(node, row, name)
+        if (dup.found) ui.saveDuplicate = { node, row, name, dup }
+        else RequestService.SaveTo(node, row, name)
+      },
     }
   }
 
@@ -744,6 +715,23 @@
 
 <svelte:window {onkeydown} />
 
+{#snippet tools(kind: ConnectionKind)}
+  <!-- The controls that act on the address sit inside the field, at its right edge: the resolved address (on demand: only when
+       the URL has a {{variable}} or cannot be worked out), the connection check, the snippet and the chain builder. They are
+       Advanced only, except the check of a message, a database or a gRPC address. -->
+  <span class="tools">
+    {#if kind === 'http' && app.advanced}<span class="tool t-info"><ResolvedAddress {view} /></span>{/if}
+    {#if hasAddress && view.connection && (kind !== 'http' || app.advanced)}<span class="tool t-ok"><ConnectionTest {node} info={view.connection} {kind} /></span>{/if}
+    {#if app.advanced && hasAddress && view.snippet.text}
+      <span class="tool t-data"><IconButton icon="codefile" label={showSnippetLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} /></span>
+    {/if}
+    <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
+    {#if app.advanced && hasAddress && buildTarget}
+      <span class="tool t-warn"><IconButton icon="bulb" size="md" label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} /></span>
+    {/if}
+  </span>
+{/snippet}
+
 <div class="req" bind:clientWidth={reqWidth}>
   <header {onpaste} bind:this={headerEl}>
     <!-- The method and the address are one field: one outline and one focus ring around both. -->
@@ -751,6 +739,7 @@
     {#if view.kind === 'http'}
       <Dropdown title="Method" options={methodOptions} value={v.Method} onpick={pickMethod} />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url">
         <TemplateField
           value={view.fullUrl}
@@ -762,11 +751,8 @@
           suggest={(t, c) => RequestService.Suggest(node, t, c)}
         />
       </div>
-      <!-- On demand, not a row: shown only when the URL has a {{variable}} or cannot be worked out. -->
-      {#if app.advanced}
-        <ResolvedAddress {view} />
-        {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="http" />{/if}
-      {/if}
+      {@render tools('http')}
+      </div>
       {#if serverHasPassword(view.fullUrl)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}><Icon name="alert" size="xs" /> Password in the URL</span>
       {/if}
@@ -774,11 +760,16 @@
       {@const ab = view.async.block}
       <Dropdown title="Protocol" options={protocolOptions} value={ab.Protocol} onpick={(p) => RequestService.SetProtocol(node, p)} />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={ab.Server} placeholder={view.async.serverExample} oninput={(t) => RequestService.SetAsync(node, { ...ab, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
-        <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t })} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
+        <div class="channel">
+          <span aria-hidden="true">{view.async.channelLabel}</span>
+          <TemplateField cardNode={node} aria={view.async.channelLabel} value={ab.Channel} placeholder={view.async.channelHint} oninput={(t) => RequestService.SetAsync(node, { ...ab, Channel: t })} onenter={() => send()}  spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
+        </div>
       </div>
-      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} />{/if}
+      {@render tools('connect')}
+      </div>
     {:else if view.dataset}
       {@const db = view.dataset.block}
       {@const fileSource = isFileDriver(db.Driver)}
@@ -786,6 +777,7 @@
       <Dropdown title={fileSource ? 'File type' : 'Database'} options={view.dataset.drivers.filter((x) => isFileDriver(x.id) === fileSource).map((x) => ({ value: x.id, label: x.label, tone: protocolVerb(x.id) }))} value={db.Driver}
         onpick={(id) => RequestService.SetDataset(node, { ...db, Driver: id })} />
       {#if !hasAddress && offersConnections}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url">
         <TemplateField aria="Server" value={db.Server} placeholder={fileSource ? 'data/sales.csv (a file or a folder in the collection)' : db.Driver === 'sqlite' ? 'shop.db (a file in the collection)' : view.dataset.serverExample}
           oninput={(t) => RequestService.SetDataset(node, { ...db, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
@@ -796,7 +788,8 @@
           {#if fileSource}<Button type="button" title="Choose a folder of data files" onclick={() => pickDataPath(true)}>Folder…</Button>{/if}
         </span>
       {/if}
-      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind={fileSource ? 'file' : 'connect'} />{/if}
+      {@render tools(fileSource ? 'file' : 'connect')}
+      </div>
       {#if !fileSource && serverHasPassword(db.Server)}
         <span class="pwwarn" role="note" title={PASSWORD_NOTE}><Icon name="alert" size="xs" /> Password in the file</span>
       {/if}
@@ -804,11 +797,13 @@
       {@const gb = view.grpc.block}
       <Verb verb="GRPC" />
       {#if !hasAddress}<ConnectionPicker {node} onpick={startWith} />{/if}
+      <div class="addrfield">
       <div class="url2">
         <TemplateField cardNode={node} aria="Server" value={gb.Server} placeholder={'grpc://{{env.host}}:50051'} oninput={(t) => RequestService.SetGRPC(node, { ...gb, Server: t })} onenter={() => send()}  spans={(t) => RequestService.URLSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} />
         <MethodPicker {node} info={view.grpc} />
       </div>
-      {#if hasAddress && view.connection}<ConnectionTest {node} info={view.connection} kind="grpc" />{/if}
+      {@render tools('grpc')}
+      </div>
     {/if}
     {#if view.linkedWith}
       <!-- The address starts with this connection: changing the connection changes it here. -->
@@ -818,20 +813,13 @@
       {@const badge = hookBadge(hooks)!}
       <span class="hookbadge"><Button small title={badge.title} onclick={() => (hooks = 'all')}><Icon name="hooks" size="xs" /> {badge.text}</Button></span>
     {/if}
-    {#if app.advanced && hasAddress && view.snippet.text}
-      <IconButton icon="code" label={showCodeLabel(view.snippet.format)} onclick={() => (chosen = 'Code')} />
-    {/if}
-    <!-- Always here, not only when a value is missing: a request that needs something created first has no variable to say so. -->
-    {#if app.advanced && hasAddress && buildTarget}
-      <IconButton icon="flow" size="md" label="Build a flow that reaches this request…" hint="Build a flow that reaches this request: it sends first what this one needs, from the values it reads and from requests named like it (Create order before List orders)" onclick={() => buildChain(buildTarget, view.name || view.path || 'this request')} />
-    {/if}
     <div class="send" class:cancel={view.sending} data-tone={view.sending ? 'send' : action.tone} style:--act={`var(--act-${action.tone})`}>
       <!-- One button for both, so its colour can change in place (a new element would have to appear at once). It keeps the
            keyboard focus through the send, too: the Send button used to be thrown away for a Cancel button. -->
-      <button class="act main" aria-label={view.sending ? `Cancel the send, running for ${elapsedText(sendMs)}${isPhase(view.sendPhase) ? `, ${phaseWords[view.sendPhase]}` : ''}` : undefined} disabled={!view.sending && pending} aria-busy={!view.sending && pending} onclick={() => (view.sending ? sendMs >= 400 && RequestService.Cancel(node) : void send())}>
+      <button class="act main key key-lit" aria-label={view.sending ? `Cancel the send, running for ${elapsedText(sendMs)}${isPhase(view.sendPhase) ? `, ${phaseWords[view.sendPhase]}` : ''}` : undefined} disabled={!view.sending && pending} aria-busy={!view.sending && pending} onclick={() => (view.sending ? sendMs >= 400 && RequestService.Cancel(node) : void send())}>
         {#if view.sending}<span class="stop" aria-hidden="true"></span>Cancel<span class="elapsed">{elapsedText(sendMs)}</span>{:else}{action.label}<kbd>{isMac() ? '⌘↵' : 'Ctrl+↵'}</kbd>{/if}
       </button>
-      {#if app.advanced}<button class="act more" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size="sm" /></button>{/if}
+      {#if app.advanced}<button class="act more key key-lit" aria-label="Send options" aria-haspopup="menu" aria-expanded={menu === 'send'} disabled={view.sending} onclick={(e) => openMenu('send', e)}><Icon name="chevd" size="sm" /></button>{/if}
       {#if menu === 'send'}<Menu at={menuAt} minWidth={150} label="Send options" items={sendItems} onclose={() => (menu = null)} />{/if}
     </div>
     <SendLine {node} sending={view.sending} newest={view.exchanges?.[0]?.id} answered={!!view.exchanges?.[0] && isAnswered(view.exchanges[0].label)} phases={view.response?.phases ?? []} stage={view.sendPhase ?? ''} showResult={app.advanced} />
@@ -894,6 +882,7 @@
     </p>
   {/if}
   {#if matrixOpen}<RequestMatrix {node} onclose={() => (matrixOpen = false)} />{/if}
+  <RecordBar inline />
   {#if view.kind === 'http'}<ReplayBar path={view.replayPath} method={v.Method || 'GET'} open={replayOpen} onclose={() => (replayOpen = false)} />{/if}
 
   <div class="panels" class:stacked>
@@ -903,9 +892,8 @@
           <!-- Only the tabs scroll: a scrolling box would clip the More menu as well. -->
           <div class="sectabs" role="tablist" aria-label="Request sections" tabindex="-1" onkeydown={sectionKeys}>
           {#each mainSecs as sec}
-            <!-- Icons keep six tabs and More in a narrow pane; the open tab also shows its name, the others say it on hover. -->
             <button role="tab" data-sec={sec} tabindex={section === sec ? 0 : -1} aria-selected={section === sec} aria-label={titleOf(sec)} title={titleOf(sec)} class="tab" class:on={section === sec} style:--tone={sectionTone(sec)} onclick={() => (chosen = sec)}>
-              <Icon name={iconOf(sec)} size="md" />{#if section === sec || labelled}<span class="tname">{titleOf(sec)}</span>{/if}{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
+              <span class="tname">{titleOf(sec)}</span>{#if counts[sec]}<span class="count tabcount" title={`${counts[sec]} ${counts[sec] === 1 ? 'entry' : 'entries'}`}>{counts[sec]}</span>{:else if configured(sec)}<i class="cdot" title="Has content"></i>{/if}
             </button>
           {/each}
           </div>
@@ -953,12 +941,12 @@
             <DatasetSections {view} {section} />
           {:else if section === 'Params'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
-            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
               empty={{ tone: sectionTone('Params'), icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
           {:else if section === 'Headers'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             {@const sendHeaders = view.async && !view.async.headersAreConnection}
-            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
               empty={{ tone: sectionTone('Headers'), starters: view.kind === 'http' && !view.async ? STARTER_HEADERS : [], icon: 'headers', title: `No ${headerWord(view.kind)}s`, hint: view.kind === 'grpc' ? 'Metadata travels with the call, the way headers do for HTTP. Credentials go in Auth.' : headersHint(view.async ? (sendHeaders ? 'send' : 'connect') : 'http'), add: `Add ${headerWord(view.kind)}` }} />
             {#if view.kind === 'http' && !view.async}
               {@const implicit = implicitHeaders({ body: v.Body, method: v.Method, subscription: view.graphql?.kind === 'subscription', headers: (v.Headers ?? []).filter((h) => !h.Disabled).map((h) => h.Key), hasAuth: ['bearer', 'basic', 'header'].includes(view.auth.kind) })}
@@ -970,7 +958,7 @@
             {@const bodyFrom = origin?.fields.find((f) => f.section === 'body')}
             {#if bodyFrom}<p class="muted-note overlaynote">The example comes from the OpenAPI Overlay <code>{bodyFrom.file}</code>.</p>{/if}
             {#if view.bodyKind === 'text'}
-              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => setBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} cardNode={node}
+              <CodeArea name="Body" value={bodyText} lang={codeLangOf(view.bodyFormat)} oninput={(t) => setBodyText(node, t)} keep={`${node}:body`} wrap={bodyWrap.on} marks={fieldPins} markFocus={pinFocus} onfixmark={(i) => void pane?.fixField(i)} cardNode={node}
                 suggest={(t, c) => RequestService.Suggest(node, t, c)} spans={(t) => RequestService.TemplateSpans(node, t)}
                 empty={{ tone: sectionTone('Body'), icon: 'body', title: 'Empty body', hint: 'Click to write the body to send.' }} />
               <!-- Always in the page, so a change in the text is announced (a region that appears with its text is not). -->
@@ -981,7 +969,7 @@
               {:else if view.bodyFormat === 'json' && bodyText.trim()}<p class="xmlnote">Valid JSON <Button type="button" variant="ghost" small onclick={beautifyBody}>Beautify</Button></p>{/if}
               </div>
             {:else if view.bodyKind === 'form' && !view.multipart}
-              <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
+              <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
                 empty={{ tone: sectionTone('Body'), icon: 'list', title: 'No form fields', hint: 'Each field is sent as name=value.', add: 'Add field' }} />
             {:else if view.bodyKind === 'form'}
               <PartsEditor parts={view.parts} onchange={(p) => RequestService.SetParts(node, p)} />
@@ -1009,7 +997,7 @@
                 <p class="muted-note">The request is sent with the collection's authentication {view.auth.use}. Its values are kept in one place: change them under Authentications.</p>
               {/if}
             {:else if isScheme}
-              <AuthFields fields={view.auth.fields} onparam={(name, t) => RequestService.SetAuthParam(node, name, t)} />
+              <AuthFields fields={view.auth.fields} plainIn="the request's file" context={app.find(node)?.label ?? ''} onparam={(name, t) => RequestService.SetAuthParam(node, name, t)} />
               <div class="keepauth">
                 <Button disabled={view.inScratch} title={view.inScratch ? 'Save the request into a collection first' : 'Keep this authentication under a name, so other requests can use it too. This request then uses it by name.'}
                   onclick={keepAuth}>Save as a named authentication…</Button>
@@ -1031,7 +1019,7 @@
               <Button onclick={() => extract.push(newExtraction())}>Add extraction</Button>
             </EmptyState>
           {:else if section === 'Extract'}
-            <p class="muted-note">Take a value out of the response into a variable, for later requests and steps.{#if view.kind !== 'http'} <ExprHelp context={checkContext} />{/if}</p>
+            <p class="muted-note">Take a value out of the response into a variable, for later requests and steps.{#if view.kind !== 'http'}{' '}<ExprHelp context={checkContext} />{/if}</p>
             {#each extract as e, i}
               <div class="row">
                 <input class="k" placeholder="variable" bind:value={e.Name} oninput={() => RequestService.SetExtract(node, extract)} spellcheck="false" />
@@ -1084,7 +1072,7 @@
             <OutcomesEditor outcomes={v.Outcomes} live={view.kind === 'http' ? resultTry(node) : null} ruleKind={view.kind === 'dataset' ? 'dataset' : view.kind === 'http' ? 'http' : 'message'} onchange={(rows) => RequestService.SetOutcomes(node, rows)} />
           {:else if section === 'Variables'}
             {#if v.Variables?.length}<p class="muted-note">Default values, read as {'{{name}}'} or {'{{vars.name}}'}; the environment's variable of the same name wins.</p>{/if}
-            <KVRows rows={v.Variables} describe onchange={(r) => RequestService.SetRows(node, 'variables', r)}
+            <KVRows plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={v.Variables} describe onchange={(r) => RequestService.SetRows(node, 'variables', r)}
               empty={{ tone: sectionTone('Variables'), icon: 'variables', title: 'No variables', hint: "Defaults read as {{name}}; the environment's variable of the same name wins.", add: 'Add variable' }} />
             {#key view.response?.at}<SavedValues {node} />{/key}
           {:else if section === 'Settings'}
@@ -1102,11 +1090,15 @@
             <RequestExtras {view} which="snippet" />
           {:else if section === 'Examples'}
             <ExamplesTab {view} />
+          {:else if section === 'Fuzz'}
+            <FuzzTab {view} />
           {:else if section === 'Used by'}
             <RequestExtras {view} which="usedby" />
           {:else if section === 'Cookies'}
             <RequestExtras {view} which="cookies" />
           {:else}
+            <!-- The request's own description: one line, kept in the request file, shown under its block in a notebook and in docs. -->
+            <div class="descbox"><TextInput label="Description of the request" placeholder="What this request is for, in a line" value={view.description} ontext={(t) => RequestService.SetDescription(node, t)} title="A line about this request. It is kept in the request file when you save, and shown in notebooks and the documentation site." /></div>
             <div class="labelsbox"><LabelsForm {node} /></div>
             <div class="docsbar"><Segmented size="xs" label="Notes view" items={[{ id: 'write', label: 'Write' }, { id: 'preview', label: 'Preview', disabled: !v.Docs }]} value={docsPreview ? 'preview' : 'write'} onpick={(id) => (docsPreview = id === 'preview')} /></div>
             {#if docsPreview && v.Docs}
@@ -1128,7 +1120,7 @@
       {#if liveShown}
         <LivePanel live={live ?? { node, state: 'idle', error: '', target: '', canSend: false, prefill: '', dropped: 0, messages: [] }} {node} onback={() => (RequestService.LiveClear(node), (liveOn = false))} />
       {:else}
-        <ResponsePane {view} onchecks={() => (chosen = 'Assert')} onresend={() => void send()} onfield={(i) => (pinFocus = i)} onshowfield={(i) => ((chosen = 'Body'), (pinFocus = i))} />
+        <ResponsePane bind:this={pane} {view} onchecks={() => (chosen = 'Assert')} onresend={() => void send()} onfield={(i) => (pinFocus = i)} onshowfield={(i) => ((chosen = 'Body'), (pinFocus = i))} />
       {/if}
     </div>
   </div>
@@ -1148,18 +1140,39 @@
   /* The verb is as wide as its word (GET, DELETE, WEBSOCKET) with a little room: a fixed width left a gap after GET and not enough after DELETE. */
   .addr :global(.dd) { flex: none; }
   .addr :global(.dd .btn) { min-width: 64px; gap: var(--sp-2); background: none; border: 0; border-right: 1px solid var(--line); border-radius: var(--r-lg) 0 0 var(--r-lg); min-height: 36px; }
-  .addr > .url2 { padding-right: var(--sp-1-5); }
+  .addrfield > .url2 { padding-right: var(--sp-1-5); }
   /* Everything after the address (the resolved-address eye, the connection check, the code and chain controls, Send) is one step
      apart from its neighbour. Each used to bring its own space, and the eye, the chain control and Send had none on the side
      that touches the next. The SendLine bars are not part of it. */
-  .addr > .url ~ :global(:not(.track, .result)), .addr > .url2 ~ :global(:not(.track, .result)) { margin-left: var(--sp-1); }
+  .addr > .addrfield ~ :global(:not(.track, .result)) { margin-left: var(--sp-1); }
   /* A 24 px icon control has 4 px of room round its 16 px glyph, so 4 px between two of them is 12 px between their glyphs; Send is a
      solid shape with none, and 4 px made it 8 and look closer than the rest. Eight makes it 12 as well. */
-  .addr > .url ~ .send, .addr > .url2 ~ .send { margin-left: var(--sp-2); }
+  .addr > .addrfield ~ .send { margin-left: var(--sp-2); }
   /* Simple has none of those icon controls before Send: the address is what is next to it, and 4 px is as much as is round it on the other side. */
-  :global(:root[data-view='simple']) .addr > .url ~ .send, :global(:root[data-view='simple']) .addr > .url2 ~ .send { margin-left: var(--sp-1); }
+  :global(:root[data-view='simple']) .addr > .addrfield ~ .send { margin-left: var(--sp-1); }
+  /* The address and the controls that act on it (resolved address, connection check, snippet, chain builder) are one field: the
+     darker shade the address is typed on runs under the controls too, so they sit inside it at its right edge, and a hover
+     tints one in the accent colour. The address's own shade (TemplateField's) is turned off here: this one is the same colour.
+     Before: the shade was the address's alone, and the controls sat outside it on the bar. */
+  /* Not .field: the rule above clears every .field inside the bar, and this one is meant to keep its shade. */
+  .addrfield { flex: 1; min-width: 0; display: flex; align-items: center; background: var(--bg); border-radius: var(--r-md); }
+  .addrfield :global(.wrap:has(.hide)::before) { background: none; }
+  .tools { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); padding-right: var(--sp-1); }
+  /* Simple view has none of them: no empty strip at the end of the field. */
+  .tools:not(:has(button)) { display: none; }
+  /* Each control tints in a colour of its own on hover, in the theme's own colour (4.5:1 or better on the field in every theme): the eye is info (blue), the
+     connection check ok (green), the snippet data (purple) and the chain builder warn (amber). */
+  .tool { display: inline-flex; align-items: center; }
+  .t-info { --tone: var(--info); --tone-t: var(--info-t); }
+  .t-ok { --tone: var(--ok); --tone-t: var(--ok-t); }
+  .t-data { --tone: var(--data); --tone-t: var(--data-t); }
+  .t-warn { --tone: var(--warn); --tone-t: var(--warn-t); }
+  .tool :global(.iconbtn:hover:not(:disabled)) { color: var(--tone); background: var(--tone-t); }
   .url { flex: 1; min-width: 0; }
   .pick { display: flex; gap: var(--sp-1); padding-right: var(--sp-1-5); }
+  .channel { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; border-left: 1px solid var(--line); padding-left: var(--sp-2); }
+  .channel > span { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+  .channel > :global(:last-child) { flex: 1; min-width: 0; }
   .url2 { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1-5); }
   .url2 :global(input) { width: 100%; box-sizing: border-box; }
   .url :global(input) { width: 100%; box-sizing: border-box; }
@@ -1200,7 +1213,8 @@
      height of the area, instead of the request running off to the right where Send cannot be reached. */
   /* The response under the request: both stay on screen, and the request keeps some room however tall the response is set. */
   .panels.stacked { flex-direction: column; }
-  .panels.stacked > .left { width: auto !important; flex: 1 1 0; min-height: 0; border-right: 0; }
+  /* Stacked, the request keeps room for its tabs and a few lines of the body, not one or two. */
+  .panels.stacked > .left { width: auto !important; flex: 1 1 0; min-height: min(300px, 70%); border-right: 0; }
   .panels.stacked > .right { flex: none; max-height: calc(100% - 140px); }
   .left { flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   .right { flex: 1; min-height: 0; min-width: 0; }
@@ -1212,22 +1226,20 @@
   .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--sp-1-5); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: var(--sp-2) var(--sp-2-5) var(--sp-1-5); white-space: nowrap; }
   .cdot { position: absolute; top: 6px; right: 5px; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
   /* The badge sits on the icon's corner, so an icon-only tab keeps its width. */
-  .tabcount { position: absolute; top: 1px; right: -2px; min-width: 14px; margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-sm); line-height: 14px; }
-  .tab.on .tabcount { position: static; margin-left: var(--sp-0-5); }
+  .tabcount { min-width: 14px; margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-sm); line-height: 14px; }
   .tab:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--line); }
   .tab.on, .tab.on:hover:not(:disabled) { color: var(--text); border-bottom-color: var(--tone, var(--accent)); }
   /* The open section's own colour: its icon and its line. Sections without one keep the accent line and the grey icon. */
-  .tab.on :global(svg) { color: var(--tone, currentColor); }
   /* Simple: words, and the open one a filled shape rather than a thin underline. */
   /* The filled shape sits inside the bar, centred, at a fixed height. Before: the shape was the platform button's 32px minimum plus
      padding plus a 4px margin, taller than the 38px bar, so it stuck up over the row above. */
   :global(:root[data-view='simple']) .secnav, :global(:root[data-view='simple']) .sectabs { align-items: center; }
   :global(:root[data-view='simple']) .tab { height: calc(var(--tabbar-h) - 10px); min-height: 0; padding: 0 var(--sp-3); border-bottom: 0; border-radius: var(--r-sm); }
-  :global(:root[data-view='simple']) .tab :global(svg) { display: none; }
   :global(:root[data-view='simple']) .tab.on, :global(:root[data-view='simple']) .tab.on:hover:not(:disabled) { background: var(--tint-accent); font-weight: var(--fw-strong); }
   .more-secs { flex: none; margin: 0 0 var(--sp-1) auto; padding-left: var(--sp-1-5); }
   :global(:root[data-view='simple']) .more-secs { margin: 0 0 0 auto; }
   .more-secs.on :global(.btn) { border-color: var(--accent); }
+  .descbox { flex: none; padding: var(--sp-0-5) var(--sp-0-5) var(--sp-2); }
   .labelsbox { flex: none; padding: var(--sp-0-5) var(--sp-0-5) var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
   .docsbar { flex: none; display: flex; gap: var(--sp-0-5); padding: 0 0 var(--sp-1-5); }
   .docsview { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-0-5); }
@@ -1241,9 +1253,11 @@
   /* Every main action is a gradient with a soft glow: Send in the colour chosen in Settings, listening and the
      two-way modes in their own, so the mode still reads at a glance. */
   .send[data-tone='send'] { --act-fill: var(--send-fill); --act-glow: var(--send-glow); --act-ink: var(--on-send); }
-  .act { background: var(--act-fill); color: var(--act-ink); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 2px 6px var(--act-glow); }
-  .act:hover:not(:disabled) { background: var(--act-fill); filter: brightness(1.1); }
-  .act:active:not(:disabled) { filter: brightness(0.95); }
+  .act { background: var(--act-fill); color: var(--act-ink); border: 0; font-weight: var(--fw-strong); box-shadow: var(--send-edge), 0 2px 6px var(--act-glow); --key-side: color-mix(in srgb, var(--act) 55%, black); --key-hover-glow: var(--act-glow); }
+  .act:hover:not(:disabled) { background: var(--act-fill); }
+  /* The edge under the key is the face's own colour: Send's on a send, the failure colour while it cancels. */
+  .send[data-tone='send'] .act { --key-side: color-mix(in srgb, var(--send-b) 55%, black); }
+  .send.cancel .act { --key-side: color-mix(in srgb, var(--fail) 55%, black); }
   /* The floppy disk is the save everyone knows; the words stay as the tooltip and the name read aloud. */
   .saveicon { display: flex; align-items: center; gap: var(--sp-1-5); padding-inline: var(--sp-2); }
   .savetext { font-size: var(--fs-sm); }

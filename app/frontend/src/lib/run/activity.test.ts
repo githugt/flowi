@@ -166,7 +166,7 @@ describe('streams, the pause list and unread counts', () => {
 
 describe('services', () => {
   it('Given the replayer and the schedules running When listed Then each is a row that opens its screen and stops by its own call', () => {
-    const items = serviceItems({ replayer: { state: 'running', addr: '127.0.0.1:8080' }, schedules: { state: 'running', triggerAddr: '', upcoming: 3 } })
+    const items = serviceItems({ ...noServices, replayer: { state: 'running', addr: '127.0.0.1:8080' }, schedules: { state: 'running', triggerAddr: '', upcoming: 3 } })
 
     expect(items.map((i) => [i.id, i.kind, i.node, i.stop])).toEqual([
       ['service:replayer', 'service', 'screen:replayer', 'stop-replayer'],
@@ -176,8 +176,14 @@ describe('services', () => {
     expect(items[1].detail).toBe('Firing schedules while this window is open · 3 due')
   })
 
+  it('Given a recording When listed Then it is a row that opens the Record tool and stops by its own call', () => {
+    const items = serviceItems({ ...noServices, recorder: { state: 'recording', addr: '127.0.0.1:8787', upstream: '', paused: false, counts: { ...noServices.recorder.counts, calls: 1 } } })
+
+    expect(items.map((i) => [i.id, i.node, i.state, i.stop, i.detail])).toEqual([['service:recorder', 'screen:record', 'Recording', 'stop-recorder', '1 call caught on 127.0.0.1:8787']])
+  })
+
   it('Given the services stopped or still starting When listed Then there is no row', () => {
-    const starting = { replayer: { state: 'starting', addr: '' }, schedules: { state: 'stopping', triggerAddr: '', upcoming: 0 } }
+    const starting = { ...noServices, replayer: { state: 'starting', addr: '' }, schedules: { state: 'stopping', triggerAddr: '', upcoming: 0 } }
 
     expect(serviceItems(noServices)).toEqual([])
     expect(serviceItems(starting)).toEqual([])

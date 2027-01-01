@@ -14,6 +14,8 @@
   import { app } from '$lib/app/app.svelte'
   import { runner } from '$lib/run/runnerstate.svelte'
   import { plural } from '$lib/format/plural'
+  import FuzzRunPanel from './FuzzRunPanel.svelte'
+  import LoadPanel from './LoadPanel.svelte'
   import { commandFor, dayNames, everyChoices, failChoices, failed as didFail, firstToShow, headline, runMethods, wholeNumber, elapsedText, type RunWindow } from '$lib/run/runner'
   import { millisText } from '$lib/flow/chain'
 
@@ -56,14 +58,17 @@
   const toggleDay = (d: number) => pushSchedule(sched.every, sched.days.includes(d) ? sched.days.filter((x) => x !== d) : [...sched.days, d].sort())
   const done = $derived(result ? result.done : 0)
   const pct = (n: number) => (result && result.total ? `${(n / result.total) * 100}%` : '0%')
+  // A load test and a fuzz run the ticked requests as they stand, with their own settings: iterations, what a failure does and the waits are for a run of the list.
+  // Before: they were shown, and did nothing.
+  const standing = $derived(view.method === 'load' || view.method === 'fuzz')
 </script>
 
 <section class="right" aria-label="How to run">
   <div class="rbody">
     {#if setup}
       <div class="sec">
-        <h4>Where it runs</h4>
-        <Segmented label="Where it runs" size="sm" items={runMethods} value={view.method} onpick={(id) => act(RunnerService.SetMethod(id))} />
+        <h4>How to run</h4>
+        <Segmented label="How to run" size="sm" items={runMethods} value={view.method} onpick={(id) => act(RunnerService.SetMethod(id))} />
       </div>
 
       <div class="grid">
@@ -73,6 +78,7 @@
             {#each view.envs as e (e)}<option value={e}>{e}</option>{/each}
           </Select>
         </Field>
+        {#if !standing}
         <Field label="Iterations">
           <div class="step">
             <Button type="button" small aria-label="Fewer iterations" disabled={view.iterations <= 1} onclick={() => act(RunnerService.SetIterations(view.iterations - 1))}>−</Button>
@@ -80,9 +86,10 @@
             <Button type="button" small aria-label="More iterations" disabled={view.iterations >= 999} onclick={() => act(RunnerService.SetIterations(view.iterations + 1))}>+</Button>
           </div>
         </Field>
+        {/if}
       </div>
 
-      {#if view.protected && view.writes > 0}
+      {#if view.protected && view.writes > 0 && !standing}
         <div class="note warn" role="note"><Icon name="alert" size="sm" /><div><b>{view.env}.</b> {plural(view.writes, 'step changes', 'steps change')} data. You will be asked to confirm before it starts.</div></div>
       {/if}
 
@@ -98,6 +105,7 @@
         </div>
       {/if}
 
+      {#if !standing}
       <div class="sec">
         <h4>If a step fails</h4>
         <Segmented label="If a step fails" size="sm" items={fails} value={view.fail} onpick={(id) => act(RunnerService.SetFail(id))} />
@@ -119,6 +127,21 @@
           </div>
         {/if}
       </div>
+      {/if}
+
+      {#if view.method === 'load'}
+        <div class="sec">
+          <h4>Load test</h4>
+          <LoadPanel {view} />
+        </div>
+      {/if}
+
+      {#if view.method === 'fuzz'}
+        <div class="sec">
+          <h4>Fuzz the bodies</h4>
+          <FuzzRunPanel {view} />
+        </div>
+      {/if}
 
       {#if view.method === 'schedule'}
         <div class="sec">
@@ -151,7 +174,7 @@
       {/if}
 
       <div class="sec">
-        <h4>{view.method === 'here' ? 'Keep this as a flow' : 'The flow it runs'}</h4>
+        <h4>{view.method === 'schedule' || view.method === 'cli' ? 'The flow it runs' : 'Keep this as a flow'}</h4>
         {#if view.kept.saved}
           <div class="note ok" role="note">
             <div>
@@ -161,7 +184,7 @@
             </div>
           </div>
         {:else}
-          <p class="hint">{view.method === 'here' ? 'Then a schedule, the command line and the app can all run it again.' : 'A schedule and a command run a saved flow, so this list is saved as one first.'}</p>
+          <p class="hint">{view.method === 'schedule' || view.method === 'cli' ? 'A schedule and a command run a saved flow, so this list is saved as one first.' : 'Optional. Then a schedule, the command line and the app can all run it again.'}</p>
           <div class="keep">
             <TextInput bind:el={nameBox} bind:value={name} label="Flow name" placeholder="Name of the flow" />
             <Button type="button" onclick={() => act(RunnerService.SaveAsFlow(name))}>Save as flow</Button>
@@ -198,6 +221,7 @@
         <div class="bar"><i class="ok" style:width={pct(result.passed)}></i><i class="fail" style:width={pct(result.failed)}></i></div>
         <div class="stat"><div><small>Passed</small><b class="okc">{result.passed}</b></div><div><small>Failed</small><b>{result.failed}</b></div><div><small>Not run</small><b>{result.skipped}</b></div><div><small>Time</small><b>{millisText(result.millis)}</b></div></div>
       </div>
+      {#if result.compared}<p class="hint" role="status">{result.compared}</p>{/if}
       {#if result.problem && !result.failed}<p class="note warn" role="alert">{result.problem}</p>{/if}
       {#if result.stopped}<div class="note warn" role="note"><Icon name="alert" size="sm" /><div>{result.stopped} <Button type="button" variant="link" onclick={() => void keepGoing()}>Run again and keep going</Button> to see the rest.</div></div>{/if}
       {#if result.saved.length}<div class="note" role="note"><div>This run used saved answers for <b>{result.saved.join(', ')}</b>.</div></div>{/if}

@@ -28,6 +28,11 @@ type fakeSQS struct {
 	calls  []string // operation names, in order
 	keyIDs []string // access key ids the requests were signed with
 	next   int
+	// longPolls makes a ReceiveMessage last as long as it asks (WaitTimeSeconds), as SQS does, instead of 40 ms.
+	longPolls bool
+	// silent makes ReceiveMessage never answer.
+	silent bool
+	waits  []float64 // the WaitTimeSeconds of each ReceiveMessage
 }
 
 type fakeQueue struct{ msgs []*fakeMsg }
@@ -90,6 +95,12 @@ func (f *fakeSQS) callList() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+func (f *fakeSQS) waitList() []float64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]float64(nil), f.waits...)
 }
 
 func (f *fakeSQS) usedKeys() []string {
@@ -184,7 +195,20 @@ func (f *fakeSQS) sendMessage(w http.ResponseWriter, in map[string]any) map[stri
 // Before: the abandoned poll of a receive that had finished took the message the transport had just returned to the
 // queue (receives 2, hidden for 30 s), so a test that checked it was visible again failed on a slow runner.
 func (f *fakeSQS) receiveMessage(ctx context.Context, in map[string]any) map[string]any {
-	deadline := time.Now().Add(40 * time.Millisecond)
+	wait, _ := in["WaitTimeSeconds"].(float64)
+	f.mu.Lock()
+	f.waits = append(f.waits, wait)
+	lasts := 40 * time.Millisecond
+	if f.longPolls {
+		lasts = time.Duration(wait) * time.Second
+	}
+	silent := f.silent
+	f.mu.Unlock()
+	if silent {
+		<-ctx.Done()
+		return map[string]any{}
+	}
+	deadline := time.Now().Add(lasts)
 	for {
 		if ctx.Err() != nil {
 			return map[string]any{}

@@ -3,6 +3,7 @@
 package vm
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -56,7 +57,7 @@ func TestRunTrendOf_Given_a_steady_flow_Then_nothing_stands_out(t *testing.T) {
 
 	got := RunTrendOf(runs)
 
-	if got.Slow || got.Flaky || got.SlowNote() != "" || got.Text() != "✓✓✓ · median 810 ms" {
+	if got.Slow || got.Flaky || got.SlowNote() != "" || got.Text() != "median 810 ms" {
 		t.Fatalf("%+v %q", got, got.Text())
 	}
 }
@@ -75,5 +76,46 @@ func TestRunTrendOf_Given_more_than_ten_runs_Then_only_the_latest_ten_count(t *t
 
 	if got := RunTrendOf(runs); len([]rune(got.Strip)) != TrendRuns {
 		t.Fatalf("strip %q", got.Strip)
+	}
+}
+
+// Before: the runs of a flow were a line of ticks and crosses, with no times, and a fixed failure passed without a word.
+func TestBackToGreen_Given_RunsNewestFirst_When_Read_Then_OnlyAPassAfterFailuresSaysSo(t *testing.T) {
+	run := func(status string) flowi.RunSummary { return flowi.RunSummary{Status: status} }
+
+	cases := []struct {
+		name string
+		runs []flowi.RunSummary
+		want string
+	}{
+		{"one failure", []flowi.RunSummary{run("passed"), run("failed"), run("passed")}, "Back to green: the flow passes again after a failed run."},
+		{"two failures", []flowi.RunSummary{run("passed"), run("failed"), run("failed")}, "Back to green: the flow passes again after 2 failed runs."},
+		{"a part run between", []flowi.RunSummary{run("passed"), {Status: "passed", Partial: true}, run("failed")}, "Back to green: the flow passes again after a failed run."},
+		{"still green", []flowi.RunSummary{run("passed"), run("passed")}, ""},
+		{"still red", []flowi.RunSummary{run("failed"), run("failed")}, ""},
+		{"first run", []flowi.RunSummary{run("passed")}, ""},
+	}
+
+	for _, c := range cases {
+		if got := BackToGreen(c.runs); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestStepBarsOf_Given_RunsNewestFirst_When_Read_Then_EachStepHasItsRunsOldestFirst(t *testing.T) {
+	step := func(status string, took time.Duration) flowi.RunSummary {
+		return flowi.RunSummary{Status: status, Duration: took, Nodes: []flowi.RunNodeSummary{
+			{ID: "login", Status: status, Duration: took},
+			{ID: "pay", Status: "skipped"},
+		}}
+	}
+	runs := []flowi.RunSummary{step("failed", 2*time.Second), step("passed", time.Second)}
+
+	got := StepBarsOf(runs)
+
+	want := []RunBar{{Status: "passed", Took: time.Second}, {Status: "failed", Took: 2 * time.Second}}
+	if !slices.Equal(got["login"], want) || len(got["pay"]) != 0 {
+		t.Fatalf("%v", got)
 	}
 }

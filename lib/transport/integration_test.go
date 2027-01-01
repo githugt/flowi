@@ -253,7 +253,7 @@ func TestAMQP10_against_artemis(t *testing.T) {
 	server := address("FLOWI_TEST_AMQP10", "amqp://127.0.0.1:5673")
 	waitForPort(t, strings.Replace(server, "amqp://", "tcp://", 1))
 	binding := map[string]string{"username": "flowi", "password": "flowi"}
-	queue := fmt.Sprintf("flowi.test.%d", time.Now().UnixNano())
+	queue := "flowi.test" // a queue the compose file makes: see the note there
 
 	t.Run("send then receive keeps the body and the headers", func(t *testing.T) {
 		retry(t, func() error {

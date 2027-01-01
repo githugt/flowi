@@ -179,6 +179,11 @@ func newIgnoreLsCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if f.collection != "" {
+				if _, err := s.Workspace.Collections().Find(f.collection); err != nil {
+					return err // a name that matches nothing is not "nothing is ignored"
+				}
+			}
 			found := []jsonIgnore{}
 			text := []string{}
 			for _, c := range s.Workspace.Collections().List() {

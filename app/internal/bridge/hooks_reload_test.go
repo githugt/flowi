@@ -5,6 +5,7 @@ package bridge
 import (
 	"testing"
 
+	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm/vmtest"
@@ -52,7 +53,7 @@ func TestHooksService_Given_a_hook_blueprint_When_it_is_added_now_Then_the_reque
 	}
 
 	choices := app.Hooks().Blueprints()
-	if len(choices) != 1 || choices[0].Label != "Log the call (post)" {
+	if len(choices) != 1+len(blueprint.AddOns()) || choices[0].Label != "Log the call (post)" { // its own, then the add-ons
 		t.Fatalf("choices %+v", choices)
 	}
 	if got := app.Hooks().AddBlueprintNow(req, choices[0].ID, false); got != "" {

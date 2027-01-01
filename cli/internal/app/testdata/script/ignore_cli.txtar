@@ -1,0 +1,87 @@
+# ignore add / ls / rm: choose which problems a collection is not told about; the choice lives in the collection.
+# validate warns about a stale path, as validate.txtar shows.
+exec flowi validate
+stdout 'warning FLW-REF-005'
+
+# No problem is ignored at first.
+exec flowi ignore ls
+stdout 'No problem is ignored'
+exec flowi ignore ls --output json
+stdout '^\[\]$'
+
+# add writes the rule into the collection (the code is read in any case), and validate stops saying it.
+exec flowi ignore add flw-ref-005 --collection App
+stdout 'Ignoring FLW-REF-005 everywhere in the collection \(App\)\.'
+exists app/ignored-problems.yaml
+exec flowi validate
+! stdout 'FLW-REF-005'
+stderr '^0 errors, 0 warnings$'
+
+# A rule can be narrowed to a file or a host; ls shows each, in text and in JSON.
+exec flowi ignore add FLW-LINT-005 --host staging.example.com --collection App
+stdout 'FLW-LINT-005 for staging.example.com'
+exec flowi ignore add FLW-SPEC-005 --file descriptions/shop.openapi.yaml --collection App
+stdout 'FLW-SPEC-005 in descriptions/shop.openapi.yaml'
+exec flowi ignore ls
+stdout '^App: FLW-REF-005 everywhere in the collection$'
+stdout '^App: FLW-LINT-005 for staging.example.com$'
+stdout '^App: FLW-SPEC-005 in descriptions/shop.openapi.yaml$'
+exec flowi ignore ls --output json
+stdout '"file": "descriptions/shop.openapi.yaml"'
+exec flowi ignore ls --collection App
+stdout '^App: FLW-REF-005 everywhere in the collection$'
+# Before: a collection name that matched nothing was listed as "no problem is ignored".
+! exec flowi ignore ls --collection Nowhere
+stderr 'no mounted collection "Nowhere"'
+
+# An error, or a code nobody knows, cannot be ignored.
+! exec flowi ignore add FLW-REF-004 --collection App
+stderr 'an error cannot be ignored'
+! exec flowi ignore add BANANA --collection App
+stderr 'cannot be ignored'
+
+# rm needs the same narrowing the rule was added with, and says when nothing matches (exit 2).
+! exec flowi ignore rm FLW-SPEC-005 --collection App
+stderr 'FLW-SPEC-005 everywhere in the collection is not ignored'
+stderr 'flowi ignore ls lists what is'
+exec flowi ignore rm FLW-SPEC-005 --file descriptions/shop.openapi.yaml --collection App
+stdout 'No longer ignoring FLW-SPEC-005 in descriptions/shop.openapi.yaml \(App\)\.'
+exec flowi ignore rm FLW-REF-005 --collection App
+exec flowi validate
+stdout 'warning FLW-REF-005'
+
+# Usage errors: no code, an unknown collection.
+! exec flowi ignore add
+stderr 'accepts 1 arg'
+! exec flowi ignore add FLW-REF-005 --collection Nowhere
+stderr 'Nowhere'
+
+-- config/workspaces/default-workspace/workspace.yaml --
+id: 01JA00000000000000000000W1
+name: Default
+collections:
+  - id: 01JA00000000000000000000A1
+    path: app
+-- app/flowi.yaml --
+format: 1
+id: 01JA00000000000000000000A1
+name: App
+-- app/flows/journey.arazzo.yaml --
+arazzo: 1.1.0
+workflows:
+  - workflowId: w
+    x-flowi-flow:
+      id: 01JA00000000000000000000A2
+      name: Journey
+      nodes:
+        - id: verify
+          type: request
+          request:
+            id: 01JA00000000000000000000B2
+            path: old/verify
+-- app/requests/verify.req.yaml --
+id: 01JA00000000000000000000B2
+name: Verify
+versions:
+  "1":
+    url: /verify

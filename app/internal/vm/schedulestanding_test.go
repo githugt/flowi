@@ -354,3 +354,19 @@ func TestScheduleStandings_Given_many_runs_When_read_Then_the_strip_holds_the_ne
 		t.Fatalf("history %+v", h)
 	}
 }
+
+// Before: what had run lately was read one schedule at a time.
+func TestRecentRuns_Given_two_schedules_of_one_flow_When_listed_Then_each_run_stands_once_newest_first(t *testing.T) {
+	at := func(h int) time.Time { return time.Date(2026, 12, 22, h, 0, 0, 0, time.UTC) }
+	flow := vm.FlowOption{ID: "F1"}
+	standings := []vm.ScheduleStanding{
+		{Name: "any", Flow: flow, History: []vm.RunMark{{ID: "R1", At: at(1)}, {ID: "R2", At: at(2)}}},
+		{Name: "staging", Env: "staging", Flow: flow, History: []vm.RunMark{{ID: "R2", At: at(2)}}},
+	}
+
+	got := vm.RecentRuns(standings, 8)
+
+	if len(got) != 2 || got[0].Mark.ID != "R2" || got[0].Schedule != "staging" || got[1].Schedule != "any" {
+		t.Errorf("RecentRuns = %+v", got)
+	}
+}

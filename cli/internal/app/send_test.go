@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,54 @@ func TestSend_should_print_body_to_stdout_and_summary_to_stderr(t *testing.T) {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, errOut)
 		}
+	}
+}
+
+func TestSend_Given_hook_controls_Then_no_hooks_runs_none_and_skip_leaves_out_only_that_phase(t *testing.T) {
+	e := newSendEnv(t)
+	base := []string{"send", "auth/login", "--env", "local", "--with", "email=a@example.com"}
+	tests := []struct {
+		name     string
+		extra    []string
+		wantPre  bool
+		wantPost bool
+	}{
+		{name: "every hook", extra: nil, wantPre: true, wantPost: true},
+		{name: "no hooks", extra: []string{"--no-hooks"}},
+		{name: "skip pre", extra: []string{"--skip", "pre"}, wantPost: true},
+		{name: "skip post", extra: []string{"--skip", "post"}, wantPre: true},
+		{name: "skip both", extra: []string{"--skip", "pre,post"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			code, out, errOut := e.run(context.Background(), append(slices.Clone(base), tt.extra...)...)
+
+			// Assert
+			if code != 0 || !strings.Contains(out, `"token"`) || !strings.Contains(errOut, "→ 200") {
+				t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+			}
+			if got := strings.Contains(errOut, "✓ pre "); got != tt.wantPre {
+				t.Errorf("a pre hook ran = %v, want %v:\n%s", got, tt.wantPre, errOut)
+			}
+			if got := strings.Contains(errOut, "✓ post "); got != tt.wantPost {
+				t.Errorf("a post hook ran = %v, want %v:\n%s", got, tt.wantPost, errOut)
+			}
+		})
+	}
+}
+
+func TestSend_Given_a_version_Then_that_version_is_sent_and_an_unknown_one_is_refused_before_anything_goes_out(t *testing.T) {
+	e := newSendEnv(t)
+
+	code, out, errOut := e.run(context.Background(), "send", "auth/login", "--env", "local", "--with", "email=a@example.com", "--version", "2")
+	badCode, _, badErr := e.run(context.Background(), "send", "auth/login", "--env", "local", "--with", "email=a@example.com", "--version", "9")
+
+	if code != 0 || !strings.Contains(out, `"token"`) || !strings.Contains(errOut, "version 2") {
+		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+	if badCode != 2 || !strings.Contains(badErr, "FLW-VER-004") || strings.Contains(badErr, "→ 200") {
+		t.Fatalf("an unknown version: exit %d\n%s", badCode, badErr)
 	}
 }
 

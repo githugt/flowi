@@ -47,12 +47,16 @@ type FeedView struct {
 	// Missing counts HTTP requests with no example, Generable those of them with a schema to make one from.
 	Missing   int `json:"missing"`
 	Generable int `json:"generable"`
+	// Described says some collection kept an API description, so an example can be made for each response it documents.
+	Described bool `json:"described"`
 }
 
 // Feed lists every request with its examples in one pass.
 func (e *Examples) Feed() FeedView {
 	view := FeedView{Rows: []FeedRow{}}
-	for _, r := range e.be.ExamplesOverview() {
+	overview := e.be.ExamplesOverview()
+	view.Described = len(e.described(overview)) > 0
+	for _, r := range overview {
 		k := ExampleKindOf(ExampleShapeOf(r.Version))
 		row := FeedRow{Collection: r.Collection, Path: r.Path, Badge: badgeOf(r.Version, k.Shape), Shape: k.Shape, Saved: r.Saved, Examples: []FeedExample{},
 			Node: "r:" + string(r.Target.Collection) + ":" + string(r.Target.Request), Request: requestName(r)}

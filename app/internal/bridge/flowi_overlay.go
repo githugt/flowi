@@ -81,7 +81,9 @@ func (s *RequestService) FlowiOverlayDiff(node string) (FlowiOverlayDiffView, er
 		v   FlowiOverlayDiffView
 		err error
 	}, 1)
+	found := false
 	s.with(node, func(o *openRequest) {
+		found = true
 		open := o.req.OverlayName()
 		if len(o.req.OverlayStack()) > 1 {
 			open = "" // a stack is not one overlay to save into: the user names the new one
@@ -100,6 +102,9 @@ func (s *RequestService) FlowiOverlayDiff(node string) (FlowiOverlayDiffView, er
 			}{v, err}
 		})
 	})
+	if !found {
+		return FlowiOverlayDiffView{}, fmt.Errorf("%q is not open", node) // nothing will answer on done
+	}
 	r, werr := await(w, done)
 	if werr != nil {
 		return FlowiOverlayDiffView{}, werr
@@ -115,10 +120,15 @@ func (s *RequestService) FlowiOverlayDiff(node string) (FlowiOverlayDiffView, er
 func (s *RequestService) SaveAsFlowiOverlay(node, name, description string, shared []int, dropComments bool) (needsConfirm bool, err error) {
 	w := s.app.watch()
 	done := make(chan error, 1)
+	found := false
 	s.with(node, func(o *openRequest) {
+		found = true
 		in := flowi.SaveOverlayInput{Name: name, Description: description, Shared: shared}
 		o.req.SaveAsOverlay(in, dropComments, func(err error) { done <- err })
 	})
+	if !found {
+		return false, fmt.Errorf("%q is not open", node) // nothing will answer on done
+	}
 	err, werr := await(w, done)
 	if werr != nil {
 		return false, werr

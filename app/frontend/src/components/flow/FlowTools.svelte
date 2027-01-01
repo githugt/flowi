@@ -276,7 +276,13 @@
             {#if canAccept(q)}<div class="rowact"><Button small disabled={busy} title="Bring the stored schema up to date with this response; nothing is run again" onclick={() => accept([q.request])}>{acceptLabel(q)}</Button></div>{/if}
           </div>
         {/each}
-        <p class={drift.failing ? 'bad' : 'ok'}><Status tone={drift.failing ? 'bad' : 'ok'} plain>{drift.failing ? 'This check fails.' : 'This check passes.'}</Status></p>
+        {#if drift.failing}
+          <p class="bad"><Status tone="bad" plain>This check fails.</Status></p>
+        {:else if drift.incomplete}
+          <p class="bad"><Status tone="warn" plain>This check is incomplete: the run did not pass, so not every response was compared.</Status></p>
+        {:else}
+          <p class="ok"><Status tone="ok" plain>This check passes.</Status></p>
+        {/if}
         {#if settledNote(drift)}<p class="muted" role="status">{settledNote(drift)}</p>{/if}
         {#if drift.note}<p class="muted" role="status">{drift.note}</p>{/if}
         <div class="actions">

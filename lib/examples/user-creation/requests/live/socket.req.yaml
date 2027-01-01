@@ -1,0 +1,16 @@
+id: 01JA0000000000000000000019
+name: WebSocket echo
+description: The demo server sends every message straight back.
+versions:
+  "1":
+    async:
+      protocol: ws
+      server: "{{env.base_url}}"
+      channel: /ws
+      send:
+        body:
+          json: |
+            {"hello": "{{name}}"}
+      receive:
+        count: 1
+        timeout: 5s

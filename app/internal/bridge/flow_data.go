@@ -73,6 +73,9 @@ func placeFor(n model.Node, field string) (placer, error) {
 }
 
 func placeInCall(n model.Node, kind, name string) (placer, error) {
+	if n.Type == "cleanup" {
+		return placeInRows(n, kind, name)
+	}
 	call := n.Request != nil || n.Subflow != nil
 	if !call || (kind == "headers" && n.Request == nil) {
 		return nil, fmt.Errorf("step %s has no %s to pass a value into", n.ID, kind)
@@ -88,6 +91,23 @@ func placeInCall(n model.Node, kind, name string) (placer, error) {
 			pairs = &n.Subflow.With
 		}
 		*pairs = setPair(*pairs, name, "{{"+ref+"}}")
+	}, nil
+}
+
+// placeInRows puts a reference into a row of a Clean up step's with or headers.
+func placeInRows(n model.Node, kind, name string) (placer, error) {
+	if vm.ParamValue(n, kind) != nil {
+		if _, rows := vm.ParamValue(n, kind).([]model.Field); !rows {
+			return nil, fmt.Errorf("%s of step %s is text, not rows: clear it first", kind, n.ID)
+		}
+	}
+	return func(n *model.Node, ref string) {
+		rows := mapRows(*n, kind)
+		kv := make([]model.KeyValue, 0, len(rows)+1)
+		for _, r := range rows {
+			kv = append(kv, model.KeyValue{Key: r.Key, Value: r.Value})
+		}
+		setCallPairs(n, kind, setPair(kv, name, "{{"+ref+"}}"))
 	}, nil
 }
 
@@ -112,6 +132,9 @@ func placeInParam(n model.Node, name string) (placer, error) {
 	}
 	if param == nil {
 		return nil, fmt.Errorf("step %s has no field %s", n.ID, name)
+	}
+	if n.Type == "cleanup" && (name == "with" || name == "headers") {
+		return nil, fmt.Errorf("%s of step %s is rows: name one, as %s.<name>", name, n.ID, name)
 	}
 	if param.kind == "bool" || param.kind == "int" || param.kind == "enum" || param.kind == "duration" {
 		return nil, fmt.Errorf("%s of step %s is a choice, not something that reads a value", name, n.ID)

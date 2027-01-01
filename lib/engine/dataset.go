@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/githugt/flowi/lib/dataset"
 	"github.com/githugt/flowi/lib/dataset/readonly"
@@ -362,13 +363,17 @@ func (x *execution) newDatasetRecord(b builtDataset, res dataset.Result, err err
 // observeDataset makes the result visible to extraction, assertions and post-hooks: body, rows, columns, row_count,
 // truncated and outcome. status is not defined for a dataset request.
 func (x *execution) observeDataset(res dataset.Result) {
-	body := datasetBody(res)
+	x.observeRows(datasetBody(res), res.Duration)
+}
+
+// observeRows is observeDataset for the rows as a body, which is also what a record holds.
+func (x *execution) observeRows(body map[string]any, took time.Duration) {
 	x.mu.Lock()
 	x.async = map[string]any{
 		"body": body, "rows": body["rows"], "columns": body["columns"], "row_count": body["row_count"],
 		"truncated": body["truncated"], "outcome": x.record.Outcome,
 	}
 	x.mu.Unlock()
-	x.state.Response = &nodes.Response{Body: body, Text: x.record.Body.Text, Time: res.Duration}
+	x.state.Response = &nodes.Response{Body: body, Text: x.record.Body.Text, Time: took}
 	x.state.Request = nil
 }

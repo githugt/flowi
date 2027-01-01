@@ -5,6 +5,7 @@ package backend
 import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/examplefile"
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/schemainfer"
 	"github.com/githugt/flowi/lib/serve/replay"
 )
@@ -61,6 +62,18 @@ func (b *Workspace) ExamplesOverview() []flowi.RequestExamples {
 func (b *Workspace) GenerateExample(t flowi.RequestTarget) (string, error) {
 	b.guard.Check("GenerateExample")
 	return b.w().Examples().Generate(t)
+}
+
+// PlanMockExamples plans an example for each response a kept description documents.
+func (b *Workspace) PlanMockExamples(collection model.ID, name string) (flowi.SpecMock, error) {
+	b.guard.Check("PlanMockExamples")
+	return b.w().Specs().Mock(collection, name)
+}
+
+// ApplyMockExamples writes the examples of a plan from PlanMockExamples.
+func (b *Workspace) ApplyMockExamples(plan flowi.SpecMock) error {
+	b.guard.Check("ApplyMockExamples")
+	return b.w().Specs().ApplyMock(plan)
 }
 
 // ReplaceSchema keeps a schema written by the person for a part of a request.

@@ -4,6 +4,7 @@ package yamlcodec
 
 import (
 	"bytes"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -206,5 +207,59 @@ func TestDecodeFlow_should_round_trip_retries_and_the_wait_between_them(t *testi
 	again, _ := c.EncodeFlow(g)
 	if bytes.Contains(again, []byte("retries")) || bytes.Contains(again, []byte("retry_wait")) {
 		t.Errorf("a step without retries must not write them:\n%s", again)
+	}
+}
+
+func TestDecodeFlow_Given_a_when_written_for_a_clean_up_or_report_step_Then_it_is_the_steps_choice_not_a_condition(t *testing.T) {
+	// Before: "when: never" was read as the step's run condition, and the run failed with "undefined `never`".
+	data := []byte("id: 01J9ZB3M4N5P6Q7R8S9T0VWXYZ\nnodes:\n" +
+		"  - id: undo\n    type: cleanup\n    when: never\n    request: a/delete\n" +
+		"  - id: tell\n    type: report\n    when: passed\n    destination: ops\n" +
+		"  - id: only_sometimes\n    type: cleanup\n    when: vars.made\n    request: a/delete\n    remove_when: failed\n")
+	c := newCodec()
+
+	f, diags := c.DecodeFlow("f.flow.yaml", "f", data)
+	requireNoDiagnostics(t, diags)
+	out, err := c.EncodeFlow(f)
+
+	param := func(i int, key string) any {
+		for _, p := range f.Nodes[i].Params {
+			if p.Key == key {
+				return p.Value
+			}
+		}
+		return nil
+	}
+	if f.Nodes[0].When != "" || param(0, "remove_when") != "never" || f.Nodes[1].When != "" || param(1, "send_when") != "passed" {
+		t.Errorf("nodes %+v", f.Nodes[:2])
+	}
+	if f.Nodes[2].When != "vars.made" || param(2, "remove_when") != "failed" {
+		t.Errorf("a real condition was touched: %+v", f.Nodes[2])
+	}
+	if err != nil || !bytes.Contains(out, []byte("remove_when: never")) || !bytes.Contains(out, []byte("send_when: passed")) || !bytes.Contains(out, []byte("when: vars.made")) {
+		t.Errorf("err %v, written:\n%s", err, out)
+	}
+}
+
+func TestEncodeFlow_Given_a_clean_up_step_built_from_rows_Then_it_reads_back_the_same(t *testing.T) {
+	// Before: n/a. The app and the flow builder write with and headers as names and values.
+	want := []model.Field{{Key: "request", Value: "orders/delete"},
+		{Key: "with", Value: []model.Field{{Key: "id", Value: "{{nodes.create.body.id}}"}}},
+		{Key: "headers", Value: []model.Field{{Key: "Authorization", Value: "Bearer {{nodes.login.body.token}}"}}},
+		{Key: "remove_when", Value: "failed"}}
+	c := newCodec()
+	start, diags := c.DecodeFlow("f.flow.yaml", "f", []byte("id: 01J9ZB3M4N5P6Q7R8S9T0VWXYZ\nnodes:\n  - id: undo\n    type: cleanup\n"))
+	requireNoDiagnostics(t, diags)
+	start.Nodes[0].Params = want
+
+	out, err := c.EncodeFlow(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, diags := c.DecodeFlow("f.flow.yaml", "f", out)
+
+	requireNoDiagnostics(t, diags)
+	if !reflect.DeepEqual(got.Nodes[0].Params, want) {
+		t.Errorf("read back %+v from:\n%s", got.Nodes[0].Params, out)
 	}
 }

@@ -59,6 +59,8 @@ describe('examples wiring', () => {
     expect(example).toContain('ExamplesService.Schema(')
     expect(feed).toContain('ExamplesService.Feed()')
     expect(feed).toContain('ExamplesService.GenerateMissing()')
+    expect(feed).toContain('ExamplesService.PlanDocumented()')
+    expect(feed).toContain('ExamplesService.GenerateDocumented()')
   })
 
   it('should list what the replayer serves on its own screen', () => {
@@ -66,8 +68,8 @@ describe('examples wiring', () => {
   })
 
   it('should keep the examples in the left column under the settings and what the replayer will do, and the calls it answers on the right', () => {
-    const left = replayer.slice(replayer.indexOf('<div class="formcol">'), replayer.indexOf('<div class="logcol">'))
-    const right = replayer.slice(replayer.indexOf('<div class="logcol">'), replayer.indexOf('</div>\n    </div>\n  </div>\n{/if}'))
+    const left = replayer.slice(replayer.indexOf('<div class="col formcol">'), replayer.indexOf('<div class="col logcol">'))
+    const right = replayer.slice(replayer.indexOf('<div class="col logcol">'), replayer.indexOf('</ToolPage>\n{/if}'))
 
     expect(left).toContain('<ExamplesFeed />')
     expect(left.indexOf('What it will do')).toBeLessThan(left.indexOf('<ExamplesFeed />'))

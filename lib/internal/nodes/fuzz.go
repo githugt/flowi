@@ -4,6 +4,8 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -17,14 +19,17 @@ const (
 	defaultFuzzCases = 20
 	maxFuzzCases     = 200
 	maxFailuresShown = 3
+	maxPlanShown     = 400 // how many planned cases a plan run lists: a form has no use for more than it can show
 )
 
 func fuzzSpec() Spec {
 	return Spec{
-		Type: "fuzz", Group: "Check", Summary: "Send a request with bad bodies made from its good one, and fail when the server breaks.",
+		Type: "fuzz", Group: "Check", Summary: "Send a request with bad bodies made from its good one, and fail when the server breaks. Say where bad values go and, if you like, what they are.",
 		Typed: []string{"request", "version", "overlay", "hooks", "with", "headers"},
 		Params: []Param{
-			{Name: "count", Kind: ParamInt, Min: 1, Max: maxFuzzCases, Doc: "How many bad bodies to send (default 20). They are spread over the fields, in a fixed order."},
+			{Name: "count", Kind: ParamInt, Min: 1, Max: maxFuzzCases, Doc: "The most bad bodies to send in all (default 20), not for each field. Each has one thing wrong, in one place. They are taken one place at a time, round after round, in a fixed order, so a small count still touches many fields once before it touches any twice."},
+			{Name: "places", Kind: ParamAny, Doc: "Where bad values go, as a list of `{path, values, only, skip}`. `path` is owner.email, tags[0] or body (the whole body). `skip: true` leaves the place and what is under it out. `values` are your own bad values for it, added to the built-in ones or, with `only: true`, instead of them. A value that is valid JSON is that value (`null`, `12`, `true`, `[]`; `\"12\"` is the text 12); anything else is text. In text, `${long:5000}`, `${repeat:ab:300}`, `${nul}`, `${crlf}`, `${rtl}` and `${emoji}` stand for what they say. A path the body does not have is added to its parent. Without `places`, every field gets the built-in values."},
+			{Name: "plan", Kind: ParamBool, Doc: "Send nothing: list what would be sent (the fields and each bad body's place and value) in the step's outputs."},
 			{Name: "expect", Kind: ParamEnum, Enum: []string{"no_server_error", "rejected"}, Default: "no_server_error",
 				Doc: "What passes: no_server_error (default) fails on a 5xx or no answer; rejected also fails when the server accepts a bad body (a 2xx or 3xx)."},
 		},
@@ -48,14 +53,24 @@ func runFuzz(ctx context.Context, n model.Node, s *State) Outcome {
 	base := RequestCall{Ref: call.Request, Version: call.Version, Overlay: call.Overlay, Hooks: call.Hooks, With: with, Headers: headers}
 	subject, err := s.Runtime.FuzzSubject(ctx, base)
 	if err != nil {
-		return Outcome{Status: StatusError, Diags: diag.List{diag.New(diag.CodeRunFuzzFailed, diag.Location{}, map[string]string{
-			"node": n.ID, "failed": "0", "cases": "0", "first": err.Error()})}}
+		return fuzzProblem(n, err)
+	}
+	places, err := placesParam(n)
+	if err != nil {
+		return fuzzProblem(n, err)
+	}
+	planned, err := fuzzcases.Plan(subject.Body, subject.Schema, places)
+	if err != nil {
+		return fuzzProblem(n, err)
+	}
+	if onlyPlan, _ := param(n, "plan"); onlyPlan == true {
+		return Outcome{Outputs: planOutputs(planned)}
 	}
 	count := intParam(n, "count", defaultFuzzCases)
 	rejected := stringParam(n, "expect") == "rejected"
 	var failures []any
 	statuses := map[string]int{}
-	cases := fuzzcases.Cases(subject.Body, subject.Schema, count)
+	cases := planned.Cases[:min(count, len(planned.Cases))]
 	for _, c := range cases {
 		if ctx.Err() != nil {
 			return Outcome{Status: StatusCancelled}
@@ -70,7 +85,7 @@ func runFuzz(ctx context.Context, n model.Node, s *State) Outcome {
 			failures = append(failures, map[string]any{"case": c.Name, "status": status, "why": why})
 		}
 	}
-	outputs := map[string]any{"cases": len(cases), "failed": len(failures), "failures": failures, "statuses": statuses}
+	outputs := map[string]any{"cases": len(cases), "planned": len(planned.Cases), "failed": len(failures), "failures": failures, "statuses": statuses}
 	if len(failures) == 0 {
 		return Outcome{Outputs: outputs}
 	}
@@ -111,4 +126,72 @@ func fuzzDiag(node string, cases int, failures []any) diag.Diagnostic {
 	}
 	return diag.New(diag.CodeRunFuzzFailed, diag.Location{}, map[string]string{
 		"node": node, "failed": strconv.Itoa(len(failures)), "cases": strconv.Itoa(cases), "first": strings.Join(first, "; ")})
+}
+
+// fuzzProblem is a step that could not send anything: the reason is the first thing it says.
+func fuzzProblem(n model.Node, err error) Outcome {
+	return Outcome{Status: StatusError, Diags: diag.List{diag.New(diag.CodeRunFuzzFailed, diag.Location{}, map[string]string{
+		"node": n.ID, "failed": "0", "cases": "0", "first": err.Error()})}}
+}
+
+// placesParam reads the places of a fuzz step: a list of mappings with path, values, only and skip.
+func placesParam(n model.Node) ([]fuzzcases.Place, error) {
+	raw, ok := param(n, "places")
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	list, isList := raw.([]any)
+	if !isList {
+		return nil, errors.New("places is a list: - path: owner.email, values: [...]")
+	}
+	var out []fuzzcases.Place
+	for i, item := range list {
+		m, isMap := item.(map[string]any)
+		if !isMap {
+			return nil, fmt.Errorf("place %d is not a mapping: write path, values, only or skip", i+1)
+		}
+		pl := fuzzcases.Place{Path: fmt.Sprint(m["path"])}
+		pl.Only, _ = m["only"].(bool)
+		pl.Skip, _ = m["skip"].(bool)
+		if m["path"] == nil {
+			pl.Path = ""
+		}
+		switch vals := m["values"].(type) {
+		case nil:
+		case []any:
+			for _, v := range vals {
+				pl.Values = append(pl.Values, valueText(v))
+			}
+		default:
+			pl.Values = []string{valueText(vals)}
+		}
+		out = append(out, pl)
+	}
+	return out, nil
+}
+
+// valueText is a value written in a file as the text ParseValue reads back: a string as it is, anything else as JSON.
+func valueText(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+// planOutputs is what a plan run reports: the places that can be tried and every bad body that would be sent, in order.
+func planOutputs(p fuzzcases.Result) map[string]any {
+	fields := make([]any, len(p.Fields))
+	for i, f := range p.Fields {
+		fields[i] = map[string]any{"path": f.Path, "kind": f.Kind, "tries": f.Tries}
+	}
+	shown := p.Cases[:min(len(p.Cases), maxPlanShown)]
+	cases := make([]any, len(shown))
+	for i, c := range shown {
+		cases[i] = map[string]any{"case": c.Name, "path": c.Path, "what": c.What, "shown": c.Shown, "mine": c.Mine}
+	}
+	return map[string]any{"planned": len(p.Cases), "fields": fields, "plan": cases}
 }

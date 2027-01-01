@@ -67,7 +67,7 @@ func (m *mapping) schedules() []model.Schedule {
 			continue
 		}
 		out = append(out, model.Schedule{
-			Name: sm.str("name"), Flow: sm.str("flow"), Collection: sm.str("collection"), Cron: sm.str("cron"),
+			Name: sm.str("name"), Flow: sm.str("flow"), Notebook: sm.str("notebook"), Collection: sm.str("collection"), Cron: sm.str("cron"),
 			Env: sm.str("env"), Inputs: sm.keyValues("inputs"), TZ: sm.str("tz"), Disabled: sm.boolean("disabled"),
 			OnFailure: sm.str("on_failure"), OnSuccess: sm.str("on_success"),
 		})
@@ -82,6 +82,7 @@ func encodeSchedules(list []model.Schedule) []any {
 		var so omap
 		so.put("name", s.Name)
 		so.put("flow", s.Flow)
+		so.put("notebook", s.Notebook)
 		so.put("collection", s.Collection)
 		so.put("cron", s.Cron)
 		so.put("env", s.Env)

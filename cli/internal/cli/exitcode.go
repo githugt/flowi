@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/store"
 	"github.com/githugt/flowi/lib/workspace"
@@ -56,6 +57,9 @@ func userErrors() []error {
 	return []error{
 		workspace.ErrAlreadyMounted, workspace.ErrNotMounted,
 		store.ErrAlreadyCollection, store.ErrNotCollection,
+		flowi.ErrNotIgnorable,
+		flowi.ErrNotebookName, flowi.ErrNoNotebook, flowi.ErrNotebookExists, flowi.ErrNotebookBlock,
+		flowi.ErrStreamPath, flowi.ErrNoCapture, flowi.ErrStreamNotMessages, flowi.ErrDocsPath,
 	}
 }
 

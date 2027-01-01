@@ -1,0 +1,29 @@
+arazzo: 1.1.0
+info:
+  title: checkout
+  version: 1.0.0
+sourceDescriptions:
+  - name: flowi
+    url: ../descriptions/requests.openapi.yaml
+    type: openapi
+workflows:
+  - workflowId: checkout
+    x-flowi-flow:
+      id: 01JD0000000000000000000020
+      name: Checkout
+      nodes:
+        - id: create
+          type: request
+          request:
+            id: 01JD0000000000000000000010
+            path: orders/create
+        - id: get
+          type: request
+          request:
+            id: 01JD0000000000000000000012
+            path: orders/get
+          with:
+            orderId: "{{nodes.create.orderId}}"
+        - id: show
+          type: log
+          value: "{{nodes.get.body.customer.email}}"

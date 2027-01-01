@@ -33,6 +33,8 @@ func checks() []check {
 		checkEnvironmentExtends,
 		checkEnvironmentSecrets,
 		checkStatuses,
+		checkDestinations,
+		checkRequestRefs,
 		checkRefs,
 		checkNodes,
 		checkParams,

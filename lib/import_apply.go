@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/store"
 )
 
@@ -36,6 +37,7 @@ func (fa Imports) ApplyReport(p ImportPlan, o ApplyOptions) (ImportReport, error
 	if !ok {
 		return ImportReport{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(p.Collection)})
 	}
+	p, picked, left := w.withActions(p, o.Actions)
 	changes, existing, err := importChanges(p)
 	if err != nil {
 		return ImportReport{}, err
@@ -44,6 +46,7 @@ func (fa Imports) ApplyReport(p ImportPlan, o ApplyOptions) (ImportReport, error
 		return ImportReport{}, diagErr(diag.CodeImportExists, map[string]string{"count": strconv.Itoa(len(existing)), "files": strings.Join(existing, ", ")})
 	}
 	report := reportOf(p, changes, o)
+	report.Left = left
 	if o.SkipExisting && !o.Overwrite {
 		changes = slices.DeleteFunc(changes, func(ch store.FileChange) bool { return ch.Old != nil })
 	}
@@ -52,6 +55,9 @@ func (fa Imports) ApplyReport(p ImportPlan, o ApplyOptions) (ImportReport, error
 		return ImportReport{}, err
 	}
 	for _, file := range removals {
+		if err := rootpath.Removable(file); err != nil {
+			return ImportReport{}, err
+		}
 		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return ImportReport{}, fmt.Errorf("removing %s: %w", file, err)
 		}
@@ -65,6 +71,7 @@ func (fa Imports) ApplyReport(p ImportPlan, o ApplyOptions) (ImportReport, error
 		return ImportReport{}, err
 	}
 	w.noteImported(p, changes)
+	w.applyChanges(p.Collection, picked, &report.Applied)
 	return report, nil
 }
 

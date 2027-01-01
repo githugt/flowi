@@ -103,6 +103,8 @@ type Token struct {
 	// starts the lifetime again.
 	Lifetime time.Duration `json:"lifetime,omitempty"`
 	Expires  time.Time     `json:"expires,omitempty"`
+	// Disabled refuses the token until it is enabled again; its value stays what it was.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // Expired says whether the token has run out at now.
@@ -115,7 +117,8 @@ type Result int
 const (
 	Unknown Result = iota // not a token of this store
 	Valid
-	Expired // a token of this store, past its time
+	Expired  // a token of this store, past its time
+	Disabled // a token of this store, turned off
 )
 
 // Store is the file of tokens. It is safe for concurrent use in one process; the file is replaced atomically, so
@@ -136,32 +139,50 @@ func Open(path string, now func() time.Time) *Store {
 
 type file struct {
 	Tokens []Token `json:"tokens"`
+	// Blocked are hashes of secrets this store did not make (the single token of earlier releases) that are no longer
+	// to be accepted: a running server reads that token once, and reads this file at every call.
+	Blocked []string `json:"blocked,omitempty"`
+}
+
+func (s *Store) readFile() (file, error) {
+	var f file
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return f, nil
+	}
+	if err != nil {
+		return f, fmt.Errorf("reading the trigger tokens: %w", err)
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		return file{}, fmt.Errorf("reading the trigger tokens in %s: %w", s.path, err)
+	}
+	return f, nil
 }
 
 func (s *Store) read() ([]Token, error) {
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reading the trigger tokens: %w", err)
-	}
-	var f file
-	if err := json.Unmarshal(data, &f); err != nil {
-		return nil, fmt.Errorf("reading the trigger tokens in %s: %w", s.path, err)
-	}
-	return f.Tokens, nil
+	f, err := s.readFile()
+	return f.Tokens, err
 }
 
+// write replaces the tokens and keeps the rest of the file.
 func (s *Store) write(list []Token) error {
-	data, err := json.MarshalIndent(file{Tokens: list}, "", "  ")
+	f, err := s.readFile()
+	if err != nil {
+		return err
+	}
+	f.Tokens = list
+	return writeJSON(s.path, f)
+}
+
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding the trigger tokens: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("creating the folder of the trigger tokens: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".trigger-tokens-*.tmp")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".trigger-tokens-*.tmp")
 	if err != nil {
 		return fmt.Errorf("writing the trigger tokens: %w", err)
 	}
@@ -181,7 +202,7 @@ func (s *Store) write(list []Token) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("writing the trigger tokens: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
+	if err := os.Rename(tmp.Name(), path); err != nil {
 		return fmt.Errorf("writing the trigger tokens: %w", err)
 	}
 	return nil
@@ -285,6 +306,7 @@ func (s *Store) Rotate(ref string) (Token, string, error) {
 	if err != nil {
 		return Token{}, "", err
 	}
+	t.Disabled = old.Disabled
 	list[i] = t
 	if err := s.write(list); err != nil {
 		return Token{}, "", err
@@ -305,6 +327,50 @@ func (s *Store) Revoke(ref string) error {
 		return fmt.Errorf("%w: %q", ErrNotFound, ref)
 	}
 	return s.write(slices.Delete(list, i, i+1))
+}
+
+// SetDisabled turns the token ref (a name or an id) off or on again; a running server sees it at the next call.
+func (s *Store) SetDisabled(ref string, disabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list, err := s.read()
+	if err != nil {
+		return err
+	}
+	i := find(list, ref)
+	if i < 0 {
+		return fmt.Errorf("%w: %q", ErrNotFound, ref)
+	}
+	list[i].Disabled = disabled
+	return s.write(list)
+}
+
+// maxBlocked bounds the hashes kept of secrets turned off: only the newest can still be held by a running server.
+const maxBlocked = 20
+
+// SetBlocked refuses, or accepts again, a secret this store did not make, by its SHA-256.
+func (s *Store) SetBlocked(digest [sha256.Size]byte, blocked bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.readFile()
+	if err != nil {
+		return err
+	}
+	h := hex.EncodeToString(digest[:])
+	f.Blocked = slices.DeleteFunc(f.Blocked, func(x string) bool { return x == h })
+	if blocked {
+		f.Blocked = append(f.Blocked, h)
+		f.Blocked = f.Blocked[max(0, len(f.Blocked)-maxBlocked):]
+	}
+	return writeJSON(s.path, f)
+}
+
+// Blocked says the secret with this SHA-256 was turned off. An unreadable file authorises nothing.
+func (s *Store) Blocked(digest [sha256.Size]byte) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.readFile()
+	return err != nil || slices.Contains(f.Blocked, hex.EncodeToString(digest[:]))
 }
 
 func find(list []Token, ref string) int {
@@ -337,6 +403,9 @@ func (s *Store) Authenticate(secret string) (Token, Result) {
 	got := sha256.Sum256([]byte(secret))
 	if err != nil || subtle.ConstantTimeCompare(got[:], want) != 1 {
 		return Token{}, Unknown
+	}
+	if list[i].Disabled {
+		return list[i], Disabled
 	}
 	if list[i].Expired(s.now()) {
 		return list[i], Expired

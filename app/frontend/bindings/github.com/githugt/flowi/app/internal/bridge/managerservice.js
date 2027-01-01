@@ -33,14 +33,30 @@ export function AllowSecretHost(host) {
  * ApplySpecUpdate applies the update last previewed for the spec, replacing
  * the files it rewrites (requests are merged with their edits). source is the
  * one the preview was of: an update never applies a different document than the
- * one the person looked at.
+ * one the person looked at. A newer spec with breaking changes is applied only
+ * when confirmed says the person read them.
  * @param {string} collection
  * @param {string} name
  * @param {string} source
+ * @param {boolean} confirmed
  * @returns {$CancellablePromise<void>}
  */
-export function ApplySpecUpdate(collection, name, source) {
-    return $Call.ByID(1917256466, collection, name, source);
+export function ApplySpecUpdate(collection, name, source, confirmed) {
+    return $Call.ByID(1917256466, collection, name, source, confirmed);
+}
+
+/**
+ * CheckSpecChanges is the review of a newer spec and nothing more: it prepares nothing to write, so it can be shown
+ * to anyone who may only look. Update from spec begins the same way.
+ * @param {string} collection
+ * @param {string} name
+ * @param {string} source
+ * @returns {$CancellablePromise<$models.SpecUpdateView>}
+ */
+export function CheckSpecChanges(collection, name, source) {
+    return $Call.ByID(2452771048, collection, name, source).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
 }
 
 /**
@@ -63,7 +79,19 @@ export function Discard(id) {
  */
 export function DiscardQuestion(id) {
     return $Call.ByID(2496116326, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType1($result);
+    }));
+}
+
+/**
+ * Health counts a collection's requests and flows, draws its latest runs and says how it stands with its kept API
+ * description, without anyone pressing Check.
+ * @param {string} collection
+ * @returns {$CancellablePromise<$models.CollectionHealthView>}
+ */
+export function Health(collection) {
+    return $Call.ByID(1873858338, collection).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
     }));
 }
 
@@ -74,7 +102,7 @@ export function DiscardQuestion(id) {
  */
 export function KeptSpecs(collection) {
     return $Call.ByID(3833515372, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType4($result);
     }));
 }
 
@@ -130,7 +158,8 @@ export function OpenExample() {
  * PreviewSpecUpdate previews importing the kept spec name again: from the
  * kept copy when source is "", else from a newer document at source (a
  * file or an http(s) URL), which then becomes the kept copy. For a newer
- * spec the preview also says what it would break in the collection's flows.
+ * spec the preview is a review: what changes in the API, which of it breaks a
+ * caller, and what each change reaches in the collection's requests and flows.
  * @param {string} collection
  * @param {string} name
  * @param {string} source
@@ -138,7 +167,7 @@ export function OpenExample() {
  */
 export function PreviewSpecUpdate(collection, name, source) {
     return $Call.ByID(150442378, collection, name, source).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType0($result);
     }));
 }
 
@@ -171,7 +200,7 @@ export function RenameCollection(collection, name, dropComments) {
  */
 export function RepoAdvice(id) {
     return $Call.ByID(2692214068, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType5($result);
     }));
 }
 
@@ -217,7 +246,7 @@ export function SetVariables(collection, rows, dropComments) {
  */
 export function State() {
     return $Call.ByID(3250375241).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType6($result);
     }));
 }
 
@@ -237,16 +266,17 @@ export function Unmount(id) {
  */
 export function Variables(collection) {
     return $Call.ByID(501735277, collection).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType8($result);
     }));
 }
 
 // Private type creation functions
-const $$createType0 = $models.DeleteQuestion.createFrom;
-const $$createType1 = $models.KeptSpecView.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $models.SpecUpdateView.createFrom;
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = $models.ManagerView.createFrom;
-const $$createType6 = model$0.KeyValue.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType0 = $models.SpecUpdateView.createFrom;
+const $$createType1 = $models.DeleteQuestion.createFrom;
+const $$createType2 = $models.CollectionHealthView.createFrom;
+const $$createType3 = $models.KeptSpecView.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $Create.Array($Create.Any);
+const $$createType6 = $models.ManagerView.createFrom;
+const $$createType7 = model$0.KeyValue.createFrom;
+const $$createType8 = $Create.Array($$createType7);

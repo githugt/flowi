@@ -35,7 +35,7 @@ func (c *Codec) DecodeRequest(file, path string, data []byte) (model.Request, di
 	r.Versions = c.versions(d, m)
 	r.Edit = c.editVersion(d, m)
 	r.EditBase = m.versionLabel("edit_base")
-	r.EditOverlay = m.str("edit_overlay")
+	r.EditOverlay = model.PathSafe(m.str("edit_overlay"))
 	r.Hooks = m.hooks()
 	m.closeStrict()
 	return r, d.diags
@@ -68,7 +68,7 @@ func (c *Codec) versions(d *decoder, m *mapping) []model.RequestVersion {
 		if !ok {
 			continue
 		}
-		out = append(out, c.requestVersion(d, vmap, ve.key))
+		out = append(out, c.requestVersion(d, vmap, model.PathSafe(ve.key)))
 	}
 	return out
 }

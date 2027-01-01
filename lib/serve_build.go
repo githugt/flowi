@@ -21,6 +21,7 @@ import (
 	"github.com/githugt/flowi/lib/serve/runs"
 	"github.com/githugt/flowi/lib/serve/scheduler"
 	"github.com/githugt/flowi/lib/serve/shared"
+	"github.com/githugt/flowi/lib/serve/tokens"
 	"github.com/githugt/flowi/lib/serve/trigger"
 )
 
@@ -194,7 +195,7 @@ func (b *serveBuild) assembleTriggers() error {
 	if has, err := b.w.anyTriggerToken(); err != nil {
 		return fmt.Errorf("reading the trigger tokens: %w", err)
 	} else if !has {
-		b.s.notes = append(b.s.notes, "triggers are off: no trigger token is set (create one with: flowi serve tokens new <name>)")
+		b.s.notes = append(b.s.notes, NoteNoTriggerToken)
 		return nil
 	}
 	cfg, err := triggerTLS(b.o)
@@ -247,7 +248,12 @@ func (b *serveBuild) assembleTriggerHandler() error {
 	}
 	// The named tokens are read from their file on each call, so one made, revoked or rotated while this runs takes
 	// effect at once; the single token is read once, so replacing it needs a restart.
-	b.triggerH, err = trigger.New(trigger.Options{Token: token, Tokens: b.w.triggerTokens(), Runs: b.mgr, Logger: b.log})
+	store := b.w.triggerTokens()
+	b.triggerH, err = trigger.New(trigger.Options{Token: token, Tokens: store, Runs: b.mgr, Logger: b.log, Called: func(c tokens.Call) {
+		if err := store.Record(c); err != nil {
+			b.log.Warn("a trigger call could not be recorded", "Event", "TriggerNotRecorded", "Error", err)
+		}
+	}})
 	return err
 }
 
@@ -298,12 +304,12 @@ func (b *serveBuild) assembleSchedules() {
 			b.s.notes = append(b.s.notes, fmt.Sprintf("schedule %q skipped: %v", sc.Name, err))
 			continue
 		}
-		if _, err := b.w.Schedules().Resolve(sc); err != nil && !sc.Disabled {
-			b.s.notes = append(b.s.notes, fmt.Sprintf("schedule %q: %s; its runs fail until the flow can be found", sc.Name, flowProblem(err)))
+		if err := b.w.Schedules().Check(sc); err != nil && !sc.Disabled {
+			b.s.notes = append(b.s.notes, fmt.Sprintf("schedule %q: %s; its runs fail until what it runs can be found", sc.Name, flowProblem(err)))
 		}
 		jobs = append(jobs, job)
 	}
-	so := scheduler.Options{Jobs: jobs, Runs: b.mgr, Await: b.mgr.Await, Now: b.o.Now, Sleep: b.o.Sleep, Logger: b.log, Environ: b.w.opts.Environ}
+	so := scheduler.Options{Jobs: jobs, Runs: b.mgr, Await: b.mgr.Await, Tell: b.w.tellDestination, Now: b.o.Now, Sleep: b.o.Sleep, Logger: b.log, Environ: b.w.opts.Environ}
 	if b.store != nil {
 		so.Claim = b.store.Claim
 	}

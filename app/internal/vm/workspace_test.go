@@ -376,3 +376,51 @@ func TestWorkspaceVM_ProtectedEnvs_should_list_the_environments_that_ask_first(t
 		t.Fatalf("protected %v, want live and prod", got)
 	}
 }
+
+// A reload that begins before a change and arrives after it must not put the old tree back.
+// Before: the tree built after a create or a delete had no number, so a slower reload begun before it (the file
+// watcher's, while a move was half done) was applied over it. On Windows a collection just saved from two drafts showed,
+// and ran, only one of them.
+
+func TestWorkspaceVM_Given_a_reload_begun_before_a_create_When_it_arrives_after_Then_the_new_request_stays(t *testing.T) {
+	// Arrange
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}
+	q, w := newUIQueue()
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	older := <-q.posted // read already, applied later
+	b.Mu.Lock()
+	b.Cols[0].Requests = append(slices.Clone(b.Cols[0].Requests), model.Request{Meta: model.Meta{ID: "R9", Name: "Added"}, Path: "added"})
+	b.Mu.Unlock()
+
+	// Act
+	ws.CreateRequest("C1", "added", func(string) {}, func(err error) { t.Error(err) })
+	q.run(1)
+	older()
+
+	// Assert
+	if ws.Node("r:C1:R9").Label != "Added" {
+		t.Fatal("the older reload took the new request out of the tree")
+	}
+}
+
+func TestWorkspaceVM_Given_a_reload_begun_before_a_delete_When_it_arrives_after_Then_the_request_stays_gone(t *testing.T) {
+	// Arrange
+	b := &vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}
+	q, w := newUIQueue()
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	q.run(1)
+	ws.Load()
+	older := <-q.posted // read already, applied later
+
+	// Act
+	ws.Delete([]string{"r:C1:R1"}, nil, nil, func(err error) { t.Error(err) })
+	q.run(1)
+	older()
+
+	// Assert
+	if got := ws.Node("r:C1:R1"); got.ID != "" {
+		t.Fatalf("the older reload brought %q back", got.Label)
+	}
+}

@@ -18,3 +18,12 @@ hooks:
     - flow:
         id: 01JA0000000000000000000021
         path: hooks/fetch-config
+    - inline:
+        - id: request
+          type: log
+          value: Request {{request.method}} {{request.url}}
+  post:
+    - inline:
+        - id: response
+          type: log
+          value: Response {{response.status}} {{response.headers.location ?? ""}}

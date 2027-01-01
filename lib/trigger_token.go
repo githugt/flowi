@@ -4,6 +4,7 @@ package flowi
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -66,6 +67,11 @@ func (fa Auth) NewTriggerToken() (string, error) {
 		return "", fmt.Errorf("generating a token: %w", err)
 	}
 	token := hex.EncodeToString(raw)
+	// A running server read the token it replaces once, and goes on accepting it unless it is blocked.
+	// Before: a replaced token kept working until `flowi serve` was restarted.
+	if err := w.blockDefaultToken(true); err != nil {
+		return "", err
+	}
 	if err := w.secrets().Set(w.triggerTokenEntry(), token); err != nil {
 		return "", vaultErr(err)
 	}
@@ -81,14 +87,15 @@ const legacyTokenName = "default"
 
 // TriggerTokenInfo describes a trigger token. The secret is never part of it.
 type TriggerTokenInfo struct {
-	ID      string
-	Name    string
-	Legacy  bool     // the single full-power token of earlier releases
-	Flows   []string // flow patterns it may start; empty for any
-	Envs    []string // environments it may use; empty for any
-	Created time.Time
-	Expires time.Time // zero for never
-	Expired bool
+	ID       string
+	Name     string
+	Legacy   bool     // the single full-power token of earlier releases
+	Flows    []string // flow patterns it may start; empty for any
+	Envs     []string // environments it may use; empty for any
+	Created  time.Time
+	Expires  time.Time // zero for never
+	Expired  bool
+	Disabled bool // turned off until enabled again
 }
 
 func (w *Workspace) triggerTokens() *tokens.Store {
@@ -99,7 +106,7 @@ func (w *Workspace) triggerTokens() *tokens.Store {
 }
 
 func tokenInfo(t tokens.Token, now time.Time) TriggerTokenInfo {
-	return TriggerTokenInfo{ID: t.ID, Name: t.Name, Flows: slices.Clone(t.Scopes.Flows), Envs: slices.Clone(t.Scopes.Envs), Created: t.Created, Expires: t.Expires, Expired: t.Expired(now)}
+	return TriggerTokenInfo{ID: t.ID, Name: t.Name, Flows: slices.Clone(t.Scopes.Flows), Envs: slices.Clone(t.Scopes.Envs), Created: t.Created, Expires: t.Expires, Expired: t.Expired(now), Disabled: t.Disabled}
 }
 
 func tokenErr(err error) error {
@@ -141,7 +148,11 @@ func (fa Auth) TriggerTokens() ([]TriggerTokenInfo, error) {
 	if has, err := w.Auth().HasTriggerToken(); err != nil {
 		return nil, err
 	} else if has {
-		out = append(out, TriggerTokenInfo{Name: legacyTokenName, Legacy: true})
+		token, _, err := w.Auth().TriggerToken()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, TriggerTokenInfo{Name: legacyTokenName, Legacy: true, Disabled: w.triggerTokens().Blocked(sha256.Sum256([]byte(token)))})
 	}
 	list, err := w.triggerTokens().List()
 	if err != nil {
@@ -165,6 +176,9 @@ func (fa Auth) RevokeTriggerToken(ref string) error {
 		} else if !has {
 			return diagErr(diag.CodeServeToken, map[string]string{"detail": "there is no default token"})
 		}
+		if err := w.blockDefaultToken(true); err != nil {
+			return err
+		}
 		return vaultErr(w.secrets().Unset(w.triggerTokenEntry()))
 	}
 	return tokenErr(w.triggerTokens().Revoke(ref))
@@ -185,6 +199,38 @@ func (fa Auth) RotateTriggerToken(ref string) (string, TriggerTokenInfo, error) 
 	}
 	return secret, tokenInfo(t, w.clock()), nil
 }
+
+// blockDefaultToken turns the single token of earlier releases off or on, for servers already running. With no such
+// token there is nothing to do.
+func (w *Workspace) blockDefaultToken(block bool) error {
+	token, ok, err := w.Auth().TriggerToken()
+	if err != nil || !ok {
+		return err
+	}
+	return w.triggerTokens().SetBlocked(sha256.Sum256([]byte(token)), block)
+}
+
+// SetTriggerTokenDisabled turns a token (by name or id, "default" for the single one) off, or on again. A running
+// `flowi serve` sees it at the next call.
+func (fa Auth) SetTriggerTokenDisabled(ref string, disabled bool) error {
+	w := fa.w
+
+	if ref == legacyTokenName {
+		if has, err := w.Auth().HasTriggerToken(); err != nil {
+			return err
+		} else if !has {
+			return diagErr(diag.CodeServeToken, map[string]string{"detail": "there is no default token"})
+		}
+		return w.blockDefaultToken(disabled)
+	}
+	return tokenErr(w.triggerTokens().SetDisabled(ref, disabled))
+}
+
+// TriggerCall is one call to the HTTP trigger: which token made it and what it started.
+type TriggerCall = tokens.Call
+
+// TriggerCalls are the calls the HTTP trigger answered lately, newest first.
+func (fa Auth) TriggerCalls() ([]TriggerCall, error) { return fa.w.triggerTokens().Calls() }
 
 // anyTriggerToken says whether triggers have a token to be called with: the single one or a named one.
 func (w *Workspace) anyTriggerToken() (bool, error) {

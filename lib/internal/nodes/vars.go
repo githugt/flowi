@@ -38,6 +38,22 @@ func (v *Vars) Set(name string, value any) {
 	v.own[name] = value
 }
 
+// Assign writes name in the layer that has it, or in this one when none does.
+func (v *Vars) Assign(name string, value any) {
+	for layer := v; layer != nil; layer = layer.parent {
+		layer.mu.Lock()
+		_, has := layer.own[name]
+		if has {
+			layer.own[name] = value
+		}
+		layer.mu.Unlock()
+		if has {
+			return
+		}
+	}
+	v.Set(name, value)
+}
+
 // Snapshot is a merged copy of every layer, nearer layers winning.
 func (v *Vars) Snapshot() map[string]any {
 	out := map[string]any{}

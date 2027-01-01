@@ -3,12 +3,14 @@
   // HEAD; a gRPC call connects and sends its metadata; a data file is opened and read for its tables. Nothing is
   // sent, read or changed. The verdict stays beside the address until the address or the credentials change.
   // Before: only a message or a database request had it.
+  // Before: it was the words "Check connection" in a toolbar of icons, then a bolt (power, speed) and then a globe (which is
+  // the Connections picker). It is the pulse: is the other end alive.
   // The verdict is short. A failure says "Test failed" here and gives the whole reason in the response pane
   // (ConnectionFailed) and, in full, in the tooltip and to a screen reader.
   import { RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import type { ConnectionInfo } from '$lib/app/types'
   import { connectionVerdict, type ConnectionKind } from '$lib/request/connectionverdict'
-  import Button from '../ui/Button.svelte'
+  import IconButton from '../ui/IconButton.svelte'
 
   let { node, info, kind = 'connect' }: { node: string; info: ConnectionInfo; kind?: ConnectionKind } = $props()
 
@@ -23,7 +25,8 @@
 </script>
 
 <span class="conn">
-  <Button variant="ghost" small loading={info.busy} title={tips[kind]} aria-label="Check connection" onclick={() => RequestService.TestConnection(node)}>Check connection</Button>
+  <!-- Busy keeps the focus on the button (aria-disabled, not disabled), as Button's loading does, and the click guard refuses a second test. -->
+  <IconButton icon="pulse" label="Check connection" hint={tips[kind]} aria-busy={info.busy || undefined} aria-disabled={info.busy || undefined} onclick={() => { if (!info.busy) RequestService.TestConnection(node) }} />
   {#if verdict.words}
     <!-- The live region holds the whole text for a screen reader; the eye gets the short words and the pane. -->
     <span class="verdict" class:compact={kind !== 'connect'} class:ok={verdict.tone === 'ok'} class:bad={verdict.tone === 'bad'} role="status" title={verdict.full}>
@@ -34,6 +37,7 @@
 
 <style>
   .conn { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; }
+  .conn :global(.iconbtn[aria-busy='true']) { opacity: var(--op-busy); cursor: progress; }
   .verdict { font-size: var(--fs-sm); color: var(--muted); max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* An HTTP, gRPC or file address is the part of the row that matters most, so its verdict stays short; the tooltip has the rest. */
   .verdict.compact { max-width: 11em; }

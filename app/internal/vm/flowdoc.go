@@ -284,6 +284,12 @@ func newNode(typ model.NodeType, taken map[string]bool) model.Node {
 			n.Branches = append(n.Branches, b)
 		}
 	}
+	if typ == "try" {
+		// The lanes of a try step are fixed: their ids are what the engine runs them by (try, catch, finally).
+		for _, id := range []string{"try", "catch", "finally"} {
+			n.Branches = append(n.Branches, model.Branch{ID: id})
+		}
+	}
 	return n
 }
 
@@ -367,31 +373,6 @@ func (d *FlowDoc) Move(id, listPath string, index int) error {
 // the list at listPath: a request with the actions drawn with it moves as one.
 func (d *FlowDoc) MoveRun(id string, count int, listPath string, index int) error {
 	return d.moveRun(id, count, listPath, index, nil)
-}
-
-// MoveAttached puts node id at index of the list at listPath and draws it with
-// request (a step of that list, next to the index), beside it or, as side says,
-// "above" or "below" it.
-func (d *FlowDoc) MoveAttached(id, listPath string, index int, request, side string) error {
-	return d.moveRun(id, 1, listPath, index, func(n *model.Node) { n.Attach, n.AttachAt = request, sideOrNone(side) })
-}
-
-// sideOrNone is side when it is a place a node can be drawn around its request.
-func sideOrNone(side string) string {
-	if side == "above" || side == "below" {
-		return side
-	}
-	return ""
-}
-
-// SetAttachAt says where around its request the attached node id is drawn:
-// "above", "below" or "" for beside it.
-func (d *FlowDoc) SetAttachAt(id, side string) {
-	d.EditNode(id, func(n *model.Node) {
-		if n.Attach != "" {
-			n.AttachAt = sideOrNone(side)
-		}
-	})
 }
 
 // moveRun moves count nodes from id on; change, if given, is applied to each.
@@ -711,42 +692,6 @@ func (d *FlowDoc) EditFlow(change func(f *model.Flow)) {
 	_ = d.command(func(f *model.Flow) error { change(f); return nil })
 }
 
-// AttachChoices are the request or subflow steps node id can be shown with:
-// the nearest one before it and the nearest one after it in its own list.
-// Further away the canvas could not draw them as one block without moving
-// steps in between.
-func (d *FlowDoc) AttachChoices(id string) []string {
-	list, at, ok := d.Locate(id)
-	if !ok {
-		return nil
-	}
-	var before, after string
-	for _, u := range d.diagram.Units {
-		l, first, split := canvas.SplitPath(u.Path)
-		if !split || l != list {
-			continue
-		}
-		for k, node := range u.Nodes {
-			if u.Types[k] != "request" && u.Types[k] != "subflow" {
-				continue
-			}
-			switch i := first + k; {
-			case i < at:
-				before = node
-			case i > at && after == "":
-				after = node
-			}
-		}
-	}
-	var out []string
-	for _, c := range []string{before, after} {
-		if c != "" {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
 // Locate returns node id's list path and index.
 func (d *FlowDoc) Locate(id string) (string, int, bool) { return locate(d.draft.Nodes, "$.nodes", id) }
 
@@ -773,7 +718,7 @@ func (d *FlowDoc) LanePath(id string, lane int) (string, bool) {
 	switch {
 	case n.Type == "batch" && lane == 0:
 		return base + ".body", true
-	case n.Type == "parallel" && lane < len(n.Branches):
+	case (n.Type == "parallel" || n.Type == "try") && lane < len(n.Branches):
 		return base + ".branches[" + strconv.Itoa(lane) + "].nodes", true
 	case n.Type == "condition" && len(n.Cases) > 0 && lane < len(n.Cases):
 		return base + ".cases[" + strconv.Itoa(lane) + "].nodes", true

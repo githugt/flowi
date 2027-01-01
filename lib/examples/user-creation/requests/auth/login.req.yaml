@@ -19,8 +19,16 @@ versions:
         from: body
         path: $.data.sub
     hooks:
+      pre:
+        - inline:
+            - id: request
+              type: log
+              value: Request {{request.method}} {{request.url}}
       post:
         - inline:
+            - id: response
+              type: log
+              value: Response {{response.status}} {{response.headers.location ?? ""}}
             - id: logged-in
               type: assert
               check: status == 200
@@ -41,8 +49,16 @@ versions:
         from: body
         path: $.user.id
     hooks:
+      pre:
+        - inline:
+            - id: request
+              type: log
+              value: Request {{request.method}} {{request.url}}
       post:
         - inline:
+            - id: response
+              type: log
+              value: Response {{response.status}} {{response.headers.location ?? ""}}
             - id: has-token
               type: assert
               check: response.body.token != empty

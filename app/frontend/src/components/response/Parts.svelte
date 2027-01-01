@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { folding } from '$lib/ui/motion'
   import type { PartView } from '$lib/app/types'
   import Code from '../code/Code.svelte'
   import { sensitiveValue } from '$lib/settings/sensitive'
@@ -67,7 +68,7 @@
       {#each p.lines ?? [] as l}<div class="line">{l}</div>{/each}
     {:else if p.kind === 'table'}
       {#if p.collapsed && !sheet}
-        <details>
+        <details use:folding>
           <summary>{p.rows?.length ?? 0} {p.rows?.length === 1 ? 'header' : 'headers'}</summary>
           {@render rows(p)}
         </details>

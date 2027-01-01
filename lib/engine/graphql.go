@@ -81,6 +81,9 @@ func (x *execution) reportGraphQLErrors(responses []any, requestBody string) {
 	if !ok {
 		return
 	}
+	if x.hooksCheckErrors {
+		return
+	}
 	for _, a := range x.version.Assert {
 		if strings.Contains(a, "body.errors") { // response.body.errors for a response; body.errors or messages[n].body.errors for an event
 			return

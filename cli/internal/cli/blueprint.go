@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -41,8 +42,11 @@ type jsonParam struct {
 	Description string `json:"description,omitempty"`
 }
 
-func jsonBlueprintOf(c model.Collection, b model.Blueprint) jsonBlueprint {
-	out := jsonBlueprint{Collection: c.Manifest.Name, Path: b.Path, Name: b.Name, Description: b.Description, Params: []jsonParam{}}
+// builtInCollection is what the Collection of a built-in blueprint says: it belongs to no collection.
+const builtInCollection = "built-in"
+
+func jsonBlueprintIn(collection string, b model.Blueprint) jsonBlueprint {
+	out := jsonBlueprint{Collection: collection, Path: b.Path, Name: b.Name, Description: b.Description, Params: []jsonParam{}}
 	for _, p := range b.Params {
 		out.Params = append(out.Params, jsonParam{Name: p.Name, Type: string(p.Type), Default: p.Default, Description: p.Description})
 	}
@@ -51,9 +55,10 @@ func jsonBlueprintOf(c model.Collection, b model.Blueprint) jsonBlueprint {
 
 func newBlueprintLsCommand(i do.Injector) *cobra.Command {
 	var collection string
+	var builtIn bool
 	cmd := &cobra.Command{
 		Use:   "ls",
-		Short: "List the blueprints of mounted collections",
+		Short: "List the blueprints of mounted collections, or the built-in ones",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := session(cmd, i)
@@ -62,6 +67,9 @@ func newBlueprintLsCommand(i do.Injector) *cobra.Command {
 			}
 			g := do.MustInvoke[*GlobalOptions](i)
 			found := blueprintsOf(s.Workspace.Collections().List(), collection)
+			if builtIn {
+				found = builtInBlueprints()
+			}
 			if g.Output == OutputJSON {
 				return writeJSON(cmd.OutOrStdout(), found)
 			}
@@ -70,7 +78,21 @@ func newBlueprintLsCommand(i do.Injector) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&collection, "collection", "", "only this collection (name or id)")
+	cmd.Flags().BoolVar(&builtIn, "built-in", false, "list the add-ons and flow templates that come with Flowi instead; show or use one by its path")
+	cmd.MarkFlagsMutuallyExclusive("collection", "built-in")
 	return cmd
+}
+
+// builtInBlueprints are the add-ons and flow templates Flowi ships. Their path is the name to give `blueprint show` or
+// `new flow --blueprint`.
+func builtInBlueprints() []jsonBlueprint {
+	out := []jsonBlueprint{}
+	for _, b := range blueprint.BuiltIns() {
+		listed := jsonBlueprintIn(builtInCollection, b.Blueprint)
+		listed.Path = string(b.ID)
+		out = append(out, listed)
+	}
+	return out
 }
 
 func blueprintsOf(cs []model.Collection, only string) []jsonBlueprint {
@@ -80,7 +102,7 @@ func blueprintsOf(cs []model.Collection, only string) []jsonBlueprint {
 			continue
 		}
 		for _, b := range c.Blueprints {
-			out = append(out, jsonBlueprintOf(c, b))
+			out = append(out, jsonBlueprintIn(c.Manifest.Name, b))
 		}
 	}
 	return out
@@ -136,16 +158,16 @@ func newBlueprintShowCommand(i do.Injector) *cobra.Command {
 
 func printBlueprint(cmd *cobra.Command, i do.Injector, ws *flowi.Workspace, target flowi.BlueprintTarget, bp model.Blueprint) error {
 	out := cmd.OutOrStdout()
-	var owner model.Collection
+	owner := builtInCollection // a built-in one is in no collection
 	for _, c := range ws.Collections().List() {
 		if c.Manifest.ID == target.Collection {
-			owner = c
+			owner = c.Manifest.Name
 		}
 	}
 	if do.MustInvoke[*GlobalOptions](i).Output == OutputJSON {
-		return writeJSON(out, jsonBlueprintOf(owner, bp))
+		return writeJSON(out, jsonBlueprintIn(owner, bp))
 	}
-	fmt.Fprintf(out, "%s  (%s, in %s)\n", bp.Name, bp.Path, owner.Manifest.Name)
+	fmt.Fprintf(out, "%s  (%s, in %s)\n", bp.Name, bp.Path, owner)
 	if bp.Description != "" {
 		fmt.Fprintf(out, "%s\n", bp.Description)
 	}

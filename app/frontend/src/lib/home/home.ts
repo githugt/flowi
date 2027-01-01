@@ -132,3 +132,22 @@ export function unsentDrafts(drafts: Draft[], entries: JournalEntry[], typed = '
 export function startsBlank(h: Pick<Home, 'collections' | 'drafts'> | null, entries: JournalEntry[]): boolean {
   return !!h && h.collections === 0 && !h.drafts?.length && !entries.length
 }
+
+/** A journal line: an entry, or the same request sent several times in a row with the same answer. */
+export type JournalRow = JournalEntry & { count: number; since: string }
+
+/**
+ * The entries of one day with each run of repeats as one line, under the newest: the same request, the same status and
+ * nothing wrong to read. A failure and a warning each keep a line of their own.
+ */
+export function foldRepeats(entries: JournalEntry[]): JournalRow[] {
+  const out: JournalRow[] = []
+  for (const e of entries) {
+    const last = out[out.length - 1]
+    if (last && last.kind === e.kind && (e.kind === 'flow' || !e.run) && e.level === 'ok' && !e.reason && last.node === e.node && last.status === e.status && last.level === 'ok' && !last.reason) {
+      last.count++
+      last.since = e.time
+    } else out.push({ ...e, count: 1, since: e.time })
+  }
+  return out
+}

@@ -25,12 +25,28 @@ func runRequest(ctx context.Context, n model.Node, s *State) Outcome {
 	if call == nil {
 		return failed(n, diag.CodeNodeMissingField, map[string]string{"type": "request", "field": "request"})
 	}
-	with, diags := renderValues(n, "with ", call.With, s)
+	var with map[string]any
+	var diags diag.List
+	if call.Removal {
+		with = literalValues(call.With)
+	} else {
+		with, diags = renderValues(n, "with ", call.With, s)
+	}
 	headers, headerDiags := renderTexts(n, "header ", call.Headers, s)
 	if diags = append(diags, headerDiags...); diags.HasErrors() {
 		return Outcome{Diags: diags}
 	}
-	return s.Runtime.Request(ctx, RequestCall{Ref: call.Request, Version: call.Version, Overlay: call.Overlay, Open: call.Open, Listen: call.Listen, Over: call.Over, Close: call.Close, Hooks: call.Hooks, With: with, Headers: headers, Outcomes: call.Outcomes})
+	return s.Runtime.Request(ctx, RequestCall{Ref: call.Request, Version: call.Version, Overlay: call.Overlay, Open: call.Open, Listen: call.Listen, Over: call.Over, Close: call.Close, Hooks: call.Hooks, Removal: call.Removal, With: with, Headers: headers, Outcomes: call.Outcomes})
+}
+
+// literalValues is values as they are. Before: a value a server had answered with, saved for a later removal, was run
+// as a template when the removal was sent, so an answer could ask for a secret and be sent it.
+func literalValues(kvs []model.KeyValue) map[string]any {
+	out := make(map[string]any, len(kvs))
+	for _, kv := range kvs {
+		out[kv.Key] = kv.Value
+	}
+	return out
 }
 
 // renderValues renders templates keeping the type of single expressions.

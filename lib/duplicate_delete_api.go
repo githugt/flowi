@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -135,6 +136,9 @@ func (fa Flows) Delete(t FlowTarget) error {
 // removeFile deletes file (already gone is fine) and refreshes the
 // collection's view of it.
 func (w *Workspace) removeFile(collection model.ID, file string) error {
+	if err := rootpath.Removable(file); err != nil {
+		return err
+	}
 	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("removing %s: %w", file, err)
 	}

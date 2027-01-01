@@ -81,6 +81,7 @@ type ResponseView struct {
 type RequestView struct {
 	Node         string               `json:"node"`
 	Name         string               `json:"name"`
+	Description  string               `json:"description"` // the request's own, a line about what it is for
 	Path         string               `json:"path"`
 	Kind         string               `json:"kind"`  // http, async, grpc or dataset
 	Type         string               `json:"type"`  // the id of its type in Types: http, grpc, async:ws, db:postgres, file:csv
@@ -185,6 +186,8 @@ type openRequest struct {
 	format vm.ViewFormat
 	shown  *vm.Exchange // an exchange of the history the user opened, instead of the latest send
 	live   *vm.Live     // the connection kept open from the screen of a message request
+	// capture is the recording of that connection; made when the first call asks for it (request_capture.go).
+	capture *vm.Capture
 
 	echoBody  string           // "json" or "text" while the body text just typed is applied: its echo leaves the text out
 	rendered  renderedResponse // the response last rendered
@@ -394,7 +397,14 @@ func (s *RequestService) NewVersion(node, label string) error {
 func (s *RequestService) DeleteVersion(node string, dropComments bool) (needsConfirm bool, err error) {
 	w := s.app.watch()
 	done := make(chan error, 1)
-	s.with(node, func(o *openRequest) { o.req.DeleteVersion(dropComments, func(err error) { done <- err }) })
+	found := false
+	s.with(node, func(o *openRequest) {
+		found = true
+		o.req.DeleteVersion(dropComments, func(err error) { done <- err })
+	})
+	if !found {
+		return false, fmt.Errorf("%q is not open", node) // nothing will answer on done
+	}
 	err, werr := await(w, done) // the vm answers on the actor, after the save worker is done; this call is not on the actor
 	if werr != nil {
 		return false, werr
@@ -457,7 +467,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 		kind = "dataset"
 	}
 	v := RequestView{
-		Node: node, Name: d.Name, Path: d.Path, Kind: kind, Type: vm.TypeOf(r.Current()), Types: typeChoices(), Verb: vm.Verb(r.Current()), Versions: r.Labels(), VersionNames: versionNamesOf(d), Selected: r.SelectedLabel(), Default: d.Default,
+		Node: node, Name: d.Name, Description: d.Description, Path: d.Path, Kind: kind, Type: vm.TypeOf(r.Current()), Types: typeChoices(), Verb: vm.Verb(r.Current()), Versions: r.Labels(), VersionNames: versionNamesOf(d), Selected: r.SelectedLabel(), Default: d.Default,
 		BodyKind: string(r.BodyKind()), BodyFormat: string(r.BodyFormat()), Multipart: r.Multipart(), Auth: authViewOf(r, s.app.workspace.NamedAuths()),
 		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(vm.WithOwnQuery(r.Current())), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
 		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendPhase: s.app.send.TraceFor(t).Phase(), SendError: s.app.send.ErrFor(t),
@@ -482,7 +492,7 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	v.Exchanges = exchangesOf(s.app.history.Items(), t, o.shown)
 	hasPost := slices.ContainsFunc(v.Pipeline, func(p PipelineRowView) bool { return p.Kind == "section" && strings.EqualFold(p.Title, postHooksTitle) })
 	v.Pipeline = append(v.Pipeline, builtInRows(schemasOn(r.Settings(), r.Current()), last, hasPost)...)
-	s.decide(&v)
+	s.decide(&v, r.Settings())
 	switch ex, ok := s.app.send.LastFor(t); {
 	case o.shown != nil:
 		v.Response = s.responseFor(o, *o.shown, true, false)

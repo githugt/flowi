@@ -22,6 +22,16 @@ func isSwagger2(data []byte) bool {
 	return strings.HasPrefix(v, "2.")
 }
 
+// ToOpenAPI3 returns data as an OpenAPI 3 description: a Swagger 2.0 document is converted, in memory, as Import does
+// before it reads one, and any other document is returned as it is. A caller that compares or reads descriptions uses it
+// so that it takes both.
+func ToOpenAPI3(data []byte) ([]byte, error) {
+	if !isSwagger2(data) {
+		return data, nil
+	}
+	return upgradeSwagger2(data)
+}
+
 // upgradeSwagger2 turns a Swagger 2.0 document into the OpenAPI 3.0 document
 // with the same operations, so one importer serves both. It carries what the
 // importer reads: servers (from schemes, host and basePath), parameters, the

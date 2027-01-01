@@ -17,4 +17,7 @@ describe('triggerCurl', () => {
   it('quotes a single quote in the token so the shell reads it whole', () => {
     expect(triggerCurl('h:1', 'a', "it's")).toContain(`'Authorization: Bearer it'\\''s'`)
   })
+  it('posts to the notebook route, naming the collection when the name is shared', () => {
+    expect(triggerCurl('h:1', 'first-login', 't', 'notebooks', 'C1')).toContain(`'http://h:1/notebooks/first-login/run?collection=C1'`)
+  })
 })

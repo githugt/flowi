@@ -1,0 +1,21 @@
+id: 01JA0000000000000000000015
+name: GraphQL echo
+description: A GraphQL query; the demo server answers with the query and variables it received.
+versions:
+  "1":
+    method: POST
+    url: "{{env.base_url}}/graphql"
+    body:
+      graphql:
+        query: |
+          query Hello($name: String) {
+            echo(name: $name) { query variables }
+          }
+        variables: "{\"name\": \"{{name}}\"}"
+        operation: Hello
+    extract:
+      operation:
+        from: body
+        path: $.data.echo.operationName
+    assert:
+      - status == 200

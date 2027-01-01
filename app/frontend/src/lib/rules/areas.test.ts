@@ -9,10 +9,10 @@ import tools from '../../components/shell/ToolsList.svelte?raw'
 
 // Before: about twenty destinations stood in one flat list, in a different order in the rail, the menus and the palette,
 // and the same screen had two names (Telemetry and Usage reporting).
-describe('the four areas', () => {
-  it('Given the screens Then each tool belongs to Runner, Build, Environments or Quality, or to none', () => {
+describe('the five areas', () => {
+  it('Given the screens Then each tool belongs to Traffic, Automation, Library, Environments or Quality, or to none', () => {
     for (const s of screens) expect(s.area === undefined || AREAS.includes(s.area)).toBe(true)
-    expect(AREAS).toEqual(['Runner', 'Build', 'Environments', 'Quality'])
+    expect(AREAS).toEqual(['Traffic', 'Automation', 'Library', 'Environments', 'Quality'])
   })
   it('Given every tool of the rail Then it is in an area, so none is left outside the grouping', () => {
     const loose = screens.filter((s) => s.rail && s.id !== 'screen:settings' && !s.area)

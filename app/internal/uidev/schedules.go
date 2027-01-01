@@ -18,6 +18,7 @@ const (
 	ScheduleMorningSoak = "morning-soak" // its last run passed, in another environment than the failed one
 	ScheduleCheckout    = "checkout-smoke"
 	SchedulePayments    = "payments-sweep" // its environment lacks the value of a secret
+	ScheduleSignInCheck = "sign-in-check"  // runs a notebook, whose last run failed
 )
 
 // madeUpSchedules gives the fixture four schedules in four states, so Home's "Needs you" and the Schedules rows have
@@ -25,10 +26,35 @@ const (
 // environment lacks a secret. Nothing is saved.
 func madeUpSchedules(b *vmtest.Backend) {
 	b.ScheduleList = []model.Schedule{
-		{Name: ScheduleNightlySoak, Flow: "soak", Collection: "Demo shop", Cron: "0 3 * * *", Env: "staging", OnFailure: "env:SLACK_HOOK"},
+		{Name: ScheduleNightlySoak, Flow: "soak", Collection: "Demo shop", Cron: "0 3 * * *", Env: "staging", OnFailure: "team-chat"},
 		{Name: ScheduleMorningSoak, Flow: "soak", Collection: "Demo shop", Cron: "0 8 * * *", Env: "local"},
 		{Name: ScheduleCheckout, Flow: "checkout", Collection: "Demo shop", Cron: "@hourly", Env: "local"},
 		{Name: SchedulePayments, Flow: "checkout", Collection: "Demo shop", Cron: "0 6 * * 1", Env: "payments-staging"},
+		{Name: ScheduleSignInCheck, Notebook: "sign-in", Collection: "Demo shop", Cron: "0 9 * * *", Env: "local", OnFailure: "team-chat"},
+	}
+	// A schedule of a notebook: its runs are recorded apart from the flows', with what did not pass.
+	b.NotebookRunList = map[string][]flowi.RunSummary{"sign-in": {
+		{ID: "NB3", Status: "failed", Note: "block 2: 401 Unauthorized", Trigger: "schedule:" + ScheduleSignInCheck, Env: "local", Started: time.Now().Add(-13 * time.Hour), Duration: 2 * time.Second},
+		{ID: "NB2", Status: "passed", Trigger: "schedule:" + ScheduleSignInCheck, Env: "local", Started: time.Now().Add(-37 * time.Hour), Duration: time.Second},
+	}}
+	// Three callers of the HTTP trigger: one in use, one turned off that still calls, and a limited one that never has.
+	b.TriggerTokenList = []flowi.TriggerTokenInfo{
+		{Name: "ci"},
+		{Name: "deploy-hook", Disabled: true},
+		{Name: "monitoring-probe-eu-west-1", Flows: []string{"smoke/*", "health"}, Envs: []string{"staging"}, Expires: time.Now().Add(30 * 24 * time.Hour)},
+	}
+	called := func(token string, ago time.Duration, flow, notebook, refused string) flowi.TriggerCall {
+		if flow != "" {
+			flow = "F-" + flow // callers name a flow by its id
+		}
+		return flowi.TriggerCall{At: time.Now().Add(-ago), Token: token, Flow: flow, Notebook: notebook, Refused: refused}
+	}
+	b.TriggerCallList = []flowi.TriggerCall{
+		called("ci", 4*time.Minute, "checkout", "", ""),
+		called("deploy-hook", 41*time.Minute, "checkout", "", "this token is disabled"),
+		called("ci", 2*time.Hour, "", "first-login", ""),
+		called("ci", 26*time.Hour, "soak", "", ""),
+		called("deploy-hook", 72*time.Hour, "soak", "", ""),
 	}
 	// What the soak runs recorded, so "Open the run" has a run to open: it read a 503 at the first request, where the run
 	// before it had a 200.
@@ -76,7 +102,17 @@ func soakRuns(now time.Time) []flowi.RunSummary {
 // newest run has no ending in its report (the app was closed while it ran), which Home says honestly as "did not finish".
 func checkoutRuns(now time.Time) []flowi.RunSummary {
 	run := func(id, status string, ago time.Duration) flowi.RunSummary {
-		return flowi.RunSummary{ID: id, Status: status, Trigger: "schedule:" + ScheduleCheckout, Env: "local", Started: now.Add(-ago), Duration: 4 * time.Second}
+		s := flowi.RunSummary{ID: id, Status: status, Trigger: "schedule:" + ScheduleCheckout, Env: "local", Started: now.Add(-ago), Duration: 4 * time.Second}
+		for _, step := range []string{"login", "create", "wait", FailingStep, "done"} {
+			ended := "passed"
+			if status == "failed" && step == FailingStep {
+				ended = "failed"
+			} else if status == "failed" && step == "done" {
+				ended = "skipped"
+			}
+			s.Nodes = append(s.Nodes, flowi.RunNodeSummary{ID: step, Status: ended})
+		}
+		return s
 	}
 	return []flowi.RunSummary{run("CK4", "", 11*time.Hour), run("CK3", "passed", 35*time.Hour), run("CK2", "passed", 59*time.Hour), run("CK1", "failed", 83*time.Hour)}
 }

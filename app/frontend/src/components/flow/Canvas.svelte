@@ -3,7 +3,10 @@
   // The canvas renders a laid-out Diagram as SVG. Pan, pinch-zoom and drag happen locally (lib/canvasgestures); the Go
   // side hears of a drop once, on release, and answers every pointer move of a drag with the slot to mark. The arrows'
   // geometry is lib/canvas/canvasgeom; the parent is told what happened through one `actions` object (lib/canvas/canvasactions).
-  import { fitView, FIT_MIN_K } from '$lib/canvas/canvasfit'
+  import type { RunBar } from '$lib/run/runbars'
+  import { fitView, FIT_MIN_K, openView } from '$lib/canvas/canvasfit'
+  import { between, freshUnits, glides } from '$lib/canvas/layoutglide'
+  import { tokenEase, tokenMs, tween } from '$lib/ui/motion'
   import { footerShows } from '$lib/footer/footerdock.svelte'
   import { untrack, type Snippet } from 'svelte'
   import { innermost } from '$lib/canvas/hit'
@@ -28,13 +31,15 @@
   import { Gestures, Viewport, liftsOut } from '$lib/canvas/canvasgestures.svelte'
 
   let {
-    diagram,
+    diagram: laid,
     cards,
     data = [],
     selection,
     statuses,
     results,
     through = [],
+    differs = [],
+    runs = {},
     slot,
     editable = true,
     initialView = null,
@@ -50,6 +55,8 @@
     selection: string[]
     statuses: Record<string, string>
     results: Record<string, string>
+    runs?: Record<string, RunBar[]> // how each step did in the latest saved runs
+    differs?: string[] // steps that passed but read or sent something different from the last passing run: drawn amber
     through?: string[] // steps the run skipped on purpose: it went on past them, so their arrows count as taken
     slot: Slot | null
     editable?: boolean // structure changes (move, lift, connect) need Edit; pan and select do not
@@ -70,8 +77,6 @@
     oncolour, onarrows, oncase, onnote, ongroup, ondata, onedgerow, onmoveinput, onaddinput, onaddoutput,
   } = $derived(actions)
 
-  // A flow opens no further out than this, so its step names stay readable (Fit goes out to FIT_MIN_K).
-  const READABLE_K = 0.8
   const ADD_GAP = 34 // from a card's right edge to the + after it, clear of its port
   const HOOK_X = 36 // where a card's hook dots start, after their "hooks" label
   // Text that fits a cell this wide (about 6.5 units a character).
@@ -91,7 +96,7 @@
     vp,
     actions: () => actions,
     editable: () => editable,
-    diagram: () => diagram,
+    diagram: () => laid,
     byId: () => byId,
     unitAt: (x, y) => unitAt(x, y),
     backgroundClicked: () => backgroundClicked(),
@@ -110,6 +115,32 @@
   // Outcome ports picked together (shift-click) on one card: dragging any of them takes them all to the step it is dropped on.
   let pickedPorts = $state<{ unit: string; ports: string[] }>({ unit: '', ports: [] })
 
+  // What is drawn: the layout, or a step on the way to it while the cards glide to new places.
+  let gliding = $state.raw<Diagram | null>(null)
+  const diagram = $derived(gliding ?? laid)
+  let fresh = $state.raw<Set<string>>(new Set())
+  let lastLaid = untrack(() => laid)
+  let stopGlide = () => {}
+  $effect.pre(() => {
+    const next = laid
+    untrack(() => {
+      if (next === lastLaid) return
+      // From where the cards are on screen: part of the way if already gliding, or where one was just dropped.
+      const shown = gliding ?? lastLaid
+      const from = { ...shown, units: shown.units.map((u) => ({ ...u, ...pointer.heldAt(u.id) })) }
+      lastLaid = next
+      stopGlide()
+      gliding = null
+      const ms = typeof document === 'undefined' ? 0 : tokenMs('--t-slow')
+      if (!ms || pointer.moving || !glides(from, next)) return
+      fresh = freshUnits(from, next)
+      stopGlide = tween(ms, tokenEase('--ease-inout'), (e) => {
+        gliding = e < 1 ? between(from, next, e) : null
+        if (e >= 1) fresh = new Set()
+      })
+    })
+  })
+  $effect(() => () => stopGlide())
   const units = $derived(diagram.units)
   // Start and End are views of the flow, placed beside its first and last card.
   const placed = $derived(edgeCards(units, start?.rows.length ?? 0, end?.rows.length ?? 0, editable && !!onaddinput))
@@ -384,17 +415,26 @@
     return innermost(units, x, y)
   }
 
-  /** Shows the whole flow when that stays readable; otherwise minK (FIT_MIN_K) from the flow's left end. See lib/canvas/canvasfit.ts. */
-  export function fit(minK = FIT_MIN_K) {
-    if (!units.length) return
-    const r = svg.getBoundingClientRect()
+  /** The flow's bounds in canvas units: every card, the start and end cards, and the + on each side. */
+  function flowExtent() {
+    const units = laid.units
+    const edge = edgeCards(units, start?.rows.length ?? 0, end?.rows.length ?? 0, editable && !!onaddinput)
     // The + on each side of the flow is part of the picture: room for them on the left and right.
     const pad = onadd ? ADD_GAP + 14 : 0
     const minX = Math.min(...units.map((u) => u.x), start ? edge.start.x : Infinity) - pad
     const minY = Math.min(...units.map((u) => u.y))
     const maxX = Math.max(...units.map((u) => u.x + u.w), edge.end ? edge.end.x + edge.end.w : -Infinity) + pad
     const maxY = Math.max(...units.map((u) => u.y + u.h))
-    vp.set(fitView({ x: minX, y: minY, w: maxX - minX, h: maxY - minY }, r.width, r.height, minK))
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  }
+
+  /** Shows the whole flow when that stays readable; otherwise minK (FIT_MIN_K) from the flow's left end. See lib/canvas/canvasfit.ts. */
+  export function fit(minK = FIT_MIN_K, glide = true) {
+    if (!laid.units.length) return
+    const r = svg.getBoundingClientRect()
+    const to = fitView(flowExtent(), r.width, r.height, minK)
+    if (glide) vp.glide(to)
+    else vp.set(to)
   }
 
   // The unit whose step is being pointed at, for a moment, so the eye finds it.
@@ -403,34 +443,37 @@
 
   /** Pans to the step only when it is out of sight (or cut by the edge), so a view that already shows it is left alone. */
   export function ensureVisible(step: string) {
-    const u = units.find((x) => x.nodes.includes(step))
+    const u = laid.units.find((x) => x.nodes.includes(step))
     if (!u || !svg) return
     const r = svg.getBoundingClientRect()
-    const left = u.x * view.k + view.x
-    const top = u.y * view.k + view.y
-    const inside = left >= 0 && top >= 0 && left + u.w * view.k <= r.width && top + u.h * view.k <= r.height
+    const { x, y, k } = vp.goal
+    const left = u.x * k + x
+    const top = u.y * k + y
+    const inside = left >= 0 && top >= 0 && left + u.w * k <= r.width && top + u.h * k <= r.height
     if (!inside) reveal(step)
   }
 
   /** Pans so the unit holding step is in the middle (zooming in when the view is far out) and pulses it. */
   export function reveal(step: string) {
-    const u = units.find((x) => x.nodes.includes(step))
+    const u = laid.units.find((x) => x.nodes.includes(step))
     if (!u) return
     const r = svg.getBoundingClientRect()
-    const k = Math.max(view.k, 0.6)
-    vp.set({ k, x: r.width / 2 - (u.x + u.w / 2) * k, y: r.height / 2 - (u.y + u.h / 2) * k })
+    const k = Math.max(vp.goal.k, 0.6)
+    vp.glide({ k, x: r.width / 2 - (u.x + u.w / 2) * k, y: r.height / 2 - (u.y + u.h / 2) * k })
     pulse = u.id
     clearTimeout(pulseTimer)
     pulseTimer = setTimeout(() => (pulse = ''), 2400)
   }
 
-  // A flow opens fitted to the canvas (at a readable zoom); after that the view is the user's,
-  // and it is kept when the tab is shown again.
+  // A flow opens with the whole flow in view when it can be read at that size (lib/canvas/canvasfit.ts openView), else at
+  // a readable zoom from its first step; after that the view is the user's, and it is kept when the tab is shown again.
   let fitted = untrack(() => initialView) !== null
   $effect(() => {
     if (!fitted && units.length && svg.clientWidth > 0) {
       fitted = true
-      fit(READABLE_K)
+      const r = svg.getBoundingClientRect()
+      const { whole: _whole, ...to } = openView(flowExtent(), r.width, r.height)
+      vp.set(to) // a flow that opens is simply there
     }
   })
 
@@ -457,6 +500,13 @@
   // What an arrow reads of a step: one skipped on purpose (its card is hatched, or the run skipped it by its when) lets the run through, as passed.
   const flowStatus = (u: Unit) => throughStatus(statusOf(u), !!cards[u.id]?.skipped || (u.nodes.length === 1 && through.includes(u.nodes[0])))
   const going = $derived(running(statuses))
+  // Whether a run has been seen going since the canvas was last clear: only then does an arrow it takes flash. The
+  // flash is drawn over what already happened, so it never holds a run up.
+  let ran = $state(false)
+  $effect(() => {
+    if (going) ran = true
+    else if (!Object.values(statuses).some(Boolean)) ran = false
+  })
   // The arrow out of Start is taken once the first step ran, the one into End once the last step got through.
   const startTaken = $derived.by(() => {
     const u = edge.first && byId.get(edge.first.id)
@@ -475,14 +525,16 @@
     const on = inspecting
     untrack(() => {
       if (!on) {
-        if (moved && view.x === moved.to.x && view.y === moved.to.y && view.k === moved.to.k) vp.set(moved.was)
+        const g = vp.goal
+        if (moved && g.x === moved.to.x && g.y === moved.to.y && g.k === moved.to.k) vp.glide(moved.was)
         moved = null
         return
       }
       if (!height || !selection.length) return
-      const was = { ...view }
+      const was = { ...vp.goal }
       ensureVisible(selection[0])
-      if (view.x !== was.x || view.y !== was.y) moved = { was: moved?.was ?? was, to: { ...view } }
+      const to = vp.goal
+      if (to.x !== was.x || to.y !== was.y) moved = { was: moved?.was ?? was, to: { ...to } }
     })
   })
 
@@ -513,7 +565,7 @@
   /** Zooms in on a group so its steps are cards again: a click on its block at the overview. */
   function zoomToGroup(g: GroupBox) {
     const r = svg.getBoundingClientRect()
-    vp.set(fitView({ x: g.x, y: g.y, w: g.w, h: g.h }, r.width, r.height, DETAIL_FROM))
+    vp.glide(fitView({ x: g.x, y: g.y, w: g.w, h: g.h }, r.width, r.height, DETAIL_FROM))
   }
   // A + on each side of a card: on the selected one, else the right + after the last card (the one
   // reaching furthest right) and the left + before the first. There was only the right one, so a step
@@ -681,6 +733,7 @@
         {@const either = !e.fail && !e.outcome && diagram.edges.some((x) => (x.fail || !!x.outcome) && !x.goto && x.from === e.from && x.to === e.to)}
         <path class="edge" class:fail={e.fail} class:named={!!e.outcome} style:stroke={edgeTone(e)} d={edgePath(e)} marker-end={markerOf(e)} />
         <path class="flow" class:fail={e.fail} class:named={!!e.outcome} class:live={live(e)} class:still={!going} style:stroke={edgeTone(e)} d={edgePath(e)} />
+        {#if ran && live(e)}<path class="comet" class:fail={e.fail} style:stroke={edgeTone(e)} d={edgePath(e)} pathLength="100" />{/if}
         <path class="edgepick" class:on={pickedEdges.includes(e)} d={edgePath(e)} />
         <path class="edgehit" d={edgePath(e)} role="button" tabindex="-1" aria-label="Select this arrow" onpointerdown={(ev) => pickEdge(ev, e)}><title>{e.fail ? 'Runs when the step fails' : 'Runs when the step succeeds'}</title></path>
         {#if e.fail && edgeMid(e)}{@const m = edgeMid(e)!}<text class="edgelabel fail" x={m.x} y={m.y + 16} text-anchor="middle">if it fails</text>{/if}
@@ -693,10 +746,10 @@
       {@const p = at(u)}
       {@const card = cards[u.id]}
       {@const status = statusOf(u)}
-      <g class="unit {u.kind} {status}" class:selected={selectedUnits.has(u.id)} class:pulse={pulse === u.id} class:dragging={moving?.id === u.id} class:blocked={!!link && blocked[u.id] !== undefined}
+      <g class="unit {u.kind} {status}" class:selected={selectedUnits.has(u.id)} class:pulse={pulse === u.id} class:fresh={fresh.has(u.id)} class:dragging={moving?.id === u.id} class:blocked={!!link && blocked[u.id] !== undefined}
         transform={`translate(${p.x} ${p.y})`} onpointerdown={(e) => onunit(e, u)} oncontextmenu={(e) => { const c = toCanvas(e.clientX, e.clientY); if (!oncontext || !c) return; e.preventDefault(); oncontext(stepAt(u, c.x, c.y), e) }} ondblclick={() => openUnitNow(u)} onkeydown={(e) => onunitkey(e, u)} data-unit={u.id} role="button" tabindex={u.id === rovingId ? 0 : -1} aria-label={unitLabel(u, card?.title)}>
         {#if u.card && card?.face}
-          <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} skipped={card.skipped} breakpoint={card.break} paused={card.paused} note={card.skipNote} colour={card.color || undefined}
+          <StepCard {u} detail={detail} portR={portR} face={card.face} title={card.title} tip={card.tip} selected={selectedUnits.has(u.id)} {status} result={resultOf(u)} differs={(u.nodes.length === 1 || isBlock(u)) && differs.includes(u.nodes[u.core ?? 0])} skipped={card.skipped} runs={u.nodes.length === 1 || isBlock(u) ? runs[u.nodes[u.core ?? 0]] : undefined} breakpoint={card.break} paused={card.paused} note={card.skipNote} colour={card.color || undefined}
             toolbar={!!ontoolbar && editable && selection.length === 1 && selectedUnits.has(u.id) && !moving && !link}
             ontool={(tool, e) => ontoolbar?.(tool, u.nodes[u.core ?? 0], e)} oncolour={(c) => oncolour?.(u.nodes[u.core ?? 0], c)} userNote={card.note ?? ''} onnote={(t) => onnote?.(u.nodes[u.core ?? 0], t)} arrowStyle={card.arrowStyle} onarrows={(style) => onarrows?.(u.nodes[u.core ?? 0], style)}
             onopen={onopen && (u.types[0] === 'request' || u.types[0] === 'subflow') ? () => onopen(u.nodes[u.core ?? 0]) : undefined} openLabel={u.types[0] === 'subflow' ? 'Open flow' : 'Open request'}
@@ -851,10 +904,10 @@
     {#if slot?.ok}
       {#if slot.horizontal}
         <rect class="slot" x={slot.x} y={slot.y - 2} width={slot.w ?? 0} height="4" rx="2" />
-        <text class="slotlabel" x={slot.x + (slot.w ?? 0) / 2} y={slot.y - 6} text-anchor="middle">{slot.attach ? `Attach ${slot.side} ${slot.attach}` : 'Drop here'}</text>
+        <text class="slotlabel" x={slot.x + (slot.w ?? 0) / 2} y={slot.y - 6} text-anchor="middle">Drop here</text>
       {:else}
         <rect class="slot" x={slot.x - 2} y={slot.y} width="4" height={slot.h} rx="2" />
-        <text class="slotlabel" x={slot.x} y={slot.y - 6} text-anchor="middle">{slot.attach ? `Attach to ${slot.attach}` : 'Drop here'}</text>
+        <text class="slotlabel" x={slot.x} y={slot.y - 6} text-anchor="middle">Drop here</text>
       {/if}
     {/if}
     {#if ghost}
@@ -867,7 +920,7 @@
 </svg>
 
 {#if panel && open && panelBox}
-  <div class="rowpanel" style:left={`${panelBox.left}px`} style:top={`${panelBox.top}px`} style:width={`${panelBox.width}px`}
+  <div class="rowpanel" style:left={`${panelBox.left}px`} style:top={`${panelBox.top}px`} style:width={`${panelBox.width}px`} style:max-height={`${Math.max(140, vp.size.h - panelBox.top - 8)}px`}
     onpointerdown={(e) => e.stopPropagation()} onwheel={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && !e.defaultPrevented && (open = null)} role="presentation">
     {@render panel(open.key, () => (open = null))}
   </div>
@@ -876,13 +929,21 @@
 {#if dock}
   {#each docked as u (u.id)}
     {@const b = boxUnder(u)}
-    <div class="dockbox" style:left={`${b.left}px`} style:top={`${b.top}px`} style:width={`${b.width}px`} onpointerdown={(e) => e.stopPropagation()} onwheel={(e) => e.stopPropagation()} role="presentation">
+    <!-- No taller than the canvas below its card, and Escape with the focus inside closes it, a pinned one too. -->
+    <div class="dockbox" style:left={`${b.left}px`} style:top={`${b.top}px`} style:width={`${b.width}px`} style:--dock-room={`${Math.max(140, vp.size.h - b.top - 8)}px`} onpointerdown={(e) => e.stopPropagation()} onwheel={(e) => e.stopPropagation()}
+      onkeydown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return
+        e.preventDefault()
+        pins = pins.filter((s) => s !== u.nodes[0])
+        dismissedSel = dismissedFor(selection)
+      }} role="presentation">
       {@render dock(u.nodes[0], pins.includes(u.nodes[0]), () => togglePin(u.nodes[0]))}
     </div>
   {/each}
 {/if}
 
-<CanvasMinimap {units} {vp} {inspecting} />
+<!-- In a short canvas the map would cover the steps it is a map of. -->
+{#if vp.size.h >= 340}<CanvasMinimap {units} {vp} {inspecting} />{/if}
 
 <div class="bar">
   <button onclick={() => vp.zoomCentre(1 / 1.25)}>−</button>
@@ -969,9 +1030,15 @@
     transition: opacity 0.3s;
   }
   .flow.live { opacity: 1; stroke-width: 3; }
+  /* A short streak along an arrow the moment it is taken. It rests unseen, so with animations off it is not drawn. */
+  .comet { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 14 200; opacity: 0; pointer-events: none; animation: comet var(--t-slow) var(--ease-inout); }
+  .comet.fail { stroke: var(--fail); }
+  @keyframes comet { from { stroke-dashoffset: 14; opacity: 1; } to { stroke-dashoffset: -100; opacity: 1; } }
   .flow.still { animation: none; }
   @keyframes drift { to { stroke-dashoffset: -24; } }
   .unit { cursor: pointer; }
+  .unit.fresh { animation: unitin var(--t-slow) var(--ease-out); }
+  @keyframes unitin { from { opacity: 0; } }
   .unit rect {
     stroke: var(--line);
     stroke-width: 1.2;

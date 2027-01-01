@@ -136,6 +136,24 @@ describe('Menu', () => {
     expect(document.activeElement).toBe(row('Close'))
   })
 
+  // Before: in a dialog's field (a label inside a form) a click beside the list opened it again, through the label,
+  // and choosing an entry submitted the dialog.
+  it('neither passes its clicks on to a label nor submits a form it is in', async () => {
+    const onclose = vi.fn()
+    render(Menu, { items, at: { x: 10, y: 10 }, onclose })
+    const layer = document.querySelector('.layer')!
+
+    await fireEvent.pointerDown(layer)
+    const onPress = onclose.mock.calls.length
+    const passedOn = await fireEvent.click(layer)
+
+    // Closing on the press let the release fall through to what is under the fading layer.
+    expect(onPress).toBe(0)
+    expect(onclose).toHaveBeenCalledOnce()
+    expect(passedOn).toBe(false)
+    expect(screen.getAllByRole('menuitem', { hidden: true }).map((b) => b.getAttribute('type'))).toEqual(['button', 'button', 'button'])
+  })
+
   it('closes first and then runs the item chosen', async () => {
     const order: string[] = []
     const onclose = () => order.push('close')
@@ -163,7 +181,7 @@ describe('Menu', () => {
     const { container } = render(Menu, { items, at: { x: 0, y: 0 }, onclose })
 
     await fireEvent.keyDown(menu(), { key: 'Escape' })
-    await fireEvent.pointerDown(container.querySelector('.layer') as Element)
+    await fireEvent.click(container.querySelector('.layer') as Element)
 
     expect(onclose).toHaveBeenCalledTimes(2)
   })

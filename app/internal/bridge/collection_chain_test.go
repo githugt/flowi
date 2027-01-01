@@ -537,3 +537,47 @@ func linksFixture() analysis.LinksInput {
 		Configured: map[string]bool{"base": true},
 	}
 }
+
+// Before: with only a weak link from the create to the cancel, the cancel took the id from the flow's own input, whose
+// default is the sample id typed in the request: cleaning up removed that order, not the one the run had made.
+func TestWalkChain_Given_a_cleanup_whose_link_is_weak_When_walked_Then_it_removes_what_the_run_made_not_a_typed_sample(t *testing.T) {
+	// Arrange
+	in := chainFixture()
+	in.Links.Inputs = append(in.Links.Inputs[:5:5],
+		linkIn("orders/get", "order_id", analysis.InputConfirmed, fromCreate(analysis.LinkConfirmed, "")),
+		linkIn("orders/cancel", "token", analysis.InputConfirmed, fromLogin(analysis.LinkConfirmed)),
+		linkIn("orders/cancel", "order_id", analysis.InputSuggested, fromCreate(analysis.LinkSuggested, "weak")),
+	)
+	in.Cleanups = []string{"orders/cancel"}
+
+	// Act
+	c := walkChain(in)
+
+	// Assert
+	id := inputOfStep(t, c, "orders/cancel", "order_id")
+	if id.Chosen.From != "orders/create" || id.Expr != "{{nodes.create.body.id}}" || !id.Guess || slices.ContainsFunc(c.FlowInputs, func(f ChainFlowInput) bool { return f.Name == "order_id" }) {
+		t.Fatalf("order_id = %+v, flow inputs %+v", id, c.FlowInputs)
+	}
+}
+
+// Before: the value was left out, so the removal was sent with the id typed in the request.
+func TestWalkChain_Given_a_cleanup_whose_field_is_not_known_When_walked_Then_nothing_can_be_created_yet(t *testing.T) {
+	// Arrange
+	in := chainFixture()
+	unknown := fromCreate(analysis.LinkConfirmed, "")
+	unknown.Field = ""
+	in.Links.Inputs = append(in.Links.Inputs[:5:5],
+		linkIn("orders/get", "order_id", analysis.InputConfirmed, fromCreate(analysis.LinkConfirmed, "")),
+		linkIn("orders/cancel", "token", analysis.InputConfirmed, fromLogin(analysis.LinkConfirmed)),
+		linkIn("orders/cancel", "order_id", analysis.InputConfirmed, unknown),
+	)
+	in.Cleanups = []string{"orders/cancel"}
+
+	// Act
+	c := walkChain(in)
+
+	// Assert
+	if c.Choices == 0 || !strings.Contains(choicesLeft(c), "removed") {
+		t.Fatalf("choices = %d, %q", c.Choices, choicesLeft(c))
+	}
+}

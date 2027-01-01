@@ -125,3 +125,24 @@ func TestHandler_Given_strict_mode_and_a_hand_made_request_When_called_Then_only
 		t.Fatalf("%d %s", got.status, got.body)
 	}
 }
+
+// Before: a list in the query was never sent to a strict replayer in a test, repeated or comma separated.
+func TestHandler_Given_strict_mode_and_a_list_in_the_query_Then_every_item_is_checked(t *testing.T) {
+	f := newFixture(t, spec{
+		path:     "pets/list",
+		versions: []ver{{label: "1", method: "GET", url: "{{env.base_url}}/pets"}},
+		examples: map[string]string{"ok": ex(200, `[]`)},
+	}).materialise()
+	f.schema("pets/list", "1-spec.json", `{"parameters": [{"name": "id", "key": "id", "in": "query", "required": true, "schema": {"type": "array", "items": {"type": "integer"}, "maxItems": 3}}]}`)
+	f.options.Strict = true
+	f.start()
+	get := func(query string) int {
+		return f.doRequest(httptest.NewRequestWithContext(context.Background(), "GET", "/pets?"+query, nil)).status
+	}
+
+	for query, want := range map[string]int{"id=1&id=2": 200, "id=1,2,3": 200, "id=1,x": 400, "id=1,2&id=3,4": 400} {
+		if got := get(query); got != want {
+			t.Errorf("%s: status %d, want %d", query, got, want)
+		}
+	}
+}

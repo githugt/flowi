@@ -72,3 +72,22 @@ func TestEnsureAttributes_should_add_the_line_once_and_keep_what_is_there(t *tes
 		t.Fatalf("first %v second %v err %v %v file %q", first, second, err, errAgain, got)
 	}
 }
+
+// Before: the line was added to whatever .gitattributes led to, and a link there copied that file into the repository.
+func TestEnsureAttributes_Given_a_link_to_a_file_elsewhere_Then_it_is_refused(t *testing.T) {
+	dir := t.TempDir()
+	mine := filepath.Join(t.TempDir(), "mine.txt")
+	if err := os.WriteFile(mine, []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mine, filepath.Join(dir, ".gitattributes")); err != nil {
+		t.Skip("symlinks are not available here:", err)
+	}
+
+	wrote, err := ensureAttributes(dir)
+
+	got, _ := os.ReadFile(mine)
+	if err == nil || wrote || string(got) != "private" {
+		t.Fatalf("wrote %v err %v file %q", wrote, err, got)
+	}
+}

@@ -6,7 +6,8 @@
   import { createTabSaver } from '$lib/app/tabsave'
   import Button from './components/ui/Button.svelte'
   import { markerAt, slotAmong } from '$lib/ui/reorder'
-  import { runnerScreen, screenOf } from '$lib/app/screens'
+  import { runnerScreen, tabIconOf } from '$lib/app/screens'
+  import { tabToneOf } from '$lib/tree/railtools'
   import { pageCollection } from '$lib/collection/collectionpage'
   import { onMount, tick } from 'svelte'
   import { on } from '$lib/app/bus'
@@ -20,13 +21,14 @@
   import Splitter from './components/ui/Splitter.svelte'
   import Rail from './components/shell/Rail.svelte'
   import EnvPicker from './components/env/EnvPicker.svelte'
-  import { FOLD_NOTE, collapsedOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from '$lib/tree/sidebar'
+  import { BACK_NOTE, FOLD_NOTE, foldOnOpen, loadPins, savePins, shouldExplainFold, type TabKind } from '$lib/tree/sidebar'
   import Verb from './components/display/Verb.svelte'
   import Icon from './components/display/Icon.svelte'
   import { ui } from '$lib/app/ui.svelte'
   import { newMenu, promptNewEnvironment, rowDeleter } from '$lib/menu/menus'
   import EnvOffers from './components/env/EnvOffers.svelte'
   import { drawer, room } from '$lib/ui/motion'
+  import { reorders, tuck } from '$lib/ui/motion'
   import { tabLive, tabLiveWords } from '$lib/app/tablive'
   import TabGroupChip from './components/shell/TabGroupChip.svelte'
   import { barOf, dropIndex } from '$lib/app/tabgroups'
@@ -38,7 +40,7 @@
   const activity = $derived([...activityItems(app.tabs, app.lives, app.flows, app.requests, (t) => app.find(t.node)?.label ?? t.label, (t) => app.find(t.node)?.method), ...serviceItems(app.services)])
   const hub = createActivityHub(() => activity)
 
-  // The sidebar folds to a rail when a flow opens (the graph wants the room) unless pinned open; a request leaves it
+  // The sidebar folds to a rail when a flow or Settings opens (the graph, the form, want the room) unless pinned open; a request leaves it
   // as it was. The pin is kept for each kind of tab.
   const store = (() => {
     try {
@@ -49,8 +51,13 @@
   })()
   let pins = $state(loadPins(store))
   let collapsed = $state(false)
+  // The window folded it for a flow (not the person): the one fold a request gives back. `told` is the quiet note in the
+  // sidebar's foot after it came back, until the person goes on or dismisses it.
+  let autoFolded = $state(false)
+  let told = $state(false)
   const kindOf = (node: string): TabKind => {
     const k = app.tabs.find((t) => t.node === node)?.kind
+    if (node === 'screen:settings') return 'settings'
     return k === 'flow' || k === 'request' ? k : 'other'
   }
   let lastActive = ''
@@ -59,23 +66,29 @@
     if (active === lastActive) return
     lastActive = active
     const was = collapsed
-    collapsed = collapsedOnOpen(kindOf(active), collapsed, pins, app.sidebarMode)
+    const next = foldOnOpen(kindOf(active), { collapsed, auto: autoFolded }, pins, app.sidebarMode)
+    collapsed = next.collapsed
+    autoFolded = next.auto
+    told = next.returned
     if (!was && collapsed && app.restored && app.sidebarMode === 'auto' && shouldExplainFold(store)) ui.toast(FOLD_NOTE)
   })
-  // Ctrl+B and the palette fold or unfold it.
-  onMount(() => on('toggle-sidebar', () => (collapsed = !collapsed)))
+  // Ctrl+B and the palette fold or unfold it: by hand, so a request does not undo it.
+  onMount(() => on('toggle-sidebar', () => ((collapsed = !collapsed), (autoFolded = false), (told = false))))
   // Pinning is for the kind of tab in front (a screen counts as a request tab).
   function pinOpen() {
     const kind = kindOf(app.active) === 'flow' ? 'flow' : 'request'
     pins[kind] = true
     savePins(store, pins)
     collapsed = false
+    autoFolded = false
   }
   function fold() {
     const kind = kindOf(app.active) === 'flow' ? 'flow' : 'request'
     pins[kind] = false
     savePins(store, pins)
     collapsed = true
+    autoFolded = false
+    told = false
   }
   import Overlays from './components/overlays/Overlays.svelte'
   import PasteOffer from './components/request/PasteOffer.svelte'
@@ -87,9 +100,10 @@
   import { crashDetails } from '$lib/app/crashtext'
   import { copy } from '$lib/ui/clip'
   import Footer from './components/shell/Footer.svelte'
+  import RecordBar from './components/record/RecordBar.svelte'
   import { runner } from '$lib/run/runnerstate.svelte'
-  import CollectionScreen from './components/screens/CollectionScreen.svelte'
   import { changesCollection } from '$lib/collection/changes'
+  import { notebookOf } from '$lib/notebooks/notebooks'
   import IconButton from './components/ui/IconButton.svelte'
   import { bandColour, envSwatch } from '$lib/env/envcolours'
   import { createAltTap, isWindows } from '$lib/menu/altmenu'
@@ -398,10 +412,10 @@
 <div class="shell">
 <div class="mid">
   {#if collapsed}
-    <Rail width={sidebarWidth} onexpand={() => (collapsed = false)} onpin={pinOpen} />
+    <Rail width={sidebarWidth} onexpand={() => ((collapsed = false), (autoFolded = false))} onpin={pinOpen} />
   {:else}
-    <div class="side" in:drawer>
-      <Sidebar width={sidebarWidth} onfold={fold} />
+    <div class="side" in:drawer out:tuck>
+      <Sidebar width={sidebarWidth} onfold={fold} note={told ? BACK_NOTE : ''} onkeepopen={() => ((told = false), app.setSidebarMode('open'))} onhidenote={() => (told = false)} />
       <Splitter name="sidebar" side="left" min={200} max={520} bind:width={sidebarWidth} oncollapse={fold} />
     </div>
   {/if}
@@ -413,7 +427,7 @@
       {#if !collapsed}
         <button class="home" class:on={app.active === 'screen:home'} title="Home" aria-label="Home" aria-current={app.active === 'screen:home' ? 'page' : undefined} onpointerdown={(e) => e.stopPropagation()} onclick={() => app.openScreen('screen:home', 'Home')}><Logo size={22} /></button>
       {/if}
-      <div class="strip" role="tablist" tabindex="-1" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} onscroll={measureOverflow} onwheel={stripWheel} onkeydown={stripKeys} onfocusin={(e) => (focusedTab = tabOf(e.target))} onfocusout={stripFocusOut}>
+      <div class="strip" role="tablist" tabindex="-1" aria-label="Open tabs" class:fade-left={overflow.left} class:fade-right={overflow.right} bind:this={strip} use:reorders onscroll={measureOverflow} onwheel={stripWheel} onkeydown={stripKeys} onfocusin={(e) => (focusedTab = tabOf(e.target))} onfocusout={stripFocusOut}>
         {#each bar as item (item.kind === 'chip' ? `chip:${item.group.id}` : item.tab.node)}
           {#if item.kind === 'chip'}
             <TabGroupChip group={item.group} count={item.count} target={tabDrag?.active && (tabDrag.into === item.group.id || tabDrag.join === item.group.id)} ontoggle={() => { if (!dragged) app.setGroup(item.group.id, { collapsed: !item.group.collapsed }) }} oncontextmenu={(e) => chipMenu(e, item.group.id)} onpointerdown={(e) => tabDown(e, '', item.group.id)} />
@@ -436,8 +450,8 @@
           >
             <button class="name" role="tab" aria-selected={t.node === app.active} aria-controls={t.node === app.active ? 'doc-body' : undefined} tabindex={t.node === stop ? 0 : -1} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
               <span class="dirty" class:on={app.isDirty(t.node)}>●</span>
-              <span class="lead">
-                {#if verb}<Verb {verb} pill={false} short />{:else if screenOf(t.node)}<Icon name={screenOf(t.node)!.icon} size="sm" />{/if}
+              <span class="lead" style:color={tabToneOf(t.node)}>
+                {#if verb}<Verb {verb} pill={false} short />{:else if tabIconOf(t.node)}<Icon name={tabIconOf(t.node)!} size="sm" />{/if}
                 <!-- A badge on the verb, so a connection opening moves nothing. Only while it is live does it pulse. -->
                 {#if live}<span class="livedot" aria-hidden="true"></span>{/if}
               </span>
@@ -453,12 +467,12 @@
         {@const strip0 = strip?.getBoundingClientRect()}
         <div class="dropmark" class:hidden={!!tabDrag.into} style:left={`${tabDrag.markX}px`} style:top={`${strip0?.top ?? 0}px`} style:height={`${strip0?.height ?? 0}px`} aria-hidden="true"><span>Drop here</span></div>
         <div class="ghost" style:left={`${tabDrag.x + 12}px`} style:top={`${tabDrag.y + 10}px`} aria-hidden="true">
-          {#if screenOf(tabDrag.node)}<Icon name={screenOf(tabDrag.node)!.icon} size="sm" />{/if}
+          {#if tabIconOf(tabDrag.node)}<span class="lead" style:color={tabToneOf(tabDrag.node)}><Icon name={tabIconOf(tabDrag.node)!} size="sm" /></span>{/if}
           {tabDrag.group ? (app.groups.find((g) => g.id === tabDrag!.group)?.name || 'Group') : (app.find(tabDrag.node)?.label ?? t?.label)}
         </div>
       {/if}
       <div class="fixed">
-        <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu({ x: r.left, y: r.bottom + 4 })) }}><Icon name="plus" /></button>
+        <button class="plus" title="New…" aria-label="New" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); ui.openMenu(r.left, r.bottom + 4, newMenu()) }}><Icon name="plus" /></button>
         {#if app.tree}
           <!-- Always shown, even with no environments yet: it is where a new user learns they need one. -->
           <button class="envsel" class:none={!app.tree.selected} class:wanted={!app.tree.selected && app.envWanted} class:tinted={!!selectedSwatch} style:--env={selectedSwatch} title="Environment: where {'{{env.…}}'} values come from" aria-label="Environment: {app.tree.selected || 'none'}" aria-haspopup="dialog"
@@ -474,6 +488,7 @@
     {#if band}<div class="envband" style:--env={band} role="presentation" title="The environment in use is tinted"></div>{/if}
     <!-- Below the tab strip, not above it: the window's top 40 points are its (invisible) title bar. -->
     <EnvOffers />
+    <RecordBar />
     <main class="body" id="doc-body">
       {#key tab?.node}
       <svelte:boundary onerror={(e) => console.error('a tab failed to display', e)}>
@@ -510,6 +525,12 @@
         {#await import('./components/screens/SecretsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:auths'}
         {#await import('./components/screens/AuthsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:workbench'}
+        {#await import('./components/screens/WorkbenchScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:ledger'}
+        {#await import('./components/screens/LedgerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:destinations'}
+        {#await import('./components/screens/DestinationsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:connections'}
         {#await import('./components/screens/ConnectionsScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:blueprints'}
@@ -522,14 +543,18 @@
         {#await import('./components/screens/EnvCompareScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:checks'}
         {#await import('./components/screens/ChecksScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && notebookOf(tab.node)}
+        {#key tab.node}{#await import('./components/notebooks/NotebookScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && changesCollection(tab.node)}
         {#key tab.node}{#await import('./components/screens/ChangesScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && pageCollection(tab.node)}
-        {#key tab.node}<CollectionScreen node={tab.node} />{/key}
+        {#key tab.node}{#await import('./components/screens/CollectionScreen.svelte')}{@render loading()}{:then m}<m.default node={tab.node} />{/await}{/key}
       {:else if tab && tab.node === runnerScreen.id}
         {#await import('./components/screens/RunnerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:replayer'}
         {#await import('./components/screens/ReplayerScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:record'}
+        {#await import('./components/screens/RecordScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:schedules'}
         {#await import('./components/screens/SchedulesScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:import'}
@@ -583,7 +608,7 @@
   .crashed p { margin: 0 0 var(--sp-2); }
   .crashed .row { display: flex; gap: var(--sp-2); }
   /* The sidebar and the work side by side, and the footer across both. */
-  .mid { flex: 1; min-height: 0; display: flex; }
+  .mid { position: relative; flex: 1; min-height: 0; display: flex; }
   .side { flex: none; display: flex; min-height: 0; }
   section { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* The window's buttons sit over the top-left corner, which the rail is too narrow to clear. */

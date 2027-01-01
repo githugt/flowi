@@ -35,6 +35,16 @@ demo:
 demo-run:
     just --justfile cli/Justfile demo-run
 
+# Run on an up to date master. It asks before it pushes a tag, and stops when a pull request has to be merged first.
+# Release the CLI, and lib first when it changed, e.g. `just release-cli 0.11.0`.
+release-cli *args:
+    cli/scripts/release.sh "$@"
+
+# Run on an up to date master. It asks before it pushes the tag, which publishes the packages.
+# Release the desktop app, e.g. `just release-app 0.11.0`.
+release-app *args:
+    app/scripts/release.sh "$@"
+
 # Run every module's full test suite.
 test-all:
     for r in {{repos}}; do echo "== $r"; just --justfile $r/Justfile test-all; done

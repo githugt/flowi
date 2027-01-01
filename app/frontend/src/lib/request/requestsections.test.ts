@@ -27,8 +27,10 @@ describe('offeredSections', () => {
 
 describe('the Advanced sections', () => {
   it('names the sections few requests need', () => {
-    expect(ADVANCED_SECTIONS).toEqual(['Trace', 'Variables', 'Settings', 'Hooks', 'Schema', 'Cookies'])
+    expect(ADVANCED_SECTIONS).toEqual(['Trace', 'Variables', 'Settings', 'Hooks', 'Schema', 'Fuzz', 'Cookies'])
     expect(isAdvancedSection('Body')).toBe(false)
+    // Before: Fuzz stood among the everyday tabs and took a tab of its own as soon as the row was wide enough.
+    expect(isAdvancedSection('Fuzz')).toBe(true)
     expect(isAdvancedSection('Hooks')).toBe(true)
   })
 })
@@ -44,7 +46,7 @@ describe('the request editor', () => {
   })
 
   it('Given the Simple view Then it gets as many tabs as fit, so Assertions is not run out of the row', () => {
-    expect(editor).toContain('simpleThatFit(navWidth - NAV_PAD')
-    expect(editor).toContain('const labelled = $derived(!app.advanced || navWidth')
+    expect(editor).toContain('howMany(names, room - beside)')
+    expect(editor).toContain('<span class="tname">{titleOf(sec)}</span>')
   })
 })

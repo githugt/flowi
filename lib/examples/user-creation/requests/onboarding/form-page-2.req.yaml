@@ -10,3 +10,18 @@ versions:
     body:
       json: |
         { "city": "{{city}}" }
+hooks:
+  pre:
+    - inline:
+        - id: request
+          type: log
+          value: Request {{request.method}} {{request.url}}
+  post:
+    - inline:
+        - id: response
+          type: log
+          value: Response {{response.status}} {{response.headers.location ?? ""}}
+        - id: is-success
+          type: assert
+          check: response.status >= 200 && response.status < 300
+          message: Expected a 2xx response, got {{response.status}}

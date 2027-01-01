@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
@@ -280,10 +281,11 @@ func (e *HookEditor) stepsOf(p HookPhase, draft model.Flow) []model.HookStep {
 // parameters, which nothing could fill.
 func (e *HookEditor) Blueprints(ws *Workspace) []BlueprintChoice { return HookBlueprints(ws) }
 
-// HookBlueprints are the blueprints of the workspace that can be added to a request as hooks.
+// HookBlueprints are the blueprints that can be added to a request as hooks: the workspace's own, then the built-in
+// add-ons.
 func HookBlueprints(ws *Workspace) []BlueprintChoice {
 	var out []BlueprintChoice
-	for _, b := range ws.Blueprints() {
+	for _, b := range append(ws.Blueprints(), BuiltInBlueprints()...) {
 		if len(b.Params) == 0 && len(b.Nodes) > 0 {
 			out = append(out, b)
 		}
@@ -292,11 +294,23 @@ func HookBlueprints(ws *Workspace) []BlueprintChoice {
 }
 
 // InsertBlueprint appends the blueprint's nodes to the end of its phase, with
-// ids the phase does not use yet.
+// ids the phase does not use yet. A negative test first takes away the seeded success checks, which would fail the
+// refusal it expects.
 func (e *HookEditor) InsertBlueprint(bp BlueprintChoice) {
 	doc := e.docs[HookPhase(bp.Phase)]
 	if doc == nil {
 		return
+	}
+	if bp.ReplacesSuccess {
+		var success []string
+		for _, n := range doc.Draft().Nodes {
+			if n.Type == "assert" && blueprint.Seeded(n) {
+				success = append(success, n.ID)
+			}
+		}
+		if len(success) > 0 {
+			doc.Delete(success...)
+		}
 	}
 	for _, n := range freshNodes(bp.Nodes, idsOf(doc)) {
 		doc.Insert(n.Type, "$.nodes", len(doc.Draft().Nodes), func(x *model.Node) { *x = n })

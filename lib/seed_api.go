@@ -46,7 +46,7 @@ func (fa Requests) SeedHooks(t RequestTarget) error {
 		if name == seedOff {
 			continue
 		}
-		bps, err := w.seedBlueprints(name, t.Collection, kindOf(r))
+		bps, err := w.seedBlueprints(name, t.Collection, variantOf(r))
 		if err != nil {
 			return err
 		}
@@ -139,13 +139,20 @@ func (w *Workspace) seedSetting(collection model.ID) []string {
 	return names
 }
 
-// DefaultKinds are the kinds of request that have built-in default blueprints.
+// Variants are the sorts of request that have built-in default blueprints of their own, grouped, in the order they are
+// shown (see blueprint.Variant).
+func Variants() []blueprint.Variant { return blueprint.Variants() }
+
+// DefaultKinds are the kinds of request. Each variant belongs to one, and a collection's own default for a kind covers
+// every variant of it that has none of its own.
 func DefaultKinds() []string { return []string{"http", "async", "grpc", "dataset"} }
 
-// DefaultBlueprints are the built-in blueprints a new request of kind (one
-// of DefaultKinds) starts with when requests.seed_blueprint says "default".
+// DefaultBlueprints are the built-in blueprints of a variant (see Variants), or, for one of DefaultKinds, the plain ones
+// of that kind, which a collection's own version of the kind's default starts from.
 func DefaultBlueprints(kind string) []model.Blueprint {
 	switch kind {
+	case "http":
+		return []model.Blueprint{blueprint.Default()}
 	case "grpc":
 		// A gRPC call has a status code, not an HTTP status.
 		return []model.Blueprint{blueprint.DefaultGRPCPre(), blueprint.DefaultGRPC()}
@@ -156,26 +163,27 @@ func DefaultBlueprints(kind string) []model.Blueprint {
 		// The HTTP default checks the HTTP status, which a message request lacks.
 		return []model.Blueprint{blueprint.DefaultAsyncPre(), blueprint.DefaultAsync()}
 	}
-	return []model.Blueprint{blueprint.Default()}
+	return blueprint.VariantDefaults(kind)
 }
 
 // DefaultBlueprintPath is the path of the blueprint that replaces, in its own
-// collection, the built-in default of a kind and phase ("pre" or "post"):
-// blueprints/defaults/http-post.blueprint.yaml is what "default" means for
-// the HTTP requests of that collection. Deleting the file brings the built-in
-// back.
+// collection, the built-in default of a variant or kind and phase ("pre" or
+// "post"): blueprints/defaults/http-write-post.blueprint.yaml is what
+// "default" means for the HTTP writes of that collection, and
+// defaults/http-post for every HTTP request with none of its own. Deleting the
+// file brings the built-in back.
 func DefaultBlueprintPath(kind, phase string) string { return "defaults/" + kind + "-" + phase }
 
 // CustomizeDefault gives collection its own, editable copy of the built-in
-// default of a kind and phase, at DefaultBlueprintPath, and returns it. New
-// requests of that kind in the collection start with the copy from then on.
+// default of a variant or kind and phase, at DefaultBlueprintPath, and returns
+// it. New requests it covers in the collection start with the copy from then on.
 func (fa Blueprints) CustomizeDefault(collection model.ID, kind, phase string) (BlueprintTarget, error) {
 	w := fa.w
 
 	defer w.lockCollection(collection)()
 	path := DefaultBlueprintPath(kind, phase)
 	i := slices.IndexFunc(DefaultBlueprints(kind), func(b model.Blueprint) bool { return (b.Phase == "pre") == (phase == "pre") })
-	if !slices.Contains(DefaultKinds(), kind) || i < 0 {
+	if i < 0 || phase != "pre" && phase != "post" {
 		return BlueprintTarget{}, diagErr(diag.CodeBlueprintUse, map[string]string{"blueprint": path, "detail": "there is no built-in default of that kind and phase"})
 	}
 	w.mu.RLock()
@@ -201,64 +209,20 @@ func (fa Blueprints) CustomizeDefault(collection model.ID, kind, phase string) (
 }
 
 // seedBlueprints is what a name in requests.seed_blueprint stands for:
-// "default" is the built-in blueprints of the request's kind, each replaced by
-// the collection's own version when it keeps one (DefaultBlueprintPath);
-// anything else is the stored blueprint of that name, looked for in the
-// request's own collection first so that a copy of it in another mounted
-// collection does not make the name ambiguous.
-func (w *Workspace) seedBlueprints(which string, collection model.ID, kind requestKind) ([]model.Blueprint, error) {
+// "default" is the blueprints of the request's variant, each replaced by the
+// collection's own version when it keeps one (DefaultBlueprintPath); anything
+// else is the stored blueprint of that name, looked for in the request's own
+// collection first so that a copy of it in another mounted collection does not
+// make the name ambiguous.
+func (w *Workspace) seedBlueprints(which string, collection model.ID, variant string) ([]model.Blueprint, error) {
 	if which != seedDefault {
 		bp, err := w.seedBlueprint(which, collection)
 		return []model.Blueprint{bp}, err
 	}
-	name := DefaultKinds()[kind]
-	bps := DefaultBlueprints(name)
-	for i, bp := range bps {
-		phase := "post"
-		if bp.Phase == "pre" {
-			phase = "pre"
-		}
-		if t, err := w.Blueprints().Find(DefaultBlueprintPath(name, phase), string(collection)); err == nil {
-			if own, err := w.Blueprints().Get(t); err == nil {
-				bps[i] = own
-			}
-		}
-	}
-	return bps, nil
-}
-
-// requestKind is what a request's opening version is: HTTP, async, gRPC or a dataset query.
-type requestKind int
-
-// The order is that of DefaultKinds.
-const (
-	kindHTTP requestKind = iota
-	kindAsync
-	kindGRPC
-	kindDataset
-)
-
-// kindOf is the kind of the version a request opens on.
-func kindOf(r model.Request) requestKind {
-	if len(r.Versions) == 0 {
-		return kindHTTP
-	}
-	opening := r.Versions[0]
-	for _, v := range r.Versions {
-		if r.Default == "" || v.Label == r.Default {
-			opening = v
-			break
-		}
-	}
-	switch opening.Family() {
-	case model.FamilyDataset, model.FamilyFile:
-		return kindDataset
-	case model.FamilyRPC:
-		return kindGRPC
-	case model.FamilyMessaging:
-		return kindAsync
-	}
-	return kindHTTP
+	w.mu.RLock()
+	c, _ := w.collection(collection)
+	w.mu.RUnlock()
+	return keptDefaults(c, variant), nil
 }
 
 func (w *Workspace) seedBlueprint(which string, collection model.ID) (model.Blueprint, error) {

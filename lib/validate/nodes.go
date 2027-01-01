@@ -21,12 +21,15 @@ type requiredField struct {
 func requiredFields() map[model.NodeType]requiredField {
 	noBody := requiredField{"body", func(n model.Node) bool { return len(n.Body) == 0 }}
 	return map[model.NodeType]requiredField{
-		"request":   {"request", func(n model.Node) bool { return n.Request == nil || n.Request.Request == (model.Ref{}) }},
-		"fuzz":      {"request", func(n model.Node) bool { return n.Request == nil || n.Request.Request == (model.Ref{}) }},
-		"subflow":   {"flow", func(n model.Node) bool { return n.Subflow == nil || n.Subflow.Flow == (model.Ref{}) }},
-		"batch":     noBody,
-		"run_till":  noBody,
-		"parallel":  {"branches", func(n model.Node) bool { return len(n.Branches) < 2 }},
+		"request":  {"request", func(n model.Node) bool { return n.Request == nil || n.Request.Request == (model.Ref{}) }},
+		"fuzz":     {"request", func(n model.Node) bool { return n.Request == nil || n.Request.Request == (model.Ref{}) }},
+		"subflow":  {"flow", func(n model.Node) bool { return n.Subflow == nil || n.Subflow.Flow == (model.Ref{}) }},
+		"batch":    noBody,
+		"run_till": noBody,
+		"parallel": {"branches", func(n model.Node) bool { return len(n.Branches) < 2 }},
+		"try": {"branches", func(n model.Node) bool {
+			return !slices.ContainsFunc(n.Branches, func(b model.Branch) bool { return b.ID == "try" })
+		}},
 		"condition": {"then", func(n model.Node) bool { return len(n.Then) == 0 && len(n.Cases) == 0 }},
 	}
 }

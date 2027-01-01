@@ -66,6 +66,7 @@ type RunInspection struct {
 	Failure           *FailedStep      // nil when no step went wrong
 	Vars              []VarChange      // variables the two runs ended with differently
 	Produced          []ValueRow       // the flow's declared outputs as the run ended, beside the baseline's
+	Verdict           RunVerdict       // how the run ended: the header's headline and counts
 }
 
 // ValueRow is one named value of a step or a run laid beside the same value in the baseline run.
@@ -134,6 +135,7 @@ func InspectRuns(baseline, run SavedRun) RunInspection {
 			out.First.Failing = IsFailedStatus(run.Detail.Steps[out.First.Step].Status)
 		}
 	}
+	out.Verdict = RunVerdictOf(out.Steps, run.Steps.Status)
 	return out
 }
 

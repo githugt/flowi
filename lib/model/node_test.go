@@ -26,10 +26,10 @@ func TestNode_Children_should_return_only_non_empty_child_lists(t *testing.T) {
 	}
 }
 
-func TestNodeTypes_should_list_19_types_in_spec_order(t *testing.T) {
+func TestNodeTypes_should_list_26_types_in_spec_order(t *testing.T) {
 	want := []NodeType{
-		"request", "fetch", "webhook", "subflow", "set",
-		"assert", "fuzz", "condition", "delay", "batch", "run_till", "parallel", "stop", "loop_control", "close", "log", "note", "digest", "save",
+		"request", "fetch", "webhook", "paginate", "subflow", "set",
+		"assert", "compare", "probe", "fuzz", "condition", "delay", "batch", "run_till", "parallel", "try", "approve", "stop", "loop_control", "close", "log", "note", "digest", "report", "cleanup", "save",
 	}
 
 	got := NodeTypes()

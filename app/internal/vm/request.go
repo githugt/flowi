@@ -150,6 +150,7 @@ func (r *Request) applyEdit(edit *model.RequestVersion, base string) {
 	shown.Label = base
 	r.draft.Versions[i], r.selected = shown, i
 	r.dirty = !reflect.DeepEqual(shown, r.disk.Versions[i])
+	r.followKind() // a stored edit holds the version only: the hooks follow it again
 }
 
 // defaultIndex is the version shown first: the default, else the last.
@@ -309,6 +310,15 @@ func (r *Request) Current() model.RequestVersion {
 	return r.draft.Versions[r.selected]
 }
 
+// Saved is the selected version as the file holds it, or an empty one when the file has none by its label.
+func (r *Request) Saved() model.RequestVersion {
+	label := r.SelectedLabel()
+	if i := slices.IndexFunc(r.disk.Versions, func(v model.RequestVersion) bool { return v.Label == label }); i >= 0 {
+		return r.disk.Versions[i]
+	}
+	return model.RequestVersion{}
+}
+
 // Labels lists the version labels.
 func (r *Request) Labels() []string {
 	out := make([]string, len(r.draft.Versions))
@@ -378,6 +388,7 @@ func (r *Request) Edit(f func(v *model.RequestVersion)) {
 		return
 	}
 	f(&r.draft.Versions[r.selected])
+	r.followKind()
 	r.rev++
 	if sameSaved(r.draft, r.disk) && r.orphan == "" {
 		r.becameClean() // undone, or typed back to what the file holds
@@ -389,6 +400,16 @@ func (r *Request) Edit(f func(v *model.RequestVersion)) {
 	for _, f := range r.onEdit {
 		f()
 	}
+}
+
+// followKind keeps the hooks and outcomes Flowi gave the request suited to the kind of request the draft now is (see
+// flowi.Rehook). They are worked out from the saved request each time, so going back to the saved kind, or discarding,
+// brings back exactly what was there.
+func (r *Request) followKind() {
+	next := r.draft
+	next.Hooks = cloneRequest(r.disk).Hooks
+	next = flowi.Rehook(r.coll, r.disk, next)
+	r.draft.Hooks, r.draft.Versions = next.Hooks, next.Versions
 }
 
 // becameClean is for an edit that left the draft equal to the file: nothing is
@@ -412,6 +433,7 @@ func (r *Request) becameClean() {
 // SetDefault makes the selected version the request's default.
 func (r *Request) SetDefault() {
 	r.draft.Default = r.SelectedLabel()
+	r.followKind()
 	r.dirty = true
 	r.rev++
 	r.changed()
@@ -426,6 +448,28 @@ func (r *Request) SetName(name string) {
 		return
 	}
 	r.draft.Name = name
+	r.rev++
+	if sameSaved(r.draft, r.disk) && r.orphan == "" {
+		r.becameClean()
+	} else {
+		r.dirty = true
+	}
+	r.changed()
+	for _, f := range r.onEdit {
+		f()
+	}
+}
+
+// SetDescription gives the request a line about what it is for, "" for none. Like the name it is the request's, not a
+// version's, and saving keeps it.
+//
+// Before: a request's description could be read from its file and shown in notebooks and docs, but the screen had nowhere
+// to write one.
+func (r *Request) SetDescription(text string) {
+	if len(r.draft.Versions) == 0 || r.deleting || r.draft.Description == text {
+		return
+	}
+	r.draft.Description = text
 	r.rev++
 	if sameSaved(r.draft, r.disk) && r.orphan == "" {
 		r.becameClean()

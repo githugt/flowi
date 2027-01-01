@@ -3,13 +3,17 @@
 package flowi
 
 import (
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/examples"
+	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/workspace"
 )
 
@@ -156,5 +160,155 @@ func TestOpenExample_Given_the_old_example_was_unmounted_Then_its_server_and_fol
 	}
 	if first.ServerURL == second.ServerURL {
 		t.Fatalf("same server %s", first.ServerURL)
+	}
+}
+
+func TestOpenExample_Given_the_example_is_open_Then_it_has_a_notebook_that_runs_against_the_demo_server(t *testing.T) {
+	// Before: the example had requests and flows but no notebook, so a new user had no page to see a notebook working.
+	// Its blocks are a request, one that uses what it left, a flow and a GraphQL request.
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(w.Examples().Close)
+	ex, err := w.Examples().Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := w.Notebooks().List(ex.Collection)
+	if err != nil || len(list) != 4 || list[0].Name != "first-login" || list[0].Blocks != 4 || list[0].Problems != 0 {
+		t.Fatalf("notebooks %+v, err %v", list, err)
+	}
+	run, err := w.Notebooks().Run(t.Context(), ex.Collection, "first-login", NotebookRunOptions{Env: ex.Env})
+
+	if err != nil || run.Passed != 4 || run.Failed != 0 {
+		t.Fatalf("passed %d failed %d err %v results %+v", run.Passed, run.Failed, err, run.Results)
+	}
+}
+
+func TestOpenExample_Given_the_example_is_open_Then_a_notebook_of_requests_that_are_not_plain_http_runs_against_the_demo_server(t *testing.T) {
+	// Before: the example had no request that is not plain HTTP except one GraphQL query, so the notebook pickers and blocks were
+	// only ever tried with HTTP pills, and a GraphQL, gRPC or message request showed a grey REQ there without a test noticing.
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(w.Examples().Close)
+	ex, err := w.Examples().Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	targets, err := w.Notebooks().Targets(ex.Collection)
+	run, runErr := w.Notebooks().Run(t.Context(), ex.Collection, "other-protocols", NotebookRunOptions{Env: ex.Env})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, tg := range targets {
+		if tg.Kind == "request" {
+			kinds[tg.Path] = exampleKind(tg.Version)
+		}
+	}
+	want := map[string]string{"graphql/echo": "graphql", "graphql/ticks": "subscription", "live/events": "sse", "live/socket": "ws",
+		"data/people": "csv", "data/orders": "sqlite", "auth/login": "http"}
+	for path, kind := range want {
+		if kinds[path] != kind {
+			t.Errorf("%s is %q, want %q", path, kinds[path], kind)
+		}
+	}
+	if runErr != nil || run.Passed != 6 || run.Failed != 0 {
+		t.Fatalf("passed %d failed %d err %v results %+v", run.Passed, run.Failed, runErr, run.Results)
+	}
+}
+
+// Before: no page showed what a notebook can do beyond running blocks: numbering that restarts or carries on,
+// callouts and the ways of writing text. This one does, and it has to keep running.
+func TestOpenExample_Given_the_example_is_open_Then_the_tour_notebook_runs_and_its_numbering_restarts_and_carries_on(t *testing.T) {
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(w.Examples().Close)
+	ex, err := w.Examples().Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page, errRead := w.Notebooks().Read(ex.Collection, "tour")
+	run, errRun := w.Notebooks().Run(t.Context(), ex.Collection, "tour", NotebookRunOptions{Env: ex.Env})
+
+	if errRead != nil || errRun != nil {
+		t.Fatal(errRead, errRun)
+	}
+	var numbers []int
+	for _, b := range page.Blocks {
+		numbers = append(numbers, b.Number)
+	}
+	if !slices.Equal(numbers, []int{1, 2, 1, 2, 10, 11}) {
+		t.Errorf("numbers %v", numbers)
+	}
+	if run.Passed != 6 || run.Failed != 0 {
+		t.Errorf("passed %d failed %d results %+v", run.Passed, run.Failed, run.Results)
+	}
+}
+
+// exampleKind names what a request version is, for a test to read.
+func exampleKind(v model.RequestVersion) string {
+	switch {
+	case v.Body.GraphQL != nil && v.IsSubscription():
+		return "subscription"
+	case v.Body.GraphQL != nil:
+		return "graphql"
+	case v.Async != nil:
+		return v.Async.Protocol
+	case v.File != nil:
+		return v.File.Format
+	case v.Dataset != nil:
+		return v.Dataset.Driver
+	case v.GRPC != nil:
+		return "grpc"
+	}
+	return "http"
+}
+
+// Before: the "demo" environment held only the demo server's address, so the services notebook had nothing to connect to.
+func TestOpenExample_Given_a_changed_server_address_When_the_example_is_opened_again_Then_it_is_kept(t *testing.T) {
+	// Arrange
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(w.Examples().Close)
+	if _, err := w.Examples().Open(); err != nil {
+		t.Fatal(err)
+	}
+	demo := func() model.Environment {
+		envs := w.Environments().List()
+		i := slices.IndexFunc(envs, func(e model.Environment) bool { return e.Name == ExampleEnvironment })
+		return envs[i]
+	}
+	value := func(e model.Environment, name string) string {
+		if i := slices.IndexFunc(e.Vars, func(v model.EnvVar) bool { return v.Name == name }); i >= 0 {
+			return e.Vars[i].Value
+		}
+		return ""
+	}
+	first := demo()
+	data, err := fs.ReadFile(examples.UserCreation(), "environments/local.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"postgres_url", "nats_url", "localstack_url"} {
+		if got := value(first, name); got == "" || !strings.Contains(string(data), name+": "+got+"\n") {
+			t.Errorf("%s is %q, which is not what the collection's local environment says", name, got)
+		}
+	}
+	for i := range first.Vars {
+		if first.Vars[i].Name == "nats_url" {
+			first.Vars[i].Value = "nats://my-broker:4222"
+		}
+	}
+	if err := w.Environments().Save(first, SaveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	w.Examples().Close()
+
+	// Act
+	_, err = w.Examples().Open()
+
+	// Assert
+	if err != nil || value(demo(), "nats_url") != "nats://my-broker:4222" {
+		t.Fatalf("%v nats_url %q", err, value(demo(), "nats_url"))
 	}
 }

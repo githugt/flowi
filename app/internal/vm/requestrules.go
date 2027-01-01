@@ -2,7 +2,10 @@
 
 package vm
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // The rules the request editor and the response pane used to work out from the view: which sections a request has, what
 // its checks may read, how its hooks went and what the response says about itself. The bridge puts the answers in
@@ -19,6 +22,10 @@ const (
 // EditorShape is what the sections of a request's editor depend on.
 type EditorShape struct {
 	Kind string // http, async, grpc or dataset
+	// Method is the HTTP method of an http request ("" for any other kind).
+	Method string
+	// Preferred is the section the person's setting ui.default_section names ("params", "docs", …); "" or "auto" leaves it to the request.
+	Preferred string
 	// Driver is the database driver of a dataset request.
 	Driver string
 	// Protocol is the protocol of a message request; Sends says it has a message to send (SSE has none to write);
@@ -34,11 +41,52 @@ type EditorSections struct {
 	All    []string `json:"all"`
 	Main   []string `json:"main"`
 	Simple []string `json:"simple"`
+	// First is the section a request opens on when its person has not chosen another: the one it is most likely about.
+	First string `json:"first"`
 }
 
 // Sections says which sections a request of this shape has. Before: RequestEditor.svelte listed them (and the
 // message protocols' exceptions) itself.
 func Sections(s EditorShape) EditorSections {
+	e := sectionsOf(s)
+	e.First = FirstSection(s, e.All)
+	return e
+}
+
+// FirstSection is the section a request opens on: a request that reads (GET, HEAD, OPTIONS) opens on Params and one that
+// sends a body (POST, PUT, PATCH) on Body; a database or dataset query on its Query; a message, a gRPC call or a socket on
+// its Message (a stream that sends nothing, like SSE, on the first section it has). Before: every request opened on the
+// first section of its tab row, which was Params even for a POST that is all body.
+func FirstSection(s EditorShape, all []string) string {
+	want := "Params"
+	// Before: ui.default_section was in Settings and read by nothing, so choosing a section there changed nothing.
+	if pref := strings.ToLower(strings.TrimSpace(s.Preferred)); pref != "" && pref != "auto" {
+		for _, name := range all {
+			if strings.ToLower(name) == pref {
+				return name
+			}
+		}
+	}
+	switch s.Kind {
+	case KindDataset:
+		want = "Query"
+	case KindGRPC, KindAsync:
+		want = "Message"
+	default:
+		if slices.Contains([]string{"POST", "PUT", "PATCH"}, strings.ToUpper(s.Method)) {
+			want = "Body"
+		}
+	}
+	if slices.Contains(all, want) {
+		return want
+	}
+	if len(all) > 0 {
+		return all[0]
+	}
+	return ""
+}
+
+func sectionsOf(s EditorShape) EditorSections {
 	switch s.Kind {
 	case KindDataset:
 		// Connection: where the server is and who connects, the parts of the URL. The others (sqlite, data files) have no URL.
@@ -62,7 +110,7 @@ func Sections(s EditorShape) EditorSections {
 		return EditorSections{All: asyncSections(s), Main: []string{"Message", "Headers", "Receive", "Credentials", "Auth", "Extract", "Assert"}, Simple: []string{"Message", "Headers", "Auth", "Assert"}}
 	}
 	return EditorSections{
-		All:    []string{"Params", "Headers", "Body", "Auth", "Extract", "Assert", "Trace", "Outcomes", "Variables", "Settings", "Hooks", "Schema", "Docs", "Code", "Examples", "Used by", "Cookies"},
+		All:    []string{"Params", "Headers", "Body", "Auth", "Extract", "Assert", "Trace", "Outcomes", "Variables", "Settings", "Hooks", "Schema", "Fuzz", "Docs", "Code", "Examples", "Used by", "Cookies"},
 		Main:   []string{"Params", "Headers", "Body", "Auth", "Extract", "Assert"},
 		Simple: []string{"Params", "Body", "Headers", "Auth", "Assert"},
 	}

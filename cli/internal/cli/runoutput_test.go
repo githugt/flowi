@@ -75,3 +75,37 @@ func TestPlainRunOutput_should_indent_by_path_and_end_with_summary(t *testing.T)
 		t.Fatalf("got:\n%s\nwant:\n%s", out.String(), want)
 	}
 }
+
+func TestRunText_Given_each_kind_of_event_Then_the_line_says_how_the_step_ended_and_where_the_words_go(t *testing.T) {
+	// Arrange
+	timeout := diag.New(diag.CodeRunAssertFailed, diag.Location{}, map[string]string{"check": "status == 200", "message": "", "node": "n"})
+	tests := []struct {
+		name    string
+		event   engine.Event
+		out     string
+		errText string
+	}{
+		{"a failure that a route handled", engine.NodeFinished{Path: "pay", Status: engine.StatusFailed, Handled: true, Duration: 2 * time.Millisecond, Diags: diag.List{timeout}}, "↷ pay  2ms\n    FLW-RUN-001 assertion failed: status == 200\n", ""},
+		{"a step that errored on the way", engine.NodeFinished{Path: "pay", Status: engine.StatusError, Duration: time.Millisecond}, "! pay  1ms\n", ""},
+		{"a step left out on purpose", engine.NodeFinished{Path: "audit", Status: engine.StatusSkipped}, "○ audit  0s\n", ""},
+		{"a step that was cancelled", engine.NodeFinished{Path: "slow", Status: engine.StatusCancelled, Duration: 3 * time.Second}, "⊘ slow  3s\n", ""},
+		{"a step inside a loop item", engine.NodeFinished{Path: "items[1]/get", Status: engine.StatusPassed, Duration: time.Millisecond}, "  ✓ items[1]/get  1ms\n", ""},
+		{"a warning", engine.Warning{Diag: timeout}, "  ! FLW-RUN-001 assertion failed: status == 200\n", ""},
+		{"a cancelled run", engine.RunCancelled{}, "", "cancelled — waiting for running nodes to stop\n"},
+		{"a run that did not stop in time", engine.RunAborted{Grace: 5 * time.Second, Inflight: []string{"slow", "other"}}, "", "aborted after 5s; still running: slow, other\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			p := runText{out: &out, err: &errOut}
+
+			// Act
+			p.event(tt.event)
+
+			// Assert
+			if out.String() != tt.out || errOut.String() != tt.errText {
+				t.Fatalf("stdout %q (want %q), stderr %q (want %q)", out.String(), tt.out, errOut.String(), tt.errText)
+			}
+		})
+	}
+}

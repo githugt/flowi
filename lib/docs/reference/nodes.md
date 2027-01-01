@@ -38,6 +38,25 @@ Send a payload to a URL; wait for the answer or fire and forget.
 | `payload` | any |  | A string is sent as text; a mapping or list as JSON. |
 | `wait` | boolean |  | Default true. With false the run goes on; a failure is only a warning. |
 
+### `paginate`
+
+Call a request page after page, and collect the items of every page.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `request` | string | yes | The path of the request that fetches one page. |
+| `with` | map of templates |  | Values the request is sent with on every page. |
+| `style` | one of `cursor`, `offset`, `page` |  | How the API pages: a cursor in the response (default), an offset, or a page number from 1. |
+| `param` | string |  | The name the request reads the position as (with.NAME). Default: cursor, offset or page. |
+| `items` | template | yes | Where the list of a page is, as an expression over `page` (the step's outputs of that call): `{{page.body.data}}`. |
+| `next` | template |  | For style cursor: where the next cursor is (the first page is asked with an empty one): `{{page.body.next}}`. An empty or missing value ends the walk. |
+| `size` | integer ≥ 1 |  | Items per page, sent as `size_param`. For offset and page styles it also tells a short page from a full one. |
+| `size_param` | string |  | The name the request reads the page size as. Default: limit. |
+| `max_pages` | integer 1–10000 |  | Stop after this many pages (default 100). Reaching it is not an error: `stopped` says so. |
+| `max_items` | integer ≥ 1 |  | Stop once this many items are collected. |
+| `unique` | template |  | What identifies an item, as an expression over `item`: `{{item.id}}`. An item seen before is dropped and counted in `duplicates`: an API that pages by offset while rows are added repeats some. |
+| `into` | file name |  | Also write the items, one JSON object per line, to `saved/<into>.ndjson`. |
+
 ### `subflow`
 
 Run another flow with its declared inputs; its outputs become this node's.
@@ -71,15 +90,54 @@ Check a condition, or that an earlier request's response matches its kept schema
 | `on_fail` | one of `error`, `warn` |  |  |
 | `message` | template |  |  |
 
+### `compare`
+
+Compare two values (two responses, or a response and a saved good one) and list what differs; ignore the fields that always change.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `a` | expression | yes | The value to check, written without braces, e.g. nodes.create.body. |
+| `b` | expression | yes | What it is compared with, e.g. nodes.expected.body. |
+| `ignore` | any |  | Paths left out of the comparison, e.g. [$.id, $.items[*].createdAt]. [*] stands for any position of a list. |
+| `on_fail` | one of `error`, `warn` |  |  |
+
+### `probe`
+
+Check how an API behaves, not what one answer holds: repeated calls, validators, races, rate limits, paging. Gives a verdict and the evidence.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `kind` | one of `idempotent`, `conditional`, `race`, `rate_limit`, `pagination` | yes | idempotent: the same call twice answers the same. conditional: the validator (ETag) of an answer gets 304. race: N calls at once, exactly `succeeds` of them win. rate_limit: calls until the API limits, then waits as told and checks it lets the caller in. pagination: walks with two page sizes and compares the items. |
+| `request` | string | yes | The path of the request to probe. |
+| `with` | map of templates |  | Values the request is sent with, rendered once: an idempotency key given here is the same on every call. |
+| `ignore` | any |  | idempotent: paths left out of the comparison of the answers (a timestamp), like compare. |
+| `repeat` | integer 2–10 |  | idempotent: how many times to send it (default 2). |
+| `validator` | one of `etag`, `last-modified` |  | conditional: which validator the API gives and is sent back. |
+| `times` | integer 2–50 |  | race: how many calls are released together (default 5). |
+| `succeeds` | integer 0–50 |  | race: how many may answer with a 2xx status (default 1: a coupon is redeemed once). |
+| `max_calls` | integer 1–1000 |  | rate_limit: stop looking for the limit after this many calls (default 100). The calls are real: point it at a place that can take them. |
+| `max_wait` | template |  | rate_limit: the longest Retry-After it will wait for (default "60s"); a longer one is inconclusive. |
+| `items` | template |  | pagination: where a page's list is, as for paginate. |
+| `next` | template |  | pagination: where the next cursor is, as for paginate. |
+| `style` | one of `cursor`, `offset`, `page` |  | pagination: how the API pages. |
+| `param` | string |  | pagination: the name of the position the request reads. |
+| `size` | integer ≥ 1 |  | pagination: the first page size; the second is twice it (default 5). |
+| `size_param` | string |  | pagination: the name of the page size the request reads (default limit). |
+| `unique` | template |  | pagination: what identifies an item, as for paginate. Required: it is how the two walks are compared. |
+| `max_pages` | integer 1–10000 |  | pagination: the page limit of each walk. |
+| `on_fail` | one of `error`, `warn` |  |  |
+
 ### `fuzz`
 
-Send a request with bad bodies made from its good one, and fail when the server breaks.
+Send a request with bad bodies made from its good one, and fail when the server breaks. Say where bad values go and, if you like, what they are.
 
 Fields: `request`, `version`, `overlay`, `hooks`, `with`, `headers`.
 
 | Parameter | Kind | Required | Notes |
 |---|---|---|---|
-| `count` | integer 1–200 |  | How many bad bodies to send (default 20). They are spread over the fields, in a fixed order. |
+| `count` | integer 1–200 |  | The most bad bodies to send in all (default 20), not for each field. Each has one thing wrong, in one place. They are taken one place at a time, round after round, in a fixed order, so a small count still touches many fields once before it touches any twice. |
+| `places` | any |  | Where bad values go, as a list of `{path, values, only, skip}`. `path` is owner.email, tags[0] or body (the whole body). `skip: true` leaves the place and what is under it out. `values` are your own bad values for it, added to the built-in ones or, with `only: true`, instead of them. A value that is valid JSON is that value (`null`, `12`, `true`, `[]`; `"12"` is the text 12); anything else is text. In text, `${long:5000}`, `${repeat:ab:300}`, `${nul}`, `${crlf}`, `${rtl}` and `${emoji}` stand for what they say. A path the body does not have is added to its parent. Without `places`, every field gets the built-in values. |
+| `plan` | boolean |  | Send nothing: list what would be sent (the fields and each bad body's place and value) in the step's outputs. |
 | `expect` | one of `no_server_error`, `rejected` |  | What passes: no_server_error (default) fails on a 5xx or no answer; rejected also fails when the server accepts a bad body (a 2xx or 3xx). |
 
 ### `condition`
@@ -141,6 +199,21 @@ Fields: `branches`.
 | `wait` | one of `all`, `any`, `first-success` |  | Default all. |
 | `concurrency` | integer ≥ 1 |  | Branches in flight (default: all); capped by the run-wide limit. |
 
+### `try`
+
+Run the steps of try; if one fails run catch, then finally whatever happened.
+
+Fields: `branches`.
+
+### `approve`
+
+Hold the run until a person says go. Use it before a step that changes data on a server that matters.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `message` | template |  | What the person is asked: what will happen next, and where. May be a template. |
+| `timeout` | duration |  | How long to wait for an answer (2m, 1h); with none, as long as the run lasts. No answer in time is a no. |
+
 ### `stop`
 
 End the run here: nothing after it starts. Useful in a branch of a condition.
@@ -167,6 +240,18 @@ Close connections kept open between steps (a request with open) at this point of
 |---|---|---|---|
 | `connections` | any | yes | What to close: the names of connections (a list, or names separated by commas), or `all` for every connection still open. `all` never fails. A name that is not open is a warning, not a failure: it may never have opened, or have closed already. Messages a connection held that no step collected are reported as it closes. |
 | `message` | template |  | Why; written to the run log. |
+
+### `cleanup`
+
+Remember how to remove what an earlier step created; the run removes it when it ends.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `request` | string | yes | The path of the request that removes it (a DELETE, a cancel). |
+| `with` | map of templates |  | The values that request is sent with, read now: {id: "{{nodes.create.body.id}}"}. Read now, so a loop registers one cleanup for each item. |
+| `remove_when` | one of `always`, `failed`, `never` |  | When the run removes it: always (default), only when the run did not pass (failed), or never (it is only listed in the resource ledger, to be removed later). |
+| `headers` | map of templates |  | Headers for that request, such as a token from an earlier step, read now. They are not saved with the run, so an entry that had them can only be removed while the run goes. |
+| `label` | string |  | What it is, for the ledger. Default: the name of this step. |
 
 ## Output
 
@@ -200,6 +285,17 @@ A summary of the run so far, or of a finished node, sent to stdout, a file or a 
 | `style` | one of `text`, `slack`, `discord`, `teams`, `email` |  | For sink webhook: the payload shape: text and slack send {"text"}, discord {"content"}, teams a MessageCard, email {to, subject, text}. Default text. Ignored for format json. |
 | `to` | template |  | For style email: the recipient. |
 | `subject` | template |  | For style email: the subject. Default "Flowi digest". |
+
+### `report`
+
+Tell a destination (chat, an incident service, a webhook, a saved request) how the run went.
+
+| Parameter | Kind | Required | Notes |
+|---|---|---|---|
+| `destination` | string | yes | The name of a destination of the collection. |
+| `send_when` | one of `failed`, `passed`, `always` |  | Which runs are reported. Default failed; always for PagerDuty and Opsgenie, so that a pass closes the incident a failure opened. |
+| `only` | string |  | Report only failures of these kinds, separated by commas: assertion, server, client, network, timeout, other. Default every kind. |
+| `of` | string |  | "run" (default) or the id of an earlier node. |
 
 ### `save`
 

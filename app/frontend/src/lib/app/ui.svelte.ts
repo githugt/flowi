@@ -1,6 +1,8 @@
 // Window-level UI state that has no document: the context menu, the modal
 // dialog and the toasts.
 import type { MenuEntry } from './types'
+import type { TileSet } from '$lib/menu/tiles'
+import type { SaveDup } from '$lib/request/saveduplicate'
 import type { PersonaAsk } from '$lib/workspaces/avatar.svelte'
 import { toastLife } from '$lib/ui/toastlife'
 import { errorText, isCancelled, reportUnhandled } from './errors'
@@ -14,6 +16,8 @@ export interface MenuItem {
   separator?: boolean
   /** Shown with a check: the current choice in a list of options. */
   checked?: boolean
+  /** A row of tiles in place of a line, under `label` as its heading. */
+  tiles?: TileSet[]
 }
 
 export interface PromptDialog {
@@ -77,6 +81,8 @@ export interface PlaceDialog {
   name?: { label: string; initial: string; /** An empty name is refused. */ required?: boolean }
   protocols?: { id: string; label: string }[]
   protocolsLabel?: string
+  /** Open with the box for a new collection's name already there. */
+  make?: 'collection'
   /** Only whole collections are offered (no folders, no New folder). */
   collectionsOnly?: boolean
   /** A row to start on; the selected row of the tree when absent. */
@@ -105,10 +111,17 @@ class UIState {
   place = $state<PlaceDialog | null>(null)
   /** The New collection dialog: open while true. */
   newCollection = $state(false)
+  /** The New notebook dialog: the collection to start in ('' for the one in front), or null when closed. */
+  newNotebook = $state<{ scope: string } | null>(null)
+  /** The Publish docs dialog: the collection to publish and, from a notebook, the one kind to start with; null when closed. */
+  publishDocs = $state<{ scope: string; only?: 'notebooks' } | null>(null)
   /** The Workspaces dialog: open while true. */
   workspaces = $state(false)
   /** The character picker: the workspace it is choosing for. */
   persona = $state<PersonaAsk | null>(null)
+  /** The Save dialog's second question: the request being saved (its tab, the place chosen and the name typed) and the one
+   *  the collection already has that does the same. */
+  saveDuplicate = $state<{ node: string; row: string; name: string; dup: SaveDup } | null>(null)
   /** The Move dialog: the request rows to move. */
   moving = $state<string[] | null>(null)
   /** The Tags and status dialog: the tree row of the request, flow or folder. */

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/internal/names"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/store"
 	"github.com/githugt/flowi/lib/workspace"
@@ -24,6 +26,8 @@ import (
 const (
 	TrashRequest = "request"
 	TrashFlow    = "flow"
+	// TrashNotebook is a notebook: its Markdown file, which Trash.Restore puts back in its folder.
+	TrashNotebook = "notebook"
 	// TrashFolder is a folder of requests or of flows with everything in it (its _folder.yaml too).
 	TrashFolder = "folder"
 	// TrashCollection is a draft collection: its directory, and the data kept for it (history, saved responses).
@@ -274,6 +278,11 @@ func relativeExisting(root string, candidates ...string) []string {
 func (w *Workspace) trashFiles(c model.Collection, kind, name, path string, files []string, origin model.ID) (TrashedItem, error) {
 	item := TrashedItem{ID: string(w.newID()), Kind: kind, Name: name, Path: path, Collection: origin, TrashedAt: time.Now().UTC(), Files: files}
 	dir := filepath.Join(w.trashDir(), item.ID)
+	for _, rel := range files { // all are checked before any goes, so none is left half moved
+		if err := rootpath.Removable(filepath.Join(c.Root, filepath.FromSlash(rel))); err != nil {
+			return TrashedItem{}, err
+		}
+	}
 	for _, rel := range files {
 		to := filepath.Join(dir, "files", filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
@@ -351,6 +360,11 @@ func trashedItemSafe(item TrashedItem) bool {
 		return names.Valid(item.DraftDir) && names.Valid(string(item.Collection)) && len(item.Files) == 0
 	}
 	tree, ok := item.tree()
+	if item.Kind == TrashNotebook {
+		// A notebook's name may hold spaces and sit in folders, so it is vetted as a notebook's name; its one file is the
+		// page itself.
+		return ok && validNotebookName(item.Path) && len(item.Files) == 1 && item.Files[0] == notebooksDir+"/"+item.Path+".md"
+	}
 	if !ok || !validRelPath(item.Path) {
 		return false
 	}
@@ -373,7 +387,7 @@ func (item TrashedItem) tree() (string, bool) {
 
 // trashTree is the collection directory a trashed kind came from.
 func trashTree(kind string) (string, bool) {
-	tree, ok := map[string]string{TrashRequest: "requests", TrashFlow: "flows"}[kind]
+	tree, ok := map[string]string{TrashRequest: "requests", TrashFlow: "flows", TrashNotebook: notebooksDir}[kind]
 	return tree, ok
 }
 
@@ -425,6 +439,34 @@ func (fa Trash) DeleteFlow(t FlowTarget) (TrashedItem, error) {
 	return item, nil
 }
 
+// DeleteNotebook takes a notebook out of its collection into the trash: it can come back with Trash.Restore, to its folder
+// when that is still free. An unknown notebook is ErrNoNotebook.
+//
+// Before: a notebook could not be deleted from the app at all.
+func (fa Trash) DeleteNotebook(collection model.ID, name string) (TrashedItem, error) {
+	w := fa.w
+
+	file, err := w.notebookFile(collection, name)
+	if err != nil {
+		return TrashedItem{}, err
+	}
+	if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+		return TrashedItem{}, fmt.Errorf("%q: %w", name, ErrNoNotebook)
+	}
+	w.mu.RLock()
+	c, ok := w.collection(collection)
+	w.mu.RUnlock()
+	if !ok {
+		return TrashedItem{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
+	}
+	item, err := w.trashDeleted(c, TrashNotebook, path.Base(name), name, []string{notebooksDir + "/" + name + ".md"})
+	if err != nil {
+		return TrashedItem{}, err
+	}
+	pruneEmptyFolders(filepath.Dir(file), w, collection)
+	return item, nil
+}
+
 // trashDeleted moves files of a deleted item into the trash, remembers which collection they came from, and refreshes
 // the collection's view.
 func (w *Workspace) trashDeleted(c model.Collection, kind, name, path string, files []string) (TrashedItem, error) {
@@ -463,10 +505,18 @@ func (fa Trash) Restore(id string) (string, error) {
 	}
 	tree, _ := item.tree() // readTrashed has vetted the kind
 	path := freeRestoredPath(c.Root, tree, item.Path, item.Kind)
+	destination := func(rel string) string {
+		return filepath.Join(c.Root, filepath.FromSlash(strings.Replace(rel, tree+"/"+item.Path, tree+"/"+path, 1)))
+	}
+	for _, rel := range item.Files { // all are checked before any goes, so none is left half restored
+		if err := rootpath.Removable(destination(rel)); err != nil {
+			return "", err
+		}
+	}
 	var restored []string
 	for _, rel := range item.Files {
 		from := filepath.Join(w.trashDir(), id, "files", filepath.FromSlash(rel))
-		to := filepath.Join(c.Root, filepath.FromSlash(strings.Replace(rel, tree+"/"+item.Path, tree+"/"+path, 1)))
+		to := destination(rel)
 		if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
 			return "", fmt.Errorf("restoring %s: %w", rel, err)
 		}
@@ -520,7 +570,7 @@ func (w *Workspace) restoreTarget(item TrashedItem) (model.Collection, error) {
 
 // freeRestoredPath is path, or path-restored, path-restored-2 … the first not taken in tree.
 func freeRestoredPath(root, tree, path, kind string) string {
-	suffix := map[string]string{TrashRequest: ".req.yaml", TrashFlow: flowSuffix}[kind] // a folder has none
+	suffix := map[string]string{TrashRequest: ".req.yaml", TrashFlow: flowSuffix, TrashNotebook: ".md"}[kind] // a folder has none
 	taken := func(p string) bool {
 		_, err := os.Stat(filepath.Join(root, tree, filepath.FromSlash(p)+suffix))
 		return err == nil
@@ -577,6 +627,9 @@ func (fa Trash) DeleteFolder(collection model.ID, tree, path string) (TrashedIte
 	item := TrashedItem{ID: string(w.newID()), Kind: TrashFolder, Name: filepath.Base(path), Path: path, Tree: tree, Collection: c.Manifest.ID,
 		CollectionName: c.Manifest.Name, TrashedAt: time.Now().UTC(), Files: files}
 	to := filepath.Join(w.trashDir(), item.ID, "files", tree, filepath.FromSlash(path))
+	if err := rootpath.Removable(dir); err != nil {
+		return TrashedItem{}, err
+	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
 		return TrashedItem{}, fmt.Errorf("making room in the trash: %w", err)
 	}

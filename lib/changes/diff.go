@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -59,6 +60,22 @@ func maskURLPassword(value string) (string, bool) {
 		return Hidden, true // the password is written escaped; the address as a whole is not shown
 	}
 	return masked, true
+}
+
+// addressPassword finds the password of an address written inside some text: scheme://user:password@host, as a
+// database connection string or a broker address is.
+var addressPassword = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@"]*:)([^\s/@"]+)(@)`)
+
+// hideAddressPasswords hides every address password in text that is shown as it was found (a field of a setting the
+// review has no sentence for), so a connection string of a database never carries its password into a review.
+func hideAddressPasswords(text string) string {
+	return addressPassword.ReplaceAllStringFunc(text, func(m string) string {
+		parts := addressPassword.FindStringSubmatch(m)
+		if importers.HasVar(parts[2]) {
+			return m
+		}
+		return parts[1] + Hidden + parts[3]
+	})
 }
 
 func clip(s string) string {
@@ -242,7 +259,7 @@ func generic(section, word string, a, b any, ignore ...string) []Change {
 	var out []Change
 	for _, c := range res.Changes {
 		label := word + " " + verbOf(c.Kind) + ": " + fieldOf(c.Path)
-		out = append(out, Change{Section: section, Label: label, Before: clip(c.Disk), After: clip(c.Mine)})
+		out = append(out, Change{Section: section, Label: label, Before: clip(hideAddressPasswords(c.Disk)), After: clip(hideAddressPasswords(c.Mine))})
 	}
 	if res.More > 0 {
 		out = append(out, Change{Section: section, Label: fmt.Sprintf("%s: %d more differences not listed", word, res.More)})

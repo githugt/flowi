@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collapsedOnOpen, loadMode, loadPins, saveMode, savePins, shouldExplainFold, type Pins } from './sidebar'
+import { BACK_NOTE, collapsedOnOpen, foldOnOpen, loadMode, loadPins, saveMode, savePins, shouldExplainFold, type Pins } from './sidebar'
 import { windowKeyAction } from '$lib/keys/shortcuts'
 import app from '../../App.svelte?raw'
 
@@ -20,6 +20,54 @@ describe('collapsedOnOpen', () => {
   it('leaves it as it was for a screen that is neither', () => {
     expect(collapsedOnOpen('other', true, none)).toBe(true)
     expect(collapsedOnOpen('other', false, { ...none, flow: true })).toBe(false)
+  })
+})
+
+describe('Settings', () => {
+  // Before: Settings opened beside the full list of flows and requests, which has nothing to do with a form of settings.
+  const open = { collapsed: false, auto: false }
+  it('folds the sidebar as a flow does, and the window is the one that did', () => {
+    expect(foldOnOpen('settings', open, none)).toEqual({ collapsed: true, auto: true, returned: false })
+  })
+  it('gives it back when a request opens afterwards', () => {
+    expect(foldOnOpen('request', { collapsed: true, auto: true }, none)).toEqual({ collapsed: false, auto: false, returned: true })
+  })
+  it('stays open when the sidebar is pinned open, or the person chose always open', () => {
+    expect(collapsedOnOpen('settings', false, { ...none, request: true })).toBe(false)
+    expect(foldOnOpen('settings', open, none, 'open').collapsed).toBe(false)
+    expect(foldOnOpen('settings', open, none, 'manual').collapsed).toBe(false)
+  })
+  it('leaves a fold the person made alone', () => {
+    const byHand = { collapsed: true, auto: false }
+    expect(foldOnOpen('settings', byHand, none)).toEqual({ ...byHand, returned: false })
+  })
+})
+
+describe('foldOnOpen', () => {
+  // Before: the sidebar folded for a flow and stayed folded for every request after it.
+  const open = { collapsed: false, auto: false }
+  it('folds for a flow and remembers that it was the window that did', () => {
+    expect(foldOnOpen('flow', open, none)).toEqual({ collapsed: true, auto: true, returned: false })
+  })
+  it('brings it back when a request opens after the window folded it, and says so', () => {
+    expect(foldOnOpen('request', { collapsed: true, auto: true }, none)).toEqual({ collapsed: false, auto: false, returned: true })
+    expect(BACK_NOTE).toBe('The list folded to give the flow or Settings room. It is back now.')
+  })
+  it('leaves a fold the person made, for a flow or a request', () => {
+    const byHand = { collapsed: true, auto: false }
+    expect(foldOnOpen('request', byHand, none)).toEqual({ ...byHand, returned: false })
+    expect(foldOnOpen('flow', byHand, none)).toEqual({ ...byHand, returned: false })
+  })
+  it('does not bring it back for a screen, which is not a request', () => {
+    expect(foldOnOpen('other', { collapsed: true, auto: true }, none)).toEqual({ collapsed: true, auto: true, returned: false })
+  })
+  it('does nothing of this when the person chose to keep it always open or to fold it only by hand', () => {
+    expect(foldOnOpen('flow', open, none, 'open')).toEqual({ collapsed: false, auto: false, returned: false })
+    expect(foldOnOpen('flow', open, none, 'manual')).toEqual({ ...open, returned: false })
+    expect(foldOnOpen('request', { collapsed: true, auto: true }, none, 'manual').returned).toBe(false)
+  })
+  it('does not say it came back when it was pinned open for requests anyway', () => {
+    expect(foldOnOpen('request', { collapsed: true, auto: true }, { ...none, request: true })).toEqual({ collapsed: false, auto: false, returned: false })
   })
 })
 

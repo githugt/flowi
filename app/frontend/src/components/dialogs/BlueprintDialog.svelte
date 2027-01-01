@@ -12,14 +12,15 @@
   import { missingParams } from '$lib/collection/blueprintform'
   import type { BlueprintsView } from '$lib/app/types'
 
-  let view = $state<BlueprintsView>({ blueprints: [], collections: [] })
+  let view = $state<BlueprintsView>({ blueprints: [], variants: [], collections: [] })
   let key = $state('')
   let collection = $state('')
   let path = $state('')
   let values = $state<Record<string, string>>({})
 
   const open = $derived(ui.blueprint)
-  const flows = $derived(view.blueprints.filter((b) => b.kind === 'flow'))
+  // Your own templates first, then the built-in ones.
+  const flows = $derived(view.blueprints.filter((b) => b.kind === 'flow').sort((a, b) => Number(!!a.builtIn) - Number(!!b.builtIn)))
   const chosen = $derived(flows.find((b) => b.key === key))
   const missing = $derived(chosen ? missingParams(chosen.params, values) : [])
 
@@ -58,7 +59,7 @@
       {:else}
         <label><span>Blueprint</span>
           <Select value={key} onchange={(e) => pick(e.currentTarget.value)}>
-            {#each flows as b}<option value={b.key}>{b.name}{view.collections.length > 1 ? ` · ${b.collectionName}` : ''}</option>{/each}
+            {#each flows as b}<option value={b.key}>{b.name}{view.collections.length > 1 || b.builtIn ? ` · ${b.collectionName}` : ''}</option>{/each}
           </Select>
         </label>
         {#if chosen?.description}<p class="muted-note">{chosen.description}</p>{/if}

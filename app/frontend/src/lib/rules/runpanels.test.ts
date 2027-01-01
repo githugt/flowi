@@ -139,7 +139,7 @@ describe('the run drawn on the canvas', () => {
     expect(editor).toContain('Back to live')
     expect(editor).toContain('disabled={!!shown}')
     expect(dock).toContain('SavedStepData')
-    expect(runs).toContain('Show on canvas')
+    expect(runs).toContain('Show on canvas cards')
     expect(runMenu).toContain('{disabled}')
   })
 })

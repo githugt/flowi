@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupFiles, importLabel, previewState, shownPath, statusNote, supportingFiles, writtenCount, type PreviewFile } from './importpreview'
+import { changeCounts, changesExisting, duplicateNote, duplicateOptions, duplicatesByRel, groupFiles, importLabel, previewState, shownPath, statusNote, supportingFiles, writtenCount, type PreviewDuplicate, type PreviewFile } from './importpreview'
 
 const file = (over: Partial<PreviewFile>): PreviewFile => ({ rel: '', exists: false, remove: false, kind: 'other', name: '', status: 'new', ...over })
 
@@ -58,10 +58,10 @@ describe('the import preview', () => {
   it('should count what the Import button will write, by the way existing files are treated', () => {
     expect(writtenCount(asyncapi, 'skip')).toBe(1)
     expect(writtenCount(asyncapi, 'overwrite')).toBe(2)
-    expect(importLabel(asyncapi, 'skip', 0)).toBe('Import 1 item')
-    expect(importLabel(asyncapi, 'overwrite', 0)).toBe('Import 2 items')
+    expect(importLabel(asyncapi, 'skip', 0)).toBe('Import 1 request')
+    expect(importLabel(asyncapi, 'overwrite', 0)).toBe('Import 2 requests')
     expect(importLabel([file({ kind: 'request', status: 'differs', exists: true })], 'skip', 0)).toBe('Import')
-    expect(importLabel(asyncapi, 'skip', 2)).toBe('Import 1 item (the rest)')
+    expect(importLabel(asyncapi, 'skip', 2)).toBe('Import 1 request (the rest)')
   })
 
   it('should choose what the preview area shows, a failure before a stale preview', () => {
@@ -72,5 +72,41 @@ describe('the import preview', () => {
     expect(previewState({ ...base, previewed: true })).toBe('ready')
     expect(previewState({ ...base, previewing: true })).toBe('reading')
     expect(previewState({ ...base, waiting: 'Choose a file or paste the text to see what would be imported.' })).toBe('waiting')
+  })
+})
+
+describe('duplicates in the import preview', () => {
+  const dup = (over: Partial<PreviewDuplicate> = {}): PreviewDuplicate => ({ rel: 'requests/a.req.yaml', name: 'A', baseName: 'Get a pet', samePath: false, action: '', proposed: '', why: '', ...over })
+
+  // Before: the preview listed a request the collection had like any other, and one choice covered every file that existed.
+  it('should offer a re-import to follow the choice below, and another file to be kept beside the one you have', () => {
+    expect(duplicateOptions({ samePath: true }).map((o) => o.value)).toEqual(['', 'leave', 'version', 'scenario', 'overwrite'])
+    expect(duplicateOptions({ samePath: false }).map((o) => o.value)).toEqual(['leave', 'separate', 'version', 'scenario', 'overwrite'])
+  })
+
+  it('should say what a duplicate duplicates and what differs', () => {
+    expect(duplicateNote(dup({ why: 'priority: normal → vip' }))).toBe('Does what “Get a pet” does. Priority: normal → vip.')
+    expect(duplicateNote(dup({ samePath: true }))).toBe('Already in the collection as “Get a pet”.')
+  })
+
+  it('should not count a request that is left out or changes one you have as written, and know when keeping changes one you have', () => {
+    const files = [file({ rel: 'requests/a.req.yaml', kind: 'request' }), file({ rel: 'requests/b.req.yaml', kind: 'request' })]
+    expect(writtenCount(files, 'skip', [])).toBe(2)
+    expect(writtenCount(files, 'skip', [dup({ action: 'leave' })])).toBe(1)
+    expect(writtenCount(files, 'skip', [dup({ action: 'separate' })])).toBe(2)
+    expect(importLabel(files, 'skip', 0, [dup({ action: 'scenario' })])).toBe('Import 1 request')
+    expect(changesExisting([dup({ action: 'leave' })])).toBe(false)
+    expect(changesExisting([dup({ action: 'leave' }), dup({ rel: 'x', action: 'overwrite' })])).toBe(true)
+    expect(duplicatesByRel([dup()]).get('requests/a.req.yaml')?.baseName).toBe('Get a pet')
+  })
+})
+
+describe('the numbers over the preview', () => {
+  it('counts new, changed and unchanged requests and flows, and leaves a left one out of what is written', () => {
+    // Before: n/a. The preview gave one sentence and every request was imported.
+    const files = [file({ rel: 'a', kind: 'request' }), file({ rel: 'b', kind: 'flow', status: 'differs' }), file({ rel: 'c', kind: 'request', status: 'same' }), file({ rel: 'd', kind: 'schema' })]
+
+    expect(changeCounts(files)).toEqual({ fresh: 1, changed: 1, same: 1 })
+    expect(writtenCount([{ ...files[0], left: true }], 'skip')).toBe(0)
   })
 })

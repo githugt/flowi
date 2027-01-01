@@ -14,7 +14,6 @@ import (
 	"github.com/githugt/flowi/lib/analysis"
 	"github.com/githugt/flowi/lib/model"
 
-	"github.com/githugt/flowi/app/internal/canvas"
 	"github.com/githugt/flowi/app/internal/vm"
 )
 
@@ -111,40 +110,78 @@ type Lane struct {
 	Empty bool   `json:"empty"` // only an empty lane can be removed
 }
 
+// CleanupRows is a Clean up step's values and headers, a row for each; null for one the file holds as a single
+// expression, which has its own text field.
+type CleanupRows struct {
+	With    []Pair `json:"with"`
+	Headers []Pair `json:"headers"`
+}
+
+// cleanupRowsOf is the rows of a Clean up step; nil for other steps.
+func cleanupRowsOf(n model.Node) *CleanupRows {
+	if n.Type != "cleanup" {
+		return nil
+	}
+	return &CleanupRows{With: mapRows(n, "with"), Headers: mapRows(n, "headers")}
+}
+
+func mapRows(n model.Node, name string) []Pair {
+	if !shownAsRows(n, name) {
+		return nil
+	}
+	fields, _ := vm.ParamValue(n, name).([]model.Field)
+	rows := make([]Pair, 0, len(fields))
+	for _, f := range fields {
+		rows = append(rows, Pair{Key: f.Key, Value: fmt.Sprint(f.Value)})
+	}
+	return rows
+}
+
+// shownAsRows says a parameter of n is edited by the step's rows. One that holds text instead, such as a whole value
+// read from a step, keeps its own field, so it is seen and can be cleared.
+func shownAsRows(n model.Node, name string) bool {
+	if n.Type != "cleanup" || (name != "with" && name != "headers") {
+		return false
+	}
+	switch vm.ParamValue(n, name).(type) {
+	case nil, []model.Field:
+		return true
+	}
+	return false
+}
+
 // StepForm is the inspector of one step.
 type StepForm struct {
-	ID          string     `json:"id"`
-	Type        string     `json:"type"`
-	Group       string     `json:"group"`
-	Summary     string     `json:"summary"`
-	Name        string     `json:"name"`
-	Description string     `json:"description"`
-	Needs       []string   `json:"needs"`       // the steps it waits for besides the one before it
-	Previous    string     `json:"previous"`    // the step before it, which it follows without a needs
-	NeedChoices []string   `json:"needChoices"` // the steps before it it could also wait for
-	Uses        []Use      `json:"uses"`        // values it reads from other steps
-	UsedBy      []Use      `json:"usedBy"`      // steps that read values it makes
-	When        string     `json:"when"`
-	Timeout     string     `json:"timeout"`
-	CanRetry    bool       `json:"canRetry"`  // a request, fetch, webhook or subflow step, which may have retries
-	Retries     string     `json:"retries"`   // how many more tries a failed step gets; "" for none
-	RetryWait   string     `json:"retryWait"` // the pause before each new try; "" for none
-	Concurrent  bool       `json:"concurrent"`
-	FailMode    string     `json:"failMode"` // fail, continue, goto
-	FailTarget  string     `json:"failTarget"`
-	Steps       []string   `json:"steps"`    // the other steps, for a goto
-	Attach      string     `json:"attach"`   // the request or subflow step this one is drawn with
-	AttachAt    string     `json:"attachAt"` // where around it: above, below, or "" beside it
-	AttachTo    []string   `json:"attachTo"` // the steps it could be drawn with
-	Attached    []string   `json:"attached"` // for a request or subflow step: the steps drawn in one block with it
-	Call        *Call      `json:"call,omitempty"`
-	Params      []Param    `json:"params"`
-	Variables   *[]Pair    `json:"variables,omitempty"`
-	Values      []ValueRow `json:"values,omitempty"`      // a set step: what it writes, one row each
-	VarsHeading string     `json:"varsHeading,omitempty"` // "variables" or "extract"
-	Intro       string     `json:"intro,omitempty"`       // "extract" for the read-one-value form
-	Cases       []Lane     `json:"cases,omitempty"`
-	Branches    []Lane     `json:"branches,omitempty"`
+	ID          string   `json:"id"`
+	Type        string   `json:"type"`
+	Group       string   `json:"group"`
+	Summary     string   `json:"summary"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Needs       []string `json:"needs"`       // the steps it waits for besides the one before it
+	Previous    string   `json:"previous"`    // the step before it, which it follows without a needs
+	NeedChoices []string `json:"needChoices"` // the steps before it it could also wait for
+	Uses        []Use    `json:"uses"`        // values it reads from other steps
+	UsedBy      []Use    `json:"usedBy"`      // steps that read values it makes
+	When        string   `json:"when"`
+	Timeout     string   `json:"timeout"`
+	CanRetry    bool     `json:"canRetry"`  // a request, fetch, webhook or subflow step, which may have retries
+	Retries     string   `json:"retries"`   // how many more tries a failed step gets; "" for none
+	RetryWait   string   `json:"retryWait"` // the pause before each new try; "" for none
+	Concurrent  bool     `json:"concurrent"`
+	FailMode    string   `json:"failMode"` // fail, continue, goto
+	FailTarget  string   `json:"failTarget"`
+	Steps       []string `json:"steps"` // the other steps, for a goto
+	Call        *Call    `json:"call,omitempty"`
+	// Cleanup is set for a Clean up step: what its removal is sent with.
+	Cleanup     *CleanupRows `json:"cleanup,omitempty"`
+	Params      []Param      `json:"params"`
+	Variables   *[]Pair      `json:"variables,omitempty"`
+	Values      []ValueRow   `json:"values,omitempty"`      // a set step: what it writes, one row each
+	VarsHeading string       `json:"varsHeading,omitempty"` // "variables" or "extract"
+	Intro       string       `json:"intro,omitempty"`       // "extract" for the read-one-value form
+	Cases       []Lane       `json:"cases,omitempty"`
+	Branches    []Lane       `json:"branches,omitempty"`
 }
 
 // Use is one value that passes from one step to another: From made it, To
@@ -239,8 +276,8 @@ func (s *FlowService) stepFormOf(d *vm.FlowDoc, run *vm.FlowRun, n model.Node) S
 		Name: n.Name, Description: n.Description, Needs: nonNil(n.Needs), Previous: d.Previous(n.ID), NeedChoices: nonNil(d.EarlierIDs(n.ID)), When: n.When,
 		Timeout: durationText(n.Timeout), Concurrent: n.Concurrent,
 		CanRetry: n.Type.CanRetry(), Retries: countText(n.Retries), RetryWait: durationText(n.RetryWait),
-		FailMode: string(mode), FailTarget: target, Steps: others, Attach: n.Attach, AttachAt: n.AttachAt, AttachTo: attachChoices(d, n), Attached: attachedTo(d, n),
-		Call: s.callOf(d, n), Params: paramsOf(n, spec),
+		FailMode: string(mode), FailTarget: target, Steps: others,
+		Call: s.callOf(d, n), Cleanup: cleanupRowsOf(n), Params: paramsOf(n, spec, d.Collection()),
 	}
 	st.Uses, st.UsedBy = usesOf(d, run, n.ID)
 	if n.Type == "set" {
@@ -260,15 +297,18 @@ func (s *FlowService) stepFormOf(d *vm.FlowDoc, run *vm.FlowRun, n model.Node) S
 	return st
 }
 
-func paramsOf(n model.Node, spec flowi.NodeSpec) []Param {
+func paramsOf(n model.Node, spec flowi.NodeSpec, c model.Collection) []Param {
 	out := []Param{}
 	for _, p := range spec.Params {
-		if !vm.ParamShown(n, p.Name) || (n.Type == "set" && len(n.Values) > 0 && (p.Name == "target" || p.Name == "value")) {
+		if !vm.ParamShown(n, p.Name) || shownAsRows(n, p.Name) || (n.Type == "set" && len(n.Values) > 0 && (p.Name == "target" || p.Name == "value")) {
 			continue // a set step with values has no single target and value to show
 		}
 		v := vm.ParamValue(n, p.Name)
 		_, text := v.(string)
 		param := Param{Name: p.Name, Kind: p.Kind, Doc: p.Doc, Required: p.Required, Enum: p.Enum, Default: p.Default, Value: vm.ParamText(n, p.Name)}
+		if names := destinationChoices(n, p.Name, c); names != nil {
+			param.Kind, param.Enum = "enum", names // a Report step picks from the collection's destinations
+		}
 		switch v.(type) {
 		case nil, bool, int, int64, float64, string:
 		default:
@@ -393,33 +433,6 @@ func durationText(d time.Duration) string {
 	return d.String()
 }
 
-// attachChoices are the steps n can be drawn with; a request or subflow step is
-// the one others are drawn with, and a container is drawn as branches, so those have none.
-func attachChoices(d *vm.FlowDoc, n model.Node) []string {
-	switch n.Type {
-	case "request", "subflow", "parallel", "condition", "batch", "run_till":
-		return []string{} // these are what others are drawn with, or boxes of their own
-	}
-	choices := d.AttachChoices(n.ID)
-	if choices == nil {
-		return []string{}
-	}
-	return choices
-}
-
-// attachedTo are the steps drawn in one block with request or subflow step n.
-func attachedTo(d *vm.FlowDoc, n model.Node) []string {
-	out := []string{}
-	if u, ok := d.Diagram().UnitOf(n.ID); ok && u.Kind == canvas.KindRequest {
-		for i, id := range u.Nodes {
-			if i != u.Core {
-				out = append(out, id)
-			}
-		}
-	}
-	return out
-}
-
 // usesOf splits the data links of the flow into what node id reads and what
 // reads node id.
 func usesOf(d *vm.FlowDoc, run *vm.FlowRun, id string) (reads, readBy []Use) {
@@ -490,4 +503,21 @@ func valueType(v any) string {
 		return "object"
 	}
 	return ""
+}
+
+// destinationChoices are the destinations a Report step's destination can be: the collection's, and the one the step
+// names now when the collection no longer has it, so the field shows it instead of looking empty. nil for any other
+// parameter, and when the collection has none (the field stays text, and the validator says what is missing).
+func destinationChoices(n model.Node, param string, c model.Collection) []string {
+	if n.Type != "report" || param != "destination" || len(c.Manifest.Destinations) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(c.Manifest.Destinations)+1)
+	for _, d := range c.Manifest.Destinations {
+		out = append(out, d.Name)
+	}
+	if cur := vm.ParamText(n, param); cur != "" && !slices.Contains(out, cur) {
+		out = append(out, cur)
+	}
+	return out
 }

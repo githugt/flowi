@@ -13,6 +13,7 @@ import (
 	"github.com/githugt/flowi/lib/arazzo"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/flowioverlay"
+	"github.com/githugt/flowi/lib/internal/rootpath"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -66,6 +67,9 @@ func stageChanges(changes []FileChange) (stagedChanges, error) {
 
 func stageChange(ch FileChange) (stagedChange, error) {
 	st := stagedChange{file: ch.File, mode: newFileMode}
+	if err := rootpath.Writable(ch.File); err != nil {
+		return st, err
+	}
 	current, err := os.ReadFile(ch.File)
 	switch {
 	case err == nil:

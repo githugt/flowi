@@ -105,6 +105,7 @@ type oauth2 struct {
 	authorizeURL, deviceURL, redirectPort, pkce              string
 	details                                                  string // authorization_details (RFC 9396), a JSON array
 	env                                                      Env
+	expires                                                  time.Time // of the token the last Apply used
 }
 
 func newOAuth2(p params, env Env) (Signer, error) {
@@ -202,6 +203,9 @@ func (o *oauth2) checkAuthorizationCode(p params) error {
 	return nil
 }
 
+// Expires says when the token the last Apply used runs out; zero before one.
+func (o *oauth2) Expires() time.Time { return o.expires }
+
 func (o *oauth2) accessToken(ctx context.Context) (string, error) {
 	key := o.key()
 	var cached token
@@ -212,6 +216,7 @@ func (o *oauth2) accessToken(ctx context.Context) (string, error) {
 		cached, ok = o.env.Tokens.get(key)
 	}
 	if ok && o.env.now().Before(cached.expires.Add(-tokenSkew)) {
+		o.expires = cached.expires
 		return cached.access, nil
 	}
 	if ok && cached.refresh != "" {
@@ -221,14 +226,19 @@ func (o *oauth2) accessToken(ctx context.Context) (string, error) {
 			}
 			t.label, t.persist = o.label(), o.needsPerson()
 			o.env.Tokens.put(key, t)
+			o.expires = t.expires
 			return t.access, nil
 		}
 		// a refresh token that no longer works falls back to asking afresh
+	}
+	if o.env.NoPerson && o.needsPerson() {
+		return "", ErrNeedsPerson
 	}
 	t, err := o.newToken(ctx)
 	if err != nil {
 		return "", err
 	}
+	o.expires = t.expires
 	t.label, t.persist = o.label(), o.needsPerson()
 	o.env.Tokens.put(key, t)
 	return t.access, nil

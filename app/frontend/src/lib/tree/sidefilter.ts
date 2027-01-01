@@ -1,5 +1,5 @@
 // What the sidebar's filter popover offers, and how its choices read as the search terms the field already takes
-// (`status:review`, `tag:smoke`, `type:grpc`, `in:hyperverge`, `has:problems`; see lib/tree/devstatus). A choice adds or takes
+// (`status:review`, `tag:smoke`, `type:grpc`, `in:parcel-service`, `has:problems`; see lib/tree/devstatus). A choice adds or takes
 // away its term, so the popover and the typed text are one thing.
 // Before: the filter menu offered statuses and tags only.
 import { fold } from '$lib/format/fold'

@@ -52,7 +52,7 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 |---|---|
 | `init`, `workspace mount/ls`, `ls`, `new` | Create and mount collections; list and create requests and flows (`flowi new flow team/chain --from two-calls`; `flowi new flow --reach orders/get` builds the flow that gets to a request: the requests whose responses extract the values it reads come first, wired with `with` entries; `--dry-run` prints the steps); `ls --tag <tag>` or `--status review` lists only what carries the tag or has the [development status](../lib/docs/reference/status-and-tags.md) |
 | `send <request>` | Send one saved request: HTTP, GraphQL (an `errors` list in a 200 answer fails it, exit 1; a subscription collects its events), gRPC, a message (publish to or receive from Kafka, MQTT, NATS, SQS and more) or a database query. `--env`, `--with name=value`, `--prefer-version`, `--flowi-overlay`, `--pin` to keep the answer as an example, `--check` to only test the connection (an HTTP request goes out as a HEAD; a data file is opened and read) |
-| `run <flow>` | Run a flow with a live progress tree. A folder (`run billing`), `--tag <tag>` (repeatable) and `--all` run many flows; `--skip-tag` leaves some out, `--jobs 4` runs four at once with each flow's output shown whole in flow order, `--fail-fast` stops starting flows after the first that does not pass. For many flows `--report junit=…` and `html=…` are one merged file. `--validate-responses off\|warn\|error` checks responses against the OpenAPI description (below). `--input`, `--seed` to repeat generated values, `--skip-step <id>` to leave a step of one saved flow out (a later step that reads what it would have made is reported before the run, `FLW-RUN-022`), `--matrix env=local,staging` to run every combination, `--data users.csv` to run once per row of a CSV or JSON file (see [data-driven runs](../lib/docs/data-driven-runs.md)), `--overlay`, `--bundle` to keep the run for offline replay, `--report junit=report.xml` (also `json`, `markdown`, `text`, `html` (one page to share), `mermaid`, `har`) |
+| `run <flow>` | Run a flow with a live progress tree. A folder (`run billing`), `--tag <tag>` (repeatable) and `--all` run many flows; `--skip-tag` leaves some out, `--jobs 4` runs four at once with each flow's output shown whole in flow order, `--fail-fast` stops starting flows after the first that does not pass. For many flows `--report junit=…` and `html=…` are one merged file. `--validate-responses off\|warn\|error` checks responses against the OpenAPI description (below). `--input`, `--seed` to repeat generated values, `--skip-step <id>` to leave a step of one saved flow out (a later step that reads what it would have made is reported before the run, `FLW-RUN-022`), `--matrix env=local,staging` to run every combination, `--data users.csv` to run once per row of a CSV or JSON file (see [data-driven runs](../lib/docs/data-driven-runs.md)), `--overlay`, `--bundle` to keep the run for offline replay (every step answers from the recording: HTTP, messages, gRPC, database and data file queries; nothing is connected to), `--report junit=report.xml` (also `json`, `markdown`, `text`, `html` (one page to share), `mermaid`, `har`) |
 | `test` | The CI command: validate, run every flow (or the `--tag` / `--skip-tag` selection, `--jobs N`, `--fail-fast`), a coverage gate (`--fail-under 80`, `--fail-undocumented`) and, with `--drift`, a drift check; one report (`--report junit=…`), one exit code, a table of the stages (below) |
 | `impact <request>` | List everything that uses a request, and whether each still fits its contract. Exits 1 if something is broken |
 | `diff <flow>` | Show what changed in a flow since a git revision (`--rev main`) or an earlier file (`--against old.arazzo.yaml`): steps added, removed, moved, renamed, retyped or rewired, matched by step id. `--exit-code` exits 1 when anything changed |
@@ -62,7 +62,8 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 | `import grpc --reflect <addr>` | Ask a running gRPC server for its services by reflection and create one request per method (`--dry-run` lists them) |
 | `import <kind> <file>` | Bring in OpenAPI, AsyncAPI, OpenRPC, `.proto`, Arazzo, Postman, Bruno, Insomnia, Hoppscotch, Thunder Client, HAR, `.http` or curl (a URL works; `-` reads standard input), and Mermaid sketches |
 | `export k6 <flow>` or `export k6 --requests <folder>` | Write a flow, or a folder of requests, as a [k6](https://k6.io) script: requests, headers, bodies, variables as `-e` environment variables (secrets as `SECRET_<name>`, never written), extracted values carried between steps, status checks. What k6 cannot say simply becomes a `not exported` comment and is listed on standard error. A handoff to k6, not a load mode |
-| `mcp [--allow-writes]` | An [MCP](https://modelcontextprotocol.io) server on standard input and output with the tools `flowi_send`, `flowi_run_flow`, `flowi_validate`, `flowi_impact` and `flowi_drift` (see below) |
+| `mcp [--collection C] [--toolsets T] [--allow-env E] [--allow-writes]` | An [MCP](https://modelcontextprotocol.io) server on standard input and output, working in one collection, with the toolsets you choose (see below) |
+| `skills list\|show NAME\|install` | The skills that teach an AI assistant the order to use `flowi mcp`'s tools in (explore, run and debug, author, spec sync, notebooks). `install` writes `<dir>/<name>/SKILL.md` (default `.claude/skills` here, `--user` for your home folder, `--dir DIR` for another); a file that differs is never overwritten without `--force` |
 | `export arazzo\|mermaid <flow>` | Write a flow as Arazzo 1.0 or as a Mermaid flowchart for docs |
 | `export openapi\|asyncapi [--collection c] [-o file]` | Write the collection's requests as an OpenAPI description, or its message requests as an AsyncAPI description |
 | `completion bash\|zsh\|fish\|powershell` | Print a shell completion script (for example `source <(flowi completion bash)`) |
@@ -70,7 +71,7 @@ flowi diff user-creation --rev main          # what changed in this flow, step b
 | `auth tokens`, `auth forget <id>` | List the OAuth tokens flowi keeps (what each is for, when it expires, whether it renews; never the token) and drop one so the next send signs in again |
 | `env ls/new/set/unset/import/share` | Environments: create one, set plain variables (`flowi env set staging retries 3 --type number`), copy the ones a collection ships into the workspace (`flowi env import`), or write one into the collection so it goes with it in git (`flowi env share staging`; secrets are written as names only). Where the workspace has no environment of that name, a send or run uses the collection's own file, with secrets from `FLOWI_SECRET_<ENV>_<NAME>` |
 | `merge-driver install` | Let git merge flow files: two branches that changed different steps of a flow no longer conflict on the Arazzo steps and the digest line flowi derives. It adds `*.arazzo.yaml merge=flowi` to the collection's `.gitattributes` (commit it) and registers the driver in the repository's git config (each clone runs it once). Where both branches changed the same lines of the flow, git's usual markers stay, and `flowi validate` says so (`FLW-FILE-003`) instead of a YAML error |
-| `schedule`, `secret`, `cookies`, `blueprint`, `overlay`, `config` | Cron schedules; the secret vault; cookie jars; flow templates; scenarios (the app's name for flowi overlays: changes laid over a request); settings (`flowi config explain timeout`) |
+| `schedule`, `secret`, `cookies`, `blueprint`, `overlay`, `destination`, `ledger`, `config` | Cron schedules; the secret vault; cookie jars; flow templates; scenarios (the app's name for flowi overlays: changes laid over a request); where a run's report is sent (`destination ls`, `destination test <name>`); what runs created and did not remove (`ledger ls`, `ledger clean <run-id>`); settings (`flowi config explain timeout`) |
 
 Every command takes `--output json` for NDJSON events followed by the result. Run `flowi <command> --help`
 for the details.
@@ -96,13 +97,63 @@ command is `flowi mcp` (add `--config-dir …` to pick a workspace), for example
 { "mcpServers": { "flowi": { "command": "flowi", "args": ["mcp"] } } }
 ```
 
-Tools: `flowi_send` (send a request), `flowi_run_flow`, `flowi_validate`, `flowi_impact` (what uses a request and whether it
-still fits) and `flowi_drift`. They use the same library, workspace and settings as the other commands. Results are masked
-like any run, and the values of `FLOWI_SECRET_*` are scrubbed again from every result; no tool reveals a secret. By default no
-file of the collection changes (a send keeps no response and learns no schema); `--allow-writes` adds `save` to
-`flowi_send` and `update` to `flowi_drift`. Sending and running call the API for real, and keep their usual history in the
-workspace's data folder. Standard output carries protocol messages only, and a vault that needs a passphrase cannot ask
-for it there: set `FLOWI_VAULT_KEY` or use the keychain. Messages are handled one at a time.
+The server is built to keep an assistant's context small and its reach narrow.
+
+**One collection, allowed environments, read-only.** The tools work in one collection (`--collection`, needed when several
+are mounted). A send or run may use only the environments you allow with `--allow-env` (default: the collection's default
+environment; `'*'` for all); saved runs and responses of other environments are not listed either. No file of the collection
+changes unless you pass `--allow-writes`: without it a send keeps no response, a notebook run learns no schema, and the
+tools that write are unlisted or refuse with `read_only`. `with` values may only fill what a request reads: they cannot
+replace a variable of the environment. Sends and runs are limited to 60 a minute, and each call has a time limit
+(`--call-timeout`). Every call is appended to `mcp-audit.jsonl` in the workspace folder (tool, target, environment, outcome,
+time and size, never a value).
+
+**Toolsets** (`--toolsets`, default `explore,run,quality`; `flowi_read` is always on):
+
+| Toolset | Tools |
+| --- | --- |
+| `explore` | `flowi_overview` (what is here, small), `flowi_find` (by name, tag, method, status), `flowi_get` (one request or flow, summarised), `flowi_history` (saved runs and responses) |
+| `run` | `flowi_send`, `flowi_run_flow`, `flowi_explain` (why a send failed, before reading bodies), `flowi_diff` (against a run that worked, or against the schema) |
+| `quality` | `flowi_validate`, `flowi_impact` (what uses a request, whether it still fits), `flowi_drift` |
+| `specs` | `flowi_spec_check`, `flowi_spec_apply`, `flowi_mock_plan`, `flowi_mock_apply` (the API description's source is the address in `descriptions/<name>.source`) |
+| `author` | `flowi_create`, `flowi_edit` (a preview first; applying needs the revision that was read) |
+| `docs` | `flowi_notebook`, `flowi_notebook_run`, `flowi_notebook_edit` (only with `--allow-writes`), `flowi_docs_preview` |
+
+With the default toolsets the tool list is about 11 KB; all six with writes is about 22 KB.
+
+**Large results.** A result over `--max-output` (12 KB) is not sent whole: it is kept under a handle, with an outline of its
+shape, and `flowi_read` opens the part you need (a JSON Pointer or path, or `offset`/`limit`, or `grep`). Lists come in pages
+with a cursor. A handle that expired says so and how to get it again.
+
+**Errors that help.** A failure has a code (`invalid_arguments`, `not_found`, `ambiguous`, `out_of_scope`, `read_only`,
+`toolset_off`, `needs_confirmation`, `conflict`, `too_large`, `expired_handle`, `rate_limited`, `upstream`, `internal`), the
+nearest valid names, and up to three calls to make next, only of tools that are on.
+
+Results are masked like any run, and the values of `FLOWI_SECRET_*` are scrubbed again from every result; no tool reveals a
+secret. Sending and running call the API for real, and keep their usual history in the workspace's data folder. Standard
+output carries protocol messages only, and a vault that needs a passphrase cannot ask for it there: set `FLOWI_VAULT_KEY` or
+use the keychain. Calls are handled one at a time, in order; a client can cancel one that has not finished.
+
+#### Skills for the assistant
+
+Tools say what they can do; skills say in which order to use them and what to do when one fails. Flowi ships five, one per
+job: `flowi-explore` (find your way around, read large results in parts), `flowi-run-and-debug` (send, run, explain, diff,
+validate, impact, and why a send is refused), `flowi-author` (preview, then apply with the revision you read, secrets only as
+`{{secret.name}}`), `flowi-spec-sync` (check, apply, mock) and `flowi-notebooks`. Each is a short `SKILL.md`: when to use it, the
+calls with example arguments, a recovery line for each failure code, and what never to do.
+
+```bash
+flowi skills list                        # names and what each is for
+flowi skills show flowi-explore          # print one
+flowi skills install                     # .claude/skills/<name>/SKILL.md in the current project
+flowi skills install --user              # in your home folder's .claude/skills, for every project
+flowi skills install --dir ~/skills --force flowi-author
+```
+
+Installing twice changes nothing. A file whose content differs (you edited it, or it came from an older flowi) is never
+overwritten unless you pass `--force`, and then nothing at all is written; `--output json` prints one line per file. Run it again
+after upgrading flowi to get the new text. A client that does not read skill folders still gets them: `flowi mcp` offers
+every skill as a prompt of the same name and as a resource `flowi://skills/<name>` (Markdown), and its instructions say so.
 
 ### Serve: replayer, triggers, schedules
 
@@ -111,6 +162,7 @@ flowi serve                                   # replayer on 127.0.0.1:8525, sche
 curl -X POST localhost:8525/v1/login          # answered from auth/login's pinned example
 flowi serve --record https://api.example.com  # forward calls, save the real answers, and make requests of new calls
 flowi schedule add nightly --flow user-creation --cron '0 3 * * *' --env staging
+flowi schedule add checks --notebook guides/morning --cron '0 8 * * *'   # a notebook instead of a flow
 ```
 
 - **Replayer.** A call is matched to a request by method and path and answered from its pinned example or
@@ -118,12 +170,17 @@ flowi schedule add nightly --flow user-creation --cron '0 3 * * *' --env staging
 - **Triggers.** `POST /flows/<flow>/run` starts a flow (add `?wait=30s` to wait). Make a bearer token with
   `flowi serve tokens new <name>`, which can be limited to flows (`--flow 'smoke/*'`), environments (`--env staging`) and a
   time (`--expires 30d`); a limited token reads only the runs it started, `tokens ls` shows the limits (never the
-  values, of which only a hash is kept), `tokens rotate` and `tokens rm` act at once even in a running `flowi serve`.
-  `flowi serve token` still makes the single full-power token; without any token, triggers are off. The endpoint speaks plain HTTP unless you give
+  values, of which only a hash is kept), `tokens disable` / `enable`, `tokens rotate` and `tokens rm` act at once even in a
+  running `flowi serve`. Each call is recorded under the token's name (the run's report says `trigger:<name>`).
+  `flowi serve token` still makes the single full-power token; without any token, triggers are off.
+  `POST /notebooks/<name>/run` runs a notebook the same way (the body takes only `env`; results are read at `/runs/<id>`
+  and the notebook's file is not changed). Only a token without `--flow` or `--env` limits may start one, because a block
+  can name its own environment. The endpoint speaks plain HTTP unless you give
   `--tls-cert` and `--tls-key` (PEM files), and it refuses an address other machines can reach without TLS unless you
   pass `--insecure-listen` to say a proxy in front terminates it (the container image does); ten bad tokens from one address in a minute lock that
   address out (429) until the minute ends.
-- **Schedules** are kept in `workspace.yaml`. Everything binds to localhost by default, and Ctrl-C finishes running work first.
+- **Schedules** run a flow or a notebook and are kept in `workspace.yaml`. A scheduled notebook run changes nothing in its file; how it ended is recorded
+  with the collection's data. Everything binds to localhost by default, and Ctrl-C finishes running work first.
   `--on-failure` and `--on-success` on `flowi schedule add` name where `flowi serve` tells when a run ends: a webhook address
   that takes a Slack-compatible `{"text": …}` POST, or `env:NAME` to read the address from an environment variable (a
   webhook address is a credential; `workspace.yaml` is not committed, but prefer `env:NAME`). A delivery that fails is logged

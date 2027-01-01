@@ -123,6 +123,10 @@ func generateMore(f Format, r engine.PreviewRequest) (text string, ok bool) {
 // awsCLI is the aws command of an SQS queue or an SNS topic. The target is a queue URL or topic ARN as written, else a
 // name that the command looks up.
 func awsCLI(r engine.PreviewRequest, t target) string {
+	// The aws command reads a value that starts this way as a file, however it is quoted.
+	if strings.HasPrefix(r.Body, "file://") || strings.HasPrefix(r.Body, "fileb://") {
+		return "# No command: this message starts like a file address, and the aws command would send that file instead."
+	}
 	if kindOf(r) == model.ProtocolSNS {
 		arn := ""
 		if i := strings.Index(r.URL, "arn:"); i >= 0 {

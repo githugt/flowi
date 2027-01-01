@@ -39,13 +39,16 @@ services:
       RABBITMQ_DEFAULT_PASS: flowi
     ports: ["5672:5672"]
 
-  # AMQP 1.0 (the amqp10 transport); RabbitMQ above speaks 0-9-1. Queues are created on first use.
+  # AMQP 1.0 (the amqp10 transport); RabbitMQ above speaks 0-9-1. Artemis makes a topic, not a queue, for an address
+  # it has not seen, and drops a message nobody subscribes to, so the test's queue is made when the broker starts.
+  # The first two EXTRA_ARGS are the image's own defaults.
   artemis:
     image: docker.io/apache/activemq-artemis:latest-alpine
     environment:
       ARTEMIS_USER: flowi
       ARTEMIS_PASSWORD: flowi
       ANONYMOUS_LOGIN: "false"
+      EXTRA_ARGS: "--http-host 0.0.0.0 --relax-jolokia --queues flowi.test:anycast"
     ports: ["5673:5672"]
 
   redis:

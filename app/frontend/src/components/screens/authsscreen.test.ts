@@ -26,8 +26,8 @@ describe('Auths screen wiring', () => {
     // Before: a key typed into the API key's value was written into the file as it was, and a {{secret.x}} nobody had stored was saved without a word.
     expect(screen.indexOf('settleSecrets(a)')).toBeLessThan(screen.indexOf('AuthsService.Save(a.key'))
     expect(screen).toContain('AuthsService.Review(a.key')
-    expect(screen).toContain('SecretsService.Declare(')
-    expect(screen).toContain("draft.values[field] = '{{secret.' + key + '}}'")
+    expect(screen).toContain('await askSecret(')
+    expect(screen).toContain("draft.values[l.field] = choice.kind === 'secret' ? choice.reference : choice.value")
   })
 
   it('should show the type above the description, and no second name that could disagree with the header', () => {
@@ -35,7 +35,7 @@ describe('Auths screen wiring', () => {
     const form = screen.slice(screen.indexOf('<div class="form">'))
     expect(form.indexOf('title="Type"')).toBeLessThan(form.indexOf('label="Description"'))
     expect(form).not.toContain('label="Name"')
-    expect(screen).toContain('{#if opened !== a.key}<span class="shell-tag">')
+    expect(screen).toContain('{#if opened !== a.key}<span class="shell-kind">')
   })
 
   it('should keep a menu out of a label, so picking an option closes it', () => {

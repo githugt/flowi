@@ -20,6 +20,7 @@ func TestCheck_should_accept_statements_that_only_read(t *testing.T) {
 		"VALUES (1), (2)",
 		"SHOW TABLES",
 		"EXPLAIN SELECT 1",
+		"EXPLAIN ANALYZE SELECT * FROM updates WHERE note = 'delete me'",
 		"DESCRIBE users",
 		"SELECT ';' AS semicolon",
 		"SELECT 'it''s' AS quote",
@@ -62,6 +63,10 @@ func TestCheck_should_refuse_anything_that_could_change_data(t *testing.T) {
 		{"SELECT 1 /* never closed", readonly.ErrNotReadOnly},
 		// Before: a WITH passed whatever it held; only the store's read-only transaction refused these.
 		{"WITH d AS (DELETE FROM users RETURNING *) SELECT * FROM d", readonly.ErrNotReadOnly},
+		// Before: EXPLAIN ANALYZE ran the statement it explains, and only the store's read-only transaction stopped it.
+		{"EXPLAIN ANALYZE DELETE FROM users", readonly.ErrNotReadOnly},
+		{"EXPLAIN (ANALYZE) UPDATE t SET a = 1", readonly.ErrNotReadOnly},
+		{"explain analyze WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d", readonly.ErrNotReadOnly},
 		{"with i as (insert into t values (1) returning id) select id from i", readonly.ErrNotReadOnly},
 		{"WITH u AS (UPDATE t SET a = 1 RETURNING a) SELECT a FROM u", readonly.ErrNotReadOnly},
 	}

@@ -122,27 +122,38 @@ export function State() {
 }
 
 /**
+ * Status says for each authentication whether it would work in the chosen environment, without sending anything (see
+ * vm.AuthStatus). It reads the vault, so it runs off the actor and may wait for the passphrase.
+ * @returns {$CancellablePromise<$models.AuthStatusView[]>}
+ */
+export function Status() {
+    return $Call.ByID(760457574).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType4($result);
+    }));
+}
+
+/**
  * Tokens lists the OAuth tokens the app holds: the sign-ins a person approved (kept in the vault) and the ones got
  * since it opened. It reads the vault, so it runs off the actor and may wait for the passphrase.
  * @returns {$CancellablePromise<$models.TokenView[]>}
  */
 export function Tokens() {
     return $Call.ByID(2703090046).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
 /**
- * Try runs the flow of the saved flow authentication key in environment env ("" for the selected one) and says what it
- * would put on a request, with the values masked. Nothing is sent and nothing is kept, so the next send signs in as it
- * would have. The flow makes the calls it makes. It runs off the actor, and may wait for the vault's passphrase.
+ * Try tests the saved authentication key in environment env ("" for the selected one) and says what it would put on a
+ * request, with the values masked. The request is not sent; an OAuth 2.0 block asks its token endpoint and a flow block
+ * runs its flow, making the calls it makes. It runs off the actor, and may wait for the vault's passphrase.
  * @param {string} key
  * @param {string} env
  * @returns {$CancellablePromise<$models.FlowTrialView>}
  */
 export function Try(key, env) {
     return $Call.ByID(3531448933, key, env).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType7($result);
     }));
 }
 
@@ -150,6 +161,8 @@ export function Try(key, env) {
 const $$createType0 = $models.AuthPreviewView.createFrom;
 const $$createType1 = $models.AuthReview.createFrom;
 const $$createType2 = $models.AuthsView.createFrom;
-const $$createType3 = $models.TokenView.createFrom;
+const $$createType3 = $models.AuthStatusView.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $models.FlowTrialView.createFrom;
+const $$createType5 = $models.TokenView.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $models.FlowTrialView.createFrom;

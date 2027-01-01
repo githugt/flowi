@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -21,6 +22,24 @@ type BlueprintChoice struct {
 	Params         []model.Param
 	Phase          string       // "pre" or "post": which hooks the nodes can be (a hook blueprint)
 	Nodes          []model.Node // what using it as hooks inserts
+	// BuiltIn marks an add-on or flow template Flowi ships: it has no file and no collection. Group is what it is
+	// listed under ("Checks", "Control").
+	BuiltIn bool
+	Group   string
+	// ReplacesSuccess marks a negative test: adding it takes the request's seeded success checks away.
+	ReplacesSuccess bool
+}
+
+// BuiltInBlueprints are the add-ons and flow templates Flowi ships.
+func BuiltInBlueprints() []BlueprintChoice {
+	var out []BlueprintChoice
+	for _, b := range blueprint.BuiltIns() {
+		out = append(out, BlueprintChoice{
+			CollectionName: "Built in", ID: b.ID, Path: b.Path, Name: b.Name, Description: b.Description, Params: b.Params,
+			Phase: phaseOf(b.Blueprint), Nodes: b.Body.Nodes, BuiltIn: true, Group: b.Group, ReplacesSuccess: b.ReplacesSuccess,
+		})
+	}
+	return out
 }
 
 // Label is how the dialog's list shows the choice.

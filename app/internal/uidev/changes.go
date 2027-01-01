@@ -10,14 +10,14 @@ import (
 )
 
 // ReviewChanges answers the Changes screen with made-up differences, so every state of it can be looked at without a
-// repository: the shop has a pile of changes (a break, a credential, a schedule, a format-only file), Hyperverge has
+// repository: the shop has a pile of changes (a break, a credential, a schedule, a format-only file), Parcel Service has
 // none, "Why it failed" has a file git's conflict markers made unreadable, and everything else is in no repository.
 func (b *Backend) ReviewChanges(_ context.Context, collection model.ID) (changes.Report, error) {
 	switch collection {
 	case "C-demo":
 		return madeUpShopChanges(), nil
-	case "C-hv":
-		return changes.Report{Collection: "Hyperverge", Root: "/hyperverge"}, nil
+	case "C-par":
+		return changes.Report{Collection: "Parcel Service", Root: "/parcels"}, nil
 	case "C-why":
 		return madeUpConflict(), nil
 	}

@@ -32,7 +32,8 @@
     if (!d) return
     query = ''
     chosen = ''
-    making = null
+    making = d.make ?? null
+    madeName = ''
     name = d.name?.initial ?? ''
     protocol = d.protocols?.[0]?.id ?? ''
     load(d.row ?? app.tree?.selected ?? '')

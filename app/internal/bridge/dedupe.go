@@ -15,7 +15,7 @@ import (
 // that replaces the run it held, needs the same bytes a second time.
 func deduped(name string) bool {
 	switch name {
-	case "workspace", "sidebar", "panels", "replayer", "runner", "blueprints", "auths":
+	case "workspace", "sidebar", "panels", "replayer", "recorder", "runner", "blueprints", "auths":
 		return true
 	}
 	return false

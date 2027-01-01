@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -114,6 +115,7 @@ type fixture struct {
 	echoHeaders map[string]string // the headers /echo/ last received
 	counters    map[string]int    // /counter/{name} calls, guarded by echoMu
 	echoBodies  []string          // bodies /echo/ received, guarded by echoMu
+	echoPaths   []string          // paths /echo/ received, in order, guarded by echoMu
 }
 
 // count increments and returns a named counter.
@@ -170,6 +172,7 @@ func (f *fixture) handler() http.Handler {
 		body, _ := io.ReadAll(r.Body)
 		f.echoMu.Lock()
 		f.echoBodies = append(f.echoBodies, string(body))
+		f.echoPaths = append(f.echoPaths, r.URL.Path)
 		f.echoMu.Unlock()
 		headers := map[string]string{}
 		for k := range r.Header {
@@ -180,6 +183,10 @@ func (f *fixture) handler() http.Handler {
 		f.echoMu.Unlock()
 		writeJSON(w, map[string]any{"path": r.URL.Path, "query": r.URL.RawQuery, "headers": headers, "body": string(body)})
 	})
+	mux.HandleFunc("/paged", pagedServer)
+	mux.HandleFunc("/etag", etagServer)
+	mux.HandleFunc("/redeem/", f.redeemServer)
+	mux.HandleFunc("/throttled", f.throttledServer)
 	mux.HandleFunc("/legacy", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Deprecation", "@1688169599") // 2023-06-30T23:59:59Z
 		w.Header().Set("Sunset", "Sat, 31 Dec 2033 23:59:59 GMT")
@@ -391,4 +398,79 @@ func setNode(id, target, value string) model.Node {
 
 func assertNode(id, check string) model.Node {
 	return model.Node{ID: id, Type: "assert", Params: []model.Field{{Key: "check", Value: check}}}
+}
+
+// pagedItems is how many items /paged holds.
+const pagedItems = 7
+
+// pagedServer answers a list of pagedItems items three ways: ?cursor=<n> returns the items after n with the next cursor,
+// ?offset=<n> and ?page=<n> with ?limit=<size> return a slice. A request with no limit gets 3.
+func pagedServer(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit := 3
+	if v, err := strconv.Atoi(q.Get("limit")); err == nil && v > 0 {
+		limit = v
+	}
+	start := 0
+	switch {
+	case q.Get("cursor") != "":
+		start, _ = strconv.Atoi(q.Get("cursor"))
+	case q.Get("offset") != "":
+		start, _ = strconv.Atoi(q.Get("offset"))
+	case q.Get("page") != "":
+		page, _ := strconv.Atoi(q.Get("page"))
+		start = (page - 1) * limit
+	}
+	items := []any{}
+	for i := start; i < min(start+limit, pagedItems); i++ {
+		items = append(items, map[string]any{"id": i + 1})
+	}
+	body := map[string]any{"data": items}
+	if start+limit < pagedItems {
+		body["next"] = strconv.Itoa(start + limit)
+	}
+	writeJSON(w, body)
+}
+
+// etagServer answers 200 with an ETag, and 304 with no body to a caller that sends it back.
+func etagServer(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("ETag", `"v1"`)
+	if r.Header.Get("If-None-Match") == `"v1"` {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeJSON(w, map[string]any{"name": "ada"})
+}
+
+// redeemServer lets the first caller of each /redeem/<code> win and answers the rest 409.
+func (f *fixture) redeemServer(w http.ResponseWriter, r *http.Request) {
+	f.echoMu.Lock()
+	if f.counters == nil {
+		f.counters = map[string]int{}
+	}
+	f.counters[r.URL.Path]++
+	first := f.counters[r.URL.Path] == 1
+	f.echoMu.Unlock()
+	if !first {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
+	writeJSON(w, map[string]any{"redeemed": true})
+}
+
+// throttledServer answers 429 with Retry-After: 0 on its fourth call, and 200 on every other.
+func (f *fixture) throttledServer(w http.ResponseWriter, _ *http.Request) {
+	f.echoMu.Lock()
+	if f.counters == nil {
+		f.counters = map[string]int{}
+	}
+	f.counters["throttled"]++
+	n := f.counters["throttled"]
+	f.echoMu.Unlock()
+	if n == 4 {
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	writeJSON(w, map[string]any{"n": n})
 }

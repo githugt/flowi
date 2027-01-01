@@ -1,0 +1,9 @@
+id: 01JA0000000000000000000017
+name: People in Lisbon
+description: A query over the CSV file data/people.csv. The file name is the table name.
+versions:
+  "1":
+    file:
+      format: csv
+      path: data/people.csv
+      query: SELECT name, city FROM people WHERE city = 'Lisbon' ORDER BY name

@@ -27,6 +27,10 @@ type ImportReport struct {
 	Unchanged []PlannedFile // existing files that already held exactly this
 	Kept      []PlannedFile // existing files left as they were (ApplyOptions.SkipExisting)
 	Removed   []PlannedFile // tool-owned files the import replaced by removing them
+	// Left are requests that were left out because they duplicate one the collection has (ApplyOptions.Actions).
+	Left []PlannedFile
+	// Applied is what the requests that were replaced, or added as versions or scenarios, did; it is what Undo needs.
+	Applied AppliedChanges
 }
 
 // reportOf sorts the plan's files by what applying changes with o does to them. changes are the

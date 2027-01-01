@@ -113,7 +113,7 @@ func (b *Inbox) Held() int {
 func (b *Inbox) Wait(ctx context.Context, r Receive) ([]Message, error) {
 	b.waiting.Lock()
 	defer b.waiting.Unlock()
-	return collect(ctx, r, b.next)
+	return Collect(ctx, r, b.next)
 }
 
 // next returns the oldest held message, or waits for one.

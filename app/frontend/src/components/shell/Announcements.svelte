@@ -21,7 +21,7 @@
 
 {#each items.slice(0, 1) as it (it.id)}
   <Banner tone={it.level === 'warning' ? 'warn' : 'info'}>
-    <strong>{it.title}</strong>{#if it.body} <span>{it.body}</span>{/if}
+    <strong>{it.title}</strong>{#if it.body}{' '}<span>{it.body}</span>{/if}
     {#snippet actions()}
       {#if it.url}<Button small onclick={() => openExternal(it.url)}>Read more</Button>{/if}
       <Button small onclick={() => WelcomeService.Dismiss(it.id)}>Got it</Button>

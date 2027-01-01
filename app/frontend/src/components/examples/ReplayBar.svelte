@@ -47,9 +47,11 @@
 
 {#if view && (open || running || busy)}
   <div class="replay" class:on={running}>
-    <Button small variant={running ? 'danger' : 'secondary'} disabled={busy} onclick={toggle} title={running ? 'Stop answering calls' : 'Answer calls to this address with the saved responses'}>
-      {#if running}■ Stop replayer{:else if view.state === 'starting'}Starting…{:else}▶ Replay{/if}
-    </Button>
+    {#if running}
+      <IconButton stop icon="stop" label="Stop replayer" hint="Stop answering calls" disabled={busy} onclick={toggle} />
+    {:else}
+      <Button small disabled={busy} onclick={toggle} title="Answer calls to this address with the saved responses">{view.state === 'starting' ? 'Starting…' : '▶ Replay'}</Button>
+    {/if}
     <label class="port" title="The port the replayer listens on">
       <span>port</span>
       <input inputmode="numeric" spellcheck="false" bind:value={port} disabled={running || busy} oninput={() => (editedPort = true)} />

@@ -48,6 +48,8 @@ type execution struct {
 	checks []CheckEval
 	// messageHooks run for each message a message request keeps (see sendAsync).
 	messageHooks []HookRef
+	// hooksCheckErrors says a post hook reads the answer's errors list itself, so a non-empty one is not a failure.
+	hooksCheckErrors bool
 	// traceID is the trace the request was sent in, when the version has trace: checks (see startTrace).
 	traceID string
 }
@@ -61,10 +63,15 @@ func (r *runner) execute(ctx context.Context, c call) outcome {
 	}
 	chain, ok := x.hookChain()
 	x.messageHooks = chain.Message
+	x.hooksCheckErrors = chain.checksGraphQLErrors()
 	if ok && x.runPhase(ctx, chain.Pre, nodes.PhasePre) {
 		x.sendAndCheck(ctx, chain.Post)
 	}
 	out := x.outcome()
+	// Before: a run stopped between two pre-hooks left the request reading "passed", though nothing was sent.
+	if ctx.Err() != nil && out.record == nil && out.status != StatusFailed && out.status != StatusError {
+		out.status = StatusCancelled
+	}
 	// After outcome() has let go of the lock: the scope takes it too.
 	out.outcomes = matchOutcomes(x.outcomeList(), out.status, x.checkScope(true))
 	return out
@@ -72,6 +79,10 @@ func (r *runner) execute(ctx context.Context, c call) outcome {
 
 // sendAndCheck is everything after the pre-hooks: what the version's family does.
 func (x *execution) sendAndCheck(ctx context.Context, post []HookRef) {
+	if x.r.deps.Offline && !x.playable() {
+		x.playBack(ctx, post)
+		return
+	}
 	x.exchange().send(ctx, post)
 }
 
@@ -89,6 +100,7 @@ func (x *execution) sendHTTP(ctx context.Context, post []HookRef) {
 	x.warnIfDeprecated()
 	x.extractOutputs()
 	x.checkExpect()
+	x.checkRemoved()
 	x.checkAssertions()
 	x.checkTrace(ctx)
 	x.checkGraphQLErrors(b.bodyText)
@@ -202,6 +214,9 @@ func (x *execution) renderWith() (map[string]any, diag.List) {
 			diags = append(diags, templateFailure("with value "+k+" of "+x.c.request.Path, err)...)
 		}
 	}
+	for k, v := range x.c.literal {
+		out[k] = v
+	}
 	return out, diags
 }
 
@@ -210,7 +225,7 @@ func (x *execution) renderWith() (map[string]any, diag.List) {
 // than hooks.max_depth. A request never runs the hook it is being sent from (or one above it), so a hook that sends a
 // request of its own collection cannot recurse.
 func (x *execution) hookChain() (HookChain, bool) {
-	chain := ChainFor(x.c.collection, x.c.request, x.version).Filter(x.c.hooks)
+	chain := ChainFor(x.c.collection, x.c.request, x.version).Filter(x.c.hooks).suited(x.version)
 	if x.version.Expect != "" {
 		chain = chain.withoutStatusHook()
 	}
@@ -543,6 +558,9 @@ func (x *execution) save() {
 	if !names.AllValid(string(x.c.collection.Manifest.ID), string(x.c.request.ID), x.version.Label) {
 		x.r.addSaved(nil, fmt.Errorf("not saving the response of %s: its id or version label is not a plain name", x.c.request.Path))
 		return
+	}
+	if x.record != nil {
+		x.record.Env = x.env.name
 	}
 	files, err := saveRecord(x.record, x.saveDir(), x.savePolicy(), x.r.secrets.current())
 	x.r.addSaved(files, err)

@@ -36,6 +36,20 @@ func (fa Exports) K6(t FlowTarget) (K6Export, error) {
 	return k6Result(k6gen.Generate(k6gen.Source{Title: "the flow " + f.Label(), Collection: c, Flow: &f})), nil
 }
 
+// K6Draft is K6 for a flow of collection that need not have a file, such as a list of requests put together to run.
+// Every request it sends must be of that collection.
+func (fa Exports) K6Draft(collection model.ID, draft model.Flow) (K6Export, error) {
+	w := fa.w
+
+	w.mu.RLock()
+	c, ok := w.collection(collection)
+	w.mu.RUnlock()
+	if !ok {
+		return K6Export{}, diagErr(diag.CodeWSUnknownCollection, map[string]string{"name": string(collection)})
+	}
+	return k6Result(k6gen.Generate(k6gen.Source{Title: "the run list " + draft.Label(), Collection: c, Flow: &draft})), nil
+}
+
 // K6Requests writes the requests under folder of the collection (or the one request whose path is folder) as a k6
 // script that sends each once, in path order. A value an earlier request extracts is carried to a later request that
 // reads a variable of that name. A folder with no request is FLW-REQ-001.

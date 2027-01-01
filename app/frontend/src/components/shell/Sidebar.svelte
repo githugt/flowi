@@ -22,6 +22,8 @@
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import Icon from '../display/Icon.svelte'
   import ToolsList from './ToolsList.svelte'
+  import NotebooksList from '../notebooks/NotebooksList.svelte'
+  import { notebooks } from '$lib/notebooks/notebooks.svelte'
   import MainMenuButton from './MainMenuButton.svelte'
   import { screens } from '$lib/app/screens'
   import type { TreeNode } from '$lib/app/types'
@@ -43,7 +45,7 @@
 
   // peek: shown floating from the rail, with a Pin open button; otherwise it has the fold button.
   // group: when shown from a rail icon, the part of the tree that icon stands for.
-  let { width, peek = false, group = '', onpin, onfold }: { width: number; peek?: boolean; group?: RailGroup | ''; onpin?: () => void; onfold?: () => void } = $props()
+  let { width, peek = false, group = '', onpin, onfold, note = '', onkeepopen, onhidenote }: { width: number; peek?: boolean; group?: RailGroup | ''; onpin?: () => void; onfold?: () => void; /** A quiet line at the foot: what the sidebar did by itself, with a way to stop it. */ note?: string; onkeepopen?: () => void; onhidenote?: () => void } = $props()
 
   // "Jump to…" narrows the tree to the rows that match, with the groups leading to them.
   let query = $state('')
@@ -63,6 +65,7 @@
   }
   // Cmd/Ctrl+K focuses the field of the sidebar that is open. The peeking one (floating from the rail) is focused
   // by Rail, which opens it first; only a request made since this sidebar appeared counts.
+  onMount(() => notebooks.start())
   onMount(() =>
     on('jump', () => {
       if (peek) return
@@ -102,16 +105,20 @@
   const filtered = $derived(filterTree(app.tree?.roots ?? [], filterQuery, { problems: problemRows }))
   const searching = $derived(!!filterQuery.trim())
   const { settings } = railTools()
+  // The notebooks are listed by their own service, not the tree; a search narrows them by name.
+  const notebookCount = $derived(notebooks.view.scopes.reduce((n, c) => n + c.notebooks.filter((x) => !filterQuery.trim() || x.name.toLowerCase().includes(filterQuery.trim().toLowerCase())).length, 0))
   const toolCount = $derived(toolGroups(app.advanced).reduce((n, g) => n + g.tools.length, 0))
   const sections = $derived(
     sectionsFor(group).map((id) => {
       const meta = SECTIONS.find((s) => s.id === id)!
       const roots = sectionRoots(filtered, id, app.sidebar.favourites, !searching)
-      return { ...meta, roots, count: id === 'tools' ? (searching ? 0 : toolCount) : countLeaves(roots) }
+      return { ...meta, roots, count: id === 'tools' ? (searching ? 0 : toolCount) : id === 'notebooks' ? notebookCount : countLeaves(roots) }
     }),
   )
-  // The sections on show: while searching, one with nothing to show is left out.
-  const shown = $derived(sections.filter((s) => !searching || s.count > 0))
+  // The sections on show: while searching, one with nothing to show is left out. The tools have a box of their own under
+  // the list. Before: they were its last section, so opening them squeezed Requests and Flows into cut-off slivers.
+  const shown = $derived(sections.filter((s) => s.id !== 'tools' && (!searching || s.count > 0)))
+  const tools = $derived(sections.find((s) => s.id === 'tools' && !searching))
   // Recent: the rows opened last that are still in the tree, narrowed by the field like the rest.
   const recent = $derived(filterTree(app.sidebar.recent.flatMap((r) => app.find(r.id) ?? []), filterQuery, { problems: problemRows }))
   const shownRoots = $derived(recentTab ? recent : sections.flatMap((s) => s.roots))
@@ -344,18 +351,27 @@
         </div>
       {/if}
       {#each shown as s, at (s.id)}
-        <SidebarSection name={s.id} title={s.title} count={s.count} open={s.open} index={at} total={shown.length} action={s.id === 'requests' ? { label: 'New collection', run: () => (ui.newCollection = true) } : undefined}>
-          {#if s.id === 'tools'}<ToolsList />{/if}
+        <SidebarSection name={s.id} title={s.title} count={s.count} open={s.open} index={at} total={shown.length} action={s.id === 'requests' ? { label: 'New collection', run: () => (ui.newCollection = true) } : s.id === 'notebooks' ? { label: 'New notebook', run: () => (ui.newNotebook = { scope: app.activeCollection || '' }) } : undefined}>
+          {#if s.id === 'notebooks'}<NotebooksList query={filterQuery} />{/if}
           {#each rowsOf(s) as node, i (node.id)}
             <TreeItem {node} depth={0} section={s.id} flat={listed} pos={i + 1} size={rowsOf(s).length} tint={!listed && app.rainbow.length ? app.rainbow[i % app.rainbow.length] : ''} query={filterQuery} />
           {/each}
-          {#if s.id !== 'tools' && !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'} <Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
+          {#if s.id !== 'notebooks' && !s.roots.length && !searching}<p class="empty">{s.id === 'environments' ? 'No environments yet.' : s.id === 'flows' ? 'No flows yet.' : 'No requests yet.'}{#if s.id !== 'environments'}{' '}<Button variant="link" small onclick={() => (s.id === 'flows' ? WorkspaceService.NewScratchFlow() : WorkspaceService.NewScratchRequest()).catch(fail)}>{s.id === 'flows' ? 'New flow' : 'New request'}</Button>{/if}</p>{/if}
         </SidebarSection>
       {/each}
     {/if}
     {#if noMatches}<div class="scroll"><EmptyState kind="filtered" compact query={filterQuery.trim()} onclear={() => (query = '')} /></div>{/if}
   </div>
+  {#if tools && !recentTab}
+    <div class="toolsbox">
+      <SidebarSection name={tools.id} title={tools.title} count={tools.count} open={tools.open}><ToolsList /></SidebarSection>
+    </div>
+  {/if}
   <HoverCard />
+  {#if note && !peek}
+    <!-- Before: the sidebar folded for a flow and stayed folded, and nothing said why. -->
+    <p class="backnote" role="status">{note} <Button variant="link" small onclick={onkeepopen}>Always keep it open</Button> <IconButton icon="close" size="xs" label="Dismiss this note" onclick={onhidenote} /></p>
+  {/if}
   {#if app.marked.length > 1}
     <div class="selbar" role="toolbar" aria-label="Marked rows">
       <span>{app.marked.length} selected</span>
@@ -382,6 +398,7 @@
   }
   /* Floating from the rail it is a card over the work, level with the work card, and the card casts the shadow. */
   aside.peeking { margin-left: var(--sp-1); }
+  .backnote { flex: none; margin: 0; padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
   aside.peeking .sidecard { box-shadow: var(--shadow); background: var(--panel); }
   .sidecard {
     flex: 1;
@@ -426,6 +443,7 @@
   .cog.on :global(.iconbtn) { color: var(--accent); background: var(--tint-sel); }
   /* The sections are one scrolling list with pinned headings (SidebarSection); so is the Recent tab. */
   .tree { flex: 1; min-height: 0; overflow: auto; }
+  .toolsbox { flex: 0 1 auto; min-height: calc(var(--row-h-lg) + 1px); max-height: 40%; overflow: auto; border-top: 1px solid var(--line); }
   /* The card is round and the pinned headings are square: the last one would square off the card's foot, so the list (or the bar of marked rows under it) takes the card's curve. */
   .tree.last { border-radius: 0 0 calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px); }
   .scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-1) var(--sp-1-5) var(--sp-3); }

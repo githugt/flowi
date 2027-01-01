@@ -5,6 +5,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -42,7 +43,7 @@ func (rt *nodeRuntime) Request(ctx context.Context, c nodes.RequestCall) nodes.O
 	}
 	inner := rt.r.execute(ctx, call{
 		collection: coll, request: req, pinned: c.Version, flowPrefer: rt.f.fs.prefer, withValues: with, hooks: c.Hooks,
-		depth: rt.f.depth, path: rt.path, headers: c.Headers, jar: rt.f.jar, noJar: rt.f.noJar, overlay: overlay,
+		depth: rt.f.depth, path: rt.path, headers: c.Headers, removal: c.Removal, jar: rt.f.jar, noJar: rt.f.noJar, overlay: overlay,
 		conn: connUse{open: c.Open, listen: c.Listen, over: c.Over, closeAfter: c.Close, turn: rt.f.turn}, bodyOver: c.Body, outcomes: c.Outcomes,
 		activeHooks: rt.f.activeHooks,
 	})
@@ -170,6 +171,9 @@ func (rt *nodeRuntime) RandomDuration(lo, hi time.Duration) time.Duration {
 // Report is the report so far ("run"), or a finished node's subtree: the
 // id is looked up in the calling node's frame, then at the top.
 func (rt *nodeRuntime) Report(of string) (report.Run, bool) {
+	if of == "run" && rt.r.reportOf != nil {
+		return *rt.r.reportOf, true
+	}
 	b := rt.r.builder
 	if b == nil {
 		return report.Run{}, false
@@ -235,4 +239,21 @@ func findStep(list []model.Node, id string) (model.Node, bool) {
 		}
 	}
 	return model.Node{}, false
+}
+
+// Destinations lists the places the collection of this node sends reports to. A request kind carries the request it
+// sends, found by the path or the id the file names.
+func (rt *nodeRuntime) Destinations() []nodes.ResolvedDestination {
+	c := rt.f.fs.collection
+	out := make([]nodes.ResolvedDestination, 0, len(c.Manifest.Destinations))
+	for _, d := range c.Manifest.Destinations {
+		rd := nodes.ResolvedDestination{Destination: d}
+		if d.Kind == model.DestRequest {
+			if i := slices.IndexFunc(c.Requests, func(r model.Request) bool { return r.Path == d.Request || string(r.ID) == d.Request }); i >= 0 {
+				rd.Target, rd.Found = model.Ref{ID: c.Requests[i].ID, Path: c.Requests[i].Path}, true
+			}
+		}
+		out = append(out, rd)
+	}
+	return out
 }

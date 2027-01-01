@@ -1,0 +1,102 @@
+# ls --tag and --status keep the requests and flows that carry the tag (their own or their folder's) or have the status
+# (their own, else their nearest folder's); a collection with none left is still named, and blueprints are never listed.
+exec flowi ls requests --tag smoke
+cmp stdout smoke.txt
+
+exec flowi ls requests --status review
+cmp stdout review.txt
+
+exec flowi ls requests --tag smoke --status review
+cmp stdout smoke-review.txt
+
+exec flowi ls --tag auth
+cmp stdout auth-all.txt
+
+# Nothing matches: the collection is named with nothing under it.
+exec flowi ls requests --tag nope
+cmp stdout none.txt
+
+-- config/workspaces/default-workspace/workspace.yaml --
+id: 01JA00000000000000000000W1
+name: Default
+collections:
+  - id: 01JA0000000000000000000001
+    path: app
+-- app/flowi.yaml --
+format: 1
+id: 01JA0000000000000000000001
+name: App
+-- app/requests/health.req.yaml --
+id: 01JA0000000000000000000013
+name: Health
+tags:
+  - smoke
+status: production
+versions:
+  "1":
+    url: /health
+-- app/requests/auth/_folder.yaml --
+tags:
+  - auth
+status: review
+-- app/requests/auth/login.req.yaml --
+id: 01JA0000000000000000000010
+name: Login
+tags:
+  - smoke
+versions:
+  "1":
+    url: /v1/login
+-- app/requests/auth/verify.req.yaml --
+id: 01JA0000000000000000000011
+name: Verify
+versions:
+  "1":
+    url: /v1/verify
+-- app/flows/journey.arazzo.yaml --
+arazzo: 1.1.0
+workflows:
+  - workflowId: w
+    x-flowi-flow:
+      id: 01JA0000000000000000000020
+      name: Journey
+      tags:
+        - auth
+-- app/blueprints/chain.blueprint.yaml --
+id: 01JA0000000000000000000030
+name: Chain
+nodes:
+  - id: a
+    type: note
+    params:
+      text: hi
+-- smoke.txt --
+App (01JA0000000000000000000001)
+  Requests
+    Health  (health)  [1*]  status:production  #smoke
+    auth/
+      Login  (auth/login)  [1*]  status:review  #auth #smoke
+-- review.txt --
+App (01JA0000000000000000000001)
+  Requests
+    auth/
+      Login  (auth/login)  [1*]  status:review  #auth #smoke
+      Verify  (auth/verify)  [1*]  status:review  #auth
+-- smoke-review.txt --
+App (01JA0000000000000000000001)
+  Requests
+    auth/
+      Login  (auth/login)  [1*]  status:review  #auth #smoke
+-- auth-all.txt --
+App (01JA0000000000000000000001)
+  Requests
+    auth/
+      Login  (auth/login)  [1*]  status:review  #auth #smoke
+      Verify  (auth/verify)  [1*]  status:review  #auth
+  Flows
+    Journey  (journey)  #auth
+Environments (workspace)
+  local
+  staging
+-- none.txt --
+App (01JA0000000000000000000001)

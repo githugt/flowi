@@ -101,6 +101,8 @@ type DriftView struct {
 	RunStatus string             `json:"runStatus"`
 	Requests  []RequestDriftView `json:"requests"`
 	Failing   bool               `json:"failing"`
+	// Incomplete says the run did not pass, so what it did not reach was not compared and nothing failing is not a pass.
+	Incomplete bool `json:"incomplete"`
 	// CI is the command that runs this check from a script or CI, to copy.
 	CI string `json:"ci"`
 	// Note says what accepting did when that is worth saying (a schema kept from a spec is never rewritten).
@@ -267,7 +269,7 @@ func (s *FlowService) CheckDrift(node, env string, failOn []string, inputs map[s
 // driftView is the last drift check as the dialog shows it: the requests accepted since have nothing left to show.
 func (s *FlowService) driftView(o *openFlow, t flowi.FlowTarget, f model.Flow) DriftView {
 	rep := o.drift
-	v := DriftView{RunStatus: string(rep.RunStatus), Requests: []RequestDriftView{}, CI: s.driftCommand(t, f, o.driftEnv, o.driftFail)}
+	v := DriftView{RunStatus: string(rep.RunStatus), Incomplete: rep.RunStatus != engine.StatusPassed, Requests: []RequestDriftView{}, CI: s.driftCommand(t, f, o.driftEnv, o.driftFail)}
 	for _, q := range rep.Requests {
 		qv := RequestDriftView{Request: q.Request, Version: q.Version, Status: q.Status, NoSchema: q.NoSchema && !o.accepted[q.Request], Differences: []DifferenceView{}, Accepted: o.accepted[q.Request]}
 		if !qv.Accepted {

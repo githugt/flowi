@@ -55,6 +55,7 @@ func (m *mapping) id() model.ID {
 	}
 	if !ids.Valid(id) {
 		m.d.add(diag.CodeIDInvalid, e.path, e.value, map[string]string{"id": string(id)})
+		id = model.ID(model.PathSafe(string(id)))
 	}
 	return id
 }
@@ -122,5 +123,5 @@ func (m *mapping) versionLabel(key string) string {
 	if !ok {
 		return ""
 	}
-	return m.d.scalarString(e.value, e.path, key, true)
+	return model.PathSafe(m.d.scalarString(e.value, e.path, key, true))
 }
