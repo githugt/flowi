@@ -35,6 +35,21 @@ tags `lib/v0.11.0`, pushes a branch that requires it, and stops. Open that pull 
 the same command again. A second number gives `lib` its own version (`just release-cli 0.11.0 0.12.0`). It asks before
 it pushes a tag, because a released version cannot be taken back.
 
+## Releasing the app
+
+The app builds with the `lib/` in this repository, so it needs no `lib` release first. From an up to date `master`:
+
+```bash
+just release-app 0.11.0
+```
+
+This tags `app/v0.11.0` and, after asking, pushes the tag, which builds the packages and publishes them. That workflow
+runs no tests, so check that CI passed on the commit. To build the packages without releasing, run the `release`
+workflow by hand from the Actions tab.
+
+The "What's new" of the welcome screen comes from `app/CHANGELOG.md`. Add a `## [0.11.0] - <date>` section and merge
+it first when the release should be described there. The command says when there is none.
+
 ## What not to do
 
 - Do not put secrets in files, logs, tests or fixtures. Use obviously fake values.
