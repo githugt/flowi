@@ -7,10 +7,10 @@ import type { TreeNode } from '$lib/app/types'
 const st = (name: string) => ({ name, color: 'blue', icon: 'code' })
 const req = (id: string, label: string, type: string, typeName: string, where: string, extra: Partial<TreeNode> = {}): TreeNode => ({ id, label, kind: 'request', method: 'GET', type, typeName, where, ...extra })
 const roots: TreeNode[] = [
-  { id: 'c:hv', label: 'Hyperverge', kind: 'collection', children: [
-    { id: 'c:hv/requests', label: 'Requests', kind: 'requests', children: [
-      { id: 'fo', label: 'Face Match - India', kind: 'folder', where: 'Hyperverge', children: [req('r1', 'Match', 'http', 'HTTP', 'Hyperverge / Face Match - India', { tags: ['face'], status: st('testing') })] },
-      req('r2', 'Token', 'http', 'HTTP', 'Hyperverge', { tags: ['auth'] }),
+  { id: 'c:par', label: 'Parcel Service', kind: 'collection', children: [
+    { id: 'c:par/requests', label: 'Requests', kind: 'requests', children: [
+      { id: 'fo', label: 'Rate Quotes - Europe', kind: 'folder', where: 'Parcel Service', children: [req('r1', 'Match', 'http', 'HTTP', 'Parcel Service / Rate Quotes - Europe', { tags: ['rates'], status: st('testing') })] },
+      req('r2', 'Token', 'http', 'HTTP', 'Parcel Service', { tags: ['auth'] }),
     ] },
   ] },
   { id: 'c:msg', label: 'Test Collection', kind: 'collection', children: [
@@ -27,9 +27,9 @@ const leafIds = (nodes: TreeNode[]): string[] => nodes.flatMap((n) => (n.childre
 describe('the search terms the filter popover writes', () => {
   // Before: only `tag:` and `status:` existed.
   it('reads type:, in: and has: next to tag: and status:', () => {
-    const q = parseQuery('type:async in:face-match has:problems tag:x status:y word')
+    const q = parseQuery('type:async in:rate-quotes has:problems tag:x status:y word')
 
-    expect(q).toEqual({ words: ['word'], tags: ['x'], statuses: ['y'], types: ['message'], places: ['face-match'], has: ['problems'] })
+    expect(q).toEqual({ words: ['word'], tags: ['x'], statuses: ['y'], types: ['message'], places: ['rate-quotes'], has: ['problems'] })
   })
 
   it('drops a type that is not one, or a flag nobody knows, so a half-typed term does not empty the list', () => {
@@ -46,8 +46,8 @@ describe('filtering the tree by the new terms', () => {
 
   it('keeps what is in a collection or a folder, by its name written with dashes', () => {
     expect(leafIds(filterTree(roots, 'in:test-collection'))).toEqual(['r3', 'r4', 'fl'])
-    expect(leafIds(filterTree(roots, 'in:face-match'))).toEqual(['r1'])
-    expect(leafIds(filterTree(roots, 'in:hyper'))).toEqual(['r1', 'r2'])
+    expect(leafIds(filterTree(roots, 'in:rate-quotes'))).toEqual(['r1'])
+    expect(leafIds(filterTree(roots, 'in:parcel'))).toEqual(['r1', 'r2'])
   })
 
   it('keeps what the Problems panel lists when asked for has:problems', () => {
@@ -59,7 +59,7 @@ describe('filtering the tree by the new terms', () => {
 
   it('combines kinds of term: all of them must hold, a status is any of several', () => {
     expect(leafIds(filterTree(roots, 'status:testing status:review type:http'))).toEqual(['r1'])
-    expect(leafIds(filterTree(roots, 'in:hyperverge tag:auth'))).toEqual(['r2'])
+    expect(leafIds(filterTree(roots, 'in:parcel-service tag:auth'))).toEqual(['r2'])
   })
 
   it('does not take the group a term names as a hit of its own', () => {
@@ -77,9 +77,9 @@ describe('filterChoices', () => {
   it('lists the collections with the terms that pick them, and the statuses and tags in use', () => {
     const c = filterChoices(roots)
 
-    expect(c.collections).toEqual([{ name: 'Hyperverge', term: 'hyperverge', count: 2 }, { name: 'Test Collection', term: 'test-collection', count: 3 }])
+    expect(c.collections).toEqual([{ name: 'Parcel Service', term: 'parcel-service', count: 2 }, { name: 'Test Collection', term: 'test-collection', count: 3 }])
     expect(c.statuses.map((s) => s.name)).toEqual(['testing', 'review'])
-    expect(c.tags).toEqual([{ tag: 'auth', count: 1 }, { tag: 'face', count: 1 }])
+    expect(c.tags).toEqual([{ tag: 'auth', count: 1 }, { tag: 'rates', count: 1 }])
   })
 })
 

@@ -33,7 +33,7 @@ function keep(n: TreeNode, q: LabelQuery, ctx: FilterContext): TreeNode | undefi
 
 /**
  * The part of the tree that answers a "Jump to…" query: rows whose label, method, status or tags contain every word,
- * with the groups that lead to them; `tag:smoke`, `status:review`, `type:grpc`, `in:hyperverge` and `has:problems` narrow
+ * with the groups that lead to them; `tag:smoke`, `status:review`, `type:grpc`, `in:parcel-service` and `has:problems` narrow
  * it to rows with that tag, status, type, place or problems (see lib/tree/devstatus). The
  * tree itself comes back for a blank query. Nothing is changed in place.
  */

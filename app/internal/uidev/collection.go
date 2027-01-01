@@ -413,7 +413,7 @@ func madeUpResponses() []madeUpResponse {
 			`[{"id":101,"total":240,"state":"shipped"},{"id":102,"total":130,"state":"pending"},{"id":103,"total":80,"state":"failed"}]`},
 		{"C-msg", "Test Collection", "M-nats", "messaging/rabbitmq-message", "rabbitmq-message", 0, 1, 39 * 24 * time.Hour,
 			`{"published":true,"subject":"orders.created","bytes":128}`},
-		{"C-hv", "Hyperverge", "H-token", "token", "Get a token", 200, 1, 5 * 24 * time.Hour,
+		{"C-par", "Parcel Service", "PS-token", "token", "Get a token", 200, 1, 5 * 24 * time.Hour,
 			`{"token_type":"Bearer","expires_in":3600}`},
 	}
 }
