@@ -117,7 +117,7 @@ func TestNotebook_Given_notebooks_Then_the_list_has_problems_first_and_pages(t *
 
 	items := out["items"].([]any)
 	first := items[0].(map[string]any)
-	if first["name"] != "broken" || first["problems"] != float64(1) || out["total"] != float64(5) || out["next_cursor"] == nil {
+	if first["name"] != "broken" || first["problems"] != float64(1) || out["total"] != float64(6) || out["next_cursor"] == nil {
 		t.Errorf("out = %v", out)
 	}
 	next := mustCall(t, tools, "flowi_notebook", `{"limit":1,"cursor":"`+out["next_cursor"].(string)+`"}`)

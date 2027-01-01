@@ -164,7 +164,7 @@ func TestOverview_Given_a_typical_collection_Then_it_is_under_1500_bytes_and_nam
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Collection != "User creation" || out.Counts["requests"] != 19 || out.Counts["flows"] != 4 || out.Counts["notebooks"] != 3 {
+	if out.Collection != "User creation" || out.Counts["requests"] != 19 || out.Counts["flows"] != 4 || out.Counts["notebooks"] != 4 {
 		t.Errorf("counts: %+v", out)
 	}
 	if len(out.AllowedEnvs) != 1 || out.AllowedEnvs[0] != "local" {

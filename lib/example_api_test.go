@@ -174,7 +174,7 @@ func TestOpenExample_Given_the_example_is_open_Then_it_has_a_notebook_that_runs_
 	}
 
 	list, err := w.Notebooks().List(ex.Collection)
-	if err != nil || len(list) != 3 || list[0].Name != "first-login" || list[0].Blocks != 4 || list[0].Problems != 0 {
+	if err != nil || len(list) != 4 || list[0].Name != "first-login" || list[0].Blocks != 4 || list[0].Problems != 0 {
 		t.Fatalf("notebooks %+v, err %v", list, err)
 	}
 	run, err := w.Notebooks().Run(t.Context(), ex.Collection, "first-login", NotebookRunOptions{Env: ex.Env})
@@ -215,6 +215,34 @@ func TestOpenExample_Given_the_example_is_open_Then_a_notebook_of_requests_that_
 	}
 	if runErr != nil || run.Passed != 6 || run.Failed != 0 {
 		t.Fatalf("passed %d failed %d err %v results %+v", run.Passed, run.Failed, runErr, run.Results)
+	}
+}
+
+// Before: no page showed what a notebook can do beyond running blocks: numbering that restarts or carries on,
+// callouts and the ways of writing text. This one does, and it has to keep running.
+func TestOpenExample_Given_the_example_is_open_Then_the_tour_notebook_runs_and_its_numbering_restarts_and_carries_on(t *testing.T) {
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(w.Examples().Close)
+	ex, err := w.Examples().Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page, errRead := w.Notebooks().Read(ex.Collection, "tour")
+	run, errRun := w.Notebooks().Run(t.Context(), ex.Collection, "tour", NotebookRunOptions{Env: ex.Env})
+
+	if errRead != nil || errRun != nil {
+		t.Fatal(errRead, errRun)
+	}
+	var numbers []int
+	for _, b := range page.Blocks {
+		numbers = append(numbers, b.Number)
+	}
+	if !slices.Equal(numbers, []int{1, 2, 1, 2, 10, 11}) {
+		t.Errorf("numbers %v", numbers)
+	}
+	if run.Passed != 6 || run.Failed != 0 {
+		t.Errorf("passed %d failed %d results %+v", run.Passed, run.Failed, run.Results)
 	}
 }
 

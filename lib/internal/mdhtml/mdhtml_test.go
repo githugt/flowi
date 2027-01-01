@@ -86,6 +86,9 @@ func TestRender_Given_the_wider_markdown_When_rendered_Then_each_piece_is_marked
 		{"later start", "4. d", `<ol start="4">`},
 		{"tasks", "- [x] y\n- [ ] n", `<li class="task done"><input type="checkbox" disabled checked> y</li>` + "\n" + `<li class="task"><input type="checkbox" disabled> n</li>`},
 		{"callout", "> [!warning] Careful\n> Text", `<div class="callout c-warn">` + "\n" + `<p class="callout-title"><span aria-hidden="true">⚠</span> Careful</p>` + "\n<p>Text</p>"},
+		// Before: [!formula] was not known and drew as a note, and there was no callout for an idea.
+		{"formula callout", "> [!formula] Area\n> w x h", `<div class="callout c-example">` + "\n" + `<p class="callout-title"><span aria-hidden="true">ƒ</span> Area</p>`},
+		{"idea callout", "> [!idea]\n> Cache it", `<div class="callout c-idea">` + "\n" + `<p class="callout-title"><span aria-hidden="true"><svg class="callout-bulb"`},
 		{"folding nested callout", "> [!note]\n> > [!tip]- More\n> > hidden", `<details class="callout c-tip">` + "\n" + `<summary class="callout-title">`},
 		{"aligned table", "| a | b |\n|:--|--:|\n| x \\| y | 5 |", `<td>x | y</td><td class="end">5</td>`},
 		{"marked line breaks", "one  \ntwo\\\nthree", "<p>one<br>\ntwo<br>\nthree</p>"},
