@@ -40,6 +40,10 @@ jobs:
             exit 1
           fi
           GOWORK=off go build ./...
+      # Compiling is not enough: a lib that is behind lib/ usually still compiles, and the archives below are built with lib/,
+      # so the same tag would be two different programs. `just release-cli` puts this right before it tags.
+      - name: go.mod names the lib that is in this repository
+        run: scripts/check-lib-version.sh
       # A tag releases only code that passes its tests: before, a tag pushed on a red commit was published.
       - name: test
         run: go vet ./... && go test ./...

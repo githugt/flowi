@@ -19,6 +19,22 @@ part you change. The rules apply to people too.
    generated from them.
 5. Open a pull request. Say what changed and how you checked it.
 
+## Releasing the command line
+
+`cli/go.mod` names the `lib` that `go install` builds with. Day to day it may be behind, because `go.work` builds with
+`lib/`. A release may not: it is refused unless `go.mod` names a released `lib` that is the code in `lib/`.
+
+From an up to date `master`:
+
+```bash
+just release-cli 0.11.0
+```
+
+When `lib/` has not changed, this tags `cli/v0.11.0` and pushes the tag, which publishes the release. When it has, it
+tags `lib/v0.11.0`, pushes a branch that requires it, and stops. Open that pull request, merge it, `git pull`, and run
+the same command again. A second number gives `lib` its own version (`just release-cli 0.11.0 0.12.0`). It asks before
+it pushes a tag, because a released version cannot be taken back.
+
 ## What not to do
 
 - Do not put secrets in files, logs, tests or fixtures. Use obviously fake values.

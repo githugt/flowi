@@ -15,9 +15,9 @@ Read `README.md` for the commands and `../lib/docs/development.md` for how the r
   breaks the install for everyone (CI fails a pull request that has one). `go.work` already makes the CLI use the
   `lib/` in this repository, so you rarely need it. For a local check against an unpublished lib you may add
   `replace github.com/githugt/flowi/lib => ../lib`, but take it out again, and point the `require` at a tagged lib
-  version (or a commit, `GOWORK=off go get github.com/githugt/flowi/lib@<commit>`), before you commit. To release:
-  tag `lib/` first if the CLI needs what changed in it, update the `require`, check
-  `GOWORK=off go build ./...`, then tag `cli/`.
+  version (or a commit, `GOWORK=off go get github.com/githugt/flowi/lib@<commit>`), before you commit. To release, use
+  `just release-cli <version>` from the repository root (see `../CONTRIBUTING.md`): it tags `lib/` first when it has
+  changed, and the release workflow refuses a `cli/` tag whose `go.mod` is behind `lib/`.
 - **Keep the binary free of cgo.** It must stay a single static binary on every platform.
 - **Put logic in `flowi-lib`.** A command parses flags, calls one library method, and prints the result. If you
   need a new rule, add it to the library, with its test, and call it from here.
