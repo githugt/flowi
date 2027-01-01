@@ -519,8 +519,11 @@
   .need + .need { border-top: 1px solid var(--line); }
   /* A cross for a failure and an exclamation mark for a warning, so the two differ by shape and not only by colour. */
   .sym { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: var(--fw-bold); background: var(--tint-hover); color: var(--muted); }
-  .need.fail .sym { background: var(--fail-t); color: var(--fail-text); }
-  .need.warn .sym { background: var(--warn-t); color: var(--warn); }
+  /* Solid and bright, with a ring of the same colour: these are what the eye should land on first. The mark is the window's
+     own background, so it reads on the red and the amber of every theme. Before: a dim mark on a faint tint. */
+  .need.fail .sym { background: var(--fail); color: var(--bg); box-shadow: 0 0 0 4px var(--fail-t); }
+  .need.warn .sym { background: var(--ic-amber); color: var(--bg); box-shadow: 0 0 0 4px var(--warn-t); }
+  .sym :global(svg) { stroke-width: 2.6; }
   .what { min-width: 0; }
   .line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); font-weight: var(--fw-strong); }
   .when { color: var(--muted); font-weight: var(--fw-normal); font-size: var(--fs-sm); }

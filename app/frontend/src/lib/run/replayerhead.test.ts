@@ -51,13 +51,14 @@ describe('ReplayerScreen wiring', () => {
     // Before: a 15-field form with Start at the bottom, and the faults block gone while forwarding.
     const screen = (await import('../../components/screens/ReplayerScreen.svelte?raw')).default as string
 
-    expect(screen).toContain('class="bar"')
+    // Before: its own bar of plain text; now the state card of the tool screens, which stays in view.
+    expect(screen).toContain('class="card row wrap now"')
     expect(screen).toContain('position: sticky')
     expect(screen).toContain("{ id: 'faults', label: 'Faults'")
     expect(screen).toContain('disabled={running || !gate.enabled}')
     expect(screen).toContain('{gate.reason}')
     expect(screen).toContain('serveUrl(view!.addr)')
-    expect(screen).toContain('.running .cols { flex-direction: row')
-    expect(screen.indexOf('class="bar"')).toBeLessThan(screen.indexOf('<Tabs'))
+    expect(screen).toContain('.cols.running { flex-direction: row')
+    expect(screen.indexOf('class="card row wrap now"')).toBeLessThan(screen.indexOf('<Tabs'))
   })
 })

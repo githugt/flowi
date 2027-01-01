@@ -5,7 +5,7 @@
   import CopyButton from '../ui/CopyButton.svelte'
   import Status from '../display/Status.svelte'
   import TextInput from '../ui/TextInput.svelte'
-  import { CollectionService, RequestService, SecretsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { CollectionService, RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { app } from '$lib/app/app.svelte'
   import { buildChain } from '$lib/menu/menus'
   import { requestOfRow } from '$lib/flow/addtoflow'
@@ -13,6 +13,7 @@
   import { errorText } from '$lib/app/errors'
   import { candidatesFor, kindWords, rowNote, rowText, type Candidate, type VarCard } from '$lib/request/sendsto'
   import { ui } from '$lib/app/ui.svelte'
+  import { askSecret } from '$lib/secrets/ask.svelte'
 
   // The popover on a variable: what it is, its value in the selected environment and in every other one, a box to set
   // it here, and, for a value nothing gives, the requests that return something like it with a way into the chain
@@ -55,10 +56,11 @@
 
   async function set() {
     if (!card || !card.canSet || !typed || saving) return
+    if (secret) return keepSecret()
     saving = true
     problem = ''
     try {
-      const said = secret ? await SecretsService.Declare(card.environment, card.name, typed) : await RequestService.SetVariable(card.environment, card.name, typed)
+      const said = await RequestService.SetVariable(card.environment, card.name, typed)
       if (said) {
         problem = said
         return
@@ -71,6 +73,19 @@
     } finally {
       saving = false
     }
+  }
+
+  // A secret's value goes through the picker, which says which environments get it. The card closes first: the
+  // question is not answered under it.
+  async function keepSecret() {
+    const { expr, name, environment } = card!
+    const value = typed
+    const changed = onchanged
+    onclose()
+    const choice = await askSecret({ use: expr, name, fixedName: true, value, forEnv: environment, needsValue: true })
+    if (choice?.kind !== 'secret') return
+    ui.toast(`${name} is set for ${(choice.stored ?? []).join(', ')}.`)
+    changed?.()
   }
 
   function build() {

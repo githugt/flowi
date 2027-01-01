@@ -8,14 +8,6 @@ export function serverHasPassword(server: string): boolean {
   return !!m && m[1] !== '' && !m[1].startsWith('{{')
 }
 
-/** The password written in a connection URL, and the URL with `{{secret.<name>}}` in its place; null when none is written. */
-export function moveServerPassword(server: string, name: string): { password: string; server: string } | null {
-  if (!serverHasPassword(server)) return null
-  const m = /^(\s*[a-z][a-z0-9+.-]*:\/\/[^/@\s:]*:)([^@\s/]*)(@.*)$/is.exec(server)
-  if (!m) return null
-  return { password: m[2], server: `${m[1]}{{secret.${name}}}${m[3]}` }
-}
-
 const URL_PARTS = /^(\s*[a-z][a-z0-9+.-]*:\/\/)([^/@\s]*@)?(.*)$/is
 
 /** The user and password written in a connection URL's userinfo; null when the server is not a URL. */

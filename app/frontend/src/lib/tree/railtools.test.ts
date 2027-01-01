@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PINNED_TOOLS, railTools, toolGroups, toolTone } from './railtools'
+import { CHANGES_TONE, PINNED_TOOLS, railTools, tabToneOf, toolGroups, toolTone } from './railtools'
+import { tabIconOf } from '$lib/app/screens'
+import { changesNode } from '$lib/collection/changes'
 
 describe('railTools', () => {
   it('should keep the pinned tools as icons, Settings last and the rest under more', () => {
@@ -71,5 +73,17 @@ describe('toolTone', () => {
 
     expect(secrets).toBeDefined()
     expect(toolTone('screen:secrets')).toBe(toolTone(listed.find((s) => s.id === 'screen:secrets')!.id))
+  })
+})
+
+describe('tabToneOf', () => {
+  it('Given a tool tab Then its icon has the colour of its row in the sidebar, and a tab that is not a tool has none', () => {
+    // Before: the sidebar's tools were coloured and their tabs grey.
+    expect(tabToneOf('screen:replayer')).toBe(toolTone('screen:replayer'))
+    expect(tabToneOf('screen:record')).toBeTruthy()
+    expect(tabToneOf(changesNode('c1'))).toBe(CHANGES_TONE)
+    expect(tabIconOf(changesNode('c1'))).toBe('compare')
+    expect(tabToneOf('screen:home')).toBeUndefined()
+    expect(tabToneOf('notebook:c1/first')).toBeUndefined()
   })
 })

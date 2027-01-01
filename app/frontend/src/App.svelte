@@ -7,6 +7,7 @@
   import Button from './components/ui/Button.svelte'
   import { markerAt, slotAmong } from '$lib/ui/reorder'
   import { runnerScreen, tabIconOf } from '$lib/app/screens'
+  import { tabToneOf } from '$lib/tree/railtools'
   import { pageCollection } from '$lib/collection/collectionpage'
   import { onMount, tick } from 'svelte'
   import { on } from '$lib/app/bus'
@@ -449,7 +450,7 @@
           >
             <button class="name" role="tab" aria-selected={t.node === app.active} aria-controls={t.node === app.active ? 'doc-body' : undefined} tabindex={t.node === stop ? 0 : -1} title={app.find(t.node)?.label ?? t.label} onclick={() => { if (!dragged) app.active = t.node; dragged = false }}>
               <span class="dirty" class:on={app.isDirty(t.node)}>●</span>
-              <span class="lead">
+              <span class="lead" style:color={tabToneOf(t.node)}>
                 {#if verb}<Verb {verb} pill={false} short />{:else if tabIconOf(t.node)}<Icon name={tabIconOf(t.node)!} size="sm" />{/if}
                 <!-- A badge on the verb, so a connection opening moves nothing. Only while it is live does it pulse. -->
                 {#if live}<span class="livedot" aria-hidden="true"></span>{/if}
@@ -466,7 +467,7 @@
         {@const strip0 = strip?.getBoundingClientRect()}
         <div class="dropmark" class:hidden={!!tabDrag.into} style:left={`${tabDrag.markX}px`} style:top={`${strip0?.top ?? 0}px`} style:height={`${strip0?.height ?? 0}px`} aria-hidden="true"><span>Drop here</span></div>
         <div class="ghost" style:left={`${tabDrag.x + 12}px`} style:top={`${tabDrag.y + 10}px`} aria-hidden="true">
-          {#if tabIconOf(tabDrag.node)}<Icon name={tabIconOf(tabDrag.node)!} size="sm" />{/if}
+          {#if tabIconOf(tabDrag.node)}<span class="lead" style:color={tabToneOf(tabDrag.node)}><Icon name={tabIconOf(tabDrag.node)!} size="sm" /></span>{/if}
           {tabDrag.group ? (app.groups.find((g) => g.id === tabDrag!.group)?.name || 'Group') : (app.find(tabDrag.node)?.label ?? t?.label)}
         </div>
       {/if}

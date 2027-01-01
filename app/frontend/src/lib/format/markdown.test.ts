@@ -87,6 +87,18 @@ describe('renderMarkdown blocks', () => {
     expect(renderMarkdown('4. four\n5. five')).toContain('<ol start="4">')
   })
 
+  // Before: [!formula] was not known and drew as a note, and there was no callout for an idea.
+  it('gives formula and idea their own marks', () => {
+    const formula = renderMarkdown('> [!formula] Area\n> w × h')
+    const idea = renderMarkdown('> [!idea]\n> Cache it')
+
+    expect(formula).toContain('<div class="callout c-example">')
+    expect(formula).toContain('>ƒ</span> Area')
+    expect(idea).toContain('<div class="callout c-idea">')
+    expect(idea).toContain('<svg class="callout-bulb"')
+    expect(idea).toContain(' Idea</p>')
+  })
+
   it('draws callouts, folding ones and nested ones', () => {
     const html = renderMarkdown('> [!warning] Careful\n> Text\n> > [!TIP]- More\n> > hidden\n\n> [!nonsense]\n> body')
 

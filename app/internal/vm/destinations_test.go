@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -73,6 +72,9 @@ func TestDestinationNote_Given_a_credential_written_out_Then_it_says_to_use_a_se
 		{"slack from a secret", model.Destination{Kind: model.DestSlack, URL: "{{secret.slack_hook}}"}, false},
 		{"pagerduty key written out", model.Destination{Kind: model.DestPagerDuty, Key: "fake-key"}, true},
 		{"a webhook of your own", model.Destination{Kind: model.DestWebhook, URL: "https://ci.example/hook"}, false},
+		{"a webhook token written out", model.Destination{Kind: model.DestWebhook, URL: "https://ci.example/hook", Headers: []model.KeyValue{{Key: "Authorization", Value: "Bearer fake-token"}}}, true},
+		{"a webhook token from a secret", model.Destination{Kind: model.DestWebhook, Headers: []model.KeyValue{{Key: "Authorization", Value: "Bearer {{secret.hook}}"}}}, false},
+		{"a plain header", model.Destination{Kind: model.DestWebhook, Headers: []model.KeyValue{{Key: "X-Source", Value: "flowi"}}}, false},
 		{"nothing yet", model.Destination{Kind: model.DestSlack}, false},
 	}
 	for _, tc := range tests {
@@ -88,22 +90,6 @@ func TestDestinationNote_Given_a_credential_written_out_Then_it_says_to_use_a_se
 	}
 }
 
-// Before: the form gave no sign whether the secret an address names exists, so a typo showed only when a report failed.
-func TestSecretRefState_Given_a_template_When_checked_Then_it_says_how_its_secrets_stand(t *testing.T) {
-	secrets := []flowi.SecretInfo{{Environment: "local", Name: "hook"}, {Environment: "staging", Name: "hook", Set: true}, {Environment: "local", Name: "empty"}}
-	for value, want := range map[string]string{
-		"{{secret.hook}}":                     vm.SecretFound,
-		"{{ secret.empty }}":                  vm.SecretNoValue,
-		"{{secret.typo}}":                     vm.SecretUnknown,
-		"{{secret.hook}}/{{secret.typo}}":     vm.SecretUnknown,
-		"{{secret.hook}}/{{secret.empty}}":    vm.SecretNoValue,
-		"https://hooks.example/written/out":   "",
-		"{{env.base_url}}/{{secret.hook}}/go": vm.SecretFound,
-	} {
-		assert.Equal(t, want, vm.SecretRefState(value, secrets), value)
-	}
-}
-
 func TestDestinationFlows_Given_two_steps_of_one_flow_When_counted_Then_the_flow_counts_once(t *testing.T) {
 	step := func(id string) model.Node {
 		return model.Node{ID: id, Type: "report", Params: []model.Field{{Key: "destination", Value: "team"}}}
@@ -111,4 +97,35 @@ func TestDestinationFlows_Given_two_steps_of_one_flow_When_counted_Then_the_flow
 	c := model.Collection{Flows: []model.Flow{{Path: "a", Nodes: []model.Node{step("one"), step("two")}}, {Path: "b"}}}
 
 	assert.Equal(t, 1, vm.DestinationFlows(c, "team"))
+}
+
+func TestParseHeaders_Given_lines_Then_each_is_a_name_and_value_and_a_bad_line_is_not_repeated(t *testing.T) {
+	got, err := vm.ParseHeaders("Authorization: Bearer {{secret.hook}}\n\n X-Url : http://a.example \n")
+	want := []model.KeyValue{{Key: "Authorization", Value: "Bearer {{secret.hook}}"}, {Key: "X-Url", Value: "http://a.example"}}
+
+	if err != nil || !slices.Equal(got, want) || vm.FormatHeaders(got) != "Authorization: Bearer {{secret.hook}}\nX-Url: http://a.example" {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	// A line with no colon may be a token pasted on its own, so the message must not quote it.
+	if _, err := vm.ParseHeaders("X-A: 1\nfake-token"); err == nil || !strings.Contains(err.Error(), "line 2") || strings.Contains(err.Error(), "fake-token") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// Before: a hook or a token typed into a destination was written into flowi.yaml, and only a note said so afterwards.
+func TestDestinationPlainSecrets_Given_typed_credentials_Then_only_new_ones_are_asked_about(t *testing.T) {
+	saved := model.Destination{Name: "own", Kind: model.DestWebhook, Headers: []model.KeyValue{{Key: "X-Api-Key", Value: "fake-old"}}}
+	draft := model.Destination{Name: "own", Kind: model.DestWebhook, URL: "https://ci.example/hook", Headers: []model.KeyValue{
+		{Key: "X-Api-Key", Value: "fake-old"}, {Key: "Authorization", Value: "Bearer fake-token"}, {Key: "X-Source", Value: "flowi"},
+	}}
+
+	got := vm.DestinationPlainSecrets(draft, saved)
+	chat := vm.DestinationPlainSecrets(model.Destination{Name: "team", Kind: model.DestSlack, URL: "https://hooks.example/fake"}, model.Destination{})
+
+	if len(got) != 1 || got[0].ID != "header:Authorization" || got[0].Literal != "fake-token" || got[0].Prefix != "Bearer " {
+		t.Errorf("webhook %+v", got)
+	}
+	if len(chat) != 1 || chat[0].ID != "url" {
+		t.Errorf("chat %+v", chat)
+	}
 }

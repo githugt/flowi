@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SecretNote from '../ui/SecretNote.svelte'
   import Field from '../ui/Field.svelte'
   import Button from '../ui/Button.svelte'
   import Select from '../ui/Select.svelte'
@@ -175,7 +176,11 @@
     <EmptyState icon="auth" tone={sectionTone('Credentials')} title="The provider's own credentials" hint="Found the provider's usual way (its environment variables, profile or signed-in session). Pick “Credentials written here” above to set them for this request." compact />
   {:else}
     {#each shownCredentialNames as name}
-      <Field label={name}><TextInput mono secret={sensitiveName(name)} placeholder={'{{secret.' + name + '}}'} value={credentials.find((c) => c.Key === name)?.Value ?? ''} ontext={(t) => setCredential(name, t)} /></Field>
+      {@const value = credentials.find((c) => c.Key === name)?.Value ?? ''}
+      <div>
+        <Field label={name}><TextInput mono secret={sensitiveName(name)} placeholder={'{{secret.' + name + '}}'} {value} ontext={(t) => setCredential(name, t)} /></Field>
+        <SecretNote {value} field={name} named use="Credential {name}" plainIn="the request's file" onchange={(t) => setCredential(name, t)} />
+      </div>
     {/each}
     <p class="muted-note">Keep credentials out of the file: use <code>{'{{secret.name}}'}</code>.</p>
   {/if}

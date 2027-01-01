@@ -29,11 +29,48 @@ export function Declare(environment, name, value) {
 }
 
 /**
+ * Field reads value for the line under a field: plain text that is saved as typed, or the secret it reads and where
+ * that has a value. name is the header or parameter holding it: plain text under a name that carries no credential is
+ * nothing to remark on. It is "" for a field that is there for a credential.
+ * @param {string} name
+ * @param {string} value
+ * @returns {$CancellablePromise<$models.SecretFieldView>}
+ */
+export function Field(name, value) {
+    return $Call.ByID(898477426, name, value).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType0($result);
+    }));
+}
+
+/**
+ * Keep stores each value as the secret name of its environment, declaring it there when it is not one. An
+ * environment that is not listed is left as it is, so a value never reaches one the person did not pick. It answers
+ * "" when done, or what went wrong and which environments were stored before that.
+ * @param {string} name
+ * @param {$models.SecretValueView[]} values
+ * @returns {$CancellablePromise<string>}
+ */
+export function Keep(name, values) {
+    return $Call.ByID(3431186379, name, values);
+}
+
+/**
  * LockVault forgets the vault's key now. The window shows the new state from the "secrets" event.
  * @returns {$CancellablePromise<void>}
  */
 export function LockVault() {
     return $Call.ByID(1196053347);
+}
+
+/**
+ * Places says, for every environment, whether the secret called name has a value there.
+ * @param {string} name
+ * @returns {$CancellablePromise<$models.SecretPlaceView[]>}
+ */
+export function Places(name) {
+    return $Call.ByID(658858366, name).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
 }
 
 /**
@@ -74,8 +111,18 @@ export function Set(environment, name, value) {
  */
 export function State() {
     return $Call.ByID(100969195).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType3($result);
     }));
+}
+
+/**
+ * Suggest is the name to offer for a credential typed into field of the thing called context.
+ * @param {string} context
+ * @param {string} field
+ * @returns {$CancellablePromise<string>}
+ */
+export function Suggest(context, field) {
+    return $Call.ByID(4118948844, context, field);
 }
 
 /**
@@ -90,4 +137,7 @@ export function Unset(environment, name) {
 }
 
 // Private type creation functions
-const $$createType0 = $models.SecretsView.createFrom;
+const $$createType0 = $models.SecretFieldView.createFrom;
+const $$createType1 = $models.SecretPlaceView.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $models.SecretsView.createFrom;

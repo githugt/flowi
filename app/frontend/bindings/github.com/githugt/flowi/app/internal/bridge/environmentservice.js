@@ -117,6 +117,17 @@ export function Open(node) {
 }
 
 /**
+ * PendingSecrets lists the typed values that are a secret's, or new plain ones.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.PendingSecretView[]>}
+ */
+export function PendingSecrets(node) {
+    return $Call.ByID(281758446, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType5($result);
+    }));
+}
+
+/**
  * RenameGroup renames a group in each of its environments, which keep their other groups.
  * @param {string} $from
  * @param {string} to
@@ -187,6 +198,18 @@ export function SetProtected(node, on) {
 }
 
 /**
+ * SetRowValue changes one row's value, and whether it is a secret, as the person answered.
+ * @param {string} node
+ * @param {string} name
+ * @param {boolean} secret
+ * @param {string} value
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetRowValue(node, name, secret, value) {
+    return $Call.ByID(3784527751, node, name, secret, value);
+}
+
+/**
  * SetRows replaces the variables.
  * @param {string} node
  * @param {$models.EnvRow[]} rows
@@ -209,7 +232,7 @@ export function SetRows(node, rows) {
  */
 export function Share(node, collection, overwrite) {
     return $Call.ByID(1091050289, node, collection, overwrite).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
@@ -220,7 +243,7 @@ export function Share(node, collection, overwrite) {
  */
 export function ShareTargets() {
     return $Call.ByID(3262955797).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType8($result);
     }));
 }
 
@@ -232,7 +255,7 @@ export function ShareTargets() {
  */
 export function States() {
     return $Call.ByID(1128445588).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
+        return $$createType10($result);
     }));
 }
 
@@ -245,7 +268,7 @@ export function States() {
  */
 export function Unset(node) {
     return $Call.ByID(2264062559, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType10($result);
+        return $$createType12($result);
     }));
 }
 
@@ -254,10 +277,12 @@ const $$createType0 = $models.EnvMoveView.createFrom;
 const $$createType1 = $models.EnvCompareView.createFrom;
 const $$createType2 = $models.EnvManageView.createFrom;
 const $$createType3 = $models.EnvView.createFrom;
-const $$createType4 = $models.EnvShareView.createFrom;
-const $$createType5 = $models.Choice.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = $models.EnvStateView.createFrom;
+const $$createType4 = $models.PendingSecretView.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $models.EnvShareView.createFrom;
+const $$createType7 = $models.Choice.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $models.MissingVar.createFrom;
+const $$createType9 = $models.EnvStateView.createFrom;
 const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = $models.MissingVar.createFrom;
+const $$createType12 = $Create.Array($$createType11);

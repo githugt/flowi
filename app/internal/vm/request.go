@@ -310,6 +310,15 @@ func (r *Request) Current() model.RequestVersion {
 	return r.draft.Versions[r.selected]
 }
 
+// Saved is the selected version as the file holds it, or an empty one when the file has none by its label.
+func (r *Request) Saved() model.RequestVersion {
+	label := r.SelectedLabel()
+	if i := slices.IndexFunc(r.disk.Versions, func(v model.RequestVersion) bool { return v.Label == label }); i >= 0 {
+		return r.disk.Versions[i]
+	}
+	return model.RequestVersion{}
+}
+
 // Labels lists the version labels.
 func (r *Request) Labels() []string {
 	out := make([]string, len(r.draft.Versions))

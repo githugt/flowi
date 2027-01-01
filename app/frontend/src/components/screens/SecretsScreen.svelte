@@ -8,9 +8,7 @@
   import ToolPage from '../display/ToolPage.svelte'
   import { reported } from '$lib/app/reported'
   import TextInput from '../ui/TextInput.svelte'
-  import HiddenChars from '../ui/HiddenChars.svelte'
   import Button from '../ui/Button.svelte'
-  import Dropdown from '../ui/Dropdown.svelte'
   import { onMount, onDestroy } from 'svelte'
   import { errorText } from '$lib/app/errors'
   import { live } from '$lib/app/live'
@@ -24,6 +22,7 @@
   import type { SecretsView } from '$lib/app/types'
   import { app } from '$lib/app/app.svelte'
   import { usedByText } from '$lib/settings/secretlist'
+  import { askSecret } from '$lib/secrets/ask.svelte'
   import { vaultChip } from '$lib/settings/vaultchip'
   import { envSwatch } from '$lib/env/envcolours'
 
@@ -50,16 +49,21 @@
   const picked = $derived(cells.find((c) => c.env === chosen?.env && c.name === chosen?.name) ?? cells.find((c) => c.state === 'stored') ?? cells[0])
   const is = (env: string, name: string) => picked?.env === env && picked.name === name
 
-  // What is being typed for the picked cell. It goes when another cell is picked.
-  let value = $state('')
-  let replacing = $state(false)
   function pick(env: string, name: string) {
     hide()
     chosen = { env, name }
-    value = ''
-    replacing = false
     revealError = ''
   }
+
+  // A value is typed into the picker, which says which environments get it. Without a name it makes a new secret.
+  async function keep(env: string, name = '') {
+    const choice = await askSecret({ name, fixedName: !!name, forEnv: env, needsValue: true })
+    if (choice?.kind !== 'secret') return
+    const stored = choice.stored ?? []
+    chosen = { env: stored[0] ?? env, name: choice.name }
+    ui.toast(`Stored ${choice.name} in ${stored.join(', ')}`)
+  }
+  const newIn = $derived(view.declarable.includes(app.tree?.selected ?? '') ? (app.tree?.selected ?? '') : (view.declarable[0] ?? ''))
 
   // One secret at a time is shown, only for a moment: it is hidden again after REVEAL_MS, when the window loses
   // focus or hides, and when this page goes. The value lives in this variable and nowhere else.
@@ -111,35 +115,6 @@
     ui.toast('Copied. The clipboard is cleared in 30 seconds.')
   }
 
-  async function store(env: string, name: string) {
-    if (!value) return
-    // The typed value stays in the box when the vault refuses it.
-    if (await reported((async () => { await PassphraseService.Unlock(); await SecretsService.Set(env, name, value) })(), ui.toast, `Stored ${name} in ${env}`)) {
-      value = ''
-      replacing = false
-    }
-  }
-
-  // A new secret: declared in the environment's file and given its value in one step.
-  let adding = $state(false)
-  let fresh = $state({ name: '', env: '', value: '' })
-  const freshEnv = $derived(fresh.env || view.declarable[0] || '')
-  async function addSecret() {
-    const { name, value: v } = fresh
-    if (!name || !v || !freshEnv) return
-    try {
-      await PassphraseService.Unlock()
-      const problem = await SecretsService.Declare(freshEnv, name, v)
-      if (problem) return ui.toast(problem, 'error')
-      ui.toast(`Stored ${name} in ${freshEnv}`)
-      chosen = { env: freshEnv, name }
-      fresh = { name: '', env: '', value: '' }
-      adding = false
-    } catch (e) {
-      ui.toast(errorText(e), 'error')
-    }
-  }
-
   const hideWhenAway = () => document.visibilityState === 'hidden' && hide()
   onDestroy(hide)
 
@@ -167,25 +142,10 @@
         <Pill tone="var(--fail)" icon="alert">{missingCount} missing</Pill>
       </Button>
     {/if}
-    <Button variant="primary" disabled={!view.declarable.length} aria-expanded={adding} onclick={() => (adding = !adding)}><Icon name="plus" size="sm" />New secret</Button>
+    <Button variant="primary" disabled={!view.declarable.length} onclick={() => void keep(newIn)}><Icon name="plus" size="sm" />New secret</Button>
   {/snippet}
 
   {#if view.error}<p class="banner bad" role="alert">{view.error}</p>{/if}
-
-  {#if adding}
-    <form class="card" style:--edge="var(--c-amber)" onsubmit={(e) => { e.preventDefault(); void addSecret() }}>
-      <h3>New secret</h3>
-      <div class="grid3">
-        <label>Name<input class="mono" value={fresh.name} placeholder="api_key" oninput={(e) => (fresh.name = e.currentTarget.value)} /></label>
-        <label>Environment<Dropdown title="Environment" options={view.declarable.map((e) => ({ value: e, label: e }))} value={freshEnv} onpick={(v) => (fresh.env = v)} /></label>
-        <label>Value<input type="password" autocomplete="off" value={fresh.value} oninput={(e) => (fresh.value = e.currentTarget.value)} /></label>
-      </div>
-      <div class="row end">
-        <Button type="button" variant="ghost" onclick={() => ((adding = false), (fresh = { name: '', env: '', value: '' }))}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!fresh.name || !fresh.value}>Store</Button>
-      </div>
-    </form>
-  {/if}
 
   {#if load.status === 'error'}
     <p class="banner bad" role="alert">Could not load the secrets: {load.error} <Button small onclick={start}>Try again</Button></p>
@@ -237,7 +197,7 @@
 
     {#if picked}
       {@const open = shown?.id === key(picked.env, picked.name)}
-      <form class="card row between" style:--edge="var(--c-blue)" onsubmit={(e) => { e.preventDefault(); void store(picked.env, picked.name) }}>
+      <div class="card row between" style:--edge="var(--c-blue)">
         <div class="row grow">
           <Tile icon="keyround" tone="var(--c-amber)" size={34} />
           <div class="grow">
@@ -246,11 +206,8 @@
             {#if open}
               <!-- Read only, so it cannot be mistaken for a new value. -->
               <TextInput readonly mono value={shown?.value ?? ''} label="Stored value of {picked.name}" />
-            {:else if picked.state === 'missing' || replacing}
-              <span class="row">
-                <TextInput type="password" label="Value of {picked.name}" placeholder={replacing ? 'the new value' : 'value'} bind:value={() => value ?? '', (v) => (value = v)} />
-                <HiddenChars {value} onclean={(t) => (value = t)} />
-              </span>
+            {:else if picked.state === 'missing'}
+              <small>No value yet.</small>
             {:else if picked.state === 'overridden'}
               <small>An environment variable provides this value, and wins over the vault.</small>
             {:else}
@@ -260,21 +217,20 @@
           </div>
         </div>
         <div class="row">
-          {#if picked.state === 'missing' || replacing}
-            {#if replacing}<Button type="button" variant="ghost" onclick={() => ((replacing = false), (value = ''))}>Cancel</Button>{/if}
-            <Button type="submit" variant="primary" disabled={!value}>Store</Button>
+          {#if picked.state === 'missing'}
+            <Button type="button" variant="primary" onclick={() => void keep(picked.env, picked.name)}>Set value…</Button>
           {:else if picked.state === 'stored'}
             {#if open}
               <Button type="button" title="Copy the value; the clipboard is cleared after 30 seconds" onclick={copySecret}><Icon name="copy" size="sm" />Copy</Button>
               <Button type="button" onclick={hide}>Hide</Button>
             {:else}
               <Button type="button" title="Show the stored value for a few seconds" onclick={() => reveal(picked.env, picked.name)}><Icon name="eye" size="sm" />Show for {REVEAL_MS / 1000} s</Button>
-              <Button type="button" variant="ghost" onclick={() => (hide(), (replacing = true))}>Replace</Button>
+              <Button type="button" variant="ghost" onclick={() => (hide(), void keep(picked.env, picked.name))}>Replace…</Button>
             {/if}
             <Button type="button" variant="danger" onclick={() => remove(picked.env, picked.name)}><Icon name="trash" size="sm" />Remove</Button>
           {/if}
         </div>
-      </form>
+      </div>
     {/if}
   {/if}
 

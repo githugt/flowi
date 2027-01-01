@@ -4,11 +4,10 @@
   // secret ({{secret.slack_hook}}), so the file the collection is shared by holds no credential.
   import { onMount } from 'svelte'
   import { live } from '$lib/app/live'
-  import { debounced } from '$lib/app/debounce'
   import { DestinationsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from '$lib/app/ui.svelte'
   import {
-    destinationDraft, draftChanged, draftToRow, fieldsOf, newRow, testText, validName, withKind, withoutRow, withRow,
+    destinationDraft, draftChanged, draftToRow, fieldsOf, headerLines, withField, newRow, testText, validName, withKind, withoutRow, withRow,
     type DestinationDraft,
   } from '$lib/collection/destinations'
   import Button from '../ui/Button.svelte'
@@ -18,6 +17,8 @@
   import Pill from '../display/Pill.svelte'
   import Tile from '../display/Tile.svelte'
   import ToolPage from '../display/ToolPage.svelte'
+  import SecretNote from '../ui/SecretNote.svelte'
+  import { askSecret } from '$lib/secrets/ask.svelte'
   import type { Destination, DestinationScope, DestinationsView } from '$lib/app/types'
 
   // The mark and colour of each kind, so Slack and PagerDuty are told apart at a glance.
@@ -31,12 +32,6 @@
     request: { icon: 'send', tone: 'var(--c-amber)' },
   }
   const look = (kind: string) => LOOKS[kind] ?? { icon: 'bell', tone: 'var(--muted)' }
-  const SECRETS: Record<string, { word: string; tone: string; icon: string }> = {
-    found: { word: 'secret found', tone: 'var(--c-green)', icon: 'check' },
-    unset: { word: 'secret has no value', tone: 'var(--c-amber)', icon: 'alert' },
-    unknown: { word: 'no such secret', tone: 'var(--fail)', icon: 'alert' },
-  }
-
   let view = $state<DestinationsView>({ scopes: [], kinds: [], severities: [] })
   let arrived = $state(false)
   onMount(() => live<DestinationsView>('destinations', () => DestinationsService.State(), (v) => ((view = v), (arrived = true))))
@@ -56,7 +51,7 @@
   const current = $derived(editing ? target?.destinations.find((d) => d.name === editing) : undefined)
   const fields = $derived(fieldsOf(view.kinds, draft.kind))
   const hint = $derived(view.kinds.find((k) => k.kind === draft.kind)?.hint ?? '')
-  const dirty = $derived(current ? draftChanged(current, draft, view.kinds) : !!(name || draft.url || draft.key || draft.request || draft.description))
+  const dirty = $derived(current ? draftChanged(current, draft, view.kinds) : !!(name || draft.url || draft.headers || draft.key || draft.request || draft.description))
   const taken = $derived(!editing && !!target?.destinations.some((d) => d.name === name.trim()))
   const ready = $derived(!!target && (!!current || (validName(name) && !taken)))
 
@@ -125,10 +120,23 @@
     return send(false)
   }
 
+  // A credential typed in plain is asked about before it is written: kept as a secret unless the person says
+  // otherwise. False when a question was closed without an answer, and then nothing is saved.
+  async function settleSecrets(scope: string, row: Destination): Promise<boolean> {
+    for (const p of (await DestinationsService.PlainSecrets(scope, draftToRow(row, draft, view.kinds))) ?? []) {
+      const choice = await askSecret({ use: p.use, prefix: p.prefix, name: p.suggested, value: p.literal, plainIn: 'flowi.yaml' })
+      if (!choice) return false
+      if (choice.kind === 'secret') draft = withField(draft, p.id, choice.reference)
+      else if (choice.value !== p.literal) draft = withField(draft, p.id, p.prefix + choice.value)
+    }
+    return true
+  }
+
   async function save(andTest: boolean): Promise<boolean> {
     const s = target
     if (!s || !ready) return false
     const row = current ?? newRow(name, draft.kind)
+    if (!(await settleSecrets(s.scope, row))) return false
     const next = draftToRow(row, draft, view.kinds)
     const rows = current ? withRow(s.destinations, row.name, next) : [...s.destinations, next]
     return write(s, rows, `${current ? 'Saved' : 'Added'} ${row.name}`, () => {
@@ -162,18 +170,6 @@
       tests[key] = { busy: false, sent: false, text: String((e as Error)?.message ?? e).replace(/^Error: /, '') }
     }
   }
-
-  // Whether the secret the address or key reads exists, asked as it is typed.
-  let secret = $state('')
-  const reads = $derived(fields.includes('key') ? draft.key : fields.includes('url') ? draft.url : '')
-  const askSecret = debounced(async (value: string) => {
-    const state = await DestinationsService.SecretState(value)
-    if (value === reads) secret = state
-  }, 200)
-  $effect(() => {
-    if (!reads) secret = ''
-    else askSecret(reads)
-  })
 
   const flowsText = (d: Destination) => (d.flows ? `${d.flows} ${d.flows === 1 ? 'flow reports' : 'flows report'} here` : 'Not used yet')
   const requestOptions = (s: DestinationScope, value: string) => [
@@ -214,11 +210,20 @@
             <span class="input">
               <input class="bare mono" value={usesKey ? draft.key : draft.url} placeholder={usesKey ? '{{secret.pagerduty_key}}' : '{{secret.slack_hook}}'} title={hint}
                 oninput={(e) => (usesKey ? (draft.key = e.currentTarget.value) : (draft.url = e.currentTarget.value))} />
-              {#if SECRETS[secret]}<Pill tone={SECRETS[secret].tone} icon={SECRETS[secret].icon}>{SECRETS[secret].word}</Pill>{/if}
             </span>
           </label>
         {/if}
       </div>
+      {#if !fields.includes('request')}
+        {@const id = fields.includes('key') ? 'key' : 'url'}
+        <SecretNote value={id === 'key' ? draft.key : draft.url} field={id === 'key' ? 'key' : 'hook'} context={name} plainIn="flowi.yaml" onchange={(v) => (draft = withField(draft, id, v))} />
+      {/if}
+      {#if fields.includes('headers')}
+        <label>Headers (optional, one Name: value per line)<textarea class="mono" rows="2" spellcheck="false" value={draft.headers} placeholder={'Authorization: Bearer {{secret.hook_token}}'} title={'Sent with the post. A token or key is asked about when you save.'} oninput={(e) => (draft.headers = e.currentTarget.value)}></textarea></label>
+        {#each headerLines(draft.headers) as h (h.name)}
+          <div class="header"><span class="mono">{h.name}</span><SecretNote value={h.value} field={h.name} named context={name} use="Header {h.name}" plainIn="flowi.yaml" onchange={(v) => (draft = withField(draft, `header:${h.name}`, v))} /></div>
+        {/each}
+      {/if}
       {#if current?.note}<p class="banner bad" role="note">{current.note}</p>{/if}
       {#if taken}<p class="banner bad" role="alert">There is already a destination called {name.trim()} here.</p>{/if}
       {#if !current && name && !validName(name)}<p class="banner bad" role="alert">A name is letters, digits, - and _.</p>{/if}
@@ -275,6 +280,7 @@
 </ToolPage>
 
 <style>
+  .header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
   .input { display: flex; align-items: center; gap: var(--sp-2); }
   .input .bare { flex: 1; border: 0; background: none; padding: 0; height: auto; box-shadow: none; }
 </style>

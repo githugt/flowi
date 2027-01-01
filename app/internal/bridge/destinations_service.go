@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,7 @@ type DestinationView struct {
 	Description string   `json:"description"`
 	Kind        string   `json:"kind"`
 	URL         string   `json:"url"`
+	Headers     string   `json:"headers"` // a webhook's, one "Name: value" line each
 	Key         string   `json:"key"`
 	Request     string   `json:"request"`
 	Severity    string   `json:"severity"`
@@ -127,16 +129,20 @@ func (s *DestinationsService) view() DestinationsView {
 
 func destinationView(d model.Destination, uses []string) DestinationView {
 	return DestinationView{
-		Name: d.Name, Description: d.Description, Kind: d.Kind, URL: d.URL, Key: d.Key, Request: d.Request, Severity: d.Severity,
+		Name: d.Name, Description: d.Description, Kind: d.Kind, URL: d.URL, Headers: vm.FormatHeaders(d.Headers), Key: d.Key, Request: d.Request, Severity: d.Severity,
 		Uses: nonNil(uses), Note: vm.DestinationNote(d),
 	}
 }
 
-func destinationOf(v DestinationView) model.Destination {
-	return model.Destination{
-		Name: strings.TrimSpace(v.Name), Description: v.Description, Kind: v.Kind, URL: strings.TrimSpace(v.URL),
-		Key: strings.TrimSpace(v.Key), Request: strings.TrimSpace(v.Request), Severity: v.Severity,
+func destinationOf(v DestinationView) (model.Destination, error) {
+	headers, err := vm.ParseHeaders(v.Headers)
+	if err != nil {
+		return model.Destination{}, fmt.Errorf("%s: %w", strings.TrimSpace(v.Name), err)
 	}
+	return model.Destination{
+		Name: strings.TrimSpace(v.Name), Description: v.Description, Kind: v.Kind, URL: strings.TrimSpace(v.URL), Headers: headers,
+		Key: strings.TrimSpace(v.Key), Request: strings.TrimSpace(v.Request), Severity: v.Severity,
+	}, nil
 }
 
 // Save replaces the destinations of a collection with rows. One that cannot be used is refused with the reason.
@@ -147,7 +153,11 @@ func (s *DestinationsService) Save(scope string, rows []DestinationView, dropCom
 	}
 	dests := make([]model.Destination, 0, len(rows))
 	for _, r := range rows {
-		dests = append(dests, destinationOf(r))
+		d, err := destinationOf(r)
+		if err != nil {
+			return false, fmt.Errorf("saving the destinations: %w", err)
+		}
+		dests = append(dests, d)
 	}
 	err = s.app.destinations.SetDestinations(model.ID(scope), dests, flowi.SaveOptions{DropComments: dropComments})
 	if vm.IsDropsComments(err) {
@@ -159,7 +169,8 @@ func (s *DestinationsService) Save(scope string, rows []DestinationView, dropCom
 	return false, nil
 }
 
-// Test sends one sample message to the destination called name, reading its address and key as a run would. The sample
+// Test sends one sample message to the destination called name, reading its address and key as a run would, in the
+// environment in use. The sample
 // says a run passed, so an incident service closes an incident and never opens one: a test pages nobody.
 func (s *DestinationsService) Test(scope, name string) DestinationTestView {
 	if s.app.destinations == nil {
@@ -167,7 +178,9 @@ func (s *DestinationsService) Test(scope, name string) DestinationTestView {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
-	got, err := s.app.destinations.TestDestination(ctx, model.ID(scope), name, "")
+	var env string
+	s.app.actor.Do(func() { env = s.app.workspace.SelectedEnv() })
+	got, err := s.app.destinations.TestDestination(ctx, model.ID(scope), name, env)
 	out := DestinationTestView{Sent: got.Sent, Problem: got.Problem}
 	if err != nil {
 		out = DestinationTestView{Problem: vm.ErrorText(err)}
@@ -176,14 +189,26 @@ func (s *DestinationsService) Test(scope, name string) DestinationTestView {
 	return out
 }
 
-// SecretState says how the secret a typed address or key reads stands: "found", "unset", "unknown", or "" when it reads
-// none or the secrets cannot be listed.
-func (s *DestinationsService) SecretState(value string) string {
-	secrets, err := s.app.backend.Secrets()
+// PlainSecrets lists the credentials typed into row that the destination it edits does not hold already, for the
+// picker to ask about before they are written into flowi.yaml.
+func (s *DestinationsService) PlainSecrets(scope string, row DestinationView) []PlainSecretView {
+	out := []PlainSecretView{}
+	draft, err := destinationOf(row)
 	if err != nil {
-		return ""
+		return out // saving says what is wrong with the row
 	}
-	return vm.SecretRefState(value, secrets)
+	var saved model.Destination
+	s.app.actor.Do(func() {
+		for _, c := range s.app.workspace.Collections() {
+			if string(c.Manifest.ID) == scope {
+				saved, _ = c.Manifest.Destination(draft.Name)
+			}
+		}
+	})
+	for _, p := range vm.DestinationPlainSecrets(draft, saved) {
+		out = append(out, PlainSecretView{ID: p.ID, Field: p.Field, Use: p.Use, Prefix: p.Prefix, Literal: p.Literal, Suggested: vm.SuggestSecretName(draft.Name, p.Field)})
+	}
+	return out
 }
 
 // remember keeps how a test went against the destination as it was tested, and sends the screen the result.
@@ -207,7 +232,7 @@ func (s *DestinationsService) lastTest(collection model.ID, d model.Destination)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, ok := s.tested[string(collection)+"/"+d.Name]
-	if !ok || t.of != d {
+	if !ok || !reflect.DeepEqual(t.of, d) {
 		return nil
 	}
 	went := t.went

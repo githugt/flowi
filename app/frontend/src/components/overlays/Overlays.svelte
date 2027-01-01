@@ -37,6 +37,7 @@
   import PlaceDialog from '../dialogs/PlaceDialog.svelte'
   import SaveDuplicateDialog from '../dialogs/SaveDuplicateDialog.svelte'
   import SignInDialog from '../dialogs/SignInDialog.svelte'
+  import SecretPicker from '../dialogs/SecretPicker.svelte'
   import Dropdown from '../ui/Dropdown.svelte'
   import { protocolVerb } from '$lib/ui/verbs'
   import { ui } from '$lib/app/ui.svelte'
@@ -143,6 +144,7 @@
 <PlaceDialog />
 <SaveDuplicateDialog />
 <SignInDialog />
+<SecretPicker />
 
 <ApprovalDialog />
 <CommandPalette />

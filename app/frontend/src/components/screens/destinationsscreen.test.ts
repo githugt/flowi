@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fake } from '$lib/testing/fakewails'
+import { secretAsk } from '$lib/secrets/ask.svelte'
 import type { DestinationsView } from '$lib/app/types'
 import DestinationsScreen from './DestinationsScreen.svelte'
 
@@ -11,9 +12,10 @@ vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async 
 const kinds = [
   { kind: 'slack', label: 'Slack', short: 'Slack', hint: 'An incoming webhook address.', fields: ['url'], opens: false },
   { kind: 'pagerduty', label: 'PagerDuty', short: 'PagerDuty', hint: 'The routing key of an integration.', fields: ['key', 'severity', 'url'], opens: true },
+  { kind: 'webhook', label: 'Webhook', short: 'Webhook', hint: 'Any address.', fields: ['url', 'headers'], opens: false },
   { kind: 'request', label: 'A saved request', short: 'Saved request', hint: 'Sends a request of this collection.', fields: ['request'], opens: false },
 ]
-const team = { name: 'team-chat', description: 'The alerts channel', kind: 'slack', url: '{{secret.slack_hook}}', key: '', request: '', severity: '', uses: ['checkout (Tell the team)'], note: '', flows: 1, lastTest: null }
+const team = { name: 'team-chat', description: 'The alerts channel', kind: 'slack', url: '{{secret.slack_hook}}', headers: '', key: '', request: '', severity: '', uses: ['checkout (Tell the team)'], note: '', flows: 1, lastTest: null }
 const view = (destinations = [team]): DestinationsView => ({
   scopes: [{ scope: 'C1', label: 'Demo shop', destinations, requests: ['orders/create'] }],
   kinds,
@@ -85,6 +87,21 @@ describe('the Destinations screen', () => {
     expect(drop).toBe(false)
   })
 
+  // Before: a webhook had only an address, so a receiver that asks for a token could not be used.
+  it('asks a webhook for headers and no other kind, and saves what is typed', async () => {
+    await listed()
+    expect(screen.queryByRole('textbox', { name: /^Headers/ })).toBeNull()
+
+    await fireEvent.click(button(/^Webhook$/))
+    await fireEvent.input(nameField(), { target: { value: 'own' } })
+    await fireEvent.input(screen.getByRole('textbox', { name: /^Headers/ }), { target: { value: 'Authorization: Bearer {{secret.hook}}' } })
+    await fireEvent.click(button('Save'))
+
+    await waitFor(() => expect(fake.callsTo('DestinationsService.Save')).toHaveLength(1))
+    const rows = fake.callsTo('DestinationsService.Save')[0][1] as { name: string; headers: string }[]
+    expect(rows.at(-1)).toMatchObject({ name: 'own', headers: 'Authorization: Bearer {{secret.hook}}' })
+  })
+
   it('keeps the form, and what was typed, when Go refuses the new destination', async () => {
     fake.answer('DestinationsService.Save', () => Promise.reject(new Error('this kind needs an address')))
     const address = await addOncall()
@@ -110,14 +127,43 @@ describe('the Destinations screen', () => {
     expect(screen.getByPlaceholderText('{{secret.pagerduty_key}}')).toBeTruthy()
   })
 
-  it('says whether the secret an address reads exists', async () => {
-    // Before: a mistyped secret name showed only when a report failed to send.
-    fake.answer('DestinationsService.SecretState', (value) => (value === '{{secret.typo}}' ? 'unknown' : 'found'))
+  // Before: nothing said whether a typed address was saved as it is or read from a secret, or where that had a value.
+  it('says under a credential field whether it is plain text or a secret, and which environments hold it', async () => {
+    fake.answer('SecretsService.Field', (_name, value) =>
+      value === '{{secret.oncall_hook}}'
+        ? { kind: 'secret', prefix: '', literal: '', name: 'oncall_hook', places: [{ environment: 'local', colour: '', state: 'stored' }, { environment: 'prod', colour: '', state: 'absent' }] }
+        : { kind: 'plain', prefix: '', literal: value, name: '', places: [] },
+    )
     const address = await addOncall()
 
-    await fireEvent.input(address, { target: { value: '{{secret.typo}}' } })
+    await fireEvent.input(address, { target: { value: 'fake-hook' } })
+    await waitFor(() => expect(screen.getByText('Plain text: saved in flowi.yaml as typed.')).toBeTruthy())
+    await fireEvent.input(address, { target: { value: '{{secret.oncall_hook}}' } })
 
-    await waitFor(() => expect(screen.getByText('no such secret')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTitle('prod: no value')).toBeTruthy())
+    expect(screen.getByTitle('local: has a value')).toBeTruthy()
+  })
+
+  // Before: Save wrote a typed hook into flowi.yaml and only a note afterwards said it should be a secret.
+  it('asks about a typed credential before saving, and saves nothing when the question is closed', async () => {
+    fake.answer('DestinationsService.PlainSecrets', () => [{ id: 'url', field: 'hook', use: 'The address of destination oncall', prefix: '', literal: 'fake-hook', suggested: 'oncall_hook' }])
+    const address = await addOncall()
+    await fireEvent.input(address, { target: { value: 'fake-hook' } })
+
+    await fireEvent.click(button('Save'))
+    await waitFor(() => expect(secretAsk.current).toBeTruthy())
+    expect(secretAsk.current).toMatchObject({ name: 'oncall_hook', value: 'fake-hook', plainIn: 'flowi.yaml' })
+    secretAsk.current!.done(null)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(fake.callsTo('DestinationsService.Save')).toHaveLength(0)
+
+    await fireEvent.click(button('Save'))
+    await waitFor(() => expect(secretAsk.current).toBeTruthy())
+    secretAsk.current!.done({ kind: 'secret', name: 'oncall_hook', reference: '{{secret.oncall_hook}}' })
+
+    await waitFor(() => expect(fake.callsTo('DestinationsService.Save')).toHaveLength(1))
+    const rows = fake.callsTo('DestinationsService.Save')[0][1] as { url: string }[]
+    expect(rows.at(-1)!.url).toBe('{{secret.oncall_hook}}')
   })
 
   it('tests what is saved and says how it went, with the problem when it did not work', async () => {

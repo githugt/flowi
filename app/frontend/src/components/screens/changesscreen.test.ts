@@ -96,15 +96,15 @@ describe('the Changes screen', () => {
     )
     const { container } = render(ChangesScreen, { node: 'screen:changes:C-demo' })
     const files = await screen.findByRole('group', { name: 'Changed files' })
-    expect(container.querySelector('h2')?.textContent).toContain('orders/create')
+    expect(container.querySelector('h3')?.textContent).toContain('orders/create')
 
     await fireEvent.click(within(files).getByRole('button', { name: /login/ }))
 
-    expect(container.querySelector('h2')?.textContent).toContain('login')
+    expect(container.querySelector('h3')?.textContent).toContain('login')
     expect(within(files).getByRole('button', { name: /login/ }).getAttribute('aria-current')).toBe('true')
     await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     await waitFor(() => expect(fake.callsTo('CollectionService.Changes').length).toBe(2))
-    expect(container.querySelector('h2')?.textContent).toContain('login')
+    expect(container.querySelector('h3')?.textContent).toContain('login')
   })
 
   it('never offers to commit, stage, revert or switch', async () => {

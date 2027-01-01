@@ -16,6 +16,19 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
+ * PlainSecrets lists the credentials typed into row that the destination it edits does not hold already, for the
+ * picker to ask about before they are written into flowi.yaml.
+ * @param {string} scope
+ * @param {$models.DestinationView} row
+ * @returns {$CancellablePromise<$models.PlainSecretView[]>}
+ */
+export function PlainSecrets(scope, row) {
+    return $Call.ByID(2412340151, scope, row).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * Save replaces the destinations of a collection with rows. One that cannot be used is refused with the reason.
  * needsConfirm is true when flowi.yaml has comments that writing would drop: ask, then call again with dropComments.
  * @param {string} scope
@@ -28,27 +41,18 @@ export function Save(scope, rows, dropComments) {
 }
 
 /**
- * SecretState says how the secret a typed address or key reads stands: "found", "unset", "unknown", or "" when it reads
- * none or the secrets cannot be listed.
- * @param {string} value
- * @returns {$CancellablePromise<string>}
- */
-export function SecretState(value) {
-    return $Call.ByID(2957475399, value);
-}
-
-/**
  * State is every destination; it arrives again as the "destinations" event when the workspace reloads.
  * @returns {$CancellablePromise<$models.DestinationsView>}
  */
 export function State() {
     return $Call.ByID(1391966295).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
 }
 
 /**
- * Test sends one sample message to the destination called name, reading its address and key as a run would. The sample
+ * Test sends one sample message to the destination called name, reading its address and key as a run would, in the
+ * environment in use. The sample
  * says a run passed, so an incident service closes an incident and never opens one: a test pages nobody.
  * @param {string} scope
  * @param {string} name
@@ -56,10 +60,12 @@ export function State() {
  */
 export function Test(scope, name) {
     return $Call.ByID(1823606162, scope, name).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType3($result);
     }));
 }
 
 // Private type creation functions
-const $$createType0 = $models.DestinationsView.createFrom;
-const $$createType1 = $models.DestinationTestView.createFrom;
+const $$createType0 = $models.PlainSecretView.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.DestinationsView.createFrom;
+const $$createType3 = $models.DestinationTestView.createFrom;

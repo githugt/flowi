@@ -22,6 +22,7 @@ type memoryDestinations struct {
 	opts   flowi.SaveOptions
 	err    error
 	tested flowi.DestinationTest
+	env    string // the environment the last test was sent in
 }
 
 func (m *memoryDestinations) SetDestinations(id model.ID, d []model.Destination, o flowi.SaveOptions) error {
@@ -32,7 +33,8 @@ func (m *memoryDestinations) SetDestinations(id model.ID, d []model.Destination,
 	return m.err
 }
 
-func (m *memoryDestinations) TestDestination(_ context.Context, _ model.ID, _, _ string) (flowi.DestinationTest, error) {
+func (m *memoryDestinations) TestDestination(_ context.Context, _ model.ID, _, env string) (flowi.DestinationTest, error) {
+	m.env = env
 	return m.tested, m.err
 }
 
@@ -123,6 +125,20 @@ func TestDestinationsService_Test_Given_a_send_that_was_refused_Then_the_problem
 	}
 }
 
+// Before: Test read secrets in no environment, so a destination whose address or header is a secret stored for the
+// environment in use said the secret was undefined.
+func TestDestinationsService_Test_Given_a_selected_environment_Then_the_message_is_sent_in_it(t *testing.T) {
+	mem := &memoryDestinations{tested: flowi.DestinationTest{Sent: true}}
+	app := destinationsFixture(t, mem)
+	app.Workspace().SelectEnvironment("staging")
+
+	app.Destinations().Test("C1", "on-call")
+
+	if mem.env != "staging" {
+		t.Fatalf("env %q", mem.env)
+	}
+}
+
 func TestDestinationsService_Given_an_app_built_without_destinations_Then_saving_and_testing_say_so_instead_of_panicking(t *testing.T) {
 	app := bridge.NewApp(&vmtest.Backend{Cols: []model.Collection{vmtest.SampleCollection()}}, bridge.NewInlineActor(), (&published{}).emit)
 	app.Start(t.Context())
@@ -144,5 +160,24 @@ func TestDestinationsService_Test_Given_a_test_was_sent_When_the_screen_is_read_
 
 	if rows[0].LastTest == nil || !rows[0].LastTest.Sent || rows[1].LastTest != nil || rows[0].Flows != 1 {
 		t.Errorf("rows %+v", rows)
+	}
+}
+
+// Before: a webhook had an address and nothing else, so a token its receiver asks for could not be given.
+func TestDestinationsService_Save_Given_headers_as_lines_Then_the_library_gets_them_and_a_bad_line_saves_nothing(t *testing.T) {
+	mem := &memoryDestinations{}
+	app := destinationsFixture(t, mem)
+	row := bridge.DestinationView{Name: "own", Kind: "webhook", URL: "https://ci.example/hook", Headers: "Authorization: Bearer {{secret.hook}}"}
+
+	_, err := app.Destinations().Save("C1", []bridge.DestinationView{row}, false)
+	row.Headers = "fake-token"
+	_, bad := app.Destinations().Save("C1", []bridge.DestinationView{row}, false)
+
+	got := mem.saved["C1"]
+	if err != nil || len(got) != 1 || len(got[0].Headers) != 1 || got[0].Headers[0] != (model.KeyValue{Key: "Authorization", Value: "Bearer {{secret.hook}}"}) {
+		t.Fatalf("saved %+v, %v", got, err)
+	}
+	if bad == nil || !strings.Contains(bad.Error(), "own: header line 1") {
+		t.Fatalf("bad line: %v", bad)
 	}
 }

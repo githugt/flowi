@@ -1,6 +1,8 @@
 // The screens that open as tabs: the sidebar's tool rail, the window's menu and the tab strip all
 // name and draw them from this list.
 
+import { changesCollection } from '$lib/collection/changes'
+
 /**
  * The five areas the tools are grouped into, in the order every list shows them: the rail, the window menu, the native menu
  * and the command palette use these names and no others.
@@ -62,5 +64,7 @@ export const screensOf = (area: Area, all: Screen[] = screens): Screen[] => all.
 /** What a tool says on hover: its area, then its name, as the menus and the palette name it. */
 export const areaTitle = (s: Screen): string => (s.area ? `${s.area}: ${s.title}` : s.title)
 
-/** The icon in front of a tab's name when it is not a request or flow: a screen's own, or a notebook's page. */
-export const tabIconOf = (node: string): string | undefined => screenOf(node)?.icon ?? (node.startsWith('notebook:') ? 'docs' : undefined)
+/** The icon in front of a tab's name when it is not a request or flow: a screen's own, a notebook's page, or the
+ * comparison of a Changes tab. */
+export const tabIconOf = (node: string): string | undefined =>
+  screenOf(node)?.icon ?? (node.startsWith('notebook:') ? 'docs' : changesCollection(node) ? 'compare' : undefined)

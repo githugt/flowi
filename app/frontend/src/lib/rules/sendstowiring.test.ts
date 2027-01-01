@@ -62,7 +62,7 @@ describe('variables you can see', () => {
     const card = (await import('../../components/env/VariableCard.svelte?raw')).default as string
 
     expect(card).toContain('RequestService.VariableCard(expr)')
-    expect(card).toContain('SecretsService.Declare(card.environment, card.name, typed)')
+    expect(card).toContain('askSecret({ use: expr, name, fixedName: true, value, forEnv: environment, needsValue: true })')
     expect(card).toContain('RequestService.SetVariable(card.environment, card.name, typed)')
     expect(card).toContain('CollectionService.PlanChain(')
     expect(card).toContain('buildChain(reach')

@@ -7,7 +7,9 @@
   import { onMount } from 'svelte'
   import { live } from '$lib/app/live'
   import { debounced } from '$lib/app/debounce'
-  import { ConnectionsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { AuthsService, ConnectionsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { app } from '$lib/app/app.svelte'
+  import { wantedAuth } from '$lib/auth/focus.svelte'
   import { ui } from '$lib/app/ui.svelte'
   import { connectionDraft, draftChanged, draftToRow, newRow, withRow, withoutRow, type ConnectionDraft } from '$lib/request/connections'
   import Button from '../ui/Button.svelte'
@@ -108,6 +110,51 @@
   const current = $derived(opened ? view.scopes.find((s) => s.scope === opened!.scope)?.connections.find((c) => c.name === opened!.name) : undefined)
   const dirty = $derived(!!current && draftChanged(current, draft))
 
+  // The kinds of authentication that can be made from here.
+  let schemes = $state<{ id: string; label: string }[]>([])
+  onMount(() => {
+    void AuthsService.State().then((a) => (schemes = a?.schemes ?? []))
+  })
+  const NEW = 'new:'
+  const authOptions = (s: ConnectionScope) => [
+    { value: '', label: 'None' },
+    ...[...new Set([...s.auths, draft.auth].filter(Boolean))].map((a) => ({ value: a, label: a })),
+    ...(schemes.length ? [{ value: '', label: '', separator: true }] : []),
+    ...schemes.map((x) => ({ value: NEW + x.id, label: `New: ${x.label}` })),
+  ]
+  const collections = $derived(view.scopes.filter((s) => s.scope !== 'workspace'))
+
+  // Before: only authentications that already existed could be picked, with no way to make one from here.
+  function pickAuth(s: ConnectionScope, c: NamedConnection, value: string) {
+    if (!value.startsWith(NEW)) return void (draft.auth = value)
+    const scheme = value.slice(NEW.length)
+    // A connection of the workspace is in no collection, and an authentication lives in one.
+    const ask = s.scope === 'workspace' && collections.length > 1
+    ui.prompt({
+      title: `New ${schemes.find((x) => x.id === scheme)?.label ?? ''} authentication`,
+      label: 'Name (requests use it by this name)',
+      initial: c.name,
+      select: ask ? { label: 'In the collection', options: collections.map((x) => ({ id: x.scope, label: x.label })) } : undefined,
+      done: async (typed, _protocol, collection) => {
+        const name = typed.trim()
+        const into = s.scope === 'workspace' ? collection || collections[0]?.scope : s.scope
+        if (!into) throw new Error('Open a collection first: an authentication is kept in one.')
+        await AuthsService.Create(into, name, scheme)
+        draft.auth = name
+        view = await ConnectionsService.State()
+      },
+    })
+  }
+
+  // The connection is saved first, so nothing typed here is lost by looking at the authentication.
+  async function setUpAuth(s: ConnectionScope, c: NamedConnection) {
+    const name = draft.auth
+    const into = s.scope === 'workspace' ? collections.find((x) => x.auths.includes(name))?.scope : s.scope
+    if (dirty && !(await save(s, c))) return
+    if (into) wantedAuth.current = { collection: into, name }
+    app.openScreen('screen:auths', 'Authentications')
+  }
+
   function open(s: ConnectionScope, c: NamedConnection) {
     opened = { scope: s.scope, name: c.name }
     draft = connectionDraft(c)
@@ -156,8 +203,6 @@
       checking = false
     }
   }
-
-  const usesText = (c: NamedConnection) => (c.uses.length ? `${c.uses.length} ${c.uses.length === 1 ? 'request' : 'requests'}` : 'not used yet')
 </script>
 
 <ToolPage title="Connections" sub="Name a service once" tone="var(--c-purple)">
@@ -193,7 +238,11 @@
               <small>{c.protocol}{manyPlaces ? ` · ${scopeName(s)}` : ''}</small>
             </div>
           </div>
-          {#if reach}<Pill tone={REACH[reach.state].tone} icon={REACH[reach.state].icon} title={reach.detail}>{REACH[reach.state].word}</Pill>{/if}
+          <div class="row">
+            {#if c.uses.length}<Pill title={c.uses.join(', ')}>{c.uses.length} {c.uses.length === 1 ? 'request' : 'requests'}</Pill>{/if}
+            {#if reach}<Pill tone={REACH[reach.state].tone} icon={REACH[reach.state].icon} title={reach.detail}>{REACH[reach.state].word}</Pill>{/if}
+            <Button variant="ghost" aria-expanded={isOpen} onclick={() => edit(s, c)}>{isOpen ? 'Close' : 'Edit'}</Button>
+          </div>
         </div>
         {#if isOpen}
           <div class="grid2">
@@ -201,8 +250,9 @@
             <label>Description<input value={draft.description} oninput={(e) => (draft.description = e.currentTarget.value)} /></label>
           </div>
           <label>Signs in with (a request that has no authentication of its own)
-            <Dropdown title="Authentication" options={[{ value: '', label: 'None' }, ...[...new Set([...s.auths, draft.auth].filter(Boolean))].map((a) => ({ value: a, label: a }))]} value={draft.auth} onpick={(v) => (draft.auth = v)} />
+            <Dropdown title="Authentication" options={authOptions(s)} value={draft.auth} onpick={(v) => pickAuth(s, c, v)} />
           </label>
+          {#if draft.auth}<div><Button variant="link" onclick={() => setUpAuth(s, c)}>Set up {draft.auth} in Authentications…</Button></div>{/if}
           {#if c.uses.length}<p class="banner info">Changing the address rewrites the start of it in {c.uses.join(', ')}. An address typed over by hand is left alone.</p>{/if}
           <div class="row">
             <Button variant="primary" onclick={() => saveAndClose(s, c)}>Save</Button>
@@ -213,11 +263,6 @@
         {:else}
           <div class="addr mono" title={c.url}>{c.url}</div>
         {/if}
-        <div class="used">
-          <span class="bar"><i style:width="{Math.min(100, c.uses.length * 8)}%" style:background={look(c.kind).tone}></i></span>
-          <span class="muted small" title={c.uses.join(', ')}>{usesText(c)}</span>
-          <Button variant="ghost" aria-expanded={isOpen} onclick={() => edit(s, c)}>{isOpen ? 'Close' : 'Edit'}</Button>
-        </div>
       </article>
     {/each}
   </div>

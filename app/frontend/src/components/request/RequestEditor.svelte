@@ -92,8 +92,9 @@
   import EmptyState from '../display/EmptyState.svelte'
   import { protocolVerb } from '$lib/ui/verbs'
   import { sendNeedsConfirm } from '$lib/request/protect'
-  import { isFileDriver, moveServerPassword, serverHasPassword } from '$lib/request/dataset'
-  import { AuthsService, SecretsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { isFileDriver, serverHasPassword } from '$lib/request/dataset'
+  import { settleRequestSecrets } from '$lib/secrets/settle'
+  import { AuthsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   const PASSWORD_NOTE = "The password is saved in this request's file, which is often committed. Put it in a secret and write {{secret.name}} in its place."
   import { recognise } from '$lib/request/paste'
   import { setBodyText } from '$lib/response/bodyecho'
@@ -397,9 +398,9 @@
 
   const fail = (e: unknown) => ui.toast(errorText(e), 'error')
   // Writes the working copy over the saved version. With a scenario laid over it, that includes the overlay.
-  function saveVersion() {
-    const server = view.dataset?.block.Server ?? ''
-    if (view.kind === 'dataset' && !isFileDriver(view.dataset?.block.Driver ?? '') && serverHasPassword(server)) return askPasswordMove(server)
+  // A credential typed in plain is asked about first; a try-out request is asked when its place is chosen.
+  async function saveVersion() {
+    if (!view.inScratch && !(await settleRequestSecrets(node))) return
     askBreaking()
   }
 
@@ -423,30 +424,6 @@
     else RequestService.Save(node)
   }
 
-  // A password written in a connection URL would be saved in the request's file, often committed: offer to keep it
-  // in a secret of the selected environment instead. Not forced: "Save as is" saves it as it is.
-  function askPasswordMove(server: string) {
-    const envs = app.tree?.environments ?? []
-    if (!envs.length) {
-      ui.toast('The password is saved in the request file. To keep it in a secret, create an environment first (Environments in the sidebar), then save again.', 'error')
-      return askBreaking()
-    }
-    const selected = envs.includes(app.tree?.selected ?? '') ? (app.tree?.selected ?? '') : envs[0]
-    ui.unsaved(
-      'Password in the connection string',
-      `The password is saved in this request's file, which is often committed. Move it into a secret and write {{secret.name}} in its place?`,
-      () =>
-        ui.prompt({
-          title: 'Keep the password in a secret',
-          label: 'Name of the secret (its value is stored in the vault, never in a file)',
-          initial: 'db_password',
-          select: { label: 'For the environment', options: [selected, ...envs.filter((e) => e !== selected)].map((e) => ({ id: e, label: e })) },
-          done: (name, _protocol, env) => void moveToSecret(env || selected, name.trim(), server),
-        }),
-      askBreaking,
-      { save: 'Move to a secret…', discard: 'Save as is' },
-    )
-  }
   // The system's dialog picks the file or folder; the request keeps it relative to its collection when it lies inside.
   async function pickDataPath(folder: boolean) {
     try {
@@ -458,17 +435,6 @@
     }
   }
 
-  async function moveToSecret(env: string, name: string, server: string) {
-    const moved = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? moveServerPassword(server, name) : null
-    if (!moved) return ui.toast('A secret name is letters, digits and _, and starts with a letter or _.', 'error')
-    const problem = await SecretsService.Declare(env, name, moved.password)
-    if (problem) return ui.toast(problem, 'error')
-    const block = structuredClone($state.snapshot(view.dataset!.block))
-    block.Server = moved.server
-    await RequestService.SetDataset(node, block)
-    ui.toast(`The password is now the secret "${name}" of "${env}".`)
-    askBreaking()
-  }
   // Save (the button, ⌘S): with a scenario open, the edit belongs to the overlay.
   async function save() {
     await settleEdits() // Ctrl+S in a field that writes when it is left saves what is typed in it
@@ -599,6 +565,7 @@
 
   // A try-out request is kept by choosing where; its name starts from its name or its URL.
   async function saveTo(omit?: string) {
+    if (!(await settleRequestSecrets(node))) return
     ui.place = {
       omit,
       title: 'Save request',
@@ -974,12 +941,12 @@
             <DatasetSections {view} {section} />
           {:else if section === 'Params'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
-            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
               empty={{ tone: sectionTone('Params'), icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
           {:else if section === 'Headers'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             {@const sendHeaders = view.async && !view.async.headersAreConnection}
-            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
+            <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={sendHeaders ? (view.async?.block.Send?.Headers ?? null) : v.Headers} describe toggle={!sendHeaders} keyLabel="header" suggestKeys={view.kind === 'http' ? COMMON_HEADERS : []} valuesOf={headerValues} marks={sendHeaders ? {} : overlayMarks('header', v.Headers)} onchange={(r) => RequestService.SetRows(node, 'headers', r)}
               empty={{ tone: sectionTone('Headers'), starters: view.kind === 'http' && !view.async ? STARTER_HEADERS : [], icon: 'headers', title: `No ${headerWord(view.kind)}s`, hint: view.kind === 'grpc' ? 'Metadata travels with the call, the way headers do for HTTP. Credentials go in Auth.' : headersHint(view.async ? (sendHeaders ? 'send' : 'connect') : 'http'), add: `Add ${headerWord(view.kind)}` }} />
             {#if view.kind === 'http' && !view.async}
               {@const implicit = implicitHeaders({ body: v.Body, method: v.Method, subscription: view.graphql?.kind === 'subscription', headers: (v.Headers ?? []).filter((h) => !h.Disabled).map((h) => h.Key), hasAuth: ['bearer', 'basic', 'header'].includes(view.auth.kind) })}
@@ -1002,7 +969,7 @@
               {:else if view.bodyFormat === 'json' && bodyText.trim()}<p class="xmlnote">Valid JSON <Button type="button" variant="ghost" small onclick={beautifyBody}>Beautify</Button></p>{/if}
               </div>
             {:else if view.bodyKind === 'form' && !view.multipart}
-              <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
+              <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={v.Body.Form} onchange={(r) => RequestService.SetFormRows(node, r)}
                 empty={{ tone: sectionTone('Body'), icon: 'list', title: 'No form fields', hint: 'Each field is sent as name=value.', add: 'Add field' }} />
             {:else if view.bodyKind === 'form'}
               <PartsEditor parts={view.parts} onchange={(p) => RequestService.SetParts(node, p)} />
@@ -1030,7 +997,7 @@
                 <p class="muted-note">The request is sent with the collection's authentication {view.auth.use}. Its values are kept in one place: change them under Authentications.</p>
               {/if}
             {:else if isScheme}
-              <AuthFields fields={view.auth.fields} onparam={(name, t) => RequestService.SetAuthParam(node, name, t)} />
+              <AuthFields fields={view.auth.fields} plainIn="the request's file" context={app.find(node)?.label ?? ''} onparam={(name, t) => RequestService.SetAuthParam(node, name, t)} />
               <div class="keepauth">
                 <Button disabled={view.inScratch} title={view.inScratch ? 'Save the request into a collection first' : 'Keep this authentication under a name, so other requests can use it too. This request then uses it by name.'}
                   onclick={keepAuth}>Save as a named authentication…</Button>
@@ -1105,7 +1072,7 @@
             <OutcomesEditor outcomes={v.Outcomes} live={view.kind === 'http' ? resultTry(node) : null} ruleKind={view.kind === 'dataset' ? 'dataset' : view.kind === 'http' ? 'http' : 'message'} onchange={(rows) => RequestService.SetOutcomes(node, rows)} />
           {:else if section === 'Variables'}
             {#if v.Variables?.length}<p class="muted-note">Default values, read as {'{{name}}'} or {'{{vars.name}}'}; the environment's variable of the same name wins.</p>{/if}
-            <KVRows rows={v.Variables} describe onchange={(r) => RequestService.SetRows(node, 'variables', r)}
+            <KVRows plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={v.Variables} describe onchange={(r) => RequestService.SetRows(node, 'variables', r)}
               empty={{ tone: sectionTone('Variables'), icon: 'variables', title: 'No variables', hint: "Defaults read as {{name}}; the environment's variable of the same name wins.", add: 'Add variable' }} />
             {#key view.response?.at}<SavedValues {node} />{/key}
           {:else if section === 'Settings'}

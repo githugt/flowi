@@ -6,7 +6,7 @@ const kinds: DestinationKind[] = [
   { kind: 'slack', label: 'Slack', short: '', hint: '', fields: ['url'], opens: false },
   { kind: 'pagerduty', label: 'PagerDuty', short: '', hint: '', fields: ['key', 'severity', 'url'], opens: true },
 ]
-const team: Destination = { name: 'team', description: 'Chat', kind: 'slack', url: '{{secret.slack_hook}}', key: '', request: '', severity: '', uses: ['checkout (Tell)'], note: '', flows: 0, lastTest: null }
+const team: Destination = { name: 'team', description: 'Chat', kind: 'slack', url: '{{secret.slack_hook}}', headers: '', key: '', request: '', severity: '', uses: ['checkout (Tell)'], note: '', flows: 0, lastTest: null }
 
 describe('destination form', () => {
   it('starts as the stored destination and is not changed until something is typed', () => {
@@ -41,7 +41,7 @@ describe('destination form', () => {
     // would have been sent to Slack.
     const next = withKind(destinationDraft(team), 'pagerduty')
 
-    expect(next).toEqual({ description: 'Chat', kind: 'pagerduty', url: '', key: '', request: '', severity: '' })
+    expect(next).toEqual({ description: 'Chat', kind: 'pagerduty', url: '', headers: '', key: '', request: '', severity: '' })
   })
 
   it('writes back with the name kept and the uses carried', () => {
@@ -52,7 +52,7 @@ describe('destination form', () => {
   })
 
   it('asks for every field of a kind it does not know, so nothing is hidden', () => {
-    expect(fieldsOf(kinds, 'fax')).toEqual(['url', 'key', 'request', 'severity'])
+    expect(fieldsOf(kinds, 'fax')).toEqual(['url', 'headers', 'key', 'request', 'severity'])
     expect(fieldsOf(kinds, 'slack')).toEqual(['url'])
   })
 })

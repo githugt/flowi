@@ -64,7 +64,11 @@ function codeBlock(lang: string, body: string[]): string {
   return `<pre${word ? ` data-lang="${word}"` : ''}><code>${code}</code></pre>`
 }
 
-// Callout types as Obsidian and GitHub write them, each with the look it takes and its mark.
+// A lit light bulb, for an idea.
+const BULB = '<svg class="callout-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" fill-opacity=".3" d="M12 4a5.5 5.5 0 0 0-3.2 10c.8.7 1.4 1.5 1.4 2.4v.6h3.6v-.6c0-.9.6-1.7 1.4-2.4A5.5 5.5 0 0 0 12 4z"/><path d="M10 20h4M11 22.5h2M2 9.5h2M20 9.5h2M4.5 3l1.4 1.4M19.5 3l-1.4 1.4M12 .8v1"/></svg>'
+
+// Callout types as Obsidian and GitHub write them, each with the look it takes and its mark; and two of Flowi's own,
+// formula and idea.
 const CALLOUTS: Record<string, [tone: string, mark: string]> = {
   note: ['info', 'ⓘ'], info: ['info', 'ⓘ'], abstract: ['info', '≡'], summary: ['info', '≡'], tldr: ['info', '≡'], todo: ['info', '☐'],
   tip: ['tip', '✦'], hint: ['tip', '✦'], important: ['tip', '✦'],
@@ -72,6 +76,7 @@ const CALLOUTS: Record<string, [tone: string, mark: string]> = {
   question: ['warn', '?'], help: ['warn', '?'], faq: ['warn', '?'], warning: ['warn', '⚠'], caution: ['warn', '⚠'], attention: ['warn', '⚠'],
   failure: ['bad', '✗'], fail: ['bad', '✗'], missing: ['bad', '✗'], danger: ['bad', '✗'], error: ['bad', '✗'], bug: ['bad', '✗'],
   example: ['example', '≡'], quote: ['quote', '❝'], cite: ['quote', '❝'],
+  formula: ['example', 'ƒ'], idea: ['idea', BULB],
 }
 
 // No two parts of these can take the same space: Before, a long line took time with the square of its length.

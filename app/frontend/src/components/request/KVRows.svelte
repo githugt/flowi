@@ -15,6 +15,7 @@
   const settled = (rows: KV[]): Row[] => rows.map((r) => ({ ...r, Disabled: !!r.Disabled }))
   import HiddenChars from '../ui/HiddenChars.svelte'
   import TemplateField from '../ui/TemplateField.svelte'
+  import SecretNote from '../ui/SecretNote.svelte'
   import { sensitiveValue } from '$lib/settings/sensitive'
   import EmptyState from '../display/EmptyState.svelte'
   import { tick } from 'svelte'
@@ -35,6 +36,8 @@
     spans,
     suggest,
     cardNode = '',
+    plainIn,
+    credentialContext = '',
   }: {
     rows: KV[] | null
     onchange: (rows: Row[]) => void
@@ -56,6 +59,10 @@
     suggest?: (text: string, caret: number) => Promise<any>
     /** The request being edited: with it, a {{variable}} in a value opens its card (Ctrl- or Cmd-click, or Alt+Enter with the caret in it). */
     cardNode?: string
+    /** Where these rows are saved ("the request's file"): a row that holds a credential then says whether it is plain text or a secret. */
+    plainIn?: string
+    /** The name of the thing edited, for the secret name to suggest. */
+    credentialContext?: string
   } = $props()
   const uid = $props.id()
 
@@ -182,6 +189,9 @@
       {#if marks[row.Key]}<Tip text={marks[row.Key]}><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span class="mark" tabindex="0">overlay</span></Tip>{/if}
       <IconButton icon="close" size="xs" danger label="Remove row" onclick={(e: MouseEvent) => leaveThen((e.currentTarget as Element).closest('.row') as HTMLElement | null, () => { local.splice(i, 1); commit() })} />
     </div>
+    {#if plainIn && row.Key && row.Value && !row.Disabled}
+      <SecretNote value={row.Value} field={row.Key} named context={credentialContext} use="{keyLabel} {row.Key}" {plainIn} onchange={(v) => { row.Value = v; commit() }} />
+    {/if}
   {/each}
   {#if suggestKeys.length}<datalist id={`${uid}-k`}>{#each suggestKeys as n}<option value={n}></option>{/each}</datalist>{/if}
   <!-- A ghost row where the next one goes: one click and the cursor is in its key box. -->

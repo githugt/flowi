@@ -16,11 +16,11 @@ describe('the secrets screen', () => {
     // Before: the box was bound to values[key], which is undefined until something is typed, and a TextInput has a
     // default for its value, so Svelte threw props_invalid_value and the whole screen read "This tab failed to display"
     // as soon as one secret was declared. The same was true of a flow's check inputs.
-    for (const file of ['./SecretsScreen.svelte', '../run/CheckHeader.svelte']) {
+    for (const file of ['../run/CheckHeader.svelte']) {
       const src = (await import(/* @vite-ignore */ file + '?raw')).default as string
 
       expect(src, file).not.toMatch(/<TextInput[^>]*bind:value=\{values\[/)
-      expect(src, file).toMatch(/<TextInput[^>]*bind:value=\{\(\) => (values\[[^\]]+\]|value) \?\? ''/)
+      expect(src, file).toMatch(/<TextInput[^>]*bind:value=\{\(\) => values\[[^\]]+\] \?\? ''/)
     }
   })
 

@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -380,10 +382,51 @@ func (e *Environment) saved(env model.Environment, err error) {
 	}
 }
 
+// PendingSecret is a value typed into the editor that may be worth a question before saving: one for a secret, or a
+// new plain one.
+type PendingSecret struct {
+	Name   string
+	Value  string
+	Secret bool
+	Looks  bool // a plain value under a name that carries a credential
+}
+
+// PendingSecrets lists the values typed since the file was read that are a secret's, or would be written into the file.
+func (e *Environment) PendingSecrets() []PendingSecret {
+	before := map[string]string{}
+	for _, v := range e.disk.Vars {
+		if !v.Secret {
+			before[v.Name] = v.Value
+		}
+	}
+	var out []PendingSecret
+	for _, r := range e.rows {
+		switch {
+		case r.Name == "" || r.Value == "" || r.Provider != "":
+		case r.Secret:
+			out = append(out, PendingSecret{Name: r.Name, Value: r.Value, Secret: true})
+		case ReadSecretField(r.Value).Kind == FieldPlain && before[r.Name] != r.Value:
+			out = append(out, PendingSecret{Name: r.Name, Value: r.Value, Looks: importers.SensitiveHeader(r.Name)})
+		}
+	}
+	return out
+}
+
+// SetRowValue changes one row, after the person was asked what its value is to be.
+func (e *Environment) SetRowValue(name string, secret bool, value string) {
+	rows := slices.Clone(e.rows)
+	if i := slices.IndexFunc(rows, func(r EnvVarRow) bool { return r.Name == name }); i >= 0 {
+		rows[i].Secret, rows[i].Value = secret, value
+		e.SetRows(rows)
+	}
+}
+
 // Reloaded tells the editor its file was reloaded.
 func (e *Environment) Reloaded(envs []model.Environment) {
 	if e.dirty {
-		e.envs, e.onDisk = envs, true
+		// Another environment changing (a secret stored in it) is not this file changing under the edits.
+		i := slices.IndexFunc(envs, func(x model.Environment) bool { return x.File == e.file })
+		e.envs, e.onDisk = envs, e.onDisk || i < 0 || !reflect.DeepEqual(envs[i], e.disk)
 		e.changed()
 		return
 	}

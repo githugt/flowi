@@ -60,8 +60,14 @@
   .md :global(.c-warn) { --tone: var(--warn); --tone-text: var(--warn-text); }
   .md :global(.c-bad) { --tone: var(--fail); --tone-text: var(--fail-text); }
   .md :global(.c-quote) { --tone: var(--muted); --tone-text: var(--text); }
+  .md :global(.c-idea) { --tone: var(--c-amber); --tone-text: color-mix(in srgb, var(--c-amber) 60%, var(--text)); }
+  .md :global(.callout-bulb) { width: 1.2em; height: 1.2em; vertical-align: -0.22em; color: var(--c-amber); }
   .md :global(.callout-title) { margin: 0; color: var(--tone-text); font-weight: var(--fw-bold); }
-  .md :global(summary.callout-title) { cursor: pointer; }
+  /* A folding one reads mark, title, chevron: the browser's own marker, in front, is put away. */
+  .md :global(summary.callout-title) { cursor: pointer; display: block; list-style: none; }
+  .md :global(summary.callout-title::-webkit-details-marker) { display: none; }
+  .md :global(summary.callout-title::after) { content: ''; display: inline-block; width: 0.4em; height: 0.4em; margin-left: 0.6em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-0.15em) rotate(-45deg); }
+  .md :global(details[open] > summary.callout-title::after) { transform: translateY(-0.2em) rotate(45deg); }
   .md :global(.callout-title strong), .md :global(.callout-title em) { color: inherit; }
   .md :global(code) { font: var(--fs-sm) var(--mono); color: var(--md-code); background: var(--bg); border: 1px solid var(--line); padding: 0 var(--sp-1); border-radius: var(--r-sm); }
   .md :global(pre) { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2); overflow: auto; font: var(--fs-sm) var(--mono); }

@@ -1,5 +1,6 @@
 // The window's state. Go owns the documents; this holds the latest view of
 // each one, pushed by events, plus what only the window knows (tabs).
+import { settleEnvironmentSecrets, settleRequestSecrets } from '$lib/secrets/settle'
 import { notebookDrafts } from '$lib/notebooks/drafts.svelte'
 import { WORKBENCH_NODE, forgetWorkbench } from '$lib/collection/workbenchdraft.svelte'
 import type { RunBar } from '$lib/run/runbars'
@@ -886,8 +887,13 @@ class AppState {
     if (this.flows[node]) {
       if (!(await codeEdits.settle(node))) return // typed code with problems stays for the person to fix
       await FlowService.Save(node)
-    } else if (this.requests[node]) await RequestService.Save(node)
-    else if (this.envs[node]) await EnvironmentService.Save(node)
+    } else if (this.requests[node]) {
+      if (!this.requests[node].inScratch && !(await settleRequestSecrets(node))) return
+      await RequestService.Save(node)
+    }
+    else if (this.envs[node]) {
+      if (await settleEnvironmentSecrets(node)) await EnvironmentService.Save(node)
+    }
     else if (node.startsWith('hooks:')) await HooksService.Save(node.slice(6))
     else if (notebookDrafts.has(node)) {
       try {

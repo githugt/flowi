@@ -3,11 +3,11 @@
 package vm
 
 import (
-	"regexp"
+	"fmt"
 	"slices"
 	"strings"
 
-	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
 )
 
@@ -33,9 +33,37 @@ func DestinationKinds() []DestinationKind {
 		{Kind: model.DestDiscord, Label: "Discord", Short: "Discord", Hint: "A channel webhook address. Keep it as a secret.", Fields: []string{"url"}},
 		{Kind: model.DestPagerDuty, Label: "PagerDuty", Short: "PagerDuty", Hint: "The routing key of an Events API v2 integration. A failure opens an incident and the next pass closes it.", Fields: []string{"key", "severity", "url"}, Opens: true},
 		{Kind: model.DestOpsgenie, Label: "Opsgenie", Short: "Opsgenie", Hint: "An API key of an API integration. A failure opens an alert and the next pass closes it.", Fields: []string{"key", "severity", "url"}, Opens: true},
-		{Kind: model.DestWebhook, Label: "Webhook", Short: "Webhook", Hint: "Any address. It receives the report as JSON: status, flow, run, env and the failed steps.", Fields: []string{"url"}},
+		{Kind: model.DestWebhook, Label: "Webhook", Short: "Webhook", Hint: "Any address. It receives the report as JSON: status, flow, run, env and the failed steps. Add the headers it asks for, such as a token.", Fields: []string{"url", "headers"}},
 		{Kind: model.DestRequest, Label: "A saved request", Short: "Saved request", Hint: "Sends a request of this collection with the report as its values: a database insert, an SNS or SQS message, anything.", Fields: []string{"request"}},
 	}
+}
+
+// FormatHeaders writes a webhook's headers one "Name: value" line each.
+func FormatHeaders(headers []model.KeyValue) string {
+	lines := make([]string, len(headers))
+	for i, h := range headers {
+		lines[i] = h.Key + ": " + h.Value
+	}
+	return strings.Join(lines, "\n")
+}
+
+// ParseHeaders reads "Name: value" lines: blank ones are skipped, and the value is everything after the first colon.
+// Whether the name and value can be sent is model.Destination.Problem's to say.
+func ParseHeaders(text string) ([]model.KeyValue, error) {
+	var out []model.KeyValue
+	for i, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		name, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(name) == "" {
+			// The line is not quoted: it may be a token pasted on its own.
+			return nil, fmt.Errorf("header line %d: write it as Name: value", i+1)
+		}
+		out = append(out, model.KeyValue{Key: strings.TrimSpace(name), Value: strings.TrimSpace(value)})
+	}
+	return out, nil
 }
 
 // DestinationUses names the flows of collection c that have a Report step for destination name, as "path (step)".
@@ -79,6 +107,12 @@ func DestinationNote(d model.Destination) string {
 		if literal(d.Key) {
 			return "This key is a credential and would be committed with the collection. Store it as a secret and write {{secret.NAME}} here."
 		}
+	case model.DestWebhook:
+		for _, h := range d.Headers {
+			if importers.SensitiveHeader(h.Key) && literal(h.Value) {
+				return "The header " + h.Key + " holds a credential and would be committed with the collection. Store it as a secret and write {{secret.NAME}} in its place."
+			}
+		}
 	}
 	return ""
 }
@@ -94,34 +128,33 @@ func DestinationFlows(c model.Collection, name string) int {
 	return n
 }
 
-// What is known of the secret a destination's address or key reads.
-const (
-	SecretFound   = "found"   // a value is kept for it in at least one environment
-	SecretNoValue = "unset"   // an environment declares it and none has a value
-	SecretUnknown = "unknown" // no environment declares it
-)
-
-var secretRef = regexp.MustCompile(`\{\{\s*secret\.([A-Za-z0-9_.-]+)\s*\}\}`)
-
-// SecretRefState says how the secrets the template value reads stand: the worst of them, or "" when it reads none.
-// It never reads a value, only the names and whether each has one.
-func SecretRefState(value string, secrets []flowi.SecretInfo) string {
-	out := ""
-	for _, m := range secretRef.FindAllStringSubmatch(value, -1) {
-		state := SecretUnknown
-		for _, s := range secrets {
-			if s.Name != m[1] {
-				continue
+// DestinationPlainSecrets lists the credentials typed into draft that saved does not hold already: the address of a
+// chat service, the key of an incident service, and any header whose name says it carries one. A webhook's own
+// address is often a plain one and is not asked about.
+func DestinationPlainSecrets(draft, saved model.Destination) []PlainSecret {
+	fields := func(d model.Destination) []PlainSecret {
+		var out []PlainSecret
+		add := func(id, field, use, value string) {
+			if read := ReadSecretField(value); read.Kind == FieldPlain {
+				out = append(out, PlainSecret{ID: id, Field: field, Use: use + " of destination " + d.Name, Prefix: read.Prefix, Literal: read.Literal})
 			}
-			if s.Set || s.Override {
-				state = SecretFound
-				break
+		}
+		switch d.Kind {
+		case model.DestSlack, model.DestTeams, model.DestDiscord:
+			add("url", "hook", "The address", d.URL)
+		case model.DestPagerDuty, model.DestOpsgenie:
+			add("key", "key", "The key", d.Key)
+		case model.DestWebhook:
+			for _, h := range d.Headers {
+				if importers.SensitiveHeader(h.Key) {
+					add("header:"+h.Key, h.Key, "Header "+h.Key, h.Value)
+				}
 			}
-			state = SecretNoValue
 		}
-		if out == "" || state == SecretUnknown || (state == SecretNoValue && out == SecretFound) {
-			out = state
-		}
+		return out
 	}
-	return out
+	before := fields(saved)
+	return slices.DeleteFunc(fields(draft), func(p PlainSecret) bool {
+		return slices.ContainsFunc(before, func(b PlainSecret) bool { return b.ID == p.ID && b.Literal == p.Literal })
+	})
 }

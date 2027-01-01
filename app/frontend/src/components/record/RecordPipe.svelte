@@ -48,7 +48,7 @@
 
 <div class="wrap">
 <div class="pipe" class:on={mode !== 'idle'} class:paused={mode === 'paused'} role="group" aria-label="The recorder and the API it passes calls on to">
-  <div class="card rec">
+  <div class="card rec" style:--edge={mode === 'paused' ? 'var(--warn)' : mode === 'recording' ? 'var(--fail)' : 'var(--accent)'}>
     <span class="kicker"><Icon name="record" size="sm" /> Flowi recorder
       <Hint>
         <strong>How to use it</strong><br />
@@ -58,11 +58,11 @@
         Flowi environment: when your saved requests already call this API through <code>{'{{env.base_url}}'}</code>, the new requests use it too, so they follow the environment you pick.
       </Hint>
     </span>
-    <span class="addr">
+    <span class="listen">
       <code>http://localhost:</code>
       {#if editing}<TextInput mono label="Port" value={port} inputmode="numeric" style="width: 9ch" oninput={(e) => onport?.((e.currentTarget as HTMLInputElement).value)} />{:else}<code class="port">{port}</code>{/if}
     </span>
-    {#if stats}<div class="stats">{@render stats()}</div>{:else}<span class="sub">Send your calls here instead</span>{/if}
+    {#if stats}<div class="counts">{@render stats()}</div>{:else}<span class="sub">Send your calls here instead</span>{/if}
   </div>
 
   <span class="wire" class:flowing aria-hidden="true"></span>
@@ -76,7 +76,7 @@
           <span class="sub">{upstream.trim() ? 'Matching your saved requests' : 'Your saved requests call'}</span>
           <ul>
             {#each offered.rows as a (a.url)}
-              <li><Button type="button" variant="ghost" class="row" onclick={() => { upstream = a.url; onupstream?.() }}><span class="line"><code>{a.url}</code><span class="n">{usedBy(a.requests)}</span></span></Button></li>
+              <li><Button type="button" variant="ghost" class="row" onclick={() => { upstream = a.url; onupstream?.() }}><span class="apirow"><code>{a.url}</code><span class="n">{usedBy(a.requests)}</span></span></Button></li>
             {/each}
           </ul>
           {#if offered.more}<Button type="button" small variant="link" onclick={() => (showAll = true)}>Show {offered.more} more</Button>{/if}
@@ -109,29 +109,29 @@
 <style>
   .wrap { container-type: inline-size; }
   .pipe { display: grid; grid-template-columns: minmax(max-content, 1fr) 28px minmax(0, 1.5fr) 28px minmax(0, 1.2fr); align-items: stretch; }
-  .card { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-1-5); min-width: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--sunk); }
+  .card { justify-content: center; gap: var(--sp-1-5); min-width: 0; }
   .kicker { display: flex; align-items: center; gap: var(--sp-1-5); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: var(--ls-caps); }
   .sub { color: var(--muted); font-size: var(--fs-sm); }
   /* The recorder is the middle of it and the part that is Flowi's: tinted, and red while it records. */
-  .rec { background: var(--tint-accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .pipe .rec { background: var(--tint-accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
   .rec .kicker { color: var(--text); }
-  .on .rec { background: color-mix(in srgb, var(--fail) 12%, var(--sunk)); border-color: color-mix(in srgb, var(--fail) 55%, var(--line)); }
+  .on .card.rec { background: color-mix(in srgb, var(--fail) 12%, var(--sunk)); border-color: color-mix(in srgb, var(--fail) 55%, var(--line)); }
   .on .rec .kicker :global(svg) { color: var(--fail-text); animation: recpulse 1.4s var(--ease-inout) infinite; }
-  .paused .rec { background: color-mix(in srgb, var(--warn) 12%, var(--sunk)); border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+  .paused .card.rec { background: color-mix(in srgb, var(--warn) 12%, var(--sunk)); border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
   .paused .rec .kicker :global(svg) { animation: none; color: var(--warn); }
-  .addr { display: flex; flex-wrap: wrap; align-items: center; font-family: var(--mono); font-size: var(--fs-md); }
+  .listen { display: flex; flex-wrap: wrap; align-items: center; font-family: var(--mono); font-size: var(--fs-md); }
   .port { font-weight: var(--fw-strong); }
-  .stats { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); margin-top: var(--sp-0-5); }
+  .counts { display: flex; flex-wrap: wrap; gap: var(--sp-1-5); margin-top: var(--sp-0-5); }
   /* The real API is what has to be filled in: its box is the largest thing on the page until it is. */
   .api { font-size: var(--fs-md); }
-  .api.empty, .save.empty { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .pipe .api.empty { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .api.empty :global(input) { border-color: var(--accent); }
   .offer { display: flex; flex-direction: column; gap: var(--sp-1); }
   .offer ul { list-style: none; margin: 0; padding: 0; max-height: 11em; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); }
   .offer li + li { border-top: 1px solid var(--line); }
   .offer :global(button.row) { display: block; width: 100%; text-align: left; border-radius: 0; font-size: var(--fs-sm); }
-  .line { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); }
-  .line code { font-family: var(--mono); overflow-wrap: anywhere; white-space: normal; }
+  .apirow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); }
+  .apirow code { font-family: var(--mono); overflow-wrap: anywhere; white-space: normal; }
   .n { flex: none; color: var(--muted); }
   .target { font-family: var(--mono); font-size: var(--fs-lg); font-weight: var(--fw-strong); overflow-wrap: anywhere; }
   .dest { font-size: var(--fs-lg); font-weight: var(--fw-strong); overflow-wrap: anywhere; }

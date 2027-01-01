@@ -6,6 +6,7 @@ import { fake } from '$lib/testing/fakewails'
 import type { SecretsView } from '$lib/app/types'
 import { secretGrid } from '$lib/testing/secretgrid'
 import SecretsScreen from './SecretsScreen.svelte'
+import { secretAsk } from '$lib/secrets/ask.svelte'
 
 vi.mock('@wailsio/runtime', async () => (await import('$lib/testing/fakewails')).fake.runtime())
 vi.mock('../../../bindings/github.com/githugt/flowi/app/internal/bridge', async () => (await import('$lib/testing/fakewails')).fake.bridge())
@@ -109,70 +110,41 @@ describe('the Secrets screen: listing', () => {
 })
 
 describe('the Secrets screen: storing a value', () => {
-  const gap = async () => {
+  // Every value is typed into the picker, which says which environments get it; the screen only asks.
+  // Before: each box on this screen stored to one environment, and New secret could give only one a value.
+  const asked = () => waitFor(() => expect(secretAsk.current).toBeTruthy())
+
+  it('Given a gap is picked When Set value is pressed Then the picker is asked for that secret in that environment', async () => {
     await shown()
     await fireEvent.click(cell('api_key'))
-    return screen.getByLabelText('Value of api_key') as HTMLInputElement
-  }
 
-  it('Given a gap is picked When nothing is typed Then Store is off; typing turns it on', async () => {
-    const box = await gap()
-    expect(box.type).toBe('password')
-    expect(button('Store').disabled).toBe(true)
+    await fireEvent.click(button('Set value…'))
 
-    await fireEvent.input(box, { target: { value: VALUE } })
-
-    expect(button('Store').disabled).toBe(false)
+    await asked()
+    expect(secretAsk.current).toMatchObject({ name: 'api_key', fixedName: true, forEnv: 'staging', needsValue: true })
+    secretAsk.current!.done({ kind: 'secret', name: 'api_key', reference: '{{secret.api_key}}', stored: ['staging', 'prod'] })
+    await waitFor(() => expect(ui.toasts.map((t) => t.text)).toContain('Stored api_key in staging, prod'))
   })
 
-  it('Given a typed value When Store is pressed Then it goes to the vault once, the box empties and a toast confirms without the value', async () => {
-    fake.answer('SecretsService.Set', () => undefined)
-    const box = await gap()
-    await fireEvent.input(box, { target: { value: VALUE } })
-
-    await fireEvent.click(button('Store'))
-
-    await waitFor(() => expect(fake.callsTo('SecretsService.Set')).toEqual([['staging', 'api_key', VALUE]]))
-    await waitFor(() => expect(box.value).toBe(''))
-    expect(ui.toasts.map((t) => t.text)).toContain('Stored api_key in staging')
-    expect(ui.toasts.some((t) => t.text.includes(VALUE))).toBe(false)
-  })
-
-  it('Given the vault refuses the value When Store is pressed Then the reason is shown and the typed value stays', async () => {
-    // Before: a refusal from the vault was dropped, and the box was cleared as if it had been stored.
-    fake.answer('SecretsService.Set', () => Promise.reject(new Error('the vault is locked')))
-    const box = await gap()
-    await fireEvent.input(box, { target: { value: VALUE } })
-
-    await fireEvent.click(button('Store'))
-
-    await waitFor(() => expect(ui.toasts.some((t) => t.level === 'error' && t.text.includes('the vault is locked'))).toBe(true))
-    expect(box.value).toBe(VALUE)
-    expect(ui.toasts.some((t) => t.text.includes(VALUE))).toBe(false)
-  })
-
-  it('Given a stored value When Replace is pressed Then a new one can be typed', async () => {
-    fake.answer('SecretsService.Set', () => undefined)
+  it('Given a stored value When Replace is pressed Then the picker is asked, and closing it stores nothing', async () => {
     await shown()
-    await fireEvent.click(button('Replace'))
+    await fireEvent.click(button('Replace…'))
 
-    await fireEvent.input(screen.getByLabelText('Value of db_password'), { target: { value: VALUE } })
-    await fireEvent.click(button('Store'))
-
-    await waitFor(() => expect(fake.callsTo('SecretsService.Set')).toEqual([['staging', 'db_password', VALUE]]))
+    await asked()
+    expect(secretAsk.current).toMatchObject({ name: 'db_password', fixedName: true, forEnv: 'staging' })
+    secretAsk.current!.done(null)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(ui.toasts).toHaveLength(0)
   })
 
-  it('Given a new secret When its name and value are stored Then it is declared in the chosen environment', async () => {
-    // Before: a secret could only be declared in the environment's own editor.
-    fake.answer('SecretsService.Declare', () => '')
+  it('Given New secret is pressed Then the picker asks for a name, starting in an environment a secret can be declared in', async () => {
     await shown()
+
     await fireEvent.click(button('New secret'))
-    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'slack_hook' } })
-    await fireEvent.input(screen.getByLabelText('Value'), { target: { value: VALUE } })
 
-    await fireEvent.click(button('Store'))
-
-    await waitFor(() => expect(fake.callsTo('SecretsService.Declare')).toEqual([['staging', 'slack_hook', VALUE]]))
+    await asked()
+    expect(secretAsk.current).toMatchObject({ name: '', fixedName: false, forEnv: 'staging', needsValue: true })
+    secretAsk.current!.done(null)
   })
 
   it('Given a value provided by an environment variable When it is picked Then it cannot be typed over or shown', async () => {

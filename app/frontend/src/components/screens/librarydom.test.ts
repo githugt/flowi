@@ -35,7 +35,8 @@ describe('the Authentications screen', () => {
   it('lists each with its kind, collection and use, and says when there are none', async () => {
     await shown()
     expect(await screen.findByText('partner')).toBeTruthy()
-    expect(screen.getByText('1 request uses it')).toBeTruthy()
+    // Before: a bar across the whole card said this; it is a chip beside the name now.
+    expect(screen.getByText('1 request')).toBeTruthy()
     cleanup()
     fake.reset()
 

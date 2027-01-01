@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { wantedAuth } from '$lib/auth/focus.svelte'
+  import { askSecret } from '$lib/secrets/ask.svelte'
   import { reported } from '$lib/app/reported'
   import { onMount } from 'svelte'
   import { live } from '$lib/app/live'
-  import { AuthsService, SecretsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
+  import { AuthsService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import { ui } from '$lib/app/ui.svelte'
   import { app } from '$lib/app/app.svelte'
   import AuthFields from '../request/AuthFields.svelte'
@@ -107,6 +109,16 @@
     }
   })
 
+  // Another screen asked to see one (a connection's "Set up …").
+  $effect(() => {
+    const want = wantedAuth.current
+    const found = want && view.auths.find((x) => x.collection === want.collection && x.name === want.name)
+    if (found) {
+      wantedAuth.current = null
+      if (opened !== found.key) edit(found)
+    }
+  })
+
   // The one being edited, and what the form holds until Save.
   let opened = $state<string | null>(null)
   let draft = $state<AuthDraft>({ description: '', scheme: '', values: {} })
@@ -167,88 +179,26 @@
 
   const valuesOf = (a: NamedAuth) => Object.fromEntries(fieldsOf(a).map((f) => [f.name, draft.values[f.name] ?? '']))
 
-  // What a question about a secret ends in: the credential went into one, the person chose to leave it as it is, or
-  // they gave up and the save does not happen.
-  type Answer = 'moved' | 'asis'
-  // Thrown into the question's promise when the prompt is closed without an answer.
-  class Cancelled extends Error {}
-  const environmentChoice = (envs: string[], selected: string) => ({ label: 'For the environment', options: [selected, ...envs.filter((e) => e !== selected)].map((e) => ({ id: e, label: e })) })
-
-  // A credential typed into the form would be written into the file, which is often committed: offer to keep it in a
-  // secret and write {{secret.name}} in its place. The value goes to the vault through Declare; the file only gets the name.
-  function askKeep(field: string, suggested: string, envs: string[], selected: string): Promise<Answer> {
-    return new Promise((resolve, giveUp) => {
-      ui.unsaved(
-        'Credential in the file',
-        `“${field}” holds a credential typed as text. Saved like that, it is written into this authentication's file, which is often committed. Keep it in a secret and write {{secret.name}} in its place?`,
-        () =>
-          ui.prompt({
-            title: 'Keep it in a secret',
-            label: 'Name of the secret (its value is stored in the vault, never in a file)',
-            initial: suggested,
-            select: environmentChoice(envs, selected),
-            cancel: () => giveUp(new Cancelled()),
-            done: async (name, _protocol, env) => {
-              const key = name.trim()
-              const problem = await SecretsService.Declare(env || selected, key, draft.values[field] ?? '')
-              if (problem) throw new Error(problem)
-              draft.values[field] = '{{secret.' + key + '}}'
-              resolve('moved')
-            },
-          }),
-        () => resolve('asis'),
-        { save: 'Keep in a secret…', discard: 'Save as is' },
-      )
-    })
-  }
-
-  // A {{secret.name}} the environment holds no value for would fail at the first send: offer to store the value now.
-  function askStore(m: { field: string; secret: string; declared: boolean }, envs: string[], selected: string): Promise<Answer> {
-    return new Promise((resolve, giveUp) => {
-      ui.unsaved(
-        'Secret has no value yet',
-        `“${m.field}” reads {{secret.${m.secret}}}, which has no value in the environment ${selected}${m.declared ? '' : ' (it is not declared there either)'}. A send that needs it fails. Store a value for it now?`,
-        () =>
-          ui.prompt({
-            title: `Value for the secret ${m.secret}`,
-            label: 'Stored in the vault, never in a file',
-            initial: '',
-            secret: true,
-            select: environmentChoice(envs, selected),
-            cancel: () => giveUp(new Cancelled()),
-            done: async (value, _protocol, env) => {
-              const problem = await SecretsService.Declare(env || selected, m.secret, value)
-              if (problem) throw new Error(problem)
-              resolve('moved')
-            },
-          }),
-        () => resolve('asis'),
-        { save: 'Store a value…', discard: 'Save anyway' },
-      )
-    })
-  }
-
-  // Asks about each typed credential and each secret with no value, one at a time; false when the person gave up.
+  // Asks about each credential typed in plain (kept as a secret unless the person says otherwise), and offers to
+  // store each secret the form reads that has no value; false when a credential's question was closed, and then
+  // nothing is saved. A value the authentication already holds is not asked about again.
   async function settleSecrets(a: NamedAuth): Promise<boolean> {
-    const envs = app.tree?.environments ?? []
-    const selected = envs.includes(app.tree?.selected ?? '') ? (app.tree?.selected ?? '') : (envs[0] ?? '')
+    const selected = app.tree?.selected ?? ''
     let review
     try {
       review = await AuthsService.Review(a.key, draft.scheme, valuesOf(a), selected)
     } catch {
       return true // the questions are a help; a failed look does not stop the save
     }
-    try {
-      if (review.literals.length && !envs.length) {
-        ui.toast('A credential is saved in the authentication file as typed. To keep it in a secret, create an environment first (Environments in the sidebar), then save again.', 'error')
-      } else {
-        for (const l of review.literals) await askKeep(l.field, l.suggested, envs, selected)
-      }
-      for (const m of review.missing) await askStore(m, envs, selected)
-    } catch (e) {
-      if (e instanceof Cancelled) return false
-      throw e
+    for (const l of review.literals) {
+      const value = draft.values[l.field] ?? ''
+      if (a.fields.some((f) => f.name === l.field && f.value === value)) continue
+      const choice = await askSecret({ use: `${l.field} of authentication ${a.name}`, name: l.suggested, value, plainIn: "the authentication's file" })
+      if (!choice) return false
+      draft.values[l.field] = choice.kind === 'secret' ? choice.reference : choice.value
     }
+    // A secret with no value may stay so: closing its question saves anyway, and a send that needs it says so.
+    for (const m of review.missing) await askSecret({ use: `${m.field} of authentication ${a.name}`, name: m.secret, fixedName: true, forEnv: selected })
     return true
   }
 
@@ -319,20 +269,19 @@
       <article class="card lift" class:wide={opened === a.key} style:--edge={kind.tone}>
         <div class="row between">
           <Tile icon={kind.icon} tone={kind.tone} size={40} />
-          {#if status}<Pill tone={STATE_TONES[status.state]}>{status.text}</Pill>{/if}
+          <div class="row">
+            {#if a.uses.length}<Pill title={a.uses.join(', ')}>{a.uses.length} {a.uses.length === 1 ? 'request' : 'requests'}</Pill>{/if}
+            {#if status}<Pill tone={STATE_TONES[status.state]}>{status.text}</Pill>{/if}
+          </div>
         </div>
         <h3 title={a.description || undefined}>{a.name}</h3>
         <small>{#if opened !== a.key}<span class="shell-kind">{kind.label}</span>{' · '}{/if}{a.collectionName}</small>
-        <div class="used">
-          <span class="bar"><i style:width="{Math.min(100, a.uses.length * 14)}%" style:background={kind.tone}></i></span>
-          <span class="muted small" title={a.uses.join(', ')}>{a.uses.length ? `${a.uses.length} ${a.uses.length === 1 ? 'request uses' : 'requests use'} it` : 'not used yet'}</span>
-        </div>
         {#if opened === a.key}
           <div class="form">
             <!-- A div, not a Field: the menu is inside it, and a click on a menu item must not reach a <label>, which would open the menu again. -->
             <div class="typebar"><span class="label">Type</span><Dropdown title="Type" options={schemeOptions} value={draft.scheme} onpick={(v) => (draft.scheme = v)} /></div>
             <Field label="Description"><TextInput value={draft.description} ontext={(t) => (draft.description = t)} /></Field>
-            <AuthFields fields={fieldsOf(a)} onparam={(n, t) => (draft.values[n] = t)} />
+            <AuthFields fields={fieldsOf(a)} context={a.name} plainIn="the authentication's file" onparam={(n, t) => (draft.values[n] = t)} />
             <AuthPreview {preview} />
             {#if a.uses.length}<p class="muted small">Used by {a.uses.join(', ')}.</p>{/if}
           </div>

@@ -58,7 +58,7 @@
 
 <div class="rules" role="group" aria-label="Calls to leave out">
   {#each rules as r (r.id)}
-    <span class="chip" class:off={r.off}>
+    <span class="rule" class:off={r.off}>
       {#if r.builtin}
         <Button type="button" small variant="ghost" pressed={!r.off} title={about[r.builtin] ?? ''} onclick={() => flip(r.id)}>{r.label}</Button>
       {:else}
@@ -103,8 +103,8 @@
 
 <style>
   .rules { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1-5); }
-  .chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--sunk); font-size: var(--fs-sm); }
-  .chip.off { opacity: 0.6; text-decoration: line-through; }
+  .rule { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--sunk); font-size: var(--fs-sm); }
+  .rule.off { opacity: 0.6; text-decoration: line-through; }
   .word { padding: var(--sp-0-5) var(--sp-2-5); }
   .panel { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); }
   .sentence { display: grid; grid-template-columns: auto auto 1fr; gap: var(--sp-2); align-items: center; }

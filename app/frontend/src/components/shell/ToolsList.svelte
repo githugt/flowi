@@ -4,7 +4,7 @@
   // Before: five of them were icons in a row at the foot of the sidebar and the rest were under ⋯.
   import { app } from '$lib/app/app.svelte'
   import { changesNode } from '$lib/collection/changes'
-  import { areaTitle, toolGroups, toolTone } from '$lib/tree/railtools'
+  import { areaTitle, CHANGES_TONE, toolGroups, toolTone } from '$lib/tree/railtools'
   import Icon from '../display/Icon.svelte'
 
   const groups = $derived(toolGroups(app.advanced))
@@ -30,7 +30,7 @@
       {@render row(t.id, t.title, t.icon, toolTone(t.id), areaTitle(t))}
     {/each}
     {#if g.area === 'Quality' && collection}
-      {@render row(collection.node, 'Review changes', 'compare', 'var(--ic-green)', `Review changes of ${collection.label} before you commit`, `Changes · ${collection.label}`)}
+      {@render row(collection.node, 'Review changes', 'compare', CHANGES_TONE, `Review changes of ${collection.label} before you commit`, `Changes · ${collection.label}`)}
     {/if}
   </div>
 {/each}

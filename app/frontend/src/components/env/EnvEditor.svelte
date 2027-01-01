@@ -14,6 +14,7 @@
   import Hint from '../display/Hint.svelte'
   import EnvSecretSource from './EnvSecretSource.svelte'
   import { envSwatch } from '$lib/env/envcolours'
+  import { settleEnvironmentSecrets } from '$lib/secrets/settle'
   import { secretLike } from '$lib/settings/secretname'
   import { envRowMatches, FILTER_FROM } from '$lib/env/envfilter'
   import SearchField from '../ui/SearchField.svelte'
@@ -43,6 +44,13 @@
   }
 
   const push = () => EnvironmentService.SetRows(node, $state.snapshot(rows))
+
+  // A typed secret, or a value that looks like one, is asked about before it is saved.
+  async function save() {
+    if (!(await settleEnvironmentSecrets(node))) return
+    within = false // the rows follow what was answered
+    await EnvironmentService.Save(node)
+  }
 
   // Share with a collection: the file goes into the collection's own environments folder, so it travels with it.
   let shareOpen = $state(false)
@@ -128,7 +136,7 @@
   function onkeydown(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && isLetter(e, 's')) {
       e.preventDefault()
-      EnvironmentService.Save(node)
+      void save()
     }
   }
 </script>
@@ -158,7 +166,7 @@
       <Button aria-haspopup="menu" aria-expanded={shareOpen} title={view.dirty ? 'Save first: sharing writes what is saved' : "Write this environment into a collection's own environments folder, so it travels with the collection"} disabled={view.dirty || !view.onDisk} onclick={openShare}>Share with…</Button>
       {#if shareOpen}<Menu at={shareAt} label="Share with a collection" items={shareItems} onclose={() => (shareOpen = false)} />{/if}
     </span>
-    <Button variant="primary" disabled={!view.dirty} onclick={() => EnvironmentService.Save(node)}>Save</Button>
+    <Button variant="primary" disabled={!view.dirty} onclick={() => void save()}>Save</Button>
   </header>
   <FileBanner
     onDisk={view.onDisk}
