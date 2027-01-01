@@ -19,6 +19,15 @@ describe('Open the example', () => {
     expect(source).toContain('tryExample')
   })
 
+  it('should stay in the links at the foot of Home once there are collections', () => {
+    // Before: Home offered it only while it was blank, so with collections of one's own it was not to be found there.
+    const home = sources['../../components/screens/HomeScreen.svelte']
+
+    const foot = home.slice(home.indexOf('<div class="foot">'), home.indexOf('</div>', home.indexOf('<div class="foot">')))
+
+    expect(foot).toContain('onclick={() => void tryExample()}>Try the example</Button>')
+  })
+
   it('should keep the Collections screen button primary and loading', async () => {
     const screen = (await import('../../components/screens/ManagerScreen.svelte?raw')).default as string
 

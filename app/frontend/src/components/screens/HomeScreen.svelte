@@ -474,6 +474,7 @@
   <div class="foot">
     <Button variant="link" title="About Flowi: the build number and the licence" onclick={() => open('screen:about')}>About Flowi</Button>
     <Button variant="link" onclick={() => open('screen:welcome')}>Welcome page</Button>
+    <Button variant="link" title="A small collection with a demo server of its own: its flows run at once" onclick={() => void tryExample()}>Try the example</Button>
     <Button variant="link" onclick={() => open('screen:import')}>Import an API</Button>
     <Button variant="link" onclick={() => open('screen:telemetry')}>Usage reporting</Button>
     {#if hiddenNeedsCount}<Button variant="link" onclick={restoreNeeds}>Show {hiddenNeedsCount} hidden {hiddenNeedsCount === 1 ? 'problem' : 'problems'}</Button>{/if}
