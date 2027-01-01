@@ -33,6 +33,8 @@ const (
 type Resolved struct {
 	URL string
 	Key string
+	// Headers are a webhook's.
+	Headers map[string]string
 }
 
 // Call is the HTTP request that delivers a message.
@@ -57,7 +59,9 @@ func Build(d model.Destination, m Message, rv Resolved) (Call, error) {
 	case model.DestTeams:
 		return jsonPost(rv.URL, teamsCard(m)), nil
 	case model.DestWebhook:
-		return jsonPost(rv.URL, Values(m)), nil
+		call := jsonPost(rv.URL, Values(m))
+		call.Headers = rv.Headers
+		return call, nil
 	case model.DestPagerDuty:
 		return pagerDuty(d, m, rv)
 	case model.DestOpsgenie:

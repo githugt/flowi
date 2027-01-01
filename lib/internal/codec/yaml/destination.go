@@ -4,8 +4,8 @@ package yamlcodec
 
 import "github.com/githugt/flowi/lib/model"
 
-// destinations reads the places a flowi.yaml sends reports to: a list of {name, kind, url, key, request, severity,
-// description}. Whether one can be used is Destination.Problem's business, so the file still loads and the problem is
+// destinations reads the places a flowi.yaml sends reports to: a list of {name, kind, url, headers, key,
+// request, severity, description}. Whether one can be used is Destination.Problem's business, so the file still loads and the problem is
 // reported with its place.
 func (m *mapping) destinations() []model.Destination {
 	e, ok := m.take("destinations")
@@ -24,7 +24,7 @@ func (m *mapping) destinations() []model.Destination {
 		}
 		out = append(out, model.Destination{
 			Name: dm.str("name"), Description: dm.str("description"), Kind: dm.str("kind"),
-			URL: dm.str("url"), Key: dm.str("key"), Request: dm.str("request"), Severity: dm.str("severity"),
+			URL: dm.str("url"), Headers: dm.keyValues("headers"), Key: dm.str("key"), Request: dm.str("request"), Severity: dm.str("severity"),
 		})
 		dm.closeStrict()
 	}
@@ -39,6 +39,7 @@ func encodeDestinations(list []model.Destination) []any {
 		o.put("description", d.Description)
 		o.put("kind", d.Kind)
 		o.put("url", d.URL)
+		o.put("headers", keyValues(d.Headers))
 		o.put("key", d.Key)
 		o.put("request", d.Request)
 		o.put("severity", d.Severity)

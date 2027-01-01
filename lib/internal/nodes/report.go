@@ -159,6 +159,17 @@ func resolveDestination(n model.Node, s *State, dest ResolvedDestination) (notif
 		}
 		*f.dst = stringOf(v)
 	}
+	for _, h := range dest.Headers {
+		v, err := eval(h.Value, s)
+		if err != nil {
+			return rv, Outcome{Diags: templateDiags(n, "destination "+dest.Name+" header "+h.Key, err)}
+		}
+		if rv.Headers == nil {
+			rv.Headers = map[string]string{}
+		}
+		// A token pasted into the vault often ends in a newline, which a header cannot hold.
+		rv.Headers[h.Key] = strings.TrimSpace(stringOf(v))
+	}
 	return rv, Outcome{}
 }
 

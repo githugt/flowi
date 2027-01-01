@@ -88,6 +88,7 @@
           "description": { "type": "string" },
           "kind": { "enum": ["slack", "teams", "discord", "pagerduty", "opsgenie", "webhook", "request"] },
           "url": { "type": "string", "description": "Where slack, teams, discord and webhook post; for pagerduty and opsgenie an endpoint that replaces the service's own (a regional one)." },
+          "headers": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] }, "description": "For kind webhook: headers sent with the post. A value that is a credential should read a secret (Bearer {{secret.hook_token}})." },
           "key": { "type": "string", "description": "The routing key of PagerDuty or the API key of Opsgenie." },
           "request": { "type": "string", "description": "For kind request: the path of the saved request that is sent with the report as its values." },
           "severity": { "enum": ["info", "warning", "error", "critical"], "description": "How serious a failure is, for the kinds that rank it. Default error." }

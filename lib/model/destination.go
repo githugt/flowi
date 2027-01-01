@@ -54,6 +54,9 @@ type Destination struct {
 	Kind        string
 	// URL is where a webhook, Slack, Teams or Discord kind posts, as a template.
 	URL string
+	// Headers are sent with a webhook's post, for a receiver that asks for a token or a key. Each value is a template
+	// and is meant to read a secret when it is one ("Bearer {{secret.hook_token}}").
+	Headers []KeyValue
 	// Key is the routing key of PagerDuty or the API key of Opsgenie, as a template.
 	Key string
 	// Request is the path of the saved request a request kind sends, with the report in its values.
@@ -61,6 +64,9 @@ type Destination struct {
 	// Severity is how serious a failure is for kinds that rank it ("" is error).
 	Severity string
 }
+
+// headerName is a header's name as HTTP allows it (an RFC 9110 token).
+var headerName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 
 var destinationName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
@@ -89,7 +95,34 @@ func (d Destination) Problem() string {
 	case d.Severity != "" && !slices.Contains(Severities(), d.Severity):
 		return "the severity is one of " + strings.Join(Severities(), ", ")
 	}
+	if problem := d.headerProblem(); problem != "" {
+		return problem
+	}
 	return d.kindProblem()
+}
+
+// headerProblem checks the headers: only a webhook takes them, and each needs a name HTTP allows, given once, and a
+// value on one line.
+func (d Destination) headerProblem() string {
+	if len(d.Headers) > 0 && d.Kind != DestWebhook {
+		return "only a webhook takes headers"
+	}
+	seen := map[string]bool{}
+	for _, h := range d.Headers {
+		name := strings.ToLower(h.Key)
+		switch {
+		case !headerName.MatchString(h.Key):
+			return "\"" + h.Key + "\" is not a header name: it takes no spaces or colons"
+		case seen[name]:
+			return "the header " + h.Key + " is given twice"
+		case strings.TrimSpace(h.Value) == "":
+			return "the header " + h.Key + " needs a value"
+		case strings.ContainsAny(h.Value, "\r\n"):
+			return "the header " + h.Key + " has a value over several lines"
+		}
+		seen[name] = true
+	}
+	return ""
 }
 
 func (d Destination) kindProblem() string {

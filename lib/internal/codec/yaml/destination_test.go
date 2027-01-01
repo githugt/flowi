@@ -3,7 +3,7 @@
 package yamlcodec
 
 import (
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -28,6 +28,12 @@ destinations:
     description: One row per run
     kind: request
     request: reports/log-run
+  - name: own
+    kind: webhook
+    url: https://hooks.example/any
+    headers:
+      Authorization: Bearer {{secret.hook_token}}
+      X-Source: flowi
 `)
 
 	// Act
@@ -40,8 +46,11 @@ destinations:
 		{Name: "team", Kind: model.DestSlack, URL: "{{secret.slack_hook}}"},
 		{Name: "oncall", Kind: model.DestPagerDuty, Key: "{{secret.pd_key}}", Severity: model.SeverityCritical},
 		{Name: "run-log", Description: "One row per run", Kind: model.DestRequest, Request: "reports/log-run"},
+		{Name: "own", Kind: model.DestWebhook, URL: "https://hooks.example/any", Headers: []model.KeyValue{
+			{Key: "Authorization", Value: "Bearer {{secret.hook_token}}"}, {Key: "X-Source", Value: "flowi"},
+		}},
 	}
-	if !slices.Equal(m.Destinations, want) {
+	if !reflect.DeepEqual(m.Destinations, want) {
 		t.Fatalf("got %+v", m.Destinations)
 	}
 	if err != nil || string(out) != string(src) {

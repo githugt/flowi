@@ -58,3 +58,28 @@ func TestManifest_Destination_Given_a_name_When_looked_up_Then_found_or_not(t *t
 		t.Error("pagers is not a destination")
 	}
 }
+
+func TestDestinationProblem_Given_headers_Then_only_a_webhook_takes_well_formed_ones(t *testing.T) {
+	hook := func(h ...KeyValue) Destination {
+		return Destination{Name: "own", Kind: DestWebhook, URL: "https://hooks.example/a", Headers: h}
+	}
+	slack := hook(KeyValue{Key: "X-Key", Value: "v"})
+	slack.Kind = DestSlack
+	bad := map[string]Destination{
+		"another kind":    slack,
+		"a colon":         hook(KeyValue{Key: "X-Key:", Value: "v"}),
+		"no name":         hook(KeyValue{Value: "v"}),
+		"no value":        hook(KeyValue{Key: "X-Key", Value: " "}),
+		"two lines":       hook(KeyValue{Key: "X-Key", Value: "a\r\nX-Other: b"}),
+		"twice, any case": hook(KeyValue{Key: "X-Key", Value: "a"}, KeyValue{Key: "x-key", Value: "b"}),
+	}
+
+	for name, d := range bad {
+		if d.Problem() == "" {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if p := hook(KeyValue{Key: "Authorization", Value: "Bearer {{secret.hook}}"}).Problem(); p != "" {
+		t.Errorf("a good header was refused: %s", p)
+	}
+}

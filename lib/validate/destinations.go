@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/internal/credname"
 	"github.com/githugt/flowi/lib/internal/sites"
 	"github.com/githugt/flowi/lib/internal/yamlpath"
 	"github.com/githugt/flowi/lib/model"
@@ -73,8 +74,9 @@ func destinationNames(c model.Collection) []string {
 	return out
 }
 
-// literalCredentials warns of an address or key that is a credential and is written out. A webhook of your own and a
-// request kind are left alone: their address is often a plain one, and the request holds its own credentials.
+// literalCredentials warns of an address, key or header that is a credential and is written out. A webhook's own
+// address and a request kind are left alone: the address is often a plain one, and the request holds its own
+// credentials. A webhook's header is warned of when its name says it carries one.
 func literalCredentials(d model.Destination, loc diag.Location) diag.List {
 	var out diag.List
 	warn := func(field, value string) {
@@ -89,6 +91,14 @@ func literalCredentials(d model.Destination, loc diag.Location) diag.List {
 		warn("url", d.URL)
 	case model.DestPagerDuty, model.DestOpsgenie:
 		warn("key", d.Key)
+	case model.DestWebhook:
+		for _, h := range d.Headers {
+			if credname.Sensitive(h.Key) && !strings.Contains(h.Value, "{{") {
+				l := loc
+				l.Path = yamlpath.Key(yamlpath.Key(loc.Path, "headers"), h.Key)
+				out = append(out, diag.New(diag.CodeDestLiteral, l, map[string]string{"name": d.Name, "field": "header " + h.Key}))
+			}
+		}
 	}
 	return out
 }

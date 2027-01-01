@@ -88,6 +88,9 @@ func TestValidate_Given_a_credential_written_out_in_a_destination_Then_FLW_DEST_
 		{Name: "page", Kind: model.DestPagerDuty, Key: "fake-key"},
 		{Name: "safe", Kind: model.DestSlack, URL: "{{secret.slack_hook}}"},
 		{Name: "own", Kind: model.DestWebhook, URL: "https://ci.example/hook"},
+		{Name: "keyed", Kind: model.DestWebhook, URL: "https://ci.example/hook", Headers: []model.KeyValue{
+			{Key: "X-Api-Key", Value: "fake-key"}, {Key: "Authorization", Value: "Bearer {{secret.hook}}"}, {Key: "X-Source", Value: "flowi"},
+		}},
 	}
 
 	got := Validate(Target{Collections: []model.Collection{c}})
@@ -98,7 +101,7 @@ func TestValidate_Given_a_credential_written_out_in_a_destination_Then_FLW_DEST_
 			paths = append(paths, d.Path)
 		}
 	}
-	if strings.Join(paths, " ") != "$.destinations[0].url $.destinations[1].key" {
+	if strings.Join(paths, " ") != "$.destinations[0].url $.destinations[1].key $.destinations[4].headers.X-Api-Key" {
 		t.Errorf("paths %v", paths)
 	}
 }

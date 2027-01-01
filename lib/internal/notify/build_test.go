@@ -189,3 +189,12 @@ func TestBuild_Given_a_request_kind_When_built_Then_it_is_not_an_http_call_of_ou
 		t.Error("a request kind is sent by the engine, not built here")
 	}
 }
+
+func TestBuild_Given_a_webhook_with_headers_When_built_Then_the_call_carries_them(t *testing.T) {
+	c, err := Build(model.Destination{Kind: model.DestWebhook}, failedMessage(),
+		Resolved{URL: "https://hooks.example/any", Headers: map[string]string{"X-Api-Key": "fake-key"}})
+
+	if err != nil || c.Headers["X-Api-Key"] != "fake-key" {
+		t.Errorf("call %+v, %v", c, err)
+	}
+}
