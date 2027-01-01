@@ -160,7 +160,7 @@ the missing ones, and in a collection that kept an API description it is a menu 
   request already has an example for, under any name, is left alone and never replaced or made twice. A collection with
   no description keeps the plain button.
 
-<picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples, a share of them with an injected fault" src="../app/docs/images/replayer.png"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples" src="../app/docs/images/replayer.png"></picture>
 
 ## Record
 
@@ -516,7 +516,7 @@ sorts the differences into *missing* (a required field is gone), *changed* (a fi
 the schema does not know). When a change is intended, press **Accept** and the next check measures against the new
 shape. The dialog also gives the command that runs the same check in CI.
 
-<picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/drift-check.png"><img alt="A drift check: a missing field and a changed type, with Accept and the CI command" src="../app/docs/images/drift-check.png"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/drift-check.png"><img alt="A drift check that passes, with the command that runs it in CI" src="../app/docs/images/drift-check.png"></picture>
 
 ## Collection governance
 
@@ -534,7 +534,7 @@ Keep a growing collection in order, and catch mistakes while you work.
 - **Impact, coverage and access.** See what uses a request and whether it still fits, how much of an API description
   your flows exercise, and whether another user can reach what a flow made.
 
-<picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/collection-status.png"><img alt="A collection's endpoints grouped by status, with the kind of each request" src="../app/docs/images/collection-status.png"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="../app/docs/images/light/collection-status.png"><img alt="A collection's endpoints grouped by path, with the kind of each request" src="../app/docs/images/collection-status.png"></picture>
 
 ## Also included
 

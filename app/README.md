@@ -106,7 +106,7 @@ It can also misbehave on purpose, to try retries and error handling: answer a sh
 connection, or add a random delay. One call can ask for it with a header, such as `X-Flowi-Fault: error:418`.
 In the list of calls, filter by status or by the faults it injected.
 
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples, a share of them with an injected fault" src="docs/images/replayer.png"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/replayer.png"><img alt="The replayer answering calls from saved examples" src="docs/images/replayer.png"></picture>
 
 ### Run flows on a schedule
 
@@ -136,7 +136,7 @@ stored for it: fields the schema does not know are *new*, required fields that a
 another type are *changed*. Press **Accept** on a request to take the new shape as the baseline. The dialog also gives
 the `flowi drift` command to run the same check in CI.
 
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/drift-check.png"><img alt="A drift check showing a missing field and a changed type" src="docs/images/drift-check.png"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/drift-check.png"><img alt="A drift check that passes, with the command that runs it in CI" src="docs/images/drift-check.png"></picture>
 
 ### Keep the collection in order
 
@@ -150,7 +150,7 @@ allowed for, a secret in an environment file that ships with the collection. For
 spec rules, and the **API coverage & contract** screen (how much of the API your flows use, and what a newer
 description would break). Responses with `Deprecation` or `Sunset` headers are flagged.
 
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/collection-status.png"><img alt="A collection's endpoints grouped by status" src="docs/images/collection-status.png"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/collection-status.png"><img alt="A collection's endpoints grouped by path" src="docs/images/collection-status.png"></picture>
 
 The tools sit in four areas, named the same in the sidebar rail, the window menu and the command palette: **Build**
 (Import, Collections, Authentications, Blueprints, Trash), **Environments** (Secrets, Manage and Compare environments),

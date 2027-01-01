@@ -6,8 +6,8 @@ background, so one file reads well on GitHub's light and dark themes.
 
     python3 docs/brand/showcase.py      (needs Pillow; run it from the repository root)
 
-The sources are the screenshots in app/docs/images (the replayer one is taken in a workspace with the frog persona, the
-scheduler one with the wizard). They show whole windows, so the new logo and the personas are in view.
+The sources are the screenshots in app/docs/images: hero.png is the made-up workspace of `just uidev`, the others are the
+example collection in the server build. They show whole windows, so the logo and the workspace's character are in view.
 """
 from pathlib import Path
 
@@ -103,11 +103,11 @@ def flows():
 
 
 def serving():
-    c = backdrop((1800, 1010), [
+    c = backdrop((1800, 1100), [
         ((460, 340), 900, TEAL, 0.40), ((1400, 640), 800, AMBER, 0.40), ((1500, 60), 500, GREEN, 0.22),
     ])
     place(c, dim(window(load("replayer.png"), 1160), 0.2), (30, 30))
-    place(c, window(load("scheduler.png"), 1160), (610, 290))
+    place(c, window(load("scheduler.png"), 1160), (610, 390))
     save(c, "serving.png")
 
 
