@@ -51,8 +51,8 @@ func TestRequestService_Save_Given_an_edited_request_When_saved_Then_it_is_writt
 	if v := requestNow(t, app, node); v.Dirty || v.Current.URL != "https://api.test/changed" || v.Error != "" {
 		t.Errorf("after save: dirty %v url %q error %q", v.Dirty, v.Current.URL, v.Error)
 	}
-	if !slices.Contains(b.Calls, "SaveRequest") {
-		t.Errorf("calls %v", b.Calls)
+	if !b.Called("SaveRequest") {
+		t.Errorf("calls %v", b.CallLog())
 	}
 }
 

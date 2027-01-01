@@ -62,9 +62,9 @@ func TestExamples_PlanDocumented_Given_a_kept_description_When_planned_Then_it_c
 	if got.Responses[0].Count != 1 || got.Responses[0].Label == "" || got.Responses[2].Tone == "" {
 		t.Errorf("responses %+v", got.Responses)
 	}
-	for _, c := range f.b.Calls {
+	for _, c := range f.b.CallLog() {
 		if strings.HasPrefix(c, "ApplyMockExamples") {
-			t.Errorf("a plan wrote: %v", f.b.Calls)
+			t.Errorf("a plan wrote: %v", f.b.CallLog())
 		}
 	}
 }
@@ -77,8 +77,8 @@ func TestExamples_GenerateDocumented_Given_a_plan_When_generated_Then_it_is_writ
 	if err != nil || got.Examples != 3 || got.Requests != 2 {
 		t.Fatalf("made %+v, %v", got, err)
 	}
-	if !slices.Contains(f.b.Calls, "ApplyMockExamples imported 3") {
-		t.Errorf("calls %v", f.b.Calls)
+	if !f.b.Called("ApplyMockExamples imported 3") {
+		t.Errorf("calls %v", f.b.CallLog())
 	}
 }
 

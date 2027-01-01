@@ -39,8 +39,8 @@ type StoredEdit struct {
 	Version model.RequestVersion
 }
 
-// Backend is an in-memory vm.Backend. Tests set its fields; Calls are
-// recorded in Calls. mu guards every field: the worker Calls it from other
+// Backend is an in-memory vm.Backend. Tests set its fields; the calls made are
+// recorded and read with CallLog. mu guards every field: the worker calls it from other
 // goroutines.
 type Backend struct {
 	Streams // saving and sending recorded messages (streams.go)
@@ -97,8 +97,8 @@ type Backend struct {
 	SendFor      func(flowi.SendOptions) (*Sending, error)
 	SendErr      error
 	Changes      chan flowi.Change
-	WatchErr     error // Watch fails with it
-	Calls        []string
+	WatchErr     error    // Watch fails with it
+	calls        []string // read through CallLog or Called
 	Saved        []model.Request
 	SavedRecord  *engine.Record           // what LastResponse and StoredRecord return
 	Stored       []flowi.StoredResponse   // what StoredResponses returns
@@ -259,22 +259,23 @@ type Backend struct {
 func (f *Backend) record(call string) {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	f.Calls = append(f.Calls, call)
+	f.calls = append(f.calls, call)
 }
 
 // CallLog is a copy of the calls made so far. Tests read the calls through it: the workspace's watch goroutine records
-// its own call while a test reads, so reading Calls unlocked is a data race (seen on the Windows runner under -race).
+// its own call while a test reads, so reading the slice unlocked is a data race. The field is private so that no test
+// can: it was seen on the Windows runner, fixed in one test, and then seen again on the macOS one in another.
 func (f *Backend) CallLog() []string {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	return slices.Clone(f.Calls)
+	return slices.Clone(f.calls)
 }
 
 // Called reports whether call was made.
 func (f *Backend) Called(call string) bool {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	return slices.Contains(f.Calls, call)
+	return slices.Contains(f.calls, call)
 }
 
 // WithoutIgnored is l without the problems IgnoreProblem was told to leave out, as the real workspace does.
@@ -453,7 +454,7 @@ func (f *Backend) WatchCalls() int {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
 	n := 0
-	for _, c := range f.Calls {
+	for _, c := range f.calls {
 		if c == "Watch" {
 			n++
 		}

@@ -24,7 +24,7 @@ func (f *Backend) StoredResponses(flowi.RequestTarget) ([]flowi.StoredResponse, 
 func (f *Backend) DeleteStoredResponse(_ flowi.RequestTarget, kind, version, name string) error {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	f.Calls = append(f.Calls, "DeleteStoredResponse "+kind+" "+version+" "+name)
+	f.calls = append(f.calls, "DeleteStoredResponse "+kind+" "+version+" "+name)
 	f.Stored = slices.DeleteFunc(f.Stored, func(s flowi.StoredResponse) bool { return s.Kind == kind && s.Version == version && s.Name == name })
 	if kind == flowi.StoredExample {
 		delete(f.Examples.Files, name)

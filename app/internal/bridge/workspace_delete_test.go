@@ -382,7 +382,7 @@ func TestDelete_Given_a_folder_Then_it_goes_to_the_trash_and_Undo_brings_it_back
 
 	d, ok := pub.last["deleted"].(Deleted)
 	if !ok || len(d.IDs) != 1 || !b.Called("DeleteFolderToTrash requests/invoices") {
-		t.Fatalf("told %+v; calls %v", pub.last["deleted"], b.Calls)
+		t.Fatalf("told %+v; calls %v", pub.last["deleted"], b.CallLog())
 	}
 	// Before: it also asked "Delete the folder … and everything in it? … Undo brings it back": a question and an Undo for
 	// the same delete. A folder that goes to the Trash is not asked about; the toast offers Undo.

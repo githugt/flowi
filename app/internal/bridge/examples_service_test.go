@@ -68,7 +68,7 @@ func TestExamplesService_Given_a_second_example_When_the_first_is_deleted_Then_o
 	list, _ := svc.List(node, false)
 
 	if err != nil || len(list.Examples) != 1 || list.Examples[0].Name != second {
-		t.Fatalf("list %+v, %v, calls %v", list, err, b.Calls)
+		t.Fatalf("list %+v, %v, calls %v", list, err, b.CallLog())
 	}
 }
 
