@@ -22,6 +22,7 @@ import (
 // asking the vault, so a passphrase prompt is never shown twice at once.
 type secretTracker struct {
 	vault *vault.Vault
+	held  func(env, name string) (string, bool) // see Deps.Held
 	// providers reads the secrets that come from an external provider and keeps the answers for the run.
 	providers *secretcmd.Resolver
 	mu        sync.Mutex
@@ -64,11 +65,11 @@ func (n secretNamespace) scope() model.ID {
 // Lookup implements template.Namespace. Names that are not declared
 // secrets are simply undefined.
 func (n secretNamespace) Lookup(name string) (any, bool) {
-	if !n.env.secrets[name] {
-		return nil, false
-	}
 	n.t.mu.Lock()
 	defer n.t.mu.Unlock()
+	if !n.env.secrets[name] {
+		return n.t.heldValueLocked(n.env.name, name)
+	}
 	// A preview that was not asked for real values runs no provider command: it may prompt, as a vault does.
 	if src, ok := n.env.providers[name]; ok && !errors.Is(n.t.lockErr, errPreviewLocked) {
 		return n.t.providerValueLocked(n.env.name, name, src)
@@ -78,7 +79,7 @@ func (n secretNamespace) Lookup(name string) (any, bool) {
 			n.t.masker = n.t.masker.With(value)
 			return value, true
 		}
-		return nil, false
+		return n.t.heldValueLocked(n.env.name, name)
 	}
 	value, ok, err := n.t.vault.GetCollection(vault.Entry{Collection: n.scope(), Environment: n.env.id, Name: name}, n.env.name)
 	if err != nil {
@@ -86,10 +87,27 @@ func (n secretNamespace) Lookup(name string) (any, bool) {
 		return nil, false
 	}
 	if !ok {
+		if held, ok := n.t.heldValueLocked(n.env.name, name); ok {
+			return held, true
+		}
 		n.t.addMissingLocked(n.env.name, name)
 		return nil, false
 	}
 	n.t.masker = n.t.masker.With(value)
+	return value, true
+}
+
+// heldValueLocked is the value kept in memory for a secret that has none stored. A preview that was not asked for
+// real values gets none, so the reference stays as written.
+func (t *secretTracker) heldValueLocked(env, name string) (any, bool) {
+	if t.held == nil || errors.Is(t.lockErr, errPreviewLocked) {
+		return nil, false
+	}
+	value, ok := t.held(env, name)
+	if !ok {
+		return nil, false
+	}
+	t.masker = t.masker.With(value)
 	return value, true
 }
 

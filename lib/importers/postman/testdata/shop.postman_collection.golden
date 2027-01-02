@@ -11,6 +11,7 @@ item "Users/Create-user" imported at 60:9
   warning FLW-IMPORT-001 60:9 dynamic variable $randomBankAccountIban has no Flowi equivalent and was replaced by an env reference: Flowi has no generator for it
 item "Users/Search-users" imported at 74:9
   warning FLW-IMPORT-006 74:9 basic auth password looked like a credential and was replaced by {{secret.password}}
+  warning FLW-IMPORT-006 74:9 basic auth password looked like a credential and was replaced by {{secret.password}}
 item "Users/Broken" skipped at 83:9
   error FLW-IMPORT-005 83:9 Users/Broken was skipped: the request has no URL
 item "Graph" imported at 89:5
@@ -37,6 +38,7 @@ versions:
       token:
         from: body
         path: $.token
+        keep: collection
 --- request Users/Get-user
 name: Get user
 versions:
@@ -47,15 +49,16 @@ versions:
       include: roles
     headers:
       Accept: application/json
-      Authorization: Bearer {{secret.token}}
+    auth:
+      use: Shop-API-auth
 --- request Users/Get-user-orders
 name: Get user orders
 versions:
   "1":
     method: GET
     url: "{{env.base_url}}/v1/users/{{user_id}}/orders"
-    headers:
-      Authorization: Bearer {{secret.token}}
+    auth:
+      use: Shop-API-auth
 --- request Users/Create-user
 name: Create user
 versions:
@@ -64,7 +67,8 @@ versions:
     url: "{{env.base_url}}/v1/users"
     headers:
       X-Api-Key: "{{secret.x_api_key}}"
-      Authorization: Bearer {{secret.token}}
+    auth:
+      use: Shop-API-auth
     body:
       multipart:
         name: "{{$full-name}}"

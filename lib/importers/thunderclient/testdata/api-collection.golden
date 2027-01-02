@@ -3,7 +3,7 @@ item "Orders/List-orders" imported at 0:0
   warning FLW-IMPORT-001 0:0 test res-body contains has no Flowi equivalent and was left out: only comparisons of the status, a header, the time or a JSON value map to Flowi checks
 item "Orders/Admin/Create-order" imported at 0:0
   warning FLW-IMPORT-006 0:0 basic auth password looked like a credential and was replaced by {{secret.password}}
-  warning FLW-IMPORT-006 0:0 the request body (1 values) looked like a credential and was replaced by (redacted)
+  warning FLW-IMPORT-006 0:0 password in the request body looked like a credential and was replaced by {{secret.password}}
 item "Orders/Form" imported at 0:0
   warning FLW-IMPORT-006 0:0 form field secret looked like a credential and was replaced by {{secret.secret}}
 item "Upload" imported at 0:0
@@ -41,7 +41,7 @@ versions:
     headers:
       Authorization: Basic {{toBase64("ada" + ":" + secret.password)}}
     body:
-      json: "{\"password\":\"(redacted)\",\"sku\":\"abc\"}"
+      json: "{\"sku\": \"abc\", \"password\": \"{{secret.password}}\"}"
 --- request Orders/Form
 name: Form
 versions:

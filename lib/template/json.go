@@ -33,12 +33,20 @@ func RenderJSON(src string, s Scope) (Result, error) {
 			continue
 		}
 		w.tainted = w.tainted || r.Tainted
-		w.value(r.Value, closesStringNext(t.segments, i))
+		from := w.out.Len()
+		quoted := w.value(r.Value, closesStringNext(t.segments, i))
+		if r.Tainted {
+			w.hide(from, quoted, stringify(r.Value))
+		}
 	}
 	if len(errs) > 0 {
 		return Result{}, errors.Join(errs...)
 	}
-	return Result{Value: w.out.String(), Tainted: w.tainted}, nil
+	res := Result{Value: w.out.String(), Tainted: w.tainted}
+	if w.tainted {
+		res.Shown, res.Secrets = w.shown(), w.secrets
+	}
+	return res, nil
 }
 
 // closesStringNext reports whether the segment after i is text starting
@@ -54,7 +62,54 @@ type jsonWriter struct {
 	stringEmpty bool // inside a string that has no content yet
 	skipQuote   bool // the next text's leading quote was already written
 	tainted     bool
+	hidden      []hiddenSpan // what was written from secrets, in order
+	secrets     []string
 }
+
+// hiddenSpan is a stretch of the output that came from a secret.
+type hiddenSpan struct {
+	from, to int
+	with     string
+}
+
+// hide records the value just written, which started at from (before a whole literal dropped its opening quote,
+// when quoted says the value was written as a JSON value of its own).
+func (w *jsonWriter) hide(from int, kind written, text string) {
+	with := Hidden
+	switch kind {
+	case asLiteral:
+		from-- // the dropped quote
+		with = `"` + Hidden + `"`
+	case asValue:
+		with = `"` + Hidden + `"`
+	case withinString:
+	}
+	w.hidden = append(w.hidden, hiddenSpan{from: from, to: w.out.Len(), with: with})
+	w.secrets = append(w.secrets, text)
+}
+
+// shown is the output with the hidden stretches replaced.
+func (w *jsonWriter) shown() string {
+	out := w.out.String()
+	var b strings.Builder
+	at := 0
+	for _, h := range w.hidden {
+		b.WriteString(out[at:h.from])
+		b.WriteString(h.with)
+		at = h.to
+	}
+	b.WriteString(out[at:])
+	return b.String()
+}
+
+// written is how a value went into the output.
+type written int
+
+const (
+	withinString written = iota // escaped, inside a string literal of the source
+	asLiteral                   // in place of a string literal, quotes included
+	asValue                     // outside any string
+)
 
 func (w *jsonWriter) text(s string) {
 	if w.skipQuote {
@@ -78,16 +133,19 @@ func (w *jsonWriter) text(s string) {
 	}
 }
 
-func (w *jsonWriter) value(v any, closesNext bool) {
+func (w *jsonWriter) value(v any, closesNext bool) written {
 	switch {
 	case w.inString && w.stringEmpty && closesNext:
 		w.wholeLiteral(v)
+		return asLiteral
 	case w.inString:
 		quoted := marshalJSON(stringify(v))
 		w.out.Write(quoted[1 : len(quoted)-1])
 		w.stringEmpty = false
+		return withinString
 	default:
 		w.out.Write(marshalJSON(v))
+		return asValue
 	}
 }
 

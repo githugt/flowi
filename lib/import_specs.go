@@ -25,21 +25,21 @@ import (
 // planOpenAPI maps requests to requests/<path>.req.yaml, their response
 // schemas to <request>.schemas/<version>-<status>.json and suggested
 // flows to flows/<path>.arazzo.yaml.
-func (w *Workspace) planOpenAPI(c model.Collection, src ImportSource) (map[string][]byte, diag.List, error) {
+func (w *Workspace) planOpenAPI(c model.Collection, src ImportSource) (map[string][]byte, []ImportSetUp, diag.List, error) {
 	kept, hasKept := keptSpecNamed(c.Root, specBaseName(src))
 	// The overlay Flowi saves request edits to always applies, after the
 	// overlays the import names: it is part of the kept spec.
 	overlays, err := withEdits(src.Overlays, kept, hasKept)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	data, overlayDiags := specoverlay.ApplyTo(src.Data, overlayTarget(src), overlays)
 	if overlayDiags.HasErrors() {
-		return nil, nil, overlayDiags.Err()
+		return nil, nil, nil, overlayDiags.Err()
 	}
-	r, diags := openapi.Import(data, openapi.Options{NewID: w.newID, Files: specFolder(src)})
+	r, diags := openapi.Import(data, openapi.Options{NewID: w.newID, Files: specFolder(src), Auth: true})
 	if diags.HasErrors() {
-		return nil, nil, diags.Err()
+		return nil, nil, nil, diags.Err()
 	}
 	diags = append(overlayDiags, diags...)
 	intoOpenAPI(&r, src.Into)
@@ -50,15 +50,19 @@ func (w *Workspace) planOpenAPI(c model.Collection, src ImportSource) (map[strin
 		req, mergeDiags := mergeWithExisting(c, base, req)
 		diags = append(diags, mergeDiags...)
 		if err := w.planRequest(c, req, r.Schemas[req.Path], r.Responses[req.Path], ids, files, &diags); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	if err := w.planFlows(c, r.Flows, ids, files); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	setUp, err := w.specSetUp(c, r, specBaseName(src), files)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	planSpecCopy(c, src, "openapi", files)
 	planRefFiles(c, src, r.Files, files)
-	return files, diags, nil
+	return files, setUp, diags, nil
 }
 
 // specFolder is where the files an OpenAPI document refers to are read from:

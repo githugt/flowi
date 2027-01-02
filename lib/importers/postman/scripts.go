@@ -5,6 +5,7 @@ package postman
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -54,6 +55,7 @@ var (
 // translate in v.Docs. A pre-request script is kept whole: it runs before the request and has no equivalent.
 func translateScripts(rep *importers.Item, v *model.RequestVersion, events []event) {
 	var total scriptResult
+	var named []string // the names of the tests, which an assert has no place for
 	for _, e := range events {
 		text := strings.Join(e.Script.Exec, "\n")
 		if strings.TrimSpace(text) == "" {
@@ -62,6 +64,7 @@ func translateScripts(rep *importers.Item, v *model.RequestVersion, events []eve
 		tr := &scriptTranslator{v: v, alias: map[string]bool{}}
 		switch e.Listen {
 		case "test":
+			named = append(named, testNames(e.Script.Exec)...)
 			for _, stmt := range statements(e.Script.Exec) {
 				tr.statement(stmt)
 			}
@@ -72,6 +75,10 @@ func translateScripts(rep *importers.Item, v *model.RequestVersion, events []eve
 		total.translated += tr.result.translated
 		total.kept = append(total.kept, tr.result.kept...)
 	}
+	// Before: a test called "has an id" became a check and its name was gone without a word.
+	if len(named) > 0 && total.translated > 0 {
+		addNote(v, "Imported from Postman. The tests were called: "+redactScript(rep, strings.Join(named, "; "))+".")
+	}
 	if len(total.kept) == 0 {
 		return
 	}
@@ -80,15 +87,31 @@ func translateScripts(rep *importers.Item, v *model.RequestVersion, events []eve
 		kept = append(kept, redactScript(rep, k))
 	}
 	note := "Imported from Postman: script lines Flowi does not run, kept as they were.\n\n```js\n" + strings.Join(kept, "\n") + "\n```"
-	if v.Docs != "" {
-		v.Docs += "\n\n"
-	}
-	v.Docs += note
+	addNote(v, note)
 	how := "kept in the request's docs"
 	if total.translated > 0 {
 		how = fmt.Sprintf("partly translated: %d %s became extract or assert, the rest kept in the request's docs", total.translated, plural(total.translated, "statement", "statements"))
 	}
 	rep.Unmapped("request script", how, "scripts are JavaScript; Flowi has no scripts, use hooks and extract or assert nodes")
+}
+
+// addNote adds a paragraph to the request's docs.
+func addNote(v *model.RequestVersion, note string) {
+	if v.Docs != "" {
+		v.Docs += "\n\n"
+	}
+	v.Docs += note
+}
+
+// testName is the name a pm.test call gives its check.
+var testName = regexp.MustCompile(`\bpm\.test\(\s*(` + reString + `)`)
+
+func testNames(exec []string) []string {
+	var out []string
+	for _, m := range testName.FindAllStringSubmatch(strings.Join(exec, "\n"), -1) {
+		out = append(out, unquote(m[1]))
+	}
+	return out
 }
 
 func plural(n int, one, many string) string {
@@ -294,7 +317,8 @@ func (t *scriptTranslator) extract(name, value string) bool {
 			return false // a second value for the same name is not what an extract can say
 		}
 	}
-	e := model.Extraction{Name: name}
+	// Kept, as Postman keeps what a script sets: the next request reads it.
+	e := model.Extraction{Name: name, Keep: model.KeepCollection}
 	switch {
 	case value == "pm.response.code":
 		e.From = "status"
@@ -362,4 +386,22 @@ func literal(js string) string {
 		return js
 	}
 	return quote(unquote(js))
+}
+
+// scriptNames are the variables some request's script sets from its response. A request reads them bare ({{name}}), so
+// it sees what was taken. Before: they were read as {{env.name}}, which nothing ever set, so a chain did not carry over.
+func scriptNames(items []item) map[string]bool {
+	out := map[string]bool{}
+	for _, it := range items {
+		if it.Item != nil {
+			maps.Copy(out, scriptNames(it.Item))
+			continue
+		}
+		var v model.RequestVersion
+		translateScripts(&importers.Item{}, &v, it.Event)
+		for _, e := range v.Extract {
+			out[e.Name] = true
+		}
+	}
+	return out
 }

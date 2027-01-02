@@ -56,6 +56,7 @@ func (w *Workspace) Notebooks() Notebooks { return Notebooks{w} }
 type NotebookInfo struct {
 	Name     string // the file name without .md
 	Rel      string // slash-separated, relative to the collection root
+	Title    string // the page's first heading, "" when it has none
 	Blocks   int
 	Problems int // blocks that cannot run
 }
@@ -220,6 +221,9 @@ func (fa Notebooks) List(collection model.ID) ([]NotebookInfo, error) {
 			return nil
 		}
 		info := NotebookInfo{Name: name, Rel: notebooksDir + "/" + name + ".md"}
+		if m := pageTitle.FindStringSubmatch(string(data)); m != nil {
+			info.Title = m[1]
+		}
 		for _, b := range notebook.Parse(string(data)).Blocks() {
 			info.Blocks++
 			if b.Problem != "" {
@@ -235,6 +239,9 @@ func (fa Notebooks) List(collection model.ID) ([]NotebookInfo, error) {
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
+
+// pageTitle is a page's first-level heading, which is what the page is called on screen.
+var pageTitle = regexp.MustCompile(`(?m)^#\s+(.+?)\s*$`)
 
 // Read reads a notebook. It runs nothing.
 func (fa Notebooks) Read(collection model.ID, name string) (NotebookPage, error) {

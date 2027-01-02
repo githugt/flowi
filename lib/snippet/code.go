@@ -5,6 +5,7 @@ package snippet
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/githugt/flowi/lib/engine"
@@ -42,6 +43,41 @@ func codeHeaders(r engine.PreviewRequest) []engine.Header {
 		out = append(out, h)
 	}
 	return out
+}
+
+// scriptHeaders are the headers for a script: without the ones Flowi added that a program sends or does without on
+// its own. Before: a fetch snippet carried Flowi's User-Agent and Cache-Control, to be deleted by hand each time.
+func scriptHeaders(r engine.PreviewRequest) []engine.Header {
+	var out []engine.Header
+	for _, h := range codeHeaders(r) {
+		added := slices.ContainsFunc(r.Added, func(n string) bool { return strings.EqualFold(n, h.Name) })
+		if added && (strings.EqualFold(h.Name, "User-Agent") || strings.EqualFold(h.Name, "Cache-Control") && h.Value == "no-cache" || strings.EqualFold(h.Name, "Accept") && h.Value == "*/*") {
+			continue
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+// jsText writes a body as a JavaScript literal that reads as the body does: a template literal when a quoted string
+// would be full of escapes. Before: a JSON body was one line of \" and \n.
+func jsText(s string) string {
+	if !strings.ContainsAny(s, "\"\n") {
+		return quote(s)
+	}
+	return "`" + strings.NewReplacer(`\`, `\\`, "`", "\\`", "${", `\${`, "\r", `\r`).Replace(s) + "`"
+}
+
+// pyText is jsText for Python: a triple-quoted literal.
+func pyText(s string) string {
+	if !strings.ContainsAny(s, "\"\n") {
+		return quote(s)
+	}
+	out := strings.NewReplacer(`\`, `\\`, `"""`, `\"\"\"`, "\r", `\r`, "\x00", `\x00`).Replace(s)
+	if strings.HasSuffix(out, `"`) && !strings.HasSuffix(out, `\"`) {
+		out = strings.TrimSuffix(out, `"`) + `\"`
+	}
+	return `"""` + out + `"""`
 }
 
 // httpFile is a request in the .http format of editors and tools (request line, headers, a blank line, the body).
@@ -93,7 +129,7 @@ func fetchJS(r engine.PreviewRequest) string {
 	}
 	b.WriteString("const response = await fetch(" + quote(r.URL) + ", {\n")
 	b.WriteString("  method: " + quote(method(r)) + ",\n")
-	if hs := codeHeaders(r); len(hs) > 0 {
+	if hs := scriptHeaders(r); len(hs) > 0 {
 		b.WriteString("  headers: {\n")
 		for _, h := range hs {
 			b.WriteString("    " + quote(h.Name) + ": " + quote(h.Value) + ",\n")
@@ -102,7 +138,7 @@ func fetchJS(r engine.PreviewRequest) string {
 	}
 	switch r.BodyKind {
 	case "text", "form":
-		b.WriteString("  body: " + quote(r.Body) + ",\n")
+		b.WriteString("  body: " + jsText(r.Body) + ",\n")
 	case "file":
 		b.WriteString("  body: await (await import('node:fs')).openAsBlob(" + quote(r.File) + "),\n")
 	case "multipart":
@@ -119,7 +155,7 @@ func pythonRequests(r engine.PreviewRequest) string {
 	b.WriteString("response = requests.request(\n")
 	b.WriteString("    " + quote(method(r)) + ",\n")
 	b.WriteString("    " + quote(r.URL) + ",\n")
-	if hs := codeHeaders(r); len(hs) > 0 {
+	if hs := scriptHeaders(r); len(hs) > 0 {
 		b.WriteString("    headers={\n")
 		for _, h := range hs {
 			b.WriteString("        " + quote(h.Name) + ": " + quote(h.Value) + ",\n")
@@ -128,7 +164,7 @@ func pythonRequests(r engine.PreviewRequest) string {
 	}
 	switch r.BodyKind {
 	case "text", "form":
-		b.WriteString("    data=" + quote(r.Body) + ".encode(),\n")
+		b.WriteString("    data=" + pyText(r.Body) + ".encode(),\n")
 	case "file":
 		b.WriteString("    data=open(" + quote(r.File) + ", \"rb\"),\n")
 	case "multipart":

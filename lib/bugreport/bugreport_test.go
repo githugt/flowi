@@ -153,3 +153,18 @@ func TestBuild_Given_a_send_with_no_response_Then_the_error_of_the_last_attempt_
 		t.Errorf("the error is missing:\n%s", rep.Markdown)
 	}
 }
+
+func TestBuild_Given_a_password_in_a_request_body_When_built_Then_it_is_masked_and_named(t *testing.T) {
+	// Before: the request body was copied as typed, and the report said nothing looked like a credential.
+	rec := engine.Record{Status: 401}
+	rec.Request = engine.SentRequest{Method: "POST", URL: "http://api.test/login", Body: &engine.Body{Text: `{"email":"ann@example.com","password":"fake-pass-123"}`}}
+
+	got := bugreport.Build(rec, bugreport.Options{})
+
+	if strings.Contains(got.Markdown, "fake-pass-123") || !strings.Contains(got.Markdown, "ann@example.com") {
+		t.Errorf("report:\n%s", got.Markdown)
+	}
+	if !slices.Equal(got.Masked, []string{"password in the request body"}) {
+		t.Errorf("masked = %q", got.Masked)
+	}
+}

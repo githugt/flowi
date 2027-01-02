@@ -143,7 +143,7 @@ func TestSendRequest_should_learn_schemas_silently_on_the_first_send(t *testing.
 
 	_, _, response := w.Schemas().For(target, "1", SchemaPart{Kind: "response", Status: 200})
 	_, _, request := w.Schemas().For(target, "1", SchemaPart{Kind: "request"})
-	// Login's body uses {{secret.password}}, so the record holds it fully masked:
+	// Login's body uses {{secret.password}}, so the record holds it with that part hidden:
 	// nothing may be learned from it (a secret must never shape a schema).
 	if res.Status != engine.StatusPassed || !response || request || hasDiag(res, diag.CodeSchemaResponse) || hasDiag(res, diag.CodeSchemaUpdated) {
 		t.Fatalf("status %s response %v request %v diags %v", res.Status, response, request, res.Diags)

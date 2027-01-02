@@ -175,27 +175,14 @@ func (b *builder) facts(rec engine.Record) {
 
 // url masks the login and the credential-named query parameters of a URL.
 func (b *builder) url(raw string) string {
-	if stripped, had := importers.StripUserinfo(raw); had {
-		raw = stripped
+	out, login, params := importers.RedactURL(raw, importers.Redacted)
+	if login {
 		b.note("login in the URL")
 	}
-	base, query, found := strings.Cut(raw, "?")
-	if found {
-		query, frag, hasFrag := strings.Cut(query, "#")
-		parts := strings.Split(query, "&")
-		for i, p := range parts {
-			name, value, hasValue := strings.Cut(p, "=")
-			if hasValue && value != "" && importers.SensitiveHeader(name) && !importers.HasVar(value) && !strings.Contains(value, vault.Mask) {
-				parts[i] = name + "=" + importers.Redacted
-				b.note(name + " query parameter")
-			}
-		}
-		raw = base + "?" + strings.Join(parts, "&")
-		if hasFrag {
-			raw += "#" + frag
-		}
+	for _, p := range params {
+		b.note(p + " query parameter")
 	}
-	return b.text(raw)
+	return b.text(out)
 }
 
 // headers returns hs with credential values replaced and the rest cut to a readable length.
@@ -248,20 +235,24 @@ func (b *builder) headerBlock(title string, hs []engine.Header) {
 	b.sb.WriteString("**" + title + "**\n\n" + fence(strings.Join(lines, "\n")+more, "") + "\n")
 }
 
-// bodyText is the body as text with credential-named JSON fields masked, and how it was cut ("" when it was not).
+// bodyText is the body as text with credential-named JSON and form fields masked, and how it was cut ("" when it was
+// not). A request body is text that was never parsed, so its fields are found in the text.
+//
+// Before: only a parsed body was masked: a password in a request body was copied as it was, and the report said nothing
+// looked like a credential.
 func (b *builder) bodyText(body engine.Body, side string) (text, cut string) {
 	switch {
 	case body.Parsed() != nil:
-		redacted, n := importers.RedactJSON(body.Parsed())
-		if n > 0 {
-			b.note(fmt.Sprintf("%d JSON field%s named like a credential (%s body)", n, plural(n), side))
-		}
+		redacted, _ := importers.RedactJSON(body.Parsed())
+		b.noteFields(importers.CredentialNames(body.Parsed()), side)
 		pretty, err := json.MarshalIndent(redacted, "", "  ")
 		if err == nil {
 			text = string(pretty)
 		}
 	case body.Text != "":
-		text = body.Text
+		var names []string
+		text, names = importers.RedactText(body.Text, importers.Redacted)
+		b.noteFields(names, side)
 	default:
 		return "", ""
 	}
@@ -304,6 +295,13 @@ func plural(n int) string {
 		return ""
 	}
 	return "s"
+}
+
+// noteFields names the fields of one body that were masked, as "password in the request body".
+func (b *builder) noteFields(names []string, side string) {
+	if len(names) > 0 {
+		b.note(fmt.Sprintf("%s in the %s body", strings.Join(names, " and "), side))
+	}
 }
 
 // fence wraps text in a code fence long enough that the text cannot close it.

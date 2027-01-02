@@ -45,7 +45,8 @@ func TestImport_should_map_operations_to_requests(t *testing.T) {
 	if diags.HasErrors() || list.Operation != "listPets" || v.Label != "1" || v.Method != "GET" || v.URL != "{{env.base_url}}/v1/pets" {
 		t.Fatalf("diags %v request %+v", diags, list)
 	}
-	if !slices.Equal(v.Query, []model.KeyValue{{Key: "limit", Value: "{{limit}}"}}) || !slices.Equal(v.Headers, []model.KeyValue{{Key: "X-Trace", Value: "{{X_Trace}}"}}) {
+	// Neither is required, so each is left out of a send while it has no value.
+	if !slices.Equal(v.Query, []model.KeyValue{{Key: "limit", Value: "{{limit ?? ''}}"}}) || !slices.Equal(v.Headers, []model.KeyValue{{Key: "X-Trace", Value: "{{X_Trace ?? ''}}"}}) {
 		t.Fatalf("query %v headers %v", v.Query, v.Headers)
 	}
 	health := request(t, r, "get-health")

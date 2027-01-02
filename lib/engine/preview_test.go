@@ -244,3 +244,29 @@ func TestPreviewSend_Given_a_url_without_placeholders_Then_it_is_one_piece(t *te
 		t.Fatalf("pieces %+v", got.URL)
 	}
 }
+
+// Before: one secret in a body hid the whole body, so "Request sent" showed six dots for a sign-in.
+func TestPreviewSend_Given_a_body_that_reads_a_secret_When_previewed_Then_only_the_secret_parts_are_hidden(t *testing.T) {
+	f := newFixture(t)
+	json := f.addRequest("json", model.RequestVersion{Method: "POST", URL: "http://x", Body: model.Body{JSON: `{"email":"a@example.com","password":"{{secret.password}}","header":"Basic {{secret.password}}"}`}})
+	form := f.addRequest("form", model.RequestVersion{Method: "POST", URL: "http://x", Body: model.Body{Form: []model.KeyValue{{Key: "user", Value: "ada"}, {Key: "pass", Value: "{{secret.password}}"}}}})
+	parts := f.addRequest("multi", model.RequestVersion{Method: "POST", URL: "http://x", Body: model.Body{Multipart: []model.Field{{Key: "user", Value: "ada"}, {Key: "pass", Value: "{{secret.password}}"}}}})
+
+	pj := PreviewSend(f.deps(), f.input(json), true)
+	pf := PreviewSend(f.deps(), f.input(form), true)
+	pm := PreviewSend(f.deps(), f.input(parts), true)
+
+	want := `{"email":"a@example.com","password":"` + vault.Mask + `","header":"Basic ` + vault.Mask + `"}`
+	if pj.Masked.Body != want {
+		t.Fatalf("json body %q, want %q", pj.Masked.Body, want)
+	}
+	if pf.Masked.Body != "user=ada&pass="+vault.Mask {
+		t.Fatalf("form body %q", pf.Masked.Body)
+	}
+	if pm.Masked.Parts[0].Value != "ada" || pm.Masked.Parts[1].Value != vault.Mask {
+		t.Fatalf("parts %+v", pm.Masked.Parts)
+	}
+	if !strings.Contains(pj.Real.Body, secretV) {
+		t.Fatalf("the real body carries the secret: %q", pj.Real.Body)
+	}
+}

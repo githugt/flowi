@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"sort"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -144,6 +146,16 @@ type LoadVerdict struct {
 	Unit   string  `json:"unit"`
 }
 
+// LoadFailure is one way turns failed, with how often.
+type LoadFailure struct {
+	Step   string `json:"step"` // the step's name; "" when the failure belongs to no step
+	Reason string `json:"reason"`
+	Count  int    `json:"count"`
+}
+
+// maxLoadFailures is how many ways of failing a result names: the most frequent ones.
+const maxLoadFailures = 5
+
 // LoadResult is what a load test found.
 type LoadResult struct {
 	Env        string        `json:"env"`
@@ -160,6 +172,8 @@ type LoadResult struct {
 	Cancelled bool `json:"cancelled"`
 	// Problem says why no turn could start at all (the environment, a missing input): "" when turns ran.
 	Problem string `json:"problem"`
+	// Failures say why turns failed. Before: a test could end at 100% failed without a word about the cause.
+	Failures []LoadFailure `json:"failures"`
 }
 
 // StatsOf summarises times in milliseconds; errors is how many of the count failed.
@@ -188,6 +202,42 @@ type loadSamples struct {
 	winFail int
 	live    int
 	problem string
+	why     map[failureKey]*LoadFailure
+}
+
+// failureKey groups failures that are the same in kind: the text of one of them may name a different id each time.
+type failureKey struct {
+	step   string
+	code   diag.Code
+	status int
+}
+
+// note counts one failure of a step (or, with step "", of a turn). The caller holds the lock.
+func (s *loadSamples) note(step string, status int, diags diag.List) {
+	key := failureKey{step: step}
+	reason := ""
+	for _, d := range diags {
+		if d.Severity == diag.SeverityError {
+			key.code, reason = d.Code, diag.Text(d)
+			break
+		}
+	}
+	if status >= 400 {
+		key.code, key.status = "", status
+		reason = strings.TrimSpace(fmt.Sprintf("answered %d %s", status, http.StatusText(status)))
+	}
+	if reason == "" {
+		return
+	}
+	if s.why == nil {
+		s.why = map[failureKey]*LoadFailure{}
+	}
+	f := s.why[key]
+	if f == nil {
+		f = &LoadFailure{Step: step, Reason: reason}
+		s.why[key] = f
+	}
+	f.Count++
 }
 
 type stepSamples struct {
@@ -333,6 +383,8 @@ func (fa Flows) loadTurn(ctx context.Context, t FlowTarget, o LoadOptions, input
 		id     string
 		ms     float64
 		failed bool
+		status int
+		diags  diag.List
 	}
 	var steps []stepTime
 	serverBroke := false
@@ -341,7 +393,7 @@ func (fa Flows) loadTurn(ctx context.Context, t FlowTarget, o LoadOptions, input
 			// A step fails when the flow says so, and also when the server answered with a 5xx: a flow that does not check the
 			// status would otherwise report a server that is falling over as healthy.
 			broke := ev.Status != engine.StatusPassed || serverError(ev.Outputs)
-			steps = append(steps, stepTime{ev.Node, float64(ev.Duration) / float64(time.Millisecond), broke})
+			steps = append(steps, stepTime{ev.Node, float64(ev.Duration) / float64(time.Millisecond), broke, answeredStatus(ev.Outputs), ev.Diags})
 			if broke {
 				serverBroke = true
 			}
@@ -362,26 +414,49 @@ func (fa Flows) loadTurn(ctx context.Context, t FlowTarget, o LoadOptions, input
 		samples.failed++
 		samples.winFail++
 	}
+	named := false
 	for _, s := range steps {
 		st := samples.step(s.id)
 		st.ms = append(st.ms, s.ms)
 		if s.failed {
 			st.errors++
+			samples.note(s.id, s.status, s.diags)
+			named = true
 		}
+	}
+	if failed && !named {
+		samples.note("", 0, res.Diags)
 	}
 }
 
 // serverError says whether a step's outputs hold a 5xx status.
-func serverError(outputs map[string]any) bool {
+func serverError(outputs map[string]any) bool { return answeredStatus(outputs) >= 500 }
+
+// answeredStatus is the HTTP status in a step's outputs, 0 when there is none.
+func answeredStatus(outputs map[string]any) int {
 	switch v := outputs["status"].(type) {
 	case int:
-		return v >= 500
+		return v
 	case int64:
-		return v >= 500
+		return int(v)
 	case float64:
-		return v >= 500
+		return int(v)
 	}
-	return false
+	return 0
+}
+
+// failures are the most frequent ways the turns failed, the commonest first.
+func (s *loadSamples) failures(names map[string]string) []LoadFailure {
+	out := []LoadFailure{}
+	for _, f := range s.why {
+		one := *f
+		one.Step = cmp.Or(names[f.Step], f.Step)
+		out = append(out, one)
+	}
+	slices.SortFunc(out, func(a, b LoadFailure) int {
+		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Step, b.Step), cmp.Compare(a.Reason, b.Reason))
+	})
+	return out[:min(len(out), maxLoadFailures)]
 }
 
 func (s *loadSamples) point(second, window float64) LoadPoint {
@@ -414,6 +489,7 @@ func finishLoad(o LoadOptions, flow string, series []LoadPoint, s *loadSamples, 
 	if res.Turns.Count == 0 {
 		res.Problem = cmp.Or(s.problem, "no turn finished in time")
 	}
+	res.Failures = s.failures(names)
 	res.Thresholds = []LoadVerdict{}
 	ok := !cancelled && res.Turns.Count > 0
 	for _, th := range o.Thresholds {

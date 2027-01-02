@@ -19,6 +19,7 @@ import (
 
 func TestOpenExample_should_open_a_collection_that_logs_in_against_its_own_demo_server(t *testing.T) {
 	// Before: the example collection and the demo API were embedded but only tests used them, so a new user saw an empty app.
+	// Before: the first send failed on the undefined name {{email}}: it is sent here with nothing filled in.
 	w, e := tokenWorkspace(t)
 	t.Cleanup(w.Examples().Close)
 
@@ -30,7 +31,7 @@ func TestOpenExample_should_open_a_collection_that_logs_in_against_its_own_demo_
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := w.Sending().Send(t.Context(), target, SendOptions{Env: ex.Env, With: map[string]string{"email": "ada@example.com"}})
+	s, err := w.Sending().Send(t.Context(), target, SendOptions{Env: ex.Env})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,5 +311,29 @@ func TestOpenExample_Given_a_changed_server_address_When_the_example_is_opened_a
 	// Assert
 	if err != nil || value(demo(), "nats_url") != "nats://my-broker:4222" {
 		t.Fatalf("%v nats_url %q", err, value(demo(), "nats_url"))
+	}
+}
+
+// Before: the GraphQL echo of the example failed on the undefined name {{name}}.
+func TestOpenExample_Given_nothing_filled_in_When_the_graphql_echo_is_sent_Then_it_passes(t *testing.T) {
+	w, _ := tokenWorkspace(t)
+	t.Cleanup(w.Examples().Close)
+	ex, err := w.Examples().Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := w.Requests().Find("graphql/echo", string(ex.Collection))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := w.Sending().Send(t.Context(), target, SendOptions{Env: ex.Env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := s.Wait()
+
+	if res.Status != engine.StatusPassed {
+		t.Fatalf("status %s diags %v", res.Status, res.Diags)
 	}
 }

@@ -212,7 +212,7 @@ func headers(lines []string, i int, v *model.RequestVersion, it *importers.Item,
 		}
 		value := tr.Text(strings.TrimSpace(m[2]))
 		if importers.SensitiveHeader(m[1]) && !importers.HasVar(value) {
-			value = it.Redact("header "+m[1], m[1])
+			value = it.Hold("header "+m[1], m[1], value)
 		}
 		v.Headers = append(v.Headers, model.KeyValue{Key: m[1], Value: value})
 	}

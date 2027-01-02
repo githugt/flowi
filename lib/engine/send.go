@@ -105,6 +105,9 @@ type Deps struct {
 	// Dataset runs dataset queries (nil → the real stores, dataset.Default); tests pass fakes.
 	Dataset DatasetRunner
 	Vault   *vault.Vault
+	// Held gives a secret value its owner keeps in memory only, for an environment and a secret name (nil: none). It
+	// is used when the vault has no value, and is masked as any secret is.
+	Held func(env, name string) (string, bool)
 	// Exprs keeps the compiled expressions of templates between sends and runs (nil: each is compiled every time). The
 	// owner of the Deps makes one with template.NewCache and keeps it as long as the Deps.
 	Exprs *template.Cache

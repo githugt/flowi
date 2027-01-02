@@ -107,6 +107,10 @@ func TestLoad_Given_a_server_that_fails_or_is_slow_Then_the_threshold_fails(t *t
 	if err != nil || res.Passed || len(res.Thresholds) != 2 || res.Thresholds[0].Passed || res.Thresholds[1].Passed {
 		t.Fatalf("%+v %v", res, err)
 	}
+	// Before: every turn failed and nothing said why.
+	if len(res.Failures) != 1 || res.Failures[0].Step != "Ping" || res.Failures[0].Reason != "answered 500 Internal Server Error" || res.Failures[0].Count != res.Turns.Errors {
+		t.Fatalf("failures %+v of %d", res.Failures, res.Turns.Errors)
+	}
 }
 
 func TestLoad_Given_data_rows_Then_each_turn_takes_the_next_and_they_go_round(t *testing.T) {

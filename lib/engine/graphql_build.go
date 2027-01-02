@@ -14,6 +14,7 @@ import (
 	"github.com/githugt/flowi/lib/graphqlx"
 	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/template"
+	"github.com/githugt/flowi/lib/vault"
 )
 
 // graphQLAccept asks for the GraphQL-over-HTTP media type first and plain JSON second; every server answers JSON.
@@ -51,6 +52,9 @@ func (b *builder) graphQLRequest() (graphQLPayload, bool) {
 	b.tainted["graphql variables"] = r.Tainted
 	b.derived(r)
 	text := r.Value.(string)
+	if r.Tainted {
+		b.shownVariables = shownOf(r)
+	}
 	if err := checkVariables(text); err != nil && !b.in.verbatim {
 		b.add(diag.CodeGraphQLRequest, map[string]string{"detail": "the variables of " + b.in.label + " " + err.Error()})
 		return graphQLPayload{}, false
@@ -120,7 +124,20 @@ func (b *builder) graphQLBody() (httpx.BodySource, *Body) {
 		b.add(diag.CodeGraphQLRequest, map[string]string{"detail": "the operation of " + b.in.label + " cannot be sent: " + err.Error()})
 		return nil, nil
 	}
-	return b.inMemory(text, "application/json")
+	return b.inMemory(text, b.shownPayload(p, text), "application/json")
+}
+
+// shownPayload is the payload as it may be recorded: text itself, or with the variables' secrets hidden.
+func (b *builder) shownPayload(p graphQLPayload, text string) string {
+	if !b.tainted["body"] {
+		return text
+	}
+	p.Variables = json.RawMessage(b.shownVariables)
+	shown, err := marshalGraphQL(p)
+	if err != nil {
+		return vault.Mask
+	}
+	return shown
 }
 
 // graphQLQuery is the query string of a GraphQL GET: query, operationName and variables (as JSON), after the

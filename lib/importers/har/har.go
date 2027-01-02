@@ -340,7 +340,7 @@ func (im *importer) body(it *importers.Item, pd *postData) model.Body {
 		}
 		return model.Body{Form: form}
 	}
-	return model.Body{Text: importers.Literal(it.RedactBodyText(pd.Text, "the recorded request body"))}
+	return model.Body{Text: it.RedactLiteralBody(pd.Text, "the recorded request body")}
 }
 
 // redactedJSONText re-encodes a JSON body with credential values replaced,

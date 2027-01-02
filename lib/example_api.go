@@ -183,8 +183,26 @@ func (w *Workspace) setExampleEnvironment(url string) error {
 		{Name: "base_url", Value: url},
 		{Name: "password", Value: examplePassword},
 		{Name: "verify_wait", Value: "10ms"},
-	}, serviceAddresses(env.Vars)...)
+	}, append(sampleInputs(env.Vars), serviceAddresses(env.Vars)...)...)
 	return w.Environments().Save(env, SaveOptions{})
+}
+
+// sampleInputs are what the example's requests ask their caller for ({{email}}, {{name}}), so each sends as it is. A
+// value changed in "demo" is kept. A flow's own input of the same name still wins.
+//
+// Before: the first send of the example's Login, GraphQL echo or WebSocket echo failed on an undefined name.
+func sampleInputs(current []model.EnvVar) []model.EnvVar {
+	return keptOr(current, []model.EnvVar{{Name: "email", Value: "ada@example.com"}, {Name: "name", Value: "Ada"}})
+}
+
+// keptOr is out, with each variable that current already has taken from there.
+func keptOr(current, out []model.EnvVar) []model.EnvVar {
+	for i := range out {
+		if j := slices.IndexFunc(current, func(v model.EnvVar) bool { return v.Name == out[i].Name }); j >= 0 {
+			out[i] = current[j]
+		}
+	}
+	return out
 }
 
 // serviceAddresses are where the example's `services` notebook looks for the servers it needs, the ones its page says
@@ -195,12 +213,7 @@ func serviceAddresses(current []model.EnvVar) []model.EnvVar {
 		{Name: "nats_url", Value: "nats://127.0.0.1:4222"},
 		{Name: "localstack_url", Value: "http://127.0.0.1:4566"},
 	}
-	for i := range out {
-		if j := slices.IndexFunc(current, func(v model.EnvVar) bool { return v.Name == out[i].Name }); j >= 0 {
-			out[i] = current[j]
-		}
-	}
-	return out
+	return keptOr(current, out)
 }
 
 // startDemoServer serves the demo API on a free loopback port.

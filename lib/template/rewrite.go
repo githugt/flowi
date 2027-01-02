@@ -14,7 +14,9 @@ var durationLiteral = regexp.MustCompile(`^(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h
 // hyphenatedName matches ns.some-name: a namespace followed by a name with
 // hyphens between its words, digits included (env.count-1 is the variable
 // "count-1"). Only a hyphen with spaces around it is a minus (env.a - 1).
-var hyphenatedName = regexp.MustCompile(`^(env|secret|var|vars|with|inputs)\.([A-Za-z_][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+)`)
+// nodes.request-2 is the step "request-2": nothing can be taken from nodes.request, which is a step's results.
+// Before: a check on the second request step of a flow failed with "bad number syntax".
+var hyphenatedName = regexp.MustCompile(`^(env|secret|var|vars|with|inputs|nodes)\.([A-Za-z_][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+)`)
 
 // rewrite turns the spec's notation into plain expr syntax, leaving string
 // literals untouched:

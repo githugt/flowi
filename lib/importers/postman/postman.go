@@ -67,12 +67,14 @@ type importer struct {
 	lines   *diag.LineIndex
 	taken   importers.Names
 	result  importers.Result
+	runtime map[string]bool // see scriptNames
 }
 
 func (im *importer) collection(c collection) importers.Result {
 	top := importers.Item{Name: "collection " + c.Info.Name, Source: diag.Location{File: im.file, Pos: diag.Position{Line: 1, Column: 1}}}
 	reportScripts(&top, "collection", c.Event)
-	if env, ok := collectionVariables(&top, c); ok {
+	im.runtime = scriptNames(c.Item)
+	if env, ok := collectionVariables(&top, c, im.runtime); ok {
 		im.result.Environments = append(im.result.Environments, env)
 	}
 	im.result.Items = append(im.result.Items, top)
@@ -81,10 +83,17 @@ func (im *importer) collection(c collection) importers.Result {
 }
 
 // collectionVariables become an environment named after the collection.
-func collectionVariables(it *importers.Item, c collection) (model.Environment, bool) {
+func collectionVariables(it *importers.Item, c collection, runtime map[string]bool) (model.Environment, bool) {
 	env := model.Environment{Meta: model.Meta{Name: importers.FileName(strings.ToLower(c.Info.Name))}}
 	for _, v := range c.Variable {
 		if v.Disabled || v.Key == "" {
+			continue
+		}
+		if runtime[v.Key] {
+			// A value in the environment is read before a kept one, so it would hide what the script takes.
+			if v.Value != "" {
+				it.Unmapped("the starting value of variable "+v.Key, "left out", "a request's script sets it from a response, and an environment value would be read instead of that one")
+			}
 			continue
 		}
 		env.Vars = append(env.Vars, envVar(it, v.Key, string(v.Value), v.Type == "secret"))
@@ -167,7 +176,7 @@ func (im *importer) request(it item, folders []string, inherited *auth, scope st
 
 // version builds the request's only version, reporting into rep.
 func (im *importer) version(rep *importers.Item, req decoded, inherited *auth, scope string) model.RequestVersion {
-	t := &translator{Translator: importers.Translator{Item: rep}, it: rep}
+	t := &translator{Translator: importers.Translator{Item: rep, Runtime: im.runtime}, it: rep}
 	v := model.RequestVersion{Label: "1", Method: strings.ToUpper(cmp.Or(req.method, "GET"))}
 	v.URL, v.Query = t.url(req.url)
 	if t.userinfo {
@@ -183,9 +192,14 @@ func (im *importer) version(rep *importers.Item, req decoded, inherited *auth, s
 	if req.auth != nil && req.auth.Type != "inherit" {
 		a, own = req.auth, true
 	}
-	t.auth(a, &v)
-	if !own && v.Auth != nil {
-		v.Auth = im.named(scope, a, *v.Auth) // set once on the collection or folder, used by every request under it
+	if block := t.shared(a); !own && block != nil {
+		// Before: a bearer token set once on the collection was written as a header into every request file.
+		v.Auth = im.named(scope, a, *block)
+	} else {
+		t.auth(a, &v)
+		if !own && v.Auth != nil {
+			v.Auth = im.named(scope, a, *v.Auth) // set once on the collection or folder, used by every request under it
+		}
 	}
 	v.Body = t.body(req.body, &v)
 	t.reportUnknown()

@@ -101,6 +101,7 @@ type Workspace struct {
 	ids  *ids.Source
 
 	vaultOnce sync.Once
+	held      sync.Map // heldKey → string: secret values kept in memory only (see Secrets.Hold)
 	cookieMem sync.Map // model.ID → *httpx.MemoryStore: the jars of cookies.storage "memory"
 	vault     *vault.Vault
 

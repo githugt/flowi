@@ -103,7 +103,7 @@ func buildSubscription(in buildInput) (builtAsync, diag.List) {
 		b.add(diag.CodeGraphQLRequest, map[string]string{"detail": "the operation of " + in.label + " cannot be sent: " + err.Error()})
 		return out, b.diags
 	}
-	_, shownBody := b.inMemory(text, "application/json")
+	_, shownBody := b.inMemory(text, b.shownPayload(payload, text), "application/json")
 	op := transport.Operation{Server: server, Send: &transport.Message{Body: []byte(text)}, Binding: map[string]string{}}
 	params, ok := b.connectionParams()
 	if !ok {

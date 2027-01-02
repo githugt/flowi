@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,6 +40,42 @@ type Item struct {
 	Source  diag.Location
 	Skipped bool
 	Diags   diag.List
+	// Held are the credentials replaced by a secret reference, with their values, for a caller that can offer to keep
+	// them. It is never written to a file or shown.
+	Held []Held `json:"-"`
+}
+
+// Held is a credential the source had and the result does not: the secret it was replaced by, and its value.
+type Held struct{ Name, Value string }
+
+// Hold is Redact for a value that a caller may offer to keep: it returns the reference to the secret the value goes
+// into, and remembers the value in Held. A second, different value under one name gets its own secret (token_2).
+func (it *Item) Hold(where, name, value string) string {
+	return it.HoldAt(diag.Location{}, where, name, value)
+}
+
+// HoldAt is Hold reported at loc, as RedactAt.
+func (it *Item) HoldAt(loc diag.Location, where, name, value string) string {
+	if value == "" { // nothing to hold: the source had no value
+		return it.RedactAt(loc, where, SecretName(name))
+	}
+	base := SecretName(name)
+	if base == "" {
+		base = "credential"
+	}
+	secret := base
+	for n := 2; ; n++ {
+		i := slices.IndexFunc(it.Held, func(h Held) bool { return h.Name == secret })
+		if i < 0 {
+			it.Held = append(it.Held, Held{Name: secret, Value: value})
+			break
+		}
+		if it.Held[i].Value == value {
+			break
+		}
+		secret = fmt.Sprintf("%s_%d", base, n)
+	}
+	return it.RedactAt(loc, where, secret)
 }
 
 // Example is a recorded response kept as a pinned example of a request:
@@ -128,63 +165,68 @@ func StripUserinfo(raw string) (string, bool) {
 	return scheme + "://" + rest[at+1:], true
 }
 
-// RedactBodyText returns a body with credential values replaced: JSON
-// through RedactJSON, form text (a=1&b=2) pair by pair. Values that are
-// variable references stay. Other text is returned as is.
+// RedactBodyText returns a body with each credential value replaced by a reference to a secret ({{secret.password}}):
+// JSON by the names of its keys, form text pair by pair. The rest stays as it was written. A credential that is not text
+// (a number, an object) is replaced by Redacted. Each is reported, and the text values are kept in Held.
+//
+// Before: a password in a body became the text "(redacted)", which was then sent as the password.
 func (it *Item) RedactBodyText(text, where string) string {
-	if v, ok := decodeJSON(text); ok {
-		clean, n := RedactJSON(v)
-		if n == 0 {
-			return text
+	return it.redactBody(text, where, func(s string) string { return s })
+}
+
+// RedactLiteralBody is RedactBodyText for a source with no variables of its own: what stays of the text is written so
+// that a {{ in it is sent as it is (see Literal).
+func (it *Item) RedactLiteralBody(text, where string) string {
+	return it.redactBody(text, where, Literal)
+}
+
+func (it *Item) redactBody(text, where string, keep func(string) string) string {
+	trimmed := strings.TrimSpace(text)
+	isJSON := (strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) && json.Valid([]byte(trimmed))
+	if isJSON {
+		var spans []span
+		var names []string
+		findCredentials([]byte(text), 0, &spans, &names)
+		var out strings.Builder
+		at := 0
+		for i, sp := range spans {
+			out.WriteString(keep(text[at:sp.from]))
+			at = sp.to
+			var value string
+			switch err := json.Unmarshal([]byte(text[sp.from:sp.to]), &value); {
+			case err != nil:
+				it.Report(diag.New(diag.CodeImportSensitive, diag.Location{}, map[string]string{
+					"where": names[i] + " in " + where, "placeholder": Redacted}))
+				out.WriteString(`"` + Redacted + `"`)
+			case value == "":
+				out.WriteString(`""`)
+			default:
+				out.WriteString(`"` + it.Hold(names[i]+" in "+where, names[i], value) + `"`)
+			}
 		}
-		it.Report(diag.New(diag.CodeImportSensitive, diag.Location{}, map[string]string{
-			"where": fmt.Sprintf("%s (%d values)", where, n), "placeholder": Redacted}))
-		return encodeJSONLike(clean, text)
+		out.WriteString(keep(text[at:]))
+		return out.String()
 	}
 	if !formPairs.MatchString(text) {
-		return text
+		return keep(text)
 	}
 	parts := strings.Split(text, "&")
-	n := 0
 	for i, p := range parts {
 		k, v, _ := strings.Cut(p, "=")
 		if SensitiveHeader(k) && v != "" && !HasVar(v) {
-			parts[i], n = k+"="+Redacted, n+1
+			value, err := url.QueryUnescape(v)
+			if err != nil {
+				value = v
+			}
+			parts[i] = keep(k) + "=" + it.Hold(k+" in "+where, k, value)
+			continue
 		}
-	}
-	if n > 0 {
-		it.Report(diag.New(diag.CodeImportSensitive, diag.Location{}, map[string]string{
-			"where": fmt.Sprintf("%s (%d values)", where, n), "placeholder": Redacted}))
+		parts[i] = keep(p)
 	}
 	return strings.Join(parts, "&")
 }
 
 var formPairs = regexp.MustCompile(`^[^=&\s]+=[^&\s]*(&[^=&\s]+=[^&\s]*)*$`)
-
-func decodeJSON(text string) (any, bool) {
-	t := strings.TrimSpace(text)
-	if !strings.HasPrefix(t, "{") && !strings.HasPrefix(t, "[") {
-		return nil, false
-	}
-	var v any
-	return v, json.Unmarshal([]byte(t), &v) == nil
-}
-
-// encodeJSONLike encodes v compactly, or indented when the original was
-// written over several lines.
-func encodeJSONLike(v any, original string) string {
-	var data []byte
-	var err error
-	if strings.Contains(strings.TrimSpace(original), "\n") {
-		data, err = json.MarshalIndent(v, "", "  ")
-	} else {
-		data, err = json.Marshal(v)
-	}
-	if err != nil {
-		return Redacted // v came from decoding JSON; this cannot happen
-	}
-	return string(data)
-}
 
 var nonFileName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 

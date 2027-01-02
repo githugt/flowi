@@ -37,6 +37,10 @@ type Options struct {
 	// Examples asks for a pinned example of each documented response of each operation (Result.Examples). It is off by
 	// default: an import then writes requests and contracts only, and a person pins the answers they have seen.
 	Examples bool
+	// Auth asks for the document's security schemes as named authentications (Result.Auths), used by the requests of
+	// the operations that require them. It is off by default: a caller has to write the authentications beside the
+	// requests, or they would use one that is not there.
+	Auth bool
 }
 
 // Result is what an OpenAPI document becomes.
@@ -55,6 +59,13 @@ type Result struct {
 	Files map[string][]byte
 	// Examples are the responses the document describes, as pinned examples: only with Options.Examples.
 	Examples []importers.Example
+	// Title is the document's info.title, and Server the first absolute address it serves from ("" for none). The
+	// requests are written against {{env.base_url}}.
+	Title, Server string
+	// Auths are the authentications the requests use, and Secrets the names of the secrets they read: only with
+	// Options.Auth.
+	Auths   []model.NamedAuth
+	Secrets []string
 }
 
 // methods in the order operations are read.
@@ -110,10 +121,19 @@ func Import(data []byte, o Options) (Result, diag.List) {
 	out := Result{Schemas: map[string]map[string]map[string]any{}, Responses: map[string]map[string]respdocs.Docs{}}
 	byOperation := map[string]model.Request{}
 	var diags diag.List
+	out.Server = serverURL(root)
+	info, _ := root["info"].(map[string]any)
+	out.Title, _ = info["title"].(string)
+	var known map[string]scheme
+	used := map[string]scheme{}
+	if o.Auth {
+		known, diags = schemes(root, res)
+	}
 	paths := requestPaths(groups)
 	for i, g := range groups {
 		r, schemas, d := requestOf(g, res, o.NewID())
 		r.Path = paths[i]
+		authorize(root, r, g, known, used)
 		diags = append(diags, d...)
 		out.Requests = append(out.Requests, r)
 		out.Schemas[r.Path] = schemas
@@ -130,6 +150,10 @@ func Import(data []byte, o Options) (Result, diag.List) {
 	flows, linkDiags := suggestedFlows(groups, byOperation, o.NewID)
 	out.Flows = flows
 	out.Files = res.fileContents()
+	for _, name := range slices.Sorted(maps.Keys(used)) {
+		out.Auths = append(out.Auths, used[name].auth)
+		out.Secrets = append(out.Secrets, used[name].secret)
+	}
 	return out, slices.Concat(diags, linkDiags, externalRefs(res), missingOperationIDs(groups, paths), unregisteredFormats(root))
 }
 
@@ -381,6 +405,11 @@ func versionOf(op operation, res *resolver) model.RequestVersion {
 		pm, _ := res.resolve(p).(map[string]any)
 		name, _ := pm["name"].(string)
 		kv := model.KeyValue{Key: name, Value: "{{" + ParamKey(name) + "}}"}
+		// A parameter the document does not require is left out of the request while nothing gives it a value.
+		// Before: an optional ?author= was sent as {{author}}, so a first send asked for a value nobody had to give.
+		if required, _ := pm["required"].(bool); !required && (pm["in"] == "query" || pm["in"] == "header") {
+			kv.Value = "{{" + ParamKey(name) + " ?? ''}}"
+		}
 		switch pm["in"] {
 		case "query":
 			v.Query = append(v.Query, kv)

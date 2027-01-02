@@ -5,6 +5,8 @@ package engine
 import (
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/model"
@@ -31,6 +33,9 @@ type PreviewRequest struct {
 	Parts    []PreviewPart
 	// ConnectionParams is the payload a GraphQL subscription connects with (a JSON object), "" for any other request.
 	ConnectionParams string
+	// Added names the headers Flowi added by itself (http.default_headers and the User-Agent), which the request does
+	// not name.
+	Added []string
 }
 
 // Preview is a request rendered without sending: no hooks run. Masked
@@ -88,6 +93,10 @@ func previewHTTP(in buildInput, includeSecrets bool) Preview {
 		exact := previewOf(in.version.Body, b, true)
 		out.Real = &exact
 	}
+	out.Masked.Added = addedHeaders(in)
+	if out.Real != nil {
+		out.Real.Added = out.Masked.Added
+	}
 	return out
 }
 
@@ -126,7 +135,7 @@ func previewParts(b built, exact bool) []PreviewPart {
 	out := make([]PreviewPart, len(b.parts))
 	for i, p := range b.parts {
 		out[i] = PreviewPart{Name: p.Name, Value: p.Value, File: p.File, ContentType: p.ContentType}
-		if !exact && b.tainted["body"] {
+		if !exact && i < len(b.hiddenParts) && b.hiddenParts[i] {
 			out[i].Value, out[i].File = maskIfSet(p.Value), maskIfSet(p.File)
 		}
 	}
@@ -151,6 +160,19 @@ func realHeaders(b built) []Header {
 		seen[h.Name]++
 		if i < len(values) {
 			out = append(out, Header{Name: h.Name, Value: values[i]})
+		}
+	}
+	return out
+}
+
+// addedHeaders names the default headers the request does not name, which are the ones added to it.
+func addedHeaders(in buildInput) []string {
+	var out []string
+	for _, d := range in.defaults {
+		if !slices.ContainsFunc(in.version.Headers, func(kv model.KeyValue) bool {
+			return !kv.Disabled && strings.EqualFold(kv.Key, d.Key)
+		}) {
+			out = append(out, d.Key)
 		}
 	}
 	return out

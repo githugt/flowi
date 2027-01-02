@@ -95,8 +95,9 @@ type built struct {
 	// missingSecrets are declared secrets this render needed but which have
 	// no value; the caller reports them (FLW-SEC-001).
 	missingSecrets []string
-	// parts are a multipart body's rendered fields, kept for previews.
-	parts []httpx.Part
+	// parts are a multipart body's rendered fields, kept for previews; hiddenParts says which read a secret.
+	parts       []httpx.Part
+	hiddenParts []bool
 	// auth is the version's auth block with its parameters rendered, nil when it has none.
 	auth *model.Auth
 	// urlPieces is the URL with its query as pieces, when the input asked for them (buildInput.pieces).
@@ -123,7 +124,7 @@ func build(in buildInput) (built, diag.List) {
 	}
 	req := httpx.Request{Method: method, URL: requestURL, Header: header, Body: body}
 	sent := SentRequest{Method: method, URL: shownURL, Header: shown, Body: sentBody}
-	return built{request: req, sent: sent, tainted: b.tainted, bodyText: b.bodyText, missingSecrets: b.missingSecrets, parts: b.parts, auth: b.auth(), urlPieces: b.urlPieces}, b.diags
+	return built{request: req, sent: sent, tainted: b.tainted, bodyText: b.bodyText, missingSecrets: b.missingSecrets, parts: b.parts, hiddenParts: b.hiddenParts, auth: b.auth(), urlPieces: b.urlPieces}, b.diags
 }
 
 // auth renders the parameters of the version's auth block (credentials come
@@ -154,14 +155,27 @@ type builder struct {
 	bodyText       string
 	missingSecrets []string
 	parts          []httpx.Part
+	hiddenParts    []bool // which of parts read a secret
+	shownVariables string // GraphQL variables with their secret parts hidden
 	urlPieces      []template.Piece
 }
 
 func (b *builder) derived(r template.Result) {
-	if r.Tainted && b.in.secret != nil {
-		b.in.secret(r.Value)
+	if !r.Tainted || b.in.secret == nil {
+		return
+	}
+	b.in.secret(r.Value)
+	// A derived part (an encoded password inside a body) is masked on its own when it comes back. A short one is left:
+	// it would hide unrelated text, and a secret itself is masked already.
+	for _, part := range r.Secrets {
+		if len(part) >= minDerivedPart {
+			b.in.secret(part)
+		}
 	}
 }
+
+// minDerivedPart is the shortest secret-reading part of a field that is masked by itself.
+const minDerivedPart = 6
 
 // scope is the template scope for rendering one field.
 func (b *builder) scope(field string) template.Scope {
@@ -177,17 +191,25 @@ func (b *builder) field(desc string) string { return desc + " of " + b.in.label 
 // eval renders one field's template; ok is false when it failed (and a
 // diagnostic was added).
 func (b *builder) eval(desc, key, src string) (any, bool) {
+	r, ok := b.result(desc, key, src)
+	return r.Value, ok
+}
+
+// result is eval with what the template read.
+func (b *builder) result(desc, key, src string) (template.Result, bool) {
 	tpl, err := b.in.scope.Cache.Parse(src)
 	if err != nil {
-		return b.unrendered(desc, src, err)
+		v, ok := b.unrendered(desc, src, err)
+		return template.Result{Value: v}, ok
 	}
 	r, err := tpl.Eval(b.scope(desc))
 	if err != nil {
-		return b.unrendered(desc, src, err)
+		v, ok := b.unrendered(desc, src, err)
+		return template.Result{Value: v}, ok
 	}
 	b.tainted[key] = b.tainted[key] || r.Tainted
 	b.derived(r)
-	return r.Value, true
+	return r, true
 }
 
 // unrendered handles a field that failed to render: an error, or in
@@ -198,6 +220,15 @@ func (b *builder) unrendered(desc, src string, err error) (any, bool) {
 	}
 	b.templateError(desc, err)
 	return nil, false
+}
+
+// shownText is text with the form it may be recorded in.
+func (b *builder) shownText(desc, key, src string) (string, string, bool) {
+	r, ok := b.result(desc, key, src)
+	if !ok {
+		return "", "", false
+	}
+	return template.String(r.Value), shownOf(r), true
 }
 
 func (b *builder) text(desc, key, src string) (string, bool) {
@@ -407,7 +438,7 @@ func (b *builder) body() (httpx.BodySource, *Body) {
 func (b *builder) jsonBody(src string) (httpx.BodySource, *Body) {
 	r, err := template.RenderJSON(src, b.scope("body"))
 	if err != nil && b.in.verbatim {
-		return b.inMemory(src, "application/json")
+		return b.inMemory(src, src, "application/json")
 	}
 	if err != nil {
 		b.templateError("body", err)
@@ -415,34 +446,54 @@ func (b *builder) jsonBody(src string) (httpx.BodySource, *Body) {
 	}
 	b.tainted["body"] = r.Tainted
 	b.derived(r)
-	return b.inMemory(r.Value.(string), "application/json")
+	return b.inMemory(r.Value.(string), shownOf(r), "application/json")
 }
 
 func (b *builder) textBody(src string) (httpx.BodySource, *Body) {
-	text, ok := b.text("body", "body", src)
+	text, shown, ok := b.shownText("body", "body", src)
 	if !ok {
 		return nil, nil
 	}
-	return b.inMemory(text, "text/plain; charset=utf-8")
+	return b.inMemory(text, shown, "text/plain; charset=utf-8")
 }
 
-func (b *builder) inMemory(text, ctype string) (httpx.BodySource, *Body) {
+// inMemory is a body held as text; shown is what is recorded of it, with the secret parts hidden.
+func (b *builder) inMemory(text, shown, ctype string) (httpx.BodySource, *Body) {
 	b.bodyText = text
-	sent := &Body{Text: maskIf(b.tainted["body"], text), Size: int64(len(text)), ContentType: ctype}
+	sent := &Body{Text: shown, Size: int64(len(text)), ContentType: ctype}
 	return httpx.BytesBody([]byte(text), ctype), sent
 }
 
 func (b *builder) formBody(fields []model.KeyValue) (httpx.BodySource, *Body) {
 	var out []httpx.FormField
+	var shown []string
 	for _, f := range fields {
-		v, ok := b.text("form field "+f.Key, "body", f.Value)
-		if ok {
-			out = append(out, httpx.FormField{Name: f.Key, Value: v})
+		v, hidden, ok := b.shownText("form field "+f.Key, "body", f.Value)
+		if !ok {
+			continue
+		}
+		out = append(out, httpx.FormField{Name: f.Key, Value: v})
+		if hidden == v {
+			shown = append(shown, url.QueryEscape(f.Key)+"="+url.QueryEscape(v))
+		} else {
+			shown = append(shown, url.QueryEscape(f.Key)+"="+vault.Mask)
 		}
 	}
 	text := formText(out)
 	b.bodyText = text
-	return httpx.FormBody(out), &Body{Text: maskIf(b.tainted["body"], text), Size: int64(len(text)), ContentType: "application/x-www-form-urlencoded"}
+	return httpx.FormBody(out), &Body{Text: strings.Join(shown, "&"), Size: int64(len(text)), ContentType: "application/x-www-form-urlencoded"}
+}
+
+// shownOf is a rendered field as it may be recorded: the secret parts hidden, or all of it when they cannot be told
+// apart.
+func shownOf(r template.Result) string {
+	switch {
+	case !r.Tainted:
+		return template.String(r.Value)
+	case r.Shown != "":
+		return r.Shown
+	}
+	return vault.Mask
 }
 
 // formText is the encoded form, as httpx.FormBody sends it.
@@ -458,11 +509,20 @@ func (b *builder) multipartBody(fields []model.Field) (httpx.BodySource, *Body) 
 	var parts []httpx.Part
 	var summary []string
 	for _, f := range fields {
+		before := b.tainted["body"]
+		b.tainted["body"] = false
 		p, ok := b.part(f)
+		secret := b.tainted["body"]
+		b.tainted["body"] = before || secret
 		if !ok {
 			continue
 		}
 		parts = append(parts, p)
+		b.hiddenParts = append(b.hiddenParts, secret)
+		if secret {
+			summary = append(summary, p.Name+": "+vault.Mask)
+			continue
+		}
 		summary = append(summary, partSummary(p))
 	}
 	b.parts = parts
@@ -471,7 +531,7 @@ func (b *builder) multipartBody(fields []model.Field) (httpx.BodySource, *Body) 
 		b.fileError("multipart file", err)
 		return nil, nil
 	}
-	return src, &Body{Text: maskIf(b.tainted["body"], strings.Join(summary, "\n")), ContentType: "multipart/form-data"}
+	return src, &Body{Text: strings.Join(summary, "\n"), ContentType: "multipart/form-data"}
 }
 
 func partSummary(p httpx.Part) string {

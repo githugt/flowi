@@ -40,7 +40,7 @@ func TestImport_should_fill_path_query_and_header_parameters(t *testing.T) {
 	if len(diags) != 0 || !strings.HasSuffix(v.URL, "/examples/{{id}}") {
 		t.Fatalf("url %q diags %v", v.URL, diags)
 	}
-	if len(v.Query) != 1 || v.Query[0].Key != "expand" || v.Query[0].Value != "{{expand}}" {
+	if len(v.Query) != 1 || v.Query[0].Key != "expand" || v.Query[0].Value != "{{expand ?? ''}}" {
 		t.Errorf("query %+v", v.Query)
 	}
 	if len(v.Headers) != 1 || v.Headers[0].Key != "X-Trace-Id" || v.Headers[0].Value == "" {

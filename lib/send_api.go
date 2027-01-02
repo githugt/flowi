@@ -517,7 +517,7 @@ func underAny(file string, roots []string) bool {
 
 func (w *Workspace) engineDeps() engine.Deps {
 	return engine.Deps{
-		Lookup: engineLookup{w}, Schemas: schemaChecker{w}, Vault: w.secrets(), SecretProviders: w.secretProviders(), Environ: w.opts.Environ,
+		Lookup: engineLookup{w}, Schemas: schemaChecker{w}, Vault: w.secrets(), Held: w.heldSecret, SecretProviders: w.secretProviders(), Environ: w.opts.Environ,
 		DataDir: w.Collections().DataDir, CookieStore: w.cookieStore, Clock: time.Now, NewID: func() string { return string(w.newID()) },
 		Observe: w.opts.Observe, Traceparent: w.opts.Traceparent, UserAgent: w.opts.UserAgent, AuthTokens: w.authTokens, FlowAuth: w.flowAuth, Saved: w.saved, SendPool: w.sendPool, Exprs: w.exprs,
 		Phases: w.opts.Phases, Connections: func() []model.Connection { return w.Model().Connections },

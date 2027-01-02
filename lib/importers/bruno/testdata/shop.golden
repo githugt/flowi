@@ -37,6 +37,7 @@ versions:
       token:
         from: body
         path: $.token
+        keep: collection
 --- request graph
 name: Me
 versions:
@@ -81,12 +82,15 @@ versions:
       userName:
         from: body
         path: $.name
+        keep: collection
       etag:
         from: header
         header: etag
+        keep: collection
       seen:
         from: body
         path: $.items[0].id
+        keep: collection
     assert:
       - status == 200
       - response.body.name != nil

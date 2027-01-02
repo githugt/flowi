@@ -115,8 +115,8 @@ func TestGenerate_should_render_a_json_post_as_a_http_file_fetch_and_python(t *t
 		want   string
 	}{
 		{HTTPFile, "POST https://api.example.com/v1/users?x=1\nContent-Type: application/json\nAuthorization: Bearer it's\n\n{\"name\":\"Ada\"}"},
-		{Fetch, "const response = await fetch(\"https://api.example.com/v1/users?x=1\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"Authorization\": \"Bearer it's\",\n  },\n  body: \"{\\\"name\\\":\\\"Ada\\\"}\",\n})"},
-		{Python, "import requests\n\nresponse = requests.request(\n    \"POST\",\n    \"https://api.example.com/v1/users?x=1\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"Authorization\": \"Bearer it's\",\n    },\n    data=\"{\\\"name\\\":\\\"Ada\\\"}\".encode(),\n)"},
+		{Fetch, "const response = await fetch(\"https://api.example.com/v1/users?x=1\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"Authorization\": \"Bearer it's\",\n  },\n  body: `{\"name\":\"Ada\"}`,\n})"},
+		{Python, "import requests\n\nresponse = requests.request(\n    \"POST\",\n    \"https://api.example.com/v1/users?x=1\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"Authorization\": \"Bearer it's\",\n    },\n    data=\"\"\"{\"name\":\"Ada\"}\"\"\".encode(),\n)"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.format), func(t *testing.T) {
@@ -172,5 +172,30 @@ func TestGenerate_Given_a_multipart_body_Then_each_code_format_sends_the_parts(t
 	}
 	if strings.Contains(py, "headers=") {
 		t.Errorf("requests writes the multipart Content-Type itself, but the snippet sets one:\n%s", py)
+	}
+}
+
+// Before: a fetch snippet carried Flowi's own User-Agent and Cache-Control, and its JSON body as one line of escapes.
+func TestGenerate_Given_default_headers_and_a_JSON_body_When_written_as_code_Then_they_are_left_out_and_the_body_reads(t *testing.T) {
+	r := engine.PreviewRequest{Method: "POST", URL: "https://api.example.test/u", BodyKind: "text", Body: "{\n  \"a\": \"`${x}\\n\"\n}", Headers: []engine.Header{
+		{Name: "User-Agent", Value: "Flowi-UI"}, {Name: "Cache-Control", Value: "no-cache"}, {Name: "X-Team", Value: "a"},
+	}, Added: []string{"User-Agent", "Cache-Control", "X-Team"}}
+
+	js, errJS := Generate(Fetch, r)
+	py, errPy := Generate(Python, r)
+
+	if errJS != nil || errPy != nil {
+		t.Fatal(errJS, errPy)
+	}
+	for _, got := range []string{js, py} {
+		if strings.Contains(got, "User-Agent") || strings.Contains(got, "Cache-Control") || !strings.Contains(got, "X-Team") {
+			t.Errorf("headers:\n%s", got)
+		}
+	}
+	if !strings.Contains(js, "body: `{\n  \"a\": \"\\`\\${x}\\\\n\"\n}`,") {
+		t.Errorf("fetch body:\n%s", js)
+	}
+	if !strings.Contains(py, "data=\"\"\"{\n  \"a\": \"`${x}\\\\n\"\n}\"\"\".encode(),") {
+		t.Errorf("python body:\n%s", py)
 	}
 }

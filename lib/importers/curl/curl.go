@@ -238,7 +238,13 @@ func (b *builder) build() model.Request {
 	v.URL, v.Query = u, query
 	if stripped, had := importers.StripUserinfo(u); had {
 		v.URL = stripped
-		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: b.it.RedactAt(b.at(b.req.url.offset), "credentials in the URL", "Authorization")})
+		login := ""
+		if parsed, err := url.Parse(u); err == nil && parsed.User != nil {
+			if password, ok := parsed.User.Password(); ok {
+				login = basicValue(parsed.User.Username() + ":" + password)
+			}
+		}
+		v.Headers = append(v.Headers, model.KeyValue{Key: "Authorization", Value: b.it.HoldAt(b.at(b.req.url.offset), "credentials in the URL", "Authorization", login)})
 	}
 	for _, h := range b.req.headers {
 		v.Headers = append(v.Headers, b.headerKV(h))
@@ -291,7 +297,7 @@ func (b *builder) splitURL() (string, []model.KeyValue) {
 	for i, q := range query {
 		value := importers.Literal(q.Value)
 		if importers.SensitiveHeader(q.Key) && q.Value != "" {
-			value = b.it.RedactAt(b.at(b.req.url.offset), "query parameter "+q.Key, q.Key)
+			value = b.it.HoldAt(b.at(b.req.url.offset), "query parameter "+q.Key, q.Key, q.Value)
 		}
 		query[i] = model.KeyValue{Key: importers.Literal(q.Key), Value: value}
 	}
@@ -311,7 +317,7 @@ func decodePair(part string) model.KeyValue {
 
 func (b *builder) headerKV(h header) model.KeyValue {
 	if importers.SensitiveHeader(h.name) {
-		return model.KeyValue{Key: h.name, Value: b.it.RedactAt(b.at(h.at.offset), "header "+h.name, h.name)}
+		return model.KeyValue{Key: h.name, Value: b.it.HoldAt(b.at(h.at.offset), "header "+h.name, h.name, h.value)}
 	}
 	b.checkInvisible("header "+h.name, h.at)
 	return model.KeyValue{Key: h.name, Value: importers.Literal(h.value)}
@@ -349,7 +355,7 @@ func (b *builder) checkInvisible(field string, w token) {
 func (b *builder) body(v *model.RequestVersion) {
 	switch {
 	case b.req.json != "":
-		v.Body.JSON = importers.Literal(b.it.RedactBodyText(b.req.json, "the request body"))
+		v.Body.JSON = b.it.RedactLiteralBody(b.req.json, "the request body")
 		addHeaderIfMissing(v, "Content-Type", "application/json")
 		addHeaderIfMissing(v, "Accept", "application/json")
 	case len(b.req.form) > 0:
@@ -370,7 +376,7 @@ func (b *builder) dataBody(v *model.RequestVersion) {
 	looksJSON := strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")
 	switch {
 	case (strings.Contains(ct, "json") || ct == "" && looksJSON) && json.Valid([]byte(joined)) && len(b.req.dataForm) == 0:
-		v.Body.JSON = importers.Literal(b.it.RedactBodyText(joined, "the request body"))
+		v.Body.JSON = b.it.RedactLiteralBody(joined, "the request body")
 	case (ct == "" || strings.Contains(ct, "x-www-form-urlencoded")) && allPairs(b.req.data):
 		for _, d := range b.req.data {
 			for _, part := range strings.Split(d, "&") {
@@ -381,14 +387,14 @@ func (b *builder) dataBody(v *model.RequestVersion) {
 			v.Body.Form = append(v.Body.Form, b.formField(kv))
 		}
 	default:
-		v.Body.Text = importers.Literal(b.it.RedactBodyText(joined, "the request body"))
+		v.Body.Text = b.it.RedactLiteralBody(joined, "the request body")
 	}
 }
 
 // formField keeps a form field, replacing a credential's value.
 func (b *builder) formField(kv model.KeyValue) model.KeyValue {
 	if importers.SensitiveHeader(kv.Key) && kv.Value != "" {
-		return model.KeyValue{Key: importers.Literal(kv.Key), Value: b.it.Redact("form field "+kv.Key, kv.Key)}
+		return model.KeyValue{Key: importers.Literal(kv.Key), Value: b.it.Hold("form field "+kv.Key, kv.Key, kv.Value)}
 	}
 	return model.KeyValue{Key: importers.Literal(kv.Key), Value: importers.Literal(kv.Value)}
 }

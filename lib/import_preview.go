@@ -105,11 +105,12 @@ func (w *Workspace) planSource(c model.Collection, src ImportSource) (ImportPlan
 	var (
 		files map[string][]byte
 		diags diag.List
+		setUp []ImportSetUp
 		err   error
 	)
 	switch src.Kind {
 	case ImportOpenAPI:
-		files, diags, err = w.planOpenAPI(c, src)
+		files, setUp, diags, err = w.planOpenAPI(c, src)
 	case ImportAsyncAPI:
 		files, diags, err = w.planAsyncAPI(c, src)
 	case ImportProto:
@@ -122,7 +123,9 @@ func (w *Workspace) planSource(c model.Collection, src ImportSource) (ImportPlan
 	if err != nil {
 		return ImportPlan{}, err
 	}
-	return planOf(c, files, diags, "")
+	plan, err := planOf(c, files, diags, workspace.EnvironmentsDir(w.opts.Paths, w.opts.Name))
+	plan.SetUp = setUp
+	return plan, err
 }
 
 // planOf lists the files an import writes. Files in envDir are the
@@ -232,7 +235,7 @@ func (w *Workspace) planResultKeeping(c model.Collection, r importers.Result, ke
 		keep(files)
 	}
 	plan, err := planOf(c, files, append(r.Diags(), diags...), workspace.EnvironmentsDir(w.opts.Paths, w.opts.Name))
-	plan.Items = r.Items
+	plan.Items, plan.SetUp = r.Items, resultSetUp(r)
 	return plan, err
 }
 

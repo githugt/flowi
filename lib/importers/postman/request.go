@@ -3,6 +3,7 @@
 package postman
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -80,6 +81,28 @@ func (t *translator) auth(a *auth, v *model.RequestVersion) {
 	default:
 		t.it.Unmapped("auth type "+a.Type, "left out", "set the credentials up with headers or a pre-hook")
 	}
+}
+
+// shared is the auth block of a kind that a request writes as a header or a query parameter, for one that a
+// collection or folder sets: it is kept once and used by name. nil for the other kinds, which make a block anyway.
+func (t *translator) shared(a *auth) *model.Auth {
+	if a == nil {
+		return nil
+	}
+	switch a.Type {
+	case "bearer":
+		// There is no bearer scheme: it is a key in the Authorization header.
+		return &model.Auth{Type: model.AuthAPIKey, Params: []model.KeyValue{{Key: "name", Value: "Authorization"}, {Key: "value", Value: t.Bearer(a.param("token"))}}}
+	case "basic":
+		return t.AuthBlock(model.AuthBasic, "username", a.param("username"), "password", a.param("password"))
+	case "apikey":
+		in := ""
+		if a.param("in") == "query" {
+			in = "query"
+		}
+		return t.AuthBlock(model.AuthAPIKey, "name", cmp.Or(a.param("key"), "api_key"), "value", a.param("value"), "in", in)
+	}
+	return nil
 }
 
 // postmanAuthRules are the auth types that become an auth block, with the Postman parameter each field comes from.

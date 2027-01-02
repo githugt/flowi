@@ -54,11 +54,11 @@ func TestImport_should_turn_saving_a_response_value_into_an_extract(t *testing.T
 	}})
 
 	want := []model.Extraction{
-		{Name: "token", From: "body", Path: "$.data.access_token"},
-		{Name: "first", From: "body", Path: "$.items[0]['id-x']"},
-		{Name: "etag", From: "header", Header: "ETag"},
-		{Name: "code", From: "status"},
-		{Name: "whole", From: "body", Path: "$"},
+		{Name: "token", From: "body", Path: "$.data.access_token", Keep: model.KeepCollection},
+		{Name: "first", From: "body", Path: "$.items[0]['id-x']", Keep: model.KeepCollection},
+		{Name: "etag", From: "header", Header: "ETag", Keep: model.KeepCollection},
+		{Name: "code", From: "status", Keep: model.KeepCollection},
+		{Name: "whole", From: "body", Path: "$", Keep: model.KeepCollection},
 	}
 	if !slices.Equal(v.Extract, want) || v.Docs != "" || len(diags) != 0 {
 		t.Fatalf("extract %+v\ndocs %q\ndiags %v", v.Extract, v.Docs, diags)
@@ -99,7 +99,8 @@ func TestImport_should_turn_pm_test_checks_into_asserts_in_any_wrapper(t *testin
 		`status >= 200`,
 		`status < 300`,
 	}
-	if !slices.Equal(v.Assert, want) || v.Docs != "" || len(diags) != 0 {
+	// The checks have no place for a test's name, so the docs keep it.
+	if !slices.Equal(v.Assert, want) || !strings.HasPrefix(v.Docs, "Imported from Postman. The tests were called: ") || strings.Contains(v.Docs, "```") || len(diags) != 0 {
 		t.Fatalf("assert %q\ndocs %q\ndiags %v", v.Assert, v.Docs, diags)
 	}
 	for _, check := range v.Assert {

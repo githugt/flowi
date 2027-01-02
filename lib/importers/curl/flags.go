@@ -3,6 +3,7 @@
 package curl
 
 import (
+	"encoding/base64"
 	"strings"
 
 	"github.com/githugt/flowi/lib/importers"
@@ -33,8 +34,8 @@ func flags() map[string]flagSpec {
 	}}
 	form := flagSpec{arg: true, set: (*builder).addForm}
 	formString := flagSpec{arg: true, set: (*builder).addFormString}
-	user := flagSpec{arg: true, set: func(b *builder, _ token) {
-		b.req.headers = append(b.req.headers, header{name: "Authorization", value: ""})
+	user := flagSpec{arg: true, set: func(b *builder, v token) {
+		b.req.headers = append(b.req.headers, header{name: "Authorization", value: basicValue(v.text)})
 	}}
 	cookie := flagSpec{arg: true, set: func(b *builder, v token) {
 		if !strings.Contains(v.text, "=") {
@@ -132,11 +133,21 @@ func (b *builder) addPart(v token, files bool) {
 		return
 	}
 	if importers.SensitiveHeader(name) && value != "" {
-		value = b.it.Redact("form field "+name, name)
+		value = b.it.Hold("form field "+name, name, value)
 	} else {
 		value = importers.Literal(value)
 	}
 	b.req.form = append(b.req.form, model.Field{Key: name, Value: value})
+}
+
+// basicValue is the Authorization value curl sends for user:password, or "" when the text has no password (curl
+// would ask for it). It is only held for a caller that offers to keep it, never written.
+func basicValue(userPassword string) string {
+	user, password, ok := strings.Cut(userPassword, ":")
+	if !ok || password == "" || importers.HasVar(userPassword) {
+		return ""
+	}
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
 }
 
 // formFile is the file name of name=@file[;type=…]. curl reads a quoted name as a whole, with \ before a quote or a

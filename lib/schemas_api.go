@@ -21,6 +21,7 @@ import (
 	"github.com/githugt/flowi/lib/schemainfer"
 	"github.com/githugt/flowi/lib/store"
 	"github.com/githugt/flowi/lib/transport"
+	"github.com/githugt/flowi/lib/vault"
 )
 
 // SchemaPart names one schema of a request version: the body it sends, the
@@ -175,7 +176,8 @@ func requestJSON(rec engine.Record) any {
 		return b.Parsed()
 	}
 	text := strings.TrimSpace(b.Text)
-	if text == "" || (text[0] != '{' && text[0] != '[') {
+	// A body with a hidden part is not learned from: a secret, or what stands for one, must never shape a schema.
+	if text == "" || (text[0] != '{' && text[0] != '[') || strings.Contains(text, vault.Mask) {
 		return nil
 	}
 	d := json.NewDecoder(strings.NewReader(text))

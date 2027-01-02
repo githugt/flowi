@@ -111,7 +111,7 @@ func newRunState(d Deps, seed uint64, events chan<- Event) *runner {
 		sealed: make(chan struct{}), abortedSendWait: 2 * time.Second,
 		deps: d, events: events, runID: d.NewID(), seed: seed, limits: limits, ctx: context.Background(),
 		gen:      lockedGenerator(template.NewGeneration(seed, d.Clock).Func()),
-		secrets:  &secretTracker{vault: d.Vault, environ: d.Environ, providers: secretcmd.NewResolver(d.SecretProviders, d.SecretRunner)},
+		secrets:  &secretTracker{vault: d.Vault, held: d.Held, environ: d.Environ, providers: secretcmd.NewResolver(d.SecretProviders, d.SecretRunner)},
 		rng:      rand.New(rand.NewPCG(seed, seed^delaySeedSalt)), //nolint:gosec // delays need reproducibility, not unpredictability
 		limit:    defaultRunLimit,
 		laneJars: "isolated",

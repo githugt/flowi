@@ -48,7 +48,15 @@ type Result struct {
 	// Tainted is true when a secret.* value was read, so callers can mask
 	// the whole field (a Basic header built from a secret, for example).
 	Tainted bool
+	// Shown is the rendered text with only the parts that read a secret replaced by Hidden. It is set by Render and
+	// RenderJSON when Tainted; empty means the whole value has to be hidden.
+	Shown string
+	// Secrets are those parts, as text, so that a caller can mask them where they turn up again.
+	Secrets []string
 }
+
+// Hidden stands for a secret part in Result.Shown. It reads the same as the vault's mask.
+const Hidden = "••••••"
 
 // Eval evaluates the template. A template that is exactly one placeholder
 // keeps the expression's type; anything else is a string.
@@ -62,12 +70,14 @@ func (t Template) Eval(s Scope) (Result, error) {
 // Render evaluates the template to a string; nil becomes "". Every
 // undefined reference is reported, not just the first.
 func (t Template) Render(s Scope) (Result, error) {
-	var out strings.Builder
+	var out, shown strings.Builder
 	var errs []error
+	var secrets []string
 	tainted := false
 	for _, seg := range t.segments {
 		if seg.expr == nil {
 			out.WriteString(seg.text)
+			shown.WriteString(seg.text)
 			continue
 		}
 		r, err := seg.expr.run(s)
@@ -76,12 +86,23 @@ func (t Template) Render(s Scope) (Result, error) {
 			continue
 		}
 		tainted = tainted || r.Tainted
-		out.WriteString(stringify(r.Value))
+		text := stringify(r.Value)
+		out.WriteString(text)
+		if r.Tainted {
+			secrets = append(secrets, text)
+			shown.WriteString(Hidden)
+		} else {
+			shown.WriteString(text)
+		}
 	}
 	if len(errs) > 0 {
 		return Result{}, errors.Join(errs...)
 	}
-	return Result{Value: out.String(), Tainted: tainted}, nil
+	res := Result{Value: out.String(), Tainted: tainted}
+	if tainted {
+		res.Shown, res.Secrets = shown.String(), secrets
+	}
+	return res, nil
 }
 
 // Check evaluates src, a boolean expression without braces (assert checks,

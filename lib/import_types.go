@@ -73,7 +73,19 @@ type ImportPlan struct {
 	// Items is the per-item report of importers other than OpenAPI and
 	// Arazzo; skipped items contribute no files.
 	Items []importers.Item
+	// SetUp is what the import sets up besides requests and flows, for a preview to say.
+	SetUp []ImportSetUp
 	data  map[string][]byte // by File; nil for a file to remove
+}
+
+// ImportSetUp is one thing an import sets up so that what it brings can be sent: an environment, an authentication or
+// a value one request passes to another.
+type ImportSetUp struct {
+	Label string // "Environment", "Auth" or "" for a value
+	Name  string // the environment's, the authentication's or the value's
+	Text  string // what it holds, reads or does, to follow the name
+	// Secret and Environment name a secret the import declares that has no value yet, "" when there is none.
+	Secret, Environment string
 }
 
 // PlannedFile is one file an import writes.

@@ -290,11 +290,11 @@ func (b requestBuilder) extracts() []model.Extraction {
 func extraction(name, expr string) (model.Extraction, bool) {
 	switch {
 	case expr == "res.status":
-		return model.Extraction{Name: name, From: "status"}, true
+		return model.Extraction{Name: name, From: "status", Keep: model.KeepCollection}, true
 	case strings.HasPrefix(expr, "res.headers."):
-		return model.Extraction{Name: name, From: "header", Header: strings.TrimPrefix(expr, "res.headers.")}, true
+		return model.Extraction{Name: name, From: "header", Header: strings.TrimPrefix(expr, "res.headers."), Keep: model.KeepCollection}, true
 	case strings.HasPrefix(expr, "res.body") && bodyPath.MatchString(strings.TrimPrefix(expr, "res.body")):
-		return model.Extraction{Name: name, From: "body", Path: "$" + strings.TrimPrefix(expr, "res.body")}, true
+		return model.Extraction{Name: name, From: "body", Path: "$" + strings.TrimPrefix(expr, "res.body"), Keep: model.KeepCollection}, true
 	}
 	return model.Extraction{}, false
 }

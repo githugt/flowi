@@ -4,6 +4,7 @@ package importers
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/githugt/flowi/lib/diag"
@@ -127,18 +128,44 @@ func TestStripUserinfo(t *testing.T) {
 	}
 }
 
+// Before: a password in a body became the text "(redacted)", which was then sent as the password.
 func TestRedactBodyText_should_redact_json_and_form_bodies_but_keep_variables(t *testing.T) {
-	it := &Item{}
 	cases := map[string]string{
-		`{"password":"pw","name":"Ada"}`:     `{"name":"Ada","password":"(redacted)"}`,
+		`{"password":"pw","name":"Ada"}`:     `{"password":"{{secret.password}}","name":"Ada"}`,
 		`{"password":"{{secret.password}}"}`: `{"password":"{{secret.password}}"}`,
-		"user=ada&password=pw":               "user=ada&password=(redacted)",
+		`{"token":1234,"password":""}`:       `{"token":"(redacted)","password":""}`,
+		"user=ada&password=p%40w":            "user=ada&password={{secret.password}}",
 		"plain text with password pw":        "plain text with password pw",
 	}
 	for in, want := range cases {
+		it := &Item{}
 		if got := it.RedactBodyText(in, "the body"); got != want {
 			t.Errorf("RedactBodyText(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestItemHold_Given_two_values_under_one_name_When_held_Then_each_has_its_own_secret(t *testing.T) {
+	// Before: a second value under one name read the first one's secret.
+	it := &Item{}
+
+	first := it.Hold("header token", "token", "fake-a")
+	again := it.Hold("query parameter token", "token", "fake-a")
+	other := it.Hold("form field token", "Token", "fake-b")
+
+	want := []Held{{Name: "token", Value: "fake-a"}, {Name: "token_2", Value: "fake-b"}}
+	if first != "{{secret.token}}" || again != first || other != "{{secret.token_2}}" || !slices.Equal(it.Held, want) {
+		t.Errorf("got %q %q %q, held %+v", first, again, other, it.Held)
+	}
+}
+
+func TestRedactLiteralBody_Given_braces_beside_a_password_When_redacted_Then_only_the_reference_is_a_variable(t *testing.T) {
+	it := &Item{}
+
+	got := it.RedactLiteralBody(`{"note":"{{x}}","password":"fake-pw"}`, "the body")
+
+	if want := `{"note":"{{ "{{" }}x}}","password":"{{secret.password}}"}`; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

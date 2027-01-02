@@ -205,3 +205,21 @@ func TestComputeLinks_Given_a_decision_whose_field_is_gone_When_built_Then_it_is
 		t.Fatalf("stale = %+v", l.Stale)
 	}
 }
+
+// Before: a request that takes a value under the very name another one reads was not linked to it without a schema.
+func TestComputeLinks_Given_a_request_that_extracts_the_name_Then_it_is_the_strong_source(t *testing.T) {
+	list := linkRequest("r1", "invoices/list", "GET", "{{env.base}}/invoices")
+	list.Versions[0].Extract = []model.Extraction{{Name: "invoiceId", From: "body", Path: "$[0].id", Keep: model.KeepCollection}}
+	pay := linkRequest("r2", "invoices/pay", "POST", "{{env.base}}/invoices/{{invoiceId}}/pay")
+	c := model.Collection{Manifest: model.Manifest{Meta: model.Meta{ID: "C1"}}, Requests: []model.Request{list, pay}}
+
+	links := ComputeLinks(LinksInput{Collection: c, Configured: map[string]bool{"base": true}})
+
+	if len(links.Inputs) != 1 || len(links.Inputs[0].Candidates) != 1 {
+		t.Fatalf("inputs %+v", links.Inputs)
+	}
+	got := links.Inputs[0].Candidates[0]
+	if got.From != "invoices/list" || got.Field != "$[0].id" || got.Band != "strong" || links.Inputs[0].State != InputSuggested {
+		t.Fatalf("source %+v state %s", got, links.Inputs[0].State)
+	}
+}

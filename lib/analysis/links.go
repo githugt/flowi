@@ -4,6 +4,7 @@ package analysis
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -176,7 +177,10 @@ func ComputeLinks(in LinksInput) Links {
 					Status: LinkConfirmed, Reasons: []string{"confirmed by a person"}, Flows: []string{}})
 			}
 		}
-		var guesses []guess
+		guesses := extractedSources(c, li.Request, li.Name, taken)
+		for _, g := range guesses {
+			taken[[2]string{g.source.From, g.source.Field}] = true
+		}
 		target := byPath[li.Request]
 		seen := EvidenceFor(in.Records, values, target, li.Name, li.Where)
 		for _, s := range sources {
@@ -211,6 +215,12 @@ func ComputeLinks(in LinksInput) Links {
 	for _, s := range sources {
 		fields[[2]string{s.Request, s.Field}] = true
 	}
+	// A decision about a value a request takes by name stands although no schema holds that field yet.
+	for _, li := range out.Inputs {
+		for _, g := range extractedSources(c, li.Request, li.Name, nil) {
+			fields[[2]string{g.source.From, g.source.Field}] = true
+		}
+	}
 	for _, d := range in.Decisions {
 		why := ""
 		switch {
@@ -231,6 +241,49 @@ func ComputeLinks(in LinksInput) Links {
 		}
 		return x.Request+"\x00"+x.Name < y.Request+"\x00"+y.Name
 	})
+	return out
+}
+
+// extractedScore ranks a value another request takes under the very name above anything guessed from names and shapes.
+const extractedScore = 100
+
+// simplePath is a JSONPath a template can read back: members and list positions only.
+var simplePath = regexp.MustCompile(`^\$(\.[A-Za-z_][A-Za-z0-9_]*|\[[0-9]+\])+$`)
+
+// extractedSources are the requests that take a value called name from their own response (an extract row), which is
+// where a person meant it to come from.
+//
+// Before: a collection imported with "set the variable from this response" was told nothing links the two requests,
+// only their names do.
+func extractedSources(c model.Collection, request, name string, taken map[[2]string]bool) []guess {
+	var out []guess
+	for _, r := range c.Requests {
+		if r.Path == request || len(r.Versions) == 0 {
+			continue
+		}
+		for _, x := range r.Versions[DefaultVersion(r)].Extract {
+			field := ""
+			switch {
+			case x.Name != name || x.Regex != "":
+				continue
+			case x.From == "body" && simplePath.MatchString(x.Path):
+				field = x.Path
+			case x.From == "header" && x.Header != "":
+				field = HeaderPrefix + x.Header
+			default:
+				continue
+			}
+			if taken[[2]string{r.Path, field}] {
+				continue
+			}
+			why := "it takes " + name + " from its response"
+			if x.Keep == model.KeepCollection || x.Keep == model.KeepGlobal {
+				why += " and keeps it for other requests"
+			}
+			out = append(out, guess{score: extractedScore, source: LinkSource{From: r.Path, Node: RequestNode(c, r), Field: field, Type: "string",
+				Status: LinkSuggested, Band: BandOf(extractedScore), Reasons: []string{why}, Flows: []string{}}})
+		}
+	}
 	return out
 }
 
