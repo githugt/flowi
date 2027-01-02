@@ -369,13 +369,18 @@ func (w *walker) add(name, value string, row bool, ctx place) {
 
 // findings are the credentials in now that the file at the last commit (before) did not have.
 func findings(now, before any) []Finding {
+	return findingsOf(candidatesOf(now), candidatesOf(before))
+}
+
+// findingsOf are the candidates of now that are not among those of before, as findings, the worst first.
+func findingsOf(now, before []candidate) []Finding {
 	old := map[string]bool{}
-	for _, c := range candidatesOf(before) {
+	for _, c := range before {
 		old[c.key()] = true
 	}
 	var out []Finding
 	seen := map[string]bool{}
-	for _, c := range candidatesOf(now) {
+	for _, c := range now {
 		k := c.key()
 		if old[k] || seen[k] {
 			continue

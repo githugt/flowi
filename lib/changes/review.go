@@ -99,6 +99,7 @@ func Review(ctx context.Context, root string, o Options) (Report, error) {
 	report.Items = b.items()
 	b.addImpact(report.Items)
 	b.addSecrets(report.Items)
+	b.addNotebookSecrets(report.Items)
 	finish(report.Items)
 	return report, nil
 }
@@ -110,7 +111,7 @@ func inCollection(rel string) bool {
 	if !nested {
 		return rel == "flowi.yaml"
 	}
-	return slices.Contains([]string{"requests", "flows", "environments", "blueprints", "auths", "overlays", "descriptions"}, top)
+	return slices.Contains([]string{"requests", "flows", "environments", "blueprints", "auths", "overlays", "descriptions", "notebooks"}, top)
 }
 
 // snapshotFile reports whether a committed file is needed to read the collection as it was: the saved examples are
@@ -421,7 +422,7 @@ func (b *builder) stateOfFile(rel string) State {
 }
 
 // otherItems lists the changed files in the collection's folders that no item accounts for: a layout, a saved example,
-// a description. They are listed so the screen accounts for everything git sees there.
+// a description, a notebook. They are listed so the screen accounts for everything git sees there.
 func (b *builder) otherItems() []Item {
 	var out []Item
 	for rel := range b.changed {
@@ -442,6 +443,8 @@ func fileNote(rel string) string {
 		return "Where the steps sit on the canvas"
 	case strings.HasPrefix(rel, "descriptions/"):
 		return "A kept API description"
+	case isNotebook(rel):
+		return "A notebook"
 	}
 	return "A file of the collection"
 }
