@@ -28,7 +28,7 @@
   import type { CanvasActions, CanvasView } from '$lib/canvas/canvasactions'
   import { curve, edgeGeometry } from '$lib/canvas/canvasgeom'
   import { ACTION_W, STRIP_PAD, cell, coreOf, isBlock, neighbour, stacked, stepAt } from '$lib/canvas/canvasnav'
-  import { Gestures, Viewport, liftsOut } from '$lib/canvas/canvasgestures.svelte'
+  import { Gestures, Viewport, liftsOut, MIN_K } from '$lib/canvas/canvasgestures.svelte'
 
   let {
     diagram: laid,
@@ -949,7 +949,7 @@
   <button onclick={() => vp.zoomCentre(1 / 1.25)}>−</button>
   <span>{Math.round(view.k * 100)}%</span>
   <button onclick={() => vp.zoomCentre(1.25)}>+</button>
-  <button onclick={() => fit()}>Fit</button>
+  <button title="Show the whole flow" onclick={() => fit(MIN_K)}>Fit</button>
   {#if data.length}<button class:on={showData} aria-pressed={showData} title="Show the values each step passed on" onclick={() => (showData = !showData)}>Show data</button>{/if}
 </div>
 

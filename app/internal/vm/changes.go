@@ -45,6 +45,9 @@ type ChangesModel struct {
 	Counts   changes.Counts
 }
 
+// ReviewDraftMessage is said instead of the git advice for a collection that has no folder yet.
+const ReviewDraftMessage = "This collection is a draft with no folder of its own yet. Save it to a folder first (Collections, then Save to a folder), and put that folder under git to see what you change here."
+
 // ReviewModel words a review for the screen. err is what the review returned; the two "nothing to review" errors are
 // states of their own, said plainly, and offer nothing to press.
 //

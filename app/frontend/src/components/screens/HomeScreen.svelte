@@ -194,9 +194,8 @@
 
   async function startFrom(kind: string, text: string) {
     try {
-      const secrets = await WorkspaceService.NewScratchFrom(kind, text)
+      await WorkspaceService.NewScratchFrom(kind, text) // a credential in it is offered as a secret on the request
       typed = ''
-      if (secrets?.length) ui.toast(`A credential in the text was left out. Set ${secrets.join(', ')} in Secrets.`)
     } catch (e) {
       ui.fail(e)
     }
@@ -377,7 +376,7 @@
   {#snippet strip()}
     <section class="sched" aria-label="Schedules">
       <i class="led" class:on={!scheduled || schedules?.runner?.state === 'running'} aria-hidden="true"></i>
-      {#if app.tree?.selected}<strong>{app.tree.selected}</strong>{/if}
+      <!-- The counts are of every environment: each line says which. Before: the selected one was named here. -->
       <span class="what">
         {#if scheduled}<strong>{scheduled.count}</strong><span>{#if scheduled.next}{' '}· {scheduled.next}{/if} · <span class:bad={scheduled.bad}>{scheduled.last}</span></span>{/if}
         {#if !scheduled}<span>{todays} today</span>{/if}

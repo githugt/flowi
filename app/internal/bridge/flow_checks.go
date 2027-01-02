@@ -6,12 +6,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/engine"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/report"
 	"github.com/githugt/flowi/lib/schemainfer"
@@ -42,6 +46,7 @@ type MatrixCellView struct {
 	Status string   `json:"status"` // passed, failed, error or cancelled
 	Why    string   `json:"why,omitempty"`
 	Detail string   `json:"detail,omitempty"` // shown beside the mark of a passed cell: a request's response status
+	Run    string   `json:"run,omitempty"`    // the run's id, to open it
 }
 
 // MatrixView is the grid of a matrix run.
@@ -53,6 +58,15 @@ type MatrixView struct {
 	// the ones that ran.
 	Total     int  `json:"total"`
 	Cancelled bool `json:"cancelled"`
+	// Rows is set for a run of rows of data: the last label of each cell is then a row's number, from 1.
+	Rows *MatrixRowsView `json:"rows,omitempty"`
+}
+
+// MatrixRowsView is the data a matrix of rows ran, for its table. A column that holds a credential is left out.
+type MatrixRowsView struct {
+	Columns []string   `json:"columns"`
+	Values  [][]string `json:"values"` // one row of the data each, in the order of Columns
+	Report  string     `json:"report"` // the table as text, to copy
 }
 
 // AccessAttemptView is one step tried as one other identity.
@@ -181,6 +195,112 @@ func (s *FlowService) RunMatrix(node string, dims []MatrixDimView, inputs map[st
 	defer finish()
 	cells, err := vm.RunMatrixProgress(ctx, s.app.backend, t, flowi.RunOptions{Env: s.app.workspace.SelectedEnv(), Inputs: inputs, Purpose: engine.PurposeMatrix}, matrixDims(dims), s.app.matrices.progress(s.app.emit, node))
 	return matrixResult(dims, cells, err)
+}
+
+// RunRows runs the saved flow once for each row of the CSV data (its first line names the inputs), or for the rows
+// numbered in only, in each environment and scenario of dims. Inputs the data does not fill keep inputs' values.
+func (s *FlowService) RunRows(node string, dims []MatrixDimView, data string, only []int, inputs map[string]string) (MatrixView, error) {
+	t, f, err := s.flowTarget(node)
+	if err != nil {
+		return MatrixView{}, err
+	}
+	rows, columns, err := flowRows(f, data)
+	if err != nil {
+		return MatrixView{}, err
+	}
+	ctx, finish, err := s.app.matrices.begin(node)
+	if err != nil {
+		return MatrixView{}, err
+	}
+	defer finish()
+	cells, err := vm.RunRowsMatrix(ctx, s.app.backend, t, flowi.RunOptions{Env: s.app.workspace.SelectedEnv(), Inputs: inputs, Purpose: engine.PurposeMatrix}, matrixDims(dims), rows, only, s.app.matrices.progress(s.app.emit, node))
+	v, err := matrixResult(dims, cells, err)
+	if err != nil {
+		return MatrixView{}, err
+	}
+	total := len(only)
+	if total == 0 {
+		total = len(rows)
+	}
+	v.Total *= total
+	v.Rows = rowsView(columns, rows, v)
+	return v, nil
+}
+
+// maxDataFile is how much of a file of rows is read: more is not something to edit in a box.
+const maxDataFile = 1 << 20
+
+// OpenData asks for a CSV file and returns its text, "" when cancelled.
+func (s *FlowService) OpenData() (string, error) {
+	path, err := s.app.System().PickFile("Open rows of data (CSV)")
+	if err != nil || path == "" {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", errors.New("that file could not be opened")
+	}
+	defer f.Close() //nolint:errcheck // a file only read has nothing to lose on close
+	b, err := io.ReadAll(io.LimitReader(f, maxDataFile+1))
+	switch {
+	case err != nil:
+		return "", errors.New("that file could not be read")
+	case len(b) > maxDataFile:
+		return "", errors.New("that file is over 1 MB: run that many rows as a load test")
+	}
+	return strings.TrimPrefix(string(b), "\ufeff"), nil
+}
+
+// flowRows reads CSV data for a flow: every column has to name one of its inputs.
+func flowRows(f model.Flow, data string) ([]map[string]string, []string, error) {
+	rows, err := vm.ParseLoadData(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil, errors.New("type the rows: a first line naming the inputs, then one line for each run")
+	}
+	columns := vm.DataColumns(data)
+	var inputs []string
+	for _, in := range f.Inputs {
+		inputs = append(inputs, in.Name)
+	}
+	for _, c := range columns {
+		if !slices.Contains(inputs, c) {
+			return nil, nil, fmt.Errorf("the first line names %s, which this flow does not ask for: its inputs are %s", c, strings.Join(inputs, ", "))
+		}
+	}
+	return rows, columns, nil
+}
+
+// rowsView is the table of a run of rows, and the same as text. A password or token column is in neither.
+func rowsView(columns []string, rows []map[string]string, m MatrixView) *MatrixRowsView {
+	v := &MatrixRowsView{Columns: []string{}, Values: [][]string{}}
+	for _, c := range columns {
+		if !importers.SensitiveHeader(c) {
+			v.Columns = append(v.Columns, c)
+		}
+	}
+	for _, row := range rows {
+		values := make([]string, len(v.Columns))
+		for i, c := range v.Columns {
+			values[i] = row[c]
+		}
+		v.Values = append(v.Values, values)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d of %d passed\n\n| Row | %s | Result | First failure |\n|%s\n", m.Passed, len(m.Cells), strings.Join(v.Columns, " | "), strings.Repeat(" --- |", len(v.Columns)+3))
+	for _, cell := range m.Cells {
+		n, err := strconv.Atoi(cell.Labels[len(cell.Labels)-1])
+		if err != nil || n < 1 || n > len(v.Values) {
+			continue
+		}
+		fields := append([]string{strings.Join(cell.Labels, " · ")}, v.Values[n-1]...)
+		row := strings.Join(append(fields, cell.Status, cell.Why), " | ")
+		b.WriteString("| " + strings.ReplaceAll(row, "\n", " ") + " |\n")
+	}
+	v.Report = b.String()
+	return v
 }
 
 // CancelMatrix stops the matrix running for the node, if any; the grid so far comes back from RunMatrix.

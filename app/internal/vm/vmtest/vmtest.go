@@ -63,9 +63,10 @@ type Backend struct {
 	SetErr            error                // SetUserSetting fails with it
 	Session           string               // SessionDir
 	SecretList        []flowi.SecretInfo
-	Vault             flowi.VaultState // what VaultState answers
-	VaultIdledOut     bool             // AutoLockVault locks an unlocked vault
-	SecretsReads      int              // how often Secrets was called
+	Held              map[string]string // pasted values held in memory, by env/name
+	Vault             flowi.VaultState  // what VaultState answers
+	VaultIdledOut     bool              // AutoLockVault locks an unlocked vault
+	SecretsReads      int               // how often Secrets was called
 	SaveErr           error
 	SaveFlowErr       error // fails SaveFlow alone, so the requests saved before it are saved
 	ForwardTargetList []flowi.ForwardTarget

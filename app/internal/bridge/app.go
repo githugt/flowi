@@ -28,6 +28,7 @@ type App struct {
 	worker              *vm.Worker
 	workspace           *vm.Workspace
 	send                *vm.Send
+	pasted              *vm.Pasted // passwords pasted with a command, not saved yet
 	log                 *vm.RunLog
 	history             *vm.History
 	problems            *vm.Problems
@@ -175,6 +176,7 @@ func NewApp(b vm.Backend, actor *Actor, emit Emit, opts ...Option) *App {
 	}
 	a.send.OnResult(a.problems.SetRun)
 	a.send.OnPrompt(a.promptPerson)
+	a.pasted = vm.NewPasted(b, w, ws)
 	a.scheduler = vm.NewTimerScheduler(actor.Post)
 	a.treeReady = newFirstLoad(a.opened)
 	a.buildServices(o.logger, o.tracer)
@@ -400,6 +402,11 @@ func newRequestService(a *App) *RequestService {
 			}
 		}
 		before = now
+	})
+	a.pasted.OnChange(func() {
+		for node, o := range s.reqs {
+			s.publish(node, o)
+		}
 	})
 	// An open request was never told its file was reloaded: after a rename its tab kept the old name, and an
 	// untitled draft kept showing its address as its name.

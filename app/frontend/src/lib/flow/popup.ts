@@ -7,11 +7,15 @@ export interface StepGroup {
   items: StepChoice[]
 }
 
+/** Other words a person looks a step up by. */
+const ALSO: Record<string, string> = { assert: 'expect verify' }
+
 /** The steps whose name or description contains every word of query, ignoring case; all of them for a blank one. */
 export function filterSteps(steps: StepChoice[], query: string): StepChoice[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return steps.filter((s) => {
-    const text = `${s.name} ${s.description}`.toLowerCase()
+    // The type is shown on the row, so it is searched too. Before: "assert" found nothing beside a step labelled "type: assert".
+    const text = `${s.name} ${s.description} ${s.type} ${ALSO[s.type] ?? ''}`.toLowerCase()
     return words.every((w) => text.includes(w))
   })
 }

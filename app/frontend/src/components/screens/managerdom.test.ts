@@ -109,6 +109,19 @@ describe('the Workspaces screen', () => {
     expect(fake.called('ManagerService.Discard')).toBe(false)
   })
 
+  // Before: Enter in the folder's path did nothing.
+  it('saves a draft into the folder typed when Enter is pressed', async () => {
+    fake.answer('ManagerService.SaveDraft', () => undefined)
+    await shown([collection({ draft: true, path: '' })])
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save to a folder…' }))
+    const box = screen.getByRole('textbox', { name: 'Move it into this empty folder' })
+    await fireEvent.input(box, { target: { value: '/work/new' } })
+    await fireEvent.keyDown(box, { key: 'Enter' })
+
+    await waitFor(() => expect(fake.callsTo('ManagerService.SaveDraft')).toEqual([['c1', '/work/new']]))
+  })
+
   it('mounts a folder, opens an Arazzo document and a run bundle', async () => {
     for (const m of ['Mount', 'OpenArazzo', 'OpenBundle']) fake.answer(`ManagerService.${m}`, () => undefined)
     await shown([])

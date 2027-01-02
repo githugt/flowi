@@ -78,7 +78,7 @@ func matrixResult(dims []MatrixDimView, cells []vm.MatrixCell, err error) (Matri
 		v.Total *= len(d.Values)
 	}
 	for _, c := range cells {
-		v.Cells = append(v.Cells, MatrixCellView{Labels: c.Labels, Status: c.Status, Why: c.Why, Detail: c.Detail})
+		v.Cells = append(v.Cells, MatrixCellView{Labels: c.Labels, Status: c.Status, Why: c.Why, Detail: c.Detail, Run: c.Run})
 		if c.Status == "passed" {
 			v.Passed++
 		}

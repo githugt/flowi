@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from './Button.svelte'
+  import { isEnter } from '$lib/keys/enterkey'
   // A path typed in, or chosen with the system's dialog when there is one.
   import { SystemService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
 
@@ -8,7 +9,8 @@
     label = '',
     title = 'Choose',
     kind = 'folder',
-  }: { value?: string; label?: string; title?: string; kind?: 'folder' | 'file' } = $props()
+    onenter,
+  }: { value?: string; label?: string; title?: string; kind?: 'folder' | 'file'; onenter?: () => void } = $props()
 
   async function browse() {
     try {
@@ -25,7 +27,7 @@
   <div>
     <!-- Named by the heading alone. Before: the name took in the button beside it, and a box with no heading of its own was
          read as "Browse…". -->
-    <input bind:value aria-label={label || title} spellcheck="false" placeholder={kind === 'folder' ? '/path/to/folder' : '/path/to/file'} />
+    <input bind:value aria-label={label || title} onkeydown={(e) => { if (onenter && value && isEnter(e)) onenter() }} spellcheck="false" placeholder={kind === 'folder' ? '/path/to/folder' : '/path/to/file'} />
     <Button type="button" onclick={browse}>Browse…</Button>
   </div>
 </label>

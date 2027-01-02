@@ -11,6 +11,8 @@ export interface Commands {
   'keep': void
   /** Run the flow in front. */
   'run': void
+  /** Open the flow in front's matrix, to run it once for each row of data. */
+  'run-over-data': void
   /** Show a section of the open request ("Show the code"); the payload is the section's name. */
   'panel': string
   /** Open the Activity panel over the footer chip. */

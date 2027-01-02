@@ -733,7 +733,10 @@ func (r *Request) HookChain() []string {
 }
 
 // ExtractAsVariable adds {name, from: body, path} to the selected
-// version's extract block and saves. A name already extracted is refused.
+// version's extract block, kept for the collection, and saves. A name already
+// extracted is refused.
+//
+// Before: the value lasted for one send, so the next request said it had none.
 func (r *Request) ExtractAsVariable(name, path string) error {
 	if name == "" {
 		return errors.New("enter a variable name")
@@ -742,7 +745,7 @@ func (r *Request) ExtractAsVariable(name, path string) error {
 		return fmt.Errorf("version %s already extracts %q", r.SelectedLabel(), name)
 	}
 	r.Edit(func(v *model.RequestVersion) {
-		v.Extract = append(v.Extract, model.Extraction{Name: name, From: "body", Path: path})
+		v.Extract = append(v.Extract, model.Extraction{Name: name, From: "body", Path: path, Keep: "collection"})
 	})
 	r.Save(false)
 	return nil

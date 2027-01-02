@@ -22,7 +22,7 @@ func TestSecretPlaces_Given_environments_Then_each_says_how_it_stands(t *testing
 		{Name: "ci", Vars: []model.EnvVar{{Name: "token", Secret: true, Provider: "op"}}},
 	}
 
-	got := vm.SecretPlaces("token", envs, []flowi.SecretInfo{{Environment: "local", Name: "token", Set: true}})
+	got := vm.SecretPlaces("token", envs, []flowi.SecretInfo{{Environment: "local", Name: "token", Set: true}}, nil)
 
 	var states []string
 	for _, p := range got {

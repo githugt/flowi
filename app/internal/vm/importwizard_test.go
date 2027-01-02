@@ -63,7 +63,7 @@ func TestImportWizard_preview_lists_files_existing_and_lossy_reports(t *testing.
 	if len(rows) != 3 || !rows[0].Exists || rows[1].Exists || iw.Existing() != 1 {
 		t.Fatalf("rows %+v", rows)
 	}
-	if lossy := iw.Lossy(); len(lossy) != 1 || !strings.Contains(lossy[0], "step x has no Flowi equivalent") {
+	if lossy := iw.Lossy(); len(lossy) != 1 || !strings.Contains(lossy[0].Text, "step x has no Flowi equivalent") {
 		t.Fatalf("lossy %v", lossy)
 	}
 	if got := iw.Summary(); got != "1 request, 1 flow; 1 supporting file; 1 already exists" {

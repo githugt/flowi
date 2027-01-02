@@ -60,7 +60,7 @@ type EnvironmentService struct {
 	usedMu    sync.Mutex
 	usedGen   uint64 // the workspace generation usedNames was worked out for
 	usedOK    bool
-	used      []string
+	used      []vm.CollectionNames
 }
 
 // Open opens the environment of a tree node, or returns the one already
@@ -220,6 +220,8 @@ type EnvStateView struct {
 	Name   string         `json:"name"`
 	Active bool           `json:"active"` // requests are sent with it now
 	Issues []EnvIssueView `json:"issues"`
+	Count  int            `json:"count"` // the unresolved things, each missing name counted
+	For    []string       `json:"for"`   // the collections it is for, when it is not for every one of them
 }
 
 // States says which environment is selected and what is unresolved in each (a secret without a value, a base that is
@@ -238,7 +240,10 @@ func (s *EnvironmentService) States() []EnvStateView {
 	used := s.namesInUse(cols, gen)
 	out := []EnvStateView{}
 	for _, st := range vm.EnvironmentStates(envs, infos, selected, err == nil, used) {
-		v := EnvStateView{File: st.File, Name: st.Name, Active: st.Active, Issues: []EnvIssueView{}}
+		v := EnvStateView{File: st.File, Name: st.Name, Active: st.Active, Issues: []EnvIssueView{}, Count: st.Count, For: []string{}}
+		if len(st.For) < len(used) { // one that serves them all needs no label
+			v.For = append(v.For, st.For...)
+		}
 		for _, i := range st.Issues {
 			v.Issues = append(v.Issues, EnvIssueView{Brief: i.Brief, Hint: i.Hint})
 		}
@@ -250,7 +255,7 @@ func (s *EnvironmentService) States() []EnvStateView {
 // namesInUse scans every templated text, off the actor, once per workspace generation.
 //
 // Before: the scan ran on the UI goroutine each time the window asked, which is after every change.
-func (s *EnvironmentService) namesInUse(cols []model.Collection, gen uint64) []string {
+func (s *EnvironmentService) namesInUse(cols []model.Collection, gen uint64) []vm.CollectionNames {
 	s.usedMu.Lock()
 	defer s.usedMu.Unlock()
 	if !s.usedOK || s.usedGen != gen {

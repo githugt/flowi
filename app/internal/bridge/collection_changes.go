@@ -114,6 +114,11 @@ func (s *CollectionService) Changes(collection string) ReviewView {
 	id := model.ID(collection)
 	report, err := s.review(id)
 	m := vm.ReviewModel(report, err)
+	// A draft has no folder to put under git: say what comes first.
+	// Before: "Put its folder under git" for a collection with no folder, and no way named to give it one.
+	if m.State == vm.ChangesNotRepository && s.isDraft(id) {
+		m.Message = vm.ReviewDraftMessage
+	}
 	name := report.Collection
 	if c, ok := s.collectionOf(id); ok && name == "" {
 		name = c.Manifest.Name
@@ -126,6 +131,11 @@ func (s *CollectionService) ChangesBrief(collection string) ReviewBriefView {
 	report, err := s.review(model.ID(collection))
 	b := vm.BriefOf(report, err)
 	return ReviewBriefView{State: b.State, Changed: b.Changed, Secrets: b.Secrets, Breaks: b.Breaks}
+}
+
+func (s *CollectionService) isDraft(id model.ID) (draft bool) {
+	s.app.actor.Do(func() { draft = s.app.workspace.IsDraftCollection(id) })
+	return draft
 }
 
 func (s *CollectionService) review(id model.ID) (changes.Report, error) {

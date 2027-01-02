@@ -192,6 +192,16 @@ func StepBarsOf(runs []flowi.RunSummary) map[string][]RunBar {
 	return out
 }
 
+// NewestCounted is when the newest run that counts for the flow began, zero when none does. Runs are listed newest first.
+func NewestCounted(runs []flowi.RunSummary) time.Time {
+	for _, r := range runs {
+		if r.Counted() {
+			return r.Started
+		}
+	}
+	return time.Time{}
+}
+
 // BackToGreen says that the newest run of the flow passed after one or more failed ones, or "" when it did not.
 func BackToGreen(runs []flowi.RunSummary) string {
 	latest := countedRuns(runs, len(runs))

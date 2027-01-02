@@ -104,12 +104,15 @@ func (ws *Workspace) SearchIndex(schedules []model.Schedule) []SearchEntry {
 	return append(out, scheduleEntries(schedules)...)
 }
 
-// NotebookEntry is a saved notebook of a collection as Find anything lists it: by its name, a folder's name included.
-func NotebookEntry(collectionID model.ID, collection, name string) SearchEntry {
+// NotebookEntry is a saved notebook of a collection as Find anything lists it: by its name, a folder's name included,
+// and by the page's heading. Before: "sign up" did not find the page headed "Sign up and verify".
+func NotebookEntry(collectionID model.ID, collection, name, heading string) SearchEntry {
 	id := string(collectionID) + "/" + name
 	title := name[strings.LastIndex(name, "/")+1:]
-	return SearchEntry{ID: "n:" + id, Kind: SearchNotebook, Title: title, Where: collection, Fields: []SearchField{{Label: "Notebook", Text: name}},
-		Screen: "screen:notebook:" + id, ScreenLabel: title}
+	e := SearchEntry{ID: "n:" + id, Kind: SearchNotebook, Title: title, Where: collection, Fields: appendField(nil, "Notebook", name),
+		Screen: "notebook:" + id, ScreenLabel: title} // the tab a notebook opens in (frontend lib/notebooks)
+	e.Fields = appendField(e.Fields, "Heading", heading)
+	return e
 }
 
 func (ws *Workspace) requestEntry(n TreeNode, r model.Request) SearchEntry {

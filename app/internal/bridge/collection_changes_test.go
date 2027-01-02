@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/githugt/flowi/lib/changes"
+	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -117,5 +118,19 @@ func TestCollection_MoveToSecret_Given_no_environment_When_moved_Then_it_says_to
 		if strings.HasPrefix(c, "MoveValueToSecret") {
 			t.Errorf("the backend was called: %v", b.CallLog())
 		}
+	}
+}
+
+// Before: a draft was told to "put its folder under git", and it has no folder.
+func TestCollection_Changes_Given_a_draft_When_asked_Then_it_says_to_save_it_to_a_folder_first(t *testing.T) {
+	app, b := checksApp(t)
+	b.Check.ReviewErr = changes.ErrNotRepository
+	b.DraftIDs = map[model.ID]bool{"C1": true}
+	app.Start(t.Context())
+
+	v := app.Collection().Changes("C1")
+
+	if v.Message != vm.ReviewDraftMessage {
+		t.Fatalf("message %q", v.Message)
 	}
 }

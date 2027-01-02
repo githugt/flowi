@@ -87,9 +87,8 @@
   const intent = $derived(startOf(typed))
   async function startFrom(kind: string, text: string) {
     try {
-      const secrets = await WorkspaceService.NewScratchFrom(kind, text)
+      await WorkspaceService.NewScratchFrom(kind, text) // a credential in it is offered as a secret on the request
       typed = ''
-      if (secrets?.length) ui.toast(`A credential in the text was left out. Set ${secrets.join(', ')} in Secrets.`)
     } catch (e) {
       ui.fail(e)
     }

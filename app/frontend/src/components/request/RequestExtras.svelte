@@ -98,6 +98,7 @@
   </div>
   {#if view.snippet.error}<p class="err">{view.snippet.error}</p>{/if}
   <Code text={view.snippet.text} lang={snippetLang(view.snippet.format)} />
+  {#if view.snippet.leftOut?.length}<p class="muted-note">Left out: {view.snippet.leftOut.join(', ')}.</p>{/if}
 {:else if which === 'usedby'}
   {#if !used}<p class="muted-note">Looking…</p>
   {:else}

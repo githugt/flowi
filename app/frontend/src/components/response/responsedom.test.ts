@@ -59,6 +59,14 @@ describe('the response of a send', () => {
     expect(screen.getByText('Accept')).toBeTruthy()
   })
 
+  // Before: a send that failed a check written in a hook said "Checks none" beside "assertion failed".
+  it('Given a check in a hook failed When the response is shown Then Checks says so', async () => {
+    await shown('received', { passed: false }, { hooks: { passed: 1, failed: 1, waiting: 0, builtInAt: -1 } })
+
+    expect(screen.getByRole('button', { name: /Checks 1 failed in Hooks/ })).toBeTruthy()
+    expect(screen.queryByText('none')).toBeNull()
+  })
+
   it.each([
     ['timing', { phases: [{ name: 'connect', ms: 3 }, { name: 'wait', ms: 9 }] }, {}],
     ['network', { network: { kind: 'http', headline: 'Reused a connection', tone: 'ok', steps: [], sections: [], certs: [], note: '' } }, {}],

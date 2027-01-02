@@ -135,6 +135,8 @@ export interface HistoryRow {
   unsettled?: boolean
   id: string
   counted?: boolean
+  /** Go's sentence for why a run that is not counted is not. */
+  uncounted?: string
   // What the Runs tab draws of the run (bridge.HistoryRow): Go words all of it.
   day: string
   clock: string

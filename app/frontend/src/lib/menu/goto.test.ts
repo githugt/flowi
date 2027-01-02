@@ -81,3 +81,11 @@ describe('the empty box', () => {
     expect(groups.map((g) => g.title)).toEqual(['Open now', 'Go to'])
   })
 })
+
+describe('what people looked for and did not find', () => {
+  // Before: "load", "ci", "help" and "mcp" led nowhere from Find anything.
+  it.each([['load', 'Load test'], ['pipeline', 'Run in CI…'], ['mcp', 'Documentation'], ['help', 'Documentation']])('finds %s', (word, title) => {
+    const groups = findAnything(gotoEntries(), word)
+    expect(groups.flatMap((g) => g.hits).map((h) => h.entry.title)).toContain(title)
+  })
+})

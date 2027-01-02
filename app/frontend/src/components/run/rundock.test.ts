@@ -38,7 +38,7 @@ const inspection = (baselineId: string) => ({
 const view = (patch: Partial<FlowView['run']> = {}, selected = '') => ({ node: NODE, selected, run: { running: false, runId: 'r2', statuses: {}, results: {}, timeline: [], ...patch } }) as unknown as FlowView
 
 // A saved run as Go lists it; the dock reads only what each test gives.
-const saved = (r: { id: string; status: string; failed: boolean; label: string; counted: boolean }) => ({ day: '', clock: '', took: '', ms: 0, env: '', source: 'you', who: 'you', note: '', short: '', title: '', failedStep: '', at: 0, of: 0, ...r })
+const saved = (r: { id: string; status: string; failed: boolean; label: string; counted: boolean; uncounted?: string }) => ({ day: '', clock: '', took: '', ms: 0, env: '', source: 'you', who: 'you', note: '', short: '', title: '', failedStep: '', at: 0, of: 0, ...r })
 
 beforeEach(() => {
   fake.reset()
@@ -206,7 +206,7 @@ describe('edit and re-run from a step', () => {
   })
 
   it('Given a part run Then the dock says it never counts as a green run, and the editor wires the re-run to the menu', async () => {
-    app.history[NODE] = [saved({ id: 'r2', status: 'passed', failed: false, label: 'passed · part of the flow', counted: false }), ...app.history[NODE].slice(1)]
+    app.history[NODE] = [saved({ id: 'r2', status: 'passed', failed: false, label: 'passed · part of the flow', counted: false, uncounted: 'This run covered part of the flow, so it never counts as a green run.' }), ...app.history[NODE].slice(1)]
     render(RunDock, { view: view(), run: LIVE, onselect: () => {} })
 
     await screen.findByText('This run covered part of the flow, so it never counts as a green run.')

@@ -128,6 +128,7 @@ func journalRuns(b JournalBackend, cols []model.Collection, drafts map[model.ID]
 			if n := len(r.Nodes); n > 0 {
 				where += " · " + plural(n, "step")
 			}
+			where = inEnvironment(where, r.Env)
 			e := JournalEntry{ID: "run:" + string(f.ID) + ":" + r.ID, Kind: JournalFlow, At: r.Started, Verb: "FLOW", Title: f.Path, Where: where,
 				Node: "f:" + string(f.CollectionID) + ":" + string(f.ID), Run: r.ID, Took: r.Duration, Steps: stepMarks(r.Nodes)}
 			e.Status = settledStatus(r.Status, r.Started, now)
@@ -207,6 +208,7 @@ func requestEntry(c model.Collection, r model.Request, draft bool, s journalSend
 	}
 	bad := false
 	if rec := s.rec; rec != nil {
+		e.Where = inEnvironment(e.Where, rec.Env)
 		if rec.Kind == "" && rec.Request.Method != "" {
 			e.Verb = rec.Request.Method
 		}
@@ -330,4 +332,14 @@ func JournalDay(at, now time.Time) string {
 type JournalBackend interface {
 	ResponsesBackend
 	SavedRunsBackend
+}
+
+// inEnvironment adds to where the environment it was sent or run in.
+//
+// Before: Home showed the selected environment over every entry, whichever one each had been sent in.
+func inEnvironment(where, env string) string {
+	if env == "" {
+		return where
+	}
+	return where + " · " + env
 }

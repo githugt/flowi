@@ -97,6 +97,9 @@ func (s *WorkspaceService) entry(item vm.MenuItem, ids []string) (MenuEntry, *de
 	switch item.Action {
 	case vm.ActDuplicate:
 		e.Prompt = &Prompt{Title: "Duplicate", Label: "Path", Initial: n.Path + "-copy"}
+		if n.Kind == vm.NodeEnvironment {
+			e.Prompt = &Prompt{Title: "Duplicate " + n.Label, Label: "Name", Initial: n.Label + "-copy"}
+		}
 	case vm.ActRename:
 		// Rename asks for a name only; Move to… changes the folder or collection.
 		title := "Rename request"
@@ -471,9 +474,13 @@ func (s *WorkspaceService) do(action string, ids []string, text, protocol string
 }
 
 func duplicateRow(a rowAction) {
-	if a.n.Kind == vm.NodeFlow {
+	switch {
+	case a.n.Kind == vm.NodeEnvironment && a.text == "":
+	case a.n.Kind == vm.NodeEnvironment:
+		a.ws.DuplicateEnvironment(a.n.File, a.text, a.open, a.fail)
+	case a.n.Kind == vm.NodeFlow:
 		a.ws.DuplicateFlow(a.flowTarget(), a.text, a.open, a.fail)
-	} else {
+	default:
 		a.ws.DuplicateRequest(a.requestTarget(), a.text, a.open, a.fail)
 	}
 }

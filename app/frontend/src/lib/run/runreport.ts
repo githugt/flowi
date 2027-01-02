@@ -10,7 +10,7 @@ import { ui } from '$lib/app/ui.svelte'
 export async function copyRunReport(node: string, runId: string, baselineId: string, baseLabel: string): Promise<void> {
   try {
     const report = await FlowService.RunBugReport(node, runId, baselineId, baseLabel)
-    await copy(report.text, 'for a bug report', bugReportNote(report.masked))
+    await copy(report.text, 'for a bug report', bugReportNote(report.masked), false, { label: 'Show what was copied', run: () => (ui.copied = report.text) })
   } catch (e) {
     ui.toast(errorText(e), 'error')
   }

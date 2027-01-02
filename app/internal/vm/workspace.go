@@ -271,11 +271,13 @@ func (ws *Workspace) apply(s snapshot) {
 }
 
 // usableEnv is the environment to keep after a reload: the chosen one while
-// it still exists, else the default, else the first one (sends need some
-// environment).
+// it still exists, else the default, else the one in use, else the first one
+// (sends need some environment).
+//
+// Before: with nothing chosen, a new environment whose name sorted first became the one sends use.
 func (ws *Workspace) usableEnv(s snapshot) string {
 	env := ws.env
-	if !ws.envChosen || !slices.Contains(s.envs, env) {
+	if !slices.Contains(s.envs, env) || (!ws.envChosen && slices.Contains(s.envs, s.defaultEnv)) {
 		env = s.defaultEnv
 	}
 	if !slices.Contains(s.envs, env) && len(s.envs) > 0 {
@@ -359,6 +361,9 @@ func (ws *Workspace) ProtectedEnvs() []string {
 
 // SelectedEnv is the environment sends use.
 func (ws *Workspace) SelectedEnv() string { return ws.env }
+
+// DefaultEnv is the environment a run that names none uses (the defaults.environment setting), "" for none.
+func (ws *Workspace) DefaultEnv() string { return ws.snap.defaultEnv }
 
 // SelectEnv picks the environment for sends.
 func (ws *Workspace) SelectEnv(name string) {
@@ -632,6 +637,31 @@ func addNested(add func(string, TreeNode), parent, tree string, c model.Collecti
 		}
 	}
 	walk(".", parent)
+}
+
+// FolderCount is how many folders the sidebar shows under c's requests and flows: those its paths run through and
+// those with settings of their own.
+//
+// Before: the overview counted only folders with a _folder.yaml, and said "Folders 0" beside an Invoices folder.
+func FolderCount(c model.Collection) int {
+	seen := map[string]bool{}
+	add := func(tree, dir string) {
+		for ; dir != "." && dir != "/" && dir != ""; dir = path.Dir(dir) {
+			seen[tree+"/"+dir] = true
+		}
+	}
+	for _, r := range c.Requests {
+		add("requests", path.Dir(r.Path))
+	}
+	for _, f := range c.Flows {
+		add("flows", path.Dir(f.Path))
+	}
+	for _, f := range c.Folders {
+		if tree, dir, ok := strings.Cut(f.Dir, "/"); ok && (tree == "requests" || tree == "flows") {
+			add(tree, dir)
+		}
+	}
+	return len(seen)
 }
 
 // orderOf is the order the _folder.yaml of directory dir (relative to the tree, "."

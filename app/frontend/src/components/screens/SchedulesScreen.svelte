@@ -28,7 +28,7 @@
   import { cronPreviewLine } from '$lib/run/cronpreview'
   import { debounced } from '$lib/app/debounce'
 
-  let view = $state<SchedulesView>({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '', error: '' }, schedules: [], recent: [], flows: [], notebooks: [], destinations: [], tokens: [], calls: [], environments: [], triggerAddr: '', hasToken: false, hours: [], nowAt: 0, passRate: -1, attention: 0, nextName: '', nextIn: '' })
+  let view = $state<SchedulesView>({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '', error: '' }, schedules: [], recent: [], flows: [], notebooks: [], destinations: [], tokens: [], calls: [], environments: [], defaultEnv: '', triggerAddr: '', hasToken: false, hours: [], nowAt: 0, passRate: -1, attention: 0, nextName: '', nextIn: '' })
   // The first answer is not an empty list, and the schedules that come with it are not "added": they are not eased in.
   // `settled` is set after that first answer was drawn, so a schedule added after it is.
   let arrived = $state(false)
@@ -211,7 +211,7 @@
     <Toggle checked={running} disabled={busy || (!running && !view.schedules.length)} aria-label={runnerLabel}
       title={running ? 'Turn schedules off' : view.schedules.length ? 'Turn schedules on: they run while this window is open' : 'Add a schedule first'}
       onchange={(on) => (on ? SchedulesService.StartRunner() : SchedulesService.StopRunner())}>{runnerLabel}</Toggle>
-    <Button variant="primary" onclick={() => edit(blank())}><Icon name="plus" size="sm" />New schedule</Button>
+    <Button variant="primary" onclick={() => edit({ ...blank(), env: app.tree?.selected ?? '' })}><Icon name="plus" size="sm" />New schedule</Button>
   {/snippet}
 
   {#if view.error}<p class="banner bad" role="alert">{view.error}</p>{/if}
@@ -242,8 +242,9 @@
             {#each CRON_PRESETS as c (c.cron)}<Button type="button" small variant="ghost" aria-pressed={editing.s.cron === c.cron} onclick={() => (editing!.s.cron = c.cron)}>{c.label}</Button>{/each}
           </div>
         </div>
-        <label>Environment (empty: the default)
-          <Select bind:value={editing.s.env}><option value="">default</option>{#each view.environments as e}<option value={e}>{e}</option>{/each}</Select>
+        <label>Environment
+          <!-- A new schedule starts on the environment in use. Before: it started on "default", which often was none. -->
+          <Select bind:value={editing.s.env}><option value="">{view.defaultEnv ? `The default (${view.defaultEnv})` : 'No environment'}</option>{#each view.environments as e}<option value={e}>{e}</option>{/each}</Select>
         </label>
         <label>Time zone (IANA name; empty: this machine's)<TextInput bind:value={editing.s.tz} placeholder="Europe/Berlin" /></label>
         {#if !editing.s.notebook}<label>Inputs (name=value, one per line)<textarea bind:value={editing.s.inputs} spellcheck="false" rows="2"></textarea></label>{/if}
@@ -261,7 +262,8 @@
       </p>
       {#if problem}<p class="banner bad" role="alert">{problem}</p>{/if}
       <div class="row between">
-        <Toggle checked={editing.s.disabled} onchange={(on) => (editing!.s.disabled = on)}>Disabled</Toggle>
+        <!-- Named for what "on" means. Before: a switch called Disabled, off to enable. -->
+        <Toggle checked={!editing.s.disabled} onchange={(on) => (editing!.s.disabled = !on)}>Enabled</Toggle>
         <div class="row">
           <Button type="button" variant="ghost" onclick={() => (editing = null)}>Cancel</Button>
           <Button variant="primary" type="submit" disabled={!!missing || nameBad} title={missing || undefined}>Save</Button>

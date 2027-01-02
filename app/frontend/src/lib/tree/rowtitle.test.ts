@@ -14,7 +14,7 @@ describe('tree row title', () => {
   it('draws a compact verb pill on requests and flows only, and the folder icon on folders only (Drafts has its own)', () => {
     // Before: the verb was bare text, and a folder had no mark of its own, so a row of any kind could be
     // taken for any other; the hover text was the name again, where it is a card now (HoverCard).
-    expect(item).toContain('<Verb verb={node.method} short compact />')
+    expect(item).toContain('<Verb {verb} short compact />')
     expect(item).toContain('<Verb verb="FLOW" compact />')
     expect(item).toContain("const isFolder = $derived(node.kind === 'folder')")
     expect(item).toContain('<Icon name="folder"')

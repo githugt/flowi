@@ -41,7 +41,7 @@ describe('matrixNote', () => {
     const flow = (await import('../../components/flow/FlowTools.svelte?raw')).default as string
 
     for (const src of [request, flow]) {
-      expect(src).toContain('matrixNote(dims,')
+      expect(src).toMatch(/matrixNote\((dims|counted),/) // a flow's rows of data count as one more dimension
       expect(src).toContain('note.over')
       expect(src).not.toContain('cellCount > 100')
     }

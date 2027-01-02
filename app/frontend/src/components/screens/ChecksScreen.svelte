@@ -187,7 +187,10 @@
     {#if coverageError}<p class="banner bad" role="alert">{coverageError}</p>{/if}
     {#if coverage}
       {#if !coverage.operations.length}
-        <EmptyState icon="checks" title="No operation to measure" hint="This collection has no request imported from an OpenAPI description with response schemas." compact />
+        <!-- Before: "0 operations" and a line about imports, with no way on. -->
+        <EmptyState icon="checks" title="No operation to measure" hint="Coverage is measured against an OpenAPI description, and this collection's requests come from none that describes its responses. Their own checks still run in flows." compact>
+          <Button onclick={() => app.openScreen('screen:import', 'Import')}>Import an OpenAPI description</Button>
+        </EmptyState>
       {:else}
         <div class="grid3">
           {#each rings as r (r.title)}

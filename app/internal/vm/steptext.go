@@ -20,7 +20,7 @@ func StepLine(c model.Collection, n model.Node) string {
 		if !slices.ContainsFunc(c.Requests, func(r model.Request) bool { return sameRequest(r, n.Request.Request) }) {
 			return "" // a request that is not there has no method or target to tell
 		}
-		f := requestFacts(c, n)
+		f := requestFacts(c, n, "")
 		parts := []string{strings.TrimSpace(card.Summarize(n, f).Badge + " " + f.Target)}
 		for _, extra := range []string{f.Body, f.Auth} {
 			if extra != "" {

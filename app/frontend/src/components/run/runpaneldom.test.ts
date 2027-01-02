@@ -56,11 +56,13 @@ describe('the load test of the Run tab', () => {
     load.view = new LoadView({
       phase: 'finished',
       steps: [{ id: 'login', name: 'login', count: 10, errors: 1, p50: 12, p95: 40, p99: 90, max: 99, hasBaseline: false }],
-      result: { turns: { count: 10, errors: 1, p50: 20, p95: 60, p99: 99 }, thresholds: [{ text: 'p95 < 50ms', passed: false, actual: '60ms' }], passed: false, series: [], steps: [] },
+      result: { turns: { count: 10, errors: 1, p50: 20, p95: 60, p99: 99 }, thresholds: [{ text: 'p95 < 50ms', passed: false, actual: '60ms' }], passed: false, series: [], steps: [], failures: [{ step: 'login', reason: 'answered 404 Not Found', count: 1 }] },
     } as never)
     render(LoadPanel, { view: window_() })
 
     expect(screen.getByText('p95 < 50ms')).toBeTruthy()
+    // Before: failed turns had a share and no cause.
+    expect(screen.getByRole('list', { name: 'Why turns failed' }).textContent).toContain('login: answered 404 Not Found')
     expect(screen.getByRole('rowheader', { name: 'login' })).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: 'New test' }))
 

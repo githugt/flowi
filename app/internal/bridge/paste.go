@@ -52,7 +52,7 @@ func (s *RequestService) FillFromPaste(node, kind, text string) (int, error) {
 	if kind == pasteKindRequestFile {
 		return s.fillFromRequestFile(node, text)
 	}
-	from, count, err := firstPastedRequest(kind, text)
+	from, err := firstPastedRequest(kind, text)
 	if err != nil {
 		return 0, err
 	}
@@ -62,11 +62,13 @@ func (s *RequestService) FillFromPaste(node, kind, text string) (int, error) {
 			err = ErrPasteNotHTTP
 			return
 		}
-		o.req.Edit(func(v *model.RequestVersion) {
-			v.Method, v.URL, v.Query, v.Headers, v.Body = from.Method, from.URL, from.Query, from.Headers, from.Body
+		s.app.pasted.Keep(from.held, from.version, func(kept model.RequestVersion) {
+			o.req.Edit(func(v *model.RequestVersion) {
+				v.Method, v.URL, v.Query, v.Headers, v.Body = kept.Method, kept.URL, kept.Query, kept.Headers, kept.Body
+			})
 		})
 	})
-	return count, err
+	return from.count, err
 }
 
 // PastedSecrets are the secret variables a fill from text of the given kind would reference in place of a
@@ -116,25 +118,40 @@ func (s *RequestService) fillFromRequestFile(node, text string) (int, error) {
 	return 1, nil
 }
 
+// pastedRequest is what a paste holds: its first request, how many there are, and the credentials of the first that
+// were replaced by secret references, which are to be kept in memory.
+type pastedRequest struct {
+	version model.RequestVersion
+	count   int
+	held    []importers.Held
+}
+
 // firstPastedRequest parses text and returns its first request's default
 // version, and how many requests it holds.
-func firstPastedRequest(kind, text string) (model.RequestVersion, int, error) {
+func firstPastedRequest(kind, text string) (pastedRequest, error) {
 	parse, ok := pasteFillers()[kind]
 	if !ok {
-		return model.RequestVersion{}, 0, fmt.Errorf("filling from %q: %w", kind, ErrPasteNotFillable)
+		return pastedRequest{}, fmt.Errorf("filling from %q: %w", kind, ErrPasteNotFillable)
 	}
 	res, diags := parse([]byte(text), "pasted text")
 	if diags.HasErrors() {
-		return model.RequestVersion{}, 0, fmt.Errorf("reading the pasted %s: %w", kind, diags.Err())
+		return pastedRequest{}, fmt.Errorf("reading the pasted %s: %w", kind, diags.Err())
 	}
 	if len(res.Requests) == 0 {
 		// A command the importer skipped says why in its item.
 		if err := res.Diags().Err(); err != nil {
-			return model.RequestVersion{}, 0, fmt.Errorf("reading the pasted %s: %w", kind, err)
+			return pastedRequest{}, fmt.Errorf("reading the pasted %s: %w", kind, err)
 		}
-		return model.RequestVersion{}, 0, ErrPasteNoRequest
+		return pastedRequest{}, ErrPasteNoRequest
 	}
-	return defaultVersion(res.Requests[0]), len(res.Requests), nil
+	out := pastedRequest{version: defaultVersion(res.Requests[0]), count: len(res.Requests)}
+	for _, it := range res.Items {
+		if !it.Skipped && len(it.Held) > 0 {
+			out.held = it.Held
+			break
+		}
+	}
+	return out, nil
 }
 
 // defaultVersion is the version a request sends by default: the one Default

@@ -72,6 +72,8 @@
     <p class="muted">Working out the command…</p>
   {:else}
     <p class="muted lead">Runs {plan.scope}{env ? ` in ${env}` : ''}. The job reads the collection from your repository, so commit it first.</p>
+    {#if plan.empty}<p class="warn" role="alert">{plan.empty}</p>{/if}
+    {#if plan.unshipped}<p class="warn" role="alert">{plan.unshipped}</p>{/if}
 
     <Segmented label="Command" value={mode} onpick={(id) => (mode = id as 'test' | 'run')} items={[{ id: 'test', label: 'flowi test (whole collection)' }, { id: 'run', label: 'flowi run (what is open)' }]} />
     {#if mode === 'test' && testPlan}
@@ -164,4 +166,5 @@
   .checks { display: flex; flex-direction: column; gap: var(--sp-1); }
   .exits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
   .problem { color: var(--fail-text); }
+  .warn { margin: var(--sp-2) 0; color: var(--warn); }
 </style>

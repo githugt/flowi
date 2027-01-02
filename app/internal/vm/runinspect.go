@@ -170,7 +170,9 @@ func stableOutputs(outputs map[string]any) map[string]any {
 }
 
 func firstDifferenceOf(baseline, run flowi.RunDetail, step, what string) *FirstDifference {
-	sent, received := diffStep(baseline.Steps[step], run.Steps[step])
+	was, now := baseline.Steps[step], run.Steps[step]
+	_, received := diffStep(was, now)
+	sent := ShownSentDiff(was, now)
 	lines := map[string][]BodyLine{DiffSent: sent, DiffReceived: received}[what]
 	if what == DiffStatus {
 		lines = []BodyLine{{LineDel, baseline.Steps[step].Status}, {LineAdd, run.Steps[step].Status}}
@@ -181,6 +183,13 @@ func firstDifferenceOf(baseline, run flowi.RunDetail, step, what string) *FirstD
 		DiffReceived: "it got something else back",
 	}[what]
 	return &FirstDifference{Step: step, What: what, Lines: changedLines(lines, maxFirstLines), Text: text}
+}
+
+// ShownSentDiff is how what a step sent differs, without the headers made for each call.
+//
+// Before: the "first difference" card showed two X-Trace ids as part of what differed.
+func ShownSentDiff(was, now flowi.RunStepDetail) []BodyLine {
+	return LineDiff(stableSentLines(was, now), stableSentLines(now, was))
 }
 
 // failureOf finds the first step of run, in the order the steps ran, that went wrong, and says why: the first check
@@ -198,7 +207,11 @@ func failureOf(run SavedRun) *FailedStep {
 			}
 			text += ": check " + c.Line
 			if c.Note != "" {
-				text += fmt.Sprintf(" (%s)", c.Note)
+				if strings.HasPrefix(c.Note, "(") {
+					text += " " + c.Note // "(saw: …)" comes bracketed. Before: it was bracketed twice.
+				} else {
+					text += fmt.Sprintf(" (%s)", c.Note)
+				}
 			}
 			return &FailedStep{Step: st.ID, Text: text}
 		}
@@ -227,7 +240,7 @@ func InspectStep(baseline, run SavedRun, step string) StepInspection {
 	now := run.Detail.Steps[step]
 	hasBase := baseline.Steps.ID != ""
 	was := baseline.Detail.Steps[step]
-	out := StepInspection{Checks: now.Checks, Problems: now.Problems, HasRequest: now.Request != nil,
+	out := StepInspection{Checks: withFailedAsserts(now.Checks, now.Problems), Problems: now.Problems, HasRequest: now.Request != nil,
 		HasVars: now.HasVars, Outcomes: outcomeRows(now.Outcomes), Extracted: extractedRows(was.Outputs, now.Outputs, hasBase && didRun(was))}
 	if !hasBase {
 		// Nothing to compare with: the lines are shown as they are, not as all added.
@@ -369,7 +382,7 @@ func sentLines(d flowi.RunStepDetail, full bool) []string {
 
 // volatileRequestHeaders differ on every send without the request being different: an id made for the call.
 func volatileRequestHeaders() []string {
-	return []string{"date", "x-request-id", "request-id", "x-correlation-id", "x-trace-id", "traceparent", "tracestate", "idempotency-key", "x-amzn-trace-id"}
+	return []string{"date", "x-request-id", "request-id", "x-correlation-id", "x-trace", "x-trace-id", "x-b3-traceid", "x-b3-spanid", "traceparent", "tracestate", "idempotency-key", "x-amzn-trace-id"}
 }
 
 // stableSentLines is sentLines for judging whether two runs sent the same thing: the headers that differ on every send
@@ -453,4 +466,22 @@ func (h *RunHistory) read(id string) (SavedRun, error) {
 	}
 	detail, err := h.b.FlowRunDetail(h.target, id)
 	return SavedRun{Steps: steps, Detail: detail}, err
+}
+
+// withFailedAsserts adds a failed row for each assertion the step's problems name and its checks do not: one written in
+// a hook, or a Check step's own.
+//
+// Before: "Assertions 0" on a step that had failed with "assertion failed".
+func withFailedAsserts(checks []report.Check, problems []string) []report.Check {
+	out := slices.Clone(checks)
+	for _, p := range problems {
+		if !strings.HasPrefix(p, assertFailedPrefix) {
+			continue
+		}
+		line := plainProblem(p)
+		if !slices.ContainsFunc(checks, func(c report.Check) bool { return c.Verdict != "passed" && strings.HasPrefix(line, c.Line) }) {
+			out = append(out, report.Check{Line: line, Verdict: "failed"})
+		}
+	}
+	return out
 }

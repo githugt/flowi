@@ -159,13 +159,17 @@
 
 <style>
   .feed { display: flex; flex-direction: column; min-height: 0; position: relative; }
-  .tb { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; flex: none; }
+  /* Wraps in a narrow pane. Before: "Copy all" and "Follow" were cut off past its edge. */
+  .tb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; flex: none; }
   .live { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-strong); font-size: var(--fs-sm); color: var(--ok); margin-right: var(--sp-1); }
   .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px var(--ok-t); }
-  .find { width: 260px; max-width: 100%; }
+  .find { flex: 0 1 260px; min-width: 140px; }
   .grow { flex: 1; }
   .newpill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; border: 0; border-radius: var(--r-pill); height: 26px; padding: 0 var(--sp-3); background: var(--primary-fill); color: var(--on-primary); font-weight: var(--fw-strong); font-size: var(--fs-sm); cursor: pointer; box-shadow: var(--shadow-lift); }
   .rows { overflow: auto; min-height: 0; }
+  /* A row is pressed, so the native look is taken off first. Before: a redesign dropped this and every message was a
+     bordered box as narrow as its words. */
+  .r { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: var(--row-h-lg); padding: 0 var(--sp-2-5); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: pointer; }
   .rows > :nth-child(odd) { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
   .r:hover, .r.open { background: var(--tint-hover); }
   .r:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

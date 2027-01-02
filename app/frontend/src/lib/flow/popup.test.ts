@@ -93,3 +93,12 @@ describe('withoutStrayLoopControl', () => {
     expect(has(got)).toBe(want)
   })
 })
+
+describe('the words a step is found by', () => {
+  // Before: "assert" and "expect" found nothing, though the Check step is "type: assert".
+  it.each(['assert', 'expect'])('finds the check step by "%s"', (word) => {
+    const check = { name: 'Check', type: 'assert', description: 'Stop the flow when something is not as it should be', group: 'Logic' } as never
+
+    expect(filterSteps([check], word)).toHaveLength(1)
+  })
+})

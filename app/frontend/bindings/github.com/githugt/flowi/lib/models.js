@@ -7,6 +7,52 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * LoadFailure is one way turns failed, with how often.
+ */
+export class LoadFailure {
+    /**
+     * Creates a new LoadFailure instance.
+     * @param {Partial<LoadFailure>} [$$source = {}] - The source object to create the LoadFailure.
+     */
+    constructor($$source = {}) {
+        if (!("step" in $$source)) {
+            /**
+             * the step's name; "" when the failure belongs to no step
+             * @member
+             * @type {string}
+             */
+            this["step"] = "";
+        }
+        if (!("reason" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["reason"] = "";
+        }
+        if (!("count" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["count"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LoadFailure instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {LoadFailure}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LoadFailure(/** @type {Partial<LoadFailure>} */($$parsedSource));
+    }
+}
+
+/**
  * LoadPoint is the state of the test at one moment: what the live chart draws.
  */
 export class LoadPoint {
@@ -176,6 +222,14 @@ export class LoadResult {
              */
             this["problem"] = "";
         }
+        if (!("failures" in $$source)) {
+            /**
+             * Failures say why turns failed. Before: a test could end at 100% failed without a word about the cause.
+             * @member
+             * @type {LoadFailure[]}
+             */
+            this["failures"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -190,6 +244,7 @@ export class LoadResult {
         const $$createField5_0 = $$createType2;
         const $$createField6_0 = $$createType4;
         const $$createField7_0 = $$createType6;
+        const $$createField11_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("turns" in $$parsedSource) {
             $$parsedSource["turns"] = $$createField4_0($$parsedSource["turns"]);
@@ -202,6 +257,9 @@ export class LoadResult {
         }
         if ("thresholds" in $$parsedSource) {
             $$parsedSource["thresholds"] = $$createField7_0($$parsedSource["thresholds"]);
+        }
+        if ("failures" in $$parsedSource) {
+            $$parsedSource["failures"] = $$createField11_0($$parsedSource["failures"]);
         }
         return new LoadResult(/** @type {Partial<LoadResult>} */($$parsedSource));
     }
@@ -404,3 +462,5 @@ const $$createType3 = LoadPoint.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = LoadVerdict.createFrom;
 const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = LoadFailure.createFrom;
+const $$createType8 = $Create.Array($$createType7);

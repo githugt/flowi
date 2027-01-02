@@ -172,7 +172,24 @@ func (s *EnvironmentService) Unset(node string) []MissingVar {
 				vars = append(vars, r.Name)
 			}
 		}
-		for _, m := range missingVars(workspaceTexts(s.app.workspace.Collections()), vm.NewNameChecker(vars, secrets)) {
+		// Before: a value had from the environment this one builds on was asked for again.
+		for _, v := range e.Inherited() {
+			if v.Secret {
+				secrets = append(secrets, v.Name)
+			} else {
+				vars = append(vars, v.Name)
+			}
+		}
+		var defined []string
+		for _, n := range vars {
+			defined = append(defined, "env."+n)
+		}
+		for _, n := range secrets {
+			defined = append(defined, "secret."+n)
+		}
+		served := vm.ServedBy(defined, namesInUse(s.app.workspace.Collections()))
+		checked := vm.NewNameChecker(vars, secrets)
+		for _, m := range missingVars(workspaceTexts(collectionsNamed(s.app.workspace.Collections(), served)), checked) {
 			if strings.HasPrefix(m.Expr, "env.") || strings.HasPrefix(m.Expr, "secret.") {
 				out = append(out, m) // a bare name is mostly a request's or flow's input, not the environment's
 			}
@@ -181,13 +198,30 @@ func (s *EnvironmentService) Unset(node string) []MissingVar {
 	return out
 }
 
-// namesInUse is the env.x and secret.x names the workspace's requests and flows use, each once. A bare name is left
-// out: it is mostly a request's or flow's input, not the environment's.
-func namesInUse(cols []model.Collection) []string {
-	var out []string
-	for _, m := range missingVars(workspaceTexts(cols), func(string) bool { return false }) {
-		if strings.HasPrefix(m.Expr, "env.") || strings.HasPrefix(m.Expr, "secret.") {
-			out = append(out, m.Expr)
+// namesInUse is the env.x and secret.x names each collection's requests and flows use. A bare name is left out: it is
+// mostly a request's or flow's input, not the environment's.
+func namesInUse(cols []model.Collection) []vm.CollectionNames {
+	var out []vm.CollectionNames
+	for _, c := range cols {
+		u := vm.CollectionNames{Collection: c.Manifest.Name}
+		for _, m := range missingVars(workspaceTexts([]model.Collection{c}), func(string) bool { return false }) {
+			if strings.HasPrefix(m.Expr, "env.") || strings.HasPrefix(m.Expr, "secret.") {
+				u.Names = append(u.Names, m.Expr)
+			}
+		}
+		if len(u.Names) > 0 {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// collectionsNamed are the collections of cols that served speaks of.
+func collectionsNamed(cols []model.Collection, served []vm.CollectionNames) []model.Collection {
+	var out []model.Collection
+	for _, c := range cols {
+		if slices.ContainsFunc(served, func(u vm.CollectionNames) bool { return u.Collection == c.Manifest.Name }) {
+			out = append(out, c)
 		}
 	}
 	return out

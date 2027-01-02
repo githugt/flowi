@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ui } from '$lib/app/ui.svelte'
+import { secretAsk } from '$lib/secrets/ask.svelte'
 import { fake } from '$lib/testing/fakewails'
 import type { ImportView } from '$lib/app/types'
 import ImportScreen from './ImportScreen.svelte'
@@ -23,7 +24,7 @@ const file = (rel: string, name: string, status = 'new', patch: Record<string, u
 
 const base = (patch: Partial<ImportView> = {}): ImportView => ({
   kinds, kind: 'openapi', file: '', paste: '', pasted: false, collections: [], collection: 'C1', folder: '', target: 'Shop', targetRow: 'c:C1',
-  previewing: false, canPreview: true, waiting: '', previewed: false, summary: '', files: [], items: [], lossy: [], skipped: 0, existing: 0, canImport: false,
+  previewing: false, canPreview: true, waiting: '', previewed: false, summary: '', files: [], items: [], lossy: [], setUp: [], skipped: 0, existing: 0, canImport: false,
   notes: [], details: [], wrote: 0, duplicates: [], undoable: false, ...patch,
 })
 const ready = (patch: Partial<ImportView> = {}) => base({ previewed: true, summary: '2 requests', canImport: true, files: [file('requests/orders/list.req.yaml', 'List orders'), file('requests/orders/get.req.yaml', 'Get order')], ...patch })
@@ -186,10 +187,30 @@ describe('the import screen: the preview', () => {
   })
 
   it('Given what does not carry over When the preview shows Then it is listed', async () => {
-    show(ready({ lossy: ['Pre-request scripts are not imported'] }))
+    show(ready({ lossy: [{ text: 'Pre-request scripts are not imported', lines: [] }] }))
 
     await screen.findByText('What does not carry over')
     expect(screen.getByText('Pre-request scripts are not imported')).toBeTruthy()
+  })
+
+  // Before: one line for each operation without an operationId buried the report that mattered.
+  it('Given many reports of one kind When Show is pressed Then each is listed', async () => {
+    show(ready({ lossy: [{ text: '2 operations have no operationId', lines: ['GET /a has none', 'GET /b has none'] }] }))
+    expect(screen.queryByText('GET /a has none')).toBeNull()
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Show' }))
+
+    expect(screen.getByText('GET /b has none')).toBeTruthy()
+  })
+
+  // Before: nothing said what an import set up, and the secret its authentication reads had to be found.
+  it('Given a finished import with a secret to fill in When Set the value is pressed Then it asks for that secret', async () => {
+    secretAsk.current = null
+    show(base({ done: 'Imported 4 requests', wrote: 4, setUp: [{ label: 'Auth', name: 'key', text: 'header X-Api-Key from the secret api_key', secret: 'api_key', environment: 'library' }] }))
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Set the value' }))
+
+    expect(secretAsk.current).toMatchObject({ name: 'api_key', forEnv: 'library', fixedName: true })
   })
 
   it('Given files that exist When the preview shows Then the number and the choices say what happens to them', async () => {

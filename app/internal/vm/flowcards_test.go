@@ -3,6 +3,7 @@
 package vm_test
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func cardCollection() model.Collection {
 func TestCardFacts_Given_an_http_request_step_Then_the_facts_come_from_its_version(t *testing.T) {
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R1"}}}
 
-	got := vm.CardFacts(cardCollection(), n)
+	got := vm.CardFacts(cardCollection(), n, "")
 
 	want := card.Facts{Kind: "http", Method: "get", Target: "/pokemon/ditto", Auth: "Bearer", Query: 2, Headers: 3, Body: "JSON", PreHooks: 1, PostHooks: 2, Retry: 2, Timeout: "10s"}
 	if got.Kind != want.Kind || got.Method != want.Method || got.Target != want.Target || got.Auth != want.Auth ||
@@ -53,7 +54,7 @@ func TestCardFacts_Given_an_http_request_step_Then_the_facts_come_from_its_versi
 func TestCardFacts_Given_a_message_request_Then_kind_target_and_extras_come_from_its_async_part(t *testing.T) {
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R2"}}}
 
-	got := vm.CardFacts(cardCollection(), n)
+	got := vm.CardFacts(cardCollection(), n, "")
 
 	if got.Kind != "mqtt" || got.Target != "orders/placed" || !got.Sends || got.Receives || got.Body != "JSON" || got.Props != 1 {
 		t.Fatalf("got %+v", got)
@@ -70,7 +71,7 @@ func TestCardFacts_Given_each_kind_of_request_Then_the_facts_carry_the_verb_its_
 	for id, want := range cases {
 		n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: id}}}
 
-		got := vm.CardFacts(cardCollection(), n)
+		got := vm.CardFacts(cardCollection(), n, "")
 
 		if got.Verb != want {
 			t.Errorf("%s: verb %q, want %q", id, got.Verb, want)
@@ -85,7 +86,7 @@ func TestCardFacts_Given_each_kind_of_request_Then_the_facts_carry_the_verb_its_
 func TestCardFacts_Given_a_grpc_request_Then_it_is_unary_with_metadata_counted(t *testing.T) {
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R3"}}}
 
-	got := vm.CardFacts(cardCollection(), n)
+	got := vm.CardFacts(cardCollection(), n, "")
 
 	if got.Kind != "grpc" || got.Method != "unary" || got.Target != "pkg.Service/Method" || got.Props != 2 || got.Body != "JSON" {
 		t.Fatalf("got %+v", got)
@@ -95,7 +96,7 @@ func TestCardFacts_Given_a_grpc_request_Then_it_is_unary_with_metadata_counted(t
 func TestCardFacts_Given_a_flow_step_Then_the_target_is_the_flow_name_and_returns_are_counted(t *testing.T) {
 	n := model.Node{ID: "n", Type: "subflow", Subflow: &model.SubflowCall{Flow: model.Ref{ID: "F1"}}}
 
-	got := vm.CardFacts(cardCollection(), n)
+	got := vm.CardFacts(cardCollection(), n, "")
 
 	if got.Target != "Shared login" || got.Returns != 2 {
 		t.Fatalf("got %+v", got)
@@ -105,7 +106,7 @@ func TestCardFacts_Given_a_flow_step_Then_the_target_is_the_flow_name_and_return
 func TestCardFacts_Given_a_request_that_is_gone_Then_the_facts_are_empty_but_the_card_still_draws(t *testing.T) {
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "nope", Path: "old/path"}}}
 
-	got := vm.CardFacts(cardCollection(), n)
+	got := vm.CardFacts(cardCollection(), n, "")
 
 	if got.Kind != "http" || got.Target != "old/path" {
 		t.Fatalf("got %+v", got)
@@ -127,7 +128,7 @@ func TestCardFacts_Given_the_hook_control_of_the_step_Then_only_the_hooks_that_r
 		t.Run(tt.name, func(t *testing.T) {
 			n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R1"}, Hooks: tt.control}}
 
-			got := vm.CardFacts(cardCollection(), n)
+			got := vm.CardFacts(cardCollection(), n, "")
 
 			if got.PreHooks != tt.pre || got.PostHooks != tt.post {
 				t.Fatalf("hooks %d before, %d after; want %d and %d", got.PreHooks, got.PostHooks, tt.pre, tt.post)
@@ -141,8 +142,8 @@ func TestCardFacts_Given_a_version_with_written_outcomes_Then_the_facts_carry_th
 	c.Requests[0].Versions[0].Outcomes = []model.Outcome{{Name: "success"}, {Name: "failure", Disabled: true}, {Name: "ok", When: "status == 200"}}
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R1"}}}
 
-	got := vm.CardFacts(c, n).Outcomes
-	none := vm.CardFacts(cardCollection(), n).Outcomes
+	got := vm.CardFacts(c, n, "").Outcomes
+	none := vm.CardFacts(cardCollection(), n, "").Outcomes
 
 	want := []card.OutcomeFact{{Name: "success"}, {Name: "failure", Disabled: true}, {Name: "ok"}}
 	if !reflect.DeepEqual(got, want) || none != nil {
@@ -155,7 +156,7 @@ func TestCardFacts_Given_a_step_with_its_own_outcomes_Then_they_win_over_the_req
 	c.Requests[0].Versions[0].Outcomes = []model.Outcome{{Name: "success"}, {Name: "ok", When: "status == 200"}}
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R1"}, Outcomes: []model.Outcome{{Name: "failure"}, {Name: "gone", When: "status == 410"}}}}
 
-	got := vm.CardFacts(c, n).Outcomes
+	got := vm.CardFacts(c, n, "").Outcomes
 
 	want := []card.OutcomeFact{{Name: "failure"}, {Name: "gone"}}
 	if !reflect.DeepEqual(got, want) {
@@ -216,7 +217,7 @@ func TestCardFacts_Given_a_receive_with_no_timeout_Then_the_wait_says_until_stop
 	c.Requests[1].Versions[0].Async.Receive = &model.AsyncReceive{Count: -1, NoTimeout: true}
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R2"}}}
 
-	got := vm.CardFacts(c, n)
+	got := vm.CardFacts(c, n, "")
 
 	if got.ReceiveCount != -1 || got.ReceiveWait != "until stopped" {
 		t.Fatalf("got count %d wait %q", got.ReceiveCount, got.ReceiveWait)
@@ -231,10 +232,23 @@ func TestCardFacts_Given_a_fallback_in_the_address_Then_the_target_keeps_the_who
 	n := model.Node{ID: "n", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R1"}}}
 
 	// Act
-	got := vm.CardFacts(c, n)
+	got := vm.CardFacts(c, n, "")
 
 	// Assert
 	if want := "/orders/{{orderId ?? 'ord_1'}}"; got.Target != want {
 		t.Errorf("Target = %q, want %q", got.Target, want)
+	}
+}
+
+// Before: the card showed the default version's address while the flow ran the version it prefers.
+func TestCardsOf_Given_a_flow_that_prefers_a_version_Then_the_card_shows_that_one(t *testing.T) {
+	c := model.Collection{Requests: []model.Request{{Meta: model.Meta{ID: "R1"}, Path: "auth/login", Default: "1", Versions: []model.RequestVersion{
+		{Label: "1", Method: "POST", URL: "http://x/v1/login"}, {Label: "2", Method: "POST", URL: "http://x/v2/login"}}}}}
+	f := model.Flow{PreferVersion: "2", Nodes: []model.Node{{ID: "login", Type: "request", Request: &model.RequestCall{Request: model.Ref{ID: "R1"}}}}}
+
+	got := vm.CardsOf(c, f)["login"]
+
+	if all := fmt.Sprintf("%+v", got); !strings.Contains(all, "/v2/login") || strings.Contains(all, "/v1/login") {
+		t.Errorf("card %s", all)
 	}
 }

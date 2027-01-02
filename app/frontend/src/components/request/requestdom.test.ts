@@ -48,7 +48,7 @@ describe.each(kinds)('the editor of %s', (name, all, over) => {
 })
 
 describe('what the request editor does with what is typed', () => {
-  const view = (over: object = {}) => new RequestView({ node: 'n:typed', name: 'Orders', path: 'orders', kind: 'http', verb: 'GET', fullUrl: 'https://api.test/orders', current: { Method: 'GET', URL: 'https://api.test/orders' }, sections: { all: HTTP, main: HTTP.slice(0, 4), simple: HTTP.slice(0, 3), first: 'Params' }, ...over } as never)
+  const view = (over: object = {}) => new RequestView({ node: 'n:typed', name: 'Orders', path: 'orders', kind: 'http', verb: 'POST', fullUrl: 'https://api.test/orders', current: { Method: 'POST', URL: 'https://api.test/orders', Headers: [{ Key: 'Accept', Value: 'application/json' }], Body: '{}' }, bodyKind: 'json', sections: { all: HTTP, main: HTTP.slice(0, 4), simple: HTTP.slice(0, 3), first: 'Params' }, ...over } as never)
   beforeEach(() => setNodeUi('n:typed', { section: 'Params' }))
 
   it('sends the request when Send is pressed', async () => {
@@ -72,5 +72,19 @@ describe('what the request editor does with what is typed', () => {
     render(RequestEditor, { view: view({ sendError: 'connection refused' }) })
 
     expect(screen.getAllByText(/connection refused/).length).toBeGreaterThan(0)
+  })
+})
+
+// Before: Alt+2 showed the second section and left the cursor in the address, so what was typed next changed the URL.
+describe('opening a section with Alt and its number', () => {
+  it('takes the focus out of the address', async () => {
+    const view = new RequestView({ node: 'n:alt', name: 'Orders', path: 'orders', kind: 'http', verb: 'POST', fullUrl: 'https://api.test/orders', current: { Method: 'POST', URL: 'https://api.test/orders', Headers: [{ Key: 'Accept', Value: 'application/json' }], Body: '{}' }, bodyKind: 'json', sections: { all: HTTP, main: HTTP.slice(0, 4), simple: HTTP.slice(0, 3), first: 'Params' } } as never)
+    const { container } = render(RequestEditor, { view })
+    const address = container.querySelector<HTMLInputElement>('.url input, .url2 input')!
+    address.focus()
+
+    await fireEvent.keyDown(address, { key: '2', code: 'Digit2', altKey: true })
+
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-sec')).toBe('Headers'))
   })
 })

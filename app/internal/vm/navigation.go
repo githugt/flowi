@@ -77,7 +77,7 @@ func (ws *Workspace) menuForOne(n TreeNode) []MenuItem {
 	case NodeFlow:
 		return items(ActOpen, ActDuplicate, ActRename, ActCopyMermaid, ActDelete)
 	case NodeEnvironment:
-		return items(ActOpen, ActDelete)
+		return items(ActOpen, ActDuplicate, ActDelete)
 	case NodeFlowsGroup:
 		return items(ActNewFlow, ActNewFolder)
 	case NodeEnvironmentsGroup:

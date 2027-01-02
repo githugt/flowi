@@ -20,7 +20,8 @@ type SecretPlaceView struct {
 	Environment string `json:"environment"`
 	Colour      string `json:"colour"`
 	// State is stored, overridden, provider, empty, absent, plain, or "unknown" when the vault cannot be read.
-	State string `json:"state"`
+	State  string `json:"state"`
+	Unused bool   `json:"unused"` // the environment is for collections that do not read it
 }
 
 // SecretFieldView is what a field that can hold a credential holds.
@@ -42,11 +43,13 @@ type SecretValueView struct {
 func (s *SecretsService) Places(name string) []SecretPlaceView {
 	infos, err := s.app.backend.Secrets()
 	out := []SecretPlaceView{}
-	for _, p := range vm.SecretPlaces(strings.TrimSpace(name), s.app.backend.Environments(), infos) {
+	var cols []model.Collection
+	s.app.actor.Do(func() { cols = s.app.workspace.Collections() })
+	for _, p := range vm.SecretPlaces(strings.TrimSpace(name), s.app.backend.Environments(), infos, namesInUse(cols)) {
 		if err != nil && p.State == vm.PlaceEmpty {
 			p.State = "unknown"
 		}
-		out = append(out, SecretPlaceView{Environment: p.Environment, Colour: p.Colour, State: p.State})
+		out = append(out, SecretPlaceView{Environment: p.Environment, Colour: p.Colour, State: p.State, Unused: p.Unused})
 	}
 	return out
 }

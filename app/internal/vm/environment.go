@@ -221,6 +221,22 @@ func extendsEnvironment(envs []model.Environment, name, base string) bool {
 	return slices.ContainsFunc(chain[:len(chain)-1], func(e model.Environment) bool { return e.Name == base })
 }
 
+// Inherited are the variables this environment has from the one it builds on, and from what that one builds on.
+func (e *Environment) Inherited() []model.EnvVar {
+	if e.extends == "" {
+		return nil
+	}
+	chain, err := model.EnvironmentChain(e.envs, e.extends)
+	if err != nil {
+		return nil
+	}
+	var out []model.EnvVar
+	for _, env := range chain {
+		out = append(out, env.Vars...)
+	}
+	return out
+}
+
 // SetRows replaces the variables.
 func (e *Environment) SetRows(rows []EnvVarRow) {
 	e.rows = slices.Clone(rows)

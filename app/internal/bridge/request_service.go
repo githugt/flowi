@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"slices"
 	"strconv"
@@ -92,11 +93,13 @@ type RequestView struct {
 	Selected     string               `json:"selected"`
 	Default      string               `json:"default"`
 	Dirty        bool                 `json:"dirty"`
-	OnDisk       bool                 `json:"onDisk"` // the file changed on disk
+	Pasted       *PastedView          `json:"pasted,omitempty"` // values pasted with a command and not saved
+	OnDisk       bool                 `json:"onDisk"`           // the file changed on disk
 	NeedsDrop    bool                 `json:"needsDrop"`
 	Error        string               `json:"error,omitempty"`
 	Current      model.RequestVersion `json:"current"`
 	FullURL      string               `json:"fullUrl"`    // the URL with its query rows, as typed in the URL bar
+	PlusNote     string               `json:"plusNote"`   // how a + in a query value is sent; "" when there is none
 	LinkedWith   string               `json:"linkedWith"` // the connection the address starts with, "" for none (see model.Connection)
 	ReplayPath   string               `json:"replayPath"` // the path the replayer answers this request on (HTTP only)
 	HookChain    []string             `json:"hookChain"`
@@ -158,6 +161,7 @@ const maxExchangeChoices = 30
 // exchangesOf lists the sends of t in the history, newest first, marking the one shown (o.shown, else the latest).
 func exchangesOf(items []vm.Exchange, t flowi.RequestTarget, shown *vm.Exchange) []ExchangeChoice {
 	out := []ExchangeChoice{}
+	var sent []*engine.Record // the record behind each choice, nil for a send with none
 	for _, ex := range items {
 		if ex.Target != t {
 			continue
@@ -172,12 +176,68 @@ func exchangesOf(items []vm.Exchange, t flowi.RequestTarget, shown *vm.Exchange)
 				label += " · " + size
 			}
 		}
+		sent = append(sent, ex.Result.Record)
 		out = append(out, ExchangeChoice{ID: ex.ID, Label: label, Version: ex.Version, Current: (shown == nil && len(out) == 0) || (shown != nil && shown.ID == ex.ID)})
 		if len(out) == maxExchangeChoices {
 			break
 		}
 	}
+	tellApart(out, sent)
 	return out
+}
+
+// widestPath is how much of a sent path a choice of the history shows.
+const widestPath = 40
+
+// tellApart adds to each choice the environment and the address it was sent to, when the listed sends differ in them.
+//
+// Before: past sends were only a time, a status, a duration and a size, and two of them to different places looked alike.
+func tellApart(out []ExchangeChoice, sent []*engine.Record) {
+	envs, paths, hosts := make([]string, len(sent)), make([]string, len(sent)), make([]string, len(sent))
+	for i, rec := range sent {
+		if rec == nil {
+			continue
+		}
+		envs[i] = rec.Env
+		if u, err := url.Parse(rec.Request.URL); err == nil {
+			paths[i], hosts[i] = u.RequestURI(), u.Host
+		}
+	}
+	add := func(values []string) {
+		for i, v := range values {
+			if r := []rune(v); len(r) > widestPath {
+				v = string(r[:widestPath]) + "…"
+			}
+			if v != "" {
+				out[i].Label += " · " + v
+			}
+		}
+	}
+	if differ(envs, sent) {
+		add(envs)
+	}
+	// A different host is only worth saying when the paths do not already tell the sends apart.
+	switch {
+	case differ(paths, sent):
+		add(paths)
+	case differ(hosts, sent):
+		add(hosts)
+	}
+}
+
+// differ says whether the sends that have a record do not all have the same value.
+func differ(values []string, sent []*engine.Record) bool {
+	first := -1
+	for i, v := range values {
+		switch {
+		case sent[i] == nil:
+		case first < 0:
+			first = i
+		case v != values[first]:
+			return true
+		}
+	}
+	return false
 }
 
 type openRequest struct {
@@ -186,6 +246,9 @@ type openRequest struct {
 	format vm.ViewFormat
 	shown  *vm.Exchange // an exchange of the history the user opened, instead of the latest send
 	live   *vm.Live     // the connection kept open from the screen of a message request
+	// askPasted is true while a send waits for an answer about pasted values that are not saved (request_pasted.go).
+	askPasted bool
+	askHooks  string // the hooks that send was to run
 	// capture is the recording of that connection; made when the first call asks for it (request_capture.go).
 	capture *vm.Capture
 
@@ -431,12 +494,26 @@ func (s *RequestService) DiscardEdit(node string) {
 // Send sends the request in the selected environment. hooks is all, none,
 // skip-pre or skip-post.
 func (s *RequestService) Send(node, hooks string) {
-	s.with(node, func(o *openRequest) {
-		if hooks == "" {
-			hooks = vm.HooksAll
-		}
-		s.app.send.Send(o.req, vm.SendOptions{Hooks: hooks})
-	})
+	s.with(node, func(o *openRequest) { s.sendAsking(node, o, hooks) })
+}
+
+// sendAsking sends, unless a pasted value still waits for an answer: then it asks. Call it on the actor.
+func (s *RequestService) sendAsking(node string, o *openRequest, hooks string) {
+	if len(s.app.pasted.Unasked(o.req.Current())) > 0 {
+		o.askPasted, o.askHooks = true, hooks
+		s.publish(node, o)
+		return
+	}
+	s.send(o, hooks)
+}
+
+// send starts the request's send; call it on the actor.
+func (s *RequestService) send(o *openRequest, hooks string) {
+	o.shown = nil // Before: an earlier response opened from the history stayed on screen after a new send
+	if hooks == "" {
+		hooks = vm.HooksAll
+	}
+	s.app.send.Send(o.req, vm.SendOptions{Hooks: hooks})
 }
 
 // Cancel stops a send in progress.
@@ -469,10 +546,13 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	v := RequestView{
 		Node: node, Name: d.Name, Description: d.Description, Path: d.Path, Kind: kind, Type: vm.TypeOf(r.Current()), Types: typeChoices(), Verb: vm.Verb(r.Current()), Versions: r.Labels(), VersionNames: versionNamesOf(d), Selected: r.SelectedLabel(), Default: d.Default,
 		BodyKind: string(r.BodyKind()), BodyFormat: string(r.BodyFormat()), Multipart: r.Multipart(), Auth: authViewOf(r, s.app.workspace.NamedAuths()),
-		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(vm.WithOwnQuery(r.Current())), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()),
+		Dirty: r.Dirty(), OnDisk: r.ChangedOnDisk(), NeedsDrop: r.NeedsDropConfirm(), Error: r.Err(), Current: emptyCollections(vm.WithOwnQuery(r.Current())), FullURL: vm.URLWithQuery(r.Current().URL, r.Current().Query), HookChain: nonNil(r.HookChain()), Pasted: s.pastedView(o),
 		InScratch: s.app.workspace.InScratch(node), Snippet: snippetViewOf(o.snip), Pipeline: pipelineOf(r, s.app.send.TraceFor(t)), Live: liveOf(s.app.send.TraceFor(t)), Async: asyncInfoOf(r), GRPC: grpcInfoOf(r), Dataset: datasetInfoOf(r), GraphQL: r.GraphQLInfo(), Connection: connectionOf(r), Sending: s.app.send.RunningFor(t), SendPhase: s.app.send.TraceFor(t).Phase(), SendError: s.app.send.ErrFor(t),
 	}
 	v.LinkedWith = s.linkedConnection(o)
+	if kind == "http" {
+		v.PlusNote = vm.PlusNote(v.Current.Query)
+	}
 	if o.echoBody != "" {
 		v.BodyKept, v.Current.Body.JSON, v.Current.Body.Text = o.echoBody, "", ""
 	}
@@ -497,9 +577,13 @@ func (s *RequestService) view(node string, o *openRequest) RequestView {
 	case o.shown != nil:
 		v.Response = s.responseFor(o, *o.shown, true, false)
 		v.ShowingHistory = true
+		v.SendError = vm.ProblemOf(*o.shown)
 	case ok:
 		// A send that produced no response of its own leaves an older one on screen.
 		v.Response = s.responseFor(o, ex, false, s.app.send.RefusedFor(t))
+		if !s.app.send.RefusedFor(t) && vm.OnlyJudged(ex.Result.Record, ex.Result.Diags) {
+			v.SendError = ""
+		}
 	}
 	return v
 }
@@ -603,7 +687,7 @@ func (s *RequestService) PinExample(node, name string) (string, error) {
 	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
-		ex, ok := s.app.send.LastFor(o.req.Target())
+		ex, ok := s.shownExchange(o)
 		if !ok || ex.Result.Record == nil {
 			ch <- result{err: errors.New("send the request first")}
 			return
@@ -753,7 +837,7 @@ func (s *RequestService) BugReport(node string) (BugReportView, error) {
 	w := s.app.watch()
 	ch := make(chan result, 1)
 	s.with(node, func(o *openRequest) {
-		ex, ok := s.app.send.LastFor(o.req.Target())
+		ex, ok := s.shownExchange(o) // Before: the latest send, even with an older response on screen
 		if !ok || ex.Result.Record == nil {
 			ch <- result{err: errors.New("send the request first")}
 			return

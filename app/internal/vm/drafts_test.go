@@ -213,3 +213,23 @@ func TestWorkspaceVM_CreateUntitledFlowIn_should_create_inside_the_folder(t *tes
 		t.Fatalf("calls %v", b.CallLog())
 	}
 }
+
+// Before: with nothing chosen, making "billing-staging" switched sends to it, because its name sorted first.
+func TestWorkspaceVM_Load_Given_a_new_environment_that_sorts_first_Then_the_one_in_use_stays(t *testing.T) {
+	team := model.Environment{Meta: model.Meta{Name: "team-billing"}, File: "/e/team-billing.yaml"}
+	b := &vmtest.Backend{Cols: []model.Collection{{Environments: []model.Environment{team}}}}
+	w := vmtest.SyncWorker()
+	ws := vm.NewWorkspace(b, w)
+	ws.Load()
+	w.Wait()
+	b.Mu.Lock()
+	b.Cols[0].Environments = append(b.Cols[0].Environments, model.Environment{Meta: model.Meta{Name: "billing-staging"}, File: "/e/billing-staging.yaml"})
+	b.Mu.Unlock()
+
+	ws.Load()
+	w.Wait()
+
+	if got := ws.SelectedEnv(); got != "team-billing" {
+		t.Fatalf("selected %q", got)
+	}
+}

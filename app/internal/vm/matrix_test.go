@@ -172,3 +172,21 @@ func TestRunMatrixProgress_Given_the_context_is_cancelled_after_a_cell_Then_the_
 		t.Fatalf("cells %d runs %d err %v", len(cells), len(b.RunOptionsLog), err)
 	}
 }
+
+// Before: a run made by a matrix was said to have covered part of the flow.
+func TestUncountedNote_Given_how_a_run_was_made_When_asked_Then_it_says_why_it_is_not_counted(t *testing.T) {
+	for _, tc := range []struct {
+		run  flowi.RunSummary
+		want string
+	}{
+		{flowi.RunSummary{}, ""},
+		{flowi.RunSummary{Purpose: "matrix"}, "one cell of a matrix"},
+		{flowi.RunSummary{Purpose: "drift"}, "made by a check"},
+		{flowi.RunSummary{Purpose: "step"}, "part of the flow"},
+		{flowi.RunSummary{Partial: true}, "part of the flow"},
+	} {
+		if got := vm.UncountedNote(tc.run); (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
+			t.Errorf("%+v: %q", tc.run, got)
+		}
+	}
+}

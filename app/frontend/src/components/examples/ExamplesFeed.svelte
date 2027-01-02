@@ -118,7 +118,7 @@
     if (n) app.open(n)
   }
   const note = (r: FeedRow) =>
-    r.state === 'kept' ? 'kept for viewing and runs; the replayer answers HTTP only' : r.state === 'can_generate' ? 'no example yet, but its schema can make one' : r.state === 'needs' ? 'no example and no schema to make one from' : ''
+    r.state === 'kept' ? 'kept for viewing and runs; the replayer answers HTTP only' : r.state === 'can_generate' ? 'no example yet, but its schema can make one' : r.state === 'needs' ? 'no example and no schema to make one from; the replayer can only repeat a saved response' : ''
 </script>
 
 <section class="feed" aria-label="Examples the replayer serves">

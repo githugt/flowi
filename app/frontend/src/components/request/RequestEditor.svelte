@@ -46,6 +46,7 @@
   import Field from '../ui/Field.svelte'
   import TemplateField from '../ui/TemplateField.svelte'
   import KVRows from './KVRows.svelte'
+  import { fitTabs, KEPT_TABS } from '$lib/request/tabfit'
   import ConnectionTest from './ConnectionTest.svelte'
   import type { ConnectionKind } from '$lib/request/connectionverdict'
   import ConnectionPicker from './ConnectionPicker.svelte'
@@ -73,6 +74,7 @@
   import ReplayBar from '../examples/ReplayBar.svelte'
   import RecordBar from '../record/RecordBar.svelte'
   import MissingBar from '../env/MissingBar.svelte'
+  import PastedBar from './PastedBar.svelte'
   import { fieldMarks } from '$lib/response/whyfailed'
   import Problem from '../display/Problem.svelte'
   import VersionDetails from '../overlays/VersionDetails.svelte'
@@ -169,17 +171,6 @@
   const PAD_W = 22 // its padding and the gap after it,
   const COUNT_W = 22 // and its count
   const widthOf = (s: string) => titleOf(s).length * CHAR_W + PAD_W + (counts[s] ? COUNT_W : 0)
-  // How many of the sections, from the first, get a tab in room px; at least one.
-  function howMany(names: string[], room: number): number {
-    let used = 0
-    let n = 0
-    for (const name of names) {
-      used += widthOf(name)
-      if (used > room) break
-      n++
-    }
-    return Math.max(1, n)
-  }
   // The rarely used sections (Variables, Settings, Hooks, Schema, Cookies) are under More, after the others, below a rule.
   // Before: they were behind an Advanced button of their own that opened a second row, and More was a second place to look.
   const tabbable = $derived(ordered)
@@ -188,11 +179,10 @@
     const names = app.advanced ? tabbable : tabbable.filter((s) => simpleMain.includes(s))
     const room = navWidth - NAV_PAD
     const beside = moreWidth || MORE_W
-    const all = names.length === tabbable.length && howMany(names, room) === names.length && names.reduce((n, s) => n + widthOf(s), 0) <= room
-    const shown = names.slice(0, all ? names.length : howMany(names, room - beside))
-    if (shown.includes(section) || !section) return shown
-    // The open section always has a tab: it takes the room it needs from the last ones.
-    return [...names.slice(0, Math.min(shown.length, howMany(names, room - beside - widthOf(section)))), section]
+    // The open section always has a tab, and so does the one checks are written in.
+    const row = !section || names.includes(section) ? names : [...names, section]
+    const all = row.length === tabbable.length && row.reduce((n, s) => n + widthOf(s), 0) <= room
+    return all ? row : fitTabs(row, room - beside, widthOf, [...KEPT_TABS, section])
   })
   const moreSecs = $derived(tabbable.filter((s) => !mainSecs.includes(s)))
   const iconOf = (s: string) =>
@@ -542,7 +532,8 @@
   })
 
   function newExtraction(): Extraction {
-    return { Name: '', From: 'body', Path: '', Header: '', Cookie: '', Regex: '', Keep: '' }
+    // Kept for the collection: a value is most often taken out for the next request to use.
+    return { Name: '', From: 'body', Path: '', Header: '', Cookie: '', Regex: '', Keep: 'collection' }
   }
   const selector = (e: Extraction) => ({ body: e.Path, header: e.Header, cookie: e.Cookie, status: '' })[e.From as 'body'] ?? ''
   // What the path box expects, by where the value is read from: a JSON path, an XML path when the response is XML.
@@ -690,6 +681,8 @@
       const sec = ordered[Number(action.slice('section-'.length)) - 1]
       if (!sec) return false
       chosen = sec
+      // The keys leave the address for the section just opened. Before: what was typed next went into the URL.
+      if (headerEl?.contains(document.activeElement)) void tick().then(() => document.querySelector<HTMLElement>('.sectabs [role="tab"][aria-selected="true"]')?.focus())
     }
     e.preventDefault()
     return true
@@ -870,6 +863,7 @@
       · <Button variant="link" onclick={() => RequestService.SelectFlowiOverlay(node, '')}>Take it off</Button>
     </p>
   {/if}
+  <PastedBar {view} />
   <MissingBar {view} />
   {#if origin?.spec}
     <p class="bar specbar">
@@ -943,6 +937,7 @@
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             <KVRows cardNode={node} spans={(t) => RequestService.TemplateSpans(node, t)} suggest={(t, c) => RequestService.Suggest(node, t, c)} plainIn="the request's file" credentialContext={app.find(node)?.label ?? ''} rows={v.Query} describe toggle marks={overlayMarks('query', v.Query)} onchange={(r) => RequestService.SetRows(node, 'query', r)}
               empty={{ tone: sectionTone('Params'), icon: 'params', title: 'No query parameters', hint: 'Add one here, or type ?name=value at the end of the address.', add: 'Add parameter' }} />
+            {#if view.plusNote}<p class="muted-note fieldnote">{view.plusNote}</p>{/if}
           {:else if section === 'Headers'}
             <p class="muted-note fieldnote">Write <code>{'{{name}}'}</code> for a variable. <ExprHelp context="request.fields" /></p>
             {@const sendHeaders = view.async && !view.async.headersAreConnection}

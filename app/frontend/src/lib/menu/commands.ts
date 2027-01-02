@@ -58,6 +58,8 @@ export interface PaletteContext {
   canInspect?: boolean
   selectEnvironment: (name: string) => void
   setTheme: (name: string) => void
+  /** The flow in front, for the commands that name it. */
+  flowName?: string
   /** Secrets are blurred on screen. Both fields are left out where the window cannot say. */
   hideSensitive?: boolean
   setHideSensitive?: (on: boolean) => void
@@ -90,6 +92,9 @@ export function commandList(onMenu: (action: string) => void, ctx: PaletteContex
     ...(ctx.canSend ? [act('show-results', 'Show results: what the checks, extractions and outcomes do with the response', '', 'checks')] : []),
     act('run-in-ci', 'Run in CI…: the command, a JUnit report, GitHub Actions and GitLab CI', '', 'play'),
     ...(ctx.canInspect ? [act('run-flow', 'Run flow', shortcut('⌘↵', 'Ctrl+Enter'), 'send')] : []),
+    ...(ctx.canInspect
+      ? [act('load-test', `Load test: ${ctx.flowName ?? 'this flow'}`, '', 'bolt'), act('schedule-flow', `Run on a schedule: ${ctx.flowName ?? 'this flow'}`, '', 'clock'), act('run-over-data', `Run over data: ${ctx.flowName ?? 'this flow'}`, '', 'play')]
+      : []),
     ...(ctx.canInspect ? [act('show-run-inspector', 'Show run inspector: what the last run did, step by step', '', 'search')] : []),
     act('build-flow', 'Build a flow that reaches a request…', '', 'bulb'),
     act('review-changes', 'Quality: Review changes (what differs from the last commit)', '', 'checks'),

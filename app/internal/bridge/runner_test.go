@@ -247,6 +247,10 @@ func TestRunner_ScheduleIt_Given_a_run_that_is_not_kept_Then_it_asks_to_keep_it_
 	if s := b.ScheduleList[0]; s.Name != "Orders daily" || s.Flow != "orders-smoke" || s.Cron != "15 8 * * 1-5" || s.Env != "staging" || s.Collection != "Shop" {
 		t.Errorf("schedule %+v", s)
 	}
+	// Before: a saved schedule said nothing about schedules being off.
+	if !strings.Contains(done.Info, "Scheduled") || !strings.Contains(done.Info, "Schedules are off") {
+		t.Errorf("info %q", done.Info)
+	}
 }
 
 // Before: Run… on a flow ran the saved flow as it was, with no way to leave a step out for one run.

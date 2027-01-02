@@ -4,11 +4,16 @@ package vm
 
 import "testing"
 
+// Before: a notebook opened from search said "cannot be shown in this window": the entry named no tab the window knows.
 func TestNotebookEntry(t *testing.T) {
 	// Before: Find anything knew no notebooks.
-	e := NotebookEntry("C1", "Shop", "guides/start")
-	if e.Kind != SearchNotebook || e.Title != "start" || e.Screen != "screen:notebook:C1/guides/start" || e.Where != "Shop" {
+	e := NotebookEntry("C1", "Shop", "guides/start", "Sign up and verify")
+	if e.Kind != SearchNotebook || e.Title != "start" || e.Screen != "notebook:C1/guides/start" || e.Where != "Shop" {
 		t.Errorf("entry = %+v", e)
+	}
+	// Before: a page could not be found by its heading.
+	if len(e.Fields) != 2 || e.Fields[1].Label != "Heading" || e.Fields[1].Text != "Sign up and verify" {
+		t.Errorf("fields = %+v", e.Fields)
 	}
 }
 

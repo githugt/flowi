@@ -22,7 +22,7 @@ export const setKeeps: KeepChoice[] = extractKeeps.filter((c) => c.value !== 're
 export const scopeLabel = (scope: string): string => ({ request: 'this request', collection: 'collection', global: 'global' })[scope as 'request'] ?? scope
 
 /** What the select on an extract row says about itself. */
-export const extractKeepHelp = 'By default the value lives only in this send. Keeping it also lets later sends and flows read it as {{name}} until Flowi closes.'
+export const extractKeepHelp = 'A kept value is read as {{name}} by later sends and flows until Flowi closes. It is never written to a file.'
 
 /** What the select on a set value says about itself. */
 export const setKeepHelp = 'By default the value lives in this run. Keeping it also lets later runs and requests read it as {{name}} until Flowi closes.'

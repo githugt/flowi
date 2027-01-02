@@ -25,17 +25,22 @@ type EnvState struct {
 	Name   string
 	Active bool
 	Issues []EnvIssue
+	// Count is how many things are unresolved: each missing name counts, so it matches the list in the environment's tab.
+	Count int
+	// For are the collections the environment is for (see ServedBy), "" collections left out.
+	For []string
 }
 
 // EnvironmentStates says, for each environment, whether it is the selected one and what is unresolved: a secret that
 // holds no value (neither in the vault nor from the process environment) and a base it builds on that does not exist
 // or that loops back. infos says which secrets hold a value; pass nil when that could not be read, and secrets are
-// then not judged. used is the env.x and secret.x names the workspace's requests and flows use; the ones an environment
-// (with the ones it builds on) does not define are listed in one more issue.
+// then not judged. used is the env.x and secret.x names each collection's requests and flows use; the ones of the
+// collections an environment is for, which it (with the ones it builds on) does not define, are listed in one more
+// issue.
 //
 // Before: the sidebar listed environments by name only; a secret nobody had filled in showed up when a request using
 // it was sent, and a variable that requests use but no environment defined was not counted at all.
-func EnvironmentStates(envs []model.Environment, infos []flowi.SecretInfo, selected string, secretsKnown bool, used []string) []EnvState {
+func EnvironmentStates(envs []model.Environment, infos []flowi.SecretInfo, selected string, secretsKnown bool, used []CollectionNames) []EnvState {
 	out := make([]EnvState, 0, len(envs))
 	for _, e := range envs {
 		st := EnvState{File: e.File, Name: e.Name, Active: e.Name == selected}
@@ -53,7 +58,13 @@ func EnvironmentStates(envs []model.Environment, infos []flowi.SecretInfo, selec
 				st.Issues = append(st.Issues, baseIssue(e, err))
 			}
 		}
-		if lost := undefinedIn(envs, e, used); len(lost) > 0 {
+		st.Count = len(st.Issues)
+		served := ServedBy(DefinedNames(envs, e), used)
+		for _, c := range served {
+			st.For = append(st.For, c.Collection)
+		}
+		if lost := undefinedIn(envs, e, NamesOf(served)); len(lost) > 0 {
+			st.Count += len(lost)
 			st.Issues = append(st.Issues, EnvIssue{
 				Brief: undefinedBrief(lost),
 				Hint:  "Open the environment and use \"Fill in the missing\" to add them, or fix the names where they are used.",

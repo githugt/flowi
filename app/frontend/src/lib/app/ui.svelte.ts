@@ -103,6 +103,8 @@ class UIState {
   chain = $state<{ collection: string; request: string; label: string } | null>(null)
   /** The "Run in CI…" dialog: the rows it is about and the environment selected when it was asked for. */
   runInCi = $state<{ nodes: string[]; env: string } | null>(null)
+  /** The text last copied for a bug report, shown by "Show what was copied"; null when closed. */
+  copied = $state<string | null>(null)
   /** The searchable keyboard shortcut sheet: open while true. */
   shortcuts = $state(false)
   /** The dialog for an unreadable file (git conflict markers): the tree row. */

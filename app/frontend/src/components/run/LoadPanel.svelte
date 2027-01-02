@@ -122,6 +122,15 @@
           {/each}
         </ul>
       {/if}
+      {#if result.failures?.length}
+        <!-- Before: a test could end at 100% failed without a word about why. -->
+        <h4 class="why">Why turns failed</h4>
+        <ul class="failures" aria-label="Why turns failed">
+          {#each result.failures as f (f.step + f.reason)}
+            <li><span class="fail">{f.count}×</span><span>{#if f.step}<b>{f.step}</b>:{' '}{/if}{f.reason}</span></li>
+          {/each}
+        </ul>
+      {/if}
       <table class="steps">
         <caption class="sr">Each step of the flow over the whole test</caption>
         <thead><tr><th scope="col">Step</th><th scope="col" class="n">p50</th><th scope="col" class="n">p95</th><th scope="col" class="n">p99</th><th scope="col" class="n">Failed</th>{#if lv?.hasBaseline}<th scope="col" class="n">p95 vs last test</th>{/if}</tr></thead>
@@ -175,6 +184,10 @@
   .limits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .limits li { display: flex; align-items: center; gap: var(--sp-2); }
   .limits span { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+  .why { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-strong); }
+  .failures { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+  .failures li { display: flex; gap: var(--sp-2); overflow-wrap: anywhere; }
+  .failures li > span:first-child { font-variant-numeric: tabular-nums; flex: none; }
   .steps { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
   .steps th, .steps td { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
   .steps thead th { color: var(--muted); }

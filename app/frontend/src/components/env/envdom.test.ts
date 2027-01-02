@@ -45,6 +45,35 @@ describe('the environment editor', () => {
     await waitFor(() => expect(JSON.stringify(fake.callsTo('EnvironmentService.SetRows').at(-1))).toContain('api_key'))
   })
 
+  // Before: onDisk says the file changed under unsaved edits, and the button needed it, so it could never be clicked.
+  it('Given a saved environment When nothing changed on disk Then Share with… opens the collections', async () => {
+    render(EnvEditor, { view: envView({ onDisk: false }) })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Share with…' }))
+
+    // The menu is drawn hidden until it is placed, which needs a real layout.
+    expect((await screen.findByText('Shop')).closest('[role=menuitem]')).toBeTruthy()
+  })
+
+  it('Given unsaved edits Then Share with… waits for the save', () => {
+    render(EnvEditor, { view: envView({ onDisk: false, dirty: true }) })
+
+    expect((screen.getByRole('button', { name: 'Share with…' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  // Before: the chip went away with the focus, and what was typed next went nowhere.
+  it('Given a variable that is not set When its chip is pressed Then its value box has the focus', async () => {
+    render(EnvEditor, { view: envView() })
+
+    await fireEvent.click(await screen.findByRole('button', { name: /\+ api_key/ }))
+
+    await waitFor(() => {
+      const box = document.activeElement as HTMLInputElement
+      expect(box.closest('.row')?.querySelector<HTMLInputElement>('input[placeholder="name"]')?.value).toBe('api_key')
+      expect(box.closest('.cell')).toBeTruthy()
+    })
+  })
+
   it('asks before writes once ticked, and saves only when something changed', async () => {
     fake.answer('EnvironmentService.Save', () => undefined)
     render(EnvEditor, { view: envView() })

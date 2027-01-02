@@ -568,6 +568,20 @@ export function Duplicate(node, step) {
 }
 
 /**
+ * Earlier lists the values the steps before the selected one give: what their requests extract and the fields their
+ * responses are known to hold. It calls the library, so not on the actor.
+ * 
+ * Before: passing a value on meant knowing how to write {{nodes.<step>.<name>}}; typing {{ in With offered nothing.
+ * @param {string} node
+ * @returns {$CancellablePromise<$models.EarlierValueView[]>}
+ */
+export function Earlier(node) {
+    return $Call.ByID(2170992041, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType15($result);
+    }));
+}
+
+/**
  * ExpressionNames lists the names an expression in the selected step can read, written out in
  * full: flow inputs, environment keys, secrets, and the outputs of earlier steps, including body
  * fields known from their pinned examples or last saved responses.
@@ -576,7 +590,7 @@ export function Duplicate(node, step) {
  */
 export function ExpressionNames(node) {
     return $Call.ByID(1623945963, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType17($result);
     }));
 }
 
@@ -616,7 +630,7 @@ export function Insert(node, typ, listPath, index) {
  */
 export function InspectRun(node, id, baseline) {
     return $Call.ByID(1402441318, node, id, baseline).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType16($result);
+        return $$createType18($result);
     }));
 }
 
@@ -630,7 +644,7 @@ export function InspectRun(node, id, baseline) {
  */
 export function InspectStep(node, id, baseline, step) {
     return $Call.ByID(664513507, node, id, baseline, step).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType17($result);
+        return $$createType19($result);
     }));
 }
 
@@ -707,7 +721,7 @@ export function MoveInput(node, $from, to) {
  */
 export function NodeData(node, step, format) {
     return $Call.ByID(1833498023, node, step, format).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType20($result);
     }));
 }
 
@@ -719,8 +733,16 @@ export function NodeData(node, step, format) {
  */
 export function Open(node) {
     return $Call.ByID(641892547, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType19($result);
+        return $$createType21($result);
     }));
+}
+
+/**
+ * OpenData asks for a CSV file and returns its text, "" when cancelled.
+ * @returns {$CancellablePromise<string>}
+ */
+export function OpenData() {
+    return $Call.ByID(4010536843);
 }
 
 /**
@@ -733,7 +755,7 @@ export function Open(node) {
  */
 export function PartInputs(node, step, scope) {
     return $Call.ByID(774570399, node, step, scope).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType21($result);
+        return $$createType23($result);
     }));
 }
 
@@ -771,7 +793,7 @@ export function PartSeedNote(node, scope) {
  */
 export function PasteSteps(node, text) {
     return $Call.ByID(806089273, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType24($result);
     }));
 }
 
@@ -804,7 +826,7 @@ export function Preflight(node) {
  */
 export function Preview(node, unit, step, lift, x, y, snap) {
     return $Call.ByID(167706761, node, unit, step, lift, x, y, snap).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType23($result);
+        return $$createType25($result);
     }));
 }
 
@@ -942,7 +964,7 @@ export function Run(node, inputs) {
  */
 export function RunBugReport(node, id, baseline, label) {
     return $Call.ByID(3421594152, node, id, baseline, label).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType24($result);
+        return $$createType26($result);
     }));
 }
 
@@ -958,7 +980,7 @@ export function RunBugReport(node, id, baseline, label) {
  */
 export function RunMatrix(node, dims, inputs) {
     return $Call.ByID(124973761, node, dims, inputs).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType27($result);
     }));
 }
 
@@ -1003,6 +1025,22 @@ export function RunPartEditedFrom(node, run, step, inputs, edits) {
 }
 
 /**
+ * RunRows runs the saved flow once for each row of the CSV data (its first line names the inputs), or for the rows
+ * numbered in only, in each environment and scenario of dims. Inputs the data does not fill keep inputs' values.
+ * @param {string} node
+ * @param {$models.MatrixDimView[]} dims
+ * @param {string} data
+ * @param {number[]} only
+ * @param {{ [_ in string]?: string }} inputs
+ * @returns {$CancellablePromise<$models.MatrixView>}
+ */
+export function RunRows(node, dims, data, only, inputs) {
+    return $Call.ByID(1507858173, node, dims, data, only, inputs).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType27($result);
+    }));
+}
+
+/**
  * RunSteps reads the saved run id of the flow step by step.
  * @param {string} node
  * @param {string} id
@@ -1010,7 +1048,7 @@ export function RunPartEditedFrom(node, run, step, inputs, edits) {
  */
 export function RunSteps(node, id) {
     return $Call.ByID(3958383595, node, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType26($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1022,7 +1060,7 @@ export function RunSteps(node, id) {
  */
 export function RunTimelineOf(node, id) {
     return $Call.ByID(3050849246, node, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1111,7 +1149,7 @@ export function SaveStepOutcomesToRequest(node, step) {
  */
 export function SavedPartInputs(node, run, step) {
     return $Call.ByID(2814016286, node, run, step).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType21($result);
+        return $$createType23($result);
     }));
 }
 
@@ -1126,7 +1164,7 @@ export function SavedPartInputs(node, run, step) {
  */
 export function SavedStepData(node, id, step) {
     return $Call.ByID(2080850896, node, id, step).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType20($result);
     }));
 }
 
@@ -1159,7 +1197,7 @@ export function SelectAll(node) {
  */
 export function Sequence(node, others) {
     return $Call.ByID(1938749126, node, others).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType28($result);
+        return $$createType30($result);
     }));
 }
 
@@ -1483,7 +1521,7 @@ export function SetValues(node, rows) {
  */
 export function Source(node) {
     return $Call.ByID(1216649946, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType31($result);
     }));
 }
 
@@ -1494,7 +1532,7 @@ export function Source(node) {
  */
 export function StandaloneArazzo(node) {
     return $Call.ByID(387293967, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType30($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1585,7 +1623,7 @@ export function Ungroup(node, step) {
  */
 export function WireChoices(node, $from, to) {
     return $Call.ByID(252791798, node, $from, to).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType31($result);
+        return $$createType33($result);
     }));
 }
 
@@ -1599,7 +1637,7 @@ export function WireChoices(node, $from, to) {
  */
 export function WirePreview(node, $from, path) {
     return $Call.ByID(2928313070, node, $from, path).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType32($result);
+        return $$createType34($result);
     }));
 }
 
@@ -1614,7 +1652,7 @@ export function WirePreview(node, $from, path) {
  */
 export function WireTargets(node, $from, kind) {
     return $Call.ByID(421071552, node, $from, kind).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType34($result);
+        return $$createType36($result);
     }));
 }
 
@@ -1656,24 +1694,26 @@ const $$createType10 = $Create.Array($$createType9);
 const $$createType11 = $models.SuggestView.createFrom;
 const $$createType12 = $Create.Array($Create.Any);
 const $$createType13 = $models.DeleteImpactView.createFrom;
-const $$createType14 = $models.SuggestionView.createFrom;
+const $$createType14 = $models.EarlierValueView.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = $models.RunInspectionView.createFrom;
-const $$createType17 = $models.StepInspectionView.createFrom;
-const $$createType18 = $models.NodeData.createFrom;
-const $$createType19 = $models.FlowView.createFrom;
-const $$createType20 = $models.PartInputView.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = $models.Pasted.createFrom;
-const $$createType23 = canvas$0.Slot.createFrom;
-const $$createType24 = $models.RunReportView.createFrom;
-const $$createType25 = $models.MatrixView.createFrom;
-const $$createType26 = $models.SavedRunView.createFrom;
-const $$createType27 = $models.SavedTimelineView.createFrom;
-const $$createType28 = $models.SequenceView.createFrom;
-const $$createType29 = $models.FlowSourceView.createFrom;
-const $$createType30 = $models.StandaloneView.createFrom;
-const $$createType31 = $models.WireChoices.createFrom;
-const $$createType32 = $models.WirePreviewView.createFrom;
-const $$createType33 = $models.WireTargetView.createFrom;
-const $$createType34 = $Create.Array($$createType33);
+const $$createType16 = $models.SuggestionView.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = $models.RunInspectionView.createFrom;
+const $$createType19 = $models.StepInspectionView.createFrom;
+const $$createType20 = $models.NodeData.createFrom;
+const $$createType21 = $models.FlowView.createFrom;
+const $$createType22 = $models.PartInputView.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = $models.Pasted.createFrom;
+const $$createType25 = canvas$0.Slot.createFrom;
+const $$createType26 = $models.RunReportView.createFrom;
+const $$createType27 = $models.MatrixView.createFrom;
+const $$createType28 = $models.SavedRunView.createFrom;
+const $$createType29 = $models.SavedTimelineView.createFrom;
+const $$createType30 = $models.SequenceView.createFrom;
+const $$createType31 = $models.FlowSourceView.createFrom;
+const $$createType32 = $models.StandaloneView.createFrom;
+const $$createType33 = $models.WireChoices.createFrom;
+const $$createType34 = $models.WirePreviewView.createFrom;
+const $$createType35 = $models.WireTargetView.createFrom;
+const $$createType36 = $Create.Array($$createType35);

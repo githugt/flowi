@@ -299,3 +299,18 @@ func TestPageOf_Given_broken_readers_and_drift_When_built_Then_the_state_counts_
 		t.Fatalf("endpoint %+v", list)
 	}
 }
+
+// Before: which requests are checked could be learned only by opening each.
+func TestRequestsWithAssertions_Given_requests_Then_only_those_that_assert_are_counted(t *testing.T) {
+	c := model.Collection{Requests: []model.Request{
+		{Versions: []model.RequestVersion{{Label: "1", Assert: []string{"response.status == 200"}}}},
+		{Versions: []model.RequestVersion{{Label: "1"}}},
+		{},
+	}}
+
+	got := requestsWithAssertions(c)
+
+	if got != 1 {
+		t.Fatalf("got %d", got)
+	}
+}

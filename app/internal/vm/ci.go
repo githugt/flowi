@@ -29,6 +29,10 @@ type CIInput struct {
 type CIPlan struct {
 	// Scope says in words what runs: "the flow checkout", "3 flows", "every flow of Petstore".
 	Scope string `json:"scope"`
+	// Empty warns that there is no flow for the job to run; "" when there is one.
+	Empty string `json:"empty"`
+	// Unshipped warns that the environment is not in the collection's folder, so a checkout lacks it; "" when it is.
+	Unshipped string `json:"unshipped"`
 	// Commands are the `flowi run` lines for the choice; JUnit is each with a JUnit report written beside it.
 	Commands []string `json:"commands"`
 	JUnit    []string `json:"junit"`

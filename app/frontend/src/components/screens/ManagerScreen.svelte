@@ -84,6 +84,10 @@
   // The card whose details are open, and the draft card asking where to be saved.
   let opened = $state('')
   let saving = $state('')
+  // The button and Enter in the path do the same. Before: Enter did nothing.
+  function saveDraft(id: string) {
+    if (busy !== 'save') attempt('save', ManagerService.SaveDraft(id, draftDir[id]), 'Saved', () => delete draftDir[id])
+  }
   // Which way of adding a collection is asking for its path.
   let adding = $state<'' | 'mount' | 'arazzo' | 'bundle'>('')
   const ways = [
@@ -277,8 +281,8 @@
           </div>
           {#if c.draft && saving === c.id}
             <div class="ask">
-              <PathField bind:value={() => draftDir[c.id] ?? '', (v) => (draftDir[c.id] = v)} label="Move it into this empty folder" />
-              <Button disabled={!draftDir[c.id] || busy === 'save'} onclick={() => attempt('save', ManagerService.SaveDraft(c.id, draftDir[c.id]), 'Saved', () => delete draftDir[c.id])}>Save here</Button>
+              <PathField bind:value={() => draftDir[c.id] ?? '', (v) => (draftDir[c.id] = v)} label="Move it into this empty folder" onenter={() => saveDraft(c.id)} />
+              <Button disabled={!draftDir[c.id] || busy === 'save'} onclick={() => saveDraft(c.id)}>Save here</Button>
             </div>
           {/if}
           {#if opened === c.id}

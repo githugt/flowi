@@ -63,7 +63,7 @@
       const targets = (await EnvironmentService.ShareTargets())
       shareItems = targets.length
         ? targets.map((t) => ({ label: t.label, onselect: () => share(t.id, t.label, false) }))
-        : [{ label: 'Open a collection first', onselect: () => {}, disabled: true }]
+        : [{ label: 'Save a collection to a folder first', onselect: () => {}, disabled: true }]
       shareAt = at
       shareOpen = true
     } catch (e) {
@@ -89,13 +89,18 @@
   $effect(() => {
     const n = node
     void view.rows
+    void view.extends // Before: choosing "Builds on" left the names the base sets listed as not set.
     EnvironmentService.Unset(n).then((u) => {
       if (n === node) unset = u
     })
   })
   function addRows(vars: MissingVar[]) {
+    const first = rows.length
     for (const v of vars) rows.push({ name: v.name, value: '', secret: v.secret, secretSet: false, override: false, kind: '', provider: '', ref: '' })
     push()
+    filter = ''
+    // The box to fill in next takes the focus. Before: the pressed chip went away and what was typed next was lost.
+    void tick().then(() => body?.querySelectorAll<HTMLElement>('.row')[first]?.querySelector<HTMLInputElement>('.cell input')?.focus())
   }
 
   // Reordering. The order of the rows is the order of the file, so it is also the order Compare environments lists the
@@ -163,7 +168,7 @@
     <span class="colours"><ColourPicker colours={view.colours} value={view.colour} onpick={(c) => EnvironmentService.SetColour(node, c)} /></span>
     <span class="base"><Checkbox checked={view.protected} onchange={(v) => EnvironmentService.SetProtected(node, v)} title="Ask before a request that changes data (anything but GET, HEAD or OPTIONS) is sent with this environment, and before a flow runs in it.">Ask before writes</Checkbox></span>
     <span class="share">
-      <Button aria-haspopup="menu" aria-expanded={shareOpen} title={view.dirty ? 'Save first: sharing writes what is saved' : "Write this environment into a collection's own environments folder, so it travels with the collection"} disabled={view.dirty || !view.onDisk} onclick={openShare}>Share with…</Button>
+      <Button aria-haspopup="menu" aria-expanded={shareOpen} title={view.dirty ? 'Save first: sharing writes what is saved' : "Write this environment into a collection's own environments folder, so it travels with the collection"} disabled={view.dirty} onclick={openShare}>Share with…</Button>
       {#if shareOpen}<Menu at={shareAt} label="Share with a collection" items={shareItems} onclose={() => (shareOpen = false)} />{/if}
     </span>
     <Button variant="primary" disabled={!view.dirty} onclick={() => void save()}>Save</Button>

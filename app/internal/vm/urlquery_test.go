@@ -4,6 +4,7 @@ package vm
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
@@ -144,5 +145,15 @@ func TestURLBar_Given_rows_the_bar_could_misread_When_shown_and_read_back_Then_t
 	}
 	if !slices.Equal(got, rows) {
 		t.Errorf("rows %+v", got)
+	}
+}
+
+// Before: "web+app" was sent as "web%2Bapp" with nothing to say why.
+func TestPlusNote_Given_a_value_with_a_plus_Then_it_says_how_it_is_sent(t *testing.T) {
+	typed := PlusNote([]model.KeyValue{{Key: "q", Value: "web+app"}})
+	quiet := PlusNote([]model.KeyValue{{Key: "q", Value: "web app"}, {Key: "n", Value: "{{ a + b }}"}, {Key: "off", Value: "+1", Disabled: true}})
+
+	if !strings.Contains(typed, "%2B") || quiet != "" {
+		t.Fatalf("typed %q, quiet %q", typed, quiet)
 	}
 }

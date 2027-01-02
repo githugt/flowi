@@ -198,14 +198,14 @@ func (s *RunnerService) install(run *vm.Runner, c model.Collection, mode string,
 		rev = s.sess.rev + 1 // views of the new list must not look older than the last one of the old
 	}
 	s.stop()
-	if mode != runSchedule && mode != runCLI {
+	if mode != runSchedule && mode != runCLI && mode != runLoad {
 		mode = runHere
 	}
 	s.sess = &runnerSession{run: run, rev: rev, env: ws.SelectedEnv(), method: mode, phase: runSetup, sched: defaultSchedule(c.Manifest.Name), inputs: map[string]string{}}
 	if flow != nil {
 		f := *flow
 		s.sess.kept = &keptFlow{node: row, path: f.Path, name: cmp.Or(f.Name, f.Path), id: f.ID, own: true}
-		s.sess.sched.Name = cmp.Or(f.Name, f.Path)
+		s.sess.sched.Name = vm.ScheduleName(cmp.Or(f.Name, f.Path))
 		s.sess.keptSig = s.sess.signature()
 	} else {
 		s.sess.name = suggestedFlowName(c.Manifest.Name, run.Title())
@@ -214,7 +214,7 @@ func (s *RunnerService) install(run *vm.Runner, c model.Collection, mode string,
 }
 
 func defaultSchedule(collection string) RunnerSchedule {
-	return RunnerSchedule{Name: collection, Every: vm.EveryDay, At: "09:00", Days: []int{1, 2, 3, 4, 5}}
+	return RunnerSchedule{Name: vm.ScheduleName(collection), Every: vm.EveryDay, At: "09:00", Days: []int{1, 2, 3, 4, 5}}
 }
 
 // suggestedFlowName is a name for the run when it is kept: the folder or request it came from.

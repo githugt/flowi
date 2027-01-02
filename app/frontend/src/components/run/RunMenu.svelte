@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { on } from '$lib/app/bus'
+  import { emit, on } from '$lib/app/bus'
   import Checkbox from '../ui/Checkbox.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
   import { anchorAt, type MenuAt } from '$lib/menu/menuanchor'
@@ -204,6 +204,15 @@
     app.onMenu('run-in-ci')
   }
 
+  // The other ways to run this flow. Before: they were behind Analyze or a right-click, and people did not find them.
+  // They run the file on disk, so they wait for a save.
+  const unsaved = $derived(view.dirty ? 'Save the flow first: this runs the saved file' : '')
+  const otherWays = $derived([
+    { label: 'Run over data…', title: unsaved || 'One run for each row of inputs', run: () => emit('run-over-data') },
+    { label: 'Load test…', title: unsaved || 'Many runs at once, against a target', run: () => void app.openRunner(node, 'load') },
+    { label: 'Run on a schedule…', title: unsaved || 'Every hour, day or week', run: () => void app.openRunner(node, 'schedule') },
+  ])
+
   // What the menu offers besides ways to run, below the line.
   const tools = $derived([
     { label: 'Run in CI…', title: 'The command, a JUnit report, a GitHub Actions or GitLab CI job and the secrets it needs', disabled: !view.path, run: runInCi },
@@ -221,6 +230,7 @@
   ]
   const menuItems = $derived<MenuItem[]>([
     ...choices.map(([label, scope, force]) => ({ label, onselect: () => launch(scope, force), disabled: (scope === 'only' || scope === 'until' || scope === 'from') && !view.selected })),
+    ...otherWays.map((w, i) => ({ label: w.label, title: w.title, disabled: !!unsaved || !view.path, onselect: () => { open = false; w.run() }, separated: i === 0 })),
     ...tools.map((t, i) => ({ label: t.label, title: t.title, disabled: t.disabled, onselect: t.run, separated: i === 0 })),
   ])
 </script>

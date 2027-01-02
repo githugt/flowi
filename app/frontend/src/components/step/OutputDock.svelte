@@ -80,7 +80,7 @@
         <ConformanceNotes findings={data.conformance} />
         {#each data.diags as d}<pre class="diag">{d}</pre>{/each}
       {:else}
-        <EmptyState icon="note" title="{step} has nothing to show" hint="It ran, but made no output." compact />
+        <EmptyState icon="note" title="{step} has nothing to show" hint={data.status === 'skipped' ? 'It was skipped, so it did not run.' : 'It ran, but made no output.'} compact />
       {/if}
     </div>
     <div class="foot"><span class="status {data.status}">{data.status}</span><span>{data.duration}</span>{#if data.size}<span>{data.size}</span>{/if}{#if data.instances > 1}<span>{data.instances} runs</span>{/if}</div>

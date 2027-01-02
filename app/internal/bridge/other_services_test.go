@@ -651,3 +651,31 @@ func TestSchedulesService_Save_should_keep_the_alert_addresses_and_show_them_aga
 		t.Fatalf("problem %q, schedules %+v", problem, v.Schedules)
 	}
 }
+
+// Before: an environment that builds on another was told the values it has from there are not set.
+func TestEnvironmentService_Unset_Given_an_environment_that_builds_on_another_Then_inherited_names_are_not_listed(t *testing.T) {
+	c := vmtest.SampleCollection()
+	c.Environments = []model.Environment{
+		{Meta: model.Meta{ID: "E1", Name: "demo"}, File: "/c/environments/demo.env.yaml", Vars: []model.EnvVar{{Name: "base_url", Value: "http://x"}}},
+		{Meta: model.Meta{ID: "E2", Name: "mine"}, File: "/c/environments/mine.env.yaml", Extends: "demo"},
+	}
+	b := &vmtest.Backend{Cols: []model.Collection{c}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+	envs, _ := findNode(app.Workspace().Tree().Roots, "environments")
+	var mine bridge.TreeNode
+	for _, n := range envs.Children {
+		if n.Label == "mine" {
+			mine = n
+		}
+	}
+	if _, err := app.Environments().Open(mine.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got := app.Environments().Unset(mine.ID)
+
+	if slices.ContainsFunc(got, func(m bridge.MissingVar) bool { return m.Name == "base_url" }) {
+		t.Fatalf("got %+v", got)
+	}
+}

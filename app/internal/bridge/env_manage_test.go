@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/githugt/flowi/lib/model"
+
+	"github.com/githugt/flowi/app/internal/vm/vmtest"
 )
 
 // Before: environments had no group, so there was nothing to list, move, rename or delete.
@@ -111,5 +113,26 @@ func TestEnvironmentService_ColourEnvironments_Given_a_colour_Then_the_screen_sh
 	}
 	if bad == nil || v.Envs[1].Colour != "" {
 		t.Fatalf("a colour that is not offered was accepted: %v %+v", bad, v.Envs[1])
+	}
+}
+
+// Before: a second environment like staging was typed in again, one variable at a time.
+func TestWorkspaceService_Do_Given_an_environment_row_When_duplicated_Then_the_copy_has_its_variables_and_colour(t *testing.T) {
+	staging := env("staging", "checkout", model.EnvVar{Name: "base_url", Value: "https://staging.example.test"}, model.EnvVar{Name: "token", Secret: true})
+	staging.Colour = "amber"
+	b := &vmtest.Backend{Cols: []model.Collection{{Environments: []model.Environment{staging}}}}
+	app := NewApp(b, NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+
+	app.Workspace().Do("duplicate", []string{"e:/e/staging.yaml"}, "staging-eu", "")
+	app.worker.Wait()
+
+	b.Mu.Lock()
+	defer b.Mu.Unlock()
+	if len(b.SavedEnvs) != 1 {
+		t.Fatalf("saved %+v", b.SavedEnvs)
+	}
+	if got := b.SavedEnvs[0]; got.Name != "staging-eu" || got.Colour != "amber" || !slices.Equal(got.Groups, []string{"checkout"}) || len(got.Vars) != 2 || !got.Vars[1].Secret {
+		t.Fatalf("%+v", got)
 	}
 }

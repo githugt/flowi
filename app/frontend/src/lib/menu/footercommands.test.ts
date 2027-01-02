@@ -83,3 +83,17 @@ describe('the window action', () => {
     expect(ui.toasts.at(-1)?.text).toMatch(/Open a flow first/)
   })
 })
+
+// Before: a load test was found only by opening the Runner on the flow: searching for "load" found nothing.
+describe('the other ways to run a flow', () => {
+  it('Given a flow is open When the commands are listed Then each way names the flow and runs its window action', () => {
+    const ran: string[] = []
+    const list = commandList((a) => ran.push(a), ctx({ canInspect: true, flowName: 'user-creation' }))
+
+    const ways = list.filter((c) => c.title.endsWith(': user-creation'))
+    ways.forEach((c) => c.run())
+
+    expect(ways.map((c) => c.title)).toEqual(['Load test: user-creation', 'Run on a schedule: user-creation', 'Run over data: user-creation'])
+    expect(ran).toEqual(['load-test', 'schedule-flow', 'run-over-data'])
+  })
+})

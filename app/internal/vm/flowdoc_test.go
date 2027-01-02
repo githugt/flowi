@@ -1007,3 +1007,16 @@ func TestFlowDoc_Given_an_unchanged_file_When_saving_twice_Then_both_saves_go_th
 		t.Fatalf("saved %d, onDisk %v", len(b.SavedFlows), d.ChangedOnDisk())
 	}
 }
+
+// Before: a new request step had no request picker until the flow was saved and read again.
+func TestFlowDoc_Given_a_new_request_step_Then_it_has_a_call_to_fill_in(t *testing.T) {
+	b, f := flowFixture()
+	d := vm.NewFlowDoc(b, vmtest.SyncWorker(), b.Cols[0], f)
+
+	id := d.Insert("request", "$.nodes", 0, nil)
+	n, ok := d.Node(id)
+
+	if !ok || n.Request == nil {
+		t.Errorf("node %+v", n)
+	}
+}

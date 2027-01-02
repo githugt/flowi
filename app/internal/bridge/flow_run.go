@@ -198,6 +198,8 @@ type HistoryRow struct {
 	// Counted says the run is a run of the flow itself, not a part of it or a check: only those can be the last green
 	// run a failed one is compared with.
 	Counted bool `json:"counted"`
+	// Uncounted says why a run that is not Counted is not, as a sentence.
+	Uncounted string `json:"uncounted,omitempty"`
 	// The rest is what the Runs tab draws of the run: see vm.RunRow.
 	Day        string `json:"day"`
 	Clock      string `json:"clock"`
@@ -468,8 +470,11 @@ func (s *FlowService) NodeData(node, step, format string) (NodeData, error) {
 			return fmt.Errorf("no step %q", step)
 		}
 		d, ran := o.run.Detail(step)
-		if !ran {
+		if edited := o.run.Changed(step) && !o.run.Running(); !ran || edited {
 			data = NodeData{Step: step, Input: []PartView{}, Output: []PartView{}, Tests: []TestView{}, Diags: []string{}, Conformance: []vm.ConformanceFinding{}, Messages: []StepMessage{}, Head: HeadView{Phases: []StepPhaseView{}}}
+			if ran && edited {
+				data.Head.Reason = "This step was edited after it last ran. Run it to see how it goes."
+			}
 			data.Takes, data.Gives = stepValuesOf(o, step)
 			return nil
 		}
@@ -612,6 +617,10 @@ func runViewOf(o *openFlow) RunView {
 		if !ok || d.Status == "" {
 			continue
 		}
+		if o.run.Changed(id) && !v.Running {
+			v.Results[id] = editedResult
+			continue
+		}
 		v.Statuses[id] = d.Status
 		v.Results[id] = resultLine(d)
 		if d.Status == "skipped" && d.Reason != "" {
@@ -632,6 +641,9 @@ func runViewOf(o *openFlow) RunView {
 	}
 	return v
 }
+
+// editedResult is what a step says in place of a result that is no longer about it.
+const editedResult = "edited since it ran"
 
 // runSummary is the line after a run: how it ended, how many steps passed, failed or were left out, and the seed.
 // Before: only "passed · seed 7", so a failed run did not say how much of it had failed.
@@ -709,7 +721,7 @@ func historyOf(h *vm.RunHistory) []HistoryRow {
 	now := time.Now()
 	for i, r := range h.Runs() {
 		row := h.Row(i, now)
-		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), Unsettled: vm.IsUnsettledStatus(r.Status), ID: r.ID, Counted: r.Counted(),
+		out = append(out, HistoryRow{Label: vm.RunLabel(r), Status: r.Status, Failed: vm.IsFailedStatus(r.Status), Unsettled: vm.IsUnsettledStatus(r.Status), ID: r.ID, Counted: r.Counted(), Uncounted: vm.UncountedNote(r),
 			Day: row.Day, Clock: row.Clock, Took: row.Took, Ms: row.Ms, Env: r.Env, Source: row.Source, Who: row.Who, Note: row.Note, Short: row.Short, Title: row.Title, FailedStep: row.FailedStep, At: row.At, Of: row.Of, Owed: r.Owed})
 	}
 	return out

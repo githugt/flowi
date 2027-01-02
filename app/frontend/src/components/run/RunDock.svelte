@@ -268,7 +268,7 @@
       <div class="txt">
         <p class="what">{inspection.failure ? inspection.failure.text : `The run ${runRow?.status || 'ended'}.`}</p>
         {#if rerun && rerun.from !== runId}<p class="first">{rerun.text}</p>{/if}
-        {#if runRow && !runRow.counted}<p class="first">This run covered part of the flow, so it never counts as a green run.</p>{/if}
+        {#if runRow?.uncounted}<p class="first">{runRow.uncounted}</p>{/if}
         {#if baseline && inspection.first}
           <p class="first">{firstDifferenceWords(inspection.first, baseline.label, baseWord)}</p>
         {:else if baseline && inspection.failure}

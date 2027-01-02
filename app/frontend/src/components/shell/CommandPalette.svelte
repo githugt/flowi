@@ -11,6 +11,7 @@
   import StatusIcon from '../display/StatusIcon.svelte'
   import { commandList, filterCommands, itemCommands, overviewCommands } from '$lib/menu/commands'
   import { pageNode } from '$lib/collection/collectionpage'
+  import { fieldsHeading } from '$lib/menu/previewheading'
   import SearchField from '../ui/SearchField.svelte'
   import Button from '../ui/Button.svelte'
   import Tabs from '../ui/Tabs.svelte'
@@ -272,7 +273,7 @@
               </div>
               {#if e.detail}<p class="pdetail">{e.detail}</p>{/if}
               {#if e.fields?.length}
-                <h5>{e.kind === 'flow' ? 'Steps' : e.kind === 'schedule' ? 'Schedule' : 'Request'}</h5>
+                <h5>{fieldsHeading(e.kind)}</h5>
                 <div class="kv">{#each e.fields.slice(0, 8) as f, fi (fi)}<div>{f.label}</div><div>{f.text}</div>{/each}</div>
               {/if}
               {#if e.uses?.length}

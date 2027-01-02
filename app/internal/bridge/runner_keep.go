@@ -166,6 +166,10 @@ func (s *RunnerService) ScheduleIt() (RunWindow, error) {
 	s.app.actor.Do(func() {
 		if x := s.sess; x != nil {
 			x.info = fmt.Sprintf("Scheduled “%s”: %s.", sch.Name, strings.ToLower(vm.DescribeCron(cron)))
+			// Before: nothing said that a saved schedule does not run while schedules are off, which is how they start.
+			if state := s.app.schedules.runnerView().State; state != "running" && state != "starting" {
+				x.info += " Schedules are off, so nothing runs until you turn them on."
+			}
 			x.notice = ""
 			x.rev++
 		}

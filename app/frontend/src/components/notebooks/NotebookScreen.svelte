@@ -356,7 +356,7 @@
 {/if}
 
 <style>
-  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; container-type: inline-size; }
   .bar { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2-5) var(--sp-5); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-strong); }
   .grow { flex: 1; min-width: 0; }
@@ -364,6 +364,18 @@
   .count { font-size: var(--fs-sm); }
   .unsaved { font-size: var(--fs-sm); color: var(--accent); }
   .pad { padding: var(--sp-5); }
+  /* Save and Discard arrive with the first edit: the row makes room instead of wrapping. Before: typing in an input
+     added a second row, the page dropped, and a click on Run missed. */
+  @container (min-width: 720px) {
+    .bar { flex-wrap: nowrap; white-space: nowrap; }
+    .title { min-width: 6ch; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @container (max-width: 1100px) {
+    .bar { gap: var(--sp-2); }
+    .count { display: none; }
+    /* Still said to a screen reader; on screen the Save button and the tab's dot say it. */
+    .unsaved { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   .page { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4) var(--sp-5) var(--sp-8); }
   .column { max-width: 56rem; margin: 0 auto; }
   .add { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }

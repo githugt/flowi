@@ -31,6 +31,7 @@ type Snippet struct {
 	exclude  bool
 	masked   engine.PreviewRequest
 	actual   *engine.PreviewRequest
+	leftOut  []string // what the shown text leaves out, in words
 	text     string
 	err      string
 	seq      int
@@ -62,6 +63,9 @@ func (s *Snippet) Format() snippet.Format { return s.format }
 
 // Exclude reports whether secrets are left out.
 func (s *Snippet) Exclude() bool { return s.exclude }
+
+// LeftOut names what the text leaves out for being a credential, such as "the Authorization header".
+func (s *Snippet) LeftOut() []string { return s.leftOut }
 
 // HasSecrets is true when the snippet text carries real secret values: secrets are included and the request has some.
 func (s *Snippet) HasSecrets() bool {
@@ -216,6 +220,10 @@ func (s *Snippet) render() {
 	req := s.masked
 	if !s.exclude && s.actual != nil {
 		req = *s.actual
+	}
+	s.leftOut = nil
+	if s.exclude {
+		req, s.leftOut = snippet.LeaveOut(req)
 	}
 	formats := snippet.FormatsFor(req)
 	if len(formats) == 0 {

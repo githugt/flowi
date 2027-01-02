@@ -383,6 +383,7 @@
                     {#if e.versions.length > 1}<dt>Variants</dt><dd>{e.versions.join(', ')}</dd>{/if}
                     {#if e.tags.length}<dt>Tags</dt><dd>{e.tags.join(', ')}</dd>{/if}
                     <dt>Flows</dt><dd>{#if e.used.length}{e.used.join(', ')}{:else}<span class="muted">no flow calls it</span>{/if}</dd>
+                    <dt>Assertions</dt><dd>{#each e.assertions as a (a)}<code>{a}</code>{' '}{:else}<span class="muted">none of its own</span>{/each}</dd>
                     {@render reading(e.impact, e.drift)}
                     {#if e.statuses.length}
                       <dt>Responses</dt>

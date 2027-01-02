@@ -150,7 +150,7 @@ func TestRequestVM_extract_as_variable_appends_saves_and_refuses_duplicate(t *te
 	if err != nil || dup == nil || len(b.Saved) != 1 {
 		t.Fatalf("err %v dup %v saved %d", err, dup, len(b.Saved))
 	}
-	if got := b.Saved[0].Versions[0].Extract; !slices.Equal(got, []model.Extraction{{Name: "token", From: "body", Path: "$.data.token"}}) {
+	if got := b.Saved[0].Versions[0].Extract; !slices.Equal(got, []model.Extraction{{Name: "token", From: "body", Path: "$.data.token", Keep: "collection"}}) {
 		t.Fatalf("extract %+v", got)
 	}
 }

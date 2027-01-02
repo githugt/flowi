@@ -8,6 +8,7 @@ import (
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/model"
 
 	"github.com/githugt/flowi/app/internal/vm"
@@ -94,6 +95,7 @@ const pasteKindURL = "url"
 // text, so the window can say where to give them their values. Text that cannot be read makes nothing.
 func (s *WorkspaceService) NewScratchFrom(kind, text string) ([]string, error) {
 	var from model.RequestVersion
+	var held []importers.Held
 	secrets := []string{}
 	if kind == pasteKindURL {
 		from.URL = strings.TrimSpace(text)
@@ -101,11 +103,11 @@ func (s *WorkspaceService) NewScratchFrom(kind, text string) ([]string, error) {
 			return secrets, ErrPasteNoRequest
 		}
 	} else {
-		v, _, err := firstPastedRequest(kind, text)
+		pasted, err := firstPastedRequest(kind, text)
 		if err != nil {
 			return secrets, err
 		}
-		from = v
+		from, held = pasted.version, pasted.held
 		secrets = append(secrets, s.app.requests.PastedSecrets(kind, text)...)
 	}
 	s.app.actor.Do(func() {
@@ -115,12 +117,15 @@ func (s *WorkspaceService) NewScratchFrom(kind, text string) ([]string, error) {
 				fail(err)
 				return
 			}
-			s.app.requests.reqs[node].req.Edit(func(v *model.RequestVersion) {
-				if kind == pasteKindURL {
-					v.URL = from.URL
-					return
-				}
-				v.Method, v.URL, v.Query, v.Headers, v.Body = from.Method, from.URL, from.Query, from.Headers, from.Body
+			o := s.app.requests.reqs[node]
+			s.app.pasted.Keep(held, from, func(kept model.RequestVersion) {
+				o.req.Edit(func(v *model.RequestVersion) {
+					if kind == pasteKindURL {
+						v.URL = kept.URL
+						return
+					}
+					v.Method, v.URL, v.Query, v.Headers, v.Body = kept.Method, kept.URL, kept.Query, kept.Headers, kept.Body
+				})
 			})
 			s.app.emit("open", node)
 		}, fail)

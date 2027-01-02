@@ -46,6 +46,21 @@ func (b *Workspace) RevealSecret(env, name string) (string, error) {
 	return b.w().Secrets().Reveal(env, name)
 }
 
+// The three methods on held values only touch memory, so they are not checked against the UI goroutine.
+
+func (b *Workspace) HoldSecret(env, name, value string) { b.w().Secrets().Hold(env, name, value) }
+
+func (b *Workspace) HeldSecret(env, name string) (string, bool) {
+	return b.w().Secrets().HeldValue(env, name)
+}
+
+func (b *Workspace) ReleaseSecret(env, name string) { b.w().Secrets().Release(env, name) }
+
+func (b *Workspace) SaveHeldSecret(env, name, into, as string) error {
+	b.guard.Check("SaveHeldSecret")
+	return b.w().Secrets().SaveHeld(env, name, into, as)
+}
+
 func (b *Workspace) DiscardSecret(env, name string) error {
 	b.guard.Check("DiscardSecret")
 	return b.w().Secrets().Discard(env, name)

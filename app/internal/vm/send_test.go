@@ -431,3 +431,16 @@ func TestHistory_Add_should_keep_the_checks_the_result_judged(t *testing.T) {
 		t.Fatalf("checks %v", ex.Checks)
 	}
 }
+
+// Before: only a saved response said which environment it was sent in, so the history could not.
+func TestSendVM_Given_an_environment_in_use_Then_the_history_keeps_it_with_the_send(t *testing.T) {
+	f := newSendFixture(t)
+
+	f.send.Send(f.req, vm.SendOptions{})
+	f.w.Wait()
+
+	items := f.hist.Items()
+	if env := f.ws.SelectedEnv(); env == "" || len(items) != 1 || items[0].Result.Record.Env != env {
+		t.Fatalf("env %q, history %+v", env, items)
+	}
+}

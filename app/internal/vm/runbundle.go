@@ -3,8 +3,11 @@
 package vm
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 
+	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/bugreport"
 )
 
@@ -28,10 +31,14 @@ func RunReportInput(flow, env, label string, baseline, run SavedRun) bugreport.R
 			in.FirstLines = append(in.FirstLines, linePrefix(l.Kind)+l.Text)
 		}
 	}
+	about := map[string]bool{}
+	if f := insp.Failure; f != nil {
+		about = stepsRead(run.Detail.Steps[f.Step])
+	}
 	for _, st := range insp.Steps {
 		d := run.Detail.Steps[st.ID]
 		step := bugreport.RunStep{ID: st.ID, Status: st.Status, Sent: d.Sent, Request: d.Request, Outputs: d.Outputs, Checks: d.Checks, Problems: d.Problems, Changed: st.Changed}
-		step.Detailed = (insp.Failure != nil && insp.Failure.Step == st.ID) || (insp.First != nil && insp.First.Step == st.ID)
+		step.Detailed = (insp.Failure != nil && insp.Failure.Step == st.ID) || (insp.First != nil && insp.First.Step == st.ID) || about[st.ID]
 		if st.Changed {
 			sent, received := diffStep(baseline.Detail.Steps[st.ID], d)
 			step.SentDiff, step.ReceivedDiff = prefixed(changedOnly(sent)), prefixed(changedOnly(received))
@@ -39,6 +46,28 @@ func RunReportInput(flow, env, label string, baseline, run SavedRun) bugreport.R
 		in.Steps = append(in.Steps, step)
 	}
 	return in
+}
+
+// stepRead finds the steps an expression reads: nodes.login.status reads login.
+var stepRead = regexp.MustCompile(`\bnodes\.([A-Za-z0-9_-]+)`)
+
+// stepsRead are the steps the failed checks of d were about.
+//
+// Before: a check on another step's answer failed and the report left that step's request and response out.
+func stepsRead(d flowi.RunStepDetail) map[string]bool {
+	texts := slices.Clone(d.Problems)
+	for _, c := range d.Checks {
+		if c.Verdict != "passed" {
+			texts = append(texts, c.Line)
+		}
+	}
+	out := map[string]bool{}
+	for _, t := range texts {
+		for _, m := range stepRead.FindAllStringSubmatch(t, -1) {
+			out[m[1]] = true
+		}
+	}
+	return out
 }
 
 // FirstDifferenceSentence says where a run first differs from the baseline, as the run inspector does.

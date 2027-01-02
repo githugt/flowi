@@ -8,7 +8,7 @@
   import { clamp } from '$lib/format/clamp'
   import { EditorView, basicSetup } from 'codemirror'
   import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state'
-  import { Decoration, MatchDecorator, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
+  import { Decoration, MatchDecorator, ViewPlugin, WidgetType, hoverTooltip, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
   import { syntaxHighlighting } from '@codemirror/language'
   import { classHighlighter } from '@lezer/highlight'
   import { yaml } from '@codemirror/lang-yaml'
@@ -41,6 +41,7 @@
     completer,
     spans,
     onvariable,
+    hint,
     label = '',
   }: {
     value: string
@@ -71,6 +72,8 @@
     spans?: (text: string) => Promise<{ text: string; part: string; source?: string }[]>
     /** Called when a {{variable}} is Ctrl- or Cmd-clicked, or Alt+Enter is pressed with the caret in one, with the expression between its braces and where it is on the screen. A plain click only places the caret. */
     onvariable?: (expr: string, at: { x: number; y: number }) => void
+    /** What is said about a {{variable}} while the pointer rests on it: its value and where that comes from, never a secret's value. */
+    hint?: (expr: string) => Promise<string>
     /** What a screen reader calls the editor: "Query", "Flow code". It was announced as "edit text" with no name. */
     label?: string
   } = $props()
@@ -321,6 +324,7 @@
     '.cm-matchingBracket': { backgroundColor: 'color-mix(in srgb, var(--accent) 22%, transparent)', outline: 'none' },
     '.cm-foldPlaceholder': { backgroundColor: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--muted)' },
     '.cm-tooltip': { backgroundColor: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--text)' },
+    '.cm-vartip': { padding: 'var(--sp-1) var(--sp-2)', font: 'var(--fs-sm)/1.4 var(--mono)', maxWidth: '52ch', overflowWrap: 'anywhere' },
   })
 
   // Alt+Enter with the caret in a {{variable}} opens its card: the keyboard's way to what Ctrl- or Cmd-click does.
@@ -338,6 +342,25 @@
     return true
   }
 
+  // Resting on a {{variable}} says what it will send. Before: only Ctrl-click told, so the body's names said nothing.
+  const variableTip = hoverTooltip(async (v, pos) => {
+    const found = hint && variableAt(v.state.doc.toString(), pos)
+    if (!found) return null
+    const text = await hint!(found.expr).catch(() => '')
+    if (!text) return null
+    return {
+      pos: found.from,
+      end: found.to,
+      above: true,
+      create: () => {
+        const dom = document.createElement('div')
+        dom.className = 'cm-vartip'
+        dom.textContent = onvariable ? `${text} · Ctrl-click for more` : text
+        return { dom }
+      },
+    }
+  })
+
   onMount(() => {
     const config = {
       extensions: [
@@ -351,6 +374,7 @@
         language.of(languageFor(lang)),
         syntaxHighlighting(classHighlighter),
         templateMarks,
+        variableTip,
         unknownField,
         sourceField,
         // Ctrl or Cmd and a click on a variable opens its card. Nothing else is taken: a plain click, a drag and a paste are the editor's own.

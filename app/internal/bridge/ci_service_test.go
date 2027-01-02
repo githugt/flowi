@@ -113,3 +113,45 @@ func TestCIService_PlanTest_Given_options_Then_the_flowi_test_command_carries_th
 		t.Errorf("a plan with no options: %q (%v)", plain.Command, plainErr)
 	}
 }
+
+// Before: a job was handed out for a collection with no flow, and nothing said it would check nothing.
+func TestCIService_Plan_Given_a_collection_with_no_flow_When_planned_Then_it_warns_that_nothing_runs(t *testing.T) {
+	b := &vmtest.Backend{Cols: []model.Collection{{Manifest: model.Manifest{Meta: model.Meta{ID: "C1", Name: "Shop"}}}}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+	with, _ := fixture(t)
+	with.Start(t.Context())
+
+	empty, err := app.CI().Plan(nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := with.CI().Plan(nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(empty.Empty, "would run no request") || full.Empty != "" {
+		t.Errorf("empty %q, with flows %q", empty.Empty, full.Empty)
+	}
+}
+
+// Before: the command named an environment that only this computer had, and nothing said a clean checkout would lack it.
+func TestCIService_Plan_Given_an_environment_the_collection_does_not_carry_When_planned_Then_it_says_so(t *testing.T) {
+	c := vmtest.SampleCollection()
+	b := &vmtest.Backend{Cols: []model.Collection{c}, CollEnvs: map[model.ID][]model.Environment{
+		c.Manifest.ID: {{Meta: model.Meta{Name: "staging"}}},
+	}}
+	app := bridge.NewApp(b, bridge.NewInlineActor(), (&published{}).emit)
+	app.Start(t.Context())
+
+	carried, errCarried := app.CI().Plan(nil, "staging")
+	lacked, errLacked := app.CI().Plan(nil, "prod")
+
+	if errCarried != nil || errLacked != nil {
+		t.Fatal(errCarried, errLacked)
+	}
+	if carried.Unshipped != "" || !strings.Contains(lacked.Unshipped, "prod is not in the collection's folder") {
+		t.Errorf("carried %q, lacked %q", carried.Unshipped, lacked.Unshipped)
+	}
+}

@@ -284,6 +284,14 @@ func newNode(typ model.NodeType, taken map[string]bool) model.Node {
 			n.Branches = append(n.Branches, b)
 		}
 	}
+	// A step that calls something has its call from the start, so the form offers what to call.
+	// Before: a new request step had no request picker until the flow was saved and read again.
+	switch typ {
+	case "request":
+		n.Request = &model.RequestCall{}
+	case "subflow":
+		n.Subflow = &model.SubflowCall{}
+	}
 	if typ == "try" {
 		// The lanes of a try step are fixed: their ids are what the engine runs them by (try, catch, finally).
 		for _, id := range []string{"try", "catch", "finally"} {

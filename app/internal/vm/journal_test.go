@@ -118,7 +118,7 @@ func TestJournal_Given_a_failed_flow_run_Then_it_names_the_step_and_its_step_res
 		t.Fatalf("entries %+v", got)
 	}
 	e := got[0]
-	if e.Kind != vm.JournalFlow || e.Verb != "FLOW" || e.Title != "checkout" || e.Where != "Shop · 2 steps" || e.Run != "R7" || e.Node != "f:C1:F2" {
+	if e.Kind != vm.JournalFlow || e.Verb != "FLOW" || e.Title != "checkout" || e.Where != "Shop · 2 steps · staging" || e.Run != "R7" || e.Node != "f:C1:F2" {
 		t.Errorf("entry %+v", e)
 	}
 	if e.Level != vm.JournalFail || e.Reason != "Place order failed with 422" {
@@ -215,5 +215,18 @@ func TestJournal_Given_a_draft_with_a_name_or_an_id_in_its_address_Then_it_stays
 	}
 	if got[1].Address != "POST https://webhook.site/•••" && got[1].Address != "GET https://webhook.site/•••" {
 		t.Errorf("address %q", got[1].Address)
+	}
+}
+
+// Before: Home named the selected environment over sends made in any other.
+func TestJournal_Given_a_send_in_an_environment_Then_the_entry_says_which(t *testing.T) {
+	rec := saved("s1", "R2", 200, time.Hour)
+	rec.Env = "staging"
+	sent := sentNow(rec, engine.StatusPassed)
+
+	got := vm.Journal(journalBackend(), journalCollections(), nil, []vm.Exchange{sent}, at())
+
+	if len(got) != 1 || !strings.HasSuffix(got[0].Where, " · staging") {
+		t.Errorf("entries %+v", got)
 	}
 }

@@ -15,6 +15,8 @@
     x: number
     y: number
     names: string[]
+    /** Which APIs each environment is for, by name; none for one that serves them all. */
+    serves?: Record<string, string>
     colours: Record<string, string | undefined>
     selected: string
     /** The environment the open collection is pinned to; '' when it has none. */
@@ -30,7 +32,7 @@
     oncompare: () => void
     onclose: () => void
   }
-  let { x, y, names, colours, selected, pinned, collection, onselect, onopen, onpin, onunpin, onnew, onmanage, oncompare, onclose }: Props = $props()
+  let { x, y, names, serves = {}, colours, selected, pinned, collection, onselect, onopen, onpin, onunpin, onnew, onmanage, oncompare, onclose }: Props = $props()
 
   // A long list gets a field to narrow it; a short one stays a list.
   const SEARCH_FROM = 8
@@ -81,6 +83,7 @@
         <div class="row" class:on={name === selected}>
           <button class="pick" role="menuitemradio" aria-checked={name === selected} onclick={() => pick(name)}>
             <span class="tick" aria-hidden="true">{name === selected ? '✓' : ''}</span>{@render dot(name)}<span class="name">{name}</span>
+            {#if serves[name]}<span class="for" title="The collections that use its variables">{serves[name]}</span>{/if}
             {#if name === pinned}<span class="chip" title="The environment {collection} opens with">Default</span>{/if}
           </button>
           <span class="acts">
@@ -128,6 +131,7 @@
   .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--env, var(--muted)); }
   .dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .for { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
   .chip { flex: none; margin-left: auto; padding: 0 var(--sp-1-5); border-radius: var(--r-pill); background: var(--tint-sel); color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.04em; text-transform: uppercase; }
   /* The ways to open or pin appear under the pointer or the keyboard, so a long list is not a column of icons. */
   .acts { display: flex; flex: none; gap: var(--sp-0-5); padding-right: var(--sp-1); opacity: 0; }

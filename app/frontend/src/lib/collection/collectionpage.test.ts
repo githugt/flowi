@@ -74,7 +74,7 @@ describe('spec rule levels', () => {
   })
 })
 
-const ep = (o: Partial<Endpoint>): Endpoint => ({ node: 'n', path: 'p', name: '', summary: '', verb: 'GET', where: '/x', folder: '', tags: [], operation: '', versions: [], used: [], statuses: [], unread: 0, impact: { consumers: 0, broken: 0, unknown: 0, contract: '', notes: [] }, drift: { checked: false, at: '', via: [], new: 0, missing: 0, changed: 0, noSchema: false, notes: [] }, writes: '', checkable: true, ...o })
+const ep = (o: Partial<Endpoint>): Endpoint => ({ node: 'n', path: 'p', name: '', summary: '', verb: 'GET', where: '/x', folder: '', tags: [], operation: '', versions: [], used: [], statuses: [], unread: 0, impact: { consumers: 0, broken: 0, unknown: 0, contract: '', notes: [] }, drift: { checked: false, at: '', via: [], new: 0, missing: 0, changed: 0, noSchema: false, notes: [] }, writes: '', checkable: true, assertions: [], ...o })
 
 describe('groupEndpoints', () => {
   const list = [

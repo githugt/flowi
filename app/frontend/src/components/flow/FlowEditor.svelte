@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIN_K } from '$lib/canvas/canvasgestures.svelte'
   import Banner from '../display/Banner.svelte'
   import { dense } from '$lib/app/dense'
   import { modalOpen } from '$lib/ui/modal'
@@ -275,7 +276,7 @@
       { label: 'Timeline of the last run', checked: panels.timeline === LIVE, disabled: !canShowTimeline && panels.timeline !== LIVE, run: () => toggleRunPanel(node, 'timeline', LIVE) },
       { separator: true, label: '', run: () => {} },
       { label: 'Follow the run', checked: followRun.on, run: () => setFollowRun(!followRun.on) },
-      { label: 'Fit to window', run: () => canvas?.fit() },
+      { label: 'Fit to window', run: () => canvas?.fit(MIN_K) },
       {
         label: relayoutLabel(view.selection.length),
         run: () => {
@@ -661,12 +662,13 @@
   <header>
     {#if app.find(node)?.status}<StatusIcon mark={app.find(node)!.status!} size="md" />{/if}
     <strong>{view.name}</strong>
-    {#if !embedded && view.facts}<span class="facts">{view.facts}</span>{/if}
+    <!-- A failed run's chip and buttons take the room: the header must not wrap and move the canvas under the pointer. -->
+    {#if !embedded && view.facts && !(editing && failedSteps.length)}<span class="facts">{view.facts}</span>{/if}
     {#if !embedded}<Chips {view} /><SkipChip {view} {editing} />{/if}
     {#if failedSteps.length && !view.run.running}
       <button class="failed" title="Show the step the run failed at" onclick={showFailure}><Icon name="close" size="xs" /> Failed at {failedSteps[0]}{failedSteps.length > 1 ? ` +${failedSteps.length - 1}` : ''}</button>
       {#if inspection?.verdict.tally && !explainerShown}<span class="tally">{inspection.verdict.tally}</span>{/if}
-      {#if !embedded && !shown}<Button small onclick={() => emit('run')}>Run again</Button>{/if}
+      {#if !embedded && !shown && !editing}<Button small onclick={() => emit('run')}>Run again</Button>{/if}
     {/if}
     {#if !embedded}
       <span class="views"><Segmented label="View" items={[{ id: 'canvas', label: 'Canvas' }, { id: 'code', label: 'Code' }]} value={mode} onpick={(id) => show(id as 'canvas' | 'code')} /></span>
@@ -703,18 +705,22 @@
       {/snippet}
     </Banner>
   {/if}
-  <!-- A run's error gets its own line: in the header it was cut to a few words. -->
-  {#if !embedded && !shown && !explainerShown && view.run.error && !view.run.running && dismissedError !== view.run.error}
-    <Banner tone="fail">
-      <strong>Run failed.</strong> <Problem text={view.run.error ?? ""} />
-      {#snippet actions()}
-        {#if failedSteps.length}<Button small onclick={showFailure}>Show step</Button>{/if}
-        {#if view.run.runId && !inspectorOpen(node, LIVE)}<Button small onclick={() => openRunPanel(node, 'inspector', LIVE)}>Inspect run</Button>{/if}
-        <IconButton icon="close" size="xs" label="Dismiss" onclick={() => (dismissedError = view.run.error ?? "")} />
-      {/snippet}
-    </Banner>
-  {/if}
+  <!-- A run's error gets its own line: in the header it was cut to a few words. On the canvas it lies over the top, so
+       that nothing moves under the pointer. Before: it pushed the canvas and the side panel down mid-edit. -->
+  {#snippet runFailed()}
+    {#if !embedded && !shown && !explainerShown && view.run.error && !view.run.running && dismissedError !== view.run.error}
+      <Banner tone="fail">
+        <strong>Run failed.</strong> <Problem text={view.run.error ?? ""} />
+        {#snippet actions()}
+          {#if failedSteps.length}<Button small onclick={showFailure}>Show step</Button>{/if}
+          {#if view.run.runId && !inspectorOpen(node, LIVE)}<Button small onclick={() => openRunPanel(node, 'inspector', LIVE)}>Inspect run</Button>{/if}
+          <IconButton icon="close" size="xs" label="Dismiss" onclick={() => (dismissedError = view.run.error ?? "")} />
+        {/snippet}
+      </Banner>
+    {/if}
+  {/snippet}
   {#if mode === 'code'}
+    {@render runFailed()}
     <div class="work"><div class="center"><CodeView bind:this={code} {view} editable={editing} /></div></div>
   {/if}
   <FileBanner dirty={view.dirty} onDisk={view.onDisk} needsDrop={view.needsDrop} revert={() => FlowService.Revert(node)} compare={() => FlowService.CompareDisk(node) as Promise<DiskDiff>} keep={() => FlowService.KeepMine(node)} saveDropping={() => FlowService.SaveDroppingComments(node)} declineDrop={() => FlowService.DeclineDrop(node)} />
@@ -741,6 +747,8 @@
         dock={outputDock}
         {actions}
       />
+      <!-- After the canvas, so it paints over it. -->
+      {#if mode !== 'code'}<div class="runfail">{@render runFailed()}</div>{/if}
       {#if showWrapBar(editing, view.selection.length)}<WrapBar {node} count={view.selection.length} />{/if}
       {#if editing && view.diagram.units.length === 0}
         <div class="blank" role="note">
@@ -803,6 +811,8 @@
   .work { flex: 1; min-height: 0; display: flex; }
   .views { display: flex; margin-left: var(--sp-3); }
   .work[hidden] { display: none; }
+  .runfail { position: absolute; inset: 0 0 auto; background: var(--panel); }
+  .runfail:empty { display: none; }
   .center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
   /* The canvas keeps a height it can be read at; the run panel under it gives way first. */
   .canvas { flex: 1 1 200px; min-height: 200px; position: relative; overflow: hidden; }

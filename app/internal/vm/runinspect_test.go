@@ -3,6 +3,7 @@
 package vm_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -247,17 +248,19 @@ func TestInspectStep_Given_both_runs_kept_the_request_Then_a_header_and_body_dif
 }
 
 func TestInspectRuns_Given_only_a_volatile_header_differs_Then_the_step_did_not_ask_for_something_else(t *testing.T) {
-	// Before: an id made for each call (Idempotency-Key) would have marked every step as differing.
-	// Arrange
-	green := withRequest(greenRun(), "login", &report.SentRequest{Headers: []report.Header{{Name: "Idempotency-Key", Value: "k1"}}}, nil)
-	bad := withRequest(failedRun(), "login", &report.SentRequest{Headers: []report.Header{{Name: "Idempotency-Key", Value: "k2"}}}, nil)
+	// Before: an id made for each call (Idempotency-Key, the example's X-Trace) marked every step as differing.
+	for _, name := range []string{"Idempotency-Key", "X-Trace"} {
+		// Arrange
+		green := withRequest(greenRun(), "login", &report.SentRequest{Headers: []report.Header{{Name: name, Value: "k1"}}}, nil)
+		bad := withRequest(failedRun(), "login", &report.SentRequest{Headers: []report.Header{{Name: name, Value: "k2"}}}, nil)
 
-	// Act
-	got := vm.InspectRuns(green, bad)
+		// Act
+		got := vm.InspectRuns(green, bad)
 
-	// Assert
-	if got.Steps[0].Changed {
-		t.Errorf("login marked as differing: %+v", got.Steps[0])
+		// Assert
+		if got.Steps[0].Changed {
+			t.Errorf("%s: login marked as differing: %+v", name, got.Steps[0])
+		}
 	}
 }
 
@@ -411,5 +414,54 @@ func TestRunHistory_ReportInput_Given_no_baseline_Then_the_run_is_laid_out_alone
 	// Assert
 	if err != nil || got.RunID != "bad" || got.Baseline != "" || got.First != "" || got.Failure == "" {
 		t.Fatalf("input %+v err %v", got, err)
+	}
+}
+
+// Before: a check on another step's answer failed and that step's request and response were left out of the report.
+func TestRunReportInput_Given_a_failed_check_about_another_step_Then_that_step_is_detailed_too(t *testing.T) {
+	bad := failedRun()
+	bad.Detail.Steps["create"] = did("failed", "", nil, report.Check{Line: "nodes.login.status == 201", Verdict: "failed", Note: "was 200"})
+
+	in := vm.RunReportInput("checkout", "staging", "", vm.SavedRun{}, bad)
+
+	for _, st := range in.Steps {
+		if want := st.ID == "create" || st.ID == "login"; st.Detailed != want {
+			t.Errorf("%s detailed %v, want %v", st.ID, st.Detailed, want)
+		}
+	}
+}
+
+// Before: a step that failed an assertion written in a hook was shown with "Assertions 0".
+func TestInspectRuns_Given_an_assertion_only_the_problems_name_Then_it_is_listed_as_failed(t *testing.T) {
+	bad := failedRun()
+	d := did("failed", "", nil, report.Check{Line: "time < 1s", Verdict: "passed"})
+	d.Problems = []string{"FLW-RUN-001: assertion failed: response.status < 300 — got 422", "FLW-RUN-005: value \"id\" found nothing"}
+	bad.Detail.Steps["create"] = d
+
+	checks := vm.InspectStep(vm.SavedRun{}, bad, "create").Checks
+
+	if len(checks) != 2 || checks[1].Verdict != "failed" || checks[1].Line != "response.status < 300 — got 422" {
+		t.Fatalf("checks %+v", checks)
+	}
+}
+
+// Before: the card listed two X-Trace ids beside the real difference.
+func TestCompareRuns_Given_a_made_id_beside_a_real_difference_Then_only_the_real_one_is_shown(t *testing.T) {
+	step := func(trace, email string) flowi.RunStepDetail {
+		return flowi.RunStepDetail{Status: "passed", Sent: "POST http://x.test/login", Request: &report.SentRequest{
+			Headers: []report.Header{{Name: "X-Trace", Value: trace}}, Body: email,
+		}}
+	}
+	was, now := step("aaa", "one@example.test"), step("bbb", "two@example.test")
+
+	got := vm.ShownSentDiff(was, now)
+
+	for _, l := range got {
+		if strings.Contains(l.Text, "X-Trace") {
+			t.Fatalf("%+v", got)
+		}
+	}
+	if len(got) == 0 {
+		t.Fatal("the body's difference is gone")
 	}
 }

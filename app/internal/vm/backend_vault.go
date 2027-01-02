@@ -21,6 +21,12 @@ type VaultBackend interface {
 	// DeclareSecret adds name as a secret of the environment when it is not one, and stores its value.
 	DeclareSecret(env, name, value string) error
 	RevealSecret(env, name string) (string, error)
+	// HoldSecret, HeldSecret and ReleaseSecret keep a pasted value in memory until it is saved; they do not block.
+	HoldSecret(env, name, value string)
+	HeldSecret(env, name string) (string, bool)
+	ReleaseSecret(env, name string)
+	// SaveHeldSecret stores the value held for (env, name) as the secret as of environment into.
+	SaveHeldSecret(env, name, into, as string) error
 	DiscardSecret(env, name string) error
 	UnsetSecret(env, name string) error
 	// MoveValueToSecret moves one flagged value of a request into the vault and makes the request read it as {{secret.name}}.

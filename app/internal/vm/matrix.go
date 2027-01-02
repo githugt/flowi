@@ -5,6 +5,7 @@ package vm
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ type MatrixCell struct {
 	Status string
 	Why    string
 	Detail string // what a passed cell shows besides the mark: the response status of a request, say
+	Run    string // the run's id in the history, "" when it has none
 }
 
 // RunMatrix runs the flow once for every combination of the dimensions' values (the first dimension varies slowest)
@@ -166,7 +168,7 @@ func runCell(ctx context.Context, b MatrixBackend, t flowi.FlowTarget, o flowi.R
 	for range running.Events() { //nolint:revive // a cell shows nothing of its own: draining lets the run end
 	}
 	res := running.Wait()
-	cell.Status = cellStatus(res.Status)
+	cell.Status, cell.Run = cellStatus(res.Status), res.RunID
 	if cell.Status != "passed" {
 		cell.Why = firstProblem(res)
 	}
@@ -241,4 +243,36 @@ func problemOf(status engine.Status, diags diag.List) string {
 type MatrixBackend interface {
 	RequestsBackend
 	RunnerBackend
+}
+
+// rowDim is the dimension of a matrix that runs rows of data: its values are row numbers, from 1.
+const rowDim = "row"
+
+// RunRowsMatrix runs the flow once for each of the rows numbered in only (all of rows when only is empty), for each
+// combination of dims: a row fills several inputs together. The row's number is the last label of a cell.
+func RunRowsMatrix(ctx context.Context, b MatrixBackend, t flowi.FlowTarget, base flowi.RunOptions, dims []MatrixDim, rows []map[string]string, only []int, progress MatrixProgress) ([]MatrixCell, error) {
+	numbers := make([]string, 0, len(rows))
+	for i := range rows {
+		if len(only) == 0 || slices.Contains(only, i+1) {
+			numbers = append(numbers, strconv.Itoa(i+1))
+		}
+	}
+	if len(numbers) == 0 {
+		return nil, fmt.Errorf("there is no row to run")
+	}
+	all := append(slices.Clone(dims), MatrixDim{Name: rowDim, Values: numbers})
+	cells := 1
+	for _, d := range all {
+		cells *= len(d.Values)
+	}
+	if cells > MaxMatrixCells {
+		return nil, fmt.Errorf("that is %d runs; the most one matrix does is %d", cells, MaxMatrixCells)
+	}
+	return eachCell(ctx, all, progress, func(labels []string) MatrixCell {
+		o := cellOptions(base, dims, labels[:len(dims)])
+		if n, err := strconv.Atoi(labels[len(dims)]); err == nil {
+			maps.Copy(o.Inputs, rows[n-1])
+		}
+		return runCell(ctx, b, t, o, labels)
+	})
 }

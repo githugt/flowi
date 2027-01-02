@@ -18,7 +18,7 @@ describe('the flow checks say where they run and ask first', () => {
   it('should ask before a run in a protected environment, naming how many times the check runs the flow', () => {
     expect(tools).toContain('async function guarded(')
     expect(tools).toContain('FlowService.Writes(node)')
-    expect(tools).toMatch(/runMatrix = \(\) =>\s*guarded\(checkEnvs\(byEnv, selectedEnv\)/)
+    expect(tools).toMatch(/runMatrix = \(only: number\[\] = \[\]\) => {[^}]*return guarded\(checkEnvs\(byEnv, selectedEnv\)/)
     expect(tools).toMatch(/runAccess = \(\) =>\s*guarded\(/)
     expect(tools).toMatch(/runDrift = \(\) =>\s*guarded\(/)
   })

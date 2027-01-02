@@ -3,6 +3,7 @@
 package vm_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -188,5 +189,21 @@ func TestSnippetVM_Close_should_stop_refreshing(t *testing.T) {
 
 	if len(b.PreviewOpts) != 0 {
 		t.Fatalf("a closed snippet previewed %d times", len(b.PreviewOpts))
+	}
+}
+
+func TestSnippetVM_Given_a_token_that_is_no_vault_secret_When_secrets_are_left_out_Then_it_is_not_in_the_text(t *testing.T) {
+	// Before: a token taken from a login was printed in full with "Leave secrets out" on.
+	b := sampleBackend()
+	b.PreviewResult = engine.Preview{Masked: engine.PreviewRequest{Method: "GET", URL: "https://s/", Headers: []engine.Header{{Name: "Authorization", Value: "Bearer fake-live-token"}}}}
+	s, _ := newSnippetVM(t, b, true)
+
+	s.Refresh()
+
+	if strings.Contains(s.Text(), "fake-live-token") || !strings.Contains(s.Text(), "Bearer <token>") {
+		t.Errorf("text %q", s.Text())
+	}
+	if !slices.Equal(s.LeftOut(), []string{"the Authorization header"}) {
+		t.Errorf("left out %q", s.LeftOut())
 	}
 }

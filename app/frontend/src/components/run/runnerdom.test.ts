@@ -72,6 +72,17 @@ describe('setting up a run', () => {
     expect(fake.callsTo('RunnerService.SaveAsFlow')).toEqual([['Smoke']])
   })
 
+  // Before: Go said what a button had done and nothing drew it, so a saved schedule looked like a dead click.
+  it('says what was scheduled and leads to Schedules', async () => {
+    shown(window({ method: 'schedule', info: 'Scheduled “nightly”: every day at 09:00.' }))
+
+    const opened = vi.spyOn(app, 'openScreen').mockImplementation(() => {})
+    await fireEvent.click(screen.getByRole('button', { name: 'Open Schedules' }))
+
+    expect(screen.getByText(/Scheduled “nightly”/)).toBeTruthy()
+    expect(opened).toHaveBeenCalledWith('screen:schedules', 'Schedules')
+  })
+
   it('shows the schedule fields and a refused time when the run is on a schedule', async () => {
     shown(window({ method: 'schedule', schedule: { name: 'nightly', every: 'weekly', days: [1], at: '9', words: '', cron: '', error: 'the time is HH:MM' } }))
 

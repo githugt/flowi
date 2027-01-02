@@ -139,8 +139,10 @@ type SchedulesView struct {
 	// Destinations are who a schedule can tell, each with its collection.
 	Destinations []DestinationChoice `json:"destinations"`
 	Environments []string            `json:"environments"`
-	TriggerAddr  string              `json:"triggerAddr"`
-	HasToken     bool                `json:"hasToken"`
+	// DefaultEnv is what a schedule that names no environment runs in, "" when it runs in none.
+	DefaultEnv  string `json:"defaultEnv"`
+	TriggerAddr string `json:"triggerAddr"`
+	HasToken    bool   `json:"hasToken"`
 	// Tokens are the HTTP trigger's tokens and Calls what it answered lately, newest first.
 	Tokens []TriggerTokenView `json:"tokens"`
 	Calls  []TriggerCallView  `json:"calls"`
@@ -323,7 +325,7 @@ func (s *SchedulesService) await(start func(done func(error))) string {
 }
 
 func (s *SchedulesService) view() SchedulesView {
-	v := SchedulesView{Runner: s.runnerView(), Schedules: []ScheduleView{}, Flows: []FlowChoice{}, Notebooks: []NotebookChoice{}, Destinations: []DestinationChoice{}, Tokens: []TriggerTokenView{}, Calls: []TriggerCallView{}, Environments: nonNil(s.vm.Environments()), TriggerAddr: s.vm.TriggerAddr(), HasToken: s.vm.HasToken(), Error: s.vm.Err()}
+	v := SchedulesView{Runner: s.runnerView(), Schedules: []ScheduleView{}, Flows: []FlowChoice{}, Notebooks: []NotebookChoice{}, Destinations: []DestinationChoice{}, Tokens: []TriggerTokenView{}, Calls: []TriggerCallView{}, Environments: nonNil(s.vm.Environments()), DefaultEnv: s.app.workspace.DefaultEnv(), TriggerAddr: s.vm.TriggerAddr(), HasToken: s.vm.HasToken(), Error: s.vm.Err()}
 	flows, standings := s.vm.Flows(), s.vm.Standings()
 	now := time.Now()
 	sum := vm.SummariseSchedules(standings, s.vm.List(), now)

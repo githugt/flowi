@@ -46,7 +46,7 @@ describe('the request editor', () => {
   })
 
   it('Given the Simple view Then it gets as many tabs as fit, so Assertions is not run out of the row', () => {
-    expect(editor).toContain('howMany(names, room - beside)')
+    expect(editor).toContain('fitTabs(row, room - beside, widthOf, [...KEPT_TABS, section])')
     expect(editor).toContain('<span class="tname">{titleOf(sec)}</span>')
   })
 })

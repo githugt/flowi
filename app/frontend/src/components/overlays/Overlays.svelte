@@ -131,6 +131,12 @@
 <!-- The three below open on a click and are large: each is a chunk of its own, fetched when it first opens. -->
 {#if ui.chain}{#await import('../flow/ChainDialog.svelte') then m}<m.default ask={ui.chain} />{/await}{/if}
 {#if ui.shortcuts}<ShortcutsDialog onclose={() => (ui.shortcuts = false)} />{/if}
+{#if ui.copied !== null}
+  <Modal title="What was copied" width={640} scroll onclose={() => (ui.copied = null)}>
+    <pre class="copied">{ui.copied}</pre>
+    {#snippet actions()}<Button variant="primary" onclick={() => (ui.copied = null)}>Close</Button>{/snippet}
+  </Modal>
+{/if}
 {#if ui.conflict}{#await import('../dialogs/ConflictDialog.svelte') then m}<m.default node={ui.conflict} onclose={() => (ui.conflict = null)} />{/await}{/if}
 {#if ui.runInCi}{#await import('../run/RunInCiDialog.svelte') then m}<m.default nodes={ui.runInCi.nodes} env={ui.runInCi.env} onclose={() => (ui.runInCi = null)} />{/await}{/if}
 <MoveDialog />
@@ -151,6 +157,7 @@
 <Toasts />
 
 <style>
+  .copied { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-sm); user-select: text; }
   /* Positioned by the code above so the menu stays inside the window; Menu draws it. */
   .failed { margin: 0; padding: var(--sp-1-5) var(--sp-2); border: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--fail) 10%, transparent); font-size: var(--fs-sm); line-height: 1.45; }
   .warning { margin: 0; padding: var(--sp-1-5) var(--sp-2); border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: var(--fs-sm); line-height: 1.45; }

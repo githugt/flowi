@@ -115,3 +115,35 @@ func (f *Backend) SecretUses() map[string][]flowi.SecretUse {
 	defer f.Mu.Unlock()
 	return f.Uses
 }
+
+func (f *Backend) HoldSecret(env, name, value string) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if f.Held == nil {
+		f.Held = map[string]string{}
+	}
+	f.Held[env+"/"+name] = value
+}
+
+func (f *Backend) HeldSecret(env, name string) (string, bool) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	v, ok := f.Held[env+"/"+name]
+	return v, ok
+}
+
+func (f *Backend) ReleaseSecret(env, name string) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	delete(f.Held, env+"/"+name)
+}
+
+// SaveHeldSecret declares the secret as DeclareSecret does and forgets the held value.
+func (f *Backend) SaveHeldSecret(env, name, into, as string) error {
+	value, _ := f.HeldSecret(env, name)
+	if err := f.DeclareSecret(into, as, value); err != nil {
+		return err
+	}
+	f.ReleaseSecret(env, name)
+	return nil
+}

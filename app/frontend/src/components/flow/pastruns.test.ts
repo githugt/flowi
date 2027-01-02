@@ -81,7 +81,7 @@ describe('Past runs', () => {
 
 describe('the flow opens with its facts, timing and past runs', () => {
   it('Given the flow Then the header has the facts line from Go, left out with no runs by Go itself', () => {
-    expect(editor).toContain('{#if !embedded && view.facts}<span class="facts">{view.facts}</span>{/if}')
+    expect(editor).toContain('{#if !embedded && view.facts && !(editing && failedSteps.length)}<span class="facts">{view.facts}</span>{/if}')
   })
   it('Given a run Then the timing chart has a bar for each step, placed by start and labelled in ms', () => {
     expect(chart).toContain('style:left="{r.left}%"')

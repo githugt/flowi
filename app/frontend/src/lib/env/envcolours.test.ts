@@ -29,7 +29,9 @@ describe('bandColour', () => {
 
     expect(app).toContain('class:none={!app.tree.selected}')
     expect(app).toContain('class:wanted={!app.tree.selected && app.envWanted}')
-    expect(bar).toContain('app.envWanted = missing.vars.length > 0 && !missing.environment')
+    // A value another request takes from its response needs that request, not an environment.
+    expect(bar).toContain('missing.vars.some((v) => !v.from?.shared)')
+    expect(bar).toContain('app.envWanted = needsEnv && !missing.environment')
     expect(bar).toContain('return () => (app.envWanted = false)')
   })
 

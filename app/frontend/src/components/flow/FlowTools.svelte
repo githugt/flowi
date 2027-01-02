@@ -1,5 +1,7 @@
 <script lang="ts">
   import Status from '../display/Status.svelte'
+  import { onMount } from 'svelte'
+  import { on } from '$lib/app/bus'
   import Mark from '../display/Mark.svelte'
   import Checkbox from '../ui/Checkbox.svelte'
   import Menu, { type MenuItem } from '../ui/Menu.svelte'
@@ -23,6 +25,10 @@
   import { inputsToSend, lastInputs, missingInputs, rememberInputs, requiredKeys } from '$lib/run/runinputs'
   import { FlowService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import MatrixResult from '../run/MatrixResult.svelte'
+  import RowsResult from '../run/RowsResult.svelte'
+  import Segmented from '../ui/Segmented.svelte'
+  import { openRunInInspector } from '$lib/home/needsyou'
+  import { dataColumns, dataRows } from '$lib/run/datarows'
   import MatrixRunning from '../run/MatrixRunning.svelte'
   import Select from '../ui/Select.svelte'
   import SequenceDiagram from '../run/SequenceDiagram.svelte'
@@ -65,6 +71,13 @@
   let inputName = $state('')
   let inputValues = $state('')
   let matrix = $state<MatrixView | null>(null)
+  // One input that takes a list of values, or rows of data that each fill several inputs.
+  let vary = $state<'input' | 'rows'>('input')
+  let data = $state('')
+  // Rows were asked for and the flow has no inputs for them to fill.
+  let noRows = $state(false)
+  const columns = $derived(vary === 'rows' ? dataColumns(data) : [])
+  const rowCount = $derived(dataRows(data))
 
   // access
   let owner = $state('')
@@ -91,7 +104,9 @@
     others = c.others
   }
 
-  async function open(t: Tool) {
+  async function open(t: Tool, how: 'input' | 'rows' = 'input') {
+    noRows = how === 'rows' && !flowInputs.length
+    vary = noRows ? 'input' : how
     menu = false
     error = ''
     tool = t
@@ -101,6 +116,8 @@
     empty = kept.empty
     try {
       if (t !== 'sequence') choices = (await FlowService.CheckChoices(node))
+      // The first line is the inputs' names, so what to type below it is plain.
+      if (t === 'matrix' && !data.trim() && choices.inputs.length) data = choices.inputs.join(',') + '\n'
       if (t === 'access') await restoreAccess()
       if (t === 'sequence') await draw()
     } catch (e) {
@@ -109,6 +126,13 @@
   }
 
   const close = () => (tool = '')
+
+  // "Run over data…" of the Run menu and the palette: only the editor that is showing answers.
+  onMount(() =>
+    on('run-over-data', () => {
+      if (app.active === node && !view.dirty) void open('matrix', 'rows')
+    }),
+  )
 
   async function run<T>(f: () => Promise<T>, set: (v: T) => void) {
     busy = true
@@ -131,14 +155,20 @@
     if (byEnv.length) out.push({ name: 'env', values: byEnv })
     if (byOverlay.length) out.push({ name: 'overlay', values: byOverlay })
     const vals = inputValues.split(',').map((v) => v.trim()).filter(Boolean)
-    if (inputName && vals.length) out.push({ name: `input.${inputName}`, values: vals })
+    if (vary === 'input' && inputName && vals.length) out.push({ name: `input.${inputName}`, values: vals })
     return out
   })
-  const note = $derived(matrixNote(dims, 'run'))
+  // Rows count like one more dimension, whose values are the rows.
+  const counted = $derived(vary === 'rows' && rowCount ? [...dims, { name: 'row', values: Array.from({ length: rowCount }, (_, i) => String(i + 1)) }] : dims)
+  const note = $derived(matrixNote(counted, 'run'))
+  // What the rows fill, and the number of runs when environments or scenarios multiply it.
+  const rowsNote = $derived(
+    `${rowCount} ${rowCount === 1 ? 'row' : 'rows'}${columns.length ? ` · fills ${columns.join(', ')}` : ''}${dims.length && rowCount ? ` · ${note.text}` : ''}`,
+  )
 
   // A required input must have a value (or be sent empty) before a check runs, as for Run; the one a matrix varies
   // is given by the matrix itself.
-  const required = $derived(requiredKeys(flowInputs.filter((i) => i.key !== (tool === 'matrix' ? inputName : ''))))
+  const required = $derived(requiredKeys(flowInputs.filter((i) => tool !== 'matrix' || (vary === 'rows' ? !columns.includes(i.key) : i.key !== inputName))))
   const needsValues = $derived(missingInputs(required, values, empty).length > 0)
   const given = () => {
     rememberInputs(node, values, empty)
@@ -161,10 +191,25 @@
     else go()
   }
 
-  const runMatrix = () =>
-    guarded(checkEnvs(byEnv, selectedEnv), `${matrixCells(dims)} ${matrixCells(dims) === 1 ? 'time' : 'times'}`, () =>
-      run(() => FlowService.RunMatrix(node, dims, given()), (v) => (matrix = v)),
+  const runMatrix = (only: number[] = []) => {
+    const times = vary === 'rows' && only.length ? only.length * matrixCells(dims) : matrixCells(counted)
+    return guarded(checkEnvs(byEnv, selectedEnv), `${times} ${times === 1 ? 'time' : 'times'}`, () =>
+      run(() => (vary === 'rows' ? FlowService.RunRows(node, dims, data, only, given()) : FlowService.RunMatrix(node, dims, given())), (v) => (matrix = v)),
     )
+  }
+  async function openRun(id: string) {
+    close()
+    await openRunInInspector(node, id)
+  }
+  async function openCSV() {
+    error = ''
+    try {
+      const text = await FlowService.OpenData()
+      if (text) data = text
+    } catch (e) {
+      error = errorText(e)
+    }
+  }
   const runAccess = () =>
     guarded([selectedEnv], 'once as the owner, then again for each step tried as each other identity', () =>
       run(() => FlowService.CheckAccess(node, owner, others, stepsChosen, given()), (v) => (access = v)),
@@ -199,7 +244,7 @@
     {#snippet badge()}{#if tool === 'drift'}<Hint>{glossary.drift}</Hint>{/if}{/snippet}
     {#if tool === 'matrix'}
       <p class="note">Runs the saved flow once for every combination you pick, one after the other, and shows a grid of passes and failures. Pick at least one thing to vary.</p>
-      <CheckHeader envs={checkEnvs(byEnv, selectedEnv)} selected={selectedEnv} picked={byEnv.length > 0} {protectedEnvs} inputs={flowInputs} skip={inputName ? [inputName] : []} bind:values bind:empty />
+      <CheckHeader envs={checkEnvs(byEnv, selectedEnv)} selected={selectedEnv} picked={byEnv.length > 0} {protectedEnvs} inputs={flowInputs} skip={vary === 'rows' ? columns : inputName ? [inputName] : []} bind:values bind:empty />
       <div class="group"><strong>Environments</strong>
         {#each choices.envs as e}<span class="opt"><Checkbox checked={byEnv.includes(e)} onchange={() => (byEnv = toggle(byEnv, e))}>{e}</Checkbox></span>{/each}
         {#if !choices.envs.length}<span class="muted">none yet</span>{/if}
@@ -208,22 +253,32 @@
         {#each choices.overlays as o}<span class="opt"><Checkbox checked={byOverlay.includes(o)} onchange={() => (byOverlay = toggle(byOverlay, o))}>{o}</Checkbox></span>{/each}
         {#if !choices.overlays.length}<span class="muted">this collection has none</span>{/if}
       </div>
+      <!-- Before: "Run over data…" on a flow with no inputs opened this with no rows and no word about why. -->
+      {#if noRows}<p class="note" role="note">Rows of data fill a flow’s inputs, and this flow has none. Turn on Edit, add one under Inputs in the flow’s settings, use it in a step as <code>{'{{inputs.name}}'}</code>, and save.</p>{/if}
       {#if choices.inputs.length}
-        <div class="group"><strong>An input</strong>
-          <Select bind:value={inputName}><option value="">none</option>{#each choices.inputs as i}<option value={i}>{i}</option>{/each}</Select>
-          {#if inputName}<input placeholder="values, separated by commas" bind:value={inputValues} spellcheck="false" />{/if}
+        <div class="group"><strong>Vary</strong>
+          <Segmented label="What varies" size="sm" items={[{ id: 'input', label: 'One input' }, { id: 'rows', label: 'Rows of inputs' }]} value={vary} onpick={(id) => { vary = id as 'input' | 'rows'; matrix = null }} />
+          {#if vary === 'input'}
+            <Select label="The input that varies" bind:value={inputName}><option value="">none</option>{#each choices.inputs as i}<option value={i}>{i}</option>{/each}</Select>
+            {#if inputName}<input placeholder="values, separated by commas" bind:value={inputValues} spellcheck="false" />{/if}
+          {/if}
         </div>
+        {#if vary === 'rows'}
+          <textarea class="rows" aria-label="Rows of data: the first line names the inputs" bind:value={data} rows="5" spellcheck="false"></textarea>
+        {/if}
       {/if}
       <div class="actions">
         {#if busy}
           <MatrixRunning {node} oncancel={() => FlowService.CancelMatrix(node)} />
         {:else}
-          <span class={note.over ? 'bad' : 'muted'} role={note.over ? 'alert' : undefined}>{note.text}</span>
+          <span class={note.over ? 'bad' : 'muted'} role={note.over ? 'alert' : undefined}>{vary === 'rows' && choices.inputs.length && !note.over ? rowsNote : note.text}</span>
         {/if}
-        <Button variant="primary" disabled={busy || !dims.length || note.over || needsValues} title={needsValues ? 'Give the required inputs a value, or send them empty' : ''} onclick={runMatrix}>{busy ? 'Running…' : 'Run'}</Button>
+        {#if vary === 'rows' && choices.inputs.length}<Button onclick={() => void openCSV()}>Open CSV…</Button>{/if}
+        <Button variant="go" disabled={busy || (vary === 'rows' ? !rowCount : !dims.length) || note.over || needsValues} title={needsValues ? 'Give the required inputs a value, or send them empty' : ''} onclick={() => runMatrix()}>{busy ? 'Running…' : vary === 'rows' ? `Run ${rowCount} ${rowCount === 1 ? 'row' : 'rows'}` : 'Run'}</Button>
         <Button onclick={close}>Close</Button>
       </div>
-      {#if matrix}<MatrixResult {matrix} />
+      {#if matrix?.rows}<RowsResult {matrix} onopen={(id) => void openRun(id)} onrerun={(rows) => void runMatrix(rows)} />
+      {:else if matrix}<MatrixResult {matrix} />
       {/if}
 
     {:else if tool === 'access'}
@@ -337,4 +392,5 @@
   .diff { padding-left: calc(var(--sp-3) + var(--sp-0-5)); }
   code { font: var(--fs-sm) var(--mono); }
   .diagram { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1-5); background: var(--bg); }
+  textarea.rows { box-sizing: border-box; width: 100%; font: var(--fs-sm) var(--mono); resize: vertical; }
 </style>

@@ -23,7 +23,7 @@ func CardsOf(c model.Collection, f model.Flow) map[string]card.Card {
 	var walk func(list []model.Node, loop string)
 	walk = func(list []model.Node, loop string) {
 		for _, n := range list {
-			facts := CardFacts(c, n)
+			facts := CardFacts(c, n, f.PreferVersion)
 			facts.Loop = loop
 			out[n.ID] = card.Summarize(n, facts)
 			inner := loop
@@ -41,11 +41,11 @@ func CardsOf(c model.Collection, f model.Flow) map[string]card.Card {
 
 // CardFacts reads what a step's card shows from outside the step: for a
 // request step the version it will send, for a flow step the flow it runs. A
-// request or flow that cannot be found still gets a card, with its path.
-func CardFacts(c model.Collection, n model.Node) card.Facts {
+// request or flow that cannot be found still gets a card, with its path. prefer is the flow's prefer_version.
+func CardFacts(c model.Collection, n model.Node, prefer string) card.Facts {
 	switch {
 	case n.Request != nil:
-		return requestFacts(c, n)
+		return requestFacts(c, n, prefer)
 	case n.Subflow != nil:
 		return flowFacts(c, n.Subflow.Flow)
 	}
@@ -78,21 +78,21 @@ func flowFacts(c model.Collection, ref model.Ref) card.Facts {
 	return card.Facts{Target: ref.Path}
 }
 
-func requestFacts(c model.Collection, n model.Node) card.Facts {
-	f := requestVersionFacts(c, n)
+func requestFacts(c model.Collection, n model.Node, prefer string) card.Facts {
+	f := requestVersionFacts(c, n, prefer)
 	if len(n.Request.Outcomes) > 0 {
 		f.Outcomes = outcomeFactsOf(n.Request.Outcomes) // the step's own list wins over the request's
 	}
 	return f
 }
 
-func requestVersionFacts(c model.Collection, n model.Node) card.Facts {
+func requestVersionFacts(c model.Collection, n model.Node, prefer string) card.Facts {
 	ref := n.Request.Request
 	for _, r := range c.Requests {
 		if !sameRequest(r, ref) {
 			continue
 		}
-		v, ok := versionFor(r, n.Request.Version)
+		v, ok := versionFor(r, n.Request.Version, prefer)
 		if !ok {
 			return card.Facts{Kind: "http", Target: r.Path}
 		}
@@ -115,9 +115,10 @@ func expectText(s string) string {
 	return e.String()
 }
 
-// versionFor is the version a step pins, else the request's default, else its first.
-func versionFor(r model.Request, label string) (model.RequestVersion, bool) {
-	for _, want := range []string{label, r.Default} {
+// versionFor is the version a run of the step sends: the one the step pins, else the one the flow prefers, else the
+// request's default, else its first. Before: a card showed the default's address while the flow ran the preferred one.
+func versionFor(r model.Request, pinned, prefer string) (model.RequestVersion, bool) {
+	for _, want := range []string{pinned, prefer, r.Default} {
 		for _, v := range r.Versions {
 			if want != "" && v.Label == want {
 				return v, true

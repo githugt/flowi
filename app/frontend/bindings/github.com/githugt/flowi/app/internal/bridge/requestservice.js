@@ -103,6 +103,15 @@ export function CancelMatrix(node) {
 }
 
 /**
+ * CancelPastedSend closes the question without sending.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function CancelPastedSend(node) {
+    return $Call.ByID(827162815, node);
+}
+
+/**
  * CaptureAdd adds a message of the person's own after the message with id after (0: at the end), sent as written.
  * @param {string} node
  * @param {number} after
@@ -459,6 +468,15 @@ export function DeleteVersion(node, dropComments) {
  */
 export function DiscardEdit(node) {
     return $Call.ByID(1711372504, node);
+}
+
+/**
+ * DismissPasted closes the offer to save. A send still asks.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function DismissPasted(node) {
+    return $Call.ByID(3436407143, node);
 }
 
 /**
@@ -993,6 +1011,18 @@ export function Response(node) {
 }
 
 /**
+ * RevealPasted is the held values of the request, by name, for the person who asks to see them. It is returned to
+ * that call only, and is never part of a published view.
+ * @param {string} node
+ * @returns {$CancellablePromise<{ [_ in string]?: string }>}
+ */
+export function RevealPasted(node) {
+    return $Call.ByID(4023413522, node).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType26($result);
+    }));
+}
+
+/**
  * Revert reloads the request from disk, dropping edits.
  * @param {string} node
  * @returns {$CancellablePromise<void>}
@@ -1010,7 +1040,7 @@ export function Revert(node) {
  */
 export function RouteChoices(node, outcome) {
     return $Call.ByID(827475457, node, outcome).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType27($result);
+        return $$createType28($result);
     }));
 }
 
@@ -1042,7 +1072,7 @@ export function RouteOutcome(node, outcome, flowNode, $from, to) {
  */
 export function RunMatrix(node, dims) {
     return $Call.ByID(4177743998, node, dims).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType28($result);
+        return $$createType29($result);
     }));
 }
 
@@ -1114,7 +1144,7 @@ export function SaveDroppingComments(node) {
  */
 export function SaveDuplicate(node, placeRow, text) {
     return $Call.ByID(1419861192, node, placeRow, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType30($result);
     }));
 }
 
@@ -1142,6 +1172,18 @@ export function SaveFlowiOverlayText(node, name, text) {
  */
 export function SaveMerged(node, placeRow, text, action) {
     return $Call.ByID(247796459, node, placeRow, text, action);
+}
+
+/**
+ * SavePasted saves the request's held values as secrets of the selected environment; newEnv names the one to make
+ * when none is selected. With send, the request is sent once they are saved.
+ * @param {string} node
+ * @param {string} newEnv
+ * @param {boolean} send
+ * @returns {$CancellablePromise<void>}
+ */
+export function SavePasted(node, newEnv, send) {
+    return $Call.ByID(727356474, node, newEnv, send);
 }
 
 /**
@@ -1189,7 +1231,7 @@ export function SaveToOverlay(node, chosen) {
  */
 export function SavedValues(node) {
     return $Call.ByID(2794581183, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType31($result);
+        return $$createType32($result);
     }));
 }
 
@@ -1200,7 +1242,7 @@ export function SavedValues(node) {
  */
 export function Schemas(node) {
     return $Call.ByID(208416882, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType33($result);
+        return $$createType34($result);
     }));
 }
 
@@ -1237,6 +1279,25 @@ export function Send(node, hooks) {
 }
 
 /**
+ * SendAfter sends the request at producer and, when that passed, the one at node.
+ * @param {string} producer
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function SendAfter(producer, node) {
+    return $Call.ByID(1314728658, producer, node);
+}
+
+/**
+ * SendWithoutSaving sends with the held values, which stay in memory until Flowi closes, and does not ask again.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function SendWithoutSaving(node) {
+    return $Call.ByID(4240479858, node);
+}
+
+/**
  * SendsTo renders the URL (with its query) of request node for the selected environment, the way a send would, but
  * piece by piece and without sending or reading the vault: a secret is the mask, a value nothing gives is marked
  * missing and the rest is still filled in. The engine does the rendering (the one resolver a send uses); this only
@@ -1246,7 +1307,7 @@ export function Send(node, hooks) {
  */
 export function SendsTo(node) {
     return $Call.ByID(3570470080, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType34($result);
+        return $$createType35($result);
     }));
 }
 
@@ -1546,6 +1607,19 @@ export function SetParts(node, parts) {
 }
 
 /**
+ * SetProducerKeep says where the request at node keeps the value name it takes from its response, and answers where it
+ * kept it before, so that can be put back. A request open with unsaved changes gets the change in them; otherwise it is
+ * saved to its file.
+ * @param {string} node
+ * @param {string} name
+ * @param {string} keep
+ * @returns {$CancellablePromise<string>}
+ */
+export function SetProducerKeep(node, name, keep) {
+    return $Call.ByID(1315534701, node, name, keep);
+}
+
+/**
  * SetProtocol moves the message request to another protocol; options the
  * new protocol does not know are dropped.
  * @param {string} node
@@ -1667,7 +1741,7 @@ export function SetVersionDetails(node, name, docs) {
  */
 export function Settings(node) {
     return $Call.ByID(2559697551, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType35($result);
+        return $$createType36($result);
     }));
 }
 
@@ -1711,7 +1785,7 @@ export function ShowStored(node, version, name) {
  */
 export function SpecOrigin(node) {
     return $Call.ByID(255391863, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType36($result);
+        return $$createType37($result);
     }));
 }
 
@@ -1723,7 +1797,7 @@ export function SpecOrigin(node) {
  */
 export function StoredResponses(node) {
     return $Call.ByID(137001887, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType38($result);
+        return $$createType39($result);
     }));
 }
 
@@ -1738,7 +1812,7 @@ export function StoredResponses(node) {
  */
 export function Suggest(node, text, caret) {
     return $Call.ByID(3675986336, node, text, caret).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType39($result);
+        return $$createType40($result);
     }));
 }
 
@@ -1781,7 +1855,7 @@ export function SwitchType(node, id) {
  */
 export function TemplateSpans(node, text) {
     return $Call.ByID(5657029, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType41($result);
+        return $$createType42($result);
     }));
 }
 
@@ -1802,7 +1876,7 @@ export function TestConnection(node) {
  */
 export function TraceChecks(node) {
     return $Call.ByID(152494814, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType42($result);
+        return $$createType43($result);
     }));
 }
 
@@ -1815,7 +1889,7 @@ export function TraceChecks(node) {
  */
 export function TryResult(node) {
     return $Call.ByID(219392538, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType43($result);
+        return $$createType44($result);
     }));
 }
 
@@ -1828,7 +1902,7 @@ export function TryResult(node) {
  */
 export function URLSpans(node, text) {
     return $Call.ByID(4003298604, node, text).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType41($result);
+        return $$createType42($result);
     }));
 }
 
@@ -1845,13 +1919,22 @@ export function UseConnection(node, name) {
 }
 
 /**
+ * UseSavedSecret makes the request read the secret already saved instead of the pasted value.
+ * @param {string} node
+ * @returns {$CancellablePromise<void>}
+ */
+export function UseSavedSecret(node) {
+    return $Call.ByID(3901111424, node);
+}
+
+/**
  * UsedBy runs impact analysis for the request: where it is called from.
  * @param {string} node
  * @returns {$CancellablePromise<$models.UsedByView>}
  */
 export function UsedBy(node) {
     return $Call.ByID(3438422550, node).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType44($result);
+        return $$createType45($result);
     }));
 }
 
@@ -1864,7 +1947,7 @@ export function UsedBy(node) {
  */
 export function VariableCard(expr) {
     return $Call.ByID(947929308, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType45($result);
+        return $$createType46($result);
     }));
 }
 
@@ -1877,7 +1960,7 @@ export function VariableCard(expr) {
  */
 export function VariableHint(expr) {
     return $Call.ByID(1651662155, expr).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType46($result);
+        return $$createType47($result);
     }));
 }
 
@@ -1908,24 +1991,25 @@ const $$createType22 = $Create.Array($$createType21);
 const $$createType23 = $models.OverlayPreviewView.createFrom;
 const $$createType24 = $models.ResponseView.createFrom;
 const $$createType25 = $Create.Nullable($$createType24);
-const $$createType26 = $models.RouteChoiceView.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = $models.MatrixView.createFrom;
-const $$createType29 = $models.SaveDupView.createFrom;
-const $$createType30 = $models.SavedValueView.createFrom;
-const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = $models.SchemaView.createFrom;
-const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = $models.SendsToView.createFrom;
-const $$createType35 = $models.RequestSettingsView.createFrom;
-const $$createType36 = $models.SpecOriginView.createFrom;
-const $$createType37 = $models.StoredView.createFrom;
-const $$createType38 = $Create.Array($$createType37);
-const $$createType39 = $models.SuggestView.createFrom;
-const $$createType40 = $models.SpanView.createFrom;
-const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = $models.TraceChecksView.createFrom;
-const $$createType43 = $models.ResultTryView.createFrom;
-const $$createType44 = $models.UsedByView.createFrom;
-const $$createType45 = $models.VarCardView.createFrom;
-const $$createType46 = $models.VariableHintView.createFrom;
+const $$createType26 = $Create.Map($Create.Any, $Create.Any);
+const $$createType27 = $models.RouteChoiceView.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = $models.MatrixView.createFrom;
+const $$createType30 = $models.SaveDupView.createFrom;
+const $$createType31 = $models.SavedValueView.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = $models.SchemaView.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $models.SendsToView.createFrom;
+const $$createType36 = $models.RequestSettingsView.createFrom;
+const $$createType37 = $models.SpecOriginView.createFrom;
+const $$createType38 = $models.StoredView.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = $models.SuggestView.createFrom;
+const $$createType41 = $models.SpanView.createFrom;
+const $$createType42 = $Create.Array($$createType41);
+const $$createType43 = $models.TraceChecksView.createFrom;
+const $$createType44 = $models.ResultTryView.createFrom;
+const $$createType45 = $models.UsedByView.createFrom;
+const $$createType46 = $models.VarCardView.createFrom;
+const $$createType47 = $models.VariableHintView.createFrom;

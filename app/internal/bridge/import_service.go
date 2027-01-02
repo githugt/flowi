@@ -107,12 +107,14 @@ type ImportView struct {
 	Summary   string           `json:"summary"`
 	Files     []ImportFileView `json:"files"`
 	Items     []ImportItemView `json:"items"`
-	Lossy     []string         `json:"lossy"`
-	Skipped   int              `json:"skipped"`
-	Existing  int              `json:"existing"`
-	CanImport bool             `json:"canImport"`
-	Error     string           `json:"error,omitempty"`
-	Done      string           `json:"done,omitempty"`
+	Lossy     []ImportLossView `json:"lossy"`
+	// SetUp is what the import sets up (or set up) besides requests and flows.
+	SetUp     []ImportSetUpView `json:"setUp"`
+	Skipped   int               `json:"skipped"`
+	Existing  int               `json:"existing"`
+	CanImport bool              `json:"canImport"`
+	Error     string            `json:"error,omitempty"`
+	Done      string            `json:"done,omitempty"`
 	// Notes say what the last import did apart from writing: what it kept because it exists, what it replaced.
 	// Wrote is how many requests, flows and the like it wrote.
 	Notes []string `json:"notes"`
@@ -128,11 +130,27 @@ type ImportView struct {
 	Notice     string          `json:"notice,omitempty"`
 }
 
+// ImportLossView is one line of what did not carry over, with the reports it stands for when it stands for several.
+type ImportLossView struct {
+	Text  string   `json:"text"`
+	Lines []string `json:"lines"`
+}
+
+// ImportSetUpView is one thing an import sets up.
+type ImportSetUpView struct {
+	Label       string `json:"label"` // "Environment", "Auth" or "" for a value
+	Name        string `json:"name"`
+	Text        string `json:"text"`
+	Secret      string `json:"secret"` // a declared secret with no value yet, "" for none
+	Environment string `json:"environment"`
+}
+
 // ImportService is the import wizard.
 type ImportService struct {
 	app   *App
 	vm    *vm.ImportWizard
 	first *firstLoad
+	kept  bool // the values of the finished import are held (keepPasted)
 }
 
 // newImportService builds the service for the import wizard.
@@ -141,10 +159,32 @@ func newImportService(a *App) *ImportService {
 	s.vm.SetScheduler(a.scheduler)
 	sweepPasted(os.TempDir(), stalePasteAge, time.Now())
 	s.vm.OnChange(func() {
+		s.keepPasted()
 		s.first.mark()
 		a.emit("import", s.view())
 	})
 	return s
+}
+
+// keepPasted holds the passwords and tokens of a pasted command once its import wrote something, so the imported
+// request offers to save them. A preview that is cancelled keeps nothing.
+//
+// Before: "Import as new" lost the value the paste had brought.
+func (s *ImportService) keepPasted() {
+	w := s.vm
+	if w.Done() == "" {
+		s.kept = false
+		return
+	}
+	if s.kept || !w.Pasted() || w.Outcome().Wrote == 0 {
+		return
+	}
+	s.kept = true
+	pasted, err := firstPastedRequest(string(w.Kind()), w.Paste())
+	if err != nil {
+		return // a kind whose values are not kept (a document, a recording)
+	}
+	s.app.pasted.Keep(pasted.held, pasted.version, func(model.RequestVersion) {})
 }
 
 // State loads the collections and returns the wizard; changes arrive as the "import" event.
@@ -308,7 +348,7 @@ func (s *ImportService) view() ImportView {
 	w := s.vm
 	v := ImportView{
 		Kinds: []ImportKindView{}, Kind: string(w.Kind()), File: w.File(), Paste: w.Paste(), Collections: []Choice{}, Collection: string(w.Collection()),
-		Files: []ImportFileView{}, Items: []ImportItemView{}, Lossy: nonNil(w.Lossy()), Summary: w.Summary(), Skipped: w.Skipped(),
+		Files: []ImportFileView{}, Items: []ImportItemView{}, Lossy: []ImportLossView{}, SetUp: []ImportSetUpView{}, Summary: w.Summary(), Skipped: w.Skipped(),
 		Existing: w.Existing(), CanImport: w.CanImport(), Error: w.Err(), Done: w.Done(), Detected: w.Detected(), Waiting: w.Waiting(),
 	}
 	v.Pasted = w.Pasted()
@@ -326,6 +366,12 @@ func (s *ImportService) view() ImportView {
 	}
 	for _, c := range w.Choices() {
 		v.Collections = append(v.Collections, Choice{ID: string(c.ID), Label: c.Name, Path: c.Name})
+	}
+	for _, l := range w.Lossy() {
+		v.Lossy = append(v.Lossy, ImportLossView{Text: l.Text, Lines: nonNil(l.Lines)})
+	}
+	for _, u := range w.SetUp() {
+		v.SetUp = append(v.SetUp, ImportSetUpView{Label: u.Label, Name: u.Name, Text: u.Text, Secret: u.Secret, Environment: u.Environment})
 	}
 	for _, r := range w.Rows() {
 		v.Files = append(v.Files, ImportFileView{Rel: r.Rel, Exists: r.Exists, Remove: r.Remove, Kind: string(r.Kind), Name: r.Name, Status: fileStatus(r), ExistingName: r.ExistingName, Verb: r.Verb, Left: r.Left})

@@ -52,6 +52,17 @@
   }
   const pairs = (field: string) => (rows: Pair[]) => FlowService.SetPairs(node, field, rows)
 
+  // What the steps before this one give, offered beside "With". Asked again when the step or its request changes.
+  let earlier = $state<{ label: string; name: string; template: string }[]>([])
+  $effect(() => {
+    const id = step?.id
+    const ref = step?.call?.ref
+    let stale = false
+    earlier = []
+    if (id && ref) FlowService.Earlier(node).then((v) => { if (!stale) earlier = v ?? [] }, () => {})
+    return () => { stale = true }
+  })
+
   const complete = $derived(completeFor(node))
   const vocabulary = (context: string) => vocabularyFor(node, context)
 
@@ -140,6 +151,15 @@
       {#if step.call.ref && !readonly}<span class="open-target">{@render openLink(step.id, step.call.kind)}</span>{/if}
       <span class="label">With</span>
       <PairsEditor rows={step.call.with} onchange={pairs('with')} valueLabel="value (template)" />
+      {#if earlier.length && !readonly}
+        {@const given = step.call.with}
+        <Select label="Pass on an earlier step's value" value="" onchange={(e) => { const v = earlier[Number(e.currentTarget.value)]; e.currentTarget.value = ''; if (v) pairs('with')([...given.filter((p) => p.key), { key: v.name, value: v.template }]) }}>
+          <option value="" disabled>Pick an earlier value…</option>
+          {#each earlier as v, i (v.template)}<option value={i}>{v.label}</option>{/each}
+        </Select>
+      {/if}
+      <!-- Before: nothing here said how an earlier step's value is passed on, and typing {{ suggested nothing. -->
+      {#if step.previous && !readonly}<p class="hint">Pass on an earlier step's value as <code>{`{{nodes.${step.previous}.<name>}}`}</code>.</p>{/if}
       {#if step.call.kind === 'subflow'}
         {@const notes = subflowNotes(step.id, step.call.with.map((p) => p.key), step.call.inputs, step.call.outputs)}
         {#if notes.inputs.length}<p class="hint">Inputs of this flow: {notes.inputs.join(', ')}.</p>{/if}

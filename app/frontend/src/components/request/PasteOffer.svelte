@@ -43,7 +43,7 @@
   const isRequestFile = $derived(offer?.kind.id === 'flowi')
   const note = $derived(offer ? fillNote(app.requests[offer.node]?.current, isRequestFile) : '')
   const canFill = $derived(!!offer?.kind.fills && (offer.http || isRequestFile))
-  // The secrets a credential in the text becomes. The value is not kept, so the user is told where to set it.
+  // The secrets a credential in the text becomes, so the user knows before the fill.
   let secrets = $state<string[]>([])
   $effect(() => {
     const o = offer
@@ -158,8 +158,7 @@
         {#if canFill && note}<p class="muted" data-testid="fill-note">{note}</p>{/if}
         {#if canFill && secrets.length}
           <p class="muted" data-testid="fill-secrets">
-            {secrets.length === 1 ? 'A credential in the text' : `${secrets.length} credentials in the text`} will be replaced by <code>{secrets.join(', ')}</code>. The value is not kept: set it in
-            <Button type="button" variant="ghost" small onclick={() => { close(); app.openScreen('screen:secrets', 'Secrets') }}>Secrets</Button> after the fill.
+            {secrets.length === 1 ? 'A credential in the text' : `${secrets.length} credentials in the text`} is not written to the request, which reads <code>{secrets.join(', ')}</code> instead. The fill keeps the value in memory and offers to save it.
           </p>
         {/if}
         <div class="text"><Code text={excerpt} lang={excerptLang} /></div>

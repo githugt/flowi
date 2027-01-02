@@ -20,6 +20,7 @@
   import { buildFileTree } from '$lib/tree/filetree'
   import { ui } from '$lib/app/ui.svelte'
   import { app } from '$lib/app/app.svelte'
+  import { askSecret } from '$lib/secrets/ask.svelte'
   import { DEFAULT_EXISTING, EXISTING_CHOICES, kindMarks } from '$lib/collection/importkinds'
   import { allDuplicateOptions, changeCounts, changesExisting, duplicateNote, duplicateOptions, duplicatesByRel, groupFiles, importLabel, previewState, supportingFiles, type ExistingMode, type PreviewEntry } from '$lib/collection/importpreview'
   import { nodeById, collectionRoot, firstOfKind } from '$lib/tree/treewalk'
@@ -32,6 +33,14 @@
   let overlay = $state('')
   let existing = $state(DEFAULT_EXISTING)
   let showItems = $state(true)
+  let opened = $state<string[]>([]) // the grouped reports of what does not carry over that are spread out
+  let valued = $state<string[]>([]) // secrets given a value from the result
+  async function setValue(u: { secret: string; environment: string }) {
+    const choice = await askSecret({ name: u.secret, fixedName: true, forEnv: u.environment, needsValue: true })
+    if (choice?.kind !== 'secret') return
+    valued = [...valued, u.environment + '/' + u.secret]
+    ui.toast(`Stored ${choice.name} in ${(choice.stored ?? [u.environment]).join(', ')}`)
+  }
   let pasteBox = $state<HTMLTextAreaElement>()
   let pasteHint = $state('')
   let boxWanted = $state(false) // the box to paste into, when the clipboard cannot be read
@@ -158,6 +167,29 @@
   })
 </script>
 
+{#snippet setUp(done: boolean)}
+  {#if view?.setUp.length}
+    <div class="banner ok setup">
+      <div>
+        <strong>Set up for you</strong>
+        <ul>
+          {#each view.setUp as u (u.label + u.name)}
+            <li>
+              {#if u.label === 'Environment'}Environment <b>{u.name}</b>: <span class="mono">{u.text}</span>
+              {:else if u.label === 'Auth'}Auth <b>{u.name}</b>: {u.text}
+              {:else}<b class="mono">{u.name}</b>: {u.text}{/if}
+              {#if done && u.secret}
+                {#if valued.includes(u.environment + '/' + u.secret)}<span class="muted">value set</span>
+                {:else}<Button small onclick={() => void setValue(u)}>Set the value</Button>{/if}
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 <!-- On the document, so it runs before the window's "this looks like a document" offer, which then leaves it alone. -->
 <svelte:document onpaste={pasteAnywhere} />
 <svelte:window ondragover={(e) => carriesFiles(e) && e.preventDefault()} ondrop={(e) => carriesFiles(e) && e.preventDefault()} />
@@ -242,9 +274,23 @@
             <Stat value={String(counts.changed)} label="changed" tone="var(--c-amber)" />
             <Stat value={String(counts.same)} label="same" tone="var(--muted)" />
           </div>
+          {@render setUp(false)}
           {#if view.lossy.length}
             <div class="banner warn">
-              <div><strong>What does not carry over</strong><ul>{#each view.lossy as l}<li>{l}</li>{/each}</ul></div>
+              <div>
+                <strong>What does not carry over</strong>
+                <ul>
+                  {#each view.lossy as l (l.text)}
+                    <li>
+                      {l.text}
+                      {#if l.lines.length}
+                        <Button variant="link" small aria-expanded={opened.includes(l.text)} onclick={() => (opened = opened.includes(l.text) ? opened.filter((t) => t !== l.text) : [...opened, l.text])}>{opened.includes(l.text) ? 'Hide' : 'Show'}</Button>
+                        {#if opened.includes(l.text)}<ul>{#each l.lines as line}<li>{line}</li>{/each}</ul>{/if}
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              </div>
             </div>
           {/if}
           {#if duplicates.length > 1}
@@ -269,6 +315,8 @@
                       <b class="sign" style:color={MARK[e.status]?.tone} title={e.note}>{MARK[e.status]?.sign}</b>
                       {#if e.verb}<Verb verb={e.verb} short />{/if}
                       <span class="path mono">{e.path}</span>
+                      <!-- Before: "get-books-id" here was "Get one book" after the import. -->
+                      {#if e.name && e.name !== e.path.split('/').pop()}<span class="called">{e.name}</span>{/if}
                       {#if e.status !== 'new' && e.status !== 'same'}<span class="note {e.tone}">{e.note}</span>{/if}
                     </div>
                     {#if dup}
@@ -326,6 +374,7 @@
               {#if view.notice}<div class="muted">{view.notice}</div>{/if}
             </div>
           </div>
+          {@render setUp(true)}
           <div class="row wrap">
             {#if view.undoable}<Button onclick={() => ImportService.Undo()} title="Put back what was replaced and take away the versions that were added">Undo</Button>{/if}
             <span class="grow"></span>
@@ -352,6 +401,7 @@
   .path { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .note { font-size: var(--fs-sm); color: var(--muted); }
   .note.warn { color: var(--warn); }
+  .called { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
   .dup { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding: 0 var(--sp-1) var(--sp-1-5) var(--sp-5); }
   .dupnote { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--warn); font-size: var(--fs-sm); }
   .item { border-left: 2px solid var(--line); padding: var(--sp-0-5) var(--sp-2-5); margin: var(--sp-1) 0; font-size: var(--fs-sm); }

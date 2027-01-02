@@ -50,6 +50,8 @@
   const starred = $derived(node.kind === 'collection' && app.sidebar.favourites.includes(node.id))
   const starrable = $derived(node.kind === 'collection' && !node.scratch)
   const active = $derived(app.active === node.id)
+  // An open request says its verb itself. Before: a pasted POST stayed "GET" here until it was saved.
+  const verb = $derived(app.requests[node.id]?.verb || node.method)
 
   const markable = $derived(['request', 'flow', 'environment'].includes(node.kind))
   // How the last run or send went, for the items that are open (the others have not run in this window).
@@ -234,7 +236,7 @@
     {#if isFolder}<span class="folder" aria-hidden="true"><Icon name="folder" size="sm" /></span>
     {:else if node.kind === 'collection' && node.scratch}<span class="folder" aria-hidden="true"><Icon name="note" size="sm" /></span>
     {:else if node.kind === 'environment'}<span class="folder" aria-hidden="true"><Icon name="globe" size="sm" /></span>
-    {:else if node.kind === 'request' && node.method}<span class="method"><Verb verb={node.method} short compact /></span>{:else if node.kind === 'flow'}<span class="method"><Verb verb="FLOW" compact /></span>{:else if node.kind === 'broken'}<span class="method"><span class="unmerged" role="img" aria-label="Cannot load"><Icon name="alert" size="xs" /> unmerged</span></span>{/if}
+    {:else if node.kind === 'request' && verb}<span class="method"><Verb {verb} short compact /></span>{:else if node.kind === 'flow'}<span class="method"><Verb verb="FLOW" compact /></span>{:else if node.kind === 'broken'}<span class="method"><span class="unmerged" role="img" aria-label="Cannot load"><Icon name="alert" size="xs" /> unmerged</span></span>{/if}
     <span class="text"><span class="label">{#if query}{#each highlightParts(node.label, query) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{:else}{node.label}{/if}</span>{#if flat && subtitle(node)}<span class="sub">{subtitle(node)}</span>{/if}</span>
     {#if node.status}<StatusIcon mark={node.status} size="xs" />{/if}
     {#if markable && app.isDirty(node.id)}<span class="dirtydot" title="Unsaved changes" role="img" aria-label="Unsaved changes"></span>{/if}

@@ -119,3 +119,15 @@ func TestStepBarsOf_Given_RunsNewestFirst_When_Read_Then_EachStepHasItsRunsOldes
 		t.Fatalf("%v", got)
 	}
 }
+
+// Before: a matrix cell that started last counted as news, and the old "Back to green" came up again.
+func TestNewestCounted(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	runs := []flowi.RunSummary{{Purpose: "matrix", Started: at.Add(time.Hour)}, {Partial: true, Started: at.Add(time.Minute)}, {Status: "passed", Started: at}}
+	if got := NewestCounted(runs); !got.Equal(at) {
+		t.Errorf("newest = %v", got)
+	}
+	if got := NewestCounted(nil); !got.IsZero() {
+		t.Errorf("no runs = %v", got)
+	}
+}

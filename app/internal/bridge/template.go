@@ -3,6 +3,7 @@
 package bridge
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -73,6 +74,7 @@ func (s *RequestService) URLSpans(node, text string) []SpanView {
 	kept := s.keptOf(node)
 	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
+		secrets = append(secrets, s.app.pasted.Held(o.req.Current())...) // a pasted value not saved yet is still a value
 		names := ownNamesOf(o, kept)
 		known := knownWithOwn(vm.NewNameChecker(vars, secrets), names.all())
 		for _, sp := range vm.TokenizeURL(text, known) {
@@ -89,6 +91,7 @@ func (s *RequestService) TemplateSpans(node, text string) []SpanView {
 	kept := s.keptOf(node)
 	s.with(node, func(o *openRequest) {
 		vars, secrets := s.app.workspace.VariableNames()
+		secrets = append(secrets, s.app.pasted.Held(o.req.Current())...)
 		names := ownNamesOf(o, kept)
 		known := knownWithOwn(vm.NewNameChecker(vars, secrets), names.all())
 		for _, sp := range vm.TemplateSpans(text, known) {
@@ -116,6 +119,13 @@ type VariableHintView struct {
 func (s *RequestService) VariableHint(expr string) VariableHintView {
 	h := s.app.workspace.DescribeVariable(expr)
 	out := VariableHintView{Text: h.Text, Known: h.Known, Environment: h.Environment}
+	if name, ok := strings.CutPrefix(strings.TrimSpace(expr), "secret."); ok {
+		held := false
+		s.app.actor.Do(func() { held = s.app.pasted.Value(name) != "" })
+		if held {
+			return VariableHintView{Text: name + " → •••• (pasted, held until Flowi closes, not saved)", Known: true}
+		}
+	}
 	if !h.Known && h.Environment != "" {
 		m := missingVarOf(strings.TrimSpace(expr))
 		out.Name, out.Secret = m.Name, m.Secret
@@ -274,6 +284,42 @@ func (s *FlowService) ExpressionNames(node string) []SuggestionView {
 		out = append(out, SuggestionView{Insert: c.Text, Detail: c.Detail})
 	}
 	return out
+}
+
+// EarlierValueView is a value an earlier step gives, for the With list.
+type EarlierValueView struct {
+	Label    string `json:"label"`    // "token, from login", "body.data.id, from login"
+	Name     string `json:"name"`     // what the row is called when picked
+	Template string `json:"template"` // what reads it
+}
+
+// Earlier lists the values the steps before the selected one give: what their requests extract and the fields their
+// responses are known to hold. It calls the library, so not on the actor.
+//
+// Before: passing a value on meant knowing how to write {{nodes.<step>.<name>}}; typing {{ in With offered nothing.
+func (s *FlowService) Earlier(node string) []EarlierValueView {
+	out := []EarlierValueView{}
+	l, found := s.lookupFor(node)
+	if !found {
+		return out
+	}
+	for _, c := range s.resolve(l) {
+		if v, ok := earlierValue(c); ok {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// earlierValue reads one completion as a value to pass on: nodes.<step>.<name> or deeper. What every step has (its
+// status, headers, body and time) is left out, as it is seldom what a request is given.
+func earlierValue(c flowi.Completion) (EarlierValueView, bool) {
+	parts := strings.Split(c.Text, ".")
+	if len(parts) < 3 || parts[0] != "nodes" || (len(parts) == 3 && (strings.HasSuffix(c.Detail, " output"))) {
+		return EarlierValueView{}, false
+	}
+	// The label keeps the whole path: a response can hold "token" where the request also extracts one.
+	return EarlierValueView{Label: fmt.Sprintf("%s, from %s", strings.Join(parts[2:], "."), parts[1]), Name: parts[len(parts)-1], Template: "{{" + c.Text + "}}"}, true
 }
 
 // plainName is a name that can follow a dot in an expression.

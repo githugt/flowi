@@ -308,6 +308,9 @@ func (iw *ImportWizard) SetCollection(id model.ID) { iw.SetTarget(id, "") }
 // it is not there yet.
 func (iw *ImportWizard) SetTarget(id model.ID, folder string) {
 	iw.choose(func() { iw.collection, iw.into = id, strings.Trim(folder, "/") })
+	if !slices.ContainsFunc(iw.choices, func(c CollectionChoice) bool { return c.ID == id }) {
+		iw.Load() // one made just now, in the chooser. Before: the screen and its result called it by its id
+	}
 }
 
 // Folder is the folder of the collection the import goes into, "" for the top.
@@ -650,17 +653,51 @@ func (iw *ImportWizard) Existing() int {
 	return n
 }
 
-// Lossy are the preview's reports of what did not carry over.
-func (iw *ImportWizard) Lossy() []string {
+// ImportLoss is one line of what did not carry over, with the reports it stands for when it stands for several.
+type ImportLoss struct {
+	Text  string
+	Lines []string
+}
+
+// Lossy are the preview's reports of what did not carry over, reports of one kind in one line.
+//
+// Before: one line for each operation without an operationId buried the report that mattered.
+func (iw *ImportWizard) Lossy() []ImportLoss {
 	if iw.plan == nil {
 		return nil
 	}
-	var out []string
+	var codes []diag.Code
+	byCode := map[diag.Code][]string{}
 	for _, d := range iw.plan.Diags {
 		msg, _ := diag.English().Message(d)
-		out = append(out, msg)
+		if _, seen := byCode[d.Code]; !seen {
+			codes = append(codes, d.Code)
+		}
+		byCode[d.Code] = append(byCode[d.Code], msg)
+	}
+	var out []ImportLoss
+	for _, code := range codes {
+		lines := byCode[code]
+		switch {
+		case code == diag.CodeImportNoOpID && len(lines) > 1:
+			out = append(out, ImportLoss{Text: fmt.Sprintf("%d operations have no operationId and are named from their path", len(lines)), Lines: lines})
+		case len(lines) > 3:
+			out = append(out, ImportLoss{Text: fmt.Sprintf("%s (and %d more like it)", lines[0], len(lines)-1), Lines: lines})
+		default:
+			for _, l := range lines {
+				out = append(out, ImportLoss{Text: l})
+			}
+		}
 	}
 	return out
+}
+
+// SetUp is what the previewed import sets up besides requests and flows, or what the finished one did.
+func (iw *ImportWizard) SetUp() []flowi.ImportSetUp {
+	if iw.plan == nil {
+		return iw.outcome.SetUp
+	}
+	return iw.plan.SetUp
 }
 
 // Summary counts what the previewed import makes: its requests and flows, then what else it writes.
@@ -761,6 +798,7 @@ func (iw *ImportWizard) Import(existing ExistingFiles, partial bool) {
 			return
 		}
 		iw.outcome = describeReport(a.report, iw.targetName(plan.Collection, plan.Into))
+		iw.outcome.SetUp = plan.SetUp
 		iw.applied, iw.appliedColl, iw.notice = a.report.Applied, plan.Collection, ""
 		iw.done = iw.outcome.Headline
 		iw.plan = nil // what was previewed has been dealt with: the screen shows what happened, not the plan again
@@ -787,6 +825,8 @@ func (iw *ImportWizard) targetName(id model.ID, folder string) string {
 // ImportOutcome is what an import did, for the screen: a headline, and a note for everything that was not simply
 // written (a file kept because it exists, one replaced, one already the same).
 type ImportOutcome struct {
+	// SetUp is what it set up besides requests and flows (the preview's list).
+	SetUp    []flowi.ImportSetUp
 	Headline string
 	// Notes are what the person should look at: a file kept because it exists, one replaced, one removed. Details are
 	// what happened as a matter of course (a copy of the document kept for updates).

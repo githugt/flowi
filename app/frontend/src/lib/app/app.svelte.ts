@@ -88,6 +88,8 @@ class AppState {
   envs = $state<Record<string, EnvView>>({})
   /** What is unresolved in each environment, by tree row ("e:" + file); the sidebar's Environments show it. */
   envIssues = $state<Record<string, number>>({})
+  /** Which collections each environment is for, by name; an environment that serves them all is not in it. */
+  envFor = $state<Record<string, string>>({})
   #envIssuesAsked = 0
   hooks = $state<Record<string, HooksView>>({})
   settings = $state<SettingsView | null>(null)
@@ -177,8 +179,11 @@ class AppState {
       const states = (await EnvironmentService.States())
       if (asked !== this.#envIssuesAsked) return
       const next: Record<string, number> = {}
-      for (const s of states) if (s.issues.length) next['e:' + s.file] = s.issues.length
+      for (const s of states) if (s.issues.length) next['e:' + s.file] = s.count || s.issues.length
       if (!sameData(this.envIssues, next)) this.envIssues = next
+      const serves: Record<string, string> = {}
+      for (const s of states) if (s.for?.length) serves[s.name] = s.for.join(', ')
+      if (!sameData(this.envFor, serves)) this.envFor = serves
     } catch {
       // The sidebar shows no count rather than a wrong one; the hover card and the Secrets screen say what is wrong.
     }
@@ -405,6 +410,9 @@ class AppState {
     if (action === 'show-run-inspector') return void this.showFooterTab('inspector', 'flow', 'Open a flow first: the run inspector shows what its last run did.')
     if (action === 'show-results') return void this.showFooterTab('results', 'request', 'Open a request first: Results show what its checks, extractions and outcomes do with its response.')
     // The palette's Send runs the flow when a flow is in front; Run flow says so without a request to send.
+    // The other ways to run the flow in front: a load test, a schedule, once for each row of data.
+    if (action === 'load-test' || action === 'schedule-flow') return void (this.flows[this.active] ? this.openRunner(this.active, action === 'load-test' ? 'load' : 'schedule') : ui.toast('Open a flow first.'))
+    if (action === 'run-over-data') return void (this.flows[this.active] ? emit('run-over-data') : ui.toast('Open a flow first.'))
     if (action === 'run-flow') return void (this.flows[this.active] ? emit('run') : ui.toast('Open a flow first: Run flow runs the one in front.'))
     if (action === 'send') return void (this.flows[this.active] ? emit('run') : emit('send'))
     if (action.startsWith('panel:')) return void emit('panel', action.slice('panel:'.length))
@@ -1024,6 +1032,7 @@ class AppState {
       theme: String(themeField?.value ?? ''),
       canSend: !!this.requests[this.active],
       canInspect: !!this.flows[this.active],
+      flowName: this.tabs.find((t) => t.node === this.active)?.label,
       selectEnvironment: (n) => void this.selectEnvironment(n),
       setTheme: (n) => void SettingsService.Set('appearance.theme', n),
       hideSensitive: !!this.settings?.appearance.hideSensitive,

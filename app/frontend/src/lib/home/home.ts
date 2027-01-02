@@ -144,7 +144,7 @@ export function foldRepeats(entries: JournalEntry[]): JournalRow[] {
   const out: JournalRow[] = []
   for (const e of entries) {
     const last = out[out.length - 1]
-    if (last && last.kind === e.kind && (e.kind === 'flow' || !e.run) && e.level === 'ok' && !e.reason && last.node === e.node && last.status === e.status && last.level === 'ok' && !last.reason) {
+    if (last && last.kind === e.kind && (e.kind === 'flow' || !e.run) && e.level === 'ok' && !e.reason && last.node === e.node && last.where === e.where && last.status === e.status && last.level === 'ok' && !last.reason) {
       last.count++
       last.since = e.time
     } else out.push({ ...e, count: 1, since: e.time })

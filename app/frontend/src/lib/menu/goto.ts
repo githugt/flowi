@@ -71,6 +71,11 @@ export function gotoEntries(roots: TreeNode[] = []): FindEntry[] {
     entry('action:show-run-inspector', 'Run inspector', 'What the last run of the open flow did, step by step, against the last run that passed', 'run inspector flow run steps failed diff compare green last run debug', 'search', { action: 'show-run-inspector' }),
     entry('action:show-results', 'Results', 'What the open request\'s checks, extractions and outcomes do with its response', 'results checks extract extraction outcomes assert routes response', 'checks', { action: 'show-results' }),
     entry('action:review-changes', 'Review changes', 'What differs from the last commit, and what it affects', 'git diff uncommitted changed changes review commit', 'save', { action: 'review-changes' }),
+    // The other ways to run the open flow. Before: "load" and "ci" found nothing here.
+    entry('action:load-test', 'Load test', 'Run the open flow with many users at once', 'load performance stress benchmark users throughput', 'bolt', { action: 'load-test' }),
+    entry('action:run-in-ci', 'Run in CI…', 'The command, the job file and the secrets a pipeline needs', 'ci pipeline github actions gitlab junit build automation', 'play', { action: 'run-in-ci' }),
+    // Before: "help" found only the shortcuts, and nothing in the window led to the AI assistant support.
+    entry('action:docs', 'Documentation', 'Help for variables, checks, flows and AI assistants (MCP). Opens in your browser', 'help docs manual guide how to mcp ai assistant claude agent skills', 'docs', { action: 'docs' }),
     entry('action:shortcuts', 'Keyboard shortcuts', 'The keys for the window, the tabs and the canvas', 'keys hotkeys help cheat sheet', 'search', { action: 'shortcuts' }),
   ]
   const collections = roots

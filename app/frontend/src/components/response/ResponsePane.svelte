@@ -438,7 +438,7 @@
       done: async (name) => {
         try {
           await RequestService.ExtractAsVariable(view.node, name, path)
-          ui.toast(`${name} is extracted from ${path}; the request is saved.`)
+          ui.toast(`${name} is extracted from ${path}; the request is saved. Send it, and other requests can read {{${name}}}.`)
         } catch (e) {
           ui.toast(errorText(e), 'error')
         }
@@ -468,7 +468,7 @@
   async function copyReport() {
     try {
       const report = await RequestService.BugReport(view.node)
-      await copy(report.text, 'for a bug report', bugReportNote(report.masked))
+      await copy(report.text, 'for a bug report', bugReportNote(report.masked), false, { label: 'Show what was copied', run: () => (ui.copied = report.text) })
     } catch (e) {
       ui.toast(errorText(e), 'error')
     }
@@ -826,7 +826,12 @@
             <span class="results">
               {#if view.kind === 'http'}
                 {@const figure = checksFigure(chip)}
+                <!-- A check written in a hook is a check: Before, a send it failed said "Checks none" beside "assertion failed". -->
+                {#if figure === 'None' && hookFailed > 0}
+                  <Button small variant="ghost" title="A check in this request's hooks did not pass: open Hooks to see which" onclick={() => (pickedTab = 'pipeline')}><span class="cdot bad" aria-hidden="true"></span><span class="k">Checks</span> <b class="num bad">{hookFailed} failed in Hooks</b></Button>
+                {:else}
                 <Button small variant="ghost" pressed={footerDock.open === 'results'} aria-label="Results: {chip.text}" title={figure === 'None' ? 'This request has no checks yet: open the panel at the foot of the window to add some' : 'What the checks, extractions and outcome rules do with this response, tried without sending: open them in the panel at the foot of the window'} onclick={() => toggleFooterTab('results')}><span class="cdot {chip.tone}" class:none={figure === 'None'} aria-hidden="true"></span><span class="k">Checks</span> <b class="num {chip.tone}" class:none={figure === 'None'}>{figure === 'None' ? 'none' : figure}</b></Button>
+                {/if}
               {/if}
               {#if tally && view.kind !== 'http'}
                 {#if onchecks}<Button small variant="ghost" title="How many of this request's checks passed: open them" onclick={onchecks}><span class="k">Checks</span> <b class="num" class:ok={tally.ok} class:bad={!tally.ok}><Mark g={`${tally.ok ? '✓' : '✗'} ${tally.text}`} /></b></Button>
@@ -1022,7 +1027,11 @@
       <div class="body"><BodyMedia {r} onsave={saveBody} /></div>
     {:else if tab === 'received' && (tree || prettyShown)}
       {#if prettyShown}
-        <div class="body well pretty" class:arrive={settling}><Code text={prettyText ?? ''} lang="json" {found} at={hitAt} /></div>
+        <div class="body well pretty" class:arrive={settling}>
+          <!-- Before: Pretty, the usual view, ignored a click and nothing said Tree takes it. -->
+          {#if !valueHint.seen}<p class="legend hint">To check a value or take it into a variable, <Button small variant="link" onclick={() => (chosenFormat = 'tree')}>open Tree</Button> and click it.</p>{/if}
+          <Code text={prettyText ?? ''} lang="json" {found} at={hitAt} />
+        </div>
       {:else}
       <div class="body well mono" class:arrive={settling} role="tree" aria-label="Response body" tabindex="-1" bind:this={bodyEl} onkeydown={treeKey} onscroll={(e) => setNodeUi(view.node, { respScroll: e.currentTarget.scrollTop })}>
         {#key fold.epoch}
@@ -1174,7 +1183,9 @@
   /* The rows above the body (notes, the header, a comparison, redirects) share 40% of the pane and scroll inside it. */
   .chrome { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
   .chrome > * { flex: none; }
-  .note { font-size: var(--fs-sm); max-height: 30%; overflow: auto; }
+  /* The rows keep their height and .chrome scrolls them. Before: they shrank, and the notes were cut mid-line. */
+  .chrome > :global(*) { flex-shrink: 0; }
+  .note { font-size: var(--fs-sm); max-height: 12em; overflow: auto; }
   .note summary { color: var(--muted); cursor: default; }
   .note .err { white-space: pre-wrap; }
   /* Flush with the pane's top, as tall as the request's tab bar beside it, so the two line up. */

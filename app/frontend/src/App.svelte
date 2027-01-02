@@ -591,7 +591,7 @@
 <Footer {hub} />
 </div>
 {#if envPicker && app.tree}
-  <EnvPicker x={envPicker.x} y={envPicker.y} names={app.tree.environments} colours={app.tree.envColours ?? {}} selected={app.tree.selected} pinned={app.envPins[app.activeCollection] ?? ''} collection={app.activeCollectionLabel}
+  <EnvPicker x={envPicker.x} y={envPicker.y} names={app.tree.environments} serves={app.envFor} colours={app.tree.envColours ?? {}} selected={app.tree.selected} pinned={app.envPins[app.activeCollection] ?? ''} collection={app.activeCollectionLabel}
     onselect={(n) => app.selectEnvironment(n)} onopen={openEnvironment} onpin={(n) => app.pinEnvironment(n)} onunpin={() => app.unpinEnvironment()} onnew={promptNewEnvironment}
     onmanage={() => app.openScreen('screen:envmanage', 'Manage environments')} oncompare={() => app.openScreen('screen:envcompare', 'Compare environments')} onclose={() => (envPicker = null)} />
 {/if}

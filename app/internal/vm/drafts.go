@@ -3,7 +3,9 @@
 package vm
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -306,6 +308,34 @@ func (ws *Workspace) CreateEnvironment(name string, open func(nodeID string), fa
 	ws.create(func() (string, error) {
 		file, err := ws.b.NewEnvironment(name)
 		return "e:" + file, err
+	}, open, fail)
+}
+
+// DuplicateEnvironment makes another environment called name, like the one in file: its variables, their kinds, its
+// colour, its base and its groups. A secret's value is kept in the vault under the environment's name, so the copy
+// declares the secret and has no value for it.
+//
+// Before: a staging environment was typed in again, one variable at a time.
+func (ws *Workspace) DuplicateEnvironment(file, name string, open func(nodeID string), fail func(error)) {
+	ws.create(func() (string, error) {
+		envs := ws.b.Environments()
+		from := slices.IndexFunc(envs, func(e model.Environment) bool { return e.File == file })
+		if from < 0 {
+			return "", errors.New("that environment is no longer there")
+		}
+		made, err := ws.b.NewEnvironment(name)
+		if err != nil {
+			return "", err
+		}
+		copied := model.Environment{Meta: model.Meta{Name: name}, File: made}
+		envsNow := ws.b.Environments()
+		if i := slices.IndexFunc(envsNow, func(e model.Environment) bool { return e.File == made }); i >= 0 {
+			copied = envsNow[i] // keeps the id it was given
+		}
+		src := envs[from]
+		copied.Colour, copied.Protected, copied.Extends, copied.Groups = src.Colour, src.Protected, src.Extends, slices.Clone(src.Groups)
+		copied.Vars = slices.Clone(src.Vars)
+		return "e:" + made, ws.b.SaveEnvironment(copied, false)
 	}, open, fail)
 }
 

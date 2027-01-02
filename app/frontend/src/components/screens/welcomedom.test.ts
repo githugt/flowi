@@ -112,16 +112,17 @@ describe('the Welcome screen: the first request', () => {
     expect(box.value).toBe('just some words')
   })
 
-  it('Given a curl command with a credential When it is made a request Then a toast names the secret that was left out, not its value', async () => {
-    fake.answer('WorkspaceService.NewScratchFrom', () => ['token'])
+  // Before: a toast said to set the secret by hand; the request now offers to save the pasted value (PastedBar).
+  it('Given a curl command with a credential When it is made a request Then no toast repeats it and the box is cleared', async () => {
+    fake.answer('WorkspaceService.NewScratchFrom', () => ['{{secret.authorization}}'])
     render(WelcomeScreen)
     const box = (await screen.findByLabelText('Send your first request')) as HTMLInputElement
 
     await fireEvent.input(box, { target: { value: "curl -H 'Authorization: Bearer pw-1234567' https://api.example.test/orders" } })
     await fireEvent.keyDown(box, { key: 'Enter' })
 
-    await waitFor(() => expect(ui.toasts.map((t) => t.text)).toContain('A credential in the text was left out. Set token in Secrets.'))
-    expect(ui.toasts.some((t) => t.text.includes('pw-1234567'))).toBe(false)
+    await waitFor(() => expect(box.value).toBe(''))
+    expect(ui.toasts).toEqual([])
   })
 
   it('Given Go cannot make the request When Enter is pressed Then the failure is shown and what was typed stays', async () => {

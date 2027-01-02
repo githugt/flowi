@@ -33,6 +33,8 @@ type SendOptions struct {
 	Hooks         string // HooksAll (default), HooksNone, HooksSkipPre, HooksSkipPost
 	Seed          string // empty: random
 	Save          string // empty: the responses.save setting; none | last | per-status
+	// Then, when set, runs on the UI goroutine after a send that started is over; passed says whether it passed.
+	Then func(passed bool)
 }
 
 // Exchange is one finished send.
@@ -242,7 +244,7 @@ func (s *Send) Send(req *Request, o SendOptions) {
 		} else {
 			opts.Overlay = overlay
 		}
-		s.start(req.Target(), opts, trace, checks, extracts)
+		s.start(req.Target(), opts, trace, checks, extracts, o.Then)
 	})
 }
 
@@ -280,7 +282,7 @@ func HookControlOf(mode string) model.HookControl {
 
 // start runs the send on the worker: events go to the run log as they
 // arrive, the result to history.
-func (s *Send) start(t flowi.RequestTarget, opts flowi.SendOptions, trace *Trace, checks, extracts []string) {
+func (s *Send) start(t flowi.RequestTarget, opts flowi.SendOptions, trace *Trace, checks, extracts []string, then func(passed bool)) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.flights[t] = &flight{cancel: cancel, trace: trace}
 	s.trace, s.traceFor = trace, t
@@ -289,6 +291,9 @@ func (s *Send) start(t flowi.RequestTarget, opts flowi.SendOptions, trace *Trace
 	Run(s.w, func() sendOutcome { return s.run(ctx, t, opts, trace) }, func(o sendOutcome) {
 		cancel()
 		s.finish(t, opts, checks, extracts, trace, o)
+		if then != nil {
+			then(o.err == nil && o.result.Status == engine.StatusPassed)
+		}
 	})
 }
 
@@ -337,6 +342,10 @@ func (s *Send) finish(t flowi.RequestTarget, opts flowi.SendOptions, checks, ext
 		s.log.Add("✗ " + msg)
 		s.changed()
 		return
+	}
+	// The history says which environment each send was in; a record only carried it once its response was saved.
+	if rec := o.result.Record; rec != nil && rec.Env == "" {
+		rec.Env = opts.Env
 	}
 	ex := s.history.Add(t, opts.Version, o.result, checks, extracts...)
 	s.last = &ex

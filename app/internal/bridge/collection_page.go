@@ -158,6 +158,8 @@ type PageEndpoint struct {
 	// Checkable says a drift check can send it and compare the response: an HTTP or GraphQL request that is not a
 	// subscription. Messages, gRPC calls and queries of data have no response schema to compare with.
 	Checkable bool `json:"checkable"`
+	// Assertions are the lines its default version asserts of the response, as written.
+	Assertions []string `json:"assertions"`
 }
 
 // PageState answers "is it healthy?".
@@ -394,6 +396,19 @@ func graphqlRequestCount(c model.Collection) int {
 	return n
 }
 
+// requestsWithAssertions counts the requests whose default version asserts something of its response.
+//
+// Before: nothing listed which requests are checked, short of opening each.
+func requestsWithAssertions(c model.Collection) int {
+	n := 0
+	for _, r := range c.Requests {
+		if len(r.Versions) > 0 && len(r.Versions[analysis.DefaultVersion(r)].Assert) > 0 {
+			n++
+		}
+	}
+	return n
+}
+
 func pageAboutOf(in pageInput) PageAbout {
 	c := in.Collection
 	a := PageAbout{Name: c.Manifest.Name, Description: c.Manifest.Description, Documents: documentsOf(in)}
@@ -401,8 +416,9 @@ func pageAboutOf(in pageInput) PageAbout {
 		{"Requests", len(c.Requests)},
 		{"Flows", len(c.Flows)},
 		{"Documented operations", len(in.Coverage.Operations)},
-		{"Folders", len(c.Folders)},
+		{"Folders", vm.FolderCount(c)},
 		{"Environments", len(c.Environments)},
+		{"Requests with assertions", requestsWithAssertions(c)},
 	}
 	a.NotIncluded = notIncluded(versionsByFamily(c))
 	return a
@@ -538,7 +554,7 @@ func pageEndpointsOf(in pageInput) []PageEndpoint {
 	for _, r := range c.Requests {
 		e := PageEndpoint{
 			Node: "r:" + string(c.Manifest.ID) + ":" + string(r.ID), Path: r.Path, Name: r.Name, Summary: r.Description,
-			Tags: nonNil(c.RequestTags(r)), Operation: r.Operation, Versions: []string{}, Used: []string{}, Statuses: []StatusView{},
+			Tags: nonNil(c.RequestTags(r)), Operation: r.Operation, Versions: []string{}, Used: []string{}, Statuses: []StatusView{}, Assertions: []string{},
 			Folder: pageFolder(r.Path), Where: r.Path, Impact: impact[r.Path], Drift: drift[r.Path],
 		}
 		for _, v := range r.Versions {
@@ -548,6 +564,7 @@ func pageEndpointsOf(in pageInput) []PageEndpoint {
 			v := r.Versions[analysis.DefaultVersion(r)]
 			e.Verb = vm.Verb(v)
 			e.Writes, _ = flowi.WritesOf(v)
+			e.Assertions = append(e.Assertions, v.Assert...)
 			e.Checkable = v.Family().OverHTTP() && !v.IsSubscription()
 			if e.Summary == "" {
 				e.Summary = firstLine(v.Docs)

@@ -334,7 +334,7 @@
     </nav>
 
     <div class="right">
-      <div class="rtabs"><Tabs bare items={[{ id: 'recipe', label: 'Recipe' }, { id: 'file', label: 'Flow file' }]} active={tab} onpick={(id) => (tab = id)} label="Preview" /></div>
+      <div class="rtabs"><Tabs bare items={[{ id: 'recipe', label: 'Recipe' }, { id: 'file', label: 'Flow code' }]} active={tab} onpick={(id) => (tab = id)} label="Preview" /></div>
       <div class="rbody">
         {#if failed}<p class="alert fail" role="alert">{failed}</p>{/if}
         {#if !plan}
@@ -345,7 +345,8 @@
           {/if}
         {:else if tab === 'file'}
           <Code text={plan.source} lang="yaml" />
-          <p class="muted fine fileabout">Written to <code>{plan.file}</code> in {plan.collectionName}, a plain file you review in git like the rest. The values a step takes from an earlier one are its <code>with</code> entries.</p>
+          <!-- Before: the tab was "Flow file", and the file written looked nothing like it. -->
+          <p class="muted fine fileabout">This is the flow as the Code view edits it. It is saved as an Arazzo document to <code>{plan.file}</code> in {plan.collectionName}, which you review in git like the rest. The values a step takes from an earlier one are its <code>with</code> entries.</p>
         {:else}
           {#if plan.chain.checks.length || plan.chain.triggers.length || runs.length > 1 || covers.length > 1}
             <section class="shape" aria-label="Shape of the flow">

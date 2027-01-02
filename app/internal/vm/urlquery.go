@@ -56,6 +56,19 @@ func SplitURL(text string, old []model.KeyValue) (string, []model.KeyValue) {
 	return text[:at], append(query, switchedOff(old, query)...)
 }
 
+// PlusNote says how a + in a query value goes out, "" when no value has one. A + is kept as a plus (see SplitURL),
+// which a URL copied from a browser means as a space.
+//
+// Before: "web+app" typed or pasted in the address was sent as "web%2Bapp" with nothing to say why.
+func PlusNote(query []model.KeyValue) string {
+	if !slices.ContainsFunc(query, func(q model.KeyValue) bool {
+		return q.Key != "" && !q.Disabled && template.IndexOutside(q.Value, '+') >= 0
+	}) {
+		return ""
+	}
+	return "A + is sent as a plus sign (%2B). If you mean a space, type a space."
+}
+
 // pairsOf is the parameters of a query string, as written.
 func pairsOf(query string) []model.KeyValue {
 	var out []model.KeyValue

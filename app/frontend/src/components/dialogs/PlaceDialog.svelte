@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import Field from '../ui/Field.svelte'
   import { listKeyTarget } from '$lib/keys/listkeys'
   import { contains } from '$lib/format/fold'
@@ -28,16 +29,21 @@
   let madeBox = $state<HTMLInputElement>()
 
   const d = $derived(ui.place)
+  // Set up when the dialog is asked for, and only then. Before: it also ran when the sidebar's tree changed, so making a
+  // collection here put the suggested name back over the one typed.
   $effect(() => {
-    if (!d) return
-    query = ''
-    chosen = ''
-    making = d.make ?? null
-    madeName = ''
-    name = d.name?.initial ?? ''
-    protocol = d.protocols?.[0]?.id ?? ''
-    load(d.row ?? app.tree?.selected ?? '')
-    queueMicrotask(() => (nameBox ?? filter)?.select())
+    const asked = d
+    if (!asked) return
+    untrack(() => {
+      query = ''
+      chosen = ''
+      making = asked.make ?? null
+      madeName = ''
+      name = asked.name?.initial ?? ''
+      protocol = asked.protocols?.[0]?.id ?? ''
+      load(asked.row ?? app.tree?.selected ?? '')
+      queueMicrotask(() => (nameBox ?? filter)?.select())
+    })
   })
 
   const targets = $derived(d?.collectionsOnly ? all.filter((t) => t.depth === 0) : all)

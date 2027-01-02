@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest'
 import editor from './EnvEditor.svelte?raw'
 
 describe('share environment wiring', () => {
-  it('should offer Share with… beside Save, disabled while there are unsaved edits', () => {
+  it('should offer Share with… beside Save', () => {
     // Before: environments could be imported from a collection but never exported to one.
     expect(editor).toContain('>Share with…</Button>')
-    expect(editor).toContain('disabled={view.dirty || !view.onDisk}')
   })
 
   it('should list the mounted collections and ask before replacing a file', () => {

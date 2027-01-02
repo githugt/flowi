@@ -171,7 +171,11 @@
     <div class="cols"><p class="muted wait" role="status">{runner.failed ? '' : 'Opening…'}</p></div>
   {/if}
   <!-- Why the last thing asked was refused (a name to give, requests of several collections that cannot be kept as a flow). -->
-  {#if runner.failed}<p class="alert fail" role="alert">{runner.failed}</p>{:else if view?.notice}<p class="alert fail" role="alert">{view.notice}</p>{/if}
+  {#if runner.failed}<p class="alert fail" role="alert">{runner.failed}</p>{:else if view?.notice}<p class="alert fail" role="alert">{view.notice}</p>
+  {:else if view?.info}
+    <!-- Before: Go said what a button had done and nothing drew it, so a saved schedule looked like a dead click. -->
+    <p class="alert ok" role="status">{view.info}{#if view.method === 'schedule'}{' '}<Button type="button" variant="link" onclick={() => app.openScreen('screen:schedules', 'Schedules')}>Open Schedules</Button>{/if}</p>
+  {/if}
   <footer class="foot">
     {#if view}<span class="muted meta" role="status">{view.heldText || footerLine(view)}</span>{/if}
     <span class="sp"></span>
@@ -208,6 +212,7 @@
   .sp { flex: 1; }
   .meta { font-size: var(--fs-sm); min-width: 0; line-height: 1.35; }
   .alert { margin: 0; padding: var(--sp-1-5) var(--sp-4); font-size: var(--fs-sm); line-height: 1.45; flex: none; }
+  .alert.ok { border-top: 1px solid color-mix(in srgb, var(--ok) 60%, transparent); background: var(--ok-t); }
   .alert.fail { border-top: 1px solid color-mix(in srgb, var(--fail) 60%, transparent); background: var(--fail-t); }
   @container runner (max-width: 760px) { .cols { flex-direction: column; overflow: auto; } }
 </style>

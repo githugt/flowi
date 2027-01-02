@@ -27,13 +27,18 @@ type SecretPlace struct {
 	Environment string
 	Colour      string
 	State       string
+	// Unused says the environment is for collections that do not read the secret, so its lack is nothing to warn about.
+	Unused bool
 }
 
 // SecretPlaces says, for every environment, whether the secret called name has a value there.
-func SecretPlaces(name string, envs []model.Environment, infos []flowi.SecretInfo) []SecretPlace {
+func SecretPlaces(name string, envs []model.Environment, infos []flowi.SecretInfo, used []CollectionNames) []SecretPlace {
 	out := make([]SecretPlace, 0, len(envs))
 	for _, e := range envs {
 		p := SecretPlace{Environment: e.Name, Colour: e.Colour, State: PlaceAbsent}
+		if names := NamesOf(used); slices.Contains(names, "secret."+name) {
+			p.Unused = !slices.Contains(NamesOf(ServedBy(DefinedNames(envs, e), used)), "secret."+name)
+		}
 		if i := slices.IndexFunc(e.Vars, func(v model.EnvVar) bool { return v.Name == name }); i >= 0 {
 			switch v := e.Vars[i]; {
 			case !v.Secret:

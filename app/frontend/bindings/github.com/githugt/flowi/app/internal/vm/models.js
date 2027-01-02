@@ -105,6 +105,22 @@ export class CIPlan {
              */
             this["scope"] = "";
         }
+        if (!("empty" in $$source)) {
+            /**
+             * Empty warns that there is no flow for the job to run; "" when there is one.
+             * @member
+             * @type {string}
+             */
+            this["empty"] = "";
+        }
+        if (!("unshipped" in $$source)) {
+            /**
+             * Unshipped warns that the environment is not in the collection's folder, so a checkout lacks it; "" when it is.
+             * @member
+             * @type {string}
+             */
+            this["unshipped"] = "";
+        }
         if (!("commands" in $$source)) {
             /**
              * Commands are the `flowi run` lines for the choice; JUnit is each with a JUnit report written beside it.
@@ -160,22 +176,22 @@ export class CIPlan {
      * @returns {CIPlan}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType0;
-        const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         const $$createField4_0 = $$createType0;
+        const $$createField5_0 = $$createType0;
+        const $$createField6_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commands" in $$parsedSource) {
-            $$parsedSource["commands"] = $$createField1_0($$parsedSource["commands"]);
+            $$parsedSource["commands"] = $$createField3_0($$parsedSource["commands"]);
         }
         if ("junit" in $$parsedSource) {
-            $$parsedSource["junit"] = $$createField2_0($$parsedSource["junit"]);
+            $$parsedSource["junit"] = $$createField4_0($$parsedSource["junit"]);
         }
         if ("reportFiles" in $$parsedSource) {
-            $$parsedSource["reportFiles"] = $$createField3_0($$parsedSource["reportFiles"]);
+            $$parsedSource["reportFiles"] = $$createField5_0($$parsedSource["reportFiles"]);
         }
         if ("secrets" in $$parsedSource) {
-            $$parsedSource["secrets"] = $$createField4_0($$parsedSource["secrets"]);
+            $$parsedSource["secrets"] = $$createField6_0($$parsedSource["secrets"]);
         }
         return new CIPlan(/** @type {Partial<CIPlan>} */($$parsedSource));
     }

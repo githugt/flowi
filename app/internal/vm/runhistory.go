@@ -268,6 +268,22 @@ func RunLabel(s flowi.RunSummary) string {
 	return label
 }
 
+// UncountedNote says why a saved run is not a run of the flow itself, and "" for one that is.
+// Before: the inspector said every such run "covered part of the flow", also a row of a matrix, which runs all of it.
+func UncountedNote(s flowi.RunSummary) string {
+	if s.Counted() {
+		return ""
+	}
+	why := "This run covered part of the flow"
+	switch s.Purpose {
+	case "matrix":
+		why = "This run was one cell of a matrix"
+	case "access", "drift":
+		why = "This run was made by a check"
+	}
+	return why + ", so it never counts as a green run."
+}
+
 // purposeWords says what a run that is not a run of the flow itself was for; "" for a run of the flow.
 func purposeWords(s flowi.RunSummary) string {
 	switch s.Purpose {

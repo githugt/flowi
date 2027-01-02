@@ -53,6 +53,20 @@ func ParseLoadData(text string) ([]map[string]string, error) {
 	return rows, nil
 }
 
+// DataColumns is the first line of CSV data: the names of the inputs its rows fill, in order.
+func DataColumns(text string) []string {
+	r := csv.NewReader(strings.NewReader(text))
+	r.TrimLeadingSpace = true
+	head, err := r.Read()
+	if err != nil {
+		return nil
+	}
+	for i := range head {
+		head[i] = strings.TrimSpace(head[i])
+	}
+	return head
+}
+
 // LoadStepView is a step of the flow over a load test, set beside the same step in the test before (the baseline).
 type LoadStepView struct {
 	ID          string  `json:"id"`

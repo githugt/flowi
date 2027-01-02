@@ -185,9 +185,10 @@ func (s *FlowService) open(node string) (FlowView, error) {
 			s.app.emit("flowhistory", historyEvent(node, o.history))
 			s.app.emit("flow", s.view(node, o)) // its facts line reads the runs
 			// A later start than any seen: deleting the newest run brings no older one back as news.
+			// Only a run of the flow itself is news. Before: a row of a data run brought the old "Back to green" up again.
 			newest := latest
-			if runs := o.history.Runs(); len(runs) > 0 && runs[0].Started.After(latest) {
-				newest = runs[0].Started
+			if started := vm.NewestCounted(o.history.Runs()); started.After(latest) {
+				newest = started
 			}
 			if note := vm.BackToGreen(o.history.Runs()); read && newest.After(latest) && note != "" {
 				s.app.emit("notice", Notice{Level: "info", Text: note})

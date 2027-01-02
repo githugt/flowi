@@ -26,7 +26,7 @@ const schedule = (patch: Partial<ScheduleView> = {}): ScheduleView => ({
 })
 const failedLast = () => ({ status: 'failed', bad: true, run: 'R2', at: ago(9), took: '6 m 12 s', trigger: 'schedule nightly', env: 'staging', note: '' })
 
-const view = (schedules: ScheduleView[]): SchedulesView => ({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '', error: '' }, schedules, recent: [], flows: [], notebooks: [], destinations: [], tokens: [], calls: [], environments: [], triggerAddr: '', hasToken: false, hours: ['00:00'], nowAt: 0.375, passRate: -1, attention: 0, nextName: '', nextIn: '' })
+const view = (schedules: ScheduleView[]): SchedulesView => ({ runner: { state: 'stopped', notes: [], upcoming: [], triggerAddr: '', error: '' }, schedules, recent: [], flows: [], notebooks: [], destinations: [], tokens: [], calls: [], environments: [], defaultEnv: '', triggerAddr: '', hasToken: false, hours: ['00:00'], nowAt: 0.375, passRate: -1, attention: 0, nextName: '', nextIn: '' })
 const running = (v: SchedulesView): SchedulesView => ({ ...v, runner: { ...v.runner, state: 'running' } })
 
 function show(schedules: ScheduleView[]) {
@@ -370,5 +370,21 @@ describe('Schedules: a notebook on a schedule', () => {
 
     await waitFor(() => expect(fake.callsTo('SchedulesService.RunNow')).toEqual([['nightly']]))
     expect(app.tabs).toHaveLength(0)
+  })
+})
+
+// Before: a new schedule started on "default", which often was no environment, and was switched on by turning off a
+// switch called Disabled.
+describe('a new schedule', () => {
+  it('Given an environment in use When New schedule is pressed Then it starts on it and reads as enabled', async () => {
+    fake.answer('SchedulesService.State', () => ({ ...view([]), environments: ['staging'] }))
+    render(SchedulesScreen)
+
+    await fireEvent.click(await screen.findByRole('button', { name: /New schedule/ }))
+
+    const env = (await screen.findByLabelText('Environment')) as HTMLSelectElement
+    expect(screen.getByRole('option', { name: 'No environment' })).toBeTruthy()
+    expect(env.value).toBe('staging')
+    expect(screen.getByRole('switch', { name: 'Enabled' }).getAttribute('aria-checked')).toBe('true')
   })
 })

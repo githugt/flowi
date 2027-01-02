@@ -5,7 +5,7 @@ describe('the collections screen actions', () => {
     // Before: Mount, Open, Create and the rest cleared their fields at once, so a refusal meant typing it all again.
     const src = (await import('./ManagerScreen.svelte?raw')).default as string
 
-    for (const call of ['ManagerService.Mount(mountDir)', 'ManagerService.OpenArazzo(arazzoRef)', 'ManagerService.OpenBundle(bundleFile)', 'ManagerService.Relocate(c.id, relocate[c.id])', 'ManagerService.SaveDraft(c.id, draftDir[c.id])']) {
+    for (const call of ['ManagerService.Mount(mountDir)', 'ManagerService.OpenArazzo(arazzoRef)', 'ManagerService.OpenBundle(bundleFile)', 'ManagerService.Relocate(c.id, relocate[c.id])', 'ManagerService.SaveDraft(id, draftDir[id])']) {
       expect(src).toContain(`attempt(`)
       expect(src).toContain(call)
     }

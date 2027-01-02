@@ -48,7 +48,7 @@ func (s *WorkspaceService) SearchIndex() []SearchEntryView {
 		for _, c := range collections { // off the actor: the library reads the notebook files
 			list, _ := s.app.notebooks.NotebookList(c.Manifest.ID) // a collection whose folder cannot be read has none to show
 			for _, n := range list {
-				notebooks = append(notebooks, vm.NotebookEntry(c.Manifest.ID, c.Manifest.Name, n.Name))
+				notebooks = append(notebooks, vm.NotebookEntry(c.Manifest.ID, c.Manifest.Name, n.Name, n.Title))
 			}
 		}
 	}

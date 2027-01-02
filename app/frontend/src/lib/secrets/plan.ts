@@ -4,6 +4,8 @@ export interface Place {
   environment: string
   colour: string
   state: string
+  /** The environment is for collections that do not read this secret. */
+  unused?: boolean
 }
 
 /** What to do for one environment: leave it as it is, give it the shared value, or give it its own. */
@@ -46,7 +48,8 @@ export function plan(places: Place[], choices: Record<string, Give>, shared: str
     const env = p.environment
     const give = blocked(p.state) ? 'skip' : (choices[env] ?? 'skip')
     if (give === 'skip') {
-      if (p.state !== 'stored' && p.state !== 'overridden' && p.state !== 'provider') without.push(env)
+      // An environment for another API is not missing it. Before: saving one API's token warned about the other's.
+      if (!p.unused && p.state !== 'stored' && p.state !== 'overridden' && p.state !== 'provider') without.push(env)
       continue
     }
     const value = give === 'same' ? shared : (own[env] ?? '')

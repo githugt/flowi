@@ -24,6 +24,7 @@ type SnippetView struct {
 	Exclude bool     `json:"exclude"` // secrets are left out
 	Secrets bool     `json:"secrets"` // the text contains real secret values
 	Text    string   `json:"text"`
+	LeftOut []string `json:"leftOut"` // what the text leaves out, in words
 	Error   string   `json:"error,omitempty"`
 }
 
@@ -68,7 +69,7 @@ func snippetViewOf(s *vm.Snippet) SnippetView {
 	for _, f := range s.Formats() {
 		formats = append(formats, string(f))
 	}
-	return SnippetView{Format: string(s.Format()), Formats: formats, Exclude: s.Exclude(), Secrets: s.HasSecrets(), Text: s.Text(), Error: s.Err()}
+	return SnippetView{Format: string(s.Format()), Formats: formats, Exclude: s.Exclude(), Secrets: s.HasSecrets(), Text: s.Text(), LeftOut: append([]string{}, s.LeftOut()...), Error: s.Err()}
 }
 
 // SetSnippetFormat picks one of the formats the snippet offers for this kind of request.
@@ -291,8 +292,8 @@ func (s *RequestService) ExampleTaken(node, version, stored, example string) (bo
 		}
 	} else {
 		found := false
-		s.with(node, func(_ *openRequest) {
-			if ex, ok := s.app.send.LastFor(t); ok && ex.Result.Record != nil {
+		s.with(node, func(o *openRequest) {
+			if ex, ok := s.shownExchange(o); ok && ex.Result.Record != nil {
 				rec, found = *ex.Result.Record, true
 			}
 		})
@@ -308,9 +309,7 @@ func (s *RequestService) ExampleTaken(node, version, stored, example string) (bo
 func (s *RequestService) SaveBody(node string) (string, error) {
 	var rec *engine.Record
 	s.with(node, func(o *openRequest) {
-		if o.shown != nil {
-			rec = o.shown.Result.Record
-		} else if ex, ok := s.app.send.LastFor(o.req.Target()); ok {
+		if ex, ok := s.shownExchange(o); ok {
 			rec = ex.Result.Record
 		}
 	})
@@ -341,7 +340,7 @@ func (s *RequestService) SaveBody(node string) (string, error) {
 func (s *RequestService) PinWarning(node string) string {
 	var warning string
 	s.with(node, func(o *openRequest) {
-		if ex, ok := s.app.send.LastFor(o.req.Target()); ok && ex.Result.Record != nil {
+		if ex, ok := s.shownExchange(o); ok && ex.Result.Record != nil {
 			warning = pinWarningFor(*ex.Result.Record)
 		}
 	})

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	flowi "github.com/githugt/flowi/lib"
+	"github.com/githugt/flowi/lib/blueprint"
 	"github.com/githugt/flowi/lib/diag"
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
@@ -57,7 +58,8 @@ type FlowRun struct {
 	began   time.Time                    // when the last run started, by the engine's clock; zero before a run
 	hooks   map[string]map[string]string // request node → "phase:level:index" → how that hook went
 	result  engine.RunResult
-	vars    map[string]any // the flow's variables when the last run ended (masked)
+	ran     map[string]string // each step as it was when it last ran here (see Changed)
+	vars    map[string]any    // the flow's variables when the last run ended (masked)
 	// seed is a saved run a part run reads in place of this window's results, while RunPartEditedFrom starts one.
 	seed        *flowi.RunDetail
 	err         string
@@ -259,6 +261,7 @@ func (r *FlowRun) begin(env string, inputs map[string]string, only []string, pur
 	} else {
 		r.ClearResults()
 	}
+	r.keepPrints(only)
 	ctx, cancel := context.WithCancel(context.Background())
 	r.running, r.cancel, r.err = true, cancel, ""
 	r.warnings, r.reported, r.ignored = 0, nil, nil
@@ -581,9 +584,31 @@ func (r *FlowRun) setStatus(node, status string) {
 // DiagLines is one line of text per diagnostic: "CODE: message".
 func DiagLines(l diag.List) []string {
 	var out []string
-	for _, d := range l {
-		out = append(out, string(d.Code)+": "+diag.Text(d))
+	for _, d := range causesFirst(l) {
+		text := diag.Text(d)
+		// The check every new request is seeded with was never written by the person reading this, so say where it is.
+		// Before: "assertion failed: …" on any 404, from a person who had written no assertion.
+		if d.Code == diag.CodeRunAssertFailed && d.Args["node"] == "is-success" && d.Args["check"] == blueprint.StatusCheck {
+			text += ". This is the request's default status check, under Hooks"
+		}
+		out = append(out, string(d.Code)+": "+text)
 	}
+	return out
+}
+
+// causesFirst puts a value that was not found in a response after the other problems: it follows from them, as a
+// 404 has no token in it.
+//
+// Before: the first two of three problems were the missing values, and the failed status check came last.
+func causesFirst(l diag.List) diag.List {
+	follows := func(d diag.Diagnostic) int {
+		if d.Code == diag.CodeRunExtractEmpty || d.Code == diag.CodeRunExtractNoResp {
+			return 1
+		}
+		return 0
+	}
+	out := slices.Clone(l)
+	slices.SortStableFunc(out, func(a, b diag.Diagnostic) int { return follows(a) - follows(b) })
 	return out
 }
 

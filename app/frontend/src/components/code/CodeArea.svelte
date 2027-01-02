@@ -3,6 +3,7 @@
   // inside. Bodies were plain text areas, so JSON and its {{templates}} showed uncoloured.
   import type { ComponentProps } from 'svelte'
   import CodeEditor from './CodeEditor.svelte'
+  import { RequestService } from '../../../bindings/github.com/githugt/flowi/app/internal/bridge'
   import VariableCard from '../env/VariableCard.svelte'
   import EmptyState from '../display/EmptyState.svelte'
   import type { CodeLang } from '$lib/code/highlight'
@@ -63,7 +64,7 @@
     onfocusout={() => (focused = false)}
     role="presentation"
   >
-    <CodeEditor bind:this={editor} label={label || name} {value} {lang} {keep} {wrap} {suggest} {completer} {spans} {marks} {markFocus} {onfixmark} onvariable={cardNode ? (expr, at) => (card = { expr, at }) : undefined} holdWhileFocused onchange={oninput} />
+    <CodeEditor bind:this={editor} label={label || name} {value} {lang} {keep} {wrap} {suggest} {completer} {spans} {marks} {markFocus} {onfixmark} onvariable={cardNode ? (expr, at) => (card = { expr, at }) : undefined} hint={cardNode ? async (expr) => (await RequestService.VariableHint(expr)).text : undefined} holdWhileFocused onchange={oninput} />
     {#if empty && !value && !focused}
       <button class="inside" type="button" tabindex="-1" aria-label={empty.title} onclick={() => editor?.focus()}>
         <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} tone={empty.tone} compact />
