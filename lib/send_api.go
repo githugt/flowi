@@ -61,6 +61,10 @@ type SendOptions struct {
 
 	// literal are values for bare names used exactly as they are (see engine.SendInput.Literal).
 	literal map[string]string
+	// confirm is engine.SendInput.Confirm.
+	confirm func([]engine.RecordMessage) []bool
+	// messageHeaders is engine.SendInput.MessageHeaders.
+	messageHeaders []engine.Header
 }
 
 // Find resolves a request reference as users type it: an id, or a
@@ -203,7 +207,7 @@ func sendInput(c model.Collection, r model.Request, o SendOptions) (engine.SendI
 	r = withExtraChecks(r, o)
 	return engine.SendInput{
 		Collection: c, Request: r, Env: o.Env, PinnedVersion: pinned, PreferVersion: o.PreferVersion,
-		With: o.With, Literal: o.literal, Hooks: o.Hooks, Seed: o.Seed, Save: o.Save, Overlay: overlay,
+		With: o.With, Literal: o.literal, Confirm: o.confirm, MessageHeaders: o.messageHeaders, Hooks: o.Hooks, Seed: o.Seed, Save: o.Save, Overlay: overlay,
 	}, nil
 }
 

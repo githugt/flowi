@@ -18,6 +18,7 @@ import (
 	amqp091 "github.com/rabbitmq/amqp091-go"
 
 	"github.com/githugt/flowi/lib/transport"
+	"github.com/githugt/flowi/lib/transport/internal/hold"
 )
 
 const dialTimeout = 10 * time.Second
@@ -121,12 +122,14 @@ type session struct {
 	ch *amqp091.Channel
 	id string // message id of the run's own message
 	wg sync.WaitGroup
+	// held are the deliveries of a receive that is confirmed afterwards, not yet acknowledged.
+	held hold.Book[amqp091.Delivery]
 }
 
 func (s *session) do(ctx context.Context, res *transport.Result) error {
 	var in chan transport.Message
+	var stop func()
 	if s.op.Receive != nil {
-		var stop func()
 		var err error
 		if in, stop, err = s.consume(ctx); err != nil {
 			return err
@@ -144,9 +147,23 @@ func (s *session) do(ctx context.Context, res *transport.Result) error {
 		return nil
 	}
 	r := *s.op.Receive
-	r.Match = s.skipOwn(r.Match)
+	if r.Confirm == nil {
+		r.Match = s.skipOwn(r.Match)
+		var err error
+		res.Received, err = transport.Wait(ctx, r, in, nil)
+		return err
+	}
+	r = s.held.Watch(r) // the run's own message never gets this far: consume takes it
 	var err error
 	res.Received, err = transport.Wait(ctx, r, in, nil)
+	stop()
+	// What is not acknowledged goes back to the queue when the channel closes.
+	ack, _ := s.held.Settle(r, res.Received)
+	for _, d := range ack {
+		if aerr := d.Ack(false); aerr != nil {
+			return errors.Join(err, fmt.Errorf("acknowledging: %w", aerr))
+		}
+	}
 	return err
 }
 
@@ -157,7 +174,12 @@ func (s *session) consume(ctx context.Context) (chan transport.Message, func(), 
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.ch.Qos(1, 0, false); err != nil { // one in flight: the rest stay on the broker
+	// One in flight, so the rest stay on the broker; a receive that is confirmed afterwards holds what it took.
+	prefetch, confirm := 1, s.op.Receive.Confirm != nil
+	if confirm {
+		prefetch = hold.Window(*s.op.Receive)
+	}
+	if err := s.ch.Qos(prefetch, 0, false); err != nil {
 		return nil, nil, fmt.Errorf("setting prefetch: %w", err)
 	}
 	deliveries, err := s.ch.Consume(queue, "", false, false, false, false, nil)
@@ -175,8 +197,17 @@ func (s *session) consume(ctx context.Context) (chan transport.Message, func(), 
 				if !ok {
 					return
 				}
+				m := received(d, s.op.Now())
+				if confirm && s.isOwn(m) {
+					_ = d.Ack(false) // the run's own message is not for anyone else
+					continue
+				}
 				select {
-				case in <- received(d, s.op.Now()):
+				case in <- m:
+					if confirm {
+						s.held.Add(d)
+						continue
+					}
 					_ = d.Ack(false) // a lost ack only means a redelivery
 				case <-fwdCtx.Done():
 					_ = d.Nack(false, true) // not collected: back to the queue
@@ -239,16 +270,19 @@ func (s *session) publish(ctx context.Context) (*transport.Message, error) {
 // skipOwn drops the message this run published, which a bound queue gets back.
 func (s *session) skipOwn(next func(transport.Message) (bool, error)) func(transport.Message) (bool, error) {
 	return func(m transport.Message) (bool, error) {
-		for _, h := range m.Headers {
-			if h.Name == "message_id" && h.Value == s.id {
-				return false, nil
-			}
+		if s.isOwn(m) {
+			return false, nil
 		}
 		if next == nil {
 			return true, nil
 		}
 		return next(m)
 	}
+}
+
+// isOwn says whether m is the message this run published.
+func (s *session) isOwn(m transport.Message) bool {
+	return m.HeaderValue("message_id") == s.id
 }
 
 // deliveryType is what the message says it is: its own type property when the publisher set one, else the routing
@@ -273,13 +307,18 @@ func received(d amqp091.Delivery, at time.Time) transport.Message {
 	add("routing_key", d.RoutingKey)
 	add("message_id", d.MessageId)
 	add("content_type", d.ContentType)
+	carry := func(name, value string) {
+		if value != "" {
+			m.Headers = append(m.Headers, transport.Header{Name: name, Value: value, Carried: true})
+		}
+	}
 	names := make([]string, 0, len(d.Headers))
 	for name := range d.Headers {
 		names = append(names, name)
 	}
 	slices.Sort(names) // a table is a map: keep the message's headers in a stable order
 	for _, name := range names {
-		add(name, fmt.Sprint(d.Headers[name]))
+		carry(name, fmt.Sprint(d.Headers[name]))
 	}
 	return m
 }

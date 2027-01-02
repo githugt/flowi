@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,6 +45,8 @@ var (
 	ErrNoCapture = errors.New("not a capture file")
 	// ErrStreamNotMessages is a request that does not listen for messages.
 	ErrStreamNotMessages = errors.New("the request does not receive messages")
+	// ErrNoMessageHeaders is a destination asked to carry headers whose protocol has none on its messages.
+	ErrNoMessageHeaders = errors.New("the destination's messages have no headers (a WebSocket, an event stream or a Redis channel): forward without copying them")
 )
 
 // CaptureOptions say what to listen to and when to stop.
@@ -60,6 +63,9 @@ type CaptureOptions struct {
 	Into string
 	// OnMessage, when set, is called with each message as it arrives (a live tail); it must return quickly.
 	OnMessage func(CapturedMessage)
+	// confirm, when set, is Forward's: asked once the listening has ended which of the captured messages to acknowledge
+	// on the source, one for one. Only a source that holds messages asks it.
+	confirm func([]CapturedMessage) []bool
 }
 
 // CapturedMessage is one message that arrived.
@@ -74,6 +80,8 @@ type CapturedMessage struct {
 	// Forward sends.
 	Body   string
 	Binary bool
+	// carried are the headers its sender set, which Forward can copy to the destination.
+	carried []engine.Header
 }
 
 // Capture is what a capture listened to.
@@ -114,7 +122,23 @@ func (fa Streams) Capture(ctx context.Context, o CaptureOptions) (Capture, error
 		listen, stop = context.WithTimeout(listen, o.For)
 		defer stop()
 	}
-	send, err := w.Sending().Send(listen, target, SendOptions{Env: o.Env})
+	so := SendOptions{Env: o.Env}
+	var heard error // why listening had ended when the confirmation began, which may outlast For
+	confirmed := false
+	if o.confirm != nil {
+		so.confirm = func(kept []engine.RecordMessage) []bool {
+			confirmed, heard = true, listen.Err()
+			if o.Max > 0 && len(kept) > o.Max {
+				kept = kept[:o.Max] // what arrived past Max stays on the source
+			}
+			msgs := make([]CapturedMessage, len(kept))
+			for i, m := range kept {
+				msgs[i] = capturedFrom(i+1, m)
+			}
+			return o.confirm(msgs)
+		}
+	}
+	send, err := w.Sending().Send(listen, target, so)
 	if err != nil {
 		return Capture{}, err
 	}
@@ -135,10 +159,13 @@ func (fa Streams) Capture(ctx context.Context, o CaptureOptions) (Capture, error
 	}
 	res := send.Wait()
 	out.Request = o.Request
+	if !confirmed {
+		heard = listen.Err()
+	}
 	switch {
 	case hitMax:
 		out.Stopped = "max"
-	case o.For > 0 && errors.Is(listen.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
+	case o.For > 0 && errors.Is(heard, context.DeadlineExceeded) && ctx.Err() == nil:
 		out.Stopped = "time"
 	default:
 		out.Stopped = "ended"
@@ -174,7 +201,7 @@ func (fa Streams) listens(target RequestTarget) bool {
 }
 
 func capturedFrom(seq int, m engine.RecordMessage) CapturedMessage {
-	c := CapturedMessage{Seq: seq, At: m.At, Type: m.Type, Key: m.Key, Partition: m.Partition, Offset: m.Offset, Body: m.Body.Text}
+	c := CapturedMessage{Seq: seq, At: m.At, Type: m.Type, Key: m.Key, Partition: m.Partition, Offset: m.Offset, Body: m.Body.Text, carried: m.Carried}
 	if m.Body.Base64 != "" {
 		c.Body, c.Binary = m.Body.Base64, true
 	}
@@ -310,6 +337,10 @@ type ReplayOptions struct {
 	// OnProgress, when set, is called after each message has been dealt with (sent, failed or skipped), with how many
 	// have been and how many there are in all. It runs on the goroutine that sends and must return quickly.
 	OnProgress func(done, total int)
+	// sent, when set, is Forward's: called with the place of each message that has really been sent.
+	sent func(i int)
+	// headers is ForwardOptions.Headers.
+	headers bool
 }
 
 // Replay is what Replay and Forward did.
@@ -323,6 +354,8 @@ type Replay struct {
 	// Invalid are messages not sent because they are not valid for what the destination sends (a message that is not
 	// JSON, for a destination whose body is JSON), with why; the rest were still sent.
 	Invalid []ReplayFailure
+	// LeftOut are the names of message headers that were not copied because they are named like a credential, sorted.
+	LeftOut []string
 }
 
 // ReplayFailure is a message that was not sent.
@@ -355,22 +388,53 @@ type ForwardOptions struct {
 	To string
 	// Dry listens and says what would be sent, and sends nothing.
 	Dry bool
+	// Headers copies the headers each message's sender set onto what is sent. Those named like a credential are never
+	// copied (Replay.LeftOut names them), and the destination request's own headers win. It is refused for a
+	// destination whose messages have no headers.
+	Headers bool
 }
 
-// Forward listens with one message request and sends each message that arrives with another, so a topic can be copied
-// to another, a queue drained into a dev one, or production traffic to a test environment. Nothing is written unless
-// Capture.Into is set.
+// Forward listens with one message request and, once it has stopped, sends each message that arrived with another, so
+// a topic can be copied to another, a queue drained into a dev one, or production traffic to a test environment.
+// Nothing is written unless Capture.Into is set.
+//
+// A message is removed from a source that holds them (a queue, a consumer group) only when it has been sent. One that
+// failed, was skipped or was not valid, and everything of a Dry run, stays there: nothing is lost, and a message can
+// arrive twice (when sending outlasts the source's lock, or on Kafka after an earlier one of its partition failed).
 func (fa Streams) Forward(ctx context.Context, o ForwardOptions) (Capture, Replay, error) {
 	// The destination is found before listening: a mistyped name must not cost a whole capture.
 	target, err := fa.w.Requests().Find(o.To, o.Capture.Collection)
 	if err != nil {
 		return Capture{}, Replay{}, err
 	}
-	c, err := fa.Capture(ctx, o.Capture)
+	if o.Headers && !fa.destinationOf(target).headers {
+		return Capture{}, Replay{}, fmt.Errorf("%s: %w", o.To, ErrNoMessageHeaders)
+	}
+	send := ReplayOptions{Env: o.Capture.Env, Dry: o.Dry, headers: o.Headers}
+	var r Replay
+	var sendErr error
+	sentWhileHeld := false
+	listen := o.Capture
+	// A source that holds its messages asks, while it still holds them, which ones to let go of: send them then.
+	listen.confirm = func(msgs []CapturedMessage) []bool {
+		sentWhileHeld = true
+		sent := make([]bool, len(msgs))
+		held := send
+		held.sent = func(i int) { sent[i] = true }
+		r, sendErr = fa.publish(ctx, target, msgs, held)
+		return sent
+	}
+	c, err := fa.Capture(ctx, listen)
+	if sentWhileHeld {
+		if err == nil {
+			err = sendErr
+		}
+		return c, r, err
+	}
 	if err != nil {
 		return c, Replay{}, err
 	}
-	r, err := fa.publish(ctx, target, c.Messages, ReplayOptions{Env: o.Capture.Env, Dry: o.Dry})
+	r, err = fa.publish(ctx, target, c.Messages, send)
 	return c, r, err
 }
 
@@ -438,16 +502,26 @@ const captureHeaderRead = 4096
 type destination struct {
 	// json says the request's message is a JSON body, so a message sent with it must be valid JSON.
 	json bool
+	// headers says its messages can carry headers.
+	headers bool
 }
 
 // destinationOf says what the message request sends. A request that cannot be found takes anything: the send reports it.
 func (fa Streams) destinationOf(target RequestTarget) destination {
 	_, r, err := fa.w.requestFor(target)
 	if err != nil {
-		return destination{}
+		return destination{headers: true}
 	}
 	v := analysis.DefaultVersionOf(r)
-	return destination{json: v.Async != nil && v.Async.Send != nil && v.Async.Send.Body.JSON != ""}
+	a := v.Async
+	if a == nil {
+		return destination{}
+	}
+	headers := a.Protocol != model.ProtocolWS && a.Protocol != model.ProtocolSSE
+	if a.Protocol == model.ProtocolRedis {
+		headers = slices.ContainsFunc(a.Binding, func(kv model.KeyValue) bool { return kv.Key == "mode" && kv.Value == "stream" })
+	}
+	return destination{json: a.Send != nil && a.Send.Body.JSON != "", headers: headers}
 }
 
 // problemWith says why the message cannot be sent to the destination, "" when it can: a destination whose body is
@@ -464,8 +538,7 @@ func (d destination) problemWith(body string) string {
 	return "not valid JSON, which this destination sends (" + err.Error() + ")"
 }
 
-func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []CapturedMessage, o ReplayOptions) (Replay, error) {
-	var out Replay
+func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []CapturedMessage, o ReplayOptions) (out Replay, _ error) {
 	to := fa.destinationOf(target)
 	done := 0
 	progress := func() {
@@ -474,7 +547,9 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 			o.OnProgress(done, len(msgs))
 		}
 	}
-	for _, m := range msgs {
+	leftOut := map[string]bool{}
+	defer func() { out.LeftOut = slices.Sorted(maps.Keys(leftOut)) }()
+	for i, m := range msgs {
 		if o.Max > 0 && out.Sent+len(out.Failed) >= o.Max {
 			break
 		}
@@ -491,7 +566,19 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 			}
 			body = string(raw)
 		}
-		if strings.Contains(body, vault.Mask) {
+		var headers []engine.Header
+		masked := strings.Contains(body, vault.Mask)
+		if o.headers {
+			for _, h := range m.carried {
+				if credname.Sensitive(h.Name) {
+					leftOut[h.Name] = true
+					continue
+				}
+				masked = masked || strings.Contains(h.Value, vault.Mask)
+				headers = append(headers, h)
+			}
+		}
+		if masked {
 			out.Skipped = append(out.Skipped, m.Seq)
 			progress()
 			continue
@@ -506,7 +593,7 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 			progress()
 			continue
 		}
-		send, err := fa.w.Sending().Send(ctx, target, SendOptions{Env: o.Env, literal: map[string]string{"payload": body, "key": m.Key, "type": m.Type, "seq": strconv.Itoa(m.Seq)}})
+		send, err := fa.w.Sending().Send(ctx, target, SendOptions{Env: o.Env, messageHeaders: headers, literal: map[string]string{"payload": body, "key": m.Key, "type": m.Type, "seq": strconv.Itoa(m.Seq)}})
 		if err != nil {
 			return out, err
 		}
@@ -523,6 +610,9 @@ func (fa Streams) publish(ctx context.Context, target RequestTarget, msgs []Capt
 			continue
 		}
 		out.Sent++
+		if o.sent != nil {
+			o.sent(i)
+		}
 		progress()
 	}
 	return out, nil

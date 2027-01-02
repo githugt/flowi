@@ -53,10 +53,32 @@ func (r *runner) registry() transport.Registry {
 // and save, in the order an HTTP request has.
 func (x *execution) sendAsync(ctx context.Context, post []HookRef) {
 	b, ok := x.buildAsync()
+	if ok {
+		addMessageHeaders(&b, x.c.messageHeaders)
+	}
 	if !ok || !x.authenticateAsync(ctx, &b) {
 		return
 	}
 	x.finishAsync(ctx, post, b)
+}
+
+// addMessageHeaders puts headers on the message to send, besides the request's own: a name the request already sets
+// keeps the request's value.
+func addMessageHeaders(b *builtAsync, headers []Header) {
+	if b.op.Send == nil {
+		return
+	}
+	own := map[string]bool{}
+	for _, h := range b.op.Send.Headers {
+		own[strings.ToLower(h.Name)] = true
+	}
+	for _, h := range headers {
+		if own[strings.ToLower(h.Name)] {
+			continue
+		}
+		b.op.Send.Headers = append(b.op.Send.Headers, transport.Header{Name: h.Name, Value: h.Value})
+		b.sent.Header = append(b.sent.Header, h)
+	}
 }
 
 // finishAsync runs a built operation and does what follows it: record the messages, extract, assert, post-hooks and
@@ -77,6 +99,15 @@ func (x *execution) finishAsync(ctx context.Context, post []HookRef, b builtAsyn
 			seq++
 			x.r.emit(MessageReceived{RunID: x.r.runID, Path: x.c.path, RequestID: string(x.c.request.ID), Seq: seq, Depth: x.c.depth,
 				Message: recordMessage(m).masked(x.r.secrets.current())})
+		}
+		if confirm := x.c.confirm; confirm != nil {
+			b.op.Receive.Confirm = func(kept []transport.Message) []bool {
+				msgs := make([]RecordMessage, len(kept))
+				for i, m := range kept {
+					msgs[i] = recordMessage(m).masked(x.r.secrets.current())
+				}
+				return confirm(msgs)
+			}
 		}
 		if len(x.messageHooks) > 0 {
 			b.op.Receive.OnKept = func(m transport.Message) error { return x.runMessageHooks(ctx, seq, m) }
@@ -385,6 +416,9 @@ func recordMessage(m transport.Message) RecordMessage {
 	out := RecordMessage{Direction: m.Direction, At: m.At, Type: m.Type, Key: m.Key, Partition: m.Partition, Offset: m.Offset, Sequence: m.Sequence}
 	for _, h := range m.Headers {
 		out.Headers = append(out.Headers, Header{Name: h.Name, Value: h.Value})
+		if h.Carried {
+			out.Carried = append(out.Carried, Header{Name: h.Name, Value: h.Value})
+		}
 	}
 	out.Body = messageBody(m.Body)
 	return out

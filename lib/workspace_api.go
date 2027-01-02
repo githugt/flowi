@@ -20,6 +20,7 @@ import (
 	"github.com/githugt/flowi/lib/internal/httpx"
 	"github.com/githugt/flowi/lib/internal/ids"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/openapi"
 	"github.com/githugt/flowi/lib/serve/tokens"
 	"github.com/githugt/flowi/lib/settings"
 	"github.com/githugt/flowi/lib/store"
@@ -110,6 +111,8 @@ type Workspace struct {
 
 	lintMu   sync.Mutex             // guards lintMemo
 	lintMemo map[lintKeyT]diag.List // what linting a kept description found, by its inputs
+	// deprecatedMemo holds the deprecated operations of a kept description, by its inputs; lintMu guards it too.
+	deprecatedMemo map[lintKeyT][]openapi.OperationRef
 
 	// writeLocks holds one *sync.Mutex per collection (model.ID). A save holds it from reading what it edits to
 	// reloading the result, so two saves of the same collection cannot both start from the same snapshot.

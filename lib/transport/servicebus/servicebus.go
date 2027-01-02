@@ -320,7 +320,7 @@ func received(m *azservicebus.ReceivedMessage, at time.Time) transport.Message {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		headers = append(headers, transport.Header{Name: name, Value: fmt.Sprint(m.ApplicationProperties[name])})
+		headers = append(headers, transport.Header{Name: name, Value: fmt.Sprint(m.ApplicationProperties[name]), Carried: true})
 	}
 	msg := transport.Message{Direction: transport.DirectionReceived, At: at, Headers: headers, Body: m.Body}
 	if m.Subject != nil {

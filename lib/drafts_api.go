@@ -96,6 +96,27 @@ func (fa Drafts) NewScratchRequest() (RequestTarget, error) {
 	return w.Requests().New(m.ID, path)
 }
 
+// NewScratchRequestWith creates an untitled request in Scratch that holds version v.
+func (fa Drafts) NewScratchRequestWith(v model.RequestVersion) (RequestTarget, error) {
+	t, err := fa.NewScratchRequest()
+	if err != nil {
+		return RequestTarget{}, err
+	}
+	_, r, err := fa.w.requestFor(t)
+	if err != nil {
+		return RequestTarget{}, err
+	}
+	v.Label = "1"
+	if len(r.Versions) > 0 {
+		v.Label = r.Versions[0].Label
+	}
+	r.Versions = []model.RequestVersion{v}
+	if err := fa.w.Requests().Save(t, r, SaveOptions{DropComments: true}); err != nil {
+		return RequestTarget{}, err
+	}
+	return t, nil
+}
+
 // freeUntitled picks untitled, untitled-2, … not taken by a request file.
 func freeUntitled(c model.Collection) (string, error) {
 	for n := 1; n <= untitledLimit; n++ {

@@ -25,7 +25,7 @@ func (fa Maintenance) Validate() diag.List {
 
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	return w.positioned(slices.Concat(w.structuralDiags(), w.contractWarnings(w.collections), w.specDiags(w.collections)))
+	return w.positioned(slices.Concat(w.structuralDiags(), w.contractWarnings(w.collections), w.specDiags(w.collections), w.deprecatedDiags(w.collections)))
 }
 
 // validateStructure is Validate without the contract phase.
@@ -67,7 +67,7 @@ func (fa Maintenance) ValidateDir(dir string) (diag.List, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	target := withCollection(w.collections, c)
-	all := slices.Concat(loadDiags, validate.Validate(validate.Target{Collections: target, AllowDatasetWrites: w.allowDatasetWrites(), DatasetReadOnly: w.datasetReadOnly()}), w.contractWarnings(target))
+	all := slices.Concat(loadDiags, validate.Validate(validate.Target{Collections: target, AllowDatasetWrites: w.allowDatasetWrites(), DatasetReadOnly: w.datasetReadOnly()}), w.contractWarnings(target), w.deprecatedDiags([]model.Collection{c}))
 	inDir := slices.DeleteFunc(all, func(d diag.Diagnostic) bool { return !within(c.Root, d.File) })
 	inDir = dropIgnored(inDir, []string{c.Root}) // c may not be mounted, so positioned does not know its choices
 	return w.positioned(inDir), nil

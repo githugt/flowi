@@ -3,7 +3,7 @@
 // Package pull is the shared shape of the queue-like transports (Pub/Sub,
 // SQS, Service Bus): messages are fetched a round at a time, each one's handle
 // held, the receive keeps some of them, and when the run ends the kept handles
-// are acknowledged and every other handle is given back to the service.
+// are acknowledged (with a Receive.Confirm, those it confirms) and every other handle is given back to the service.
 //
 // A round is fetched only when the receive wants a message and has none left.
 // Before: a goroutine fetched ahead, so a receive that had what it asked for
@@ -92,6 +92,16 @@ func Collect[H any](ctx context.Context, rc transport.Receive, idOf func(transpo
 		}
 	}
 	kept, err := transport.Collect(ctx, rc, rounds(book, fetch))
+	if rc.Confirm != nil && len(kept) > 0 {
+		// What is not confirmed is given back with the others.
+		confirmed := map[string]bool{}
+		for i, ok := range rc.Acknowledge(kept) {
+			if ok {
+				confirmed[idOf(kept[i])] = true
+			}
+		}
+		book.kept = confirmed
+	}
 
 	settleCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 	defer stop()

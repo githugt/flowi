@@ -437,6 +437,7 @@ func (x *execution) send(ctx context.Context, b built) (*httpx.Response, bool) {
 		return nil, false
 	}
 	opts.CheckRedirect = x.redirectGuard(b)
+	opts.Wrap = x.c.wrap
 	client, err := httpx.NewClient(opts)
 	if err != nil {
 		x.fail(StatusError, diag.List{diag.New(diag.CodeHTTPFailed, diag.Location{}, map[string]string{"detail": err.Error()})})

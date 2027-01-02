@@ -181,7 +181,7 @@ func received(p *paho.Publish, at time.Time) transport.Message {
 	m := transport.Message{Direction: transport.DirectionReceived, At: at, Body: p.Payload, Type: p.Topic, Headers: []transport.Header{{Name: "topic", Value: p.Topic}}}
 	if p.Properties != nil {
 		for _, u := range p.Properties.User {
-			m.Headers = append(m.Headers, transport.Header{Name: u.Key, Value: u.Value})
+			m.Headers = append(m.Headers, transport.Header{Name: u.Key, Value: u.Value, Carried: true})
 		}
 	}
 	return m

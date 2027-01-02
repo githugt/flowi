@@ -29,6 +29,8 @@ type serveFlags struct {
 	faultError, faultDrop                          float64
 	faultStatus                                    int
 	faultJitter                                    time.Duration
+	faultCut                                       float64
+	faultBodyRate                                  int
 	sequence, cors, strict, quiet, metrics         bool
 	noReplay, noTriggers, noSchedules              bool
 	insecureListen                                 bool
@@ -42,7 +44,7 @@ func newServeCommand(i do.Injector) *cobra.Command {
 		Long: "Run a long-lived process with up to three parts:\n\n" +
 			"  Replayer   answers HTTP calls with the pinned examples and saved responses of your requests\n" +
 			"             (default 127.0.0.1:8525). Steer it with request headers: X-Flowi-Status, X-Flowi-Example,\n" +
-			"             X-Flowi-Request, X-Flowi-Version, X-Flowi-Latency, X-Flowi-Fault (none, drop, error or error:<status>). GET /__flowi/routes lists what it knows.\n" +
+			"             X-Flowi-Request, X-Flowi-Version, X-Flowi-Latency, X-Flowi-Fault (none, drop, cut, slow:<bytes a second>, error or error:<status>). GET /__flowi/routes lists what it knows.\n" +
 			"  Triggers   POST /flows/<flow>/run starts a flow (default 127.0.0.1:8526). Needs a bearer token:\n" +
 			"             make a named one, limited to flows, environments and a time, with `flowi serve tokens new`, or the single\n" +
 			"             full-power one with `flowi serve token`, or set FLOWI_SECRET_SERVE_TRIGGER_TOKEN. Plain HTTP: on an address\n" +
@@ -69,6 +71,8 @@ func newServeCommand(i do.Injector) *cobra.Command {
 	fl.IntVar(&f.faultStatus, "fault-status", 0, "status of an injected error (default 503)")
 	fl.Float64Var(&f.faultDrop, "fault-drop", 0, "share of replayed calls (0 to 1) whose connection is closed with no answer")
 	fl.DurationVar(&f.faultJitter, "fault-jitter", 0, "up to this much extra random delay on every replayed answer")
+	fl.Float64Var(&f.faultCut, "fault-cut", 0, "share of replayed calls (0 to 1) whose body stops half way and the connection closes")
+	fl.IntVar(&f.faultBodyRate, "fault-body-rate", 0, "send every replayed body at this many bytes a second, to try slow downloads and read timeouts")
 	fl.BoolVar(&f.sequence, "sequence", false, "answer a request's responses one call at a time, in file-name order, then start over")
 	fl.BoolVar(&f.strict, "strict", false, "answer a call that breaks the API description (unknown path or method, a missing or wrong parameter, a body that does not fit its schema) with 400 and an application/problem+json document that says what is wrong")
 	fl.BoolVar(&f.cors, "cors", false, "let browsers call the replayer from any origin")
@@ -110,7 +114,7 @@ func (f serveFlags) options(cmd *cobra.Command, base flowi.ServeOptions) flowi.S
 		base.ShutdownTimeout = f.shutdown
 	}
 	base.HealthAddr, base.Metrics = f.healthAddr, f.metrics
-	base.Faults = replay.Faults{ErrorRate: f.faultError, ErrorStatus: f.faultStatus, DropRate: f.faultDrop, Jitter: f.faultJitter}
+	base.Faults = replay.Faults{ErrorRate: f.faultError, ErrorStatus: f.faultStatus, DropRate: f.faultDrop, Jitter: f.faultJitter, CutRate: f.faultCut, BodyRate: f.faultBodyRate}
 	base.Sequence, base.CORS, base.Strict, base.Record, base.RecordTo, base.RecordHAR = f.sequence, f.cors, f.strict, f.record, f.recordTo, f.recordHAR
 	base.RecordFolder = f.recordFolder
 	base.PassThrough = f.passThrough

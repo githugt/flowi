@@ -5,7 +5,8 @@
 // optionally through a consumer group.
 //
 // Entries read through a group but not kept (the filter skipped them, or the
-// run ended first) stay pending for the group, never acknowledged.
+// run ended first), or not confirmed (transport.Receive.Confirm), stay pending
+// for the group, never acknowledged.
 package redis
 
 import (

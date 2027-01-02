@@ -32,6 +32,8 @@ const (
 	Added   Kind = "added"
 	Removed Kind = "removed"
 	Changed Kind = "changed"
+	// Equal is listed only when Tree is asked for everything.
+	Equal Kind = "same"
 )
 
 // Change is one difference. Path is a JSON path for a JSON body ($.items[3].price), "line 12" for a text body and a
@@ -41,6 +43,8 @@ type Change struct {
 	Kind Kind
 	Old  string
 	New  string
+	// Ignore is the pattern that leaves this place out next time, every list position as [*]; "" where none can.
+	Ignore string
 }
 
 // Diff is the comparison of an older response with a newer one.
@@ -81,8 +85,8 @@ const (
 	lcsCells = 1_000_000
 )
 
-// volatileHeader reports whether a (lower-case) header changes on every response, so a difference in it means nothing.
-func volatileHeader(k string) bool {
+// Volatile reports whether a (lower-case) header changes on every response, so a difference in it means nothing.
+func Volatile(k string) bool {
 	switch k {
 	case "date", "age", "x-request-id", "x-correlation-id", "x-trace-id", "traceparent",
 		"server-timing", "cf-ray", "x-amzn-requestid", "x-amz-request-id", "x-runtime":
@@ -108,7 +112,7 @@ func compareHeaders(a, b []engine.Header, d *Diff) []Change {
 		m, order := map[string]string{}, []string{}
 		for _, h := range hs {
 			k := strings.ToLower(h.Name)
-			if volatileHeader(k) {
+			if Volatile(k) {
 				d.Volatile++
 				continue
 			}
@@ -153,7 +157,7 @@ func compareBodies(a, b engine.Body, limit int, ignore []Pattern, d *Diff) {
 		d.Hidden += max(na, nb)
 		var c collector
 		c.max, c.ignore = limit, ignore
-		walk(&c, "$", ra, rb)
+		walk(&c, "$", "$", ra, rb)
 		d.Body, d.Truncated, d.Ignored = c.out, c.over, c.ignored
 	case textOf(a) != "" || textOf(b) != "":
 		d.BodyMode = "text"
@@ -182,6 +186,9 @@ type collector struct {
 	out  []Change
 	over int
 	max  int
+	// key matches list items by this field; all also lists what is the same.
+	key string
+	all bool
 	// ignore are the paths left out, and ignored how many changes were.
 	ignore  []Pattern
 	ignored int
@@ -211,46 +218,135 @@ func (c *collector) skip(path string) bool {
 }
 
 // walk lists where a and b differ. Arrays are compared by position: a change of order shows as the values that
-// moved, and an item added in the middle shows as every item after it changing.
-func walk(c *collector, path string, a, b any) {
+// moved, and an item added in the middle shows as every item after it changing. With a list key, arrays of objects
+// that all carry it are compared item by item of the same key instead. path is how a place is written for the
+// reader and at how a Pattern names it; they differ only for an item matched by key.
+func walk(c *collector, path, at string, a, b any) {
 	switch x := a.(type) {
 	case map[string]any:
 		if y, ok := b.(map[string]any); ok {
-			for _, k := range slices.Sorted(maps.Keys(x)) {
-				p := path + keyPath(k)
-				if yv, has := y[k]; has {
-					walk(c, p, x[k], yv)
-				} else if !c.skip(p) {
-					c.add(Change{Path: p, Kind: Removed, Old: show(x[k])})
-				}
-			}
-			for _, k := range slices.Sorted(maps.Keys(y)) {
-				if _, has := x[k]; !has && !c.skip(path+keyPath(k)) {
-					c.add(Change{Path: path + keyPath(k), Kind: Added, New: show(y[k])})
-				}
-			}
+			walkObject(c, path, at, x, y)
 			return
 		}
 	case []any:
 		if y, ok := b.([]any); ok {
-			for i := 0; i < len(x) || i < len(y); i++ {
-				p := path + "[" + strconv.Itoa(i) + "]"
-				switch {
-				case i < len(x) && i < len(y):
-					walk(c, p, x[i], y[i])
-				case c.skip(p):
-				case i < len(x):
-					c.add(Change{Path: p, Kind: Removed, Old: show(x[i])})
-				default:
-					c.add(Change{Path: p, Kind: Added, New: show(y[i])})
-				}
+			if !walkKeyed(c, path, at, x, y) {
+				walkByPosition(c, path, at, x, y)
 			}
 			return
 		}
 	}
-	if !same(a, b) && !c.skip(path) {
-		c.add(Change{Path: path, Kind: Changed, Old: show(a), New: show(b)})
+	switch {
+	case !same(a, b):
+		if !c.skip(at) {
+			c.add(Change{Path: path, Kind: Changed, Old: show(a), New: show(b), Ignore: ignoring(at)})
+		}
+	case c.all:
+		if !c.skip(at) {
+			c.add(Change{Path: path, Kind: Equal, Old: show(a), New: show(b), Ignore: ignoring(at)})
+		}
 	}
+}
+
+func walkObject(c *collector, path, at string, x, y map[string]any) {
+	for _, k := range slices.Sorted(maps.Keys(x)) {
+		p := keyPath(k)
+		if yv, has := y[k]; has {
+			walk(c, path+p, at+p, x[k], yv)
+		} else if !c.skip(at + p) {
+			c.add(Change{Path: path + p, Kind: Removed, Old: show(x[k]), Ignore: ignoring(at + p)})
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(y)) {
+		p := keyPath(k)
+		if _, has := x[k]; !has && !c.skip(at+p) {
+			c.add(Change{Path: path + p, Kind: Added, New: show(y[k]), Ignore: ignoring(at + p)})
+		}
+	}
+}
+
+func walkByPosition(c *collector, path, at string, x, y []any) {
+	for i := 0; i < len(x) || i < len(y); i++ {
+		p := "[" + strconv.Itoa(i) + "]"
+		switch {
+		case i < len(x) && i < len(y):
+			walk(c, path+p, at+p, x[i], y[i])
+		case c.skip(at + p):
+		case i < len(x):
+			c.add(Change{Path: path + p, Kind: Removed, Old: show(x[i]), Ignore: ignoring(at + p)})
+		default:
+			c.add(Change{Path: path + p, Kind: Added, New: show(y[i]), Ignore: ignoring(at + p)})
+		}
+	}
+}
+
+// walkKeyed compares two lists item by item of the same key. It says no, having done nothing, unless every item of
+// both lists is an object with a value of its own for the key.
+func walkKeyed(c *collector, path, at string, x, y []any) bool {
+	if c.key == "" {
+		return false
+	}
+	xk, okX := keysOf(x, c.key)
+	yk, okY := keysOf(y, c.key)
+	if !okX || !okY {
+		return false
+	}
+	other := make(map[string]int, len(yk))
+	for i, k := range yk {
+		other[k] = i
+	}
+	name := func(k string) string { return "[" + c.key + "=" + k + "]" }
+	matched := map[string]bool{}
+	for i, k := range xk {
+		p := "[" + strconv.Itoa(i) + "]"
+		if j, has := other[k]; has {
+			matched[k] = true
+			walk(c, path+name(k), at+p, x[i], y[j])
+		} else if !c.skip(at + p) {
+			c.add(Change{Path: path + name(k), Kind: Removed, Old: show(x[i])})
+		}
+	}
+	for j, k := range yk {
+		p := "[" + strconv.Itoa(j) + "]"
+		if !matched[k] && !c.skip(at+p) {
+			c.add(Change{Path: path + name(k), Kind: Added, New: show(y[j])})
+		}
+	}
+	return true
+}
+
+// keysOf reads each item's value of key, or says no when an item has none, it is not a plain value, or two share it.
+func keysOf(list []any, key string) ([]string, bool) {
+	out := make([]string, len(list))
+	seen := map[string]bool{}
+	for i, item := range list {
+		m, ok := item.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		switch v := m[key].(type) {
+		case string:
+			out[i] = v
+		case float64, int, int64, json.Number:
+			out[i] = text(v)
+		default:
+			return nil, false
+		}
+		if seen[out[i]] {
+			return nil, false
+		}
+		seen[out[i]] = true
+	}
+	return out, true
+}
+
+// ignoring is the pattern that leaves the place out, "" for a place no pattern names.
+func ignoring(at string) string {
+	p, err := PatternOf(at)
+	if err != nil || p == "$" {
+		return ""
+	}
+	return p
 }
 
 func kindOf(v any) string {
@@ -373,6 +469,88 @@ func lineChanges(a, b string, limit int) ([]Change, int) {
 // were found and not listed. It is the comparison a body gets, for callers that compare something else.
 func Values(a, b any, limit int) (changes []Change, more int) {
 	c := &collector{max: limit}
-	walk(c, "$", a, b)
+	walk(c, "$", "$", a, b)
 	return c.out, c.over
+}
+
+// TreeOptions size and shape a comparison of two decoded JSON values.
+type TreeOptions struct {
+	Max     int      // how many places are listed; 0 means 200
+	Ignore  []string // places to leave out (see Pattern)
+	ListKey string   // the field list items are matched by; "" matches them by position
+	All     bool     // also list what is the same
+}
+
+// Tree is Values for a person comparing two things: ignored places are left out and counted, list items can be
+// matched by a field, and what is the same can be listed too. Credential-named values are replaced on both sides.
+func Tree(a, b any, o TreeOptions) (changes []Change, more, ignored int) {
+	if o.Max <= 0 {
+		o.Max = defaultMaxChanges
+	}
+	ignore, _ := ParsePatterns(o.Ignore)
+	c := &collector{max: o.Max, ignore: ignore, key: o.ListKey, all: o.All}
+	ra, _ := importers.RedactJSONShared(a) // only read below
+	rb, _ := importers.RedactJSONShared(b)
+	walk(c, "$", "$", ra, rb)
+	return c.out, c.over, c.ignored
+}
+
+// Lines compares two texts by line.
+func Lines(a, b string, limit int) (changes []Change, more int) {
+	if limit <= 0 {
+		limit = defaultMaxChanges
+	}
+	return lineChanges(a, b, limit)
+}
+
+// ListKeys finds the first list of objects both values hold at the same place, and the fields its items could be
+// matched by: "id" first, at most three. list is the list's own name, "" when there is none.
+func ListKeys(a, b any) (list string, keys []string) {
+	name, x, y := firstList("", a, b)
+	if x == nil {
+		return "", nil
+	}
+	m, ok := x[0].(map[string]any)
+	if !ok {
+		return "", nil
+	}
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		_, inX := keysOf(x, k)
+		_, inY := keysOf(y, k)
+		if !inX || !inY {
+			continue
+		}
+		if k == "id" {
+			keys = append([]string{k}, keys...)
+		} else {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "", nil
+	}
+	return name, keys[:min(len(keys), 3)]
+}
+
+// firstList walks both values together, fields in order, to the first place where each holds a list of objects.
+func firstList(name string, a, b any) (string, []any, []any) {
+	switch x := a.(type) {
+	case []any:
+		if y, ok := b.([]any); ok && len(x) > 0 && len(y) > 0 {
+			if _, object := x[0].(map[string]any); object {
+				return name, x, y
+			}
+		}
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		if !ok {
+			break
+		}
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			if n, xs, ys := firstList(k, x[k], y[k]); xs != nil {
+				return n, xs, ys
+			}
+		}
+	}
+	return "", nil, nil
 }

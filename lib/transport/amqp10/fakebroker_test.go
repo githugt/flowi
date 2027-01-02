@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,13 +22,14 @@ type fakeBroker struct {
 	addr string
 	ln   net.Listener
 
-	mu       sync.Mutex
-	queues   map[string][]*fakeMsg
-	received []fakeMsg // everything the broker was sent, in order
-	accepted int       // messages receivers settled as accepted
-	links    map[uint32]*fakeLink
-	nextID   uint32 // delivery id of the next transfer to a receiver
-	nextIn   uint32 // next transfer id expected from the client
+	mu        sync.Mutex
+	queues    map[string][]*fakeMsg
+	received  []fakeMsg           // everything the broker was sent, in order
+	accepted  int                 // messages receivers settled as accepted
+	unsettled map[uint32]*fakeMsg // handed to a receiver and not settled yet, by delivery id
+	links     map[uint32]*fakeLink
+	nextID    uint32 // delivery id of the next transfer to a receiver
+	nextIn    uint32 // next transfer id expected from the client
 	// behaviour switches
 	user, pass string   // when set, SASL PLAIN is required with this sign-in
 	reject     bool     // transfers are settled as rejected
@@ -418,6 +420,7 @@ func (b *fakeBroker) serve(c *fakeConn) {
 			}
 		}
 		b.mu.Unlock()
+		b.requeueUnsettled()
 		b.closed <- struct{}{}
 	}()
 	if !b.handshake(c) {
@@ -499,8 +502,27 @@ func (b *fakeBroker) handle(c *fakeConn, p value, payload []byte) bool {
 		return b.transfer(c, f, payload)
 	case pDisposition:
 		b.mu.Lock()
-		if st, _ := field(f, 4).(value); st.code == outAccepted {
-			b.accepted += int(asUint(field(f, 2))-asUint(field(f, 1))) + 1
+		st, _ := field(f, 4).(value)
+		first := asUint(field(f, 1))
+		last := first
+		if field(f, 2) != nil {
+			last = asUint(field(f, 2))
+		}
+		if st.code == outAccepted {
+			b.accepted += int(last-first) + 1
+		}
+		if field(f, 0) == true { // from the receiver: accepted is gone, anything else goes back
+			for id := last; ; id-- {
+				if m, ok := b.unsettled[id]; ok {
+					delete(b.unsettled, id)
+					if st.code != outAccepted {
+						b.requeue(m)
+					}
+				}
+				if id == first {
+					break
+				}
+			}
 		}
 		b.mu.Unlock()
 	case pDetach:
@@ -607,6 +629,27 @@ func (b *fakeBroker) transfer(c *fakeConn, f any, payload []byte) bool {
 	return true
 }
 
+// requeue puts a message back at the head of its address; b.mu is held.
+func (b *fakeBroker) requeue(m *fakeMsg) {
+	b.queues[m.address] = append([]*fakeMsg{m}, b.queues[m.address]...)
+}
+
+// requeueUnsettled gives back what receivers never settled, oldest first, as a broker does when they go.
+func (b *fakeBroker) requeueUnsettled() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	ids := make([]uint32, 0, len(b.unsettled))
+	for id := range b.unsettled {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	slices.Reverse(ids)
+	for _, id := range ids {
+		b.requeue(b.unsettled[id])
+		delete(b.unsettled, id)
+	}
+}
+
 // dispatch hands the receivers messages while they have credit.
 func (b *fakeBroker) dispatch() {
 	for {
@@ -627,6 +670,10 @@ func (b *fakeBroker) dispatch() {
 		link.sent++
 		id := b.nextID
 		b.nextID++
+		if b.unsettled == nil {
+			b.unsettled = map[uint32]*fakeMsg{}
+		}
+		b.unsettled[id] = m
 		b.mu.Unlock()
 		tag := []byte{byte(id)}
 		fr := encode(described{code: pTransfer, fields: []any{link.handle, id, tag, uint32(0), false}})

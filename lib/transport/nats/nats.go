@@ -179,7 +179,7 @@ func coreMessage(m *natsgo.Msg, at time.Time) transport.Message {
 func withHeaders(m transport.Message, h natsgo.Header) transport.Message {
 	for name, values := range h {
 		for _, v := range values {
-			m.Headers = append(m.Headers, transport.Header{Name: name, Value: v})
+			m.Headers = append(m.Headers, transport.Header{Name: name, Value: v, Carried: true})
 		}
 	}
 	return m
@@ -221,8 +221,29 @@ func runJetStream(ctx context.Context, nc *natsgo.Conn, op transport.Operation, 
 	}
 	r := *op.Receive
 	r.Match = skipOwn(r.Match, sentSeq)
-	res.Received, err = transport.Collect(ctx, r, puller(cons, op))
+	var held map[uint64]jetstream.Msg // taken and not yet answered, by stream sequence
+	if r.Confirm != nil && op.Binding["ack"] != "none" {
+		held = map[uint64]jetstream.Msg{}
+	}
+	res.Received, err = transport.Collect(ctx, r, puller(cons, op, sentSeq, held))
+	if held != nil {
+		answerHeld(r, res.Received, held)
+	}
 	return err
+}
+
+// answerHeld acknowledges the confirmed messages and gives every other one taken back to the stream. Best effort, as
+// everywhere here: a lost answer only means a redelivery.
+func answerHeld(r transport.Receive, kept []transport.Message, held map[uint64]jetstream.Msg) {
+	for i, ok := range r.Acknowledge(kept) {
+		if m, found := held[kept[i].Sequence]; ok && found {
+			_ = m.Ack()
+			delete(held, kept[i].Sequence)
+		}
+	}
+	for _, m := range held {
+		_ = m.Nak()
+	}
 }
 
 // skipOwn drops the message this run published itself (a stream replays it
@@ -249,7 +270,10 @@ const pollWait = 250 * time.Millisecond
 // Before: the library's Consume asked for the next message as soon as one was handled, and stopping unsubscribed while
 // that request could still be open. A message the server sent to it then was never seen: it stayed in flight until
 // the ack wait passed, and the next run of a named consumer skipped it (first [m1] second [m3]).
-func puller(cons jetstream.Consumer, op transport.Operation) func(context.Context) (transport.Message, error) {
+//
+// With held, a message taken is kept there to be answered at the end, not acknowledged here; the run's own (sentSeq)
+// is acknowledged at once.
+func puller(cons jetstream.Consumer, op transport.Operation, sentSeq uint64, held map[uint64]jetstream.Msg) func(context.Context) (transport.Message, error) {
 	stream, acking := op.Binding["stream"], op.Binding["ack"] != "none"
 	return func(ctx context.Context) (transport.Message, error) {
 		for ctx.Err() == nil {
@@ -265,10 +289,14 @@ func puller(cons jetstream.Consumer, op transport.Operation) func(context.Contex
 						_ = m.Nak() // not collected: let the stream offer it again
 						continue
 					}
-					if acking {
+					out := streamMessage(m, op.Now())
+					switch {
+					case held != nil && (sentSeq == 0 || out.Sequence != sentSeq):
+						held[out.Sequence] = m
+					case acking:
 						_ = m.Ack() // a lost ack only means the message is redelivered later
 					}
-					return streamMessage(m, op.Now()), nil
+					return out, nil
 				}
 				err = batch.Error()
 			}

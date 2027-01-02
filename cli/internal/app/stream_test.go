@@ -86,3 +86,16 @@ func TestStream_Given_a_destination_that_cannot_be_reached_Then_forward_lists_ea
 		t.Errorf("exit %d\n%s", code, out)
 	}
 }
+
+func TestStream_Given_a_listen_that_ran_into_a_problem_When_forwarding_Then_the_problem_is_said(t *testing.T) {
+	// Before: forward said nothing of what went wrong while listening, or in taking a sent message off its source.
+	e := streamEnv(t, "a")
+	listen := fmt.Sprintf("id: 01JA00000000000000000000A1\nname: Listen\nversions:\n  \"1\":\n    async:\n      protocol: sse\n      server: %q\n      receive:\n        count: 2\n        timeout: 300ms\n", eventStream(t, "a"))
+	writeFile(t, filepath.Join(e.dir, "tools", "requests", "listen.req.yaml"), listen)
+
+	code, out, errOut := e.run(context.Background(), "stream", "forward", "listen", "publish", "--collection", "Tools", "--dry")
+
+	if code != 0 || !strings.Contains(out, "Would send 1 messages.") || !strings.Contains(errOut, "FLW-") {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+}

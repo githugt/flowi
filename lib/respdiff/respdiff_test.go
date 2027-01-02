@@ -3,7 +3,9 @@
 package respdiff_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,5 +160,44 @@ func TestCompare_should_mask_a_credential_inside_an_added_object_and_leave_the_r
 	}
 	if added["password"] != "fake-not-real" {
 		t.Fatalf("the response was changed: %v", added)
+	}
+}
+
+// Before: a re-ordered list read as everything changed, and there was no way to see what stayed the same.
+func TestTree_Given_a_reordered_list_When_matched_by_id_Then_only_real_differences_are_listed(t *testing.T) {
+	// Arrange
+	var a, b any
+	_ = json.Unmarshal([]byte(`{"orders":[{"id":"A-1","total":10,"at":"x"},{"id":"A-2","total":5,"at":"y"}],"token":"abc123"}`), &a)
+	_ = json.Unmarshal([]byte(`{"orders":[{"id":"A-2","total":6,"at":"z"},{"id":"A-3","total":1,"at":"w"}],"token":"def456"}`), &b)
+
+	// Act
+	list, keys := respdiff.ListKeys(a, b)
+	changes, more, ignored := respdiff.Tree(a, b, respdiff.TreeOptions{ListKey: "id", Ignore: []string{"$.orders[*].at"}})
+
+	// Assert
+	if list != "orders" || len(keys) != 3 || keys[0] != "id" {
+		t.Errorf("list %q keys %v", list, keys)
+	}
+	var got []string
+	for _, c := range changes {
+		got = append(got, string(c.Kind)+" "+c.Path+" "+c.Ignore)
+	}
+	want := []string{"removed $.orders[id=A-1] ", "changed $.orders[id=A-2].total $.orders[*].total", "added $.orders[id=A-3] "}
+	if !slices.Equal(got, want) || more != 0 || ignored != 1 {
+		t.Errorf("changes %q, more %d, ignored %d", got, more, ignored)
+	}
+}
+
+func TestTree_Given_everything_is_asked_for_When_compared_Then_equal_places_are_listed_too(t *testing.T) {
+	// Arrange
+	a := map[string]any{"a": 1.0, "b": 2.0}
+	b := map[string]any{"a": 1.0, "b": 3.0}
+
+	// Act
+	changes, _, _ := respdiff.Tree(a, b, respdiff.TreeOptions{All: true})
+
+	// Assert
+	if len(changes) != 2 || changes[0].Kind != respdiff.Equal || changes[1].Kind != respdiff.Changed {
+		t.Errorf("changes %+v", changes)
 	}
 }

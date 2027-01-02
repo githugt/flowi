@@ -31,7 +31,7 @@ test-integration:
     $compose -f "$file" up -d
     trap '$compose -f "$file" down -v' EXIT
     go test -tags integration -count=1 -v ./transport/ ./dataset/
-    go test -tags integration -count=1 -v -run ServicesNotebook .
+    go test -tags integration -count=1 -v -run 'ServicesNotebook|SendingDatabase_integration' .
 
 # Serve the demo API the example collection talks to (default 127.0.0.1:8080, password "demo").
 demo-server *args:

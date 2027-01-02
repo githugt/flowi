@@ -52,6 +52,19 @@ type SendInput struct {
 	// Overlay, when set, is laid over the resolved version before anything is
 	// rendered or sent. What does not fit is reported as warnings.
 	Overlay *Overlay
+
+	// Confirm, when set, is for a request that receives messages from a source that holds them (a queue, a consumer
+	// group): it is asked once, when the receive has ended, which of the messages kept to acknowledge, one for one and
+	// in order, masked as their events are. The others stay on the source (see transport.Receive.Confirm).
+	Confirm func(kept []RecordMessage) []bool
+
+	// MessageHeaders are added, as they are, to the message a message request sends; one whose name the request sets
+	// itself is left out.
+	MessageHeaders []Header
+
+	// Wrap, when set, is put around the transport of the request's own HTTP call (not of its hooks): it sees each
+	// request as it goes on the wire, credentials and all, so what it keeps must be masked by whoever set it.
+	Wrap func(http.RoundTripper) http.RoundTripper
 }
 
 // Overlay is a flowi overlay chosen for a send: its name and the operations
@@ -63,7 +76,7 @@ type Overlay struct {
 
 // sendCall is the call a standalone send makes.
 func sendCall(in SendInput) call {
-	return call{collection: in.Collection, request: in.Request, pinned: in.PinnedVersion, with: in.With, literal: in.Literal, hooks: in.Hooks, save: in.Save, overlay: in.Overlay}
+	return call{collection: in.Collection, request: in.Request, pinned: in.PinnedVersion, with: in.With, literal: in.Literal, hooks: in.Hooks, save: in.Save, overlay: in.Overlay, confirm: in.Confirm, messageHeaders: in.MessageHeaders, wrap: in.Wrap}
 }
 
 // SchemaChecker validates a response against the schemas stored for its

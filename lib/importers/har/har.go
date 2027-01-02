@@ -34,6 +34,9 @@ type archive struct {
 
 type entry struct {
 	ResourceType string    `json:"_resourceType"`
+	Started      string    `json:"startedDateTime"`
+	Time         float64   `json:"time"` // milliseconds
+	Timings      *Timings  `json:"timings"`
 	Request      *request  `json:"request"`
 	Response     *response `json:"response"`
 }

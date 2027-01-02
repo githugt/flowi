@@ -91,7 +91,7 @@ func (r *run) received(m *amqp.Message) transport.Message {
 		add("to", deref(p.To))
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.ApplicationProperties)) {
-		out.Headers = append(out.Headers, transport.Header{Name: name, Value: text(m.ApplicationProperties[name])})
+		out.Headers = append(out.Headers, transport.Header{Name: name, Value: text(m.ApplicationProperties[name]), Carried: true})
 	}
 	return out
 }

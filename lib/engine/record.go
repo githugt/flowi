@@ -202,6 +202,9 @@ type RecordMessage struct {
 	Partition int32  `json:"partition,omitempty"`
 	Offset    int64  `json:"offset,omitempty"`
 	Sequence  uint64 `json:"sequence,omitempty"`
+	// Carried are the headers, among Headers, that the sender of a received message set (transport.Header.Carried).
+	// It is not kept in history.
+	Carried []Header `json:"-"`
 }
 
 // The kinds of record, and the outcomes of an async one.
@@ -225,6 +228,7 @@ const (
 func (m RecordMessage) masked(mk vault.Masker) RecordMessage {
 	out := m
 	out.Headers = maskHeaders(m.Headers, mk)
+	out.Carried = maskHeaders(m.Carried, mk)
 	out.Body = m.Body.masked(mk)
 	out.Key = mk.String(m.Key)
 	return out

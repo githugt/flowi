@@ -27,6 +27,8 @@ import (
 const (
 	dialTimeout     = 10 * time.Second
 	deliveryTimeout = 15 * time.Second
+	// commitTimeout bounds the commit that follows a confirmation, made when the run's context may have ended.
+	commitTimeout = 10 * time.Second
 )
 
 // Transport runs Kafka operations.
@@ -41,14 +43,19 @@ type settings struct {
 	partition *int32
 	group     string
 	earliest  bool
+	// at is the offset to start from, and since the time, or how long before now (ago); at most one of them is set.
+	at        *int64
+	since     time.Time
+	ago       time.Duration
 	mechanism sasl.Mechanism
 }
 
 // Run produces to the topic (channel) and reads from it. Binding names: key,
 // partition (produce there and read only that partition), group (join a
 // consumer group and commit what was read; without one nothing is committed),
-// offset (latest, the default, or earliest: where a read without committed
-// offsets starts), sasl.mechanism (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512),
+// offset (where a read without committed offsets starts: latest, the default;
+// earliest; an offset number; a time such as 2027-01-02T10:00:00Z; or how long
+// ago, such as -15m), sasl.mechanism (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512),
 // username, password.
 //
 // Without a group the read starts at the end of every partition as it was
@@ -69,7 +76,7 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 	}
 	var reader *poller
 	if op.Receive != nil {
-		reader = &poller{topic: op.Channel, cfg: cfg, codec: op.Codec}
+		reader = &poller{topic: op.Channel, cfg: cfg, codec: op.Codec, now: op.Now()}
 	}
 	cl, err := newClient(brokers, useTLS, op, cfg, reader)
 	if err != nil {
@@ -94,7 +101,10 @@ func (Transport) Run(ctx context.Context, op transport.Operation) (transport.Res
 		r := *op.Receive
 		r.Match = skipOwn(r.Match, &own)
 		res.Received, err = transport.Wait(ctx, r, reader.messages, reader.failed)
-		if err == nil || errors.Is(err, transport.ErrTimeout) || errors.Is(err, transport.ErrTooLarge) {
+		switch {
+		case r.Confirm != nil && cfg.group != "" && len(res.Received) > 0:
+			reader.commitConfirmed(ctx, res.Received, r.Acknowledge(res.Received))
+		case err == nil || errors.Is(err, transport.ErrTimeout) || errors.Is(err, transport.ErrTooLarge):
 			reader.commit(ctx, res.Received, err == nil)
 		}
 	}
@@ -157,16 +167,46 @@ func parseBinding(b map[string]string) (settings, error) {
 		p := int32(n)
 		s.partition = &p
 	}
-	switch v := b["offset"]; v {
-	case "", "latest":
-	case "earliest":
-		s.earliest = true
-	default:
-		return s, fmt.Errorf("binding offset must be latest or earliest, got %q", v)
+	if err := s.parseOffset(strings.TrimSpace(b["offset"])); err != nil {
+		return s, err
 	}
 	var err error
 	s.mechanism, err = mechanism(b)
 	return s, err
+}
+
+// parseOffset reads the offset binding (see Run).
+func (s *settings) parseOffset(v string) error {
+	switch v {
+	case "", "latest":
+		return nil
+	case "earliest":
+		s.earliest = true
+		return nil
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+		s.at = &n
+		return nil
+	}
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		s.since = t
+		return nil
+	}
+	if back, ok := strings.CutPrefix(v, "-"); ok {
+		if d, err := time.ParseDuration(back); err == nil && d > 0 {
+			s.ago = d
+			return nil
+		}
+	}
+	return fmt.Errorf("binding offset must be latest, earliest, an offset number, a time such as 2027-01-02T10:00:00Z or how long ago such as -15m, got %q", v)
+}
+
+// from is the time to read from, and whether the offset binding names one.
+func (s settings) from(now time.Time) (time.Time, bool) {
+	if s.ago > 0 {
+		return now.Add(-s.ago), true
+	}
+	return s.since, !s.since.IsZero()
 }
 
 func mechanism(b map[string]string) (sasl.Mechanism, error) {
@@ -217,13 +257,20 @@ func newClient(brokers []string, useTLS bool, op transport.Operation, cfg settin
 	}
 	if r != nil && cfg.group != "" {
 		opts = append(opts, kgo.ConsumerGroup(cfg.group), kgo.ConsumeTopics(r.topic), kgo.DisableAutoCommit(),
-			kgo.ConsumeResetOffset(resetOffset(cfg)))
+			kgo.ConsumeResetOffset(resetOffset(cfg, r.now)))
 	}
 	return kgo.NewClient(opts...)
 }
 
-func resetOffset(cfg settings) kgo.Offset {
-	if cfg.earliest {
+// resetOffset is where a consumer group with nothing committed starts.
+func resetOffset(cfg settings, now time.Time) kgo.Offset {
+	if since, ok := cfg.from(now); ok {
+		return kgo.NewOffset().AfterMilli(since.UnixMilli())
+	}
+	switch {
+	case cfg.at != nil:
+		return kgo.NewOffset().At(*cfg.at)
+	case cfg.earliest:
 		return kgo.NewOffset().AtStart()
 	}
 	return kgo.NewOffset().AtEnd()
@@ -259,6 +306,7 @@ func produce(ctx context.Context, cl *kgo.Client, op transport.Operation, cfg se
 // poller reads records into messages.
 type poller struct {
 	topic    string
+	now      time.Time // when the run began, which "how long ago" counts from
 	cfg      settings
 	messages chan transport.Message
 	failed   chan error
@@ -292,11 +340,17 @@ func (p *poller) start(ctx context.Context, cl *kgo.Client) error {
 }
 
 // startOffsets is where to read each partition from, decided before the
-// produce: the end (or the start with offset=earliest).
+// produce: the end, or what the offset binding says.
 func (p *poller) startOffsets(ctx context.Context, cl *kgo.Client) (map[string]map[int32]kgo.Offset, error) {
 	adm := kadm.NewClient(cl)
 	list := adm.ListEndOffsets
-	if p.cfg.earliest {
+	switch since, ok := p.cfg.from(p.now); {
+	case ok:
+		// A partition with nothing that new is listed at its end.
+		list = func(ctx context.Context, topics ...string) (kadm.ListedOffsets, error) {
+			return adm.ListOffsetsAfterMilli(ctx, since.UnixMilli(), topics...)
+		}
+	case p.cfg.earliest:
 		list = adm.ListStartOffsets
 	}
 	listed, err := list(ctx, p.topic)
@@ -306,10 +360,25 @@ func (p *poller) startOffsets(ctx context.Context, cl *kgo.Client) (map[string]m
 	if err != nil {
 		return nil, fmt.Errorf("finding where to read %s: %w", p.topic, err)
 	}
+	// An offset number is kept to what the partition holds: one outside it would be reset to another place entirely.
+	var first kadm.ListedOffsets
+	if p.cfg.at != nil {
+		if first, err = adm.ListStartOffsets(ctx, p.topic); err == nil {
+			err = first.Error()
+		}
+		if err != nil {
+			return nil, fmt.Errorf("finding where to read %s: %w", p.topic, err)
+		}
+	}
 	offsets := map[int32]kgo.Offset{}
 	listed.Each(func(o kadm.ListedOffset) {
 		if p.cfg.partition == nil || *p.cfg.partition == o.Partition {
-			offsets[o.Partition] = kgo.NewOffset().At(o.Offset)
+			at := o.Offset
+			if p.cfg.at != nil {
+				start, _ := first.Lookup(p.topic, o.Partition)
+				at = min(max(*p.cfg.at, start.Offset), o.Offset)
+			}
+			offsets[o.Partition] = kgo.NewOffset().At(at)
 		}
 	})
 	if len(offsets) == 0 {
@@ -374,7 +443,7 @@ func received(r *kgo.Record) transport.Message {
 	m := transport.Message{Direction: transport.DirectionReceived, At: r.Timestamp, Body: r.Value, Type: r.Topic, Key: string(r.Key), Partition: r.Partition, Offset: r.Offset,
 		Headers: []transport.Header{{Name: "topic", Value: r.Topic}}}
 	for _, h := range r.Headers {
-		m.Headers = append(m.Headers, transport.Header{Name: h.Key, Value: string(h.Value)})
+		m.Headers = append(m.Headers, transport.Header{Name: h.Key, Value: string(h.Value), Carried: true})
 	}
 	return m
 }
@@ -398,6 +467,31 @@ func (p *poller) commit(ctx context.Context, kept []transport.Message, ok bool) 
 	if len(recs) > 0 {
 		_ = p.cl.CommitRecords(ctx, recs...) // a failed commit only means the next run reads them again
 	}
+}
+
+// commitConfirmed records progress up to the first message of each partition that was not confirmed: a commit
+// covers everything before it, so what follows such a message is read again too.
+func (p *poller) commitConfirmed(ctx context.Context, kept []transport.Message, confirmed []bool) {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
+	defer cancel()
+	p.commit(cctx, committable(kept, confirmed), true)
+}
+
+// committable are the confirmed messages that come before every unconfirmed one of their partition.
+func committable(kept []transport.Message, confirmed []bool) []transport.Message {
+	first := map[int32]int64{} // the lowest offset of each partition that was not confirmed
+	for i, m := range kept {
+		if at, seen := first[m.Partition]; !confirmed[i] && (!seen || m.Offset < at) {
+			first[m.Partition] = m.Offset
+		}
+	}
+	var out []transport.Message
+	for i, m := range kept {
+		if at, seen := first[m.Partition]; confirmed[i] && (!seen || m.Offset < at) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func (p *poller) stop() {

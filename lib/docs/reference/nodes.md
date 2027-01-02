@@ -138,6 +138,7 @@ Fields: `request`, `version`, `overlay`, `hooks`, `with`, `headers`.
 | `count` | integer 1–200 |  | The most bad bodies to send in all (default 20), not for each field. Each has one thing wrong, in one place. They are taken one place at a time, round after round, in a fixed order, so a small count still touches many fields once before it touches any twice. |
 | `places` | any |  | Where bad values go, as a list of `{path, values, only, skip}`. `path` is owner.email, tags[0] or body (the whole body). `skip: true` leaves the place and what is under it out. `values` are your own bad values for it, added to the built-in ones or, with `only: true`, instead of them. A value that is valid JSON is that value (`null`, `12`, `true`, `[]`; `"12"` is the text 12); anything else is text. In text, `${long:5000}`, `${repeat:ab:300}`, `${nul}`, `${crlf}`, `${rtl}` and `${emoji}` stand for what they say. A path the body does not have is added to its parent. Without `places`, every field gets the built-in values. |
 | `plan` | boolean |  | Send nothing: list what would be sent (the fields and each bad body's place and value) in the step's outputs. |
+| `case` | string |  | Send only the bad body with this name (a failure's case), to try it again. |
 | `expect` | one of `no_server_error`, `rejected` |  | What passes: no_server_error (default) fails on a 5xx or no answer; rejected also fails when the server accepts a bad body (a 2xx or 3xx). |
 
 ### `condition`

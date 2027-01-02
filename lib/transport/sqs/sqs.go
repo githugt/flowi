@@ -295,7 +295,7 @@ func received(m types.Message, at time.Time) transport.Message {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		headers = append(headers, transport.Header{Name: name, Value: aws.ToString(m.MessageAttributes[name].StringValue)})
+		headers = append(headers, transport.Header{Name: name, Value: aws.ToString(m.MessageAttributes[name].StringValue), Carried: true})
 	}
 	return transport.Message{Direction: transport.DirectionReceived, At: at, Headers: headers, Body: []byte(aws.ToString(m.Body))}
 }

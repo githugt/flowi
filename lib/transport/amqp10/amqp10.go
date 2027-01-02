@@ -20,11 +20,14 @@ import (
 	amqp "github.com/Azure/go-amqp"
 
 	"github.com/githugt/flowi/lib/transport"
+	"github.com/githugt/flowi/lib/transport/internal/hold"
 )
 
 const (
 	dialTimeout = 10 * time.Second
 	maxCredit   = 100
+	// settleTimeout bounds the accepts and releases that follow a confirmation.
+	settleTimeout = 10 * time.Second
 )
 
 // Transport runs AMQP 1.0 operations.
@@ -99,7 +102,7 @@ func (t target) redact(s string) string {
 // Run connects, attaches the receiving link first (so a reply is not missed),
 // sends, collects, and closes. The run's own message is recognised by its
 // message id and skipped. Messages received are accepted (consumed from the
-// queue). Binding names: username, password, subject, content_type, durable,
+// queue) as they arrive, or, with a Receive.Confirm, only those it confirms. Binding names: username, password, subject, content_type, durable,
 // ttl (milliseconds).
 //
 // Goroutine ownership: go-amqp owns the connection's goroutines; Run starts one
@@ -140,13 +143,18 @@ type run struct {
 	props sendProperties
 	id    string // message id of the run's own message
 	wg    sync.WaitGroup
+	// recv and quit are the receiver and the end of the goroutine that reads it; held are the messages of a receive
+	// that is confirmed afterwards, not yet settled.
+	recv *amqp.Receiver
+	quit context.CancelFunc
+	held hold.Book[*amqp.Message]
 }
 
 func (r *run) do(ctx context.Context, res *transport.Result) error {
 	var in chan transport.Message
 	var failed chan error
+	var stop func()
 	if r.op.Receive != nil {
-		var stop func()
 		var err error
 		if in, failed, stop, err = r.consume(ctx); err != nil {
 			return err
@@ -164,8 +172,37 @@ func (r *run) do(ctx context.Context, res *transport.Result) error {
 		return nil
 	}
 	var err error
-	res.Received, err = transport.Wait(ctx, *r.op.Receive, in, failed)
+	rc := *r.op.Receive
+	if rc.Confirm == nil {
+		res.Received, err = transport.Wait(ctx, rc, in, failed)
+		return err
+	}
+	rc = r.held.Watch(rc)
+	res.Received, err = transport.Wait(ctx, rc, in, failed)
+	if serr := r.settle(ctx, rc, res.Received); err == nil {
+		err = serr
+	}
 	return err
+}
+
+// settle accepts the confirmed messages and releases the others, once the feeding goroutine has ended and before the
+// receiver is closed.
+func (r *run) settle(ctx context.Context, rc transport.Receive, kept []transport.Message) error {
+	r.quit()
+	r.wg.Wait()
+	ack, leave := r.held.Settle(rc, kept)
+	// The run's context may have ended long ago: confirming can take as long as it takes.
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+	defer cancel()
+	for _, m := range leave {
+		_ = r.recv.ReleaseMessage(sctx, m) // an unsettled message comes back when the link closes, anyway
+	}
+	for _, m := range ack {
+		if err := r.recv.AcceptMessage(sctx, m); err != nil {
+			return fmt.Errorf("acknowledging on %s: %s", r.t.address, r.t.redact(err.Error()))
+		}
+	}
+	return nil
 }
 
 func (r *run) send(ctx context.Context) (*transport.Message, error) {
@@ -191,12 +228,18 @@ func (r *run) consume(ctx context.Context) (in chan transport.Message, failed ch
 	if rc.Count > 0 {
 		credit = int32(min(rc.Count, maxCredit)) //nolint:gosec // bounded by maxCredit
 	}
+	confirm := r.op.Receive.Confirm != nil
+	if confirm {
+		// Credit is given back as messages are settled, and these are settled only at the end.
+		credit = int32(hold.Window(*r.op.Receive)) //nolint:gosec // bounded by hold.MaxHeld
+	}
 	recv, err := r.sess.NewReceiver(ctx, r.t.address, &amqp.ReceiverOptions{Credit: credit})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("attaching to %s: %s", r.t.address, r.t.redact(err.Error()))
 	}
 	in, failed = make(chan transport.Message), make(chan error, 1)
 	loopCtx, cancel := context.WithCancel(ctx)
+	r.recv, r.quit = recv, cancel
 	r.wg.Go(func() {
 		for {
 			m, err := recv.Receive(loopCtx, nil)
@@ -206,12 +249,17 @@ func (r *run) consume(ctx context.Context) (in chan transport.Message, failed ch
 				}
 				return
 			}
-			_ = recv.AcceptMessage(loopCtx, m) // consumed: a message left unsettled would come back on the next run
-			if r.isOwn(m) {
-				continue
+			if own := r.isOwn(m); own || !confirm {
+				_ = recv.AcceptMessage(loopCtx, m) // consumed: a message left unsettled would come back on the next run
+				if own {
+					continue
+				}
 			}
 			select {
 			case in <- r.received(m):
+				if confirm {
+					r.held.Add(m)
+				}
 			case <-loopCtx.Done():
 				return
 			}

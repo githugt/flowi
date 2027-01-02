@@ -18,7 +18,7 @@ type streamFlags struct {
 	collection, env, into string
 	max                   int
 	forDuration           time.Duration
-	dry                   bool
+	dry, headers          bool
 }
 
 func newStreamCommand(i do.Injector) *cobra.Command {
@@ -104,7 +104,10 @@ func newStreamForwardCommand(i do.Injector) *cobra.Command {
 			"the second, in order. The second request reads {{payload}}, {{key}}, {{type}} and {{seq}}. Use it to copy a topic\n" +
 			"to another, drain a queue into a dev one, or play production traffic against a test environment. A message that\n" +
 			"carries a masked secret is not sent (it would send the mask). --dry listens and says what would be sent. Exits 1\n" +
-			"when a message could not be sent.",
+			"when a message could not be sent.\n\n" +
+			"A message is removed from a queue or a consumer group only once it has been sent: one that was not, and all of a\n" +
+			"--dry run, stays there. A message can arrive twice. A source that holds nothing (a WebSocket, a channel) cannot\n" +
+			"offer one again: use --into to keep what arrived.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd, i)
@@ -113,10 +116,14 @@ func newStreamForwardCommand(i do.Injector) *cobra.Command {
 			}
 			c, r, err := s.Workspace.Streams().Forward(cmd.Context(), flowi.ForwardOptions{
 				Capture: flowi.CaptureOptions{Collection: f.collection, Request: args[0], Env: f.env, Max: f.max, For: f.forDuration, Into: f.into},
-				To:      args[1], Dry: f.dry,
+				To:      args[1], Dry: f.dry, Headers: f.headers,
 			})
 			if err != nil {
 				return err
+			}
+			// What went wrong while listening; it can be that a message sent could not be taken off its source.
+			for _, p := range c.Problems {
+				fmt.Fprintln(cmd.ErrOrStderr(), p)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Heard %d messages (stopped: %s).\n", len(c.Messages), c.Stopped)
 			return reportReplay(cmd.OutOrStdout(), r, f.dry)
@@ -125,6 +132,7 @@ func newStreamForwardCommand(i do.Injector) *cobra.Command {
 	addListenFlags(cmd, &f)
 	cmd.Flags().StringVar(&f.into, "into", "", "also keep the messages in this CSV file, relative to the collection's folder")
 	cmd.Flags().BoolVar(&f.dry, "dry", false, "listen, and say what would be sent, without sending")
+	cmd.Flags().BoolVar(&f.headers, "headers", false, "also send the headers each message carried (not the ones named like a credential)")
 	return cmd
 }
 
@@ -172,6 +180,9 @@ func reportReplay(w io.Writer, r flowi.Replay, dry bool) error {
 	}
 	for _, f := range r.Failed {
 		fmt.Fprintf(w, "Message %d failed: %s\n", f.Seq, f.Reason)
+	}
+	if len(r.LeftOut) > 0 {
+		fmt.Fprintf(w, "Headers not copied, they are named like a credential: %s\n", strings.Join(r.LeftOut, ", "))
 	}
 	if len(r.Failed) > 0 || len(r.Invalid) > 0 {
 		return Exit(ExitFailed)

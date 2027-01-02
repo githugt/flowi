@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/githugt/flowi/lib/diag"
+	"github.com/githugt/flowi/lib/importers"
 	"github.com/githugt/flowi/lib/internal/fuzzcases"
 	"github.com/githugt/flowi/lib/model"
 )
@@ -19,7 +21,9 @@ const (
 	defaultFuzzCases = 20
 	maxFuzzCases     = 200
 	maxFailuresShown = 3
-	maxPlanShown     = 400 // how many planned cases a plan run lists: a form has no use for more than it can show
+	maxFailuresKept  = 50      // how many failures keep the body sent and the answer
+	maxKeptBytes     = 4 << 10 // of each
+	maxPlanShown     = 400     // how many planned cases a plan run lists: a form has no use for more than it can show
 )
 
 func fuzzSpec() Spec {
@@ -30,6 +34,7 @@ func fuzzSpec() Spec {
 			{Name: "count", Kind: ParamInt, Min: 1, Max: maxFuzzCases, Doc: "The most bad bodies to send in all (default 20), not for each field. Each has one thing wrong, in one place. They are taken one place at a time, round after round, in a fixed order, so a small count still touches many fields once before it touches any twice."},
 			{Name: "places", Kind: ParamAny, Doc: "Where bad values go, as a list of `{path, values, only, skip}`. `path` is owner.email, tags[0] or body (the whole body). `skip: true` leaves the place and what is under it out. `values` are your own bad values for it, added to the built-in ones or, with `only: true`, instead of them. A value that is valid JSON is that value (`null`, `12`, `true`, `[]`; `\"12\"` is the text 12); anything else is text. In text, `${long:5000}`, `${repeat:ab:300}`, `${nul}`, `${crlf}`, `${rtl}` and `${emoji}` stand for what they say. A path the body does not have is added to its parent. Without `places`, every field gets the built-in values."},
 			{Name: "plan", Kind: ParamBool, Doc: "Send nothing: list what would be sent (the fields and each bad body's place and value) in the step's outputs."},
+			{Name: "case", Kind: ParamString, Doc: "Send only the bad body with this name (a failure's case), to try it again."},
 			{Name: "expect", Kind: ParamEnum, Enum: []string{"no_server_error", "rejected"}, Default: "no_server_error",
 				Doc: "What passes: no_server_error (default) fails on a 5xx or no answer; rejected also fails when the server accepts a bad body (a 2xx or 3xx)."},
 		},
@@ -71,6 +76,13 @@ func runFuzz(ctx context.Context, n model.Node, s *State) Outcome {
 	var failures []any
 	statuses := map[string]int{}
 	cases := planned.Cases[:min(count, len(planned.Cases))]
+	if only := stringParam(n, "case"); only != "" {
+		i := slices.IndexFunc(planned.Cases, func(c fuzzcases.Case) bool { return c.Name == only })
+		if i < 0 {
+			return fuzzProblem(n, fmt.Errorf("there is no bad body named %q any more: the request or the places have changed", only))
+		}
+		cases = planned.Cases[i : i+1]
+	}
 	for _, c := range cases {
 		if ctx.Err() != nil {
 			return Outcome{Status: StatusCancelled}
@@ -82,10 +94,15 @@ func runFuzz(ctx context.Context, n model.Node, s *State) Outcome {
 		status, why := judgeFuzz(got, rejected)
 		statuses[strconv.Itoa(status)]++
 		if why != "" {
-			failures = append(failures, map[string]any{"case": c.Name, "status": status, "why": why})
+			failure := map[string]any{"case": c.Name, "status": status, "why": why}
+			if len(failures) < maxFailuresKept {
+				failure["body"] = keptText(c.Body)
+				failure["response"] = keptText(got.Outputs["body"])
+			}
+			failures = append(failures, failure)
 		}
 	}
-	outputs := map[string]any{"cases": len(cases), "planned": len(planned.Cases), "failed": len(failures), "failures": failures, "statuses": statuses}
+	outputs := map[string]any{"request": call.Request.Label(), "cases": len(cases), "planned": len(planned.Cases), "failed": len(failures), "failures": failures, "statuses": statuses}
 	if len(failures) == 0 {
 		return Outcome{Outputs: outputs}
 	}
@@ -104,6 +121,27 @@ func judgeFuzz(o Outcome, rejected bool) (status int, why string) {
 		return status, fmt.Sprintf("the server accepted the bad body (%d)", status)
 	}
 	return status, ""
+}
+
+// keptText is a body as a failure keeps it: JSON, or the text as it came, with the fields named like a credential
+// left out and cut at maxKeptBytes.
+func keptText(body any) string {
+	if body == nil {
+		return ""
+	}
+	text, isText := body.(string)
+	if !isText {
+		clean, _ := importers.RedactJSON(body)
+		data, err := json.Marshal(clean)
+		if err != nil {
+			return ""
+		}
+		text = string(data)
+	}
+	if len(text) <= maxKeptBytes {
+		return text
+	}
+	return strings.ToValidUTF8(text[:maxKeptBytes], "") + "… (cut)"
 }
 
 func statusOfOutputs(out map[string]any) int {

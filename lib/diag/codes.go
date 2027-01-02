@@ -245,6 +245,7 @@ const (
 	CodeRequestKeep          Code = "FLW-REQ-016"
 	CodeRequestEnvReserved   Code = "FLW-REQ-017"
 	CodeRequestOverrideClash Code = "FLW-REQ-018"
+	CodeRequestDeprecated    Code = "FLW-REQ-019"
 
 	CodeRunAssertFailed   Code = "FLW-RUN-001"
 	CodeRunAssertWarning  Code = "FLW-RUN-002"
@@ -529,6 +530,7 @@ func codeTable() map[Code]codeInfo {
 		CodeRequestKeep:          {e, `{what} "{name}": "{keep}" is not a place a value can be kept` + hintMarker + "use {allowed}, or leave it out to keep the value for this send only"},
 		CodeRequestEnvReserved:   {w, `the environment name "{env}" is reserved for flowi serve, so its secrets cannot be set with FLOWI_SECRET_ variables` + hintMarker + "rename the environment (its file and its `name:`)"},
 		CodeRequestOverrideClash: {w, `the secrets {a} and {b} both read the variable {variable}, so setting it would set both` + hintMarker + "rename one of the environments or secrets so the variable tells them apart"},
+		CodeRequestDeprecated:    {w, "{request} calls {operation}, which the API description {spec} marks deprecated" + hintMarker + "move to the operation the description names as its successor, or hide this problem while you wait"},
 		CodeRequestEnvColour:     {e, `environment "{env}": "{colour}" is not a colour an environment can have` + hintMarker + "choose one of the colours the Manage environments screen offers, or none for the default"},
 		CodeRequestEnvGroupUse:   {e, `environment group "{group}": {detail}` + hintMarker + "see the groups on the Manage environments screen"},
 		CodeRequestEnvUnknown:    {e, `environment "{env}" not found` + hintMarker + "see `flowi env ls`"},

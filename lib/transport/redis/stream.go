@@ -139,7 +139,7 @@ func readEntries(ctx context.Context, client *goredis.Client, op transport.Opera
 	rc := *op.Receive
 	next := rc.OnMessage
 	rc.OnMessage = func(m transport.Message) {
-		if plan.cfg.group != "" && ackErr == nil {
+		if plan.cfg.group != "" && rc.Confirm == nil && ackErr == nil {
 			ackErr = ackEntry(ctx, client, plan.cfg, m.HeaderValue("id"))
 		}
 		if next != nil {
@@ -148,6 +148,9 @@ func readEntries(ctx context.Context, client *goredis.Client, op transport.Opera
 	}
 	var err error
 	res.Received, err = transport.Wait(ctx, rc, in, fail)
+	if plan.cfg.group != "" && rc.Confirm != nil && len(res.Received) > 0 {
+		ackErr = ackConfirmed(ctx, client, plan.cfg, rc, res.Received)
+	}
 	if err == nil {
 		err = ackErr
 	}
@@ -157,6 +160,23 @@ func readEntries(ctx context.Context, client *goredis.Client, op transport.Opera
 func ackEntry(ctx context.Context, client *goredis.Client, cfg streamConfig, id string) error {
 	if err := client.XAck(ctx, cfg.key, cfg.group, id).Err(); err != nil {
 		return fmt.Errorf("acknowledging %s: %w", id, err)
+	}
+	return nil
+}
+
+// ackConfirmed acknowledges the confirmed entries; the others stay pending for the group.
+func ackConfirmed(ctx context.Context, client *goredis.Client, cfg streamConfig, rc transport.Receive, kept []transport.Message) error {
+	confirmed := rc.Acknowledge(kept)
+	// The run's context may have ended long ago: confirming can take as long as it takes.
+	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectTimeout)
+	defer cancel()
+	for i, ok := range confirmed {
+		if !ok {
+			continue
+		}
+		if err := ackEntry(actx, client, cfg, kept[i].HeaderValue("id")); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -225,7 +245,7 @@ func entryMessage(stream string, e goredis.XMessage, at time.Time) transport.Mes
 			m.Body = []byte(value)
 			continue
 		}
-		m.Headers = append(m.Headers, transport.Header{Name: name, Value: value})
+		m.Headers = append(m.Headers, transport.Header{Name: name, Value: value, Carried: true})
 	}
 	return m
 }

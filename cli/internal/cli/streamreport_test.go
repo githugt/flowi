@@ -25,3 +25,14 @@ func TestReportReplay_Given_a_message_not_valid_for_the_destination_When_reporte
 		t.Fatalf("output:\n%s", out.String())
 	}
 }
+
+func TestReportReplay_Given_headers_left_out_When_reported_Then_they_are_named(t *testing.T) {
+	// Before: n/a. Forward copied no headers.
+	var out bytes.Buffer
+
+	err := reportReplay(&out, flowi.Replay{Sent: 1, LeftOut: []string{"Authorization"}}, false)
+
+	if err != nil || !strings.Contains(out.String(), "Headers not copied, they are named like a credential: Authorization") {
+		t.Fatalf("err %v, output:\n%s", err, out.String())
+	}
+}

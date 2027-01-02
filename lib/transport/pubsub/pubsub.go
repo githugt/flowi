@@ -198,7 +198,7 @@ func received(m *pubsubpb.PubsubMessage, at time.Time) transport.Message {
 	}
 	attrs := m.GetAttributes()
 	for _, name := range slices.Sorted(maps.Keys(attrs)) {
-		headers = append(headers, transport.Header{Name: name, Value: attrs[name]})
+		headers = append(headers, transport.Header{Name: name, Value: attrs[name], Carried: true})
 	}
 	return transport.Message{Direction: transport.DirectionReceived, At: at, Headers: headers, Body: m.GetData()}
 }

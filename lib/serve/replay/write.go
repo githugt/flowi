@@ -7,10 +7,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
-// deliver writes an answer.
-func (h *Handler) deliver(w http.ResponseWriter, r *http.Request, a answer) {
+// deliver writes an answer. It is false when the answer was cut short on purpose and the connection must be closed.
+func (h *Handler) deliver(w http.ResponseWriter, r *http.Request, a answer) (whole bool) {
 	hd := w.Header()
 	hd.Set(HeaderMatch, a.match)
 	if a.route != nil {
@@ -22,14 +23,57 @@ func (h *Handler) deliver(w http.ResponseWriter, r *http.Request, a answer) {
 	}
 	if a.resp == nil {
 		writeJSONAs(w, r, a.status, "application/problem+json", a.problem)
-		return
+		return true
 	}
 	hd.Set("X-Flowi-Example", a.resp.name)
 	hd.Set(HeaderSource, a.resp.source)
-	writeResponse(w, r, *a.resp)
+	if !writeHead(w, *a.resp) || r.Method == http.MethodHead {
+		return true // the caller hung up, or asked for no body
+	}
+	body := a.resp.body
+	if a.cut {
+		body = body[:len(body)/2]
+	}
+	h.writeBody(w, r, body, a.bodyRate)
+	if a.cut {
+		// What was written is still in the server's buffer, which closing the connection would throw away.
+		_ = http.NewResponseController(w).Flush()
+	}
+	return !a.cut
 }
 
-func writeResponse(w http.ResponseWriter, r *http.Request, resp response) {
+// slowStep is how often a slowed body sends its next piece.
+const slowStep = 100 * time.Millisecond
+
+// writeBody writes the body at once, or, with a rate, a piece at a time until it is sent or the caller has gone.
+func (h *Handler) writeBody(w http.ResponseWriter, r *http.Request, body []byte, rate int) {
+	if rate <= 0 {
+		_, _ = w.Write(body) // the caller hung up: nothing to do about it
+		return
+	}
+	piece := max(1, rate/int(time.Second/slowStep))
+	flush := http.NewResponseController(w)
+	for len(body) > 0 {
+		n := min(piece, len(body))
+		if _, err := w.Write(body[:n]); err != nil {
+			return
+		}
+		_ = flush.Flush()
+		body = body[n:]
+		// The wait is what these bytes take at the rate, so a rate under ten bytes a second is kept too.
+		if len(body) > 0 && h.opts.Sleep(r.Context(), time.Duration(n)*time.Second/time.Duration(rate)) != nil {
+			return
+		}
+	}
+}
+
+// hasBody says whether an answer of this status carries a body.
+func hasBody(status int) bool {
+	return status != http.StatusNoContent && status != http.StatusNotModified
+}
+
+// writeHead writes the status and headers of a saved response, and says whether a body follows.
+func writeHead(w http.ResponseWriter, resp response) bool {
 	hd := w.Header()
 	for _, h := range resp.header {
 		if safeHeader(h) {
@@ -39,14 +83,12 @@ func writeResponse(w http.ResponseWriter, r *http.Request, resp response) {
 	if hd.Get("Content-Type") == "" {
 		hd.Set("Content-Type", contentTypeOf(resp))
 	}
-	hasBody := resp.status != http.StatusNoContent && resp.status != http.StatusNotModified
-	if hasBody {
+	follows := hasBody(resp.status)
+	if follows {
 		hd.Set("Content-Length", strconv.Itoa(len(resp.body)))
 	}
 	w.WriteHeader(resp.status)
-	if hasBody && r.Method != http.MethodHead {
-		_, _ = w.Write(resp.body) // the caller hung up: nothing to do about it
-	}
+	return follows
 }
 
 func contentTypeOf(resp response) string {

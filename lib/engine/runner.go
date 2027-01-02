@@ -349,15 +349,19 @@ type call struct {
 	hooks      model.HookControl
 	save       string
 	depth      int
-	path       string            // the request node's path; "" for a standalone send
-	headers    map[string]string // a request node's headers
-	removal    bool              // it removes something a run created (see model.RequestCall.Removal)
-	jar        *httpx.Jar        // the node's frame jar; nil → the run's
-	noJar      bool              // the node's lane has cookies off
-	overlay    *Overlay          // a standalone send's flowi overlay
-	outcomes   []model.Outcome   // the step's own, in place of the version's; none: the version's
-	bodyOver   *any              // a fuzz case: sent in place of the request's own body
-	conn       connUse           // a request node's use of a connection kept open
+	path       string                       // the request node's path; "" for a standalone send
+	headers    map[string]string            // a request node's headers
+	removal    bool                         // it removes something a run created (see model.RequestCall.Removal)
+	jar        *httpx.Jar                   // the node's frame jar; nil → the run's
+	noJar      bool                         // the node's lane has cookies off
+	overlay    *Overlay                     // a standalone send's flowi overlay
+	confirm    func([]RecordMessage) []bool // a standalone send's say in what its receive acknowledges
+	// messageHeaders are added to the message a standalone send sends.
+	messageHeaders []Header
+	wrap           func(http.RoundTripper) http.RoundTripper // see SendInput.Wrap
+	outcomes       []model.Outcome                           // the step's own, in place of the version's; none: the version's
+	bodyOver       *any                                      // a fuzz case: sent in place of the request's own body
+	conn           connUse                                   // a request node's use of a connection kept open
 	// activeHooks are the hook steps this request is being sent from, at any depth: it does not run them again.
 	activeHooks []string
 }

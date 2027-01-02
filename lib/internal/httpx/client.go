@@ -21,6 +21,8 @@ import (
 type Options struct {
 	// Transport, when set, sends every attempt instead of the network: a run played back from a recording.
 	Transport http.RoundTripper
+	// Wrap, when set, is given the transport the client uses, TLS, proxy and all, and returns the one it sends with.
+	Wrap func(http.RoundTripper) http.RoundTripper
 	// Pool, when set and Transport is not, supplies the transport: requests with the same transport options share one,
 	// so they reuse connections. The pool's owner closes it; Client.Close leaves a pooled transport open.
 	Pool            *Pool
@@ -156,7 +158,11 @@ func NewClient(o Options) (*Client, error) {
 			return nil, err
 		}
 	}
-	hc := &http.Client{Transport: tr, Jar: o.Jar, CheckRedirect: redirectPolicy(o)}
+	sending := tr
+	if o.Wrap != nil {
+		sending = o.Wrap(tr)
+	}
+	hc := &http.Client{Transport: sending, Jar: o.Jar, CheckRedirect: redirectPolicy(o)}
 	return &Client{opts: o, http: hc, rt: tr, shared: shared}, nil
 }
 

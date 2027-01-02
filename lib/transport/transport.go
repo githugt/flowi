@@ -16,7 +16,12 @@ import (
 )
 
 // Header is one message header (or connection header), kept in order.
-type Header struct{ Name, Value string }
+type Header struct {
+	Name, Value string
+	// Carried marks, on a received message, a header its sender set (a header, attribute or application property),
+	// apart from the ones the transport adds to describe the message (its topic, id, delivery count).
+	Carried bool
+}
 
 // Message directions: Message.Direction is one of these.
 const (
@@ -67,6 +72,27 @@ type Receive struct {
 	// included, and the error. It is how a hook can stop a run at the first
 	// message that fails its check. It runs on the goroutine that called Wait.
 	OnKept func(Message) error
+	// Confirm, when set, is asked once, when the receive has ended and before the source is told that any message was
+	// consumed, with the messages kept. It answers one for one which of them to acknowledge (delete, complete, commit);
+	// the others, and every message the receive did not keep, are left on the source. It may take a long time. A
+	// transport whose source holds nothing to acknowledge (a WebSocket, a pub/sub channel) never calls it.
+	Confirm func(kept []Message) []bool
+}
+
+// Acknowledge asks Confirm which of the kept messages to acknowledge, and answers one for one: all of them without a
+// Confirm, and none it says nothing about.
+func (r Receive) Acknowledge(kept []Message) []bool {
+	out := make([]bool, len(kept))
+	if r.Confirm == nil {
+		for i := range out {
+			out[i] = true
+		}
+		return out
+	}
+	if len(kept) > 0 {
+		copy(out, r.Confirm(kept))
+	}
+	return out
 }
 
 // Operation is one run: where to go and what to do there.

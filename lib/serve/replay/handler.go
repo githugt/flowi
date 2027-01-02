@@ -209,7 +209,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// connection (or resets an HTTP/2 stream) and logs nothing.
 		panic(http.ErrAbortHandler)
 	}
-	h.deliver(w, r, a)
+	whole := h.deliver(w, r, a)
 	if tw != nil {
 		h.keepAnswered(tw, r, time.Since(start))
 	}
@@ -217,6 +217,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		kept.Got = cw.message() // before record: the log hands entries to readers, so none is changed after Add
 	}
 	h.record(r, a, time.Since(start), kept)
+	if !whole {
+		panic(http.ErrAbortHandler) // closes the connection with the body unfinished, as a dying server does
+	}
 }
 
 // answeredApart answers the calls that are not saved-response lookups (a refused host or origin, the control
@@ -263,6 +266,9 @@ func (h *Handler) applyFaults(r *http.Request, a answer) (answer, bool) {
 	if j := h.opts.Faults.Jitter; j > 0 {
 		a.wait += time.Duration(h.opts.Rand() * float64(j))
 	}
+	if !set {
+		a.bodyRate = h.opts.Faults.BodyRate
+	}
 	switch chosen.kind {
 	case faultError:
 		wait := a.wait
@@ -271,6 +277,13 @@ func (h *Handler) applyFaults(r *http.Request, a answer) (answer, bool) {
 	case faultDrop:
 		a.status, a.match = 0, MatchFault
 		return a, true
+	case faultSlow:
+		a.bodyRate = chosen.rate
+	case faultCut:
+		// Only a body can be cut: an answer without one is given as it is.
+		if a.resp != nil && len(a.resp.body) > 0 && hasBody(a.resp.status) && r.Method != http.MethodHead {
+			a.cut, a.match = true, MatchFault
+		}
 	case faultNone:
 	}
 	return a, false
@@ -287,6 +300,9 @@ type answer struct {
 	// problem is the JSON body of an error answer made by the replayer.
 	problem map[string]any
 	allow   []string
+
+	cut      bool // stop half way through the body and close the connection
+	bodyRate int  // bytes of body a second; 0 at once
 }
 
 // decide turns a call into an answer: which request, which response, how
