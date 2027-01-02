@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/pb33f/libopenapi"
 
@@ -422,37 +421,11 @@ func versionOf(op operation, res *resolver) model.RequestVersion {
 			}
 		}
 	}
-	if isEventStream(op.op, res) {
+	if canListen(op) && isEventStream(op.op, res) {
 		return serverSentEvents(v)
 	}
 	v.Body = bodyOf(op.op, res)
 	return v
-}
-
-// isEventStream says whether an operation answers with text/event-stream and nothing JSON: a stream to listen to, not
-// a response to read (OpenAPI 3.2 describes each event with itemSchema).
-func isEventStream(op map[string]any, res *resolver) bool {
-	responses, _ := op["responses"].(map[string]any)
-	for code, r := range responses {
-		if !strings.HasPrefix(code, "2") {
-			continue
-		}
-		rm, _ := res.resolve(r).(map[string]any)
-		content, _ := rm["content"].(map[string]any)
-		_, stream := content["text/event-stream"]
-		if stream && jsonSchemaOf(rm) == nil {
-			return true
-		}
-	}
-	return false
-}
-
-// serverSentEvents turns v into a message request that listens to the stream at v's address.
-func serverSentEvents(v model.RequestVersion) model.RequestVersion {
-	return model.RequestVersion{
-		Label: v.Label, Docs: v.Docs, Headers: v.Headers,
-		Async: &model.Async{Protocol: "sse", Server: v.URL, Receive: &model.AsyncReceive{Count: 1, Timeout: 30 * time.Second}},
-	}
 }
 
 func paramsOf(op map[string]any) []any {
