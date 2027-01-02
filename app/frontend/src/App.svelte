@@ -517,6 +517,18 @@
         {#await import('./components/screens/AboutScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:telemetry'}
         {#await import('./components/screens/TelemetryScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:decoder'}
+        {#await import('./components/screens/DecoderScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:har'}
+        {#await import('./components/screens/HarScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:compare'}
+        {#await import('./components/screens/CompareScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:security'}
+        {#await import('./components/screens/SecurityScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:webhooks'}
+        {#await import('./components/screens/WebhooksScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
+      {:else if tab && tab.node === 'screen:database'}
+        {#await import('./components/screens/DatabaseScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:tracing'}
         {#await import('./components/screens/TracingScreen.svelte')}{@render loading()}{:then m}<m.default />{/await}
       {:else if tab && tab.node === 'screen:settings'}

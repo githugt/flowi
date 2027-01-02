@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedRow, fuzzCount, fuzzHeadline, fuzzTone, placesKey, placesOf, rowsFrom, sendSummary, statusCount, valueLines, withLine, type PlaceRow } from './fuzz'
+import { addedRow, fuzzCount, fuzzHeadline, fuzzTone, placesKey, placesOf, rowsFrom, sendSummary, statusCount, valueLines, withLine, type PlaceRow, againText } from './fuzz'
 
 // Before: bad inputs could only be tried by building a flow with a fuzz step around the request.
 describe('the Fuzz tab', () => {
@@ -80,5 +80,15 @@ describe('what a send would do', () => {
   it('Given no plan Then it says what is wrong or stays quiet', () => {
     expect(sendSummary({ planned: 0, problem: '', cases: [] }, 20)).toBe('Nothing to send: every place is left out.')
     expect(sendSummary({ planned: 0, problem: 'no JSON body', cases: [] }, 20)).toBe('')
+  })
+})
+
+// Before: a failure could not be tried again on its own, so there was nothing to say about it.
+describe('againText', () => {
+  it('says whether the one bad body still breaks it', () => {
+    const failed = { cases: 1, failed: 1, problem: '', failures: [{ case: 'email: null', status: 500, why: 'the server failed (500)', body: '', response: '', report: '' }] }
+    expect(againText(failed)).toBe('It still breaks: the server failed (500).')
+    expect(againText({ cases: 1, failed: 0, problem: '', failures: [] })).toBe('It is handled now.')
+    expect(againText({ cases: 0, failed: 0, problem: 'no longer planned', failures: [] })).toBe('no longer planned')
   })
 })

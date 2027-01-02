@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { percentAsShare, runCommand, serveCommand, shellWord } from './cliline'
 import type { ReplayerView } from '$lib/app/types'
 
-const blank: ReplayerView['form'] = { addr: '', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' }
+const blank: ReplayerView['form'] = { addr: '', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '', faultCutPercent: '', faultBodyRate: '' }
 
 describe('shellWord', () => {
   it('leaves a plain word and quotes the rest', () => {
@@ -27,9 +27,9 @@ describe('serveCommand', () => {
     expect(serveCommand(blank)).toBe('flowi serve --no-triggers --no-schedules')
   })
   it('writes the faults as shares, in the units the flags take', () => {
-    const cmd = serveCommand({ ...blank, addr: ':9000', faultErrorPercent: '20', faultStatus: '502', faultJitter: '300ms', sequence: true })
+    const cmd = serveCommand({ ...blank, addr: ':9000', faultErrorPercent: '20', faultStatus: '502', faultJitter: '300ms', faultCutPercent: '10', faultBodyRate: '2000', sequence: true })
 
-    expect(cmd).toBe('flowi serve --no-triggers --no-schedules --replay-addr :9000 --sequence --fault-error 0.2 --fault-status 502 --fault-jitter 300ms')
+    expect(cmd).toBe('flowi serve --no-triggers --no-schedules --replay-addr :9000 --sequence --fault-error 0.2 --fault-status 502 --fault-jitter 300ms --fault-cut 0.1 --fault-body-rate 2000')
   })
   it('writes forwarding and leaves the faults out, which do not apply while forwarding', () => {
     const cmd = serveCommand({ ...blank, forward: 'save', forwardTo: 'https://api.test', recordTo: 'C1', recordHar: 'my s.har', faultErrorPercent: '50' })

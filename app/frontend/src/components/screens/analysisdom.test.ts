@@ -145,7 +145,7 @@ describe('comparing environments', () => {
 
 const replayer = (over: object = {}) => ({
   state: 'stopped', addr: '127.0.0.1:4010', error: '', notes: [], targets: [{ id: 'c1', label: 'Shop' }], traffic: [], recorded: { count: 0, requests: [], target: '' },
-  form: { addr: '127.0.0.1:4010', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: 'c1', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' },
+  form: { addr: '127.0.0.1:4010', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: 'c1', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '', faultCutPercent: '', faultBodyRate: '' },
   ...over,
 })
 const call = (seq: number, path: string) => ({ seq, at: '10:00:00', method: 'GET', path, status: 200, match: 'example', request: 'orders/get', version: '1', example: 'ok', source: '', sourceNote: '', delay: '', duration: '2 ms', remote: '127.0.0.1', synthesized: false, fault: '' })

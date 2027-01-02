@@ -10,7 +10,7 @@
   import { ui } from '$lib/app/ui.svelte'
   import { FUZZ_EXPECTS, FUZZ_MAX, fuzzCount, placesKey, placesOf, rowsFrom } from '$lib/request/fuzz'
   import { fuzzForm } from '$lib/request/fuzzform.svelte'
-  import type { RequestView } from '$lib/app/types'
+  import type { FuzzResult, RequestView } from '$lib/app/types'
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
   import Select from '../ui/Select.svelte'
@@ -68,6 +68,12 @@
       f.running = false
     }
   }
+  // One failure sent again; the list stays as it was, so the answer is said on its own row.
+  async function again(name: string, done: (r: FuzzResult) => void, confirmed = false): Promise<void> {
+    const r = await RequestService.FuzzAgain(node, name, form.expect, placesOf(form.rows), confirmed)
+    if (!r.ask) return done(r)
+    ui.confirm('Send a bad body here?', r.ask, () => void again(name, done, true).catch((e) => (form.problem = errorText(e))), 'Send it')
+  }
   const hint = $derived(FUZZ_EXPECTS.find((e) => e.value === form.expect)?.hint ?? '')
   const planned = $derived(form.plan?.planned ?? 0)
   const canSend = $derived(!!form.plan && !form.plan.problem && planned > 0)
@@ -113,7 +119,7 @@
     {#if form.running}
       <p class="muted">Sending…</p>
     {:else if form.result}
-      <FuzzResultView result={form.result} />
+      <FuzzResultView result={form.result} onagain={again} />
     {/if}
   </div>
 </section>

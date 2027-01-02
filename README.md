@@ -102,6 +102,8 @@ Every flow is also a readable file, written as an [Arazzo](https://spec.openapis
 
 The **replayer** serves your saved responses as a local API and can break it on purpose to test retries. **Record** sits between your app and a real API and turns the calls into requests. The **scheduler** runs flows and notebooks on a cron schedule or from an HTTP trigger, from the app or with `flowi serve`, tells a **destination** when one fails, and shows when each is next due and how the last ones went. [Replayer](docs/features.md#replayer) · [Record](docs/features.md#record) · [Scheduler](docs/features.md#scheduler).
 
+Smaller screens do one job each: send signed **webhooks** to your service or receive them, read a **HAR** file and run it against your own host, **decode** a token or an encoded value, browse a **database**, **compare** two responses or environments, and run a **security check** against an API you may test. [Webhooks](docs/features.md#webhooks) · [HAR viewer](docs/features.md#har-viewer) · [Decoder](docs/features.md#decoder) · [Database browser](docs/features.md#database-browser) · [Compare](docs/features.md#compare) · [Security check](docs/features.md#security-check).
+
 <p align="center">
   <img alt="The replayer listening on a local address with the calls it answered, and the schedules screen in front of it" src="app/docs/images/showcase/serving.png" width="900">
 </p>

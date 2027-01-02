@@ -792,6 +792,9 @@ func WhereOf(collection, itemPath string) string {
 
 // WorkspaceBackend is what Workspace uses of the workspace.
 type WorkspaceBackend interface {
+	DatabaseBackend
+	WebhookBackend
+	SecurityBackend
 	AuthBackend
 	BlueprintsBackend
 	CollectionsBackend

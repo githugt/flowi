@@ -39,7 +39,7 @@ describe('faultsGate', () => {
 
 describe('faultCount', () => {
   it('Given some faults set Then they are counted', () => {
-    const none = { forward: '', faultErrorPercent: '', faultDropPercent: '0', faultJitter: ' ' }
+    const none = { forward: '', faultErrorPercent: '', faultDropPercent: '0', faultJitter: ' ', faultCutPercent: '', faultBodyRate: '' }
 
     expect(faultCount(none)).toBe(0)
     expect(faultCount({ ...none, faultErrorPercent: '20', faultJitter: '300ms' })).toBe(2)
@@ -60,5 +60,13 @@ describe('ReplayerScreen wiring', () => {
     expect(screen).toContain('serveUrl(view!.addr)')
     expect(screen).toContain('.cols.running { flex-direction: row')
     expect(screen.indexOf('class="card row wrap now"')).toBeLessThan(screen.indexOf('<Tabs'))
+  })
+})
+
+// Before: the replayer could not cut a body short or slow it down.
+describe('faultCount with the body faults', () => {
+  it('counts a cut share and a body speed', () => {
+    const f = { forward: '', faultErrorPercent: '', faultDropPercent: '', faultJitter: '', faultCutPercent: '10', faultBodyRate: '2000' }
+    expect(faultCount(f)).toBe(2)
   })
 })

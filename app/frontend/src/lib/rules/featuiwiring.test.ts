@@ -39,7 +39,7 @@ describe('the replayer', () => {
   it('Given the Replayer screen Then it has a Strict switch that forwarding turns off, and the command carries it', () => {
     expect(replayer).toContain('form.strict')
     expect(replayer).toContain('!!form.forward')
-    const f = { addr: '', latency: '', sequence: false, cors: false, strict: true, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' } as ReplayerView['form']
+    const f = { addr: '', latency: '', sequence: false, cors: false, strict: true, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '', faultCutPercent: '', faultBodyRate: '' } as ReplayerView['form']
     expect(serveCommand(f)).toContain('--strict')
     expect(serveCommand({ ...f, strict: false })).not.toContain('--strict')
   })

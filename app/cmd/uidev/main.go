@@ -107,5 +107,11 @@ func services(app *bridge.App) []application.Service {
 		application.NewService(app.Tracing()),
 		application.NewService(app.Run()),
 		application.NewService(app.WorkspaceList()),
+		application.NewService(app.Decoder()),
+		application.NewService(app.HAR()),
+		application.NewService(app.Compare()),
+		application.NewService(app.Database()),
+		application.NewService(app.Webhooks()),
+		application.NewService(app.Security()),
 	}
 }

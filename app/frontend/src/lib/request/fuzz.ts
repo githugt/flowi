@@ -127,3 +127,11 @@ export function withLine(text: string, line: string): string {
   const base = text.replace(/\n+$/, '')
   return base ? `${base}\n${line}` : line
 }
+
+/** What trying one bad body again found, in one sentence. */
+export function againText(r: Pick<FuzzResult, 'cases' | 'failed' | 'problem' | 'failures'>): string {
+  if (r.problem) return r.problem
+  if (r.cases === 0) return 'Nothing was sent.'
+  if (r.failed === 0) return 'It is handled now.'
+  return `It still breaks: ${r.failures[0]?.why ?? 'no reason given'}.`
+}

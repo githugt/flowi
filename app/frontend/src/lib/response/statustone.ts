@@ -23,3 +23,11 @@ export function statusPill(code: number | string | undefined, passed: boolean): 
   if (!passed && tone !== 'bad') return { text: `${code} · check failed`, tone: 'bad' }
   return { text: String(code ?? ''), tone }
 }
+
+/** The colour of a status chip in a list of calls: green, blue for a redirect, amber for refused, red for failed. */
+export function statusColour(code: number): string {
+  if (code >= 500) return 'var(--c-red)'
+  if (code >= 400) return 'var(--c-amber)'
+  if (code >= 300) return 'var(--c-blue)'
+  return code >= 200 ? 'var(--c-green)' : 'var(--muted)'
+}

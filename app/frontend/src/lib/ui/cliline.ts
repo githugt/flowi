@@ -31,7 +31,7 @@ export function serveCommand(f: ReplayerView['form']): string {
     if (f.forward === 'save') words.push(...flag('record-to', f.recordTo), ...flag('record-folder', f.recordFolder))
   } else {
     // Faults apply only to calls a saved request answers, which is when nothing is forwarded.
-    words.push(...flag('fault-error', percentAsShare(f.faultErrorPercent)), ...flag('fault-status', f.faultStatus), ...flag('fault-drop', percentAsShare(f.faultDropPercent)), ...flag('fault-jitter', f.faultJitter))
+    words.push(...flag('fault-error', percentAsShare(f.faultErrorPercent)), ...flag('fault-status', f.faultStatus), ...flag('fault-drop', percentAsShare(f.faultDropPercent)), ...flag('fault-jitter', f.faultJitter), ...flag('fault-cut', percentAsShare(f.faultCutPercent)), ...flag('fault-body-rate', f.faultBodyRate))
   }
   words.push(...flag('record-har', f.recordHar))
   return words.join(' ')

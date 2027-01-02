@@ -43,7 +43,10 @@ type StoredEdit struct {
 // recorded and read with CallLog. mu guards every field: the worker calls it from other
 // goroutines.
 type Backend struct {
-	Streams // saving and sending recorded messages (streams.go)
+	// SecurityList and SecurityFound are what the security check is answered with.
+	SecurityList  []flowi.SecurityRequest
+	SecurityFound *flowi.SecurityResult
+	Streams       // saving and sending recorded messages (streams.go)
 
 	Mu                sync.Mutex         // guards every field; tests lock it to change state mid-test
 	FieldList         []flowi.Completion // what ResponseFields returns

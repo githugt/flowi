@@ -25,6 +25,16 @@ const planTimeout = 30 * time.Second
 // and answers with the question (Ask), since a bad body can change data on a server that matters.
 // One fuzz runs per request at a time; CancelFuzz stops it.
 func (s *RequestService) Fuzz(node string, count int, expect string, places []vm.FuzzPlace, confirmed bool) (vm.FuzzResult, error) {
+	return s.fuzz(node, count, expect, places, "", confirmed)
+}
+
+// FuzzAgain sends one bad body again, by the name a failure gave it, and says whether it still breaks. It asks first
+// in a protected environment, as Fuzz does.
+func (s *RequestService) FuzzAgain(node, name, expect string, places []vm.FuzzPlace, confirmed bool) (vm.FuzzResult, error) {
+	return s.fuzz(node, 0, expect, places, name, confirmed)
+}
+
+func (s *RequestService) fuzz(node string, count int, expect string, places []vm.FuzzPlace, only string, confirmed bool) (vm.FuzzResult, error) {
 	var (
 		draft     model.Request
 		target    flowi.RequestTarget
@@ -51,7 +61,7 @@ func (s *RequestService) Fuzz(node string, count int, expect string, places []vm
 		return vm.FuzzResult{}, errors.New("this request is already being fuzzed: cancel it or wait for it to end")
 	}
 	defer finish()
-	return vm.RunFuzz(ctx, s.app.backend, target.Collection, draft, count, expect, places, flowi.RunOptions{Env: env, Trigger: "app"})
+	return vm.RunFuzz(ctx, s.app.backend, target.Collection, draft, count, expect, places, only, flowi.RunOptions{Env: env, Trigger: "app"})
 }
 
 // FuzzPlan says what Fuzz would send for the open request and these places, without sending anything: the places of the

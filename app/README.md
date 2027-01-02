@@ -152,11 +152,13 @@ description would break). Responses with `Deprecation` or `Sunset` headers are f
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/light/collection-status.png"><img alt="A collection's endpoints grouped by path" src="docs/images/collection-status.png"></picture>
 
-The tools sit in four areas, named the same in the sidebar rail, the window menu and the command palette: **Build**
-(Import, Collections, Authentications, Blueprints, Trash), **Environments** (Secrets, Manage and Compare environments),
-**Run** (Schedules, Replayer, Tracing, Run in CI…) and **Quality** (API coverage & contract, Review changes). **Usage
-reporting** is the one name for what is sent to the project, in Settings, the menus and the palette; the build number
-is in **About**.
+The tools sit in five areas, named the same in the sidebar rail, the window menu and the command palette:
+**Traffic** (Replayer, Record, Workbench, Webhooks, Decoder, HAR viewer), **Automation** (Schedules, Destinations,
+Ledger, Tracing), **Library** (Import, Collections, Blueprints, Trash), **Environments** (Secrets, Authentications,
+Connections, Database browser, Manage and Compare environments) and **Quality** (API coverage & contract, Compare,
+Security check, Review changes). What each does is in [Features in depth](../docs/features.md). **Usage reporting** is
+the one name for what is sent to the project, in Settings, the menus and the palette; the build number is in
+**About**.
 
 A file git left with conflict markers stays in the tree, marked. Click it to open it in your editor, keep your side or
 theirs, or switch on the merge driver (needs the `flowi` command-line tool) so flows stop conflicting on the lines

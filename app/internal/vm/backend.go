@@ -39,6 +39,9 @@ type Backend interface {
 	ServingBackend
 	RecordingBackend
 	StreamsBackend
+	DatabaseBackend
+	WebhookBackend
+	SecurityBackend
 	NewsBackend
 }
 

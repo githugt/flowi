@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/githugt/flowi/lib/engine"
 	"github.com/githugt/flowi/lib/model"
 	"github.com/githugt/flowi/lib/snippet"
+	"github.com/githugt/flowi/lib/typegen"
 
 	"github.com/githugt/flowi/app/internal/vm"
 )
@@ -331,6 +333,26 @@ func (s *RequestService) SaveBody(node string) (string, error) {
 		return "", fmt.Errorf("saving the body: %w", err)
 	}
 	return file, nil
+}
+
+// ResponseType declares the type of the response body shown, as "typescript", "go" or "kotlin", to paste into the code
+// that reads it. It describes this one response.
+func (s *RequestService) ResponseType(node, lang string) (string, error) {
+	var rec *engine.Record
+	var name string
+	s.with(node, func(o *openRequest) {
+		if ex, ok := s.shownExchange(o); ok {
+			rec, name = ex.Result.Record, path.Base(o.req.Draft().Path)
+		}
+	})
+	if rec == nil {
+		return "", errors.New("send the request first")
+	}
+	body := rec.Body.Parsed()
+	if body == nil {
+		return "", errors.New("the response has no JSON body to describe")
+	}
+	return typegen.Generate(lang, name, body)
 }
 
 // PinWarning says what is worth knowing before the response shown is pinned:

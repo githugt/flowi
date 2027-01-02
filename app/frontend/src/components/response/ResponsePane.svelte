@@ -473,6 +473,14 @@
       ui.toast(errorText(e), 'error')
     }
   }
+  const TYPE_LANGUAGES: [string, string][] = [['typescript', 'TypeScript'], ['go', 'Go'], ['kotlin', 'Kotlin']]
+  async function copyType(lang: string, label: string) {
+    try {
+      await copy((await RequestService.ResponseType(view.node, lang)) as string, `the ${label} type`)
+    } catch (e) {
+      ui.toast(errorText(e), 'error')
+    }
+  }
   function copyCsv() {
     if (!r?.table) return
     void copy(tableToCsv(r.table), `${r.table.rows.length} ${r.table.rows.length === 1 ? 'row' : 'rows'} as CSV`)
@@ -633,6 +641,7 @@
     if (!r) return []
     const items: MenuItem[] = [
       ...(tab === 'received' ? [{ label: 'Copy body', onselect: copyBody }] : []),
+      ...(tab === 'received' && !readonly && r.bodyJson !== undefined && r.bodyJson !== null ? TYPE_LANGUAGES.map(([lang, label]) => ({ label: `Copy as ${label} type`, title: 'A type declaration for this response’s body, to paste into your code', onselect: () => copyType(lang, label) })) : []),
       ...(tab === 'received' && tree && !headersShown && !extractedShown ? [{ label: 'Expand all', onselect: () => foldAll(true) }, { label: 'Collapse all', onselect: () => foldAll(false) }] : []),
       ...(readonly ? [] : requestItems()),
     ]

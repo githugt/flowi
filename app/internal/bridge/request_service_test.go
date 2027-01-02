@@ -937,3 +937,19 @@ func TestRequestService_SaveDuplicate_Given_a_request_the_collection_has_Then_th
 		t.Error("an action that is not one does nothing")
 	}
 }
+
+func TestRequestService_ResponseType_should_declare_the_type_of_the_body_shown(t *testing.T) {
+	// Before: types for a response were written by hand from the body.
+	reqs, v, _, _, _ := openLoginWith(t)
+	_, unsent := reqs.ResponseType(v.Node, "go")
+	reqs.Send(v.Node, "")
+
+	got, err := reqs.ResponseType(v.Node, "typescript")
+
+	if unsent == nil {
+		t.Error("want an error before anything was sent")
+	}
+	if err != nil || !strings.Contains(got, "export interface Login {") || !strings.Contains(got, "ok: boolean") {
+		t.Fatalf("err %v, got:\n%s", err, got)
+	}
+}

@@ -7,13 +7,17 @@ import * as BlueprintsService from "./blueprintsservice.js";
 import * as CIService from "./ciservice.js";
 import * as ChecksService from "./checksservice.js";
 import * as CollectionService from "./collectionservice.js";
+import * as CompareService from "./compareservice.js";
 import * as ConnectionsService from "./connectionsservice.js";
+import * as DatabaseService from "./databaseservice.js";
+import * as DecoderService from "./decoderservice.js";
 import * as DestinationsService from "./destinationsservice.js";
 import * as DocsService from "./docsservice.js";
 import * as EnvironmentService from "./environmentservice.js";
 import * as ExamplesService from "./examplesservice.js";
 import * as FlowService from "./flowservice.js";
 import * as GitService from "./gitservice.js";
+import * as HARService from "./harservice.js";
 import * as HooksService from "./hooksservice.js";
 import * as ImportService from "./importservice.js";
 import * as LedgerService from "./ledgerservice.js";
@@ -27,11 +31,13 @@ import * as RequestService from "./requestservice.js";
 import * as RunnerService from "./runnerservice.js";
 import * as SchedulesService from "./schedulesservice.js";
 import * as SecretsService from "./secretsservice.js";
+import * as SecurityService from "./securityservice.js";
 import * as SessionService from "./sessionservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SystemService from "./systemservice.js";
 import * as TracingService from "./tracingservice.js";
 import * as TrashService from "./trashservice.js";
+import * as WebhookService from "./webhookservice.js";
 import * as WelcomeService from "./welcomeservice.js";
 import * as WorkbenchService from "./workbenchservice.js";
 import * as WorkspaceListService from "./workspacelistservice.js";
@@ -42,13 +48,17 @@ export {
     CIService,
     ChecksService,
     CollectionService,
+    CompareService,
     ConnectionsService,
+    DatabaseService,
+    DecoderService,
     DestinationsService,
     DocsService,
     EnvironmentService,
     ExamplesService,
     FlowService,
     GitService,
+    HARService,
     HooksService,
     ImportService,
     LedgerService,
@@ -62,11 +72,13 @@ export {
     RunnerService,
     SchedulesService,
     SecretsService,
+    SecurityService,
     SessionService,
     SettingsService,
     SystemService,
     TracingService,
     TrashService,
+    WebhookService,
     WelcomeService,
     WorkbenchService,
     WorkspaceListService,
@@ -141,6 +153,10 @@ export {
     CollectionHealthView,
     CollectionPage,
     CollectionView,
+    CompareChoice,
+    CompareChoices,
+    CompareRef,
+    CompareResult,
     ConflictView,
     ConnectionChoice,
     ConnectionGuess,
@@ -157,6 +173,12 @@ export {
     DataEdge,
     DataTableView,
     DataTablesView,
+    DatabaseColumn,
+    DatabaseItem,
+    DatabaseKey,
+    DatabaseRows,
+    DatabaseTable,
+    DatabaseView,
     DatasetInfo,
     DebugView,
     DeleteImpactView,
@@ -459,6 +481,12 @@ export {
     SecretValueView,
     SecretView,
     SecretsView,
+    SecurityAsk,
+    SecurityCell,
+    SecurityCheckItem,
+    SecurityCollection,
+    SecurityRequest,
+    SecurityRow,
     SendPieceView,
     SendsToView,
     SequenceStepView,
@@ -533,6 +561,13 @@ export {
     VariantView,
     VarsView,
     VaultView,
+    WebhookCopy,
+    WebhookForm,
+    WebhookItem,
+    WebhookListening,
+    WebhookMessage,
+    WebhookResult,
+    WebhookRow,
     WelcomeView,
     WhereView,
     WireChildView,

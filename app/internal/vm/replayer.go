@@ -64,6 +64,8 @@ type ReplayerForm struct {
 	FaultStatus       string // the status of an injected error; blank is 503
 	FaultDropPercent  string
 	FaultJitter       string // up to this much extra delay, as a duration such as 300ms
+	FaultCutPercent   string // the share of calls whose body stops half way
+	FaultBodyRate     string // bytes of body a second; blank sends it at once
 }
 
 // Replayer starts and stops the replayer of flowi serve inside the app and
@@ -374,6 +376,14 @@ func parseFaults(form ReplayerForm) (replay.Faults, error) {
 	}
 	if f.DropRate, err = percent("drop rate", form.FaultDropPercent); err != nil {
 		return f, err
+	}
+	if f.CutRate, err = percent("cut rate", form.FaultCutPercent); err != nil {
+		return f, err
+	}
+	if s := strings.TrimSpace(form.FaultBodyRate); s != "" {
+		if f.BodyRate, err = strconv.Atoi(s); err != nil || f.BodyRate < 0 {
+			return f, fmt.Errorf("the body speed must be a number of bytes a second such as 2000, not %q", s)
+		}
 	}
 	if s := strings.TrimSpace(form.FaultStatus); s != "" {
 		if f.ErrorStatus, err = strconv.Atoi(s); err != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/engine"
@@ -25,6 +26,11 @@ type FuzzFailure struct {
 	Case   string `json:"case"`
 	Status int    `json:"status"`
 	Why    string `json:"why"`
+	// Body is what was sent and Response what came back, both cut short when long; "" when not kept.
+	Body     string `json:"body"`
+	Response string `json:"response"`
+	// Report is the failure as text to paste into a bug report.
+	Report string `json:"report"`
 }
 
 // FuzzStatus is how many bad bodies got one status.
@@ -133,14 +139,18 @@ func tryFuzzStep(ctx context.Context, b RunnerBackend, collection model.ID, requ
 	return out, found, nil
 }
 
-// RunFuzz sends request, as the draft has it, with bad bodies made from its good one, through a one-step flow that is
+// RunFuzz (with only set, just the bad body of that name, to try a failure again) sends request, as the draft has it, with bad bodies made from its good one, through a one-step flow that is
 // never saved: the same fuzz step a flow has, so a request tab and a flow find the same things. count is the most bad
 // bodies in all (not for each field); places say where they go and what they are.
-func RunFuzz(ctx context.Context, b RunnerBackend, collection model.ID, request model.Request, count int, expect string, places []FuzzPlace, o flowi.RunOptions) (FuzzResult, error) {
+func RunFuzz(ctx context.Context, b RunnerBackend, collection model.ID, request model.Request, count int, expect string, places []FuzzPlace, only string, o flowi.RunOptions) (FuzzResult, error) {
 	if expect != FuzzRejected {
 		expect = FuzzNoServerError
 	}
-	ev, found, err := tryFuzzStep(ctx, b, collection, request, fuzzStep(request, count, expect, places, false), o)
+	step := fuzzStep(request, count, expect, places, false)
+	if only != "" {
+		step.Params = append(step.Params, model.Field{Key: "case", Value: only})
+	}
+	ev, found, err := tryFuzzStep(ctx, b, collection, request, step, o)
 	if err != nil {
 		return FuzzResult{}, err
 	}
@@ -193,7 +203,12 @@ func FuzzResultOf(ev engine.NodeFinished) FuzzResult {
 	if list, ok := ev.Outputs["failures"].([]any); ok {
 		for _, f := range list {
 			if m, ok := f.(map[string]any); ok {
-				out.Failures = append(out.Failures, FuzzFailure{Case: fmt.Sprint(m["case"]), Status: intOf(m["status"]), Why: fmt.Sprint(m["why"])})
+				failure := FuzzFailure{Case: fmt.Sprint(m["case"]), Status: intOf(m["status"]), Why: fmt.Sprint(m["why"])}
+				failure.Body, _ = m["body"].(string)
+				failure.Response, _ = m["response"].(string)
+				request, _ := ev.Outputs["request"].(string)
+				failure.Report = fuzzReport(request, failure)
+				out.Failures = append(out.Failures, failure)
 			}
 		}
 	}
@@ -211,6 +226,22 @@ func FuzzResultOf(ev engine.NodeFinished) FuzzResult {
 		out.Problem, _ = stepProblem(ev, 0)
 	}
 	return out
+}
+
+// fuzzReport is a failure as text: what was sent, what came back and why that is wrong.
+func fuzzReport(request string, f FuzzFailure) string {
+	var b strings.Builder
+	if request != "" {
+		fmt.Fprintf(&b, "Request: %s\n", request)
+	}
+	fmt.Fprintf(&b, "Bad body: %s\nResult: %s\n", f.Case, f.Why)
+	if f.Body != "" {
+		fmt.Fprintf(&b, "\nSent body:\n%s\n", f.Body)
+	}
+	if f.Response != "" {
+		fmt.Fprintf(&b, "\nAnswer:\n%s\n", f.Response)
+	}
+	return b.String()
 }
 
 func intOf(v any) int {

@@ -4,6 +4,7 @@ package vm_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	flowi "github.com/githugt/flowi/lib"
@@ -403,5 +404,29 @@ func TestReplayer_Start_Given_strict_with_forwarding_Then_says_so_and_does_not_s
 
 	if r.State() != vm.ReplayerStopped || r.Err() == "" || len(b.ServedWith) != 0 {
 		t.Fatalf("state %v err %q served %d", r.State(), r.Err(), len(b.ServedWith))
+	}
+}
+
+func TestReplayer_Start_Given_a_cut_rate_and_a_body_speed_Then_they_reach_the_server(t *testing.T) {
+	// Before: a body could not be cut short or slowed down.
+	b := &vmtest.Backend{}
+	r, q := startReplayer(t, b)
+
+	r.Start(vm.ReplayerForm{FaultCutPercent: "10", FaultBodyRate: "2000"})
+	q.run(1)
+
+	if f := b.ServedWith[0].Faults; f.CutRate != 0.1 || f.BodyRate != 2000 {
+		t.Fatalf("faults %+v", f)
+	}
+}
+
+func TestReplayer_Start_Given_a_body_speed_that_is_not_a_number_Then_it_does_not_start_and_says_which_box(t *testing.T) {
+	b := &vmtest.Backend{}
+	r, _ := startReplayer(t, b)
+
+	r.Start(vm.ReplayerForm{FaultBodyRate: "fast"})
+
+	if r.State() != vm.ReplayerStopped || !strings.Contains(r.Err(), "body speed") {
+		t.Fatalf("state %v err %q", r.State(), r.Err())
 	}
 }

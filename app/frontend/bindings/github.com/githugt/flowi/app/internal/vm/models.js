@@ -351,6 +351,270 @@ export class CITestPlan {
 }
 
 /**
+ * CompareIgnored names a place that is being left out.
+ */
+export class CompareIgnored {
+    /**
+     * Creates a new CompareIgnored instance.
+     * @param {Partial<CompareIgnored>} [$$source = {}] - The source object to create the CompareIgnored.
+     */
+    constructor($$source = {}) {
+        if (!("pattern" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["pattern"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CompareIgnored instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CompareIgnored}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CompareIgnored(/** @type {Partial<CompareIgnored>} */($$parsedSource));
+    }
+}
+
+/**
+ * CompareOptions shape a comparison.
+ */
+export class CompareOptions {
+    /**
+     * Creates a new CompareOptions instance.
+     * @param {Partial<CompareOptions>} [$$source = {}] - The source object to create the CompareOptions.
+     */
+    constructor($$source = {}) {
+        if (!("key" in $$source)) {
+            /**
+             * the field list items are matched by; "" chooses, ComparePosition matches by position
+             * @member
+             * @type {string}
+             */
+            this["key"] = "";
+        }
+        if (!("ignore" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["ignore"] = [];
+        }
+        if (!("all" in $$source)) {
+            /**
+             * also list what is the same
+             * @member
+             * @type {boolean}
+             */
+            this["all"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CompareOptions instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CompareOptions}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("ignore" in $$parsedSource) {
+            $$parsedSource["ignore"] = $$createField1_0($$parsedSource["ignore"]);
+        }
+        return new CompareOptions(/** @type {Partial<CompareOptions>} */($$parsedSource));
+    }
+}
+
+/**
+ * CompareRow is one place. Kind is changed, added (only in B), removed (only in A) or same.
+ */
+export class CompareRow {
+    /**
+     * Creates a new CompareRow instance.
+     * @param {Partial<CompareRow>} [$$source = {}] - The source object to create the CompareRow.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("old" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["old"] = "";
+        }
+        if (!("new" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["new"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * what to add to CompareOptions.Ignore to leave it out
+             * @member
+             * @type {string | undefined}
+             */
+            this["ignore"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CompareRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CompareRow}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CompareRow(/** @type {Partial<CompareRow>} */($$parsedSource));
+    }
+}
+
+/**
+ * CompareView is the comparison of two sides.
+ */
+export class CompareView {
+    /**
+     * Creates a new CompareView instance.
+     * @param {Partial<CompareView>} [$$source = {}] - The source object to create the CompareView.
+     */
+    constructor($$source = {}) {
+        if (!("rows" in $$source)) {
+            /**
+             * @member
+             * @type {CompareRow[]}
+             */
+            this["rows"] = [];
+        }
+        if (!("changed" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["changed"] = 0;
+        }
+        if (!("onlyA" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["onlyA"] = 0;
+        }
+        if (!("onlyB" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["onlyB"] = 0;
+        }
+        if (!("ignored" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["ignored"] = 0;
+        }
+        if (!("left" in $$source)) {
+            /**
+             * @member
+             * @type {CompareIgnored[]}
+             */
+            this["left"] = [];
+        }
+        if (!("more" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["more"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * the list whose items are matched
+             * @member
+             * @type {string | undefined}
+             */
+            this["list"] = undefined;
+        }
+        if (!("keys" in $$source)) {
+            /**
+             * the fields they can be matched by
+             * @member
+             * @type {string[]}
+             */
+            this["keys"] = [];
+        }
+        if (!("key" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["key"] = "";
+        }
+        if (!("markdown" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["markdown"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CompareView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {CompareView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType4;
+        const $$createField5_0 = $$createType6;
+        const $$createField8_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField0_0($$parsedSource["rows"]);
+        }
+        if ("left" in $$parsedSource) {
+            $$parsedSource["left"] = $$createField5_0($$parsedSource["left"]);
+        }
+        if ("keys" in $$parsedSource) {
+            $$parsedSource["keys"] = $$createField8_0($$parsedSource["keys"]);
+        }
+        return new CompareView(/** @type {Partial<CompareView>} */($$parsedSource));
+    }
+}
+
+/**
  * ConformanceFinding is what the response check (validate_responses, lib/docs/response-conformance.md) said about one
  * response: a documented status, content type or body that it did not meet. The screens show these apart from the
  * other notes on a step.
@@ -405,6 +669,188 @@ export class ConformanceFinding {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ConformanceFinding(/** @type {Partial<ConformanceFinding>} */($$parsedSource));
+    }
+}
+
+/**
+ * DecodeExample is a value the page can read, offered to try.
+ */
+export class DecodeExample {
+    /**
+     * Creates a new DecodeExample instance.
+     * @param {Partial<DecodeExample>} [$$source = {}] - The source object to create the DecodeExample.
+     */
+    constructor($$source = {}) {
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+        if (!("detail" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["detail"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DecodeExample instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DecodeExample}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DecodeExample(/** @type {Partial<DecodeExample>} */($$parsedSource));
+    }
+}
+
+/**
+ * Decoded is what the Decoder page shows for one pasted value. Nothing of it is kept.
+ */
+export class Decoded {
+    /**
+     * Creates a new Decoded instance.
+     * @param {Partial<Decoded>} [$$source = {}] - The source object to create the Decoded.
+     */
+    constructor($$source = {}) {
+        if (!("chips" in $$source)) {
+            /**
+             * @member
+             * @type {DecodedChip[]}
+             */
+            this["chips"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+        if (!("cards" in $$source)) {
+            /**
+             * @member
+             * @type {DecodedCard[]}
+             */
+            this["cards"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Decoded instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Decoded}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType8;
+        const $$createField2_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("chips" in $$parsedSource) {
+            $$parsedSource["chips"] = $$createField0_0($$parsedSource["chips"]);
+        }
+        if ("cards" in $$parsedSource) {
+            $$parsedSource["cards"] = $$createField2_0($$parsedSource["cards"]);
+        }
+        return new Decoded(/** @type {Partial<Decoded>} */($$parsedSource));
+    }
+}
+
+/**
+ * DecodedCard is one thing read from the value. Copy is the text without the notes added for reading.
+ */
+export class DecodedCard {
+    /**
+     * Creates a new DecodedCard instance.
+     * @param {Partial<DecodedCard>} [$$source = {}] - The source object to create the DecodedCard.
+     */
+    constructor($$source = {}) {
+        if (!("title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["title"] = "";
+        }
+        if (!("text" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["text"] = "";
+        }
+        if (!("copy" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["copy"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DecodedCard instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DecodedCard}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DecodedCard(/** @type {Partial<DecodedCard>} */($$parsedSource));
+    }
+}
+
+/**
+ * DecodedChip is one thing said about the value: what it is, or how it stands.
+ */
+export class DecodedChip {
+    /**
+     * Creates a new DecodedChip instance.
+     * @param {Partial<DecodedChip>} [$$source = {}] - The source object to create the DecodedChip.
+     */
+    constructor($$source = {}) {
+        if (!("text" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["text"] = "";
+        }
+        if (!("tone" in $$source)) {
+            /**
+             * sky, red, green, amber or grey
+             * @member
+             * @type {string}
+             */
+            this["tone"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["icon"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DecodedChip instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DecodedChip}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DecodedChip(/** @type {Partial<DecodedChip>} */($$parsedSource));
     }
 }
 
@@ -571,8 +1017,8 @@ export class Diagnosis {
      */
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType0;
-        const $$createField5_0 = $$createType4;
-        const $$createField6_0 = $$createType6;
+        const $$createField5_0 = $$createType12;
+        const $$createField6_0 = $$createType14;
         const $$createField8_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("evidence" in $$parsedSource) {
@@ -695,7 +1141,7 @@ export class DocsGroup {
      * @returns {DocsGroup}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType8;
+        const $$createField3_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField3_0($$parsedSource["files"]);
@@ -752,7 +1198,7 @@ export class DocsListing {
      * @returns {DocsListing}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType10;
+        const $$createField3_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField3_0($$parsedSource["groups"]);
@@ -851,7 +1297,7 @@ export class DocumentedPlan {
      * @returns {DocumentedPlan}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType12;
+        const $$createField4_0 = $$createType20;
         const $$createField5_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("responses" in $$parsedSource) {
@@ -1095,8 +1541,8 @@ export class ExampleDoc {
      * @returns {ExampleDoc}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType14;
-        const $$createField8_0 = $$createType16;
+        const $$createField6_0 = $$createType22;
+        const $$createField8_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("when" in $$parsedSource) {
             $$parsedSource["when"] = $$createField6_0($$parsedSource["when"]);
@@ -1149,8 +1595,8 @@ export class ExampleEdit {
      * @returns {ExampleEdit}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType17;
-        const $$createField1_0 = $$createType18;
+        const $$createField0_0 = $$createType25;
+        const $$createField1_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("doc" in $$parsedSource) {
             $$parsedSource["doc"] = $$createField0_0($$parsedSource["doc"]);
@@ -1421,7 +1867,7 @@ export class ExampleKind {
      * @returns {ExampleKind}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType20;
+        const $$createField1_0 = $$createType28;
         const $$createField4_0 = $$createType0;
         const $$createField17_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -1755,7 +2201,7 @@ export class ExampleTryView {
      * @returns {ExampleTryView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType22;
+        const $$createField0_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -1822,9 +2268,9 @@ export class ExamplesList {
      * @returns {ExamplesList}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType18;
-        const $$createField1_0 = $$createType24;
-        const $$createField2_0 = $$createType26;
+        const $$createField0_0 = $$createType26;
+        const $$createField1_0 = $$createType32;
+        const $$createField2_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kind" in $$parsedSource) {
             $$parsedSource["kind"] = $$createField0_0($$parsedSource["kind"]);
@@ -2015,7 +2461,7 @@ export class FeedRow {
      * @returns {FeedRow}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType28;
+        const $$createField6_0 = $$createType36;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("examples" in $$parsedSource) {
             $$parsedSource["examples"] = $$createField6_0($$parsedSource["examples"]);
@@ -2088,7 +2534,7 @@ export class FeedView {
      * @returns {FeedView}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType30;
+        const $$createField0_0 = $$createType38;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField0_0($$parsedSource["rows"]);
@@ -2156,7 +2602,7 @@ export class FieldError {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType0;
-        const $$createField4_0 = $$createType31;
+        const $$createField4_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("path" in $$parsedSource) {
             $$parsedSource["path"] = $$createField3_0($$parsedSource["path"]);
@@ -2317,6 +2763,29 @@ export class FuzzFailure {
              * @type {string}
              */
             this["why"] = "";
+        }
+        if (!("body" in $$source)) {
+            /**
+             * Body is what was sent and Response what came back, both cut short when long; "" when not kept.
+             * @member
+             * @type {string}
+             */
+            this["body"] = "";
+        }
+        if (!("response" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["response"] = "";
+        }
+        if (!("report" in $$source)) {
+            /**
+             * Report is the failure as text to paste into a bug report.
+             * @member
+             * @type {string}
+             */
+            this["report"] = "";
         }
 
         Object.assign(this, $$source);
@@ -2487,8 +2956,8 @@ export class FuzzPlan {
      * @returns {FuzzPlan}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType33;
-        const $$createField1_0 = $$createType35;
+        const $$createField0_0 = $$createType41;
+        const $$createField1_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField0_0($$parsedSource["fields"]);
@@ -2573,8 +3042,8 @@ export class FuzzResult {
      * @returns {FuzzResult}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType37;
-        const $$createField4_0 = $$createType39;
+        const $$createField3_0 = $$createType45;
+        const $$createField4_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("failures" in $$parsedSource) {
             $$parsedSource["failures"] = $$createField3_0($$parsedSource["failures"]);
@@ -2684,7 +3153,7 @@ export class GraphQLInfo {
      * @returns {GraphQLInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType41;
+        const $$createField0_0 = $$createType49;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("operations" in $$parsedSource) {
             $$parsedSource["operations"] = $$createField0_0($$parsedSource["operations"]);
@@ -2730,6 +3199,430 @@ export class GraphQLOp {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new GraphQLOp(/** @type {Partial<GraphQLOp>} */($$parsedSource));
+    }
+}
+
+/**
+ * HARDetail is the picked call.
+ */
+export class HARDetail {
+    /**
+     * Creates a new HARDetail instance.
+     * @param {Partial<HARDetail>} [$$source = {}] - The source object to create the HARDetail.
+     */
+    constructor($$source = {}) {
+        if (!("index" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["index"] = 0;
+        }
+        if (!("method" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["method"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("url" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["url"] = "";
+        }
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["status"] = 0;
+        }
+        if (!("statusText" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["statusText"] = "";
+        }
+        if (!("requestHeaders" in $$source)) {
+            /**
+             * @member
+             * @type {HARHeader[]}
+             */
+            this["requestHeaders"] = [];
+        }
+        if (!("requestBody" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["requestBody"] = "";
+        }
+        if (!("responseHeaders" in $$source)) {
+            /**
+             * @member
+             * @type {HARHeader[]}
+             */
+            this["responseHeaders"] = [];
+        }
+        if (!("responseBody" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["responseBody"] = "";
+        }
+        if (!("timing" in $$source)) {
+            /**
+             * @member
+             * @type {HARPhase[]}
+             */
+            this["timing"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["again"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HARDetail instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {HARDetail}
+     */
+    static createFrom($$source = {}) {
+        const $$createField6_0 = $$createType51;
+        const $$createField8_0 = $$createType51;
+        const $$createField10_0 = $$createType53;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("requestHeaders" in $$parsedSource) {
+            $$parsedSource["requestHeaders"] = $$createField6_0($$parsedSource["requestHeaders"]);
+        }
+        if ("responseHeaders" in $$parsedSource) {
+            $$parsedSource["responseHeaders"] = $$createField8_0($$parsedSource["responseHeaders"]);
+        }
+        if ("timing" in $$parsedSource) {
+            $$parsedSource["timing"] = $$createField10_0($$parsedSource["timing"]);
+        }
+        return new HARDetail(/** @type {Partial<HARDetail>} */($$parsedSource));
+    }
+}
+
+/**
+ * HARHeader is one header as shown; Masked ones are never sent again.
+ */
+export class HARHeader {
+    /**
+     * Creates a new HARHeader instance.
+     * @param {Partial<HARHeader>} [$$source = {}] - The source object to create the HARHeader.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("value" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["value"] = "";
+        }
+        if (!("masked" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["masked"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HARHeader instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {HARHeader}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new HARHeader(/** @type {Partial<HARHeader>} */($$parsedSource));
+    }
+}
+
+/**
+ * HARPhase is one part of a call's time.
+ */
+export class HARPhase {
+    /**
+     * Creates a new HARPhase instance.
+     * @param {Partial<HARPhase>} [$$source = {}] - The source object to create the HARPhase.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("left" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["left"] = 0;
+        }
+        if (!("width" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["width"] = 0;
+        }
+        if (!("text" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HARPhase instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {HARPhase}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new HARPhase(/** @type {Partial<HARPhase>} */($$parsedSource));
+    }
+}
+
+/**
+ * HARPlan is what sending the file again would do.
+ */
+export class HARPlan {
+    /**
+     * Creates a new HARPlan instance.
+     * @param {Partial<HARPlan>} [$$source = {}] - The source object to create the HARPlan.
+     */
+    constructor($$source = {}) {
+        if (!("send" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["send"] = 0;
+        }
+        if (!("writes" in $$source)) {
+            /**
+             * calls that change data, sent only when asked
+             * @member
+             * @type {number}
+             */
+            this["writes"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HARPlan instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {HARPlan}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new HARPlan(/** @type {Partial<HARPlan>} */($$parsedSource));
+    }
+}
+
+/**
+ * HARRow is one call on the timeline. Left and Width are percentages of the whole time the file covers.
+ */
+export class HARRow {
+    /**
+     * Creates a new HARRow instance.
+     * @param {Partial<HARRow>} [$$source = {}] - The source object to create the HARRow.
+     */
+    constructor($$source = {}) {
+        if (!("index" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["index"] = 0;
+        }
+        if (!("method" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["method"] = "";
+        }
+        if (!("status" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["status"] = 0;
+        }
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("left" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["left"] = 0;
+        }
+        if (!("width" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["width"] = 0;
+        }
+        if (!("duration" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["duration"] = "";
+        }
+        if (!("error" in $$source)) {
+            /**
+             * refused or failed
+             * @member
+             * @type {boolean}
+             */
+            this["error"] = false;
+        }
+        if (!("failed" in $$source)) {
+            /**
+             * the server failed, or nothing answered
+             * @member
+             * @type {boolean}
+             */
+            this["failed"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Again is the status from sending it again, "" when it was not sent.
+             * @member
+             * @type {string | undefined}
+             */
+            this["again"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["againSame"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HARRow instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {HARRow}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new HARRow(/** @type {Partial<HARRow>} */($$parsedSource));
+    }
+}
+
+/**
+ * HARView is the viewer's list.
+ */
+export class HARView {
+    /**
+     * Creates a new HARView instance.
+     * @param {Partial<HARView>} [$$source = {}] - The source object to create the HARView.
+     */
+    constructor($$source = {}) {
+        if (!("open" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["open"] = false;
+        }
+        if (!("summary" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["summary"] = "";
+        }
+        if (!("rows" in $$source)) {
+            /**
+             * @member
+             * @type {HARRow[]}
+             */
+            this["rows"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Again sums up the last time the calls were sent again, "" before that.
+             * @member
+             * @type {string | undefined}
+             */
+            this["again"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HARView instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {HARView}
+     */
+    static createFrom($$source = {}) {
+        const $$createField2_0 = $$createType55;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField2_0($$parsedSource["rows"]);
+        }
+        return new HARView(/** @type {Partial<HARView>} */($$parsedSource));
     }
 }
 
@@ -2944,8 +3837,8 @@ export class KafkaSchemaForm {
      * @returns {KafkaSchemaForm}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType43;
-        const $$createField1_0 = $$createType45;
+        const $$createField0_0 = $$createType57;
+        const $$createField1_0 = $$createType59;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("formats" in $$parsedSource) {
             $$parsedSource["formats"] = $$createField0_0($$parsedSource["formats"]);
@@ -3267,7 +4160,7 @@ export class NetSection {
      * @returns {NetSection}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType47;
+        const $$createField3_0 = $$createType61;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("facts" in $$parsedSource) {
             $$parsedSource["facts"] = $$createField3_0($$parsedSource["facts"]);
@@ -3408,9 +4301,9 @@ export class NetworkView {
      * @returns {NetworkView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType49;
-        const $$createField4_0 = $$createType51;
-        const $$createField5_0 = $$createType53;
+        const $$createField3_0 = $$createType63;
+        const $$createField4_0 = $$createType65;
+        const $$createField5_0 = $$createType67;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField3_0($$parsedSource["steps"]);
@@ -3478,7 +4371,7 @@ export class ResponseDetail {
      * @returns {ResponseDetail}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType55;
+        const $$createField3_0 = $$createType69;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField3_0($$parsedSource["rows"]);
@@ -3885,12 +4778,12 @@ export class SchemaView {
      * @returns {SchemaView}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType57;
-        const $$createField4_0 = $$createType57;
-        const $$createField6_0 = $$createType59;
-        const $$createField7_0 = $$createType61;
-        const $$createField8_0 = $$createType62;
-        const $$createField13_0 = $$createType63;
+        const $$createField3_0 = $$createType71;
+        const $$createField4_0 = $$createType71;
+        const $$createField6_0 = $$createType73;
+        const $$createField7_0 = $$createType75;
+        const $$createField8_0 = $$createType76;
+        const $$createField13_0 = $$createType77;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("inferred" in $$parsedSource) {
             $$parsedSource["inferred"] = $$createField3_0($$parsedSource["inferred"]);
@@ -4085,7 +4978,7 @@ export class TraceRow {
      * @returns {TraceRow}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType65;
+        const $$createField4_0 = $$createType79;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attributes" in $$parsedSource) {
             $$parsedSource["attributes"] = $$createField4_0($$parsedSource["attributes"]);
@@ -4098,66 +4991,80 @@ export class TraceRow {
 const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = CIExit.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = FieldError.createFrom;
+const $$createType3 = CompareRow.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = Fix.createFrom;
+const $$createType5 = CompareIgnored.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = DocsFile.createFrom;
+const $$createType7 = DecodedChip.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = DocsGroup.createFrom;
+const $$createType9 = DecodedCard.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = DocumentedResponse.createFrom;
+const $$createType11 = FieldError.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = examplefile$0.When.createFrom;
+const $$createType13 = Fix.createFrom;
 const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = ExampleHeader.createFrom;
+const $$createType15 = DocsFile.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = ExampleDoc.createFrom;
-const $$createType18 = ExampleKind.createFrom;
-const $$createType19 = ExampleOutcome.createFrom;
+const $$createType17 = DocsGroup.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = DocumentedResponse.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = ExampleTryStep.createFrom;
+const $$createType21 = examplefile$0.When.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = ExampleRow.createFrom;
+const $$createType23 = ExampleHeader.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = SavedRow.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = FeedExample.createFrom;
+const $$createType25 = ExampleDoc.createFrom;
+const $$createType26 = ExampleKind.createFrom;
+const $$createType27 = ExampleOutcome.createFrom;
 const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = FeedRow.createFrom;
+const $$createType29 = ExampleTryStep.createFrom;
 const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = $Create.Nullable($$createType5);
-const $$createType32 = FuzzField.createFrom;
-const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = FuzzCase.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = FuzzFailure.createFrom;
-const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = FuzzStatus.createFrom;
-const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = GraphQLOp.createFrom;
+const $$createType31 = ExampleRow.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = SavedRow.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = FeedExample.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = FeedRow.createFrom;
+const $$createType38 = $Create.Array($$createType37);
+const $$createType39 = $Create.Nullable($$createType13);
+const $$createType40 = FuzzField.createFrom;
 const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = KafkaChoice.createFrom;
+const $$createType42 = FuzzCase.createFrom;
 const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = KafkaField.createFrom;
+const $$createType44 = FuzzFailure.createFrom;
 const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = NetFact.createFrom;
+const $$createType46 = FuzzStatus.createFrom;
 const $$createType47 = $Create.Array($$createType46);
-const $$createType48 = NetStep.createFrom;
+const $$createType48 = GraphQLOp.createFrom;
 const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = NetSection.createFrom;
+const $$createType50 = HARHeader.createFrom;
 const $$createType51 = $Create.Array($$createType50);
-const $$createType52 = NetCert.createFrom;
+const $$createType52 = HARPhase.createFrom;
 const $$createType53 = $Create.Array($$createType52);
-const $$createType54 = FactRow.createFrom;
+const $$createType54 = HARRow.createFrom;
 const $$createType55 = $Create.Array($$createType54);
-const $$createType56 = SchemaRow.createFrom;
+const $$createType56 = KafkaChoice.createFrom;
 const $$createType57 = $Create.Array($$createType56);
-const $$createType58 = SchemaChange.createFrom;
+const $$createType58 = KafkaField.createFrom;
 const $$createType59 = $Create.Array($$createType58);
-const $$createType60 = SchemaProblem.createFrom;
+const $$createType60 = NetFact.createFrom;
 const $$createType61 = $Create.Array($$createType60);
-const $$createType62 = $Create.Map($Create.Any, $Create.Any);
-const $$createType63 = BodyCheck.createFrom;
-const $$createType64 = TraceAttr.createFrom;
+const $$createType62 = NetStep.createFrom;
+const $$createType63 = $Create.Array($$createType62);
+const $$createType64 = NetSection.createFrom;
 const $$createType65 = $Create.Array($$createType64);
+const $$createType66 = NetCert.createFrom;
+const $$createType67 = $Create.Array($$createType66);
+const $$createType68 = FactRow.createFrom;
+const $$createType69 = $Create.Array($$createType68);
+const $$createType70 = SchemaRow.createFrom;
+const $$createType71 = $Create.Array($$createType70);
+const $$createType72 = SchemaChange.createFrom;
+const $$createType73 = $Create.Array($$createType72);
+const $$createType74 = SchemaProblem.createFrom;
+const $$createType75 = $Create.Array($$createType74);
+const $$createType76 = $Create.Map($Create.Any, $Create.Any);
+const $$createType77 = BodyCheck.createFrom;
+const $$createType78 = TraceAttr.createFrom;
+const $$createType79 = $Create.Array($$createType78);

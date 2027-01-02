@@ -22,6 +22,11 @@ const BASELINE: Record<string, [number, number, number]> = {
   'Dropdown.svelte': [1, 0, 0],
   'AuthsScreen.svelte': [2, 0, 0], // the tile of a kind of sign-in, and More
   'DestinationsScreen.svelte': [1, 0, 0], // the tile of a kind: a mark over its name
+  'DecoderScreen.svelte': [1, 0, 0], // an example to try: the whole card is the button
+  'CompareScreen.svelte': [1, 0, 0], // a row of a pick list: the whole line is the button
+  'DatabaseScreen.svelte': [1,0,0], // a table of the list: a whole row that is picked
+  'WebhooksScreen.svelte': [2,0,0], // a signing style (a card that is picked) and a received request in the list (a whole row)
+  'SecurityScreen.svelte': [1,0,0], // a finding in the table: the cell is the button (toolkit.css button.cell)
   'ColourPicker.svelte': [2, 0, 0], // the swatches of EnvEditor, moved here to be shared with Manage environments
   'EnvEditor.svelte': [1, 0, 0],
   'FileTree.svelte': [1, 0, 0],
@@ -31,6 +36,7 @@ const BASELINE: Record<string, [number, number, number]> = {
   'FlowiOverlayEditor.svelte': [2, 0, 0],
   'Footer.svelte': [4, 0, 0],
   'HiddenChars.svelte': [1, 0, 1],
+  'HarScreen.svelte': [1, 0, 0], // a call on the timeline: the whole line is the button
   'HelpButton.svelte': [1, 0, 0], // the one "?" button; Hint and ExprHelp draw it
   'HomeScreen.svelte': [1, 0, 0],
   'IconButton.svelte': [1, 0, 0],

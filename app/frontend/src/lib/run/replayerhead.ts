@@ -38,6 +38,8 @@ export interface FaultForm {
   faultErrorPercent: string
   faultDropPercent: string
   faultJitter: string
+  faultCutPercent: string
+  faultBodyRate: string
 }
 
 /** Whether the faults can act, and when they cannot, why. They apply to calls a saved response answers, not to forwarded ones. */
@@ -48,5 +50,5 @@ export function faultsGate(f: Pick<FaultForm, 'forward'>): { enabled: boolean; r
 
 /** How many of the faults are set, for the tab's badge. */
 export function faultCount(f: FaultForm): number {
-  return [Number(f.faultErrorPercent) > 0, Number(f.faultDropPercent) > 0, f.faultJitter.trim() !== ''].filter(Boolean).length
+  return [Number(f.faultErrorPercent) > 0, Number(f.faultDropPercent) > 0, f.faultJitter.trim() !== '', Number(f.faultCutPercent) > 0, Number(f.faultBodyRate) > 0].filter(Boolean).length
 }

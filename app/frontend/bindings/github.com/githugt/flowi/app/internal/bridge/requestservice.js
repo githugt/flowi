@@ -640,6 +640,22 @@ export function Fuzz(node, count, expect, places, confirmed) {
 }
 
 /**
+ * FuzzAgain sends one bad body again, by the name a failure gave it, and says whether it still breaks. It asks first
+ * in a protected environment, as Fuzz does.
+ * @param {string} node
+ * @param {string} name
+ * @param {string} expect
+ * @param {vm$0.FuzzPlace[]} places
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<vm$0.FuzzResult>}
+ */
+export function FuzzAgain(node, name, expect, places, confirmed) {
+    return $Call.ByID(433314153, node, name, expect, places, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType12($result);
+    }));
+}
+
+/**
  * FuzzPlan says what Fuzz would send for the open request and these places, without sending anything: the places of the
  * body that can be tried, and each bad body in the order it would be sent. A request with no JSON body, or a place that
  * cannot be used, comes back with the reason in Problem.
@@ -1008,6 +1024,17 @@ export function Response(node) {
     return $Call.ByID(359812349, node).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType25($result);
     }));
+}
+
+/**
+ * ResponseType declares the type of the response body shown, as "typescript", "go" or "kotlin", to paste into the code
+ * that reads it. It describes this one response.
+ * @param {string} node
+ * @param {string} lang
+ * @returns {$CancellablePromise<string>}
+ */
+export function ResponseType(node, lang) {
+    return $Call.ByID(3711743029, node, lang);
 }
 
 /**

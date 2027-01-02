@@ -80,6 +80,7 @@ export const ICONS: Record<string, string> = {
   graphql: 'M12 3l8 4.6v8.8L12 21l-8-4.6V7.6z M12 3l8 13.4H4z',
   grpc: 'M4 8h13 M13 4l4 4-4 4 M20 16H7 M11 12l-4 4 4 4',
   message: 'M4 5h16v11H9l-5 4z M8 9h8 M8 12h5',
+  link: 'M9 17H7a5 5 0 0 1 0-10h2 M15 7h2a5 5 0 0 1 0 10h-2 M8 12h8',
   database: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   table: 'M4 5h16v14H4z M4 10h16 M4 15h16 M10 5v14',
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18',

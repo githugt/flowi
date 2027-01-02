@@ -29,7 +29,7 @@
   import { faultCount, faultsGate, headline, serveUrl } from '$lib/run/replayerhead'
 
   let view = $state<ReplayerView | null>(null)
-  let form = $state<ReplayerView['form']>({ addr: '', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '' })
+  let form = $state<ReplayerView['form']>({ addr: '', latency: '', sequence: false, cors: false, strict: false, forward: '', forwardTo: '', forwardOnly: '', env: '', recordTo: '', recordFolder: '', recordHar: '', faultErrorPercent: '', faultStatus: '', faultDropPercent: '', faultJitter: '', faultCutPercent: '', faultBodyRate: '' })
   let seeded = false
   // Every change is kept for the replay bar and for the next time this tab is shown.
   $effect(() => {
@@ -138,8 +138,10 @@
               <Field label="Error status (default 503)"><TextInput mono bind:value={form.faultStatus} placeholder="503" inputmode="numeric" /></Field>
               <Field label="Drop the connection (% of calls)"><TextInput mono bind:value={form.faultDropPercent} placeholder="0" inputmode="decimal" /></Field>
               <Field label="Extra random delay up to"><TextInput mono bind:value={form.faultJitter} placeholder="e.g. 300ms" /></Field>
+              <Field label="Cut the body off half way (% of calls)"><TextInput mono bind:value={form.faultCutPercent} placeholder="0" inputmode="decimal" /></Field>
+              <Field label="Send bodies slowly (bytes a second)"><TextInput mono bind:value={form.faultBodyRate} placeholder="e.g. 2000" inputmode="numeric" /></Field>
             </fieldset>
-            <p class="muted small">A request can override this for one call with the header <code>X-Flowi-Fault</code>: <code>none</code>, <code>drop</code>, <code>error</code> or <code>error:418</code>. Answers made this way show <code>fault</code> in the Matched column. Faults apply only to calls that match a saved request, and not while forwarding.</p>
+            <p class="muted small">A request can override this for one call with the header <code>X-Flowi-Fault</code>: <code>none</code>, <code>drop</code>, <code>cut</code>, <code>slow:2000</code>, <code>error</code> or <code>error:418</code>. Answers made this way show <code>fault</code> in the Matched column. Faults apply only to calls that match a saved request, and not while forwarding.</p>
           </div>
         {:else}
           <div class="card">

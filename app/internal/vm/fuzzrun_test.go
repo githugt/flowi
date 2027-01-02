@@ -27,7 +27,7 @@ func TestRunFuzz_Given_a_server_that_breaks_Then_the_cases_and_the_failures_come
 	}}}
 	req := model.Request{ID: "r1", Path: "orders/create", Name: "Create an order"}
 
-	got, err := vm.RunFuzz(context.Background(), b, "C1", req, 20, "", nil, flowi.RunOptions{Env: "staging"})
+	got, err := vm.RunFuzz(context.Background(), b, "C1", req, 20, "", nil, "", flowi.RunOptions{Env: "staging"})
 
 	if err != nil || got.Cases != 20 || got.Failed != 1 || len(got.Failures) != 1 || got.Failures[0].Case != "name: 10000 characters" || got.Failures[0].Status != 500 {
 		t.Fatalf("%+v %v", got, err)
@@ -49,7 +49,7 @@ func TestRunFuzz_Given_a_request_that_cannot_be_fuzzed_Then_the_reason_is_the_pr
 		fuzzEnd(engine.StatusError, nil, diag.New(diag.CodeRunFuzzFailed, diag.Location{}, map[string]string{"node": "fuzz", "failed": "0", "cases": "0", "first": "the request has no JSON body"})),
 	}}}
 
-	got, err := vm.RunFuzz(context.Background(), b, "C1", model.Request{ID: "r1"}, 0, vm.FuzzRejected, nil, flowi.RunOptions{})
+	got, err := vm.RunFuzz(context.Background(), b, "C1", model.Request{ID: "r1"}, 0, vm.FuzzRejected, nil, "", flowi.RunOptions{})
 
 	if err != nil || got.Cases != 0 || got.Problem == "" {
 		t.Fatalf("%+v %v", got, err)
@@ -71,7 +71,7 @@ func TestRunFuzz_Given_places_Then_the_step_carries_them_and_a_place_that_says_n
 		{Path: "name"}, // nothing to say
 	}
 
-	got, err := vm.RunFuzz(context.Background(), b, "C1", model.Request{ID: "r1"}, 3, "", places, flowi.RunOptions{})
+	got, err := vm.RunFuzz(context.Background(), b, "C1", model.Request{ID: "r1"}, 3, "", places, "", flowi.RunOptions{})
 
 	if err != nil || got.Cases != 3 || got.Planned != 9 {
 		t.Fatalf("%+v %v", got, err)
@@ -122,5 +122,19 @@ func TestPlanFuzz_Given_a_request_that_cannot_be_fuzzed_Then_the_reason_is_the_p
 
 	if err != nil || got.Problem == "" || len(got.Cases) != 0 {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestFuzzResultOf_Given_a_failure_with_its_bodies_Then_it_can_be_pasted_as_a_report(t *testing.T) {
+	// Before: there was nothing to paste but the case's name.
+	ev := engine.NodeFinished{Outputs: map[string]any{"request": "users/create", "cases": 1, "failed": 1, "failures": []any{
+		map[string]any{"case": "email: null", "status": 500, "why": "the server failed (500)", "body": `{"email":null}`, "response": "boom"},
+	}}}
+
+	got := vm.FuzzResultOf(ev)
+
+	want := "Request: users/create\nBad body: email: null\nResult: the server failed (500)\n\nSent body:\n{\"email\":null}\n\nAnswer:\nboom\n"
+	if len(got.Failures) != 1 || got.Failures[0].Report != want || got.Failures[0].Body != `{"email":null}` || got.Failures[0].Response != "boom" {
+		t.Fatalf("failures %+v", got.Failures)
 	}
 }

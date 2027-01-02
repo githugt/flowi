@@ -12,6 +12,8 @@ import (
 	flowi "github.com/githugt/flowi/lib"
 	"github.com/githugt/flowi/lib/grpcx"
 	"github.com/githugt/flowi/lib/model"
+	"github.com/githugt/flowi/lib/secprobe"
+	"github.com/githugt/flowi/lib/webhook"
 )
 
 // Drafts are collections kept in Flowi's own directory until the user
@@ -30,6 +32,30 @@ func (ws *Workspace) NewScratchRequest(open func(nodeID string), fail func(error
 		}
 		return requestNodeID(t), err
 	}, ws.openThenReport(open, fail, &seedErr), fail)
+}
+
+// CreateDatabaseQuery makes a database request that queries source with statement, then opens it.
+func (ws *Workspace) CreateDatabaseQuery(source, table, statement string, open func(nodeID string), fail func(error)) {
+	ws.create(func() (string, error) {
+		t, err := ws.b.NewDatabaseQuery(source, table, statement)
+		return requestNodeID(t), err
+	}, open, fail)
+}
+
+// CreateWebhookRequest keeps a received webhook as a request in Scratch, then opens it.
+func (ws *Workspace) CreateWebhookRequest(address string, got webhook.Received, open func(nodeID string), fail func(error)) {
+	ws.create(func() (string, error) {
+		t, err := ws.b.NewWebhookRequest(address, got)
+		return requestNodeID(t), err
+	}, open, fail)
+}
+
+// CreateSecurityTest keeps a security finding as a request in Scratch, then opens it.
+func (ws *Workspace) CreateSecurityTest(f secprobe.Finding, open func(nodeID string), fail func(error)) {
+	ws.create(func() (string, error) {
+		t, err := ws.b.KeepSecurityTest(f)
+		return requestNodeID(t), err
+	}, open, fail)
 }
 
 // CreateRequest creates a request at path in collection; "" means Scratch.

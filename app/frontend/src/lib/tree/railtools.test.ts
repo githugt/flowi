@@ -29,7 +29,7 @@ describe('toolGroups', () => {
     const groups = toolGroups(true)
 
     expect(groups[0].area).toBe('Traffic')
-    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Record', 'Workbench'])
+    expect(groups[0].tools.map((s) => s.title)).toEqual(['Replayer', 'Record', 'Workbench', 'Webhooks', 'Decoder', 'HAR viewer'])
     expect(groups[1].tools.map((s) => s.title)).toEqual(['Schedules', 'Destinations', 'Ledger', 'Tracing'])
     expect(groups.map((g) => g.area)).toEqual(['Traffic', 'Automation', 'Library', 'Environments', 'Quality'])
     const ids = groups.flatMap((g) => g.tools.map((s) => s.id))

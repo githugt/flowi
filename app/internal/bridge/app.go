@@ -96,6 +96,7 @@ type App struct {
 	passphrase    *PassphraseService
 	workspaceList *WorkspaceListService
 	workspaces    *WorkspaceList // nil when the app was built without it (tests)
+	toolServices
 }
 
 // Option changes how NewApp builds the app.
@@ -235,6 +236,7 @@ func (a *App) buildServices(logger *slog.Logger, tracer vm.Tracer) {
 	a.workspaceList = &WorkspaceListService{app: a}
 	a.tracing = newTracingService(a, tracer) // after settings: it follows their changes
 	a.runner = newRunnerService(a)
+	a.buildTools()
 }
 
 // SetOpenProblems tells the Problems panel what opening the workspace reported, for a workspace that was opened in the
@@ -428,6 +430,7 @@ func (a *App) Shutdown() {
 	a.replayer.Close()
 	a.recorder.Close()
 	a.schedules.Close()
+	a.webhooks.Stop()
 	a.session.writer.Wait()
 	if w := a.tree.memory.writer; w != nil {
 		w.Wait()

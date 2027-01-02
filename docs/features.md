@@ -98,11 +98,41 @@ credentials, and for which messages (its `match`). Three commands decide what to
   one that holds `{{ }}`. `--dry` says what would be sent. A message that carries one of your masked secrets is not
   sent (it would send the mask) and is listed. So is a message that is not valid for the destination: a request whose
   message is a JSON body takes only JSON. Exits 1 when a message could not be sent, or was not valid for the destination.
+  See *What forward takes off the source* below.
 - `flowi stream replay <file> <to>` sends the messages of a capture file. The file never held a credential-named field, so a
   replayed message has `(redacted)` there; use forward when the credentials matter.
 
-Forward sends after listening, not at the same time, so what it copies is bounded by `--max` and `--for`. Nothing here
-acknowledges or removes a message from a queue beyond what the listening request itself does.
+Forward sends after listening, not at the same time, so what it copies is bounded by `--max` and `--for`.
+
+#### Reading Kafka from a time or an offset
+
+A Kafka request's `offset` binding says where a read without committed offsets starts: `latest` (the default),
+`earliest`, an offset number (use it with `partition`), a time such as `2027-01-02T10:00:00Z`, or how long ago, such as
+`-15m`. A number outside what a partition holds is kept to it. With a `group` that has already committed, the group goes
+on from where it was.
+
+#### What forward takes off the source
+
+A message is acknowledged on its source (deleted, completed or committed) only once it has been sent. One that failed,
+was skipped or was not valid, and everything of a `--dry` run, is left there. Ctrl-C while listening sends nothing and
+takes nothing. `capture` is different: what it hears, it takes, as the listening request itself does.
+
+| Source | A message that was not sent |
+|---|---|
+| SQS, Pub/Sub, Service Bus, AMQP, JetStream | goes back and is offered again (with `delete: false` or a Service Bus peek, nothing is ever removed) |
+| Kafka with a consumer group | is read again by the next run, and so is everything after it on the same partition |
+| Redis stream with a consumer group | stays pending for the group: a new run does not read it on its own (`XPENDING`, `XCLAIM`) |
+| WebSocket, event stream, MQTT, NATS without a stream, Redis pub/sub, JetStream with `ack: none` | is not held by anyone, so it is gone: use `--into` to keep what arrived |
+
+A message can arrive twice: when sending takes longer than the source's visibility, lock or acknowledgement time (30
+seconds for SQS by default, 10 for Pub/Sub), or after an earlier one of its Kafka partition was not sent. Keep a run
+short with `--max`. One run holds at most 1,000 messages of an AMQP queue.
+
+Forward sends `{{payload}}`, `{{key}}`, `{{type}}` and `{{seq}}`. With `--headers` it also copies the headers,
+attributes or application properties each message's sender set, not the ones a transport adds (topic, message id,
+delivery count). Those named like a credential (`Authorization`, `x-api-key`) are never copied, and are listed; the
+destination request's own headers win. It is refused for a destination whose messages have no headers (WebSocket, event
+stream, Redis channel). The source decides what can be carried: a destination may refuse some (SQS takes ten).
 
 ### In the app
 
@@ -147,7 +177,9 @@ message can be the destination.
 The replayer serves your saved responses as a local API, so a front end can work before the back end exists. Point it at
 a real API in *record* mode and it forwards each call, saves the answer and turns calls it has not seen into new
 requests. It can also misbehave on purpose, to test retries and error handling: answer a share of calls with an error,
-drop the connection or add a delay. A single call can ask for it with a header, such as `X-Flowi-Fault: error:418`.
+drop the connection or add a delay. It can also cut a body off half way (`--fault-cut`: the headers promise the whole
+body, half arrives and the connection closes) or send every body slowly (`--fault-body-rate`, bytes a second). A single
+call can ask for it with a header, such as `X-Flowi-Fault: error:418`, `cut` or `slow:2000`.
 
 The replayer's *Examples* list shows every request with the examples it can answer with. Its **Generate** button makes
 the missing ones, and in a collection that kept an API description it is a menu with two ways:
@@ -181,6 +213,40 @@ sends (what you wrote stays). Replacing, adding a version and adding a scenario 
 are written as secrets in the requests, never as values. If you choose an environment in the review, the values the calls
 carried are stored there as secrets, so the requests send as they did; each id in a path becomes a variable of the request
 with the value it had when recorded. Only HTTP and HTTPS (REST, GraphQL) are recorded.
+
+## Webhooks
+
+The **Webhooks** screen tests both ends of a webhook, without a tunnel or an outside service.
+
+- **Send to your service.** Pick how the sender signs (GitHub, Stripe, Standard Webhooks or your own HMAC header), the
+  address (`{{env.base_url}}/hooks/stripe` works) and the secret variable that holds the signing secret. For GitHub,
+  also say which event it is (`push`, `pull_request`…): GitHub names it in a header, not in the body. Flowi posts
+  the genuine event, then copies your service should refuse: a wrong signature, no signature header, one signed an hour
+  ago (for the styles that sign a time) and a body changed after signing. *The same event twice* is off until you tick
+  it; Flowi can show the two answers, not whether your service handled the event once. Each row says *accepted*,
+  *refused*, *should refuse* or *should accept*.
+- **Receive.** *Start listening* opens a port on `127.0.0.1` only, so the sender has to run on your machine or forward
+  to it. Each webhook that arrives is listed with whether its signature checks out, and why not when it does not.
+  **Save as request** keeps one as a request, without its credential headers, and **Send it on…** passes it to another
+  address. The list holds the last 100, bodies up to 256 KB, and is gone when you close Flowi.
+
+## HAR viewer
+
+Open a HAR file, from your browser's Network tab or from a colleague, and read it as a timeline: every call with its
+status, when it started and how long it took. Filter by *Errors*, *Slow* (a second or more) or *API only*, or search
+URLs, headers and bodies. Authorization, cookies and password-like fields are masked, and the file is not written
+anywhere.
+
+**Run against my host…** sends the calls again, one after another, to an address you give, and shows what each one
+answers now beside what was recorded. The recorded credentials are never sent (you can give an Authorization header to
+send instead), a page's scripts and pictures are left out, and calls that change data are sent only if you tick them.
+**Import as requests** hands the file to Import.
+
+## Decoder
+
+Paste a value from a log or a ticket and the **Decoder** says what it is: a JWT (with whether it has expired; the
+signature is not checked), a Unix time, Base64, gzip, hex, URL encoding, a Flowi error code or an HTTP status.
+Encodings inside encodings are undone one by one. Nothing is sent or saved.
 
 ## Reporting
 
@@ -234,6 +300,38 @@ pinned example), by collection, with a search box. Nothing is sent again.
   the answer; the builder runs its question again. Closing the Workbench tab starts over.
 - **Nothing is changed.** The tables live in memory for the one question; a statement that would write is refused, and the
   database is set to refuse it too. Only responses already on disk are read.
+
+## Database browser
+
+See what is in a database before you write a query. The **Database browser** lists the sources your collection already
+uses (database requests, and connections with a PostgreSQL, MySQL or MariaDB address), and for each one its tables and
+views, their columns, types and keys, and the first rows. Values of columns named like a secret are shown as
+`(hidden)`. It only reads. **Start a query** makes a database request for the table, beside the others of that
+collection. It covers SQL databases (SQLite, PostgreSQL, MySQL, MariaDB), not Redis or MongoDB.
+
+## Compare
+
+**Compare** puts any two things side by side: two saved sends (of the same request or not), two environments, two saved
+flow runs or pasted text. JSON is compared by value, and the items of a list are matched by a field you pick (such as
+`id`), so a re-ordered list is not "everything changed". **Ignore** leaves out what you do not care about, such as a
+timestamp, and keeps it listed. **Copy as Markdown** gives the differences as a table for a ticket. Secrets are never
+read.
+
+## Security check
+
+**Security check** tries the usual mistakes against your own API. Use it only on an API you may test.
+
+For each request it sends the request as it is, then changed copies: without its token, with an altered one, with
+another user's token (kept in a secret you choose), from another origin, and with a broken input. It also reads the
+answer's cookie flags and security headers, and looks for secrets and stack traces. The button says how many calls it
+may make. Requests that change data are left out unless you tick them, and an environment marked **protected** is never
+offered.
+
+Each cell says *held*, *open*, *weak*, *public* (there is no credential to take away), *none* or *not checked*, and why.
+For an open or weak one you see what was sent and what came back; **Copy for a bug report** writes it out, and **Keep as
+a test** (for the token checks) makes a request that expects 401, 403 or 404, to run again after the fix. A result
+says what these calls found, not that the API is secure. When the only credential is a cookie kept from an earlier
+call and the answer is the same without it, the cell says *not checked*: write the cookie or token in the request.
 
 ## Resource ledger
 
@@ -291,6 +389,12 @@ The rest is steps that already exist. To copy a list into a table, loop over `{{
 database request that inserts `{{item.<field>}}` for each. To send a table's rows to an API, loop over the select's
 `{{nodes.<step>.body.rows}}`, send the request for each, and put a **Clean up** step after it: the ledger then holds one
 removal for each row sent, and a run that fails halfway takes them back.
+
+## Failing fuzz cases
+
+A fuzz keeps what broke: for each failing bad body (the first 50), the body that was sent and the answer, with values
+named like a credential masked. In the app, open the row to read both, **Copy report** for a bug report, or, on a
+request's Fuzz tab, **Send again** to send only that body and see whether it still breaks.
 
 ## Behaviour probes
 
@@ -530,7 +634,8 @@ Keep a growing collection in order, and catch mistakes while you work.
   go to a host it is not allowed for (`FLW-SEC-005`), and secrets in an environment file that ships with the collection
   (`FLW-SEC-006`).
 - **API description checks.** Lint rules for imported and generated descriptions, and a warning when a response carries
-  `Deprecation` or `Sunset` headers.
+  `Deprecation` or `Sunset` headers. A request made from an operation that the collection's OpenAPI 3 description marks
+  `deprecated` is listed under Problems (`FLW-REQ-019`), before the server says anything.
 - **Impact, coverage and access.** See what uses a request and whether it still fits, how much of an API description
   your flows exercise, and whether another user can reach what a flow made.
 
@@ -538,6 +643,8 @@ Keep a growing collection in order, and catch mistakes while you work.
 
 ## Also included
 
+- **Types from a response.** In a response's menu, copy the type of its JSON body as TypeScript interfaces, Go structs or
+  Kotlin data classes. It describes that one response: a field some list item lacks is optional.
 - **Named authentication.** Define "staging admin" or "partner API" once in the collection's `auths` folder and pick it
   on any request, including a WebSocket or SSE one.
 - **Authentication schemes.** Besides bearer tokens, basic auth and API keys, a request can sign in with OAuth 1.0a or

@@ -36,6 +36,8 @@ type ReplayerForm struct {
 	FaultStatus       string `json:"faultStatus"`
 	FaultDropPercent  string `json:"faultDropPercent"`
 	FaultJitter       string `json:"faultJitter"`
+	FaultCutPercent   string `json:"faultCutPercent"`
+	FaultBodyRate     string `json:"faultBodyRate"`
 }
 
 // TrafficRow is one call the replayer answered.

@@ -57,6 +57,9 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 		menuAction{"Replayer…", "", "replayer"},
 		menuAction{"Record…", "", "record"},
 		menuAction{"Workbench…", "", "workbench"},
+		menuAction{"Webhooks…", "", "webhooks"},
+		menuAction{"Decoder…", "", "decoder"},
+		menuAction{"HAR viewer…", "", "har"},
 	)
 	add(workspace.AddSubmenu("Automation"),
 		menuAction{"Schedules…", "", "schedules"},
@@ -76,11 +79,14 @@ func buildMenu(wails *application.App, emit func(name string, data any)) *applic
 		menuAction{"Secrets…", "", "secrets"},
 		menuAction{"Authentications…", "", "auths"},
 		menuAction{"Connections…", "", "connections"},
+		menuAction{"Database browser…", "", "database"},
 		menuAction{"Manage environments…", "", "envmanage"},
 		menuAction{"Compare environments…", "", "envcompare"},
 	)
 	add(workspace.AddSubmenu("Quality"),
 		menuAction{"API coverage & contract…", "", "checks"},
+		menuAction{"Compare…", "", "compare"},
+		menuAction{"Security check…", "", "security"},
 		menuAction{"Review changes…", "", "review-changes"},
 	)
 	add(workspace,
